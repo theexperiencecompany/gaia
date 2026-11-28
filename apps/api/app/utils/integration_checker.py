@@ -18,6 +18,7 @@ from langgraph.config import get_config
 
 from app.agents.tools.run_record import block_integration
 from app.config.settings import settings
+from app.constants.chat import INTEGRATION_CONNECTION_CARD
 from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import (
     ACCOUNT_NEEDS_RECONNECT_HINT,
@@ -349,7 +350,7 @@ async def request_integration_connection(
                 ReconnectAccount(id=account.id, name=account.display_name) if account else None
             ),
         )
-        current_stream_writer()(tool_card("integration_connection_required", card))
+        current_stream_writer()(tool_card(INTEGRATION_CONNECTION_CARD, card))
 
     if first_ask:
         await _log_need(user_id, integration_id, integration_name)

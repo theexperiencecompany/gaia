@@ -3,6 +3,7 @@
 from collections.abc import Awaitable, Callable, Sequence
 
 from app.agents.core.comms_ledger import answer_sole, still_open
+from app.constants.chat import INTEGRATION_CONNECTION_CARD
 from app.models.conversation_log_models import (
     BargeIn,
     CommsPhase,
@@ -250,6 +251,9 @@ async def _add_follow_ups(
     if not isinstance(outcome, Replied) or not outcome.follow_up_actions:
         return
     if not isinstance(reply, Reply) or not reply.text:
+        return
+    # A pending connect card resumes the task on its own; a suggestion beside it is noise.
+    if any(entry["tool_name"] == INTEGRATION_CONNECTION_CARD for entry in reply.tool_data):
         return
     await amend_seen(
         ports, attempt, reply.model_copy(update={"follow_up_actions": outcome.follow_up_actions})

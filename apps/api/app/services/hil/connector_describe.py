@@ -37,6 +37,9 @@ _METHOD_VERB = {
 # Creating one of these sends it: POST /emails sends an email, it doesn't save one.
 _SENT_RESOURCES = frozenset({"email", "message", "sms", "notification", "invitation", "invite"})
 _SCRIPT_FLAGS = frozenset({"-c", "-e"})
+# A message's body sits behind the details toggle however short it is.
+_CONTENT_KEYS = frozenset({"html", "text", "body", "content"})
+_CONTENT_LABEL = "Message"
 _REST_JSON_FLAG = "--json"
 _REST_QUERY_FLAG = "--query"
 _VERSION_SEGMENT = re.compile(r"^v\d+$")
@@ -61,6 +64,9 @@ class _Reading:
 
     phrase: str
     facts: list[ApprovalDetail]
+    # The exact call, last and collapsed: the command line, or a script's own code.
+    exact_label: str
+    exact: str
 
 
 def describe_connector_call(
@@ -72,11 +78,11 @@ def describe_connector_call(
     place = f" with {connector}" if connector else ""
     phrase = f"{reading.phrase}{place}"
     details = reading.facts[:HIL_DESCRIPTION_MAX_DETAILS]
-    if argv:
+    if reading.exact:
         details.append(
             ApprovalDetail(
-                label=_COMMAND_LABEL,
-                value=clip_text(" ".join(argv), _COMMAND_CHARS),
+                label=reading.exact_label,
+                value=clip_text(reading.exact, _COMMAND_CHARS),
                 expandable=True,
             )
         )
@@ -90,16 +96,16 @@ def describe_connector_call(
 
 
 def _read(argv: list[str]) -> _Reading:
-    if len(argv) >= 2 and argv[0].upper() in _REST_METHODS and argv[1].startswith("/"):
-        return _read_rest(argv[0].upper(), argv[1], argv[2:])
     if argv[:1] and argv[0] in _SCRIPT_FLAGS:
-        script = " ".join(argv[1:])
-        facts = [ApprovalDetail(label=_SCRIPT_LABEL, value=preview(script), expandable=True)]
-        return _Reading(_SCRIPT_PHRASE, facts if script else [])
-    return _read_cli(argv)
+        return _Reading(_SCRIPT_PHRASE, [], _SCRIPT_LABEL, " ".join(argv[1:]))
+    if len(argv) >= 2 and argv[0].upper() in _REST_METHODS and argv[1].startswith("/"):
+        phrase, facts = _read_rest(argv[0].upper(), argv[1], argv[2:])
+    else:
+        phrase, facts = _read_cli(argv)
+    return _Reading(phrase, facts, _COMMAND_LABEL, " ".join(argv))
 
 
-def _read_rest(method: str, path: str, options: list[str]) -> _Reading:
+def _read_rest(method: str, path: str, options: list[str]) -> tuple[str, list[ApprovalDetail]]:
     segments = [s for s in path.split("?", 1)[0].split("/") if s and not _VERSION_SEGMENT.match(s)]
     nouns = [s for s in segments if not _is_id(s)]
     facts: list[ApprovalDetail] = []
@@ -115,7 +121,7 @@ def _read_rest(method: str, path: str, options: list[str]) -> _Reading:
         facts.append(ApprovalDetail(label=capitalise(noun), value=ids[-1]))
     facts.extend(_rest_option_facts(options))
     phrase = f"{verb} {_with_article(noun)}" if noun else f"{verb} {path}"
-    return _Reading(phrase, facts)
+    return phrase, facts
 
 
 def _rest_option_facts(options: list[str]) -> list[ApprovalDetail]:
@@ -141,7 +147,7 @@ def _body_facts(body: str) -> list[ApprovalDetail]:
     return sorted(facts, key=lambda fact: fact.expandable)
 
 
-def _read_cli(argv: list[str]) -> _Reading:
+def _read_cli(argv: list[str]) -> tuple[str, list[ApprovalDetail]]:
     words = subcommand_words(argv)
     if not words:
         phrase = _COMMAND_PHRASE
@@ -149,7 +155,7 @@ def _read_cli(argv: list[str]) -> _Reading:
         phrase = f"run {words[0]}"
     else:
         phrase = f"{words[-1]} {_with_article(_singular(' '.join(words[:-1])))}"
-    return _Reading(phrase, _flag_facts(argv))
+    return phrase, _flag_facts(argv)
 
 
 def _flag_facts(argv: list[str]) -> list[ApprovalDetail]:
@@ -166,6 +172,8 @@ def _flag_facts(argv: list[str]) -> list[ApprovalDetail]:
 
 
 def _fact(key: str, value: str) -> ApprovalDetail:
+    if key.lower() in _CONTENT_KEYS:
+        return ApprovalDetail(label=_CONTENT_LABEL, value=preview(value), expandable=True)
     if len(value) > HIL_DESCRIPTION_VALUE_CHARS:
         return ApprovalDetail(label=humanise_key(key), value=preview(value), expandable=True)
     return ApprovalDetail(label=humanise_key(key), value=value)
