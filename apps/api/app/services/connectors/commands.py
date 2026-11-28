@@ -48,7 +48,7 @@ def _check_args(args: list[str]) -> None:
             raise InvalidConnectorCallError("an arg contains a NUL byte")
 
 
-def _subcommand_words(args: list[str]) -> list[str]:
+def subcommand_words(args: list[str]) -> list[str]:
     """Return the leading subcommand words, skipping flags and the arg after a bare flag.
 
     The arg after a bare flag may be its value, so it never counts as a subcommand.
@@ -106,7 +106,7 @@ def _listed_read(words: list[str], read_commands: list[str]) -> str | None:
 
 def _plan_cli(spec: ConnectorSpec, command: str, args: list[str]) -> CallPlan:
     argv = (command, *args)
-    words = _subcommand_words(args)
+    words = subcommand_words(args)
     if _is_help(args, words):
         return CallPlan(argv=argv, is_write=False, command_type="help")
     read = _listed_read(words, spec.risk.read_commands)

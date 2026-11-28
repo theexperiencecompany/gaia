@@ -1,5 +1,6 @@
 """Connector calls: a connect is the card, reads never ask, each write command type asks until always-allowed."""
 
+import json
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -8,7 +9,7 @@ from app.agents.tools.core.registry import ToolRegistry
 from app.constants.connectors import DEFINE_CONNECTOR_TOOL, RUN_CONNECTOR_TOOL
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.integrations import CONNECT_INTEGRATION_TOOL
-from app.models.hil_models import HILMode, HILPreferences
+from app.models.hil_models import ApprovalDescription, HILMode, HILPreferences
 from app.models.integration_models import Integration
 from app.services.hil.describe import describe_call
 from app.services.hil.policy import asks_every_time, gated_tool_key, resolve_policy
@@ -93,16 +94,71 @@ async def test_the_remembered_key_names_the_connector_and_command_type() -> None
     assert key == f"connector:{CONNECTOR_ID}:pr create"
 
 
-def test_the_approval_card_names_the_command_and_the_connector() -> None:
-    description = describe_call(
+def _describe(argv: list[str], connector: str = "Resend") -> ApprovalDescription:
+    return describe_call(
         RUN_CONNECTOR_TOOL,
-        {"connector_id": CONNECTOR_ID, "argv": ["POST", "/audiences", "--json", "{}"]},
-        "Resend",
+        {"connector_id": CONNECTOR_ID, "argv": argv},
+        connector,
         clock=UserClock.current(Timezone.parse("UTC")),
     )
 
-    assert description.headline == "Run POST /audiences --json {} on Resend"
-    assert description.question.endswith("run POST /audiences --json {} on Resend?")
+
+def _shown(description: ApprovalDescription) -> dict[str, str]:
+    return {d.label: d.value for d in description.details if not d.expandable}
+
+
+def _hidden(description: ApprovalDescription) -> dict[str, str]:
+    return {d.label: d.value for d in description.details if d.expandable}
+
+
+def test_the_approval_card_says_what_a_rest_write_does_in_plain_words() -> None:
+    body = json.dumps(
+        {
+            "from": "ops@acme.dev",
+            "to": ["team@acme.dev"],
+            "subject": "Launch",
+            "html": "<p>" + "We ship on Monday. " * 10 + "</p>",
+        }
+    )
+
+    description = _describe(["POST", "/emails", "--json", body])
+
+    assert description.headline == "Send an email with Resend"
+    assert description.question == "OK to send an email with Resend?"
+    assert _shown(description) == {
+        "From": "ops@acme.dev",
+        "To": "team@acme.dev",
+        "Subject": "Launch",
+    }
+    assert _hidden(description)["Command"].startswith("POST /emails --json")
+
+
+def test_a_rest_create_and_delete_name_the_thing_they_change() -> None:
+    created = _describe(["POST", "/audiences", "--json", '{"name": "Launch list"}'])
+    deleted = _describe(["DELETE", "/audiences/78261eea-8f8b-4381-83c6-79fa7120f1cf"])
+
+    assert created.headline == "Create an audience with Resend"
+    assert _shown(created) == {"Name": "Launch list"}
+    assert deleted.headline == "Delete an audience with Resend"
+    assert _shown(deleted) == {"Audience": "78261eea-8f8b-4381-83c6-79fa7120f1cf"}
+
+
+def test_a_cli_write_reads_its_subcommand_as_a_verb_and_its_flags_as_facts() -> None:
+    description = _describe(
+        ["pr", "create", "--title", "Fix login", "--base=main", "--draft"], "GitHub CLI"
+    )
+
+    assert description.headline == "Create a pr with GitHub CLI"
+    assert _shown(description) == {"Title": "Fix login", "Base": "main"}
+    assert _hidden(description)["Command"] == "pr create --title Fix login --base=main --draft"
+
+
+def test_an_sdk_script_is_a_script_with_its_code_behind_the_toggle() -> None:
+    description = _describe(["-c", "import stripe; print(stripe.Refund.list())"], "Stripe SDK")
+
+    assert description.headline == "Run a script with Stripe SDK"
+    assert _shown(description) == {}
+    assert _hidden(description)["Script"] == "import stripe; print(stripe.Refund.list())"
 
 
 def _script_connector():

@@ -19,7 +19,6 @@ from app.constants.hil_descriptions import (
     HIL_DEFAULT_CONFIRM,
     HIL_DESCRIPTION_MAX_DETAILS,
     HIL_DESCRIPTION_MAX_LIST_ITEMS,
-    HIL_DESCRIPTION_PREVIEW_CHARS,
     HIL_DESCRIPTION_VALUE_CHARS,
     HIL_FALLBACK_TITLE_KEYS,
     HIL_REASK,
@@ -31,6 +30,8 @@ from app.constants.hil_descriptions import (
 )
 from app.constants.tool_labels import clean_tool_slug
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
+from app.services.hil.connector_describe import describe_connector_call
+from app.services.hil.phrasing import capitalise, humanise_key, preview
 from app.services.hil.when import UserClock, parse_moment, say_moment
 from app.utils.general_utils import clip_text
 
@@ -39,8 +40,6 @@ _Scalar = str | int | float
 _EACH = "[]."
 _BROWSER_ACTION = "Start a browser task"
 _BROWSER_LEAD_CHARS = 140
-# How much of a connector call's command line the approval card's headline shows.
-_CONNECTOR_COMMAND_CHARS = 140
 
 
 class _BrowserTaskArgs(BaseModel):
@@ -63,7 +62,7 @@ class _Fact:
         text = " ".join(self.items)
         long_single = len(self.items) == 1 and len(text) > HIL_DESCRIPTION_VALUE_CHARS
         if self.role is DetailRole.CONTENT or long_single:
-            return ApprovalDetail(label=self.label, value=_quote(_preview(text)), expandable=True)
+            return ApprovalDetail(label=self.label, value=_quote(preview(text)), expandable=True)
         return ApprovalDetail(label=self.label, value=_join(self.items))
 
 
@@ -84,7 +83,7 @@ def describe_call(
     if tool_name == "browser_task":
         return _describe_browser_task(args)
     if tool_name == RUN_CONNECTOR_TOOL:
-        return _describe_connector_call(args, integration_name)
+        return describe_connector_call(args, integration_name)
     spec = _spec(tool_name, args, integration_name)
     facts = _facts(spec, args, clock)
     phrase = _phrase(spec, facts)
@@ -94,7 +93,7 @@ def describe_call(
     change_note = _change_note(changes)
     return ApprovalDescription(
         action=spec.action,
-        headline=_capitalise(phrase),
+        headline=capitalise(phrase),
         question=(
             HIL_REASK.format(change=change_note, confirm=spec.confirm)
             if change_note
@@ -128,7 +127,7 @@ def _spec(
     title_key = next((key for key in HIL_FALLBACK_TITLE_KEYS if _values(args, key)), None)
     fields = tuple(
         DetailField(
-            _humanise_key(key),
+            humanise_key(key),
             (key,),
             DetailRole.TITLE if key == title_key else DetailRole.OTHER,
         )
@@ -136,7 +135,7 @@ def _spec(
         if not _is_hidden_key(key)
     )
     return ToolDescription(
-        action=_capitalise(f"{words}{place}"),
+        action=capitalise(f"{words}{place}"),
         phrase=(words, " {title}", place),
         confirm=HIL_DEFAULT_CONFIRM,
         fields=fields,
@@ -211,33 +210,7 @@ def _describe_browser_task(args: Mapping[str, object]) -> ApprovalDescription:
         headline=f"{_BROWSER_ACTION}: {concise}",
         question=question,
         confirm="start it",
-        details=[ApprovalDetail(label="Task", value=_preview(task))],
-    )
-
-
-class _ConnectorCallArgs(BaseModel):
-    """The run_connector arguments the description reads."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    argv: list[str] = []
-
-
-def _describe_connector_call(
-    args: Mapping[str, object], connector: str | None
-) -> ApprovalDescription:
-    """Describe a connector call by the command it runs, on the connector the user named."""
-    command = clip_text(
-        " ".join(_ConnectorCallArgs.model_validate(args).argv), _CONNECTOR_COMMAND_CHARS
-    )
-    place = f" on {connector}" if connector else ""
-    phrase = f"run {command}{place}" if command else f"run a command{place}"
-    return ApprovalDescription(
-        action=_capitalise(f"run a command{place}"),
-        headline=_capitalise(phrase),
-        question=f"{HIL_DEFAULT_ASK} {phrase}?",
-        confirm=HIL_DEFAULT_CONFIRM,
-        details=[],
+        details=[ApprovalDetail(label="Task", value=preview(task))],
     )
 
 
@@ -282,18 +255,6 @@ def _join(items: tuple[str, ...] | list[str], quoted: bool = False) -> str:
 
 def _quote(text: str) -> str:
     return f"“{text}”"
-
-
-def _preview(text: str) -> str:
-    return clip_text(" ".join(text.split()), HIL_DESCRIPTION_PREVIEW_CHARS)
-
-
-def _humanise_key(key: str) -> str:
-    return key.replace("_", " ").strip().capitalize()
-
-
-def _capitalise(text: str) -> str:
-    return text[:1].upper() + text[1:]
 
 
 def _lower_first(text: str) -> str:
