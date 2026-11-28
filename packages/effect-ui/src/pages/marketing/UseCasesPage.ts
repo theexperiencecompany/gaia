@@ -106,15 +106,18 @@ const CATEGORY_CHIP_BASE =
 const CATEGORY_CHIP_SELECTED = `${CATEGORY_CHIP_BASE} bg-primary text-primary-foreground cursor-pointer capitalize font-light! backdrop-blur-2xl!`;
 const CATEGORY_CHIP_UNSELECTED = `${CATEGORY_CHIP_BASE} bg-default/40 cursor-pointer capitalize bg-white/5! text-foreground-500 font-light! backdrop-blur-2xl!`;
 const CATEGORY_CHIP_CONTENT = "flex-1 text-inherit font-normal px-2";
+// Chip's hasStartContent compound variant for md/lg: the icon already spends
+// the base's left padding, so the content span keeps 4px instead of 8.
+const CATEGORY_CHIP_CONTENT_WITH_ICON = `${CATEGORY_CHIP_CONTENT} pl-1`;
 
 // HeroUI Button color="primary" size="sm" variant="solid" + className
 // "font-medium rounded-xl", computed from @heroui/theme.
 const CARD_ACTION =
-  "z-0 group relative inline-flex items-center justify-center box-border appearance-none select-none whitespace-nowrap font-normal subpixel-antialiased overflow-hidden tap-highlight-transparent transform-gpu data-[pressed=true]:scale-[0.97] cursor-pointer outline-solid outline-transparent data-[focus-visible=true]:z-10 data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-focus data-[focus-visible=true]:outline-offset-2 px-3 min-w-16 h-8 text-tiny gap-2 [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-primary text-primary-foreground data-[hover=true]:opacity-hover font-medium rounded-xl";
+  "z-0 group relative inline-flex items-center justify-center box-border appearance-none select-none whitespace-nowrap min-w-max subpixel-antialiased overflow-hidden tap-highlight-transparent transform-gpu data-[pressed=true]:scale-[0.97] cursor-pointer outline-solid outline-transparent data-[focus-visible=true]:z-10 data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-focus data-[focus-visible=true]:outline-offset-2 px-3 min-w-16 h-8 text-tiny gap-2 [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-primary text-primary-foreground data-[hover=true]:opacity-hover font-medium rounded-xl";
 
 // HeroUI Button color="primary" (default md/solid), no className.
 const EMPTY_CREATE_BUTTON =
-  "z-0 group relative inline-flex items-center justify-center box-border appearance-none select-none whitespace-nowrap font-normal subpixel-antialiased overflow-hidden tap-highlight-transparent transform-gpu data-[pressed=true]:scale-[0.97] cursor-pointer outline-solid outline-transparent data-[focus-visible=true]:z-10 data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-focus data-[focus-visible=true]:outline-offset-2 px-4 min-w-20 h-10 text-small gap-2 rounded-medium [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-primary text-primary-foreground data-[hover=true]:opacity-hover";
+  "z-0 group relative inline-flex items-center justify-center box-border appearance-none select-none whitespace-nowrap min-w-max font-normal subpixel-antialiased overflow-hidden tap-highlight-transparent transform-gpu data-[pressed=true]:scale-[0.97] cursor-pointer outline-solid outline-transparent data-[focus-visible=true]:z-10 data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-focus data-[focus-visible=true]:outline-offset-2 px-4 min-w-20 h-10 text-small gap-2 rounded-medium [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-primary text-primary-foreground data-[hover=true]:opacity-hover";
 
 // `RaisedButton` with color="#00bbff" and className="mt-5", merged by `cn`.
 const CTA_BUTTON =
@@ -197,7 +200,13 @@ const CategoryChip = (h: UseCasesH, category: string, selected: boolean) => {
         .on("click", UseCasesMessage.SelectedCategory({ category }))
         .children(
           startContent,
-          h.span.class(CATEGORY_CHIP_CONTENT).children(categoryLabel(category)),
+          h.span
+            .class(
+              startContent === null
+                ? CATEGORY_CHIP_CONTENT
+                : CATEGORY_CHIP_CONTENT_WITH_ICON,
+            )
+            .children(categoryLabel(category)),
         ),
     );
 };

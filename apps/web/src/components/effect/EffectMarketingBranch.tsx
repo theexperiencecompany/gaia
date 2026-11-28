@@ -2,12 +2,14 @@
 
 import type { AlternativeDetailProps } from "@heygaia/effect-ui/pages/marketing/AlternativeDetailPage";
 import type { AlternativesPageProps } from "@heygaia/effect-ui/pages/marketing/AlternativesPage";
+import type { BestAssistantHubProps } from "@heygaia/effect-ui/pages/marketing/BestAssistantHubPage";
 import type { BlogDetailProps } from "@heygaia/effect-ui/pages/marketing/BlogDetailPage";
 import type { BlogProps } from "@heygaia/effect-ui/pages/marketing/BlogPage";
 import type { CompareDetailProps } from "@heygaia/effect-ui/pages/marketing/CompareDetailPage";
 import type { ComparePageProps } from "@heygaia/effect-ui/pages/marketing/ComparePage";
 import type { FaqItem } from "@heygaia/effect-ui/pages/marketing/FAQPage";
 import type { FeaturesProps } from "@heygaia/effect-ui/pages/marketing/FeaturesPage";
+import type { GuideData } from "@heygaia/effect-ui/pages/marketing/GuideLandingPage";
 import type { MarketplaceDetailProps } from "@heygaia/effect-ui/pages/marketing/MarketplaceDetailPage";
 import type { MarketplaceProps } from "@heygaia/effect-ui/pages/marketing/MarketplacePage";
 import type { PersonaDetailProps } from "@heygaia/effect-ui/pages/marketing/PersonaDetailPage";
@@ -170,6 +172,46 @@ const EffectMarketingMarketplacePage = dynamic(
   () =>
     import("./pages/EffectMarketingMarketplacePage").then(
       (module) => module.EffectMarketingMarketplacePage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingGuideLandingPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingGuideLandingPage").then(
+      (module) => module.EffectMarketingGuideLandingPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingBestAssistantHubPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingBestAssistantHubPage").then(
+      (module) => module.EffectMarketingBestAssistantHubPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingChiefOfStaffPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingChiefOfStaffPage").then(
+      (module) => module.EffectMarketingChiefOfStaffPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingInboxZeroPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingInboxZeroPage").then(
+      (module) => module.EffectMarketingInboxZeroPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingOpenSourcePage = dynamic(
+  () =>
+    import("./pages/EffectMarketingOpenSourcePage").then(
+      (module) => module.EffectMarketingOpenSourcePage,
     ),
   { ssr: false, loading: () => null },
 );
@@ -563,5 +605,99 @@ export function EffectMarketingContactBranch({
       initialTitle={initialTitle}
       initialDescription={initialDescription}
     />
+  );
+}
+
+/**
+ * The six `/ai-assistant-*` and `/how-to-use-*` guides share one template and
+ * one data file per slug: the route loads the guide and both branches render
+ * it. `FinalSection` is shared landing chrome that stays React below it.
+ */
+export function EffectMarketingGuideLandingBranch({
+  apiBaseUrl,
+  guide,
+}: {
+  apiBaseUrl: string;
+  guide: GuideData;
+}) {
+  return (
+    <>
+      <EffectMarketingGuideLandingPage apiBaseUrl={apiBaseUrl} guide={guide} />
+      <FinalSection />
+    </>
+  );
+}
+
+/**
+ * The four `/best-ai-*` buyer's guides share one template: the route resolves
+ * the ranked comparisons and guide links, and both branches render them.
+ * `FinalSection` is shared landing chrome that stays React below the article.
+ */
+export function EffectMarketingBestAssistantHubBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: BestAssistantHubProps;
+}) {
+  return (
+    <>
+      <EffectMarketingBestAssistantHubPage
+        apiBaseUrl={apiBaseUrl}
+        content={content}
+      />
+      <FinalSection />
+    </>
+  );
+}
+
+/**
+ * The chief-of-staff page keeps the React client's own `<div className="w-full">`
+ * wrapper: the Effect page renders the hero and every section as its children,
+ * and FinalSection stays React below them, so the route's DOM and the parity
+ * harness's selector match both branches.
+ */
+export function EffectMarketingChiefOfStaffBranch({
+  apiBaseUrl,
+}: {
+  apiBaseUrl: string;
+}) {
+  return (
+    <div className="w-full">
+      <EffectMarketingChiefOfStaffPage apiBaseUrl={apiBaseUrl} />
+      <FinalSection />
+    </div>
+  );
+}
+
+/** Same wrapper contract as the chief-of-staff page. */
+export function EffectMarketingInboxZeroBranch({
+  apiBaseUrl,
+}: {
+  apiBaseUrl: string;
+}) {
+  return (
+    <div className="w-full">
+      <EffectMarketingInboxZeroPage apiBaseUrl={apiBaseUrl} />
+      <FinalSection />
+    </div>
+  );
+}
+
+/**
+ * The route keeps the client's own page `<header>` above this branch, so the
+ * port starts at the first section. FinalSection stays React below it, inside
+ * the same `w-full` wrapper the React client owns.
+ */
+export function EffectMarketingOpenSourceBranch({
+  apiBaseUrl,
+}: {
+  apiBaseUrl: string;
+}) {
+  return (
+    <div className="w-full">
+      <EffectMarketingOpenSourcePage apiBaseUrl={apiBaseUrl} />
+      <FinalSection />
+    </div>
   );
 }

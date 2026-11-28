@@ -68,9 +68,12 @@ const props: PricingProps = {
   advertisedMonthly: { amount: 3000, currency: "USD" },
 };
 
+// A visitor's two session reads answer 401 in the app; here they stay
+// unsettled, which is the same anonymous paint.
 it.effect("pricing: the hero, the tabs and both cards render at rest", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(PricingPageNoDeps, props);
+    scene.keepPending("user").keepPending("subscription");
     scene.expectMount(WatchComparison());
 
     scene
@@ -151,6 +154,7 @@ it.effect("pricing: the hero, the tabs and both cards render at rest", () =>
 it.effect("pricing: Yearly reprices the Pro card and keeps the layout", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(PricingPageNoDeps, props);
+    scene.keepPending("user").keepPending("subscription");
     scene.expectMount(WatchComparison());
 
     scene
@@ -190,6 +194,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const scene = yield* HtmlScene.make(PricingPageNoDeps, props);
+      scene.keepPending("user").keepPending("subscription");
       scene.expectMount(WatchComparison());
       scene.expectMount(WatchComparison());
       const [first, second] = props.faqs;
@@ -230,6 +235,7 @@ it.effect(
 it.effect("pricing: the comparison table keeps its reveal and its cells", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(PricingPageNoDeps, props);
+    scene.keepPending("user").keepPending("subscription");
     scene.expectMount(WatchComparison());
 
     // The heading is sr-only until the section intersects; its decorative copy
@@ -278,6 +284,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const story = yield* Story.make(PricingPageNoDeps, props);
+      story.keepPending("user").keepPending("subscription");
       assert.strictEqual(story.model.isYearly, false);
       assert.strictEqual(story.model.openQuestion, props.faqs[0].question);
       assert.strictEqual(story.model.comparisonRevealed, false);
@@ -295,5 +302,83 @@ it.effect(
 
       story.send(PricingMessage.RevealedComparison());
       assert.strictEqual(story.model.comparisonRevealed, true);
+    }),
+);
+
+it.effect(
+  "pricing: a signed-in Pro viewer sees the Current Plan chip and CTA",
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(PricingPageNoDeps, props);
+      scene.expectMount(WatchComparison());
+      scene.loaded("user", {
+        user_id: "user-1",
+        email: "ada@heygaia.io",
+      });
+      scene.loaded("subscription", {
+        is_subscribed: true,
+        plan_type: "pro",
+        current_plan: { name: "Pro" },
+        subscription: { status: "active" },
+      });
+
+      // PricingCardHeader's chip: success flat, md, with the caller's text-xs.
+      scene
+        .expect(
+          Locator.attr(
+            "class",
+            "relative max-w-fit min-w-min inline-flex items-center justify-between box-border whitespace-nowrap px-1 h-7 rounded-full bg-success/20 text-success-700 dark:text-success text-xs",
+          ),
+        )
+        .toHaveCount(1);
+
+      const cta = scene.expect(
+        HtmlLocator.role("button", { name: "Current Plan" }),
+      );
+      cta.toBeDisabled();
+      cta.toHaveStyle({ backgroundColor: "#00bbff", color: "#000000" });
+      scene
+        .expect(HtmlLocator.role("button", { name: "Talk to the team" }))
+        .toBeDisabled(false);
+      scene.expect(Locator.text("Subscribe", { exact: true })).toHaveCount(0);
+    }),
+);
+
+it.effect("pricing: a viewer subscribed to another plan gets Switch Plan", () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(PricingPageNoDeps, props);
+    scene.expectMount(WatchComparison());
+    scene.loaded("user", { user_id: "user-1", email: null });
+    scene.loaded("subscription", {
+      is_subscribed: true,
+      plan_type: "free",
+      current_plan: { name: "Enterprise" },
+      subscription: { status: "active" },
+    });
+
+    const cta = scene.expect(
+      HtmlLocator.role("button", { name: "Switch Plan" }),
+    );
+    cta.toBeDisabled(false);
+    scene.expect(Locator.text("Current Plan", { exact: true })).toHaveCount(0);
+  }),
+);
+
+it.effect(
+  "pricing: a signed-in viewer waits for the status instead of checking out",
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(PricingPageNoDeps, props);
+      scene.expectMount(WatchComparison());
+      scene.loaded("user", { user_id: "user-1", email: null });
+      scene.keepPending("subscription");
+
+      const cta = scene.expect(
+        HtmlLocator.role("button", { name: "Checking your plan..." }),
+      );
+      cta.toBeDisabled();
+      scene
+        .expect(Locator.text("Current Plan", { exact: true }))
+        .toHaveCount(0);
     }),
 );

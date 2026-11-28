@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { EffectMarketingChiefOfStaffBranch } from "@/components/effect/EffectMarketingBranch";
 import JsonLd from "@/components/seo/JsonLd";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import {
   generateBreadcrumbSchema,
   generateFAQSchema,
@@ -52,7 +54,19 @@ const faqs = [
   },
 ];
 
-export default function AiChiefOfStaffPage() {
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+interface AiChiefOfStaffPageProps {
+  readonly searchParams: Promise<{ effect?: string }>;
+}
+
+/**
+ * The `?effect=1` preview keeps the page's JSON-LD and swaps the client for the
+ * ported sections; the port owns the same `w-full` wrapper and FinalSection.
+ */
+export default async function AiChiefOfStaffPage({
+  searchParams,
+}: AiChiefOfStaffPageProps) {
   const webPageSchema = generateWebPageSchema(
     "AI Chief of Staff: Your Proactive AI That Runs Your Day | GAIA",
     "GAIA is your AI chief of staff: it reads your inbox, prepares briefings, schedules meetings, tracks follow-ups, and manages your day proactively, before you ask.",
@@ -75,6 +89,25 @@ export default function AiChiefOfStaffPage() {
   ]);
 
   const faqSchema = generateFAQSchema(faqs);
+
+  if (EFFECT_UI_ENABLED) {
+    const { effect } = await searchParams;
+    if (effect === "1") {
+      return (
+        <>
+          <JsonLd
+            data={[
+              webPageSchema,
+              breadcrumbSchema,
+              faqSchema,
+              generateProductSchema(),
+            ]}
+          />
+          <EffectMarketingChiefOfStaffBranch apiBaseUrl={API_BASE_URL} />
+        </>
+      );
+    }
+  }
 
   return (
     <>

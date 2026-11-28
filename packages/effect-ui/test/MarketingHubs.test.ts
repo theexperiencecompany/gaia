@@ -423,6 +423,17 @@ it.effect(
         )
         .toHaveCount(1);
 
+      // Chip's hasStartContent variant tightens the content to pl-1 on the two
+      // icon chips; the text-only chips keep px-2.
+      scene
+        .expect(
+          Locator.attr("class", "flex-1 text-inherit font-normal px-2 pl-1"),
+        )
+        .toHaveCount(2);
+      scene
+        .expect(Locator.attr("class", "flex-1 text-inherit font-normal px-2"))
+        .toHaveCount(2);
+
       // Only featured explore cards render at rest (2 of 3).
       scene.expect(Locator.text("Triage my inbox")).toExist();
       scene.expect(Locator.text("Prepare for meetings")).toExist();

@@ -65,7 +65,7 @@
   {
     "path": "/alternative-to/airtable",
     "file": "src/app/[locale]/(landing)/alternative-to/[slug]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -149,7 +149,7 @@
   {
     "path": "/blog/desktop",
     "file": "src/app/[locale]/(landing)/blog/[slug]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -205,7 +205,7 @@
   {
     "path": "/compare/activepieces",
     "file": "src/app/[locale]/(landing)/compare/[slug]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -310,7 +310,7 @@
   {
     "path": "/for/consultants",
     "file": "src/app/[locale]/(landing)/for/[persona]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -401,7 +401,7 @@
   {
     "path": "/marketplace/[slug]",
     "file": "src/app/[locale]/(landing)/marketplace/[slug]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": true,
     "reason": "Slug list comes from the integrations API at request time."
   },
@@ -583,7 +583,7 @@
   {
     "path": "/use-cases/[slug]",
     "file": "src/app/[locale]/(landing)/use-cases/[slug]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": true,
     "reason": "Slug list comes from the workflows API at request time."
   },

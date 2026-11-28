@@ -157,9 +157,6 @@ it.effect("resting render: the header, chips, sort and search field", () =>
       .toHaveCount(10);
 
     // HeroUI Select at rest: the selected label and the popover chevron.
-    scene
-      .expect(Locator.attr("data-slot", "trigger"))
-      .toHaveAttribute("aria-label", "Sort by");
     scene.expect(Locator.attr("data-slot", "value")).toHaveText("Most Popular");
     scene
       .expect(Locator.attr("data-slot", "selectorIcon"))
@@ -438,9 +435,7 @@ it.effect("the A-to-Z directory lists every integration", () =>
     );
     scene.given(model, { community: page([stripe]) });
 
-    scene
-      .expect(HtmlLocator.role("heading", { level: 2 }))
-      .toHaveText("All integrations");
+    scene.expect(Locator.text("All integrations")).toExist();
     scene.expect(Locator.text("Built by GAIA")).toExist();
     scene.expect(Locator.text("Community")).toExist();
     scene

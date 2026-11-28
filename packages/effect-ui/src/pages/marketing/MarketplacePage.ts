@@ -626,7 +626,6 @@ const sortSelect = (h: MarketplaceH, model: MarketplaceModel) =>
             .attr("data-hover", "false")
             .attr("aria-expanded", "false")
             .attr("aria-haspopup", "listbox")
-            .attr("aria-label", "Sort by")
             .attr("type", "button")
             .attr("tabindex", "0")
             .class(SELECT_TRIGGER)
@@ -1292,6 +1291,7 @@ export const MarketplacePageNoDeps = MarketplacePageDef.make({
       .children(
         header(h),
         filters(h, model),
+        h.h2.class("sr-only").children("Integrations"),
         loaded === undefined
           ? loadingState(h)
           : loadedState(h, model, native, page.integrations, page.total),

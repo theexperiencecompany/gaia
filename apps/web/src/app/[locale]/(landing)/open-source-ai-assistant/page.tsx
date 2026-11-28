@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 
+import { EffectMarketingOpenSourceBranch } from "@/components/effect/EffectMarketingBranch";
 import JsonLd from "@/components/seo/JsonLd";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import {
   generateBreadcrumbSchema,
   generateFAQSchema,
@@ -35,7 +37,20 @@ export const metadata: Metadata = generatePageMetadata({
   ],
 });
 
-export default function OpenSourceAIAssistantPage() {
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+interface OpenSourceAIAssistantPageProps {
+  readonly searchParams: Promise<{ effect?: string }>;
+}
+
+/**
+ * The `?effect=1` preview keeps the page's JSON-LD and its own server-rendered
+ * `<header>` and swaps the client below it for the ported sections; the port
+ * owns the same `w-full` wrapper and FinalSection.
+ */
+export default async function OpenSourceAIAssistantPage({
+  searchParams,
+}: OpenSourceAIAssistantPageProps) {
   const webPageSchema = generateWebPageSchema(
     PAGE_TITLE,
     PAGE_DESCRIPTION,
@@ -65,6 +80,14 @@ export default function OpenSourceAIAssistantPage() {
 
   const faqSchema = generateFAQSchema(OPEN_SOURCE_FAQS);
 
+  // Read last, and only with the flag on, so a production build never touches
+  // `searchParams` and the route keeps its static prerender.
+  let effectPreview = false;
+  if (EFFECT_UI_ENABLED) {
+    const { effect } = await searchParams;
+    effectPreview = effect === "1";
+  }
+
   return (
     <>
       <JsonLd
@@ -87,7 +110,11 @@ export default function OpenSourceAIAssistantPage() {
           calendar, tasks and workflows from databases on your own server.
         </p>
       </header>
-      <OpenSourceAIClient />
+      {effectPreview ? (
+        <EffectMarketingOpenSourceBranch apiBaseUrl={API_BASE_URL} />
+      ) : (
+        <OpenSourceAIClient />
+      )}
     </>
   );
 }

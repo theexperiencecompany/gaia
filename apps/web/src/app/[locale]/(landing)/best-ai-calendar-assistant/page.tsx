@@ -1,12 +1,31 @@
+import type { BestAssistantHubProps } from "@heygaia/effect-ui/pages/marketing/BestAssistantHubPage";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { EffectMarketingBestAssistantHubBranch } from "@/components/effect/EffectMarketingBranch";
 import BestAssistantHub from "@/components/seo/BestAssistantHub";
 import {
   type BestHubConfig,
   generateBestHubMetadata,
 } from "@/components/seo/bestAssistantHubConfig";
-import { CURRENT_YEAR_TOKEN } from "@/lib/feature-data";
+import { loadBestHubData } from "@/components/seo/bestAssistantHubData";
+import JsonLd from "@/components/seo/JsonLd";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
+import {
+  CATEGORY_ORDER,
+  COMPARISON_CATEGORIES,
+} from "@/features/comparisons/data/categories";
+import { canonicalHref } from "@/lib/canonicalLinks";
+import { CURRENT_YEAR_TOKEN, fillCurrentYear } from "@/lib/feature-data";
+import { MARKETING_PAGES } from "@/lib/marketingPages";
+import {
+  generateBreadcrumbSchema,
+  generateFAQSchema,
+  generateItemListSchema,
+  generateProductSchema,
+  generateWebPageSchema,
+  siteConfig,
+} from "@/lib/seo";
 
 // GAIA excluded (it is row #1, "our pick"). Every slug must exist in
 // public/data/comparisons/{slug}.json. Missing slugs throw at render.
@@ -126,10 +145,188 @@ const CONFIG: BestHubConfig = {
   alternativesTitle: "Every calendar alternative guide",
 };
 
+/**
+ * The Effect branch's copy: `BestHubConfig`'s intro and use-case bodies are
+ * React nodes, so the port needs the same strings as inline runs. The copy is
+ * written above once for the React hub; a change here has to land in both.
+ */
+const EFFECT_INTRO: BestAssistantHubProps["intro"] = [
+  {
+    runs: [
+      {
+        text: "Most calendar tools stop at the schedule itself: tasks placed on a grid, focus time defended, conflicts resolved. The meeting still needs prep, the follow-up still needs sending, and the buffer between back-to-backs still disappears.",
+      },
+    ],
+  },
+  {
+    runs: [
+      {
+        text: "That is the test behind this ranking. We looked at the AI calendar assistants people actually use, from Motion and Reclaim to Sunsama, Akiflow, and Clockwise, and asked one question: how much of the work around your calendar disappears? Tools that only arrange time rank below tools that handle what fills it.",
+      },
+    ],
+  },
+  {
+    runs: [
+      {
+        text: "GAIA is our pick, and yes, we make it. It sits at number one for one reason: it is the only assistant on this list that schedules meetings, enforces ",
+      },
+      {
+        href: "/learn/buffer-time",
+        label: "buffer time",
+        className: "underline underline-offset-2 hover:text-zinc-100",
+      },
+      {
+        text: ", preps you beforehand, and follows up after, all connected to your email and tasks. Every competitor below is described in its own words from our published comparisons, each linked so you can verify every claim.",
+      },
+    ],
+  },
+];
+
+const EFFECT_USE_CASES: BestAssistantHubProps["useCaseSections"] = [];
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
 export function generateMetadata(): Metadata {
   return generateBestHubMetadata(CONFIG);
 }
 
-export default function BestAiCalendarAssistantPage() {
+type BestHubData = Awaited<ReturnType<typeof loadBestHubData>>;
+
+/**
+ * Everything `BestAssistantHub` derives from its config and the comparison
+ * data, resolved once for the port so both branches render one snapshot.
+ */
+function effectContent(data: BestHubData): BestAssistantHubProps {
+  const { ranked, listedComparisons, listedAlternatives } = data;
+
+  return {
+    breadcrumbName: CONFIG.breadcrumbName,
+    heading: fillCurrentYear(CONFIG.heading),
+    subheading: CONFIG.subheading,
+    intro: EFFECT_INTRO,
+    tableTitle: CONFIG.tableTitle,
+    tableAriaLabel: CONFIG.tableAriaLabel,
+    tableRows: [
+      {
+        rank: "1",
+        assistant: "GAIA (our pick)",
+        bestFor: CONFIG.gaiaBestFor,
+        take: CONFIG.gaiaTake,
+      },
+      ...ranked.map((pick, index) => ({
+        rank: String(index + 2),
+        assistant: pick.data.name,
+        bestFor: CONFIG.bestFor[pick.data.slug] ?? pick.data.tagline,
+        take: CONFIG.shortVersion[pick.data.slug] ?? pick.data.tagline,
+      })),
+    ],
+    pickBody: CONFIG.pickBody,
+    pickLinks: [
+      {
+        href: canonicalHref(CONFIG.pickCompareHref),
+        label: CONFIG.pickCompareLabel,
+      },
+      {
+        href: canonicalHref(CONFIG.pickAlternativeHref),
+        label: CONFIG.pickAlternativeLabel,
+      },
+    ],
+    useCaseSections: EFFECT_USE_CASES,
+    runnersUp: ranked.map((pick) =>
+      pick.alternativeHref === undefined
+        ? {
+            slug: pick.data.slug,
+            name: pick.data.name,
+            tagline: pick.data.tagline,
+            description: pick.data.description,
+            verdict: pick.data.verdict,
+            compareHref: pick.compareHref,
+          }
+        : {
+            slug: pick.data.slug,
+            name: pick.data.name,
+            tagline: pick.data.tagline,
+            description: pick.data.description,
+            verdict: pick.data.verdict,
+            compareHref: pick.compareHref,
+            alternativeHref: pick.alternativeHref,
+          },
+    ),
+    faqs: CONFIG.faqs,
+    comparisonsTitle: CONFIG.comparisonsTitle,
+    comparisonOrder: [...CATEGORY_ORDER],
+    comparisons: listedComparisons.map((comparison) => ({
+      slug: comparison.slug,
+      name: comparison.name,
+      tagline: comparison.tagline,
+      category: COMPARISON_CATEGORIES[comparison.slug] ?? "Other",
+    })),
+    alternativesTitle: CONFIG.alternativesTitle,
+    alternativeOrder: [...CATEGORY_ORDER],
+    alternatives: listedAlternatives.map((alternative) => ({
+      slug: alternative.slug,
+      name: alternative.name,
+      tagline: alternative.tagline,
+      category: COMPARISON_CATEGORIES[alternative.slug] ?? "Other",
+    })),
+    siblings: MARKETING_PAGES.filter(
+      (page) =>
+        page.path.startsWith("/best-ai-") && page.path !== CONFIG.pagePath,
+    ).map((page) => ({
+      path: page.path,
+      title: page.title,
+      description: page.description,
+    })),
+  };
+}
+
+interface BestAiCalendarAssistantPageProps {
+  readonly searchParams: Promise<{ effect?: string }>;
+}
+
+export default async function BestAiCalendarAssistantPage({
+  searchParams,
+}: BestAiCalendarAssistantPageProps) {
+  if (EFFECT_UI_ENABLED) {
+    const { effect } = await searchParams;
+    if (effect === "1") {
+      const data = await loadBestHubData(CONFIG);
+      const pageUrl = `${siteConfig.url}${CONFIG.pagePath}`;
+      const breadcrumbs = [
+        { name: "Home", url: siteConfig.url },
+        { name: CONFIG.breadcrumbName, url: pageUrl },
+      ];
+
+      return (
+        <>
+          <JsonLd
+            data={[
+              generateWebPageSchema(
+                fillCurrentYear(CONFIG.pageTitle),
+                CONFIG.pageDescription,
+                pageUrl,
+                breadcrumbs,
+              ),
+              generateBreadcrumbSchema(breadcrumbs),
+              generateItemListSchema([
+                { name: "GAIA (our pick)", url: siteConfig.url },
+                ...data.ranked.map((pick) => ({
+                  name: `GAIA vs ${pick.data.name}`,
+                  url: `${siteConfig.url}${pick.compareHref}`,
+                })),
+              ]),
+              generateFAQSchema(CONFIG.faqs),
+              generateProductSchema(),
+            ]}
+          />
+          <EffectMarketingBestAssistantHubBranch
+            apiBaseUrl={API_BASE_URL}
+            content={effectContent(data)}
+          />
+        </>
+      );
+    }
+  }
+
   return <BestAssistantHub config={CONFIG} />;
 }

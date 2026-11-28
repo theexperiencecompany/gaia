@@ -2,6 +2,7 @@ import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import type { H } from "@effect/ui/html/Html";
 import { Effect, Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
 import { Api, type ApiError } from "../../services/Api";
 import {
   CONTACT_EMAIL_LINKS,
@@ -15,6 +16,10 @@ import {
   validateEmail,
 } from "./contactContent";
 import { contactIcon } from "./contactIcons";
+import {
+  GetMarketingCurrentUser,
+  type MarketingCurrentUser,
+} from "./currentUser";
 
 /**
  * `/contact`, ported 1:1 from
@@ -25,9 +30,11 @@ import { contactIcon } from "./contactIcons";
  * The React page asks two questions at render time — whether the deployment
  * has GAIA support (`useDeployment().gaia_support`) and whether the sender has
  * a session email (`useCurrentUser().email`) — and paints one of four trees.
- * A marketing visitor with no session on hosted GAIA sees the visitor form,
- * which is what this page paints. The self-hosted notice and the signed-in
- * variant are not ported; the route report lists both.
+ * A marketing visitor with no session on hosted GAIA sees the visitor form;
+ * a signed-in sender sees the same form without Email, Name or Turnstile, and
+ * submits through the session route. Both are ported, branching on
+ * `GET /user/me`. The self-hosted notice is not ported; the route report lists
+ * it.
  *
  * Every class is the one `@heroui/theme` resolves for the same props, taken
  * from the React components' rendered output. The substitutions, all on
@@ -37,15 +44,16 @@ import { contactIcon } from "./contactIcons";
  *   trigger classes, with a transparent native `<select>` laid over it.
  *   HeroUI's popover is React-only surface; the browser's picker replaces it.
  * - The email `validate` error is shown once the field is edited or blurred,
- *   as React Aria shows it after a commit.
+ *   as React Aria shows it after a commit. Only the visitor form has the field.
  * - React's `toast` calls are an inline notice in the same slot, so the
  *   submission's validation, success and failure are visible in the preview.
- * - `Turnstile` is not mounted. Without a site key the page paints React's own
- *   fallback — the "not configured" alert and a disabled submit. With a key it
- *   keeps the widget's zero-height container and leaves the submit enabled, as
- *   React does; the POST then carries an empty token, so the public endpoint's
- *   bot-check message is what the sender sees. The token itself is the gap:
- *   minting one needs Turnstile's script, which is React-only surface here.
+ * - `Turnstile` is not mounted on the visitor form. Without a site key the page
+ *   paints React's own fallback — the "not configured" alert and a disabled
+ *   submit. With a key it keeps the widget's zero-height container and leaves
+ *   the submit enabled, as React does; the POST then carries an empty token, so
+ *   the public endpoint's bot-check message is what the sender sees. The token
+ *   itself is the gap: minting one needs Turnstile's script, which is
+ *   React-only surface here.
  */
 
 // ---------------------------------------------------------------------------
@@ -260,6 +268,67 @@ export class SubmitContactRequest extends Command.Service<SubmitContactRequest>(
     }),
   );
 }
+
+/**
+ * `supportApi.submitRequest`: the session route. No email, name or Turnstile
+ * travel with it, and a transport failure shows the hook's generic message
+ * (only the visitor route surfaces the server's words).
+ */
+export class SubmitSignedInContactRequest extends Command.Service<SubmitSignedInContactRequest>()(
+  "Marketing/SubmitSignedInContactRequest",
+  {
+    args: {
+      type: Schema.Literals([
+        SUPPORT_REQUEST_TYPES.SUPPORT,
+        SUPPORT_REQUEST_TYPES.FEATURE,
+      ]),
+      title: Schema.String,
+      description: Schema.String,
+    },
+    success: ContactMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* Api;
+      return ({ type, title, description }) =>
+        api
+          .request(
+            "/support/requests",
+            {
+              method: "POST",
+              body: JSON.stringify({ type, title, description }),
+            },
+            SubmissionResponse,
+          )
+          .pipe(
+            Effect.match({
+              onSuccess: submitted,
+              onFailure: () =>
+                ContactMessage.FailedRequest({
+                  message: TOAST_MESSAGES.GENERIC_ERROR,
+                }),
+            }),
+          );
+    }),
+  );
+}
+
+type UserResult = AsyncResult.AsyncResult<MarketingCurrentUser, ApiError>;
+
+/** `useCurrentUser().email`: a failed session read is a visitor. */
+const currentUserOf = (result: UserResult): MarketingCurrentUser | undefined =>
+  AsyncResult.match(result, {
+    onInitial: () => undefined,
+    onFailure: () => undefined,
+    onSuccess: ({ value }) => value,
+  });
+
+const isSignedIn = (user: MarketingCurrentUser | undefined): boolean =>
+  user !== undefined &&
+  user.email !== null &&
+  user.email !== undefined &&
+  user.email !== "";
 
 // ---------------------------------------------------------------------------
 // Fields
@@ -567,6 +636,7 @@ const contactForm = (
   h: ContactH,
   model: ContactModel,
   siteKeyConfigured: boolean,
+  isVisitor: boolean,
 ) => {
   const emailError = model.emailTouched ? validateEmail(model.email) : null;
   const submitting = model.submitting;
@@ -576,29 +646,31 @@ const contactForm = (
     .class(FORM)
     .on("submit", ContactMessage.PressedSubmit(), { preventDefault: true })
     .children(
-      h.div.class("grid gap-6 sm:grid-cols-2").children(
-        field(h, {
-          id: "contact-email",
-          label: "Email",
-          type: "email",
-          placeholder: "Where we should reply",
-          value: model.email,
-          autoComplete: "email",
-          required: true,
-          error: emailError,
-          onInput: (value) => ContactMessage.UpdatedEmail({ value }),
-          onBlur: () => ContactMessage.BlurredEmail(),
-        }),
-        field(h, {
-          id: "contact-name",
-          label: "Name",
-          placeholder: "Optional",
-          value: model.name,
-          autoComplete: "name",
-          maxLength: 100,
-          onInput: (value) => ContactMessage.UpdatedName({ value }),
-        }),
-      ),
+      isVisitor
+        ? h.div.class("grid gap-6 sm:grid-cols-2").children(
+            field(h, {
+              id: "contact-email",
+              label: "Email",
+              type: "email",
+              placeholder: "Where we should reply",
+              value: model.email,
+              autoComplete: "email",
+              required: true,
+              error: emailError,
+              onInput: (value) => ContactMessage.UpdatedEmail({ value }),
+              onBlur: () => ContactMessage.BlurredEmail(),
+            }),
+            field(h, {
+              id: "contact-name",
+              label: "Name",
+              placeholder: "Optional",
+              value: model.name,
+              autoComplete: "name",
+              maxLength: 100,
+              onInput: (value) => ContactMessage.UpdatedName({ value }),
+            }),
+          )
+        : null,
       requestTypeSelect(h, model.type),
       field(h, {
         id: "contact-title",
@@ -610,18 +682,20 @@ const contactForm = (
         onInput: (value) => ContactMessage.UpdatedTitle({ value }),
       }),
       descriptionField(h, model.description),
-      siteKeyConfigured
-        ? h.div.attr("id", "cf-turnstile")
-        : h.p
-            .attr("role", "alert")
-            .class(ALERT)
-            .children(CONTACT_FORM_MESSAGES.NOT_CONFIGURED),
+      isVisitor
+        ? siteKeyConfigured
+          ? h.div.attr("id", "cf-turnstile")
+          : h.p
+              .attr("role", "alert")
+              .class(ALERT)
+              .children(CONTACT_FORM_MESSAGES.NOT_CONFIGURED)
+        : null,
       notice(h, model),
       h.div.class(SUBMIT_ROW).children(
         h.button
           .attr("type", "submit")
           .attr("data-react-aria-pressable", "true")
-          .disabled(submitting || !siteKeyConfigured)
+          .disabled(submitting || (isVisitor && !siteKeyConfigured))
           .class(BUTTON)
           .children(submitting ? "Submitting..." : "Submit"),
       ),
@@ -637,6 +711,9 @@ const ContactPageDef = Html.component({
   props: ContactProps,
   model: ContactModel,
   message: ContactMessage,
+  queries: {
+    user: { query: GetMarketingCurrentUser, args: () => ({}) },
+  },
 });
 
 const preset = (value: string) => (isSupportRequestType(value) ? value : "");
@@ -664,7 +741,8 @@ export const ContactPageNoDeps = ContactPageDef.make({
     BlurredEmail: ($) => $.evolve({ emailTouched: true }),
     PressedSubmit: ($) => {
       if ($.model.submitting) return $.model;
-      if (validateEmail($.model.email) !== null) {
+      const signedIn = isSignedIn(currentUserOf($.queries.user));
+      if (!signedIn && validateEmail($.model.email) !== null) {
         return $.evolve({ emailTouched: true });
       }
 
@@ -688,20 +766,30 @@ export const ContactPageNoDeps = ContactPageDef.make({
         });
       }
 
-      return $.evolve({
+      const next = $.evolve({
         submitting: true,
         notice: "",
         noticeKind: "none",
-      }).run(
-        SubmitContactRequest.make({
-          type,
-          title: title.trim(),
-          description: description.trim(),
-          email: $.model.email.trim(),
-          name: $.model.name.trim(),
-          turnstileToken: "",
-        }),
-      );
+      });
+
+      return signedIn
+        ? next.run(
+            SubmitSignedInContactRequest.make({
+              type,
+              title: title.trim(),
+              description: description.trim(),
+            }),
+          )
+        : next.run(
+            SubmitContactRequest.make({
+              type,
+              title: title.trim(),
+              description: description.trim(),
+              email: $.model.email.trim(),
+              name: $.model.name.trim(),
+              turnstileToken: "",
+            }),
+          );
     },
     // `resetForm()` clears the hook's edits, so the route's presets show
     // again; `afterSubmit` clears the visitor's reply fields once the request
@@ -745,12 +833,21 @@ export const ContactPageNoDeps = ContactPageDef.make({
                 .attr("id", "inquiries-heading")
                 .class(INQUIRIES_HEADING)
                 .children("Send us a message"),
-              contactForm(h, model, h.props.turnstileSiteKey !== ""),
+              contactForm(
+                h,
+                model,
+                h.props.turnstileSiteKey !== "",
+                !isSignedIn(currentUserOf(h.queries.user)),
+              ),
             ),
           ),
       ),
 });
 
 export const ContactPage = ContactPageNoDeps.pipe(
-  Component.provide([SubmitContactRequest.layer]),
+  Component.provide([
+    SubmitContactRequest.layer,
+    SubmitSignedInContactRequest.layer,
+    GetMarketingCurrentUser.layer,
+  ]),
 );

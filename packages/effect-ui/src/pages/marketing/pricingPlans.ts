@@ -172,6 +172,7 @@ function getPriceDisplay(
 /** One card the grid renders: a priced Pro row or the quoted Enterprise row. */
 export interface PricedCard {
   readonly kind: "priced";
+  readonly name: string;
   readonly title: string;
   readonly description: string | undefined;
   readonly features: readonly string[];
@@ -179,6 +180,29 @@ export interface PricedCard {
   readonly currency: string;
   readonly isPro: boolean;
   readonly price: PriceDisplay;
+}
+
+/**
+ * A viewer's relationship to one card, from
+ * apps/web/src/features/pricing/types.ts. `unknown` is a signed-in viewer
+ * whose subscription status has not arrived; it is never treated as
+ * "available" or a paying user could start a duplicate checkout.
+ */
+export type PlanViewerState =
+  | "unknown"
+  | "current"
+  | "subscribedElsewhere"
+  | "available";
+
+export function planViewerState(input: {
+  readonly isSubscriptionStatusUnknown: boolean;
+  readonly isCurrentPlan: boolean;
+  readonly hasActiveSubscription: boolean;
+}): PlanViewerState {
+  if (input.isSubscriptionStatusUnknown) return "unknown";
+  if (input.isCurrentPlan && input.hasActiveSubscription) return "current";
+  if (input.hasActiveSubscription) return "subscribedElsewhere";
+  return "available";
 }
 
 export interface EnterpriseCard {
@@ -264,6 +288,7 @@ export function billingView(
 
     return {
       kind: "priced",
+      name: plan.name,
       title: displayPlanName(plan),
       description: plan.description ?? undefined,
       features: plan.features,

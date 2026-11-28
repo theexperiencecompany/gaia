@@ -6,6 +6,7 @@ import {
   ContactMessage,
   ContactPageNoDeps,
   SubmitContactRequest,
+  SubmitSignedInContactRequest,
 } from "../src/pages/marketing/ContactPage";
 import {
   CONTACT_EMAIL_LINKS,
@@ -50,9 +51,12 @@ const DESCRIPTION = HtmlLocator.placeholder(
   "Please provide detailed information about your request...",
 );
 
+// A visitor's session read answers 401 in the app; here it stays unsettled,
+// which paints the same empty-user record and keeps the visitor form.
 it.effect("resting render: the hero, sidebar and form landmarks", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ContactPageNoDeps, props);
+    scene.keepPending("user");
 
     scene
       .expect(
@@ -103,6 +107,7 @@ it.effect("resting render: the hero, sidebar and form landmarks", () =>
 it.effect("resting render: every sidebar link keeps its href and target", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ContactPageNoDeps, props);
+    scene.keepPending("user");
 
     scene.expect(Locator.text("Get in Touch")).toExist();
     scene.expect(Locator.text("Socials")).toExist();
@@ -142,6 +147,7 @@ it.effect("resting render: every sidebar link keeps its href and target", () =>
 it.effect("resting render: the form's fields are empty and labelled", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ContactPageNoDeps, props);
+    scene.keepPending("user");
 
     scene.expect(EMAIL).toHaveValue("");
     scene.expect(EMAIL).toHaveAttribute("type", "email");
@@ -184,6 +190,7 @@ it.effect(
         ...props,
         turnstileSiteKey: "1x00000000000000000000AA",
       });
+      scene.keepPending("user");
 
       // The React `Turnstile` renders this container even before the
       // challenge paints; its zero-height box keeps the form's gap.
@@ -208,6 +215,7 @@ it.effect("the route's presets fill the type, title and description", () =>
       initialTitle: title,
       initialDescription: description,
     });
+    scene.keepPending("user");
 
     scene
       .expect(HtmlLocator.role("combobox", { name: "Request Type" }))
@@ -224,6 +232,7 @@ it.effect("an unknown ?type= preset does not select a request type", () =>
       ...props,
       initialType: "nope",
     });
+    story.keepPending("user");
 
     assert.strictEqual(story.model.type, "");
   }),
@@ -232,6 +241,7 @@ it.effect("an unknown ?type= preset does not select a request type", () =>
 it.effect("the email field paints its inline error once edited", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ContactPageNoDeps, props);
+    scene.keepPending("user");
 
     scene.type(EMAIL, "not-an-email");
     scene.expect(Locator.text(CONTACT_FORM_MESSAGES.INVALID_EMAIL)).toExist();
@@ -249,6 +259,7 @@ it.effect("the email field paints its inline error once edited", () =>
 it.effect("the submit hook rejects a short title and a short description", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ContactPageNoDeps, props);
+    story.keepPending("user");
 
     story
       .send(ContactMessage.UpdatedEmail({ value: "ada@heygaia.io" }))
@@ -286,6 +297,7 @@ it.effect("the submit hook rejects a short title and a short description", () =>
 it.effect("an incomplete form raises the hook's missing-fields message", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ContactPageNoDeps, props);
+    story.keepPending("user");
 
     story.send(ContactMessage.UpdatedEmail({ value: "ada@heygaia.io" }));
     story.send(ContactMessage.PressedSubmit());
@@ -298,6 +310,7 @@ it.effect("an incomplete form raises the hook's missing-fields message", () =>
 it.effect("submitting issues the public request and clears on success", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ContactPageNoDeps, props);
+    story.keepPending("user");
     const title = "Printer jams on duplex";
     const description =
       "The office printer jams every time I print double-sided.";
@@ -343,6 +356,7 @@ it.effect("the form's submit button sends the filled request", () =>
       ...props,
       turnstileSiteKey: "1x00000000000000000000AA",
     });
+    scene.keepPending("user");
     const title = "Printer jams on duplex";
     const description =
       "The office printer jams every time I print double-sided.";
@@ -388,6 +402,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const story = yield* Story.make(ContactPageNoDeps, props);
+      story.keepPending("user");
       const message =
         "We could not verify that you are human. Reload the page and try again.";
 
@@ -427,6 +442,7 @@ it.effect(
         initialDescription:
           "The office printer jams every time I print double-sided.",
       });
+      story.keepPending("user");
 
       story
         .send(ContactMessage.UpdatedEmail({ value: "ada@heygaia.io" }))
@@ -453,5 +469,95 @@ it.effect(
       assert.strictEqual(story.model.name, "");
       assert.strictEqual(story.model.title, "Printer jams on duplex");
       assert.strictEqual(story.model.type, "support");
+    }),
+);
+
+it.effect(
+  "a signed-in sender gets the session form without Email, Name or Turnstile",
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(ContactPageNoDeps, props);
+      scene.loaded("user", {
+        user_id: "user-1",
+        email: "ada@heygaia.io",
+      });
+
+      scene.expect(EMAIL).toHaveCount(0);
+      scene.expect(HtmlLocator.placeholder("Optional")).toHaveCount(0);
+      scene.expect(Locator.text("Email", { exact: true })).toHaveCount(0);
+      scene.expect(Locator.attr("id", "cf-turnstile")).toHaveCount(0);
+      scene.expect(HtmlLocator.role("alert")).toHaveCount(0);
+
+      // No bot check to satisfy: the submit is enabled without a site key.
+      scene
+        .expect(HtmlLocator.role("button", { name: "Submit" }))
+        .toBeDisabled(false);
+      scene.expect(TITLE).toExist();
+      scene.expect(DESCRIPTION).toExist();
+    }),
+);
+
+it.effect("the signed-in form submits through the session route", () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ContactPageNoDeps, props);
+    scene.loaded("user", { user_id: "user-1", email: "ada@heygaia.io" });
+    const title = "Printer jams on duplex";
+    const description =
+      "The office printer jams every time I print double-sided.";
+
+    scene.change(
+      HtmlLocator.role("combobox", { name: "Request Type" }),
+      "support",
+    );
+    scene.type(TITLE, title);
+    scene.type(DESCRIPTION, description);
+    scene.click(HtmlLocator.role("button", { name: "Submit" }));
+
+    scene.expectExact(SubmitSignedInContactRequest);
+    assert.deepStrictEqual(scene.pending[0]?.command.args, {
+      type: "support",
+      title,
+      description,
+    });
+    scene
+      .expect(HtmlLocator.role("button", { name: "Submitting..." }))
+      .toBeDisabled();
+
+    scene.resolve(
+      SubmitSignedInContactRequest,
+      ContactMessage.SucceededRequest({ message: TOAST_MESSAGES.SUCCESS }),
+    );
+    scene.expect(HtmlLocator.role("status")).toHaveText(TOAST_MESSAGES.SUCCESS);
+    scene.expect(TITLE).toHaveValue("");
+  }),
+);
+
+it.effect(
+  "a signed-in sender skips the email check the visitor form enforces",
+  () =>
+    Effect.gen(function* () {
+      const story = yield* Story.make(ContactPageNoDeps, props);
+      story.loaded("user", { user_id: "user-1", email: "ada@heygaia.io" });
+
+      story
+        .send(ContactMessage.UpdatedType({ value: "feature" }))
+        .send(ContactMessage.UpdatedTitle({ value: "Printer jams on duplex" }))
+        .send(
+          ContactMessage.UpdatedDescription({
+            value: "The office printer jams every time I print double-sided.",
+          }),
+        )
+        .send(ContactMessage.PressedSubmit());
+
+      story.expectExact(SubmitSignedInContactRequest);
+      assert.strictEqual(story.model.submitting, true);
+      assert.strictEqual(story.model.emailTouched, false);
+
+      story.resolve(
+        SubmitSignedInContactRequest,
+        ContactMessage.SucceededRequest({ message: TOAST_MESSAGES.SUCCESS }),
+      );
+      assert.strictEqual(story.model.notice, TOAST_MESSAGES.SUCCESS);
+      assert.strictEqual(story.model.noticeKind, "success");
     }),
 );

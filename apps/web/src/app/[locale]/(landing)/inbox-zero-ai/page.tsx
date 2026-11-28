@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 
+import { EffectMarketingInboxZeroBranch } from "@/components/effect/EffectMarketingBranch";
 import JsonLd from "@/components/seo/JsonLd";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import {
   generateBreadcrumbSchema,
   generateFAQSchema,
@@ -77,7 +79,19 @@ const triageSteps = [
   },
 ];
 
-export default function InboxZeroAiPage() {
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+interface InboxZeroAiPageProps {
+  readonly searchParams: Promise<{ effect?: string }>;
+}
+
+/**
+ * The `?effect=1` preview keeps the page's JSON-LD and swaps the client for the
+ * ported sections; the port owns the same `w-full` wrapper and FinalSection.
+ */
+export default async function InboxZeroAiPage({
+  searchParams,
+}: InboxZeroAiPageProps) {
   const webPageSchema = generateWebPageSchema(
     PAGE_TITLE,
     PAGE_DESCRIPTION,
@@ -106,6 +120,26 @@ export default function InboxZeroAiPage() {
   );
 
   const faqSchema = generateFAQSchema(faqs);
+
+  if (EFFECT_UI_ENABLED) {
+    const { effect } = await searchParams;
+    if (effect === "1") {
+      return (
+        <>
+          <JsonLd
+            data={[
+              webPageSchema,
+              breadcrumbSchema,
+              faqSchema,
+              howToSchema,
+              generateProductSchema(),
+            ]}
+          />
+          <EffectMarketingInboxZeroBranch apiBaseUrl={API_BASE_URL} />
+        </>
+      );
+    }
+  }
 
   return (
     <>

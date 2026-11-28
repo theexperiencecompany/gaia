@@ -1,16 +1,24 @@
 import type { View } from "@effect/ui";
-import { Mount, UiSchema } from "@effect/ui";
+import { Component, Mount, Query, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import type { H } from "@effect/ui/html/Html";
 import { Effect, Queue, Schema, Stream } from "effect";
+import { AsyncResult } from "effect/reactivity";
+import { Api, ApiError } from "../../services/Api";
+import {
+  GetMarketingCurrentUser,
+  type MarketingCurrentUser,
+} from "./currentUser";
 import { ComparisonGrid, TICK_PATH } from "./pricingComparison";
 import {
   billingView,
   formatWholeMajor,
   formatWholeOrCents,
   getDailyPrice,
+  type PlanViewerState,
   type PricingCard,
   PricingPlanSchema,
+  planViewerState,
 } from "./pricingPlans";
 
 /**
@@ -26,16 +34,18 @@ import {
  * is in React (`useState(false)`), and the FAQ accordion keeps its own
  * single-selection state.
  *
- * Interactive gaps, all listed in the route report:
+ * Plan viewer state is ported from the same two queries React reads:
+ * `/user/me` for the session user and `/payments/subscription-status` for the
+ * plan. A signed-in viewer sees "Current Plan" on the Pro card with a disabled
+ * CTA, "Switch Plan" while subscribed elsewhere, and "Checking your plan..."
+ * until the status lands. A visitor falls to "Subscribe", as before.
+ *
+ * The remaining gaps, all listed in the route report:
  *
  * - Checkout: the Pro CTA and the Enterprise contact button are painted
  *   controls with no handler. React opens the Dodo overlay through
  *   useDodoPayments and routes anonymous visitors to /login with a pending
  *   plan; this preview does neither.
- * - Plan viewer state: anonymous is the resting state the parity gate
- *   captures, so every card renders `available` ("Subscribe"). A signed-in
- *   viewer's "Current Plan" chip and disabled CTA need the subscription-status
- *   query and are not ported.
  * - Analytics (`subscription:page_viewed`, `subscription:plan_viewed`) and the
  *   deployment `bills` flag are React-only.
  * - `next/image` is a plain `<img>` and `NumberFlow` / `TextMorph` are their
@@ -105,7 +115,12 @@ const CHIP_PRIMARY =
 // `chip({ color: "success", size: "sm", variant: "flat" })`.
 const CHIP_SUCCESS =
   "relative max-w-fit min-w-min inline-flex items-center justify-between box-border whitespace-nowrap px-1 h-6 text-tiny rounded-full bg-success/20 text-success-700 dark:text-success";
+// `chip({ color: "success", variant: "flat", className: "text-xs" })`, the
+// header's Current Plan badge: size md, then the caller's text-xs.
+const CHIP_CURRENT =
+  "relative max-w-fit min-w-min inline-flex items-center justify-between box-border whitespace-nowrap px-1 h-7 rounded-full bg-success/20 text-success-700 dark:text-success text-xs";
 const CHIP_CONTENT = "flex-1 text-inherit font-normal px-1";
+const CHIP_CURRENT_CONTENT = "flex-1 text-inherit font-normal px-2";
 
 // RaisedButton's cva base + size="default" + `className="w-full"`, merged by
 // `cn`, with the dynamic-color utilities appended for `color="#00bbff"`.
@@ -125,6 +140,99 @@ const CTA_STYLE = {
   boxShadow: "0 4px 5px 0px var(--shadow-color)",
   transition: "all 0.2s ease-in-out",
 } as const;
+
+// ---------------------------------------------------------------------------
+// Subscription status
+// ---------------------------------------------------------------------------
+
+/** The subset of `GET /payments/subscription-status` the cards read. */
+export const SubscriptionStatus = Schema.Struct({
+  is_subscribed: Schema.Boolean,
+  plan_type: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  current_plan: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ name: Schema.String })),
+  ),
+  subscription: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({
+        status: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      }),
+    ),
+  ),
+});
+
+export type SubscriptionStatus = typeof SubscriptionStatus.Type;
+
+export class GetSubscriptionStatus extends Query.Service<GetSubscriptionStatus>()(
+  "Marketing/GetSubscriptionStatus",
+  {
+    success: SubscriptionStatus,
+    error: ApiError,
+    // `subscriptionStatusQuery` goes stale after a minute.
+    staleTime: "60 seconds",
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* Api;
+      return () =>
+        api.request(
+          "/payments/subscription-status",
+          { method: "GET" },
+          SubscriptionStatus,
+        );
+    }),
+  );
+}
+
+type UserResult = AsyncResult.AsyncResult<MarketingCurrentUser, ApiError>;
+type StatusResult = AsyncResult.AsyncResult<SubscriptionStatus, ApiError>;
+
+/** `useIsSubscriptionStatusUnknown` keys off missing data, failure included. */
+const statusOf = (result: StatusResult): SubscriptionStatus | undefined =>
+  AsyncResult.match(result, {
+    onInitial: () => undefined,
+    onFailure: () => undefined,
+    onSuccess: ({ value }) => value,
+  });
+
+const viewerStateOf = (
+  user: UserResult,
+  status: StatusResult,
+  card: Extract<PricingCard, { kind: "priced" }>,
+): PlanViewerState => {
+  const signedIn = AsyncResult.match(user, {
+    onInitial: () => false,
+    onFailure: () => false,
+    onSuccess: ({ value }) => value.user_id !== "",
+  });
+  if (!signedIn) {
+    return planViewerState({
+      isSubscriptionStatusUnknown: false,
+      isCurrentPlan: false,
+      hasActiveSubscription: false,
+    });
+  }
+
+  const subscription = statusOf(status);
+  if (subscription === undefined) {
+    return planViewerState({
+      isSubscriptionStatusUnknown: true,
+      isCurrentPlan: false,
+      hasActiveSubscription: false,
+    });
+  }
+
+  return planViewerState({
+    isSubscriptionStatusUnknown: false,
+    isCurrentPlan: card.isPro
+      ? subscription.plan_type === "pro"
+      : subscription.current_plan?.name === card.name,
+    hasActiveSubscription:
+      subscription.is_subscribed === true &&
+      subscription.subscription?.status === "active",
+  });
+};
 
 // ---------------------------------------------------------------------------
 // PlanFeature
@@ -311,13 +419,23 @@ const PlanHeader = (
   h: PricingH,
   title: string,
   description: string | undefined,
+  isCurrentPlan: boolean,
 ) =>
   h.div
     .class("flex flex-col gap-1.5 p-6 pb-4")
     .children(
       h.div
         .class("flex min-h-5 items-center gap-2")
-        .children(h.span.class("text-2xl font-semibold").children(title)),
+        .children(
+          h.span.class("text-2xl font-semibold").children(title),
+          isCurrentPlan
+            ? h.div
+                .class(CHIP_CURRENT)
+                .children(
+                  h.span.class(CHIP_CURRENT_CONTENT).children("Current Plan"),
+                )
+            : null,
+        ),
       h.p
         .class(
           "line-clamp-2 min-h-[2lh] text-sm font-light leading-relaxed text-zinc-400",
@@ -384,14 +502,35 @@ const PlanPrice = (
 };
 
 /**
- * PricingCardCta's resting state for a visitor with no subscription: an
- * enabled `Subscribe`. React writes `checkoutPhase` from its store and locks
- * the button only while a checkout is in flight; nothing is in flight here.
+ * PricingCardCta: `getButtonText` and `isCtaDisabled` at rest. React also
+ * locks the button while a checkout is in flight, which this preview never
+ * starts, so only the plan state decides here.
  */
-const PlanCta = (h: PricingH, label: string) =>
+const PlanCta = (
+  h: PricingH,
+  options: { readonly label: string; readonly disabled: boolean },
+) =>
   h.div
     .class("px-6 pb-4")
-    .children(h.button.class(CTA_BUTTON).style(CTA_STYLE).children(label));
+    .children(
+      h.button
+        .class(CTA_BUTTON)
+        .style(CTA_STYLE)
+        .disabled(options.disabled)
+        .children(options.label),
+    );
+
+const ctaOf = (viewerState: PlanViewerState) => ({
+  label:
+    viewerState === "current"
+      ? "Current Plan"
+      : viewerState === "subscribedElsewhere"
+        ? "Switch Plan"
+        : viewerState === "unknown"
+          ? "Checking your plan..."
+          : "Subscribe",
+  disabled: viewerState === "current" || viewerState === "unknown",
+});
 
 const PlanFeatures = (
   h: PricingH,
@@ -419,12 +558,16 @@ const PlanFeatures = (
 const CARD_SHELL =
   "relative flex h-full w-full flex-col overflow-hidden rounded-3xl bg-zinc-800/50 backdrop-blur-lg";
 
-const PlanCard = (h: PricingH, card: PricingCard) => {
+const PlanCard = (
+  h: PricingH,
+  card: PricingCard,
+  viewerState: PlanViewerState,
+) => {
   if (card.kind === "enterprise") {
     return h.div
       .class(CARD_SHELL)
       .children(
-        PlanHeader(h, card.title, card.description),
+        PlanHeader(h, card.title, card.description, false),
         h.div
           .class("px-6 pb-5")
           .children(
@@ -443,7 +586,7 @@ const PlanCard = (h: PricingH, card: PricingCard) => {
                   .children("Priced around your team"),
               ),
           ),
-        PlanCta(h, "Talk to the team"),
+        PlanCta(h, { label: "Talk to the team", disabled: false }),
         PlanFeatures(h, card.features, "Includes:", false),
       );
   }
@@ -452,9 +595,9 @@ const PlanCard = (h: PricingH, card: PricingCard) => {
     .class(CARD_SHELL)
     .children(
       card.isPro ? ShineBorder(h) : null,
-      PlanHeader(h, card.title, card.description),
+      PlanHeader(h, card.title, card.description, viewerState === "current"),
       PlanPrice(h, card),
-      PlanCta(h, "Subscribe"),
+      PlanCta(h, ctaOf(viewerState)),
       PlanFeatures(h, card.features, card.featuresHeading, card.isPro),
     );
 };
@@ -742,6 +885,10 @@ const PricingPageDef = Html.component({
   props: PricingProps,
   model: PricingModel,
   message: PricingMessage,
+  queries: {
+    user: { query: GetMarketingCurrentUser, args: () => ({}) },
+    subscription: { query: GetSubscriptionStatus, args: () => ({}) },
+  },
 });
 
 export const PricingPageNoDeps = PricingPageDef.make({
@@ -823,7 +970,17 @@ export const PricingPageNoDeps = PricingPageDef.make({
                         )
                         .children(
                           billing.cards.map((card) =>
-                            PlanCard(h, card).key(card.title),
+                            PlanCard(
+                              h,
+                              card,
+                              card.kind === "priced"
+                                ? viewerStateOf(
+                                    h.queries.user,
+                                    h.queries.subscription,
+                                    card,
+                                  )
+                                : "available",
+                            ).key(card.title),
                           ),
                         ),
                     ),
@@ -842,4 +999,9 @@ export const PricingPageNoDeps = PricingPageDef.make({
   },
 });
 
-export const PricingPage = PricingPageNoDeps;
+export const PricingPage = PricingPageNoDeps.pipe(
+  Component.provide([
+    GetMarketingCurrentUser.layer,
+    GetSubscriptionStatus.layer,
+  ]),
+);

@@ -19,6 +19,31 @@ const MANIFEST: readonly ManifestRoute[] = JSON.parse(
   readFileSync(new URL("./routes.generated.json", import.meta.url), "utf8"),
 );
 
+const VERIFIED = new Set<string>(
+  JSON.parse(
+    readFileSync(
+      new URL(
+        "../../scripts/effect-ui/verified-routes.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ).routes,
+);
+
+/** A sample path matches a verified template, e.g. /compare/x -> /compare/[slug]. */
+const isVerified = (path: string): boolean => {
+  if (VERIFIED.has(path)) return true;
+  for (const template of VERIFIED) {
+    if (!template.includes("[")) continue;
+    const pattern = new RegExp(
+      `^${template.replace(/\[[^\]]+\]/g, "[^/]+")}$`,
+    );
+    if (pattern.test(path)) return true;
+  }
+  return false;
+};
+
 /** Same shell set as e2e/app-shell.spec.ts; these run ported or not. */
 const APP_SHELL_ROUTES = new Set([
   "/c",
@@ -39,7 +64,9 @@ const RUN_ALL = process.env.E2E_EFFECT_ALL === "1";
 const ROUTES = MANIFEST.filter(
   (route) =>
     !route.skip &&
-    (RUN_ALL || route.ported || APP_SHELL_ROUTES.has(route.path)),
+    (RUN_ALL ||
+      APP_SHELL_ROUTES.has(route.path) ||
+      (route.ported && isVerified(route.path))),
 );
 
 /** A dev server pays a Turbopack compile on the first visit to a route. */
