@@ -2,8 +2,9 @@
 /**
  * Generate each bundle's Tailwind sources and HeroUI component sheets from the import graph.
  *
- * An area bundle (marketing, content, app) is imported by the routes it styles; base.css
- * alone styles what renders outside every page (the root not-found and error). Tailwind
+ * An area bundle (marketing, content, directory, app, dev) is imported by the routes it
+ * styles; dev styles only the development-only /dev routes, so their classes never ship in
+ * app.css. base.css alone styles what renders outside every page (the root not-found and error). Tailwind
  * emits only the classes of the files its @source lines name, and HeroUI v3 styles a
  * component only when its sheet is imported, so a hand-kept list drifts silently: a
  * route that renders a component from an unlisted folder ships it unstyled. This walks
@@ -24,7 +25,7 @@ const SOURCE_ROOTS = [SRC, SHARED_TS];
 const APP = path.join(SRC, "app");
 const STYLES = path.join(APP, "styles");
 const OUT = path.join(STYLES, "generated");
-export const AREAS = ["marketing", "content", "directory", "app"];
+export const AREAS = ["marketing", "content", "directory", "app", "dev"];
 export const BASE = "base";
 const ROUTE_FILES = ["layout", "template", "loading", "error", "not-found"];
 // Rendered in place of the root layout, so no area layout's stylesheet is ever above it.

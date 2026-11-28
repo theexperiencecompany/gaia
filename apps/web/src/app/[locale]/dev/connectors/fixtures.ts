@@ -2,6 +2,7 @@ import type {
   ApprovalRequestEntryData,
   ConnectorCardInfo,
   IntegrationAccountsResponse,
+  IntegrationConnectionState,
   MyIntegrationItem,
   ToolCallsDataEntryData,
 } from "@shared/api/generated";
@@ -11,6 +12,17 @@ export const PENDING_KEY_MARKER = "pending";
 /** A key the service refuses, so the card shows the API's failure copy. */
 export const REFUSED_KEY_MARKER = "revoked";
 
+/** The state the server sends with a connector in each status (a saved, unconnected one reads as never connected). */
+const CONNECTOR_STATE: Record<
+  MyIntegrationItem["status"],
+  IntegrationConnectionState
+> = {
+  connected: "connected",
+  expired: "expired",
+  created: "disconnected",
+  not_connected: "disconnected",
+};
+
 const CONNECTOR_DEFAULTS = {
   category: "developer",
   managedBy: "connector",
@@ -18,6 +30,8 @@ const CONNECTOR_DEFAULTS = {
   authType: "bearer",
   available: true,
   status: "not_connected",
+  connectionState: "disconnected",
+  disconnectRemoves: false,
   toolCount: 1,
 } as const satisfies Partial<MyIntegrationItem>;
 
@@ -82,6 +96,7 @@ export function draftedConnector(ownerId: string | null): MyIntegrationItem {
       "Plausible is privacy-friendly web analytics. GAIA can read visitors, pageviews, sources and goals for your sites.",
     source: "custom",
     status: "created",
+    connectionState: CONNECTOR_STATE.created,
     createdBy: ownerId,
     isPublic: false,
     iconUrl: "https://www.google.com/s2/favicons?domain=plausible.io&sz=256",
@@ -90,6 +105,8 @@ export function draftedConnector(ownerId: string | null): MyIntegrationItem {
       allowedHosts: ["plausible.io"],
       keyLabel: "Plausible API key",
       tokenUrl: "https://plausible.io/settings/api-keys",
+      command: "METHOD https://plausible.io/api/v1/...",
+      installs: [],
     },
   };
 }
@@ -151,6 +168,7 @@ export function withStatus(
   return {
     ...integration,
     status,
+    connectionState: CONNECTOR_STATE[status],
     expiredAt: status === "expired" ? "2026-11-26T18:40:00Z" : null,
   };
 }

@@ -75,12 +75,18 @@ describe("bundles come from the import graph", () => {
     );
   });
 
-  it("a dev-only page (page.dev.tsx) is a route of the area its layout imports", () => {
+  it("a dev-only page (page.dev.tsx) is styled by the dev sheet and never by app.css", () => {
     const devPage = path.join(
       WEB_DIR,
-      "src/app/[locale]/dev/tool-gallery/page.dev.tsx",
+      "src/app/[locale]/dev/connectors/page.dev.tsx",
     );
-    expect(areaEntries("app")).toContain(devPage);
+    expect(areaEntries("dev")).toContain(devPage);
+    expect(areaEntries("app")).not.toContain(devPage);
+    const appSources = readFileSync(
+      path.join(WEB_DIR, generated("app")),
+      "utf8",
+    );
+    expect(appSources).not.toContain("[locale]/dev/");
   });
 
   for (const bundle of BUNDLES) {
