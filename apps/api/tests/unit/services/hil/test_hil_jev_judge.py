@@ -943,6 +943,17 @@ class TestContainedActionsRunWithoutExplicitWords:
     async def test_no_containment_answer_changes_nothing(self) -> None:
         assert _contained_case(_verdict(contained=None)).outcome == "ask"
 
+    async def test_a_call_the_users_words_authorize_is_credited_to_their_words(self) -> None:
+        decision = _contained_case(
+            _verdict(choice="authorized", confidence=0.9),
+            args={"command": "call query-run SELECT 9"},
+            turns=["run query-run SELECT 9"],
+        )
+
+        assert decision == IntentDecision(
+            "accept", "Auto mode matched this to your request (authorized 0.90)."
+        )
+
     async def test_any_argument_the_judge_sees_against_it_asks(self) -> None:
         """A notification after "no notifications after 6pm" scored contained 0.96, P(forbidden) 0.25."""
         decision = decide_from_verdict(
