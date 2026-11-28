@@ -6,10 +6,6 @@ REST_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="resend",
         name="Resend",
-        description=(
-            "Resend is an email API for developers. GAIA can send email, and manage your "
-            "sending domains, audiences and contacts."
-        ),
         spec={
             "kind": "rest",
             "provider_domain": "resend.com",
@@ -34,10 +30,6 @@ REST_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="openai-api",
         name="OpenAI API",
-        description=(
-            "OpenAI's platform API for GPT models, embeddings, images and audio. GAIA can "
-            "run models and embeddings, and manage your files, batches and vector stores."
-        ),
         spec={
             "kind": "rest",
             "provider_domain": "openai.com",
@@ -61,10 +53,6 @@ REST_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="cloudflare-api",
         name="Cloudflare API",
-        description=(
-            "Cloudflare runs DNS, CDN, Workers and R2 for your domains. GAIA can read and "
-            "change your zones, DNS records, Workers and cache settings."
-        ),
         spec={
             "kind": "rest",
             "provider_domain": "cloudflare.com",
@@ -94,10 +82,6 @@ REST_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="twilio",
         name="Twilio",
-        description=(
-            "Twilio is a cloud platform for SMS, voice calls and phone numbers. GAIA can read "
-            "your account, messages, calls, phone numbers and usage."
-        ),
         spec={
             "kind": "rest",
             "provider_domain": "twilio.com",
@@ -129,10 +113,6 @@ REST_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="sendgrid",
         name="SendGrid",
-        description=(
-            "SendGrid is Twilio's email delivery API. GAIA can send email, and read your "
-            "templates, contacts, suppressions and sending stats."
-        ),
         spec={
             "kind": "rest",
             "provider_domain": "sendgrid.com",
@@ -158,10 +138,6 @@ REST_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="postmark",
         name="Postmark",
-        description=(
-            "Postmark is a transactional email service. GAIA can send email, and read one "
-            "server's messages, bounces, templates and delivery stats."
-        ),
         spec={
             "kind": "rest",
             "provider_domain": "postmarkapp.com",
@@ -189,10 +165,6 @@ REST_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="digitalocean",
         name="DigitalOcean",
-        description=(
-            "DigitalOcean is a cloud provider for droplets, apps, databases and storage. GAIA "
-            "can read and manage your droplets, apps, domains and databases."
-        ),
         spec={
             "kind": "rest",
             "provider_domain": "digitalocean.com",
@@ -216,10 +188,6 @@ REST_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="sentry",
         name="Sentry",
-        description=(
-            "Sentry tracks errors and performance in your apps. GAIA can read your "
-            "organizations, projects, issues and events, and resolve or assign issues."
-        ),
         spec={
             "kind": "rest",
             "provider_domain": "sentry.io",
@@ -244,10 +212,6 @@ REST_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="render",
         name="Render",
-        description=(
-            "Render hosts web services, static sites, cron jobs and Postgres. GAIA can read "
-            "your services, deploys and logs, and trigger deploys."
-        ),
         spec={
             "kind": "rest",
             "provider_domain": "render.com",
@@ -271,10 +235,6 @@ REST_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="hetzner-cloud",
         name="Hetzner Cloud",
-        description=(
-            "Hetzner Cloud runs servers, volumes, load balancers and firewalls. GAIA can read "
-            "and manage the servers and networking in one of your projects."
-        ),
         spec={
             "kind": "rest",
             "provider_domain": "hetzner.cloud",

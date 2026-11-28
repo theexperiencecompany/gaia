@@ -10,14 +10,10 @@ SDK_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="openai-sdk",
         name="OpenAI Python SDK",
-        description=(
-            "OpenAI's official Python SDK for GPT models, embeddings, images and audio. GAIA "
-            "can run Python scripts that call your OpenAI account through the SDK."
-        ),
         spec={
             "kind": "sdk",
             "provider_domain": "openai.com",
-            "capability": "Run Python scripts against your OpenAI account with the official SDK",
+            "capability": "Script your OpenAI account with the official Python SDK",
             "sdk_runtime": "python",
             "install": [{"manager": "pip", "name": "openai", "version": "3.60.0"}],
             "credential": {
@@ -45,14 +41,10 @@ SDK_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="stripe-sdk",
         name="Stripe Python SDK",
-        description=(
-            "Stripe's official Python SDK for payments, customers and subscriptions. GAIA can "
-            "run Python scripts that read and manage your Stripe account through the SDK."
-        ),
         spec={
             "kind": "sdk",
             "provider_domain": "stripe.com",
-            "capability": "Run Python scripts against your Stripe account with the official SDK",
+            "capability": "Script your Stripe account with the official Python SDK",
             "sdk_runtime": "python",
             "install": [{"manager": "pip", "name": "stripe", "version": "17.1.0"}],
             "credential": {
@@ -82,14 +74,10 @@ SDK_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="boto3",
         name="AWS SDK for Python (boto3)",
-        description=(
-            "boto3 is Amazon's official Python SDK for every AWS service. GAIA can run Python "
-            "scripts that read and manage your AWS resources, such as S3, EC2 and Lambda."
-        ),
         spec={
             "kind": "sdk",
             "provider_domain": "amazonaws.com",
-            "capability": "Run Python scripts against your AWS account with boto3",
+            "capability": "Script your AWS account with boto3",
             "sdk_runtime": "python",
             "install": [{"manager": "pip", "name": "boto3", "version": "1.44.13"}],
             "credential": {
@@ -118,14 +106,10 @@ SDK_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="resend-sdk",
         name="Resend Python SDK",
-        description=(
-            "Resend's official Python SDK for its developer email API. GAIA can run Python "
-            "scripts that send email and manage your domains, audiences and contacts."
-        ),
         spec={
             "kind": "sdk",
             "provider_domain": "resend.com",
-            "capability": "Run Python scripts that send email and manage domains with Resend",
+            "capability": "Script email and domains with the Resend Python SDK",
             "sdk_runtime": "python",
             "install": [{"manager": "pip", "name": "resend", "version": "2.56.2"}],
             "credential": {
