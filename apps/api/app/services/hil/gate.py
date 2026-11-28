@@ -43,6 +43,7 @@ from app.models.hil_models import (
     ApprovalLedgerDocument,
     ApprovalProposal,
 )
+from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
 from app.services.analytics_service import capture
 from app.services.conversation.work_log import (
@@ -468,10 +469,8 @@ async def _judged_call(
             summary=summary,
             tool_schema=tool_schema(tool),
         )
-    draft_id = call.args.get("draft_id")
-    if not isinstance(draft_id, str) or not draft_id:
-        raise LookupError("the draft send names no draft_id")
-    draft = await read_gmail_draft(user_id, draft_id, account=call.account)
+    send = GmailSendDraftArguments.model_validate(call.args)
+    draft = await read_gmail_draft(user_id, send.draft_id, account=call.account)
     return draft_send_call(draft, summary)
 
 

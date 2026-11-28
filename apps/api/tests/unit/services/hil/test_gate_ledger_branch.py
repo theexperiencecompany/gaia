@@ -33,7 +33,7 @@ from app.services.hil.intent import (
 )
 from app.services.hil.jev_judge import JevIntentJudge
 from app.services.hil.prompts import GATE_ERROR_TEMPLATE
-from app.services.hil.utils import GatedApproval, GatedCall
+from app.services.hil.utils import GatedApproval, GatedCall, unpack_tool_call
 from app.services.hil.when import UserClock
 from app.utils.general_utils import ELLIPSIS
 from app.utils.timezone import Timezone
@@ -884,6 +884,7 @@ class TestLedgerAutoMode:
             sender="Dhruv <work@acme.com>"
         )
         assert call.tool_schema is None
+        assert call.summary == "Send your saved draft"
         assert call.grounded_targets == ("vee@fund.com", "work@acme.com")
 
     async def test_a_draft_send_reads_the_draft_from_the_account_it_sends_as(
@@ -910,10 +911,41 @@ class TestLedgerAutoMode:
         reader = AsyncMock(side_effect=LookupError("Gmail returned draft r-77 without its message"))
 
         with patch(f"{MODULE}.read_gmail_draft", new=reader):
-            await gate.decide_tool_call(
+            result = await gate.decide_tool_call(
                 gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77"})
             )
 
+        assert result is not None
+        assert (
+            "Auto mode wasn't sure: GAIA could not read this draft from Gmail to check who it "
+            "goes to, so this waits for you." in str(result.content)
+        )
+        gate_seams.judge.assert_not_awaited()
+        gate_seams.ledger.register.assert_awaited_once()
+
+    async def test_an_unreadable_draft_is_an_ask_decision(self, gate_seams: GateSeams) -> None:
+        request = gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77"})
+        context = gate.read_gate_context(request)
+        assert context is not None
+        reader = AsyncMock(side_effect=LookupError("Gmail returned draft r-77 without its message"))
+
+        with patch(f"{MODULE}.read_gmail_draft", new=reader):
+            decision = await gate._judge(
+                request, context, unpack_tool_call(request), "Send your saved draft"
+            )
+
+        assert decision.outcome == "ask"
+
+    async def test_a_draft_send_naming_no_draft_asks_without_reading_gmail(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        reader = AsyncMock()
+
+        with patch(f"{MODULE}.read_gmail_draft", new=reader):
+            await gate.decide_tool_call(gated_request(name="GMAIL_SEND_DRAFT", args={}))
+
+        reader.assert_not_awaited()
         gate_seams.judge.assert_not_awaited()
         gate_seams.ledger.register.assert_awaited_once()
 

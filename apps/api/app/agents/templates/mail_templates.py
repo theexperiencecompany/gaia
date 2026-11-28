@@ -1,7 +1,7 @@
 """Templates for mail-related tool responses."""
 
 import base64
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 import email.message
 import email.parser
 import email.policy
@@ -324,24 +324,23 @@ def _attachment_metadata(payload: GmailMessagePart | None) -> list[GmailAttachme
     small attachment's bytes sit inline in body.data, so its attachmentId is None.
     Returns [] for a metadata-format message (no parts).
     """
-    out: list[GmailAttachmentMetadata] = []
+    return [
+        {
+            "filename": part.filename,
+            "mimeType": part.mime_type,
+            "size": part.body.size if part.body else None,
+            "attachmentId": part.body.attachment_id if part.body else None,
+        }
+        for part in _attachment_parts(payload or GmailMessagePart())
+    ]
 
-    def walk(part: GmailMessagePart) -> None:
-        body = part.body
-        if part.filename:
-            out.append(
-                {
-                    "filename": part.filename,
-                    "mimeType": part.mime_type,
-                    "size": body.size if body else None,
-                    "attachmentId": body.attachment_id if body else None,
-                }
-            )
-        for sub in part.parts:
-            walk(sub)
 
-    walk(payload or GmailMessagePart())
-    return out
+def _attachment_parts(part: GmailMessagePart) -> Iterator[GmailMessagePart]:
+    """Yield every part of the MIME tree that carries a filename, depth first."""
+    if part.filename:
+        yield part
+    for sub in part.parts:
+        yield from _attachment_parts(sub)
 
 
 # Template for minimal message representation
@@ -447,9 +446,9 @@ def draft_email(message: RelayedGmailMessage, thread_participants: list[str]) ->
         bcc=_addresses(parser.bcc),
         subject=parser.subject,
         attachments=[
-            attachment["filename"]
-            for attachment in _attachment_metadata(message.payload)
-            if attachment["filename"]
+            part.filename
+            for part in _attachment_parts(message.payload or GmailMessagePart())
+            if part.filename
         ],
         body=parser.text_content.strip(),
         thread_participants=thread_participants,
