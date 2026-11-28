@@ -1,10 +1,15 @@
 {
   "routes": [
     "/about",
+    "/faq",
     "/integrations",
+    "/manifesto",
     "/notifications",
     "/pins",
+    "/privacy",
     "/settings/[section]",
+    "/terms",
+    "/thanks",
     "/todos",
     "/todos/priority/[priority]",
     "/todos/today",

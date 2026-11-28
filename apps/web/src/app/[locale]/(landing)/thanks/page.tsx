@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 
+import { EffectMarketingThanksBranch } from "@/components/effect/EffectMarketingBranch";
 import JsonLd from "@/components/seo/JsonLd";
-import { tools } from "@/data/tools";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
+import { toolCategories, tools } from "@/data/tools";
 import Thanks from "@/features/thanks/components/Thanks";
 import {
   generateBreadcrumbSchema,
@@ -91,7 +93,16 @@ async function fetchToolsMetadata(): Promise<Record<string, ToolMetadata>> {
   }
 }
 
-export default async function ThanksPage() {
+interface ThanksPageProps {
+  searchParams: Promise<{ effect?: string }>;
+}
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+export default async function ThanksPage({
+  searchParams,
+}: Readonly<ThanksPageProps>) {
+  const { effect } = await searchParams;
   const toolsMetadata = await fetchToolsMetadata();
   const webPageSchema = generateWebPageSchema(
     "Tools We Love",
@@ -110,7 +121,16 @@ export default async function ThanksPage() {
   return (
     <>
       <JsonLd data={[webPageSchema, breadcrumbSchema]} />
-      <Thanks toolsMetadata={toolsMetadata} />
+      {effect === "1" && EFFECT_UI_ENABLED ? (
+        <EffectMarketingThanksBranch
+          apiBaseUrl={API_BASE_URL}
+          tools={tools}
+          categories={toolCategories}
+          metadata={toolsMetadata}
+        />
+      ) : (
+        <Thanks toolsMetadata={toolsMetadata} />
+      )}
     </>
   );
 }

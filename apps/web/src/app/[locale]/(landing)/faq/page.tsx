@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 
+import { EffectMarketingFAQBranch } from "@/components/effect/EffectMarketingBranch";
 import JsonLd from "@/components/seo/JsonLd";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import FAQPageClient from "@/features/faq/components/FAQPageClient";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import { getAllFAQs, getFAQSchema } from "@/lib/faq";
@@ -29,7 +31,16 @@ export const metadata: Metadata = generatePageMetadata({
   ],
 });
 
-export default function FAQPage() {
+interface FAQPageProps {
+  searchParams: Promise<{ effect?: string }>;
+}
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+export default async function FAQPage({
+  searchParams,
+}: Readonly<FAQPageProps>) {
+  const { effect } = await searchParams;
   const faqs = getAllFAQs();
   const faqSchema = getFAQSchema();
   const webPageSchema = generateWebPageSchema(
@@ -56,8 +67,14 @@ export default function FAQPage() {
           generateProductSchema(),
         ]}
       />
-      <FAQPageClient faqs={faqs} />
-      <FinalSection />
+      {effect === "1" && EFFECT_UI_ENABLED ? (
+        <EffectMarketingFAQBranch apiBaseUrl={API_BASE_URL} faqs={faqs} />
+      ) : (
+        <>
+          <FAQPageClient faqs={faqs} />
+          <FinalSection />
+        </>
+      )}
     </>
   );
 }

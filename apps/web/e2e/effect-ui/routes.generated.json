@@ -177,7 +177,7 @@
   {
     "path": "/c/[id]",
     "file": "src/app/[locale]/(main)/c/[id]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": true,
     "reason": "Conversation ids belong to the seeded dev user; /c covers the chat shell."
   },
@@ -275,7 +275,7 @@
   {
     "path": "/faq",
     "file": "src/app/[locale]/(landing)/faq/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -387,7 +387,7 @@
   {
     "path": "/manifesto",
     "file": "src/app/[locale]/(landing)/manifesto/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -457,7 +457,7 @@
   {
     "path": "/privacy",
     "file": "src/app/[locale]/(landing)/privacy/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -513,14 +513,14 @@
   {
     "path": "/terms",
     "file": "src/app/[locale]/(landing)/terms/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/thanks",
     "file": "src/app/[locale]/(landing)/thanks/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },

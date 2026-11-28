@@ -1,8 +1,10 @@
 import { Link } from "@heroui/link";
 import type { Metadata } from "next";
 
+import { EffectMarketingPrivacyBranch } from "@/components/effect/EffectMarketingBranch";
 import JsonLd from "@/components/seo/JsonLd";
 import { SiteLink } from "@/components/seo/SiteLink";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import {
   generateBreadcrumbSchema,
   generatePageMetadata,
@@ -924,7 +926,14 @@ function PrivacyClosingSections() {
   );
 }
 
-const PrivacyPolicy = () => {
+interface PrivacyPageProps {
+  searchParams: Promise<{ effect?: string }>;
+}
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+const PrivacyPolicy = async ({ searchParams }: Readonly<PrivacyPageProps>) => {
+  const { effect } = await searchParams;
   const privacySchema = generateWebPageSchema(
     "Privacy Policy",
     "Review GAIA's Privacy Policy to learn how we collect, use, and protect your personal data.",
@@ -942,17 +951,21 @@ const PrivacyPolicy = () => {
   return (
     <>
       <JsonLd data={[privacySchema, breadcrumbSchema]} />
-      <div className="flex w-full flex-col items-center justify-center">
-        <div className="privacy-policy w-full max-w-(--breakpoint-xl) px-4 pb-6 pt-24 sm:px-6 lg:px-8">
-          <PrivacyIntro />
-          <InformationWeCollect />
-          <HowWeUseInformation />
-          <DataSharingAndGoogleData />
-          <AssistantActionsAndSecurity />
-          <YourRightsAndRetention />
-          <PrivacyClosingSections />
+      {effect === "1" && EFFECT_UI_ENABLED ? (
+        <EffectMarketingPrivacyBranch apiBaseUrl={API_BASE_URL} />
+      ) : (
+        <div className="flex w-full flex-col items-center justify-center">
+          <div className="privacy-policy w-full max-w-(--breakpoint-xl) px-4 pb-6 pt-24 sm:px-6 lg:px-8">
+            <PrivacyIntro />
+            <InformationWeCollect />
+            <HowWeUseInformation />
+            <DataSharingAndGoogleData />
+            <AssistantActionsAndSecurity />
+            <YourRightsAndRetention />
+            <PrivacyClosingSections />
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 };

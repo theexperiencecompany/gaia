@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 
+import { EffectMarketingTermsBranch } from "@/components/effect/EffectMarketingBranch";
 import JsonLd from "@/components/seo/JsonLd";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import {
   generateBreadcrumbSchema,
   generatePageMetadata,
@@ -699,7 +701,14 @@ function TermsClosing() {
   );
 }
 
-const TermsOfService = () => {
+interface TermsPageProps {
+  searchParams: Promise<{ effect?: string }>;
+}
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+const TermsOfService = async ({ searchParams }: Readonly<TermsPageProps>) => {
+  const { effect } = await searchParams;
   const termsSchema = generateWebPageSchema(
     "Terms of Service",
     "Review GAIA's Terms of Service to understand your rights, responsibilities, and the terms governing your use of our AI assistant platform.",
@@ -717,18 +726,22 @@ const TermsOfService = () => {
   return (
     <>
       <JsonLd data={[termsSchema, breadcrumbSchema]} />
-      <div className="flex w-full flex-col items-center justify-center">
-        <div className="privacy-policy w-full max-w-(--breakpoint-xl) px-4 pb-6 pt-24 sm:px-6 lg:px-8">
-          <TermsIntro />
-          <TermsAccounts />
-          <TermsPayments />
-          <TermsServiceAndContent />
-          <TermsThirdPartyAndTermination />
-          <TermsWarrantiesAndLiability />
-          <TermsDisputeResolution />
-          <TermsClosing />
+      {effect === "1" && EFFECT_UI_ENABLED ? (
+        <EffectMarketingTermsBranch apiBaseUrl={API_BASE_URL} />
+      ) : (
+        <div className="flex w-full flex-col items-center justify-center">
+          <div className="privacy-policy w-full max-w-(--breakpoint-xl) px-4 pb-6 pt-24 sm:px-6 lg:px-8">
+            <TermsIntro />
+            <TermsAccounts />
+            <TermsPayments />
+            <TermsServiceAndContent />
+            <TermsThirdPartyAndTermination />
+            <TermsWarrantiesAndLiability />
+            <TermsDisputeResolution />
+            <TermsClosing />
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 };
