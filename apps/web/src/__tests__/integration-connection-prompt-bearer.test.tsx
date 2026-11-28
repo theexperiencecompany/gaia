@@ -53,6 +53,7 @@ function bearerIntegration() {
     name: "TokenMCP",
     description: "Needs a token",
     status: "not_connected",
+    connectionState: "disconnected",
     source: "custom",
     available: true,
     authType: "bearer",
@@ -183,6 +184,7 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
         id: "gmail",
         name: "Gmail",
         status: "connected",
+        connectionState: "connected",
         source: "platform",
       },
     ];
@@ -223,6 +225,7 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
         id: "gmail",
         name: "Gmail",
         status: "connected",
+        connectionState: "connected",
         source: "platform",
       },
     ];
@@ -274,7 +277,13 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
   });
 
   it("offers Connect, not Retry, on a connector saved but never connected", () => {
-    integrations = [{ ...connectorIntegration(), status: "created" }];
+    integrations = [
+      {
+        ...connectorIntegration(),
+        status: "created",
+        connectionState: "disconnected",
+      },
+    ];
 
     renderCard("fly");
 
@@ -299,6 +308,36 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
     );
     expect(link.getAttribute("target")).toBe("_blank");
     expect(screen.getByLabelText("API token")).toBeDefined();
+  });
+
+  it("names the command a drafted connector runs and what it installs, before the key is pasted", () => {
+    const drafted = connectorIntegration();
+    integrations = [
+      {
+        ...drafted,
+        connector: {
+          ...drafted.connector,
+          command: "flyctl ...",
+          installs: ["flyctl 0.3.40 from https://github.com/superfly/flyctl"],
+        },
+      },
+    ];
+
+    renderCard("fly");
+
+    expect(
+      screen.getByText(
+        "after installing flyctl 0.3.40 from https://github.com/superfly/flyctl",
+        { exact: false },
+      ),
+    ).toBeDefined();
+    expect(screen.getByText("flyctl ...")).toBeDefined();
+  });
+
+  it("names no command for a connector GAIA ships", () => {
+    renderCard("fly");
+
+    expect(screen.queryByText(/^Runs/)).toBeNull();
   });
 
   it("says Verifying while the key is checked, then who it connected as", async () => {
@@ -339,7 +378,13 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
   });
 
   it("still names the connected account after the chat is reloaded", () => {
-    integrations = [{ ...connectorIntegration(), status: "connected" }];
+    integrations = [
+      {
+        ...connectorIntegration(),
+        status: "connected",
+        connectionState: "connected",
+      },
+    ];
     storedAccounts = [{ id: "a1", displayName: "ada@fly.io", isPrimary: true }];
 
     renderCard("fly");

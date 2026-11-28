@@ -136,8 +136,7 @@ function IntegrationConnectCard({
 
   const state = connectionPromptState(
     { expired, add_account: addAccount },
-    integration.status,
-    integration.managedBy,
+    integration.connectionState,
   );
   const isConnected = phase === "connected" || state === "connected";
   const isAvailable = integration.source === "custom" || integration.available;

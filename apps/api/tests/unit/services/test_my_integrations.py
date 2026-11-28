@@ -13,6 +13,7 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.integrations import IntegrationStatus
+from app.models.hil_models import HILPreferences
 from app.models.integration_models import (
     IntegrationResponse,
     StoredIntegrationTool,
@@ -28,9 +29,11 @@ from app.schemas.integrations.responses import (
     MyIntegrationsResponse,
 )
 from app.services.composio import auth_config_resolver
+from app.services.hil.tool_key import ConnectorCommand, connector_command_key
 from app.services.integrations import my_integrations
 from app.services.integrations.my_integrations import get_integration_tools, get_my_integrations
 from app.utils.errors import AppError
+from tests.connector_factories import make_connector_spec
 
 _MOD = "app.services.integrations.my_integrations"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -487,7 +490,7 @@ class TestGetMyIntegrations:
 
 class TestGetIntegrationTools:
     async def test_platform_integration_always_readable(self, mock_deps: SimpleNamespace) -> None:
-        mock_deps.resolve.return_value = SimpleNamespace(source="platform", custom_doc=None)
+        mock_deps.resolve.return_value = SimpleNamespace(source="platform", connector_config=None)
         mock_deps.tools.return_value = [
             IntegrationToolApproval(name="a", approval_key="a"),
             IntegrationToolApproval(name="b", approval_key="b"),
@@ -501,7 +504,7 @@ class TestGetIntegrationTools:
 
     async def test_public_custom_integration_readable(self, mock_deps: SimpleNamespace) -> None:
         mock_deps.resolve.return_value = SimpleNamespace(
-            source="custom", custom_doc={"is_public": True, "created_by": "other"}
+            source="custom", is_public=True, created_by="other", connector_config=None
         )
 
         await get_integration_tools("custom-tool", USER_ID)
@@ -511,7 +514,7 @@ class TestGetIntegrationTools:
 
     async def test_own_custom_integration_readable(self, mock_deps: SimpleNamespace) -> None:
         mock_deps.resolve.return_value = SimpleNamespace(
-            source="custom", custom_doc={"is_public": False, "created_by": USER_ID}
+            source="custom", is_public=False, created_by=USER_ID, connector_config=None
         )
 
         await get_integration_tools("custom-tool", USER_ID)
@@ -520,7 +523,7 @@ class TestGetIntegrationTools:
 
     async def test_private_custom_in_workspace_readable(self, mock_deps: SimpleNamespace) -> None:
         mock_deps.resolve.return_value = SimpleNamespace(
-            source="custom", custom_doc={"is_public": False, "created_by": "other"}
+            source="custom", is_public=False, created_by="other", connector_config=None
         )
         mock_deps.has.return_value = True
 
@@ -530,7 +533,7 @@ class TestGetIntegrationTools:
 
     async def test_private_custom_forbidden(self, mock_deps: SimpleNamespace) -> None:
         mock_deps.resolve.return_value = SimpleNamespace(
-            source="custom", custom_doc={"is_public": False, "created_by": "other"}
+            source="custom", is_public=False, created_by="other", connector_config=None
         )
         mock_deps.has.return_value = False
 
@@ -538,6 +541,25 @@ class TestGetIntegrationTools:
             await get_integration_tools("custom-tool", USER_ID)
 
         assert exc_info.value.status_code == 403
+        mock_deps.tools.assert_not_awaited()
+
+    async def test_a_connector_lists_the_command_types_the_user_remembered(
+        self, mock_deps: SimpleNamespace
+    ) -> None:
+        mine = connector_command_key(ConnectorCommand("conn-1", "POST /emails"))
+        other = connector_command_key(ConnectorCommand("conn-2", "POST /emails"))
+        mock_deps.resolve.return_value = SimpleNamespace(
+            source="custom",
+            is_public=False,
+            created_by=USER_ID,
+            connector_config=make_connector_spec("rest"),
+        )
+        prefs = HILPreferences(tool_overrides={mine: False, other: False, "GMAIL_SEND_EMAIL": True})
+
+        with patch.object(my_integrations, "get_hil_preferences", AsyncMock(return_value=prefs)):
+            response = await get_integration_tools("conn-1", USER_ID)
+
+        assert [(t.name, t.approval_key) for t in response.tools] == [("POST /emails", mine)]
         mock_deps.tools.assert_not_awaited()
 
     async def test_unresolved_returns_empty_response(self, mock_deps: SimpleNamespace) -> None:

@@ -3,10 +3,11 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 from pydantic.alias_generators import to_camel
 
-from app.constants.integrations import IntegrationStatus, ToolsSetup
+from app.constants.connectors import MANAGED_BY_CONNECTOR
+from app.constants.integrations import IntegrationConnectionState, IntegrationStatus, ToolsSetup
 from app.models.connector_models import ConnectorCardInfo
 from app.models.oauth_models import IntegrationContent, ManagedBy
 from app.schemas.common import ResponseModel, SuccessResponse
@@ -166,6 +167,27 @@ class MyIntegrationItem(CamelModel, CloneCountMixin):
     status: MyIntegrationStatus
     # When the upstream grant died, so the UI can say how long it has been broken.
     expired_at: datetime | None = None
+
+    @computed_field  # type: ignore[prop-decorator]  # pydantic's documented computed_field-on-property form
+    @property
+    def connection_state(self) -> IntegrationConnectionState:
+        """The state every surface renders; a connector added but never connected is not a pending sign-in."""
+        match self.status:
+            case IntegrationStatus.CONNECTED:
+                return IntegrationConnectionState.CONNECTED
+            case IntegrationStatus.EXPIRED:
+                return IntegrationConnectionState.EXPIRED
+            case IntegrationStatus.CREATED if self.managed_by != MANAGED_BY_CONNECTOR:
+                return IntegrationConnectionState.PENDING
+            case _:
+                return IntegrationConnectionState.DISCONNECTED
+
+    @computed_field  # type: ignore[prop-decorator]  # pydantic's documented computed_field-on-property form
+    @property
+    def disconnect_removes(self) -> bool:
+        """Whether disconnecting also removes it: a custom MCP goes, a connector stays to reconnect."""
+        return self.source == "custom" and self.managed_by != MANAGED_BY_CONNECTOR
+
     requires_auth: bool = False
     auth_type: Literal["none", "oauth", "bearer"] | None = None
     is_featured: bool = False

@@ -1,11 +1,7 @@
 import { Chip } from "@heroui/react";
 import { RedoIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
-import {
-  CONNECT_ACTION_LABEL,
-  formatRelativeTime,
-  integrationConnectionState,
-} from "@shared/utils";
+import { CONNECT_ACTION_LABEL, formatRelativeTime } from "@shared/utils";
 import type React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
@@ -16,10 +12,7 @@ const IntegrationRow: React.FC<{
   onConnect: (id: string) => void;
   onClick: (id: string) => void;
 }> = ({ integration, onConnect, onClick }) => {
-  const state = integrationConnectionState(
-    integration.status,
-    integration.managedBy,
-  );
+  const state = integration.connectionState;
   const isConnected = state === "connected";
   // Custom integrations are always available, platform integrations use available field
   const isAvailable = integration.source === "custom" || integration.available;

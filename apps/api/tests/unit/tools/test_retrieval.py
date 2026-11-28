@@ -1504,7 +1504,6 @@ class TestDiscoveryWithUnconnectedIntegrations:
 _CUSTOM_MCP = CustomMcpSubagent(
     id="abc123def456",
     name="Acme MCP",
-    managed_by="mcp",
     mcp_config=MCPConfig(server_url="https://mcp.acme.dev/v1", requires_auth=True),
 )
 _OWN_NAMESPACE = "mcp.acme.dev/v1"

@@ -9,17 +9,13 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 import re
-from urllib.parse import quote, quote_plus, urlsplit
+from urllib.parse import urlsplit
 
 from app.constants.browser import JEV_SECRET_MASK, JEV_SECRET_NAME_TYPED
 from app.schemas.browser import BrowserTaskSecret
 from app.services.browser.exceptions import BrowserAutomationError
+from app.utils.secret_forms import secret_variants
 from app.utils.sites import PLACEHOLDER, on_site
-
-
-def _encodings(value: str) -> set[str]:
-    """Return every form a value takes: as typed, and as a URL encodes it."""
-    return {value, quote_plus(value), quote(value)}
 
 
 class _Replacer:
@@ -49,13 +45,13 @@ def _masked_by_name(values: dict[str, str]) -> _Replacer:
         {
             form: f"<secret>{name}</secret>"
             for name, value in values.items()
-            for form in _encodings(value)
+            for form in secret_variants(value)
         }
     )
 
 
 def _masked(values: Iterable[str]) -> _Replacer:
-    return _Replacer({form: JEV_SECRET_MASK for value in values for form in _encodings(value)})
+    return _Replacer({form: JEV_SECRET_MASK for value in values for form in secret_variants(value)})
 
 
 class SecretWithheld(BrowserAutomationError):
@@ -124,7 +120,7 @@ class RunSecrets:
     def excerpt(self, text: str, cut: bool) -> str:
         """Mask text that was cut at its end: a value the cut split leaves no prefix behind."""
         if cut:
-            forms = {form for value in self._values.values() for form in _encodings(value)}
+            forms = {form for value in self._values.values() for form in secret_variants(value)}
             split = max(
                 (k for form in forms for k in range(len(form)) if text.endswith(form[:k])),
                 default=0,

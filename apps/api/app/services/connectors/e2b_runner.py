@@ -24,7 +24,6 @@ from app.constants.connectors import (
     CONNECTOR_SANDBOX_LIFETIME_SECONDS,
 )
 from app.constants.log_tags import LogTag
-from app.constants.providers import CredentialProviderName
 from app.services.connectors.install import install_script
 from app.services.connectors.rest_helper import REST_HELPER_SOURCE
 from app.services.connectors.runner import (
@@ -37,7 +36,7 @@ from app.services.connectors.runner import (
     run_result,
     runner_path,
 )
-from app.services.providers.provider_credentials_service import resolve as resolve_provider
+from app.services.sandbox.lifecycle import resolved_e2b_api_key
 from shared.py.wide_events import log
 
 _ROOT_USER = "root"
@@ -52,8 +51,8 @@ class E2BConnectorRunner:
 
     async def run(self, request: RunRequest) -> RunResult:
         started = time.monotonic()
-        config = await resolve_provider(CredentialProviderName.E2B)
-        if config is None or not config.api_key:
+        api_key = await resolved_e2b_api_key()
+        if not api_key:
             return failed_before_call(
                 RunOutcome.RUNNER_UNAVAILABLE, "no E2B API key is configured", started
             )
@@ -61,7 +60,7 @@ class E2BConnectorRunner:
             sandbox = await AsyncSandbox.create(
                 template=CONNECTOR_E2B_TEMPLATE,
                 timeout=CONNECTOR_SANDBOX_LIFETIME_SECONDS,
-                api_key=config.api_key,
+                api_key=api_key,
                 metadata={"purpose": CONNECTOR_E2B_PURPOSE},
                 network={
                     "allow_out": sorted({*request.install_hosts, *request.call_hosts}),
@@ -75,6 +74,12 @@ class E2BConnectorRunner:
             )
         try:
             return await _run_in(sandbox, request, started)
+        except (SandboxException, AuthenticationException) as error:
+            # The sandbox died or refused mid-call: the call never finished, so it is the runner's failure.
+            log.warning(f"{LogTag.SANDBOX} connector sandbox failed mid-call", error=str(error))
+            return failed_before_call(
+                RunOutcome.RUNNER_UNAVAILABLE, f"E2B sandbox failed mid-call: {error}", started
+            )
         finally:
             await sandbox.kill()
 

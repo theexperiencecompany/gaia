@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from encodings.utf_8 import IncrementalDecoder
 import errno
+from functools import partial
 import hashlib
 import io
 import os
@@ -86,6 +87,7 @@ __all__ = [
     "ensure_sandbox_network",
     "get_local_sandbox",
     "pop_local_sandbox",
+    "pump_stream",
     "run_docker",
     "spawn_process",
 ]
@@ -138,6 +140,14 @@ def _tar_bytes(name: str, content: bytes) -> bytes:
         info.uid, info.gid = os.getuid(), os.getgid()
         tar.addfile(info, io.BytesIO(content))
     return buffer.getvalue()
+
+
+async def pump_stream(stream: asyncio.StreamReader, deliver: Callable[[str], None]) -> None:
+    """Read a stream to its end, handing on each decoded piece; a character split across reads decodes whole."""
+    decoder = IncrementalDecoder(errors="replace")
+    while chunk := await stream.read(_STREAM_CHUNK_BYTES):
+        deliver(decoder.decode(chunk))
+    deliver(decoder.decode(b"", final=True))
 
 
 def _deliver(text: str, parts: list[str], callback: Callable[[str], None] | None) -> None:
@@ -590,20 +600,13 @@ class LocalDockerSandbox:
         stdout_parts: list[str] = []
         stderr_parts: list[str] = []
 
-        async def pump(
-            stream: asyncio.StreamReader,
-            parts: list[str],
-            callback: Callable[[str], None] | None,
-        ) -> None:
-            # Incremental, so a multi-byte character split across two reads decodes whole.
-            decoder = IncrementalDecoder(errors="replace")
-            while chunk := await stream.read(_STREAM_CHUNK_BYTES):
-                _deliver(decoder.decode(chunk), parts, callback)
-            _deliver(decoder.decode(b"", final=True), parts, callback)
-
         pumps = [
-            asyncio.create_task(pump(proc.stdout, stdout_parts, on_stdout)),
-            asyncio.create_task(pump(proc.stderr, stderr_parts, on_stderr)),
+            asyncio.create_task(
+                pump_stream(proc.stdout, partial(_deliver, parts=stdout_parts, callback=on_stdout))
+            ),
+            asyncio.create_task(
+                pump_stream(proc.stderr, partial(_deliver, parts=stderr_parts, callback=on_stderr))
+            ),
         ]
         waiter = asyncio.create_task(proc.wait())
         host_deadline = (

@@ -6,7 +6,7 @@ An approval a tracked todo parked on is that todo's, already a candidate.
 from collections.abc import Collection
 from dataclasses import dataclass
 
-from app.config.oauth_config import get_integration_by_id, get_integration_by_tool_slug
+from app.config.oauth_config import get_integration_by_tool_slug
 from app.config.settings import settings
 from app.constants.briefing import GAIA_APP_NAME, GAIA_SOURCE, BriefAction
 from app.constants.chat import CONVERSATION_PATH
@@ -19,20 +19,23 @@ from app.models.brief_candidate_models import (
 )
 from app.models.brief_item_models import ItemState
 from app.models.hil_models import ApprovalLedgerDocument
-from app.services.hil.tool_key import parse_hil_tool_key
+from app.services.hil.tool_key import ConnectorCommand, parse_hil_tool_key
+from app.services.integrations.integration_resolver import IntegrationResolver
 
 
-def _ledger_app(row: ApprovalLedgerDocument) -> tuple[str, str]:
+async def _ledger_app(row: ApprovalLedgerDocument) -> tuple[str, str]:
     """Name the app a ledger approval acts in, read off its tool; GAIA's own tools are GAIA's."""
     identity = parse_hil_tool_key(row.tool_key) if row.tool_key else None
-    integration = (
-        get_integration_by_id(identity.integration_id)
-        if identity is not None
-        else get_integration_by_tool_slug(row.tool_name)
+    if identity is None:
+        platform = get_integration_by_tool_slug(row.tool_name)
+        return (platform.id, platform.name) if platform else (GAIA_SOURCE, GAIA_APP_NAME)
+    integration_id = (
+        identity.connector_id if isinstance(identity, ConnectorCommand) else identity.integration_id
     )
-    if integration is None:
+    resolved = await IntegrationResolver.resolve(integration_id)
+    if resolved is None:
         return GAIA_SOURCE, GAIA_APP_NAME
-    return integration.id, integration.name
+    return resolved.integration_id, resolved.name
 
 
 @dataclass(frozen=True)
@@ -69,7 +72,7 @@ async def approval_candidates(
     for row in await approval_ledger_repository.list_pending_for_user(user_id):
         if row.owner_id and row.owner_id in covered_todo_ids:
             continue
-        source, app = _ledger_app(row)
+        source, app = await _ledger_app(row)
         candidates.append(
             _candidate(
                 source,

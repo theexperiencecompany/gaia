@@ -21,7 +21,7 @@ from app.constants.integrations import (
     ToolsSetup,
 )
 from app.helpers.slug_helpers import generate_integration_slug
-from app.models.connector_models import ConnectorCardInfo, ConnectorSpec
+from app.models.connector_models import ConnectorCardInfo, ConnectorSpec, StoredConnectorSpec
 from app.models.document_models import MongoDocument, UserScopedDocument
 from app.models.mcp_config import AuthType, MCPConfig
 from app.models.oauth_models import IntegrationContent, ManagedBy, OAuthIntegration
@@ -182,7 +182,7 @@ class Integration(MongoDocument):
     # Configuration (one of these based on managed_by)
     mcp_config: MCPConfig | None = None
     composio_config: ComposioConfigDoc | None = None
-    connector_config: ConnectorSpec | None = None
+    connector_config: StoredConnectorSpec | None = None
     # When a verify call last proved this connector's spec works; cleared when its spec changes (trust_fingerprint).
     connector_verified_at: datetime | None = None
 
@@ -218,7 +218,7 @@ class Integration(MongoDocument):
         """What this connector's connect card shows; None for an MCP or Composio integration."""
         if self.connector_config is None:
             return None
-        return ConnectorCardInfo.from_spec(self.connector_config)
+        return ConnectorCardInfo.from_spec(self.connector_config, from_catalog=False)
 
     model_config = ConfigDict(extra="ignore", json_encoders={datetime: lambda v: v.isoformat()})
 
@@ -304,6 +304,14 @@ class UserIntegrationDocument(UserScopedDocument):
     # GAIA id of the one tools act as when the caller names none.
     accounts: list[IntegrationAccount] = Field(default_factory=list)
     primary_account_id: str | None = None
+    # A connector only: the trust_fingerprint of the spec the user's connect approved.
+    connector_fingerprint: str | None = None
+
+    def approves_connector(self, fingerprint: str) -> bool:
+        """Say whether this connection is live and its connect approved the spec with this fingerprint."""
+        return (
+            self.status == IntegrationStatus.CONNECTED and self.connector_fingerprint == fingerprint
+        )
 
     def find_account(self, account_id: str) -> IntegrationAccount | None:
         """The account GAIA knows by account_id."""

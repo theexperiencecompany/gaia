@@ -11,7 +11,7 @@ from app.services.connectors.connect import (
 )
 from app.services.connectors.runner import RunOutcome
 from app.services.connectors.service import CallFailure, ConnectorCallResult
-from tests.connector_factories import make_connector_doc, make_connector_spec
+from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 
 MODULE = "app.services.connectors.connect"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -59,8 +59,10 @@ class _Patched:
         self.save_accounts = AsyncMock()
         self.publish_connected = AsyncMock()
         self.integrations = MagicMock(update=AsyncMock())
+        self.users = MagicMock(set_connector_fingerprint=AsyncMock())
+        self.stored = stored_connectors(doc or _doc())
         self.patches = [
-            patch(f"{MODULE}.load_connector", AsyncMock(return_value=(doc or _doc(), SPEC))),
+            patch(f"{MODULE}.user_integration_repository", self.users),
             patch(f"{MODULE}.run_with_secret", AsyncMock(return_value=result)),
             patch(f"{MODULE}.MCPTokenStore", MagicMock(return_value=self.store)),
             patch(f"{MODULE}.save_accounts", self.save_accounts),
@@ -72,6 +74,7 @@ class _Patched:
         ]
 
     def __enter__(self) -> "_Patched":
+        self.stored.__enter__()
         for p in self.patches:
             p.start()
         return self
@@ -79,6 +82,7 @@ class _Patched:
     def __exit__(self, *_: object) -> None:
         for p in self.patches:
             p.stop()
+        self.stored.__exit__(None, None, None)
 
 
 async def test_a_verified_key_is_stored_with_the_account_it_names_and_resumes_the_task() -> None:
@@ -90,6 +94,10 @@ async def test_a_verified_key_is_stored_with_the_account_it_names_and_resumes_th
     [account] = patched.save_accounts.await_args.args[2]
     assert account.label == "octocat"
     patched.publish_connected.assert_awaited_once_with(USER_ID, CONNECTOR_ID)
+    # The connect approves this exact spec; a later change to it asks again.
+    patched.users.set_connector_fingerprint.assert_awaited_once_with(
+        USER_ID, CONNECTOR_ID, SPEC.trust_fingerprint()
+    )
 
 
 async def test_a_refused_key_is_never_stored_and_the_card_says_how_to_fix_it() -> None:
@@ -140,6 +148,7 @@ def test_a_backtracking_identity_regex_gives_up_instead_of_freezing_the_worker()
 
 async def test_only_the_owner_connecting_marks_a_connector_verified_for_publishing() -> None:
     adopted = make_connector_doc(CONNECTOR_ID, "someone-else", SPEC, name="GitHub CLI")
+    adopted.is_public = True
     with _Patched(_result(None, '{"login":"octocat"}'), doc=adopted) as patched:
         await connect_connector(USER_ID, CONNECTOR_ID, "ghp_key")
 

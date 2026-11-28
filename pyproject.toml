@@ -108,6 +108,7 @@ ignore_decorators = [
   "@model_validator",
   "@field_serializer",
   "@model_serializer",
+  "@computed_field",  # pydantic serializes the property into every response that carries the model
   "@router.*",
   "@app.exception_handler",
   "@composio.tools.custom_tool",

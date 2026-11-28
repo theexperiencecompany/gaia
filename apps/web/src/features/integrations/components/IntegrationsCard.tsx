@@ -2,16 +2,13 @@ import type { Key } from "@heroui/react";
 import { Accordion, Tooltip } from "@heroui/react";
 import { Add01Icon, ConnectIcon, RedoIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
-import {
-  CONNECT_ACTION_LABEL,
-  INTEGRATION_STATE_ORDER,
-  integrationConnectionState,
-} from "@shared/utils";
+import { CONNECT_ACTION_LABEL } from "@shared/utils";
 import type React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
+import { byConnectionStateThenName } from "@/features/integrations/utils/catalog";
 import { useRouter } from "@/i18n/navigation";
 import { useIntegrationsAccordion } from "@/stores/uiStore";
 
@@ -32,10 +29,7 @@ const IntegrationItem: React.FC<{
   onClick: (id: string) => void;
   size: keyof typeof ITEM_SIZE_CLASSES;
 }> = ({ integration, onConnect, onClick, size }) => {
-  const state = integrationConnectionState(
-    integration.status,
-    integration.managedBy,
-  );
+  const state = integration.connectionState;
   const isConnected = state === "connected";
   // Custom integrations are always available, platform integrations use available field
   const isAvailable = integration.source === "custom" || integration.available;
@@ -197,19 +191,7 @@ export const IntegrationsCard: React.FC<IntegrationsCardProps> = ({
               <Accordion.Body>
                 <div className="grid grid-cols-2 gap-2 pl-1">
                   {myIntegrations
-                    .toSorted((a, b) => {
-                      // Needs-attention first, then connected, then alphabetically
-                      const aOrder =
-                        INTEGRATION_STATE_ORDER[
-                          integrationConnectionState(a.status, a.managedBy)
-                        ];
-                      const bOrder =
-                        INTEGRATION_STATE_ORDER[
-                          integrationConnectionState(b.status, b.managedBy)
-                        ];
-                      if (aOrder !== bOrder) return aOrder - bOrder;
-                      return a.name.localeCompare(b.name);
-                    })
+                    .toSorted(byConnectionStateThenName)
                     .map((integration) => (
                       <IntegrationItem
                         key={integration.id}

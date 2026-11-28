@@ -24,6 +24,8 @@ const ASANA: MyIntegrationItem = {
   description: "Asana integration",
   category: "productivity",
   status: "not_connected",
+  connectionState: "disconnected",
+  disconnectRemoves: false,
   managedBy: "composio",
   source: "platform",
   slug: "asana",

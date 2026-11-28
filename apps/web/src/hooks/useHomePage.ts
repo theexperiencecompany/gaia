@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  CONNECT_ACTION_LABEL,
-  getSimpleTimeGreeting,
-  integrationConnectionState,
-} from "@shared/utils";
+import { CONNECT_ACTION_LABEL, getSimpleTimeGreeting } from "@shared/utils";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useCalendarsQuery } from "@/features/calendar/hooks/useCalendarsQuery";
 import { useUpcomingEventsQuery } from "@/features/calendar/hooks/useUpcomingEventsQuery";
@@ -20,12 +16,10 @@ export function useHomePage() {
 
   // Check integrations. The state (not just the boolean) drives the CTA verb, so
   // an integration whose grant died offers Reconnect instead of a first-time Connect.
-  const calendarState = integrationConnectionState(
-    getIntegrationStatus("googlecalendar")?.status,
-  );
-  const gmailState = integrationConnectionState(
-    getIntegrationStatus("gmail")?.status,
-  );
+  const calendarState =
+    getIntegrationStatus("googlecalendar")?.connectionState ?? "disconnected";
+  const gmailState =
+    getIntegrationStatus("gmail")?.connectionState ?? "disconnected";
   const isCalendarConnected = calendarState === "connected";
   const isGmailConnected = gmailState === "connected";
 

@@ -17,7 +17,10 @@ import type {
   IntegrationConnectOptions,
   IntegrationStatus,
 } from "../types";
-import { byConnectionStateThenName } from "../utils/catalog";
+import {
+  byConnectionStateThenName,
+  findIntegrationStatus,
+} from "../utils/catalog";
 
 /** The failure's status and machine code for integration:error; never its message, which can echo user input. */
 function integrationFailure(
@@ -110,17 +113,8 @@ export const useIntegrations = (): UseIntegrationsReturn => {
 
   // One integration's status, as the server reported it.
   const getIntegrationStatus = useCallback(
-    (integrationId: string): IntegrationStatus | undefined => {
-      const integration = integrationsRef.current.find(
-        (item) => item.id.toLowerCase() === integrationId.toLowerCase(),
-      );
-      if (!integration) return undefined;
-      return {
-        integrationId: integration.id,
-        connected: integration.status === "connected",
-        status: integration.status,
-      };
-    },
+    (integrationId: string): IntegrationStatus | undefined =>
+      findIntegrationStatus(integrationsRef.current, integrationId),
     [],
   );
 

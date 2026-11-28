@@ -17,7 +17,7 @@ from typing import Literal, NamedTuple
 from langgraph.config import get_config
 
 from app.agents.tools.run_record import block_integration, is_integration_blocked
-from app.config.oauth_config import provider_siblings
+from app.config.oauth_config import get_integration_by_id, integrations_for_provider
 from app.config.settings import settings
 from app.constants.chat import INTEGRATION_CONNECTION_CARD
 from app.constants.connectors import MANAGED_BY_CONNECTOR
@@ -312,10 +312,11 @@ async def _sibling_already_asked(
     run: AgentConfigurableView | None, integration_id: str
 ) -> OAuthIntegration | None:
     """Return the integration for the same provider whose card this run already showed, if any."""
-    if run is None or not run.stream_id:
+    integration = get_integration_by_id(integration_id)
+    if run is None or not run.stream_id or integration is None:
         return None
-    for sibling in provider_siblings(integration_id):
-        if await is_integration_blocked(run.stream_id, sibling.id):
+    for sibling in integrations_for_provider(integration.provider_key):
+        if sibling.id != integration_id and await is_integration_blocked(run.stream_id, sibling.id):
             return sibling
     return None
 

@@ -8,9 +8,9 @@ import regex
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.db.repositories.integrations import integration_repository
+from app.db.repositories.user_integrations import user_integration_repository
 from app.models.connector_models import ConnectorSpec, IdentityExtractor, InvalidConnectorKeyError
 from app.models.integration_models import (
-    Integration,
     IntegrationAccount,
     IntegrationUpdate,
     new_account_id,
@@ -25,6 +25,7 @@ from app.services.connectors.service import (
     run_with_secret,
 )
 from app.services.integrations.integration_accounts import save_accounts
+from app.services.integrations.integration_resolver import ResolvedIntegration
 from app.services.integrations.user_integration_status import publish_connected
 from app.services.integrations.user_integrations import invalidate_user_integration_caches
 from app.services.mcp.mcp_token_store import MCPTokenStore
@@ -105,7 +106,7 @@ async def connect_connector(
 
 
 async def _verify_and_store(
-    user_id: str, doc: Integration, spec: ConnectorSpec, secret: str
+    user_id: str, doc: ResolvedIntegration, spec: ConnectorSpec, secret: str
 ) -> ConnectIntegrationResponse:
     connector_id = doc.integration_id
     log.set_ns("connector", id=connector_id, action="connect", kind=spec.kind)
@@ -121,6 +122,10 @@ async def _verify_and_store(
         return _error(connector_id, doc.name, failure_copy(doc.name, result.failure))
     identity = extract_identity(spec.verify.identity, result.stdout) or _UNNAMED_ACCOUNT
     await MCPTokenStore(user_id).store_bearer_token(connector_id, secret)
+    # Before the connect lands: a crash between the two leaves an approval with no connection.
+    await user_integration_repository.set_connector_fingerprint(
+        user_id, connector_id, spec.trust_fingerprint()
+    )
     account = IntegrationAccount(
         id=new_account_id(),
         connected_account_id=connector_id,
@@ -129,7 +134,7 @@ async def _verify_and_store(
     )
     await save_accounts(user_id, connector_id, [account], account.id)
     # Only the owner's key vouches for the spec they would publish.
-    if doc.created_by == user_id and doc.connector_verified_at is None:
+    if doc.created_by == user_id:
         await integration_repository.update(
             connector_id, IntegrationUpdate(connector_verified_at=datetime.now(UTC))
         )

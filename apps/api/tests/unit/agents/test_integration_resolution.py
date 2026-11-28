@@ -187,7 +187,6 @@ class TestGetIntegrationTarget:
             id="abc",
             name="My MCP",
             source="custom",
-            managed_by="mcp",
             mcp_config=MCPConfig(server_url="https://example.com"),
             icon_url="https://example.com/icon.png",
         )
@@ -211,7 +210,6 @@ class TestIsPerUserMcp:
             (
                 _make_subagent(
                     "deepwiki",
-                    managed_by="mcp",
                     mcp_config=MCPConfig(server_url="https://example.com"),
                 ),
                 False,
@@ -252,7 +250,6 @@ class TestCheckMcpConnection:
         custom = CustomMcpSubagent(
             id="abc123",
             name="My MCP",
-            managed_by="mcp",
             mcp_config=MCPConfig(server_url="https://example.com", requires_auth=True),
         )
         writer = MagicMock()

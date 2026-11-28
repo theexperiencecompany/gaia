@@ -2,7 +2,6 @@
 
 import { RemoveCircleIcon, Unlink04Icon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
-import { integrationConnectionState } from "@shared/utils";
 import { useState } from "react";
 
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
@@ -179,15 +178,11 @@ export function IntegrationActions({
   const { isOwnIntegration, isForkedIntegration } =
     useIntegrationOwnership(integration);
 
-  const connectionState = integrationConnectionState(
-    integration.status,
-    integration.managedBy,
-  );
+  const connectionState = integration.connectionState;
   // Only an integration in the user's workspace can be removed while not connected.
   const inWorkspace = integration.status === "created";
   const isCustom = integration.source === "custom";
-  // Disconnecting a connector forgets the key only; the connector stays to reconnect.
-  const disconnectRemoves = isCustom && integration.managedBy !== "connector";
+  const { disconnectRemoves } = integration;
 
   const [showDisconnectDialog, setShowDisconnectDialog] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);

@@ -3,15 +3,12 @@
  *
  * `getIntegrationStatus` used to return only `{integrationId, connected}`,
  * so an already-connected integration showed a first-time "Connect" CTA; it
- * now carries `status` (via `integrationConnectionState`) for "Reconnect",
+ * now carries the server's `connectionState` for "Reconnect",
  * and `expiredAt` for "Disconnected <n> ago". Fidelity: no renderer — these
  * drive the pure derivations directly; hook wiring and actual rendering aren't exercised.
  */
 import type { MyIntegrationItem } from "@shared/types";
-import {
-  CONNECT_ACTION_LABEL,
-  integrationConnectionState,
-} from "@shared/utils";
+import { CONNECT_ACTION_LABEL } from "@shared/utils";
 import { describe, expect, it } from "vitest";
 import {
   byConnectionStateThenName,
@@ -27,6 +24,8 @@ function item(overrides: Partial<MyIntegrationItem> = {}): MyIntegrationItem {
     source: "platform",
     managedBy: "composio",
     status: "not_connected",
+    connectionState: "disconnected",
+    disconnectRemoves: false,
     requiresAuth: true,
     isFeatured: false,
     displayPriority: 0,
@@ -41,24 +40,28 @@ const statusOf = (items: MyIntegrationItem[], id: string) =>
   findIntegrationStatus(items, id);
 
 describe("findIntegrationStatus", () => {
-  it("carries the backend status, not just the connected boolean", () => {
-    const record = statusOf([item({ status: "expired" })], "gmail");
+  it("carries the server's connection state, not just the connected boolean", () => {
+    const record = statusOf(
+      [item({ status: "expired", connectionState: "expired" })],
+      "gmail",
+    );
 
     expect(record).toEqual({
       integrationId: "gmail",
       connected: false,
       status: "expired",
+      connectionState: "expired",
     });
   });
 
   it("lets a caller label a dead connection Reconnect instead of Connect", () => {
     const items = [
-      item({ status: "expired" }),
+      item({ status: "expired", connectionState: "expired" }),
       item({ id: "slack", name: "Slack" }),
     ];
     const label = (id: string) =>
       CONNECT_ACTION_LABEL[
-        integrationConnectionState(statusOf(items, id)?.status)
+        statusOf(items, id)?.connectionState ?? "disconnected"
       ];
 
     expect(label("gmail")).toBe("Reconnect");
@@ -66,17 +69,23 @@ describe("findIntegrationStatus", () => {
   });
 
   it("labels an added-but-never-authenticated integration Retry", () => {
-    const items = [item({ status: "created" })];
+    const items = [item({ status: "created", connectionState: "pending" })];
 
     expect(
       CONNECT_ACTION_LABEL[
-        integrationConnectionState(statusOf(items, "gmail")?.status)
+        statusOf(items, "gmail")?.connectionState ?? "disconnected"
       ],
     ).toBe("Retry");
   });
 
   it("matches the integration id case-insensitively", () => {
-    const items = [item({ id: "GoogleCalendar", status: "connected" })];
+    const items = [
+      item({
+        id: "GoogleCalendar",
+        status: "connected",
+        connectionState: "connected",
+      }),
+    ];
 
     const record = statusOf(items, "googlecalendar");
 
@@ -92,10 +101,10 @@ describe("findIntegrationStatus", () => {
 describe("byConnectionStateThenName", () => {
   it("puts what needs attention first, then connected, then the rest", () => {
     const sorted = [
-      item({ id: "slack", name: "Slack", status: "not_connected" }),
-      item({ id: "notion", name: "Notion", status: "connected" }),
-      item({ id: "gmail", name: "Gmail", status: "expired" }),
-      item({ id: "linear", name: "Linear", status: "created" }),
+      item({ id: "slack", name: "Slack", connectionState: "disconnected" }),
+      item({ id: "notion", name: "Notion", connectionState: "connected" }),
+      item({ id: "gmail", name: "Gmail", connectionState: "expired" }),
+      item({ id: "linear", name: "Linear", connectionState: "pending" }),
     ]
       .toSorted(byConnectionStateThenName)
       .map((i) => i.id);
@@ -105,8 +114,8 @@ describe("byConnectionStateThenName", () => {
 
   it("falls back to name order within one state", () => {
     const sorted = [
-      item({ id: "zulip", name: "Zulip", status: "connected" }),
-      item({ id: "asana", name: "Asana", status: "connected" }),
+      item({ id: "zulip", name: "Zulip", connectionState: "connected" }),
+      item({ id: "asana", name: "Asana", connectionState: "connected" }),
     ]
       .toSorted(byConnectionStateThenName)
       .map((i) => i.name);

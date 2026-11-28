@@ -93,7 +93,7 @@ def build_integrations_config() -> IntegrationsConfigResponse:
                 origin=integration.origin,
                 icon_url=integration.icon_url,
                 connector=(
-                    ConnectorCardInfo.from_spec(integration.connector_config)
+                    ConnectorCardInfo.from_spec(integration.connector_config, from_catalog=True)
                     if integration.connector_config
                     else None
                 ),
