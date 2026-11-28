@@ -178,6 +178,13 @@ class TestTheOutcomeLineCommsNarratesUnder:
             "and the smallest thing needed from them.\n</delivery_instructions>\n"
         )
 
+    def test_a_question_a_card_already_asks_is_not_asked_again_in_words(self) -> None:
+        # The run that showed a connect card ends on ask; words repeating it go stale once they act.
+        note = outcome_delivery_note(OutcomeState.ASK, None)
+
+        assert "connect card" in note
+        assert "never ask it again in words" in note
+
     @pytest.mark.parametrize("declared", [OutcomeState.DONE, None])
     def test_an_unbacked_claim_is_reported_as_not_verified(
         self, declared: OutcomeState | None

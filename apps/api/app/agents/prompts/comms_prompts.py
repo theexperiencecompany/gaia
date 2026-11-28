@@ -679,7 +679,9 @@ _OUTCOME_REPLY_SHAPES: dict[OutcomeState, str] = {
     ),
     OutcomeState.ASK: (
         "it needs their decision. Ask exactly the one question the result names and nothing "
-        "else; nothing has happened yet."
+        "else; nothing has happened yet. When a card the run showed already asks it (an "
+        "approval or a connect card), the card is the question: never ask it again in words "
+        "or point at the card, and say in one line what happens once they act."
     ),
     OutcomeState.BLOCKED: (
         "blocked. Say plainly what did not happen and the smallest thing needed from them."
