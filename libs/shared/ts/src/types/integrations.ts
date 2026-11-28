@@ -11,6 +11,7 @@
 import type {
   CommunityIntegrationCreator,
   IntegrationTool,
+  MyIntegrationItem,
 } from "../api/generated";
 
 export type {
@@ -50,7 +51,7 @@ export type { IntegrationConnectionData } from "../api/generated";
 
 export type IntegrationAuthType = "oauth" | "bearer" | "none";
 
-export type IntegrationManagedBy = "composio" | "mcp" | "internal";
+export type IntegrationManagedBy = MyIntegrationItem["managedBy"];
 
 export type IntegrationCreator = CommunityIntegrationCreator;
 

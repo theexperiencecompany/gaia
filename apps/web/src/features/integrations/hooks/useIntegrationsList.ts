@@ -86,9 +86,13 @@ export function useIntegrationsList({
         : items.toSorted((a, b) => {
             // Needs-attention (expired, pending) first, then connected
             const orderA =
-              INTEGRATION_STATE_ORDER[integrationConnectionState(a.status)];
+              INTEGRATION_STATE_ORDER[
+                integrationConnectionState(a.status, a.managedBy)
+              ];
             const orderB =
-              INTEGRATION_STATE_ORDER[integrationConnectionState(b.status)];
+              INTEGRATION_STATE_ORDER[
+                integrationConnectionState(b.status, b.managedBy)
+              ];
             if (orderA !== orderB) return orderA - orderB;
             // Then alphabetically
             return a.name.localeCompare(b.name);

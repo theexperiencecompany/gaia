@@ -18,9 +18,9 @@ export function byConnectionStateThenName(
   b: MyIntegrationItem,
 ): number {
   const priorityA =
-    INTEGRATION_STATE_ORDER[integrationConnectionState(a.status)];
+    INTEGRATION_STATE_ORDER[integrationConnectionState(a.status, a.managedBy)];
   const priorityB =
-    INTEGRATION_STATE_ORDER[integrationConnectionState(b.status)];
+    INTEGRATION_STATE_ORDER[integrationConnectionState(b.status, b.managedBy)];
 
   if (priorityA !== priorityB) return priorityA - priorityB;
   return a.name.localeCompare(b.name);

@@ -2,6 +2,7 @@
 
 import { RemoveCircleIcon, Unlink04Icon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { integrationConnectionState } from "@shared/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -180,7 +181,11 @@ export function IntegrationActions({
   const { isOwnIntegration, isForkedIntegration } =
     useIntegrationOwnership(integration);
 
-  const showRetry = integration.status === "created";
+  const showRetry =
+    integrationConnectionState(integration.status, integration.managedBy) ===
+    "pending";
+  // Only an integration in the user's workspace can be removed while not connected.
+  const inWorkspace = integration.status === "created";
   const isCustom = integration.source === "custom";
   // Disconnecting a connector forgets the key only; the connector stays to reconnect.
   const disconnectRemoves = isCustom && integration.managedBy !== "connector";
@@ -325,7 +330,7 @@ export function IntegrationActions({
             onConnect: handleConnect,
           }}
           remove={
-            showDeleteButton || onDisconnect
+            inWorkspace && (showDeleteButton || onDisconnect)
               ? {
                   kind: showDeleteButton ? "delete" : "disconnect",
                   deleteText: deleteCopy.confirmText,

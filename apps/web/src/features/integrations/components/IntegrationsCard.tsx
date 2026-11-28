@@ -32,7 +32,10 @@ const IntegrationItem: React.FC<{
   onClick: (id: string) => void;
   size: keyof typeof ITEM_SIZE_CLASSES;
 }> = ({ integration, onConnect, onClick, size }) => {
-  const state = integrationConnectionState(integration.status);
+  const state = integrationConnectionState(
+    integration.status,
+    integration.managedBy,
+  );
   const isConnected = state === "connected";
   // Custom integrations are always available, platform integrations use available field
   const isAvailable = integration.source === "custom" || integration.available;
@@ -119,7 +122,7 @@ export const IntegrationsCard: React.FC<IntegrationsCardProps> = ({
   // authenticated) or expired (connected once, now broken). The full catalog
   // lives on the integrations page.
   const myIntegrations = integrations.filter(
-    (i) => integrationConnectionState(i.status) !== "disconnected",
+    (i) => integrationConnectionState(i.status, i.managedBy) !== "disconnected",
   );
 
   // Accordion expansion state, derived from the shared store
@@ -178,11 +181,11 @@ export const IntegrationsCard: React.FC<IntegrationsCardProps> = ({
                       // Needs-attention first, then connected, then alphabetically
                       const aOrder =
                         INTEGRATION_STATE_ORDER[
-                          integrationConnectionState(a.status)
+                          integrationConnectionState(a.status, a.managedBy)
                         ];
                       const bOrder =
                         INTEGRATION_STATE_ORDER[
-                          integrationConnectionState(b.status)
+                          integrationConnectionState(b.status, b.managedBy)
                         ];
                       if (aOrder !== bOrder) return aOrder - bOrder;
                       return a.name.localeCompare(b.name);
