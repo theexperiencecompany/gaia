@@ -11,10 +11,10 @@ import { integrationsApi } from "../api/integrationsApi";
 import { integrationQueries } from "../api/queries";
 import { integrationKeys, invalidateIntegrationCaches } from "../api/queryKeys";
 import type {
+  ConnectIntegrationCallOptions,
   ConnectIntegrationOutcome,
   CreateCustomIntegrationRequest,
   CreateCustomIntegrationResponse,
-  IntegrationConnectOptions,
   IntegrationStatus,
 } from "../types";
 import { byConnectionStateThenName } from "../utils/catalog";
@@ -54,7 +54,7 @@ export interface UseIntegrationsReturn {
   // Actions
   connectIntegration: (
     integrationId: string,
-    options?: IntegrationConnectOptions,
+    options?: ConnectIntegrationCallOptions,
   ) => Promise<ConnectIntegrationOutcome>;
   disconnectIntegration: (integrationId: string) => Promise<void>;
   createCustomIntegration: (
@@ -125,14 +125,16 @@ export const useIntegrations = (): UseIntegrationsReturn => {
   const connectIntegration = useCallback(
     async (
       integrationId: string,
-      options?: IntegrationConnectOptions,
+      options?: ConnectIntegrationCallOptions,
     ): Promise<ConnectIntegrationOutcome> => {
       const integration = integrationsRef.current.find(
         (i) => i.id.toLowerCase() === integrationId.toLowerCase(),
       );
       const integrationName = integration?.name || "Integration";
-
-      const toastId = toast.loading(`Connecting to ${integrationName}...`);
+      const toastId =
+        options?.feedback === "inline"
+          ? null
+          : toast.loading(`Connecting to ${integrationName}...`);
 
       try {
         const result = await integrationsApi.connectIntegration(
@@ -141,21 +143,23 @@ export const useIntegrations = (): UseIntegrationsReturn => {
         );
 
         if (result.status === "connected") {
-          toast.success(`Connected to ${result.name}`, { id: toastId });
+          if (toastId)
+            toast.success(`Connected to ${result.name}`, { id: toastId });
           invalidateIntegrationCaches(queryClient);
         } else if (result.status === "redirecting") {
           // OAuth redirect in progress - dismiss toast, browser will navigate
-          toast.dismiss(toastId);
-        } else {
+          if (toastId) toast.dismiss(toastId);
+        } else if (toastId) {
           // Handle unexpected status (e.g., failed, pending, etc.)
           toast.error(`Connection failed: ${result.status}`, { id: toastId });
         }
 
         return result;
       } catch (error) {
-        toast.error(connectFailureMessage(error, integrationName), {
-          id: toastId,
-        });
+        if (toastId)
+          toast.error(connectFailureMessage(error, integrationName), {
+            id: toastId,
+          });
         track("integration:error", integrationFailure(integrationId, error));
         throw error;
       }

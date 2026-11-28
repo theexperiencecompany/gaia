@@ -116,6 +116,7 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
       expect(connectIntegration).toHaveBeenCalledWith("custom-bearer", {
         bearerToken: "sk-test-123",
         accountId: undefined,
+        feedback: "inline",
       }),
     );
     // success surfaces inline, no navigation/modal
@@ -149,6 +150,7 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
       expect(connectIntegration).toHaveBeenCalledWith("custom-oauth", {
         bearerToken: undefined,
         accountId: undefined,
+        feedback: "inline",
       }),
     );
   });
@@ -203,6 +205,7 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
       expect(connectIntegration).toHaveBeenCalledWith("gmail", {
         bearerToken: undefined,
         accountId: undefined,
+        feedback: "inline",
       }),
     );
   });
@@ -238,6 +241,7 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
       expect(connectIntegration).toHaveBeenCalledWith("gmail", {
         bearerToken: undefined,
         accountId: "ca_work",
+        feedback: "inline",
       }),
     );
   });

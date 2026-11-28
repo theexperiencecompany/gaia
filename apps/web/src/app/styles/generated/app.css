@@ -634,6 +634,7 @@
 @source "../../../features/integrations/hooks/useIntegrationStatusWebSocket.ts";
 @source "../../../features/integrations/hooks/useIntegrationTools.ts";
 @source "../../../features/integrations/hooks/usePendingDeepLink.ts";
+@source "../../../features/integrations/hooks/usePrimaryAccountName.ts";
 @source "../../../features/integrations/lib/marketplaceDirectoryPages.ts";
 @source "../../../features/integrations/lib/marketplaceSlug.ts";
 @source "../../../features/integrations/utils/catalog.ts";
