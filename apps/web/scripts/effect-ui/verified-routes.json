@@ -1,10 +1,15 @@
 {
   "routes": [
     "/about",
+    "/alternative-to",
+    "/blog",
+    "/compare",
     "/faq",
     "/features",
+    "/for",
     "/integrations",
     "/manifesto",
+    "/marketplace",
     "/notifications",
     "/pins",
     "/privacy",

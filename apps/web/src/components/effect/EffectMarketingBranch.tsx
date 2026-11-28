@@ -1,15 +1,68 @@
 "use client";
 
+import type { AlternativesPageProps } from "@heygaia/effect-ui/pages/marketing/AlternativesPage";
+import type { BlogProps } from "@heygaia/effect-ui/pages/marketing/BlogPage";
+import type { ComparePageProps } from "@heygaia/effect-ui/pages/marketing/ComparePage";
 import type { FaqItem } from "@heygaia/effect-ui/pages/marketing/FAQPage";
 import type { FeaturesProps } from "@heygaia/effect-ui/pages/marketing/FeaturesPage";
+import type { MarketplaceProps } from "@heygaia/effect-ui/pages/marketing/MarketplacePage";
+import type { PersonasPageProps } from "@heygaia/effect-ui/pages/marketing/PersonasPage";
+import type { UseCasesPageProps } from "@heygaia/effect-ui/pages/marketing/UseCasesPage";
 import dynamic from "next/dynamic";
 import type { Tool } from "@/data/tools";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
-import { EffectMarketingFeaturesPage as StaticFeaturesPage } from "./pages/EffectMarketingFeaturesPage";
 import type { MarketingPlan } from "./pages/EffectMarketingPricingPage";
 import type { ThanksToolMetadata } from "./pages/EffectMarketingThanksPage";
 
+const EffectMarketingBlogPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingBlogPage").then(
+      (module) => module.EffectMarketingBlogPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
 /** Loads each Effect UI chunk only when the ?effect=1 branch renders. */
+const EffectMarketingComparePage = dynamic(
+  () =>
+    import("./pages/EffectMarketingComparePage").then(
+      (module) => module.EffectMarketingComparePage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingAlternativesPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingAlternativesPage").then(
+      (module) => module.EffectMarketingAlternativesPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingUseCasesPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingUseCasesPage").then(
+      (module) => module.EffectMarketingUseCasesPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingPersonasPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingPersonasPage").then(
+      (module) => module.EffectMarketingPersonasPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingFeaturesPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingFeaturesPage").then(
+      (module) => module.EffectMarketingFeaturesPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
 const EffectMarketingPrivacyPage = dynamic(
   () =>
     import("./pages/EffectMarketingPrivacyPage").then(
@@ -58,12 +111,106 @@ const EffectMarketingContactPage = dynamic(
   { ssr: false, loading: () => null },
 );
 
+const EffectMarketingMarketplacePage = dynamic(
+  () =>
+    import("./pages/EffectMarketingMarketplacePage").then(
+      (module) => module.EffectMarketingMarketplacePage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
 export function EffectMarketingPrivacyBranch({
   apiBaseUrl,
 }: {
   apiBaseUrl: string;
 }) {
   return <EffectMarketingPrivacyPage apiBaseUrl={apiBaseUrl} />;
+}
+
+/**
+ * The hub's cards and pagination are the ported page; FinalSection is shared
+ * landing chrome that keeps its React scroll animation and image output.
+ */
+export function EffectMarketingCompareBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: ComparePageProps;
+}) {
+  return (
+    <>
+      <EffectMarketingComparePage apiBaseUrl={apiBaseUrl} content={content} />
+      <FinalSection />
+    </>
+  );
+}
+
+export function EffectMarketingAlternativesBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: AlternativesPageProps;
+}) {
+  return (
+    <>
+      <EffectMarketingAlternativesPage
+        apiBaseUrl={apiBaseUrl}
+        content={content}
+      />
+      <FinalSection />
+    </>
+  );
+}
+
+/**
+ * Explore, community and the publish CTA are the ported page; the route keeps
+ * the page's own `<div>` wrapper and FinalSection stays React below it.
+ */
+export function EffectMarketingUseCasesBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: UseCasesPageProps;
+}) {
+  return (
+    <>
+      <EffectMarketingUseCasesPage apiBaseUrl={apiBaseUrl} content={content} />
+      <FinalSection />
+    </>
+  );
+}
+
+export function EffectMarketingPersonasBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: PersonasPageProps;
+}) {
+  return (
+    <>
+      <EffectMarketingPersonasPage apiBaseUrl={apiBaseUrl} content={content} />
+      <FinalSection />
+    </>
+  );
+}
+
+/**
+ * The blog index is the ported page; the landing shell, its nav and footer
+ * stay React. The route loads and maps the same posts `BlogList` receives,
+ * image dimensions included, so both branches render identical cards.
+ */
+export function EffectMarketingBlogBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: BlogProps;
+}) {
+  return <EffectMarketingBlogPage apiBaseUrl={apiBaseUrl} content={content} />;
 }
 
 /**
@@ -79,7 +226,7 @@ export function EffectMarketingFeaturesBranch({
 }) {
   return (
     <>
-      <StaticFeaturesPage apiBaseUrl={apiBaseUrl} content={content} />
+      <EffectMarketingFeaturesPage apiBaseUrl={apiBaseUrl} content={content} />
       <FinalSection />
     </>
   );
@@ -161,6 +308,44 @@ export function EffectMarketingPricingBranch({
       <div className="w-full -mb-16 lg:-mb-20">
         <FinalSection />
       </div>
+    </div>
+  );
+}
+
+/**
+ * The marketplace's header, filters, card grid and A-to-Z directory are the
+ * ported page; the route keeps the page's own two wrapper boxes and
+ * FinalSection stays React below them, so the route's DOM and the parity
+ * harness's selector match both branches.
+ */
+export function EffectMarketingMarketplaceBranch({
+  apiBaseUrl,
+  native,
+  directory,
+  directoryTotalPages,
+  initialSearch,
+  initialCategory,
+}: {
+  apiBaseUrl: string;
+  native: MarketplaceProps["native"];
+  directory: MarketplaceProps["directory"];
+  directoryTotalPages: number;
+  initialSearch: string;
+  initialCategory: string;
+}) {
+  return (
+    <div className="min-h-screen pt-16 pb-16">
+      <div className="relative z-1 mx-auto mt-10 max-w-7xl px-6">
+        <EffectMarketingMarketplacePage
+          apiBaseUrl={apiBaseUrl}
+          native={native}
+          directory={directory}
+          directoryTotalPages={directoryTotalPages}
+          initialSearch={initialSearch}
+          initialCategory={initialCategory}
+        />
+      </div>
+      <FinalSection />
     </div>
   );
 }

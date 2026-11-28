@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { EffectMarketingAlternativesBranch } from "@/components/effect/EffectMarketingBranch";
 import JsonLd from "@/components/seo/JsonLd";
 import { SiteLink } from "@/components/seo/SiteLink";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import type { AlternativeData } from "@/features/alternatives/data/alternativesData";
 import { getTranslatedAlternatives } from "@/features/alternatives/data/getTranslatedAlternative";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
@@ -16,7 +18,10 @@ import {
 
 interface PageProps {
   readonly params: Promise<{ readonly locale: string }>;
+  readonly searchParams: Promise<{ effect?: string }>;
 }
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
 
 export async function generateMetadata({
   params,
@@ -120,8 +125,83 @@ function AlternativeCard({
   );
 }
 
-export default async function AlternativesHubPage({ params }: PageProps) {
+export default async function AlternativesHubPage({
+  params,
+  searchParams,
+}: PageProps) {
   const { locale } = await params;
+  const { effect } = await searchParams;
+
+  if (effect === "1" && EFFECT_UI_ENABLED) {
+    setRequestLocale(locale);
+    const [t, tCommon, allAlternatives] = await Promise.all([
+      getTranslations({ locale, namespace: "alternatives" }),
+      getTranslations({ locale, namespace: "common" }),
+      getTranslatedAlternatives(locale),
+    ]);
+    const byCategory = new Map<string, typeof allAlternatives>();
+    for (const alt of allAlternatives) {
+      const list = byCategory.get(alt.category) ?? [];
+      list.push(alt);
+      byCategory.set(alt.category, list);
+    }
+
+    const webPageSchema = generateWebPageSchema(
+      t("hub_meta_title"),
+      t("hub_meta_description"),
+      `${siteConfig.url}/alternative-to`,
+      [
+        { name: "Home", url: siteConfig.url },
+        { name: t("breadcrumb"), url: `${siteConfig.url}/alternative-to` },
+      ],
+    );
+    const breadcrumbSchema = generateBreadcrumbSchema([
+      { name: "Home", url: siteConfig.url },
+      { name: t("breadcrumb"), url: `${siteConfig.url}/alternative-to` },
+    ]);
+    const itemListSchema = generateItemListSchema(
+      allAlternatives.map((a) => ({
+        name: t("best_name_alternative", { name: a.name }),
+        url: `${siteConfig.url}/alternative-to/${a.slug}`,
+      })),
+    );
+
+    return (
+      <>
+        <JsonLd data={[webPageSchema, breadcrumbSchema, itemListSchema]} />
+        <EffectMarketingAlternativesBranch
+          apiBaseUrl={API_BASE_URL}
+          content={{
+            heading: t("hub_title"),
+            subtitle: t("hub_subtitle"),
+            fitLabel: t("fit_score"),
+            sections: CATEGORY_ORDER.flatMap((category) => {
+              const items = byCategory.get(category) ?? [];
+              if (items.length === 0) return [];
+              return [
+                {
+                  label: t(CATEGORY_LABEL_KEYS[category]),
+                  alternatives: items.map((alt) => ({
+                    slug: alt.slug,
+                    name: alt.name,
+                    tagline: alt.tagline,
+                    domain: alt.domain,
+                    fitScore: alt.gaiaFitScore,
+                  })),
+                },
+              ];
+            }),
+            cta: {
+              title: t("dont_see_your_tool"),
+              description: t("dont_see_your_tool_desc"),
+              linkLabel: tCommon("view_comparisons"),
+            },
+          }}
+        />
+      </>
+    );
+  }
+
   setRequestLocale(locale);
   const [t, tCommon, allAlternatives] = await Promise.all([
     getTranslations({ locale, namespace: "alternatives" }),

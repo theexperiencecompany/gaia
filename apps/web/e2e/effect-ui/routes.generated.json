@@ -58,7 +58,7 @@
   {
     "path": "/alternative-to",
     "file": "src/app/[locale]/(landing)/alternative-to/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -135,7 +135,7 @@
   {
     "path": "/blog",
     "file": "src/app/[locale]/(landing)/blog/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -198,7 +198,7 @@
   {
     "path": "/compare",
     "file": "src/app/[locale]/(landing)/compare/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -303,7 +303,7 @@
   {
     "path": "/for",
     "file": "src/app/[locale]/(landing)/for/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -394,7 +394,7 @@
   {
     "path": "/marketplace",
     "file": "src/app/[locale]/(landing)/marketplace/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -576,7 +576,7 @@
   {
     "path": "/use-cases",
     "file": "src/app/[locale]/(landing)/use-cases/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },

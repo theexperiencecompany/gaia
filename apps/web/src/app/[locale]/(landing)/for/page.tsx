@@ -1,8 +1,10 @@
 import { CircleArrowRight02Icon } from "@icons";
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { EffectMarketingPersonasBranch } from "@/components/effect/EffectMarketingBranch";
 import JsonLd from "@/components/seo/JsonLd";
 import { SiteLink } from "@/components/seo/SiteLink";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import { getTranslatedPersonas } from "@/features/personas/data/getTranslatedPersona";
 import { generateLocalizedPageMetadata } from "@/i18n/getAlternates";
@@ -15,7 +17,10 @@ import {
 
 interface PageProps {
   readonly params: Promise<{ readonly locale: string }>;
+  readonly searchParams: Promise<{ effect?: string }>;
 }
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
 
 const FEATURED_SLUGS = new Set([
   "startup-founders",
@@ -47,8 +52,75 @@ export async function generateMetadata({
   });
 }
 
-export default async function PersonasHubPage({ params }: PageProps) {
+export default async function PersonasHubPage({
+  params,
+  searchParams,
+}: PageProps) {
   const { locale } = await params;
+  const { effect } = await searchParams;
+
+  if (effect === "1" && EFFECT_UI_ENABLED) {
+    setRequestLocale(locale);
+    const [t, personas] = await Promise.all([
+      getTranslations({ locale, namespace: "personas" }),
+      getTranslatedPersonas(locale),
+    ]);
+
+    const heroPersona = personas.find((p) => p.slug === "startup-founders");
+    const featuredPersonas = personas.filter(
+      (p) => FEATURED_SLUGS.has(p.slug) && p.slug !== "startup-founders",
+    );
+    const otherPersonas = personas.filter((p) => !FEATURED_SLUGS.has(p.slug));
+
+    const toCard = (persona: (typeof personas)[number]) => ({
+      slug: persona.slug,
+      role: persona.role,
+      metaDescription: persona.metaDescription,
+    });
+
+    const webPageSchema = generateWebPageSchema(
+      t("hub_title"),
+      t("hub_subtitle"),
+      `${siteConfig.url}/for`,
+      [
+        { name: "Home", url: siteConfig.url },
+        { name: t("hub_title"), url: `${siteConfig.url}/for` },
+      ],
+    );
+    const breadcrumbSchema = generateBreadcrumbSchema([
+      { name: "Home", url: siteConfig.url },
+      { name: t("hub_title"), url: `${siteConfig.url}/for` },
+    ]);
+    const itemListSchema = generateItemListSchema(
+      personas.map((persona) => ({
+        name: persona.title,
+        url: `${siteConfig.url}/for/${persona.slug}`,
+      })),
+    );
+
+    return (
+      <>
+        <JsonLd data={[webPageSchema, breadcrumbSchema, itemListSchema]} />
+        <EffectMarketingPersonasBranch
+          apiBaseUrl={API_BASE_URL}
+          content={{
+            heading: t("hub_title"),
+            subtitle: t("hub_subtitle"),
+            labels: {
+              featuredExperiences: t("featured_experiences"),
+              allRoles: t("all_roles"),
+              seeFullExperience: t("see_full_experience"),
+              readMore: t("read_more"),
+            },
+            hero: heroPersona ? toCard(heroPersona) : null,
+            featured: featuredPersonas.map(toCard),
+            others: otherPersonas.map(toCard),
+          }}
+        />
+      </>
+    );
+  }
+
   setRequestLocale(locale);
   const [t, personas] = await Promise.all([
     getTranslations({ locale, namespace: "personas" }),
