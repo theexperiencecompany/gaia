@@ -74,7 +74,7 @@ export function useAddIntegration(integration: PublicIntegrationResponse) {
 
       if (result.status === "bearer_required") {
         toast.dismiss(loadingToast);
-        bearer.open(integration.integrationId, integration.name);
+        bearer.open({ id: integration.integrationId, name: integration.name });
         setIsAdding(false);
         return;
       }

@@ -1,19 +1,13 @@
 "use client";
 
-import {
-  FieldError,
-  InputGroup,
-  Kbd,
-  Label,
-  Modal,
-  TextField,
-} from "@heroui/react";
-import { KeyIcon } from "@icons";
+import { Kbd, Modal } from "@heroui/react";
 import type { ConnectorCardInfo } from "@shared/api/generated";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { ConnectorKeyInfo } from "@/features/integrations/components/ConnectorKeyInfo";
+import {
+  ConnectorKeyField,
+  keyActionLabel,
+} from "@/features/integrations/components/ConnectorKeyField";
 import { usePlatform } from "@/hooks/ui/usePlatform";
 
 interface BearerTokenModalProps {
@@ -114,33 +108,15 @@ export const BearerTokenModal: React.FC<BearerTokenModalProps> = ({
               </p>
             </Modal.Header>
 
-            <Modal.Body className="flex flex-col gap-4">
-              <TextField
-                className={fieldVariants({ labelPlacement: "inside" })}
-                name="bearerToken"
+            <Modal.Body>
+              <ConnectorKeyField
+                size="md"
+                connector={connector}
                 value={bearerToken}
                 onChange={setBearerToken}
-                type="password"
-                isRequired
-                isInvalid={!!error}
-              >
-                <Label>{connector?.keyLabel ?? "API Key / Bearer Token"}</Label>
-                <InputGroup>
-                  <InputGroup.Prefix>
-                    <KeyIcon width={16} height={16} />
-                  </InputGroup.Prefix>
-                  <InputGroup.Input
-                    placeholder={
-                      connector
-                        ? `Paste your ${connector.keyLabel}`
-                        : "sk-... or your token"
-                    }
-                    autoFocus
-                  />
-                </InputGroup>
-                {error && <FieldError>{error}</FieldError>}
-              </TextField>
-              {connector && <ConnectorKeyInfo connector={connector} />}
+                error={error}
+                autoFocus
+              />
             </Modal.Body>
 
             <Modal.Footer>
@@ -157,7 +133,7 @@ export const BearerTokenModal: React.FC<BearerTokenModalProps> = ({
                 isDisabled={!bearerToken.trim() || isLoading}
                 variant="primary"
               >
-                {isLoading && connector ? "Verifying…" : "Connect"}
+                {keyActionLabel(connector, isLoading, "Connect")}
                 {!isLoading && (
                   <Kbd>
                     <Kbd.Abbr keyValue={modifierKeyName} />

@@ -13,7 +13,7 @@ import IntegrationConnectionPrompt from "@/features/chat/components/bubbles/bot/
  */
 
 const connectIntegration = vi.fn();
-const refreshIntegrations = vi.fn();
+const invalidateIntegrationCaches = vi.fn();
 let integrations: Record<string, unknown>[] = [];
 let isPending = false;
 
@@ -21,9 +21,17 @@ vi.mock("@/features/integrations/hooks/useIntegrations", () => ({
   useIntegrations: () => ({
     integrations,
     isPending,
-    connectIntegration,
-    refreshIntegrations,
+    connectIntegrationWithoutToast: connectIntegration,
   }),
+}));
+
+vi.mock("@/features/integrations/api/queryKeys", () => ({
+  invalidateIntegrationCaches: () => invalidateIntegrationCaches(),
+}));
+
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
+  useQueryClient: () => ({}),
 }));
 
 let storedAccounts: Record<string, unknown>[] = [];
@@ -75,7 +83,7 @@ function renderCard(id: string) {
 describe("IntegrationConnectionPrompt — inline token entry", () => {
   beforeEach(() => {
     connectIntegration.mockReset();
-    refreshIntegrations.mockReset();
+    invalidateIntegrationCaches.mockReset();
     integrations = [];
     isPending = false;
   });
@@ -84,14 +92,14 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
     // A connector the agent defined this turn is newer than the loaded list.
     renderCard("just-defined");
 
-    expect(refreshIntegrations).toHaveBeenCalledTimes(1);
+    expect(invalidateIntegrationCaches).toHaveBeenCalledTimes(1);
   });
 
   it("waits for the first load instead of refetching", () => {
     isPending = true;
     renderCard("just-defined");
 
-    expect(refreshIntegrations).not.toHaveBeenCalled();
+    expect(invalidateIntegrationCaches).not.toHaveBeenCalled();
   });
 
   it("collects the token in-card and connects with (id, token)", async () => {
@@ -102,7 +110,7 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
     integrations = [bearerIntegration()];
     renderCard("custom-bearer");
 
-    const input = screen.getByPlaceholderText("Paste API token");
+    const input = screen.getByPlaceholderText("Paste your API token");
     fireEvent.change(input, { target: { value: "sk-test-123" } });
     fireEvent.click(screen.getByRole("button", { name: /connect/i }));
 
@@ -110,7 +118,6 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
       expect(connectIntegration).toHaveBeenCalledWith("custom-bearer", {
         bearerToken: "sk-test-123",
         accountId: undefined,
-        feedback: "inline",
       }),
     );
     // success surfaces inline, no navigation/modal
@@ -123,14 +130,14 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
     integrations = [bearerIntegration()];
     renderCard("custom-bearer");
 
-    fireEvent.change(screen.getByPlaceholderText("Paste API token"), {
+    fireEvent.change(screen.getByPlaceholderText("Paste your API token"), {
       target: { value: "wrong" },
     });
     fireEvent.click(screen.getByRole("button", { name: /connect/i }));
 
     expect(await screen.findByText("bad token")).toBeDefined();
     const input = screen.getByPlaceholderText(
-      "Paste API token",
+      "Paste your API token",
     ) as HTMLInputElement;
     expect(input.value).toBe("");
     expect(document.activeElement).toBe(input);
@@ -143,14 +150,13 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
     integrations = [oauthIntegration()];
     renderCard("custom-oauth");
 
-    expect(screen.queryByPlaceholderText("Paste API token")).toBeNull();
+    expect(screen.queryByPlaceholderText("Paste your API token")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /connect/i }));
 
     await waitFor(() =>
       expect(connectIntegration).toHaveBeenCalledWith("custom-oauth", {
         bearerToken: undefined,
         accountId: undefined,
-        feedback: "inline",
       }),
     );
   });
@@ -205,7 +211,6 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
       expect(connectIntegration).toHaveBeenCalledWith("gmail", {
         bearerToken: undefined,
         accountId: undefined,
-        feedback: "inline",
       }),
     );
   });
@@ -241,7 +246,6 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
       expect(connectIntegration).toHaveBeenCalledWith("gmail", {
         bearerToken: undefined,
         accountId: "ca_work",
-        feedback: "inline",
       }),
     );
   });

@@ -1,4 +1,4 @@
-import { Chip, Input, Spinner } from "@heroui/react";
+import { Chip, Spinner } from "@heroui/react";
 import type {
   ConnectorCardInfo,
   MyIntegrationItem,
@@ -8,16 +8,21 @@ import {
   connectionPromptState,
   PROMPT_ACTION_LABEL,
 } from "@shared/utils";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { ConnectorKeyInfo } from "@/features/integrations/components/ConnectorKeyInfo";
+import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
+import {
+  ConnectorKeyField,
+  keyActionLabel,
+} from "@/features/integrations/components/ConnectorKeyField";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { IntegrationStatusChip } from "@/features/integrations/components/IntegrationStatusChip";
 import { useInlineIntegrationConnect } from "@/features/integrations/hooks/useInlineIntegrationConnect";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { usePrimaryAccountName } from "@/features/integrations/hooks/usePrimaryAccountName";
 import type { IntegrationConnectionData } from "@/features/integrations/types";
+import { connectedAsLabel } from "@/utils/connectedAsLabel";
 
 interface IntegrationConnectionPromptProps {
   integration_connection_required: IntegrationConnectionData;
@@ -39,7 +44,7 @@ function cardSubtitle(
   toolsCount: number | null,
   accountLabel: string | null,
 ): string {
-  if (isConnected && accountLabel) return `Connected as ${accountLabel}`;
+  if (isConnected && accountLabel) return connectedAsLabel(accountLabel);
   if (isConnected && toolsCount != null) return `${toolsCount} tools available`;
   return integration.connector?.capability ?? integration.description;
 }
@@ -53,7 +58,7 @@ function StoredAccountSubtitle({
   fallback: string;
 }) {
   const { name } = usePrimaryAccountName(integrationId);
-  return <>{name ? `Connected as ${name}` : fallback}</>;
+  return <>{name ? connectedAsLabel(name) : fallback}</>;
 }
 
 interface InlineConnectActionProps {
@@ -64,6 +69,7 @@ interface InlineConnectActionProps {
   connector: ConnectorCardInfo | null;
   token: string;
   setToken: (value: string) => void;
+  error: string | null;
   connecting: boolean;
   connect: (token?: string) => void;
 }
@@ -76,49 +82,41 @@ function InlineConnectAction({
   connector,
   token,
   setToken,
+  error,
   connecting,
   connect,
 }: InlineConnectActionProps) {
-  // A connector's key is checked against the service before it is saved.
-  const verifying = connecting && connector !== null;
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (failed) inputRef.current?.focus();
   }, [failed]);
+  const button = (
+    <GaiaButton
+      variant="primary"
+      isPending={connecting}
+      isDisabled={needsBearerToken && !token.trim()}
+      onPress={() => connect(needsBearerToken ? token : undefined)}
+    >
+      {keyActionLabel(connector, connecting, PROMPT_ACTION_LABEL[state])}
+    </GaiaButton>
+  );
   return (
     <div className="flex w-full flex-col gap-2.5">
       {problem && <p className="text-xs text-danger-400">{problem}</p>}
-
-      <div className="flex w-full items-center gap-2">
-        {needsBearerToken && (
-          <Input
-            ref={inputRef}
-            type="password"
-            aria-label={connector?.keyLabel ?? "API token"}
-            className={inputVariants({
-              size: "sm",
-              className: "min-w-0 flex-1",
-            })}
-            placeholder={
-              connector ? `Paste your ${connector.keyLabel}` : "Paste API token"
-            }
-            autoComplete="off"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            disabled={connecting}
-          />
-        )}
-        <GaiaButton
-          variant="primary"
-          isPending={connecting}
-          isDisabled={needsBearerToken && !token.trim()}
-          onPress={() => connect(needsBearerToken ? token : undefined)}
-        >
-          {verifying ? "Verifying…" : PROMPT_ACTION_LABEL[state]}
-        </GaiaButton>
-      </div>
-
-      {connector && <ConnectorKeyInfo connector={connector} />}
+      {needsBearerToken ? (
+        <ConnectorKeyField
+          size="sm"
+          connector={connector}
+          value={token}
+          onChange={setToken}
+          error={failed ? error : null}
+          isDisabled={connecting}
+          inputRef={inputRef}
+          action={button}
+        />
+      ) : (
+        <div className="flex">{button}</div>
+      )}
     </div>
   );
 }
@@ -151,9 +149,11 @@ function IntegrationConnectCard({
   const connecting = phase === "connecting";
   const failed = phase === "failed";
   const connector = integration.connector ?? null;
-  // Only a real problem gets words: the refusal, or the account that lost its connection.
+  // Only a real problem gets words: the refusal (the key field shows its own), or the account that lost its connection.
   const problem = failed
-    ? (error ?? null)
+    ? needsBearerToken
+      ? null
+      : (error ?? null)
     : state === "expired"
       ? message
       : null;
@@ -221,6 +221,7 @@ function IntegrationConnectCard({
             connector={connector}
             token={token}
             setToken={setToken}
+            error={error ?? null}
             connecting={connecting}
             connect={connect}
           />
@@ -242,13 +243,14 @@ export default function IntegrationConnectionPrompt({
     reconnect_account,
     integration_name,
   } = integration_connection_required;
-  const { integrations, isPending, refreshIntegrations } = useIntegrations();
+  const queryClient = useQueryClient();
+  const { integrations, isPending } = useIntegrations();
   const integration = integrations.find((i) => i.id === integration_id);
   // A connector the agent defined this turn is newer than the loaded list.
   const missing = !isPending && !integration;
   useEffect(() => {
-    if (missing) refreshIntegrations();
-  }, [missing, refreshIntegrations]);
+    if (missing) invalidateIntegrationCaches(queryClient);
+  }, [missing, queryClient]);
 
   return integration ? (
     <IntegrationConnectCard

@@ -61,6 +61,7 @@ vi.mock("@/features/integrations/hooks/useBearerTokenModal", () => ({
       isOpen: false,
       integrationId: "",
       integrationName: "",
+      connector: null,
       open: vi.fn(),
       close: vi.fn(),
       submit: vi.fn(),
