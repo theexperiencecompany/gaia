@@ -130,7 +130,7 @@ const AccordionItem = (
         h.div
           .class("py-2 text-xl max-w-[90%] text-foreground-500 font-light mb-6")
           .attr("hidden", isOpen ? undefined : "true")
-          .attr("role", "region")
+          .attr("role", "group")
           .attr("id", regionId)
           .attr("aria-labelledby", triggerId)
           .attr("data-open", isOpen ? "true" : "false")

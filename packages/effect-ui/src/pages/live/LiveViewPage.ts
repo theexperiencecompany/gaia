@@ -274,6 +274,7 @@ const _KEYBOARD_INPUT =
 
 const spinner = (h: LiveViewH) =>
   h.div
+    .attr("role", "status")
     .attr("aria-label", "Loading")
     .class(SPINNER_BASE)
     .children(

@@ -323,7 +323,7 @@ const AccordionItem = <M>(
           .attr("data-open", isOpen ? "true" : undefined)
           .attr("data-slot", "content")
           .attr("id", regionId)
-          .attr("role", "region")
+          .attr("role", "group")
           .attr("aria-labelledby", triggerId)
           .class("py-2 text-base text-zinc-400 font-light pb-4")
           .children(faq.answer),

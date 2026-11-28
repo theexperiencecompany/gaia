@@ -68,6 +68,7 @@ export const CompareCategoryPageNoDeps = CompareCategoryDef.make({
               .class("max-w-2xl text-xl text-zinc-400")
               .children(h.props.subtitle),
           ),
+        h.h2.class("sr-only").children("Comparisons"),
         ComparisonGrid(h, h.props.comparisons),
       ),
 });

@@ -192,6 +192,7 @@ export const LearnCategoryPageNoDeps = LearnCategoryPageDef.make({
             h.h1.class(HEADING).children(h.props.title),
             h.p.class(CATEGORY_SUBTITLE).children(h.props.subtitle),
           ),
+        h.h2.class("sr-only").children("Guides"),
         termGrid(h, h.props.terms, h.props.hrefPrefix ?? ""),
       ),
 });

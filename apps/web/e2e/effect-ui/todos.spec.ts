@@ -71,6 +71,11 @@ test.describe("Effect UI todos", () => {
         page.locator("[data-index]").filter({ hasText: title }),
       ).toHaveCount(0);
 
+      // The list refetches after the reload; axe must scan the settled rows,
+      // not the low-contrast transient "Loading tasks…" placeholder.
+      await expect(page.getByText("Loading tasks…")).toHaveCount(0);
+      await expect(page.locator("[data-index]").first()).toBeVisible();
+
       expect(consoleErrors, consoleErrors.join("\n")).toEqual([]);
       expect(failedApi, failedApi.join("\n")).toEqual([]);
 

@@ -1306,7 +1306,7 @@ const faqAccordion = (
               .attr("data-open", isOpen ? "true" : undefined)
               .attr("data-slot", "content")
               .attr("id", regionId)
-              .attr("role", "region")
+              .attr("role", "group")
               .attr("aria-labelledby", triggerId)
               .class(ACCORDION_CONTENT)
               .children(faq.answer),

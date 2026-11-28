@@ -472,8 +472,11 @@ export const UseCasesPageNoDeps = UseCasesPageDef.make({
             h.div
               .class("w-full")
               .children(
+                h.h2.class("sr-only").children("Use cases"),
                 h.div
                   .class(CHIP_ROW)
+                  .attr("tabindex", "0")
+                  .attr("aria-label", "Use case categories")
                   .children(
                     h.props.categories.map((category) =>
                       CategoryChip(h, category, selected === category),

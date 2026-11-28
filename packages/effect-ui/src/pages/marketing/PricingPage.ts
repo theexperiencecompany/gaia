@@ -778,7 +778,7 @@ const FaqAccordionItem = (
           .class(
             "py-2 text-base sm:text-xl max-w-full sm:max-w-[60%] text-foreground-500 font-light mb-6",
           )
-          .attr("role", "region")
+          .attr("role", "group")
           .attr("id", regionId)
           .attr("aria-labelledby", triggerId)
           .children(h.span.class("select-text").children(faq.answer)),
