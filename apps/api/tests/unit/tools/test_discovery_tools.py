@@ -294,3 +294,20 @@ class TestSearchPublicWorkflows:
         log.error.assert_called_once()
         assert "Error searching public workflows" in log.error.call_args.args[0]
         assert log.error.call_args.kwargs == {"error_type": "RuntimeError"}
+
+
+class TestOneMatchPerProvider:
+    """Integrations reaching one provider come back as one match, the rest named as alternatives."""
+
+    async def test_the_better_ranked_one_leads_and_names_the_other(self) -> None:
+        mine = [
+            _mine("github-cli", "GitHub CLI", "The gh CLI"),
+            _mine("github", "GitHub", "Repos and issues"),
+            _mine("notion", "Notion", "Pages"),
+        ]
+        with _catalogue(mine=mine):
+            result = await find_integration.ainvoke({"query": "github"}, _CONFIG)
+
+        assert [m["id"] for m in result["integrations"]] == ["github-cli", "notion"]
+        assert result["integrations"][0]["alternatives"] == ["github"]
+        assert "alternatives" not in result["integrations"][1]

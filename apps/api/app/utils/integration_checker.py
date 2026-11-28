@@ -16,7 +16,8 @@ from typing import Literal, NamedTuple
 
 from langgraph.config import get_config
 
-from app.agents.tools.run_record import block_integration
+from app.agents.tools.run_record import block_integration, is_integration_blocked
+from app.config.oauth_config import provider_siblings
 from app.config.settings import settings
 from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import (
@@ -38,6 +39,7 @@ from app.models.integration_card_models import (
     ReconnectAccount,
 )
 from app.models.integration_models import IntegrationAccount
+from app.models.oauth_models import OAuthIntegration
 from app.models.tool_card_registry import tool_card
 from app.services.connect_link_service import build_connect_link_url
 from app.services.conversation.integration_log import record_integration_needed
@@ -299,6 +301,18 @@ async def _block_for_run(run: AgentConfigurableView | None, integration_id: str)
     return await block_integration(run.stream_id, integration_id)
 
 
+async def _sibling_already_asked(
+    run: AgentConfigurableView | None, integration_id: str
+) -> OAuthIntegration | None:
+    """Return the integration for the same provider whose card this run already showed, if any."""
+    if run is None or not run.stream_id:
+        return None
+    for sibling in provider_siblings(integration_id):
+        if await is_integration_blocked(run.stream_id, sibling.id):
+            return sibling
+    return None
+
+
 async def request_integration_connection(
     integration_id: str,
     integration_name: str,
@@ -320,6 +334,13 @@ async def request_integration_connection(
     run = _current_run()
     source_category = run.source_category if run is not None else None
     adding = mode is ConnectMode.ADD_ACCOUNT
+    if not adding and (sibling := await _sibling_already_asked(run, integration_id)):
+        return (
+            f"This run already asked the user to connect {sibling.name} ('{sibling.id}'), which "
+            f"reaches the same provider as {integration_name}, so no second card was shown. Use "
+            f"'{sibling.id}' once it is connected; offer {integration_name} only if the user asks "
+            "for it by name."
+        )
     first_ask = await _block_for_run(run, integration_id) if not adding else True
 
     # None means no runnable context at all (e.g. the dev direct-invocation

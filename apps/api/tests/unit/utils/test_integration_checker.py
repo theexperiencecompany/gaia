@@ -925,3 +925,54 @@ class TestBackgroundRunPrompt:
             "expired (the user can reconnect it at https://app.example.com/integrations), then "
             "carry on with the rest of the task."
         )
+
+
+class TestOneCardPerProvider:
+    """Two integrations that reach one provider show one connect card per run."""
+
+    @staticmethod
+    @contextmanager
+    def _run_blocks() -> Iterator[set[str]]:
+        shown: set[str] = set()
+
+        async def _block(_stream_id: str, integration_id: str) -> bool:
+            first = integration_id not in shown
+            shown.add(integration_id)
+            return first
+
+        async def _blocked(_stream_id: str, integration_id: str) -> bool:
+            return integration_id in shown
+
+        with (
+            patch("app.utils.integration_checker.block_integration", side_effect=_block),
+            patch("app.utils.integration_checker.is_integration_blocked", side_effect=_blocked),
+            patch("app.utils.integration_checker.wait_for_user", AsyncMock()),
+            patch("app.utils.integration_checker._log_need", AsyncMock()),
+        ):
+            yield shown
+
+    @pytest.mark.parametrize(
+        ("first", "second"),
+        [("github", "github-cli"), ("github-cli", "github"), ("resend", "resend-sdk")],
+    )
+    async def test_a_second_integration_for_the_same_provider_shows_no_second_card(
+        self, first: str, second: str
+    ) -> None:
+        with self._run_blocks(), _graph_run("ui", run_ids=CHAT_RUN) as writer:
+            await request_integration_connection(first, first, _USER)
+            message = await request_integration_connection(second, second, _USER)
+
+        cards = [
+            frame["integration_connection_required"]["integration_id"]
+            for frame in (c.args[0] for c in writer.call_args_list)
+            if "integration_connection_required" in frame
+        ]
+        assert cards == [first]
+        assert f"'{first}'" in message
+
+    async def test_integrations_for_different_providers_each_show_their_card(self) -> None:
+        with self._run_blocks(), _graph_run("ui", run_ids=CHAT_RUN) as writer:
+            await request_integration_connection("github-cli", "GitHub CLI", _USER)
+            await request_integration_connection("resend", "Resend", _USER)
+
+        assert len(writer.call_args_list) == 2

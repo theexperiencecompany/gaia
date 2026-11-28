@@ -901,6 +901,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Manage repositories, issues, pull requests, and automate your development workflow",
         category="developer",
         provider="github",
+        provider_domain="github.com",
         scopes=[],
         available=True,
         short_name="github",
@@ -2267,6 +2268,18 @@ def set_instance_integrations(integrations: Sequence[OAuthIntegration]) -> None:
 def get_integration_by_id(integration_id: str) -> OAuthIntegration | None:
     """Return the matching integration, or None if no integration has this id."""
     return next((i for i in all_integrations() if i.id == integration_id), None)
+
+
+def provider_siblings(integration_id: str) -> list[OAuthIntegration]:
+    """Return the other integrations that reach the same provider as this one."""
+    integration = get_integration_by_id(integration_id)
+    if integration is None:
+        return []
+    return [
+        other
+        for other in all_integrations()
+        if other.id != integration_id and other.provider_key == integration.provider_key
+    ]
 
 
 def canonical_integration_id(integration_id: str) -> str:

@@ -96,6 +96,15 @@ class OAuthIntegration(BaseModel):
     # "instance": a Composio toolkit this instance's admin enabled, not defined in code.
     origin: Literal["code", "instance"] = "code"
     icon_url: str | None = None
+    # The provider's own domain, set where a catalog connector reaches the same provider.
+    provider_domain: str | None = None
+
+    @property
+    def provider_key(self) -> str:
+        """Name the provider this reaches; integrations sharing it show one connect card per run."""
+        if self.connector_config is not None:
+            return self.connector_config.provider_domain
+        return self.provider_domain or self.id
 
     @model_validator(mode="after")
     def _enforce_composio_invariant(self) -> "OAuthIntegration":

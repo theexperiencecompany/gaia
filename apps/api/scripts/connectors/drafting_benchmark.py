@@ -3,8 +3,8 @@
 Run against a stack booted with `mise infisical -- dev --agent`:
 mise connectors:benchmark [tool ...]. For each tool a fresh Pro user sends "Connect <tool> using
 its official <CLI|REST API|SDK>" as a chat message, so comms and the executor run exactly as for
-a user. define_connector always asks the user first, so the draft is read from that pending
-approval. It is then held to real calls on both runners: the spec parsed,
+a user. The draft is read from the connector define_connector saved before showing its card.
+It is then held to real calls on both runners: the spec parsed,
 the pinned install ran (and, for a CLI, its help printed), a bad key was refused as an auth
 failure, and, only where the team holds a key, the verify call proved it and named the account.
 Prints one row per tool and the pass rate per stage. Not a CI lane; the results are not committed.
@@ -20,8 +20,7 @@ from uuid import uuid4
 
 import httpx
 
-from app.constants.connectors import DEFINE_CONNECTOR_TOOL, MANAGED_BY_CONNECTOR
-from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.models.connector_models import ConnectorSpec
@@ -149,14 +148,7 @@ async def _ask_in_chat(
 
 
 async def _drafted_spec(user_id: str, since: datetime) -> ConnectorSpec | None:
-    """The spec the agent drafted: waiting on the user's approval (define_connector always asks), or saved."""
-    pending = [
-        p
-        for p in await approval_ledger_repository.list_pending_for_user(user_id)
-        if p.tool_name == DEFINE_CONNECTOR_TOOL and "spec" in p.args
-    ]
-    if pending:
-        return ConnectorSpec.model_validate(pending[-1].args["spec"])
+    """The spec the agent drafted, as define_connector saved it."""
     records = await user_integration_repository.list_for_user(user_id)
     docs = await integration_repository.find_custom_by_ids([r.integration_id for r in records])
     saved = [
@@ -233,7 +225,7 @@ def _print(scores: list[Score]) -> None:
 
 
 async def _fresh_pro_user(client: httpx.AsyncClient, api: str, tool: Tool) -> DevUser:
-    """Mint one Pro dev user per tool with a real conversation, where its approvals are filed."""
+    """Mint one Pro dev user per tool with a real conversation for its chat turn."""
     slug = "".join(ch for ch in tool.name.lower() if ch.isalnum())
     email = f"delivered+bench-{slug}@resend.dev"
     minted = await client.post(f"{api}/api/v1/dev/users", json={"email": email, "name": tool.name})

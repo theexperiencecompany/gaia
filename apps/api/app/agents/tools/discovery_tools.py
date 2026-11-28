@@ -15,6 +15,7 @@ from typing import Annotated, NotRequired, TypedDict
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
+from app.config.oauth_config import get_integration_by_id
 from app.config.settings import settings
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
@@ -45,6 +46,8 @@ class IntegrationMatch(TypedDict):
     description: str
     connected: bool
     source: str
+    # Other integrations for the same provider; the match above is the one to connect.
+    alternatives: NotRequired[list[str]]
 
 
 class PublicWorkflowMatch(TypedDict):
@@ -71,6 +74,18 @@ class PublicWorkflowSearch(TypedDict):
     explore_url: str
     workflows: NotRequired[list[PublicWorkflowMatch]]
     error: NotRequired[str]
+
+
+def _one_per_provider(matches: list[IntegrationMatch]) -> list[IntegrationMatch]:
+    """Keep the best-ranked match per provider, naming the others it stands for as alternatives."""
+    leads: dict[str, IntegrationMatch] = {}
+    for match in matches:
+        integration = get_integration_by_id(match["id"])
+        provider = integration.provider_key if integration else match["id"]
+        lead = leads.setdefault(provider, match)
+        if lead is not match:
+            lead.setdefault("alternatives", []).append(match["id"])
+    return list(leads.values())
 
 
 def _one_line(text: str | None) -> str:
@@ -106,8 +121,9 @@ async def find_integration(
                 "connected": item.status == IntegrationStatus.CONNECTED,
                 "source": item.source,
             }
-            for item in (await match_my_integrations(user_id, query))[:MAX_DISCOVERY_RESULTS]
+            for item in await match_my_integrations(user_id, query)
         ]
+        matches = _one_per_provider(matches)[:MAX_DISCOVERY_RESULTS]
 
         if len(matches) < MAX_DISCOVERY_RESULTS:
             matches.extend(
