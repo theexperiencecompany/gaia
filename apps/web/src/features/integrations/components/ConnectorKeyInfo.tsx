@@ -15,7 +15,7 @@ interface ConnectorKeyInfoProps {
 }
 
 /**
- * The host the credential is sent to (the rest on hover) and where the user creates the key;
+ * The hosts the credential is sent to (all of them on hover) and where the user creates the key;
  * for a spec GAIA did not ship, also the command it runs with and what it installs.
  */
 export function ConnectorKeyInfo({
@@ -23,43 +23,40 @@ export function ConnectorKeyInfo({
   keyMethod,
 }: ConnectorKeyInfoProps) {
   const [firstHost, ...otherHosts] = connector.allowedHosts;
+  const hostsLabel =
+    otherHosts.length > 0
+      ? `Only sent to ${firstHost} and ${otherHosts.length} more`
+      : `Only sent to ${firstHost}`;
   return (
     <div className="flex flex-col gap-1.5 text-xs text-zinc-500">
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex min-w-0 items-center gap-1">
-          <SquareLock02Icon className="size-3.5 shrink-0" />
-          <span className="truncate">Only sent to {firstHost}</span>
-          {otherHosts.length > 0 && (
-            <Tooltip>
-              <Tooltip.Trigger>
-                <span className="shrink-0 cursor-default text-zinc-400">
-                  +{otherHosts.length} more
-                </span>
-              </Tooltip.Trigger>
-              <Tooltip.Content>
-                <div className="max-w-64 px-1 py-1.5 text-xs">
-                  {otherHosts.join(", ")}
-                </div>
-              </Tooltip.Content>
-            </Tooltip>
-          )}
-        </span>
-        {keyMethod?.tokenUrl && (
-          <Link
-            href={keyMethod.tokenUrl}
-            target="_blank"
-            rel="noreferrer"
-            className={toneVariants({
-              tone: "muted",
-              interactive: true,
-              className: "shrink-0 gap-1 text-xs",
-            })}
-          >
-            {keyLinkLabel(keyMethod)}
-            <SquareArrowUpRight02Icon className="size-3" />
-          </Link>
-        )}
-      </div>
+      <Tooltip>
+        <Tooltip.Trigger>
+          <span className="flex min-w-0 cursor-default items-center gap-1">
+            <SquareLock02Icon className="size-3.5 shrink-0" />
+            <span className="truncate">{hostsLabel}</span>
+          </span>
+        </Tooltip.Trigger>
+        <Tooltip.Content>
+          <div className="max-w-72 px-1 py-1.5 text-xs break-words">
+            Only sent to {connector.allowedHosts.join(", ")}
+          </div>
+        </Tooltip.Content>
+      </Tooltip>
+      {keyMethod?.tokenUrl && (
+        <Link
+          href={keyMethod.tokenUrl}
+          target="_blank"
+          rel="noreferrer"
+          className={toneVariants({
+            tone: "muted",
+            interactive: true,
+            className: "w-fit gap-1 text-xs",
+          })}
+        >
+          {keyLinkLabel(keyMethod)}
+          <SquareArrowUpRight02Icon className="size-3" />
+        </Link>
+      )}
       {connector.command && (
         <RunsCommand
           command={connector.command}
