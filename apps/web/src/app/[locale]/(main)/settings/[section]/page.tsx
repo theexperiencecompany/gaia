@@ -5,6 +5,7 @@ import { EffectSettingsExperimentalBranch } from "@/components/effect/EffectSett
 import { EffectSettingsLinkedAccountsBranch } from "@/components/effect/EffectSettingsLinkedAccountsBranch";
 import { EffectSettingsMembersBranch } from "@/components/effect/EffectSettingsMembersBranch";
 import { EffectSettingsPreferencesBranch } from "@/components/effect/EffectSettingsPreferencesBranch";
+import { EffectSettingsUsageBranch } from "@/components/effect/EffectSettingsUsageBranch";
 import { EffectSettingsVoiceBranch } from "@/components/effect/EffectSettingsVoiceBranch";
 import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import type { SettingsSection } from "@/features/settings/config/sectionKeys";
@@ -31,6 +32,7 @@ const EFFECT_BRANCHES: Partial<
   preferences: (apiBaseUrl) => (
     <EffectSettingsPreferencesBranch apiBaseUrl={apiBaseUrl} />
   ),
+  usage: (apiBaseUrl) => <EffectSettingsUsageBranch apiBaseUrl={apiBaseUrl} />,
   "linked-accounts": (apiBaseUrl) => (
     <EffectSettingsLinkedAccountsBranch apiBaseUrl={apiBaseUrl} />
   ),

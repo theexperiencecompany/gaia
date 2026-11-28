@@ -57,6 +57,13 @@ const ALL_ROUTES = [
     waitFor: 'section[aria-label="Identity"]',
   },
   {
+    name: "settings-usage",
+    react: "/settings/usage",
+    effect: "/settings/usage?effect=1",
+    selector: "div.mx-auto.flex.w-full.max-w-2xl.flex-col.gap-4.pb-4",
+    waitFor: "text=Usage this month",
+  },
+  {
     name: "settings-linked-accounts",
     react: "/settings/linked-accounts",
     effect: "/settings/linked-accounts?effect=1",

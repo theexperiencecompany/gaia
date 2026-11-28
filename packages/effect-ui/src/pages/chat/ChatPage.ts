@@ -182,7 +182,7 @@ const SEND_BUTTON_READY = `${SEND_BUTTON_BASE} bg-primary text-black`;
 // Icons
 // ---------------------------------------------------------------------------
 
-const icon = (h: ChatH, name: string, size: number, className?: string) =>
+const icon = <Msg>(h: H<Msg>, name: string, size: number, className?: string) =>
   h.svg
     .attr("xmlns", "http://www.w3.org/2000/svg")
     .attr("width", String(size))
@@ -221,20 +221,55 @@ const ChevronUp = (h: ChatH) =>
 // Composer
 // ---------------------------------------------------------------------------
 
-const SendButton = (h: ChatH, hasContent: boolean) =>
-  h.button
+/**
+ * The composer is shared by `/c` and `/c/[id]`. It keeps the landing page's
+ * markup byte-identical while letting the conversation page bind its own
+ * messages and switch the send button to Stop while a turn streams.
+ */
+interface ChatComposerOptions<Msg> {
+  readonly input: string;
+  readonly streaming: boolean;
+  readonly onUpdate: (text: string) => Msg;
+  readonly onSubmit: () => Msg;
+  readonly onStop: () => Msg;
+  readonly onAddContext: () => Msg;
+  readonly onTools: () => Msg;
+  readonly onVoice: () => Msg;
+}
+
+// SendStopButton in stop mode: HeroUI color="default" (bg-default
+// text-default-foreground) with the caller's text-zinc-300 and rounded shape.
+const SEND_BUTTON_STOP = `${SEND_BUTTON_BASE} bg-default text-zinc-300 cursor-pointer`;
+
+const SendButton = <Msg>(h: H<Msg>, options: ChatComposerOptions<Msg>) => {
+  const hasContent = options.input.trim() !== "";
+  const showStop = options.streaming && !hasContent;
+
+  if (showStop) {
+    return h.button
+      .attr("type", "button")
+      .attr("aria-label", "Stop generation")
+      .class(SEND_BUTTON_STOP)
+      .on("click", options.onStop())
+      .children(
+        h.span.class("flex items-center gap-1.5").children(icon(h, "Stop", 20)),
+      );
+  }
+
+  return h.button
     .attr("type", "submit")
     .attr("aria-label", "Send message")
     .class(hasContent ? SEND_BUTTON_READY : SEND_BUTTON_EMPTY)
     .disabled(!hasContent)
-    .on("click", ChatMessage.PressedSubmit())
+    .on("click", options.onSubmit())
     .children(
       h.span
         .class("flex items-center gap-1.5")
         .children(icon(h, "ArrowUp02", 24)),
     );
+};
 
-const ComposerToolbar = (h: ChatH, hasContent: boolean) =>
+const ComposerToolbar = <Msg>(h: H<Msg>, options: ChatComposerOptions<Msg>) =>
   h.div.class("flex items-center justify-between px-2 pt-1").children(
     h.div.class("flex items-center justify-start gap-2").children(
       h.div.class("flex items-center gap-2").children(
@@ -247,7 +282,7 @@ const ComposerToolbar = (h: ChatH, hasContent: boolean) =>
           .attr("aria-expanded", "false")
           .attr("data-state", "closed")
           .class(ADD_CONTEXT_BUTTON)
-          .on("click", ChatMessage.PressedAddContext())
+          .on("click", options.onAddContext())
           .children(
             icon(h, "PlusSign", 24, "min-h-[23px] min-w-[23px] text-zinc-400!"),
             h.span
@@ -261,7 +296,7 @@ const ComposerToolbar = (h: ChatH, hasContent: boolean) =>
           .attr("data-slot", "button")
           .attr("aria-label", "Tools")
           .class(TOOLS_BUTTON)
-          .on("click", ChatMessage.PressedTools())
+          .on("click", options.onTools())
           .children(icon(h, "Tools", 30, "min-h-[23px] min-w-[23px]")),
       ),
     ),
@@ -271,15 +306,15 @@ const ComposerToolbar = (h: ChatH, hasContent: boolean) =>
           .attr("type", "button")
           .attr("aria-label", "Voice Mode")
           .class(VOICE_BUTTON)
-          .on("click", ChatMessage.PressedVoiceMode())
+          .on("click", options.onVoice())
           .children(icon(h, "AudioWave01", 24, "text-zinc-400")),
-        SendButton(h, hasContent),
+        SendButton(h, options),
       ),
     ),
   );
 
-const ComposerInput = (h: ChatH, model: ChatModel) =>
-  h.form.on("submit", ChatMessage.PressedSubmit()).children(
+const ComposerInput = <Msg>(h: H<Msg>, options: ChatComposerOptions<Msg>) =>
+  h.form.on("submit", options.onSubmit()).children(
     h.div.class(TEXTAREA_BASE).children(
       h.div
         .class(TEXTAREA_WRAPPER)
@@ -299,15 +334,13 @@ const ComposerInput = (h: ChatH, model: ChatModel) =>
               .attr("rows", "1")
               .attr("data-hide-scroll", "true")
               .class(TEXTAREA_INPUT)
-              .value(model.input)
-              .on("input", ({ value }) =>
-                ChatMessage.UpdatedInput({ text: value }),
-              )
+              .value(options.input)
+              .on("input", ({ value }) => options.onUpdate(value))
               .on(
                 "keydown",
                 ({ key, shift, composing }) =>
                   key === "Enter" && !shift && !composing
-                    ? ChatMessage.PressedSubmit()
+                    ? options.onSubmit()
                     : undefined,
                 { preventDefault: true },
               )
@@ -317,10 +350,11 @@ const ComposerInput = (h: ChatH, model: ChatModel) =>
     ),
   );
 
-const Composer = (h: ChatH, model: ChatModel) => {
-  const hasContent = model.input.trim() !== "";
-
-  return h.div
+export const ChatComposer = <Msg>(
+  h: H<Msg>,
+  options: ChatComposerOptions<Msg>,
+) =>
+  h.div
     .class(
       "searchbar_container relative flex w-full flex-col justify-center pb-1",
     )
@@ -333,8 +367,8 @@ const Composer = (h: ChatH, model: ChatModel) => {
           // The integrations pill, indicators and FilePreview render nothing
           // when the composer is empty.
           h.div.class("relative z-10"),
-          ComposerInput(h, model),
-          ComposerToolbar(h, hasContent),
+          ComposerInput(h, options),
+          ComposerToolbar(h, options),
         ),
       h.input
         .attr("type", "file")
@@ -342,7 +376,18 @@ const Composer = (h: ChatH, model: ChatModel) => {
         .attr("accept", ALLOWED_FILE_TYPES.join(","))
         .class("hidden"),
     );
-};
+
+const Composer = (h: ChatH, model: ChatModel) =>
+  ChatComposer(h, {
+    input: model.input,
+    streaming: false,
+    onUpdate: (text) => ChatMessage.UpdatedInput({ text }),
+    onSubmit: () => ChatMessage.PressedSubmit(),
+    onStop: () => ChatMessage.NothingChanged(),
+    onAddContext: () => ChatMessage.PressedAddContext(),
+    onTools: () => ChatMessage.PressedTools(),
+    onVoice: () => ChatMessage.PressedVoiceMode(),
+  });
 
 /**
  * apps/web/src/features/chat/constants/files.ts, so the hidden picker's
