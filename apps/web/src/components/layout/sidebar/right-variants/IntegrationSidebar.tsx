@@ -101,7 +101,6 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
         <div className="mb-0 mt-2 flex flex-col items-start gap-1">
           <IntegrationHeaderChips
             integration={integration}
-            isConnected={isConnected}
             isOwnIntegration={isOwnIntegration}
             isForkedIntegration={isForkedIntegration}
           />

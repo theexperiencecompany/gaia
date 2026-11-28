@@ -181,9 +181,10 @@ export function IntegrationActions({
   const { isOwnIntegration, isForkedIntegration } =
     useIntegrationOwnership(integration);
 
-  const showRetry =
-    integrationConnectionState(integration.status, integration.managedBy) ===
-    "pending";
+  const connectionState = integrationConnectionState(
+    integration.status,
+    integration.managedBy,
+  );
   // Only an integration in the user's workspace can be removed while not connected.
   const inWorkspace = integration.status === "created";
   const isCustom = integration.source === "custom";
@@ -325,7 +326,7 @@ export function IntegrationActions({
       {!isConnected ? (
         <NotConnectedActions
           connect={{
-            showRetry,
+            state: connectionState,
             isPending: isConnecting,
             onConnect: handleConnect,
           }}

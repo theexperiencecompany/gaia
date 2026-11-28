@@ -56,10 +56,6 @@ CLI_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="github-cli",
         name="GitHub CLI",
-        description=(
-            "GitHub's own command line tool. GAIA can read repositories, issues, pull "
-            "requests, Actions runs and releases, and call any GitHub API endpoint."
-        ),
         spec={
             "kind": "cli",
             "provider_domain": "github.com",
@@ -132,14 +128,10 @@ CLI_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="stripe-cli",
         name="Stripe CLI",
-        description=(
-            "Stripe's own command line tool for payments. GAIA can look up customers, "
-            "charges, invoices, subscriptions and balances, and call any Stripe API endpoint."
-        ),
         spec={
             "kind": "cli",
             "provider_domain": "stripe.com",
-            "capability": "Look up and manage your Stripe customers, payments, invoices and subscriptions",
+            "capability": "Manage your Stripe customers, payments and subscriptions",
             "command": "stripe",
             "install": [
                 {
@@ -199,10 +191,6 @@ CLI_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="vercel-cli",
         name="Vercel CLI",
-        description=(
-            "Vercel's own command line tool for frontend hosting. GAIA can list projects and "
-            "deployments, read build and runtime logs, and manage domains and environment variables."
-        ),
         spec={
             "kind": "cli",
             "provider_domain": "vercel.com",
@@ -257,10 +245,6 @@ CLI_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="wrangler",
         name="Cloudflare Wrangler",
-        description=(
-            "Cloudflare's own command line tool for Workers and the developer platform. GAIA can "
-            "list Workers, deployments, KV, D1, R2 and Pages, and read their settings."
-        ),
         spec={
             "kind": "cli",
             "provider_domain": "cloudflare.com",
@@ -309,10 +293,6 @@ CLI_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="flyctl",
         name="Fly.io CLI",
-        description=(
-            "Fly.io's own command line tool for running apps close to users. GAIA can list apps "
-            "and machines, check status and releases, and read recent logs."
-        ),
         spec={
             "kind": "cli",
             "provider_domain": "fly.io",
@@ -376,10 +356,6 @@ CLI_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="supabase-cli",
         name="Supabase CLI",
-        description=(
-            "Supabase's own command line tool for its Postgres backend platform. GAIA can list "
-            "organizations, projects, edge functions, branches and secrets names."
-        ),
         spec={
             "kind": "cli",
             "provider_domain": "supabase.com",
@@ -441,14 +417,10 @@ CLI_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="aws-cli",
         name="AWS CLI",
-        description=(
-            "Amazon Web Services' own command line tool. GAIA can read EC2, S3, Lambda, IAM, "
-            "CloudFormation, CloudWatch and billing data across your AWS account."
-        ),
         spec={
             "kind": "cli",
             "provider_domain": "amazonaws.com",
-            "capability": "Look into and manage your AWS resources: EC2, S3, Lambda, IAM, logs and costs",
+            "capability": "Manage your AWS resources, logs and costs",
             "command": "aws",
             "install": [{"manager": "pip", "name": "awscli", "version": _AWSCLI_VERSION}],
             "credential": {
@@ -520,10 +492,6 @@ CLI_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="doppler-cli",
         name="Doppler CLI",
-        description=(
-            "Doppler's own command line tool for secrets management. GAIA can list projects, "
-            "configs and environments, and read secret names and values."
-        ),
         spec={
             "kind": "cli",
             "provider_domain": "doppler.com",
@@ -574,10 +542,6 @@ CLI_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="railway-cli",
         name="Railway CLI",
-        description=(
-            "Railway's own command line tool for deploying apps and databases. GAIA can list "
-            "projects and services, check deployments and read their logs."
-        ),
         spec={
             "kind": "cli",
             "provider_domain": "railway.com",
@@ -629,10 +593,6 @@ CLI_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="heroku-cli",
         name="Heroku CLI",
-        description=(
-            "Heroku's own command line tool for its app platform. GAIA can list apps, dynos, "
-            "add-ons, releases and config vars, and run any other Heroku command you approve."
-        ),
         spec={
             "kind": "cli",
             "provider_domain": "heroku.com",

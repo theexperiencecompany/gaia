@@ -1,5 +1,4 @@
 import { Chip, Input, Spinner } from "@heroui/react";
-import { AlertCircleIcon } from "@icons";
 import type {
   ConnectorCardInfo,
   MyIntegrationItem,
@@ -9,12 +8,12 @@ import {
   connectionPromptState,
   PROMPT_ACTION_LABEL,
 } from "@shared/utils";
-import { useEffect } from "react";
-import CollapsibleListWrapper from "@/components/shared/CollapsibleListWrapper";
+import { useEffect, useRef } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ConnectorKeyInfo } from "@/features/integrations/components/ConnectorKeyInfo";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { IntegrationStatusChip } from "@/features/integrations/components/IntegrationStatusChip";
 import { useInlineIntegrationConnect } from "@/features/integrations/hooks/useInlineIntegrationConnect";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { usePrimaryAccountName } from "@/features/integrations/hooks/usePrimaryAccountName";
@@ -31,35 +30,6 @@ interface IntegrationConnectCardProps {
   addAccount?: boolean;
   connectedAccounts?: string[];
   reconnectAccountId?: string;
-}
-
-function StatusChip({
-  isConnected,
-  failed,
-  state,
-}: {
-  isConnected: boolean;
-  failed: boolean;
-  state: ConnectionPromptState;
-}) {
-  // Adding an account leaves the integration connected while the card asks for more.
-  if (isConnected || (state === "add_account" && !failed)) {
-    return (
-      <Chip size="sm" variant="soft" color="success">
-        Connected
-      </Chip>
-    );
-  }
-  const isDanger = failed || state === "expired";
-  return (
-    <Chip size="sm" variant="soft" color={isDanger ? "danger" : "warning"}>
-      {failed
-        ? "Failed"
-        : state === "expired"
-          ? "Disconnected"
-          : "Not Connected"}
-    </Chip>
-  );
 }
 
 /** The line under the name: who it connected as, its tools once connected, else what it does. */
@@ -87,8 +57,7 @@ function StoredAccountSubtitle({
 }
 
 interface InlineConnectActionProps {
-  message: string;
-  error: string | undefined;
+  problem: string | null;
   failed: boolean;
   state: ConnectionPromptState;
   needsBearerToken: boolean;
@@ -100,8 +69,7 @@ interface InlineConnectActionProps {
 }
 
 function InlineConnectAction({
-  message,
-  error,
+  problem,
   failed,
   state,
   needsBearerToken,
@@ -111,31 +79,25 @@ function InlineConnectAction({
   connecting,
   connect,
 }: InlineConnectActionProps) {
-  const isDanger = failed || state === "expired";
   // A connector's key is checked against the service before it is saved.
   const verifying = connecting && connector !== null;
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (failed) inputRef.current?.focus();
+  }, [failed]);
   return (
-    <div className="flex w-full flex-col gap-2">
-      <div className="flex w-fit items-center gap-2 rounded-xl bg-warning-100/10 p-3">
-        <AlertCircleIcon
-          className="mt-0.5 shrink-0 text-warning-500"
-          size={16}
-        />
-        <p className="text-xs text-warning-700 dark:text-warning-400">
-          {failed ? error : message}
-        </p>
-      </div>
-
-      {connector && <ConnectorKeyInfo connector={connector} />}
+    <div className="flex w-full flex-col gap-2.5">
+      {problem && <p className="text-xs text-danger-400">{problem}</p>}
 
       <div className="flex w-full items-center gap-2">
         {needsBearerToken && (
           <Input
+            ref={inputRef}
             type="password"
             aria-label={connector?.keyLabel ?? "API token"}
             className={inputVariants({
               size: "sm",
-              className: "min-w-64 flex-1",
+              className: "min-w-0 flex-1",
             })}
             placeholder={
               connector ? `Paste your ${connector.keyLabel}` : "Paste API token"
@@ -147,18 +109,16 @@ function InlineConnectAction({
           />
         )}
         <GaiaButton
-          variant={isDanger ? "danger-soft" : "primary"}
+          variant="primary"
           isPending={connecting}
           isDisabled={needsBearerToken && !token.trim()}
           onPress={() => connect(needsBearerToken ? token : undefined)}
         >
-          {verifying
-            ? "Verifying…"
-            : failed
-              ? "Retry"
-              : PROMPT_ACTION_LABEL[state]}
+          {verifying ? "Verifying…" : PROMPT_ACTION_LABEL[state]}
         </GaiaButton>
       </div>
+
+      {connector && <ConnectorKeyInfo connector={connector} />}
     </div>
   );
 }
@@ -191,9 +151,15 @@ function IntegrationConnectCard({
   const connecting = phase === "connecting";
   const failed = phase === "failed";
   const connector = integration.connector ?? null;
+  // Only a real problem gets words: the refusal, or the account that lost its connection.
+  const problem = failed
+    ? (error ?? null)
+    : state === "expired"
+      ? message
+      : null;
 
   return (
-    <div className="w-fit max-w-2xl rounded-3xl bg-zinc-800/50 p-4 text-white">
+    <div className="w-full max-w-md rounded-3xl bg-zinc-800/50 p-4 text-white">
       <div className="flex flex-col gap-3">
         <div className="flex items-start gap-3">
           <div className="shrink-0 pt-0.5">
@@ -207,10 +173,12 @@ function IntegrationConnectCard({
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium">{integration.name}</span>
-              <StatusChip
-                isConnected={isConnected}
-                failed={failed}
-                state={state}
+              <IntegrationStatusChip
+                // Adding an account leaves the integration connected while the card asks for more.
+                state={
+                  isConnected || state === "add_account" ? "connected" : state
+                }
+                failed={failed && !isConnected}
               />
             </div>
             <p className="text-xs font-light text-zinc-400">
@@ -246,8 +214,7 @@ function IntegrationConnectCard({
 
         {!isConnected && isAvailable && (
           <InlineConnectAction
-            message={message}
-            error={error}
+            problem={problem}
             failed={failed}
             state={state}
             needsBearerToken={needsBearerToken}
@@ -283,45 +250,23 @@ export default function IntegrationConnectionPrompt({
     if (missing) refreshIntegrations();
   }, [missing, refreshIntegrations]);
 
-  return (
-    <CollapsibleListWrapper
-      icon={
-        <IntegrationIcon
-          integrationId={integration_id}
-          iconUrl={integration?.iconUrl}
-          category={integration?.category}
-          size={22}
-        />
-      }
-      count={1}
-      label={
-        expired
-          ? "Reconnect Required"
-          : add_account
-            ? "Add Account"
-            : "Integration Required"
-      }
-      isCollapsible={true}
-    >
-      {integration ? (
-        <IntegrationConnectCard
-          integration={integration}
-          message={message}
-          expired={expired}
-          addAccount={add_account}
-          connectedAccounts={connected_accounts}
-          reconnectAccountId={reconnect_account?.id}
-        />
-      ) : (
-        // Catalog still loading: header from the streamed name + spinner, rather
-        // than flashing empty until the integrations snapshot resolves.
-        <div className="flex w-fit items-center gap-3 rounded-3xl bg-zinc-800/50 p-4 text-white">
-          <Spinner size="sm" />
-          <span className="text-sm font-medium">
-            {integration_name ?? "Integration"}
-          </span>
-        </div>
-      )}
-    </CollapsibleListWrapper>
+  return integration ? (
+    <IntegrationConnectCard
+      integration={integration}
+      message={message}
+      expired={expired}
+      addAccount={add_account}
+      connectedAccounts={connected_accounts}
+      reconnectAccountId={reconnect_account?.id}
+    />
+  ) : (
+    // Catalog still loading: the streamed name + spinner, rather than flashing
+    // empty until the integrations snapshot resolves.
+    <div className="flex w-full max-w-md items-center gap-3 rounded-3xl bg-zinc-800/50 p-4 text-white">
+      <Spinner size="sm" />
+      <span className="text-sm font-medium">
+        {integration_name ?? "Integration"}
+      </span>
+    </div>
   );
 }

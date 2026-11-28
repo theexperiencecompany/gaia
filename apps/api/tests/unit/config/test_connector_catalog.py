@@ -96,3 +96,16 @@ def test_every_binary_ships_for_both_cloud_and_arm_self_host(connector_id: str) 
     for package in binaries:
         by_name.setdefault(package.name, set()).add(package.arch)
     assert all(arches == {CpuArch.AMD64, CpuArch.ARM64} for arches in by_name.values())
+
+
+# The longest Composio-style one-liner the catalog's cards fit without wrapping twice.
+_DESCRIPTION_MAX_CHARS = 90
+
+
+@pytest.mark.parametrize("connector_id", _IDS)
+def test_a_catalog_description_is_one_plain_line(connector_id: str) -> None:
+    description = _entry(connector_id).description
+
+    assert len(description) <= _DESCRIPTION_MAX_CHARS
+    assert ". " not in description
+    assert "GAIA" not in description

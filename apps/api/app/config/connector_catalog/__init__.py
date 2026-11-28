@@ -20,7 +20,7 @@ def _entry(row: CatalogRow) -> OAuthIntegration:
     return OAuthIntegration(
         id=row.id,
         name=row.name,
-        description=row.description,
+        description=connector.capability,
         category=_CATEGORY,
         provider=row.id,
         scopes=[],
