@@ -50,6 +50,56 @@ const ROUTES = [
     maxDiffRatio: 0.005,
   },
   {
+    name: "settings-preferences",
+    react: "/settings/preferences",
+    effect: "/settings/preferences?effect=1",
+    selector: "div.flex-1.overflow-y-auto > div.flex.w-full.justify-center.p-6",
+    waitFor: 'section[aria-label="Identity"]',
+  },
+  {
+    name: "todos-priority-none",
+    react: "/todos/priority/none",
+    effect: "/todos/priority/none?effect=1",
+    selector:
+      "div.w-full.flex-1.overflow-y-auto.px-4 > div.flex.w-full.justify-center",
+    waitFor: "[data-index]",
+  },
+  {
+    name: "todos-completed",
+    react: "/todos/completed",
+    effect: "/todos/completed?effect=1",
+    selector: "div.w-full.flex-1.overflow-y-auto.px-4",
+    waitFor: "text=No tasks found",
+  },
+  {
+    name: "todos-today",
+    react: "/todos/today",
+    effect: "/todos/today?effect=1",
+    selector: "div.w-full.flex-1.overflow-y-auto.px-4",
+    waitFor: "text=No tasks found",
+  },
+  {
+    name: "todos-upcoming",
+    react: "/todos/upcoming",
+    effect: "/todos/upcoming?effect=1",
+    selector: "div.w-full.flex-1.overflow-y-auto.px-4",
+    waitFor: "text=No tasks found",
+  },
+  {
+    name: "integrations",
+    react: "/integrations",
+    effect: "/integrations?effect=1",
+    selector: "div.flex-1.overflow-y-auto.pb-20",
+    waitFor: "text=AgentMail",
+  },
+  {
+    name: "workflows",
+    react: "/workflows",
+    effect: "/workflows?effect=1",
+    selector: "div.space-y-8.overflow-y-auto.p-4",
+    waitFor: "text=Explore",
+  },
+  {
     name: "settings-account",
     react: "/settings/account",
     effect: "/settings/account?effect=1",
@@ -98,13 +148,34 @@ async function capture(browser, url, selector, waitFor, viewport) {
     timezoneId: "UTC",
   });
   const page = await context.newPage();
-  await page.goto(`${BASE_URL}${url}`, { waitUntil: "networkidle" });
+  await page.goto(`${BASE_URL}${url}`, {
+    waitUntil: "domcontentloaded",
+    timeout: 60_000,
+  });
   // The Next dev-tools overlay is not product UI and appears at small widths.
   await page.addStyleTag({
     content: "nextjs-portal { display: none !important; }",
   });
-  await page.locator(waitFor).first().waitFor({ state: "visible" });
+  await page
+    .locator(waitFor)
+    .first()
+    .waitFor({ state: "visible", timeout: 60_000 });
+  // Polling routes (releases, notifications) never reach networkidle; settle
+  // for a short window instead of hanging on it.
+  await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
   await page.evaluate(() => document.fonts.ready);
+  // The route chunks and the app shell use short fades. Finish every animation
+  // so both captures are of the settled UI.
+  await page.evaluate(() =>
+    document.getAnimations().forEach((animation) => {
+      try {
+        animation.finish();
+      } catch {
+        // Infinite spinners cannot be finished; they are only in loading states.
+      }
+    }),
+  );
+  await page.waitForTimeout(250);
   // API order is not deterministic. Normalize row order by title so this gate
   // measures styling, not Mongo's return order.
   await page.evaluate(() => {

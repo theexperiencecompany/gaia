@@ -1,25 +1,26 @@
-"use client";
+import { EffectTodosBranch } from "@/components/effect/EffectTodosBranch";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
+import UpcomingTodosFallback from "./UpcomingTodosFallback";
 
-import TodoListPage from "@/features/todo/components/TodoListPage";
-import type { Todo } from "@/types/features/todoTypes";
+interface UpcomingTodosPageProps {
+  searchParams: Promise<{ effect?: string }>;
+}
 
-const filterUpcomingTodos = (todos: Todo[]) => {
-  const today = new Date();
-  const nextWeek = new Date(today);
-  nextWeek.setDate(nextWeek.getDate() + 7);
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
 
-  return todos.filter((todo) => {
-    if (!todo.due_date) return false;
-    const dueDate = new Date(todo.due_date);
-    return dueDate >= today && dueDate <= nextWeek;
-  });
-};
+export default async function UpcomingTodosPage({
+  searchParams,
+}: Readonly<UpcomingTodosPageProps>) {
+  const { effect } = await searchParams;
 
-export default function UpcomingTodosPage() {
-  return (
-    <TodoListPage
-      filters={{ due_this_week: true, completed: false }}
-      filterTodos={filterUpcomingTodos}
-    />
-  );
+  if (effect === "1" && EFFECT_UI_ENABLED) {
+    return (
+      <EffectTodosBranch
+        apiBaseUrl={API_BASE_URL}
+        filters={{ dueThisWeek: true, completed: false }}
+      />
+    );
+  }
+
+  return <UpcomingTodosFallback />;
 }

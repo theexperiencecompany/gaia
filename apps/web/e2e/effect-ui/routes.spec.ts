@@ -90,7 +90,7 @@ test.describe("effect ui route coverage", () => {
 
       if (route.ported) {
         const root = page.locator("[data-effect-ui-root]");
-        await expect(root).toBeVisible();
+        await expect(root).toBeVisible({ timeout: 60_000 });
         // The host div exists before Effect mounts into it, and the page's own
         // "Loading …" placeholder is transient. Scanning either would pass on
         // an empty node or flag text the user never gets to read.

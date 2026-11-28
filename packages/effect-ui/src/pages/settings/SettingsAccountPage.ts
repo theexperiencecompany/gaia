@@ -1,16 +1,35 @@
-import type { View } from "@effect/ui";
 import { Command, Component, Query, UiSchema } from "@effect/ui";
 import { Html, HtmlFiles } from "@effect/ui/html";
 import type { H } from "@effect/ui/html/Html";
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Api, ApiError } from "../../services/Api";
+import {
+  BUTTON_BASE,
+  BUTTON_DISABLED,
+  BUTTON_FLAT_DANGER,
+  BUTTON_SM,
+  BUTTON_SOLID_DEFAULT,
+  BUTTON_SOLID_PRIMARY,
+  INPUT_BASE_CLASS,
+  INPUT_CLASS,
+  INPUT_INNER_WRAPPER_CLASS,
+  INPUT_MAIN_WRAPPER_CLASS,
+  INPUT_WRAPPER_CLASS,
+} from "./SettingsControls";
+import {
+  SettingsPage,
+  SettingsRow,
+  SettingsSection,
+  SettingsShell,
+} from "./SettingsLayout";
 
 /**
  * `/settings/account`, ported 1:1 from
  * `apps/web/src/app/[locale]/(main)/settings/[section]/SettingsSectionClient.tsx`
- * and `apps/web/src/features/settings/components/AccountSettings.tsx`, with
- * `ui/SettingsPage`, `ui/SettingsSection` and `ui/SettingsRow` inlined.
+ * and `apps/web/src/features/settings/components/AccountSettings.tsx`.
+ * `ui/SettingsPage`, `ui/SettingsSection` and `ui/SettingsRow` come from
+ * `SettingsLayout`, shared with the Preferences page.
  *
  * The route renders the content column only: `SettingsMenu` lives in the
  * sidebar's `UserContainer`, not in this route, so it is not part of the port.
@@ -69,7 +88,6 @@ export const SettingsAccountMessage = UiSchema.TaggedEnum({
 
 type SettingsAccountMessage = typeof SettingsAccountMessage.Type;
 type SettingsAccountH = H<SettingsAccountMessage>;
-type SettingsAccountChildren = View.Children<SettingsAccountMessage, never>;
 
 /** The @icons solid-rounded glyphs the React section renders, by path. */
 const CAMERA_ICON_PATHS = [
@@ -199,26 +217,6 @@ const nameOf = (user: CurrentUser) => user.name ?? "";
 const emailOf = (user: CurrentUser) => user.email ?? "";
 const pictureOf = (user: CurrentUser) => user.picture ?? "";
 
-const BUTTON_BASE =
-  "z-0 group relative inline-flex items-center justify-center box-border appearance-none outline-solid outline-transparent select-none whitespace-nowrap font-normal subpixel-antialiased overflow-hidden tap-highlight-transparent transform-gpu data-[pressed=true]:scale-[0.97] cursor-pointer data-[focus-visible=true]:z-10 data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-focus data-[focus-visible=true]:outline-offset-2 [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none hover:opacity-hover";
-const BUTTON_SM = "px-3 min-w-16 h-8 text-tiny gap-2 rounded-small";
-const BUTTON_SOLID_PRIMARY = "bg-primary text-primary-foreground";
-const BUTTON_SOLID_DEFAULT = "bg-default text-default-foreground";
-const BUTTON_FLAT_DANGER = "bg-danger/20 text-danger-600 dark:text-danger-500";
-const BUTTON_DISABLED = "opacity-disabled pointer-events-none";
-
-// HeroUI resolves `labelPlacement` to "outside" for an Input without a label,
-// so the wrapper sits in a `mainWrapper` div and the base keeps its own classes.
-const INPUT_BASE_CLASS =
-  "group flex flex-col data-[hidden=true]:hidden w-full relative justify-end data-[has-label=true]:mt-[calc(var(--heroui-font-size-small)_+_10px)]";
-const INPUT_MAIN_WRAPPER_CLASS = "h-full flex flex-col";
-const INPUT_CLASS =
-  "w-full font-normal bg-transparent !outline-solid placeholder:text-foreground-500 focus-visible:outline-solid outline-transparent data-[has-start-content=true]:ps-1.5 data-[has-end-content=true]:pe-1.5 data-[type=color]:rounded-none file:cursor-pointer file:bg-transparent file:border-0 autofill:bg-transparent bg-clip-text dark:autofill:[-webkit-text-fill-color:hsl(var(--heroui-foreground))] [&::-ms-reveal]:hidden text-small group-data-[has-value=true]:text-default-foreground";
-const INPUT_WRAPPER_CLASS =
-  "relative w-full inline-flex tap-highlight-transparent flex-row items-center shadow-xs px-3 gap-3 bg-default-100 hover:bg-default-200 focus-within:bg-default-100 h-10 min-h-10 rounded-medium transition-background motion-reduce:transition-none !duration-150 outline-solid outline-transparent has-[:focus-visible]:z-10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background";
-const INPUT_INNER_WRAPPER_CLASS =
-  "inline-flex w-full items-center h-full box-border";
-
 const AVATAR_BUTTON_CLASS =
   "relative h-14 w-14 cursor-pointer overflow-hidden rounded-full bg-zinc-800 transition-shadow duration-200 hover:ring-2 hover:ring-primary hover:ring-offset-2 hover:ring-offset-zinc-900";
 
@@ -245,74 +243,6 @@ const icon = (
     .attr("aria-hidden", decorative ? "true" : undefined)
     .class(className)
     .children(paths.map((d) => h.path.key(d).attr("d", d)));
-
-const SettingsPage = (h: SettingsAccountH, children: SettingsAccountChildren) =>
-  h.div.class("mx-auto max-w-2xl space-y-6").children(children);
-
-const SettingsSection = (
-  h: SettingsAccountH,
-  options: {
-    readonly title: string;
-    readonly children: SettingsAccountChildren;
-  },
-) =>
-  h.section
-    .attr("aria-label", options.title)
-    .children(
-      h.div
-        .class("mb-2 flex items-center gap-2")
-        .children(
-          h.p
-            .class("text-sm font-medium text-zinc-300")
-            .children(options.title),
-        ),
-      h.div
-        .class(
-          "divide-y divide-zinc-800/60 overflow-hidden rounded-2xl bg-zinc-900/60",
-        )
-        .children(options.children),
-    );
-
-const SettingsRow = (
-  h: SettingsAccountH,
-  options: {
-    readonly label: string;
-    readonly description?: string;
-    readonly stacked?: boolean;
-    readonly children?: SettingsAccountChildren;
-  },
-) =>
-  h.div
-    .class(
-      `flex px-4 py-3.5 ${
-        options.stacked === true ? "flex-col" : "items-center justify-between"
-      }`,
-    )
-    .children(
-      h.div
-        .class("flex min-w-0 flex-1 items-center gap-3")
-        .children(
-          h.div
-            .class("min-w-0 flex-1")
-            .children(
-              h.p.class("text-sm text-white").children(options.label),
-              options.description === undefined
-                ? undefined
-                : h.p
-                    .class("mt-0.5 text-xs text-zinc-500")
-                    .children(options.description),
-            ),
-        ),
-      options.children === undefined
-        ? undefined
-        : h.div
-            .class(
-              options.stacked === true
-                ? "ml-0 mt-2 w-full shrink-0"
-                : "ml-4 shrink-0",
-            )
-            .children(options.children),
-    );
 
 const avatar = (h: SettingsAccountH, name: string, picture: string) =>
   picture !== ""
@@ -505,20 +435,15 @@ export const SettingsAccountPageNoDeps = SettingsAccountDef.make({
   },
 
   view: (h, model) =>
-    h.div.class("flex h-full w-full flex-col").children(
-      h.div.class("flex-1 overflow-y-auto").children(
-        h.div.class("flex w-full justify-center p-6").children(
-          h.div.class("w-full").children(
-            AsyncResult.match(h.queries.user, {
-              // `useCurrentUser()` answers an all-empty record until the fetch
-              // lands, so the first paint is the same tree, not a spinner.
-              onInitial: () => AccountSection(h, model, NO_USER),
-              onFailure: () => AccountSection(h, model, NO_USER),
-              onSuccess: ({ value }) => AccountSection(h, model, value),
-            }),
-          ),
-        ),
-      ),
+    SettingsShell(
+      h,
+      AsyncResult.match(h.queries.user, {
+        // `useCurrentUser()` answers an all-empty record until the fetch
+        // lands, so the first paint is the same tree, not a spinner.
+        onInitial: () => AccountSection(h, model, NO_USER),
+        onFailure: () => AccountSection(h, model, NO_USER),
+        onSuccess: ({ value }) => AccountSection(h, model, value),
+      }),
     ),
 });
 

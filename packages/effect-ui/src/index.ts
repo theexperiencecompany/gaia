@@ -33,3 +33,31 @@ export {
   SettingsAccountPageNoDeps,
   UploadPicture,
 } from "./pages/settings/SettingsAccountPage";
+export {
+  ClearHeaderSearch,
+  ConnectIntegration,
+  IntegrationStatusesResponse,
+  IntegrationsMessage,
+  IntegrationsPage,
+  IntegrationsPageNoDeps,
+  ListIntegrations,
+  ListIntegrationStatuses,
+  MyIntegration,
+  MyIntegrationsResponse,
+  NotifyReactRefresh,
+  OpenIntegrationPanel,
+  RefreshIntegrations,
+} from "./pages/integrations/IntegrationsPage";
+export {
+  GetHilPreferences,
+  GetSettingsPreferences,
+  HilMode,
+  SaveHilMode,
+  SavePreferences,
+  SettingsPreferencesMessage,
+  SettingsPreferencesModel,
+  SettingsPreferencesPage,
+  SettingsPreferencesPageNoDeps,
+  SettingsPreferencesUser,
+  WaitForPreferences,
+} from "./pages/settings/SettingsPreferencesPage";

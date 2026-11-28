@@ -331,7 +331,7 @@
   {
     "path": "/integrations",
     "file": "src/app/[locale]/(main)/integrations/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -380,7 +380,7 @@
   {
     "path": "/mail",
     "file": "src/app/[locale]/(main)/mail/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -534,42 +534,42 @@
   {
     "path": "/todos/completed",
     "file": "src/app/[locale]/(main)/todos/completed/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/todos/label/work",
     "file": "src/app/[locale]/(main)/todos/label/[label]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/todos/priority/high",
     "file": "src/app/[locale]/(main)/todos/priority/[priority]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/todos/project/sample-project",
     "file": "src/app/[locale]/(main)/todos/project/[projectId]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/todos/today",
     "file": "src/app/[locale]/(main)/todos/today/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/todos/upcoming",
     "file": "src/app/[locale]/(main)/todos/upcoming/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -597,7 +597,7 @@
   {
     "path": "/workflows",
     "file": "src/app/[locale]/(main)/workflows/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },

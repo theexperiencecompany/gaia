@@ -1,7 +1,7 @@
 import { EffectTodosBranch } from "@/components/effect/EffectTodosBranch";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import TodoListPage from "@/features/todo/components/TodoListPage";
 import { Priority, type TodoFilters } from "@/types/features/todoTypes";
-import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 
 interface TodosPageProps {
   searchParams: Promise<{
@@ -12,16 +12,31 @@ interface TodosPageProps {
   }>;
 }
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
 
 export default async function TodosPage({
   searchParams,
 }: Readonly<TodosPageProps>) {
   const { project, priority, completed, effect } = await searchParams;
 
+  const isCompleted = completed === "true";
+  const parsedPriority =
+    priority !== undefined &&
+    Object.values(Priority).includes(priority as Priority)
+      ? (priority as Priority)
+      : undefined;
+
   if (effect === "1" && EFFECT_UI_ENABLED) {
-    return <EffectTodosBranch apiBaseUrl={API_BASE_URL} />;
+    return (
+      <EffectTodosBranch
+        apiBaseUrl={API_BASE_URL}
+        filters={{
+          completed: isCompleted,
+          ...(project !== undefined ? { projectId: project } : {}),
+          ...(parsedPriority !== undefined ? { priority: parsedPriority } : {}),
+        }}
+      />
+    );
   }
 
   const filters: TodoFilters = {};
@@ -30,11 +45,11 @@ export default async function TodosPage({
     filters.project_id = project;
   }
 
-  if (priority && Object.values(Priority).includes(priority as Priority)) {
-    filters.priority = priority as Priority;
+  if (parsedPriority !== undefined) {
+    filters.priority = parsedPriority;
   }
 
-  filters.completed = completed === "true";
+  filters.completed = isCompleted;
 
   return <TodoListPage filters={filters} />;
 }

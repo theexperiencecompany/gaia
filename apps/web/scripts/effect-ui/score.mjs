@@ -81,6 +81,13 @@ function routeOf(pageFile) {
   return rel === "" ? "/" : `/${rel}`;
 }
 
+function publicPathOf(route) {
+  const path = route
+    .replace(/^\/\[locale\]/, "")
+    .replace(/\/\([^)]+\)/g, "");
+  return path === "" ? "/" : path;
+}
+
 function lineOf(text, index) {
   let line = 1;
   for (let i = 0; i < index; i += 1) {
@@ -147,8 +154,10 @@ const routes = pageFiles.map((file) => {
   const linked =
     source.includes("@/components/effect/") ||
     source.includes("@heygaia/effect-ui");
+  const route = routeOf(file);
   return {
-    route: routeOf(file),
+    route,
+    publicPath: publicPathOf(route),
     file: path.relative(ROOT, file).split(path.sep).join("/"),
     branch,
     linked: branch && linked,
@@ -195,12 +204,26 @@ const e2eSpecs = walk(E2E_DIR)
 
 const reactImports = scanReactImports();
 
+const verifiedPaths = new Set(
+  JSON.parse(
+    readFileSync(
+      path.join(ROOT, "apps/web/scripts/effect-ui/verified-routes.json"),
+      "utf8",
+    ),
+  ).routes,
+);
+
 const portedRoutes = routes.filter((route) => route.linked);
-const remainingRoutes = routes.filter((route) => !route.linked);
+const verifiedRoutes = portedRoutes.filter((route) =>
+  verifiedPaths.has(route.publicPath),
+);
+const remainingRoutes = routes.filter(
+  (route) => !verifiedPaths.has(route.publicPath),
+);
 const branchRoutes = routes.filter((route) => route.branch);
 
 const total = routes.length;
-const ported = portedRoutes.length;
+const ported = verifiedRoutes.length;
 const ratio = total === 0 ? 0 : ported / total;
 const gatePass = reactImports.count === 0;
 const score = gatePass ? ratio : 0;
@@ -216,8 +239,11 @@ const report = {
     remaining: remainingRoutes.length,
     pct: Number((ratio * 100).toFixed(2)),
     branches: branchRoutes.length,
-    portedList: portedRoutes.map((route) => route.route),
-    remainingList: remainingRoutes.map((route) => route.route),
+    portedList: verifiedRoutes.map((route) => route.publicPath),
+    remainingList: remainingRoutes.map((route) => route.publicPath),
+    unverifiedBranches: portedRoutes
+      .filter((route) => !verifiedPaths.has(route.publicPath))
+      .map((route) => route.publicPath),
     unlinkedBranches: branchRoutes
       .filter((route) => !route.linked)
       .map((route) => route.route),
@@ -256,8 +282,9 @@ if (process.argv.includes("--json")) {
 } else {
   const rows = [
     ["Next pages", String(report.routes.total), String(report.target.portedPages)],
-    ["Ported routes", String(report.routes.ported), String(report.target.portedPages)],
+    ["Verified routes", String(report.routes.ported), String(report.target.portedPages)],
     ['  effect === "1" branches', String(report.routes.branches), ""],
+    ["  verified branches", String(report.routes.branches - report.routes.unverifiedBranches.length), ""],
     ["  unlinked branches", String(report.routes.unlinkedBranches.length), ""],
     ["Effect UI page modules", String(report.effectUi.pageModules), ""],
     ["Effect UI test files", String(report.effectUi.testFiles), ""],

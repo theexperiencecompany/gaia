@@ -2,19 +2,29 @@
 
 import { Button } from "@heroui/button";
 import { Kbd } from "@heroui/kbd";
+import {
+  INTEGRATIONS_CLEAR_SEARCH_EVENT,
+  INTEGRATIONS_OPEN_EVENT,
+  INTEGRATIONS_REACT_REFRESH_EVENT,
+  INTEGRATIONS_REFRESH_EVENT,
+  INTEGRATIONS_SEARCH_EVENT,
+} from "@heygaia/effect-ui/pages/integrations/events";
 import { ConnectIcon, MessageFavourite02Icon } from "@icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
+import { EffectIntegrationsBranch } from "@/components/effect/EffectIntegrationsBranch";
 import { HeaderTitle } from "@/components/layout/headers/HeaderTitle";
 import RightSidebarPanel from "@/components/layout/sidebar/RightSidebarPanel";
 import { IntegrationSidebar } from "@/components/layout/sidebar/right-variants/IntegrationSidebar";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import { integrationsApi } from "@/features/integrations/api/integrationsApi";
 import {
   integrationKeys,
   toolKeys,
 } from "@/features/integrations/api/queryKeys";
 import { BearerTokenModal } from "@/features/integrations/components/BearerTokenModal";
+import { IntegrationsBanner } from "@/features/integrations/components/IntegrationsBanner";
 import { IntegrationsList } from "@/features/integrations/components/IntegrationsList";
 import { IntegrationsSearchInput } from "@/features/integrations/components/IntegrationsSearchInput";
 import { ALL_CATEGORIES } from "@/features/integrations/constants/categories";
@@ -30,11 +40,34 @@ import ContactSupportModal from "@/features/support/components/ContactSupportMod
 import { useHeader } from "@/hooks/layout/useHeader";
 import { usePlatform } from "@/hooks/ui/usePlatform";
 import { toast } from "@/lib/toast";
+import { useIntegrationModalActions } from "@/stores/uiStore";
 
-export default function IntegrationsPage() {
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+interface IntegrationsPageProps {
+  searchParams: Promise<{ effect?: string }>;
+}
+
+export default function IntegrationsPage({
+  searchParams,
+}: IntegrationsPageProps) {
+  const { effect } = use(searchParams);
+
+  return <IntegrationsView effect={effect === "1" && EFFECT_UI_ENABLED} />;
+}
+
+/**
+ * The route shell stays React while the list is ported: the header and its
+ * search field, the banner, the right sidebar, and the request modal. With
+ * `?effect=1` the category filter and the catalog render in one Effect UI
+ * root; the two trees share the search query and the sidebar through the
+ * document events in `@heygaia/effect-ui/pages/integrations/events`.
+ */
+function IntegrationsView({ effect }: { effect: boolean }) {
   const queryClient = useQueryClient();
   const { isMac } = usePlatform();
   const { setHeader } = useHeader();
+  const { openIntegrationModal } = useIntegrationModalActions();
 
   // Refs
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -57,11 +90,38 @@ export default function IntegrationsPage() {
   // Search + category filter — page-owned, so they reset when you leave.
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORIES);
-  const clearSearch = useCallback(() => setSearchQuery(""), []);
+
+  // In the Effect UI branch the search input is still this one, so every
+  // change has to reach the Effect root.
+  const publishSearch = useCallback(
+    (value: string) => {
+      if (!effect) return;
+      document.dispatchEvent(
+        new CustomEvent(INTEGRATIONS_SEARCH_EVENT, { detail: value }),
+      );
+    },
+    [effect],
+  );
+
+  const clearSearch = useCallback(() => {
+    setSearchQuery("");
+    publishSearch("");
+  }, [publishSearch]);
+
+  const handleSearchChange = useCallback(
+    (value: string) => {
+      setSearchQuery(value);
+      publishSearch(value);
+    },
+    [publishSearch],
+  );
+
   const clearFilters = useCallback(() => {
     setSearchQuery("");
     setSelectedCategory(ALL_CATEGORIES);
-  }, []);
+    publishSearch("");
+  }, [publishSearch]);
+
   const { filteredIntegrations } = useIntegrationSearch(
     integrations,
     searchQuery,
@@ -75,6 +135,13 @@ export default function IntegrationsPage() {
   const clearSelection = useCallback(() => setSelectedIntegrationId(null), []);
   const [isSupportModalOpen, setIsSupportModalOpen] = useState(false);
 
+  // The Effect root owns its own query cache; tell it when the React side
+  // changed a connection so the list does not show a stale chip.
+  const notifyEffectRefresh = useCallback(() => {
+    if (!effect) return;
+    document.dispatchEvent(new Event(INTEGRATIONS_REFRESH_EVENT));
+  }, [effect]);
+
   // Bearer-token connect modal (MCP `status=bearer_required` flow).
   const bearer = useBearerTokenModal({
     connect: (id, token) => integrationsApi.addIntegration(id, token),
@@ -82,6 +149,7 @@ export default function IntegrationsPage() {
       toast.success(`Connected to ${result.name}`);
       refetch();
       queryClient.invalidateQueries({ queryKey: toolKeys.all });
+      notifyEffectRefresh();
     },
   });
 
@@ -96,23 +164,28 @@ export default function IntegrationsPage() {
     async (id: string) => {
       await disconnectIntegration(id);
       setSelectedIntegrationId(null);
+      notifyEffectRefresh();
     },
-    [disconnectIntegration],
+    [disconnectIntegration, notifyEffectRefresh],
   );
   const handleDelete = useCallback(
     async (id: string) => {
       await deleteCustomIntegration(id);
       setSelectedIntegrationId(null);
+      notifyEffectRefresh();
     },
-    [deleteCustomIntegration],
+    [deleteCustomIntegration, notifyEffectRefresh],
   );
   const handlePublish = useCallback(
     (id: string) => publishIntegration(id),
     [publishIntegration],
   );
   const handleUnpublish = useCallback(
-    (id: string) => unpublishIntegration(id),
-    [unpublishIntegration],
+    async (id: string) => {
+      await unpublishIntegration(id);
+      notifyEffectRefresh();
+    },
+    [unpublishIntegration, notifyEffectRefresh],
   );
 
   const handleIntegrationClick = useCallback((integrationId: string) => {
@@ -155,6 +228,7 @@ export default function IntegrationsPage() {
       // its tools finish discovering in the background (see the poller below).
       markPending(integrationId);
       beginSettling(integrationId);
+      notifyEffectRefresh();
     },
     onBearerRequired: (integrationId, name) => bearer.open(integrationId, name),
     onFailed: (error) =>
@@ -165,6 +239,7 @@ export default function IntegrationsPage() {
         markPending(integrationId);
         queryClient.invalidateQueries({ queryKey: integrationKeys.all });
         queryClient.invalidateQueries({ queryKey: toolKeys.all });
+        notifyEffectRefresh();
       } else {
         handleIntegrationClick(integrationId);
       }
@@ -182,6 +257,37 @@ export default function IntegrationsPage() {
       );
     },
   });
+
+  // The Effect root's row click and Clear filters, arriving from its tree.
+  useEffect(() => {
+    if (!effect) return;
+
+    const onClearSearch = () => setSearchQuery("");
+    const onOpen = (event: Event) => {
+      const id = (event as CustomEvent<unknown>).detail;
+      if (typeof id === "string") setSelectedIntegrationId(id);
+    };
+    const onReactRefresh = () => {
+      queryClient.invalidateQueries({ queryKey: integrationKeys.all });
+      queryClient.invalidateQueries({ queryKey: toolKeys.all });
+    };
+
+    document.addEventListener(INTEGRATIONS_CLEAR_SEARCH_EVENT, onClearSearch);
+    document.addEventListener(INTEGRATIONS_OPEN_EVENT, onOpen);
+    document.addEventListener(INTEGRATIONS_REACT_REFRESH_EVENT, onReactRefresh);
+
+    return () => {
+      document.removeEventListener(
+        INTEGRATIONS_CLEAR_SEARCH_EVENT,
+        onClearSearch,
+      );
+      document.removeEventListener(INTEGRATIONS_OPEN_EVENT, onOpen);
+      document.removeEventListener(
+        INTEGRATIONS_REACT_REFRESH_EVENT,
+        onReactRefresh,
+      );
+    };
+  }, [effect, queryClient]);
 
   // Handler for pressing Enter in search input
   const handleEnterSearch = useCallback(() => {
@@ -201,7 +307,7 @@ export default function IntegrationsPage() {
         <IntegrationsSearchInput
           ref={searchInputRef}
           value={searchQuery}
-          onChange={setSearchQuery}
+          onChange={handleSearchChange}
           onClear={clearSearch}
           onEnter={handleEnterSearch}
           endContent={
@@ -215,7 +321,7 @@ export default function IntegrationsPage() {
     return () => setHeader(null);
   }, [
     searchQuery,
-    setSearchQuery,
+    handleSearchChange,
     clearSearch,
     setHeader,
     isMac,
@@ -255,13 +361,22 @@ export default function IntegrationsPage() {
       <div className="flex-1 overflow-y-auto pb-20">
         <div className="flex w-full justify-center px-5">
           <div className="w-full">
-            <IntegrationsList
-              onIntegrationClick={handleIntegrationClick}
-              searchQuery={searchQuery}
-              selectedCategory={selectedCategory}
-              setSelectedCategory={setSelectedCategory}
-              clearFilters={clearFilters}
-            />
+            {effect ? (
+              <>
+                <div className="my-8">
+                  <IntegrationsBanner onAddMcpServer={openIntegrationModal} />
+                </div>
+                <EffectIntegrationsBranch apiBaseUrl={API_BASE_URL} />
+              </>
+            ) : (
+              <IntegrationsList
+                onIntegrationClick={handleIntegrationClick}
+                searchQuery={searchQuery}
+                selectedCategory={selectedCategory}
+                setSelectedCategory={setSelectedCategory}
+                clearFilters={clearFilters}
+              />
+            )}
           </div>
         </div>
       </div>

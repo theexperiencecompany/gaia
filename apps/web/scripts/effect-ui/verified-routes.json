@@ -1,0 +1,14 @@
+{
+  "routes": [
+    "/integrations",
+    "/notifications",
+    "/pins",
+    "/settings/[section]",
+    "/todos",
+    "/todos/completed",
+    "/todos/priority/[priority]",
+    "/todos/today",
+    "/todos/upcoming",
+    "/workflows"
+  ]
+}
