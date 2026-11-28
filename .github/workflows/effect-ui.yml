@@ -99,7 +99,15 @@ jobs:
 
       - name: Run effect-ui e2e
         working-directory: apps/web
-        run: pnpm exec playwright test e2e/effect-ui
+        run: pnpm exec playwright test e2e/effect-ui --workers=4
+
+      - name: Visual parity
+        working-directory: apps/web
+        env:
+          WEB_PORT: "3000"
+          API_PORT: "8000"
+          DEV_USER: dev@gaia.local
+        run: node scripts/effect-ui/visual-parity.mjs
 
       - name: Upload Playwright report
         if: always()
