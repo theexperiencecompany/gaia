@@ -286,7 +286,6 @@ apps/api/tests/unit/tools/test_instructions_tools.py	attr-defined
 apps/api/tests/unit/tools/test_integration_tool_accounts.py	arg-type
 apps/api/tests/unit/tools/test_integration_tools_proxy.py	call-arg
 apps/api/tests/unit/tools/test_linkedin_tool.py	call-arg
-apps/api/tests/unit/tools/test_manual_tool.py	attr-defined
 apps/api/tests/unit/tools/test_skill_tools.py	attr-defined
 apps/api/tests/unit/tools/test_skill_tools.py	typeddict-item
 apps/api/tests/unit/tools/test_subagent_control_tool.py	arg-type
