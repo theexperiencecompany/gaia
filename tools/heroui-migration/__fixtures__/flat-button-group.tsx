@@ -16,6 +16,7 @@ export const Demo = () => (
   <>
     <ButtonGroup variant="flat" color="primary" radius="full" fullWidth>
       <Button onPress={connect}>Connect</Button>
+      <Button {...{ variant: "ghost" }}>Spread ghost</Button>
       <Dropdown>
         <DropdownTrigger>
           <Button isIconOnly>
@@ -46,12 +47,17 @@ export const Demo = () => (
       <Button variant="flat">Outer primary</Button>
     </ButtonGroup>
 
+    <ButtonGroup variant="flat" color="danger">
+      <Button variant="light">Danger light</Button>
+    </ButtonGroup>
+
     <Button variant="flat">Bare flat</Button>
     <Button variant="faded">Bare faded</Button>
     <Button color="primary" variant="flat">
       Bare primary flat
     </Button>
     <Button color="default">Bare default</Button>
+    <Button variant="solid">Bare solid</Button>
     <Button color="warning">Bare warning</Button>
   </>
 );

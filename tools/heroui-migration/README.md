@@ -66,7 +66,8 @@ That table is the 2026-11-01 snapshot. GAIA's `*-soft` fills landed after it
 It also carries a flat `ButtonGroup`'s colour onto its descendant buttons,
 including Tooltip- and `Dropdown.Trigger`-wrapped actions, because the
 per-element scan cannot see group inheritance. GAIA has no solid warning or
-success, so those solids use the soft fill to keep the hue. Fixture:
+success, so those solids use the soft fill to keep the hue. Spread props and
+pairs with no v3 target are logged for manual review. Fixture:
 `__fixtures__/flat-button-group.tsx`. Run
 `pnpm --filter @gaia/heroui-migration test` after the root install.
 

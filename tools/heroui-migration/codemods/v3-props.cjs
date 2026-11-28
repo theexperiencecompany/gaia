@@ -34,7 +34,8 @@ const BUTTON_PAIRS = {
   "primary|bordered": "secondary", "primary|light": "tertiary", "primary|flat": "accent-soft",
   "primary|faded": "secondary", "primary|ghost": "ghost", "danger|flat": "danger-soft",
   "danger|bordered": "danger-soft", "default|bordered": "secondary", "default|flat": "default-soft",
-  "default|light": "tertiary", "default|ghost": "ghost", "secondary|flat": "default-soft",
+  "default|faded": "secondary", "default|light": "tertiary", "default|ghost": "ghost",
+  "secondary|flat": "default-soft",
   "secondary|light": "tertiary", "secondary|bordered": "secondary",
   "warning|flat": "warning-soft", "success|flat": "success-soft",
   // GAIA has no solid warning or success; the soft fill keeps the hue.
@@ -132,12 +133,18 @@ module.exports = function transform(file, api) {
         if (insideDetached(child, p.node)) return;
         if (nearestGroup(child, p.node) !== p.node) return;
         const button = child.node.openingElement;
+        // A spread hides the effective props; the Button pass logs it.
+        if (button.attributes.some((a) => a.type === "JSXSpreadAttribute")) return;
         // A child's own variant overrides the group's flat; colour still inherits.
         const childVariant = attrValue(getAttr(button, "variant"));
         const variant = childVariant ?? "flat";
         const color = attrValue(getAttr(button, "color")) ?? groupColor;
         const mapped = BUTTON_PAIRS[`${color}|${variant}`];
         if (!mapped) {
+          // Keep the resolved colour so the standalone pass does not guess another pair.
+          if (!getAttr(button, "color") && !color.startsWith("{")) {
+            setAttr(j, button, "color", color);
+          }
           log(`${rel}:${line(button)}  Button: UNMAPPED flat ButtonGroup color="${color}" variant="${variant}" — decide manually`);
           return;
         }
@@ -173,17 +180,20 @@ module.exports = function transform(file, api) {
 
       // 2. Button: joint colour x variant
       if (name === "Button") {
+        if (el.attributes.some((a) => a.type === "JSXSpreadAttribute")) {
+          log(`${rel}:${line(el)}  Button: spread props hide the variant and color — decide manually`);
+          return local;
+        }
         const color = attrValue(getAttr(el, "color"));
         const variant = attrValue(getAttr(el, "variant"));
         if (color !== null || variant !== null) {
-          // v2's color default is "default"; only flat changes which pair it uses.
-          const fallback = variant === "flat" ? "default" : "primary";
-          const mapped = BUTTON_PAIRS[`${color ?? fallback}|${variant ?? "solid"}`];
+          // v2's color default is "default" for every variant.
+          const mapped = BUTTON_PAIRS[`${color ?? "default"}|${variant ?? "solid"}`];
           if (mapped) {
             setAttr(j, el, "variant", mapped);
             if (color !== null) dropAttr(el, "color");
             local = true;
-          } else if (color !== null) {
+          } else {
             log(`${rel}:${line(el)}  Button: UNMAPPED color="${color}" variant="${variant ?? ""}" — decide manually`);
           }
         }

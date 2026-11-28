@@ -84,21 +84,31 @@ test("a flat ButtonGroup applies its fill to every action button", () => {
   // A child's explicit variant wins over the group.
   assert.equal(byText.get("Cancel")?.variant, "ghost");
 
+  // Spread props are opaque; the button is logged and left alone.
+  assert.equal(byText.get("Spread ghost")?.variant, null);
+
   // No group and no colour: v2's default colour applies.
   assert.equal(byText.get("Bare flat")?.variant, "default-soft");
   assert.equal(byText.get("Bare faded")?.variant, "secondary");
   assert.equal(byText.get("Bare primary flat")?.variant, "accent-soft");
   assert.equal(byText.get("Bare default")?.variant, "default-solid");
+  assert.equal(byText.get("Bare solid")?.variant, "default-solid");
 
   // Solid warning has no GAIA solid, so the soft fill keeps the hue.
   assert.equal(byText.get("Bare warning")?.variant, "warning-soft");
+
+  // An unmapped group pair is logged, not remapped to a different hue.
+  assert.equal(byText.get("Danger light")?.variant, "light");
 
   // v2 colour props are consumed; only the menu button stays untouched.
   assert.ok(buttons.every((button) => button.color === null));
   assert.equal(byText.get("Menu action")?.variant, null);
 
+  const log = readFileSync(logFile, "utf8");
+  assert.match(log, /ButtonGroup: radius= needs manual rewrite/);
+  assert.match(log, /spread props hide the variant and color/);
   assert.match(
-    readFileSync(logFile, "utf8"),
-    /ButtonGroup: radius= needs manual rewrite/,
+    log,
+    /UNMAPPED flat ButtonGroup color="danger" variant="light"/,
   );
 });

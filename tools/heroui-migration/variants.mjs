@@ -292,7 +292,7 @@ const BUTTON_PAIRS = {
   "primary|bordered": "secondary", "primary|light": "tertiary", "primary|flat": "accent-soft",
   "primary|faded": "secondary", "primary|ghost": "ghost", "danger|flat": "danger-soft",
   "danger|bordered": "danger-soft", "default|bordered": "secondary", "default|flat": "default-soft",
-  "default|light": "tertiary",
+  "default|faded": "secondary", "default|light": "tertiary",
   "warning|flat": "warning-soft", "success|flat": "success-soft",
   // GAIA has no solid warning or success; the soft fill keeps the hue.
   "warning|solid": "warning-soft", "success|solid": "success-soft",
