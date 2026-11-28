@@ -170,6 +170,16 @@ export function withStatus(
   };
 }
 
+// The bodies a real call carries; the descriptions are what describe_call returns for them.
+const LAUNCH_EMAIL = JSON.stringify({
+  from: "ops@acme.dev",
+  to: ["team@acme.dev"],
+  subject: "Launch",
+  html: "<p>We ship on Monday.</p>",
+});
+const REFUND_SCRIPT =
+  "import stripe\nfor r in stripe.Refund.list(limit=5): print(r.id)";
+
 function connectorApproval(
   overrides: Partial<ApprovalRequestEntryData>,
 ): ApprovalRequestEntryData {
@@ -186,15 +196,28 @@ function connectorApproval(
     always_asks: false,
     args_preview: {
       connector_id: "resend",
-      argv: ["emails", "send", "--to", "team@acme.dev", "--subject", "Launch"],
+      argv: ["POST", "/emails", "--json", LAUNCH_EMAIL],
     },
     description: {
-      action: "Run a command on Resend",
-      headline: "Run emails send --to team@acme.dev --subject Launch on Resend",
-      question:
-        "Should I run emails send --to team@acme.dev --subject Launch on Resend?",
-      confirm: "Approve",
-      details: [],
+      action: "Send an email with Resend",
+      headline: "Send an email with Resend",
+      question: "OK to send an email with Resend?",
+      confirm: "go ahead",
+      details: [
+        { label: "From", value: "ops@acme.dev", expandable: false },
+        { label: "To", value: "team@acme.dev", expandable: false },
+        { label: "Subject", value: "Launch", expandable: false },
+        {
+          label: "Message",
+          value: "<p>We ship on Monday.</p>",
+          expandable: true,
+        },
+        {
+          label: "Command",
+          value: `POST /emails --json ${LAUNCH_EMAIL}`,
+          expandable: true,
+        },
+      ],
     },
     ...overrides,
   };
@@ -209,14 +232,14 @@ export const SDK_SCRIPT_APPROVAL = connectorApproval({
   always_asks: true,
   args_preview: {
     connector_id: "stripe-sdk",
-    argv: ["script", "refund_duplicates.py"],
+    argv: ["-c", REFUND_SCRIPT],
   },
   description: {
-    action: "Run a command on Stripe Python SDK",
-    headline: "Run script refund_duplicates.py on Stripe Python SDK",
-    question: "Should I run script refund_duplicates.py on Stripe Python SDK?",
-    confirm: "Approve",
-    details: [],
+    action: "Run a script with Stripe Python SDK",
+    headline: "Run a script with Stripe Python SDK",
+    question: "OK to run a script with Stripe Python SDK?",
+    confirm: "go ahead",
+    details: [{ label: "Script", value: REFUND_SCRIPT, expandable: true }],
   },
 });
 
