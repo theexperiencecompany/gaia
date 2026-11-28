@@ -259,13 +259,10 @@ function connectorIntegration() {
     description: "Generic description",
     managedBy: "connector",
     connector: {
-      kind: "cli",
       capability: "Deploy and manage your Fly.io apps",
-      providerDomain: "fly.io",
       allowedHosts: ["api.fly.io", "api.machines.dev"],
       keyLabel: "API token",
       tokenUrl: "https://fly.io/user/personal_access_tokens",
-      verified: true,
     },
   };
 }

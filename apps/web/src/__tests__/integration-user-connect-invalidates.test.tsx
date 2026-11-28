@@ -25,6 +25,7 @@ import type { PublicIntegrationResponse } from "@/features/integrations/types";
 const harness = vi.hoisted(() => ({
   invalidateIntegrationCaches: vi.fn(),
   bearerOptions: [] as Array<{
+    connect: (id: string, token: string) => Promise<unknown>;
     onConnected: (
       id: string,
       result: { status: string; name?: string },
@@ -186,7 +187,7 @@ describe("a connect the user makes refreshes the integration caches", () => {
     expect(harness.invalidateIntegrationCaches).toHaveBeenCalledTimes(1);
   });
 
-  it("the integration sidebar's bearer modal success", () => {
+  it("the integration sidebar's bearer modal success", async () => {
     render(
       <IntegrationActions
         integration={
@@ -202,9 +203,7 @@ describe("a connect the user makes refreshes the integration caches", () => {
       { wrapper: withQueryClient },
     );
 
-    act(() =>
-      lastBearerOptions()?.onConnected("deepwiki", { status: "connected" }),
-    );
+    await act(() => lastBearerOptions()?.connect("deepwiki", "dw_key"));
 
     expect(harness.invalidateIntegrationCaches).toHaveBeenCalledTimes(1);
   });
