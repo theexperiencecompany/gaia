@@ -97,7 +97,9 @@ async def test_a_refused_key_is_never_stored_and_the_card_says_how_to_fix_it() -
 
     assert response.status == "error"
     assert "refused" in (response.error or "")
-    assert "https://github.com/settings/tokens" in (response.error or "")
+    # The card's own key link already names the page; the error stays one short sentence.
+    assert "https://" not in (response.error or "")
+    assert (response.error or "").count(". ") == 0
     patched.store.store_bearer_token.assert_not_awaited()
     patched.publish_connected.assert_not_awaited()
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { ButtonGroup, Tooltip } from "@heroui/react";
+import { Tooltip } from "@heroui/react";
 import {
   GlobalIcon,
   LinkSquareIcon,
@@ -36,7 +36,7 @@ interface ConnectedActionsProps {
   onShare: (slug: string) => void;
 }
 
-/** Actions for a connected integration: disconnect, marketplace, publish, share. */
+/** Actions for a connected integration: marketplace, publish, share, then a quiet disconnect. */
 export function ConnectedActions({
   integration,
   useIconOnly,
@@ -48,31 +48,13 @@ export function ConnectedActions({
   const publicSlug = integration.isPublic ? integration.slug : null;
 
   return (
-    <ButtonGroup variant="tertiary" className="w-full" fullWidth>
-      {disconnect && (
-        <Tooltip>
-          <GaiaButton
-            isIconOnly={useIconOnly}
-            className="w-full"
-            onPress={disconnect.onDisconnect}
-            isPending={disconnect.isPending}
-            isDisabled={disconnect.isPending}
-            aria-label={disconnect.label}
-            variant="danger"
-          >
-            {!disconnect.isPending && disconnect.icon}
-            {!useIconOnly && disconnect.label}
-          </GaiaButton>
-          <Tooltip.Content>{`${disconnect.label} this integration`}</Tooltip.Content>
-        </Tooltip>
-      )}
-
+    <div className="flex w-full gap-2">
       {publicSlug && (
         <Tooltip>
           <LinkButton
             variant="primary"
             isIconOnly={useIconOnly}
-            className="w-full"
+            className="flex-1"
             href={marketplacePath(publicSlug)}
             aria-label="View on Marketplace"
           >
@@ -87,7 +69,7 @@ export function ConnectedActions({
         <Tooltip>
           <GaiaButton
             isIconOnly={useIconOnly}
-            className="w-full"
+            className="flex-1"
             onPress={publish.onPublish}
             isPending={publish.isPending}
             isDisabled={publish.isPending}
@@ -111,7 +93,7 @@ export function ConnectedActions({
         <Tooltip>
           <GaiaButton
             isIconOnly={useIconOnly}
-            className="w-full"
+            className="flex-1"
             onPress={publish.onPublish}
             isPending={publish.isPending}
             isDisabled={publish.isPending}
@@ -130,7 +112,7 @@ export function ConnectedActions({
           <GaiaButton
             variant="default-solid"
             isIconOnly={useIconOnly}
-            className="w-full"
+            className="flex-1"
             onPress={() => onShare(publicSlug)}
             aria-label="Share"
           >
@@ -140,6 +122,23 @@ export function ConnectedActions({
           <Tooltip.Content>Copy share link to clipboard</Tooltip.Content>
         </Tooltip>
       )}
-    </ButtonGroup>
+      {disconnect && (
+        <Tooltip>
+          <GaiaButton
+            isIconOnly={useIconOnly}
+            className="flex-1"
+            onPress={disconnect.onDisconnect}
+            isPending={disconnect.isPending}
+            isDisabled={disconnect.isPending}
+            aria-label={disconnect.label}
+            variant="danger-soft"
+          >
+            {!disconnect.isPending && disconnect.icon}
+            {!useIconOnly && disconnect.label}
+          </GaiaButton>
+          <Tooltip.Content>{`${disconnect.label} this integration`}</Tooltip.Content>
+        </Tooltip>
+      )}
+    </div>
   );
 }

@@ -57,15 +57,11 @@ def extract_identity(extractor: IdentityExtractor, stdout: str) -> str | None:
     return None
 
 
-def failure_copy(name: str, spec: ConnectorSpec, failure: CallFailure) -> str:
-    """Say in plain words why the key could not be verified and what fixes it."""
-    where = f" from {spec.credential.token_url}" if spec.credential.token_url else ""
+def failure_copy(name: str, failure: CallFailure) -> str:
+    """Say in one short sentence why the key could not be verified; the card links to the key page."""
     match failure:
         case CallFailure.AUTH:
-            return (
-                f"{name} refused this {spec.credential.label}. Copy the whole key{where} "
-                "and check it hasn't expired or been revoked."
-            )
+            return f"{name} refused this key, so check you copied all of it."
         case CallFailure.INSTALL:
             return f"GAIA couldn't install {name}'s tools, so it couldn't check the key. Try again shortly."
         case CallFailure.TIMEOUT:
@@ -73,10 +69,7 @@ def failure_copy(name: str, spec: ConnectorSpec, failure: CallFailure) -> str:
         case CallFailure.RUNNER:
             return "GAIA has no sandbox to run this connector in right now. Try again shortly."
         case CallFailure.EXIT:
-            return (
-                f"GAIA couldn't sign in to {name} with this key. Check it has read access"
-                f"{where} and try again."
-            )
+            return f"GAIA couldn't sign in to {name} with this key, so check it can read."
 
 
 def _error(connector_id: str, name: str, message: str) -> ConnectIntegrationResponse:
@@ -118,7 +111,7 @@ async def _verify_and_store(
                 integration_id=connector_id, kind=spec.kind.value, reason=result.failure.value
             ),
         )
-        return _error(connector_id, doc.name, failure_copy(doc.name, spec, result.failure))
+        return _error(connector_id, doc.name, failure_copy(doc.name, result.failure))
     identity = extract_identity(spec.verify.identity, result.stdout) or _UNNAMED_ACCOUNT
     await MCPTokenStore(user_id).store_bearer_token(connector_id, secret)
     account = IntegrationAccount(

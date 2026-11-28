@@ -1,6 +1,6 @@
 import type { Key } from "@heroui/react";
-import { Accordion } from "@heroui/react";
-import { Add01Icon, RedoIcon } from "@icons";
+import { Accordion, Tooltip } from "@heroui/react";
+import { Add01Icon, ConnectIcon, RedoIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import {
   CONNECT_ACTION_LABEL,
@@ -42,6 +42,7 @@ const IntegrationItem: React.FC<{
   // Pending or expired grants need user action — same treatment as the rows
   // on the integrations page (IntegrationsList): amber retry/reconnect affordance.
   const needsAttention = state === "pending" || state === "expired";
+  const actionLabel = CONNECT_ACTION_LABEL[state];
 
   const handleClick = () => {
     onClick(integration.id);
@@ -91,7 +92,26 @@ const IntegrationItem: React.FC<{
         ) : integration.instanceSetupRequired ? (
           <InstanceSetupNotice />
         ) : (
-          (isAvailable || needsAttention) && (
+          (isAvailable || needsAttention) &&
+          (size === "small" ? (
+            // A small tile keeps its width for the name; the action is an icon.
+            <Tooltip>
+              <GaiaButton
+                size="sm"
+                variant="secondary"
+                isIconOnly
+                aria-label={actionLabel}
+                onPress={handleConnectClick}
+              >
+                {needsAttention ? (
+                  <RedoIcon width={16} height={16} />
+                ) : (
+                  <ConnectIcon width={16} height={16} />
+                )}
+              </GaiaButton>
+              <Tooltip.Content>{actionLabel}</Tooltip.Content>
+            </Tooltip>
+          ) : (
             <GaiaButton
               size="sm"
               variant="secondary"
@@ -99,9 +119,9 @@ const IntegrationItem: React.FC<{
               onPress={handleConnectClick}
             >
               {needsAttention && <RedoIcon width={16} height={16} />}
-              {CONNECT_ACTION_LABEL[state]}
+              {actionLabel}
             </GaiaButton>
-          )
+          ))
         )}
       </div>
     </div>
@@ -118,11 +138,11 @@ export const IntegrationsCard: React.FC<IntegrationsCardProps> = ({
   const { isExpanded, setExpanded } = useIntegrationsAccordion();
   const router = useRouter();
 
-  // Only the user's own integrations — connected, created (added, not yet
-  // authenticated) or expired (connected once, now broken). The full catalog
-  // lives on the integrations page.
+  // Only the user's own integrations: connected, added but not connected yet
+  // (a drafted connector included) or expired. The full catalog lives on the
+  // integrations page.
   const myIntegrations = integrations.filter(
-    (i) => integrationConnectionState(i.status, i.managedBy) !== "disconnected",
+    (i) => i.status !== "not_connected",
   );
 
   // Accordion expansion state, derived from the shared store

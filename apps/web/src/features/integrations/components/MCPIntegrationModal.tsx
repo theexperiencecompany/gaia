@@ -10,6 +10,7 @@ import {
   TextField,
 } from "@heroui/react";
 import { ConnectIcon, KeyIcon, PuzzleIcon } from "@icons";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -18,9 +19,11 @@ import { useModalForm } from "@/hooks/ui/useModalForm";
 import { useModalKeyboardSubmit } from "@/hooks/ui/useModalKeyboardSubmit";
 import { usePlatform } from "@/hooks/ui/usePlatform";
 import { toast } from "@/lib/toast";
+import { useComposerTextActions } from "@/stores/composerStore";
 import { useIntegrations } from "../hooks/useIntegrations";
 
 const SERVER_URL_REGEX = /^https?:\/\/.+/;
+const CONNECT_IN_CHAT_PROMPT = "Connect ";
 
 interface MCPIntegrationModalProps {
   isOpen: boolean;
@@ -47,6 +50,8 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
   const { isMac, modifierKeyName } = usePlatform();
   const { createCustomIntegration } = useIntegrations();
   const allowsPrivateServers = useDeployment().private_network_endpoints;
+  const router = useRouter();
+  const { setPendingPrompt } = useComposerTextActions();
 
   // Use ref to always get latest callback (avoids stale closure in useModalForm)
   const onIntegrationCreatedRef = useRef(onIntegrationCreated);
@@ -134,6 +139,12 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
     onClose();
   }, [resetForm, onClose]);
 
+  const connectInChat = useCallback(() => {
+    setPendingPrompt(CONNECT_IN_CHAT_PROMPT);
+    handleClose();
+    router.push("/c");
+  }, [setPendingPrompt, handleClose, router]);
+
   useModalKeyboardSubmit({ isOpen, loading, isMac, handleSubmit });
 
   return (
@@ -202,12 +213,11 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
                     </InputGroup.Prefix>
                     <InputGroup.Input placeholder="https://mcp.example.com/sse" />
                   </InputGroup>
-                  {allowsPrivateServers ? (
-                    <Description>
-                      A server on your network works too. localhost means the
-                      machine GAIA runs on.
-                    </Description>
-                  ) : null}
+                  <Description>
+                    {allowsPrivateServers
+                      ? "HTTP or SSE. A server on your network works too, and localhost is the machine GAIA runs on."
+                      : "HTTP or SSE servers only."}
+                  </Description>
                 </TextField>
 
                 <TextField
@@ -231,18 +241,16 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
                   </Description>
                 </TextField>
 
-                <div className="flex flex-col gap-2 rounded-2xl bg-zinc-900 p-3 text-xs text-zinc-400">
-                  <p>
-                    GAIA connects to MCP servers over HTTP (streamable HTTP or
-                    SSE). Servers started as a command (stdio) can&apos;t be
-                    added here: run one with its HTTP transport or behind an
-                    HTTP bridge such as supergateway, or connect it from your
-                    computer with the device bridge in Settings, Devices.
-                  </p>
-                  <p className="text-zinc-300">
-                    Want a service with a CLI, API or SDK instead? Ask GAIA in
-                    chat, like &ldquo;connect Fly.io&rdquo;.
-                  </p>
+                <div className="flex items-center justify-between gap-3 rounded-2xl bg-zinc-900 py-2 pr-2 pl-3 text-xs text-zinc-400">
+                  <span>Have a CLI, API or SDK instead?</span>
+                  <GaiaButton
+                    size="sm"
+                    variant="default-soft"
+                    onPress={connectInChat}
+                    isDisabled={loading}
+                  >
+                    Connect it in chat
+                  </GaiaButton>
                 </div>
               </div>
             </Modal.Body>

@@ -58,6 +58,7 @@ export type {
 } from "./integrationStatus";
 export {
   CONNECT_ACTION_LABEL,
+  CONNECTION_STATE_LABEL,
   connectionPromptState,
   INTEGRATION_STATE_ORDER,
   integrationConnectionState,
