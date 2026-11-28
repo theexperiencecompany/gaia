@@ -128,12 +128,15 @@ function InlineConnectAction({
 
       {connector && <ConnectorKeyInfo connector={connector} />}
 
-      <div className="flex items-center gap-2">
+      <div className="flex w-full items-center gap-2">
         {needsBearerToken && (
           <Input
             type="password"
             aria-label={connector?.keyLabel ?? "API token"}
-            className={inputVariants({ size: "sm", className: "max-w-xs" })}
+            className={inputVariants({
+              size: "sm",
+              className: "min-w-64 flex-1",
+            })}
             placeholder={
               connector ? `Paste your ${connector.keyLabel}` : "Paste API token"
             }

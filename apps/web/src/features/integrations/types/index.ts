@@ -52,3 +52,9 @@ export interface IntegrationConnectOptions {
   bearerToken?: string;
   accountId?: string;
 }
+
+/** A connect's options, plus `inline` when the caller shows its progress and outcome itself, so no toast repeats them. */
+export interface ConnectIntegrationCallOptions
+  extends IntegrationConnectOptions {
+  feedback?: "toast" | "inline";
+}

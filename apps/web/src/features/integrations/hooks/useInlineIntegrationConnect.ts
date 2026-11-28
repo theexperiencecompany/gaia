@@ -34,6 +34,7 @@ export function useInlineIntegrationConnect(
         const result = await connectIntegration(integrationId, {
           bearerToken,
           accountId,
+          feedback: "inline",
         });
         if (result.status === "connected") {
           setToolsCount(result.toolsCount);
