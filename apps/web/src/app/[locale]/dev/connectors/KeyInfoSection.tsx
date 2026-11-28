@@ -17,7 +17,7 @@ const KEY_INFO_STATES: {
 }[] = [
   { state: "one host (Resend)", connector: RESEND.connector },
   { state: "three hosts (GitHub CLI)", connector: GITHUB_CLI.connector },
-  { state: "drafted, unverified", connector: draftedConnector(null).connector },
+  { state: "drafted in chat", connector: draftedConnector(null).connector },
   { state: "ten hosts, wildcard first", connector: LONG_HOSTS_CONNECTOR },
 ];
 

@@ -30,14 +30,11 @@ export const RESEND: MyIntegrationItem = {
   source: "platform",
   iconUrl: "https://www.google.com/s2/favicons?domain=resend.com&sz=256",
   connector: {
-    kind: "rest",
     capability:
       "Send email and manage domains, audiences and contacts with Resend",
-    providerDomain: "resend.com",
     allowedHosts: ["api.resend.com"],
     keyLabel: "Resend API key",
     tokenUrl: "https://resend.com/api-keys",
-    verified: true,
   },
 };
 
@@ -50,14 +47,11 @@ export const GITHUB_CLI: MyIntegrationItem = {
   source: "platform",
   iconUrl: "https://www.google.com/s2/favicons?domain=github.com&sz=256",
   connector: {
-    kind: "cli",
     capability:
       "Read and manage your GitHub repositories, pull requests and Actions",
-    providerDomain: "github.com",
     allowedHosts: ["api.github.com", "github.com", "uploads.github.com"],
     keyLabel: "personal access token",
     tokenUrl: "https://github.com/settings/tokens",
-    verified: true,
   },
 };
 
@@ -70,14 +64,11 @@ export const STRIPE_SDK: MyIntegrationItem = {
   source: "platform",
   iconUrl: "https://www.google.com/s2/favicons?domain=stripe.com&sz=256",
   connector: {
-    kind: "sdk",
     capability:
       "Run Python scripts against your Stripe account with the official SDK",
-    providerDomain: "stripe.com",
     allowedHosts: ["api.stripe.com", "files.stripe.com"],
     keyLabel: "Secret key",
     tokenUrl: "https://dashboard.stripe.com/apikeys",
-    verified: true,
   },
 };
 
@@ -95,21 +86,16 @@ export function draftedConnector(ownerId: string | null): MyIntegrationItem {
     isPublic: false,
     iconUrl: "https://www.google.com/s2/favicons?domain=plausible.io&sz=256",
     connector: {
-      kind: "rest",
       capability: "Read visitors, pageviews and goals for your Plausible sites",
-      providerDomain: "plausible.io",
       allowedHosts: ["plausible.io"],
       keyLabel: "Plausible API key",
       tokenUrl: "https://plausible.io/settings/api-keys",
-      verified: false,
     },
   };
 }
 
 export const LONG_HOSTS_CONNECTOR: ConnectorCardInfo = {
-  kind: "cli",
   capability: "Look into and manage your AWS resources",
-  providerDomain: "amazonaws.com",
   allowedHosts: [
     "*.amazonaws.com",
     "sts.amazonaws.com",
@@ -124,7 +110,6 @@ export const LONG_HOSTS_CONNECTOR: ConnectorCardInfo = {
   ],
   keyLabel: "access key (ACCESS_KEY_ID:SECRET_ACCESS_KEY)",
   tokenUrl: "https://console.aws.amazon.com/iam/home#/security_credentials",
-  verified: true,
 };
 
 /** The account each connector names once its key is verified. */
@@ -216,8 +201,10 @@ function connectorApproval(
           label: "Command",
           value: `POST /emails --json ${LAUNCH_EMAIL}`,
           expandable: true,
+          code: true,
         },
       ],
+      covers_call: true,
     },
     ...overrides,
   };
@@ -239,7 +226,10 @@ export const SDK_SCRIPT_APPROVAL = connectorApproval({
     headline: "Run a script with Stripe Python SDK",
     question: "OK to run a script with Stripe Python SDK?",
     confirm: "go ahead",
-    details: [{ label: "Script", value: REFUND_SCRIPT, expandable: true }],
+    details: [
+      { label: "Script", value: REFUND_SCRIPT, expandable: true, code: true },
+    ],
+    covers_call: true,
   },
 });
 

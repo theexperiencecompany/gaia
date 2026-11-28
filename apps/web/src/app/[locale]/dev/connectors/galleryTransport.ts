@@ -73,12 +73,11 @@ function connectReply(id: string, body: unknown): FixtureReply {
       error: "Paste the key to connect",
     };
   } else if (token.includes(REFUSED_KEY_MARKER) && connector) {
-    const where = connector.tokenUrl ? ` from ${connector.tokenUrl}` : "";
     reply = {
       ...base,
       status: "error",
       accountLabel: null,
-      error: `${integration.name} refused this ${connector.keyLabel}. Copy the whole key${where} and check it hasn't expired or been revoked.`,
+      error: `${integration.name} refused this key, so check you copied all of it.`,
     };
   } else {
     reply = {

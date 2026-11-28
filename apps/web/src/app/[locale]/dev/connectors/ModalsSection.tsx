@@ -1,39 +1,34 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { integrationsApi } from "@/features/integrations/api/integrationsApi";
-import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
 import { BearerTokenModal } from "@/features/integrations/components/BearerTokenModal";
 import { MCPIntegrationModal } from "@/features/integrations/components/MCPIntegrationModal";
 import { useBearerTokenModal } from "@/features/integrations/hooks/useBearerTokenModal";
+import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { toast } from "@/lib/toast";
+import { connectedAsLabel } from "@/utils/connectedAsLabel";
 
 import { RESEND } from "./fixtures";
 import { GalleryCell, GallerySection } from "./GalleryCell";
 
 /** The key modal wired as IntegrationActions wires it. */
 function KeyModalLauncher() {
-  const queryClient = useQueryClient();
+  const { connectIntegrationWithoutToast } = useIntegrations();
   const bearer = useBearerTokenModal({
     connect: (id, token) =>
-      integrationsApi.connectIntegration(id, { bearerToken: token }),
+      connectIntegrationWithoutToast(id, { bearerToken: token }),
     onConnected: (_id, result) => {
       toast.success(
         "accountLabel" in result && result.accountLabel
-          ? `Connected as ${result.accountLabel}`
+          ? connectedAsLabel(result.accountLabel)
           : `Connected to ${RESEND.name}`,
       );
-      invalidateIntegrationCaches(queryClient);
     },
   });
   return (
     <>
-      <GaiaButton
-        variant="secondary"
-        onPress={() => bearer.open(RESEND.id, RESEND.name)}
-      >
+      <GaiaButton variant="secondary" onPress={() => bearer.open(RESEND)}>
         Open the Resend key modal
       </GaiaButton>
       <BearerTokenModal
@@ -41,7 +36,7 @@ function KeyModalLauncher() {
         onClose={bearer.close}
         integrationId={bearer.integrationId}
         integrationName={bearer.integrationName}
-        connector={RESEND.connector}
+        connector={bearer.connector}
         onSubmit={bearer.submit}
       />
     </>

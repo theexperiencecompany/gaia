@@ -9,8 +9,7 @@ import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const REFUSED =
-  "Resend refused this Resend API key. Copy the whole key from https://resend.com/api-keys and check it hasn't expired or been revoked.";
+const REFUSED = "Resend refused this key, so check you copied all of it.";
 
 const harness = vi.hoisted(() => ({
   connect: vi.fn(),

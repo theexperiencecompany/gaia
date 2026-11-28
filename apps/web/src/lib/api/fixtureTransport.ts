@@ -53,6 +53,8 @@ function fixtureAdapter(reply: Exclude<FixtureReply, { kind: "passthrough" }>) {
 export function installFixtureTransport(
   answer: (request: FixtureRequest) => FixtureReply,
 ): () => void {
+  if (process.env.NODE_ENV !== "development")
+    throw new Error("The fixture transport runs only in development");
   const interceptor = apiauth.interceptors.request.use((config) => {
     const reply = answer({
       method: (config.method ?? "get").toUpperCase(),
