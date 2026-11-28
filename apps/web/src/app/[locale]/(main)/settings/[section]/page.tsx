@@ -1,6 +1,11 @@
 import { redirect } from "next/navigation";
+import type { ReactElement } from "react";
 import { EffectSettingsAccountBranch } from "@/components/effect/EffectSettingsAccountBranch";
+import { EffectSettingsExperimentalBranch } from "@/components/effect/EffectSettingsExperimentalBranch";
+import { EffectSettingsLinkedAccountsBranch } from "@/components/effect/EffectSettingsLinkedAccountsBranch";
+import { EffectSettingsMembersBranch } from "@/components/effect/EffectSettingsMembersBranch";
 import { EffectSettingsPreferencesBranch } from "@/components/effect/EffectSettingsPreferencesBranch";
+import { EffectSettingsVoiceBranch } from "@/components/effect/EffectSettingsVoiceBranch";
 import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import type { SettingsSection } from "@/features/settings/config/sectionKeys";
 import {
@@ -16,6 +21,28 @@ interface PageProps {
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
 
+/** The sections ported to Effect UI; every other section stays React. */
+const EFFECT_BRANCHES: Partial<
+  Record<SettingsSection, (apiBaseUrl: string) => ReactElement>
+> = {
+  account: (apiBaseUrl) => (
+    <EffectSettingsAccountBranch apiBaseUrl={apiBaseUrl} />
+  ),
+  preferences: (apiBaseUrl) => (
+    <EffectSettingsPreferencesBranch apiBaseUrl={apiBaseUrl} />
+  ),
+  "linked-accounts": (apiBaseUrl) => (
+    <EffectSettingsLinkedAccountsBranch apiBaseUrl={apiBaseUrl} />
+  ),
+  members: (apiBaseUrl) => (
+    <EffectSettingsMembersBranch apiBaseUrl={apiBaseUrl} />
+  ),
+  voice: (apiBaseUrl) => <EffectSettingsVoiceBranch apiBaseUrl={apiBaseUrl} />,
+  experimental: (apiBaseUrl) => (
+    <EffectSettingsExperimentalBranch apiBaseUrl={apiBaseUrl} />
+  ),
+};
+
 export default async function SettingsSectionPage({
   params,
   searchParams,
@@ -27,14 +54,11 @@ export default async function SettingsSectionPage({
     redirect(`/settings/${DEFAULT_SECTION}`);
   }
 
-  // The Account and Preferences sections are ported to Effect UI;
-  // `?effect=1` swaps them in.
-  if (effect === "1" && section === "account" && EFFECT_UI_ENABLED) {
-    return <EffectSettingsAccountBranch apiBaseUrl={API_BASE_URL} />;
-  }
-
-  if (effect === "1" && section === "preferences" && EFFECT_UI_ENABLED) {
-    return <EffectSettingsPreferencesBranch apiBaseUrl={API_BASE_URL} />;
+  // Each ported section gets `?effect=1`; the React branch stays live for the
+  // sections that are not ported yet.
+  const branch = EFFECT_BRANCHES[section];
+  if (effect === "1" && branch !== undefined && EFFECT_UI_ENABLED) {
+    return branch(API_BASE_URL);
   }
 
   return <SettingsSectionClient section={section as SettingsSection} />;

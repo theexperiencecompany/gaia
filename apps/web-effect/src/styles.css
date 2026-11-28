@@ -1,0 +1,37 @@
+@import "tailwindcss" source(none);
+@source "./";
+@source "../../../packages/effect-ui/src";
+
+/* The React host supplies the full HeroUI theme through `@plugin "./hero.ts"`
+   in apps/web. This host maps only the tokens the ported pages use, at the
+   values HeroUI's dark theme gives them. */
+@theme {
+  --color-background: #000000;
+  --color-foreground: #ecedee;
+  --color-default: #3f3f46;
+  --color-default-100: #27272a;
+  --color-default-foreground: #ffffff;
+  --color-foreground-500: #71717a;
+  --color-primary: #006fee;
+  --color-success: #17c964;
+  --color-warning: #f5a524;
+  --color-danger: #f31260;
+  --color-danger-500: #f31260;
+  --color-focus: #00bbff;
+  --text-tiny: 0.75rem;
+  --text-tiny--line-height: 1rem;
+  --radius-small: 0.5rem;
+}
+
+/* The React host opts into class-based dark mode; `index.html` sets `.dark`. */
+@custom-variant dark (&:is(.dark *));
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  -webkit-font-smoothing: antialiased;
+}

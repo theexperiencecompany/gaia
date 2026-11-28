@@ -69,9 +69,10 @@ export const SettingsRow = <M>(
   h: H<M>,
   options: {
     readonly label: string;
-    readonly description?: string | undefined;
+    readonly description?: View.Input<M, never>;
     readonly stacked?: boolean;
     readonly variant?: "default" | "danger";
+    readonly icon?: View.Input<M, never>;
     readonly children?: View.Input<M, never>;
   },
 ) =>
@@ -85,6 +86,9 @@ export const SettingsRow = <M>(
       h.div
         .class("flex min-w-0 flex-1 items-center gap-3")
         .children(
+          options.icon === undefined
+            ? undefined
+            : h.div.class("shrink-0").children(options.icon),
           h.div
             .class("min-w-0 flex-1")
             .children(

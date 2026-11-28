@@ -15,6 +15,9 @@
 
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
+import { useSearchParams } from "next/navigation";
+import { EffectOnboardingBranch } from "@/components/effect/EffectOnboardingBranch";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import { MessagesRegion } from "@/features/onboarding/components/MessagesRegion";
 import { OnboardingIntro } from "@/features/onboarding/components/OnboardingIntro";
 import { OnboardingShell } from "@/features/onboarding/components/OnboardingShell";
@@ -36,7 +39,19 @@ const INTRO_FADE_IN = {
   transition: { duration: 0.6, ease: EASE_OUT_QUART },
 } as const;
 
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
 export default function Onboarding() {
+  const effect = useSearchParams().get("effect") === "1" && EFFECT_UI_ENABLED;
+
+  return effect ? (
+    <EffectOnboardingBranch apiBaseUrl={API_BASE_URL} />
+  ) : (
+    <OnboardingFlow />
+  );
+}
+
+function OnboardingFlow() {
   // `introSeen` is owned by the onboarding state (persisted alongside the rest
   // of the wizard's progress) and is `null` until storage has been read, so
   // server and first client render agree and the intro never replays.

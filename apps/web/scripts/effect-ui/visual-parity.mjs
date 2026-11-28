@@ -57,6 +57,14 @@ const ALL_ROUTES = [
     waitFor: 'section[aria-label="Identity"]',
   },
   {
+    name: "settings-linked-accounts",
+    react: "/settings/linked-accounts",
+    effect: "/settings/linked-accounts?effect=1",
+    selector: "div.flex-1.overflow-y-auto > div.flex.w-full.justify-center.p-6",
+    waitFor: "text=Connect your messaging platforms to use GAIA from anywhere.",
+    maxDiffRatio: 0.005,
+  },
+  {
     name: "todos-priority-none",
     react: "/todos/priority/none",
     effect: "/todos/priority/none?effect=1",
@@ -180,7 +188,7 @@ const VIEWPORTS = [
   { name: "mobile", width: 390, height: 844 },
 ];
 
-async function capture(browser, url, selector, waitFor, viewport) {
+async function capture(browser, url, selector, waitFor, viewport, options = {}) {
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
     reducedMotion: "reduce",
@@ -188,6 +196,11 @@ async function capture(browser, url, selector, waitFor, viewport) {
     timezoneId: "UTC",
   });
   const page = await context.newPage();
+  if (options.deterministicRandom === true) {
+    await page.addInitScript(() => {
+      Math.random = () => 0.42;
+    });
+  }
   await page.goto(`${BASE_URL}${url}`, {
     waitUntil: "domcontentloaded",
     timeout: 60_000,
@@ -296,6 +309,7 @@ for (const route of ROUTES) {
       route.selector,
       route.waitFor,
       viewport,
+      route,
     );
     await seed();
     const effect = await capture(
@@ -304,6 +318,7 @@ for (const route of ROUTES) {
       route.selector,
       route.waitFor,
       viewport,
+      route,
     );
     const result = await compare(react, effect);
 

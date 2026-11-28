@@ -1,3 +1,4 @@
+import type { View } from "@effect/ui";
 import type { H } from "@effect/ui/html/Html";
 
 /**
@@ -23,6 +24,7 @@ export const BUTTON_SOLID_PRIMARY = "bg-primary text-primary-foreground";
 export const BUTTON_SOLID_DEFAULT = "bg-default text-default-foreground";
 export const BUTTON_FLAT_DANGER =
   "bg-danger/20 text-danger-600 dark:text-danger-500";
+export const BUTTON_FLAT_PRIMARY = "bg-primary/20 text-primary-600";
 /** `size="sm" variant="flat"` with the Preferences page's own colors. */
 export const BUTTON_FLAT_MUTED =
   "border-zinc-700 bg-zinc-800/50 text-zinc-300 hover:bg-zinc-700/50";
@@ -30,6 +32,17 @@ export const BUTTON_FLAT_MUTED =
 export const BUTTON_FLAT_SM_ROUNDED_XL =
   "bg-default/40 text-default-700 rounded-xl";
 export const BUTTON_DISABLED = "opacity-disabled pointer-events-none";
+/** `size="sm" isIconOnly`'s resolved size and shape, without a color variant. */
+export const BUTTON_ICON_SM =
+  "z-0 group relative inline-flex items-center justify-center box-border appearance-none outline-solid outline-transparent select-none whitespace-nowrap font-normal subpixel-antialiased overflow-hidden tap-highlight-transparent transform-gpu data-[pressed=true]:scale-[0.97] cursor-pointer data-[focus-visible=true]:z-10 data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-focus data-[focus-visible=true]:outline-offset-2 [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none hover:opacity-hover px-0 !gap-0 min-w-8 w-8 h-8 text-tiny rounded-full";
+/**
+ * `size="sm" variant="light" isIconOnly` without a radius prop: the invite
+ * link's copy button keeps the size's `rounded-small`.
+ */
+export const BUTTON_ICON_LIGHT_SM = `${BUTTON_ICON_SM.replace(
+  "rounded-full",
+  "rounded-small",
+)} bg-transparent text-default-foreground hover:bg-default/40`;
 
 // HeroUI resolves `labelPlacement` to "outside" for an Input without a label,
 // so the wrapper sits in a `mainWrapper` div and the base keeps its own classes.
@@ -40,6 +53,9 @@ export const INPUT_CLASS =
   "w-full font-normal bg-transparent !outline-solid placeholder:text-foreground-500 focus-visible:outline-solid outline-transparent data-[has-start-content=true]:ps-1.5 data-[has-end-content=true]:pe-1.5 data-[type=color]:rounded-none file:cursor-pointer file:bg-transparent file:border-0 autofill:bg-transparent bg-clip-text dark:autofill:[-webkit-text-fill-color:hsl(var(--heroui-foreground))] [&::-ms-reveal]:hidden text-small group-data-[has-value=true]:text-default-foreground";
 export const INPUT_WRAPPER_CLASS =
   "relative w-full inline-flex tap-highlight-transparent flex-row items-center shadow-xs px-3 gap-3 bg-default-100 hover:bg-default-200 focus-within:bg-default-100 h-10 min-h-10 rounded-medium transition-background motion-reduce:transition-none !duration-150 outline-solid outline-transparent has-[:focus-visible]:z-10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background";
+/** `size="sm"`: the same input wrapper, 8 units tall and tighter. */
+export const INPUT_WRAPPER_SM_CLASS =
+  "relative w-full inline-flex tap-highlight-transparent flex-row items-center shadow-xs px-2 gap-3 bg-default-100 hover:bg-default-200 focus-within:bg-default-100 h-8 min-h-8 rounded-small transition-background motion-reduce:transition-none !duration-150 outline-solid outline-transparent has-[:focus-visible]:z-10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background";
 /**
  * The same wrapper for an Input whose `classNames.inputWrapper` sets its own
  * background: `tailwind-merge` drops `bg-default-100` for `bg-zinc-800/50`, as
@@ -109,6 +125,7 @@ export const SettingsSelect = <M>(
     readonly size?: "md" | "sm";
     readonly className?: string;
     readonly disabled?: boolean;
+    readonly startContent?: View.Input<M, never>;
     readonly onSelect: (value: string) => M;
   },
 ) => {
@@ -158,6 +175,7 @@ export const SettingsSelect = <M>(
                 .attr("data-slot", "innerWrapper")
                 .class(SELECT_INNER_WRAPPER)
                 .children(
+                  options.startContent,
                   h.span
                     .attr("data-slot", "value")
                     .class(size === "md" ? SELECT_VALUE_MD : SELECT_VALUE_SM)
@@ -192,13 +210,109 @@ export const SettingsSelect = <M>(
     );
 };
 
-const CHIP_BASE_SM_FLAT_SUCCESS =
-  "relative max-w-fit min-w-min inline-flex items-center justify-between box-border whitespace-nowrap px-1 h-6 text-tiny rounded-full bg-success/20 text-success-700 dark:text-success";
+const CHIP_BASE_SM =
+  "relative max-w-fit min-w-min inline-flex items-center justify-between box-border whitespace-nowrap px-1 h-6 text-tiny rounded-full";
+const CHIP_COLORS = {
+  default: "bg-default/40 text-default-700",
+  primary: "bg-primary/20 text-primary-600",
+  success: "bg-success/20 text-success-700 dark:text-success",
+  warning: "bg-warning/20 text-warning-700 dark:text-warning",
+} as const;
 
-/** The `size="sm" variant="flat" color="success"` Chip the Approvals header draws. */
-export const SettingsChip = <M>(h: H<M>, label: string) =>
+export type SettingsChipColor = keyof typeof CHIP_COLORS;
+
+/** A `size="sm" variant="flat"` Chip, as the settings pages draw them. */
+export const SettingsChip = <M>(
+  h: H<M>,
+  label: string,
+  color: SettingsChipColor = "success",
+) =>
   h.div
-    .class(CHIP_BASE_SM_FLAT_SUCCESS)
+    .class(`${CHIP_BASE_SM} ${CHIP_COLORS[color]}`)
     .children(
       h.span.class("flex-1 text-inherit font-normal px-1").children(label),
     );
+
+/**
+ * `size="sm"` Switch, resolved from `toggle()` in `@heroui/theme`. The label
+ * carries `data-selected`, so the theme's `group-data-[selected=true]:`
+ * classes drive the on state exactly as HeroUI's JavaScript does. The focus
+ * ring's `group-data-[focus-visible=true]:` becomes `group-has-[:focus-visible]:`.
+ */
+export const SettingsSwitch = <M>(
+  h: H<M>,
+  options: {
+    readonly ariaLabel: string;
+    readonly selected: boolean;
+    readonly disabled?: boolean;
+    readonly onChange: (selected: boolean) => M;
+  },
+) => {
+  const disabled = options.disabled === true;
+
+  return h.label
+    .attr("data-disabled", disabled ? "true" : "false")
+    .attr("data-selected", options.selected ? "true" : "false")
+    .attr("data-readonly", "false")
+    .attr("data-focus", "false")
+    .attr("data-focus-visible", "false")
+    .attr("data-hover", "false")
+    .attr("data-pressed", "false")
+    .class(
+      `group relative max-w-fit inline-flex items-center justify-start cursor-pointer touch-none tap-highlight-transparent select-none${
+        disabled ? ` ${BUTTON_DISABLED}` : ""
+      }`,
+    )
+    .children(
+      h.input
+        .attr("type", "checkbox")
+        .attr("role", "switch")
+        .attr("aria-label", options.ariaLabel)
+        .checked(options.selected)
+        .disabled(disabled)
+        .class(
+          "peer font-inherit text-[100%] leading-[1.15] m-0 p-0 overflow-visible box-border absolute top-0 w-full h-full opacity-[0.0001] z-[1] cursor-pointer disabled:cursor-default",
+        )
+        .on("change", ({ checked }) => options.onChange(checked)),
+      h.span
+        .attr("aria-hidden", "true")
+        .class(
+          "px-1 relative inline-flex items-center justify-start shrink-0 overflow-hidden bg-default-200 rounded-full group-data-[selected=true]:bg-default-400 group-data-[selected=true]:text-default-foreground w-10 h-6 transition-background outline-solid outline-transparent peer-focus-visible:z-10 peer-focus-visible:ring-2 peer-focus-visible:ring-focus peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background",
+        )
+        .children(
+          h.span.class(
+            "z-10 flex items-center justify-center bg-white shadow-small rounded-full origin-right pointer-events-none w-4 h-4 text-tiny group-data-[selected=true]:ms-4 transition-all group-data-[pressed=true]:w-5 group-data-[selected]:group-data-[pressed]:ml-3",
+          ),
+        ),
+    );
+};
+
+// HeroUI Skeleton (`@heroui/theme` skeleton()), as `Skeleton` renders it.
+export const SKELETON_BASE =
+  "group relative overflow-hidden bg-content3 dark:bg-content2 pointer-events-none before:opacity-100 before:absolute before:inset-0 before:-translate-x-full before:border-t before:border-content4/30 before:bg-gradient-to-r before:from-transparent before:via-content4 dark:before:via-default-700/10 before:to-transparent after:opacity-100 after:absolute after:inset-0 after:-z-10 after:bg-content3 dark:after:bg-content2 data-[loaded=true]:pointer-events-auto data-[loaded=true]:overflow-visible data-[loaded=true]:!bg-transparent data-[loaded=true]:before:opacity-0 data-[loaded=true]:before:-z-10 data-[loaded=true]:before:animate-none data-[loaded=true]:after:opacity-0 before:animate-shimmer transition-background !duration-300";
+export const SKELETON_CONTENT =
+  "opacity-0 group-data-[loaded=true]:opacity-100 transition-opacity motion-reduce:transition-none !duration-300";
+
+/** HeroUI Spinner `size="sm" color="current"`, as a loading Button draws it. */
+export const SettingsSpinner = <M>(h: H<M>) =>
+  h.div
+    .attr("aria-label", "Loading")
+    .class("relative inline-flex flex-col gap-2 items-center justify-center")
+    .children(
+      h.div
+        .class("relative flex w-5 h-5")
+        .children(
+          h.i.class(
+            "absolute w-full h-full rounded-full border-2 border-b-current animate-spinner-ease-spin border-solid border-t-transparent border-l-transparent border-r-transparent",
+          ),
+          h.i.class(
+            "absolute w-full h-full rounded-full border-2 border-b-current opacity-75 animate-spinner-linear-spin border-dotted border-t-transparent border-l-transparent border-r-transparent",
+          ),
+        ),
+    );
+
+export const SettingsSkeleton = <M>(h: H<M>, className: string, key?: string) =>
+  (key === undefined ? h.div : h.div.key(key))
+    .attr("data-loaded", "false")
+    .class(`${SKELETON_BASE} ${className}`)
+    .children(h.div.class(SKELETON_CONTENT));

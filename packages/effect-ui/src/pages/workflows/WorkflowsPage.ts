@@ -423,6 +423,8 @@ const ExploreSection = (
         .class(
           "mb-6 flex flex-nowrap overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-2",
         )
+        .attr("tabindex", "0")
+        .attr("aria-label", "Workflow categories")
         .children(
           exploreCategories(explore).map((category) =>
             CategoryChip(h, category, selected === category),
