@@ -13,7 +13,6 @@ from app.agents.llm.ttft import LLMTtftCallback
 from app.constants import hil as hil_constants
 from app.constants.hil import (
     HIL_JUDGE_MAX_ASSISTANT_CHARS,
-    HIL_JUDGE_MAX_ASSISTANT_TURNS,
 )
 from app.constants.llm import LLM_LABEL_METADATA_KEY, LLMProviderName
 from app.constants.notifications import ProactiveMessageClass
@@ -1323,10 +1322,10 @@ class TestRecentAssistantReplies:
 
     def test_only_the_latest_replies_are_kept_each_clipped(self):
         history: list[MessageDict] = [
-            {"role": "assistant", "content": f"reply {i} " + "x" * 2000} for i in range(9)
+            {"role": "assistant", "content": f"reply {i} " + "x" * 2000} for i in range(20)
         ]
 
         replies = agent_helpers.recent_assistant_replies(history)
 
-        assert len(replies) == HIL_JUDGE_MAX_ASSISTANT_TURNS
-        assert replies[-1] == clip_text("reply 8 " + "x" * 2000, HIL_JUDGE_MAX_ASSISTANT_CHARS)
+        assert len(replies) == hil_constants.HIL_JUDGE_SHOWN_POOL
+        assert replies[-1] == clip_text("reply 19 " + "x" * 2000, HIL_JUDGE_MAX_ASSISTANT_CHARS)

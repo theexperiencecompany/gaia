@@ -46,6 +46,11 @@ HIL_JUDGE_MAX_PRIOR_OUTPUT_CHARS = 300
 # run's own messages. Context for a shorthand, never authorization. Bounded — prompts
 # are not free.
 HIL_JUDGE_MAX_ASSISTANT_TURNS = 3
+# How many replies the user saw a run carries to the gate, so the one about the call
+# survives the digests that followed it; at most HIL_JUDGE_MAX_RELEVANT_TURNS of the
+# older ones, those naming the call's recipients, ride along with the latest.
+HIL_JUDGE_SHOWN_POOL = 12
+HIL_JUDGE_MAX_RELEVANT_TURNS = 2
 HIL_JUDGE_MAX_ASSISTANT_CHARS = 500
 
 # Bytes of randomness in the fence around untrusted content in the judge prompt. Fixed

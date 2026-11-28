@@ -12,9 +12,9 @@ from app.agents.llm.ttft import LLMTtftCallback
 from app.config.langfuse import build_langfuse_callback
 from app.constants.hil import (
     HIL_JUDGE_MAX_ASSISTANT_CHARS,
-    HIL_JUDGE_MAX_ASSISTANT_TURNS,
     HIL_JUDGE_MAX_TURN_CHARS,
     HIL_JUDGE_MAX_USER_TURNS,
+    HIL_JUDGE_SHOWN_POOL,
 )
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
@@ -177,8 +177,7 @@ def recent_assistant_replies(history: list[MessageDict]) -> list[str]:
         if turn["role"] == "assistant" and (text := turn["content"].strip())
     ]
     return [
-        clip_text(text, HIL_JUDGE_MAX_ASSISTANT_CHARS)
-        for text in replies[-HIL_JUDGE_MAX_ASSISTANT_TURNS:]
+        clip_text(text, HIL_JUDGE_MAX_ASSISTANT_CHARS) for text in replies[-HIL_JUDGE_SHOWN_POOL:]
     ]
 
 

@@ -15,6 +15,7 @@ Fails toward asking on: no user turns, judge error, malformed output, an
 ungrounded quote, instruction-like arguments, or shipping secrets outward.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 import json
@@ -22,7 +23,11 @@ import math
 import re
 from typing import Literal, Protocol
 
-from app.constants.hil import HIL_JUDGE_MAX_ASSISTANT_TURNS, PermissionScope
+from app.constants.hil import (
+    HIL_JUDGE_MAX_ASSISTANT_TURNS,
+    HIL_JUDGE_MAX_RELEVANT_TURNS,
+    PermissionScope,
+)
 from app.constants.log_tags import LogTag
 from app.models.hil_models import ApprovalLedgerDocument
 from app.services.hil.utils import (
@@ -163,9 +168,17 @@ class AssistantTurns:
     shown: tuple[str, ...] = ()
     run: tuple[str, ...] = ()
 
-    def recent_shown(self) -> list[str]:
-        """Return the latest replies the user saw, oldest first."""
-        return list(self.shown[-HIL_JUDGE_MAX_ASSISTANT_TURNS:])
+    def recent_shown(self, call_args: Mapping[str, object] | None = None) -> list[str]:
+        """Return the latest replies the user saw, oldest first.
+
+        Older replies that name one of call_args' addresses ride along, up to the
+        relevant cap: the reply about this call survives the digests after it.
+        """
+        latest = self.shown[-HIL_JUDGE_MAX_ASSISTANT_TURNS:]
+        older = self.shown[: -HIL_JUDGE_MAX_ASSISTANT_TURNS or None]
+        names = _address_names(call_args or {})
+        relevant = [reply for reply in older if names and _names_any(reply, names)]
+        return [*relevant[-HIL_JUDGE_MAX_RELEVANT_TURNS:], *latest]
 
     def recent_run(self) -> list[str]:
         """Return the run's latest own messages, oldest first."""
@@ -486,3 +499,23 @@ def _mentions(source: str, phrase: str) -> bool:
     "ann x com" is not in "joann x com": an address the user named never grounds one it ends.
     """
     return f" {phrase} " in f" {source} "
+
+
+#: The shortest local part that names a person rather than matching a word by chance.
+_MIN_NAME_CHARS = 3
+
+
+def _address_names(args: Mapping[str, object]) -> set[str]:
+    """Return the normalized forms a reply may name an address by: it, and its local part."""
+    names: set[str] = set()
+    for target in _target_values(dict(args)):
+        for address in _ADDRESS.findall(target):
+            names.add(_normalize(address))
+            if len(local := _local_part(address)) >= _MIN_NAME_CHARS:
+                names.add(local)
+    return names
+
+
+def _names_any(reply: str, names: set[str]) -> bool:
+    text = _normalize(reply)
+    return any(_mentions(text, name) for name in names)

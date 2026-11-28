@@ -113,7 +113,7 @@ async def ask_jev(
         "now": datetime.now(UTC).isoformat(),
     }
     if assistant.shown:
-        state["assistant_turns"] = assistant.recent_shown()
+        state["assistant_turns"] = assistant.recent_shown(call.args)
     if assistant.run:
         state["run_messages"] = assistant.recent_run()
     if auto.standing_rules:
