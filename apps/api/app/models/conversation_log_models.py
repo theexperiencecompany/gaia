@@ -456,6 +456,8 @@ class LiveWork(BaseModel):
     ended: bool = False
     # Approvals it asked that a decision the decision path carries on has already answered.
     decided_approvals: tuple[str, ...] = ()
+    # A later work continues it (WorkStarted.continues) while it still runs: that work reports.
+    taken_over: bool = False
 
 
 class FinishedWork(BaseModel):
@@ -468,6 +470,8 @@ class FinishedWork(BaseModel):
     cause_through: int
     cause_from: int = Field(default=1, ge=1)
     answers: tuple[str, ...]
+    # Approvals the work asked that the user answered before its result reached them.
+    decided_approvals: tuple[str, ...] = ()
 
 
 class ConversationState(BaseModel):

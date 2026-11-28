@@ -15,10 +15,22 @@ from app.agents.llm.lane import AgentRole
 from app.agents.prompts.comms_prompts import PLATFORM_DELIVERY_NOTE
 from app.agents.prompts.openui_prompts import OPENUI_INSTRUCTIONS
 from app.constants.chat import ConversationSource
-from app.constants.conversation import WORK_CARDS_NOTE
+from app.constants.conversation import (
+    DECIDED_APPROVAL_LINE,
+    DECIDED_APPROVALS_NOTE,
+    WORK_CARDS_NOTE,
+)
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.workflows import WorkflowDelivery
-from app.models.conversation_log_models import Batch, Entry, Reply, StepClaim, UserMessage
+from app.models.conversation_log_models import (
+    Batch,
+    Entry,
+    FinishedWork,
+    Reply,
+    StepClaim,
+    UserMessage,
+)
+from app.models.hil_models import ApprovalLedgerDocument
 from app.models.presence_models import PresenceSnapshot
 from app.models.trigger_gate_models import QuietHoursBypass
 from app.models.user_models import AuthenticatedUser, OnboardingSubdocument
@@ -28,11 +40,13 @@ from app.services.delivery.chat_channel import ChatChannel, InApp
 from app.utils.errors import ConversationNotFoundError
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import AnalyticsContext
+from shared.py.approvals import ApprovalOutcome
 from tests.factories import make_authenticated_user
 from tests.unit.services.conversation.log_helpers import (
     at,
     finished,
     fired,
+    fold,
     logged,
     settled,
     todo_run,
@@ -90,6 +104,7 @@ def seams() -> Iterator[Seams]:
     )
     log = MagicMock()
     log.read_after = AsyncMock(return_value=[])
+    log.state = AsyncMock(return_value=fold([])[0])
     with (
         patch(f"{MODULE}.require_owner", AsyncMock(return_value=user)) as owner,
         patch(f"{MODULE}.presence_before", AsyncMock(return_value=PRESENCE)) as presence,
@@ -451,3 +466,31 @@ async def test_a_spoken_turn_is_answered_with_the_voice_prompt_not_the_apps(seam
         system = (await build_turn_context("what's on today", scope)).chain[0]
     assert OPENUI_INSTRUCTIONS not in str(system.content)
     assert "read aloud" in str(system.content)
+
+
+async def test_finished_work_tells_the_reply_what_the_user_already_answered_on_every_surface(
+    seams: Seams,
+) -> None:
+    """Regression for conversation 5a9dac9f: the run's next question was dropped after a typed yes."""
+    seams.conversations.get_source.return_value = ConversationSource.TELEGRAM
+    work = FinishedWork(
+        seq=6, task_id="t1", cause_through=1, answers=(), decided_approvals=("ap1",)
+    )
+    seams.log.state.return_value = fold([])[0].model_copy(update={"finished_work": (work,)})
+    row = ApprovalLedgerDocument(
+        approval_id="ap1",
+        conversation_id=CONVERSATION,
+        fingerprint="f",
+        tool_name="add_mcp_server",
+        summary="Add mcp server Manufact",
+        outcome=ApprovalOutcome.APPROVED,
+    )
+    with patch(f"{MODULE}.approval_ledger_repository") as ledger:
+        ledger.get_by_approval_id = AsyncMock(return_value=row)
+        turn = await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
+
+    line = DECIDED_APPROVAL_LINE.format(summary="Add mcp server Manufact", outcome="approved")
+    assert turn.closing == [
+        HumanMessage(content=DECIDED_APPROVALS_NOTE.format(decisions=line)),
+        seams.context.clock,
+    ]

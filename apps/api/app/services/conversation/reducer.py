@@ -170,6 +170,12 @@ def _start_work(state: ConversationState, seq: int, entry: WorkStarted) -> Trans
         return Rejected(reason=RejectReason.FIRE_OVERLAPS)
     if entry.joins is not None:
         return _join_work(state, entry, entry.joins)
+    running = tuple(
+        item.model_copy(update={"taken_over": True})
+        if item.task_id == entry.continues and not item.ended
+        else item
+        for item in state.work
+    )
     work = LiveWork(
         task_id=entry.task_id,
         cause_through=entry.cause_through,
@@ -179,7 +185,7 @@ def _start_work(state: ConversationState, seq: int, entry: WorkStarted) -> Trans
         detached=entry.detached,
         exclusive=entry.exclusive,
     )
-    return Transition(state=state.model_copy(update={"work": (*state.work, work)}), effects=())
+    return Transition(state=state.model_copy(update={"work": (*running, work)}), effects=())
 
 
 def _overlaps_a_replay(state: ConversationState, entry: WorkStarted) -> bool:
@@ -234,7 +240,12 @@ def _decide_approval(state: ConversationState, entry: ApprovalDecided) -> Transi
                 "pending_approvals": tuple(
                     approval for approval in item.pending_approvals if approval != entry.approval_id
                 ),
-                "decided_approvals": _decided_after(item, entry, answers_an_ask=answers_an_ask),
+                "decided_approvals": (
+                    (*item.decided_approvals, entry.approval_id)
+                    if answers_an_ask
+                    and (entry.approval_id in item.pending_approvals or _carries_decisions(item))
+                    else item.decided_approvals
+                ),
             }
         )
         for item in state.work
@@ -243,19 +254,6 @@ def _decide_approval(state: ConversationState, entry: ApprovalDecided) -> Transi
         item for item in released if not (item.ended and continued and not item.pending_approvals)
     )
     return Transition(state=state.model_copy(update={"work": work}), effects=())
-
-
-def _decided_after(
-    item: LiveWork, entry: ApprovalDecided, *, answers_an_ask: bool
-) -> tuple[str, ...]:
-    """Return item's decided approvals once entry lands; one already carried out leaves no later work to report."""
-    if entry.action is not None:
-        return tuple(
-            approval for approval in item.decided_approvals if approval != entry.approval_id
-        )
-    if answers_an_ask and (entry.approval_id in item.pending_approvals or _carries_decisions(item)):
-        return (*item.decided_approvals, entry.approval_id)
-    return item.decided_approvals
 
 
 def _carries_decisions(item: LiveWork) -> bool:
@@ -280,10 +278,10 @@ def _finish_work(state: ConversationState, seq: int, entry: WorkFinished) -> Tra
     withdraw: tuple[Effect, ...] = (
         (WithdrawApprovals(approval_ids=live.pending_approvals),) if live.pending_approvals else ()
     )
-    if entry.left_to_decision and entry.awaits_decision and live.decided_approvals:
-        # Decided before its run ended: the work that decision started reports, not this ask.
-        return Transition(state=remaining, effects=withdraw)
     if entry.outcome is WorkOutcome.CANCELLED or live.detached:
+        return Transition(state=remaining, effects=withdraw)
+    if live.taken_over and entry.outcome is WorkOutcome.DONE:
+        # The work that continues it carries its result to the user.
         return Transition(state=remaining, effects=withdraw)
     return _report_finished(remaining, seq, entry, live, withdraw)
 
@@ -302,6 +300,7 @@ def _report_finished(
         cause_through=live.cause_through,
         cause_from=live.cause_from,
         answers=live.answers,
+        decided_approvals=live.decided_approvals,
     )
     awaiting = state.model_copy(update={"finished_work": (*state.finished_work, result)})
     return Transition(state=_wake(awaiting, seq), effects=(*effects, KickStep()))
