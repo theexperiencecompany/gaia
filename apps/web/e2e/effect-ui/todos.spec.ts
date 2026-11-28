@@ -11,6 +11,9 @@ const NOISE = [
   "Fast Refresh",
   "Failed to load resource",
   "net::ERR_",
+  "desktop/releases/latest",
+  "Failed to resolve latest desktop release",
+  "Could not reach GitHub",
 ];
 
 const isNoise = (text: string) => NOISE.some((needle) => text.includes(needle));
@@ -76,7 +79,11 @@ test.describe("Effect UI todos", () => {
         .analyze();
       expect(accessibility.violations).toEqual([]);
     } finally {
-      await page.request.delete(`${API_BASE_URL}/todos/${todo.id}`);
+      // Best-effort cleanup. The next run's global setup resets the dev user;
+      // a cleanup failure must not turn a passing interaction into a red test.
+      await page.request
+        .delete(`${API_BASE_URL}/todos/${todo.id}`)
+        .catch(() => undefined);
     }
   });
 });
