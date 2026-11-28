@@ -6,8 +6,7 @@ from itertools import pairwise
 from hypothesis import given, strategies as st
 from pydantic import JsonValue
 
-from app.constants.chat import BROWSER_TASK_TOOL_NAME, SUBAGENT_GROUP_TOOL_NAME
-from app.services.conversation.tool_cards import TOOL_CALLS_CARD
+from app.constants.chat import BROWSER_TASK_TOOL_NAME, SUBAGENT_GROUP_TOOL_NAME, TOOL_CALLS_CARD
 from app.services.conversation.tool_timeline import tool_timeline
 from shared.py.conversation_wire import (
     TimelineStepKind,
@@ -422,6 +421,27 @@ def test_a_streamed_group_takes_the_place_of_the_handoff_that_opened_it() -> Non
         ),
         (TOOL, "tc-c2", _call("c2")),
     ]
+
+
+def test_a_group_whose_result_was_cut_names_the_results_full_length() -> None:
+    spawned = _group("s1", "Task Agent", "spawned")
+    spawn = _call("c1", "spawn_subagent", output="cut", output_original_length=500_000)
+
+    ((_, _, row),) = _rows([_calls(spawn), _group_card(spawned)])
+
+    assert isinstance(row, dict)
+    assert (row["handoff_output"], row["handoff_output_original_length"]) == ("cut", 500_000)
+
+
+def test_a_group_whose_result_is_whole_names_no_length() -> None:
+    spawned = _group("s1", "Task Agent", "spawned")
+
+    ((_, _, row),) = _rows(
+        [_calls(_call("c1", "spawn_subagent", output="all")), _group_card(spawned)]
+    )
+
+    assert isinstance(row, dict)
+    assert "handoff_output_original_length" not in row
 
 
 def test_unanswered_handoffs_drop_and_groups_never_opened_trail() -> None:

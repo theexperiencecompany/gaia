@@ -1,7 +1,7 @@
 """GET /conversations/{id}/events over real HTTP, Mongo and Redis: what wire 2 and after send, in bytes."""
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -21,7 +21,10 @@ from app.api.v1.middleware.auth import PostHogRequestContextMiddleware
 from app.api.v1.middleware.logging import LoggingMiddleware
 from app.constants.chat import ConversationSource
 from app.constants.conversation import EVENTS_KEY_PREFIX
+from app.constants.summarization import MAX_ENTRY_TEXT_CHARS, MAX_OUTPUT_CHARS
+from app.db.repositories.conversation_entries import EntryWindow, Head
 from app.db.repositories.conversation_log import conversation_log_repository
+from app.db.repositories.conversations import ConversationRepository
 from app.models.chat_models import ReactionBy
 from app.models.conversation_frame_models import EntryUpdatedFrame
 from app.models.conversation_log_models import (
@@ -48,11 +51,11 @@ from app.services.conversation.work_log import (
     record_work_finished,
 )
 from app.utils.artifact_utils import FILE_LINKS
+from shared.py.conversation_patch import with_changes
 from shared.py.conversation_wire import ItemChange
 from shared.py.wide_events import EventsResume
 from tests.conftest import FAKE_USER
 from tests.helpers import serve_asgi
-from tests.unit.services.conversation.change_helpers import with_changes
 from tests.unit.services.conversation.log_helpers import SEND_EMAIL
 from tests.unit.services.conversation.runtime_doubles import (
     RecordingAnalytics,
@@ -67,6 +70,7 @@ pytestmark = pytest.mark.service
 USER = FAKE_USER.user_id
 #: One tool call's output: large beside the frame around it, as a fetched page or a query result is.
 OUTPUT_BYTES = 20_000
+MEGABYTE = 1024 * 1024
 _CHANGES: TypeAdapter[list[ItemChange]] = TypeAdapter(list[ItemChange])
 _Json = dict[str, JsonValue]
 
@@ -201,8 +205,8 @@ def _call(index: int) -> dict[str, object]:
     }
 
 
-def _output(index: int) -> dict[str, object]:
-    return {"tool_call_id": f"call_{index}", "output": chr(97 + index % 26) * OUTPUT_BYTES}
+def _output(index: int, chars: int) -> dict[str, object]:
+    return {"tool_call_id": f"call_{index}", "output": chr(97 + index % 26) * chars}
 
 
 @dataclass
@@ -232,12 +236,14 @@ class Conversation:
         appended = await self.ports.log.append_fenced(self.claim, entry)
         await publish_appended(self.ports.frames, self.id, appended)
 
-    async def run_tools(self, task_id: str, calls: Iterator[int]) -> None:
+    async def run_tools(
+        self, task_id: str, calls: Iterator[int], output_chars: int = OUTPUT_BYTES
+    ) -> None:
         """Publish each call's card, then its output, as the executor's stream writer does."""
         deltas = WorkDeltas(self.id, task_id)
         for index in calls:
             deltas({"tool_data": _call(index)})
-            deltas({"tool_output": _output(index)})
+            deltas({"tool_output": _output(index, output_chars)})
         await deltas.drain()
 
     async def finish_work(self, task_id: str) -> None:
@@ -304,6 +310,52 @@ async def test_a_live_run_on_wire_2_sends_each_output_once_and_patches_to_the_pr
     assert live.items["work:t1"] == (await _live_screen(conversation))["work:t1"]
 
 
+def _outputs(client: Client, task_id: str) -> list[tuple[int, JsonValue]]:
+    """Return each call's kept output length and the full length it names, as the client holds the work."""
+    steps = _items(_item(client.items[f"work:{task_id}"]["timeline"])["steps"])
+    calls = [_item(step["data"]) for step in steps]
+    return [(len(str(call["output"])), call.get("output_original_length")) for call in calls]
+
+
+@pytest.mark.regression
+async def test_a_run_whose_outputs_pass_mongos_document_cap_saves_its_finish_with_each_cut(
+    api: str, conversation: Conversation
+) -> None:
+    calls = 18
+    await conversation.start_work("t1", await conversation.say("m1"))
+    await conversation.run_tools("t1", iter(range(calls)), output_chars=MEGABYTE)
+
+    await conversation.finish_work("t1")
+
+    lean = await _read(api, conversation.id, wire=2)
+    assert lean.items["work:t1"]["status"] == "done"
+    kept = MAX_ENTRY_TEXT_CHARS // MAX_OUTPUT_CHARS
+    assert _outputs(lean, "t1") == [(MAX_OUTPUT_CHARS, MEGABYTE)] * kept + [(0, MEGABYTE)] * (
+        calls - kept
+    )
+    assert lean.received < 1.1 * MAX_ENTRY_TEXT_CHARS
+    assert lean.items == await conversation.screen()
+
+
+async def test_a_live_output_past_the_limit_reaches_wire_2_cut_and_its_finish_resends_none_of_it(
+    api: str, conversation: Conversation
+) -> None:
+    await conversation.start_work("t1", await conversation.say("m1"))
+    async with _following(api, conversation.id, wire=2) as follow:
+        opened = (await follow.until(_opened)).received
+        await conversation.run_tools("t1", iter(range(2)), output_chars=3 * MAX_OUTPUT_CHARS)
+        live = await follow.until(lambda held: _outputs_held(held, "t1") == 2)
+        running = live.received
+        assert running - opened < 2.2 * MAX_OUTPUT_CHARS
+        assert _outputs(live, "t1") == [(MAX_OUTPUT_CHARS, 3 * MAX_OUTPUT_CHARS)] * 2
+        assert live.items["work:t1"] == (await _live_screen(conversation))["work:t1"]
+
+        await conversation.finish_work("t1")
+        done = await follow.until(lambda held: held.items["work:t1"]["status"] == "done")
+    assert done.received - running < 0.05 * MAX_OUTPUT_CHARS
+    assert done.items == await conversation.screen()
+
+
 async def _live_screen(conversation: Conversation) -> dict[str, _Json]:
     """Return the screen with its running work's cards, as wire 2 writes an item."""
     entries = await conversation.ports.log.read_after(conversation.id, USER, 0)
@@ -329,7 +381,7 @@ async def test_a_reconnect_after_the_head_it_reached_is_sent_only_what_is_new(
     assert first.items == await conversation.screen()
 
 
-async def test_a_reconnect_mid_run_is_sent_the_live_work_again_and_nothing_older(
+async def test_a_reconnect_mid_run_is_sent_the_live_work_again_and_the_message_it_answers(
     api: str, conversation: Conversation
 ) -> None:
     await conversation.start_work("t1", await conversation.say("m1"))
@@ -339,25 +391,93 @@ async def test_a_reconnect_mid_run_is_sent_the_live_work_again_and_nothing_older
     await conversation.run_tools("t2", iter(range(5, 8)))
     first = await _read(api, conversation.id, wire=2)
     resumed = await _read(api, conversation.id, wire=2, after=first.head)
-    assert [item["id"] for item in _items(resumed.frames[0]["items"])] == ["work:t2"]
+    assert [item["id"] for item in _items(resumed.frames[0]["items"])] == ["m2", "work:t2"]
 
 
-async def test_a_reconnect_is_sent_the_whole_screen_when_an_entry_it_held_was_amended(
+async def test_a_reconnect_is_sent_the_newest_user_message_even_when_nothing_changed(
     api: str, conversation: Conversation
 ) -> None:
     await conversation.say("m1")
+    await conversation.start_work("t1", await conversation.say("m2"))
+    await conversation.finish_work("t1")
     first = await _read(api, conversation.id, wire=2)
+    resumed = await _read(api, conversation.id, wire=2, after=first.head)
+    assert resumed.frames[0]["items"] == [first.items["m2"]]
+
+
+async def _react(conversation: Conversation, message_id: str) -> None:
+    """React to a message as the instant reaction does: amend it in the log and publish the change."""
     log = MongoConversationLog(conversation_log_repository, lambda: datetime.now(UTC))
     reacted = await log.react_once(
-        conversation.id, USER, "m1", Reaction(emoji="👍", by=ReactionBy.JEV)
+        conversation.id, USER, message_id, Reaction(emoji="👍", by=ReactionBy.JEV)
     )
     assert reacted is not None
     await conversation.ports.frames.publish(
         conversation.id, EntryUpdatedFrame(seq=reacted.seq, entry=reacted.entry)
     )
+
+
+async def test_a_reconnect_after_an_entry_it_held_was_amended_is_sent_that_item_and_converges(
+    api: str, conversation: Conversation
+) -> None:
+    await conversation.say("m1")
+    await conversation.say("m2")
+    first = await _read(api, conversation.id, wire=2)
+    await _react(conversation, "m1")
     resumed = await _read(api, conversation.id, wire=2, after=first.head)
-    assert resumed.items == await conversation.screen()
+    assert [item["id"] for item in _items(resumed.frames[0]["items"])] == ["m1", "m2"]
     assert _item(_item(resumed.items["m1"]["message"])["reaction"])["emoji"] == "👍"
+    first.items.update(resumed.items)
+    assert first.items == await conversation.screen()
+
+
+@dataclass
+class _EntryReads:
+    """How many log entries the conversation_entries collection returned."""
+
+    rows: int = 0
+
+
+@pytest.fixture
+def entry_reads(monkeypatch: pytest.MonkeyPatch) -> _EntryReads:
+    reads = _EntryReads()
+    stored_rows = ConversationRepository._stored_rows
+
+    async def counted(
+        self: ConversationRepository, heads: Sequence[Head], window: EntryWindow
+    ) -> list[dict[str, object]]:
+        rows = await stored_rows(self, heads, window)
+        reads.rows += len(rows)
+        return rows
+
+    monkeypatch.setattr(ConversationRepository, "_stored_rows", counted)
+    return reads
+
+
+@pytest.mark.regression
+async def test_a_reconnect_after_a_reaction_on_a_long_chat_reads_and_is_sent_only_what_changed(
+    api: str, conversation: Conversation, entry_reads: _EntryReads
+) -> None:
+    """Regression for a bot reopen after a reaction reading the whole log and resending every item."""
+    turns = 40
+    for turn in range(turns):
+        task = f"t{turn}"
+        await conversation.start_work(task, await conversation.say(f"m{turn}"))
+        await conversation.run_tools(task, iter(range(3)), output_chars=5_000)
+        await conversation.finish_work(task)
+    first = await _read(api, conversation.id, wire=2)
+    await _react(conversation, "m30")
+
+    entry_reads.rows = 0
+    resumed = await _read(api, conversation.id, wire=2, after=first.head)
+
+    newest = f"m{turns - 1}"
+    assert [item["id"] for item in _items(resumed.frames[0]["items"])] == ["m30", newest]
+    assert resumed.received < 0.01 * first.received
+    # From the amended message to the head, not the whole log.
+    assert entry_reads.rows < first.head / 3
+    first.items.update(resumed.items)
+    assert first.items == await conversation.screen()
 
 
 async def test_a_reconnect_is_sent_the_whole_screen_once_the_stream_no_longer_holds_its_head(

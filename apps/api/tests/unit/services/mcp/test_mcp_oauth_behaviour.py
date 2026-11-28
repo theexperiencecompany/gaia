@@ -19,7 +19,7 @@ from app.constants.mcp import (
     GAIA_OAUTH_PRIVACY_PATH,
     GAIA_OAUTH_TOS_PATH,
 )
-from app.models.mcp_config import MCPConfig, OAuthDiscovery
+from app.models.mcp_config import DCRClientRegistration, MCPConfig, OAuthDiscovery
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp import mcp_oauth
 from app.services.mcp.mcp_errors import DCRNotSupportedError
@@ -31,6 +31,7 @@ from app.services.mcp.mcp_oauth import (
     handle_oauth_callback,
 )
 from app.services.mcp.mcp_token_store import MCPTokenStore
+from app.utils.url_safety import CredentialsNeedHttpsError
 from shared.py.wide_events import log
 
 AUTH = "https://auth.mcp.example"
@@ -101,7 +102,7 @@ def http_client() -> Iterator[None]:
 class TestObtainAuthClientId:
     async def test_stored_dcr_client_is_looked_up_by_integration(self) -> None:
         store = _token_store()
-        store.get_dcr_client.return_value = {"client_id": "stored-id"}
+        store.get_dcr_client.return_value = DCRClientRegistration(client_id="stored-id")
 
         client_id = await _obtain_auth_client_id(
             store, INTEGRATION_ID, _config(), _discovery(), REDIRECT_URI
@@ -399,25 +400,20 @@ class TestHandleOauthCallback:
         assert str(raised.value) == "Invalid OAuth state - possible CSRF attack or expired state"
 
     @respx.mock
-    async def test_insecure_token_endpoint_only_warns(self, respx_mock: respx.MockRouter) -> None:
+    async def test_a_public_plain_http_token_endpoint_never_receives_the_code(
+        self, respx_mock: respx.MockRouter
+    ) -> None:
         flow = _Callback()
-        insecure = "http://auth.mcp.example/token"
-        respx_mock.post(insecure).respond(200, json=flow.token_json)
+        insecure = "http://93.184.216.34/token"
+        token_route = respx_mock.post(insecure).respond(200, json=flow.token_json)
         discovery = _discovery(metadata=_metadata(token_endpoint=insecure))
 
-        with patch.object(log, "warning") as warning:
+        with pytest.raises(CredentialsNeedHttpsError):
             await flow.run(respx_mock, discovery=discovery)
 
-        warning.assert_called_once_with(
-            f"{LogTag.MCP} Token endpoint security warning",
-            error=(
-                f"OAuth endpoint must use HTTPS: {insecure}. "
-                "HTTP is only allowed for localhost during development."
-            ),
-            error_type="OAuthSecurityError",
-            integration_id=INTEGRATION_ID,
-        )
-        flow.connect.assert_awaited_once_with(INTEGRATION_ID)
+        assert not token_route.called
+        flow.store.store_oauth_tokens.assert_not_awaited()
+        flow.connect.assert_not_awaited()
 
     @respx.mock
     async def test_missing_client_id_explains_what_was_tried(

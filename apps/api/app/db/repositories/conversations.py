@@ -620,6 +620,11 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
         """Delete the user's chats, keeping each tracked todo's, which goes only with its todo."""
         return await self._delete_conversations({"todo_id": None}, user_id)
 
+    async def delete_if_never_written(self, conversation_id: str, *, user_id: str) -> bool:
+        """Delete the conversation only while no entry was ever committed to it, outbox included."""
+        never_written = {"conversation_id": conversation_id, "log_head": {"$in": [0, None]}}
+        return bool(await self._delete_conversations(never_written, user_id))
+
     async def delete_onboarding_demos(self, user_id: str) -> int:
         """Delete the user's onboarding-demo conversations."""
         return len(await self._delete_conversations({"is_onboarding_demo": True}, user_id))
@@ -746,10 +751,16 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
             cursor=page[0].seq if older else None,
         )
 
-    async def _with_openers(self, head: Head, page: list[LoggedEntry]) -> list[LoggedEntry]:
-        """Extend page back until it holds the opener of everything it completes that the log has."""
+    async def _with_openers(
+        self,
+        head: Head,
+        page: list[LoggedEntry],
+        running: Sequence[str] = (),
+        replying: str | None = None,
+    ) -> list[LoggedEntry]:
+        """Extend page back until it holds the opener of everything it completes, of running and of replying, that the log has."""
         while page:
-            missing = openers_outside(page)
+            missing = openers_outside(page, running, replying)
             if not missing:
                 return page
             # Both only narrow the read: an opener is the earliest entry naming it, before the page.
@@ -776,7 +787,7 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
         async def lookup(ids: Sequence[str], reply_ids: Sequence[str]) -> list[StoredRow]:
             return await self._related_rows(user_id, ids, reply_ids)
 
-        beside = await _read_beside(rows, lookup)
+        beside = await read_beside(rows, lookup)
         related: dict[str, list[LoggedEntry]] = {}
         for row in [*rows, *beside]:
             related.setdefault(row.conversation_id, []).append(row.logged)
@@ -982,7 +993,7 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
 conversation_repository = ConversationRepository()
 
 
-async def _read_beside(
+async def read_beside(
     window: Sequence[StoredRow],
     lookup: Callable[[Sequence[str], Sequence[str]], Awaitable[list[StoredRow]]],
 ) -> list[StoredRow]:

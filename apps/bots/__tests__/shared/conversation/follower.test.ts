@@ -12,13 +12,9 @@ import {
   type ConversationEventSource,
   ConversationFollower,
   ConversationFollowers,
-  type DeliveryCursor,
-  type DeliveryRecorder,
-  type FollowStart,
+  type DeliveryReport,
   type FollowSurface,
-  REACTION_OUTCOME,
   StaleScreen,
-  type StreamingOptions,
 } from "@gaia/shared/bots";
 import { describe, expect, it } from "vitest";
 import {
@@ -34,196 +30,27 @@ import {
   screenFrame,
   stateFrame,
   updateFrame,
-  userItemWith,
   workItem,
 } from "../../../../../libs/shared/ts/src/conversation/testing";
-import type {
-  ConversationFrame,
-  Reaction,
-} from "../../../../../libs/shared/ts/src/conversation/types";
-
-/** One platform call the follower made. */
-type Call =
-  | { op: "send"; id: string; text: string; replyTo: string | null }
-  | { op: "edit"; id: string; text: string }
-  | { op: "delete"; id: string }
-  | { op: "react"; target: string; emoji: string; replaces: string | null }
-  | { op: "typing"; state: "start"; on: string | null }
-  | { op: "typing"; state: "stop" }
-  | { op: "notice"; bubbles: string[] }
-  | { op: "dm"; bubbles: string[] }
-  | { op: "photo"; url: string; caption: string }
-  | { op: "file"; path: string };
-
-const CONVERSATION_LINK = "https://gaia.test/c/c1";
-const PRICING_LINK = "https://gaia.test/pricing";
-
-/** How the recorded platform behaves: a group chat, a closed message window, refused uploads. */
-interface PlatformBehaviour {
-  group?: boolean;
-  windowClosed?: boolean;
-  refusePhoto?: () => Error;
-  refuseFile?: () => Error;
-}
-
-/** A platform that records every call, editable and deletable like Telegram. */
-function recorder(behaviour: PlatformBehaviour = {}): {
-  surface: FollowSurface;
-  calls: Call[];
-} {
-  const calls: Call[] = [];
-  let next = 1;
-  const sendNotice = async (bubbles: string[]) => {
-    calls.push({ op: "notice", bubbles });
-  };
-  const surface: FollowSurface = {
-    sendNotice,
-    sendPhoto: async (url, caption) => {
-      if (behaviour.refusePhoto) throw behaviour.refusePhoto();
-      calls.push({ op: "photo", url, caption });
-    },
-    windowClosed: async () => behaviour.windowClosed ?? false,
-    links: { pricing: PRICING_LINK },
-    requester: {
-      sendNotice: behaviour.group
-        ? async (bubbles) => {
-            calls.push({ op: "dm", bubbles });
-          }
-        : sendNotice,
-      sendPhoto: async (url, caption) => {
-        if (behaviour.refusePhoto) throw behaviour.refusePhoto();
-        calls.push({ op: "photo", url, caption });
-      },
-    },
-    sendFile: async (_conversationId, file) => {
-      if (behaviour.refuseFile) throw behaviour.refuseFile();
-      calls.push({ op: "file", path: file.path });
-    },
-    send: async (text, replyTo) => {
-      const id = `m${next++}`;
-      calls.push({ op: "send", id, text, replyTo });
-      return {
-        id,
-        edit: async (updated) => {
-          calls.push({ op: "edit", id, text: updated });
-        },
-      };
-    },
-    reopen: (id) => ({
-      id,
-      edit: async (updated) => {
-        calls.push({ op: "edit", id, text: updated });
-      },
-      delete: async () => {
-        calls.push({ op: "delete", id });
-      },
-    }),
-    react: async (target, emoji, replaces) => {
-      calls.push({ op: "react", target, emoji, replaces });
-      return REACTION_OUTCOME.ATTACHED;
-    },
-    startTyping: (on) => {
-      calls.push({ op: "typing", state: "start", on });
-      return () => calls.push({ op: "typing", state: "stop" });
-    },
-  };
-  return { surface, calls };
-}
-
-// A zero edit interval previews every chunk at once, so a run is deterministic.
-const EDITING: StreamingOptions = {
-  editIntervalMs: 0,
-  streaming: true,
-  platform: "telegram",
-};
-const NON_EDITING: StreamingOptions = {
-  editIntervalMs: 0,
-  streaming: false,
-  platform: "whatsapp",
-};
-const SLACK: StreamingOptions = {
-  editIntervalMs: 0,
-  streaming: true,
-  platform: "slack",
-};
-
-/** A follow after floor that keeps no cursor. */
-const startAfter = (floor: number): FollowStart => ({
-  floor,
-  partialReply: null,
-  record: async () => undefined,
-});
-const NOT_KEPT: DeliveryRecorder = async () => undefined;
-const cursorAt = (seq: number): DeliveryCursor => ({
-  delivered_seq: seq,
-  partial_reply: null,
-});
-
-const sent = (calls: Call[]) =>
-  calls.flatMap((call) =>
-    call.op === "send" ? [{ text: call.text, replyTo: call.replyTo }] : [],
-  );
-
-/** What is on screen at the end: each message's last text. */
-function screen(calls: Call[]): string[] {
-  const shown = new Map<string, string>();
-  for (const call of calls) {
-    if (call.op === "send" || call.op === "edit") shown.set(call.id, call.text);
-    if (call.op === "delete") shown.delete(call.id);
-  }
-  return [...shown.values()];
-}
-
-/** Every edit that took back text a message already showed. */
-function takenBack(calls: Call[]): Call[] {
-  const shown = new Map<string, string>();
-  return calls.filter((call) => {
-    if (call.op === "send") shown.set(call.id, call.text);
-    if (call.op !== "edit") return false;
-    const before = shown.get(call.id) ?? "";
-    shown.set(call.id, call.text);
-    return !call.text.startsWith(before);
-  });
-}
-
-async function feed(
-  follower: ConversationFollower,
-  frames: ConversationFrame[],
-): Promise<void> {
-  for (const frame of frames) await follower.apply(frame);
-}
-
-/** A user's platform message as the server's screen shows it. */
-const inbound = (
-  id: string,
-  seq: number,
-  platformId: string,
-  reaction: Reaction | null = null,
-) =>
-  userItemWith(id, seq, {
-    surface: "telegram",
-    platform_message_id: platformId,
-    reaction,
-  });
-
-/** A whole reply: its item inserted with its first words, the rest streamed, then settled. */
-function answer(
-  seq: number,
-  replyId: string,
-  text: string,
-  quoteOf: string | null = null,
-): ConversationFrame[] {
-  const attempt = `a-${replyId}`;
-  const quote = quoteOf
-    ? { id: quoteOf, content: "", role: "user" as const }
-    : null;
-  return [
-    insertFrame({ ...replyItem(replyId, seq, text.slice(0, 4)), quote }),
-    replyDelta(attempt, replyId, 0, text.slice(0, 4)),
-    replyDelta(attempt, replyId, 1, text.slice(4)),
-    updateFrame({ ...replyItem(replyId, seq, text, "answered"), quote }),
-  ];
-}
+import type { ConversationFrame } from "../../../../../libs/shared/ts/src/conversation/types";
+import {
+  answer,
+  CONVERSATION_LINK,
+  cursorAt,
+  EDITING,
+  feed,
+  inbound,
+  NON_EDITING,
+  NOT_KEPT,
+  PRICING_LINK,
+  recorder,
+  reportAt,
+  SLACK,
+  screen,
+  sent,
+  startAfter,
+  takenBack,
+} from "./follower-platform";
 
 describe.each([
   ["editing", EDITING],
@@ -686,6 +513,194 @@ describe("history the follow started after", () => {
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([]);
   });
+
+  it("opens after its floor, then after the head its screen reached", async () => {
+    const { surface } = recorder();
+    const fresh = new ConversationFollower(startAfter(0), NON_EDITING, surface);
+    const resumed = new ConversationFollower(
+      startAfter(6),
+      NON_EDITING,
+      surface,
+    );
+    expect([fresh.resumeAfter, resumed.resumeAfter]).toEqual([null, 6]);
+
+    await feed(resumed, [screenFrame([inbound("u4", 8, "14")], 9)]);
+
+    expect(resumed.resumeAfter).toBe(9);
+  });
+
+  it("sends nothing for a reply at or below the floor that first arrives after the opening screen", async () => {
+    const { surface, calls } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(6),
+      NON_EDITING,
+      surface,
+    );
+    const old = replyItem("r1", 2, "Old answer", "answered");
+    await feed(follower, [
+      // Opened after the floor: the server sent only what changed since.
+      screenFrame([], 6),
+      // Pinned from the web: the item changes, and is sent whole for the first time.
+      updateFrame({ ...old, pinned: true }, 7),
+      // A change with no place reopens on the whole screen.
+      screenFrame([inbound("u1", 1, "11"), { ...old, pinned: true }], 7),
+    ]);
+
+    expect(sent(calls)).toEqual([]);
+  });
+
+  describe("work at or below the floor", () => {
+    const step = (at: number) => ({
+      key: `browser_task_data-${at}`,
+      card: {
+        tool_name: "browser_task_data",
+        data: { kind: "step", url: "about:blank", goal: `Step goal ${at}` },
+      },
+    });
+    const limit = {
+      key: "grouped-rate_limit_data",
+      card: {
+        tool_name: "rate_limit_data",
+        data: { feature: "web_search", current_plan: "pro" },
+      },
+    };
+    const LIMIT_LINE =
+      "⏳ You've reached your web search limit. Please try again later.";
+    const work = (
+      status: "done" | "running",
+      cards: (ReturnType<typeof step> | typeof limit)[],
+    ) => ({
+      ...workItem("t1", 2, status, [], 0),
+      timeline: { steps: [], progress: null, cards },
+    });
+    const rerun = work("running", [step(0), step(1), limit]);
+    const ONE_STEP_HELD = { "work:t1": { browser_task_data: 1 } };
+    const history = [
+      inbound("u1", 1, "11"),
+      replyItem("r1", 3, "Old answer", "answered"),
+    ];
+    /** Follow after seq 6 through frames; return what reached the chat. */
+    const followed = async (frames: ConversationFrame[]) => {
+      const { surface, calls } = recorder();
+      await feed(
+        new ConversationFollower(startAfter(6), NON_EDITING, surface, "c1"),
+        frames,
+      );
+      return {
+        calls,
+        notices: calls.flatMap((call) =>
+          call.op === "notice" ? call.bubbles : [],
+        ),
+      };
+    };
+
+    it("renders only the browser steps it gains after it is first seen", async () => {
+      const { notices } = await followed([
+        screenFrame([], 6),
+        updateFrame(work("running", [step(0), step(1)]), 7),
+        updateFrame(work("running", [step(0), step(1), step(2)]), 7),
+      ]);
+
+      expect(notices).toEqual(["Step 1 · Step goal 2"]);
+    });
+
+    it("delivers once the browser step and the usage limit of finished work that runs again", async () => {
+      const { notices } = await followed([
+        // The finished work is unchanged since the floor, so the opening screen leaves it out.
+        screenFrame([], 6),
+        // It runs again: its first frame is its restart, showing what its earlier run showed.
+        updateFrame(work("running", [step(0)]), 7),
+        updateFrame(rerun, 7),
+        // A reconnect's screen shows the same item again.
+        screenFrame([rerun], 7),
+      ]);
+
+      expect(notices).toEqual(["Step 1 · Step goal 1", LIMIT_LINE]);
+    });
+
+    it.each([
+      ["only what changed", [rerun]],
+      [
+        "the whole page, the stream no longer holding its head",
+        [...history, rerun],
+      ],
+    ])(
+      "delivers what finished work published when it ran again while the bot was away, on a screen of %s",
+      async (_name, screen) => {
+        const { calls, notices } = await followed([
+          screenFrame([], 6),
+          // The first screen to show the work names what it showed before.
+          screenFrame(screen, 7, ONE_STEP_HELD),
+          screenFrame(screen, 7, ONE_STEP_HELD),
+        ]);
+
+        expect(sent(calls)).toEqual([]);
+        expect(notices).toEqual(["Step 1 · Step goal 1", LIMIT_LINE]);
+      },
+    );
+
+    it.each([
+      [
+        "named by the server",
+        { "work:t1": { browser_task_data: 1, rate_limit_data: 1 } },
+      ],
+      ["not named, by an API from before held cards", {}],
+    ])(
+      "sends nothing on a whole screen when nothing changed since the floor, its old cards %s",
+      async (_name, held) => {
+        const screen = [...history, work("done", [step(0), limit])];
+        const { calls } = await followed([
+          screenFrame(screen, 6, held),
+          screenFrame(screen, 6, held),
+        ]);
+
+        expect(calls.filter((call) => call.op !== "typing")).toEqual([]);
+      },
+    );
+  });
+
+  it("answers the message a reply names natively when that message is not on the screen held", async () => {
+    const { surface, calls } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(6),
+      NON_EDITING,
+      surface,
+    );
+    const quoting = {
+      ...replyItem("r2", 7, "About the first one.", "answered"),
+      quote: { id: "u1", content: "", role: "user" as const },
+      quote_platform_message_id: "11",
+    };
+    await feed(follower, [screenFrame([], 6), insertFrame(quoting)]);
+
+    expect(sent(calls)).toEqual([
+      { text: "About the first one.", replyTo: "11" },
+    ]);
+  });
+
+  it("records the log head its screen reached once nothing is owed, so the next follow opens after it", async () => {
+    const { surface } = recorder();
+    const recorded: number[] = [];
+    const follower = new ConversationFollower(
+      {
+        floor: 0,
+        partialReply: null,
+        owedReactions: [],
+        placedReactions: [],
+        record: async (cursor) => {
+          recorded.push(cursor.delivered_seq);
+        },
+      },
+      NON_EDITING,
+      surface,
+    );
+    await feed(follower, [
+      screenFrame([inbound("u1", 1, "11")]),
+      insertFrame(replyItem("r1", 2, "Done.", "answered"), 3),
+    ]);
+
+    expect(recorded.at(-1)).toBe(3);
+  });
 });
 
 describe("an approval logged after the follow's floor on work started before it", () => {
@@ -1034,8 +1049,8 @@ describe.each([
 ])("a %s bot that crashes between a reply's bubbles", (_family, options) => {
   it("sends the remaining bubbles once after the restart, and repeats nothing", async () => {
     // The server's copy of the cursor: what the last record left.
-    let kept: DeliveryCursor = cursorAt(1);
-    const keep = async (cursor: DeliveryCursor) => {
+    let kept: DeliveryReport = reportAt(1);
+    const keep = async (cursor: DeliveryReport) => {
       kept = cursor;
     };
     const reply = replyItem("r1", 2, ["One.", "Two.", "Three."], "answered");
@@ -1050,7 +1065,13 @@ describe.each([
       },
     };
     const first = new ConversationFollower(
-      { floor: 1, partialReply: null, record: keep },
+      {
+        floor: 1,
+        partialReply: null,
+        owedReactions: [],
+        placedReactions: [],
+        record: keep,
+      },
       options,
       crashing,
       "c1",
@@ -1068,6 +1089,8 @@ describe.each([
       {
         floor: kept.delivered_seq,
         partialReply: kept.partial_reply,
+        owedReactions: [],
+        placedReactions: [],
         record: keep,
       },
       options,
@@ -1084,7 +1107,7 @@ describe.each([
       "Two.",
     ]);
     expect(sent(resumed.calls)).toEqual([{ text: "Three.", replyTo: null }]);
-    expect(kept).toEqual(cursorAt(2));
+    expect(kept).toEqual(reportAt(2));
   });
 });
 
@@ -1094,13 +1117,19 @@ describe("a live bot that stops while a bubble is still being written (run 4 bug
 
   /** The first follow previews the bubble's first words, then the process dies. */
   async function crashMidBubble() {
-    let kept: DeliveryCursor = cursorAt(1);
-    const keep = async (cursor: DeliveryCursor) => {
+    let kept: DeliveryReport = reportAt(1);
+    const keep = async (cursor: DeliveryReport) => {
       kept = cursor;
     };
     const chat = recorder();
     const first = new ConversationFollower(
-      { floor: 1, partialReply: null, record: keep },
+      {
+        floor: 1,
+        partialReply: null,
+        owedReactions: [],
+        placedReactions: [],
+        record: keep,
+      },
       EDITING,
       chat.surface,
       "c1",
@@ -1119,6 +1148,8 @@ describe("a live bot that stops while a bubble is still being written (run 4 bug
         {
           floor: kept.delivered_seq,
           partialReply: kept.partial_reply,
+          owedReactions: [],
+          placedReactions: [],
           record: keep,
         },
         EDITING,
@@ -1141,7 +1172,7 @@ describe("a live bot that stops while a bubble is still being written (run 4 bug
 
     expect(screen(chat.calls)).toEqual([GUIDE]);
     expect(sent(chat.calls)).toHaveLength(sendsBefore);
-    expect(kept()).toEqual(cursorAt(2));
+    expect(kept()).toEqual(reportAt(2));
   });
 
   it("deletes the half-written bubble and sends the reply when the platform refuses the edit", async () => {
@@ -1159,17 +1190,23 @@ describe("a live bot that stops while a bubble is still being written (run 4 bug
     await feed(restartWith(refusing), settledWhileDown);
 
     expect(screen(chat.calls)).toEqual([GUIDE]);
-    expect(kept()).toEqual(cursorAt(2));
+    expect(kept()).toEqual(reportAt(2));
   });
 
   it("never edits the half-written bubble back to less than it showed while the reply still streams", async () => {
-    let kept: DeliveryCursor = cursorAt(1);
-    const keep = async (cursor: DeliveryCursor) => {
+    let kept: DeliveryReport = reportAt(1);
+    const keep = async (cursor: DeliveryReport) => {
       kept = cursor;
     };
     const chat = recorder();
     const first = new ConversationFollower(
-      { floor: 1, partialReply: null, record: keep },
+      {
+        floor: 1,
+        partialReply: null,
+        owedReactions: [],
+        placedReactions: [],
+        record: keep,
+      },
       EDITING,
       chat.surface,
       "c1",
@@ -1188,6 +1225,8 @@ describe("a live bot that stops while a bubble is still being written (run 4 bug
       {
         floor: kept.delivered_seq,
         partialReply: kept.partial_reply,
+        owedReactions: [],
+        placedReactions: [],
         record: keep,
       },
       EDITING,
@@ -1206,7 +1245,7 @@ describe("a live bot that stops while a bubble is still being written (run 4 bug
 
     expect(takenBack(chat.calls)).toEqual([]);
     expect(screen(chat.calls)).toEqual([GUIDE]);
-    expect(kept).toEqual(cursorAt(2));
+    expect(kept).toEqual(reportAt(2));
   });
 });
 

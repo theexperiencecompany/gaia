@@ -8,14 +8,16 @@ conversation_entries.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 
+import bson
 from pydantic import TypeAdapter
-from pymongo.errors import PyMongoError
+from pymongo.errors import DocumentTooLarge, OperationFailure, PyMongoError
 
+from app.constants.db import MONGO_TOO_LARGE_CODES
 from app.models.conversation_log_models import (
     ApprovalDecided,
     ApprovalRequested,
@@ -36,6 +38,7 @@ from app.models.conversation_models import (
     StoredEntry,
 )
 from app.utils.errors import ConversationStoreError
+from shared.py.wide_events import log
 
 LOG_HEAD_FIELD = "log_head"
 OUTBOX_FIELD = "outbox"
@@ -49,6 +52,8 @@ ADVANCE_SYNC_CLOCK: dict[str, object] = {"$currentDate": {"updatedAt": True}}
 REVISION_FIELD = "revision"
 #: On a migrated entry: each field's hash as the migration wrote it (the next pass sets only what changed).
 MIGRATION_FIELDS_FIELD = "migration_fields"
+#: On an entry whose tool outputs the retention sweep dropped: set once it did.
+OUTPUTS_DROPPED_FIELD = "outputs_dropped"
 #: Head fields that never reach a ConversationDocument (or the client it is returned to).
 HEAD_INTERNAL_FIELDS = (
     LOG_HEAD_FIELD,
@@ -160,10 +165,12 @@ def current_state(head: ConversationHead) -> ConversationState:
     return stored.model_copy(update={"head": head.log_head or 0})
 
 
-def openers_outside(page: Sequence[LoggedEntry]) -> dict[str, list[str]]:
-    """Return, by the field that names them, the openers page's entries complete but page lacks."""
-    replies: set[str] = set()
-    tasks: set[str] = set()
+def openers_outside(
+    page: Sequence[LoggedEntry], running: Iterable[str] = (), replying: str | None = None
+) -> dict[str, list[str]]:
+    """Return, by the field that names them, the openers page's entries complete, or of running tasks and the open reply, that page lacks."""
+    replies: set[str] = set() if replying is None else {replying}
+    tasks: set[str] = set(running)
     approvals: set[str] = set()
     held_replies: set[str] = set()
     held_tasks: set[str] = set()
@@ -204,7 +211,15 @@ def newest(stored: StoredEntry | None, staged: StoredEntry) -> StoredEntry:
 
 _ENTRY: TypeAdapter[Entry] = TypeAdapter(Entry)
 #: A stored entry's keys beside the log entry's own fields; id is both, so it stays.
-_POSITION_KEYS = ("conversation_id", "user_id", "seq", "at", "content_hash", "migration_fields")
+_POSITION_KEYS = (
+    "conversation_id",
+    "user_id",
+    "seq",
+    "at",
+    "content_hash",
+    MIGRATION_FIELDS_FIELD,
+    OUTPUTS_DROPPED_FIELD,
+)
 
 
 @dataclass(frozen=True)
@@ -390,16 +405,35 @@ def is_same_entry(stored: Mapping[str, object] | None, entry: StoredEntry) -> bo
     return stored is not None and EntryKey.model_validate(stored).id == entry.id
 
 
+def is_too_large(exc: Exception) -> bool:
+    """Return whether the write was refused for passing Mongo's document size cap, by the driver or the server."""
+    return isinstance(exc, DocumentTooLarge) or (
+        isinstance(exc, OperationFailure) and exc.code in MONGO_TOO_LARGE_CODES
+    )
+
+
 @contextmanager
-def store_errors(operation: str) -> Iterator[None]:
-    """Raise the repository's error instead of the driver's for a failed conversation-store call."""
+def store_errors(operation: str, *, entry: Mapping[str, object] | None = None) -> Iterator[None]:
+    """Raise the repository's error instead of the driver's for a failed conversation-store call, logging its cause first.
+
+    entry is the document the call writes: its size is logged, never its content.
+    """
     try:
         yield
-    except PyMongoError as exc:
+    # DocumentTooLarge is the driver refusing before it sends: no PyMongoError, so it is raised as it comes.
+    except (PyMongoError, DocumentTooLarge) as exc:
+        cause: dict[str, object] = {
+            "operation": operation,
+            "error_type": type(exc).__name__,
+            "mongo_code": exc.code if isinstance(exc, OperationFailure) else None,
+            "too_large": is_too_large(exc),
+            "entry_bytes": None if entry is None else len(bson.encode(entry)),
+        }
+        log.error("conversation store call failed", **cause)
+        if isinstance(exc, DocumentTooLarge):
+            raise
         raise ConversationStoreError(
-            message=f"conversation store {operation} failed",
-            why=str(exc),
-            meta={"error_type": type(exc).__name__},
+            message=f"conversation store {operation} failed", why=str(exc), meta=cause
         ) from exc
 
 

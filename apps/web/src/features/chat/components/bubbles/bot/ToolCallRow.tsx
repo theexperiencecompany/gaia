@@ -2,6 +2,7 @@
 
 import { Chip } from "@heroui/react";
 import { PuzzleIcon } from "@icons";
+import type { ToolCallsDataEntryData } from "@shared/api/generated";
 import type { ApprovalEnd, ApprovalLabels } from "@shared/chat";
 import { approvalLabel } from "@shared/chat";
 import { AnimatePresence } from "motion/react";
@@ -9,8 +10,8 @@ import * as m from "motion/react-m";
 import { useState } from "react";
 import { ChevronDown, ShieldAlertIcon } from "@/components/shared/icons";
 import { CompactMarkdown } from "@/components/ui/CompactMarkdown";
-import type { ToolCallEntry } from "@/config/registries/toolRegistry";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { OutputTruncatedNote } from "./OutputTruncatedNote";
 import {
   deriveToolCallDisplay,
   displayToolOutput,
@@ -87,7 +88,7 @@ function ToolCallIcon({
   call,
   isSkill,
 }: Readonly<{
-  call: ToolCallEntry;
+  call: ToolCallsDataEntryData;
   isSkill: boolean;
 }>) {
   if (isSkill) {
@@ -162,7 +163,7 @@ function ToolCallDetails({
   display,
   expanded,
 }: Readonly<{
-  call: ToolCallEntry;
+  call: ToolCallsDataEntryData;
   display: ToolCallDisplay;
   expanded: boolean;
 }>) {
@@ -188,6 +189,11 @@ function ToolCallDetails({
               <div className="flex flex-col">
                 <span className="text-zinc-500 font-medium mb-1">Output</span>
                 <CompactMarkdown content={displayToolOutput(call)} />
+                {call.output_original_length != null && (
+                  <OutputTruncatedNote
+                    originalLength={call.output_original_length}
+                  />
+                )}
               </div>
             )}
           </div>
@@ -203,7 +209,7 @@ export function ToolCallRow({
   awaitingApproval,
   approvalOutcome,
 }: Readonly<{
-  call: ToolCallEntry;
+  call: ToolCallsDataEntryData;
   isLast: boolean;
   awaitingApproval: boolean;
   approvalOutcome?: ApprovalReceipt;

@@ -53,9 +53,9 @@ from app.agents.core.background.session import (
 from app.agents.core.outcome_review import NOT_REVIEWED, OutcomeReview
 from app.agents.core.subagents.subagent_runner import SubagentExecutionContext, SubagentOutcome
 from app.agents.prompts.comms_prompts import outcome_delivery_note
+from app.constants import conversation as conversation_constants
 from app.constants.agents import AgentTag, OutcomeState
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
-from app.constants.conversation import WORK_STOPPED_REPORT
 from app.constants.executor import (
     EXECUTOR_CARRY_TASK,
     EXECUTOR_CRASH_MESSAGE,
@@ -310,7 +310,9 @@ class TestCancelStillCarriesHandedOverWork:
         )
 
         with patch.object(er, "run_executor_background", new_callable=AsyncMock) as spawn:
-            await er._finalize_executor_run(_run(RunKind.QUEUED), "partial", "final", stopped=True)
+            await er._finalize_executor_run(
+                _run(RunKind.QUEUED), "partial", "final", cut=er.RunCut.STOPPED
+            )
             await asyncio.sleep(0)
 
         boundaries.inbox_cls.assert_called_with("conv-1")
@@ -320,7 +322,7 @@ class TestCancelStillCarriesHandedOverWork:
         assert boundaries.prepare.await_args.args[1]["task"] == EXECUTOR_CARRY_TASK
         boundaries.inbox_cls.return_value.retire.assert_not_awaited()
         spawn.assert_awaited_once()
-        assert boundaries.logged.await_args.kwargs == {"stopped": True}
+        assert boundaries.logged.await_args.kwargs == {"cut": er.RunCut.STOPPED}
 
     async def test_a_run_that_failed_setup_does_not_restart_itself_for_its_pending_work(
         self, boundaries
@@ -373,6 +375,31 @@ class TestLockThenInboxHandoff:
             task="do the thing",
             configurable={"stream_id": "queued_next"},
         )
+
+    async def test_a_stop_check_that_fails_still_frees_the_lock_and_carries_the_work(
+        self, boundaries
+    ) -> None:
+        create_session("s1", RunKind.QUEUED)
+        boundaries.stop_requested.side_effect = ConnectionError("redis is unreachable")
+        boundaries.pending = [InboxEntry(id="e1", text="do the thing")]
+        boundaries.prepare.return_value = PreparedQueuedTask(
+            run=_run(RunKind.QUEUED, stream_id="queued_next"),
+            task="do the thing",
+            configurable={"stream_id": "queued_next"},
+        )
+
+        with (
+            patch.object(er, "run_executor_background", new_callable=AsyncMock) as spawn,
+            pytest.raises(ConnectionError),
+        ):
+            await er._finalize_executor_run(
+                _run(RunKind.QUEUED), "partial", "final", cut=er.RunCut.STOPPED
+            )
+        await asyncio.sleep(0)
+
+        boundaries.release.assert_awaited_once()
+        spawn.assert_awaited_once()
+        boundaries.logged.assert_not_awaited()
 
     async def test_an_empty_inbox_starts_no_second_run(self, boundaries) -> None:
         """Nothing was handed over, so nothing is carried — otherwise every run would spawn a successor with an empty task, forever."""
@@ -784,7 +811,7 @@ class TestTerminalRunMetrics:
         success_before = _counter("executor_run_total", {"status": "success", "queued": "true"})
 
         with patch.object(time, "perf_counter", return_value=1234.5):
-            await er._finalize_executor_run(run, "partial text", "final", stopped=True)
+            await er._finalize_executor_run(run, "partial text", "final", cut=er.RunCut.STOPPED)
 
         assert (
             _counter("executor_run_total", {"status": "cancelled", "queued": "true"}) == before + 1
@@ -945,7 +972,15 @@ class TestARunHandsFinalizeWhatItProduced:
         assert h.spawn.call_args.args[0].task == EXECUTOR_CARRY_TASK
 
 
-async def test_a_stopped_run_reports_that_the_user_stopped_it() -> None:
+@pytest.mark.parametrize(
+    ("cut", "said"),
+    [
+        ("stopped", "WORK_STOPPED_REPORT"),
+        (None, "WORK_STOPPED_REPORT"),
+        ("interrupted", "WORK_INTERRUPTED_REPORT"),
+    ],
+)
+async def test_a_stopped_run_reports_who_stopped_it(cut: str | None, said: str) -> None:
     """Regression (live test): a user Stop reported "The executor_agent run ended without reporting a result"."""
     stopped = er.TerminalOutcome(
         result_text="The executor_agent run ended without reporting a result, so nothing confirms any of it happened.",
@@ -956,10 +991,12 @@ async def test_a_stopped_run_reports_that_the_user_stopped_it() -> None:
         patch.object(er, "record_work_finished", new_callable=AsyncMock) as record,
         patch.object(er, "work_cards", new=AsyncMock(return_value=FoldedCards())),
     ):
-        await er._log_work_finished(_run(RunKind.LIVE), stopped, stopped=True)
+        await er._log_work_finished(
+            _run(RunKind.LIVE), stopped, cut=er.RunCut(cut) if cut else None
+        )
     report = record.await_args.args[4]
     assert record.await_args.args[3] is WorkOutcome.CANCELLED
-    assert report.text == WORK_STOPPED_REPORT
+    assert report.text == getattr(conversation_constants, said)
 
 
 @pytest.mark.parametrize(
@@ -979,7 +1016,7 @@ async def test_only_a_run_that_ended_asking_leaves_its_work_awaiting_the_users_d
         patch.object(er, "record_work_finished", new_callable=AsyncMock) as record,
         patch.object(er, "work_cards", new=AsyncMock(return_value=FoldedCards())),
     ):
-        await er._log_work_finished(_run(RunKind.LIVE), finished, stopped=False)
+        await er._log_work_finished(_run(RunKind.LIVE), finished, cut=None)
     assert record.await_args.args[4].awaits_decision is awaits
 
 
@@ -998,7 +1035,9 @@ class TestWhatAStopCancels:
         boundaries.stop_requested.return_value = True
         create_session("s1", RunKind.LIVE)
 
-        await er._finalize_executor_run(_run(RunKind.LIVE), "partial", "final", stopped=True)
+        await er._finalize_executor_run(
+            _run(RunKind.LIVE), "partial", "final", cut=er.RunCut.STOPPED
+        )
 
         assert boundaries.logged.await_args.args[1].was_cancelled is True
         boundaries.stop_requested.assert_awaited_once_with("s1")
@@ -1032,7 +1071,7 @@ class TestARunsEndIsLoggedAsItEnded:
         run: ExecutorRun,
         outcome: er.TerminalOutcome | None,
         *,
-        stopped: bool = False,
+        cut: str | None = None,
         published: FoldedCards | None = None,
     ) -> SimpleNamespace:
         with (
@@ -1041,7 +1080,7 @@ class TestARunsEndIsLoggedAsItEnded:
                 er, "work_cards", new=AsyncMock(return_value=published or FoldedCards())
             ) as cards,
         ):
-            await er._log_work_finished(run, outcome, stopped=stopped)
+            await er._log_work_finished(run, outcome, cut=er.RunCut(cut) if cut else None)
         return SimpleNamespace(record=record, cards=cards)
 
     async def test_a_finished_run_logs_its_report_cards_review_and_image(self) -> None:
@@ -1101,22 +1140,23 @@ class TestARunsEndIsLoggedAsItEnded:
         assert logged.record.await_args.kwargs == {"continued_by_decision": False}
 
     @pytest.mark.parametrize(
-        ("result_type", "cancelled", "stopped", "ended_as"),
+        ("result_type", "cancelled", "cut", "ended_as"),
         [
-            ("final", False, False, WorkOutcome.DONE),
-            ("error", False, False, WorkOutcome.FAILED),
-            ("error", True, False, WorkOutcome.CANCELLED),
-            ("final", False, True, WorkOutcome.CANCELLED),
+            ("final", False, None, WorkOutcome.DONE),
+            ("error", False, None, WorkOutcome.FAILED),
+            ("error", True, None, WorkOutcome.CANCELLED),
+            ("final", False, "stopped", WorkOutcome.CANCELLED),
+            ("final", False, "interrupted", WorkOutcome.CANCELLED),
         ],
     )
     async def test_the_outcome_names_how_the_run_ended(
-        self, result_type: str, cancelled: bool, stopped: bool, ended_as: WorkOutcome
+        self, result_type: str, cancelled: bool, cut: str | None, ended_as: WorkOutcome
     ) -> None:
         outcome = er.TerminalOutcome(
             result_text="r", result_type=result_type, was_cancelled=cancelled
         )
 
-        logged = await self._log(_run(RunKind.LIVE), outcome, stopped=stopped)
+        logged = await self._log(_run(RunKind.LIVE), outcome, cut=cut)
 
         assert logged.record.await_args.args[3] is ended_as
 

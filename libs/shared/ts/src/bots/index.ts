@@ -50,6 +50,7 @@ export type {
   ConversationSurface,
   DeliveryCursor,
   DeliveryRecorder,
+  DeliveryReport,
   FollowStart,
   FollowSurface,
   ReopenedBubble,
@@ -88,15 +89,11 @@ export type {
 } from "./link-codes.types";
 export { setPlatformConnected } from "./metrics";
 export type {
-  AuthenticatedSettingsResponse,
   AuthStatus,
   BotCommand,
   BotCommandOption,
   BotConfig,
-  BotConversation,
-  BotConversationListResponse,
   BotFileData,
-  BotIntegrationInfo,
   BotSubcommand,
   BotUserContext,
   ChatRequest,
@@ -108,8 +105,6 @@ export type {
   RichMessage,
   RichMessageTarget,
   SentMessage,
-  SettingsResponse,
-  UnauthenticatedSettingsResponse,
 } from "./types";
 export type {
   BotFailureReason,
@@ -180,7 +175,6 @@ export {
   hashLogIdentifier,
   htmlToPlainText,
   initialDeliveryState,
-  isLegibleAsPhoto,
   isTableRow,
   isTableSeparator,
   LIVE_PREVIEW_SHARE,

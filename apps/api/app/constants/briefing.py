@@ -240,6 +240,8 @@ QUIET_NOTE_OVERDUE: Final[str] = "{count} of your own todos are past due."
 #: A quiet brief that could not read every app: its quiet is only of what it read.
 QUIET_NOTE_UNREAD_HEADLINE: Final[str] = "Nothing new in what I could read"
 QUIET_NOTE_UNREAD: Final[str] = "I couldn't read {apps} this time, so I can't say what they hold."
+# The unread apps a quiet note names before it counts the rest: a line, never a roll call.
+QUIET_NOTE_UNREAD_SHOWN: Final[int] = 3
 QUIET_NOTE_SIGNED_OUT: Final[str] = (
     "Your {apps} sign-in expired: reconnect it in Settings, Integrations and I'll read it again."
 )
@@ -396,16 +398,25 @@ class BriefingRunOutcome(StrEnum):
 
     SENT = "sent"
     ALREADY_DELIVERED = "already_delivered"
+    #: Another run of the same brief is still writing it.
+    ALREADY_RUNNING = "already_running"
     DORMANT = "dormant"
     WINBACK_BACKOFF = "winback_backoff"
     #: Another quiet day after a quiet note: nothing is sent until something real happens.
     SILENT = "silent"
 
 
+# One run per (user, kind) at a time; the lease outlives a stalled renewal, the hold the brief job's own timeout.
+BRIEF_RUN_LOCK_PREFIX: Final[str] = "briefing:run:"
+BRIEF_RUN_LOCK_LEASE_SECONDS: Final[int] = 60
+BRIEF_RUN_LOCK_RENEW_SECONDS: Final[int] = 20
+BRIEF_RUN_LOCK_MAX_HOLD_SECONDS: Final[int] = 1800
+
 # The workflow execution's summary for each outcome, shown in the run history.
 BRIEFING_RUN_SUMMARIES: Final[dict[BriefingRunOutcome, str]] = {
     BriefingRunOutcome.SENT: "Briefing delivered",
     BriefingRunOutcome.ALREADY_DELIVERED: "Skipped: this briefing was already delivered today",
+    BriefingRunOutcome.ALREADY_RUNNING: "Skipped: this briefing is already being written",
     BriefingRunOutcome.DORMANT: "Skipped: briefings are paused until the user is active again",
     BriefingRunOutcome.WINBACK_BACKOFF: "Skipped: backing off after an unanswered winback",
     BriefingRunOutcome.SILENT: "Skipped: still quiet since the last quiet note",
@@ -442,6 +453,12 @@ STAMP_ART_CONTENT_TYPE: Final[str] = "image/webp"
 # A brief's notification ranks just below an urgent one (1 is highest).
 BRIEF_NOTIFICATION_PRIORITY: Final[int] = 2
 BRIEF_NOTIFICATION_ACTION_LABEL: Final[str] = "Open briefing"
+# Every brief email opens on its kind and day, so an inbox lists them as one series.
+BRIEF_EMAIL_SUBJECT_LABELS: Final[dict[BriefingKind, str]] = {
+    BriefingKind.DAILY: "Daily brief",
+    BriefingKind.WEEKLY: "Weekly digest",
+}
+BRIEF_EMAIL_SUBJECT: Final[str] = "{label}, {day}: {headline}"
 
 # An edition key's length in hex characters: 128 bits, unguessable.
 EDITION_KEY_CHARS: Final[int] = 32
@@ -452,9 +469,10 @@ EDITION_URL_SALT: Final[str] = "brief-edition-url"
 class EditionVariant(StrEnum):
     """One stored encoding of a brief's edition, at most EDITION_DELIVERY_MAX_WIDTH_PX wide."""
 
-    #: The app and the email: lossless, keeping a desk family's transparency.
+    #: The app: lossless, keeping a desk family's transparency.
     PNG = "png"
-    #: Chat platforms, which pick photo vs document by size: compact, flattened on the desk base.
+    #: The email and chat platforms, which load it over the network or pick photo vs document
+    #: by size: compact, flattened on the desk base.
     JPG = "jpg"
 
 

@@ -30,6 +30,7 @@ from app.helpers.slug_helpers import generate_integration_slug
 from app.models.agent_models import agent_configurable, current_stream_writer
 from app.models.device import Device
 from app.models.device_models import DeviceInfo, DeviceServerInfo, ListDevicesResult
+from app.models.integration_card_models import IntegrationListCard, SuggestedIntegrationCard
 from app.models.integration_models import (
     ConnectStep,
     CreateCustomIntegrationRequest,
@@ -40,6 +41,7 @@ from app.models.integration_models import (
 )
 from app.models.mcp_config import AuthType, McpProbeResult
 from app.models.oauth_models import OAuthIntegration
+from app.models.tool_card_registry import tool_card
 from app.services.device.bridge import online_device_ids
 from app.services.device.device_service import (
     list_device_servers,
@@ -144,18 +146,17 @@ async def _add_custom_integrations(lists: _IntegrationLists, user_id: str) -> se
     return user_integration_ids
 
 
-def _stream_frame(suggested: SuggestedIntegration) -> dict[str, object]:
-    """A suggested integration as the frontend's camelCase stream frame."""
-    return {
-        "id": suggested["id"],
-        "name": suggested["name"],
-        "description": suggested["description"],
-        "category": suggested["category"],
-        "iconUrl": suggested["icon_url"],
-        "authType": suggested["auth_type"],
-        "relevanceScore": suggested["relevance_score"],
-        "slug": suggested["slug"],
-    }
+def _suggestion_card(suggested: SuggestedIntegration) -> SuggestedIntegrationCard:
+    return SuggestedIntegrationCard(
+        id=suggested["id"],
+        name=suggested["name"],
+        description=suggested["description"],
+        category=suggested["category"],
+        icon_url=suggested["icon_url"],
+        auth_type=suggested["auth_type"],
+        relevance_score=suggested["relevance_score"],
+        slug=suggested["slug"],
+    )
 
 
 async def _search_suggested(query: str, exclude_ids: set[str]) -> list[SuggestedIntegration]:
@@ -249,14 +250,14 @@ async def list_integrations(
                 search_public_query.strip(), lists.listed_ids | user_integration_ids
             )
 
-        # Stream suggested integrations to frontend (camelCase)
         writer(
-            {
-                "integration_list_data": {
-                    "hasSuggestions": len(suggested_list) > 0,
-                    "suggested": [_stream_frame(s) for s in suggested_list[:MAX_SUGGESTED_FOR_LLM]],
-                }
-            }
+            tool_card(
+                "integration_list_data",
+                IntegrationListCard(
+                    has_suggestions=len(suggested_list) > 0,
+                    suggested=[_suggestion_card(s) for s in suggested_list[:MAX_SUGGESTED_FOR_LLM]],
+                ),
+            )
         )
 
         # Return structured data for LLM (with limits)
@@ -343,6 +344,10 @@ async def connect_integration(
             )
 
             if not integration:
+                custom = await _users_custom_server(integration_id, user_id)
+                if custom:
+                    results.append(await _connect_custom_server(custom, user_id, mode))
+                    continue
                 available = [i.id for i in all_integrations() if i.available]
                 results.append(
                     f"❌ '{integration_id}' not found. "
@@ -462,11 +467,24 @@ def _reject_custom_mcp_add(name: str) -> str | None:
     return None
 
 
-async def _reuse_existing_custom_server(existing: Integration, user_id: str) -> str:
-    """A server at this URL already exists — report it or hand off to reconnect."""
-    if await user_integration_repository.is_connected(user_id, existing.integration_id):
-        return f"✅ {existing.name} is already added and connected."
-    return await request_integration_connection(existing.integration_id, existing.name, user_id)
+async def _users_custom_server(integration_id: str, user_id: str) -> Integration | None:
+    """Return the custom MCP server the user added under this id, or None."""
+    if not await user_integration_repository.exists(user_id, integration_id):
+        return None
+    return await integration_repository.get_custom(integration_id)
+
+
+async def _connect_custom_server(integration: Integration, user_id: str, mode: ConnectMode) -> str:
+    """Start the sign-in for a custom server the user already added; reconnect always gets a link."""
+    if mode is ConnectMode.ADD_ACCOUNT:
+        return f"{integration.name} connects a single account; it cannot have several."
+    if mode is ConnectMode.CONNECT and await user_integration_repository.is_connected(
+        user_id, integration.integration_id
+    ):
+        return f"✅ {integration.name} is already added and connected."
+    return await request_integration_connection(
+        integration.integration_id, integration.name, user_id, mode=mode
+    )
 
 
 async def _create_and_report_custom_server(
@@ -552,7 +570,7 @@ async def add_custom_mcp_server(
         # Idempotency: reuse an existing server at the same URL rather than duplicating.
         existing = await integration_repository.find_custom_by_server_url(normalized_url, user_id)
         if existing:
-            return await _reuse_existing_custom_server(existing, user_id)
+            return await _connect_custom_server(existing, user_id, ConnectMode.CONNECT)
 
         # Probe and persist the exact user-provided URL: normalization is for
         # dedup only, and some servers distinguish /mcp from /mcp/.

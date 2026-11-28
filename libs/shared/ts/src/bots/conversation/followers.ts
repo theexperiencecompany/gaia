@@ -3,10 +3,11 @@
  * when none does, and keep its events stream connected until the
  * conversation is idle with every posted message answered.
  *
- * A dropped connection reconnects after the log head the follower's screen reached,
- * so the server sends only what changed since; a new follower holds no screen and
- * opens on the whole one (the follower is idempotent, so an item it already rendered
- * renders nothing). A server
+ * A new follower opens after its delivery cursor, and a dropped connection reconnects
+ * after the log head the follower's screen reached, so the server sends only what is
+ * new or changed since; a change with no place in the screen held reopens on the whole
+ * one (an item the follower already rendered, or one from before its cursor, renders
+ * nothing). A server
  * that refuses the stream (4xx) ends the follow; anything else is retried. A follow
  * a transient failure ended (a platform outage, a stream that would not reopen)
  * starts again from its delivery cursor under UNTIL_IT_LANDS, so no reply is dropped.
@@ -14,6 +15,7 @@
  * keeps, so a restarted bot resumes from that cursor.
  */
 
+import type { MessageReaction } from "../../api/generated";
 import type { ConversationFrame } from "../../conversation/types";
 import {
   isRetryableStatus,
@@ -38,11 +40,12 @@ import { ConversationFollower } from "./follower";
 import type {
   AwaitedDecision,
   DeliveryCursor,
+  DeliveryReport,
   FollowSurface,
   StreamingOptions,
 } from "./follower.types";
 
-/** Opens one connection to a conversation's events stream; after is the log head the follower's screen reached, null for the whole screen. */
+/** Opens one connection to a conversation's events stream; after is the log head the follower opens after, null for the whole screen. */
 export type ConversationEventSource = (
   ctx: BotUserContext,
   conversationId: string,
@@ -54,7 +57,7 @@ export type ConversationEventSource = (
 export type DeliveryRecorder = (
   ctx: BotUserContext,
   conversationId: string,
-  cursor: DeliveryCursor,
+  report: DeliveryReport,
 ) => Promise<void>;
 
 interface Followed {
@@ -74,6 +77,11 @@ export class ConversationFollowers {
   private readonly active = new Map<string, Followed>();
   /** The cursor a follow of each conversation started from or delivered to, so a late wake repeats nothing. */
   private readonly reached = new Map<string, DeliveryCursor>();
+  /**
+   * The reactions a follow of each conversation put on the platform: a wake carries the
+   * cursor from when a reaction was owed, which may already be placed here.
+   */
+  private readonly placed = new Map<string, MessageReaction[]>();
   private readonly runs = new Set<Promise<void>>();
   /** Waiters woken after a follow renders a frame, so settled re-checks what the follows wait on. */
   private readonly changes = new Set<() => void>();
@@ -185,13 +193,16 @@ export class ConversationFollowers {
     const start =
       reached && reached.delivered_seq > from.delivered_seq ? reached : from;
     this.reach(conversationId, start);
-    const follower = new ConversationFollower(
+    const follower: ConversationFollower = new ConversationFollower(
       {
         floor: start.delivered_seq,
         partialReply: start.partial_reply,
-        record: async (cursor) => {
-          this.reach(conversationId, cursor);
-          await this.record(ctx, conversationId, cursor);
+        owedReactions: start.owed_reactions,
+        placedReactions: this.placed.get(conversationId) ?? [],
+        record: async (report) => {
+          this.reach(conversationId, follower.delivered);
+          this.placed.set(conversationId, follower.placedReactions);
+          await this.record(ctx, conversationId, report);
         },
       },
       this.options,
@@ -268,10 +279,15 @@ export class ConversationFollowers {
           if (this.active.get(conversationId) === followed)
             this.active.delete(conversationId);
           followed.follower.close();
+          // The next follow here takes on the reactions this one saw, placed or not.
+          this.reach(conversationId, followed.follower.delivered);
+          this.placed.set(conversationId, followed.follower.placedReactions);
           const { summary } = followed.follower;
           wideLog.set({
             replies_delivered: summary.repliesDelivered,
             reactions_placed: summary.reactionsPlaced,
+            notices_delivered: summary.noticesDelivered,
+            files_delivered: summary.filesDelivered,
           });
         }
       },
