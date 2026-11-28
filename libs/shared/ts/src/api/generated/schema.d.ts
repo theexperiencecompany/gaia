@@ -6587,6 +6587,11 @@ export interface components {
             changes?: components["schemas"]["ApprovalDetail"][];
             /** Confirm */
             confirm: string;
+            /**
+             * Covers Call
+             * @default false
+             */
+            covers_call?: boolean;
             /** Details */
             details: components["schemas"]["ApprovalDetail"][];
             /** Headline */
@@ -6599,6 +6604,11 @@ export interface components {
          * @description One labelled fact about a gated call, e.g. To: bob@x.com.
          */
         ApprovalDetail: {
+            /**
+             * Code
+             * @default false
+             */
+            code?: boolean;
             /**
              * Expandable
              * @default false
@@ -9440,22 +9450,9 @@ export interface components {
             capability: string;
             /** Keylabel */
             keyLabel: string;
-            kind: components["schemas"]["ConnectorKind"];
-            /** Providerdomain */
-            providerDomain: string;
             /** Tokenurl */
             tokenUrl?: string | null;
-            /**
-             * Verified
-             * @default false
-             */
-            verified?: boolean;
         };
-        /**
-         * ConnectorKind
-         * @enum {string}
-         */
-        ConnectorKind: "cli" | "rest" | "sdk";
         /**
          * ContactCard
          * @description A person flattened to their primary name, email and phone; People may send any as null.
@@ -20494,8 +20491,6 @@ export interface components {
             auth_type?: ("none" | "oauth" | "bearer") | null;
             /** Description */
             description?: string | null;
-            /** Is Public */
-            is_public?: boolean | null;
             /** Name */
             name?: string | null;
             /** Requires Auth */
@@ -22293,7 +22288,6 @@ export type ConnectOption = components['schemas']['ConnectOption'];
 export type ConnectOptionsCard = components['schemas']['ConnectOptionsCard'];
 export type ConnectOptionsData = components['schemas']['ConnectOptionsData'];
 export type ConnectorCardInfo = components['schemas']['ConnectorCardInfo'];
-export type ConnectorKind = components['schemas']['ConnectorKind'];
 export type ContactCard = components['schemas']['ContactCard'];
 export type ContactsDataCard = components['schemas']['ContactsDataCard'];
 export type ContentTokenResponse = components['schemas']['ContentTokenResponse'];

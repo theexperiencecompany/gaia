@@ -2,7 +2,8 @@
 
 from datetime import UTC, datetime
 import json
-import re
+
+import regex
 
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
@@ -34,6 +35,8 @@ from shared.py.wide_events import log
 # Shown when the verify call proves the key but its output names no account.
 _UNNAMED_ACCOUNT = "your account"
 _IDENTITY_MAX_CHARS = 80
+# The pattern comes from a spec anyone may write: a backtracking one must not hold the worker.
+_IDENTITY_REGEX_TIMEOUT_SECONDS = 0.1
 
 
 def extract_identity(extractor: IdentityExtractor, stdout: str) -> str | None:
@@ -52,7 +55,11 @@ def extract_identity(extractor: IdentityExtractor, stdout: str) -> str | None:
                 return None
         return str(value)[:_IDENTITY_MAX_CHARS] if isinstance(value, str | int) else None
     if extractor.regex:
-        match = re.search(extractor.regex, stdout)
+        try:
+            match = regex.search(extractor.regex, stdout, timeout=_IDENTITY_REGEX_TIMEOUT_SECONDS)
+        except TimeoutError:
+            log.warning(f"{LogTag.INTEGRATION} Connector identity regex timed out")
+            return None
         return match.group(1)[:_IDENTITY_MAX_CHARS] if match else None
     return None
 
@@ -119,7 +126,8 @@ async def _verify_and_store(
         label=identity,
     )
     await save_accounts(user_id, connector_id, [account], account.id)
-    if doc.connector_verified_at is None:
+    # Only the owner's key vouches for the spec they would publish.
+    if doc.created_by == user_id and doc.connector_verified_at is None:
         await integration_repository.update(
             connector_id, IntegrationUpdate(connector_verified_at=datetime.now(UTC))
         )

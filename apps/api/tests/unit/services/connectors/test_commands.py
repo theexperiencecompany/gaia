@@ -5,7 +5,7 @@ import pytest
 from app.constants.connectors import MAX_CONNECTOR_ARGS, SDK_SCRIPT_COMMAND_TYPE
 from app.services.connectors.commands import InvalidConnectorCallError, plan_call
 from app.services.connectors.rest_helper import REST_HELPER_ARGV
-from tests.factories import make_connector_spec
+from tests.connector_factories import make_connector_spec
 
 GH = make_connector_spec("cli")
 RESEND = make_connector_spec("rest")

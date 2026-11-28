@@ -7,8 +7,8 @@ import pytest
 
 from app.constants.connectors import CONNECTOR_REDACTION, CONNECTOR_STDOUT_HEAD_BYTES
 from app.services.connectors.commands import plan_call
-from app.services.connectors.rest_helper import AUTH_HEADER_ENV, BASE_URL_ENV, SECRET_ENV
 from app.services.connectors.runner import RunOutcome, RunRequest, RunResult
+from app.services.connectors.scripts.gaia_rest import AUTH_HEADER_ENV, BASE_URL_ENV, SECRET_ENV
 from app.services.connectors.service import (
     CallFailure,
     ConnectorCallResult,
@@ -16,7 +16,7 @@ from app.services.connectors.service import (
     classify_failure,
     run_with_secret,
 )
-from tests.factories import make_connector_spec
+from tests.connector_factories import make_connector_spec
 
 SECRET = "re_live_9f8e7d6c5b4a3210fedcba"
 MODULE = "app.services.connectors.service"

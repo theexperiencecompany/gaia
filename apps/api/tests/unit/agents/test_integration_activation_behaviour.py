@@ -92,7 +92,7 @@ class TestOverviewSection:
         repo = MagicMock()
         repo.get = AsyncMock(return_value=doc)
         with patch(f"{_MOD}.integration_repository", repo):
-            result = await _overview_section(CustomMcpSubagent(id="abc123", name="My MCP"))
+            result = await _overview_section(CustomMcpSubagent(id="abc123", name="My MCP"), None)
 
         assert result == ""
         repo.get.assert_awaited_once_with("abc123")
@@ -126,7 +126,7 @@ class TestOperatingNotesAddressTheExecutor:
 
     @pytest.mark.parametrize("subagent", _PLATFORM_INTEGRATIONS, ids=lambda sa: sa.id)
     async def test_notes_carry_no_worker_scaffolding(self, subagent: Subagent) -> None:
-        notes = await _overview_section(subagent)
+        notes = await _overview_section(subagent, None)
 
         found = [phrase for phrase in _WORKER_ONLY_PHRASES if phrase.lower() in notes.lower()]
         assert not found, f"{subagent.id} notes still address a delegated worker: {found}"

@@ -3,8 +3,9 @@
 Usage: gaia_rest.py METHOD PATH [--query K=V]... [--json BODY] [--header K:V]...
 Prints the body to stdout and "HTTP <status>" to stderr. Exits 0 on 2xx, 22 on
 any other status, 1 when the request got no response, 2 on a usage error.
-The connection is opened to base_url's host itself, with no proxy and no
-redirect following, so neither the path nor a 3xx can carry the key elsewhere.
+The connection goes to base_url's host, directly or through a CONNECT tunnel on the
+runner's egress proxy, and follows no redirect, so neither the path nor a 3xx can carry
+the key elsewhere.
 """
 
 import argparse
