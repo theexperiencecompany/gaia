@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 
+import { EffectAboutBranch } from "@/components/effect/EffectAboutBranch";
 import JsonLd from "@/components/seo/JsonLd";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import About from "@/features/about/components/About";
 import {
   generateAboutPageSchema,
@@ -29,7 +31,17 @@ export const metadata: Metadata = generatePageMetadata({
   ],
 });
 
-export default function AboutPage() {
+interface AboutPageProps {
+  searchParams: Promise<{ effect?: string }>;
+}
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+export default async function AboutPage({
+  searchParams,
+}: Readonly<AboutPageProps>) {
+  const { effect } = await searchParams;
+
   const aboutSchema = generateAboutPageSchema();
   const webPageSchema = generateWebPageSchema(
     "About GAIA",
@@ -48,7 +60,11 @@ export default function AboutPage() {
   return (
     <>
       <JsonLd data={[aboutSchema, webPageSchema, breadcrumbSchema]} />
-      <About />
+      {effect === "1" && EFFECT_UI_ENABLED ? (
+        <EffectAboutBranch apiBaseUrl={API_BASE_URL} />
+      ) : (
+        <About />
+      )}
     </>
   );
 }

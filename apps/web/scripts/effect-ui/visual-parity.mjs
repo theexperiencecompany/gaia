@@ -87,6 +87,14 @@ const ALL_ROUTES = [
     waitFor: "[data-index]",
   },
   {
+    name: "about",
+    react: "/about",
+    effect: "/about?effect=1",
+    selector: "div.flex.min-h-screen.w-screen.justify-center.bg-black.px-6.py-28",
+    waitFor: "h1",
+    maxDiffRatio: 0.005,
+  },
+  {
     name: "integrations",
     react: "/integrations",
     effect: "/integrations?effect=1",

@@ -9,7 +9,7 @@
   {
     "path": "/about",
     "file": "src/app/[locale]/(landing)/about/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },

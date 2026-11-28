@@ -1,5 +1,6 @@
 {
   "routes": [
+    "/about",
     "/integrations",
     "/notifications",
     "/pins",
