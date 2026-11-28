@@ -7,6 +7,7 @@ from app.config.oauth_config import OAUTH_INTEGRATIONS, get_integration_by_id
 from app.models.connector_models import ConnectorKind, ConnectorSpec, CpuArch, PackageManager
 from app.models.oauth_models import OAuthIntegration
 from app.services.connectors.commands import plan_call
+from app.services.connectors.connect import extract_identity
 
 _IDS = [entry.id for entry in CONNECTOR_CATALOG]
 
@@ -50,6 +51,27 @@ def test_the_verify_call_names_the_account(connector_id: str) -> None:
     identity = _spec(connector_id).verify.identity
 
     assert identity.json_path or identity.regex
+
+
+# Response bodies from Cloudflare's API reference for the two read-only calls a token can verify with.
+_CLOUDFLARE_REPLIES = {
+    ("GET", "/user/tokens/verify"): (
+        '{"success":true,"errors":[],"result":'
+        '{"id":"ed17574386854bf78a67040be0a770b0","status":"active"}}'
+    ),
+    ("GET", "/accounts"): (
+        '{"success":true,"errors":[],"result":'
+        '[{"id":"023e105f4ecef8ad9ca31a8372d0c353","name":"Heygaia","type":"standard"}]}'
+    ),
+}
+
+
+def test_cloudflare_names_the_account_not_the_token_id() -> None:
+    verify = _spec("cloudflare-api").verify
+
+    reply = _CLOUDFLARE_REPLIES[(verify.args[0], verify.args[1])]
+
+    assert extract_identity(verify.identity, reply) == "Heygaia"
 
 
 @pytest.mark.parametrize("connector_id", _IDS)

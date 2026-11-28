@@ -84,10 +84,10 @@ REST_CONNECTORS: list[CatalogRow] = [
                 )
             },
             "allowed_hosts": ["api.cloudflare.com"],
-            # The verify endpoint names the token, not an account: its id is the one stable name.
+            # /user/tokens/verify names only the token's hex id; /accounts names the account.
             "verify": {
-                "args": ["GET", "/user/tokens/verify"],
-                "identity": {"json_path": "result.id"},
+                "args": ["GET", "/accounts"],
+                "identity": {"json_path": "result.0.name"},
             },
         },
     ),
