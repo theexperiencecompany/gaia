@@ -12,7 +12,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const HERE = __dirname;
-const LOG = path.join(HERE, "..", "manual-review.log");
+const ROOT = path.join(HERE, "..", "..", "..");
+const LOG = process.env.HEROUI_MIGRATION_LOG ?? path.join(HERE, "..", "manual-review.log");
 const log = (line) => fs.appendFileSync(LOG, line + "\n");
 
 let DECISIONS = { drop: {}, decisions: {} };
@@ -69,7 +70,7 @@ module.exports = function transform(file, api) {
   const j = api.jscodeshift;
   const root = j(file.source);
   let changed = false;
-  const rel = path.relative(process.cwd(), file.path);
+  const rel = path.relative(ROOT, file.path);
   const line = (el) => el.loc?.start?.line ?? "?";
 
   const visit = (name, fn) => {
@@ -87,13 +88,16 @@ module.exports = function transform(file, api) {
     "Badge", "Link", "Kbd", "Skeleton", "Tooltip", "ScrollShadow", "Table", "Pagination",
   ]);
 
-  /** A Button inside a menu belongs to the menu, not to the group's action row. */
-  const MENU_WRAPPERS = new Set(["DropdownMenu", "DropdownItem", "Menu", "MenuItem"]);
-  const insideMenu = (start, groupNode) => {
+  /** A Button inside detached overlay content is not part of the group's action row. */
+  const DETACHED_WRAPPERS = new Set([
+    "DropdownMenu", "DropdownItem", "Menu", "MenuItem",
+    "PopoverContent", "ModalContent", "ModalBody", "ModalFooter",
+  ]);
+  const insideDetached = (start, groupNode) => {
     for (let p = start.parent; p && p.node !== groupNode; p = p.parent) {
       if (
         p.node?.type === "JSXElement" &&
-        MENU_WRAPPERS.has(p.node.openingElement.name.name)
+        DETACHED_WRAPPERS.has(p.node.openingElement.name.name)
       ) {
         return true;
       }
@@ -125,7 +129,7 @@ module.exports = function transform(file, api) {
     j(p.node)
       .findJSXElements("Button")
       .forEach((child) => {
-        if (insideMenu(child, p.node)) return;
+        if (insideDetached(child, p.node)) return;
         if (nearestGroup(child, p.node) !== p.node) return;
         const button = child.node.openingElement;
         // A child's own variant overrides the group's flat; colour still inherits.

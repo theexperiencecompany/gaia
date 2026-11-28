@@ -67,9 +67,8 @@ It also carries a flat `ButtonGroup`'s colour onto its descendant buttons,
 including Tooltip- and `Dropdown.Trigger`-wrapped actions, because the
 per-element scan cannot see group inheritance. GAIA has no solid warning or
 success, so those solids use the soft fill to keep the hue. Fixture:
-`__fixtures__/flat-button-group.tsx`. Install once with
-`pnpm --dir tools/heroui-migration install --ignore-workspace`, then run
-`node --test __tests__/*.test.mjs`.
+`__fixtures__/flat-button-group.tsx`. Run
+`pnpm --filter @gaia/heroui-migration test` after the root install.
 
 Open `tools/heroui-migration/variants-report.html`.
 

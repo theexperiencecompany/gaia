@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import jscodeshift from "jscodeshift";
 
-import transform from "../codemods/v3-props.cjs";
-
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = join(here, "..", "__fixtures__", "flat-button-group.tsx");
-const logFile = join(here, "..", "manual-review.log");
+const logFile = join(
+  mkdtempSync(join(tmpdir(), "heroui-migration-")),
+  "manual-review.log",
+);
+process.env.HEROUI_MIGRATION_LOG = logFile;
+
+const { default: transform } = await import("../codemods/v3-props.cjs");
 
 function run(source) {
   const j = jscodeshift.withParser("tsx");
@@ -20,61 +25,80 @@ function run(source) {
   );
 }
 
+function attr(el, name) {
+  const attr = el.openingElement.attributes.find(
+    (a) => a.type === "JSXAttribute" && a.name.name === name,
+  );
+  if (!attr) return null;
+  if (!attr.value) return true;
+  return attr.value.value ?? null;
+}
+
+function textOf(el) {
+  return (el.children ?? [])
+    .filter((child) => child.type === "JSXText")
+    .map((child) => child.value.trim())
+    .filter(Boolean)
+    .join(" ");
+}
+
 test("a flat ButtonGroup applies its fill to every action button", () => {
-  // The codemod logs manual props to a local file; keep that file untouched.
-  const logBefore = existsSync(logFile) ? readFileSync(logFile, "utf8") : null;
+  const output = run(readFileSync(fixture, "utf8"));
+  assert.ok(output, "the fixture should change");
 
-  try {
-    const output = run(readFileSync(fixture, "utf8"));
+  const j = jscodeshift.withParser("tsx");
+  const root = j(output);
 
-    assert.ok(output, "the fixture should change");
-
-    // Group colour reaches the direct child and the Dropdown trigger.
-    assert.equal(output.match(/variant="accent-soft"/g)?.length, 4);
-    assert.match(output, /<Button onPress=\{connect\} variant="accent-soft">/);
-    assert.match(output, /<Button isIconOnly variant="accent-soft">/);
-
-    // Child colours override the group and become the matching soft fill.
-    assert.equal(output.match(/variant="danger-soft"/g)?.length, 2);
-    assert.match(output, /<Button variant="danger-soft">Disconnect<\/Button>/);
-    assert.equal(output.match(/variant="default-soft"/g)?.length, 3);
-    assert.match(output, /<Button variant="default-soft">Share<\/Button>/);
-    assert.match(output, /<Button variant="default-soft">Default flat<\/Button>/);
-
-    // A nested flat group owns its own button; the outer group does not repaint it.
-    assert.match(output, /<Button variant="danger-soft">Nested danger<\/Button>/);
-    assert.match(output, /<Button variant="accent-soft">Outer primary<\/Button>/);
-
-    // A child's explicit variant wins over the group.
-    assert.match(output, /<Button variant="ghost">Cancel<\/Button>/);
-
-    // No group and no colour: v2's default colour applies.
-    assert.match(output, /<Button variant="default-soft">Bare flat<\/Button>/);
-    assert.match(output, /<Button variant="secondary">Bare faded<\/Button>/);
-    assert.match(
-      output,
-      /<Button variant="accent-soft">\s*Bare primary flat\s*<\/Button>/,
-    );
-    assert.match(
-      output,
-      /<Button variant="default-solid">Bare default<\/Button>/,
-    );
-
-    // Solid warning has no GAIA solid equivalent, so the soft fill keeps the hue.
-    assert.match(
-      output,
-      /<Button variant="warning-soft">Bare warning<\/Button>/,
-    );
-
-    // v2 colour and flat variant are consumed; v3's ButtonGroup has neither.
-    assert.doesNotMatch(output, /variant="flat"/);
-    assert.doesNotMatch(output, /radius=/);
-    assert.doesNotMatch(output, /color="(primary|danger|default)"/);
-
-    // A Button inside a menu is not part of the group's action row.
-    assert.match(output, /<Button>Menu action<\/Button>/);
-  } finally {
-    if (logBefore === null) rmSync(logFile, { force: true });
-    else writeFileSync(logFile, logBefore);
+  // v3 ButtonGroup has no flat variant, colour, or radius.
+  const groups = root.findJSXElements("ButtonGroup").nodes();
+  assert.ok(groups.length >= 3);
+  for (const group of groups) {
+    assert.equal(attr(group, "variant"), null);
+    assert.equal(attr(group, "color"), null);
+    assert.equal(attr(group, "radius"), null);
   }
+
+  const buttons = root.findJSXElements("Button").nodes().map((node) => ({
+    text: textOf(node),
+    variant: attr(node, "variant"),
+    color: attr(node, "color"),
+    iconOnly: attr(node, "isIconOnly") === true,
+  }));
+  const byText = new Map(
+    buttons.filter((button) => button.text).map((button) => [button.text, button]),
+  );
+
+  // Group colour reaches the direct child and the Dropdown trigger.
+  assert.equal(byText.get("Connect")?.variant, "accent-soft");
+  assert.ok(buttons.some((button) => button.iconOnly && button.variant === "accent-soft"));
+
+  // Child colours override the group and become the matching soft fill.
+  assert.equal(byText.get("Disconnect")?.variant, "danger-soft");
+  assert.equal(byText.get("Share")?.variant, "default-soft");
+  assert.equal(byText.get("Default flat")?.variant, "default-soft");
+
+  // A nested flat group owns its own button; the outer group does not repaint it.
+  assert.equal(byText.get("Nested danger")?.variant, "danger-soft");
+  assert.equal(byText.get("Outer primary")?.variant, "accent-soft");
+
+  // A child's explicit variant wins over the group.
+  assert.equal(byText.get("Cancel")?.variant, "ghost");
+
+  // No group and no colour: v2's default colour applies.
+  assert.equal(byText.get("Bare flat")?.variant, "default-soft");
+  assert.equal(byText.get("Bare faded")?.variant, "secondary");
+  assert.equal(byText.get("Bare primary flat")?.variant, "accent-soft");
+  assert.equal(byText.get("Bare default")?.variant, "default-solid");
+
+  // Solid warning has no GAIA solid, so the soft fill keeps the hue.
+  assert.equal(byText.get("Bare warning")?.variant, "warning-soft");
+
+  // v2 colour props are consumed; only the menu button stays untouched.
+  assert.ok(buttons.every((button) => button.color === null));
+  assert.equal(byText.get("Menu action")?.variant, null);
+
+  assert.match(
+    readFileSync(logFile, "utf8"),
+    /ButtonGroup: radius= needs manual rewrite/,
+  );
 });

@@ -1,3 +1,5 @@
+// v2 input for the codemod: the imports are the v2 packages the transform consumes.
+// This file is parsed as source, never built with the app.
 import { Button, ButtonGroup } from "@heroui/button";
 import {
   Dropdown,
