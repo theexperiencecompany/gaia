@@ -977,7 +977,7 @@ export const TodosPageNoDeps = TodosPageDef.make({
   },
 
   view: (h, model) =>
-    h.div.class("flex h-full w-full flex-col").children(
+    h.div.class("flex h-full min-h-full w-full flex-col").children(
       h.div.class("w-full flex-1 overflow-y-auto px-4").children(
         AsyncResult.match(h.queries.todos, {
           onInitial: () =>

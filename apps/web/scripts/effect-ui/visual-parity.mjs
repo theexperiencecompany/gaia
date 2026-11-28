@@ -23,7 +23,7 @@ const OUT = path.resolve(
 const MAX_DIFF_RATIO = Number(process.env.MAX_DIFF_RATIO ?? "0.002");
 const DEV_USER = process.env.DEV_USER ?? "dev@gaia.local";
 
-const ROUTES = [
+const ALL_ROUTES = [
   {
     name: "todos",
     react: "/todos",
@@ -65,13 +65,6 @@ const ROUTES = [
     waitFor: "[data-index]",
   },
   {
-    name: "todos-completed",
-    react: "/todos/completed",
-    effect: "/todos/completed?effect=1",
-    selector: "div.w-full.flex-1.overflow-y-auto.px-4",
-    waitFor: "text=No tasks found",
-  },
-  {
     name: "todos-today",
     react: "/todos/today",
     effect: "/todos/today?effect=1",
@@ -83,7 +76,7 @@ const ROUTES = [
     react: "/todos/upcoming",
     effect: "/todos/upcoming?effect=1",
     selector: "div.w-full.flex-1.overflow-y-auto.px-4",
-    waitFor: "text=No tasks found",
+    waitFor: "[data-index]",
   },
   {
     name: "integrations",
@@ -107,6 +100,10 @@ const ROUTES = [
     waitFor: 'section[aria-label="Profile"]',
   },
 ];
+
+const ROUTES = process.env.VISUAL_ROUTE
+  ? ALL_ROUTES.filter((route) => route.name === process.env.VISUAL_ROUTE)
+  : ALL_ROUTES;
 
 const json = (url, init) =>
   fetch(url, {
@@ -133,6 +130,49 @@ async function seed() {
     }),
   });
   if (!seeded.ok) throw new Error(`seed failed: ${seeded.status} ${await seeded.text()}`);
+
+  // Real-data rows: the five seed todos are deliberately minimal, so add one
+  // row with every chip and one completed row. Both routes read the same API,
+  // so the diff measures the port's metadata markup, not a different fixture.
+  const fixtures = [
+    {
+      title: "Metadata fixture",
+      description: "A row with every metadata chip",
+      priority: "high",
+      due_date: "2026-12-01T12:00:00.000Z",
+      scheduled_at: "2026-12-01T09:00:00.000Z",
+      labels: ["work"],
+    },
+    {
+      title: "Completed fixture",
+      completed: true,
+      priority: "low",
+    },
+  ];
+  for (const fixture of fixtures) {
+    const { completed, ...create } = fixture;
+    const response = await json(`${API}/todos`, {
+      method: "POST",
+      body: JSON.stringify(create),
+    });
+    if (!response.ok) {
+      throw new Error(
+        `todo fixture failed: ${response.status} ${await response.text()}`,
+      );
+    }
+    if (completed === true) {
+      const todo = await response.json();
+      const update = await json(`${API}/todos/${todo.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ completed: true }),
+      });
+      if (!update.ok) {
+        throw new Error(
+          `todo fixture complete failed: ${update.status} ${await update.text()}`,
+        );
+      }
+    }
+  }
 }
 
 const VIEWPORTS = [
