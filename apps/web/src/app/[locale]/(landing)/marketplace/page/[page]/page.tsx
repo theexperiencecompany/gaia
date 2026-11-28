@@ -1,7 +1,9 @@
+import type { MarketplaceDirectoryPageProps } from "@heygaia/effect-ui/pages/marketing/MarketplaceDirectoryPage";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-
+import { EffectMarketingMarketplaceDirectoryBranch } from "@/components/effect/EffectListingBranch";
 import JsonLd from "@/components/seo/JsonLd";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import { MarketplaceDirectory } from "@/features/integrations/components/MarketplaceDirectory";
 import {
   MARKETPLACE_PATH,
@@ -25,7 +27,10 @@ export const revalidate = 3600;
 
 interface PageProps {
   readonly params: Promise<{ readonly page: string }>;
+  readonly searchParams: Promise<{ effect?: string }>;
 }
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
 
 async function loadDirectoryPages() {
   const [native, community] = await Promise.all([
@@ -65,8 +70,15 @@ export async function generateMetadata({
   });
 }
 
-export default async function MarketplaceDirectoryPage({ params }: PageProps) {
-  const page = Number((await params).page);
+export default async function MarketplaceDirectoryPage({
+  params,
+  searchParams,
+}: PageProps) {
+  const [{ page: rawPage }, { effect }] = await Promise.all([
+    params,
+    searchParams,
+  ]);
+  const page = Number(rawPage);
   const pages = await loadDirectoryPages();
   const hubPage = pages.find(
     (candidate) => candidate.page > 1 && candidate.page === page,
@@ -79,6 +91,41 @@ export default async function MarketplaceDirectoryPage({ params }: PageProps) {
     { name: "Marketplace", url: `${siteConfig.url}${MARKETPLACE_PATH}` },
     { name: `Page ${page}`, url: pageUrl },
   ];
+
+  if (effect === "1" && EFFECT_UI_ENABLED) {
+    const content: MarketplaceDirectoryPageProps = {
+      page: hubPage.page,
+      totalPages: pages.length,
+      sections: hubPage.sections.map((section) => ({
+        id: section.id,
+        label: section.label,
+        items: section.items.map((integration) => ({
+          slug: integration.slug,
+          name: integration.name,
+        })),
+      })),
+    };
+
+    return (
+      <>
+        <JsonLd
+          data={[
+            generateWebPageSchema(
+              pageTitle(page, pages.length),
+              pageDescription(page, pages.length),
+              pageUrl,
+              breadcrumbs,
+            ),
+            generateBreadcrumbSchema(breadcrumbs),
+          ]}
+        />
+        <EffectMarketingMarketplaceDirectoryBranch
+          apiBaseUrl={API_BASE_URL}
+          content={content}
+        />
+      </>
+    );
+  }
 
   return (
     <>

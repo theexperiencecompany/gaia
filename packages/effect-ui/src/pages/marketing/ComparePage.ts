@@ -22,7 +22,7 @@ import { Schema } from "effect";
 // Props
 // ---------------------------------------------------------------------------
 
-const ComparisonCardSchema = Schema.Struct({
+export const ComparisonCardSchema = Schema.Struct({
   slug: Schema.String,
   /** The competitor's display name, used for the favicon's alt text. */
   name: Schema.String,
@@ -87,7 +87,7 @@ const GAIA_LOGO = "/images/logos/macos.webp";
 // Pieces
 // ---------------------------------------------------------------------------
 
-const ComparisonCardView = (h: CompareH, comparison: ComparisonCard) =>
+const ComparisonCardView = <Msg>(h: H<Msg>, comparison: ComparisonCard) =>
   h.a
     .attr("href", `/compare/${comparison.slug}`)
     .class(CARD)
@@ -122,6 +122,18 @@ const ComparisonCardView = (h: CompareH, comparison: ComparisonCard) =>
       h.p.class(CARD_TAGLINE).children(comparison.tagline),
       h.p.class(CARD_DESCRIPTION).children(comparison.description),
     );
+
+/**
+ * `ComparisonCardGrid`, shared by the hub, its later pages and a category page.
+ * The grid is the same box in all three React call sites.
+ */
+export const ComparisonGrid = <Msg>(
+  h: H<Msg>,
+  comparisons: readonly ComparisonCard[],
+) =>
+  h.div
+    .class("grid gap-6 md:grid-cols-2 lg:grid-cols-3")
+    .children(comparisons.map((comparison) => ComparisonCardView(h, comparison)));
 
 const Pagination = (h: CompareH, page: number, totalPages: number) => {
   if (totalPages <= 1) return null;
@@ -205,13 +217,7 @@ export const ComparePageNoDeps = ComparePageDef.make({
                 "mb-6 border-b border-zinc-700 pb-3 text-xl font-semibold text-zinc-300",
               )
               .children(group.category),
-            h.div
-              .class("grid gap-6 md:grid-cols-2 lg:grid-cols-3")
-              .children(
-                group.comparisons.map((comparison) =>
-                  ComparisonCardView(h, comparison),
-                ),
-              ),
+            ComparisonGrid(h, group.comparisons),
           ),
       ),
       Pagination(h, h.props.page, h.props.totalPages),

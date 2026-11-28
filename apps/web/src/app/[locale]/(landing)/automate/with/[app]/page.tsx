@@ -1,18 +1,23 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { EffectMarketingAutomateAppBranch } from "@/components/effect/EffectMarketingBranch";
 import { ComboAppIcon } from "@/components/seo/ComboAppIcons";
 import JsonLd from "@/components/seo/JsonLd";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
 import { RelatedAutomationsGrid } from "@/components/seo/RelatedAutomationsGrid";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import { getAllCombos } from "@/features/integrations/data/combosData";
 import { getTranslatedCombos } from "@/features/integrations/data/getTranslatedCombo";
 import {
   appPagePath,
   comboAppGroups,
+  comboAppsOf,
 } from "@/features/integrations/lib/comboApps";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
+import { localizePath } from "@/i18n/config";
 import { generateLocalizedPageMetadata } from "@/i18n/getAlternates";
+import { isTranslatedPath } from "@/i18n/translatedRoutes";
 import { prerenderedMarketingParams } from "@/lib/selfhost";
 import {
   generateBreadcrumbSchema,
@@ -26,7 +31,14 @@ interface PageProps {
     readonly locale: string;
     readonly app: string;
   }>;
+  readonly searchParams: Promise<{ effect?: string }>;
 }
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+/** The href `SiteLink`/`PageBreadcrumbs` would render for this locale. */
+const localize = (href: string, locale: string) =>
+  isTranslatedPath(href) ? localizePath(href, locale) : href;
 
 export function generateStaticParams() {
   return prerenderedMarketingParams(async () =>
@@ -65,7 +77,10 @@ export async function generateMetadata({
   });
 }
 
-export default async function AutomateAppPage({ params }: PageProps) {
+export default async function AutomateAppPage({
+  params,
+  searchParams,
+}: PageProps) {
   const { locale, app: appSlug } = await params;
   setRequestLocale(locale);
   const [t, tCommon, app] = await Promise.all([
@@ -86,6 +101,57 @@ export default async function AutomateAppPage({ params }: PageProps) {
     { name: t("breadcrumb"), url: `${siteConfig.url}/automate` },
     { name: title, url: pageUrl },
   ];
+
+  const { effect } = await searchParams;
+
+  if (effect === "1" && EFFECT_UI_ENABLED) {
+    return (
+      <>
+        <JsonLd
+          data={[
+            generateWebPageSchema(title, subtitle, pageUrl, breadcrumbs),
+            generateBreadcrumbSchema(breadcrumbs),
+            generateItemListSchema(
+              app.combos.map((combo) => ({
+                name: t("automate_with_gaia", {
+                  toolA: combo.toolA,
+                  toolB: combo.toolB,
+                }),
+                url: `${siteConfig.url}/automate/${combo.slug}`,
+              })),
+            ),
+          ]}
+        />
+        <EffectMarketingAutomateAppBranch
+          apiBaseUrl={API_BASE_URL}
+          content={{
+            breadcrumbs: [
+              { label: tCommon("home"), href: localize("/", locale) },
+              {
+                label: t("breadcrumb"),
+                href: localize("/automate", locale),
+              },
+              { label: app.name, href: null },
+            ],
+            app: { slug: app.slug, name: app.name },
+            title,
+            subtitle,
+            heading: t("all_app_automations", {
+              count: app.combos.length,
+              app: app.name,
+            }),
+            combos: app.combos.map((combo) => ({
+              slug: combo.slug,
+              title: `${combo.toolA} + ${combo.toolB}`,
+              tagline: combo.tagline,
+              apps: comboAppsOf(combo),
+            })),
+            hrefPrefix: localizePath("", locale).replace(/\/$/, ""),
+          }}
+        />
+      </>
+    );
+  }
 
   return (
     <>

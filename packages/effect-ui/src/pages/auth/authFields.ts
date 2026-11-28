@@ -1,0 +1,206 @@
+import type { View } from "@effect/ui";
+import type { H } from "@effect/ui/html/Html";
+import {
+  ERROR_ROW,
+  HELPER_DESCRIPTION,
+  HELPER_WRAPPER,
+  INPUT_FADED_BASE,
+  INPUT_FADED_CONTROL,
+  INPUT_FADED_INNER,
+  INPUT_FADED_LABEL,
+  INPUT_FADED_WRAPPER,
+  INPUT_FLAT_BASE,
+  INPUT_FLAT_CONTROL,
+  INPUT_FLAT_INNER,
+  INPUT_FLAT_LABEL,
+  INPUT_FLAT_WRAPPER,
+  REQUIRED_MARK,
+  SPINNER_BASE,
+  SPINNER_CIRCLE1,
+  SPINNER_CIRCLE2,
+  SPINNER_WRAPPER,
+} from "./authContent";
+import { authIcon } from "./authIcons";
+
+/**
+ * HeroUI's single-line `Input` as the auth forms configure it: the label sits
+ * inside the box, the helper slot carries a description or an error, and an
+ * optional end content holds the password toggle. The DOM is the one
+ * `useInput` builds: a `base` div, the `input-wrapper`, the `label`, the
+ * `inner-wrapper` with the input, then the helper wrapper.
+ */
+
+const inputTheme = (variant: "faded" | "flat") =>
+  variant === "faded"
+    ? {
+        base: INPUT_FADED_BASE,
+        label: INPUT_FADED_LABEL,
+        wrapper: INPUT_FADED_WRAPPER,
+        inner: INPUT_FADED_INNER,
+        control: INPUT_FADED_CONTROL,
+      }
+    : {
+        base: INPUT_FLAT_BASE,
+        label: INPUT_FLAT_LABEL,
+        wrapper: INPUT_FLAT_WRAPPER,
+        inner: INPUT_FLAT_INNER,
+        control: INPUT_FLAT_CONTROL,
+      };
+
+export interface TextFieldOptions<M> {
+  readonly id: string;
+  readonly label: string;
+  readonly placeholder: string;
+  readonly value: string;
+  readonly variant?: "faded" | "flat";
+  readonly type?: "text" | "email" | "password";
+  readonly autoComplete?: string;
+  readonly required?: boolean;
+  /** HeroUI's `description`, painted in the helper slot. */
+  readonly description?: string;
+  readonly endContent?: (h: H<M>) => View.Content<M, never>;
+  readonly onInput?: (value: string) => M;
+}
+
+export const textField = <M>(
+  h: H<M>,
+  options: TextFieldOptions<M>,
+): View.Content<M, never> => {
+  const theme = inputTheme(options.variant ?? "faded");
+  const filled = options.value !== "";
+  const hasPlaceholder = options.placeholder !== "";
+  const hasHelper = options.description !== undefined;
+  const required = options.required === true;
+  const errorId = `${options.id}-error`;
+  // `isRequired` adds HeroUI's three marker utilities to the label; without it
+  // the label is the same string with the marker taken out.
+  const labelClass = required
+    ? theme.label
+    : theme.label.replace(`${REQUIRED_MARK} `, "");
+
+  return (
+    h.div
+      .attr("data-slot", "base")
+      .attr("data-filled", filled || hasPlaceholder ? "true" : undefined)
+      .attr("data-filled-within", filled || hasPlaceholder ? "true" : undefined)
+      .attr("data-required", required ? "true" : undefined)
+      .attr("data-has-elements", "true")
+      .attr("data-has-helper", hasHelper ? "true" : undefined)
+      .attr("data-has-label", "true")
+      // Settled state: a placeholder makes `isPlaceholderShown` true, so HeroUI
+      // omits the attribute on a field that is empty and has one.
+      .attr("data-has-value", hasPlaceholder ? undefined : "true")
+      .class(filled ? `${theme.base} is-filled` : theme.base)
+      .children(
+        h.div
+          .attr("data-slot", "input-wrapper")
+          .class(theme.wrapper)
+          .style({ cursor: "text" })
+          .children(
+            h.label
+              .attr("data-slot", "label")
+              .attr("id", `${options.id}-label`)
+              .attr("for", options.id)
+              .class(labelClass)
+              .children(options.label),
+            h.div
+              .attr("data-slot", "inner-wrapper")
+              .class(theme.inner)
+              .children(
+                h.input
+                  .attr("data-slot", "input")
+                  .attr("data-filled", filled ? "true" : undefined)
+                  .attr("data-filled-within", filled ? "true" : undefined)
+                  .attr(
+                    "data-has-end-content",
+                    options.endContent === undefined ? undefined : "true",
+                  )
+                  .attr("data-type", options.type ?? "text")
+                  .attr("id", options.id)
+                  .attr("type", options.type ?? "text")
+                  .attr("autocomplete", options.autoComplete)
+                  .attr("required", required ? "" : undefined)
+                  .attr("tabindex", "0")
+                  .attr("aria-labelledby", `${options.id}-label`)
+                  .attr("aria-describedby", hasHelper ? errorId : undefined)
+                  .attr(
+                    "placeholder",
+                    hasPlaceholder ? options.placeholder : undefined,
+                  )
+                  .class(filled ? `${theme.control} is-filled` : theme.control)
+                  .value(options.value)
+                  .on("input", ({ value }) =>
+                    options.onInput === undefined
+                      ? undefined
+                      : options.onInput(value),
+                  ),
+                options.endContent === undefined
+                  ? undefined
+                  : options.endContent(h),
+              ),
+          ),
+        hasHelper
+          ? h.div
+              .attr("data-slot", "helper-wrapper")
+              .class(HELPER_WRAPPER)
+              .children(
+                h.div
+                  .attr("id", errorId)
+                  .attr("data-slot", "description")
+                  .class(HELPER_DESCRIPTION)
+                  .children(options.description ?? ""),
+              )
+          : undefined,
+      )
+  );
+};
+
+/** `SecretInput`: the password field plus its show/hide toggle. */
+export const secretField = <M>(
+  h: H<M>,
+  options: Omit<TextFieldOptions<M>, "type" | "endContent"> & {
+    readonly revealed: boolean;
+    readonly onToggle: M;
+    readonly toggleClass: string;
+  },
+): View.Content<M, never> =>
+  textField(h, {
+    ...options,
+    type: options.revealed ? "text" : "password",
+    endContent: (h) =>
+      h.button
+        .attr("type", "button")
+        .attr("data-react-aria-pressable", "true")
+        .attr("aria-label", `${options.revealed ? "Hide" : "Show"} password`)
+        .class(options.toggleClass)
+        .on("click", options.onToggle)
+        .children(
+          authIcon(h, options.revealed ? "ViewOffSlash" : "View", {
+            size: 16,
+          }),
+        ),
+  });
+
+/** `FormError`: the inline error row, announced to screen readers. */
+export const formError = <M>(
+  h: H<M>,
+  message: string,
+): View.Content<M, never> =>
+  h.div
+    .attr("role", "alert")
+    .class(ERROR_ROW)
+    .children(
+      authIcon(h, "Alert01", { height: 17, className: "shrink-0" }),
+      message,
+    );
+
+/** `Spinner color="primary"` at its default size and variant. */
+export const spinner = <M>(h: H<M>): View.Content<M, never> =>
+  h.div
+    .attr("aria-label", "Loading")
+    .class(SPINNER_BASE)
+    .children(
+      h.div
+        .class(SPINNER_WRAPPER)
+        .children(h.i.class(SPINNER_CIRCLE1), h.i.class(SPINNER_CIRCLE2)),
+    );

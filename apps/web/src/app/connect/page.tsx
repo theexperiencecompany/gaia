@@ -2,7 +2,9 @@ import { ConnectIcon } from "@icons";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 
+import { EffectConnectBranch } from "@/components/effect/EffectAuthBranch";
 import { RaisedButton } from "@/components/ui/raised-button";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import {
   CONNECT_LINK_COOKIE,
   CONNECT_LINK_ERROR_MESSAGES,
@@ -17,17 +19,36 @@ export const metadata: Metadata = generatePageMetadata({
   noIndex: true,
 });
 
+/** The `?effect=1` preview's API origin, the same base the other ports use. */
+const PREVIEW_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
 /**
  * The Continue step for a bot connect link. The code arrives in a cookie set by
  * /connect/<code>, and is spent only when the user presses Continue.
  */
-export default async function ConnectLinkPage() {
+export default async function ConnectLinkPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ effect?: string }>;
+} = {}) {
   const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
   if (!apiBaseUrl) {
     throw new Error("NEXT_PUBLIC_API_BASE_URL is not set");
   }
+  const effect = (await searchParams)?.effect;
   const code = (await cookies()).get(CONNECT_LINK_COOKIE)?.value;
   const action = `${apiBaseUrl.replace(/\/+$/, "")}/integrations/connect-link`;
+
+  if (effect === "1" && EFFECT_UI_ENABLED) {
+    return (
+      <EffectConnectBranch
+        apiBaseUrl={PREVIEW_API_BASE_URL}
+        action={action}
+        code={code ?? ""}
+        invalidLinkMessage={CONNECT_LINK_ERROR_MESSAGES.invalid_or_expired_link}
+      />
+    );
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-black p-4">

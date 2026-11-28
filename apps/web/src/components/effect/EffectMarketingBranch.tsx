@@ -2,6 +2,11 @@
 
 import type { AlternativeDetailProps } from "@heygaia/effect-ui/pages/marketing/AlternativeDetailPage";
 import type { AlternativesPageProps } from "@heygaia/effect-ui/pages/marketing/AlternativesPage";
+import type {
+  AutomateAppProps,
+  AutomateDetailProps,
+} from "@heygaia/effect-ui/pages/marketing/AutomateDetailPage";
+import type { AutomateProps } from "@heygaia/effect-ui/pages/marketing/AutomatePage";
 import type { BestAssistantHubProps } from "@heygaia/effect-ui/pages/marketing/BestAssistantHubPage";
 import type { BlogDetailProps } from "@heygaia/effect-ui/pages/marketing/BlogDetailPage";
 import type { BlogProps } from "@heygaia/effect-ui/pages/marketing/BlogPage";
@@ -10,6 +15,11 @@ import type { ComparePageProps } from "@heygaia/effect-ui/pages/marketing/Compar
 import type { FaqItem } from "@heygaia/effect-ui/pages/marketing/FAQPage";
 import type { FeaturesProps } from "@heygaia/effect-ui/pages/marketing/FeaturesPage";
 import type { GuideData } from "@heygaia/effect-ui/pages/marketing/GuideLandingPage";
+import type { LearnDetailProps } from "@heygaia/effect-ui/pages/marketing/LearnDetailPage";
+import type {
+  LearnCategoryProps,
+  LearnProps,
+} from "@heygaia/effect-ui/pages/marketing/LearnPage";
 import type { MarketplaceDetailProps } from "@heygaia/effect-ui/pages/marketing/MarketplaceDetailPage";
 import type { MarketplaceProps } from "@heygaia/effect-ui/pages/marketing/MarketplacePage";
 import type { PersonaDetailProps } from "@heygaia/effect-ui/pages/marketing/PersonaDetailPage";
@@ -172,6 +182,54 @@ const EffectMarketingMarketplacePage = dynamic(
   () =>
     import("./pages/EffectMarketingMarketplacePage").then(
       (module) => module.EffectMarketingMarketplacePage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingLearnPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingLearnPage").then(
+      (module) => module.EffectMarketingLearnPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingLearnCategoryPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingLearnCategoryPage").then(
+      (module) => module.EffectMarketingLearnCategoryPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingLearnDetailPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingLearnDetailPage").then(
+      (module) => module.EffectMarketingLearnDetailPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingAutomatePage = dynamic(
+  () =>
+    import("./pages/EffectMarketingAutomatePage").then(
+      (module) => module.EffectMarketingAutomatePage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingAutomateDetailPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingAutomateDetailPage").then(
+      (module) => module.EffectMarketingAutomateDetailPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingAutomateAppPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingAutomateAppPage").then(
+      (module) => module.EffectMarketingAutomateAppPage,
     ),
   { ssr: false, loading: () => null },
 );
@@ -699,5 +757,134 @@ export function EffectMarketingOpenSourceBranch({
       <EffectMarketingOpenSourcePage apiBaseUrl={apiBaseUrl} />
       <FinalSection />
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// /learn and /automate
+// ---------------------------------------------------------------------------
+
+/**
+ * The glossary hub's headings, category groups and pager are the ported page;
+ * the route keeps its `JsonLd` and the landing shell, and FinalSection stays
+ * React below the content.
+ */
+export function EffectMarketingLearnBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: LearnProps;
+}) {
+  return (
+    <>
+      <EffectMarketingLearnPage apiBaseUrl={apiBaseUrl} content={content} />
+      <FinalSection />
+    </>
+  );
+}
+
+/** Same contract as the hub: `CategoryHubPage`'s content is the ported page. */
+export function EffectMarketingLearnCategoryBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: LearnCategoryProps;
+}) {
+  return (
+    <>
+      <EffectMarketingLearnCategoryPage
+        apiBaseUrl={apiBaseUrl}
+        content={content}
+      />
+      <FinalSection />
+    </>
+  );
+}
+
+/**
+ * The definition, its sections, FAQ and cross-links are the ported page. The
+ * route's `notFound()` runs before this branch, so a missing term never
+ * reaches it.
+ */
+export function EffectMarketingLearnDetailBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: LearnDetailProps;
+}) {
+  return (
+    <>
+      <EffectMarketingLearnDetailPage
+        apiBaseUrl={apiBaseUrl}
+        content={content}
+      />
+      <FinalSection />
+    </>
+  );
+}
+
+/**
+ * The automate hub's letter nav, grouped cards, pager and CTA are the ported
+ * page; FinalSection is shared landing chrome that stays React below them.
+ */
+export function EffectMarketingAutomateBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: AutomateProps;
+}) {
+  return (
+    <>
+      <EffectMarketingAutomatePage apiBaseUrl={apiBaseUrl} content={content} />
+      <FinalSection />
+    </>
+  );
+}
+
+/**
+ * The combo article is the ported page. The route's `notFound()` runs before
+ * this branch, so a missing combo never reaches it.
+ */
+export function EffectMarketingAutomateDetailBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: AutomateDetailProps;
+}) {
+  return (
+    <>
+      <EffectMarketingAutomateDetailPage
+        apiBaseUrl={apiBaseUrl}
+        content={content}
+      />
+      <FinalSection />
+    </>
+  );
+}
+
+/**
+ * `/automate/with/[app]` keeps the React page's own header and grid; the route
+ * resolves the app and its combos before this branch.
+ */
+export function EffectMarketingAutomateAppBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: AutomateAppProps;
+}) {
+  return (
+    <>
+      <EffectMarketingAutomateAppPage
+        apiBaseUrl={apiBaseUrl}
+        content={content}
+      />
+      <FinalSection />
+    </>
   );
 }

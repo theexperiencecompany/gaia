@@ -4,16 +4,21 @@ import { Button } from "@heroui/button";
 import { Skeleton } from "@heroui/skeleton";
 import { Tooltip } from "@heroui/tooltip";
 import { Share08Icon } from "@icons";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { EffectProfileBranch } from "@/components/effect/EffectAuthBranch";
 import { HoloCard } from "@/components/ui/holo-card/HoloCard";
 import type { HoloCardDisplayData } from "@/components/ui/holo-card/types";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import {
   holoCardApi,
   type PublicHoloCardData,
 } from "@/features/onboarding/api/holoCardApi";
 import { copyWithFeedback } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
+
+/** The `?effect=1` preview's API origin, the same base the other ports use. */
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
 
 const handleShare = async () => {
   if (typeof window === "undefined") return;
@@ -25,6 +30,7 @@ const handleShare = async () => {
 export default function ProfilePage() {
   const params = useParams();
   const cardId = params.id as string;
+  const effect = useSearchParams().get("effect") === "1" && EFFECT_UI_ENABLED;
   const [holoCardData, setHoloCardData] = useState<PublicHoloCardData | null>(
     null,
   );
@@ -37,6 +43,8 @@ export default function ProfilePage() {
   }, [holoCardData]);
 
   useEffect(() => {
+    // The preview paints the card from the Effect page; skip the React fetch.
+    if (effect) return;
     // `cancelled` is scoped to this effect run, so a re-run for a new cardId
     // (or unmount) can never write a stale response into state.
     let cancelled = false;
@@ -60,7 +68,11 @@ export default function ProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [cardId]);
+  }, [cardId, effect]);
+
+  if (effect) {
+    return <EffectProfileBranch apiBaseUrl={API_BASE_URL} cardId={cardId} />;
+  }
 
   const displayData: HoloCardDisplayData | null = holoCardData
     ? {

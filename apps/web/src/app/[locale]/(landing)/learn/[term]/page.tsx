@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { EffectMarketingLearnDetailBranch } from "@/components/effect/EffectMarketingBranch";
 import DocsGuidesSection from "@/components/seo/DocsGuidesSection";
 import FAQAccordion from "@/components/seo/FAQAccordion";
 import JsonLd from "@/components/seo/JsonLd";
@@ -9,12 +10,17 @@ import { ProseParagraphs } from "@/components/seo/ProseParagraphs";
 import { RelatedAutomationsGrid } from "@/components/seo/RelatedAutomationsGrid";
 import { RelatedComparisonsGrid } from "@/components/seo/RelatedComparisonsGrid";
 import { SiteLink } from "@/components/seo/SiteLink";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
+import { getTranslatedComparison } from "@/features/comparisons/data/getTranslatedComparison";
 import { getTranslatedGlossaryTerm } from "@/features/glossary/data/getTranslatedGlossary";
 import { getAllGlossaryTermSlugs } from "@/features/glossary/data/glossaryData";
 import { getTranslatedCombo } from "@/features/integrations/data/getTranslatedCombo";
+import { comboAppsOf } from "@/features/integrations/lib/comboApps";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import { localizePath } from "@/i18n/config";
 import { generateLocalizedPageMetadata } from "@/i18n/getAlternates";
+import { isTranslatedPath } from "@/i18n/translatedRoutes";
+import { canonicalHref } from "@/lib/canonicalLinks";
 import { LEARN_DOCS_LINKS } from "@/lib/docs-links";
 import { prerenderedMarketingParams } from "@/lib/selfhost";
 import {
@@ -30,7 +36,14 @@ interface PageProps {
     readonly locale: string;
     readonly term: string;
   }>;
+  readonly searchParams: Promise<{ effect?: string }>;
 }
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+/** The href `SiteLink`/`PageBreadcrumbs` would render for this locale. */
+const localize = (href: string, locale: string) =>
+  isTranslatedPath(href) ? localizePath(href, locale) : href;
 
 async function allStaticParams() {
   const slugs = await getAllGlossaryTermSlugs();
@@ -62,7 +75,10 @@ export async function generateMetadata({
   });
 }
 
-export default async function GlossaryTermPage({ params }: PageProps) {
+export default async function GlossaryTermPage({
+  params,
+  searchParams,
+}: PageProps) {
   const { locale, term } = await params;
   setRequestLocale(locale);
   const [t, data] = await Promise.all([
@@ -118,6 +134,95 @@ export default async function GlossaryTermPage({ params }: PageProps) {
       ),
     ),
   ]);
+
+  const { effect } = await searchParams;
+
+  if (effect === "1" && EFFECT_UI_ENABLED) {
+    const [tComparisons, comparisons] = await Promise.all([
+      getTranslations({ locale, namespace: "comparisons" }),
+      Promise.all(
+        (data.relatedComparisons ?? []).map((slug) =>
+          getTranslatedComparison(slug),
+        ),
+      ),
+    ]);
+
+    // `RelatedComparisonsGrid`'s map: live href first wins, then its card.
+    const tools = new Map<string, { title: string; description: string }>();
+    for (const comparison of comparisons) {
+      if (comparison === undefined) continue;
+      const href = canonicalHref(`/compare/${comparison.slug}`);
+      if (!tools.has(href)) {
+        tools.set(href, {
+          title: tComparisons("gaia_vs", { name: comparison.name }),
+          description: comparison.tagline,
+        });
+      }
+    }
+
+    return (
+      <>
+        <JsonLd
+          data={[webPageSchema, breadcrumbSchema, faqSchema, definedTermSchema]}
+        />
+        <EffectMarketingLearnDetailBranch
+          apiBaseUrl={API_BASE_URL}
+          content={{
+            breadcrumbs: [
+              { label: t("common.home"), href: localize("/", locale) },
+              {
+                label: t("glossary.breadcrumb"),
+                href: localize("/learn", locale),
+              },
+              { label: data.term, href: null },
+            ],
+            term: data.term,
+            definition: data.definition,
+            understandingHeading: `${t("glossary.understanding")} ${data.term}`,
+            extendedDescription: data.extendedDescription,
+            gaiaHeading: `${t("glossary.how_gaia_uses")} ${data.term}`,
+            howGaiaUsesIt: data.howGaiaUsesIt,
+            relatedHeading: t("glossary.related_concepts"),
+            relatedTerms: relatedTerms.map((related) => ({
+              slug: related.slug,
+              term: related.term,
+              definition: related.definition,
+            })),
+            faqHeading: t("common.faq"),
+            faqs: data.faqs,
+            toolsHeading: t("glossary.tools_that_use", { term: data.term }),
+            tools: [...tools].map(([href, card]) => ({
+              href: localize(href, locale),
+              ...card,
+            })),
+            automationsHeading: t("common.related_automations"),
+            automations: relatedAutomations.map((combo) => ({
+              slug: combo.slug,
+              title: `${combo.toolA} + ${combo.toolB}`,
+              tagline: combo.tagline,
+              apps: comboAppsOf(combo),
+            })),
+            docsHeading: t("common.docs_guides"),
+            docs: docsGuides,
+            exploreHeading: t("common.explore_more"),
+            explore: [
+              {
+                href: localize("/compare", locale),
+                title: t("glossary.compare_alternatives"),
+                description: t("glossary.compare_alternatives_desc"),
+              },
+              {
+                href: localize("/for", locale),
+                title: t("glossary.gaia_for_role"),
+                description: t("glossary.gaia_for_role_desc"),
+              },
+            ],
+            hrefPrefix: localizePath("", locale).replace(/\/$/, ""),
+          }}
+        />
+      </>
+    );
+  }
 
   return (
     <>

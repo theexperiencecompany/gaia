@@ -110,10 +110,14 @@ const DirectorySection = Schema.Struct({
   items: Schema.Array(DirectoryItem),
 });
 
+export const DirectorySectionSchema = DirectorySection;
+
 const DirectoryPage = Schema.Struct({
   page: Schema.Number,
   sections: Schema.Array(DirectorySection),
 });
+
+export type DirectoryPage = typeof DirectoryPage.Type;
 
 /** `INTEGRATION_CATEGORIES` from features/integrations/constants/categories.ts. */
 export const MARKETPLACE_CATEGORIES: readonly { key: string; label: string }[] =
@@ -1151,17 +1155,20 @@ const loadedState = (
   ];
 };
 
-const marketplaceDirectory = (
-  h: MarketplaceH,
-  directory: MarketplaceProps["directory"],
+/**
+ * `MarketplaceDirectory` and its `HubPagination`, shared with
+ * `/marketplace/page/[page]`, which renders the same A-to-Z section under its
+ * own H1. The page number is the directory page the route sliced.
+ */
+export const MarketplaceDirectorySection = <Msg>(
+  h: H<Msg>,
+  page: DirectoryPage,
   totalPages: number,
-) => {
-  if (directory === null) return null;
-
-  return h.section.class(DIRECTORY).children(
+) =>
+  h.section.class(DIRECTORY).children(
     h.h2.class(DIRECTORY_TITLE).children("All integrations"),
     h.div.class(DIRECTORY_GRID).children(
-      directory.sections.map((section) =>
+      page.sections.map((section) =>
         h.div
           .key(section.id)
           .attr("id", section.id)
@@ -1189,26 +1196,36 @@ const marketplaceDirectory = (
           .attr("aria-label", "Integration directory pages")
           .class(HUB_NAV)
           .children(
-            range(1, totalPages).map((page) =>
-              page === directory.page
+            range(1, totalPages).map((pageNumber) =>
+              pageNumber === page.page
                 ? h.span
-                    .key(String(page))
+                    .key(String(pageNumber))
                     .attr("aria-current", "page")
                     .class(HUB_CURRENT)
-                    .children(String(page))
+                    .children(String(pageNumber))
                 : h.a
-                    .key(String(page))
+                    .key(String(pageNumber))
                     .attr(
                       "href",
-                      page === 1 ? "/marketplace" : `/marketplace/page/${page}`,
+                      pageNumber === 1
+                        ? "/marketplace"
+                        : `/marketplace/page/${pageNumber}`,
                     )
-                    .attr("aria-label", `Integration directory, page ${page}`)
+                    .attr("aria-label", `Integration directory, page ${pageNumber}`)
                     .class(HUB_LINK)
-                    .children(String(page)),
+                    .children(String(pageNumber)),
             ),
           ),
   );
-};
+
+const marketplaceDirectory = (
+  h: MarketplaceH,
+  directory: MarketplaceProps["directory"],
+  totalPages: number,
+) =>
+  directory === null
+    ? null
+    : MarketplaceDirectorySection(h, directory, totalPages);
 
 // ---------------------------------------------------------------------------
 // Component
