@@ -1,0 +1,55 @@
+import { Button, ButtonGroup } from "@heroui/button";
+import {
+  Dropdown,
+  DropdownItem,
+  DropdownMenu,
+  DropdownTrigger,
+} from "@heroui/dropdown";
+import { Tooltip } from "@heroui/tooltip";
+import { ArrowDown01Icon } from "@icons";
+
+const connect = () => undefined;
+
+export const Demo = () => (
+  <>
+    <ButtonGroup variant="flat" color="primary" radius="full" fullWidth>
+      <Button onPress={connect}>Connect</Button>
+      <Dropdown>
+        <DropdownTrigger>
+          <Button isIconOnly>
+            <ArrowDown01Icon />
+          </Button>
+        </DropdownTrigger>
+        <DropdownMenu>
+          <DropdownItem>
+            <Button>Menu action</Button>
+          </DropdownItem>
+        </DropdownMenu>
+      </Dropdown>
+    </ButtonGroup>
+
+    <ButtonGroup variant="flat" fullWidth>
+      <Button color="danger">Disconnect</Button>
+      <Tooltip content="Share">
+        <Button color="default">Share</Button>
+      </Tooltip>
+      <Button variant="ghost">Cancel</Button>
+      <Button variant="flat">Default flat</Button>
+    </ButtonGroup>
+
+    <ButtonGroup variant="flat" color="primary">
+      <ButtonGroup variant="flat" color="danger">
+        <Button variant="flat">Nested danger</Button>
+      </ButtonGroup>
+      <Button variant="flat">Outer primary</Button>
+    </ButtonGroup>
+
+    <Button variant="flat">Bare flat</Button>
+    <Button variant="faded">Bare faded</Button>
+    <Button color="primary" variant="flat">
+      Bare primary flat
+    </Button>
+    <Button color="default">Bare default</Button>
+    <Button color="warning">Bare warning</Button>
+  </>
+);
