@@ -343,23 +343,17 @@ class ConnectorCardInfo(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, alias_generator=to_camel)
 
-    kind: ConnectorKind
     capability: str
-    provider_domain: str
     # Every host the key can reach; the card lists them verbatim.
     allowed_hosts: list[str]
     key_label: str
     token_url: str | None = None
-    verified: bool = False
 
     @classmethod
-    def from_spec(cls, spec: ConnectorSpec, *, verified: bool) -> "ConnectorCardInfo":
+    def from_spec(cls, spec: ConnectorSpec) -> "ConnectorCardInfo":
         return cls(
-            kind=spec.kind,
             capability=spec.capability,
-            provider_domain=spec.provider_domain,
             allowed_hosts=spec.allowed_hosts,
             key_label=spec.credential.label,
             token_url=spec.credential.token_url,
-            verified=verified,
         )

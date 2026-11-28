@@ -9450,22 +9450,9 @@ export interface components {
             capability: string;
             /** Keylabel */
             keyLabel: string;
-            kind: components["schemas"]["ConnectorKind"];
-            /** Providerdomain */
-            providerDomain: string;
             /** Tokenurl */
             tokenUrl?: string | null;
-            /**
-             * Verified
-             * @default false
-             */
-            verified?: boolean;
         };
-        /**
-         * ConnectorKind
-         * @enum {string}
-         */
-        ConnectorKind: "cli" | "rest" | "sdk";
         /**
          * ContactCard
          * @description A person flattened to their primary name, email and phone; People may send any as null.
@@ -22301,7 +22288,6 @@ export type ConnectOption = components['schemas']['ConnectOption'];
 export type ConnectOptionsCard = components['schemas']['ConnectOptionsCard'];
 export type ConnectOptionsData = components['schemas']['ConnectOptionsData'];
 export type ConnectorCardInfo = components['schemas']['ConnectorCardInfo'];
-export type ConnectorKind = components['schemas']['ConnectorKind'];
 export type ContactCard = components['schemas']['ContactCard'];
 export type ContactsDataCard = components['schemas']['ContactsDataCard'];
 export type ContentTokenResponse = components['schemas']['ContentTokenResponse'];

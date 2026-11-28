@@ -7122,13 +7122,6 @@
             "title": "Keylabel",
             "type": "string"
           },
-          "kind": {
-            "$ref": "#/components/schemas/ConnectorKind"
-          },
-          "providerDomain": {
-            "title": "Providerdomain",
-            "type": "string"
-          },
           "tokenUrl": {
             "anyOf": [
               {
@@ -7139,31 +7132,15 @@
               }
             ],
             "title": "Tokenurl"
-          },
-          "verified": {
-            "default": false,
-            "title": "Verified",
-            "type": "boolean"
           }
         },
         "required": [
-          "kind",
           "capability",
-          "providerDomain",
           "allowedHosts",
           "keyLabel"
         ],
         "title": "ConnectorCardInfo",
         "type": "object"
-      },
-      "ConnectorKind": {
-        "enum": [
-          "cli",
-          "rest",
-          "sdk"
-        ],
-        "title": "ConnectorKind",
-        "type": "string"
       },
       "ContactCard": {
         "description": "A person flattened to their primary name, email and phone; People may send any as null.",
