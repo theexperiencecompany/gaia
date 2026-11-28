@@ -1,6 +1,7 @@
 import { Spinner } from "@heroui/react";
 import { CheckmarkCircle02Icon } from "@icons";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import { CliLoginApproval } from "@/features/integrations/components/CliLoginApproval";
 import { RunsCommand } from "@/features/integrations/components/ConnectorKeyInfo";
 import { useCliLogin } from "@/features/integrations/hooks/useCliLogin";
@@ -81,10 +82,10 @@ export function CliLoginFlow({
       return <Progress label="Checking the sign-in…" />;
     case "connected":
       return (
-        <p className="flex items-center gap-2 text-xs text-zinc-300">
+        <div className="flex min-w-0 items-center gap-2 text-xs text-zinc-300">
           <CheckmarkCircle02Icon className="size-4 shrink-0 text-success" />
-          {connectedAsLabel(login.accountLabel)}
-        </p>
+          <TruncatedText>{connectedAsLabel(login.accountLabel)}</TruncatedText>
+        </div>
       );
     case "failed":
       return <Ended message={login.error} onRetry={cli.start} />;

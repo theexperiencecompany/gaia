@@ -8,6 +8,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
 import { ConnectorConnect } from "@/features/integrations/components/ConnectorConnect";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
@@ -46,6 +47,8 @@ function cardSubtitle(
   return integration.connector?.capability ?? integration.description;
 }
 
+const SUBTITLE_CLASS_NAME = "text-xs font-light text-zinc-400";
+
 /** A connected connector's subtitle read from its stored account, as after a reload. */
 function StoredAccountSubtitle({
   integrationId,
@@ -55,7 +58,11 @@ function StoredAccountSubtitle({
   fallback: string;
 }) {
   const { name } = usePrimaryAccountName(integrationId);
-  return <>{name ? connectedAsLabel(name) : fallback}</>;
+  return (
+    <TruncatedText className={SUBTITLE_CLASS_NAME}>
+      {name ? connectedAsLabel(name) : fallback}
+    </TruncatedText>
+  );
 }
 
 interface InlineConnectActionProps {
@@ -131,6 +138,12 @@ function IntegrationConnectCard({
   const isConnected = phase === "connected" || state === "connected";
   const isAvailable = integration.source === "custom" || integration.available;
   const connector = integration.connector ?? null;
+  const subtitle = cardSubtitle(
+    integration,
+    isConnected,
+    toolsCount,
+    accountLabel,
+  );
   // A connector, or an MCP server behind a bearer token, takes its credential in-card;
   // the value is POSTed straight to the API and never enters chat or the LLM.
   const takesCredential =
@@ -160,8 +173,10 @@ function IntegrationConnectCard({
             />
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium">{integration.name}</span>
+            <div className="flex min-w-0 items-center gap-2">
+              <TruncatedText className="text-sm font-medium">
+                {integration.name}
+              </TruncatedText>
               <IntegrationStatusChip
                 // Adding an account leaves the integration connected while the card asks for more.
                 state={
@@ -170,21 +185,16 @@ function IntegrationConnectCard({
                 failed={failed && !isConnected}
               />
             </div>
-            <p className="text-xs font-light text-zinc-400">
-              {connector && isConnected && !accountLabel ? (
-                <StoredAccountSubtitle
-                  integrationId={integration.id}
-                  fallback={cardSubtitle(
-                    integration,
-                    isConnected,
-                    toolsCount,
-                    accountLabel,
-                  )}
-                />
-              ) : (
-                cardSubtitle(integration, isConnected, toolsCount, accountLabel)
-              )}
-            </p>
+            {connector && isConnected && !accountLabel ? (
+              <StoredAccountSubtitle
+                integrationId={integration.id}
+                fallback={subtitle}
+              />
+            ) : (
+              <TruncatedText className={SUBTITLE_CLASS_NAME}>
+                {subtitle}
+              </TruncatedText>
+            )}
           </div>
         </div>
 
@@ -254,9 +264,9 @@ export default function IntegrationConnectionPrompt({
     // empty until the integrations snapshot resolves.
     <div className="flex w-full max-w-md items-center gap-3 rounded-3xl bg-zinc-800/50 p-4 text-white">
       <Spinner size="sm" />
-      <span className="text-sm font-medium">
+      <TruncatedText className="text-sm font-medium">
         {integration_name ?? "Integration"}
-      </span>
+      </TruncatedText>
     </div>
   );
 }

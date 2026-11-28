@@ -1,10 +1,11 @@
-import { Link, Tooltip } from "@heroui/react";
+import { Link } from "@heroui/react";
 import {
   ComputerTerminal01Icon,
   SquareArrowUpRight02Icon,
   SquareLock02Icon,
 } from "@icons";
 import type { ConnectorCardInfo, KeyMethodCard } from "@shared/api/generated";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import { toneVariants } from "@/components/shared/tone";
 import { keyLinkLabel } from "@/features/integrations/utils/connectMethods";
 
@@ -29,19 +30,14 @@ export function ConnectorKeyInfo({
       : `Only sent to ${firstHost}`;
   return (
     <div className="flex flex-col gap-1.5 text-xs text-zinc-500">
-      <Tooltip>
-        <Tooltip.Trigger>
-          <span className="flex min-w-0 cursor-default items-center gap-1">
-            <SquareLock02Icon className="size-3.5 shrink-0" />
-            <span className="truncate">{hostsLabel}</span>
-          </span>
-        </Tooltip.Trigger>
-        <Tooltip.Content>
-          <div className="max-w-72 px-1 py-1.5 text-xs break-words">
-            Only sent to {connector.allowedHosts.join(", ")}
-          </div>
-        </Tooltip.Content>
-      </Tooltip>
+      <span className="flex min-w-0 items-center gap-1">
+        <SquareLock02Icon className="size-3.5 shrink-0" />
+        <TruncatedText
+          fullText={`Only sent to ${connector.allowedHosts.join(", ")}`}
+        >
+          {hostsLabel}
+        </TruncatedText>
+      </span>
       {keyMethod?.tokenUrl && (
         <Link
           href={keyMethod.tokenUrl}

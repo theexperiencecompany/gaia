@@ -5,6 +5,7 @@ import type { MyIntegrationItem } from "@shared/api/generated";
 import { CONNECT_ACTION_LABEL } from "@shared/utils";
 import type React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { NoLongerPublishedNote } from "@/features/integrations/components/NoLongerPublishedNote";
@@ -67,16 +68,18 @@ const IntegrationItem: React.FC<{
 
         {size !== "small" ? (
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <div className="text-sm font-medium">{integration.name}</div>
-            <div className="truncate text-xs font-light text-zinc-400">
+            <TruncatedText className="text-sm font-medium">
+              {integration.name}
+            </TruncatedText>
+            <TruncatedText className="text-xs font-light text-zinc-400">
               {integration.description}
-            </div>
+            </TruncatedText>
             <NoLongerPublishedNote integration={integration} />
           </div>
         ) : (
-          <div className="min-w-0 flex-1 truncate text-left text-sm font-medium">
+          <TruncatedText className="flex-1 text-left text-sm font-medium">
             {integration.name}
-          </div>
+          </TruncatedText>
         )}
       </button>
 

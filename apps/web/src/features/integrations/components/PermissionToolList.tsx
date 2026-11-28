@@ -4,6 +4,7 @@ import { InputGroup, Switch } from "@heroui/react";
 import { Search01Icon } from "@icons";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import {
   type IntegrationPermissions,
   useToolFilter,
@@ -109,9 +110,9 @@ export const PermissionToolList = ({
                 key={tool.name}
                 className="flex items-center justify-between gap-3 rounded-xl px-2 py-1.5 hover:bg-zinc-800/60"
               >
-                <span className="min-w-0 truncate text-sm text-zinc-300">
+                <TruncatedText className="text-sm text-zinc-300">
                   {tool.label}
-                </span>
+                </TruncatedText>
                 <Switch
                   size="sm"
                   isSelected={permissions.asks(tool)}
