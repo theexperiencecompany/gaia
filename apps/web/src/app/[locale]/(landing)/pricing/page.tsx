@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 
+import { EffectMarketingPricingBranch } from "@/components/effect/EffectMarketingBranch";
 import JsonLd from "@/components/seo/JsonLd";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
+import { ADVERTISED_PRO_MONTHLY } from "@/features/pricing/advertisedPrice";
 import type { Plan } from "@/features/pricing/api/pricingApi";
 import PricingPage from "@/features/pricing/components/PricingPage";
 import { getPlansServer } from "@/features/pricing/lib/serverPricingApi";
-import { faqData } from "@/lib/faq";
+import { faqData, getAllFAQs } from "@/lib/faq";
 import { pricingFAQs } from "@/lib/page-faqs";
 import {
   generateBreadcrumbSchema,
@@ -34,7 +37,16 @@ export const metadata: Metadata = generatePageMetadata({
 
 export const revalidate = 86400; // Revalidate every 24 hours (ISR)
 
-export default async function Pricing() {
+interface PricingRouteProps {
+  searchParams: Promise<{ effect?: string }>;
+}
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+export default async function Pricing({
+  searchParams,
+}: Readonly<PricingRouteProps>) {
+  const { effect } = await searchParams;
   const productSchema = generateProductSchema();
   const webPageSchema = generateWebPageSchema(
     "Pricing",
@@ -52,7 +64,8 @@ export default async function Pricing() {
 
   const combinedFaqSchema = generateFAQSchema([...pricingFAQs, ...faqData]);
 
-  // Fetch plans data server-side for SSR + ISR
+  // Fetch the catalogue once so the React fallback and the ?effect=1 preview
+  // render the same snapshot.
   let initialPlans: Plan[] = [];
   try {
     initialPlans = await getPlansServer();
@@ -71,7 +84,16 @@ export default async function Pricing() {
           combinedFaqSchema,
         ]}
       />
-      <PricingPage initialPlans={initialPlans} />
+      {effect === "1" && EFFECT_UI_ENABLED ? (
+        <EffectMarketingPricingBranch
+          apiBaseUrl={API_BASE_URL}
+          plans={initialPlans}
+          faqs={getAllFAQs()}
+          advertisedMonthly={ADVERTISED_PRO_MONTHLY}
+        />
+      ) : (
+        <PricingPage initialPlans={initialPlans} />
+      )}
     </>
   );
 }

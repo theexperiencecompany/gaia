@@ -102,6 +102,15 @@ const ALL_ROUTES = [
     maxDiffRatio: 0.005,
   },
   {
+    name: "features",
+    react: "/features",
+    effect: "/features?effect=1",
+    selector: "main#main-content",
+    waitFor: "h1",
+    scrollPage: true,
+    maxDiffRatio: 0.01,
+  },
+  {
     name: "privacy",
     react: "/privacy",
     effect: "/privacy?effect=1",
@@ -272,6 +281,17 @@ async function capture(browser, url, selector, waitFor, viewport, options = {}) 
   // for a short window instead of hanging on it.
   await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
   await page.evaluate(() => document.fonts.ready);
+  if (options.scrollPage === true) {
+    const height = await page.evaluate(
+      () => document.documentElement.scrollHeight,
+    );
+    for (let y = 0; y < height; y += 700) {
+      await page.evaluate((top) => window.scrollTo(0, top), y);
+      await page.waitForTimeout(80);
+    }
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(300);
+  }
   // The route chunks and the app shell use short fades. Finish every animation
   // so both captures are of the settled UI.
   await page.evaluate(() =>

@@ -2,6 +2,7 @@
   "routes": [
     "/about",
     "/faq",
+    "/features",
     "/integrations",
     "/manifesto",
     "/notifications",

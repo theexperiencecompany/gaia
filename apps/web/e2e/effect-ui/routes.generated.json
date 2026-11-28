@@ -233,7 +233,7 @@
   {
     "path": "/contact",
     "file": "src/app/[locale]/(landing)/contact/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -282,7 +282,7 @@
   {
     "path": "/features",
     "file": "src/app/[locale]/(landing)/features/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -450,7 +450,7 @@
   {
     "path": "/pricing",
     "file": "src/app/[locale]/(landing)/pricing/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
