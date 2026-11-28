@@ -12,6 +12,7 @@ from app.constants.auth import InstanceRole
 from app.constants.briefing import PENDING_BRIEF_ITEM_RETENTION_SECONDS
 from app.constants.browser import BROWSER_PROFILE_TTL_SECONDS
 from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.desk_buckets import EMAIL_VERDICT_TTL_SECONDS
 from app.constants.hil import TOOL_READ_ONLY_VERDICT_TTL
 from app.constants.log_tags import LogTag
@@ -1312,6 +1313,18 @@ CUSTOM_SERVER_URL_DEDUP_OPTIONS: IndexOptions = {
 }
 
 
+# One custom connector per creator and provider domain: the backstop behind define_connector's upsert.
+CUSTOM_CONNECTOR_DEDUP_KEYS: IndexKeys = [
+    ("created_by", 1),
+    ("connector_config.provider_domain", 1),
+]
+CUSTOM_CONNECTOR_DEDUP_OPTIONS: IndexOptions = {
+    "unique": True,
+    "name": "custom_connector_provider_unique",
+    "partialFilterExpression": {"source": "custom", "managed_by": MANAGED_BY_CONNECTOR},
+}
+
+
 async def _create_index_safe(
     collection: AsyncIOMotorCollection[DocumentT],
     keys: IndexKeys,
@@ -1494,6 +1507,11 @@ async def create_integration_indexes() -> None:
                 CUSTOM_SERVER_URL_DEDUP_KEYS,
                 **CUSTOM_SERVER_URL_DEDUP_OPTIONS,
             ),
+            _create_index_safe(
+                integrations_collection,
+                CUSTOM_CONNECTOR_DEDUP_KEYS,
+                **CUSTOM_CONNECTOR_DEDUP_OPTIONS,
+            ),
         )
 
         # Backfill slugs for existing public integrations that don't have one
@@ -1647,6 +1665,12 @@ async def create_user_integration_indexes() -> None:
                 user_integrations_collection,
                 [("user_id", 1), ("status", 1)],
                 name="user_status",
+            ),
+            # Everyone who added one integration (user_ids_with_integration): equality, then the distinct key
+            _create_index_safe(
+                user_integrations_collection,
+                [("integration_id", 1), ("user_id", 1)],
+                name="integration_users",
             ),
         )
 

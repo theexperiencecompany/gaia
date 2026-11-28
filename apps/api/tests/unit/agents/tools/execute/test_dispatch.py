@@ -33,7 +33,7 @@ from app.models.execute_models import DispatchError, DispatchErrorKind
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed, ToolUsed
-from tests.connector_factories import make_connector_doc, make_connector_spec
+from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 from tests.helpers import captured_wide_event
 
 MODULE = "app.agents.tools.execute.dispatch"
@@ -1085,10 +1085,7 @@ class TestSandboxConnectorWrites:
     def gh_connector(self) -> Iterator[None]:
         spec = make_connector_spec("cli")
         doc = make_connector_doc("c-1", USER_ID, spec, name="GitHub CLI")
-        with patch(
-            "app.services.hil.connector_risk.load_connector",
-            AsyncMock(return_value=(doc, spec)),
-        ):
+        with stored_connectors(doc):
             yield
 
     async def _dispatch(

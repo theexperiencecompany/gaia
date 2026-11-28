@@ -31,7 +31,9 @@ from pydantic import Field, TypeAdapter
 from app.agents.core.subagents.active_integrations import get_active
 from app.agents.core.subagents.integration_resolution import is_per_user_mcp
 from app.agents.core.subagents.integration_target import (
+    ConnectorTarget,
     CustomMcpSubagent,
+    IntegrationTarget,
     get_integration_target,
 )
 from app.agents.core.subagents.registry import get_subagent_by_id, providers_named_in
@@ -55,7 +57,6 @@ from app.helpers.namespace_utils import derive_integration_namespace
 from app.models.agent_models import AgentConfigurable, agent_configurable, get_user_id
 from app.models.chat_models import ConversationSource
 from app.models.integration_models import PublicIntegrationSearchHit
-from app.models.subagent_models import Subagent
 from app.override.langgraph_bigtool.utils import RetrieveToolsResult
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.integration_service import (
@@ -82,7 +83,6 @@ _MCP_INTEGRATION_PREFIX = "mcp_integration:"
 # chroma_tools_store keys static platform-MCP pointer docs "subagent:<id>".
 _STATIC_POINTER_KEY_PREFIX = "subagent:"
 _POINTER_PREFIXES = (_MCP_INTEGRATION_PREFIX, _INTEGRATION_PREFIX)
-_TargetIntegration: TypeAlias = Subagent | CustomMcpSubagent
 # How both schema-doc surfaces (startup preload, binding mode) tell the model to run them.
 _EXECUTE_DOCS_INSTRUCTION = (
     "They are NOT bound as callable tools — do NOT call them by name. Build `data` "
@@ -284,7 +284,7 @@ class _UserMcpTools(NamedTuple):
 
 
 async def _user_mcp_tools(
-    user_id: str | None, active_targets: Mapping[str, _TargetIntegration] | None = None
+    user_id: str | None, active_targets: Mapping[str, IntegrationTarget] | None = None
 ) -> _UserMcpTools:
     """Tool names held by the user's MCPClient, plus those of MCPs activated in this conversation.
 
@@ -610,12 +610,12 @@ async def _get_user_context(
     return user_namespaces, connected_integrations
 
 
-async def _active_integration_targets(conversation_id: str | None) -> dict[str, _TargetIntegration]:
+async def _active_integration_targets(conversation_id: str | None) -> dict[str, IntegrationTarget]:
     """Resolved targets of the integrations activated in this conversation.
 
     A stamped id that no longer resolves is dropped with a warning rather than searched blind.
     """
-    targets: dict[str, _TargetIntegration] = {}
+    targets: dict[str, IntegrationTarget] = {}
     for integration_id in sorted(await get_active(conversation_id)):
         target = await get_integration_target(integration_id)
         if target is None:
@@ -628,7 +628,10 @@ async def _active_integration_targets(conversation_id: str | None) -> dict[str, 
     return targets
 
 
-async def _target_tool_space(target: _TargetIntegration) -> str | None:
+async def _target_tool_space(target: IntegrationTarget) -> str | None:
+    if isinstance(target, ConnectorTarget):
+        # run_connector is a core tool: a connector adds no tool space of its own.
+        return None
     if isinstance(target, CustomMcpSubagent):
         # The derivation get_user_available_tool_namespaces uses, so the entitlement gate matches.
         server_url = await IntegrationResolver.get_server_url(target.id)
@@ -636,7 +639,7 @@ async def _target_tool_space(target: _TargetIntegration) -> str | None:
     return target.config.tool_space or None
 
 
-async def _active_tool_spaces(active_targets: Mapping[str, _TargetIntegration]) -> set[str]:
+async def _active_tool_spaces(active_targets: Mapping[str, IntegrationTarget]) -> set[str]:
     """Tool spaces of the conversation's activated integrations."""
     spaces: set[str] = set()
     for target in active_targets.values():

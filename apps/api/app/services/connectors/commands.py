@@ -13,7 +13,14 @@ from app.constants.connectors import (
     MAX_CONNECTOR_ARGS,
     SDK_SCRIPT_COMMAND_TYPE,
 )
-from app.models.connector_models import ConnectorKind, ConnectorSpec, SdkRuntime
+from app.models.connector_models import (
+    CliConnectorSpec,
+    ConnectorKind,
+    ConnectorSpec,
+    RestConnectorSpec,
+    SdkConnectorSpec,
+    sdk_interpreter,
+)
 from app.services.connectors.rest_helper import REST_HELPER_ARGV
 
 _SUBCOMMAND_RE = re.compile(r"^[a-z][a-z0-9-]*$")
@@ -22,7 +29,6 @@ _HELP_FLAGS = frozenset({"--help", "-h"})
 _HELP_SUBCOMMAND = "help"
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _REST_METHODS = _READ_METHODS | frozenset({"POST", "PUT", "PATCH", "DELETE"})
-_SDK_BINARIES = {SdkRuntime.PYTHON: "python3", SdkRuntime.NODE: "node"}
 _NO_SUBCOMMAND = "run"
 
 
@@ -32,6 +38,9 @@ class InvalidConnectorCallError(ValueError):
 
 @dataclass(frozen=True)
 class CallPlan:
+    kind: ConnectorKind
+    # What the agent passed, before GAIA puts the executable or its request helper in front.
+    args: tuple[str, ...]
     argv: tuple[str, ...]
     is_write: bool
     # What a remembered "always allow" covers, e.g. "pr create" or "POST /emails".
@@ -104,16 +113,16 @@ def _listed_read(words: list[str], read_commands: list[str]) -> str | None:
     return " ".join(next(match for match in matches if len(match) == longest))
 
 
-def _plan_cli(spec: ConnectorSpec, command: str, args: list[str]) -> CallPlan:
-    argv = (command, *args)
+def _plan_cli(spec: CliConnectorSpec, args: list[str]) -> CallPlan:
+    argv = (spec.command, *args)
     words = subcommand_words(args)
     if _is_help(args, words):
-        return CallPlan(argv=argv, is_write=False, command_type="help")
+        return CallPlan(spec.kind, tuple(args), argv, is_write=False, command_type="help")
     read = _listed_read(words, spec.risk.read_commands)
     if read is not None and not _has_write_flag(args, spec.risk.write_flags):
-        return CallPlan(argv=argv, is_write=False, command_type=read)
+        return CallPlan(spec.kind, tuple(args), argv, is_write=False, command_type=read)
     command_type = " ".join(words[:_WRITE_TYPE_WORDS]) or _NO_SUBCOMMAND
-    return CallPlan(argv=argv, is_write=True, command_type=command_type)
+    return CallPlan(spec.kind, tuple(args), argv, is_write=True, command_type=command_type)
 
 
 def _plan_rest(args: list[str]) -> CallPlan:
@@ -125,23 +134,22 @@ def _plan_rest(args: list[str]) -> CallPlan:
     path = args[1]
     argv = (*REST_HELPER_ARGV, method, *args[1:])
     if method in _READ_METHODS:
-        return CallPlan(argv=argv, is_write=False, command_type=method)
+        return CallPlan(ConnectorKind.REST, tuple(args), argv, is_write=False, command_type=method)
     segment = path.lstrip("/").split("/", 1)[0].split("?", 1)[0]
-    return CallPlan(argv=argv, is_write=True, command_type=f"{method} /{segment}")
+    command_type = f"{method} /{segment}"
+    return CallPlan(ConnectorKind.REST, tuple(args), argv, is_write=True, command_type=command_type)
 
 
 def plan_call(spec: ConnectorSpec, args: list[str]) -> CallPlan:
     """Return the argv and read/write class of one call against a connector."""
     _check_args(args)
-    match spec.kind:
-        case ConnectorKind.CLI:
-            if spec.command is None:
-                raise InvalidConnectorCallError("cli connector without a command")
-            return _plan_cli(spec, spec.command, args)
-        case ConnectorKind.REST:
+    match spec:
+        case CliConnectorSpec():
+            return _plan_cli(spec, args)
+        case RestConnectorSpec():
             return _plan_rest(args)
-        case ConnectorKind.SDK:
-            if spec.sdk_runtime is None:
-                raise InvalidConnectorCallError("sdk connector without a runtime")
-            argv = (_SDK_BINARIES[spec.sdk_runtime], *args)
-            return CallPlan(argv=argv, is_write=True, command_type=SDK_SCRIPT_COMMAND_TYPE)
+        case SdkConnectorSpec():
+            argv = (sdk_interpreter(spec.sdk_runtime), *args)
+            return CallPlan(
+                spec.kind, tuple(args), argv, is_write=True, command_type=SDK_SCRIPT_COMMAND_TYPE
+            )

@@ -516,7 +516,7 @@ class ToolRegistry:
             ],
             risk=CategoryRisk(
                 # connect_integration and define_connector only show the connect card, and the
-                # card is the consent: no key is used before the user hands one over on it.
+                # card is the consent; a define that replaces a connector asks (hil/policy).
                 destructive_tools=set(),
                 # Ask in every HIL mode (hil/policy): an untrusted MCP server, a device linked to
                 # the account, and a revoked account only a new sign-in restores.

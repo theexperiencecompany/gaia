@@ -93,6 +93,19 @@ class ToolsSetup(StrEnum):
     FAILED = "failed"
 
 
+class IntegrationConnectionState(StrEnum):
+    """How every surface presents one integration's connection, decided on the server alone."""
+
+    #: Usable now.
+    CONNECTED = "connected"
+    #: Added, but its sign-in never finished; the action is a retry. Never a connector.
+    PENDING = "pending"
+    #: Was connected and its sign-in died; the action is a reconnect.
+    EXPIRED = "expired"
+    #: Never connected; the action is a first connect.
+    DISCONNECTED = "disconnected"
+
+
 class ConnectMode(StrEnum):
     """What a connect_integration call asks the user to do."""
 

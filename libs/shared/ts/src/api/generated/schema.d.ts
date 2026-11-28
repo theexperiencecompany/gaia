@@ -9448,6 +9448,10 @@ export interface components {
             allowedHosts: string[];
             /** Capability */
             capability: string;
+            /** Command */
+            command?: string | null;
+            /** Installs */
+            installs?: string[];
             /** Keylabel */
             keyLabel: string;
             /** Tokenurl */
@@ -12495,6 +12499,12 @@ export interface components {
             tool_name: "integration_connection_required";
         };
         /**
+         * IntegrationConnectionState
+         * @description How every surface presents one integration's connection, decided on the server alone.
+         * @enum {string}
+         */
+        IntegrationConnectionState: "connected" | "pending" | "expired" | "disconnected";
+        /**
          * IntegrationContent
          * @description Rich marketplace content shown only on the integration detail page.
          *
@@ -14331,12 +14341,19 @@ export interface components {
              * @default 0
              */
             cloneCount?: number;
+            /** @description The state every surface renders; a connector added but never connected is not a pending sign-in. */
+            readonly connectionState: components["schemas"]["IntegrationConnectionState"];
             connector?: components["schemas"]["ConnectorCardInfo"] | null;
             /** Createdby */
             createdBy?: string | null;
             creator?: components["schemas"]["CommunityIntegrationCreator"] | null;
             /** Description */
             description: string;
+            /**
+             * Disconnectremoves
+             * @description Whether disconnecting also removes it: a custom MCP goes, a connector stays to reconnect.
+             */
+            readonly disconnectRemoves: boolean;
             /**
              * Displaypriority
              * @default 0
@@ -22456,6 +22473,7 @@ export type IntegrationConfigItem = components['schemas']['IntegrationConfigItem
 export type IntegrationConnectionData = components['schemas']['IntegrationConnectionData'];
 export type IntegrationConnectionRequiredCard = components['schemas']['IntegrationConnectionRequiredCard'];
 export type IntegrationConnectionRequiredGroupCard = components['schemas']['IntegrationConnectionRequiredGroupCard'];
+export type IntegrationConnectionState = components['schemas']['IntegrationConnectionState'];
 export type IntegrationContent = components['schemas']['IntegrationContent'];
 export type IntegrationExpiredNotification = components['schemas']['IntegrationExpiredNotification'];
 export type IntegrationFAQ = components['schemas']['IntegrationFAQ'];

@@ -11,7 +11,6 @@ from string import Formatter
 
 from pydantic import BaseModel, ConfigDict
 
-from app.constants.connectors import RUN_CONNECTOR_TOOL
 from app.constants.hil_descriptions import (
     HIL_CHANGE_JOIN,
     HIL_CHANGE_LEAD,
@@ -30,8 +29,7 @@ from app.constants.hil_descriptions import (
 )
 from app.constants.tool_labels import clean_tool_slug
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
-from app.services.hil.connector_describe import describe_connector_call
-from app.services.hil.phrasing import capitalise, humanise_key, preview
+from app.services.hil.phrasing import capitalise, humanise_key, is_hidden_key, preview
 from app.services.hil.when import UserClock, parse_moment, say_moment
 from app.utils.general_utils import clip_text
 
@@ -82,8 +80,6 @@ def describe_call(
     """
     if tool_name == "browser_task":
         return _describe_browser_task(args)
-    if tool_name == RUN_CONNECTOR_TOOL:
-        return describe_connector_call(args, integration_name)
     spec = _spec(tool_name, args, integration_name)
     facts = _facts(spec, args, clock)
     phrase = _phrase(spec, facts)
@@ -132,7 +128,7 @@ def _spec(
             DetailRole.TITLE if key == title_key else DetailRole.OTHER,
         )
         for key in args
-        if not _is_hidden_key(key)
+        if not is_hidden_key(key)
     )
     return ToolDescription(
         action=capitalise(f"{words}{place}"),
@@ -235,12 +231,6 @@ def _items(value: object) -> list[str]:
     if isinstance(value, list):
         return [item for v in value if not isinstance(v, list | dict) for item in _items(v)]
     return []
-
-
-def _is_hidden_key(key: str) -> bool:
-    """Ids and timezone fields mean nothing to the person deciding."""
-    lowered = key.lower()
-    return lowered == "id" or lowered.endswith(("_id", "_ids", "_tz")) or "timezone" in lowered
 
 
 def _join(items: tuple[str, ...] | list[str], quoted: bool = False) -> str:

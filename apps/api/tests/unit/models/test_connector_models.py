@@ -3,8 +3,17 @@
 from pydantic import ValidationError
 import pytest
 
-from app.models.connector_models import ConnectorSpec, InstallPackage, PackageManager
-from tests.connector_factories import make_connector_spec
+from app.models.connector_models import (
+    CliConnectorSpec,
+    ConnectorCardInfo,
+    InstallPackage,
+    PackageManager,
+    RestConnectorSpec,
+    SdkConnectorSpec,
+    parse_connector_spec,
+)
+from app.models.integration_models import Integration
+from tests.connector_factories import ConnectorPreset, make_connector_doc, make_connector_spec
 
 
 @pytest.mark.parametrize("version", ["latest", "^1.2.0", ">=2", "1.x || 2.x"])
@@ -130,7 +139,8 @@ def test_a_rest_base_url_must_be_on_an_allowed_host() -> None:
 def test_a_rest_base_url_may_sit_under_a_wildcard_host() -> None:
     spec = make_connector_spec("rest", allowed_hosts=["*.resend.com"])
 
-    assert spec.rest is not None and spec.rest.base_url == "https://api.resend.com"
+    assert isinstance(spec, RestConnectorSpec)
+    assert spec.rest.base_url == "https://api.resend.com"
 
 
 @pytest.mark.parametrize(
@@ -166,4 +176,51 @@ def test_a_credential_file_may_be_a_cli_config_file(path: str) -> None:
 
 def test_an_unknown_field_is_refused() -> None:
     with pytest.raises(ValidationError):
-        ConnectorSpec.model_validate({**make_connector_spec("cli").model_dump(), "shell": "sh -c"})
+        parse_connector_spec({**make_connector_spec("cli").model_dump(), "shell": "sh -c"})
+
+
+def test_a_stored_spec_with_a_field_since_removed_still_reads() -> None:
+    spec = make_connector_spec("cli")
+    stored = {**spec.model_dump(mode="json"), "retired_field": True}
+    stored["credential"] = {**stored["credential"], "retired_too": "x"}
+
+    doc = make_connector_doc("c-1", "owner", spec).model_dump(mode="json")
+    read = Integration.model_validate({**doc, "connector_config": stored})
+
+    assert read.connector_config == spec
+
+
+@pytest.mark.parametrize(
+    ("kind", "foreign"),
+    [
+        ("cli", {"rest": {"base_url": "https://api.github.com"}}),
+        ("rest", {"command": "curl"}),
+        ("sdk", {"command": "python3"}),
+    ],
+)
+def test_each_kind_takes_only_its_own_shape(
+    kind: ConnectorPreset, foreign: dict[str, object]
+) -> None:
+    with pytest.raises(ValidationError):
+        make_connector_spec(kind, **foreign)
+
+
+def test_the_kind_decides_the_spec_type() -> None:
+    assert isinstance(make_connector_spec("cli"), CliConnectorSpec)
+    assert isinstance(make_connector_spec("rest"), RestConnectorSpec)
+    assert isinstance(make_connector_spec("sdk"), SdkConnectorSpec)
+
+
+def test_the_card_shows_what_a_drafted_spec_installs_and_runs_but_vouches_for_a_catalog_one() -> (
+    None
+):
+    spec = make_connector_spec("sdk")
+
+    drafted = ConnectorCardInfo.from_spec(spec, from_catalog=False)
+    shipped = ConnectorCardInfo.from_spec(spec, from_catalog=True)
+
+    assert (drafted.installs, drafted.command) == (["pip openai 1.109.1"], "python3 -c <script>")
+    assert (shipped.installs, shipped.command) == ([], None)
+    assert ConnectorCardInfo.from_spec(make_connector_spec("cli"), from_catalog=False).command == (
+        "gh ..."
+    )
