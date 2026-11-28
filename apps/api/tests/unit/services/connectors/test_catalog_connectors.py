@@ -9,6 +9,7 @@ from app.agents.core.subagents.integration_activation import (
     load_integration,
 )
 from app.agents.core.subagents.integration_target import (
+    CustomMcpSubagent,
     get_integration_target,
 )
 from app.agents.tools.connector_tools import define_connector
@@ -50,13 +51,13 @@ async def test_an_unknown_id_is_still_not_found() -> None:
 async def test_a_catalog_connector_resolves_to_a_connector_target() -> None:
     target = await get_integration_target("Resend")
 
-    assert target is not None
+    assert isinstance(target, CustomMcpSubagent)
     assert (target.id, target.managed_by, target.source) == ("resend", "connector", "platform")
 
 
 async def test_activating_an_unconnected_catalog_connector_shows_the_connect_card() -> None:
     target = await get_integration_target("resend")
-    assert target is not None and target is not None
+    assert isinstance(target, CustomMcpSubagent)
     card = AsyncMock(return_value="connect card shown")
     with (
         patch(f"{ACTIVATION}.check_user_has_integration", AsyncMock(return_value=False)),
