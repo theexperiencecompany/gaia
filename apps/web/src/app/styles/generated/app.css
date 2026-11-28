@@ -616,6 +616,7 @@
 @source "../../../features/integrations/components/IntegrationSection.tsx";
 @source "../../../features/integrations/components/IntegrationsList.tsx";
 @source "../../../features/integrations/components/IntegrationsSearchInput.tsx";
+@source "../../../features/integrations/components/IntegrationStatusChip.tsx";
 @source "../../../features/integrations/components/LazyMentionEditor.tsx";
 @source "../../../features/integrations/components/MCPIntegrationModal.tsx";
 @source "../../../features/integrations/components/MentionChip.tsx";
