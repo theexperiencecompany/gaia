@@ -46,6 +46,7 @@
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "doctor": "npx react-doctor@0.9.12",
     "e2e:effect-ui": "playwright test e2e/effect-ui",
+    "effect-ui:routes": "node scripts/effect-ui/generate-route-manifest.mjs",
     "visual:effect-ui": "node scripts/effect-ui/visual-parity.mjs"
   },
   "dependencies": {

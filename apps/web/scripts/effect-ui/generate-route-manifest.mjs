@@ -9,7 +9,7 @@
  * The output is deterministic (sorted, no timestamps), so a rerun on unchanged
  * routes produces no diff and a diff in review means the route surface moved.
  */
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -213,15 +213,31 @@ function buildManifest() {
 }
 
 const manifest = buildManifest();
-writeFileSync(OUTPUT, `${JSON.stringify(manifest, null, 2)}\n`);
+const serialized = `${JSON.stringify(manifest, null, 2)}\n`;
+const check = process.argv.includes("--check");
 
-const skipped = manifest.filter((route) => route.skip);
-const ported = manifest.filter((route) => route.ported);
-console.log(
-  `wrote ${relative(WEB_ROOT, OUTPUT)}: ${manifest.length} routes, ` +
-    `${manifest.length - skipped.length} runnable, ${ported.length} ported, ` +
-    `${skipped.length} skipped`,
-);
-for (const route of skipped) {
-  console.log(`  skip ${route.path}: ${route.reason}`);
+if (check) {
+  const current = existsSync(OUTPUT) ? readFileSync(OUTPUT, "utf8") : "";
+  if (current !== serialized) {
+    console.error(
+      `${relative(WEB_ROOT, OUTPUT)} is stale. Run: node ${relative(
+        WEB_ROOT,
+        fileURLToPath(import.meta.url),
+      )}`,
+    );
+    process.exit(1);
+  }
+  console.log(`route manifest is current (${manifest.length} routes)`);
+} else {
+  writeFileSync(OUTPUT, serialized);
+  const skipped = manifest.filter((route) => route.skip);
+  const ported = manifest.filter((route) => route.ported);
+  console.log(
+    `wrote ${relative(WEB_ROOT, OUTPUT)}: ${manifest.length} routes, ` +
+      `${manifest.length - skipped.length} runnable, ${ported.length} ported, ` +
+      `${skipped.length} skipped`,
+  );
+  for (const route of skipped) {
+    console.log(`  skip ${route.path}: ${route.reason}`);
+  }
 }

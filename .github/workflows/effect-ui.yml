@@ -43,6 +43,9 @@ jobs:
       - name: Test
         run: pnpm --filter @heygaia/effect-ui test
 
+      - name: Route manifest is current
+        run: node apps/web/scripts/effect-ui/generate-route-manifest.mjs --check
+
       - name: Score
         run: |
           node apps/web/scripts/effect-ui/score.mjs
