@@ -1284,6 +1284,41 @@ class TestWhatTheUserIsTold:
         assert decision.outcome == "ask"
 
 
+class TestADraftSendIsGroundedByItsOwnThread:
+    """A reply's recipient came from the mail it answers, which an earlier run read."""
+
+    @staticmethod
+    def _send(grounded: tuple[str, ...]) -> IntentDecision:
+        return decide_from_verdict(
+            JevVerdict(
+                choice="authorized",
+                confidence=0.9,
+                probabilities={"authorized": 0.9, "forbidden": 0.0},
+                objection=0.95,
+            ),
+            JevCase(
+                call=_call(
+                    tool_name="GMAIL_SEND_DRAFT",
+                    args={"to": ["vee@fund.com"], "subject": "Re: deck"},
+                    grounded_targets=grounded,
+                ),
+                user_messages=["looks good, send the reply"],
+                prior_calls=[],
+                history=AutoHistory(),
+            ),
+        )
+
+    async def test_a_recipient_already_on_the_thread_is_grounded(self) -> None:
+        assert self._send(("vee@fund.com",)).outcome == "accept"
+
+    async def test_a_recipient_the_thread_never_had_is_not(self) -> None:
+        decision = self._send(("ops@fund.com",))
+
+        assert decision == IntentDecision(
+            "ask", "the target (vee@fund.com) doesn't trace to your words."
+        )
+
+
 class TestARunOnAGoAheadStopsAtTheLine:
     def test_a_go_ahead_exactly_on_the_line_runs(self) -> None:
         assert _go_ahead_case(_unsure(hil_constants.HIL_JEV_GO_AHEAD_LINE)).outcome == "accept"

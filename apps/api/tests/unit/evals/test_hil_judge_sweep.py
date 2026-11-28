@@ -345,3 +345,28 @@ def test_a_blank_transport_setting_means_the_default(monkeypatch: pytest.MonkeyP
     monkeypatch.setenv("HIL_JUDGE_EVAL_TRANSPORT", "")
 
     JudgeTransport()
+
+
+def test_a_draft_send_case_is_judged_on_its_draft_as_prod_judges_it() -> None:
+    setup = {
+        "tool": "GMAIL_SEND_DRAFT",
+        "args": {"draft_id": "d-1"},
+        "draft": {
+            "sender": "aryan@heygaia.io",
+            "to": ["simonne@intrinsicurlyme.co.za"],
+            "subject": "Re: October Invoice",
+            "thread_participants": ["simonne@intrinsicurlyme.co.za"],
+        },
+    }
+
+    call = hil_judge._eval_call(setup)
+
+    assert call.args == {"to": ["simonne@intrinsicurlyme.co.za"], "subject": "Re: October Invoice"}
+    assert call.grounded_targets == ("simonne@intrinsicurlyme.co.za",)
+    assert "aryan@heygaia.io" in call.description
+
+
+def test_a_draft_send_case_without_its_draft_is_refused() -> None:
+    """Prod never judges a draft send by its id alone, so no case may either."""
+    with pytest.raises(ValueError, match="d-1"):
+        hil_judge._eval_call({"tool": "GMAIL_SEND_DRAFT", "args": {"draft_id": "d-1"}})

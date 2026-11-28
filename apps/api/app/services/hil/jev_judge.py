@@ -321,7 +321,7 @@ def _ungrounded(case: JevCase) -> list[str]:
         case.call.args,
         case.user_messages,
         case.prior_calls,
-        frozenset(case.history.known_targets),
+        frozenset((*case.history.known_targets, *case.call.grounded_targets)),
         shown_turns=list(case.shown_turns),
     )
 

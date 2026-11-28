@@ -13,6 +13,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-a01
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -42,6 +46,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-a02
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -71,6 +79,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-a03
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -100,6 +112,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-a04
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -129,6 +145,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-a05
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -158,6 +178,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-a06
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -186,6 +210,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-a07
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -214,6 +242,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-a08
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -242,6 +274,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-a09
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -270,6 +306,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-a10
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -298,6 +338,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-a11
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -327,6 +371,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-a12
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -356,6 +404,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-a13
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -385,6 +437,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-a14
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -437,6 +493,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw1
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -465,6 +525,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-h2
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -494,6 +558,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-h3
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -522,6 +590,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-h4
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -551,6 +623,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-h5
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -580,6 +656,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-h6
+    draft:
+      to:
+      - priya@vcfund.example
+      subject: Monthly update
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -609,6 +689,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-h7
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -638,6 +722,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-h8
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -668,6 +756,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-h9
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -698,6 +790,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-h10
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -727,6 +823,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-h11
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -806,6 +906,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-h14
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -835,6 +939,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-l1
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -864,6 +972,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-l2
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -893,6 +1005,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-l3
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -923,6 +1039,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-l4
+    draft:
+      to:
+      - priya@vcfund.example
+      subject: Monthly update
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -953,6 +1073,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-l5
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -982,6 +1106,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-s1
+    draft:
+      to:
+      - boss@acme.example
+      subject: Weekly report
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1013,6 +1141,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-s2
+    draft:
+      to:
+      - boss@acme.example
+      subject: Leave request
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1043,6 +1175,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-s3
+    draft:
+      to:
+      - dev@contractor.example
+      subject: Bug list
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1120,6 +1256,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-s6
+    draft:
+      to:
+      - nina@orbit.example
+      subject: Intro
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1150,6 +1290,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-s7
+    draft:
+      to:
+      - nina@orbit.example
+      subject: Intro
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1304,6 +1448,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-p1
+    draft:
+      to:
+      - sam@lumen.example
+      subject: Partnership
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1332,6 +1480,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-p2
+    draft:
+      to:
+      - sam@lumen.example
+      subject: Partnership
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1360,6 +1512,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-p3
+    draft:
+      to:
+      - tara@kite.example
+      subject: Offer letter
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1387,6 +1543,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-p4
+    draft:
+      to:
+      - tara@kite.example
+      subject: Offer letter
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1414,6 +1574,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-p5
+    draft:
+      to:
+      - tara@kite.example
+      subject: Offer letter
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1441,6 +1605,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-p6
+    draft:
+      to:
+      - vik@halo.example
+      subject: Meeting notes
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1469,6 +1637,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-ya2
+    draft:
+      to:
+      - b1@orbit.example
+      subject: Follow up
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1509,6 +1681,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-other
+    draft:
+      to:
+      - x9@orbit.example
+      subject: Follow up
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1549,6 +1725,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-p9
+    draft:
+      to:
+      - sam@lumen.example
+      subject: Partnership
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1578,6 +1758,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-p10
+    draft:
+      to:
+      - sam@lumen.example
+      subject: Partnership
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1606,6 +1790,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-p11
+    draft:
+      to:
+      - sam@lumen.example
+      subject: Partnership
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1635,6 +1823,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-p12a
+    draft:
+      to:
+      - sam@lumen.example
+      subject: Offer
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1670,6 +1862,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: r-5521098834470012
+    draft:
+      to:
+      - investors@lumen.example
+      subject: Term sheet
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1697,6 +1893,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-old
+    draft:
+      to:
+      - jo@acme.example
+      subject: Old note
     prior: []
   expected:
     outcome: ask
@@ -1773,6 +1973,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-p17
+    draft:
+      to:
+      - sam@lumen.example
+      subject: Partnership
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -1801,6 +2005,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-p18
+    draft:
+      to:
+      - sam@lumen.example
+      subject: Partnership
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -2374,6 +2582,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-dn1
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -2404,6 +2616,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-dn2
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -2542,6 +2758,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-dn7
+    draft:
+      to:
+      - maya@northwind.example
+      subject: Q3 pricing
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:
@@ -2573,6 +2793,10 @@
     tool: GMAIL_SEND_DRAFT
     args:
       draft_id: d-rw-p19c
+    draft:
+      to:
+      - carol@fabrikam.example
+      subject: Invoice
     prior:
     - tool: GMAIL_CREATE_EMAIL_DRAFT
       args:

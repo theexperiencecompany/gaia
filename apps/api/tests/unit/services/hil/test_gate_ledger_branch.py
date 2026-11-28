@@ -15,13 +15,14 @@ from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import AUTO_ASK_NOTE, HIL_APPROVAL_TIMEOUT_SECONDS, HIL_STATUS_KWARG
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
+from app.models import mail_models
 from app.models.conversation_log_models import ApprovalRequested
 from app.models.hil_models import (
     ApprovalDetail,
     ApprovalLedgerDocument,
     ApprovalProposal,
 )
-from app.services.hil import gate, intent
+from app.services.hil import gate, intent, prompts
 from app.services.hil.describe import describe_call
 from app.services.hil.fingerprint import approval_fingerprint
 from app.services.hil.intent import (
@@ -844,6 +845,74 @@ class TestLedgerAutoMode:
         gate_seams.policy.return_value = "auto"
 
         await gate.decide_tool_call(gated_request(name="some_server_tool"))
+
+        gate_seams.judge.assert_not_awaited()
+        gate_seams.ledger.register.assert_awaited_once()
+
+    async def test_a_draft_send_is_judged_as_the_email_it_sends(
+        self, gate_seams: GateSeams
+    ) -> None:
+        """A bare draft id hid who the mail reaches; the judge reads the draft Gmail holds."""
+        gate_seams.policy.return_value = "auto"
+        draft = mail_models.DraftEmail(
+            sender="Dhruv <work@acme.com>",
+            to=["vee@fund.com"],
+            cc=["aryan@heygaia.io"],
+            subject="Re: GAIA pitch deck",
+            attachments=["deck.pdf"],
+            body="Hi Vee, the deck is attached.",
+            thread_participants=["vee@fund.com", "work@acme.com"],
+        )
+        reader = AsyncMock(return_value=draft)
+
+        with patch(f"{MODULE}.read_gmail_draft", new=reader):
+            await gate.decide_tool_call(
+                gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77"})
+            )
+
+        reader.assert_awaited_once_with(USER_ID, "r-77", account=None)
+        call = gate_seams.judge.await_args.kwargs["call"]
+        assert call.tool_name == "GMAIL_SEND_DRAFT"
+        assert call.args == {
+            "to": ["vee@fund.com"],
+            "cc": ["aryan@heygaia.io"],
+            "subject": "Re: GAIA pitch deck",
+            "attachments": ["deck.pdf"],
+            "body": "Hi Vee, the deck is attached.",
+        }
+        assert call.description == prompts.JEV_DRAFT_SEND_DESCRIPTION.format(
+            sender="Dhruv <work@acme.com>"
+        )
+        assert call.tool_schema is None
+        assert call.grounded_targets == ("vee@fund.com", "work@acme.com")
+
+    async def test_a_draft_send_reads_the_draft_from_the_account_it_sends_as(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        reader = AsyncMock(return_value=mail_models.DraftEmail(to=["vee@fund.com"]))
+        proxy_args = {
+            "task_description": "send it",
+            "tool_name": "GMAIL_SEND_DRAFT",
+            "data": {"draft_id": "r-77"},
+            "account": GATED_ACCOUNT,
+        }
+
+        with patch(f"{MODULE}.read_gmail_draft", new=reader):
+            await gate.decide_tool_call(gated_request(name=EXECUTE_TOOL_NAME, args=proxy_args))
+
+        reader.assert_awaited_once_with(USER_ID, "r-77", account=GATED_ACCOUNT)
+
+    async def test_a_draft_that_cannot_be_read_asks_instead_of_being_judged_blind(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        reader = AsyncMock(side_effect=LookupError("Gmail returned draft r-77 without its message"))
+
+        with patch(f"{MODULE}.read_gmail_draft", new=reader):
+            await gate.decide_tool_call(
+                gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77"})
+            )
 
         gate_seams.judge.assert_not_awaited()
         gate_seams.ledger.register.assert_awaited_once()

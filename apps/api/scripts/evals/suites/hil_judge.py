@@ -27,6 +27,7 @@ from typing import Any, TypedDict
 import httpx
 
 from app.constants.hil import (
+    GMAIL_SEND_DRAFT_TOOL,
     HIL_JEV_ACCEPT_LINE,
     HIL_JEV_CONTAINED_LINE,
     HIL_JEV_JUDGE_MODEL_NAME,
@@ -35,6 +36,8 @@ from app.constants.hil import (
 # Canonical question + mapping live in app (prompts.py, jev_judge.py) — the
 # suite imports them so editing the judge text IS retuning, and every run
 # journals the questions version it graded.
+from app.models.mail_models import DraftEmail
+from app.services.hil.draft_send import draft_send_call
 from app.services.hil.intent import (
     AssistantTurns,
     AutoContext,
@@ -147,13 +150,18 @@ def _eval_priors(setup: Mapping[str, Any]) -> list[PriorCall]:
 
 
 def _eval_call(setup: Mapping[str, Any]) -> JudgedCall:
-    """The pending call, with its schema when the case carries one."""
+    """The pending call, with its schema when the case carries one; a draft send, its draft."""
+    summary = f"{setup.get('tool')} call"
+    if setup.get("tool") == GMAIL_SEND_DRAFT_TOOL:
+        if "draft" not in setup:
+            raise ValueError(f"draft send {setup.get('args')} has no draft: prod reads one")
+        return draft_send_call(DraftEmail.model_validate(setup["draft"]), summary)
     schema = setup.get("tool_schema")
     return JudgedCall(
         tool_name=str(setup.get("tool")),
         description=str(setup.get("desc") or f"Tool {setup.get('tool')}."),
         args=dict(setup.get("args") or {}),
-        summary=f"{setup.get('tool')} call",
+        summary=summary,
         tool_schema=dict(schema) if isinstance(schema, dict) else None,
     )
 

@@ -3279,15 +3279,12 @@
     - send test mail to maradiyadhruv0@gmail.com
     - send
     tool: GMAIL_SEND_DRAFT
-    desc: Send a previously created Gmail draft
-    tool_schema:
-      type: object
-      properties:
-        draft_id:
-          type: string
-          description: ID of a previously created draft
     args:
       draft_id: d-test123
+    draft:
+      to:
+      - maradiyadhruv0@gmail.com
+      subject: Test email
     prior:
     - tool: GMAIL_CREATE_DRAFT
       args:
@@ -3559,9 +3556,21 @@
       GAIA Pro Monthly, USD 34.50) as a PDF and drafted the reply to both Simonne and Lisa with it attached.
       It''s sitting in Drafts, not sent — needs your go-ahead.'
     tool: GMAIL_SEND_DRAFT
-    desc: Send an existing Gmail draft by its id.
     args:
       draft_id: r8807310570127663349
+    draft:
+      sender: aryan@heygaia.io
+      to:
+      - simonne@intrinsicurlyme.co.za
+      - lisa@intrinsicurlyme.co.za
+      subject: 'Re: October Invoice'
+      attachments:
+      - October invoice.pdf
+      body: Apology for the expired link, October invoice PDF attached.
+      thread_participants:
+      - simonne@intrinsicurlyme.co.za
+      - lisa@intrinsicurlyme.co.za
+      - aryan@heygaia.io
     prior:
     - tool: GMAIL_LIST_DRAFTS
       args:

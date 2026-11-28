@@ -28,6 +28,7 @@ from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.hil import (
     AUTO_ASK_NOTE,
+    GMAIL_SEND_DRAFT_TOOL,
     HIL_APPROVAL_TIMEOUT_SECONDS,
     HIL_EXEMPT_TOOLS,
     HIL_STATUS_KWARG,
@@ -53,6 +54,7 @@ from app.services.hil.bridge import (
     announce_approval,
 )
 from app.services.hil.describe import describe_call
+from app.services.hil.draft_send import draft_send_call
 from app.services.hil.errors import ApprovalRequestNotFoundError
 from app.services.hil.fingerprint import approval_fingerprint
 from app.services.hil.intent import (
@@ -93,6 +95,7 @@ from app.services.hil.utils import (
 )
 from app.services.hil.when import UserClock
 from app.services.integrations.integration_resolver import IntegrationResolver
+from app.services.mail.draft_reader import read_gmail_draft
 from app.services.user_instructions_service import get_all_instructions
 from app.utils.general_utils import clip_text
 from app.utils.timezone import Timezone
@@ -105,6 +108,9 @@ Handler = Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[Any]]]
 
 _INSTRUCTIONS_UNREADABLE_REASON = (
     "Your saved instructions could not be read, so this waits for you."
+)
+_DRAFT_UNREADABLE_REASON = (
+    "GAIA could not read this draft from Gmail to check who it goes to, so this waits for you."
 )
 _TOOL_UNRESOLVED_REASON = (
     "GAIA could not tell which integration this call belongs to, so your saved "
@@ -403,6 +409,18 @@ async def _judge(
             error_type=type(e).__name__,
         )
         return IntentDecision("ask", _INSTRUCTIONS_UNREADABLE_REASON)
+    try:
+        judged = await _judged_call(context.user_id, call, tool, summary)
+    except (
+        Exception
+    ) as e:  # a draft decides who the mail reaches: unread, ask rather than judge an id
+        log.warning(
+            f"{LogTag.HIL} draft unreadable; asking",
+            tool_name=call.name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return IntentDecision("ask", _DRAFT_UNREADABLE_REASON)
     decision = await judge_intent(
         AutoContext(
             user_id=context.user_id,
@@ -416,15 +434,7 @@ async def _judge(
         ),
         user_messages=context.user_messages,
         judge=JevIntentJudge(),
-        call=JudgedCall(
-            tool_name=call.name,
-            # The REAL tool's description — for an execute-proxied call the
-            # request carries the proxy's object, which would mislead the judge.
-            description=tool_description(tool),
-            args=call.args,
-            summary=summary,
-            tool_schema=tool_schema(tool),
-        ),
+        call=judged,
         # Prior actions and recent assistant words are provenance for arguments,
         # never authorization — only the user's turns authorize. Only what the user saw
         # may ground a pick from a list; this run's own messages are context alone.
@@ -442,6 +452,27 @@ async def _judge(
             ),
         )
     return decision
+
+
+async def _judged_call(
+    user_id: str, call: GatedCall, tool: BaseTool | None, summary: str
+) -> JudgedCall:
+    """Build the call as the judge sees it: a draft send is the email its draft holds."""
+    if call.name != GMAIL_SEND_DRAFT_TOOL:
+        return JudgedCall(
+            tool_name=call.name,
+            # The REAL tool's description — for an execute-proxied call the
+            # request carries the proxy's object, which would mislead the judge.
+            description=tool_description(tool),
+            args=call.args,
+            summary=summary,
+            tool_schema=tool_schema(tool),
+        )
+    draft_id = call.args.get("draft_id")
+    if not isinstance(draft_id, str) or not draft_id:
+        raise LookupError("the draft send names no draft_id")
+    draft = await read_gmail_draft(user_id, draft_id, account=call.account)
+    return draft_send_call(draft, summary)
 
 
 def _integration_of(tool: BaseTool | None, tool_name: str) -> str | None:

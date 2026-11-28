@@ -37,6 +37,8 @@ HIL_JUDGE_MAX_TURN_CHARS = 800
 # args the agent derived, not the user). Prior outputs ride too, clipped small:
 # an id minted by an earlier call is only traceable through that output.
 HIL_JUDGE_MAX_ARGS_CHARS = 1500
+# A draft send names only an id, so the judge reads the draft itself: the email it sends.
+GMAIL_SEND_DRAFT_TOOL = "GMAIL_SEND_DRAFT"
 HIL_JUDGE_MAX_PRIOR_CALLS = 8
 HIL_JUDGE_MAX_PRIOR_OUTPUT_CHARS = 300
 

@@ -47,7 +47,8 @@ class JudgedCall:
     them off one pending call, and the prompt renders all four — so they are passed as
     one value rather than four parallel arguments. tool_schema is the tool's own
     argument contract: an opaque id stops being opaque once the judge sees what it
-    is for.
+    is for. grounded_targets are ones the gate itself read from what the call acts
+    on (who is already on a draft's thread), so they need no trace in the run.
     """
 
     tool_name: str
@@ -55,6 +56,7 @@ class JudgedCall:
     args: dict[str, object]
     summary: str
     tool_schema: dict[str, object] | None = None
+    grounded_targets: tuple[str, ...] = ()
 
 
 # What auto mode decided about one call: accept runs it, ask registers the normal

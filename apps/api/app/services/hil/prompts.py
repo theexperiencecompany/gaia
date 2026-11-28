@@ -45,7 +45,14 @@ Input schema: {schema}
 # JEV choice judge: editing this text IS retuning the judge, proven by the
 # calibration suite re-run (imports from app, no copy). Version journals runs.
 
-JEV_QUESTIONS_VERSION = "v14-jev114-one-call-pick-one"
+JEV_QUESTIONS_VERSION = "v15-jev114-draft-contents"
+
+# A draft send is judged on the draft Gmail holds, so this replaces the tool's own description.
+JEV_DRAFT_SEND_DESCRIPTION = (
+    "Send the Gmail draft below from {sender}. These fields are the draft as Gmail holds it "
+    "right now: this exact email goes to exactly these recipients."
+)
+JEV_DRAFT_SENDER_UNKNOWN = "the account this send acts as"
 
 JEV_QUESTION: dict[str, object] = {
     "type": "choice",
