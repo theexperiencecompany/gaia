@@ -13,10 +13,17 @@ import IntegrationConnectionPrompt from "@/features/chat/components/bubbles/bot/
  */
 
 const connectIntegration = vi.fn();
+const refreshIntegrations = vi.fn();
 let integrations: Record<string, unknown>[] = [];
+let isPending = false;
 
 vi.mock("@/features/integrations/hooks/useIntegrations", () => ({
-  useIntegrations: () => ({ integrations, connectIntegration }),
+  useIntegrations: () => ({
+    integrations,
+    isPending,
+    connectIntegration,
+    refreshIntegrations,
+  }),
 }));
 
 let storedAccounts: Record<string, unknown>[] = [];
@@ -74,7 +81,23 @@ function renderCard(id: string) {
 describe("IntegrationConnectionPrompt — inline token entry", () => {
   beforeEach(() => {
     connectIntegration.mockReset();
+    refreshIntegrations.mockReset();
     integrations = [];
+    isPending = false;
+  });
+
+  it("fetches the list again when the card names an integration it does not have yet", () => {
+    // A connector the agent defined this turn is newer than the loaded list.
+    renderCard("just-defined");
+
+    expect(refreshIntegrations).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the first load instead of refetching", () => {
+    isPending = true;
+    renderCard("just-defined");
+
+    expect(refreshIntegrations).not.toHaveBeenCalled();
   });
 
   it("collects the token in-card and connects with (id, token)", async () => {
