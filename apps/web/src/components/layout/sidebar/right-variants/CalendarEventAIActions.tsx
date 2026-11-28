@@ -82,7 +82,7 @@ export default function CalendarEventAIActions({
   };
 
   return (
-    <ButtonGroup variant="secondary" fullWidth>
+    <ButtonGroup fullWidth>
       <GaiaButton
         variant="accent-soft"
         onPress={handleAction}

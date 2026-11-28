@@ -73,7 +73,7 @@ export function NotConnectedActions({
   }
 
   return (
-    <ButtonGroup variant="tertiary" className="w-full" fullWidth>
+    <ButtonGroup className="w-full" fullWidth>
       <GaiaButton
         className="w-full"
         onPress={connect.onConnect}

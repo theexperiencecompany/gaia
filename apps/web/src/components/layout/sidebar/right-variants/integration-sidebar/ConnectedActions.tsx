@@ -48,7 +48,7 @@ export function ConnectedActions({
   const publicSlug = integration.isPublic ? integration.slug : null;
 
   return (
-    <ButtonGroup variant="tertiary" className="w-full" fullWidth>
+    <ButtonGroup className="w-full" fullWidth>
       {disconnect && (
         <Tooltip>
           <GaiaButton

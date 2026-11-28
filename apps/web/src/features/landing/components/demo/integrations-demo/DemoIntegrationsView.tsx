@@ -201,7 +201,7 @@ function DemoIntegrationSidebar({
               Connect
             </GaiaButton>
           ) : (
-            <ButtonGroup variant="secondary" className="w-full" fullWidth>
+            <ButtonGroup className="w-full" fullWidth>
               <GaiaButton
                 isIconOnly={useIconOnly}
                 className="w-full"
