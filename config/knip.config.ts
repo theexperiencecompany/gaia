@@ -160,6 +160,10 @@ const config: KnipConfig = {
     // /dev/artifacts page (page.dev.tsx, ignored above).
     "apps/web/src/features/artifacts/dev/**",
 
+    // The fixture transport is installed only by the /dev/connectors gallery (ignored
+    // above); it lives in lib/api because only that directory may touch the axios client.
+    "apps/web/src/lib/api/fixtureTransport.ts",
+
     // BuiltForEveryone: landing "positioning" section, parked — its dynamic
     // import and render are commented out in app/[locale]/(landing)/client.tsx.
     // Kept intact for re-enablement, not dead code.
