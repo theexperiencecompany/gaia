@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - "packages/effect-ui/**"
+      - "apps/web-effect/**"
       - "apps/web/src/components/effect/**"
       - "apps/web/e2e/effect-ui/**"
       - "apps/web/scripts/effect-ui/**"
@@ -42,6 +43,9 @@ jobs:
 
       - name: Test
         run: pnpm --filter @heygaia/effect-ui test
+
+      - name: Build the Vite host
+        run: pnpm --filter @heygaia/web-effect build
 
       - name: Route manifest is current
         run: node apps/web/scripts/effect-ui/generate-route-manifest.mjs --check
