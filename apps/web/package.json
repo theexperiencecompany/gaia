@@ -47,6 +47,7 @@
     "doctor": "npx react-doctor@0.9.12",
     "e2e:effect-ui": "playwright test e2e/effect-ui",
     "effect-ui:routes": "node scripts/effect-ui/generate-route-manifest.mjs",
+    "verify:effect-ui": "bash scripts/effect-ui/verify-all.sh",
     "visual:effect-ui": "node scripts/effect-ui/visual-parity.mjs"
   },
   "dependencies": {
