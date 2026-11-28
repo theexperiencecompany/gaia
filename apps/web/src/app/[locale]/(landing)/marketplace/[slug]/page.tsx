@@ -1,6 +1,9 @@
+import type { MarketplaceDetailProps } from "@heygaia/effect-ui/pages/marketing/MarketplaceDetailPage";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { EffectMarketingMarketplaceDetailBranch } from "@/components/effect/EffectMarketingBranch";
 import JsonLd from "@/components/seo/JsonLd";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import { getTranslatedAlternative } from "@/features/alternatives/data/getTranslatedAlternative";
 import { getComparison } from "@/features/comparisons/data/comparisonsData";
 import { getAllCombos } from "@/features/integrations/data/combosData";
@@ -36,6 +39,8 @@ import {
 
 export const revalidate = 60;
 
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
 /**
  * Generate static params for all public integrations (community + native).
  * This enables search engines to crawl and index all integration pages.
@@ -58,6 +63,7 @@ export const dynamicParams = true;
 
 interface Props {
   readonly params: Promise<{ readonly slug: string }>;
+  readonly searchParams?: Promise<{ effect?: string }>;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -97,12 +103,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   });
 }
 
-export default async function IntegrationPage({ params }: Props) {
+export default async function IntegrationPage({ params, searchParams }: Props) {
   const { slug } = await params;
   // Independent fetches — run in parallel to save a round-trip on the happy path.
-  const [integration, comparison] = await Promise.all([
+  const [integration, comparison, { effect }] = await Promise.all([
     getPublicIntegration(slug),
     getComparison(slug),
+    searchParams ?? Promise.resolve<{ effect?: string }>({}),
   ]);
 
   if (!integration) {
@@ -185,6 +192,55 @@ export default async function IntegrationPage({ params }: Props) {
       getTranslatedAlternative(slug),
     ]);
 
+  const alternativeSlug =
+    alternative && !isRedirectedPath(`/alternative-to/${slug}`)
+      ? slug
+      : undefined;
+
+  const docsGuides =
+    MARKETPLACE_DOCS_LINKS[slug] ?? getMarketplaceFallbackGuides();
+
+  // The Effect branch's props: the same integration, related lists, combos,
+  // docs guides and cross-link slugs the React detail client receives.
+  const detailContent: MarketplaceDetailProps = {
+    integration: {
+      integrationId: integration.integrationId,
+      slug: integration.slug,
+      name: integration.name,
+      description: integration.description,
+      category: integration.category,
+      iconUrl: integration.iconUrl ?? null,
+      cloneCount: integration.cloneCount ?? 0,
+      toolCount: integration.toolCount ?? 0,
+      tools: (integration.tools ?? []).map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+      })),
+      publishedAt: integration.publishedAt ?? null,
+      creator: integration.creator ?? null,
+      authType: integration.authType ?? null,
+      source: integration.source ?? null,
+      content: integration.content ?? null,
+    },
+    relatedIntegrations,
+    relatedWorkflows: relatedWorkflows.map((workflow) => ({
+      id: workflow.id,
+      slug: workflow.slug,
+      title: workflow.title,
+      description: workflow.description,
+      icon: workflow.icon,
+      icon_color: workflow.icon_color,
+      steps: workflow.steps.map((step) => ({ category: step.category })),
+      creator: workflow.creator,
+      total_executions: workflow.total_executions,
+    })),
+    automateCombos,
+    docsGuides,
+    comparisonSlug,
+    alternativeSlug,
+    shareUrl: `${siteConfig.url}/marketplace/${integration.integrationId}`,
+  };
+
   return (
     <>
       <JsonLd
@@ -195,21 +251,22 @@ export default async function IntegrationPage({ params }: Props) {
           ...contentSchemas,
         ]}
       />
-      <IntegrationDetailClient
-        integration={integration}
-        comparisonSlug={comparisonSlug}
-        alternativeSlug={
-          alternative && !isRedirectedPath(`/alternative-to/${slug}`)
-            ? slug
-            : undefined
-        }
-        initialRelatedIntegrations={relatedIntegrations}
-        initialRelatedWorkflows={relatedWorkflows}
-        automateCombos={automateCombos}
-        docsGuides={
-          MARKETPLACE_DOCS_LINKS[slug] ?? getMarketplaceFallbackGuides()
-        }
-      />
+      {effect === "1" && EFFECT_UI_ENABLED ? (
+        <EffectMarketingMarketplaceDetailBranch
+          apiBaseUrl={API_BASE_URL}
+          content={detailContent}
+        />
+      ) : (
+        <IntegrationDetailClient
+          integration={integration}
+          comparisonSlug={comparisonSlug}
+          alternativeSlug={alternativeSlug}
+          initialRelatedIntegrations={relatedIntegrations}
+          initialRelatedWorkflows={relatedWorkflows}
+          automateCombos={automateCombos}
+          docsGuides={docsGuides}
+        />
+      )}
     </>
   );
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { EffectMarketingAlternativeDetailBranch } from "@/components/effect/EffectMarketingBranch";
 import ComparisonTable from "@/components/seo/ComparisonTable";
 import DocsGuidesSection from "@/components/seo/DocsGuidesSection";
 import FAQAccordion from "@/components/seo/FAQAccordion";
@@ -8,19 +9,26 @@ import JsonLd from "@/components/seo/JsonLd";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
 import { ProseParagraphs } from "@/components/seo/ProseParagraphs";
 import { SiteLink } from "@/components/seo/SiteLink";
-import { getAllAlternativeSlugs } from "@/features/alternatives/data/alternativesData";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
+import {
+  type AlternativeData,
+  getAllAlternativeSlugs,
+} from "@/features/alternatives/data/alternativesData";
 import {
   getTranslatedAlternative,
   getTranslatedAlternatives,
 } from "@/features/alternatives/data/getTranslatedAlternative";
 import { COMPARISON_CATEGORIES } from "@/features/comparisons/data/categories";
+import type { ComparisonData } from "@/features/comparisons/data/comparisonsData";
 import {
   getTranslatedComparison,
   getTranslatedComparisons,
 } from "@/features/comparisons/data/getTranslatedComparison";
 import { getMarketplacePath } from "@/features/integrations/lib/serverMarketplaceApi";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
+import { localizePath } from "@/i18n/config";
 import { generateLocalizedPageMetadata } from "@/i18n/getAlternates";
+import { isTranslatedPath } from "@/i18n/translatedRoutes";
 import { isRedirectedPath } from "@/lib/canonicalLinks";
 import { ALTERNATIVE_DOCS_LINKS, type DocsGuideLink } from "@/lib/docs-links";
 import { relatedInGroup } from "@/lib/relatedInGroup";
@@ -39,6 +47,155 @@ interface PageProps {
     readonly locale: string;
     readonly slug: string;
   }>;
+  readonly searchParams: Promise<{ effect?: string }>;
+}
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+/** The href `SiteLink`/`PageBreadcrumbs` would render for this locale. */
+const localize = (href: string, locale: string) =>
+  isTranslatedPath(href) ? localizePath(href, locale) : href;
+
+/** The marketplace CTA's copy, as `AlternativeArticle` writes it. */
+function connectContent(name: string, marketplacePath: string | null) {
+  if (!marketplacePath) return null;
+  return {
+    heading: `Connect ${name} to GAIA`,
+    description: `Use ${name} with your AI assistant: connect it in under two minutes, then automate ${name} workflows in plain English.`,
+    href: marketplacePath,
+    label: `Connect ${name}`,
+  };
+}
+
+/**
+ * The same snapshot `AlternativeArticle` renders, resolved into the props the
+ * Effect UI detail page takes: translated strings, related links with their
+ * localized hrefs, and `NullOr` for every section React renders conditionally.
+ */
+function alternativeDetailContent(args: {
+  readonly locale: string;
+  readonly slug: string;
+  readonly t: Translator;
+  readonly data: AlternativeData;
+  readonly hasComparisonPage: boolean;
+  readonly marketplacePath: string | null;
+  readonly relatedAlternatives: readonly AlternativeData[];
+  readonly relatedComparisons: readonly ComparisonData[];
+  readonly docsGuides: readonly DocsGuideLink[];
+}) {
+  const {
+    locale,
+    slug,
+    t,
+    data,
+    hasComparisonPage,
+    marketplacePath,
+    relatedAlternatives,
+    relatedComparisons,
+    docsGuides,
+  } = args;
+
+  return {
+    breadcrumbs: [
+      { label: t("common.home"), href: localize("/", locale) },
+      {
+        label: t("alternatives.breadcrumb"),
+        href: localize("/alternative-to", locale),
+      },
+      {
+        label: t("alternatives.best_alternative", { name: data.name }),
+        href: null,
+      },
+    ],
+    heading: t("alternatives.best_alternative_year", { name: data.name }),
+    tagline: data.tagline,
+    whyPeopleLook: data.whyPeopleLook,
+    painPoints: {
+      heading: t("alternatives.why_people_look", { name: data.name }),
+      items: data.painPoints,
+    },
+    fit: {
+      heading: t("alternatives.how_well_replace", { name: data.name }),
+      subtitle: t("alternatives.honest_fit_score"),
+      score: data.gaiaFitScore,
+    },
+    replaces: {
+      heading: t("alternatives.what_gaia_replaces", { name: data.name }),
+      items: data.gaiaReplaces,
+    },
+    comparison:
+      data.comparisonRows && data.comparisonRows.length > 0
+        ? {
+            heading: t("alternatives.feature_comparison", {
+              name: data.name,
+            }),
+            ariaLabel: `GAIA vs ${data.name} feature comparison`,
+            columns: {
+              feature: t("alternatives.feature_column"),
+              gaia: t("alternatives.gaia_column"),
+              competitor: data.name,
+            },
+            rows: data.comparisonRows,
+          }
+        : null,
+    gaiaAdvantages: {
+      heading: t("alternatives.where_gaia_further"),
+      items: data.gaiaAdvantages,
+    },
+    migration: {
+      heading: t("alternatives.how_to_migrate", { name: data.name }),
+      steps: data.migrationSteps,
+    },
+    faq: { heading: t("common.faq"), faqs: data.faqs },
+    connect: connectContent(data.name, marketplacePath),
+    relatedAlternatives:
+      relatedAlternatives.length === 0
+        ? null
+        : {
+            heading: t("alternatives.more_alternatives"),
+            items: relatedAlternatives.map((alt) => ({
+              href: localize(`/alternative-to/${alt.slug}`, locale),
+              title: t("alternatives.best_alternative", { name: alt.name }),
+              description: alt.tagline,
+            })),
+          },
+    relatedComparisons:
+      relatedComparisons.length === 0
+        ? null
+        : {
+            heading: t("alternatives.people_also_consider"),
+            items: relatedComparisons.map((comparison) => ({
+              href: localize(`/compare/${comparison.slug}`, locale),
+              title: t("alternatives.gaia_vs_name", {
+                name: comparison.name,
+              }),
+              description: comparison.tagline,
+            })),
+          },
+    docs: { heading: t("common.docs_guides"), guides: docsGuides },
+    comparisonLink: hasComparisonPage
+      ? {
+          prefix: t("alternatives.want_comparison"),
+          label: `${t("alternatives.see_comparison", { name: data.name })} \u2192`,
+          href: localize(`/compare/${slug}`, locale),
+        }
+      : null,
+    explore: {
+      heading: t("common.explore_more"),
+      items: [
+        {
+          href: localize("/compare", locale),
+          title: t("alternatives.gaia_vs_competitors"),
+          description: t("alternatives.gaia_vs_competitors_desc"),
+        },
+        {
+          href: localize("/for", locale),
+          title: t("alternatives.gaia_for_role"),
+          description: t("alternatives.gaia_for_role_desc"),
+        },
+      ],
+    },
+  };
 }
 
 async function allStaticParams() {
@@ -386,7 +543,10 @@ function AlternativeArticle({
   );
 }
 
-export default async function AlternativePage({ params }: PageProps) {
+export default async function AlternativePage({
+  params,
+  searchParams,
+}: PageProps) {
   const { locale, slug } = await params;
   setRequestLocale(locale);
   const [t, data, comparisonData, allComparisons, allAlternatives] =
@@ -454,6 +614,48 @@ export default async function AlternativePage({ params }: PageProps) {
     `Step-by-step guide to switching from ${data.name} to GAIA.`,
     data.migrationSteps.map((step) => ({ name: step, text: step })),
   );
+
+  // The `?effect=1` preview is read last: a missing slug has already called
+  // `notFound()`, and the flag is a build-time constant, so a production build
+  // never touches `searchParams` here.
+  let effectPreview = false;
+  if (EFFECT_UI_ENABLED) {
+    const { effect } = await searchParams;
+    effectPreview = effect === "1";
+  }
+
+  if (effectPreview) {
+    return (
+      <>
+        <JsonLd
+          data={[
+            webPageSchema,
+            breadcrumbSchema,
+            faqSchema,
+            howToSchema,
+            generateProductSchema(),
+          ]}
+        />
+        <EffectMarketingAlternativeDetailBranch
+          apiBaseUrl={API_BASE_URL}
+          content={alternativeDetailContent({
+            locale,
+            slug,
+            t,
+            data,
+            hasComparisonPage,
+            marketplacePath:
+              marketplacePath === null
+                ? null
+                : localize(marketplacePath, locale),
+            relatedAlternatives,
+            relatedComparisons,
+            docsGuides,
+          })}
+        />
+      </>
+    );
+  }
 
   return (
     <>

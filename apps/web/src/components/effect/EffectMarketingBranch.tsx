@@ -1,12 +1,18 @@
 "use client";
 
+import type { AlternativeDetailProps } from "@heygaia/effect-ui/pages/marketing/AlternativeDetailPage";
 import type { AlternativesPageProps } from "@heygaia/effect-ui/pages/marketing/AlternativesPage";
+import type { BlogDetailProps } from "@heygaia/effect-ui/pages/marketing/BlogDetailPage";
 import type { BlogProps } from "@heygaia/effect-ui/pages/marketing/BlogPage";
+import type { CompareDetailProps } from "@heygaia/effect-ui/pages/marketing/CompareDetailPage";
 import type { ComparePageProps } from "@heygaia/effect-ui/pages/marketing/ComparePage";
 import type { FaqItem } from "@heygaia/effect-ui/pages/marketing/FAQPage";
 import type { FeaturesProps } from "@heygaia/effect-ui/pages/marketing/FeaturesPage";
+import type { MarketplaceDetailProps } from "@heygaia/effect-ui/pages/marketing/MarketplaceDetailPage";
 import type { MarketplaceProps } from "@heygaia/effect-ui/pages/marketing/MarketplacePage";
+import type { PersonaDetailProps } from "@heygaia/effect-ui/pages/marketing/PersonaDetailPage";
 import type { PersonasPageProps } from "@heygaia/effect-ui/pages/marketing/PersonasPage";
+import type { UseCaseDetailProps } from "@heygaia/effect-ui/pages/marketing/UseCaseDetailPage";
 import type { UseCasesPageProps } from "@heygaia/effect-ui/pages/marketing/UseCasesPage";
 import dynamic from "next/dynamic";
 import type { Tool } from "@/data/tools";
@@ -35,6 +41,55 @@ const EffectMarketingAlternativesPage = dynamic(
   () =>
     import("./pages/EffectMarketingAlternativesPage").then(
       (module) => module.EffectMarketingAlternativesPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+/** Loads each Effect UI detail chunk only when its `?effect=1` branch renders. */
+const EffectMarketingBlogDetailPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingBlogDetailPage").then(
+      (module) => module.EffectMarketingBlogDetailPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingMarketplaceDetailPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingMarketplaceDetailPage").then(
+      (module) => module.EffectMarketingMarketplaceDetailPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingCompareDetailPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingCompareDetailPage").then(
+      (module) => module.EffectMarketingCompareDetailPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingAlternativeDetailPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingAlternativeDetailPage").then(
+      (module) => module.EffectMarketingAlternativeDetailPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingUseCaseDetailPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingUseCaseDetailPage").then(
+      (module) => module.EffectMarketingUseCaseDetailPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingPersonaDetailPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingPersonaDetailPage").then(
+      (module) => module.EffectMarketingPersonaDetailPage,
     ),
   { ssr: false, loading: () => null },
 );
@@ -165,6 +220,93 @@ export function EffectMarketingAlternativesBranch({
 }
 
 /**
+ * The detail article is the ported page; FinalSection is shared landing chrome
+ * that keeps its React scroll animation and image output. The route's
+ * `notFound()` runs before this branch, so a missing slug never reaches it.
+ */
+export function EffectMarketingCompareDetailBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: CompareDetailProps;
+}) {
+  return (
+    <>
+      <EffectMarketingCompareDetailPage
+        apiBaseUrl={apiBaseUrl}
+        content={content}
+      />
+      <FinalSection />
+    </>
+  );
+}
+
+export function EffectMarketingAlternativeDetailBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: AlternativeDetailProps;
+}) {
+  return (
+    <>
+      <EffectMarketingAlternativeDetailPage
+        apiBaseUrl={apiBaseUrl}
+        content={content}
+      />
+      <FinalSection />
+    </>
+  );
+}
+
+/**
+ * The use-case detail is the ported page inside the React client's own
+ * `<div className="relative">`; FinalSection stays React below it. The route's
+ * `notFound()` runs before this branch, so a missing slug never reaches it.
+ */
+export function EffectMarketingUseCaseDetailBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: UseCaseDetailProps;
+}) {
+  return (
+    <div className="relative">
+      <EffectMarketingUseCaseDetailPage
+        apiBaseUrl={apiBaseUrl}
+        content={content}
+      />
+      <FinalSection />
+    </div>
+  );
+}
+
+/**
+ * The persona article is the ported page; FinalSection is shared landing
+ * chrome that stays React below it. Featured personas keep their bespoke React
+ * client and never reach this branch.
+ */
+export function EffectMarketingPersonaDetailBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: PersonaDetailProps;
+}) {
+  return (
+    <>
+      <EffectMarketingPersonaDetailPage
+        apiBaseUrl={apiBaseUrl}
+        content={content}
+      />
+      <FinalSection />
+    </>
+  );
+}
+
+/**
  * Explore, community and the publish CTA are the ported page; the route keeps
  * the page's own `<div>` wrapper and FinalSection stays React below it.
  */
@@ -211,6 +353,50 @@ export function EffectMarketingBlogBranch({
   content: BlogProps;
 }) {
   return <EffectMarketingBlogPage apiBaseUrl={apiBaseUrl} content={content} />;
+}
+
+/**
+ * The article is the ported page; FinalSection is shared landing chrome that
+ * keeps its React scroll animation and image output. The route's `notFound()`
+ * runs before this branch, so a missing slug never reaches it.
+ */
+export function EffectMarketingBlogDetailBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: BlogDetailProps;
+}) {
+  return (
+    <>
+      <EffectMarketingBlogDetailPage
+        apiBaseUrl={apiBaseUrl}
+        content={content}
+      />
+      <FinalSection />
+    </>
+  );
+}
+
+/**
+ * The integration detail is the ported page; the route keeps the page's own
+ * `relative` wrapper, so the DOM matches the React branch selector for
+ * selector. The bearer-token modal stays React and needs a connect flow, so
+ * this branch renders the resting buttons only.
+ */
+export function EffectMarketingMarketplaceDetailBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: MarketplaceDetailProps;
+}) {
+  return (
+    <EffectMarketingMarketplaceDetailPage
+      apiBaseUrl={apiBaseUrl}
+      content={content}
+    />
+  );
 }
 
 /**

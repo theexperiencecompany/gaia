@@ -2,14 +2,18 @@
   "routes": [
     "/about",
     "/alternative-to",
+    "/alternative-to/[slug]",
     "/blog",
     "/compare",
+    "/compare/[slug]",
     "/faq",
     "/features",
     "/for",
+    "/for/[persona]",
     "/integrations",
     "/manifesto",
     "/marketplace",
+    "/marketplace/[slug]",
     "/notifications",
     "/pins",
     "/privacy",
@@ -20,6 +24,7 @@
     "/todos/priority/[priority]",
     "/todos/today",
     "/todos/upcoming",
+    "/use-cases/[slug]",
     "/workflows"
   ]
 }

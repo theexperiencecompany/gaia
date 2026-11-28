@@ -3,12 +3,15 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { ComponentType } from "react";
+import { EffectMarketingPersonaDetailBranch } from "@/components/effect/EffectMarketingBranch";
 import FAQAccordion from "@/components/seo/FAQAccordion";
 import JsonLd from "@/components/seo/JsonLd";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
 import { RelatedComparisonsGrid } from "@/components/seo/RelatedComparisonsGrid";
 import { SiteLink } from "@/components/seo/SiteLink";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
+import { getTranslatedComparison } from "@/features/comparisons/data/getTranslatedComparison";
 import type { CommunityIntegration } from "@/features/integrations/types";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import {
@@ -27,6 +30,7 @@ import { resolvePersonaIntegrations } from "@/features/personas/data/personaInte
 import { getAllPersonaSlugs } from "@/features/personas/data/personasData";
 import { defaultLocale } from "@/i18n/config";
 import { generateLocalizedPageMetadata } from "@/i18n/getAlternates";
+import { canonicalHref } from "@/lib/canonicalLinks";
 import { prerenderedMarketingParams } from "@/lib/selfhost";
 import {
   generateBreadcrumbSchema,
@@ -36,11 +40,15 @@ import {
   siteConfig,
 } from "@/lib/seo";
 
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
 interface PageProps {
   readonly params: Promise<{
     readonly locale: string;
     readonly persona: string;
   }>;
+  /** Next always passes it; keep it optional for direct page calls. */
+  readonly searchParams?: Promise<{ effect?: string }>;
 }
 
 interface PersonaConfig {
@@ -342,8 +350,38 @@ async function RelatedRoles({
   );
 }
 
-export default async function PersonaPage({ params }: PageProps) {
+/**
+ * `RelatedComparisonsGrid`: the comparison records behind its slugs, one card
+ * per canonical href, as the async server component renders them.
+ */
+async function resolveComparisonCards(
+  slugs: readonly string[],
+  t: Awaited<ReturnType<typeof getTranslations>>,
+) {
+  const comparisons = await Promise.all(
+    slugs.map((slug) => getTranslatedComparison(slug)),
+  );
+  const cards = new Map<
+    string,
+    { readonly href: string; readonly title: string; readonly tagline: string }
+  >();
+  for (const comparison of comparisons) {
+    if (comparison === undefined) continue;
+    const href = canonicalHref(`/compare/${comparison.slug}`);
+    if (!cards.has(href)) {
+      cards.set(href, {
+        href,
+        title: t("comparisons.gaia_vs", { name: comparison.name }),
+        tagline: comparison.tagline,
+      });
+    }
+  }
+  return [...cards.values()];
+}
+
+export default async function PersonaPage({ params, searchParams }: PageProps) {
   const { locale, persona } = await params;
+  const effect = (await searchParams)?.effect;
   setRequestLocale(locale);
 
   const config = specialPersonaConfig(persona, locale);
@@ -424,6 +462,84 @@ export default async function PersonaPage({ params }: PageProps) {
 
   const breadcrumbSchema = generateBreadcrumbSchema(breadcrumbs);
   const faqSchema = generateFAQSchema(data.faqs);
+
+  if (effect === "1" && EFFECT_UI_ENABLED) {
+    const [comparisons, relatedRoles] = await Promise.all([
+      resolveComparisonCards(data.relatedComparisons ?? [], t),
+      getRelatedPersonas(persona, locale),
+    ]);
+
+    return (
+      <>
+        <JsonLd
+          data={[
+            webPageSchema,
+            breadcrumbSchema,
+            faqSchema,
+            generateProductSchema(),
+          ]}
+        />
+        <EffectMarketingPersonaDetailBranch
+          apiBaseUrl={API_BASE_URL}
+          content={{
+            breadcrumbs: [
+              { label: t("common.home"), href: "/" },
+              { label: t("personas.breadcrumb"), href: "/for" },
+              {
+                label: t("personas.ai_assistant_for", { role: data.role }),
+                href: null,
+              },
+            ],
+            heading: t("personas.ai_assistant_for", { role: data.role }),
+            metaDescription: data.metaDescription,
+            intro: data.intro,
+            challengesHeading: t("personas.challenges_face", {
+              role: data.role,
+            }),
+            painPoints: data.painPoints,
+            helpsHeading: t("personas.how_gaia_helps", { role: data.role }),
+            helps: data.howGaiaHelps,
+            integrationsHeading: t("personas.integrations_for", {
+              role: data.role,
+            }),
+            integrationsDescription: t("personas.integrations_desc", {
+              role: data.role,
+            }),
+            integrations: integrations.map((integration) => ({
+              slug: integration.slug,
+              id: integration.integrationId,
+              name: integration.name,
+              iconUrl: integration.iconUrl,
+            })),
+            faqHeading: t("common.faq"),
+            faqs: data.faqs,
+            comparisonsHeading: t("personas.tools_compare", {
+              role: data.role,
+            }),
+            comparisons,
+            relatedHeading: t("personas.related_roles"),
+            related: relatedRoles.map((role) => ({
+              href: `/for/${role.slug}`,
+              label: t("personas.ai_assistant_for", { role: role.role }),
+            })),
+            exploreHeading: t("common.explore_more"),
+            explore: [
+              {
+                href: "/compare",
+                title: t("personas.see_how_compares"),
+                description: t("personas.see_how_compares_desc"),
+              },
+              {
+                href: "/learn",
+                title: t("personas.learn_ai_concepts"),
+                description: t("personas.learn_ai_concepts_desc"),
+              },
+            ],
+          }}
+        />
+      </>
+    );
+  }
 
   return (
     <>

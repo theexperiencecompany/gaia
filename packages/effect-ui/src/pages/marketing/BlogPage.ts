@@ -128,7 +128,7 @@ const INPUT_FIELD =
   "w-full font-normal bg-transparent !outline-solid placeholder:text-foreground-500 focus-visible:outline-solid outline-transparent data-[has-start-content=true]:ps-1.5 data-[has-end-content=true]:pe-1.5 data-[type=color]:rounded-none file:cursor-pointer file:bg-transparent file:border-0 autofill:bg-transparent bg-clip-text dark:autofill:[-webkit-text-fill-color:hsl(var(--heroui-foreground))] [&::-ms-reveal]:hidden text-small group-data-[has-value=true]:text-default-foreground";
 
 // `GrainOverlay`'s tile and class, copied from `components/ui/GrainOverlay`.
-const GRAIN_TILE =
+export const GRAIN_TILE =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='1' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E\")";
 const GRAIN = "pointer-events-none absolute inset-0 opacity-[0.24] rounded-2xl";
 
@@ -195,7 +195,7 @@ const SearchGlyph = (h: BlogH) =>
  * a HeroUI `Tooltip`, which clones the trigger with event handlers only; no
  * attribute reaches the DOM until the tooltip opens.
  */
-const AuthorAvatar = (h: BlogH, author: BlogAuthor, isLarge: boolean) =>
+const AuthorAvatar = <Msg>(h: H<Msg>, author: BlogAuthor, isLarge: boolean) =>
   h.span
     .key(author.name)
     .class(isLarge ? AVATAR_LARGE : AVATAR_SMALL)
@@ -215,7 +215,7 @@ const AuthorAvatar = (h: BlogH, author: BlogAuthor, isLarge: boolean) =>
         .class(AVATAR_IMG),
     );
 
-const AuthorRow = (h: BlogH, post: BlogPost, isLarge: boolean) =>
+const AuthorRow = <Msg>(h: H<Msg>, post: BlogPost, isLarge: boolean) =>
   h.div.class(CARD_AUTHORS).children(
     (isLarge ? post.authors : post.authors.slice(0, 3)).map((author) =>
       AuthorAvatar(h, author, isLarge),
@@ -228,7 +228,7 @@ const AuthorRow = (h: BlogH, post: BlogPost, isLarge: boolean) =>
   );
 
 /** The card image block: the image, `GrainOverlay`, then the featured chip. */
-const CardImage = (h: BlogH, post: BlogPost) =>
+const CardImage = <Msg>(h: H<Msg>, post: BlogPost) =>
   h.div
     .class(CARD_IMAGE_WRAPPER)
     .children(
@@ -255,8 +255,22 @@ const CardImage = (h: BlogH, post: BlogPost) =>
         : null,
     );
 
-const BlogCard = (h: BlogH, post: BlogPost, isLarge: boolean) =>
-  h.a
+/**
+ * `BlogCard`, titled `h2` by default (the list page) and `h3` under a section
+ * heading (the detail page's "Suggested Posts").
+ */
+export const BlogCard = <Msg>(
+  h: H<Msg>,
+  post: BlogPost,
+  isLarge: boolean,
+  titleTag: "h2" | "h3" = "h2",
+) => {
+  const title =
+    titleTag === "h3"
+      ? h.h3.class(cardTitleClass(isLarge)).children(post.title)
+      : h.h2.class(cardTitleClass(isLarge)).children(post.title);
+
+  return h.a
     .attr("href", `/blog/${post.slug}`)
     .class("block")
     .children(
@@ -274,10 +288,11 @@ const BlogCard = (h: BlogH, post: BlogPost, isLarge: boolean) =>
                   h.span.class(CARD_CATEGORY).children(post.category),
                   h.span.class(CARD_DATE).children(formatPostDate(post.date)),
                 ),
-              h.h2.class(cardTitleClass(isLarge)).children(post.title),
+              title,
             ),
         ),
     );
+};
 
 /**
  * `BlogCard`'s date label: `toLocaleDateString("en-US", { month: "short",
