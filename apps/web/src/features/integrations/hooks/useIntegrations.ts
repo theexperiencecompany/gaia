@@ -61,6 +61,8 @@ export interface UseIntegrationsReturn {
     request: CreateCustomIntegrationRequest,
   ) => Promise<CreateCustomIntegrationResponse>;
   deleteCustomIntegration: (integrationId: string) => Promise<void>;
+  /** Fetch the user's integrations again, e.g. for one the agent created this turn. */
+  refreshIntegrations: () => void;
   publishIntegration: (integrationId: string) => Promise<void>;
   unpublishIntegration: (integrationId: string) => Promise<void>;
 }
@@ -266,12 +268,18 @@ export const useIntegrations = (): UseIntegrationsReturn => {
     [queryClient],
   );
 
+  const refreshIntegrations = useCallback(
+    () => invalidateIntegrationCaches(queryClient),
+    [queryClient],
+  );
+
   return {
     integrations,
     isLoading,
     isPending,
     error: error as Error | null,
     getIntegrationStatus,
+    refreshIntegrations,
     connectIntegration,
     disconnectIntegration,
     createCustomIntegration,

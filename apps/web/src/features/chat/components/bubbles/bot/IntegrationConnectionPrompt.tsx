@@ -9,6 +9,7 @@ import {
   connectionPromptState,
   PROMPT_ACTION_LABEL,
 } from "@shared/utils";
+import { useEffect } from "react";
 import CollapsibleListWrapper from "@/components/shared/CollapsibleListWrapper";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -271,8 +272,13 @@ export default function IntegrationConnectionPrompt({
     reconnect_account,
     integration_name,
   } = integration_connection_required;
-  const { integrations } = useIntegrations();
+  const { integrations, isPending, refreshIntegrations } = useIntegrations();
   const integration = integrations.find((i) => i.id === integration_id);
+  // A connector the agent defined this turn is newer than the loaded list.
+  const missing = !isPending && !integration;
+  useEffect(() => {
+    if (missing) refreshIntegrations();
+  }, [missing, refreshIntegrations]);
 
   return (
     <CollapsibleListWrapper
