@@ -84,10 +84,9 @@ def _answer(
     probs: dict[str, float] | None = None,
     contained: float = 0.05,
     objection: tuple[str, float | None] | None = _NOTHING_OBJECTS,
-    go_ahead: tuple[str, float | None] | None = None,
-    standing: tuple[str, float | None] | None = None,
+    **choices: tuple[str, float | None],
 ) -> dict[str, Any]:
-    """One Decisions body answering every question: objection, go_ahead, standing only when given."""
+    """One Decisions body answering every question; choices adds go_ahead or standing by key."""
     answers: dict[str, Any] = {
         "decision": {
             **_choice_answer(choice, confidence),
@@ -99,10 +98,8 @@ def _answer(
     }
     if objection is not None:
         answers["objection"] = _choice_answer(*objection)
-    if go_ahead is not None:
-        answers["go_ahead"] = _choice_answer(*go_ahead)
-    if standing is not None:
-        answers["standing"] = _choice_answer(*standing)
+    for key, answer in choices.items():
+        answers[key] = _choice_answer(*answer)
     return {"answers": answers, "usage": {"input_tokens": 300, "output_tokens": 20}}
 
 

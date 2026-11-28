@@ -18,8 +18,8 @@ from scripts.evals.suites import hil_judge
 from scripts.evals.suites.hil_judge import HilJudgeSuite, JudgeTransport, sweep_journal
 
 from app.constants.hil import HIL_JEV_JUDGE_MODEL_NAME, JevChoice
-from app.services.hil.intent import AutoContext, AutoHistory
 from app.services.hil import jev_judge
+from app.services.hil.intent import AutoContext, AutoHistory
 from app.services.hil.jev_judge import JevVerdict
 
 from .conftest import eval_config

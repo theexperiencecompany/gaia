@@ -33,6 +33,7 @@ from app.constants.hil import (
     HIL_EXEMPT_TOOLS,
     HIL_STATUS_KWARG,
     HILToolMessageStatus,
+    PermissionScope,
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
@@ -102,7 +103,7 @@ from app.services.user_instructions_service import get_all_instructions
 from app.utils.general_utils import clip_text
 from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
-from shared.py.analytics.catalog.hil import HilDecisionSubmitted
+from shared.py.analytics.catalog.hil import HilDecisionSubmitted, HilStandingScope
 from shared.py.approvals import ApprovalOutcome
 from shared.py.wide_events import log
 
@@ -111,6 +112,11 @@ Handler = Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[Any]]]
 _INSTRUCTIONS_UNREADABLE_REASON = (
     "Your saved instructions could not be read, so this waits for you."
 )
+# The analytics name of where the permission that ran a call reaches.
+_STANDING_SCOPE_EVENT: dict[PermissionScope, HilStandingScope] = {
+    PermissionScope.TASK: "task",
+    PermissionScope.APP: "app",
+}
 _DRAFT_UNREADABLE_REASON = (
     "GAIA could not read this draft from Gmail to check who it goes to, so this waits for you."
 )
@@ -461,7 +467,9 @@ async def _judge(
                 decision=ApprovalOutcome.APPROVED,
                 tool_name=call.name,
                 via="auto",
-                standing_scope=decision.standing_scope,
+                standing_scope=None
+                if decision.standing_scope is None
+                else _STANDING_SCOPE_EVENT[decision.standing_scope],
             ),
         )
     return decision
