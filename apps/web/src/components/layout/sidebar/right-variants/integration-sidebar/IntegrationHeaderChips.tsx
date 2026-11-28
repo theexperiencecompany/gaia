@@ -3,7 +3,6 @@
 import { Avatar, Chip } from "@heroui/react";
 import { UserCircle02Icon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
-import { integrationConnectionState } from "@shared/utils";
 import { shapeVariants } from "@/components/shared/shape";
 import { toneVariants } from "@/components/shared/tone";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
@@ -37,10 +36,7 @@ export function IntegrationHeaderChips({
   return (
     <div className="flex items-center gap-2 flex-row mb-2">
       <IntegrationStatusChip
-        state={integrationConnectionState(
-          integration.status,
-          integration.managedBy,
-        )}
+        state={integration.connectionState}
         className={shapeVariants({ shape: "sm" })}
       />
       {integration.source === "custom" && (

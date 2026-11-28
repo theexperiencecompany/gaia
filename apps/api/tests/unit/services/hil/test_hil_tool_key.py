@@ -3,7 +3,9 @@
 import pytest
 
 from app.services.hil.tool_key import (
+    ConnectorCommand,
     MCPToolIdentity,
+    connector_command_key,
     hil_tool_key,
     mcp_tool_identity,
     parse_hil_tool_key,
@@ -28,6 +30,17 @@ class TestHilToolKey:
 
     def test_a_bare_key_parses_to_none(self) -> None:
         assert parse_hil_tool_key("GMAIL_SEND_EMAIL") is None
+
+    def test_a_connector_key_parses_back_to_its_connector_and_command_type(self) -> None:
+        command = ConnectorCommand(connector_id="c-1", command_type="POST /emails")
+
+        assert connector_command_key(command) == "connector:c-1:POST /emails"
+        assert parse_hil_tool_key(connector_command_key(command)) == command
+
+    @pytest.mark.parametrize("key", ["connector:c-1", "connector::pr create", "mcp:srv_a"])
+    def test_a_scoped_key_missing_a_half_is_malformed(self, key: str) -> None:
+        with pytest.raises(ValueError, match="Malformed"):
+            parse_hil_tool_key(key)
 
 
 @pytest.mark.unit

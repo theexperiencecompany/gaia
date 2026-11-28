@@ -73,7 +73,6 @@ class TestConnectPromptArguments:
         target = CustomMcpSubagent(
             id="abc123",
             name="My MCP",
-            managed_by="mcp",
             mcp_config=MCPConfig(server_url="https://example.com", requires_auth=True),
         )
         resolve = AsyncMock(return_value=target)

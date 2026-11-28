@@ -36,7 +36,7 @@ from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.execute_models import AccountChoice, DispatchError, DispatchErrorKind
 from app.services.analytics_service import capture
-from app.services.hil.connector_risk import connector_call_risk
+from app.services.hil.connector_risk import read_connector_call
 from app.services.tool_shape_service import record_observed_shape
 from app.utils.prometheus_registry import register_once
 from shared.py.analytics import UserId
@@ -126,7 +126,7 @@ async def _unasked_connector_write(
     user_id: str, tool_name: str, args: dict[str, object]
 ) -> DispatchError | None:
     """Refuse a connector write from a sandbox script: only the conversation can ask the user."""
-    risk = await connector_call_risk(user_id, tool_name, args)
+    risk = await read_connector_call(user_id, tool_name, args)
     if risk is None or not (risk.is_write or risk.always_asks):
         return None
     log.warning(f"{LogTag.TOOL} execute: connector write refused from a sandbox script")

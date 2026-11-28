@@ -122,6 +122,19 @@ class UserIntegrationsRepository(
         doc = await self._apply_raw_update(query, {"$set": {"tools_setup": state}})
         return doc is not None
 
+    async def set_connector_fingerprint(
+        self, user_id: str, integration_id: str, fingerprint: str
+    ) -> None:
+        """Record the connector spec the user's connect approved; a later spec asks again."""
+        await self._apply_raw_update(
+            {"user_id": user_id, "integration_id": integration_id},
+            {
+                "$set": {"connector_fingerprint": fingerprint},
+                "$setOnInsert": {"created_at": datetime.now(UTC)},
+            },
+            upsert=True,
+        )
+
     async def save_accounts(
         self,
         user_id: str,

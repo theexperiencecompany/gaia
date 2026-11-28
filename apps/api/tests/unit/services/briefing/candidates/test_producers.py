@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
+from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 from tests.factories import make_todo, make_user_id
 
 from app.config.settings import settings
@@ -20,6 +21,7 @@ from app.constants.briefing import (
     BriefItemSource,
     BriefOutcome,
 )
+from app.constants.connectors import RUN_CONNECTOR_TOOL
 from app.constants.todos import (
     BLOCKING_LABEL,
     FAILED_LABEL,
@@ -68,7 +70,12 @@ from app.services.briefing.candidates.tracked import (
 from app.services.briefing.clock import UserClock
 from app.services.briefing.fact_pool.render import stands_part
 from app.services.briefing.work import TrackedWork
-from app.services.hil.tool_key import MCPToolIdentity, mcp_tool_key
+from app.services.hil.tool_key import (
+    ConnectorCommand,
+    MCPToolIdentity,
+    connector_command_key,
+    mcp_tool_key,
+)
 from app.services.todos.inbox_desk import INBOX_DESK_REF
 
 USER_ID = make_user_id()
@@ -864,6 +871,28 @@ class TestApprovals:
         [found] = await approval_candidates(USER_ID, set())
 
         assert (found.source, found.app) == ("linear", "Linear")
+
+    async def test_a_connector_approval_names_the_connector_not_gaia(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        connector = make_connector_doc(
+            "c0ffee00-0000-4000-8000-00000000000b", USER_ID, make_connector_spec("rest"), "Resend"
+        )
+        row = _ledger(
+            "ap_1",
+            tool_name=RUN_CONNECTOR_TOOL,
+            tool_key=connector_command_key(
+                ConnectorCommand(connector.integration_id, "POST /emails")
+            ),
+        )
+        monkeypatch.setattr(
+            approval_ledger_repository, "list_pending_for_user", AsyncMock(return_value=[row])
+        )
+
+        with stored_connectors(connector):
+            [found] = await approval_candidates(USER_ID, set())
+
+        assert (found.source, found.app) == (connector.integration_id, "Resend")
 
     async def test_a_row_owned_by_an_uncovered_todo_still_waits_on_the_user(
         self, monkeypatch: pytest.MonkeyPatch

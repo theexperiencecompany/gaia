@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 import re
 
-from app.config.oauth_config import all_integrations, get_integration_by_id
+from app.config.oauth_config import all_integrations
 from app.constants.connectors import (
     CONNECTOR_CALL_TIMEOUT_SECONDS,
     CONNECTOR_SECRET_PASSWORD_PLACEHOLDER,
@@ -14,12 +14,14 @@ from app.constants.connectors import (
     CONNECTOR_STDERR_TAIL_BYTES,
     CONNECTOR_STDOUT_HEAD_BYTES,
     CONNECTOR_STDOUT_TAIL_BYTES,
-    MANAGED_BY_CONNECTOR,
 )
 from app.constants.log_tags import LogTag
-from app.db.repositories.integrations import integration_repository
-from app.models.connector_models import ConnectorKind, ConnectorSpec, InvalidConnectorKeyError
-from app.models.integration_models import Integration
+from app.db.repositories.user_integrations import user_integration_repository
+from app.models.connector_models import (
+    ConnectorSpec,
+    InvalidConnectorKeyError,
+    RestConnectorSpec,
+)
 from app.models.oauth_models import OAuthIntegration
 from app.services.connectors.commands import CallPlan, plan_call
 from app.services.connectors.install import install_hosts
@@ -40,6 +42,11 @@ from app.services.connectors.scripts.gaia_rest import (
 )
 from app.services.connectors.scrub import scrub, secret_pattern
 from app.services.connectors.selection import get_connector_runner
+from app.services.integrations.integration_resolver import (
+    IntegrationResolver,
+    ResolvedIntegration,
+)
+from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.utils.output_limiter import truncate_head_tail
 from shared.py.wide_events import log
 
@@ -84,39 +91,6 @@ class ConnectorCallResult:
     duration_ms: int
 
 
-def catalog_connector_doc(integration: OAuthIntegration) -> Integration | None:
-    """Project a catalog connector onto the document shape every connector path reads."""
-    if integration.connector_config is None:
-        return None
-    return Integration(
-        integration_id=integration.id,
-        name=integration.name,
-        description=integration.description,
-        category=integration.category,
-        managed_by=MANAGED_BY_CONNECTOR,
-        source="platform",
-        is_public=True,
-        created_by=None,
-        published_at=None,
-        clone_count=0,
-        connector_config=integration.connector_config,
-        requires_auth=True,
-        auth_type="bearer",
-        icon_url=integration.icon_url,
-        display_priority=integration.display_priority,
-        is_featured=integration.is_featured,
-    )
-
-
-def catalog_connectors_for(provider_domain: str) -> list[OAuthIntegration]:
-    """Return the catalog connectors GAIA ships for a provider's domain."""
-    return [
-        i
-        for i in all_integrations()
-        if i.connector_config is not None and i.connector_config.provider_domain == provider_domain
-    ]
-
-
 def catalog_connectors_named(word: str) -> list[OAuthIntegration]:
     """Return the catalog connectors a guessed id means: "vercel" is vercel-cli, "stripe" both Stripe's."""
     word = word.lower().strip()
@@ -128,31 +102,45 @@ def catalog_connectors_named(word: str) -> list[OAuthIntegration]:
     ]
 
 
-def spec_is_trusted(doc: Integration, user_id: str | None) -> bool:
+def spec_is_trusted(integration: ResolvedIntegration, user_id: str | None) -> bool:
     """Say whether GAIA or the user wrote the spec, so its read list and notes may steer their agent."""
-    return doc.source == "platform" or (user_id is not None and doc.created_by == user_id)
+    return integration.source == "platform" or (
+        user_id is not None and integration.created_by == user_id
+    )
 
 
-async def find_connector(connector_id: str) -> Integration | None:
-    """Return the catalog or custom connector with this id, whoever owns it."""
-    if (platform := get_integration_by_id(connector_id)) is not None:
-        return catalog_connector_doc(platform)
-    doc = await integration_repository.get_custom(connector_id)
-    if doc is None or doc.managed_by != MANAGED_BY_CONNECTOR or doc.connector_config is None:
-        return None
-    return doc
-
-
-async def load_connector(user_id: str, connector_id: str) -> tuple[Integration, ConnectorSpec]:
+async def load_connector(
+    user_id: str, connector_id: str
+) -> tuple[ResolvedIntegration, ConnectorSpec]:
     """Return the connector and its spec when it is in the catalog, the user's own, or published."""
-    doc = await find_connector(connector_id)
+    integration = await IntegrationResolver.resolve(connector_id)
     if (
-        doc is None
-        or doc.connector_config is None
-        or (doc.created_by != user_id and not doc.is_public)
+        integration is None
+        or integration.connector_config is None
+        or not (
+            integration.source == "platform"
+            or integration.created_by == user_id
+            or integration.is_public
+        )
     ):
         raise ConnectorNotFoundError(connector_id)
-    return doc, doc.connector_config
+    return integration, integration.connector_config
+
+
+async def connection_approves(user_id: str, connector_id: str, spec: ConnectorSpec) -> bool:
+    """Say whether the user's connect is live and approved this exact spec.
+
+    False means the connect card asks: never connected, disconnected, or the spec changed since.
+    """
+    record = await user_integration_repository.get_for_user(user_id, connector_id)
+    return record is not None and record.approves_connector(spec.trust_fingerprint())
+
+
+async def approved_secret(user_id: str, connector_id: str, spec: ConnectorSpec) -> str | None:
+    """Return the user's key when their connect approved this exact spec, else None."""
+    if not await connection_approves(user_id, connector_id, spec):
+        return None
+    return await MCPTokenStore(user_id).get_bearer_token(connector_id)
 
 
 _HALF_PLACEHOLDERS = (CONNECTOR_SECRET_USER_PLACEHOLDER, CONNECTOR_SECRET_PASSWORD_PLACEHOLDER)
@@ -181,7 +169,7 @@ def _render_template(template: str, secret: str) -> str:
 
 def bound_secrets(spec: ConnectorSpec, secret: str) -> list[str]:
     """Return every value of the secret a call holds: the whole key, plus each half a template takes."""
-    rest_templates = [spec.rest.auth_template] if spec.rest is not None else []
+    rest_templates = [spec.rest.auth_template] if isinstance(spec, RestConnectorSpec) else []
     templates = " ".join([f.template for f in spec.credential.files] + rest_templates)
     if not _takes_halves(templates):
         return [secret]
@@ -193,9 +181,9 @@ def bound_secrets(spec: ConnectorSpec, secret: str) -> list[str]:
 def _secret_bindings(
     spec: ConnectorSpec, secret: str
 ) -> tuple[dict[str, str], tuple[RunnerFile, ...]]:
-    if spec.kind is ConnectorKind.REST and spec.rest is not None:
+    if isinstance(spec, RestConnectorSpec):
         base_url = (
-            spec.rest_base_url(_secret_halves(secret)[CONNECTOR_SECRET_USER_PLACEHOLDER])
+            spec.base_url(_secret_halves(secret)[CONNECTOR_SECRET_USER_PLACEHOLDER])
             if spec.rest.uses_account
             else spec.rest.base_url
         )

@@ -7118,6 +7118,24 @@
             "title": "Capability",
             "type": "string"
           },
+          "command": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command"
+          },
+          "installs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Installs",
+            "type": "array"
+          },
           "keyLabel": {
             "title": "Keylabel",
             "type": "string"
@@ -13861,6 +13879,17 @@
         "title": "IntegrationConnectionRequiredGroupCard",
         "type": "object"
       },
+      "IntegrationConnectionState": {
+        "description": "How every surface presents one integration's connection, decided on the server alone.",
+        "enum": [
+          "connected",
+          "pending",
+          "expired",
+          "disconnected"
+        ],
+        "title": "IntegrationConnectionState",
+        "type": "string"
+      },
       "IntegrationContent": {
         "description": "Rich marketplace content shown only on the integration detail page.\n\nSerializes with camelCase aliases (use_cases -> useCases, how_it_works ->\nhowItWorks) so the nested object matches the camelCase contract the rest of\nthe public integration response already uses; without this the frontend\nreceives snake_case keys and silently falls back to generic content.",
         "properties": {
@@ -17713,6 +17742,11 @@
             "title": "Clonecount",
             "type": "integer"
           },
+          "connectionState": {
+            "$ref": "#/components/schemas/IntegrationConnectionState",
+            "description": "The state every surface renders; a connector added but never connected is not a pending sign-in.",
+            "readOnly": true
+          },
           "connector": {
             "anyOf": [
               {
@@ -17747,6 +17781,12 @@
           "description": {
             "title": "Description",
             "type": "string"
+          },
+          "disconnectRemoves": {
+            "description": "Whether disconnecting also removes it: a custom MCP goes, a connector stays to reconnect.",
+            "readOnly": true,
+            "title": "Disconnectremoves",
+            "type": "boolean"
           },
           "displayPriority": {
             "default": 0,
@@ -17895,7 +17935,9 @@
           "category",
           "source",
           "managedBy",
-          "status"
+          "status",
+          "connectionState",
+          "disconnectRemoves"
         ],
         "title": "MyIntegrationItem",
         "type": "object"

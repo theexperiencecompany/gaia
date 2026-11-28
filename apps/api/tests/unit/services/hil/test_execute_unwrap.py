@@ -132,7 +132,7 @@ class TestPolicyUnwrapsExecute:
                 new=AsyncMock(return_value=HILPreferences(mode="always_allow")),
             ),
         ):
-            assert await resolve_policy(request, USER_ID, "manage_linked_account") == "ask"
+            assert await resolve_policy(request, USER_ID, "manage_linked_account", None) == "ask"
 
     async def test_destructive_tool_through_execute_classifies_the_real_tool(self) -> None:
         request = execute_request("GMAIL_DELETE_EMAIL", {"message_id": "m1"})
@@ -147,7 +147,7 @@ class TestPolicyUnwrapsExecute:
             ),
             patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)) as classify,
         ):
-            policy = await resolve_policy(request, USER_ID, "GMAIL_DELETE_EMAIL")
+            policy = await resolve_policy(request, USER_ID, "GMAIL_DELETE_EMAIL", None)
         assert policy == "ask"
         # The classifier must see the REAL tool — its name AND its description,
         # not the proxy's ("Run an integration tool by name.").
@@ -175,7 +175,7 @@ class TestPolicyUnwrapsExecute:
             ),
             patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)) as classify,
         ):
-            assert await resolve_policy(request, USER_ID, "mcp_delete_workspace") == "ask"
+            assert await resolve_policy(request, USER_ID, "mcp_delete_workspace", None) == "ask"
         assert classify.await_args.args[1] == "Delete a workspace."
         assert classify.await_args.kwargs["destructive_hint"] is True
 
@@ -205,7 +205,7 @@ class TestPolicyUnwrapsExecute:
         ):
             repo.find_classification = AsyncMock(return_value=None)
             repo.upsert_classification = AsyncMock()
-            assert await resolve_policy(request, USER_ID, "delete_item") == "ask"
+            assert await resolve_policy(request, USER_ID, "delete_item", None) == "ask"
 
         assert repo.find_classification.await_args.args[0] == "mcp:custom_srv:delete_item"
         assert repo.upsert_classification.await_args.args[0].tool_name == (
@@ -235,7 +235,7 @@ class TestPolicyUnwrapsExecute:
             ),
             patch(f"{CLASSIFICATION}.ainvoke_structured", new=AsyncMock()) as llm,
         ):
-            assert await resolve_policy(request, USER_ID, "drop_db") == "ask"
+            assert await resolve_policy(request, USER_ID, "drop_db", None) == "ask"
         assert llm.await_count == 0
 
     async def test_readonly_tool_through_execute_is_allowed(self) -> None:
@@ -251,4 +251,4 @@ class TestPolicyUnwrapsExecute:
             ),
             patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)),
         ):
-            assert await resolve_policy(request, USER_ID, "GMAIL_FETCH_EMAILS") == "allow"
+            assert await resolve_policy(request, USER_ID, "GMAIL_FETCH_EMAILS", None) == "allow"

@@ -1,8 +1,5 @@
 import type { MyIntegrationItem } from "@shared/api/generated";
-import {
-  INTEGRATION_STATE_ORDER,
-  integrationConnectionState,
-} from "@shared/utils";
+import { INTEGRATION_STATE_ORDER } from "@shared/utils";
 import type { IntegrationStatus } from "../types";
 
 /** Whether a connected integration is still discovering its tools, as the server reports it. */
@@ -17,10 +14,8 @@ export function byConnectionStateThenName(
   a: MyIntegrationItem,
   b: MyIntegrationItem,
 ): number {
-  const priorityA =
-    INTEGRATION_STATE_ORDER[integrationConnectionState(a.status, a.managedBy)];
-  const priorityB =
-    INTEGRATION_STATE_ORDER[integrationConnectionState(b.status, b.managedBy)];
+  const priorityA = INTEGRATION_STATE_ORDER[a.connectionState];
+  const priorityB = INTEGRATION_STATE_ORDER[b.connectionState];
 
   if (priorityA !== priorityB) return priorityA - priorityB;
   return a.name.localeCompare(b.name);
@@ -30,8 +25,8 @@ export function byConnectionStateThenName(
  * The connection status of one integration, for surfaces outside the
  * integrations page.
  *
- * Carries the raw `status`, not just `connected`: without it a caller cannot
- * tell an integration that was never set up from one whose grant died, and
+ * Carries the server's `connectionState`, not just `connected`: without it a caller
+ * cannot tell an integration that was never set up from one whose grant died, and
  * renders a first-time "Connect" for both.
  */
 export function findIntegrationStatus(
@@ -45,7 +40,8 @@ export function findIntegrationStatus(
 
   return {
     integrationId: item.id,
-    connected: item.status === "connected",
+    connected: item.connectionState === "connected",
     status: item.status,
+    connectionState: item.connectionState,
   };
 }

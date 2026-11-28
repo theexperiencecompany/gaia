@@ -81,6 +81,8 @@ const gmail: MyIntegrationItem = {
   description: "Email",
   category: "communication",
   status: "connected",
+  connectionState: "connected",
+  disconnectRemoves: false,
   managedBy: "composio",
   source: "platform",
   slug: "gmail",

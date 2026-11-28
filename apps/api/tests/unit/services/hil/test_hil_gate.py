@@ -185,7 +185,7 @@ class TestTheApprovalCardNamesTheIntegration:
             ),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock()) as gated,
         ):
-            name = await _integration_name_for(make_request(), USER_ID, "GMAIL_SEND_EMAIL")
+            name = await _integration_name_for(make_request(), USER_ID, "GMAIL_SEND_EMAIL", None)
         assert name == "Gmail"
         gated.assert_not_awaited()
 
@@ -203,7 +203,7 @@ class TestTheApprovalCardNamesTheIntegration:
                 new=AsyncMock(return_value=SimpleNamespace(name="Acme Tracker")),
             ) as resolve,
         ):
-            name = await _integration_name_for(request, USER_ID, "delete_item")
+            name = await _integration_name_for(request, USER_ID, "delete_item", None)
         assert name == "Acme Tracker"
         gated.assert_awaited_once_with(request, USER_ID, "delete_item")
         resolve.assert_awaited_once_with("custom_srv")
@@ -218,7 +218,7 @@ class TestTheApprovalCardNamesTheIntegration:
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=tool)),
             patch(f"{MODULE}.IntegrationResolver.resolve", new=AsyncMock(return_value=None)),
         ):
-            name = await _integration_name_for(make_request(), USER_ID, "delete_item")
+            name = await _integration_name_for(make_request(), USER_ID, "delete_item", None)
         assert name == "gone_srv"
 
     async def test_a_tool_with_no_category_and_no_integration_names_nothing(self) -> None:
@@ -227,5 +227,5 @@ class TestTheApprovalCardNamesTheIntegration:
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=make_tool())),
             patch(f"{MODULE}.IntegrationResolver.resolve", new=AsyncMock()) as resolve,
         ):
-            assert await _integration_name_for(make_request(), USER_ID, "send_email") is None
+            assert await _integration_name_for(make_request(), USER_ID, "send_email", None) is None
         resolve.assert_not_awaited()

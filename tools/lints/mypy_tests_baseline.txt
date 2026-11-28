@@ -168,7 +168,6 @@ apps/api/tests/unit/patches/test_openrouter_cumulative_usage_patch.py	method-ass
 apps/api/tests/unit/patches/test_openrouter_cumulative_usage_patch.py	override
 apps/api/tests/unit/sandbox/test_legacy_workspace_migration.py	attr-defined
 apps/api/tests/unit/sandbox/test_lifecycle_eviction.py	attr-defined
-apps/api/tests/unit/sandbox/test_lifecycle_local.py	attr-defined
 apps/api/tests/unit/sandbox/test_local_sandbox.py	attr-defined
 apps/api/tests/unit/sandbox/test_local_sandbox.py	func-returns-value
 apps/api/tests/unit/sandbox/test_local_sandbox.py	unused-ignore

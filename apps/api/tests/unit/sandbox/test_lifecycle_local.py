@@ -18,10 +18,16 @@ import uuid
 import pytest
 from tests.helpers import captured_wide_event
 
-from app.constants.sandbox import CODE_EXECUTION_DISABLED_MESSAGE
+from app.config.settings import settings
+from app.constants.sandbox import (
+    CODE_EXECUTION_DISABLED_MESSAGE,
+    SANDBOX_AGENTS_SETUP_TIMEOUT_SECONDS,
+)
+from app.services.agent_lab.agents_home import build_agents_setup_command
+from app.services.agent_lab.sandbox_events import SandboxEventKind
 from app.services.sandbox import lifecycle
-from app.services.sandbox.errors import CodeExecutionDisabledError
-from app.services.sandbox.local_sandbox import LocalDockerSandbox
+from app.services.sandbox.errors import CodeExecutionDisabledError, SandboxAcquisitionError
+from app.services.sandbox.local_sandbox import LocalDockerSandbox, pop_local_sandbox
 from app.services.storage.metrics import FsOps, flush_fs_metrics, peek_fs_metrics
 
 
@@ -45,9 +51,9 @@ def _fake_local_sandbox(alive: bool = True, *, created: bool = False) -> Any:
 def _selfhost_no_key(*, local_code_sandbox: bool = True) -> Iterator[None]:
     """Flip settings to self-host with NO resolvable E2B credential."""
     with (
-        patch.object(lifecycle.settings, "ENV", "selfhost"),
-        patch.object(lifecycle.settings, "LOCAL_CODE_SANDBOX", local_code_sandbox),
-        patch.object(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value=None)),
+        patch.object(settings, "ENV", "selfhost"),
+        patch.object(settings, "LOCAL_CODE_SANDBOX", local_code_sandbox),
+        patch.object(lifecycle, "resolved_e2b_api_key", AsyncMock(return_value=None)),
     ):
         yield
 
@@ -60,8 +66,8 @@ def _selfhost_no_key(*, local_code_sandbox: bool = True) -> Iterator[None]:
 async def test_use_local_sandbox_requires_selfhost_and_no_resolvable_key() -> None:
     """Read the credential seam, not the env var, to pick the backend."""
     with (
-        patch.object(lifecycle.settings, "ENV", "selfhost"),
-        patch.object(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value="k")),
+        patch.object(settings, "ENV", "selfhost"),
+        patch.object(lifecycle, "resolved_e2b_api_key", AsyncMock(return_value="k")),
     ):
         assert await lifecycle.use_local_sandbox() is False
 
@@ -69,8 +75,8 @@ async def test_use_local_sandbox_requires_selfhost_and_no_resolvable_key() -> No
         assert await lifecycle.use_local_sandbox() is True
 
     with (
-        patch.object(lifecycle.settings, "ENV", "production"),
-        patch.object(lifecycle.settings, "LOCAL_CODE_SANDBOX", True),
+        patch.object(settings, "ENV", "production"),
+        patch.object(settings, "LOCAL_CODE_SANDBOX", True),
     ):
         assert await lifecycle.use_local_sandbox() is False
 
@@ -92,9 +98,9 @@ async def test_selfhost_without_the_opt_in_refuses_code_execution_with_the_fix(
 
 async def test_an_e2b_key_runs_code_without_the_local_opt_in() -> None:
     with (
-        patch.object(lifecycle.settings, "ENV", "selfhost"),
-        patch.object(lifecycle.settings, "LOCAL_CODE_SANDBOX", False),
-        patch.object(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value="k")),
+        patch.object(settings, "ENV", "selfhost"),
+        patch.object(settings, "LOCAL_CODE_SANDBOX", False),
+        patch.object(lifecycle, "resolved_e2b_api_key", AsyncMock(return_value="k")),
     ):
         assert await lifecycle.use_local_sandbox() is False
 
@@ -114,7 +120,7 @@ async def test_selfhost_without_an_e2b_key_yields_the_local_sandbox(
         # Not one byte of the E2B machinery may run in local mode.
         e2b_acquire.assert_not_awaited()
     finally:
-        lifecycle.pop_local_sandbox(uid)
+        pop_local_sandbox(uid)
 
 
 async def test_a_recreated_local_container_reports_the_replacement_like_e2b(
@@ -130,17 +136,17 @@ async def test_a_recreated_local_container_reports_the_replacement_like_e2b(
             async with lifecycle.acquire_sandbox(uid):
                 pass
         sbx.commands.run.assert_awaited_once_with(
-            lifecycle.build_agents_setup_command(),
-            timeout=lifecycle.SANDBOX_AGENTS_SETUP_TIMEOUT_SECONDS,
+            build_agents_setup_command(),
+            timeout=SANDBOX_AGENTS_SETUP_TIMEOUT_SECONDS,
         )
         report.assert_awaited_once_with(
             uid,
-            lifecycle.SandboxEventKind.REPLACED,
+            SandboxEventKind.REPLACED,
             "the sandbox was replaced, so the coding agents' processes stopped; "
             "no save existed to restore",
         )
     finally:
-        lifecycle.pop_local_sandbox(uid)
+        pop_local_sandbox(uid)
 
 
 async def test_reusing_a_running_local_container_reports_nothing(
@@ -157,7 +163,7 @@ async def test_reusing_a_running_local_container_reports_nothing(
         sbx.commands.run.assert_not_awaited()
         report.assert_not_awaited()
     finally:
-        lifecycle.pop_local_sandbox(uid)
+        pop_local_sandbox(uid)
 
 
 async def test_selfhost_with_an_e2b_key_stays_on_the_e2b_path(
@@ -169,8 +175,8 @@ async def test_selfhost_with_an_e2b_key_stays_on_the_e2b_path(
     sbx_e2b = AsyncMock()
     entry = PooledSandbox(sandbox=sbx_e2b)
     with (
-        patch.object(lifecycle.settings, "ENV", "selfhost"),
-        patch.object(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value="test-e2b-key")),
+        patch.object(settings, "ENV", "selfhost"),
+        patch.object(lifecycle, "resolved_e2b_api_key", AsyncMock(return_value="test-e2b-key")),
         patch.object(lifecycle, "_template_for", AsyncMock(return_value="gaia-coder")),
         patch.object(lifecycle, "_acquire_or_create", AsyncMock(return_value=entry)),
         patch.object(lifecycle, "e2b_sandbox_repository", AsyncMock()),
@@ -188,14 +194,14 @@ async def test_production_without_a_key_stays_on_the_e2b_path(
     # Only selfhost routes to Docker-exec; a misconfigured production instance
     # must fail loudly on the E2B path, not silently fall back to containers.
     uid = _uid()
-    error = AsyncMock(side_effect=lifecycle.SandboxAcquisitionError("E2B_API_KEY"))
+    error = AsyncMock(side_effect=SandboxAcquisitionError("E2B_API_KEY"))
     with (
-        patch.object(lifecycle.settings, "ENV", "production"),
-        patch.object(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value=None)),
+        patch.object(settings, "ENV", "production"),
+        patch.object(lifecycle, "resolved_e2b_api_key", AsyncMock(return_value=None)),
         patch.object(lifecycle, "_template_for", AsyncMock(return_value="gaia-coder")),
         patch.object(lifecycle, "_acquire_or_create", error),
     ):
-        with pytest.raises(lifecycle.SandboxAcquisitionError, match="E2B_API_KEY"):
+        with pytest.raises(SandboxAcquisitionError, match="E2B_API_KEY"):
             async with lifecycle.acquire_sandbox(uid):
                 pass  # pragma: no cover — never reached
 
@@ -206,7 +212,7 @@ async def test_an_empty_user_id_is_rejected_before_any_local_work(
     get_local = MagicMock()
     monkeypatch.setattr(lifecycle, "get_local_sandbox", get_local)
     with _selfhost_no_key():
-        with pytest.raises(lifecycle.SandboxAcquisitionError, match="user_id"):
+        with pytest.raises(SandboxAcquisitionError, match="user_id"):
             async with lifecycle.acquire_sandbox(""):
                 pass  # pragma: no cover
     get_local.assert_not_called()
@@ -233,7 +239,7 @@ async def test_a_tool_failure_with_a_live_container_keeps_the_cached_handle(
         sbx.kill.assert_not_awaited()
         pop.assert_not_called()
     finally:
-        lifecycle.pop_local_sandbox(uid)
+        pop_local_sandbox(uid)
 
 
 async def test_a_tool_failure_with_a_dead_container_evicts_and_kills(

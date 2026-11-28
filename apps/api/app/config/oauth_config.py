@@ -2270,16 +2270,9 @@ def get_integration_by_id(integration_id: str) -> OAuthIntegration | None:
     return next((i for i in all_integrations() if i.id == integration_id), None)
 
 
-def provider_siblings(integration_id: str) -> list[OAuthIntegration]:
-    """Return the other integrations that reach the same provider as this one."""
-    integration = get_integration_by_id(integration_id)
-    if integration is None:
-        return []
-    return [
-        other
-        for other in all_integrations()
-        if other.id != integration_id and other.provider_key == integration.provider_key
-    ]
+def integrations_for_provider(provider_key: str) -> list[OAuthIntegration]:
+    """Return every integration that reaches one provider, by OAuthIntegration.provider_key."""
+    return [i for i in all_integrations() if i.provider_key == provider_key]
 
 
 def canonical_integration_id(integration_id: str) -> str:

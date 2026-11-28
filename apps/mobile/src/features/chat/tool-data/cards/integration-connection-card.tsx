@@ -1,6 +1,7 @@
 import {
   connectionPromptState,
   type IntegrationConnectionData,
+  integrationConnectionState,
   PROMPT_ACTION_LABEL,
 } from "@gaia/shared";
 import { Button, Chip } from "heroui-native";
@@ -67,7 +68,7 @@ export function IntegrationConnectionCard({
 
   const state = connectionPromptState(
     { expired, add_account },
-    integration.status,
+    integrationConnectionState(integration.status),
   );
   const isConnected = state === "connected";
   const isAvailable =

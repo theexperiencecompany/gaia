@@ -1,16 +1,24 @@
 """A connector: any CLI, REST API or SDK GAIA runs with the user's key, described as data.
 
-CLI, REST and SDK are presets of one spec. Each call runs in a fresh runner that
+CLI, REST and SDK are the three shapes of one spec, told apart by kind. Each call runs in a fresh runner that
 holds the credential for that one call (see app/services/connectors/).
 """
 
 from enum import StrEnum
 import hashlib
 import re
-from typing import Self
+from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
 from pydantic.alias_generators import to_camel
 import regex
 
@@ -311,21 +319,15 @@ class RestConfig(BaseModel):
         return self
 
 
-class ConnectorSpec(BaseModel):
-    """Everything GAIA needs to install, authenticate, run, classify and verify one connector."""
+class _ConnectorSpecBase(BaseModel):
+    """What every connector preset shares: the provider, the install, the key's slots, the reach."""
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: ConnectorKind
     provider_domain: str = Field(description="The provider's own registrable domain, e.g. fly.io")
     capability: str = Field(
         min_length=1, max_length=140, description="One line: what GAIA can do with it"
     )
-    command: str | None = Field(
-        default=None, description="CLI: the executable the args run against"
-    )
-    sdk_runtime: SdkRuntime | None = None
-    rest: RestConfig | None = None
     install: list[InstallPackage] = Field(default_factory=list, max_length=MAX_CONNECTOR_PACKAGES)
     credential: CredentialBinding = Field(default_factory=CredentialBinding)
     usage: UsageDocs = Field(default_factory=UsageDocs)
@@ -349,43 +351,6 @@ class ConnectorSpec(BaseModel):
             if not _HOST_RE.fullmatch(host):
                 raise ValueError(f"invalid host {host!r}")
         return sorted(set(hosts))
-
-    @model_validator(mode="after")
-    def _preset_shape(self) -> Self:
-        match self.kind:
-            case ConnectorKind.CLI:
-                if not self.command or not _COMMAND_RE.fullmatch(self.command):
-                    raise ValueError("a cli connector names its executable in command")
-                if self.rest or self.sdk_runtime:
-                    raise ValueError("a cli connector takes no rest or sdk_runtime")
-            case ConnectorKind.REST:
-                if self.rest is None or self.command or self.sdk_runtime:
-                    raise ValueError("a rest connector takes rest and nothing else")
-                if self.credential.env or self.credential.files:
-                    raise ValueError("a rest connector's key goes in rest.auth_*, not env/files")
-                base_host = urlsplit(self.rest.base_url_for(_SAMPLE_ACCOUNT)).hostname or ""
-                if not host_allowed(base_host, self.allowed_hosts):
-                    raise ValueError(f"rest.base_url's host {base_host!r} must be in allowed_hosts")
-            case ConnectorKind.SDK:
-                if self.sdk_runtime is None or self.command or self.rest:
-                    raise ValueError("an sdk connector takes sdk_runtime and nothing else")
-        if self.kind is not ConnectorKind.REST and not (
-            self.credential.env or self.credential.files
-        ):
-            raise ValueError("bind the secret to at least one env var or file")
-        return self
-
-    def rest_base_url(self, account: str) -> str:
-        """Return the base URL a call goes to for this account, refused when it leaves allowed_hosts."""
-        if self.rest is None:
-            raise ValueError("only a rest connector has a base URL")
-        url = self.rest.base_url_for(account)
-        host = urlsplit(url).hostname or ""
-        if not host_allowed(host, self.allowed_hosts):
-            raise InvalidConnectorKeyError(
-                f"the key's account makes a host, {host!r}, outside allowed_hosts"
-            )
-        return url
 
     def missing_builds(self) -> dict[str, list[str]]:
         """Name each binary with no build for some runner CPU: cloud runs amd64, self-host may be arm64.
@@ -418,6 +383,81 @@ class ConnectorSpec(BaseModel):
         return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+class _BindsSecretInRunner(_ConnectorSpecBase):
+    """A preset whose own code reads the key, so the spec names the env vars or files it goes in."""
+
+    @model_validator(mode="after")
+    def _secret_is_bound(self) -> Self:
+        if not (self.credential.env or self.credential.files):
+            raise ValueError("bind the secret to at least one env var or file")
+        return self
+
+
+class CliConnectorSpec(_BindsSecretInRunner):
+    """A CLI: the agent passes the args after the executable, never a shell string."""
+
+    kind: Literal[ConnectorKind.CLI]
+    command: str = Field(
+        pattern=_COMMAND_RE.pattern, description="The executable the args run against"
+    )
+
+
+class RestConnectorSpec(_ConnectorSpecBase):
+    """A REST API: GAIA's request helper holds the key and fixes the base URL."""
+
+    kind: Literal[ConnectorKind.REST]
+    rest: RestConfig
+
+    @model_validator(mode="after")
+    def _key_reaches_only_the_base_url(self) -> Self:
+        if self.credential.env or self.credential.files:
+            raise ValueError("a rest connector's key goes in rest.auth_*, not env/files")
+        base_host = urlsplit(self.rest.base_url_for(_SAMPLE_ACCOUNT)).hostname or ""
+        if not host_allowed(base_host, self.allowed_hosts):
+            raise ValueError(f"rest.base_url's host {base_host!r} must be in allowed_hosts")
+        return self
+
+    def base_url(self, account: str) -> str:
+        """Return the base URL a call goes to for this account, refused when it leaves allowed_hosts."""
+        url = self.rest.base_url_for(account)
+        host = urlsplit(url).hostname or ""
+        if not host_allowed(host, self.allowed_hosts):
+            raise InvalidConnectorKeyError(
+                f"the key's account makes a host, {host!r}, outside allowed_hosts"
+            )
+        return url
+
+
+class SdkConnectorSpec(_BindsSecretInRunner):
+    """An SDK: the agent passes a script the runtime's interpreter runs with the installed packages."""
+
+    kind: Literal[ConnectorKind.SDK]
+    sdk_runtime: SdkRuntime
+
+
+# Everything GAIA needs to install, authenticate, run, classify and verify one connector.
+ConnectorSpec = Annotated[
+    CliConnectorSpec | RestConnectorSpec | SdkConnectorSpec, Field(discriminator="kind")
+]
+_CONNECTOR_SPEC: TypeAdapter[ConnectorSpec] = TypeAdapter(ConnectorSpec)
+
+
+def parse_connector_spec(data: object) -> ConnectorSpec:
+    """Validate a spec the agent or the catalog wrote: an unknown field is refused, not dropped."""
+    return _CONNECTOR_SPEC.validate_python(data)
+
+
+def _read_stored_spec(value: object) -> object:
+    # A stored spec outlives the schema that wrote it: a field since removed must not fail the read.
+    if isinstance(value, dict):
+        return _CONNECTOR_SPEC.validate_python(value, extra="ignore")
+    return value
+
+
+# A spec as read back from the integrations collection.
+StoredConnectorSpec = Annotated[ConnectorSpec, BeforeValidator(_read_stored_spec)]
+
+
 class ConnectorCardInfo(BaseModel):
     """What a connector's connect card shows before the user hands over a key."""
 
@@ -428,12 +468,43 @@ class ConnectorCardInfo(BaseModel):
     allowed_hosts: list[str]
     key_label: str
     token_url: str | None = None
+    # An agent-drafted or published spec only: GAIA vouches for a catalog one's install and command.
+    installs: list[str] = Field(default_factory=list)
+    command: str | None = None
 
     @classmethod
-    def from_spec(cls, spec: ConnectorSpec) -> "ConnectorCardInfo":
+    def from_spec(cls, spec: ConnectorSpec, *, from_catalog: bool) -> "ConnectorCardInfo":
         return cls(
             capability=spec.capability,
             allowed_hosts=spec.allowed_hosts,
             key_label=spec.credential.label,
             token_url=spec.credential.token_url,
+            installs=[] if from_catalog else [_install_line(p) for p in spec.install],
+            command=None if from_catalog else _command_shape(spec),
         )
+
+
+_SDK_INTERPRETERS = {SdkRuntime.PYTHON: "python3", SdkRuntime.NODE: "node"}
+_SDK_SCRIPT_FLAGS = {SdkRuntime.PYTHON: "-c", SdkRuntime.NODE: "-e"}
+
+
+def sdk_interpreter(runtime: SdkRuntime) -> str:
+    """Return the executable an SDK connector's script runs under."""
+    return _SDK_INTERPRETERS[runtime]
+
+
+def _install_line(package: InstallPackage) -> str:
+    if package.manager is PackageManager.BINARY:
+        return f"{package.name} {package.version} from {package.url}"
+    return f"{package.manager.value} {package.name} {package.version}"
+
+
+def _command_shape(spec: ConnectorSpec) -> str:
+    match spec:
+        case CliConnectorSpec():
+            return f"{spec.command} ..."
+        case RestConnectorSpec():
+            return f"METHOD {spec.rest.base_url}/..."
+        case SdkConnectorSpec():
+            runtime = spec.sdk_runtime
+            return f"{sdk_interpreter(runtime)} {_SDK_SCRIPT_FLAGS[runtime]} <script>"

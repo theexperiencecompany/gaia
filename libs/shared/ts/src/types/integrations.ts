@@ -10,6 +10,7 @@
  */
 import type {
   CommunityIntegrationCreator,
+  IntegrationConnectionState,
   IntegrationTool,
   MyIntegrationItem,
 } from "../api/generated";
@@ -138,12 +139,14 @@ export interface CommunityIntegration {
 export interface IntegrationStatusRecord {
   integrationId: string;
   connected: boolean;
-  /**
-   * The raw backend status. `connected` alone cannot tell a never-connected
-   * integration from one whose grant died, so any surface rendering a CTA reads
-   * this (via `integrationConnectionState`) instead of saying "Connect" for both.
-   */
+  /** The raw backend status. */
   status: IntegrationStatusValue;
+  /**
+   * The state the server decided this integration is in. `connected` alone cannot
+   * tell a never-connected integration from one whose grant died, so any surface
+   * rendering a CTA reads this instead of saying "Connect" for both.
+   */
+  connectionState: IntegrationConnectionState;
   lastConnected?: string;
   error?: string;
   metadata?: Record<string, unknown>;

@@ -8,7 +8,14 @@ calls do.
 from dataclasses import dataclass
 from enum import StrEnum
 
-from app.models.connector_models import ConnectorKind, ConnectorSpec, IdentityExtractor, SdkRuntime
+from app.models.connector_models import (
+    CliConnectorSpec,
+    ConnectorSpec,
+    IdentityExtractor,
+    RestConnectorSpec,
+    SdkConnectorSpec,
+    SdkRuntime,
+)
 from app.services.connectors.connect import extract_identity
 from app.services.connectors.runner import ConnectorRunner
 from app.services.connectors.service import (
@@ -72,7 +79,7 @@ async def call(spec: ConnectorSpec, argv: list[str], target: Target) -> CallOutp
     return CallOutput(result.failure, result.stdout, result.stderr)
 
 
-def _installed_check(spec: ConnectorSpec) -> list[str]:
+def _installed_check(spec: SdkConnectorSpec) -> list[str]:
     names = ", ".join(repr(p.name) for p in spec.install)
     if spec.sdk_runtime is SdkRuntime.NODE:
         return ["-e", f"for (const n of [{names}]) require.resolve(n); console.log('installed')"]
@@ -82,12 +89,12 @@ def _installed_check(spec: ConnectorSpec) -> list[str]:
 
 async def install_stage(spec: ConnectorSpec, runner: ConnectorRunner) -> StageResult:
     """Install the pinned packages and run something that needs them, with a key that works nowhere."""
-    match spec.kind:
-        case ConnectorKind.REST:
+    match spec:
+        case RestConnectorSpec():
             return StageResult(Stage.INSTALL, Outcome.SKIP, "REST: nothing to install")
-        case ConnectorKind.CLI:
+        case CliConnectorSpec():
             argv = spec.usage.help_args
-        case ConnectorKind.SDK:
+        case SdkConnectorSpec():
             argv = _installed_check(spec)
     output = await call(spec, argv, Target(runner, BAD_KEY))
     if output.failure is not None:

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from app.config.oauth_config import get_integration_by_id
 from app.constants.log_tags import LogTag
 from app.db.repositories.integrations import integration_repository
+from app.models.connector_models import ConnectorSpec
 from app.models.mcp_config import MCPConfig
 from app.models.oauth_models import ManagedBy, OAuthIntegration
 from shared.py.wide_events import log
@@ -33,6 +34,11 @@ class ResolvedIntegration:
     platform_integration: OAuthIntegration | None
     custom_doc: dict | None
     icon_url: str | None = None
+    # A connector's spec; None for an MCP or Composio integration.
+    connector_config: ConnectorSpec | None = None
+    # A custom integration's creator and whether they published it; a platform one has neither.
+    created_by: str | None = None
+    is_public: bool = False
 
 
 class IntegrationResolver:
@@ -64,6 +70,7 @@ class IntegrationResolver:
                 platform_integration=platform_integration,
                 custom_doc=None,
                 icon_url=platform_integration.icon_url,
+                connector_config=platform_integration.connector_config,
             )
 
         # Custom only: a tools-only stub (store_tools upserts one per platform id) is not an Integration.
@@ -117,6 +124,9 @@ class IntegrationResolver:
                 platform_integration=None,
                 custom_doc=integration.model_dump(),
                 icon_url=integration.icon_url,
+                connector_config=integration.connector_config,
+                created_by=integration.created_by,
+                is_public=integration.is_public,
             )
 
         return None

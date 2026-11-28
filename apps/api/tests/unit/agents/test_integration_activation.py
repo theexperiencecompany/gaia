@@ -72,7 +72,7 @@ def _auth_mcp() -> MagicMock:
 
 
 def _custom_mcp() -> CustomMcpSubagent:
-    return CustomMcpSubagent(id="abc123", name="Scholar", managed_by="mcp")
+    return CustomMcpSubagent(id="abc123", name="Scholar")
 
 
 def _named_tools(*names: str) -> list[BaseTool]:
@@ -161,7 +161,7 @@ class TestActivationContext:
         doc = MagicMock(description="Searches papers.", connector_config=None)
         lookup = AsyncMock(return_value=doc)
         monkeypatch.setattr(integration_repository, "get", lookup)
-        custom = CustomMcpSubagent(id="abc123", name="Scholar", managed_by="mcp")
+        custom = CustomMcpSubagent(id="abc123", name="Scholar")
 
         context = await _activation_context(custom, "u1", True)
 
@@ -562,7 +562,7 @@ class TestActivateIntegrationTool:
 
     async def test_a_custom_mcp_the_user_never_added_is_unknown_and_not_named(self) -> None:
         """Another user's private custom MCP must not be activatable, nor reveal its name."""
-        someone_elses = CustomMcpSubagent(id="abc123", name="Secret Project Wiki", managed_by="mcp")
+        someone_elses = CustomMcpSubagent(id="abc123", name="Secret Project Wiki")
         connect = AsyncMock()
         with (
             patch(f"{_MOD}.get_integration_target", new=AsyncMock(return_value=someone_elses)),
@@ -1150,7 +1150,7 @@ def test_another_tools_artifact_never_reads_as_an_activation() -> None:
 
 
 def test_only_registry_backed_integrations_are_registered() -> None:
-    custom = CustomMcpSubagent(id="abc123", name="Wiki", managed_by="mcp")
+    custom = CustomMcpSubagent(id="abc123", name="Wiki")
     gmail = _subagent()
 
     assert integration_activation._registry_backed(custom) is None

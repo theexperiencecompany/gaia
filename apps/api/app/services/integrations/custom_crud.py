@@ -102,7 +102,7 @@ async def create_custom_integration(
     )
 
     try:
-        await integration_repository.create(integration)
+        await insert_custom_integration(user_id, integration)
     except AlreadyExistsError:
         winner = await integration_repository.find_custom_by_server_url(request.server_url, user_id)
         if winner is None:
@@ -113,10 +113,18 @@ async def create_custom_integration(
             integration_id=winner.integration_id,
         )
         return winner
+    return integration
 
+
+async def insert_custom_integration(user_id: str, integration: Integration) -> None:
+    """Store a new custom integration and add it to its creator's workspace, undoing the store on failure.
+
+    Raises AlreadyExistsError when the creator already holds its dedup key (a unique index).
+    """
+    await integration_repository.create(integration)
     try:
         await add_user_integration(
-            user_id, integration_id, initial_status=IntegrationStatus.CREATED
+            user_id, integration.integration_id, initial_status=IntegrationStatus.CREATED
         )
     except Exception as e:
         log.error(
@@ -125,10 +133,8 @@ async def create_custom_integration(
             error_type=type(e).__name__,
             user_id=user_id,
         )
-        await integration_repository.delete(integration_id)
+        await integration_repository.delete(integration.integration_id)
         raise
-
-    return integration
 
 
 async def _build_updated_mcp_config(
