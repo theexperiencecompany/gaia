@@ -1,30 +1,40 @@
-"""Self-host connector egress: a call's only way out is a proxy that reaches the spec's hosts.
+"""Self-host connector egress: a container's only way out is a proxy that reaches its hosts.
 
-Each call gets its own internal docker network, which has no route out and no
-DNS for outside names, and one squid container on that network and the sandbox
-bridge. Squid allows CONNECT to port 443 of the call's hosts and nothing else,
-and never sees inside the TLS. A tool that ignores the proxy env reaches nothing.
+Each call, and each image's install, gets its own internal docker network, which has
+no route out and no DNS for outside names, and one squid container on that network
+and the sandbox bridge. Squid allows CONNECT to port 443 of the hosts and nothing
+else (an install may also fetch plain http, which apt uses), and never sees inside
+the TLS. A tool that ignores the proxy env reaches nothing.
+
+Everything is labelled with when it expires, so what a crashed process left behind
+is swept the next time a process runs a connector (sweep_expired).
 """
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 import re
+import time
 
 from app.constants.connectors import (
+    CONNECTOR_DOCKER_EXPIRES_LABEL,
     CONNECTOR_DOCKER_LABEL,
     CONNECTOR_EGRESS_PROXY_BINARY,
     CONNECTOR_EGRESS_PROXY_IMAGE,
     CONNECTOR_EGRESS_PROXY_MEMORY_LIMIT,
     CONNECTOR_EGRESS_PROXY_PIDS_LIMIT,
     CONNECTOR_EGRESS_PROXY_PORT,
+    CONNECTOR_SANDBOX_LIFETIME_SECONDS,
 )
+from app.constants.log_tags import LogTag
 from app.constants.sandbox import LOCAL_SANDBOX_NETWORK
 from app.services.sandbox.local_sandbox import LocalSandboxError, run_docker
+from shared.py.wide_events import log
 
 _CONFIG_ENV = "SQUID_CONF"
 _WILDCARD = "*."
 _HTTPS_PORT = 443
+_HTTP_PORT = 80
 _PROXY_ENV_NAMES = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy")
 _NO_PROXY_ENV_NAMES = ("NO_PROXY", "no_proxy")
 # Node's fetch reads the proxy env only when told to; needs Node 24+, which install.py ships.
@@ -46,22 +56,29 @@ def host_pattern(host: str) -> str:
     return rf"^{re.escape(host)}$"
 
 
-def squid_config(call_hosts: tuple[str, ...]) -> str:
-    """Return a squid config that tunnels to the call's hosts on 443 and refuses everything else.
+def squid_config(hosts: tuple[str, ...], *, plain_http: bool = False) -> str:
+    """Return a squid config that tunnels to the hosts on 443 and refuses everything else.
 
-    -n stops squid from matching an IP literal by its reverse DNS name.
+    plain_http also lets a GET or HEAD through to the hosts on port 80, for apt's
+    registries. -n stops squid from matching an IP literal by its reverse DNS name.
     """
     lines = [
         f"http_port {CONNECTOR_EGRESS_PROXY_PORT}",
         "acl connect_method method CONNECT",
         f"acl https_port port {_HTTPS_PORT}",
     ]
-    if call_hosts:
-        patterns = " ".join(host_pattern(host) for host in call_hosts)
+    if hosts:
+        patterns = " ".join(host_pattern(host) for host in hosts)
         lines += [
-            f"acl call_hosts dstdom_regex -n -i {patterns}",
-            "http_access allow connect_method https_port call_hosts",
+            f"acl allowed_hosts dstdom_regex -n -i {patterns}",
+            "http_access allow connect_method https_port allowed_hosts",
         ]
+        if plain_http:
+            lines += [
+                "acl fetch_method method GET HEAD",
+                f"acl http_port port {_HTTP_PORT}",
+                "http_access allow fetch_method http_port allowed_hosts",
+            ]
     lines += [
         "http_access deny all",
         "cache deny all",
@@ -80,14 +97,24 @@ async def _docker(*args: str) -> None:
         raise LocalSandboxError(f"docker {args[0]} {args[1]} failed: {stderr.strip()}")
 
 
-def _proxy_argv(name: str, call_hosts: tuple[str, ...]) -> list[str]:
+def expiry_labels(role: str) -> list[str]:
+    """Return the labels that name a connector resource's role and when a sweep may remove it."""
+    expires = int(time.time()) + CONNECTOR_SANDBOX_LIFETIME_SECONDS
+    return [
+        "--label",
+        f"{CONNECTOR_DOCKER_LABEL}={role}",
+        "--label",
+        f"{CONNECTOR_DOCKER_EXPIRES_LABEL}={expires}",
+    ]
+
+
+def _proxy_argv(name: str, hosts: tuple[str, ...], *, plain_http: bool) -> list[str]:
     return [
         "run",
         "--detach",
         "--name",
         name,
-        "--label",
-        f"{CONNECTOR_DOCKER_LABEL}=proxy",
+        *expiry_labels("proxy"),
         "--network",
         LOCAL_SANDBOX_NETWORK,
         "--cap-drop",
@@ -99,7 +126,7 @@ def _proxy_argv(name: str, call_hosts: tuple[str, ...]) -> list[str]:
         "--pids-limit",
         str(CONNECTOR_EGRESS_PROXY_PIDS_LIMIT),
         "--env",
-        f"{_CONFIG_ENV}={squid_config(call_hosts)}",
+        f"{_CONFIG_ENV}={squid_config(hosts, plain_http=plain_http)}",
         "--entrypoint",
         "sh",
         CONNECTOR_EGRESS_PROXY_IMAGE,
@@ -118,15 +145,15 @@ def _proxy_env(proxy_name: str) -> dict[str, str]:
 
 
 @asynccontextmanager
-async def egress_proxy(call_id: str, call_hosts: tuple[str, ...]) -> AsyncIterator[EgressProxy]:
-    """Stand up a call's internal network and its proxy, and tear both down when the call ends."""
-    network = f"{call_id}-net"
-    proxy = f"{call_id}-proxy"
-    await _docker(
-        "network", "create", "--internal", "--label", f"{CONNECTOR_DOCKER_LABEL}=egress", network
-    )
+async def egress_proxy(
+    owner: str, hosts: tuple[str, ...], *, plain_http: bool = False
+) -> AsyncIterator[EgressProxy]:
+    """Stand up an internal network and its proxy for one container, and tear both down after."""
+    network = f"{owner}-net"
+    proxy = f"{owner}-proxy"
+    await _docker("network", "create", "--internal", *expiry_labels("egress"), network)
     try:
-        await _docker(*_proxy_argv(proxy, call_hosts))
+        await _docker(*_proxy_argv(proxy, hosts, plain_http=plain_http))
         try:
             await _docker("network", "connect", network, proxy)
             yield EgressProxy(network=network, env=_proxy_env(proxy))
@@ -134,3 +161,39 @@ async def egress_proxy(call_id: str, call_hosts: tuple[str, ...]) -> AsyncIterat
             await _docker("rm", "--force", proxy)
     finally:
         await _docker("network", "rm", network)
+
+
+async def _expired(kind: str) -> list[str]:
+    """Return the ids of this kind's connector resources whose expiry label has passed."""
+    rc, stdout, stderr = await run_docker(
+        kind,
+        "ls",
+        *(("--all",) if kind == "container" else ()),
+        "--filter",
+        f"label={CONNECTOR_DOCKER_EXPIRES_LABEL}",
+        "--format",
+        f'{{{{.ID}}}} {{{{.Label "{CONNECTOR_DOCKER_EXPIRES_LABEL}"}}}}',
+    )
+    if rc != 0:
+        raise LocalSandboxError(f"docker {kind} ls failed: {stderr.strip()}")
+    now = time.time()
+    expired: list[str] = []
+    for line in stdout.decode().splitlines():
+        resource_id, _, expires = line.partition(" ")
+        if expires.isdigit() and int(expires) < now:
+            expired.append(resource_id)
+    return expired
+
+
+async def sweep_expired() -> None:
+    """Remove the connector containers, then networks, a crashed process left past their expiry."""
+    if containers := await _expired("container"):
+        await _docker("rm", "--force", *containers)
+    if networks := await _expired("network"):
+        await _docker("network", "rm", *networks)
+    if containers or networks:
+        log.info(
+            f"{LogTag.SANDBOX} swept expired connector resources",
+            containers=len(containers),
+            networks=len(networks),
+        )

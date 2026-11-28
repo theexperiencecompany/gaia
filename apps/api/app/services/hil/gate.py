@@ -9,7 +9,7 @@ The gate orchestrates, not decides or renders: unpack (utils.py), resolve policy
 (prompts.py). Any failure denies the call: the gate fails closed.
 """
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -36,6 +36,7 @@ from app.models.agent_models import AgentConfigurable
 from app.models.conversation_log_models import ApprovalRequested
 from app.models.execute_models import DispatchError
 from app.models.hil_models import (
+    ApprovalDescription,
     ApprovalLedgerDocument,
     ApprovalProposal,
 )
@@ -48,7 +49,8 @@ from app.services.conversation.work_log import (
 from app.services.hil.bridge import (
     announce_approval,
 )
-from app.services.hil.connector_risk import connector_name
+from app.services.hil.connector_describe import describe_connector_call
+from app.services.hil.connector_risk import ConnectorCall, read_connector_call
 from app.services.hil.describe import describe_call
 from app.services.hil.errors import ApprovalRequestNotFoundError
 from app.services.hil.fingerprint import approval_fingerprint
@@ -146,7 +148,8 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
         return _gate_error_message(call)
 
     try:
-        policy = await resolve_policy(request, context.user_id, call.name)
+        connector = await read_connector_call(context.user_id, call.name, call.args)
+        policy = await resolve_policy(request, context.user_id, call.name, connector)
     except Exception as e:  # an approval gate must fail closed
         log.error(
             f"{LogTag.HIL} Gate policy check failed; denying",
@@ -167,7 +170,7 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
         return _tool_message(
             call, READ_ONLY_GATED_REFUSAL_TEMPLATE.format(tool=call.name), "denied"
         )
-    return await _decide_ledger(request, context, call, policy)
+    return await _decide_ledger(request, context, call, policy, connector)
 
 
 async def _decide_ledger(
@@ -175,6 +178,7 @@ async def _decide_ledger(
     context: GateContext,
     call: GatedCall,
     policy: GatingPolicy,
+    connector: ConnectorCall | None,
 ) -> ToolMessage | None:
     """Ledger verdict: register PENDING and return, or clear an auto-aligned call.
 
@@ -183,7 +187,7 @@ async def _decide_ledger(
     (deny), never open. Returns None only for the auto-aligned case.
     """
     try:
-        auto = await _auto_ledger_verdict(request, context, call, policy)
+        auto = await _auto_ledger_verdict(request, context, call, policy, connector)
         if auto.runs:
             return None
         auto_note = auto.note
@@ -201,19 +205,20 @@ async def _decide_ledger(
             return _same_run_refusal_message(call, denied)
         deny_note = _prior_denial_note(denied)
 
-        integration_name = await _integration_name_for(request, context.user_id, call.name)
+        integration_name = await _integration_name_for(
+            request, context.user_id, call.name, connector
+        )
         amended = (
             await approval_ledger_repository.find_amended(call.amends, context.conversation_id)
             if call.amends
             else None
         )
-        description = describe_call(
-            call.name,
-            call.args,
+        description = _describe(
+            request,
+            call,
+            connector,
             integration_name,
-            call.account,
-            amended_args=amended.args if amended and amended.tool_name == call.name else None,
-            clock=_user_clock(request),
+            amended.args if amended and amended.tool_name == call.name else None,
         )
         summary = description.headline
         # Owner is the worker thread, stable across runs: subagent threads read
@@ -227,7 +232,7 @@ async def _decide_ledger(
             user_id=context.user_id,
             fingerprint=fingerprint,
             tool_name=call.name,
-            tool_key=await gated_tool_key(request, context.user_id, call.name),
+            tool_key=await gated_tool_key(request, context.user_id, call.name, connector),
             args=call.args,
             account=call.account,
             summary=summary,
@@ -255,7 +260,7 @@ async def _decide_ledger(
                 integration_name=integration_name,
                 args_preview=to_jsonable_python(call.args),
                 auto_reason=AUTO_ASK_NOTE if auto.asked else None,
-                always_asks=await asks_every_time(context.user_id, call.name, call.args),
+                always_asks=await asks_every_time(call.name, call.args, connector),
             ),
         )
         registered = await approval_ledger_repository.register(proposal, ap_id)
@@ -425,15 +430,17 @@ class _AutoVerdict:
 
 
 async def _auto_ledger_verdict(
-    request: ToolCallRequest, context: GateContext, call: GatedCall, policy: GatingPolicy
+    request: ToolCallRequest,
+    context: GateContext,
+    call: GatedCall,
+    policy: GatingPolicy,
+    connector: ConnectorCall | None,
 ) -> _AutoVerdict:
     """Let auto mode run a ledger-path call, or say why it still needs the user."""
     if policy != "auto":
         return _AutoVerdict()
-    integration_name = await _integration_name_for(request, context.user_id, call.name)
-    summary = describe_call(
-        call.name, call.args, integration_name, call.account, clock=_user_clock(request)
-    ).headline
+    integration_name = await _integration_name_for(request, context.user_id, call.name, connector)
+    summary = _describe(request, call, connector, integration_name, None).headline
     decision = await _judge(request, context, call, summary)
     if decision.outcome == "accept":
         log.info(
@@ -581,6 +588,26 @@ def _tool_message(call: GatedCall, content: str, status: HILToolMessageStatus) -
     )
 
 
+def _describe(
+    request: ToolCallRequest,
+    call: GatedCall,
+    connector: ConnectorCall | None,
+    integration_name: str | None,
+    amended_args: Mapping[str, object] | None,
+) -> ApprovalDescription:
+    """Describe the call for its card: a connector call as its spec reads it, any other by its tool."""
+    if connector is not None:
+        return describe_connector_call(connector.plan, connector.connector_name)
+    return describe_call(
+        call.name,
+        call.args,
+        integration_name,
+        call.account,
+        amended_args=amended_args,
+        clock=_user_clock(request),
+    )
+
+
 def _user_clock(request: ToolCallRequest) -> UserClock:
     """Return the run's home clock, so a description says "tomorrow" on the user's calendar."""
     configurable: AgentConfigurable = configurable_of(request)
@@ -588,13 +615,11 @@ def _user_clock(request: ToolCallRequest) -> UserClock:
 
 
 async def _integration_name_for(
-    request: ToolCallRequest, user_id: str, tool_name: str
+    request: ToolCallRequest, user_id: str, tool_name: str, connector: ConnectorCall | None
 ) -> str | None:
     """Name the approval card's integration: the connector, the registry category, else the MCP server."""
-    if (
-        connector := await connector_name(user_id, tool_name, unpack_tool_call(request).args)
-    ) is not None:
-        return connector
+    if connector is not None:
+        return connector.connector_name
     registry = await get_tool_registry()
     category = registry.get_category(registry.get_category_of_tool(tool_name))
     if category is not None:

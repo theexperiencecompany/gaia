@@ -18,7 +18,10 @@ class MalformedToolKeyError(AppError):
     def __init__(self, key: str) -> None:
         super().__init__(
             message="Malformed tool key",
-            why="A server-scoped key reads mcp:<integration_id>:<tool name>.",
+            why=(
+                "A scoped key reads mcp:<integration_id>:<tool name> "
+                "or connector:<integration_id>:<command type>."
+            ),
             status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
             meta={"key": key},
         )

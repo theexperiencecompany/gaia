@@ -90,9 +90,14 @@ async def get_user_integrations(user_id: str) -> UserIntegrationsListResponse:
     # tools). Platform metadata comes from the in-memory catalog, so there are no
     # per-integration DB round trips.
     int_docs: dict[str, _StoredIntegrationDoc] = {}
+    connector_fingerprints: dict[str, str] = {}
     if ids:
         for doc_model in await integration_repository.find_by_ids(ids):
             int_docs[doc_model.integration_id] = cast(_StoredIntegrationDoc, doc_model.model_dump())
+            if doc_model.connector_config is not None:
+                connector_fingerprints[doc_model.integration_id] = (
+                    doc_model.connector_config.trust_fingerprint()
+                )
 
     # One query for all creators referenced by the user's custom integrations.
     creator_ids = [doc["created_by"] for doc in int_docs.values() if doc.get("created_by")]
@@ -110,7 +115,7 @@ async def get_user_integrations(user_id: str) -> UserIntegrationsListResponse:
         user_integrations.append(
             UserIntegrationResponse(
                 integration_id=ui.integration_id,
-                status=ui.status,
+                status=_effective_status(ui, connector_fingerprints.get(ui.integration_id)),
                 created_at=ui.created_at,
                 connected_at=ui.connected_at,
                 expired_at=ui.expired_at,
@@ -123,6 +128,19 @@ async def get_user_integrations(user_id: str) -> UserIntegrationsListResponse:
         integrations=user_integrations,
         total=len(user_integrations),
     )
+
+
+def _effective_status(
+    record: UserIntegrationDocument, connector_fingerprint: str | None
+) -> IntegrationStatus:
+    """Read a connector the user approved under an older spec as expired: only a reconnect approves this one."""
+    if (
+        connector_fingerprint is not None
+        and record.status == IntegrationStatus.CONNECTED
+        and not record.approves_connector(connector_fingerprint)
+    ):
+        return IntegrationStatus.EXPIRED
+    return record.status
 
 
 async def get_user_integration_records(user_id: str) -> list[UserIntegrationDocument]:

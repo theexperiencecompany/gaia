@@ -1,17 +1,14 @@
 """Describe a run_connector call in plain words: what it does, the facts that matter, the command last.
 
-The argv alone says which kind of call it is: METHOD /path is REST, -c or -e is an SDK
-script, anything else is a CLI's subcommands and flags. The exact command is kept as
-the last detail, behind the card's details toggle.
+The call plan says which kind of call it is: a REST request, an SDK script, or a CLI's
+subcommands and flags. The exact command is kept as the last detail, behind the card's
+details toggle.
 """
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import pairwise
 import json
 import re
-
-from pydantic import BaseModel, ConfigDict
 
 from app.constants.hil_descriptions import (
     HIL_DEFAULT_ASK,
@@ -19,12 +16,12 @@ from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_DETAILS,
     HIL_DESCRIPTION_VALUE_CHARS,
 )
+from app.models.connector_models import ConnectorKind
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
-from app.services.connectors.commands import subcommand_words
-from app.services.hil.phrasing import capitalise, humanise_key, preview
+from app.services.connectors.commands import CallPlan, subcommand_words
+from app.services.hil.phrasing import capitalise, humanise_key, is_hidden_key, preview
 from app.utils.general_utils import clip_text
 
-_REST_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"})
 _METHOD_VERB = {
     "GET": "read",
     "HEAD": "read",
@@ -50,14 +47,6 @@ _COMMAND_PHRASE = "run a command"
 _COMMAND_CHARS = 400
 
 
-class _ConnectorCallArgs(BaseModel):
-    """The run_connector arguments the description reads."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    argv: list[str] = []
-
-
 @dataclass(frozen=True)
 class _Reading:
     """One call read as words: the verb phrase and the facts shown under it."""
@@ -69,14 +58,10 @@ class _Reading:
     exact: str
 
 
-def describe_connector_call(
-    args: Mapping[str, object], connector: str | None
-) -> ApprovalDescription:
+def describe_connector_call(plan: CallPlan, connector: str) -> ApprovalDescription:
     """Describe a connector call by what it does on the connector the user named."""
-    argv = _ConnectorCallArgs.model_validate(args).argv
-    reading = _read(argv)
-    place = f" with {connector}" if connector else ""
-    phrase = f"{reading.phrase}{place}"
+    reading = _read(plan)
+    phrase = f"{reading.phrase} with {connector}"
     details = reading.facts[:HIL_DESCRIPTION_MAX_DETAILS]
     if reading.exact:
         details.append(
@@ -97,14 +82,18 @@ def describe_connector_call(
     )
 
 
-def _read(argv: list[str]) -> _Reading:
-    if argv[:1] and argv[0] in _SCRIPT_FLAGS:
-        return _Reading(_SCRIPT_PHRASE, [], _SCRIPT_LABEL, " ".join(argv[1:]))
-    if len(argv) >= 2 and argv[0].upper() in _REST_METHODS and argv[1].startswith("/"):
-        phrase, facts = _read_rest(argv[0].upper(), argv[1], argv[2:])
-    else:
-        phrase, facts = _read_cli(argv)
-    return _Reading(phrase, facts, _COMMAND_LABEL, " ".join(argv))
+def _read(plan: CallPlan) -> _Reading:
+    args = list(plan.args)
+    match plan.kind:
+        case ConnectorKind.SDK:
+            script = args[1:] if args[:1] and args[0] in _SCRIPT_FLAGS else args
+            return _Reading(_SCRIPT_PHRASE, [], _SCRIPT_LABEL, " ".join(script))
+        case ConnectorKind.REST:
+            phrase, facts = _read_rest(args[0].upper(), args[1], args[2:])
+            return _Reading(phrase, facts, _COMMAND_LABEL, " ".join(args))
+        case ConnectorKind.CLI:
+            phrase, facts = _read_cli(args)
+            return _Reading(phrase, facts, _COMMAND_LABEL, " ".join(plan.argv))
 
 
 def _read_rest(method: str, path: str, options: list[str]) -> tuple[str, list[ApprovalDetail]]:
@@ -131,7 +120,7 @@ def _rest_option_facts(options: list[str]) -> list[ApprovalDetail]:
     for flag, value in pairwise(options):
         if flag == _REST_QUERY_FLAG and "=" in value:
             key, item = value.split("=", 1)
-            facts.append(_fact(key, item))
+            facts.extend(_fact(key, item))
         elif flag == _REST_JSON_FLAG:
             facts.extend(_body_facts(value))
     return facts
@@ -144,7 +133,12 @@ def _body_facts(body: str) -> list[ApprovalDetail]:
         return []
     if not isinstance(parsed, dict):
         return []
-    facts = [_fact(key, text) for key, value in parsed.items() if (text := _scalar_text(value))]
+    facts = [
+        fact
+        for key, value in parsed.items()
+        if (text := _scalar_text(value))
+        for fact in _fact(key, text)
+    ]
     # Short facts first: the long ones (a message body) sit behind the details toggle.
     return sorted(facts, key=lambda fact: fact.expandable)
 
@@ -167,18 +161,21 @@ def _flag_facts(argv: list[str]) -> list[ApprovalDetail]:
             continue
         if "=" in arg:
             key, value = arg[2:].split("=", 1)
-            facts.append(_fact(key, value))
+            facts.extend(_fact(key, value))
         elif index + 1 < len(argv) and not argv[index + 1].startswith("-"):
-            facts.append(_fact(arg[2:], argv[index + 1]))
+            facts.extend(_fact(arg[2:], argv[index + 1]))
     return facts
 
 
-def _fact(key: str, value: str) -> ApprovalDetail:
+def _fact(key: str, value: str) -> list[ApprovalDetail]:
+    """Return the detail a key and value show, or none for an id the person deciding can't read."""
+    if is_hidden_key(key):
+        return []
     if key.lower() in _CONTENT_KEYS:
-        return ApprovalDetail(label=_CONTENT_LABEL, value=preview(value), expandable=True)
+        return [ApprovalDetail(label=_CONTENT_LABEL, value=preview(value), expandable=True)]
     if len(value) > HIL_DESCRIPTION_VALUE_CHARS:
-        return ApprovalDetail(label=humanise_key(key), value=preview(value), expandable=True)
-    return ApprovalDetail(label=humanise_key(key), value=value)
+        return [ApprovalDetail(label=humanise_key(key), value=preview(value), expandable=True)]
+    return [ApprovalDetail(label=humanise_key(key), value=value)]
 
 
 def _scalar_text(value: object) -> str:

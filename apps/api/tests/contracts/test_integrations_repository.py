@@ -9,6 +9,8 @@ import uuid
 import pytest
 
 from app.db.mongodb.indexes import (
+    CUSTOM_CONNECTOR_DEDUP_KEYS,
+    CUSTOM_CONNECTOR_DEDUP_OPTIONS,
     CUSTOM_SERVER_URL_DEDUP_KEYS,
     CUSTOM_SERVER_URL_DEDUP_OPTIONS,
 )
@@ -17,6 +19,7 @@ from app.db.repositories.integrations import IntegrationsRepository
 from app.models.integration_models import Integration, StoredIntegrationTool
 from app.models.mcp_config import MCPConfig
 from app.services.integrations.integration_resolver import IntegrationResolver
+from tests.connector_factories import make_connector_doc, make_connector_spec
 
 
 @pytest.fixture
@@ -542,3 +545,29 @@ class TestResolverIgnoresToolsOnlyStubs:
         assert resolved is not None
         assert resolved.source == "custom"
         assert resolved.name == "Mine"
+
+
+class TestCustomConnectorDedup:
+    """One custom connector per creator and provider domain, held by the index startup builds."""
+
+    async def test_a_second_connector_for_the_same_provider_is_refused(
+        self, repo, raw_collection
+    ) -> None:
+        await raw_collection.create_index(
+            CUSTOM_CONNECTOR_DEDUP_KEYS, **CUSTOM_CONNECTOR_DEDUP_OPTIONS
+        )
+        owner = f"owner-{uuid.uuid4().hex}"
+        gh = make_connector_spec("cli")
+        await repo.create(make_connector_doc(f"c1-{uuid.uuid4().hex}", owner, gh))
+        with pytest.raises(AlreadyExistsError):
+            await repo.create(make_connector_doc(f"c2-{uuid.uuid4().hex}", owner, gh))
+
+        # Another creator, another provider, or an MCP server is a different key.
+        await repo.create(make_connector_doc(f"c3-{uuid.uuid4().hex}", f"o-{uuid.uuid4().hex}", gh))
+        await repo.create(
+            make_connector_doc(f"c4-{uuid.uuid4().hex}", owner, make_connector_spec("rest"))
+        )
+        await repo.create(_integration(f"m-{uuid.uuid4().hex}", "MCP", created_by=owner))
+
+        found = await repo.find_custom_connector(owner, gh.provider_domain)
+        assert found is not None and found.connector_config == gh

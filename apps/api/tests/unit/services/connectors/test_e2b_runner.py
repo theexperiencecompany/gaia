@@ -14,7 +14,6 @@ from app.services.connectors import e2b_runner
 from app.services.connectors.e2b_runner import E2BConnectorRunner
 from app.services.connectors.rest_helper import REST_HELPER_PATH
 from app.services.connectors.runner import RunnerFile, RunOutcome, RunRequest
-from app.services.providers.provider_credentials_service import ProviderConfig
 
 _SECRET = "ghp_secretvalue123"  # pragma: allowlist secret
 _PIP = InstallPackage(manager=PackageManager.PIP, name="httpie", version="3.2.4")
@@ -97,8 +96,8 @@ def _patch(
     api_key: str | None = "e2b_test",  # pragma: allowlist secret
     create_error: Exception | None = None,
 ) -> None:
-    async def resolve(_: object) -> ProviderConfig | None:
-        return ProviderConfig(api_key=api_key) if api_key else None
+    async def resolve() -> str | None:
+        return api_key
 
     async def create(**kwargs: Any) -> _Sandbox:
         events.append(("create", kwargs))
@@ -106,7 +105,7 @@ def _patch(
             raise create_error
         return _Sandbox(script, events)
 
-    monkeypatch.setattr(e2b_runner, "resolve_provider", resolve)
+    monkeypatch.setattr(e2b_runner, "resolved_e2b_api_key", resolve)
     monkeypatch.setattr(AsyncSandbox, "create", create)
 
 
@@ -203,7 +202,7 @@ async def test_a_call_past_its_deadline_is_killed_and_times_out(
     assert [name for name, _ in events][-2:] == ["kill_command", "kill"]
 
 
-async def test_the_sandbox_is_killed_even_when_a_phase_raises(
+async def test_a_sandbox_that_fails_mid_call_is_runner_unavailable_and_still_killed(
     monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
 ) -> None:
     _patch(monkeypatch, events, _Script(exit_codes=[0]))
@@ -213,6 +212,8 @@ async def test_the_sandbox_is_killed_even_when_a_phase_raises(
 
     monkeypatch.setattr(_Sandbox, "write_files", broken)
 
-    with pytest.raises(SandboxException, match="envd went away"):
-        await E2BConnectorRunner().run(_request(install=()))
+    result = await E2BConnectorRunner().run(_request(install=()))
+
+    assert result.outcome is RunOutcome.RUNNER_UNAVAILABLE
+    assert "envd went away" in result.stderr
     assert events[-1] == ("kill", None)

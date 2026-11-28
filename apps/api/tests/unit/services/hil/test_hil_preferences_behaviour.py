@@ -37,7 +37,10 @@ class TestMalformedToolKeyEnvelope:
         assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
         body = json.loads(bytes(response.body))
         assert body["message"] == "Malformed tool key"
-        assert body["why"] == "A server-scoped key reads mcp:<integration_id>:<tool name>."
+        assert (
+            body["why"]
+            == "A scoped key reads mcp:<integration_id>:<tool name> or connector:<integration_id>:<command type>."
+        )
         assert MALFORMED_KEY not in json.dumps(body)
 
     async def test_the_offending_key_is_recorded_on_the_wide_event_under_key(self) -> None:
@@ -48,7 +51,7 @@ class TestMalformedToolKeyEnvelope:
             "app_error",
             error={
                 "message": "Malformed tool key",
-                "why": "A server-scoped key reads mcp:<integration_id>:<tool name>.",
+                "why": "A scoped key reads mcp:<integration_id>:<tool name> or connector:<integration_id>:<command type>.",
                 "key": MALFORMED_KEY,
             },
             status_code=422,

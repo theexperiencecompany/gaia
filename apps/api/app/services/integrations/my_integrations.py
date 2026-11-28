@@ -8,7 +8,7 @@ tools are fetched on demand via get_integration_tools.
 """
 
 import asyncio
-from typing import TypedDict, cast
+from typing import cast
 
 from app.constants.cache import MY_INTEGRATIONS_SNAPSHOT_KEY, ONE_DAY_TTL
 from app.constants.integrations import IntegrationStatus
@@ -16,6 +16,7 @@ from app.decorators.caching import Cacheable
 from app.models.integration_models import UserIntegrationsListResponse
 from app.schemas.integrations.responses import (
     CommunityIntegrationCreator,
+    IntegrationToolApproval,
     IntegrationToolsResponse,
     MyIntegrationItem,
     MyIntegrationsResponse,
@@ -25,6 +26,8 @@ from app.services.composio.auth_config_resolver import (
     composio_integrations,
     resolve_auth_configs,
 )
+from app.services.hil.preferences import get_hil_preferences
+from app.services.hil.tool_key import ConnectorCommand, parse_hil_tool_key
 from app.services.integrations.integration_connection_service import build_integrations_config
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.integration_status import get_all_integrations_status
@@ -35,13 +38,6 @@ from app.services.integrations.user_integrations import (
 from app.services.tools.tools_service import get_integration_tool_list, get_tool_categories
 from app.utils.errors import create_error
 from shared.py.wide_events import log
-
-
-class _CustomDocVisibility(TypedDict, total=False):
-    """Visibility flags on a dumped custom-integration doc (always present)."""
-
-    is_public: bool | None
-    created_by: str | None
 
 
 async def get_my_integrations(user_id: str) -> MyIntegrationsResponse:
@@ -223,10 +219,9 @@ async def get_integration_tools(integration_id: str, user_id: str) -> Integratio
         return IntegrationToolsResponse(integration_id=integration_id, tools=[], count=0)
 
     if resolved.source == "custom":
-        doc: _CustomDocVisibility = cast(_CustomDocVisibility, resolved.custom_doc or {})
         visible = (
-            bool(doc.get("is_public"))
-            or doc.get("created_by") == user_id
+            resolved.is_public
+            or resolved.created_by == user_id
             or await check_user_has_integration(user_id, integration_id)
         )
         if not visible:
@@ -236,5 +231,20 @@ async def get_integration_tools(integration_id: str, user_id: str) -> Integratio
                 status_code=403,
             )
 
-    tools = await get_integration_tool_list(integration_id)
+    tools = (
+        await _connector_approvals(user_id, integration_id)
+        if resolved.connector_config is not None
+        else await get_integration_tool_list(integration_id)
+    )
     return IntegrationToolsResponse(integration_id=integration_id, tools=tools, count=len(tools))
+
+
+async def _connector_approvals(user_id: str, connector_id: str) -> list[IntegrationToolApproval]:
+    """List each connector command type the user chose to allow or ask, under its approval key."""
+    prefs = await get_hil_preferences(user_id)
+    return [
+        IntegrationToolApproval(name=command.command_type, destructive=True, approval_key=key)
+        for key in prefs.tool_overrides
+        if isinstance(command := parse_hil_tool_key(key), ConnectorCommand)
+        and command.connector_id == connector_id
+    ]

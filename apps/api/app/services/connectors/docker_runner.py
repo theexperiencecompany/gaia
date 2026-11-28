@@ -1,15 +1,18 @@
 """Self-host's connector runner: one fresh local docker container per call, removed when it ends.
 
-The install phase happens once per package set, at image build time: the image
-is derived from the local sandbox image and tagged by the hash of everything
-baked into it, so a call reuses it and an edit to any input builds a new one.
+The install phase happens once per package set: an install container from the local
+sandbox image runs the install script behind its own egress proxy, which reaches only
+the registries and download hosts, and is committed as the call image. The image is
+tagged by the hash of everything baked into it, so a call reuses it and an edit to any
+input builds a new one.
 """
 
 import asyncio
-from encodings.utf_8 import IncrementalDecoder
+from collections.abc import Callable
 import hashlib
 import io
 from pathlib import Path
+import shlex
 import tarfile
 import time
 import uuid
@@ -17,7 +20,9 @@ import uuid
 from app.constants.connectors import (
     CONNECTOR_DOCKER_CONTAINER_PREFIX,
     CONNECTOR_DOCKER_CPUS,
+    CONNECTOR_DOCKER_EXPIRES_LABEL,
     CONNECTOR_DOCKER_IMAGE_REPOSITORY,
+    CONNECTOR_DOCKER_IMAGE_RETENTION,
     CONNECTOR_DOCKER_LABEL,
     CONNECTOR_DOCKER_MEMORY_LIMIT,
     CONNECTOR_DOCKER_PIDS_LIMIT,
@@ -27,7 +32,12 @@ from app.constants.connectors import (
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.models.connector_models import InstallPackage
-from app.services.connectors.docker_egress import EgressProxy, egress_proxy
+from app.services.connectors.docker_egress import (
+    EgressProxy,
+    egress_proxy,
+    expiry_labels,
+    sweep_expired,
+)
 from app.services.connectors.install import install_script
 from app.services.connectors.rest_helper import REST_HELPER_PATH, REST_HELPER_SOURCE
 from app.services.connectors.runner import (
@@ -51,6 +61,7 @@ from app.services.sandbox.local_sandbox import (
     LocalSandboxError,
     ensure_sandbox_image,
     ensure_sandbox_network,
+    pump_stream,
     run_docker,
     spawn_process,
 )
@@ -58,11 +69,13 @@ from shared.py.wide_events import log
 
 _IMAGE_LIB_DIR = "/usr/local/lib/gaia-connector"
 _ENTRYPOINT_PATH = f"{_IMAGE_LIB_DIR}/entrypoint.py"
-_INSTALL_PATH = f"{_IMAGE_LIB_DIR}/install.sh"
 _ENTRYPOINT_SOURCE = Path(docker_entrypoint.__file__).read_text(encoding="utf-8")
-_STREAM_CHUNK_BYTES = 65_536
+# The install container ran `bash -s`; the committed image keeps its base's command instead.
+_IMAGE_CMD = 'CMD ["python3"]'
 
 _build_locks: dict[str, asyncio.Lock] = {}
+_sweep_lock = asyncio.Lock()
+_swept = asyncio.Event()
 
 
 class DockerConnectorRunner:
@@ -76,89 +89,153 @@ class DockerConnectorRunner:
         try:
             await ensure_sandbox_image()
             await ensure_sandbox_network()
+            await _sweep_once()
         except (LocalSandboxError, FileNotFoundError) as error:
             return failed_before_call(
                 RunOutcome.RUNNER_UNAVAILABLE, f"local docker is unavailable: {error}", started
             )
         image = connector_image(request.install)
-        build_failed = await _ensure_image(image, request.install, started)
+        build_failed = await _ensure_image(image, request, started)
         if build_failed is not None:
             return build_failed
         return await _call(image, request, started)
 
 
+async def _sweep_once() -> None:
+    """Sweep what an earlier, crashed process left behind, once per process."""
+    async with _sweep_lock:
+        if _swept.is_set():
+            return
+        await sweep_expired()
+        rc, _, stderr = await run_docker(
+            "image",
+            "prune",
+            "--all",
+            "--force",
+            "--filter",
+            f"label={CONNECTOR_DOCKER_LABEL}=image",
+            "--filter",
+            f"until={CONNECTOR_DOCKER_IMAGE_RETENTION}",
+        )
+        if rc != 0:
+            raise LocalSandboxError(f"docker image prune failed: {stderr.strip()}")
+        _swept.set()
+
+
 def connector_image(packages: tuple[InstallPackage, ...]) -> str:
     """Return the image tag a package set's calls run in."""
-    digest = hashlib.sha256(_build_context(packages)).hexdigest()
+    digest = hashlib.sha256(_image_inputs(packages)).hexdigest()
     return f"{CONNECTOR_DOCKER_IMAGE_REPOSITORY}:{digest[:12]}"
 
 
-def _dockerfile() -> str:
-    return "\n".join(
-        (
-            f"FROM {LOCAL_SANDBOX_IMAGE}",
-            f"LABEL {CONNECTOR_DOCKER_LABEL}=image",
-            f"COPY install.sh {_INSTALL_PATH}",
-            f"RUN bash {_INSTALL_PATH} && rm -f {_INSTALL_PATH}",
-            f"COPY entrypoint.py {_ENTRYPOINT_PATH}",
-            f"COPY gaia_rest.py {REST_HELPER_PATH}",
-            "",
-        )
-    )
+def _image_inputs(packages: tuple[InstallPackage, ...]) -> bytes:
+    """Return everything baked into a call image, so its hash names the image."""
+    return "\0".join(
+        (LOCAL_SANDBOX_IMAGE, install_script(packages), _ENTRYPOINT_SOURCE, REST_HELPER_SOURCE)
+    ).encode()
 
 
-def _build_context(packages: tuple[InstallPackage, ...]) -> bytes:
-    """Return the build context tar; deterministic, so its hash names the image."""
-    members = {
-        "Dockerfile": _dockerfile(),
-        "install.sh": install_script(packages),
-        "entrypoint.py": _ENTRYPOINT_SOURCE,
-        "gaia_rest.py": REST_HELPER_SOURCE,
-    }
+def _helpers_tar() -> bytes:
+    """Return the tar docker cp unpacks at /: the call entrypoint and the REST helper."""
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as tar:
-        for name, text in members.items():
+        for path, text in (
+            (_ENTRYPOINT_PATH, _ENTRYPOINT_SOURCE),
+            (REST_HELPER_PATH, REST_HELPER_SOURCE),
+        ):
             data = text.encode()
-            info = tarfile.TarInfo(name=name)
+            info = tarfile.TarInfo(name=path.lstrip("/"))
             info.size = len(data)
             info.mode = 0o644
             tar.addfile(info, io.BytesIO(data))
     return buffer.getvalue()
 
 
-async def _ensure_image(
-    image: str, packages: tuple[InstallPackage, ...], started: float
-) -> RunResult | None:
+async def _ensure_image(image: str, request: RunRequest, started: float) -> RunResult | None:
     """Build the call image unless it exists; None when it is ready, else the install failure."""
     async with _build_locks.setdefault(image, asyncio.Lock()):
         rc, _, _ = await run_docker("image", "inspect", "--format", "{{.Id}}", image)
         if rc == 0:
             return None
-        context = _build_context(packages)
-        proc = await spawn_process(
-            ["docker", "build", "--progress=plain", "--tag", image, "-"], stdin=context
-        )
+        name = f"{CONNECTOR_DOCKER_CONTAINER_PREFIX}install-{uuid.uuid4().hex[:12]}"
         try:
-            async with asyncio.timeout(CONNECTOR_INSTALL_TIMEOUT_SECONDS):
-                stdout, stderr = await proc.communicate(context)
-        except TimeoutError:
-            proc.kill()
-            await proc.wait()
+            async with egress_proxy(name, request.install_hosts, plain_http=True) as egress:
+                failed = await _install(name, request.install, egress, started)
+            if failed is not None:
+                return failed
+            await _docker_or_raise("cp", "-", f"{name}:/", stdin=_helpers_tar())
+            await _docker_or_raise(
+                "commit",
+                "--change",
+                f"LABEL {CONNECTOR_DOCKER_LABEL}=image",
+                "--change",
+                f"LABEL {CONNECTOR_DOCKER_EXPIRES_LABEL}=",
+                "--change",
+                _IMAGE_CMD,
+                name,
+                image,
+            )
+        except LocalSandboxError as error:
             return failed_before_call(
-                RunOutcome.INSTALL_FAILED,
-                f"install did not finish within {CONNECTOR_INSTALL_TIMEOUT_SECONDS}s",
-                started,
+                RunOutcome.RUNNER_UNAVAILABLE, f"connector image build failed: {error}", started
             )
-        if proc.returncode != 0:
-            return run_result(
-                RunOutcome.INSTALL_FAILED,
-                proc.returncode,
-                capped(stdout.decode(errors="replace")),
-                capped(stderr.decode(errors="replace")),
-                started,
-            )
+        finally:
+            await run_docker("rm", "--force", name)
         log.info(f"{LogTag.SANDBOX} built a connector image", image=image)
         return None
+
+
+async def _install(
+    name: str, packages: tuple[InstallPackage, ...], egress: EgressProxy, started: float
+) -> RunResult | None:
+    """Run the install script as root in a container whose only way out is the install proxy.
+
+    The proxy env is exported by the script itself, so the committed image never carries it.
+    """
+    exports = "".join(f"export {key}={shlex.quote(value)}\n" for key, value in egress.env.items())
+    script = (exports + install_script(packages)).encode()
+    proc = await spawn_process(
+        [
+            "docker",
+            "run",
+            "--interactive",
+            "--name",
+            name,
+            *expiry_labels("install"),
+            "--network",
+            egress.network,
+            LOCAL_SANDBOX_IMAGE,
+            "bash",
+            "-s",
+        ],
+        stdin=script,
+    )
+    try:
+        async with asyncio.timeout(CONNECTOR_INSTALL_TIMEOUT_SECONDS):
+            stdout, stderr = await proc.communicate(script)
+    except TimeoutError:
+        proc.kill()
+        await proc.wait()
+        return failed_before_call(
+            RunOutcome.INSTALL_FAILED,
+            f"install did not finish within {CONNECTOR_INSTALL_TIMEOUT_SECONDS}s",
+            started,
+        )
+    if proc.returncode != 0:
+        return run_result(
+            RunOutcome.INSTALL_FAILED,
+            proc.returncode,
+            capped(stdout.decode(errors="replace")),
+            capped(stderr.decode(errors="replace")),
+            started,
+        )
+    return None
+
+
+async def _docker_or_raise(*args: str, stdin: bytes | None = None) -> None:
+    rc, _, stderr = await run_docker(*args, stdin=stdin)
+    if rc != 0:
+        raise LocalSandboxError(f"docker {args[0]} failed: {stderr.strip()}")
 
 
 def _run_argv(name: str, image: str, call_argv: tuple[str, ...], egress: EgressProxy) -> list[str]:
@@ -169,8 +246,7 @@ def _run_argv(name: str, image: str, call_argv: tuple[str, ...], egress: EgressP
         "--rm",
         "--name",
         name,
-        "--label",
-        f"{CONNECTOR_DOCKER_LABEL}=call",
+        *expiry_labels("call"),
         "--network",
         egress.network,
         "--cap-drop",
@@ -231,8 +307,8 @@ async def _run_container(
     stdout, stderr = CappedOutput(), CappedOutput()
     cap_reached = asyncio.Event()
     pumps = [
-        asyncio.create_task(_pump(proc.stdout, stdout, cap_reached)),
-        asyncio.create_task(_pump(proc.stderr, stderr, cap_reached)),
+        asyncio.create_task(pump_stream(proc.stdout, _keep_until_cap(stdout, cap_reached))),
+        asyncio.create_task(pump_stream(proc.stderr, _keep_until_cap(stderr, cap_reached))),
     ]
     exited = asyncio.create_task(proc.wait())
     cap_hit = asyncio.create_task(cap_reached.wait())
@@ -258,16 +334,15 @@ async def _run_container(
     return run_result(RunOutcome.OK, 0, stdout, stderr, started)
 
 
-async def _pump(
-    stream: asyncio.StreamReader, output: CappedOutput, cap_reached: asyncio.Event
-) -> None:
-    """Read a stream to its end, keeping it up to the cap and draining past it so docker never blocks."""
-    decoder = IncrementalDecoder(errors="replace")
-    while chunk := await stream.read(_STREAM_CHUNK_BYTES):
-        output.add(decoder.decode(chunk))
+def _keep_until_cap(output: CappedOutput, cap_reached: asyncio.Event) -> Callable[[str], None]:
+    """Keep a stream up to the cap and signal once it passes; pump_stream drains the rest so docker never blocks."""
+
+    def keep(text: str) -> None:
+        output.add(text)
         if output.capped:
             cap_reached.set()
-    output.add(decoder.decode(b"", final=True))
+
+    return keep
 
 
 async def _remove(name: str) -> None:

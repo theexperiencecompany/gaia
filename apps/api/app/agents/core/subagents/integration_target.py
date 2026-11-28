@@ -1,8 +1,9 @@
-"""Resolve an integration id or short name to its platform subagent or custom MCP, without touching connections."""
+"""Resolve an integration id or short name to its platform subagent, connector or custom MCP, without touching connections."""
 
 from pydantic import BaseModel, ConfigDict
 
 from app.agents.core.subagents.registry import get_subagent_by_id
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.db.repositories.integrations import integration_repository
 from app.models.mcp_config import MCPConfig
 from app.models.subagent_models import Subagent
@@ -16,14 +17,26 @@ class CustomMcpSubagent(BaseModel):
     id: str = ""
     name: str | None = None
     source: str | None = None
-    managed_by: str | None = None
     mcp_config: MCPConfig | None = None
     icon_url: str | None = None
     subagent_config: None = None
 
 
-async def get_integration_target(integration_id: str) -> Subagent | CustomMcpSubagent | None:
-    """Resolve an integration id or short_name to a platform subagent or a custom MCP.
+class ConnectorTarget(BaseModel):
+    """A connector: the agent drives it through run_connector, never through tools of its own."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    name: str
+    source: str
+
+
+IntegrationTarget = Subagent | CustomMcpSubagent | ConnectorTarget
+
+
+async def get_integration_target(integration_id: str) -> IntegrationTarget | None:
+    """Resolve an integration id or short_name to a platform subagent, a connector or a custom MCP.
 
     Platform/built-in integrations come from the in-memory registry; custom MCPs
     come from the integrations repository, which caches the lookup.
@@ -37,11 +50,12 @@ async def get_integration_target(integration_id: str) -> Subagent | CustomMcpSub
     custom = await integration_repository.find_by_id_prefix_or_name(search_id)
     if custom is None:
         return None
+    if custom.managed_by == MANAGED_BY_CONNECTOR:
+        return ConnectorTarget(id=custom.integration_id, name=custom.name, source=custom.source)
     return CustomMcpSubagent(
         id=custom.integration_id,
         name=custom.name,
         source=custom.source,
-        managed_by=custom.managed_by,
         mcp_config=custom.mcp_config,
         icon_url=custom.icon_url,
     )

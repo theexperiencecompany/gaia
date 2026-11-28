@@ -11,12 +11,10 @@ from app.constants.connectors import (
     CONNECTOR_STDERR_TAIL_BYTES,
     CONNECTOR_STDOUT_HEAD_BYTES,
     CONNECTOR_STDOUT_TAIL_BYTES,
-    MANAGED_BY_CONNECTOR,
 )
 from app.constants.log_tags import LogTag
-from app.db.repositories.integrations import integration_repository
-from app.models.connector_models import ConnectorKind, ConnectorSpec
-from app.models.integration_models import Integration
+from app.db.repositories.user_integrations import user_integration_repository
+from app.models.connector_models import ConnectorSpec, RestConnectorSpec
 from app.services.connectors.commands import CallPlan, plan_call
 from app.services.connectors.install import install_hosts
 from app.services.connectors.runner import RunnerFile, RunOutcome, RunRequest, RunResult
@@ -29,6 +27,11 @@ from app.services.connectors.scripts.gaia_rest import (
 )
 from app.services.connectors.scrub import scrub, secret_pattern
 from app.services.connectors.selection import get_connector_runner
+from app.services.integrations.integration_resolver import (
+    IntegrationResolver,
+    ResolvedIntegration,
+)
+from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.utils.output_limiter import truncate_head_tail
 from shared.py.wide_events import log
 
@@ -68,28 +71,45 @@ class ConnectorCallResult:
     duration_ms: int
 
 
-def spec_is_trusted(doc: Integration, user_id: str | None) -> bool:
+def spec_is_trusted(integration: ResolvedIntegration, user_id: str | None) -> bool:
     """Say whether the user wrote the spec, so its read list and notes may steer their agent."""
-    return user_id is not None and doc.created_by == user_id
+    return user_id is not None and integration.created_by == user_id
 
 
-async def load_connector(user_id: str, connector_id: str) -> tuple[Integration, ConnectorSpec]:
-    """Return the connector document and its spec when the user owns it or it is published."""
-    doc = await integration_repository.get_custom(connector_id)
+async def load_connector(
+    user_id: str, connector_id: str
+) -> tuple[ResolvedIntegration, ConnectorSpec]:
+    """Return the connector and its spec when the user owns it or it is published."""
+    integration = await IntegrationResolver.resolve(connector_id)
     if (
-        doc is None
-        or doc.managed_by != MANAGED_BY_CONNECTOR
-        or doc.connector_config is None
-        or (doc.created_by != user_id and not doc.is_public)
+        integration is None
+        or integration.connector_config is None
+        or (integration.created_by != user_id and not integration.is_public)
     ):
         raise ConnectorNotFoundError(connector_id)
-    return doc, doc.connector_config
+    return integration, integration.connector_config
+
+
+async def connection_approves(user_id: str, connector_id: str, spec: ConnectorSpec) -> bool:
+    """Say whether the user's connect is live and approved this exact spec.
+
+    False means the connect card asks: never connected, disconnected, or the spec changed since.
+    """
+    record = await user_integration_repository.get_for_user(user_id, connector_id)
+    return record is not None and record.approves_connector(spec.trust_fingerprint())
+
+
+async def approved_secret(user_id: str, connector_id: str, spec: ConnectorSpec) -> str | None:
+    """Return the user's key when their connect approved this exact spec, else None."""
+    if not await connection_approves(user_id, connector_id, spec):
+        return None
+    return await MCPTokenStore(user_id).get_bearer_token(connector_id)
 
 
 def _secret_bindings(
     spec: ConnectorSpec, secret: str
 ) -> tuple[dict[str, str], tuple[RunnerFile, ...]]:
-    if spec.kind is ConnectorKind.REST and spec.rest is not None:
+    if isinstance(spec, RestConnectorSpec):
         env = {
             BASE_URL_ENV: spec.rest.base_url,
             SECRET_ENV: secret,

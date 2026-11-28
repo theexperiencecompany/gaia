@@ -32,8 +32,8 @@ CONNECTOR_RAW_OUTPUT_MAX_BYTES: Final = 8 * 1024 * 1024
 
 CONNECTOR_REDACTION: Final = "[REDACTED]"
 
-# Hosts the install phase may reach, per package manager. The call phase reaches
-# only the spec's allowed_hosts.
+# Hosts the install phase may reach, per package manager, on both runners (E2B's allowlist,
+# docker's install proxy). The call phase reaches only the spec's allowed_hosts.
 NPM_REGISTRY_HOSTS: Final = ("registry.npmjs.org",)
 NODE_DIST_HOSTS: Final = ("nodejs.org",)
 PIP_REGISTRY_HOSTS: Final = ("pypi.org", "files.pythonhosted.org")
@@ -77,6 +77,10 @@ CONNECTOR_E2B_PURPOSE: Final = "connector"
 CONNECTOR_DOCKER_IMAGE_REPOSITORY: Final = "gaia-connector"
 CONNECTOR_DOCKER_CONTAINER_PREFIX: Final = "gaia-connector-"
 CONNECTOR_DOCKER_LABEL: Final = "gaia.connector"
+# When a call's container, proxy or network may be swept: a crashed process never removes its own.
+CONNECTOR_DOCKER_EXPIRES_LABEL: Final = "gaia.connector.expires"
+# A call image no container used for this long is pruned; the next call rebuilds it.
+CONNECTOR_DOCKER_IMAGE_RETENTION: Final = "720h"
 # Not the API's uid: a call's container shares no files with the host.
 CONNECTOR_DOCKER_USER: Final = "1000:1000"
 CONNECTOR_DOCKER_MEMORY_LIMIT: Final = "1g"
