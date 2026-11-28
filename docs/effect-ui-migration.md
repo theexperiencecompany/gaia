@@ -29,7 +29,7 @@ The React app is the host until a route passes every gate. Each route gets an
 | 1 | notifications, settings/account, pins | done |
 | 2 | todos filters/meta, settings/preferences, integrations, workflows | done |
 | 3 | mail, workflows detail, remaining settings, onboarding | previews built |
-| 4 | chat, marketing/SEO, host cutover | chat landing + client-only Vite host built |
+| 4 | chat, marketing/SEO, host cutover | chat + about/privacy/terms/faq/manifesto/thanks; client-only Vite host |
 
-Current verified: 10 routes. `apps/web/scripts/effect-ui/verified-routes.json` is the
+Current verified: 15 routes (9 app routes + 6 marketing routes). `apps/web/scripts/effect-ui/verified-routes.json` is the
 source of truth; a branch that is not listed is a preview, not a migration.
