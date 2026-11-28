@@ -35,12 +35,6 @@ vi.mock("@/features/integrations/hooks/useIntegrationAccounts", () => ({
   }),
 }));
 
-vi.mock("@/components/shared/CollapsibleListWrapper", () => ({
-  default: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
-  ),
-}));
-
 vi.mock("@/features/chat/utils/toolIcons", () => ({
   getToolCategoryIcon: () => null,
 }));
@@ -124,7 +118,7 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
     expect(screen.getByText("2 tools available")).toBeDefined();
   });
 
-  it("shows the error inline and lets the user retry", async () => {
+  it("shows the error inline and offers Connect again on an empty field", async () => {
     connectIntegration.mockRejectedValueOnce(new Error("bad token"));
     integrations = [bearerIntegration()];
     renderCard("custom-bearer");
@@ -135,7 +129,13 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
     fireEvent.click(screen.getByRole("button", { name: /connect/i }));
 
     expect(await screen.findByText("bad token")).toBeDefined();
-    expect(screen.getByRole("button", { name: /retry/i })).toBeDefined();
+    const input = screen.getByPlaceholderText(
+      "Paste API token",
+    ) as HTMLInputElement;
+    expect(input.value).toBe("");
+    expect(document.activeElement).toBe(input);
+    expect(screen.getByRole("button", { name: "Connect" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
   });
 
   it("uses the direct/OAuth path (no token input) for a non-bearer server", async () => {
@@ -198,7 +198,7 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
     expect(screen.getByText("Work")).toBeDefined();
     expect(screen.getByText("me@gmail.com")).toBeDefined();
     expect(screen.getByText("Connected")).toBeDefined();
-    expect(screen.getByText("Add another Gmail account.")).toBeDefined();
+    expect(screen.queryByText("Add another Gmail account.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add account" }));
 
     await waitFor(() =>
@@ -279,19 +279,20 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
 
     expect(screen.getByRole("button", { name: "Connect" })).toBeDefined();
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByText("Connect it")).toBeNull();
+    expect(screen.getByText("Not Connected")).toBeDefined();
   });
 
-  it("shows the capability, every host the key reaches and where to get the key", () => {
+  it("shows the capability, the host the key is sent to, the rest on hover, and where to get the key", () => {
     renderCard("fly");
 
     expect(
       screen.getByText("Deploy and manage your Fly.io apps"),
     ).toBeDefined();
     expect(screen.queryByText("Generic description")).toBeNull();
-    expect(screen.getByText("Your key goes only to:")).toBeDefined();
-    expect(screen.getByText("api.fly.io")).toBeDefined();
-    expect(screen.getByText("api.machines.dev")).toBeDefined();
-    const link = screen.getByRole("link", { name: /get your api token/i });
+    expect(screen.getByText("Only sent to api.fly.io")).toBeDefined();
+    expect(screen.getByText("+1 more")).toBeDefined();
+    const link = screen.getByRole("link", { name: /get your api key/i });
     expect(link.getAttribute("href")).toBe(
       "https://fly.io/user/personal_access_tokens",
     );
@@ -320,7 +321,7 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
     expect(screen.queryByLabelText("API token")).toBeNull();
   });
 
-  it("shows the server's fix in the card and keeps the field to retry", async () => {
+  it("shows the server's fix in the card and keeps Connect for a new paste", async () => {
     const fix =
       "Fly.io refused this API token. Copy the whole token and check it hasn't expired";
     connectIntegration.mockRejectedValueOnce(new Error(fix));
@@ -333,7 +334,7 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
 
     expect(await screen.findByText(fix)).toBeDefined();
     expect(screen.getByLabelText("API token")).toBeDefined();
-    expect(screen.getByRole("button", { name: /retry/i })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Connect" })).toBeDefined();
   });
 
   it("still names the connected account after the chat is reloaded", () => {

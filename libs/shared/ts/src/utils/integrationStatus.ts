@@ -71,6 +71,17 @@ export const CONNECT_ACTION_LABEL: Record<IntegrationConnectionState, string> =
     disconnected: "Connect",
   };
 
+/** Label for the status chip of each state, the same on every surface. */
+export const CONNECTION_STATE_LABEL: Record<
+  IntegrationConnectionState,
+  string
+> = {
+  connected: "Connected",
+  pending: "Not Connected",
+  expired: "Disconnected",
+  disconnected: "Not Connected",
+};
+
 /** Label for a connection prompt card's button. */
 export const PROMPT_ACTION_LABEL: Record<ConnectionPromptState, string> = {
   ...CONNECT_ACTION_LABEL,

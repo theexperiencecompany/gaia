@@ -10,7 +10,7 @@ type ConnectPhase = "idle" | "connecting" | "connected" | "failed";
 /**
  * Drives an integration connect from inside the chat card — no modal, no leaving
  * the conversation. Owns the local phase + the bearer token (React state only,
- * cleared on success, never persisted to chat/tool_data). The live catalog
+ * cleared once the attempt settles, never persisted to chat/tool_data). The live catalog
  * (/integrations/me) remains the source of truth once the phase settles.
  */
 export function useInlineIntegrationConnect(
@@ -44,10 +44,12 @@ export function useInlineIntegrationConnect(
         } else if (result.status === "redirecting") {
           // OAuth: the browser is navigating away; leave the button spinning.
         } else {
+          setToken("");
           setPhase("failed");
           setError(`Connection failed: ${result.status}`);
         }
       } catch (e) {
+        setToken("");
         setPhase("failed");
         setError(e instanceof Error ? e.message : "Connection failed");
       }
