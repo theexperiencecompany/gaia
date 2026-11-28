@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
+import regex
 
 from app.constants.connectors import (
     CONNECTOR_GUIDANCE_MAX_CHARS,
@@ -217,7 +218,7 @@ class IdentityExtractor(BaseModel):
     @classmethod
     def _compiles(cls, value: str | None) -> str | None:
         if value is not None:
-            if re.compile(value).groups < 1:
+            if regex.compile(value).groups < 1:
                 raise ValueError("regex needs one capture group naming the account")
         return value
 

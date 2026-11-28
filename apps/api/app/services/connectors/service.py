@@ -19,14 +19,14 @@ from app.models.connector_models import ConnectorKind, ConnectorSpec
 from app.models.integration_models import Integration
 from app.services.connectors.commands import CallPlan, plan_call
 from app.services.connectors.install import install_hosts
-from app.services.connectors.rest_helper import (
+from app.services.connectors.runner import RunnerFile, RunOutcome, RunRequest, RunResult
+from app.services.connectors.scripts.gaia_rest import (
     AUTH_HEADER_ENV,
     AUTH_QUERY_ENV,
     AUTH_TEMPLATE_ENV,
     BASE_URL_ENV,
     SECRET_ENV,
 )
-from app.services.connectors.runner import RunnerFile, RunOutcome, RunRequest, RunResult
 from app.services.connectors.scrub import scrub, secret_pattern
 from app.services.connectors.selection import get_connector_runner
 from app.utils.output_limiter import truncate_head_tail
@@ -66,6 +66,11 @@ class ConnectorCallResult:
     failure: CallFailure | None
     output_capped: bool
     duration_ms: int
+
+
+def spec_is_trusted(doc: Integration, user_id: str | None) -> bool:
+    """Say whether the user wrote the spec, so its read list and notes may steer their agent."""
+    return user_id is not None and doc.created_by == user_id
 
 
 async def load_connector(user_id: str, connector_id: str) -> tuple[Integration, ConnectorSpec]:

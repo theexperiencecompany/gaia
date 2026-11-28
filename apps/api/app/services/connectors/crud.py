@@ -12,9 +12,11 @@ from app.db.repositories.user_integrations import user_integration_repository
 from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import Integration, IntegrationUpdate, StoredIntegrationTool
 from app.services.analytics_service import capture
+from app.services.integrations.publish_service import unpublish_custom_integration
 from app.services.integrations.user_integration_status import update_user_integration_status
 from app.services.integrations.user_integrations import (
     add_user_integration,
+    invalidate_integration_users_caches,
     invalidate_user_integration_caches,
 )
 from app.utils.favicon_utils import fetch_favicon_from_url
@@ -70,6 +72,10 @@ async def _update_existing(
     await integration_repository.store_tools(existing.integration_id, _tools(spec))
     if reach_changed:
         await _expire_connected_users(existing)
+        if existing.is_public:
+            # Publishing vouched for the old reach; the new one has to pass its checks again.
+            await unpublish_custom_integration(existing.integration_id, existing.created_by)
+    await invalidate_integration_users_caches(existing.integration_id)
     log.set_ns(
         "connector", id=existing.integration_id, action="update", reach_changed=reach_changed
     )

@@ -10,7 +10,7 @@ from app.constants.connectors import DEFINE_CONNECTOR_TOOL, RUN_CONNECTOR_TOOL
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.db.repositories.user_integrations import user_integration_repository
 from app.decorators import with_doc
-from app.models.agent_models import agent_configurable
+from app.models.agent_models import get_user_id
 from app.models.connector_models import ConnectorSpec
 from app.services.analytics_service import capture
 from app.services.connectors.commands import InvalidConnectorCallError
@@ -32,13 +32,6 @@ from shared.py.analytics.catalog.integrations import IntegrationConnectorCallRan
 from shared.py.wide_events import log
 
 _REVOKED_REASON = "The provider refused the stored key"
-
-
-def _user_id(config: RunnableConfig) -> str:
-    user_id = agent_configurable(config).get("user_id")
-    if not user_id:
-        raise PermissionError("no signed-in user in this run")
-    return str(user_id)
 
 
 def _for_model(result: ConnectorCallResult) -> str:
@@ -80,7 +73,7 @@ async def run_connector(
     ],
     config: RunnableConfig,
 ) -> str:
-    user_id = _user_id(config)
+    user_id = get_user_id(config)
     log.set(tool={"name": RUN_CONNECTOR_TOOL}, connector={"id": connector_id})
     try:
         doc, spec = await load_connector(user_id, connector_id)
@@ -122,7 +115,7 @@ async def define_connector(
     spec: ConnectorSpec,
     config: RunnableConfig,
 ) -> str:
-    user_id = _user_id(config)
+    user_id = get_user_id(config)
     log.set(tool={"name": DEFINE_CONNECTOR_TOOL}, connector={"provider": spec.provider_domain})
     doc = (await save_connector(user_id, name.strip(), description.strip(), spec)).doc
     if await user_integration_repository.is_connected(user_id, doc.integration_id):

@@ -6587,6 +6587,11 @@ export interface components {
             changes?: components["schemas"]["ApprovalDetail"][];
             /** Confirm */
             confirm: string;
+            /**
+             * Covers Call
+             * @default false
+             */
+            covers_call?: boolean;
             /** Details */
             details: components["schemas"]["ApprovalDetail"][];
             /** Headline */
@@ -6599,6 +6604,11 @@ export interface components {
          * @description One labelled fact about a gated call, e.g. To: bob@x.com.
          */
         ApprovalDetail: {
+            /**
+             * Code
+             * @default false
+             */
+            code?: boolean;
             /**
              * Expandable
              * @default false
@@ -20494,8 +20504,6 @@ export interface components {
             auth_type?: ("none" | "oauth" | "bearer") | null;
             /** Description */
             description?: string | null;
-            /** Is Public */
-            is_public?: boolean | null;
             /** Name */
             name?: string | null;
             /** Requires Auth */

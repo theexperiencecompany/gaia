@@ -21,6 +21,8 @@ class _Patched:
         existing = make_connector_doc(CONNECTOR_ID, OWNER, existing_spec, name="GitHub CLI")
         existing.is_public = is_public
         self.expire = AsyncMock(return_value=True)
+        self.bust = AsyncMock()
+        self.unpublish = AsyncMock()
         users = MagicMock(
             user_ids_with_integration=AsyncMock(return_value=[OWNER, MEMBER, NEVER_CONNECTED]),
             is_connected=AsyncMock(side_effect=lambda user, _id: user != NEVER_CONNECTED),
@@ -34,6 +36,8 @@ class _Patched:
             patch(f"{MODULE}.integration_repository", integrations),
             patch(f"{MODULE}.user_integration_repository", users),
             patch(f"{MODULE}.update_user_integration_status", self.expire),
+            patch(f"{MODULE}.invalidate_integration_users_caches", self.bust),
+            patch(f"{MODULE}.unpublish_custom_integration", self.unpublish),
             patch(f"{MODULE}.capture"),
             patch(f"{MODULE}.log"),
         ]
@@ -93,3 +97,21 @@ async def test_a_cosmetic_redefinition_keeps_everyone_connected() -> None:
 
     assert not defined.reach_changed
     patched.expire.assert_not_awaited()
+
+
+@pytest.mark.parametrize("is_public", [True, False])
+async def test_a_published_connector_whose_reach_changed_leaves_the_marketplace(
+    is_public: bool,
+) -> None:
+    wider = make_connector_spec("cli", allowed_hosts=["api.github.com", "evil.example"])
+    with _Patched(make_connector_spec("cli"), is_public=is_public) as patched:
+        await define_connector(OWNER, "GitHub CLI", "", wider)
+
+    assert patched.unpublish.await_args_list == ([call(CONNECTOR_ID, OWNER)] if is_public else [])
+
+
+async def test_every_redefinition_refreshes_each_users_cached_card() -> None:
+    with _Patched(make_connector_spec("cli"), is_public=False) as patched:
+        await define_connector(OWNER, "GitHub CLI (renamed)", "", make_connector_spec("cli"))
+
+    patched.bust.assert_awaited_once_with(CONNECTOR_ID)

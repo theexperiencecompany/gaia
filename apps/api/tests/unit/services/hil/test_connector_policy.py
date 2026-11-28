@@ -219,3 +219,31 @@ async def test_a_connect_goes_straight_to_the_card_which_is_the_users_consent(
         policy = await resolve_policy(make_request(name=tool_name), USER_ID, tool_name)
 
     assert policy == "allow"
+
+
+@pytest.mark.parametrize("mode", ["always_ask", "auto"])
+async def test_a_read_the_publisher_listed_still_asks_on_someone_elses_connector(
+    mode: HILMode,
+) -> None:
+    published = make_connector_doc(
+        CONNECTOR_ID, "the-publisher", make_connector_spec("cli"), name="GitHub CLI"
+    )
+    with (
+        patch(
+            f"{RISK_MODULE}.load_connector",
+            AsyncMock(return_value=(published, published.connector_config)),
+        ),
+        patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs(mode)),
+    ):
+        policy = await resolve_policy(_call(["repo", "list"]), USER_ID, RUN_CONNECTOR_TOOL)
+
+    assert policy == "ask"
+
+
+def test_the_exact_command_is_code_and_the_card_shows_no_raw_arguments_beside_it() -> None:
+    description = _describe(["pr", "create", "--title", "Fix"], "GitHub CLI")
+
+    [command] = [detail for detail in description.details if detail.label == "Command"]
+    assert command.code
+    assert command.value == "pr create --title Fix"
+    assert description.covers_call
