@@ -158,7 +158,16 @@ def test_an_sdk_script_is_a_script_with_its_code_behind_the_toggle() -> None:
 
     assert description.headline == "Run a script with Stripe SDK"
     assert _shown(description) == {}
-    assert _hidden(description)["Script"] == "import stripe; print(stripe.Refund.list())"
+    assert _hidden(description) == {"Script": "import stripe; print(stripe.Refund.list())"}
+
+
+def test_a_short_message_body_still_sits_behind_the_toggle() -> None:
+    body = json.dumps({"html": "<p>Hi</p>", "subject": "Launch"})
+
+    description = _describe(["POST", "/emails", "--json", body])
+
+    assert _shown(description) == {"Subject": "Launch"}
+    assert _hidden(description)["Message"] == "<p>Hi</p>"
 
 
 def _script_connector():

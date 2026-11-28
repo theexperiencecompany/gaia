@@ -163,6 +163,8 @@ ENTRY_RENAMES_MIGRATION_SCRIPT = "scripts.migrate_approval_vocabulary"
 ARTIFACT_CARD = "artifact_data"
 # The tool_data card a tool call, or the thinking between calls, shows on.
 TOOL_CALLS_CARD = "tool_calls_data"
+# The card that asks the user to connect an integration; the task resumes once they do.
+INTEGRATION_CONNECTION_CARD = "integration_connection_required"
 # The tool_data card take_screenshot shows the captured screen on.
 SCREENSHOT_CARD = "screenshot_data"
 

@@ -5,7 +5,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from app.constants.chat import TOOL_CALLS_CARD
+from app.constants.chat import INTEGRATION_CONNECTION_CARD, TOOL_CALLS_CARD
 from app.constants.general import CALL_EXECUTOR_NAME
 from app.models.chat_models import ReactionBy
 from app.models.conversation_frame_models import (
@@ -318,6 +318,31 @@ async def test_suggestions_made_after_the_reply_settled_are_added_to_it() -> Non
     await run(rt)
     [reply] = await replies(rt)
     assert (reply.text, reply.follow_up_actions, reply.revision) == ("done", ("Book it",), 2)
+
+
+async def test_a_reply_waiting_on_a_connect_card_gets_no_suggestions() -> None:
+    connect_card: ToolDataEntry = {
+        "tool_name": INTEGRATION_CONNECTION_CARD,
+        "data": {"integration_id": "resend", "message": "Connect Resend"},
+    }
+    rt = Runtime()
+    rt.runner.script(
+        [
+            text("Resend needs your key first."),
+            card(connect_card),
+            Answered(Replied("Resend needs your key first.")),
+            Finished(
+                Replied(
+                    "Resend needs your key first.",
+                    follow_up_actions=("List my audiences once it's connected",),
+                )
+            ),
+        ]
+    )
+    await send(rt, user("u1"))
+    await run(rt)
+    [reply] = await replies(rt)
+    assert (reply.tool_data, reply.follow_up_actions) == ((connect_card,), ())
 
 
 async def test_naming_a_message_below_the_shown_reply_ends_that_reply_and_answers_below() -> None:
