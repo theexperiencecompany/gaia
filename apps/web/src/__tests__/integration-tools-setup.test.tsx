@@ -22,6 +22,8 @@ function connectedMcp(
     source: "platform",
     managedBy: "mcp",
     status: "connected",
+    connectionState: "connected",
+    disconnectRemoves: false,
     requiresAuth: true,
     isFeatured: false,
     displayPriority: 0,
