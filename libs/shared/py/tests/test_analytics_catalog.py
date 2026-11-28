@@ -71,6 +71,7 @@ _MULTI_SITE_EVENTS: dict[str, tuple[int, str]] = {
     ),
     "hil:resumed": (2, "a parked todo run and a parked workflow run"),
     "integration:connect_initiated": (3, "the connect route, a connect link, a platform connect"),
+    # growth approved by aryanranderiya on 2026-11-29: a connector's verify call is a new connect transport
     "integration:connected": (
         8,
         "each connect transport finishes in its own place: Composio and MCP OAuth callbacks, "
