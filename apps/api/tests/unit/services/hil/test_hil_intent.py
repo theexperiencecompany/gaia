@@ -10,7 +10,6 @@ _is_grounded and the no-turns guard are the production code under test and run f
 
 import pytest
 
-from app.constants import hil as hil_constants
 from app.constants.hil import HIL_JUDGE_MAX_ASSISTANT_TURNS
 from app.services.hil import intent
 from app.services.hil.intent import ungrounded_targets
@@ -110,49 +109,50 @@ class TestTheAssistantsWordsTheJudgeReads:
         assert turns.recent_run() == latest
 
 
-class TestTheReplyAboutThisCallIsNeverCrowdedOut:
-    """Digests between the draft and the user's "send" must not push the draft's reply away."""
+class TestTheReplyTheUserAnswered:
+    """A bare "send" answers the assistant's lines just before it, read from the chat in order."""
 
-    def _shown(self) -> intent.AssistantTurns:
+    def _turns(self, *lines: tuple[str, str]) -> intent.AssistantTurns:
+        conversation = tuple(
+            intent.ConversationLine(speaker=speaker, text=text)  # type: ignore[typeddict-item]
+            for speaker, text in lines
+        )
         return intent.AssistantTurns(
-            shown=(
-                "Simonne Solarsh & Lisa Ndlovu · October invoice: drafted the reply with the PDF.",
-                "Relay still wants Aryan's passport photo.",
-                "Dodo still needs KYB details.",
-                "DHL is holding shipment 2661639783.",
-                "Hetzner invoice 086001301419 is unpaid.",
-            )
+            shown=tuple(t for s, t in lines if s == "assistant"), conversation=conversation
         )
 
-    def test_an_older_reply_naming_the_calls_recipient_rides_along(self) -> None:
-        shown = self._shown().recent_shown(
-            {"to": ["simonne@intrinsicurlyme.co.za", "lisa@intrinsicurlyme.co.za"]}
+    def test_it_is_the_assistant_lines_between_the_users_last_two_lines(self) -> None:
+        turns = self._turns(
+            ("user", "draft the reply to Simonne"),
+            ("assistant", "Relay still wants a passport photo."),
+            ("user", "ok"),
+            ("assistant", "Drafted the reply to simonne@curly.co with the PDF."),
+            ("assistant", "DHL is holding a parcel."),
+            ("user", "send"),
         )
 
-        assert shown == [
-            "Simonne Solarsh & Lisa Ndlovu · October invoice: drafted the reply with the PDF.",
-            "Dodo still needs KYB details.",
-            "DHL is holding shipment 2661639783.",
-            "Hetzner invoice 086001301419 is unpaid.",
+        assert turns.answered([]) == [
+            "Drafted the reply to simonne@curly.co with the PDF.",
+            "DHL is holding a parcel.",
         ]
 
-    def test_a_call_naming_nobody_the_user_was_told_about_gets_only_the_latest(self) -> None:
-        shown = self._shown().recent_shown({"to": ["mallory@evil.com"]})
+    def test_an_address_in_the_answered_reply_grounds_the_call(self) -> None:
+        answered = ["Drafted the reply to simonne@curly.co with the PDF."]
 
-        assert shown == list(self._shown().shown[-HIL_JUDGE_MAX_ASSISTANT_TURNS:])
+        assert (
+            ungrounded_targets({"to": ["simonne@curly.co"]}, ["send"], [], answered_turns=answered)
+            == []
+        )
 
-    def test_a_short_local_part_never_matches_a_word_by_chance(self) -> None:
-        turns = intent.AssistantTurns(shown=("Al said hi.", "a", "b", "c"))
+    def test_an_address_only_in_an_older_reply_does_not(self) -> None:
+        assert ungrounded_targets(
+            {"to": ["simonne@curly.co"]}, ["send"], [], answered_turns=[]
+        ) == ["simonne@curly.co"]
 
-        assert turns.recent_shown({"to": ["al@x.com"]}) == ["a", "b", "c"]
+    def test_without_a_recorded_chat_the_last_shown_reply_is_the_one_answered(self) -> None:
+        turns = intent.AssistantTurns(shown=("older", "Your draft to vee@fund.com is ready."))
 
-    def test_at_most_the_relevant_cap_of_older_replies_are_added(self) -> None:
-        older = tuple(f"note {i} for vee@fund.com" for i in range(5))
-        turns = intent.AssistantTurns(shown=(*older, "x", "y", "z"))
-
-        shown = turns.recent_shown({"to": ["vee@fund.com"]})
-
-        assert shown == [*older[-hil_constants.HIL_JUDGE_MAX_RELEVANT_TURNS :], "x", "y", "z"]
+        assert turns.answered(["draft to vee", "send"]) == ["Your draft to vee@fund.com is ready."]
 
 
 # The real shape: Composio's GMAIL_LIST_DRAFTS compacted into one line per draft.

@@ -320,7 +320,7 @@ class TestWire:
                 )
         posted = client.post.await_args.kwargs["json"]
         assert set(posted["state"]) == {
-            "user_messages",
+            "conversation",
             "pending_action",
             "prior_actions",
             "recent_history",
@@ -353,7 +353,7 @@ class TestWire:
             "args",
         }
         assert posted["state"]["prior_actions"] == [{"tool": "FIND", "args": {}}]
-        assert "assistant_turns" not in posted["state"]
+        assert posted["state"]["conversation"] == [{"speaker": "user", "text": "send it"}]
         assert "run_messages" not in posted["state"]
 
         client = _client(_answer("unclear", 0.5, go_ahead=_NOT_A_GO_AHEAD))
@@ -376,7 +376,10 @@ class TestWire:
         assert posted["state"]["prior_actions"] == [
             {"tool": "CREATE", "args": {}, "output": '{"draft_id": "r1"}'}
         ]
-        assert posted["state"]["assistant_turns"] == ["your draft is ready"]
+        assert posted["state"]["conversation"] == [
+            {"speaker": "assistant", "text": "your draft is ready"},
+            {"speaker": "user", "text": "send it"},
+        ]
 
     async def test_usage_is_reported(self) -> None:
         with patch(f"{CLIENT_MODULE}.jev_http_client", _client(_answer("unclear", 0.5))):
@@ -588,7 +591,9 @@ class TestOneRequestCarriesEveryQuestion:
         assert posted["questions"][hil_constants.JEV_GO_AHEAD_QUESTION_KEY] == (
             prompts.JEV_GO_AHEAD_QUESTION
         )
-        assert posted["state"]["assistant_turns"] == ["Your draft is ready. Reply YES to send."]
+        assert {"speaker": "assistant", "text": "Your draft is ready. Reply YES to send."} in (
+            posted["state"]["conversation"]
+        )
 
     @pytest.mark.regression
     async def test_saved_instructions_ride_in_the_state_only_when_they_reach_the_call(
@@ -615,8 +620,13 @@ class TestOneRequestCarriesEveryQuestion:
             )
 
         state = client.post.await_args.kwargs["json"]["state"]
-        assert state["user_messages"] == ["draft it", "send it"]
-        assert state["assistant_turns"] == ["Drafted the reply to Simonne."]
+        # No recorded chat: the user's earlier turns, then what they were shown, then the
+        # latest turn that answers it.
+        assert state["conversation"] == [
+            {"speaker": "user", "text": "draft it"},
+            {"speaker": "assistant", "text": "Drafted the reply to Simonne."},
+            {"speaker": "user", "text": "send it"},
+        ]
         assert state["run_messages"] == ["Prepared a reply to Bob."]
         assert state["prior_actions"] == [{"tool": "FIND", "args": {}}]
 
@@ -1210,8 +1220,11 @@ class TestAGoAheadForWhatTheRunIsDoing:
         assert transport.await_count == 1
         state, questions = transport.await_args.args
         assert questions[hil_constants.JEV_GO_AHEAD_QUESTION_KEY] == prompts.JEV_GO_AHEAD_QUESTION
-        assert state["user_messages"] == ["draft the confirmation to uzair", "send"]
-        assert state["assistant_turns"] == list(_SHOWN)
+        assert state["conversation"] == [
+            {"speaker": "user", "text": "draft the confirmation to uzair"},
+            {"speaker": "assistant", "text": _SHOWN[0]},
+            {"speaker": "user", "text": "send"},
+        ]
         assert state["prior_actions"] == [
             {"tool": "GMAIL_CREATE_EMAIL_DRAFT", "args": _DRAFTED.args, "output": _DRAFTED.output}
         ]
@@ -1469,3 +1482,31 @@ class TestAStandingPermissionLetsACallRun:
 
     async def test_a_standing_answer_without_a_permission_runs_nothing(self) -> None:
         assert _standing_case(permissions=()).outcome == "ask"
+
+
+class TestTheJudgeReadsTheChatInOrder:
+    """JEV gets one conversation, both speakers in order, so a bare "send" answers the right reply."""
+
+    async def test_a_recorded_chat_reaches_jev_exactly_as_the_user_lived_it(self) -> None:
+        chat = (
+            intent.ConversationLine(speaker="user", text="email cloudflare from aryan"),
+            intent.ConversationLine(speaker="assistant", text="Drafted the Cloudflare mail."),
+            intent.ConversationLine(speaker="assistant", text="Drafted Simonne's invoice reply."),
+            intent.ConversationLine(speaker="user", text="Send"),
+        )
+        client = _sequence_client(_answer("unclear", 0.5, go_ahead=("unclear", 0.9)))
+        with _jev(client):
+            await JevIntentJudge().decide(
+                auto=AutoContext(user_id="u"),
+                user_messages=["email cloudflare from aryan", "Send"],
+                call=_call(),
+                prior_calls=[],
+                assistant=intent.AssistantTurns(
+                    shown=("Drafted the Cloudflare mail.", "Drafted Simonne's invoice reply."),
+                    conversation=chat,
+                ),
+            )
+
+        state = client.post.await_args.kwargs["json"]["state"]
+        assert state["conversation"] == [dict(line) for line in chat]
+        assert "user_messages" not in state and "assistant_turns" not in state

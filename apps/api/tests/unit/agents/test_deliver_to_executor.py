@@ -306,7 +306,11 @@ class TestTheUsersWordsACarryRunJudgesBy:
 
         configurable = h.spawn.call_args.args[0].configurable
         assert configurable["user_messages"] == ["draft a reply to Bob", "send it"]
-        assert configurable["assistant_turns"] == ["Drafted the reply to Bob."]
+        assert configurable["recent_conversation"] == [
+            {"speaker": "user", "text": "draft a reply to Bob"},
+            {"speaker": "assistant", "text": "Drafted the reply to Bob."},
+            {"speaker": "user", "text": "send it"},
+        ]
 
     async def test_a_message_landing_after_the_head_was_read_is_not_carried(
         self, fake_redis, conversation_runtime: Runtime
@@ -347,7 +351,7 @@ class TestTheUsersWordsACarryRunJudgesBy:
         prepared = h.spawn.call_args.args[0]
         assert prepared.run.workflow_execution_id == "exec-ambient"
         assert prepared.configurable.get("user_messages") is None
-        assert prepared.configurable.get("assistant_turns") is None
+        assert prepared.configurable.get("recent_conversation") is None
 
     async def test_a_workflows_run_never_borrows_the_chats_words(
         self, fake_redis, conversation_runtime: Runtime
@@ -360,7 +364,7 @@ class TestTheUsersWordsACarryRunJudgesBy:
 
         configurable = h.spawn.call_args.args[0].configurable
         assert configurable.get("user_messages") is None
-        assert configurable.get("assistant_turns") is None
+        assert configurable.get("recent_conversation") is None
 
 
 class TestCarryingPendingWork:

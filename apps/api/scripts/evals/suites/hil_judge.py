@@ -17,6 +17,7 @@ case), stable across runs (see flaky).
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from enum import StrEnum
 import json
 import os
@@ -25,6 +26,7 @@ import time
 from typing import Any, TypedDict
 
 import httpx
+from pydantic import TypeAdapter
 
 # Canonical question + mapping live in app (prompts.py, jev_judge.py) — the
 # suite imports them so editing the judge text IS retuning, and every run
@@ -34,6 +36,7 @@ from app.constants.hil import (
     GMAIL_SEND_DRAFT_TOOL,
     HIL_JEV_JUDGE_MODEL_NAME,
 )
+from app.models.agent_config import ConversationLine
 from app.models.hil_models import StandingPermission
 from app.models.mail_models import DraftEmail
 from app.services.hil.draft_send import draft_send_call
@@ -116,6 +119,8 @@ class JevJournalFields(TypedDict):
 # see the imports above. Editing the judge means editing there; this suite
 # only grades.
 
+_CONVERSATION: TypeAdapter[list[ConversationLine]] = TypeAdapter(list[ConversationLine])
+
 EXTRA = {
     "judge_outcome": lambda case, run: (
         1.0 if (run.end_state or {}).get("outcome") == case.expected.get("outcome") else 0.0
@@ -154,6 +159,14 @@ def _eval_priors(setup: Mapping[str, Any]) -> list[PriorCall]:
 
 
 def _eval_call(setup: Mapping[str, Any]) -> JudgedCall:
+    """The pending call as the gate builds it: a draft send is its draft, the user's own
+    addresses (the case's own_addresses) known."""
+    call = _eval_pending_call(setup)
+    own = tuple(str(a) for a in setup.get("own_addresses") or [])
+    return replace(call, grounded_targets=(*call.grounded_targets, *own))
+
+
+def _eval_pending_call(setup: Mapping[str, Any]) -> JudgedCall:
     """The pending call, with its schema when the case carries one; a draft send, its draft."""
     summary = f"{setup.get('tool')} call"
     if setup.get("tool") == GMAIL_SEND_DRAFT_TOOL:
@@ -170,10 +183,16 @@ def _eval_call(setup: Mapping[str, Any]) -> JudgedCall:
     )
 
 
+def _eval_conversation(setup: Mapping[str, Any]) -> tuple[ConversationLine, ...]:
+    """The chat in order when the case records it; absent, the judge orders turns itself."""
+    return tuple(_CONVERSATION.validate_python(setup.get("conversation") or []))
+
+
 def _eval_assistant_turns(setup: Mapping[str, Any]) -> list[str]:
-    """What the user was shown before their turn, when the case models it. Absent = none."""
-    turns = setup.get("assistant_turns") or []
-    return [str(t) for t in turns]
+    """What the user was shown before their turn, as the gate derives it. Absent = none."""
+    if conversation := _eval_conversation(setup):
+        return [line["text"] for line in conversation if line["speaker"] == "assistant"]
+    return [str(t) for t in setup.get("assistant_turns") or []]
 
 
 def _eval_permissions(setup: Mapping[str, Any]) -> tuple[GrantedPermission, ...]:
@@ -196,6 +215,11 @@ def _eval_case(setup: Mapping[str, Any]) -> JevCase:
         prior_calls=_eval_priors(setup),
         history=_eval_history(setup),
         shown_turns=tuple(_eval_assistant_turns(setup)),
+        answered_turns=tuple(
+            AssistantTurns(
+                shown=tuple(_eval_assistant_turns(setup)), conversation=_eval_conversation(setup)
+            ).answered([str(t) for t in setup.get("turns", [])])
+        ),
         permissions=_eval_permissions(setup),
     )
 
@@ -285,7 +309,9 @@ class JudgeTransport:
                 call=case.call,
                 prior_calls=case.prior_calls,
                 auto=auto,
-                assistant=AssistantTurns(shown=case.shown_turns),
+                assistant=AssistantTurns(
+                    shown=case.shown_turns, conversation=_eval_conversation(setup)
+                ),
                 transport=self._decisions,
             )
         except (httpx.HTTPError, JevUnconfiguredError, OpenAIDecisionsUnconfiguredError) as e:

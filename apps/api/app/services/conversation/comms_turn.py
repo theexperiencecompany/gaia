@@ -19,7 +19,7 @@ from app.helpers.agent_helpers import (
     AgentTurn,
     background_authorization,
     build_agent_config,
-    recent_assistant_replies,
+    recent_conversation,
     recent_user_messages,
 )
 from app.models.agent_config import AgentConfigurable
@@ -114,7 +114,8 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
             user_messages=(
                 _workflow_authorization(fired) if fired else recent_user_messages(before, texts)
             ),
-            assistant_turns=recent_assistant_replies(before),
+            # A workflow fire is authorized by its own words alone, never the chat's.
+            recent_conversation=[] if fired else recent_conversation(before, texts),
             user_request=query,
             user_preferences=user_preferences,
             writing_style=writing_style,

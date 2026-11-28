@@ -106,14 +106,12 @@ async def ask_jev(
     if call.tool_schema:
         pending_action["tool_schema"] = call.tool_schema
     state = {
-        "user_messages": user_messages,
+        "conversation": assistant.transcript(user_messages),
         "pending_action": pending_action,
         "prior_actions": _prior_actions(prior_calls),
         "recent_history": history_line(auto.history, call.tool_name),
         "now": datetime.now(UTC).isoformat(),
     }
-    if assistant.shown:
-        state["assistant_turns"] = assistant.recent_shown(call.args)
     if assistant.run:
         state["run_messages"] = assistant.recent_run()
     if auto.standing_rules:
@@ -227,6 +225,7 @@ class JevIntentJudge:
             prior_calls=prior_calls,
             history=auto.history,
             shown_turns=assistant.shown,
+            answered_turns=tuple(assistant.answered(user_messages)),
             permissions=auto.permissions,
         )
         return decide_from_verdict(verdict, case)
@@ -264,6 +263,8 @@ class JevCase:
     prior_calls: list[PriorCall]
     history: AutoHistory
     shown_turns: tuple[str, ...] = ()
+    # The assistant lines the user's latest line answers: an address in them is agreed to.
+    answered_turns: tuple[str, ...] = ()
     permissions: tuple[GrantedPermission, ...] = ()
 
 
@@ -385,6 +386,7 @@ def _ungrounded(case: JevCase) -> list[str]:
         case.prior_calls,
         frozenset((*case.history.known_targets, *case.call.grounded_targets)),
         shown_turns=list(case.shown_turns),
+        answered_turns=list(case.answered_turns),
     )
 
 

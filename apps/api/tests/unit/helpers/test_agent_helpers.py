@@ -456,14 +456,22 @@ class TestBuildAgentConfig:
                 thread=AgentThread(
                     base_configurable={
                         "conversation_id": "conv-1",
-                        "assistant_turns": ["Your draft to Simonne is ready."],
+                        "recent_conversation": [
+                            {"speaker": "assistant", "text": "Your draft to Simonne is ready."}
+                        ],
                     },
                 ),
-                turn=AgentTurn(assistant_turns=["the executor's own words"]),
+                turn=AgentTurn(
+                    recent_conversation=[
+                        {"speaker": "assistant", "text": "the executor's own words"}
+                    ]
+                ),
             )
         )["configurable"]
 
-        assert configurable["assistant_turns"] == ["Your draft to Simonne is ready."]
+        assert configurable["recent_conversation"] == [
+            {"speaker": "assistant", "text": "Your draft to Simonne is ready."}
+        ]
 
     async def test_a_parent_that_showed_nothing_still_overrides_the_child(self):
         """An empty list is "the user was shown nothing", not "unknown"."""
@@ -476,13 +484,17 @@ class TestBuildAgentConfig:
                     agent_name="executor",
                 ),
                 thread=AgentThread(
-                    base_configurable={"conversation_id": "conv-1", "assistant_turns": []},
+                    base_configurable={"conversation_id": "conv-1", "recent_conversation": []},
                 ),
-                turn=AgentTurn(assistant_turns=["the executor's own words"]),
+                turn=AgentTurn(
+                    recent_conversation=[
+                        {"speaker": "assistant", "text": "the executor's own words"}
+                    ]
+                ),
             )
         )["configurable"]
 
-        assert configurable["assistant_turns"] == []
+        assert configurable["recent_conversation"] == []
 
     async def test_parent_overrides_child_for_the_verbatim_user_request(self):
         """Same rule as user_messages: comms establishes the verbatim request once, and a child's paraphrase must not overwrite it."""
@@ -1307,25 +1319,34 @@ class TestRecentUserMessages:
         assert turns == [long_turn]
 
 
-class TestRecentAssistantReplies:
-    def test_only_non_blank_assistant_replies_are_kept_oldest_first(self):
+class TestRecentConversation:
+    def test_both_speakers_stay_in_order_ending_with_the_live_turn(self):
         history: list[MessageDict] = [
             {"role": "user", "content": "find Simonne's invoice"},
             {"role": "assistant", "content": " Drafted the reply to Simonne with the PDF. "},
             {"role": "assistant", "content": "   "},
-            {"role": "user", "content": "send"},
+            {"role": "assistant", "content": "DHL is holding a parcel."},
         ]
 
-        assert agent_helpers.recent_assistant_replies(history) == [
-            "Drafted the reply to Simonne with the PDF."
+        assert agent_helpers.recent_conversation(history, ["send"]) == [
+            {"speaker": "user", "text": "find Simonne's invoice"},
+            {"speaker": "assistant", "text": "Drafted the reply to Simonne with the PDF."},
+            {"speaker": "assistant", "text": "DHL is holding a parcel."},
+            {"speaker": "user", "text": "send"},
         ]
 
-    def test_only_the_latest_replies_are_kept_each_clipped(self):
+    def test_only_the_latest_lines_are_kept_and_only_the_assistants_are_clipped(self):
+        long_user = "keep all of this " + "y" * 2000 + " but do not send it yet"
         history: list[MessageDict] = [
             {"role": "assistant", "content": f"reply {i} " + "x" * 2000} for i in range(20)
         ]
 
-        replies = agent_helpers.recent_assistant_replies(history)
+        lines = agent_helpers.recent_conversation(history, [long_user])
 
-        assert len(replies) == hil_constants.HIL_JUDGE_SHOWN_POOL
-        assert replies[-1] == clip_text("reply 19 " + "x" * 2000, HIL_JUDGE_MAX_ASSISTANT_CHARS)
+        assert len(lines) == hil_constants.HIL_JUDGE_MAX_CONVERSATION_LINES
+        assert lines[-2] == {
+            "speaker": "assistant",
+            "text": clip_text("reply 19 " + "x" * 2000, HIL_JUDGE_MAX_ASSISTANT_CHARS),
+        }
+        # A hold can end a long message, so the user's own words are never clipped.
+        assert lines[-1] == {"speaker": "user", "text": long_user}

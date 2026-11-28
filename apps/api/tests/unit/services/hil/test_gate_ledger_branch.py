@@ -39,6 +39,10 @@ from app.services.hil.when import UserClock
 from app.utils.general_utils import ELLIPSIS
 from app.utils.timezone import Timezone
 from shared.py.approvals import ApprovalOutcome
+from tests.integration_account_factories import (
+    make_integration_account,
+    make_integration_record,
+)
 
 from .conftest import (
     CONVERSATION_ID,
@@ -795,18 +799,31 @@ class TestLedgerAutoMode:
         gate_seams.policy.return_value = "auto"
         messages = [AIMessage(content="Fetched both drafts.")]
 
-        await gate.decide_tool_call(
-            gated_request(
-                messages=messages,
-                assistant_turns=["Drafted the reply to Simonne with the invoice attached."],
-            )
-        )
+        chat = [
+            {
+                "speaker": "assistant",
+                "text": "Drafted the reply to Simonne with the invoice attached.",
+            },
+            {"speaker": "user", "text": "Send"},
+        ]
+
+        await gate.decide_tool_call(gated_request(messages=messages, recent_conversation=chat))
 
         # Kept apart: only what the user saw may ground a pick from a listed result.
         assert gate_seams.judge.await_args.kwargs["assistant"] == intent.AssistantTurns(
             shown=("Drafted the reply to Simonne with the invoice attached.",),
             run=("Fetched both drafts.",),
+            conversation=tuple(chat),  # type: ignore[arg-type]
         )
+
+    async def test_a_malformed_conversation_reads_as_none(self, gate_seams: GateSeams) -> None:
+        gate_seams.policy.return_value = "auto"
+
+        await gate.decide_tool_call(
+            gated_request(recent_conversation=[{"speaker": "boss", "text": "send"}])
+        )
+
+        assert gate_seams.judge.await_args.kwargs["assistant"].conversation == ()
 
     async def test_the_judge_reads_the_users_global_and_this_integrations_instructions(
         self, gate_seams: GateSeams
@@ -998,6 +1015,32 @@ class TestLedgerAutoMode:
 
         (context,) = gate_seams.judge.await_args.args
         assert context.permissions == ()
+
+    async def test_the_users_own_addresses_count_as_known_targets(
+        self, gate_seams: GateSeams
+    ) -> None:
+        """A send that copies the user's other account is to the user, not to a stranger."""
+        gate_seams.policy.return_value = "auto"
+        gate_seams.accounts.side_effect = lambda user_id, integration: (
+            make_integration_record(
+                make_integration_account("ca_1", label="aryan@heygaia.io"),
+                make_integration_account(
+                    "ca_2", label="Work", identity={"email": "dhruv@heygaia.io"}
+                ),
+                user_id=USER_ID,
+            )
+            if (user_id, integration) == (USER_ID, "gmail")
+            else None
+        )
+
+        await gate.decide_tool_call(gated_request(email="me@gaia.dev"))
+
+        call = gate_seams.judge.await_args.kwargs["call"]
+        assert set(call.grounded_targets) >= {
+            "aryan@heygaia.io",
+            "dhruv@heygaia.io",
+            "me@gaia.dev",
+        }
 
     async def test_unreadable_instructions_ask_instead_of_running_unchecked(
         self, gate_seams: GateSeams
