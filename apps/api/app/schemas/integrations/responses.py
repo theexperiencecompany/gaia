@@ -185,8 +185,13 @@ class MyIntegrationItem(CamelModel, CloneCountMixin):
     @computed_field  # type: ignore[prop-decorator]  # pydantic's documented computed_field-on-property form
     @property
     def disconnect_removes(self) -> bool:
-        """Whether disconnecting also removes it: a custom MCP goes, a connector stays to reconnect."""
-        return self.source == "custom" and self.managed_by != MANAGED_BY_CONNECTOR
+        """Whether disconnecting also removes it: a custom MCP goes, a connector stays to reconnect.
+
+        A connector no longer published goes too: nobody can add it again.
+        """
+        return self.source == "custom" and (
+            self.managed_by != MANAGED_BY_CONNECTOR or self.no_longer_published
+        )
 
     requires_auth: bool = False
     auth_type: Literal["none", "oauth", "bearer"] | None = None
@@ -208,6 +213,8 @@ class MyIntegrationItem(CamelModel, CloneCountMixin):
     clone_count: int = 0
     creator: "CommunityIntegrationCreator | None" = None
     connector: ConnectorCardInfo | None = None
+    # A connector someone else published and no longer publishes; the user keeps their approved copy.
+    no_longer_published: bool = False
 
 
 class MyIntegrationsResponse(ResponseModel):

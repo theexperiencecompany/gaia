@@ -41,11 +41,14 @@ function getDisconnectDialogCopy(
   isCustom: boolean,
   isOwnIntegration: boolean,
   isConnected: boolean,
+  noLongerPublished: boolean,
 ): DialogCopy {
   if (isCustom) {
     const message = isOwnIntegration
       ? `Remove ${name}? This permanently deletes the integration and its tools, and can't be undone.`
-      : `Remove ${name} from your workspace? You can add it again from the marketplace later.`;
+      : noLongerPublished
+        ? `Remove ${name} from your workspace? Its creator no longer publishes it, so you can't add it again.`
+        : `Remove ${name} from your workspace? You can add it again from the marketplace later.`;
     return { title: "Remove Integration", message, confirmText: "Remove" };
   }
   if (!isConnected) {
@@ -223,6 +226,7 @@ export function IntegrationActions({
     disconnectRemoves,
     isOwnIntegration,
     isConnected,
+    integration.noLongerPublished ?? false,
   );
   const deleteCopy = getDeleteDialogCopy(integration.name, isForkedIntegration);
   const publishCopy = getPublishDialogCopy(

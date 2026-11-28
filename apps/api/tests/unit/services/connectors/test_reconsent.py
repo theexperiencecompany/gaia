@@ -6,24 +6,25 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.constants.integrations import IntegrationConnectionState, IntegrationStatus
+from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import UserIntegrationDocument
 from app.models.oauth_models import ManagedBy
 from app.schemas.integrations.responses import MyIntegrationItem, MyIntegrationStatus
 from app.services.integrations.user_integrations import get_user_integrations
-from tests.connector_factories import make_connector_doc, make_connector_spec
+from tests.connector_factories import approval_of, make_connector_doc, make_connector_spec
 
 MODULE = "app.services.integrations.user_integrations"
 USER_ID = "507f1f77bcf86cd799439011"
 CONNECTOR_ID = "c0ffee00-0000-4000-8000-00000000000c"
 
 
-async def _listed_status(approved_fingerprint: str | None) -> IntegrationStatus:
+async def _listed_status(approved: ConnectorSpec) -> IntegrationStatus:
     spec = make_connector_spec("cli")
     record = UserIntegrationDocument(
         user_id=USER_ID,
         integration_id=CONNECTOR_ID,
         status=IntegrationStatus.CONNECTED,
-        connector_fingerprint=approved_fingerprint,
+        approved_connector=approval_of(approved, publisher_id=USER_ID),
     )
     with (
         patch(
@@ -41,13 +42,13 @@ async def _listed_status(approved_fingerprint: str | None) -> IntegrationStatus:
 
 
 async def test_a_connection_that_approved_an_older_spec_lists_as_expired() -> None:
-    assert await _listed_status("fingerprint-of-an-older-spec") is IntegrationStatus.EXPIRED
+    older = make_connector_spec("cli", capability="An older capability.")
+
+    assert await _listed_status(older) is IntegrationStatus.EXPIRED
 
 
 async def test_a_connection_that_approved_the_current_spec_lists_as_connected() -> None:
-    current = make_connector_spec("cli").trust_fingerprint()
-
-    assert await _listed_status(current) is IntegrationStatus.CONNECTED
+    assert await _listed_status(make_connector_spec("cli")) is IntegrationStatus.CONNECTED
 
 
 def _item(

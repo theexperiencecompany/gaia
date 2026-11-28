@@ -22,6 +22,18 @@ class CliLoginPhase(StrEnum):
     CANCELLED = "cancelled"
 
 
+class CliLoginFailure(StrEnum):
+    """Why a sign-in failed: the CLI quit, GAIA couldn't run or keep it, or the provider refused it."""
+
+    EXITED = "exited"
+    INSTALL = "install"
+    RUNNER = "runner"
+    CAPTURE_LIMIT = "capture_limit"
+    NOTHING_CAPTURED = "nothing_captured"
+    REFUSED = "refused"
+    CRASHED = "crashed"
+
+
 _LIVE_PHASES = frozenset({CliLoginPhase.STARTING, CliLoginPhase.WAITING, CliLoginPhase.COMPLETING})
 
 
@@ -65,6 +77,7 @@ class CliLoginConnected(_CliLoginState):
 class CliLoginFailed(_CliLoginState):
     phase: Literal[CliLoginPhase.FAILED] = CliLoginPhase.FAILED
     error: str
+    failure: CliLoginFailure
 
 
 class CliLoginTimedOut(_CliLoginState):

@@ -9141,6 +9141,7 @@ export interface components {
              * Format: date-time
              */
             expiresAt: string;
+            failure: components["schemas"]["CliLoginFailure"];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -9149,6 +9150,12 @@ export interface components {
             /** Sessionid */
             sessionId: string;
         };
+        /**
+         * CliLoginFailure
+         * @description Why a sign-in failed: the CLI quit, GAIA couldn't run or keep it, or the provider refused it.
+         * @enum {string}
+         */
+        CliLoginFailure: "exited" | "install" | "runner" | "capture_limit" | "nothing_captured" | "refused" | "crashed";
         /**
          * CliLoginMethodCard
          * @description A CLI login as the card names it: the command GAIA runs for the user.
@@ -14589,6 +14596,8 @@ export interface components {
             /**
              * Disconnectremoves
              * @description Whether disconnecting also removes it: a custom MCP goes, a connector stays to reconnect.
+             *
+             *     A connector no longer published goes too: nobody can add it again.
              */
             readonly disconnectRemoves: boolean;
             /**
@@ -14621,6 +14630,11 @@ export interface components {
             managedBy: "composio" | "mcp" | "internal" | "connector";
             /** Name */
             name: string;
+            /**
+             * Nolongerpublished
+             * @default false
+             */
+            noLongerPublished?: boolean;
             /**
              * Origin
              * @default code
@@ -22524,6 +22538,7 @@ export type CliLoginCodeRequest = components['schemas']['CliLoginCodeRequest'];
 export type CliLoginCompleting = components['schemas']['CliLoginCompleting'];
 export type CliLoginConnected = components['schemas']['CliLoginConnected'];
 export type CliLoginFailed = components['schemas']['CliLoginFailed'];
+export type CliLoginFailure = components['schemas']['CliLoginFailure'];
 export type CliLoginMethodCard = components['schemas']['CliLoginMethodCard'];
 export type CliLoginStarting = components['schemas']['CliLoginStarting'];
 export type CliLoginTimedOut = components['schemas']['CliLoginTimedOut'];

@@ -12,6 +12,7 @@ from app.services.connectors.connect import (
 )
 from app.services.connectors.runner import RunOutcome, RunRequest, RunResult
 from app.services.mcp.mcp_token_store import MCPTokenStore
+from shared.py.analytics.catalog.integrations import IntegrationConnected
 from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 
 MODULE = "app.services.connectors.connect"
@@ -68,8 +69,9 @@ class _Patched:
         self.store_bearer_token = AsyncMock()
         self.save_accounts = AsyncMock()
         self.publish_connected = AsyncMock()
+        self.capture = MagicMock()
         self.integrations = MagicMock(update=AsyncMock())
-        self.users = MagicMock(set_connector_fingerprint=AsyncMock())
+        self.users = MagicMock(set_approved_connector=AsyncMock())
         self.stored = stored_connectors(doc or _doc())
         self.patches = [
             patch(
@@ -82,7 +84,7 @@ class _Patched:
             patch(f"{MODULE}.publish_connected", self.publish_connected),
             patch(f"{MODULE}.invalidate_user_integration_caches", AsyncMock()),
             patch(f"{MODULE}.integration_repository", self.integrations),
-            patch(f"{MODULE}.capture"),
+            patch(f"{MODULE}.capture", self.capture),
             patch(f"{MODULE}.log"),
         ]
 
@@ -112,9 +114,21 @@ async def test_a_verified_key_is_stored_with_the_account_it_names_and_resumes_th
     assert account.label == "octocat"
     patched.publish_connected.assert_awaited_once_with(USER_ID, CONNECTOR_ID)
     # The connect approves this exact spec; a later change to it asks again.
-    patched.users.set_connector_fingerprint.assert_awaited_once_with(
-        USER_ID, CONNECTOR_ID, SPEC.trust_fingerprint()
-    )
+    [_, _, approved] = patched.users.set_approved_connector.await_args.args
+    assert approved.spec.trust_fingerprint() == SPEC.trust_fingerprint()
+    assert (approved.name, approved.publisher_id) == ("GitHub CLI", USER_ID)
+
+
+async def test_a_verified_key_counts_one_connect_by_key() -> None:
+    with _Patched(_verified('{"login":"octocat"}')) as patched:
+        await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
+
+    events = [c.args[1] for c in patched.capture.call_args_list]
+    assert [e for e in events if isinstance(e, IntegrationConnected)] == [
+        IntegrationConnected(
+            integration_id=CONNECTOR_ID, managed_by="connector", connection_method="key"
+        )
+    ]
 
 
 async def test_a_refused_key_is_never_stored_and_the_card_says_how_to_fix_it() -> None:

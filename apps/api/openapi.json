@@ -6357,6 +6357,9 @@
             "title": "Expiresat",
             "type": "string"
           },
+          "failure": {
+            "$ref": "#/components/schemas/CliLoginFailure"
+          },
           "phase": {
             "const": "failed",
             "default": "failed",
@@ -6371,10 +6374,25 @@
         "required": [
           "sessionId",
           "expiresAt",
-          "error"
+          "error",
+          "failure"
         ],
         "title": "CliLoginFailed",
         "type": "object"
+      },
+      "CliLoginFailure": {
+        "description": "Why a sign-in failed: the CLI quit, GAIA couldn't run or keep it, or the provider refused it.",
+        "enum": [
+          "exited",
+          "install",
+          "runner",
+          "capture_limit",
+          "nothing_captured",
+          "refused",
+          "crashed"
+        ],
+        "title": "CliLoginFailure",
+        "type": "string"
       },
       "CliLoginMethodCard": {
         "description": "A CLI login as the card names it: the command GAIA runs for the user.",
@@ -18151,7 +18169,7 @@
             "type": "string"
           },
           "disconnectRemoves": {
-            "description": "Whether disconnecting also removes it: a custom MCP goes, a connector stays to reconnect.",
+            "description": "Whether disconnecting also removes it: a custom MCP goes, a connector stays to reconnect.\n\nA connector no longer published goes too: nobody can add it again.",
             "readOnly": true,
             "title": "Disconnectremoves",
             "type": "boolean"
@@ -18222,6 +18240,11 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "noLongerPublished": {
+            "default": false,
+            "title": "Nolongerpublished",
+            "type": "boolean"
           },
           "origin": {
             "default": "code",

@@ -37,6 +37,7 @@ from app.models.connector_login import (
     CliLoginConnected,
     CliLoginEnded,
     CliLoginFailed,
+    CliLoginFailure,
     CliLoginStarting,
     CliLoginState,
     CliLoginTimedOut,
@@ -60,7 +61,10 @@ from app.services.connectors.selection import (
 from app.services.connectors.service import CallFailure, build_run_request, load_connector
 from app.services.integrations.integration_resolver import ResolvedIntegration
 from shared.py.analytics import UserId
-from shared.py.analytics.catalog.integrations import IntegrationConnectorLoginEnded
+from shared.py.analytics.catalog.integrations import (
+    IntegrationConnectorLoginEnded,
+    IntegrationConnectorLoginStarted,
+)
 from shared.py.wide_events import log, spawn_logged_task
 
 # How often the driver looks for a typed-back code or a cancel while the CLI is quiet.
@@ -256,12 +260,16 @@ class _LoginDriver:
             final = CliLoginCancelled(session_id=self._session_id, expires_at=self._deadline)
         except Exception:
             # The card must not wait out the deadline on a crash; the task still reports it.
-            await _save(
-                self._user_id,
-                self._connector_id,
-                self._failed(f"Signing in to {self._doc.name} broke on GAIA's side. Try again."),
+            crashed = self._failed(
+                f"Signing in to {self._doc.name} broke on GAIA's side. Try again.",
+                CliLoginFailure.CRASHED,
             )
+            await _save(self._user_id, self._connector_id, crashed)
+            self._report(crashed, clock)
             raise
+        self._report(final, clock)
+
+    def _report(self, final: CliLoginEnded, clock: float) -> None:
         log.set_ns("connector", login_outcome=final.phase)
         capture(
             UserId(self._user_id),
@@ -269,11 +277,14 @@ class _LoginDriver:
                 integration_id=self._connector_id,
                 outcome=_outcome(final),
                 duration_ms=int((time.monotonic() - clock) * 1000),
+                failure=final.failure.value if isinstance(final, CliLoginFailed) else None,
             ),
         )
 
-    def _failed(self, error: str) -> CliLoginFailed:
-        return CliLoginFailed(session_id=self._session_id, expires_at=self._deadline, error=error)
+    def _failed(self, error: str, failure: CliLoginFailure) -> CliLoginFailed:
+        return CliLoginFailed(
+            session_id=self._session_id, expires_at=self._deadline, error=error, failure=failure
+        )
 
     async def _run(self) -> CliLoginEnded:
         command, method = self._spec.command, self._method
@@ -299,7 +310,8 @@ class _LoginDriver:
                         why = last_line(self._transcript)
                         return self._failed(
                             f"{command} stopped before the sign-in finished"
-                            + (f": {why}" if why else "")
+                            + (f": {why}" if why else ""),
+                            CliLoginFailure.EXITED,
                         )
                     if then_args is None:
                         break
@@ -310,23 +322,34 @@ class _LoginDriver:
                 )
                 files = await session.capture(tuple(method.captures))
         except ConnectorRunnerUnavailableError as error:
-            return self._failed(str(error))
+            return self._failed(str(error), CliLoginFailure.RUNNER)
         except RunnerNotReadyError as error:
-            failure = (
-                CallFailure.INSTALL
-                if error.result.outcome is RunOutcome.INSTALL_FAILED
-                else CallFailure.RUNNER
+            installing = error.result.outcome is RunOutcome.INSTALL_FAILED
+            return self._failed(
+                failure_copy(
+                    self._doc.name,
+                    CallFailure.INSTALL if installing else CallFailure.RUNNER,
+                    AuthKind.CLI_LOGIN,
+                ),
+                CliLoginFailure.INSTALL if installing else CliLoginFailure.RUNNER,
             )
-            return self._failed(failure_copy(self._doc.name, failure, AuthKind.CLI_LOGIN))
         except CaptureLimitError as error:
-            return self._failed(f"GAIA can't keep this sign-in: {error}")
+            return self._failed(
+                f"GAIA can't keep this sign-in: {error}", CliLoginFailure.CAPTURE_LIMIT
+            )
         if not files:
-            return self._failed(f"{command} finished but saved no sign-in GAIA could keep")
+            return self._failed(
+                f"{command} finished but saved no sign-in GAIA could keep",
+                CliLoginFailure.NOTHING_CAPTURED,
+            )
         response = await verify_and_store(
             self._user_id, self._doc, self._spec, CliLoginCredential(files=files)
         )
         if response.status != "connected" or response.account_label is None:
-            return self._failed(response.error or f"{self._doc.name} didn't accept the sign-in")
+            return self._failed(
+                response.error or f"{self._doc.name} didn't accept the sign-in",
+                CliLoginFailure.REFUSED,
+            )
         return CliLoginConnected(
             session_id=self._session_id,
             expires_at=self._deadline,
@@ -351,6 +374,12 @@ class _LoginDriver:
             if prompt is not None and self._shown is None:
                 self._shown = prompt
                 await self._write(self._waiting(prompt, code_error=None))
+                capture(
+                    UserId(self._user_id),
+                    IntegrationConnectorLoginStarted(
+                        integration_id=self._connector_id, needs_code=prompt.needs_code
+                    ),
+                )
             if self._shown is not None and self._shown.needs_code:
                 await self._take_code(session, self._shown)
 

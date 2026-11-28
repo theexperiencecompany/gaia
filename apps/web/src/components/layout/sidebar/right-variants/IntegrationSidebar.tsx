@@ -12,6 +12,7 @@ import { InstanceSetupCallout } from "@/features/integrations/components/Instanc
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { IntegrationPermissionsModal } from "@/features/integrations/components/IntegrationPermissionsModal";
 import { IntegrationRelatedWorkflows } from "@/features/integrations/components/IntegrationRelatedWorkflows";
+import { NoLongerPublishedNote } from "@/features/integrations/components/NoLongerPublishedNote";
 import { useIntegrationOwnership } from "@/features/integrations/hooks/useIntegrationOwnership";
 import { useIntegrationPermissions } from "@/features/integrations/hooks/useIntegrationPermissions";
 import { useIntegrationTools } from "@/features/integrations/hooks/useIntegrationTools";
@@ -112,6 +113,7 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
           <p className="text-sm leading-relaxed font-light text-zinc-400">
             {integration.description}
           </p>
+          <NoLongerPublishedNote integration={integration} />
           {integration.origin === "instance" && (
             <p className="rounded-2xl bg-zinc-800 p-3 text-xs text-zinc-400">
               Added from the Composio catalog by this instance&apos;s admin.

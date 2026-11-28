@@ -6,12 +6,14 @@ Eliminates duplicate "check platform config, then MongoDB" pattern
 across mcp_client.py, integrations.py, and integration_service.py.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.config.oauth_config import get_integration_by_id
 from app.constants.log_tags import LogTag
 from app.db.repositories.integrations import integration_repository
+from app.db.repositories.user_integrations import user_integration_repository
 from app.models.connector_models import ConnectorSpec
+from app.models.integration_models import Integration, withdrawn_for
 from app.models.mcp_config import MCPConfig
 from app.models.oauth_models import ManagedBy, OAuthIntegration
 from shared.py.wide_events import log
@@ -39,6 +41,10 @@ class ResolvedIntegration:
     # A custom integration's creator and whether they published it; a platform one has neither.
     created_by: str | None = None
     is_public: bool = False
+    # Resolved for one user: a connector its publisher no longer publishes, and whether this is
+    # the copy that user's connect approved (which keeps running) rather than the publisher's.
+    no_longer_published: bool = False
+    frozen: bool = False
 
 
 class IntegrationResolver:
@@ -75,61 +81,21 @@ class IntegrationResolver:
 
         # Custom only: a tools-only stub (store_tools upserts one per platform id) is not an Integration.
         integration = await integration_repository.get_custom(integration_id)
+        return await _from_custom(integration) if integration else None
 
-        if integration:
-            mcp_config = integration.mcp_config
-            requires_auth = integration.requires_auth
-            auth_type = integration.auth_type or "none"
-
-            if mcp_config:
-                # mcp_config is authoritative, but log if document-level values conflict
-                doc_requires_auth = integration.requires_auth
-                mcp_requires_auth = mcp_config.requires_auth
-                mcp_auth_type = mcp_config.auth_type or ("oauth" if mcp_requires_auth else "none")
-
-                # Warn about inconsistencies and fix them
-                if doc_requires_auth != mcp_requires_auth:
-                    log.info(
-                        f"{LogTag.INTEGRATION} Integration : syncing requires_auth from to (mcp_config is authoritative)",
-                        integration_id=integration_id,
-                        doc_requires_auth=doc_requires_auth,
-                        mcp_requires_auth=mcp_requires_auth,
-                    )
-                    # Sync MongoDB document to match authoritative mcp_config
-                    try:
-                        await integration_repository.heal_top_level_auth(
-                            integration_id, mcp_requires_auth, mcp_auth_type
-                        )
-                    except Exception as sync_err:
-                        log.warning(
-                            f"{LogTag.INTEGRATION} Failed to sync requires_auth for",
-                            integration_id=integration_id,
-                            error=str(sync_err),
-                            error_type=type(sync_err).__name__,
-                        )
-
-                requires_auth = mcp_requires_auth
-                auth_type = mcp_auth_type
-
-            return ResolvedIntegration(
-                integration_id=integration_id,
-                name=integration.name or integration_id,
-                description=integration.description,
-                category=integration.category,
-                managed_by=integration.managed_by,
-                source="custom",
-                requires_auth=requires_auth,
-                auth_type=auth_type,
-                mcp_config=mcp_config,
-                platform_integration=None,
-                custom_doc=integration.model_dump(),
-                icon_url=integration.icon_url,
-                connector_config=integration.connector_config,
-                created_by=integration.created_by,
-                is_public=integration.is_public,
-            )
-
-        return None
+    @staticmethod
+    async def resolve_for_user(integration_id: str, user_id: str) -> ResolvedIntegration | None:
+        """Resolve an integration as this user sees it: a withdrawn connector reads as their approved copy."""
+        resolved = await IntegrationResolver.resolve(integration_id)
+        if resolved is not None and not withdrawn_for(resolved, user_id):
+            return resolved
+        record = await user_integration_repository.get_for_user(user_id, integration_id)
+        if record is not None and (frozen := record.frozen_connector(published=False)):
+            approved = await _from_custom(frozen.as_integration(integration_id))
+            return replace(approved, no_longer_published=True, frozen=True)
+        if resolved is None:
+            return None
+        return replace(resolved, no_longer_published=True)
 
     @staticmethod
     async def get_mcp_config(integration_id: str) -> MCPConfig | None:
@@ -142,3 +108,59 @@ class IntegrationResolver:
         """Get the server URL for an MCP integration, if any."""
         mcp_config = await IntegrationResolver.get_mcp_config(integration_id)
         return mcp_config.server_url if mcp_config else None
+
+
+async def _from_custom(integration: Integration) -> ResolvedIntegration:
+    """Resolve a stored custom integration; mcp_config wins over the legacy top-level auth mirror."""
+    integration_id = integration.integration_id
+    mcp_config = integration.mcp_config
+    requires_auth = integration.requires_auth
+    auth_type = integration.auth_type or "none"
+
+    if mcp_config:
+        # mcp_config is authoritative, but log if document-level values conflict
+        doc_requires_auth = integration.requires_auth
+        mcp_requires_auth = mcp_config.requires_auth
+        mcp_auth_type = mcp_config.auth_type or ("oauth" if mcp_requires_auth else "none")
+
+        # Warn about inconsistencies and fix them
+        if doc_requires_auth != mcp_requires_auth:
+            log.info(
+                f"{LogTag.INTEGRATION} Integration : syncing requires_auth from to (mcp_config is authoritative)",
+                integration_id=integration_id,
+                doc_requires_auth=doc_requires_auth,
+                mcp_requires_auth=mcp_requires_auth,
+            )
+            # Sync MongoDB document to match authoritative mcp_config
+            try:
+                await integration_repository.heal_top_level_auth(
+                    integration_id, mcp_requires_auth, mcp_auth_type
+                )
+            except Exception as sync_err:
+                log.warning(
+                    f"{LogTag.INTEGRATION} Failed to sync requires_auth for",
+                    integration_id=integration_id,
+                    error=str(sync_err),
+                    error_type=type(sync_err).__name__,
+                )
+
+        requires_auth = mcp_requires_auth
+        auth_type = mcp_auth_type
+
+    return ResolvedIntegration(
+        integration_id=integration_id,
+        name=integration.name or integration_id,
+        description=integration.description,
+        category=integration.category,
+        managed_by=integration.managed_by,
+        source="custom",
+        requires_auth=requires_auth,
+        auth_type=auth_type,
+        mcp_config=mcp_config,
+        platform_integration=None,
+        custom_doc=integration.model_dump(),
+        icon_url=integration.icon_url,
+        connector_config=integration.connector_config,
+        created_by=integration.created_by,
+        is_public=integration.is_public,
+    )

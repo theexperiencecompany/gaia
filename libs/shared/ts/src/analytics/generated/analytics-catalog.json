@@ -4509,7 +4509,11 @@
           "connection_method": {
             "anyOf": [
               {
-                "const": "oauth",
+                "enum": [
+                  "oauth",
+                  "key",
+                  "cli_login"
+                ],
                 "type": "string"
               },
               {
@@ -4719,6 +4723,27 @@
           "duration_ms": {
             "title": "Duration Ms",
             "type": "integer"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "enum": [
+                  "exited",
+                  "install",
+                  "runner",
+                  "capture_limit",
+                  "nothing_captured",
+                  "refused",
+                  "crashed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Failure"
           }
         },
         "required": [
@@ -4727,6 +4752,38 @@
           "duration_ms"
         ],
         "title": "IntegrationConnectorLoginEnded",
+        "type": "object"
+      }
+    },
+    {
+      "event": "integration:connector_login_started",
+      "class": "IntegrationConnectorLoginStarted",
+      "owner": "server",
+      "domain": "integration",
+      "description": "A connector's CLI printed where to approve its sign-in, and the card showed it to the user.",
+      "previous_names": [],
+      "budget_per_user_day": 30,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A connector's CLI printed where to approve its sign-in, and the card showed it to the user.",
+        "properties": {
+          "integration_id": {
+            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "title": "Integration Id",
+            "type": "string"
+          },
+          "needs_code": {
+            "title": "Needs Code",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "integration_id",
+          "needs_code"
+        ],
+        "title": "IntegrationConnectorLoginStarted",
         "type": "object"
       }
     },

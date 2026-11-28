@@ -86,6 +86,7 @@ export const CLI_LOGIN_CELLS: CliLoginCell[] = [
     phase: "failed",
     ...session("gallery-failed"),
     error: "GitHub CLI didn't accept the sign-in. Sign in again.",
+    failure: "refused",
   }),
   cell("timed-out", "sign-in timed out", {
     phase: "timed_out",

@@ -10,6 +10,7 @@ import {
   GITHUB_CLI,
   RESEND,
   STRIPE_SDK,
+  withdrawnConnector,
   withStatus,
 } from "./fixtures";
 import { GalleryCell, GallerySection } from "./GalleryCell";
@@ -33,18 +34,20 @@ export function IntegrationRowsSection({
     withStatus(RESEND, "connected"),
     withStatus(STRIPE_SDK, "connected"),
     withStatus(drafted, "connected"),
+    withdrawnConnector("connected"),
   ];
   const disconnected: MyIntegrationItem[] = [
     withStatus(GITHUB_CLI, "expired"),
     withStatus(RESEND, "expired"),
     withStatus(STRIPE_SDK, "expired"),
     withStatus(drafted, "expired"),
+    withdrawnConnector("expired"),
   ];
   return (
     <GallerySection
       id="rows"
       title="Integrations page rows"
-      note="Each list holds a catalog CLI, REST and SDK connector and one the agent drafted."
+      note="Each list holds a catalog CLI, REST and SDK connector, one the agent drafted, and (once connected) one its creator no longer publishes."
     >
       <GalleryCell
         component="IntegrationSection"
@@ -80,6 +83,7 @@ export function IntegrationRowsSection({
         integrations={[
           withStatus(GITHUB_CLI, "connected"),
           withStatus(RESEND, "expired"),
+          withdrawnConnector("connected"),
           drafted,
           STRIPE_SDK,
         ]}

@@ -6,6 +6,7 @@ import type React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { NoLongerPublishedNote } from "@/features/integrations/components/NoLongerPublishedNote";
 
 const IntegrationRow: React.FC<{
   integration: MyIntegrationItem;
@@ -56,6 +57,7 @@ const IntegrationRow: React.FC<{
               </span>
             )}
           </div>
+          <NoLongerPublishedNote integration={integration} />
         </div>
       </button>
 

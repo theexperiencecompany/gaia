@@ -23,7 +23,7 @@ from app.scripts.delete_user_account import (
     _Footprint,
     _mongo_inventory,
 )
-from tests.connector_factories import make_connector_doc, make_connector_spec
+from tests.connector_factories import approval_of, make_connector_doc, make_connector_spec
 from tests.helpers import worker_mongo_db_name
 
 _EMAIL = "erased@example.com"
@@ -82,7 +82,7 @@ async def test_erasure_counts_and_deletes_the_users_briefing_state(
     await mongo_db["briefing_state"].delete_many({"user_id": kept})
 
 
-async def test_erasure_removes_a_published_connector_from_every_user_who_added_it(
+async def test_erasure_removes_a_published_connector_from_every_user_who_never_approved_it(
     mongo_db: AsyncIOMotorDatabase, sync_db: Database, real_redis: object
 ) -> None:
     owner, member = str(ObjectId()), str(ObjectId())
@@ -100,3 +100,30 @@ async def test_erasure_removes_a_published_connector_from_every_user_who_added_i
     assert await integration_repository.get_custom(doc.integration_id) is None
     assert await user_integration_repository.get_for_user(member, doc.integration_id) is None
     assert "integrations" not in _mongo_inventory(sync_db, owner, _EMAIL)
+
+
+async def test_a_publishers_erasure_leaves_each_adopter_the_copy_they_approved_and_theirs_takes_it(
+    mongo_db: AsyncIOMotorDatabase, sync_db: Database, real_redis: object
+) -> None:
+    owner, adopter = str(ObjectId()), str(ObjectId())
+    spec = make_connector_spec("rest")
+    doc = make_connector_doc(str(uuid4()), owner, spec, name="Resend")
+    doc.is_public = True
+    await integration_repository.create(doc)
+    await user_integration_repository.set_approved_connector(
+        adopter, doc.integration_id, approval_of(spec, owner, "Resend")
+    )
+    await user_integration_repository.set_status(
+        adopter, doc.integration_id, status=IntegrationStatus.CONNECTED
+    )
+
+    await _delete_owned_integrations(_footprint(sync_db, owner, [doc.integration_id]))
+    _delete_mongo_data(_footprint(sync_db, owner))
+
+    kept = await user_integration_repository.get_for_user(adopter, doc.integration_id)
+    assert kept is not None and kept.approved_connector is not None
+    assert (kept.status, kept.approved_connector.spec) == (IntegrationStatus.CONNECTED, spec)
+
+    _delete_mongo_data(_footprint(sync_db, adopter))
+
+    assert "user_integrations" not in _mongo_inventory(sync_db, adopter, _EMAIL)

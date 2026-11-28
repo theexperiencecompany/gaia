@@ -540,12 +540,17 @@ async def initiate_integration_connection(
 async def disconnect_integration(user_id: str, integration_id: str) -> IntegrationSuccessResponse:
     """Disconnect an integration for the user."""
     log.set(integration={"provider": integration_id, "action": "disconnect"})
-    resolved = await IntegrationResolver.resolve(integration_id)
+    resolved = await IntegrationResolver.resolve_for_user(integration_id, user_id)
     if not resolved:
         raise ValueError(f"Integration {integration_id} not found")
 
     if resolved.managed_by == MANAGED_BY_CONNECTOR:
         await disconnect_connector(user_id, integration_id)
+        # A catalog one lists without a record; nobody can add a withdrawn one again; a custom one stays.
+        if resolved.source == "platform" or resolved.no_longer_published:
+            await remove_user_integration(user_id, integration_id)
+        else:
+            await update_user_integration_status(user_id, integration_id, IntegrationStatus.CREATED)
 
     elif resolved.source == "custom":
         mcp_client = await get_mcp_client(user_id=user_id)
@@ -604,10 +609,10 @@ async def remove_from_workspace(user_id: str, integration_id: str) -> bool:
 async def _invalidate_caches(user_id: str, integration_id: str, managed_by: ManagedBy) -> None:
     """Invalidate relevant caches after disconnect."""
     # Determine whether to delete record or set status to "created"
-    if managed_by == "mcp":
-        # MCP integrations: record already deleted in main disconnect logic
+    if managed_by in ("mcp", MANAGED_BY_CONNECTOR):
         log.info(
-            f"{LogTag.INTEGRATION} MCP integration record removed", integration_id=integration_id
+            f"{LogTag.INTEGRATION} Disconnect already settled the record",
+            integration_id=integration_id,
         )
     else:
         # Check if it's a platform integration (defined in oauth_config.py)

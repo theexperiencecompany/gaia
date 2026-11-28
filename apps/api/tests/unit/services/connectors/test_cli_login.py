@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis.aioredis
 import pytest
@@ -44,6 +44,10 @@ from app.services.connectors.runner import (
     failed_before_call,
 )
 from app.services.connectors.service import load_connector
+from shared.py.analytics.catalog.integrations import (
+    IntegrationConnectorLoginEnded,
+    IntegrationConnectorLoginStarted,
+)
 from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 
 MODULE = "app.services.connectors.cli_login"
@@ -149,9 +153,17 @@ class _Harness:
     runner: _Runner
     verify: AsyncMock
     tasks: list[asyncio.Task[None]]
+    capture: MagicMock
 
     async def finished(self) -> None:
         await asyncio.wait_for(asyncio.gather(*self.tasks), 5)
+
+    def events(self) -> list[object]:
+        return [call.args[1] for call in self.capture.call_args_list]
+
+    def ended(self) -> IntegrationConnectorLoginEnded:
+        [ended] = [e for e in self.events() if isinstance(e, IntegrationConnectorLoginEnded)]
+        return ended
 
 
 def _connected(label: str = "octocat") -> ConnectIntegrationResponse:
@@ -177,11 +189,11 @@ async def _harness(
         stored_connectors(doc),
         patch(f"{MODULE}.get_connector_runner", AsyncMock(return_value=runner)),
         patch(f"{MODULE}.verify_and_store", verify_mock),
-        patch(f"{MODULE}.capture"),
+        patch(f"{MODULE}.capture") as capture,
         patch(f"{MODULE}.spawn_logged_task", spawn),
         patch(f"{MODULE}._POLL_SECONDS", 0.01),
     ):
-        yield _Harness(runner, verify_mock, tasks)
+        yield _Harness(runner, verify_mock, tasks, capture)
 
 
 async def _until(check: Callable[[CliLoginState | None], bool]) -> CliLoginState | None:
@@ -269,6 +281,10 @@ async def test_a_device_login_shows_its_link_then_keeps_what_the_cli_wrote(
     assert h.runner.requests[0].argv[:3] == ("gh", "auth", "login")
     assert h.runner.requests[0].capture_paths == ("~/.config/gh",)
     assert session.closed
+    assert h.events()[0] == IntegrationConnectorLoginStarted(
+        integration_id=CONNECTOR_ID, needs_code=False
+    )
+    assert (h.ended().outcome, h.ended().failure) == ("connected", None)
 
 
 async def test_a_second_start_returns_the_login_under_way(
@@ -385,6 +401,7 @@ async def test_a_cli_that_stops_before_approval_fails_with_its_last_words(
     assert isinstance(state, CliLoginFailed)
     assert state.error == "gh stopped before the sign-in finished: Error: device code expired"
     h.verify.assert_not_awaited()
+    assert (h.ended().outcome, h.ended().failure) == ("failed", "exited")
 
 
 async def test_a_login_that_saved_nothing_fails_instead_of_connecting(
@@ -398,6 +415,7 @@ async def test_a_login_that_saved_nothing_fails_instead_of_connecting(
     state = await login_status(USER_ID, CONNECTOR_ID)
     assert isinstance(state, CliLoginFailed) and "saved no sign-in" in state.error
     h.verify.assert_not_awaited()
+    assert h.ended().failure == "nothing_captured"
 
 
 async def test_a_sign_in_the_provider_refuses_fails_with_the_verify_copy(
@@ -413,6 +431,7 @@ async def test_a_sign_in_the_provider_refuses_fails_with_the_verify_copy(
 
     state = await login_status(USER_ID, CONNECTOR_ID)
     assert isinstance(state, CliLoginFailed) and state.error == "refused"
+    assert h.ended().failure == "refused"
 
 
 async def test_an_install_that_fails_says_so_on_the_card(
@@ -425,6 +444,22 @@ async def test_an_install_that_fails_says_so_on_the_card(
 
     state = await login_status(USER_ID, CONNECTOR_ID)
     assert isinstance(state, CliLoginFailed) and "couldn't install" in state.error
+    assert h.ended().failure == "install"
+
+
+async def test_a_login_that_crashes_fails_on_the_card_and_still_reports_why(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([_GH_OUTPUT])])
+    async with _harness(_gh(), _Runner(session)) as h:
+        h.verify.side_effect = RuntimeError("store unreachable")
+        await start_login(USER_ID, CONNECTOR_ID)
+        with pytest.raises(RuntimeError, match="store unreachable"):
+            await h.finished()
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(state, CliLoginFailed) and "broke on GAIA's side" in state.error
+    assert (h.ended().outcome, h.ended().failure) == ("failed", "crashed")
 
 
 async def test_a_cancelled_login_closes_its_runner_and_never_connects(

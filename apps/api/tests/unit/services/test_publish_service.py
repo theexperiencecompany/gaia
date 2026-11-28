@@ -56,7 +56,9 @@ def mock_deps():
         patch(f"{_MOD}.infer_integration_content", new_callable=AsyncMock) as m_content,
         patch(f"{_MOD}.index_public_integration", new_callable=AsyncMock) as m_index,
         patch(f"{_MOD}.remove_public_integration", new_callable=AsyncMock) as m_remove,
-        patch(f"{_MOD}.invalidate_user_integration_caches", new_callable=AsyncMock) as m_invalidate,
+        patch(
+            f"{_MOD}.invalidate_integration_users_caches", new_callable=AsyncMock
+        ) as m_invalidate,
         patch(f"{_MOD}.invalidate_public_pages", new_callable=AsyncMock) as m_pages,
     ):
         m_repo.get = AsyncMock(return_value=None)
@@ -101,7 +103,7 @@ class TestPublishCustomIntegration:
             await publish_custom_integration(INTEGRATION_ID, USER_ID)
 
         mock_deps.pages.assert_awaited_once_with(PublicPageDomain.INTEGRATIONS)
-        mock_deps.invalidate.assert_awaited_once_with(USER_ID)
+        mock_deps.invalidate.assert_awaited_once_with(INTEGRATION_ID)
 
     async def test_a_refused_publish_leaves_the_cached_pages_alone(self, mock_deps):
         mock_deps.repo.get.return_value = _integration()
@@ -131,7 +133,7 @@ class TestPublishCustomIntegration:
         dumped = [{"name": "lookup", "description": "Look things up"}]
         assert mock_deps.validate.await_args.kwargs["tools"] == dumped
         assert mock_deps.index.await_args.kwargs["tools"] == dumped
-        mock_deps.invalidate.assert_awaited_once_with(USER_ID)
+        mock_deps.invalidate.assert_awaited_once_with(INTEGRATION_ID)
 
     async def test_404_when_integration_missing(self, mock_deps):
         with pytest.raises(PublishError) as exc_info:
@@ -265,7 +267,7 @@ class TestUnpublishCustomIntegration:
 
         mock_deps.repo.unpublish.assert_awaited_once_with(INTEGRATION_ID)
         mock_deps.remove.assert_awaited_once_with(INTEGRATION_ID)
-        mock_deps.invalidate.assert_awaited_once_with(USER_ID)
+        mock_deps.invalidate.assert_awaited_once_with(INTEGRATION_ID)
 
     async def test_unpublishing_clears_the_cached_marketplace_pages(self, mock_deps):
         mock_deps.repo.get.return_value = _integration(is_public=True)

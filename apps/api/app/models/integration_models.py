@@ -9,11 +9,12 @@ This module defines Pydantic models for:
 
 from datetime import UTC, datetime
 import secrets
-from typing import Literal, TypedDict, cast
+from typing import Literal, Protocol, TypedDict, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
+from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR, RUN_CONNECTOR_TOOL
 from app.constants.integrations import (
     INTEGRATION_ACCOUNT_ID_PREFIX,
     ConnectMode,
@@ -223,6 +224,65 @@ class Integration(MongoDocument):
     model_config = ConfigDict(extra="ignore", json_encoders={datetime: lambda v: v.isoformat()})
 
 
+class _Shared(Protocol):
+    @property
+    def source(self) -> str: ...
+    @property
+    def connector_config(self) -> ConnectorSpec | None: ...
+    @property
+    def created_by(self) -> str | None: ...
+    @property
+    def is_public(self) -> bool: ...
+
+
+def withdrawn_for(integration: _Shared, user_id: str) -> bool:
+    """Say whether this is a connector someone else published and no longer publishes."""
+    return (
+        integration.source == "custom"
+        and integration.connector_config is not None
+        and integration.created_by != user_id
+        and not integration.is_public
+    )
+
+
+def connector_tools(spec: ConnectorSpec) -> list[StoredIntegrationTool]:
+    """The one tool every connector lists: run_connector, described by what the spec can do."""
+    return [StoredIntegrationTool(name=RUN_CONNECTOR_TOOL, description=spec.capability)]
+
+
+class ApprovedConnector(BaseModel):
+    """The connector a user's connect approved, kept whole so it outlives its publisher's copy."""
+
+    name: str
+    description: str
+    icon_url: str | None = None
+    # None for a catalog connector: GAIA publishes those and never withdraws one.
+    publisher_id: str | None = None
+    spec: StoredConnectorSpec
+
+    def as_integration(self, integration_id: str) -> Integration:
+        """Read the approved copy as the connector it was, private to the user who kept it."""
+        return Integration(
+            integration_id=integration_id,
+            name=self.name,
+            description=self.description,
+            category=CONNECTOR_CATEGORY,
+            managed_by=MANAGED_BY_CONNECTOR,
+            source="custom",
+            is_public=False,
+            created_by=self.publisher_id,
+            connector_config=self.spec,
+            requires_auth=True,
+            auth_type="bearer",
+            tools=connector_tools(self.spec),
+            icon_url=self.icon_url,
+            display_priority=0,
+            is_featured=False,
+            published_at=None,
+            clone_count=0,
+        )
+
+
 class IntegrationUpdate(BaseModel):
     """Typed ``$set`` surface for a custom integration edit.
 
@@ -304,14 +364,26 @@ class UserIntegrationDocument(UserScopedDocument):
     # GAIA id of the one tools act as when the caller names none.
     accounts: list[IntegrationAccount] = Field(default_factory=list)
     primary_account_id: str | None = None
-    # A connector only: the trust_fingerprint of the spec the user's connect approved.
-    connector_fingerprint: str | None = None
+    # A connector only: the connector as the user's connect approved it.
+    approved_connector: ApprovedConnector | None = None
 
     def approves_connector(self, fingerprint: str) -> bool:
         """Say whether this connection is live and its connect approved the spec with this fingerprint."""
         return (
-            self.status == IntegrationStatus.CONNECTED and self.connector_fingerprint == fingerprint
+            self.status == IntegrationStatus.CONNECTED
+            and self.approved_connector is not None
+            and self.approved_connector.spec.trust_fingerprint() == fingerprint
         )
+
+    def frozen_connector(self, published: bool) -> ApprovedConnector | None:
+        """Return the approved copy this user runs once its publisher stopped publishing it.
+
+        None for a catalog connector, the user's own, or one its publisher still publishes.
+        """
+        approved = self.approved_connector
+        if approved is None or approved.publisher_id in (None, self.user_id) or published:
+            return None
+        return approved
 
     def find_account(self, account_id: str) -> IntegrationAccount | None:
         """The account GAIA knows by account_id."""
@@ -489,6 +561,8 @@ class UserIntegrationResponse(BaseModel):
     connected_at: datetime | None = None
     expired_at: datetime | None = None
     tools_setup: ToolsSetup | None = None
+    # A connector someone else published and no longer publishes; the user keeps their approved copy.
+    no_longer_published: bool = False
 
     # Hydrated integration details
     integration: IntegrationResponse

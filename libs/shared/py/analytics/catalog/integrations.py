@@ -13,6 +13,8 @@ __all__ = [
     "IntegrationConnected",
     "IntegrationConnectorCallRan",
     "IntegrationConnectorDefined",
+    "IntegrationConnectorLoginEnded",
+    "IntegrationConnectorLoginStarted",
     "IntegrationConnectorVerifyFailed",
     "IntegrationCustomDeleted",
     "IntegrationCustomPublished",
@@ -44,7 +46,8 @@ class IntegrationConnected(ServerEvent):
     auth_type: Literal["bearer", "none"] | None = None
     source: Literal["marketplace", "workspace"] | None = None
     managed_by: Identifier | None = None
-    connection_method: Literal["oauth"] | None = None
+    # A connector connects with a key the user entered or a CLI sign-in they approved.
+    connection_method: Literal["oauth", "key", "cli_login"] | None = None
     provider: Identifier | None = None
     is_new_link: bool | None = None
     # The user signed in again to an account they already had (an expiry or re-auth). A further
@@ -284,6 +287,17 @@ class IntegrationConnectorVerifyFailed(ServerEvent):
     reason: Literal["auth", "install", "timeout", "runner", "exit"]
 
 
+class IntegrationConnectorLoginStarted(ServerEvent):
+    """A connector's CLI printed where to approve its sign-in, and the card showed it to the user."""
+
+    event: ClassVar[str] = "integration:connector_login_started"
+    budget_per_user_day: ClassVar[int] = 30
+
+    integration_id: Identifier
+    # The CLI wants a code the provider shows after approval typed back into the card.
+    needs_code: bool
+
+
 class IntegrationConnectorLoginEnded(ServerEvent):
     """A connector's CLI sign-in, run by GAIA for the user to approve, ended."""
 
@@ -293,6 +307,13 @@ class IntegrationConnectorLoginEnded(ServerEvent):
     integration_id: Identifier
     outcome: Literal["connected", "failed", "timed_out", "cancelled"]
     duration_ms: int
+    # Why a failed sign-in failed; None for every other outcome.
+    failure: (
+        Literal[
+            "exited", "install", "runner", "capture_limit", "nothing_captured", "refused", "crashed"
+        ]
+        | None
+    ) = None
 
 
 class IntegrationConnectorCallRan(ServerEvent):

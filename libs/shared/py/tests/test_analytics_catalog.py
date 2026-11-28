@@ -72,9 +72,10 @@ _MULTI_SITE_EVENTS: dict[str, tuple[int, str]] = {
     "hil:resumed": (2, "a parked todo run and a parked workflow run"),
     "integration:connect_initiated": (3, "the connect route, a connect link, a platform connect"),
     "integration:connected": (
-        7,
+        8,
         "each connect transport finishes in its own place: Composio and MCP OAuth callbacks, "
-        "direct, custom, marketplace and workspace adds, bot platform links",
+        "direct, custom, marketplace and workspace adds, bot platform links, and a connector's "
+        "verify call (its key or its CLI sign-in)",
     ),
     "integration:disconnected": (
         4,

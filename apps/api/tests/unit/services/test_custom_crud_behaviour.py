@@ -33,6 +33,10 @@ def _delete_seams(invalidate: AsyncMock) -> Iterator[MagicMock]:
             f"{_MODULE}.user_integration_repository.user_ids_with_integration",
             AsyncMock(return_value=[]),
         ),
+        patch(
+            f"{_MODULE}.user_integration_repository.user_ids_keeping_connector",
+            AsyncMock(return_value=[]),
+        ),
         patch(f"{_MODULE}.drop_local_sessions", AsyncMock()),
         patch(f"{_MODULE}.get_db_session", return_value=db_context),
         patch(f"{_MODULE}.invalidate_mcp_tools_cache", invalidate),

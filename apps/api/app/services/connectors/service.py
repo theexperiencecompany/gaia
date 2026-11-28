@@ -98,8 +98,8 @@ def spec_is_trusted(integration: ResolvedIntegration, user_id: str | None) -> bo
 async def load_connector(
     user_id: str, connector_id: str
 ) -> tuple[ResolvedIntegration, ConnectorSpec]:
-    """Return the connector and its spec when it is in the catalog, the user's own, or published."""
-    integration = await IntegrationResolver.resolve(connector_id)
+    """Return the connector and the spec this user runs: catalog, their own, published, or their approved copy."""
+    integration = await IntegrationResolver.resolve_for_user(connector_id, user_id)
     if (
         integration is None
         or integration.connector_config is None
@@ -107,6 +107,7 @@ async def load_connector(
             integration.source == "platform"
             or integration.created_by == user_id
             or integration.is_public
+            or integration.frozen
         )
     ):
         raise ConnectorNotFoundError(connector_id)

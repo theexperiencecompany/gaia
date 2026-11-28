@@ -14,7 +14,7 @@ from app.agents.core.subagents.integration_target import (
 )
 from app.agents.tools.connector_tools import define_connector
 from app.constants.integrations import IntegrationStatus
-from app.models.connector_models import CliLoginMethodCard, KeyMethodCard
+from app.models.connector_models import CliLoginMethodCard, ConnectorSpec, KeyMethodCard
 from app.models.integration_models import UserIntegrationDocument
 from app.services.connectors.connect import connect_connector
 from app.services.connectors.runner import RunOutcome
@@ -26,7 +26,7 @@ from app.services.connectors.service import (
 from app.services.integrations.integration_connection_service import build_integrations_config
 from app.services.integrations.user_integrations import get_user_integrations
 from app.services.mcp.mcp_token_store import MCPTokenStore
-from tests.connector_factories import make_connector_spec
+from tests.connector_factories import approval_of, make_connector_spec
 
 USER_ID = "507f1f77bcf86cd799439011"
 ACTIVATION = "app.agents.core.subagents.integration_activation"
@@ -47,10 +47,15 @@ async def test_any_user_loads_a_catalog_connector_without_touching_the_database(
 
 
 async def test_an_unknown_id_is_still_not_found() -> None:
+    resolver = "app.services.integrations.integration_resolver"
     repo = MagicMock(get_custom=AsyncMock(return_value=None))
-    with patch("app.services.integrations.integration_resolver.integration_repository", repo):
-        with pytest.raises(ConnectorNotFoundError):
-            await load_connector(USER_ID, "not-a-connector")
+    records = MagicMock(get_for_user=AsyncMock(return_value=None))
+    with (
+        patch(f"{resolver}.integration_repository", repo),
+        patch(f"{resolver}.user_integration_repository", records),
+        pytest.raises(ConnectorNotFoundError),
+    ):
+        await load_connector(USER_ID, "not-a-connector")
 
 
 async def test_a_catalog_connector_resolves_to_a_connector_target() -> None:
@@ -131,7 +136,7 @@ async def test_connecting_a_catalog_connector_never_writes_an_integration_docume
         patch(f"{CONNECT}.load_connector", AsyncMock(return_value=(doc, spec))),
         patch(
             f"{CONNECT}.user_integration_repository",
-            MagicMock(set_connector_fingerprint=AsyncMock()),
+            MagicMock(set_approved_connector=AsyncMock()),
         ),
         patch(f"{CONNECT}.run_with_credential", AsyncMock(return_value=verified)),
         patch.object(MCPTokenStore, "store_bearer_token", store_bearer_token),
@@ -186,12 +191,12 @@ async def test_activating_a_guessed_provider_name_points_at_the_catalog_connecto
     assert "'vercel-cli' (Vercel CLI)" in load.text
 
 
-async def _listed_resend_status(approved_fingerprint: str) -> IntegrationStatus:
+async def _listed_resend_status(approved: ConnectorSpec) -> IntegrationStatus:
     record = UserIntegrationDocument(
         user_id=USER_ID,
         integration_id="resend",
         status=IntegrationStatus.CONNECTED,
-        connector_fingerprint=approved_fingerprint,
+        approved_connector=approval_of(approved),
     )
     module = "app.services.integrations.user_integrations"
     with (
@@ -209,8 +214,10 @@ async def _listed_resend_status(approved_fingerprint: str) -> IntegrationStatus:
 async def test_a_catalog_spec_edit_asks_every_connected_user_to_approve_it_again() -> None:
     _, spec = await load_connector(USER_ID, "resend")
 
-    assert await _listed_resend_status("the-spec-before-the-edit") is IntegrationStatus.EXPIRED
-    assert await _listed_resend_status(spec.trust_fingerprint()) is IntegrationStatus.CONNECTED
+    before_the_edit = spec.model_copy(update={"capability": "What Resend did before the edit"})
+
+    assert await _listed_resend_status(before_the_edit) is IntegrationStatus.EXPIRED
+    assert await _listed_resend_status(spec) is IntegrationStatus.CONNECTED
 
 
 def test_a_catalog_connect_card_names_no_command_gaia_vouches_for_it() -> None:

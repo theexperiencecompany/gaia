@@ -200,6 +200,7 @@ def _build_my_integrations_response(
                 if integ.creator
                 else None,
                 connector=integ.connector,
+                no_longer_published=ui.no_longer_published,
             )
         )
 
@@ -215,7 +216,7 @@ async def get_integration_tools(integration_id: str, user_id: str) -> Integratio
     caller's workspace — so one user can't read another's private MCP tools. Raises
     AppError(403) otherwise.
     """
-    resolved = await IntegrationResolver.resolve(integration_id)
+    resolved = await IntegrationResolver.resolve_for_user(integration_id, user_id)
     if resolved is None:
         return IntegrationToolsResponse(integration_id=integration_id, tools=[], count=0)
 

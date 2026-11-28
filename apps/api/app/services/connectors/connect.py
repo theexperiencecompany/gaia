@@ -6,6 +6,7 @@ import json
 
 import regex
 
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.db.repositories.integrations import integration_repository
@@ -18,6 +19,7 @@ from app.models.connector_auth import (
 )
 from app.models.connector_models import ConnectorSpec, IdentityExtractor
 from app.models.integration_models import (
+    ApprovedConnector,
     IntegrationAccount,
     IntegrationUpdate,
     new_account_id,
@@ -38,7 +40,10 @@ from app.services.integrations.user_integration_status import publish_connected
 from app.services.integrations.user_integrations import invalidate_user_integration_caches
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from shared.py.analytics import UserId
-from shared.py.analytics.catalog.integrations import IntegrationConnectorVerifyFailed
+from shared.py.analytics.catalog.integrations import (
+    IntegrationConnected,
+    IntegrationConnectorVerifyFailed,
+)
 from shared.py.wide_events import log
 
 # Shown when the verify call proves the credential but its output names no account.
@@ -145,8 +150,16 @@ async def verify_and_store(
     identity = extract_identity(spec.verify.identity, result.stdout) or _UNNAMED_ACCOUNT
     await store_credential(user_id, connector_id, result.refreshed or credential)
     # Before the connect lands: a crash between the two leaves an approval with no connection.
-    await user_integration_repository.set_connector_fingerprint(
-        user_id, connector_id, spec.trust_fingerprint()
+    await user_integration_repository.set_approved_connector(
+        user_id,
+        connector_id,
+        ApprovedConnector(
+            name=doc.name,
+            description=doc.description,
+            icon_url=doc.icon_url,
+            publisher_id=doc.created_by,
+            spec=spec,
+        ),
     )
     account = IntegrationAccount(
         id=new_account_id(),
@@ -162,6 +175,14 @@ async def verify_and_store(
         )
     await invalidate_user_integration_caches(user_id)
     await publish_connected(user_id, connector_id)
+    capture(
+        UserId(user_id),
+        IntegrationConnected(
+            integration_id=connector_id,
+            managed_by=MANAGED_BY_CONNECTOR,
+            connection_method=credential.kind.value,
+        ),
+    )
     log.set_ns("connector", verify="ok", status=IntegrationStatus.CONNECTED)
     log.info(f"{LogTag.INTEGRATION} Connector connected", connector_id=connector_id)
     return ConnectIntegrationResponse(

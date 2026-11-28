@@ -107,7 +107,7 @@ def mock_deps() -> Iterator[SimpleNamespace]:
         patch(f"{_MOD}.get_all_integrations_status", new_callable=AsyncMock) as m_status,
         patch(f"{_MOD}.get_user_integrations", new_callable=AsyncMock) as m_user,
         patch(f"{_MOD}.get_tool_categories", new_callable=AsyncMock) as m_categories,
-        patch(f"{_MOD}.IntegrationResolver.resolve", new_callable=AsyncMock) as m_resolve,
+        patch(f"{_MOD}.IntegrationResolver.resolve_for_user", new_callable=AsyncMock) as m_resolve,
         patch(f"{_MOD}.check_user_has_integration", new_callable=AsyncMock) as m_has,
         patch(f"{_MOD}.get_integration_tool_list", new_callable=AsyncMock) as m_tools,
     ):

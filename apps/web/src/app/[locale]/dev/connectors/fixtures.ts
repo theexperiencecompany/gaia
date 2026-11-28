@@ -135,6 +135,22 @@ export function draftedConnector(ownerId: string | null): MyIntegrationItem {
   };
 }
 
+/** A connector another user published and then withdrew: whoever connected keeps the copy they approved. */
+export function withdrawnConnector(
+  status: MyIntegrationItem["status"],
+): MyIntegrationItem {
+  return {
+    ...withStatus(draftedConnector("another-publisher"), status),
+    id: "3d8b2f61-7c4e-4a90-b5d2-6e1f0a9c8b57",
+    name: "Cal.com",
+    description:
+      "Cal.com is open scheduling. GAIA can read your bookings and event types.",
+    iconUrl: "https://www.google.com/s2/favicons?domain=cal.com&sz=256",
+    noLongerPublished: true,
+    disconnectRemoves: true,
+  };
+}
+
 /** A key method of several fields: two secrets and a plain region, as the AWS CLI reads them. */
 export const AWS_CLI: MyIntegrationItem = {
   ...CONNECTOR_DEFAULTS,

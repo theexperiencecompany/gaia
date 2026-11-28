@@ -203,7 +203,8 @@ async def add_public_integration(
 
         log.set(integration_name=integration_name)
         log.set(outcome="success")
-        if connect_result.status == "connected":
+        # A connector's connect is captured where its verify call passes.
+        if connect_result.status == "connected" and resolved.managed_by != MANAGED_BY_CONNECTOR:
             capture(
                 UserId(user_id),
                 IntegrationConnected(integration_id=integration_id, source="marketplace"),

@@ -71,6 +71,7 @@ export type ServerEventName =
   | "integration:connector_call_ran"
   | "integration:connector_defined"
   | "integration:connector_login_ended"
+  | "integration:connector_login_started"
   | "integration:connector_verify_failed"
   | "integration:custom_deleted"
   | "integration:custom_published"
@@ -943,7 +944,7 @@ export interface EventProperties {
     "auth_type"?: "bearer" | "none";
     "source"?: "marketplace" | "workspace";
     "managed_by"?: string;
-    "connection_method"?: "oauth";
+    "connection_method"?: "oauth" | "key" | "cli_login";
     "provider"?: string;
     "is_new_link"?: boolean;
     "is_reconnect"?: boolean;
@@ -976,6 +977,14 @@ export interface EventProperties {
     "integration_id": string;
     "outcome": "connected" | "failed" | "timed_out" | "cancelled";
     "duration_ms": number;
+    "failure"?: "exited" | "install" | "runner" | "capture_limit" | "nothing_captured" | "refused" | "crashed";
+  };
+  "integration:connector_login_started": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "integration_id": string;
+    "needs_code": boolean;
   };
   "integration:connector_verify_failed": {
     "actor": "user" | "agent";

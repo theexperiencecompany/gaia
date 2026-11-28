@@ -9,6 +9,7 @@ import {
   GITHUB_CLI,
   RESEND,
   STRIPE_SDK,
+  withdrawnConnector,
   withStatus,
 } from "./fixtures";
 import { GalleryCell, GallerySection } from "./GalleryCell";
@@ -51,6 +52,10 @@ export function SidebarSection({ ownerId }: { ownerId: string | null }) {
     {
       state: "drafted: connected",
       integration: withStatus(drafted, "connected"),
+    },
+    {
+      state: "no longer published: connected",
+      integration: withdrawnConnector("connected"),
     },
   ];
   return (

@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR
 from app.models.connector_auth import KeyCredential
 from app.models.connector_models import ConnectorSpec, parse_connector_spec
-from app.models.integration_models import Integration
+from app.models.integration_models import ApprovedConnector, Integration
 
 ConnectorPreset = Literal["cli", "cli_login", "rest", "rest_account", "sdk"]
 
@@ -128,6 +128,13 @@ def make_connector_doc(
         published_at=None,
         clone_count=0,
     )
+
+
+def approval_of(
+    spec: ConnectorSpec, publisher_id: str | None = None, name: str = "Connector"
+) -> ApprovedConnector:
+    """Build the copy a user's connect approved; publisher None for a catalog connector."""
+    return ApprovedConnector(name=name, description="", publisher_id=publisher_id, spec=spec)
 
 
 @contextmanager

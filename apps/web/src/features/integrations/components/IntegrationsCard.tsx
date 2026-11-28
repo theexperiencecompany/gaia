@@ -7,6 +7,7 @@ import type React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { NoLongerPublishedNote } from "@/features/integrations/components/NoLongerPublishedNote";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { byConnectionStateThenName } from "@/features/integrations/utils/catalog";
 import { useRouter } from "@/i18n/navigation";
@@ -70,6 +71,7 @@ const IntegrationItem: React.FC<{
             <div className="truncate text-xs font-light text-zinc-400">
               {integration.description}
             </div>
+            <NoLongerPublishedNote integration={integration} />
           </div>
         ) : (
           <div className="min-w-0 flex-1 truncate text-left text-sm font-medium">

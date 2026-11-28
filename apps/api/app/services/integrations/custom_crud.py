@@ -1,7 +1,7 @@
 """Custom integration CRUD operations."""
 
+import asyncio
 from datetime import UTC, datetime
-from typing import cast
 import uuid
 
 from mcp_use.client.exceptions import OAuthAuthenticationError
@@ -37,6 +37,7 @@ from app.services.integrations.user_integration_status import (
 from app.services.integrations.user_integrations import (
     add_user_integration,
     invalidate_integration_users_caches,
+    invalidate_user_integration_caches,
     remove_user_integration,
 )
 from app.services.mcp.mcp_client import MCPClient, drop_local_sessions
@@ -219,6 +220,15 @@ async def update_custom_integration(
     return updated
 
 
+async def _adopters_keeping(doc: Integration, owner_id: str) -> set[str]:
+    """Return who keeps running a deleted connector: everyone but its owner whose connect approved it."""
+    if doc.connector_config is None:
+        return set()
+    return set(
+        await user_integration_repository.user_ids_keeping_connector(doc.integration_id, owner_id)
+    )
+
+
 async def _delete_owned_integration(doc: Integration, user_id: str, integration_id: str) -> bool:
     """Creator-side delete: drop the catalog row and cascade every cleanup."""
     if doc.is_public:
@@ -247,7 +257,12 @@ async def _delete_owned_integration(doc: Integration, user_id: str, integration_
     if doc.category == DEVICE_CATEGORY:
         await deregister_device_server_for_integration(integration_id, notify_device=True)
 
-    affected_user_ids = await user_integration_repository.user_ids_with_integration(integration_id)
+    keepers = await _adopters_keeping(doc, user_id)
+    affected_user_ids = [
+        affected
+        for affected in await user_integration_repository.user_ids_with_integration(integration_id)
+        if affected not in keepers
+    ]
 
     # Remove each user's link through the canonical mutator so the row
     # delete and its cache invalidation stay coupled per user.
@@ -268,7 +283,10 @@ async def _delete_owned_integration(doc: Integration, user_id: str, integration_
     try:
         async with get_db_session() as session:
             await session.execute(
-                delete(MCPCredential).where(MCPCredential.integration_id == integration_id)
+                delete(MCPCredential).where(
+                    MCPCredential.integration_id == integration_id,
+                    MCPCredential.user_id.not_in(keepers),
+                )
             )
             await session.commit()
     except Exception as e:
@@ -279,6 +297,8 @@ async def _delete_owned_integration(doc: Integration, user_id: str, integration_
             user_id=user_id,
             integration_id=integration_id,
         )
+
+    await asyncio.gather(*(invalidate_user_integration_caches(keeper) for keeper in keepers))
 
     try:
         await invalidate_mcp_tools_cache()
@@ -332,13 +352,8 @@ async def delete_custom_integration(user_id: str, integration_id: str) -> bool:
     log.set(integration={"provider": integration_id, "action": "delete_custom_integration"})
     doc = await integration_repository.get_custom(integration_id)
 
-    if not doc:
-        # No catalog row — drop this user's link. Mutator deletes+invalidates
-        # atomically (False if nothing); cast back since @CacheInvalidator
-        # erases the return type to Any (app/decorators/caching.py).
-        return cast(bool, await remove_user_integration(user_id, integration_id))
-
-    if doc.created_by == user_id:
+    # No catalog row (a connector copy its publisher deleted) is a member unlink too.
+    if doc is not None and doc.created_by == user_id:
         return await _delete_owned_integration(doc, user_id, integration_id)
     return await _unlink_member(user_id, integration_id)
 

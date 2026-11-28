@@ -15,7 +15,7 @@ from app.services.integrations.integration_inference_service import (
     infer_integration_content,
 )
 from app.services.integrations.publish_validator import PublishIntegrationValidator
-from app.services.integrations.user_integrations import invalidate_user_integration_caches
+from app.services.integrations.user_integrations import invalidate_integration_users_caches
 from app.services.public_pages import invalidate_public_pages
 from shared.py.wide_events import log
 
@@ -133,8 +133,8 @@ async def publish_custom_integration(
 
     # Straight after the write: the integration is public even if indexing below fails.
     await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
-    # is_public / published_at feed the creator's MyIntegrationItem (tools:user:*:my).
-    await invalidate_user_integration_caches(user_id)
+    # is_public feeds every adopter's MyIntegrationItem (tools:user:*:my), the creator's included.
+    await invalidate_integration_users_caches(integration_id)
 
     await index_public_integration(
         integration_id=integration_id,
@@ -171,5 +171,5 @@ async def unpublish_custom_integration(
 
     await remove_public_integration(integration_id)
     await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
-    await invalidate_user_integration_caches(user_id)
+    await invalidate_integration_users_caches(integration_id)
     log.info(f"{LogTag.INTEGRATION} Unpublished integration", integration_id=integration_id)

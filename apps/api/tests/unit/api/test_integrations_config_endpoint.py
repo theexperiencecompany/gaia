@@ -384,7 +384,7 @@ class TestConnectIntegration:
 
     async def test_connect_not_found(self, client: AsyncClient) -> None:
         with patch(
-            f"{_MODULE}.IntegrationResolver.resolve",
+            f"{_MODULE}.IntegrationResolver.resolve_for_user",
             new_callable=AsyncMock,
             return_value=None,
         ):

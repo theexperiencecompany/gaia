@@ -105,6 +105,7 @@ from app.services.integrations.user_integrations import (
     get_user_integrations,
     remove_user_integration,
 )
+from tests.connector_factories import approval_of, make_connector_spec
 from tests.factories import make_oauth_integration
 from tests.helpers import captured_wide_event
 
@@ -979,12 +980,13 @@ class TestGetUserConnectedIntegrations:
 
 
 class TestGetConnectedIntegrationsNamed:
+    @patch("app.services.integrations.user_integrations.user_integration_repository")
     @patch("app.services.integrations.user_integrations.integration_repository")
     @patch("app.services.integrations.user_integrations.get_connected_integration_ids")
     async def test_names_platform_and_custom_integrations_and_leaves_out_an_unnamed_id(
-        self, mock_ids, mock_int_repo
+        self, mock_ids, mock_int_repo, mock_user_repo
     ):
-        mock_ids.return_value = {"github", "custom-uuid", "unknown-uuid"}
+        mock_ids.return_value = {"github", "custom-uuid", "kept-uuid", "unknown-uuid"}
         custom = Integration(
             integration_id="custom-uuid",
             name="Custom",
@@ -993,14 +995,24 @@ class TestGetConnectedIntegrationsNamed:
             managed_by="mcp",
         )
         mock_int_repo.find_by_ids = AsyncMock(return_value=[custom])
+        # A connector its publisher deleted keeps the name of the copy the user approved.
+        kept = UserIntegrationDocument(
+            user_id=USER_ID,
+            integration_id="kept-uuid",
+            approved_connector=approval_of(make_connector_spec("cli"), "publisher", "GitHub CLI"),
+        )
+        mock_user_repo.list_for_user = AsyncMock(return_value=[kept])
 
         async with captured_wide_event() as event:
             result = await get_connected_integrations_named(USER_ID)
 
-        mock_int_repo.find_by_ids.assert_awaited_once_with(["custom-uuid", "unknown-uuid"])
+        mock_int_repo.find_by_ids.assert_awaited_once_with(
+            ["custom-uuid", "kept-uuid", "unknown-uuid"]
+        )
         assert result == [
             {"id": "custom-uuid", "name": "Custom"},
             {"id": "github", "name": "GitHub"},
+            {"id": "kept-uuid", "name": "GitHub CLI"},
         ]
         [warning] = event["warnings"]
         assert warning["msg"] == "integrations.unnamed_connection_records"
@@ -3256,7 +3268,7 @@ class TestDisconnectIntegration:
         mock_remove_user.assert_awaited_once()
 
     @patch(
-        "app.services.integrations.integration_connection_service.IntegrationResolver.resolve",
+        "app.services.integrations.integration_connection_service.IntegrationResolver.resolve_for_user",
         new_callable=AsyncMock,
     )
     async def test_disconnect_not_found_raises(self, mock_resolve):

@@ -21,6 +21,7 @@ from app.services.connectors.runner import RunOutcome
 from app.services.connectors.service import ConnectorCallResult
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from tests.connector_factories import (
+    approval_of,
     key_of,
     make_connector_doc,
     make_connector_spec,
@@ -66,14 +67,14 @@ async def _call(
     spec: ConnectorSpec,
     held: ConnectorCredential,
     ran: ConnectorCallResult,
-    approved_fingerprint: str | None = None,
+    approved: ConnectorSpec | None = None,
 ) -> _Called:
     """Invoke the tool for the spec's own read call, its connection in the store, the run's answer given."""
     record = UserIntegrationDocument(
         user_id=USER_ID,
         integration_id=CONNECTOR_ID,
         status=IntegrationStatus.CONNECTED,
-        connector_fingerprint=approved_fingerprint or spec.trust_fingerprint(),
+        approved_connector=approval_of(approved or spec, publisher_id=USER_ID),
     )
     run = AsyncMock(return_value=ran)
     card = AsyncMock(return_value="connect card shown")
@@ -130,7 +131,7 @@ async def test_a_connector_whose_spec_changed_since_the_user_connected_asks_agai
         RESEND,
         key_of(RESEND, "re_key"),
         _ran("{}"),
-        approved_fingerprint="fingerprint-of-the-spec-they-approved",
+        approved=RESEND.model_copy(update={"capability": "What the approved spec said"}),
     )
 
     called.run.assert_not_awaited()
