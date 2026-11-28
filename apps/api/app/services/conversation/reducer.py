@@ -234,12 +234,7 @@ def _decide_approval(state: ConversationState, entry: ApprovalDecided) -> Transi
                 "pending_approvals": tuple(
                     approval for approval in item.pending_approvals if approval != entry.approval_id
                 ),
-                "decided_approvals": (
-                    (*item.decided_approvals, entry.approval_id)
-                    if answers_an_ask
-                    and (entry.approval_id in item.pending_approvals or _carries_decisions(item))
-                    else item.decided_approvals
-                ),
+                "decided_approvals": _decided_after(item, entry, answers_an_ask=answers_an_ask),
             }
         )
         for item in state.work
@@ -248,6 +243,19 @@ def _decide_approval(state: ConversationState, entry: ApprovalDecided) -> Transi
         item for item in released if not (item.ended and continued and not item.pending_approvals)
     )
     return Transition(state=state.model_copy(update={"work": work}), effects=())
+
+
+def _decided_after(
+    item: LiveWork, entry: ApprovalDecided, *, answers_an_ask: bool
+) -> tuple[str, ...]:
+    """Return item's decided approvals once entry lands; one already carried out leaves no later work to report."""
+    if entry.action is not None:
+        return tuple(
+            approval for approval in item.decided_approvals if approval != entry.approval_id
+        )
+    if answers_an_ask and (entry.approval_id in item.pending_approvals or _carries_decisions(item)):
+        return (*item.decided_approvals, entry.approval_id)
+    return item.decided_approvals
 
 
 def _carries_decisions(item: LiveWork) -> bool:

@@ -898,6 +898,20 @@ def test_work_that_carried_out_an_early_decision_still_reports_its_finish() -> N
     assert result.effects == (KickStep(),)
 
 
+@pytest.mark.regression
+def test_work_that_carried_out_a_decision_and_then_asks_reports_its_finish() -> None:
+    """Regression for conversation 5a9dac9f: approved in-run, then the run's connect link was never sent."""
+    approved = ApprovalDecided(
+        id="d", approval_id="ap1", outcome=ApprovalOutcome.APPROVED, decider=ApprovalDecider.USER
+    )
+    acted = approved.model_copy(update={"id": "d:acted", "action": ActionResult.EXECUTED})
+    decided = _accept(_before_park(), 6, approved).state
+    carried_out = _accept(decided, 7, acted).state
+    result = _accept(carried_out, 8, _asking("f", "t1"))
+    assert [item.task_id for item in result.state.finished_work] == ["t1"]
+    assert result.effects == (KickStep(),)
+
+
 def test_work_asking_a_question_of_its_own_reports_its_finish() -> None:
     state, _ = fold([user("u1"), started("w", "t1", 1), *replied("r", ["u1"], 1)])
     result = _accept(state, 5, _asking("f", "t1"))
