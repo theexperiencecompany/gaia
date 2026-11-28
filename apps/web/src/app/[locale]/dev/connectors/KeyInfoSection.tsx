@@ -1,0 +1,45 @@
+"use client";
+
+import type { ConnectorCardInfo } from "@shared/api/generated";
+import { ConnectorKeyInfo } from "@/features/integrations/components/ConnectorKeyInfo";
+
+import {
+  draftedConnector,
+  GITHUB_CLI,
+  LONG_HOSTS_CONNECTOR,
+  RESEND,
+} from "./fixtures";
+import { GalleryCell, GallerySection } from "./GalleryCell";
+
+const KEY_INFO_STATES: {
+  state: string;
+  connector: ConnectorCardInfo | null | undefined;
+}[] = [
+  { state: "one host (Resend)", connector: RESEND.connector },
+  { state: "three hosts (GitHub CLI)", connector: GITHUB_CLI.connector },
+  { state: "drafted, unverified", connector: draftedConnector(null).connector },
+  { state: "ten hosts, wildcard first", connector: LONG_HOSTS_CONNECTOR },
+];
+
+export function KeyInfoSection() {
+  return (
+    <GallerySection id="key-info" title="Where the key goes">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        {KEY_INFO_STATES.map(
+          ({ state, connector }) =>
+            connector && (
+              <GalleryCell
+                key={state}
+                component="ConnectorKeyInfo"
+                state={state}
+              >
+                <div className="max-w-md rounded-2xl bg-zinc-800 p-3">
+                  <ConnectorKeyInfo connector={connector} />
+                </div>
+              </GalleryCell>
+            ),
+        )}
+      </div>
+    </GallerySection>
+  );
+}

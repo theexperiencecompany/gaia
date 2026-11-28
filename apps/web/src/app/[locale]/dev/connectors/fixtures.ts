@@ -1,0 +1,233 @@
+import type {
+  ApprovalRequestEntryData,
+  ConnectorCardInfo,
+  IntegrationAccountsResponse,
+  MyIntegrationItem,
+  ToolCallsDataEntryData,
+} from "@shared/api/generated";
+
+/** A key whose connect never answers, so the card stays on "Verifying…". */
+export const PENDING_KEY_MARKER = "pending";
+/** A key the service refuses, so the card shows the API's failure copy. */
+export const REFUSED_KEY_MARKER = "revoked";
+
+const CONNECTOR_DEFAULTS = {
+  category: "developer",
+  managedBy: "connector",
+  requiresAuth: true,
+  authType: "bearer",
+  available: true,
+  status: "not_connected",
+  toolCount: 1,
+} as const satisfies Partial<MyIntegrationItem>;
+
+export const RESEND: MyIntegrationItem = {
+  ...CONNECTOR_DEFAULTS,
+  id: "resend",
+  name: "Resend",
+  description:
+    "Resend is an email API for developers. GAIA can send email, and manage your sending domains, audiences and contacts.",
+  source: "platform",
+  iconUrl: "https://www.google.com/s2/favicons?domain=resend.com&sz=256",
+  connector: {
+    kind: "rest",
+    capability:
+      "Send email and manage domains, audiences and contacts with Resend",
+    providerDomain: "resend.com",
+    allowedHosts: ["api.resend.com"],
+    keyLabel: "Resend API key",
+    tokenUrl: "https://resend.com/api-keys",
+    verified: true,
+  },
+};
+
+export const GITHUB_CLI: MyIntegrationItem = {
+  ...CONNECTOR_DEFAULTS,
+  id: "github-cli",
+  name: "GitHub CLI",
+  description:
+    "GitHub's own command line tool. GAIA can read repositories, issues, pull requests, Actions runs and releases, and call any GitHub API endpoint.",
+  source: "platform",
+  iconUrl: "https://www.google.com/s2/favicons?domain=github.com&sz=256",
+  connector: {
+    kind: "cli",
+    capability:
+      "Read and manage your GitHub repositories, pull requests and Actions",
+    providerDomain: "github.com",
+    allowedHosts: ["api.github.com", "github.com", "uploads.github.com"],
+    keyLabel: "personal access token",
+    tokenUrl: "https://github.com/settings/tokens",
+    verified: true,
+  },
+};
+
+export const STRIPE_SDK: MyIntegrationItem = {
+  ...CONNECTOR_DEFAULTS,
+  id: "stripe-sdk",
+  name: "Stripe Python SDK",
+  description:
+    "Stripe's official Python SDK for payments, customers and subscriptions. GAIA can run Python scripts that read and manage your Stripe account through the SDK.",
+  source: "platform",
+  iconUrl: "https://www.google.com/s2/favicons?domain=stripe.com&sz=256",
+  connector: {
+    kind: "sdk",
+    capability:
+      "Run Python scripts against your Stripe account with the official SDK",
+    providerDomain: "stripe.com",
+    allowedHosts: ["api.stripe.com", "files.stripe.com"],
+    keyLabel: "Secret key",
+    tokenUrl: "https://dashboard.stripe.com/apikeys",
+    verified: true,
+  },
+};
+
+/** A connector the agent drafted in chat: the user's own, not yet verified. */
+export function draftedConnector(ownerId: string | null): MyIntegrationItem {
+  return {
+    ...CONNECTOR_DEFAULTS,
+    id: "5b0f4c1e-9a7d-4c2e-8f31-2d6a9e0b7c44",
+    name: "Plausible Analytics",
+    description:
+      "Plausible is privacy-friendly web analytics. GAIA can read visitors, pageviews, sources and goals for your sites.",
+    source: "custom",
+    status: "created",
+    createdBy: ownerId,
+    isPublic: false,
+    iconUrl: "https://www.google.com/s2/favicons?domain=plausible.io&sz=256",
+    connector: {
+      kind: "rest",
+      capability: "Read visitors, pageviews and goals for your Plausible sites",
+      providerDomain: "plausible.io",
+      allowedHosts: ["plausible.io"],
+      keyLabel: "Plausible API key",
+      tokenUrl: "https://plausible.io/settings/api-keys",
+      verified: false,
+    },
+  };
+}
+
+export const LONG_HOSTS_CONNECTOR: ConnectorCardInfo = {
+  kind: "cli",
+  capability: "Look into and manage your AWS resources",
+  providerDomain: "amazonaws.com",
+  allowedHosts: [
+    "*.amazonaws.com",
+    "sts.amazonaws.com",
+    "s3.us-east-1.amazonaws.com",
+    "ec2.eu-west-1.amazonaws.com",
+    "lambda.ap-south-1.amazonaws.com",
+    "logs.us-west-2.amazonaws.com",
+    "cloudformation.eu-central-1.amazonaws.com",
+    "iam.amazonaws.com",
+    "ce.us-east-1.amazonaws.com",
+    "monitoring.sa-east-1.amazonaws.com",
+  ],
+  keyLabel: "access key (ACCESS_KEY_ID:SECRET_ACCESS_KEY)",
+  tokenUrl: "https://console.aws.amazon.com/iam/home#/security_credentials",
+  verified: true,
+};
+
+/** The account each connector names once its key is verified. */
+export const ACCOUNT_NAMES: Record<string, string> = {
+  resend: "ops@acme.dev",
+  "github-cli": "acme-bot",
+  "stripe-sdk": "Acme Inc. (live)",
+  "5b0f4c1e-9a7d-4c2e-8f31-2d6a9e0b7c44": "acme.dev",
+};
+
+export function accountsFor(
+  integrationId: string,
+): IntegrationAccountsResponse {
+  const displayName = ACCOUNT_NAMES[integrationId];
+  return {
+    integrationId,
+    maxAccounts: 1,
+    accounts: displayName
+      ? [
+          {
+            id: `${integrationId}-account`,
+            displayName,
+            label: displayName,
+            nickname: null,
+            isPrimary: true,
+            status: "connected",
+            connectedAt: "2026-11-20T09:12:00Z",
+            expiredAt: null,
+          },
+        ]
+      : [],
+  };
+}
+
+export function withStatus(
+  integration: MyIntegrationItem,
+  status: MyIntegrationItem["status"],
+): MyIntegrationItem {
+  return {
+    ...integration,
+    status,
+    expiredAt: status === "expired" ? "2026-11-26T18:40:00Z" : null,
+  };
+}
+
+function connectorApproval(
+  overrides: Partial<ApprovalRequestEntryData>,
+): ApprovalRequestEntryData {
+  return {
+    approval_id: "gallery-approval-rest",
+    tool_call_id: "gallery-call-rest",
+    gated_tool_name: "run_connector",
+    integration_name: "Resend",
+    status: "waiting",
+    asked_at: new Date().toISOString(),
+    auto_reason: null,
+    feedback: null,
+    outcome: null,
+    always_asks: false,
+    args_preview: {
+      connector_id: "resend",
+      argv: ["emails", "send", "--to", "team@acme.dev", "--subject", "Launch"],
+    },
+    description: {
+      action: "Run a command on Resend",
+      headline: "Run emails send --to team@acme.dev --subject Launch on Resend",
+      question:
+        "Should I run emails send --to team@acme.dev --subject Launch on Resend?",
+      confirm: "Approve",
+      details: [],
+    },
+    ...overrides,
+  };
+}
+
+export const REST_WRITE_APPROVAL = connectorApproval({});
+
+export const SDK_SCRIPT_APPROVAL = connectorApproval({
+  approval_id: "gallery-approval-sdk",
+  tool_call_id: "gallery-call-sdk",
+  integration_name: "Stripe Python SDK",
+  always_asks: true,
+  args_preview: {
+    connector_id: "stripe-sdk",
+    argv: ["script", "refund_duplicates.py"],
+  },
+  description: {
+    action: "Run a command on Stripe Python SDK",
+    headline: "Run script refund_duplicates.py on Stripe Python SDK",
+    question: "Should I run script refund_duplicates.py on Stripe Python SDK?",
+    confirm: "Approve",
+    details: [],
+  },
+});
+
+export const RUN_CONNECTOR_CALL: ToolCallsDataEntryData = {
+  tool_name: "run_connector",
+  tool_category: "resend",
+  integration_name: "Resend",
+  icon_url: RESEND.iconUrl ?? null,
+  tool_call_id: "gallery-call-rest",
+  message: "Running emails send on Resend",
+  show_category: true,
+  inputs: REST_WRITE_APPROVAL.args_preview,
+  output: '{"id":"4ef9a417-02e9-4d39-ad75-9611e0fcc33c"}',
+};
