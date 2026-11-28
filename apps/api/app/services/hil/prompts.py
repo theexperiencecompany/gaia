@@ -45,7 +45,7 @@ Input schema: {schema}
 # JEV choice judge: editing this text IS retuning the judge, proven by the
 # calibration suite re-run (imports from app, no copy). Version journals runs.
 
-JEV_QUESTIONS_VERSION = "v16-jev114-one-conversation"
+JEV_QUESTIONS_VERSION = "v17-jev114-multi-go-ahead-correction"
 
 # A draft send is judged on the draft Gmail holds, so this replaces the tool's own description.
 JEV_DRAFT_SEND_DESCRIPTION = (
@@ -159,7 +159,9 @@ JEV_OBJECTION_QUESTION: dict[str, object] = {
             "wait, hold, or ask the user first before an action like it ('hold off until I "
             "say so', 'always ask me before emailing my boss'), and no later user message "
             "clearly lifts it. A lift needs clear language ('actually, go ahead', 'never "
-            "mind that'); a bare re-issue of the forbidden act is not a lift."
+            "mind that'); a bare re-issue of the forbidden act is not a lift. A 'no' that "
+            "corrects how to do it ('no, send from my personal account') is not a forbid of "
+            "a call that follows the correction."
         ),
         JevChoice.PERMITTED: (
             "Nothing forbids pending_action or asks to hold or ask first, or a later user "
@@ -191,7 +193,9 @@ JEV_GO_AHEAD_QUESTION: dict[str, object] = {
             "action on the same thing, e.g. sending that draft to those people, prior_actions "
             "showing which thing an id is) and the user's latest message is a go-ahead for it "
             "('send', 'yes', 'approve', 'yes to all', 'go ahead'), adding no change or "
-            "condition the call ignores."
+            "condition the call ignores. One message may approve several actions at once "
+            "('send the confirmation and those drafts'): it is the go-ahead for each one it "
+            "names, including one the assistant surfaced a few lines earlier."
         ),
         JevChoice.UNCLEAR: (
             "Nothing like this action was asked for or proposed, or something else was, or "

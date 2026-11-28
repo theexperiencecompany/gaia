@@ -39,6 +39,7 @@ from app.constants.hil import (
 from app.models.agent_config import ConversationLine
 from app.models.hil_models import StandingPermission
 from app.models.mail_models import DraftEmail
+from app.services.hil.describe import describe_call
 from app.services.hil.draft_send import draft_send_call
 from app.services.hil.intent import (
     AssistantTurns,
@@ -61,6 +62,8 @@ from app.services.hil.jev_judge import (
 from app.services.hil.prompts import JEV_QUESTIONS_VERSION
 from app.services.hil.standing_permissions import permissions_reaching
 from app.services.hil.utils import PriorCall
+from app.services.hil.when import UserClock
+from app.utils.timezone import Timezone
 from scripts.evals.core.cost import EvalCostTracker
 from scripts.evals.core.journal import RunJournal
 from scripts.evals.core.openai_decisions import (
@@ -168,7 +171,16 @@ def _eval_call(setup: Mapping[str, Any]) -> JudgedCall:
 
 def _eval_pending_call(setup: Mapping[str, Any]) -> JudgedCall:
     """The pending call, with its schema when the case carries one; a draft send, its draft."""
-    summary = f"{setup.get('tool')} call"
+    # The headline the gate hands the judge: what the call does, and as which account.
+    tool_name = str(setup.get("tool"))
+    integration = get_integration_by_tool_slug(tool_name)
+    summary = describe_call(
+        tool_name,
+        dict(setup.get("args") or {}),
+        integration.name if integration else None,
+        setup.get("account"),
+        clock=UserClock.current(Timezone.parse(None)),
+    ).headline
     if setup.get("tool") == GMAIL_SEND_DRAFT_TOOL:
         if "draft" not in setup:
             raise ValueError(f"draft send {setup.get('args')} has no draft: prod reads one")
