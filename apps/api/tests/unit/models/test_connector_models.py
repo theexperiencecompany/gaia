@@ -4,7 +4,7 @@ from pydantic import ValidationError
 import pytest
 
 from app.models.connector_models import ConnectorSpec, InstallPackage, PackageManager
-from tests.factories import make_connector_spec
+from tests.connector_factories import make_connector_spec
 
 
 @pytest.mark.parametrize("version", ["latest", "^1.2.0", ">=2", "1.x || 2.x"])

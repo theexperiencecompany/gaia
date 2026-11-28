@@ -11,7 +11,7 @@ from app.services.connectors.connect import (
 )
 from app.services.connectors.runner import RunOutcome
 from app.services.connectors.service import CallFailure, ConnectorCallResult
-from tests.factories import make_connector_doc, make_connector_spec
+from tests.connector_factories import make_connector_doc, make_connector_spec
 
 MODULE = "app.services.connectors.connect"
 USER_ID = "507f1f77bcf86cd799439011"

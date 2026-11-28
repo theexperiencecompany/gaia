@@ -15,9 +15,11 @@ from app.models.integration_models import (
 )
 from app.models.mcp_config import ComposioConfig, MCPConfig
 from app.models.workflow_models import PublicWorkflowRow
+from app.schemas.integrations.responses import ConnectIntegrationResponse
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
 from tests.conftest import FAKE_USER
+from tests.connector_factories import make_connector_doc, make_connector_spec
 from tests.factories import make_oauth_integration
 
 # Base URL for integration public endpoints
@@ -26,6 +28,7 @@ from tests.factories import make_oauth_integration
 BASE = "/api/v1/integrations"
 
 _PUBLIC = "app.api.v1.endpoints.integrations.public"
+_RESOLVER_REPO = "app.services.integrations.integration_resolver.integration_repository"
 _MCP_URL = "https://mcp.example.com/mcp"
 _NO_SLUG = ParsedIntegrationSlug(name_part="bad-slug", category=None, shortid=None)
 _LEGACY_SLUG = ParsedIntegrationSlug(name_part="legacy", category=None, shortid="abc123")
@@ -250,11 +253,12 @@ class TestAddPublicIntegration:
 
         with (
             patch("app.api.v1.endpoints.integrations.public.integration_repository") as mock_repo,
+            patch(_RESOLVER_REPO) as mock_resolver_repo,
             patch(
                 "app.api.v1.endpoints.integrations.public.user_integration_repository"
             ) as mock_user_coll,
         ):
-            mock_repo.get_public = AsyncMock(
+            mock_repo.get_public = mock_resolver_repo.get_custom = AsyncMock(
                 return_value=Integration.model_validate(
                     {
                         **original_doc,
@@ -292,6 +296,7 @@ class TestAddPublicIntegration:
 
         with (
             patch("app.api.v1.endpoints.integrations.public.integration_repository") as mock_repo,
+            patch(_RESOLVER_REPO) as mock_resolver_repo,
             patch(
                 "app.api.v1.endpoints.integrations.public.user_integration_repository"
             ) as mock_user_coll,
@@ -300,7 +305,7 @@ class TestAddPublicIntegration:
                 new_callable=AsyncMock,
             ),
         ):
-            mock_repo.get_public = AsyncMock(
+            mock_repo.get_public = mock_resolver_repo.get_custom = AsyncMock(
                 return_value=Integration.model_validate(
                     {
                         **original_doc,
@@ -342,6 +347,7 @@ class TestAddPublicIntegration:
 
         with (
             patch("app.api.v1.endpoints.integrations.public.integration_repository") as mock_repo,
+            patch(_RESOLVER_REPO) as mock_resolver_repo,
             patch(
                 "app.api.v1.endpoints.integrations.public.user_integration_repository"
             ) as mock_user_coll,
@@ -350,13 +356,13 @@ class TestAddPublicIntegration:
                 new_callable=AsyncMock,
             ),
             patch(
-                "app.api.v1.endpoints.integrations.public.connect_mcp_integration",
+                "app.services.integrations.integration_connection_service.connect_mcp_integration",
                 new_callable=AsyncMock,
                 return_value=connect_result,
             ) as mock_connect,
             patch("app.api.v1.endpoints.integrations.public.capture") as mock_capture,
         ):
-            mock_repo.get_public = AsyncMock(
+            mock_repo.get_public = mock_resolver_repo.get_custom = AsyncMock(
                 return_value=Integration.model_validate(
                     {
                         **original_doc,
@@ -416,16 +422,17 @@ class TestAddPublicIntegration:
 
         with (
             patch("app.api.v1.endpoints.integrations.public.integration_repository") as mock_repo,
+            patch(_RESOLVER_REPO) as mock_resolver_repo,
             patch(
                 "app.api.v1.endpoints.integrations.public.user_integration_repository"
             ) as mock_user_coll,
             patch(
-                "app.api.v1.endpoints.integrations.public.connect_mcp_integration",
+                "app.services.integrations.integration_connection_service.connect_mcp_integration",
                 new_callable=AsyncMock,
                 return_value=connect_result,
             ),
         ):
-            mock_repo.get_public = AsyncMock(
+            mock_repo.get_public = mock_resolver_repo.get_custom = AsyncMock(
                 return_value=Integration.model_validate(
                     {
                         **original_doc,
@@ -466,6 +473,7 @@ class TestAddPublicIntegration:
 
         with (
             patch("app.api.v1.endpoints.integrations.public.integration_repository") as mock_repo,
+            patch(_RESOLVER_REPO) as mock_resolver_repo,
             patch(
                 "app.api.v1.endpoints.integrations.public.user_integration_repository"
             ) as mock_user_coll,
@@ -475,12 +483,12 @@ class TestAddPublicIntegration:
                 side_effect=ValueError("duplicate"),
             ),
             patch(
-                "app.api.v1.endpoints.integrations.public.connect_mcp_integration",
+                "app.services.integrations.integration_connection_service.connect_mcp_integration",
                 new_callable=AsyncMock,
                 return_value=connect_result,
             ),
         ):
-            mock_repo.get_public = AsyncMock(
+            mock_repo.get_public = mock_resolver_repo.get_custom = AsyncMock(
                 return_value=Integration.model_validate(
                     {
                         **original_doc,
@@ -500,6 +508,42 @@ class TestAddPublicIntegration:
             )
 
         assert resp.status_code == 200
+
+    @pytest.mark.asyncio
+    async def test_a_published_connector_is_verified_with_the_pasted_key(
+        self, client: AsyncClient
+    ) -> None:
+        published = make_connector_doc("conn1", "owner", make_connector_spec("rest"), name="Resend")
+        published = published.model_copy(
+            update={"is_public": True, "requires_auth": True, "auth_type": "bearer"}
+        )
+        connected = ConnectIntegrationResponse(
+            status="connected", integration_id="conn1", name="Resend", account_label="acme.io"
+        )
+
+        with (
+            patch(f"{_PUBLIC}.integration_repository") as mock_repo,
+            patch(_RESOLVER_REPO) as mock_resolver_repo,
+            patch(f"{_PUBLIC}.user_integration_repository") as mock_user_coll,
+            patch(f"{_PUBLIC}.add_user_integration", new_callable=AsyncMock),
+            patch(f"{_PUBLIC}.capture"),
+            patch(
+                "app.services.integrations.integration_connection_service.connect_connector",
+                new_callable=AsyncMock,
+                return_value=connected,
+            ) as mock_connect,
+        ):
+            mock_repo.get_public = mock_resolver_repo.get_custom = AsyncMock(return_value=published)
+            mock_repo.increment_clone_count = AsyncMock()
+            mock_user_coll.get_for_user = AsyncMock(return_value=None)
+            without_key = await client.post(f"{BASE}/public/conn1/add", json={})
+            with_key = await client.post(
+                f"{BASE}/public/conn1/add", json={"bearer_token": "re_live_key"}
+            )
+
+        assert without_key.json()["error"] == "bearer_required"
+        assert with_key.json()["status"] == "connected"
+        mock_connect.assert_awaited_once_with(FAKE_USER.user_id, "conn1", "re_live_key")
 
     @pytest.mark.asyncio
     async def test_unexpected_error_returns_500(self, client: AsyncClient) -> None:

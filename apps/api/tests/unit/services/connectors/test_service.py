@@ -16,7 +16,7 @@ from app.services.connectors.service import (
     classify_failure,
     run_with_secret,
 )
-from tests.factories import make_connector_spec
+from tests.connector_factories import make_connector_spec
 
 SECRET = "re_live_9f8e7d6c5b4a3210fedcba"
 MODULE = "app.services.connectors.service"

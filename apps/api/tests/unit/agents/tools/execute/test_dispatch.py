@@ -33,7 +33,7 @@ from app.models.execute_models import DispatchError, DispatchErrorKind
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed, ToolUsed
-from tests.factories import make_connector_doc, make_connector_spec
+from tests.connector_factories import make_connector_doc, make_connector_spec
 from tests.helpers import captured_wide_event
 
 MODULE = "app.agents.tools.execute.dispatch"

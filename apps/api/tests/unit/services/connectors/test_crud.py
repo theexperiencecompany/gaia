@@ -7,7 +7,7 @@ import pytest
 from app.constants.integrations import IntegrationStatus
 from app.models.connector_models import ConnectorSpec
 from app.services.connectors.crud import REACH_CHANGED_REASON, define_connector
-from tests.factories import make_connector_doc, make_connector_spec
+from tests.connector_factories import make_connector_doc, make_connector_spec
 
 MODULE = "app.services.connectors.crud"
 OWNER = "507f1f77bcf86cd799439011"

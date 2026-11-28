@@ -15,7 +15,7 @@ from app.services.hil.describe import describe_call
 from app.services.hil.policy import asks_every_time, gated_tool_key, resolve_policy
 from app.services.hil.when import UserClock
 from app.utils.timezone import Timezone
-from tests.factories import make_connector_doc, make_connector_spec
+from tests.connector_factories import make_connector_doc, make_connector_spec
 
 from .conftest import USER_ID, make_request
 

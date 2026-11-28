@@ -6,7 +6,7 @@ from app.agents.tools.connector_tools import run_connector
 from app.models.integration_models import Integration
 from app.services.connectors.runner import RunOutcome
 from app.services.connectors.service import ConnectorCallResult
-from tests.factories import make_connector_doc, make_connector_spec
+from tests.connector_factories import make_connector_doc, make_connector_spec
 
 MODULE = "app.agents.tools.connector_tools"
 USER_ID = "507f1f77bcf86cd799439011"
