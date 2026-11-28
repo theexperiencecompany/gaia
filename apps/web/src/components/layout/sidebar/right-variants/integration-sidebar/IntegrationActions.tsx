@@ -194,12 +194,11 @@ export function IntegrationActions({
 
   const { connectIntegrationWithoutToast } = useIntegrations();
   const bearer = useBearerTokenModal({
-    connect: (id, token) =>
-      connectIntegrationWithoutToast(id, { bearerToken: token }),
-    onConnected: (_id, result) => {
+    connect: connectIntegrationWithoutToast,
+    onConnected: ({ accountLabel }) => {
       toast.success(
-        "accountLabel" in result && result.accountLabel
-          ? connectedAsLabel(result.accountLabel)
+        accountLabel
+          ? connectedAsLabel(accountLabel)
           : `Connected to ${integration.name}`,
       );
     },
@@ -399,6 +398,7 @@ export function IntegrationActions({
         integrationName={bearer.integrationName}
         connector={bearer.connector}
         onSubmit={bearer.submit}
+        onSignedIn={bearer.signedIn}
       />
     </>
   );

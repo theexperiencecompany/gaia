@@ -26,7 +26,8 @@ export function useAddIntegration(integration: PublicIntegrationResponse) {
   };
 
   const bearer = useBearerTokenModal({
-    connect: (id, token) => integrationsApi.addIntegration(id, token),
+    connect: (id, credentials) =>
+      integrationsApi.addIntegration(id, credentials),
     onConnected: () => {
       toast.success(`Successfully added ${integration.name}!`);
       setIsAdded(true);

@@ -6,30 +6,54 @@ from typing import Any, Literal
 from unittest.mock import AsyncMock, patch
 
 from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR
+from app.models.connector_auth import KeyCredential
 from app.models.connector_models import ConnectorSpec, parse_connector_spec
 from app.models.integration_models import Integration
 
-ConnectorPreset = Literal["cli", "rest", "rest_account", "sdk"]
+ConnectorPreset = Literal["cli", "cli_login", "rest", "rest_account", "sdk"]
+
+_GH_KEY: dict[str, Any] = {
+    "kind": "key",
+    "fields": [{"name": "token", "label": "personal access token"}],
+    "env": {"GH_TOKEN": "{token}"},
+    "token_url": "https://github.com/settings/tokens",
+}
+_GH_LOGIN: dict[str, Any] = {
+    "kind": "cli_login",
+    "args": ["auth", "login", "--web", "--hostname", "github.com"],
+    "url_pattern": r"(https://github\.com/login/device)",
+    "code_pattern": r"one-time code: ([A-Z0-9]{4}-[A-Z0-9]{4})",
+    "captures": ["~/.config/gh"],
+}
+_GH_CLI: dict[str, Any] = {
+    "kind": "cli",
+    "provider_domain": "github.com",
+    "capability": "Read your GitHub repositories and issues",
+    "command": "gh",
+    "auth": [_GH_KEY],
+    "risk": {
+        "read_commands": ["api", "repo list", "issue list"],
+        "write_flags": ["-X", "--method", "-f"],
+    },
+    "allowed_hosts": ["api.github.com", "github.com"],
+    "verify": {"args": ["api", "user"], "identity": {"json_path": "login"}},
+}
 
 _CONNECTOR_PRESETS: dict[ConnectorPreset, dict[str, Any]] = {
-    "cli": {
-        "kind": "cli",
-        "provider_domain": "github.com",
-        "capability": "Read your GitHub repositories and issues",
-        "command": "gh",
-        "credential": {"env": ["GH_TOKEN"], "token_url": "https://github.com/settings/tokens"},
-        "risk": {
-            "read_commands": ["api", "repo list", "issue list"],
-            "write_flags": ["-X", "--method", "-f"],
-        },
-        "allowed_hosts": ["api.github.com", "github.com"],
-        "verify": {"args": ["api", "user"], "identity": {"json_path": "login"}},
-    },
+    "cli": _GH_CLI,
+    "cli_login": {**_GH_CLI, "auth": [_GH_LOGIN, _GH_KEY]},
     "rest": {
         "kind": "rest",
         "provider_domain": "resend.com",
         "capability": "Send email and manage domains with Resend",
         "rest": {"base_url": "https://api.resend.com"},
+        "auth": [
+            {
+                "kind": "key",
+                "fields": [{"name": "api_key", "label": "Resend API key"}],
+                "headers": {"Authorization": "Bearer {api_key}"},
+            }
+        ],
         "allowed_hosts": ["api.resend.com"],
         "verify": {"args": ["GET", "/domains"]},
     },
@@ -37,12 +61,20 @@ _CONNECTOR_PRESETS: dict[ConnectorPreset, dict[str, Any]] = {
         "kind": "rest",
         "provider_domain": "algolia.net",
         "capability": "Search and manage your Algolia indices",
-        "rest": {
-            "base_url": "https://{secret_user}-dsn.algolia.net/1",
-            "auth_header": "X-Algolia-API-Key",
-            "auth_template": "{secret_password}",
-            "account_header": "X-Algolia-Application-Id",
-        },
+        "rest": {"base_url": "https://{app_id}-dsn.algolia.net/1"},
+        "auth": [
+            {
+                "kind": "key",
+                "fields": [
+                    {"name": "app_id", "label": "Application ID", "input": "text"},
+                    {"name": "api_key", "label": "Admin API key"},
+                ],
+                "headers": {
+                    "X-Algolia-API-Key": "{api_key}",
+                    "X-Algolia-Application-Id": "{app_id}",
+                },
+            }
+        ],
         "allowed_hosts": ["*.algolia.net"],
         "verify": {"args": ["GET", "/indexes"]},
     },
@@ -52,7 +84,13 @@ _CONNECTOR_PRESETS: dict[ConnectorPreset, dict[str, Any]] = {
         "capability": "Call OpenAI models",
         "sdk_runtime": "python",
         "install": [{"manager": "pip", "name": "openai", "version": "1.109.1"}],
-        "credential": {"env": ["OPENAI_API_KEY"]},
+        "auth": [
+            {
+                "kind": "key",
+                "fields": [{"name": "api_key", "label": "OpenAI API key"}],
+                "env": {"OPENAI_API_KEY": "{api_key}"},
+            }
+        ],
         "allowed_hosts": ["api.openai.com"],
         "verify": {"args": ["-c", "import openai; print(len(openai.OpenAI().models.list().data))"]},
     },
@@ -60,8 +98,14 @@ _CONNECTOR_PRESETS: dict[ConnectorPreset, dict[str, Any]] = {
 
 
 def make_connector_spec(kind: ConnectorPreset = "cli", **overrides: Any) -> ConnectorSpec:
-    """Build a valid connector spec per preset: gh (cli), Resend (rest), Algolia (rest_account), openai (sdk)."""
+    """Build a valid spec per preset: gh by key (cli) or by its login first (cli_login), Resend, Algolia, openai."""
     return parse_connector_spec({**_CONNECTOR_PRESETS[kind], **overrides})
+
+
+def key_of(spec: ConnectorSpec, value: str) -> KeyCredential:
+    """Fill every field of the spec's key method with one value, as a one-field key connects."""
+    assert spec.key is not None
+    return KeyCredential(values={field.name: value for field in spec.key.fields})
 
 
 def make_connector_doc(

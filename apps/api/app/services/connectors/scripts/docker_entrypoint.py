@@ -4,6 +4,7 @@ The payload arrives in one env var the docker CLI forwards by name, so neither
 the secret nor the credential files ever appear in a host process's argv.
 """
 
+import base64
 from collections.abc import Iterable, Mapping
 import json
 import os
@@ -27,12 +28,18 @@ _PROXY_POLL_SECONDS = 0.05
 
 class PayloadFile(TypedDict):
     path: str
+    # base64, so a captured binary file (a CLI's sqlite token cache) round-trips.
     content: str
 
 
 class Payload(TypedDict):
     env: dict[str, str]
     files: list[PayloadFile]
+
+
+def payload_file(path: str, content: bytes) -> PayloadFile:
+    """Return one file as the payload carries it."""
+    return PayloadFile(path=path, content=base64.b64encode(content).decode())
 
 
 def encode_payload(env: Mapping[str, str], files: Iterable[PayloadFile]) -> str:
@@ -52,8 +59,8 @@ def _write_private(entry: PayloadFile) -> None:
     path = Path(entry["path"])
     path.parent.mkdir(mode=DIR_MODE, parents=True, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, FILE_MODE)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write(entry["content"])
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(base64.b64decode(entry["content"]))
 
 
 def proxy_ready(proxy_url: str, deadline_seconds: float) -> bool:

@@ -117,8 +117,7 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
 
     await waitFor(() =>
       expect(connectIntegration).toHaveBeenCalledWith("custom-bearer", {
-        bearerToken: "sk-test-123",
-        accountId: undefined,
+        bearer_token: "sk-test-123",
       }),
     );
     // success surfaces inline, no navigation/modal
@@ -126,7 +125,7 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
     expect(screen.getByText("2 tools available")).toBeDefined();
   });
 
-  it("shows the error inline and offers Connect again on an empty field", async () => {
+  it("shows the error inline and keeps the token for a fix", async () => {
     connectIntegration.mockRejectedValueOnce(new Error("bad token"));
     integrations = [bearerIntegration()];
     renderCard("custom-bearer");
@@ -140,7 +139,7 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
     const input = screen.getByPlaceholderText(
       "Paste your API token",
     ) as HTMLInputElement;
-    expect(input.value).toBe("");
+    expect(input.value).toBe("wrong");
     expect(document.activeElement).toBe(input);
     expect(screen.getByRole("button", { name: "Connect" })).toBeDefined();
     expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
@@ -156,8 +155,7 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
 
     await waitFor(() =>
       expect(connectIntegration).toHaveBeenCalledWith("custom-oauth", {
-        bearerToken: undefined,
-        accountId: undefined,
+        account_id: undefined,
       }),
     );
   });
@@ -211,8 +209,7 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
 
     await waitFor(() =>
       expect(connectIntegration).toHaveBeenCalledWith("gmail", {
-        bearerToken: undefined,
-        accountId: undefined,
+        account_id: undefined,
       }),
     );
   });
@@ -247,8 +244,7 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
 
     await waitFor(() =>
       expect(connectIntegration).toHaveBeenCalledWith("gmail", {
-        bearerToken: undefined,
-        accountId: "ca_work",
+        account_id: "ca_work",
       }),
     );
   });
@@ -264,8 +260,13 @@ function connectorIntegration() {
     connector: {
       capability: "Deploy and manage your Fly.io apps",
       allowedHosts: ["api.fly.io", "api.machines.dev"],
-      keyLabel: "API token",
-      tokenUrl: "https://fly.io/user/personal_access_tokens",
+      methods: [
+        {
+          kind: "key",
+          fields: [{ name: "token", label: "API token", input: "secret" }],
+          tokenUrl: "https://fly.io/user/personal_access_tokens",
+        },
+      ],
     },
   };
 }
@@ -302,7 +303,7 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
     expect(screen.queryByText("Generic description")).toBeNull();
     expect(screen.getByText("Only sent to api.fly.io")).toBeDefined();
     expect(screen.getByText("+1 more")).toBeDefined();
-    const link = screen.getByRole("link", { name: /get your api key/i });
+    const link = screen.getByRole("link", { name: /get your api token/i });
     expect(link.getAttribute("href")).toBe(
       "https://fly.io/user/personal_access_tokens",
     );

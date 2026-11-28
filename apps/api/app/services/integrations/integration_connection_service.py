@@ -1,5 +1,6 @@
 """Integration connection service - handles connect/disconnect logic."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TypedDict, Unpack
 
@@ -465,6 +466,7 @@ async def initiate_integration_connection(
     *,
     redirect_path: str = "/integrations",
     bearer_token: str | None = None,
+    connector_fields: Mapping[str, str] | None = None,
     reconnect_account_id: str | None = None,
 ) -> ConnectIntegrationResponse:
     """Start a resolved integration's connect flow; shared by POST /connect and /connect-link.
@@ -513,7 +515,7 @@ async def initiate_integration_connection(
                 reconnect_account_id=reconnect_account_id,
             )
         if resolved.managed_by == MANAGED_BY_CONNECTOR:
-            return await connect_connector(user_id, integration_id, bearer_token)
+            return await connect_connector(user_id, integration_id, connector_fields)
         return _error(f"Unsupported integration type: {resolved.managed_by}")
     except AuthConfigNotFoundError as e:
         log.error(

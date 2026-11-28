@@ -1,23 +1,24 @@
 "use client";
 
-import { Kbd, Modal } from "@heroui/react";
+import { Modal } from "@heroui/react";
 import type { ConnectorCardInfo } from "@shared/api/generated";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { GaiaButton } from "@/components/shared/GaiaButton";
-import {
-  ConnectorKeyField,
-  keyActionLabel,
-} from "@/features/integrations/components/ConnectorKeyField";
-import { usePlatform } from "@/hooks/ui/usePlatform";
+import { useCallback, useState } from "react";
+import { ConnectorConnect } from "@/features/integrations/components/ConnectorConnect";
+import type { KeyCredentials } from "@/features/integrations/types";
 
 interface BearerTokenModalProps {
   isOpen: boolean;
   onClose: () => void;
   integrationId: string;
   integrationName: string;
-  /** Set for a connector: names its key and lists the hosts the key can reach. */
+  /** Set for a connector: its ways in and the hosts its credential can reach. */
   connector?: ConnectorCardInfo | null;
-  onSubmit: (integrationId: string, bearerToken: string) => Promise<void>;
+  onSubmit: (
+    integrationId: string,
+    credentials: KeyCredentials,
+  ) => Promise<void>;
+  /** A connector's CLI sign-in the server finished; the modal then closes. */
+  onSignedIn: (accountLabel: string) => void;
 }
 
 export const BearerTokenModal: React.FC<BearerTokenModalProps> = ({
@@ -27,60 +28,40 @@ export const BearerTokenModal: React.FC<BearerTokenModalProps> = ({
   integrationName,
   connector,
   onSubmit,
+  onSignedIn,
 }) => {
-  const { isMac, modifierKeyName } = usePlatform();
-  const [bearerToken, setBearerToken] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleClose = useCallback(() => {
-    if (isLoading) return; // Prevent closing while loading
-    setBearerToken("");
+    if (isLoading) return;
     setError(null);
     onClose();
   }, [isLoading, onClose]);
 
-  const handleSubmit = useCallback(async () => {
-    if (!bearerToken.trim() || isLoading) return;
-
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      await onSubmit(integrationId, bearerToken);
-      handleClose();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Connection failed");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [bearerToken, isLoading, integrationId, onSubmit, handleClose]);
-
-  const keyDownStateRef = useRef({ isLoading, isMac, handleSubmit });
-  useEffect(() => {
-    keyDownStateRef.current = { isLoading, isMac, handleSubmit };
-  });
-
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const {
-        isLoading: loading,
-        isMac: mac,
-        handleSubmit: submit,
-      } = keyDownStateRef.current;
-      if (loading) return;
-      const modifierKey = mac ? e.metaKey : e.ctrlKey;
-      if (modifierKey && e.key === "Enter") {
-        e.preventDefault();
-        submit();
+  const handleSubmit = useCallback(
+    async (credentials: KeyCredentials) => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        await onSubmit(integrationId, credentials);
+        setIsLoading(false);
+        onClose();
+      } catch (e) {
+        setIsLoading(false);
+        setError(e instanceof Error ? e.message : "Connection failed");
       }
-    };
+    },
+    [integrationId, onSubmit, onClose],
+  );
 
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
+  const handleSignedIn = useCallback(
+    (accountLabel: string) => {
+      onSignedIn(accountLabel);
+      onClose();
+    },
+    [onSignedIn, onClose],
+  );
 
   return (
     <Modal
@@ -109,39 +90,19 @@ export const BearerTokenModal: React.FC<BearerTokenModalProps> = ({
             </Modal.Header>
 
             <Modal.Body>
-              <ConnectorKeyField
+              <ConnectorConnect
+                integrationId={integrationId}
+                integrationName={integrationName}
+                connector={connector ?? null}
                 size="md"
-                connector={connector}
-                value={bearerToken}
-                onChange={setBearerToken}
+                submitLabel="Connect"
+                isPending={isLoading}
                 error={error}
+                onSubmitKey={handleSubmit}
+                onSignedIn={handleSignedIn}
                 autoFocus
               />
             </Modal.Body>
-
-            <Modal.Footer>
-              <GaiaButton
-                variant="ghost"
-                onPress={handleClose}
-                isDisabled={isLoading}
-              >
-                Cancel
-              </GaiaButton>
-              <GaiaButton
-                onPress={handleSubmit}
-                isPending={isLoading}
-                isDisabled={!bearerToken.trim() || isLoading}
-                variant="primary"
-              >
-                {keyActionLabel(connector, isLoading, "Connect")}
-                {!isLoading && (
-                  <Kbd>
-                    <Kbd.Abbr keyValue={modifierKeyName} />
-                    <Kbd.Abbr keyValue="enter" />
-                  </Kbd>
-                )}
-              </GaiaButton>
-            </Modal.Footer>
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>

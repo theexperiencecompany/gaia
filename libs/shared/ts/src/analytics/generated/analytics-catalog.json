@@ -4688,18 +4688,61 @@
       }
     },
     {
-      "event": "integration:connector_verify_failed",
-      "class": "IntegrationConnectorVerifyFailed",
+      "event": "integration:connector_login_ended",
+      "class": "IntegrationConnectorLoginEnded",
       "owner": "server",
       "domain": "integration",
-      "description": "A key the user entered for a connector failed its verify call.",
+      "description": "A connector's CLI sign-in, run by GAIA for the user to approve, ended.",
       "previous_names": [],
       "budget_per_user_day": 30,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A key the user entered for a connector failed its verify call.",
+        "description": "A connector's CLI sign-in, run by GAIA for the user to approve, ended.",
+        "properties": {
+          "integration_id": {
+            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "title": "Integration Id",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "connected",
+              "failed",
+              "timed_out",
+              "cancelled"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "integration_id",
+          "outcome",
+          "duration_ms"
+        ],
+        "title": "IntegrationConnectorLoginEnded",
+        "type": "object"
+      }
+    },
+    {
+      "event": "integration:connector_verify_failed",
+      "class": "IntegrationConnectorVerifyFailed",
+      "owner": "server",
+      "domain": "integration",
+      "description": "A key the user entered, or a CLI sign-in GAIA captured, failed the connector's verify call.",
+      "previous_names": [],
+      "budget_per_user_day": 30,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A key the user entered, or a CLI sign-in GAIA captured, failed the connector's verify call.",
         "properties": {
           "integration_id": {
             "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
@@ -4713,6 +4756,14 @@
               "sdk"
             ],
             "title": "Kind",
+            "type": "string"
+          },
+          "auth": {
+            "enum": [
+              "key",
+              "cli_login"
+            ],
+            "title": "Auth",
             "type": "string"
           },
           "reason": {
@@ -4730,6 +4781,7 @@
         "required": [
           "integration_id",
           "kind",
+          "auth",
           "reason"
         ],
         "title": "IntegrationConnectorVerifyFailed",

@@ -273,14 +273,26 @@ class IntegrationConnectorDefined(ServerEvent):
 
 
 class IntegrationConnectorVerifyFailed(ServerEvent):
-    """A key the user entered for a connector failed its verify call."""
+    """A key the user entered, or a CLI sign-in GAIA captured, failed the connector's verify call."""
 
     event: ClassVar[str] = "integration:connector_verify_failed"
     budget_per_user_day: ClassVar[int] = 30
 
     integration_id: Identifier
     kind: Literal["cli", "rest", "sdk"]
+    auth: Literal["key", "cli_login"]
     reason: Literal["auth", "install", "timeout", "runner", "exit"]
+
+
+class IntegrationConnectorLoginEnded(ServerEvent):
+    """A connector's CLI sign-in, run by GAIA for the user to approve, ended."""
+
+    event: ClassVar[str] = "integration:connector_login_ended"
+    budget_per_user_day: ClassVar[int] = 30
+
+    integration_id: Identifier
+    outcome: Literal["connected", "failed", "timed_out", "cancelled"]
+    duration_ms: int
 
 
 class IntegrationConnectorCallRan(ServerEvent):

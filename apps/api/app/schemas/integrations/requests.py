@@ -9,6 +9,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.constants.connectors import MAX_CREDENTIAL_FIELDS
 from app.helpers.mcp_helpers import dialable_mcp_server_url
 
 
@@ -78,6 +79,11 @@ class ConnectIntegrationRequest(BaseModel):
         description="Frontend path to redirect after OAuth completes",
     )
     bearer_token: str | None = Field(None)
+    connector_fields: dict[str, str] | None = Field(
+        None,
+        description="A connector's key method, each field the user entered by its name",
+        max_length=MAX_CREDENTIAL_FIELDS,
+    )
     account_id: str | None = Field(
         None,
         description="An expired account to sign back in, in place, instead of adding one",

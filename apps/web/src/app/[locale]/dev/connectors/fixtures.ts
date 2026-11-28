@@ -1,6 +1,5 @@
 import type {
   ApprovalRequestEntryData,
-  ConnectorCardInfo,
   IntegrationAccountsResponse,
   IntegrationConnectionState,
   MyIntegrationItem,
@@ -47,8 +46,13 @@ export const RESEND: MyIntegrationItem = {
     capability:
       "Send email and manage domains, audiences and contacts with Resend",
     allowedHosts: ["api.resend.com"],
-    keyLabel: "Resend API key",
-    tokenUrl: "https://resend.com/api-keys",
+    methods: [
+      {
+        kind: "key",
+        fields: [{ name: "api_key", label: "Resend API key" }],
+        tokenUrl: "https://resend.com/api-keys",
+      },
+    ],
   },
 };
 
@@ -64,8 +68,18 @@ export const GITHUB_CLI: MyIntegrationItem = {
     capability:
       "Read and manage your GitHub repositories, pull requests and Actions",
     allowedHosts: ["api.github.com", "github.com", "uploads.github.com"],
-    keyLabel: "personal access token",
-    tokenUrl: "https://github.com/settings/tokens",
+    methods: [
+      {
+        kind: "cli_login",
+        command:
+          "gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key",
+      },
+      {
+        kind: "key",
+        fields: [{ name: "token", label: "personal access token" }],
+        tokenUrl: "https://github.com/settings/tokens",
+      },
+    ],
   },
 };
 
@@ -81,8 +95,13 @@ export const STRIPE_SDK: MyIntegrationItem = {
     capability:
       "Run Python scripts against your Stripe account with the official SDK",
     allowedHosts: ["api.stripe.com", "files.stripe.com"],
-    keyLabel: "Secret key",
-    tokenUrl: "https://dashboard.stripe.com/apikeys",
+    methods: [
+      {
+        kind: "key",
+        fields: [{ name: "token", label: "Secret key" }],
+        tokenUrl: "https://dashboard.stripe.com/apikeys",
+      },
+    ],
   },
 };
 
@@ -103,31 +122,130 @@ export function draftedConnector(ownerId: string | null): MyIntegrationItem {
     connector: {
       capability: "Read visitors, pageviews and goals for your Plausible sites",
       allowedHosts: ["plausible.io"],
-      keyLabel: "Plausible API key",
-      tokenUrl: "https://plausible.io/settings/api-keys",
+      methods: [
+        {
+          kind: "key",
+          fields: [{ name: "api_key", label: "Plausible API key" }],
+          tokenUrl: "https://plausible.io/settings/api-keys",
+        },
+      ],
       command: "METHOD https://plausible.io/api/v1/...",
       installs: [],
     },
   };
 }
 
-export const LONG_HOSTS_CONNECTOR: ConnectorCardInfo = {
-  capability: "Look into and manage your AWS resources",
-  allowedHosts: [
-    "*.amazonaws.com",
-    "sts.amazonaws.com",
-    "s3.us-east-1.amazonaws.com",
-    "ec2.eu-west-1.amazonaws.com",
-    "lambda.ap-south-1.amazonaws.com",
-    "logs.us-west-2.amazonaws.com",
-    "cloudformation.eu-central-1.amazonaws.com",
-    "iam.amazonaws.com",
-    "ce.us-east-1.amazonaws.com",
-    "monitoring.sa-east-1.amazonaws.com",
-  ],
-  keyLabel: "access key (ACCESS_KEY_ID:SECRET_ACCESS_KEY)",
-  tokenUrl: "https://console.aws.amazon.com/iam/home#/security_credentials",
+/** A key method of several fields: two secrets and a plain region, as the AWS CLI reads them. */
+export const AWS_CLI: MyIntegrationItem = {
+  ...CONNECTOR_DEFAULTS,
+  id: "aws-cli",
+  name: "AWS CLI",
+  description:
+    "Amazon's command line tool. GAIA can look into and manage your AWS resources across services and regions.",
+  source: "platform",
+  iconUrl: "https://www.google.com/s2/favicons?domain=aws.amazon.com&sz=256",
+  connector: {
+    capability: "Look into and manage your AWS resources",
+    allowedHosts: [
+      "*.amazonaws.com",
+      "sts.amazonaws.com",
+      "s3.us-east-1.amazonaws.com",
+      "ec2.eu-west-1.amazonaws.com",
+      "lambda.ap-south-1.amazonaws.com",
+      "logs.us-west-2.amazonaws.com",
+      "cloudformation.eu-central-1.amazonaws.com",
+      "iam.amazonaws.com",
+      "ce.us-east-1.amazonaws.com",
+      "monitoring.sa-east-1.amazonaws.com",
+    ],
+    methods: [
+      {
+        kind: "key",
+        fields: [
+          {
+            name: "access_key_id",
+            label: "Access key ID",
+            input: "secret",
+            placeholder: "AKIA...",
+          },
+          {
+            name: "secret_access_key",
+            label: "Secret access key",
+            input: "secret",
+          },
+          {
+            name: "region",
+            label: "Default region",
+            input: "text",
+            placeholder: "us-east-1",
+          },
+        ],
+        tokenUrl:
+          "https://console.aws.amazon.com/iam/home#/security_credentials",
+      },
+    ],
+  },
 };
+
+/** A plain value beside a secret: the Account SID shows as typed. */
+export const TWILIO: MyIntegrationItem = {
+  ...CONNECTOR_DEFAULTS,
+  id: "twilio",
+  name: "Twilio",
+  description:
+    "Twilio is a communications API. GAIA can send SMS and read your messages, calls and phone numbers.",
+  source: "platform",
+  iconUrl: "https://www.google.com/s2/favicons?domain=twilio.com&sz=256",
+  connector: {
+    capability: "Send SMS and read your Twilio messages, calls and numbers",
+    allowedHosts: ["api.twilio.com"],
+    methods: [
+      {
+        kind: "key",
+        fields: [
+          {
+            name: "account_sid",
+            label: "Account SID",
+            input: "text",
+            placeholder: "AC...",
+          },
+          { name: "auth_token", label: "Auth Token", input: "secret" },
+        ],
+        tokenUrl: "https://console.twilio.com/",
+      },
+    ],
+  },
+};
+
+/** A drafted CLI connector whose key is a whole file, pasted or uploaded. */
+export function draftedKubectl(ownerId: string | null): MyIntegrationItem {
+  return {
+    ...CONNECTOR_DEFAULTS,
+    id: "9c3e7a52-1d4b-4f6a-b8e0-5a2f7c9d1e36",
+    name: "kubectl",
+    description:
+      "The Kubernetes command line tool. GAIA can inspect and manage workloads on your cluster.",
+    source: "custom",
+    status: "created",
+    connectionState: CONNECTOR_STATE.created,
+    createdBy: ownerId,
+    isPublic: false,
+    iconUrl: "https://www.google.com/s2/favicons?domain=kubernetes.io&sz=256",
+    connector: {
+      capability: "Inspect and manage workloads on your Kubernetes cluster",
+      allowedHosts: ["k8s.acme.dev"],
+      methods: [
+        {
+          kind: "key",
+          fields: [{ name: "kubeconfig", label: "kubeconfig", input: "file" }],
+          tokenUrl: null,
+        },
+      ],
+      command: "kubectl ...",
+      installs: ["kubectl 1.31.2 from https://dl.k8s.io"],
+    },
+  };
+}
 
 /** The account each connector names once its key is verified. */
 export const ACCOUNT_NAMES: Record<string, string> = {
@@ -135,6 +253,9 @@ export const ACCOUNT_NAMES: Record<string, string> = {
   "github-cli": "acme-bot",
   "stripe-sdk": "Acme Inc. (live)",
   "5b0f4c1e-9a7d-4c2e-8f31-2d6a9e0b7c44": "acme.dev",
+  "aws-cli": "acme-prod (123456789012)",
+  twilio: "Acme Support",
+  "9c3e7a52-1d4b-4f6a-b8e0-5a2f7c9d1e36": "acme-prod",
 };
 
 export function accountsFor(

@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 import os
 import subprocess
@@ -23,12 +23,7 @@ from app.services.connectors.runner import (
     RunRequest,
     RunResult,
 )
-from app.services.connectors.scripts.gaia_rest import (
-    AUTH_HEADER_ENV,
-    AUTH_TEMPLATE_ENV,
-    BASE_URL_ENV,
-    SECRET_ENV,
-)
+from app.services.connectors.scripts.gaia_rest import AUTH_ENV, BASE_URL_ENV
 
 _GH_VERSION = "2.106.0"
 # From the release's gh_2.106.0_checksums.txt.
@@ -95,7 +90,6 @@ def _request(
     argv: tuple[str, ...],
     *,
     install: tuple[InstallPackage, ...] = (),
-    call_hosts: tuple[str, ...] = (_GITHUB_API,),
     env: Mapping[str, str] | None = None,
     files: tuple[RunnerFile, ...] = (),
     timeout_seconds: int = 60,
@@ -103,12 +97,19 @@ def _request(
     return RunRequest(
         install=install,
         install_hosts=install_hosts(install),
-        call_hosts=call_hosts,
+        call_hosts=(_GITHUB_API,),
         argv=argv,
         timeout_seconds=timeout_seconds,
         env=env or {},
         files=files,
     )
+
+
+def _github_auth(token: str) -> dict[str, str]:
+    return {
+        BASE_URL_ENV: f"https://{_GITHUB_API}",
+        AUTH_ENV: json.dumps({"headers": {"Authorization": f"Bearer {token}"}, "query": {}}),
+    }
 
 
 async def _timed(runner: ConnectorRunner, request: RunRequest) -> tuple[RunResult, float]:
@@ -234,7 +235,10 @@ async def test_two_concurrent_calls_each_see_only_their_own_env_and_files(
         return _request(
             ("bash", "-c", 'echo "env=$CALL_TAG"; cat ~/.call/tag; ls ~/.call'),
             env={"CALL_TAG": tag},
-            files=(RunnerFile(f"~/.call/{tag}", tag), RunnerFile("~/.call/tag", f"file={tag}")),
+            files=(
+                RunnerFile(f"~/.call/{tag}", tag.encode()),
+                RunnerFile("~/.call/tag", f"file={tag}".encode()),
+            ),
         )
 
     first, second = await asyncio.gather(
@@ -250,15 +254,7 @@ async def test_the_rest_helper_calls_a_real_api_with_the_key(
     backend: _Backend, gh_token: str
 ) -> None:
     result = await backend.runner.run(
-        _request(
-            (*REST_HELPER_ARGV, "GET", "/user"),
-            env={
-                BASE_URL_ENV: f"https://{_GITHUB_API}",
-                SECRET_ENV: gh_token,
-                AUTH_HEADER_ENV: "Authorization",
-                AUTH_TEMPLATE_ENV: "Bearer {secret}",
-            },
-        )
+        _request((*REST_HELPER_ARGV, "GET", "/user"), env=_github_auth(gh_token))
     )
 
     assert result.outcome is RunOutcome.OK, result.stderr
@@ -268,15 +264,7 @@ async def test_the_rest_helper_calls_a_real_api_with_the_key(
 
 async def test_the_rest_helper_refuses_a_host_escape_path(backend: _Backend, gh_token: str) -> None:
     result = await backend.runner.run(
-        _request(
-            (*REST_HELPER_ARGV, "GET", "//example.com/steal"),
-            env={
-                BASE_URL_ENV: f"https://{_GITHUB_API}",
-                SECRET_ENV: gh_token,
-                AUTH_HEADER_ENV: "Authorization",
-                AUTH_TEMPLATE_ENV: "Bearer {secret}",
-            },
-        )
+        _request((*REST_HELPER_ARGV, "GET", "//example.com/steal"), env=_github_auth(gh_token))
     )
 
     assert (result.outcome, result.exit_code) == (RunOutcome.EXIT_NONZERO, 2)
@@ -318,7 +306,7 @@ async def test_docker_never_puts_the_secret_in_a_host_process_argv() -> None:
             _request(
                 ("bash", "-c", 'sleep 4; test "$TOKEN" = "$EXPECTED"'),
                 env={"TOKEN": secret, "EXPECTED": secret},
-                files=(RunnerFile("~/.cred", secret),),
+                files=(RunnerFile("~/.cred", secret.encode()),),
             )
         )
     )
@@ -333,6 +321,78 @@ async def test_docker_never_puts_the_secret_in_a_host_process_argv() -> None:
     result = await call
     assert seen_docker_run
     assert result.outcome is RunOutcome.OK, result.stderr
+
+
+_BINARY = b"\x00\xffSQLite format 3\x00"
+
+
+async def test_a_call_restores_binary_files_and_reads_back_what_its_cli_rewrote(
+    backend: _Backend,
+) -> None:
+    request = _request(
+        (
+            "bash",
+            "-c",
+            "cmp -s ~/.tool/db ~/.tool/expected && echo same; "
+            "echo refreshed > ~/.tool/token; ln -sf /etc/passwd ~/.tool/link",
+        ),
+        files=(RunnerFile("~/.tool/db", _BINARY), RunnerFile("~/.tool/expected", _BINARY)),
+    )
+
+    result = await backend.runner.run(
+        replace(request, capture_paths=("~/.tool", "~/.never-written"))
+    )
+
+    assert result.outcome is RunOutcome.OK, result.stderr
+    assert result.stdout == "same\n"
+    assert result.captured == {
+        "~/.tool/db": _BINARY,
+        "~/.tool/expected": _BINARY,
+        "~/.tool/token": b"refreshed\n",
+    }
+
+
+_LOGIN_SCRIPT = (
+    "echo 'Open https://example.com/device and enter ABCD-1234'; "
+    'read -r code; echo "got $code"; mkdir -p ~/.tool; echo "token-for-$code" > ~/.tool/login'
+)
+
+
+async def test_a_login_streams_its_link_takes_a_typed_code_and_keeps_what_it_wrote(
+    backend: _Backend,
+) -> None:
+    request = _request(("bash", "-c", _LOGIN_SCRIPT), timeout_seconds=120)
+    async with backend.runner.login(request) as session:
+        output = ""
+        while "ABCD-1234" not in output:
+            chunk = await asyncio.wait_for(session.read(1.0), _PROMPT_SECONDS)
+            assert chunk is not None, f"exited early: {output}"
+            output += chunk
+        await session.write("WXYZ\n")
+        while (chunk := await asyncio.wait_for(session.read(1.0), _PROMPT_SECONDS)) is not None:
+            output += chunk
+        assert session.exit_code == 0
+        assert "got WXYZ" in output
+        captured = await session.capture(("~/.tool",))
+        aside = await session.run_aside(("bash", "-c", "cat ~/.tool/login"))
+
+    assert captured == {"~/.tool/login": b"token-for-WXYZ\n"}
+    assert aside == (0, "token-for-WXYZ\n")
+    if backend.name == "docker":
+        assert _connector_containers() == []
+
+
+async def test_a_login_starts_its_next_command_in_the_same_home(backend: _Backend) -> None:
+    request = _request(("bash", "-c", "mkdir -p ~/.tool && echo first > ~/.tool/step"))
+    async with backend.runner.login(request) as session:
+        while await asyncio.wait_for(session.read(1.0), _PROMPT_SECONDS) is not None:
+            pass
+        await session.start(("bash", "-c", "cat ~/.tool/step"))
+        output = ""
+        while (chunk := await asyncio.wait_for(session.read(1.0), _PROMPT_SECONDS)) is not None:
+            output += chunk
+
+    assert output == "first\n"
 
 
 async def _host_process_args() -> str:

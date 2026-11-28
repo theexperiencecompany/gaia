@@ -165,6 +165,7 @@ async def connect_integration_endpoint(
         resolved,
         redirect_path=request.redirect_path,
         bearer_token=request.bearer_token,
+        connector_fields=request.connector_fields,
         reconnect_account_id=request.account_id,
     )
     if result.status == "error":

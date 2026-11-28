@@ -3,17 +3,27 @@
 GAIA Cloud runs each call in a fresh E2B sandbox; self-host runs it in a fresh
 local docker container. The runner holds the real credential for that one call
 and is destroyed afterwards. It returns raw output: scrubbing is the caller's.
+A runner also hosts a CLI's own login, live, so the user can approve it.
 """
 
-from collections.abc import Mapping
+import asyncio
+from collections.abc import Iterable, Mapping
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from enum import StrEnum
 import time
 from typing import Protocol
 
-from app.constants.connectors import CONNECTOR_RAW_OUTPUT_MAX_BYTES
+from app.constants.connectors import (
+    CONNECTOR_RAW_OUTPUT_MAX_BYTES,
+    MAX_CAPTURE_BYTES,
+    MAX_CAPTURE_FILES,
+)
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.models.connector_models import InstallPackage
+
+# Files read back from a runner, by the ~/ path the spec names them with.
+CapturedFiles = dict[str, bytes]
 
 
 @dataclass(frozen=True)
@@ -21,7 +31,7 @@ class RunnerFile:
     """A file written into the runner before the call; a ~/ path is under the runner's home."""
 
     path: str
-    content: str
+    content: bytes
 
 
 @dataclass(frozen=True)
@@ -38,6 +48,8 @@ class RunRequest:
     # Present only during the call phase, never during install.
     env: Mapping[str, str] = field(default_factory=dict)
     files: tuple[RunnerFile, ...] = ()
+    # ~/ files or dirs read back after the call: a CLI keeps its login current in them.
+    capture_paths: tuple[str, ...] = ()
 
 
 class RunOutcome(StrEnum):
@@ -57,10 +69,79 @@ class RunResult:
     # True when a stream passed CONNECTOR_RAW_OUTPUT_MAX_BYTES and was cut.
     output_capped: bool = False
     duration_ms: int = 0
+    # The capture paths' contents after the call; None when none were asked or the call never ran.
+    captured: CapturedFiles | None = None
+
+
+class RunnerNotReadyError(RuntimeError):
+    """Raised when a runner never reached the command: the install failed or no runner was available."""
+
+    def __init__(self, result: RunResult) -> None:
+        super().__init__(result.stderr)
+        self.result = result
+
+
+class LoginSession(Protocol):
+    """A CLI's login running live in one runner: its current command's output read as it arrives."""
+
+    async def read(self, timeout: float) -> str | None:
+        """Return the output that arrives within timeout, "" if none; None once it exited and all is read."""
+        ...
+
+    async def write(self, text: str) -> None:
+        """Type text into the current command's stdin."""
+        ...
+
+    @property
+    def exit_code(self) -> int | None:
+        """The current command's exit code once read() has returned None."""
+        ...
+
+    async def start(self, argv: tuple[str, ...]) -> None:
+        """Start the login's next command, with stdin open, once the current one has exited."""
+        ...
+
+    async def run_aside(self, argv: tuple[str, ...]) -> tuple[int, str]:
+        """Run a command to its end beside the current one; return its exit code and output."""
+        ...
+
+    async def capture(self, paths: tuple[str, ...]) -> CapturedFiles:
+        """Read back the files the login wrote; a path that does not exist is skipped."""
+        ...
 
 
 class ConnectorRunner(Protocol):
     async def run(self, request: RunRequest) -> RunResult: ...
+
+    def login(self, request: RunRequest) -> AbstractAsyncContextManager[LoginSession]:
+        """Install, then start argv with stdin open; the runner is destroyed when the context exits.
+
+        request.env reaches every command of the login. Raises RunnerNotReadyError when it never started.
+        """
+        ...
+
+
+class CaptureLimitError(ValueError):
+    """Raised when a CLI wrote more than GAIA keeps of a login."""
+
+
+def kept_capture(files: Iterable[tuple[str, bytes]]) -> CapturedFiles:
+    """Keep what a runner read back, refusing more than MAX_CAPTURE_FILES files or MAX_CAPTURE_BYTES."""
+    kept: CapturedFiles = {}
+    for path, content in files:
+        kept[path] = content
+        if len(kept) > MAX_CAPTURE_FILES:
+            raise CaptureLimitError(f"the login wrote more than {MAX_CAPTURE_FILES} files")
+        if sum(len(c) for c in kept.values()) > MAX_CAPTURE_BYTES:
+            raise CaptureLimitError(f"the login wrote more than {MAX_CAPTURE_BYTES // 1024} KB")
+    return kept
+
+
+def home_relative(path: str) -> str:
+    """Return a ~/ path as the runner home's relative path."""
+    if not path.startswith("~/"):
+        raise ValueError(f"a capture path starts with ~/, got {path!r}")
+    return path.removeprefix("~/")
 
 
 def runner_path(path: str) -> str:
@@ -70,6 +151,38 @@ def runner_path(path: str) -> str:
     if not path.startswith("/"):
         raise ValueError(f"a runner path is absolute or starts with ~/, got {path!r}")
     return path
+
+
+class LoginOutput:
+    """A login's output as it arrives, queued for LoginProcess.read; None marks the exit."""
+
+    def __init__(self) -> None:
+        self._queue: asyncio.Queue[str | None] = asyncio.Queue()
+        self._exited = False
+
+    def add(self, text: str) -> None:
+        if text:
+            self._queue.put_nowait(text)
+
+    def close(self) -> None:
+        self._queue.put_nowait(None)
+
+    async def read(self, timeout: float) -> str | None:
+        if self._exited:
+            return None
+        try:
+            first = await asyncio.wait_for(self._queue.get(), timeout)
+        except TimeoutError:
+            return ""
+        parts: list[str] = []
+        item: str | None = first
+        while item is not None:
+            parts.append(item)
+            if self._queue.empty():
+                return "".join(parts)
+            item = self._queue.get_nowait()
+        self._exited = True
+        return "".join(parts) if parts else None
 
 
 class CappedOutput:
@@ -113,6 +226,7 @@ def run_result(
     stdout: CappedOutput,
     stderr: CappedOutput,
     started: float,
+    captured: CapturedFiles | None = None,
 ) -> RunResult:
     """Build a call's result from its two streams; started is the run's time.monotonic()."""
     return RunResult(
@@ -122,6 +236,7 @@ def run_result(
         stderr=stderr.text,
         output_capped=stdout.capped or stderr.capped,
         duration_ms=int((time.monotonic() - started) * 1000),
+        captured=captured,
     )
 
 

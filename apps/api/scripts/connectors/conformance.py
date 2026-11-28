@@ -30,13 +30,15 @@ from scripts.connectors.stages import (
     Target,
     bad_key_stage,
     install_stage,
+    key_credential,
+    login_stage,
     read_stage,
     verify_stage,
     write_stage,
 )
 
 _E2B_PARALLEL = 3
-_COLUMNS = (Stage.INSTALL, Stage.BAD_KEY, Stage.VERIFY, Stage.READ, Stage.WRITE)
+_COLUMNS = (Stage.INSTALL, Stage.LOGIN, Stage.BAD_KEY, Stage.VERIFY, Stage.READ, Stage.WRITE)
 
 
 class RunnerName(StrEnum):
@@ -62,12 +64,14 @@ def _skip(stage: Stage, why: str) -> StageResult:
     return StageResult(stage, Outcome.SKIP, why)
 
 
-def _target_for(journey: Journey, runner: ConnectorRunner) -> tuple[Target | None, str]:
+def _target_for(
+    spec: ConnectorSpec, journey: Journey, runner: ConnectorRunner
+) -> tuple[Target | None, str]:
     """Pick the real key, or say which env var it was looked for in."""
     key, source = real_key(journey)
     if key is None:
         return None, f"no credential ({source})"
-    return Target(runner, key), f"real key from {source}"
+    return Target(runner, key_credential(spec, key)), f"real key from {source}"
 
 
 async def _keyed_stages(
@@ -92,8 +96,9 @@ async def check(connector_id: str, spec: ConnectorSpec, runner_name: RunnerName)
     runner = _RUNNERS[runner_name]()
     journey = JOURNEYS.get(connector_id, Journey())
     results = {Stage.INSTALL: await install_stage(spec, runner)}
+    results[Stage.LOGIN] = await login_stage(spec, runner)
     results[Stage.BAD_KEY] = await bad_key_stage(spec, runner, journey.bad_key or BAD_KEY)
-    target, label = _target_for(journey, runner)
+    target, label = _target_for(spec, journey, runner)
     run_name = f"gaia-conformance-{int(time.time())}-{runner_name}"
     if target is None:
         results |= {stage: _skip(stage, label) for stage in (Stage.VERIFY, Stage.READ, Stage.WRITE)}

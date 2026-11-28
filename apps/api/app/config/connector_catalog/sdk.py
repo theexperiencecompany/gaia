@@ -1,10 +1,7 @@
 """Catalog connectors that run a script against a provider's pinned SDK."""
 
-from app.config.connector_catalog.row import CatalogRow
-
-_AWS_CREDENTIALS = (
-    "[default]\naws_access_key_id = {secret_user}\naws_secret_access_key = {secret_password}\n"
-)
+from app.config.connector_catalog.aws import AWS_ACCESS_KEY
+from app.config.connector_catalog.row import CatalogRow, env_key
 
 SDK_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
@@ -16,11 +13,9 @@ SDK_CONNECTORS: list[CatalogRow] = [
             "capability": "Script your OpenAI account with the official Python SDK",
             "sdk_runtime": "python",
             "install": [{"manager": "pip", "name": "openai", "version": "3.60.0"}],
-            "credential": {
-                "env": ["OPENAI_API_KEY"],
-                "label": "OpenAI API key",
-                "token_url": "https://platform.openai.com/api-keys",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [
+                env_key("OPENAI_API_KEY", "OpenAI API key", "https://platform.openai.com/api-keys")
+            ],
             "usage": {
                 "guidance": (
                     "OpenAI() reads OPENAI_API_KEY itself. Use client.responses.create(model, "
@@ -47,11 +42,9 @@ SDK_CONNECTORS: list[CatalogRow] = [
             "capability": "Script your Stripe account with the official Python SDK",
             "sdk_runtime": "python",
             "install": [{"manager": "pip", "name": "stripe", "version": "17.1.0"}],
-            "credential": {
-                "env": ["STRIPE_API_KEY"],
-                "label": "Secret key",
-                "token_url": "https://dashboard.stripe.com/apikeys",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [
+                env_key("STRIPE_API_KEY", "Secret key", "https://dashboard.stripe.com/apikeys")
+            ],
             "usage": {
                 "guidance": (
                     "The SDK does not read the env itself: start with stripe.api_key = "
@@ -80,16 +73,12 @@ SDK_CONNECTORS: list[CatalogRow] = [
             "capability": "Script your AWS account with boto3",
             "sdk_runtime": "python",
             "install": [{"manager": "pip", "name": "boto3", "version": "1.44.13"}],
-            "credential": {
-                "files": [{"path": "~/.aws/credentials", "template": _AWS_CREDENTIALS}],
-                "label": "Access key",
-                "token_url": "https://console.aws.amazon.com/iam/home#/security_credentials",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [AWS_ACCESS_KEY],
             "usage": {
                 "guidance": (
-                    "The key is ACCESS_KEY_ID:SECRET_ACCESS_KEY and boto3 reads it from "
-                    "~/.aws/credentials. No region is configured: pass region_name to every "
-                    "boto3.client(...). Print results with json.dumps(response, default=str)."
+                    "boto3 reads the access key from ~/.aws/credentials and the user's default "
+                    "region from ~/.aws/config; pass region_name to boto3.client(...) for another. "
+                    "Print results with json.dumps(response, default=str)."
                 )
             },
             "allowed_hosts": ["*.amazonaws.com"],
@@ -112,11 +101,7 @@ SDK_CONNECTORS: list[CatalogRow] = [
             "capability": "Script email and domains with the Resend Python SDK",
             "sdk_runtime": "python",
             "install": [{"manager": "pip", "name": "resend", "version": "2.56.2"}],
-            "credential": {
-                "env": ["RESEND_API_KEY"],
-                "label": "Resend API key",
-                "token_url": "https://resend.com/api-keys",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [env_key("RESEND_API_KEY", "Resend API key", "https://resend.com/api-keys")],
             "usage": {
                 "guidance": (
                     "Start with resend.api_key = os.environ['RESEND_API_KEY']. Use "

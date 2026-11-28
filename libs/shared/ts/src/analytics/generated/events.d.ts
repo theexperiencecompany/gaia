@@ -70,6 +70,7 @@ export type ServerEventName =
   | "integration:connected"
   | "integration:connector_call_ran"
   | "integration:connector_defined"
+  | "integration:connector_login_ended"
   | "integration:connector_verify_failed"
   | "integration:custom_deleted"
   | "integration:custom_published"
@@ -968,12 +969,21 @@ export interface EventProperties {
     "created": boolean;
     "reach_changed": boolean;
   };
+  "integration:connector_login_ended": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "integration_id": string;
+    "outcome": "connected" | "failed" | "timed_out" | "cancelled";
+    "duration_ms": number;
+  };
   "integration:connector_verify_failed": {
     "actor": "user" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "integration_id": string;
     "kind": "cli" | "rest" | "sdk";
+    "auth": "key" | "cli_login";
     "reason": "auth" | "install" | "timeout" | "runner" | "exit";
   };
   "integration:custom_deleted": {

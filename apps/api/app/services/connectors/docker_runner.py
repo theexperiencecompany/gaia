@@ -8,16 +8,19 @@ input builds a new one.
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import asynccontextmanager
 import hashlib
 import io
 from pathlib import Path
+import posixpath
 import shlex
 import tarfile
 import time
 import uuid
 
 from app.constants.connectors import (
+    CLI_LOGIN_RUNNER_SLACK_SECONDS,
     CONNECTOR_DOCKER_CONTAINER_PREFIX,
     CONNECTOR_DOCKER_CPUS,
     CONNECTOR_DOCKER_EXPIRES_LABEL,
@@ -42,19 +45,25 @@ from app.services.connectors.install import install_script
 from app.services.connectors.rest_helper import REST_HELPER_PATH, REST_HELPER_SOURCE
 from app.services.connectors.runner import (
     CappedOutput,
+    CapturedFiles,
+    CaptureLimitError,
+    LoginOutput,
+    RunnerNotReadyError,
     RunOutcome,
     RunRequest,
     RunResult,
     capped,
     failed_before_call,
+    home_relative,
+    kept_capture,
     run_result,
     runner_path,
 )
 from app.services.connectors.scripts import docker_entrypoint
 from app.services.connectors.scripts.docker_entrypoint import (
     PAYLOAD_ENV,
-    PayloadFile,
     encode_payload,
+    payload_file,
 )
 from app.services.sandbox.local_sandbox import (
     LOCAL_SANDBOX_IMAGE,
@@ -80,6 +89,9 @@ _CALL_USER_SETUP = (
     f"--home-dir {SANDBOX_USER_HOME} --no-create-home --shell /bin/sh {_RUN_AS}\n"
 )
 
+# What docker cp prints for a path the container never wrote.
+_NO_SUCH_PATH = "Could not find the file"
+
 _build_locks: dict[str, asyncio.Lock] = {}
 _sweep_lock = asyncio.Lock()
 _swept = asyncio.Event()
@@ -94,18 +106,59 @@ class DockerConnectorRunner:
     async def run(self, request: RunRequest) -> RunResult:
         started = time.monotonic()
         try:
-            await ensure_sandbox_image()
-            await ensure_sandbox_network()
-            await _sweep_once()
-        except (LocalSandboxError, FileNotFoundError) as error:
-            return failed_before_call(
+            image = await _ready_image(request, started)
+        except RunnerNotReadyError as error:
+            return error.result
+        return await _call(image, request, started)
+
+    @asynccontextmanager
+    async def login(self, request: RunRequest) -> AsyncIterator["_DockerLogin"]:
+        started = time.monotonic()
+        image = await _ready_image(request, started)
+        name = f"{CONNECTOR_DOCKER_CONTAINER_PREFIX}login-{uuid.uuid4().hex[:12]}"
+        # The container only holds the login's home; each of its commands is a docker exec.
+        keep_alive = ("sleep", str(request.timeout_seconds + CLI_LOGIN_RUNNER_SLACK_SECONDS))
+        try:
+            async with egress_proxy(name, request.call_hosts) as egress:
+                try:
+                    await _start_detached(
+                        _run_argv(name, image, keep_alive, egress, detach=True), request
+                    )
+                    session = _DockerLogin(name, request.env)
+                    await session.start(request.argv)
+                    try:
+                        yield session
+                    finally:
+                        await session.stop()
+                finally:
+                    await _remove(name)
+        except LocalSandboxError as error:
+            raise RunnerNotReadyError(
+                failed_before_call(
+                    RunOutcome.RUNNER_UNAVAILABLE,
+                    f"connector egress proxy failed: {error}",
+                    started,
+                )
+            ) from error
+
+
+async def _ready_image(request: RunRequest, started: float) -> str:
+    """Return the call image with the install baked in, building it on first use."""
+    try:
+        await ensure_sandbox_image()
+        await ensure_sandbox_network()
+        await _sweep_once()
+    except (LocalSandboxError, FileNotFoundError) as error:
+        raise RunnerNotReadyError(
+            failed_before_call(
                 RunOutcome.RUNNER_UNAVAILABLE, f"local docker is unavailable: {error}", started
             )
-        image = connector_image(request.install)
-        build_failed = await _ensure_image(image, request, started)
-        if build_failed is not None:
-            return build_failed
-        return await _call(image, request, started)
+        ) from error
+    image = connector_image(request.install)
+    build_failed = await _ensure_image(image, request, started)
+    if build_failed is not None:
+        raise RunnerNotReadyError(build_failed)
+    return image
 
 
 async def _sweep_once() -> None:
@@ -250,12 +303,20 @@ async def _docker_or_raise(*args: str, stdin: bytes | None = None) -> None:
         raise LocalSandboxError(f"docker {args[0]} failed: {stderr.strip()}")
 
 
-def _run_argv(name: str, image: str, call_argv: tuple[str, ...], egress: EgressProxy) -> list[str]:
+def _run_argv(
+    name: str,
+    image: str,
+    call_argv: tuple[str, ...],
+    egress: EgressProxy,
+    *,
+    detach: bool = False,
+) -> list[str]:
+    """Return the docker run for one call or login; the container stays after it exits, for its capture."""
     egress_env = [arg for key, value in egress.env.items() for arg in ("--env", f"{key}={value}")]
     return [
         "docker",
         "run",
-        "--rm",
+        *(["--detach"] if detach else []),
         "--name",
         name,
         *expiry_labels("call"),
@@ -306,13 +367,9 @@ async def _call(image: str, request: RunRequest, started: float) -> RunResult:
 async def _run_container(
     name: str, image: str, request: RunRequest, egress: EgressProxy, started: float
 ) -> RunResult:
-    """Run argv in a fresh container; a timeout or the output cap removes it."""
-    payload = encode_payload(
-        request.env,
-        (PayloadFile(path=runner_path(f.path), content=f.content) for f in request.files),
-    )
+    """Run argv in a fresh container, read back its capture paths, and remove it."""
     proc = await spawn_process(
-        _run_argv(name, image, request.argv, egress), extra_env={PAYLOAD_ENV: payload}
+        _run_argv(name, image, request.argv, egress), extra_env={PAYLOAD_ENV: _payload(request)}
     )
     # spawn_process always pipes both streams; this only narrows the types.
     assert proc.stdout is not None and proc.stderr is not None  # pragma: no mutate
@@ -333,17 +390,122 @@ async def _run_container(
             await _remove(name)
         exit_code = await exited
         await asyncio.gather(*pumps)
+        captured = None
+        if not timed_out and request.capture_paths:
+            captured = await _capture_or_log(name, request.capture_paths)
     finally:
         cap_hit.cancel()
         if proc.returncode is None:
-            await _remove(name)
             proc.kill()
+        await _remove(name)
     if timed_out:
         stderr.add(f"\nthe call did not finish within {request.timeout_seconds}s")
         return run_result(RunOutcome.TIMEOUT, None, stdout, stderr, started)
-    if exit_code != 0:
-        return run_result(RunOutcome.EXIT_NONZERO, exit_code, stdout, stderr, started)
-    return run_result(RunOutcome.OK, 0, stdout, stderr, started)
+    outcome = RunOutcome.OK if exit_code == 0 else RunOutcome.EXIT_NONZERO
+    return run_result(outcome, exit_code, stdout, stderr, started, captured)
+
+
+def _payload(request: RunRequest) -> str:
+    return encode_payload(
+        request.env, (payload_file(runner_path(f.path), f.content) for f in request.files)
+    )
+
+
+async def _start_detached(argv: list[str], request: RunRequest) -> None:
+    """Start a container in the background, its payload handed over in the docker CLI's own env."""
+    proc = await spawn_process(argv, extra_env={PAYLOAD_ENV: _payload(request)})
+    _, stderr = await proc.communicate()
+    if proc.returncode != 0:
+        raise LocalSandboxError(f"docker run failed: {stderr.decode(errors='replace').strip()}")
+
+
+async def _capture_or_log(name: str, paths: tuple[str, ...]) -> CapturedFiles | None:
+    try:
+        return await capture(name, paths)
+    except CaptureLimitError as error:
+        # The call's own result stands; the stored login just isn't refreshed from it.
+        log.error(f"{LogTag.SANDBOX} connector capture over its limit", error=str(error))
+        return None
+
+
+async def capture(name: str, paths: tuple[str, ...]) -> CapturedFiles:
+    """Copy each ~/ file or dir out of a stopped container; a path it never wrote is skipped."""
+    found: list[tuple[str, bytes]] = []
+    for path in paths:
+        relative = home_relative(path)
+        rc, archive, stderr = await run_docker("cp", f"{name}:{SANDBOX_USER_HOME}/{relative}", "-")
+        if rc != 0:
+            if _NO_SUCH_PATH in stderr:
+                continue
+            raise LocalSandboxError(f"docker cp failed for {path}: {stderr.strip()}")
+        parent = posixpath.dirname(relative)
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            for member in tar.getmembers():
+                extracted = tar.extractfile(member) if member.isreg() else None
+                if extracted is not None:
+                    found.append((f"~/{posixpath.join(parent, member.name)}", extracted.read()))
+    return kept_capture(found)
+
+
+class _DockerLogin:
+    """A login's commands, each a docker exec into one container whose home they share."""
+
+    def __init__(self, name: str, env: Mapping[str, str]) -> None:
+        self._name = name
+        # The login's env is plain (no secret), so it may sit in the host's argv.
+        self._env_args = [arg for key, value in env.items() for arg in ("--env", f"{key}={value}")]
+        self._proc: asyncio.subprocess.Process | None = None
+        self._output = LoginOutput()
+        self._waiter: asyncio.Task[None] | None = None
+
+    async def start(self, argv: tuple[str, ...]) -> None:
+        proc = await spawn_process(
+            ["docker", "exec", "--interactive", *self._env_args, self._name, *argv], stdin=b""
+        )
+        # spawn_process pipes stdin when given bytes, and always pipes both output streams.
+        assert proc.stdin and proc.stdout and proc.stderr  # pragma: no mutate
+        output = LoginOutput()
+        pumps = [
+            asyncio.create_task(pump_stream(proc.stdout, output.add)),
+            asyncio.create_task(pump_stream(proc.stderr, output.add)),
+        ]
+        self._proc, self._output = proc, output
+        self._waiter = asyncio.create_task(_drain_then_close(proc, pumps, output))
+
+    async def read(self, timeout: float) -> str | None:
+        return await self._output.read(timeout)
+
+    async def write(self, text: str) -> None:
+        assert self._proc is not None and self._proc.stdin is not None  # pragma: no mutate
+        self._proc.stdin.write(text.encode())
+        await self._proc.stdin.drain()
+
+    @property
+    def exit_code(self) -> int | None:
+        return None if self._proc is None else self._proc.returncode
+
+    async def run_aside(self, argv: tuple[str, ...]) -> tuple[int, str]:
+        rc, stdout, stderr = await run_docker("exec", *self._env_args, self._name, *argv)
+        return rc, stdout.decode(errors="replace") + stderr
+
+    async def capture(self, paths: tuple[str, ...]) -> CapturedFiles:
+        return await capture(self._name, paths)
+
+    async def stop(self) -> None:
+        if self._waiter is not None:
+            self._waiter.cancel()
+        if self._proc is not None and self._proc.returncode is None:
+            self._proc.kill()
+
+
+async def _drain_then_close(
+    proc: asyncio.subprocess.Process, pumps: list[asyncio.Task[None]], output: LoginOutput
+) -> None:
+    try:
+        await proc.wait()
+        await asyncio.gather(*pumps)
+    finally:
+        output.close()
 
 
 def _keep_until_cap(output: CappedOutput, cap_reached: asyncio.Event) -> Callable[[str], None]:

@@ -2,11 +2,13 @@
 
 import type { ConnectorCardInfo } from "@shared/api/generated";
 import { ConnectorKeyInfo } from "@/features/integrations/components/ConnectorKeyInfo";
+import { firstKeyMethod } from "@/features/integrations/utils/connectMethods";
 
 import {
+  AWS_CLI,
   draftedConnector,
+  draftedKubectl,
   GITHUB_CLI,
-  LONG_HOSTS_CONNECTOR,
   RESEND,
 } from "./fixtures";
 import { GalleryCell, GallerySection } from "./GalleryCell";
@@ -18,7 +20,14 @@ const KEY_INFO_STATES: {
   { state: "one host (Resend)", connector: RESEND.connector },
   { state: "three hosts (GitHub CLI)", connector: GITHUB_CLI.connector },
   { state: "drafted in chat", connector: draftedConnector(null).connector },
-  { state: "ten hosts, wildcard first", connector: LONG_HOSTS_CONNECTOR },
+  {
+    state: "ten hosts, wildcard first, three fields",
+    connector: AWS_CLI.connector,
+  },
+  {
+    state: "a file key, no key page",
+    connector: draftedKubectl(null).connector,
+  },
 ];
 
 export function KeyInfoSection() {
@@ -34,7 +43,10 @@ export function KeyInfoSection() {
                 state={state}
               >
                 <div className="max-w-md rounded-2xl bg-zinc-800 p-3">
-                  <ConnectorKeyInfo connector={connector} />
+                  <ConnectorKeyInfo
+                    connector={connector}
+                    keyMethod={firstKeyMethod(connector)}
+                  />
                 </div>
               </GalleryCell>
             ),

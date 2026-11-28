@@ -243,9 +243,10 @@ class TestGeneratedLines:
             "the same way, and custom servers can be published to a community marketplace that "
             "integration search also covers. Any service with a CLI, REST API or SDK connects as a "
             "connector, ready-made in the catalog or defined by GAIA (define_connector) when the "
-            "catalog has none: the user pastes their key into a card that shows the "
-            "exact hosts it goes to, GAIA verifies it, and every call runs in a throwaway sandbox "
-            "that holds the key for that call only."
+            "catalog has none: on a card that shows the exact hosts it reaches, the user signs in "
+            "through the CLI's own login (GAIA shows the link and code, the user approves in their "
+            "browser) or enters the key's fields, GAIA verifies it, and every call runs in a "
+            "throwaway sandbox that holds the credential for that call only."
         )
 
     def test_the_channels_line_names_every_bot_platform_in_display_order(self) -> None:

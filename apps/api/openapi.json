@@ -6244,6 +6244,267 @@
         "title": "CliInstallCommands",
         "type": "object"
       },
+      "CliLoginCancelled": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "phase": {
+            "const": "cancelled",
+            "default": "cancelled",
+            "title": "Phase",
+            "type": "string"
+          },
+          "sessionId": {
+            "title": "Sessionid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId",
+          "expiresAt"
+        ],
+        "title": "CliLoginCancelled",
+        "type": "object"
+      },
+      "CliLoginCodeRequest": {
+        "description": "The code the provider showed after approval, for GAIA to type into the waiting CLI.",
+        "properties": {
+          "code": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "sessionId": {
+            "title": "Sessionid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId",
+          "code"
+        ],
+        "title": "CliLoginCodeRequest",
+        "type": "object"
+      },
+      "CliLoginCompleting": {
+        "description": "The CLI finished; GAIA is keeping its sign-in and checking it works.",
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "phase": {
+            "const": "completing",
+            "default": "completing",
+            "title": "Phase",
+            "type": "string"
+          },
+          "sessionId": {
+            "title": "Sessionid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId",
+          "expiresAt"
+        ],
+        "title": "CliLoginCompleting",
+        "type": "object"
+      },
+      "CliLoginConnected": {
+        "properties": {
+          "accountLabel": {
+            "title": "Accountlabel",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "phase": {
+            "const": "connected",
+            "default": "connected",
+            "title": "Phase",
+            "type": "string"
+          },
+          "sessionId": {
+            "title": "Sessionid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId",
+          "expiresAt",
+          "accountLabel"
+        ],
+        "title": "CliLoginConnected",
+        "type": "object"
+      },
+      "CliLoginFailed": {
+        "properties": {
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "phase": {
+            "const": "failed",
+            "default": "failed",
+            "title": "Phase",
+            "type": "string"
+          },
+          "sessionId": {
+            "title": "Sessionid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId",
+          "expiresAt",
+          "error"
+        ],
+        "title": "CliLoginFailed",
+        "type": "object"
+      },
+      "CliLoginMethodCard": {
+        "description": "A CLI login as the card names it: the command GAIA runs for the user.",
+        "properties": {
+          "command": {
+            "title": "Command",
+            "type": "string"
+          },
+          "kind": {
+            "const": "cli_login",
+            "default": "cli_login",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "title": "CliLoginMethodCard",
+        "type": "object"
+      },
+      "CliLoginStarting": {
+        "description": "GAIA is installing the CLI and starting its login.",
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "phase": {
+            "const": "starting",
+            "default": "starting",
+            "title": "Phase",
+            "type": "string"
+          },
+          "sessionId": {
+            "title": "Sessionid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId",
+          "expiresAt"
+        ],
+        "title": "CliLoginStarting",
+        "type": "object"
+      },
+      "CliLoginTimedOut": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "phase": {
+            "const": "timed_out",
+            "default": "timed_out",
+            "title": "Phase",
+            "type": "string"
+          },
+          "sessionId": {
+            "title": "Sessionid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId",
+          "expiresAt"
+        ],
+        "title": "CliLoginTimedOut",
+        "type": "object"
+      },
+      "CliLoginWaiting": {
+        "description": "The CLI printed where to approve the sign-in; the user is doing it.",
+        "properties": {
+          "codeError": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codeerror"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "needsCode": {
+            "default": false,
+            "title": "Needscode",
+            "type": "boolean"
+          },
+          "phase": {
+            "const": "waiting",
+            "default": "waiting",
+            "title": "Phase",
+            "type": "string"
+          },
+          "sessionId": {
+            "title": "Sessionid",
+            "type": "string"
+          },
+          "userCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usercode"
+          },
+          "verificationUrl": {
+            "title": "Verificationurl",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId",
+          "expiresAt",
+          "verificationUrl"
+        ],
+        "title": "CliLoginWaiting",
+        "type": "object"
+      },
       "CommunityIntegrationCreator": {
         "description": "Creator info for community integration display.",
         "properties": {
@@ -6837,6 +7098,22 @@
             ],
             "title": "Bearer Token"
           },
+          "connector_fields": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "maxProperties": 6,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A connector's key method, each field the user entered by its name",
+            "title": "Connector Fields"
+          },
           "redirect_path": {
             "default": "/integrations",
             "description": "Frontend path to redirect after OAuth completes",
@@ -7105,7 +7382,7 @@
         "type": "object"
       },
       "ConnectorCardInfo": {
-        "description": "What a connector's connect card shows before the user hands over a key.",
+        "description": "What a connector's connect card shows before the user hands over a credential.",
         "properties": {
           "allowedHosts": {
             "items": {
@@ -7136,26 +7413,32 @@
             "title": "Installs",
             "type": "array"
           },
-          "keyLabel": {
-            "title": "Keylabel",
-            "type": "string"
-          },
-          "tokenUrl": {
-            "anyOf": [
-              {
-                "type": "string"
+          "methods": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "cli_login": "#/components/schemas/CliLoginMethodCard",
+                  "key": "#/components/schemas/KeyMethodCard"
+                },
+                "propertyName": "kind"
               },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tokenurl"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/KeyMethodCard"
+                },
+                {
+                  "$ref": "#/components/schemas/CliLoginMethodCard"
+                }
+              ]
+            },
+            "title": "Methods",
+            "type": "array"
           }
         },
         "required": [
           "capability",
           "allowedHosts",
-          "keyLabel"
+          "methods"
         ],
         "title": "ConnectorCardInfo",
         "type": "object"
@@ -8673,6 +8956,48 @@
           "delivery"
         ],
         "title": "CreateWorkflowRequest",
+        "type": "object"
+      },
+      "CredentialField": {
+        "additionalProperties": false,
+        "description": "One value the user enters for a key method.",
+        "properties": {
+          "input": {
+            "$ref": "#/components/schemas/FieldInput",
+            "default": "secret"
+          },
+          "label": {
+            "description": "The provider's own name, e.g. 'Access key ID'",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "description": "How templates name it: {name}",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "placeholder": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A shape hint for the empty field, e.g. 'AKIA...'",
+            "title": "Placeholder"
+          }
+        },
+        "required": [
+          "name",
+          "label"
+        ],
+        "title": "CredentialField",
         "type": "object"
       },
       "CredentialProviderName": {
@@ -11627,6 +11952,15 @@
         ],
         "title": "FeatureUsageSummary",
         "type": "object"
+      },
+      "FieldInput": {
+        "enum": [
+          "secret",
+          "text",
+          "file"
+        ],
+        "title": "FieldInput",
+        "type": "string"
       },
       "FileData": {
         "description": "Uploaded-file reference attached to a chat message.",
@@ -14606,6 +14940,40 @@
         "type": "string"
       },
       "JsonValue": {},
+      "KeyMethodCard": {
+        "description": "A key method as the card draws it: one input per field, and where the user gets the key.",
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/CredentialField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "kind": {
+            "const": "key",
+            "default": "key",
+            "title": "Kind",
+            "type": "string"
+          },
+          "tokenUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokenurl"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "title": "KeyMethodCard",
+        "type": "object"
+      },
       "LabEventResponse": {
         "description": "Accepted; the payload itself is never echoed back.",
         "properties": {
@@ -43636,6 +44004,421 @@
           }
         },
         "summary": "Update Integration Account",
+        "tags": [
+          "Integrations"
+        ]
+      }
+    },
+    "/api/v1/integrations/{integration_id}/cli-login": {
+      "delete": {
+        "operationId": "integrations_cancel_connector_login",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "integration_id",
+            "required": true,
+            "schema": {
+              "title": "Integration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "discriminator": {
+                        "mapping": {
+                          "cancelled": "#/components/schemas/CliLoginCancelled",
+                          "completing": "#/components/schemas/CliLoginCompleting",
+                          "connected": "#/components/schemas/CliLoginConnected",
+                          "failed": "#/components/schemas/CliLoginFailed",
+                          "starting": "#/components/schemas/CliLoginStarting",
+                          "timed_out": "#/components/schemas/CliLoginTimedOut",
+                          "waiting": "#/components/schemas/CliLoginWaiting"
+                        },
+                        "propertyName": "phase"
+                      },
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/CliLoginStarting"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginWaiting"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginCompleting"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginConnected"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginFailed"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginTimedOut"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginCancelled"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Integrations Cancel Connector Login"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Cancel Connector Login",
+        "tags": [
+          "Integrations"
+        ]
+      },
+      "get": {
+        "operationId": "integrations_get_connector_login",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "integration_id",
+            "required": true,
+            "schema": {
+              "title": "Integration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "discriminator": {
+                        "mapping": {
+                          "cancelled": "#/components/schemas/CliLoginCancelled",
+                          "completing": "#/components/schemas/CliLoginCompleting",
+                          "connected": "#/components/schemas/CliLoginConnected",
+                          "failed": "#/components/schemas/CliLoginFailed",
+                          "starting": "#/components/schemas/CliLoginStarting",
+                          "timed_out": "#/components/schemas/CliLoginTimedOut",
+                          "waiting": "#/components/schemas/CliLoginWaiting"
+                        },
+                        "propertyName": "phase"
+                      },
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/CliLoginStarting"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginWaiting"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginCompleting"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginConnected"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginFailed"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginTimedOut"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginCancelled"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Integrations Get Connector Login"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Connector Login",
+        "tags": [
+          "Integrations"
+        ]
+      },
+      "post": {
+        "operationId": "integrations_start_connector_login",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "integration_id",
+            "required": true,
+            "schema": {
+              "title": "Integration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "cancelled": "#/components/schemas/CliLoginCancelled",
+                      "completing": "#/components/schemas/CliLoginCompleting",
+                      "connected": "#/components/schemas/CliLoginConnected",
+                      "failed": "#/components/schemas/CliLoginFailed",
+                      "starting": "#/components/schemas/CliLoginStarting",
+                      "timed_out": "#/components/schemas/CliLoginTimedOut",
+                      "waiting": "#/components/schemas/CliLoginWaiting"
+                    },
+                    "propertyName": "phase"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CliLoginStarting"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CliLoginWaiting"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CliLoginCompleting"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CliLoginConnected"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CliLoginFailed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CliLoginTimedOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CliLoginCancelled"
+                    }
+                  ],
+                  "title": "Response Integrations Start Connector Login"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Start Connector Login",
+        "tags": [
+          "Integrations"
+        ]
+      }
+    },
+    "/api/v1/integrations/{integration_id}/cli-login/code": {
+      "post": {
+        "operationId": "integrations_submit_connector_login_code",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "integration_id",
+            "required": true,
+            "schema": {
+              "title": "Integration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CliLoginCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "discriminator": {
+                        "mapping": {
+                          "cancelled": "#/components/schemas/CliLoginCancelled",
+                          "completing": "#/components/schemas/CliLoginCompleting",
+                          "connected": "#/components/schemas/CliLoginConnected",
+                          "failed": "#/components/schemas/CliLoginFailed",
+                          "starting": "#/components/schemas/CliLoginStarting",
+                          "timed_out": "#/components/schemas/CliLoginTimedOut",
+                          "waiting": "#/components/schemas/CliLoginWaiting"
+                        },
+                        "propertyName": "phase"
+                      },
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/CliLoginStarting"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginWaiting"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginCompleting"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginConnected"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginFailed"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginTimedOut"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CliLoginCancelled"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Integrations Submit Connector Login Code"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Submit Connector Login Code",
         "tags": [
           "Integrations"
         ]

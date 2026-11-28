@@ -6,11 +6,12 @@
 @import "@heroui/styles/components/card.css" layer(components);
 @import "@heroui/styles/components/chip.css" layer(components);
 @import "@heroui/styles/components/close-button.css" layer(components);
+@import "@heroui/styles/components/combo-box.css" layer(components);
 @import "@heroui/styles/components/description.css" layer(components);
 @import "@heroui/styles/components/dropdown.css" layer(components);
 @import "@heroui/styles/components/field-error.css" layer(components);
+@import "@heroui/styles/components/input.css" layer(components);
 @import "@heroui/styles/components/input-group.css" layer(components);
-@import "@heroui/styles/components/kbd.css" layer(components);
 @import "@heroui/styles/components/label.css" layer(components);
 @import "@heroui/styles/components/link.css" layer(components);
 @import "@heroui/styles/components/list-box.css" layer(components);
@@ -27,6 +28,7 @@
 @import "@heroui/styles/components/spinner.css" layer(components);
 @import "@heroui/styles/components/surface.css" layer(components);
 @import "@heroui/styles/components/tabs.css" layer(components);
+@import "@heroui/styles/components/textarea.css" layer(components);
 @import "@heroui/styles/components/textfield.css" layer(components);
 @import "@heroui/styles/components/tooltip.css" layer(components);
 
@@ -73,6 +75,7 @@
 @source "../../../stores/loginModalStore.ts";
 @source "../../../stores/uiStore.ts";
 @source "../../../utils/colorUtils.ts";
+@source "../../../utils/connectedAsLabel.ts";
 @source "../../../utils/formatters.ts";
 @source "../../../utils/seoUtils.ts";
 @source "../../../utils/useCaseMeta.ts";
@@ -132,7 +135,6 @@
 @source "../../../hooks/providers/GlobalInterceptor.tsx";
 @source "../../../hooks/ui/useMediaQuery.ts";
 @source "../../../hooks/ui/useNavbar.ts";
-@source "../../../hooks/ui/usePlatform.ts";
 @source "../../../hooks/ui/useWindowOrigin.ts";
 @source "../../../lib/api/client.ts";
 @source "../../../lib/api/errorCodes.ts";
@@ -245,8 +247,12 @@
 @source "../../../features/integrations/api/queries.ts";
 @source "../../../features/integrations/api/queryKeys.ts";
 @source "../../../features/integrations/components/BearerTokenModal.tsx";
-@source "../../../features/integrations/components/ConnectorKeyField.tsx";
+@source "../../../features/integrations/components/CliLoginApproval.tsx";
+@source "../../../features/integrations/components/CliLoginFlow.tsx";
+@source "../../../features/integrations/components/ConnectorConnect.tsx";
+@source "../../../features/integrations/components/ConnectorKeyForm.tsx";
 @source "../../../features/integrations/components/ConnectorKeyInfo.tsx";
+@source "../../../features/integrations/components/CredentialInput.tsx";
 @source "../../../features/integrations/components/IntegrationIcon.tsx";
 @source "../../../features/integrations/components/IntegrationRelatedIntegrations.tsx";
 @source "../../../features/integrations/components/IntegrationRelatedWorkflows.tsx";
@@ -257,6 +263,7 @@
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/data/combosData.ts";
 @source "../../../features/integrations/hooks/useBearerTokenModal.ts";
+@source "../../../features/integrations/hooks/useCliLogin.ts";
 @source "../../../features/integrations/hooks/useIntegrationLookup.ts";
 @source "../../../features/integrations/hooks/useIntegrations.ts";
 @source "../../../features/integrations/lib/marketplaceDirectoryPages.ts";
@@ -264,6 +271,7 @@
 @source "../../../features/integrations/lib/relatedIntegrations.ts";
 @source "../../../features/integrations/lib/serverMarketplaceApi.ts";
 @source "../../../features/integrations/utils/catalog.ts";
+@source "../../../features/integrations/utils/connectMethods.ts";
 @source "../../../features/landing/components/LazyMotionProvider.tsx";
 @source "../../../features/landing/components/motionFeatures.ts";
 @source "../../../features/pricing/api/pricingApi.ts";

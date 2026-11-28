@@ -14,6 +14,7 @@ from app.agents.core.subagents.integration_target import (
 )
 from app.agents.tools.connector_tools import define_connector
 from app.constants.integrations import IntegrationStatus
+from app.models.connector_models import CliLoginMethodCard, KeyMethodCard
 from app.models.integration_models import UserIntegrationDocument
 from app.services.connectors.connect import connect_connector
 from app.services.connectors.runner import RunOutcome
@@ -24,6 +25,7 @@ from app.services.connectors.service import (
 )
 from app.services.integrations.integration_connection_service import build_integrations_config
 from app.services.integrations.user_integrations import get_user_integrations
+from app.services.mcp.mcp_token_store import MCPTokenStore
 from tests.connector_factories import make_connector_spec
 
 USER_ID = "507f1f77bcf86cd799439011"
@@ -95,7 +97,20 @@ def test_the_catalog_lists_each_connector_with_its_connect_card() -> None:
     assert item.managed_by == "connector"
     assert item.connector is not None
     assert item.connector.allowed_hosts == ["api.resend.com"]
-    assert item.connector.token_url == "https://resend.com/api-keys"
+    [key] = item.connector.methods
+    assert isinstance(key, KeyMethodCard)
+    assert [field.label for field in key.fields] == ["Resend API key"]
+    assert key.token_url == "https://resend.com/api-keys"
+
+
+def test_a_catalog_cli_card_offers_its_own_login_first_and_names_the_command_gaia_runs() -> None:
+    [item] = [i for i in build_integrations_config().integrations if i.id == "github-cli"]
+
+    assert item.connector is not None
+    login, key = item.connector.methods
+    assert isinstance(login, CliLoginMethodCard)
+    assert login.command.startswith("gh auth login")
+    assert isinstance(key, KeyMethodCard)
 
 
 async def test_connecting_a_catalog_connector_never_writes_an_integration_document() -> None:
@@ -111,26 +126,25 @@ async def test_connecting_a_catalog_connector_never_writes_an_integration_docume
         duration_ms=10,
     )
     repo = MagicMock(update=AsyncMock())
+    store_bearer_token = AsyncMock()
     with (
         patch(f"{CONNECT}.load_connector", AsyncMock(return_value=(doc, spec))),
         patch(
             f"{CONNECT}.user_integration_repository",
             MagicMock(set_connector_fingerprint=AsyncMock()),
         ),
-        patch(f"{CONNECT}.run_with_secret", AsyncMock(return_value=verified)),
-        patch(
-            f"{CONNECT}.MCPTokenStore",
-            MagicMock(return_value=MagicMock(store_bearer_token=AsyncMock())),
-        ),
+        patch(f"{CONNECT}.run_with_credential", AsyncMock(return_value=verified)),
+        patch.object(MCPTokenStore, "store_bearer_token", store_bearer_token),
         patch(f"{CONNECT}.save_accounts", AsyncMock()),
         patch(f"{CONNECT}.publish_connected", AsyncMock()),
         patch(f"{CONNECT}.invalidate_user_integration_caches", AsyncMock()),
         patch(f"{CONNECT}.integration_repository", repo),
         patch(f"{CONNECT}.capture"),
     ):
-        response = await connect_connector(USER_ID, "resend", "re_key")
+        response = await connect_connector(USER_ID, "resend", {"api_key": "re_key"})
 
     assert (response.status, response.account_label) == ("connected", "heygaia.io")
+    store_bearer_token.assert_awaited_once()
     repo.update.assert_not_awaited()
 
 

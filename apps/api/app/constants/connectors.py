@@ -9,23 +9,30 @@ CONNECTOR_CATEGORY: Final = "developer"
 RUN_CONNECTOR_TOOL: Final = "run_connector"
 DEFINE_CONNECTOR_TOOL: Final = "define_connector"
 
-# The placeholder a credential file or REST auth template holds where the secret goes.
-CONNECTOR_SECRET_PLACEHOLDER: Final = "{secret}"
-# A two-part key pasted as ID:SECRET (an AWS access key): a template takes either half.
-CONNECTOR_SECRET_USER_PLACEHOLDER: Final = "{secret_user}"
-CONNECTOR_SECRET_PASSWORD_PLACEHOLDER: Final = "{secret_password}"
-CONNECTOR_SECRET_PLACEHOLDERS: Final = (
-    CONNECTOR_SECRET_PLACEHOLDER,
-    CONNECTOR_SECRET_USER_PLACEHOLDER,
-    CONNECTOR_SECRET_PASSWORD_PLACEHOLDER,
-)
-# HTTP Basic: a REST auth header may carry the pasted user:password as base64.
-CONNECTOR_SECRET_BASE64_PLACEHOLDER: Final = "{secret_base64}"
-# What GAIA's request helper fills in a REST auth template; it keeps its own copy, pinned by a test.
-CONNECTOR_REST_AUTH_PLACEHOLDERS: Final = (
-    *CONNECTOR_SECRET_PLACEHOLDERS,
-    CONNECTOR_SECRET_BASE64_PLACEHOLDER,
-)
+MAX_AUTH_METHODS: Final = 3
+MAX_CREDENTIAL_FIELDS: Final = 6
+MAX_FIELD_VALUE_CHARS: Final = 4096
+# A config file the user pastes or uploads into a file field.
+MAX_FILE_FIELD_CHARS: Final = 64 * 1024
+# What a cli_login keeps of the files its CLI wrote, summed over every captured file.
+MAX_CAPTURE_BYTES: Final = 512 * 1024
+MAX_CAPTURE_FILES: Final = 64
+CLI_LOGIN_DEFAULT_TIMEOUT_SECONDS: Final = 600
+CLI_LOGIN_MIN_TIMEOUT_SECONDS: Final = 60
+CLI_LOGIN_MAX_TIMEOUT_SECONDS: Final = 900
+# How long a finished login's state stays readable, so the card can show how it ended.
+CLI_LOGIN_RESULT_TTL_SECONDS: Final = 300
+CLI_LOGIN_CACHE_PREFIX: Final = "connector_login"
+# Where a login's second run takes the code the provider showed (flyctl auth login --code {code}).
+LOGIN_CODE_PLACEHOLDER: Final = "{code}"
+# A login's runner outlives the login's own deadline by this much, so GAIA ends it, not the runner.
+CLI_LOGIN_RUNNER_SLACK_SECONDS: Final = 60
+# A login's second run (one that takes the code) gets this long.
+CLI_LOGIN_ASIDE_TIMEOUT_SECONDS: Final = 60
+# A terminal wide enough that no CLI wraps its login link across lines.
+LOGIN_TTY_COLUMNS: Final = 500
+# A run of key-shaped characters this long inside a config file is scrubbed on its own.
+FILE_SECRET_MIN_CHARS: Final = 24
 
 CONNECTOR_GUIDANCE_MAX_CHARS: Final = 2000
 MAX_CONNECTOR_HOSTS: Final = 12
@@ -69,6 +76,9 @@ CONNECTOR_REST_HELPER: Final = f"{CONNECTOR_HELPER_DIR}/gaia_rest.py"
 # shell, ~/.local by python's site and PATH, the helper dir by GAIA itself.
 CREDENTIAL_HOME_FILES: Final = frozenset({".netrc", ".npmrc", ".pypirc"})
 CREDENTIAL_DENIED_DIRS: Final = frozenset({".local", CONNECTOR_HELPER_DIR.removeprefix("~/")})
+# XDG's data and state dirs sit in ~/.local but hold nothing python or a shell runs, so a CLI's
+# own auth file may live there (~/.local/share/com.vercel.cli/auth.json).
+CREDENTIAL_LOCAL_DATA_DIRS: Final = frozenset({"share", "state"})
 # Where a binary download host redirects to: a GitHub release asset is served from these.
 BINARY_REDIRECT_HOSTS: Final[dict[str, tuple[str, ...]]] = {
     "github.com": ("objects.githubusercontent.com", "release-assets.githubusercontent.com"),
@@ -86,9 +96,9 @@ CONNECTOR_NODE_SHA256: Final[dict[str, str]] = {
 }
 CONNECTOR_NODE_PREFIX: Final = "/usr/local"
 
-# E2B's plain base image (Debian, python3, node, npm, curl), not the user workspace template.
-CONNECTOR_E2B_TEMPLATE: Final = "base"
 CONNECTOR_E2B_PURPOSE: Final = "connector"
+# Where the install script marks each package done, so a runner that already has it skips it.
+CONNECTOR_INSTALL_MARKER_DIR: Final = "/usr/local/lib/gaia-connector/installed"
 
 # Self-host: one throwaway container per call, from an image with the install baked in.
 CONNECTOR_DOCKER_IMAGE_REPOSITORY: Final = "gaia-connector"

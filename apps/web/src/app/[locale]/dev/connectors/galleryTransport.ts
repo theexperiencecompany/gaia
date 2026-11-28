@@ -8,24 +8,43 @@ import type {
   MyIntegrationItem,
   MyIntegrationsResponse,
 } from "@shared/api/generated";
+import type { CliLoginState } from "@/features/integrations/types";
+import {
+  firstKeyMethod,
+  isLiveLogin,
+} from "@/features/integrations/utils/connectMethods";
 import type { FixtureReply, FixtureRequest } from "@/lib/api/fixtureTransport";
 
 import {
+  advanceLogin,
+  afterCode,
+  CLI_LOGIN_CELLS,
+  cellLogin,
+  startedLogin,
+} from "./cliLoginFixtures";
+import {
   ACCOUNT_NAMES,
+  AWS_CLI,
   accountsFor,
   draftedConnector,
+  draftedKubectl,
   GITHUB_CLI,
   PENDING_KEY_MARKER,
   REFUSED_KEY_MARKER,
   RESEND,
   STRIPE_SDK,
+  TWILIO,
 } from "./fixtures";
 
 const CATALOG: MyIntegrationItem[] = [
   RESEND,
   GITHUB_CLI,
   STRIPE_SDK,
+  AWS_CLI,
+  TWILIO,
   draftedConnector(null),
+  draftedKubectl(null),
+  ...CLI_LOGIN_CELLS.map(({ integration }) => integration),
 ];
 
 interface Route {
@@ -44,55 +63,155 @@ function connectorNamed(id: string): MyIntegrationItem {
   return integration;
 }
 
-/** One string field of a JSON request body, empty when absent. */
-function bodyField(body: unknown, field: string): string {
-  if (typeof body !== "object" || body === null) return "";
-  const value: unknown = Reflect.get(body, field);
+/** One field of a JSON request body, undefined when absent. */
+function bodyField(body: unknown, field: string): unknown {
+  if (typeof body !== "object" || body === null) return undefined;
+  return Reflect.get(body, field);
+}
+
+function bodyText(body: unknown, field: string): string {
+  const value = bodyField(body, field);
   return typeof value === "string" ? value : "";
 }
 
-/** The connect endpoint's answer for a key, worded as connectors/connect.py words it. */
+/** Why the entered fields cannot be checked, worded as connectors/connect.py and the field check word it. */
+function fieldProblem(
+  integration: MyIntegrationItem,
+  entered: Record<string, string>,
+): string | null {
+  const method = integration.connector && firstKeyMethod(integration.connector);
+  if (!method) return `${integration.name} connects by signing in`;
+  const values = Object.values(entered);
+  if (values.some((value) => value.includes(REFUSED_KEY_MARKER))) {
+    return `${integration.name} refused this key, so check you copied all of it.`;
+  }
+  const missing = method.fields.find((field) => !entered[field.name]?.trim());
+  if (!missing) return null;
+  return missing.input === "file"
+    ? `Paste or upload your ${missing.label}`
+    : `Enter your ${missing.label}`;
+}
+
+function enteredFields(body: unknown): Record<string, string> {
+  const fields = bodyField(body, "connector_fields");
+  if (typeof fields !== "object" || fields === null) return {};
+  return Object.fromEntries(
+    Object.entries(fields).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
+  );
+}
+
+/** The connect endpoint's answer for a key method's fields. */
 function connectReply(id: string, body: unknown): FixtureReply {
   const integration = connectorNamed(id);
-  const connector = integration.connector;
-  const token = bodyField(body, "bearer_token");
-  if (token.includes(PENDING_KEY_MARKER)) return { kind: "hang" };
-  const base = {
+  const entered = enteredFields(body);
+  if (
+    Object.values(entered).some((value) => value.includes(PENDING_KEY_MARKER))
+  )
+    return { kind: "hang" };
+  const problem = fieldProblem(integration, entered);
+  const reply: ConnectIntegrationResponse = {
     integrationId: id,
     name: integration.name,
     message: null,
     redirectUrl: null,
     toolsCount: null,
+    status: problem ? "error" : "connected",
+    accountLabel: problem ? null : (ACCOUNT_NAMES[id] ?? null),
+    error: problem,
   };
-  let reply: ConnectIntegrationResponse;
-  if (!token.trim()) {
-    reply = {
-      ...base,
-      status: "error",
-      accountLabel: null,
-      error: "Paste the key to connect",
-    };
-  } else if (token.includes(REFUSED_KEY_MARKER) && connector) {
-    reply = {
-      ...base,
-      status: "error",
-      accountLabel: null,
-      error: `${integration.name} refused this key, so check you copied all of it.`,
-    };
-  } else {
-    reply = {
-      ...base,
-      status: "connected",
-      accountLabel: ACCOUNT_NAMES[id] ?? null,
-      error: null,
-    };
-  }
   return respond(reply);
 }
 
+interface GalleryLogin {
+  login: CliLoginState;
+  polls: number;
+  /** A cell's pinned phase stays put until the user acts on it. */
+  moving: boolean;
+}
+
+const logins = new Map<string, GalleryLogin>();
+
+function loginFor(id: string): GalleryLogin | undefined {
+  const known = logins.get(id);
+  if (known) return known;
+  const pinned = cellLogin(id);
+  if (!pinned) return undefined;
+  const entry = { login: pinned, polls: 0, moving: false };
+  logins.set(id, entry);
+  return entry;
+}
+
+const LOGIN_ROUTES: Route[] = [
+  {
+    method: "GET",
+    pattern: /^\/api\/v1\/integrations\/([^/]+)\/cli-login$/,
+    reply: (id) => {
+      const entry = loginFor(id);
+      if (!entry) return respond(null);
+      if (entry.moving) {
+        entry.polls += 1;
+        entry.login = advanceLogin(
+          entry.login,
+          entry.polls,
+          ACCOUNT_NAMES[GITHUB_CLI.id],
+        );
+      }
+      return respond(entry.login);
+    },
+  },
+  {
+    method: "POST",
+    pattern: /^\/api\/v1\/integrations\/([^/]+)\/cli-login$/,
+    reply: (id) => {
+      const entry = loginFor(id);
+      if (entry && isLiveLogin(entry.login)) return respond(entry.login);
+      const started = startedLogin(`gallery-${id}-${Date.now()}`);
+      logins.set(id, { login: started, polls: 0, moving: true });
+      return respond(started);
+    },
+  },
+  {
+    method: "POST",
+    pattern: /^\/api\/v1\/integrations\/([^/]+)\/cli-login\/code$/,
+    reply: (id, body) => {
+      const entry = loginFor(id);
+      const login = entry?.login;
+      if (
+        !entry ||
+        login?.phase !== "waiting" ||
+        login.sessionId !== bodyText(body, "sessionId")
+      ) {
+        return {
+          kind: "reject",
+          message: "That sign-in isn't waiting for a code any more",
+        };
+      }
+      entry.login = afterCode(login, bodyText(body, "code"));
+      entry.moving = true;
+      return respond(entry.login);
+    },
+  },
+  {
+    method: "DELETE",
+    pattern: /^\/api\/v1\/integrations\/([^/]+)\/cli-login$/,
+    reply: (id) => {
+      const entry = loginFor(id);
+      if (!entry) return respond(null);
+      if (isLiveLogin(entry.login)) {
+        const { sessionId, expiresAt } = entry.login;
+        entry.login = { phase: "cancelled", sessionId, expiresAt };
+        entry.moving = false;
+      }
+      return respond(entry.login);
+    },
+  },
+];
+
 function decisionReply(_id: string, body: unknown): FixtureReply {
   const decision: ApprovalDecisionRequest["decision"] =
-    bodyField(body, "decision") === "approve" ? "approve" : "deny";
+    bodyText(body, "decision") === "approve" ? "approve" : "deny";
   const reply: ApprovalDecisionResponse = {
     success: true,
     outcome: decision === "approve" ? "approved" : "denied",
@@ -130,6 +249,7 @@ const ROUTES: Route[] = [
       return respond(reply);
     },
   },
+  ...LOGIN_ROUTES,
   {
     method: "POST",
     pattern: /^\/api\/v1\/integrations\/connect\/([^/]+)$/,

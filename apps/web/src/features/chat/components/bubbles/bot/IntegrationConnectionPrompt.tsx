@@ -1,27 +1,24 @@
 import { Chip, Spinner } from "@heroui/react";
-import type {
-  ConnectorCardInfo,
-  MyIntegrationItem,
-} from "@shared/api/generated";
+import type { MyIntegrationItem } from "@shared/api/generated";
 import {
   type ConnectionPromptState,
   connectionPromptState,
   PROMPT_ACTION_LABEL,
 } from "@shared/utils";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
-import {
-  ConnectorKeyField,
-  keyActionLabel,
-} from "@/features/integrations/components/ConnectorKeyField";
+import { ConnectorConnect } from "@/features/integrations/components/ConnectorConnect";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { IntegrationStatusChip } from "@/features/integrations/components/IntegrationStatusChip";
 import { useInlineIntegrationConnect } from "@/features/integrations/hooks/useInlineIntegrationConnect";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { usePrimaryAccountName } from "@/features/integrations/hooks/usePrimaryAccountName";
-import type { IntegrationConnectionData } from "@/features/integrations/types";
+import type {
+  IntegrationConnectionData,
+  KeyCredentials,
+} from "@/features/integrations/types";
 import { connectedAsLabel } from "@/utils/connectedAsLabel";
 
 interface IntegrationConnectionPromptProps {
@@ -62,67 +59,60 @@ function StoredAccountSubtitle({
 }
 
 interface InlineConnectActionProps {
+  integration: MyIntegrationItem;
   problem: string | null;
   failed: boolean;
   state: ConnectionPromptState;
-  needsBearerToken: boolean;
-  connector: ConnectorCardInfo | null;
-  token: string;
-  setToken: (value: string) => void;
+  takesCredential: boolean;
   error: string | null;
   connecting: boolean;
-  connect: (token?: string) => void;
+  connect: (credentials?: KeyCredentials) => void;
+  signedIn: (accountLabel: string) => void;
 }
 
 function InlineConnectAction({
+  integration,
   problem,
   failed,
   state,
-  needsBearerToken,
-  connector,
-  token,
-  setToken,
+  takesCredential,
   error,
   connecting,
   connect,
+  signedIn,
 }: InlineConnectActionProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (failed) inputRef.current?.focus();
-  }, [failed]);
-  const button = (
-    <GaiaButton
-      variant="primary"
-      isPending={connecting}
-      isDisabled={needsBearerToken && !token.trim()}
-      onPress={() => connect(needsBearerToken ? token : undefined)}
-    >
-      {keyActionLabel(connector, connecting, PROMPT_ACTION_LABEL[state])}
-    </GaiaButton>
-  );
   return (
     <div className="flex w-full flex-col gap-2.5">
       {problem && <p className="text-xs text-danger-400">{problem}</p>}
-      {needsBearerToken ? (
-        <ConnectorKeyField
+      {takesCredential ? (
+        <ConnectorConnect
+          integrationId={integration.id}
+          integrationName={integration.name}
+          connector={integration.connector ?? null}
           size="sm"
-          connector={connector}
-          value={token}
-          onChange={setToken}
+          submitLabel={PROMPT_ACTION_LABEL[state]}
+          isPending={connecting}
           error={failed ? error : null}
-          isDisabled={connecting}
-          inputRef={inputRef}
-          action={button}
+          onSubmitKey={connect}
+          onSignedIn={signedIn}
         />
       ) : (
-        <div className="flex">{button}</div>
+        <div className="flex">
+          <GaiaButton
+            variant="primary"
+            isPending={connecting}
+            onPress={() => connect()}
+          >
+            {PROMPT_ACTION_LABEL[state]}
+          </GaiaButton>
+        </div>
       )}
     </div>
   );
 }
 
-// Owns the inline connect flow so the token stays local component state, cleared
-// on success — never a chat message, a tool argument, or persisted anywhere.
+// Owns the inline connect flow; the credential stays in the card's form, never a
+// chat message, a tool argument, or persisted anywhere.
 function IntegrationConnectCard({
   integration,
   message,
@@ -131,7 +121,7 @@ function IntegrationConnectCard({
   connectedAccounts,
   reconnectAccountId,
 }: IntegrationConnectCardProps) {
-  const { phase, token, setToken, toolsCount, accountLabel, error, connect } =
+  const { phase, toolsCount, accountLabel, error, connect, signedIn } =
     useInlineIntegrationConnect(integration.id, reconnectAccountId);
 
   const state = connectionPromptState(
@@ -140,17 +130,17 @@ function IntegrationConnectCard({
   );
   const isConnected = phase === "connected" || state === "connected";
   const isAvailable = integration.source === "custom" || integration.available;
-  // Bearer/API-key servers collect their token in-card; the value is POSTed
-  // straight to the API and never enters chat or the LLM.
-  const needsBearerToken = Boolean(
-    integration.authType === "bearer" && integration.requiresAuth,
-  );
+  const connector = integration.connector ?? null;
+  // A connector, or an MCP server behind a bearer token, takes its credential in-card;
+  // the value is POSTed straight to the API and never enters chat or the LLM.
+  const takesCredential =
+    connector !== null ||
+    Boolean(integration.authType === "bearer" && integration.requiresAuth);
   const connecting = phase === "connecting";
   const failed = phase === "failed";
-  const connector = integration.connector ?? null;
-  // Only a real problem gets words: the refusal (the key field shows its own), or the account that lost its connection.
+  // Only a real problem gets words: the refusal (the key form shows its own), or the account that lost its connection.
   const problem = failed
-    ? needsBearerToken
+    ? takesCredential
       ? null
       : (error ?? null)
     : state === "expired"
@@ -213,16 +203,15 @@ function IntegrationConnectCard({
 
         {!isConnected && isAvailable && (
           <InlineConnectAction
+            integration={integration}
             problem={problem}
             failed={failed}
             state={state}
-            needsBearerToken={needsBearerToken}
-            connector={connector}
-            token={token}
-            setToken={setToken}
+            takesCredential={takesCredential}
             error={error ?? null}
             connecting={connecting}
             connect={connect}
+            signedIn={signedIn}
           />
         )}
       </div>

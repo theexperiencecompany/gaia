@@ -1,0 +1,100 @@
+import { Form } from "@heroui/react";
+import type { CredentialField } from "@shared/api/generated";
+import { useEffect, useRef, useState } from "react";
+import { GaiaButton } from "@/components/shared/GaiaButton";
+import { CredentialInput } from "@/features/integrations/components/CredentialInput";
+
+/** Under stacked fields the button lines up with the card's other actions, or the modal's. */
+const STACKED_BUTTON_PLACEMENT = { sm: "self-start", md: "self-end" } as const;
+
+interface ConnectorKeyFormProps {
+  fields: CredentialField[];
+  submitLabel: string;
+  isPending: boolean;
+  /** The server's refusal, shown under the fields; the values stay for a fix. */
+  error: string | null;
+  onSubmit: (values: Record<string, string>) => void;
+  /** sm is the chat card's: a lone field sits beside its button. md labels each field inside it. */
+  size: "sm" | "md";
+  autoFocus?: boolean;
+}
+
+/**
+ * The fields a key method asks for, in order, and the button that connects once every
+ * one is filled. The values live only here, so they leave with the form.
+ */
+export function ConnectorKeyForm({
+  fields,
+  submitLabel,
+  isPending,
+  error,
+  onSubmit,
+  size,
+  autoFocus,
+}: ConnectorKeyFormProps) {
+  const [values, setValues] = useState<Record<string, string>>({});
+  const firstField = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (error) firstField.current?.focus();
+  }, [error]);
+
+  const isComplete = fields.every((field) => values[field.name]?.trim());
+  const isInline = size === "sm" && fields.length === 1;
+  const button = (
+    <GaiaButton
+      type="submit"
+      variant="primary"
+      isPending={isPending}
+      isDisabled={!isComplete}
+      className={isInline ? undefined : STACKED_BUTTON_PLACEMENT[size]}
+    >
+      {submitLabel}
+    </GaiaButton>
+  );
+
+  return (
+    <Form
+      className="flex w-full flex-col gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (isComplete && !isPending) onSubmit(values);
+      }}
+    >
+      <div
+        className={
+          isInline ? "flex w-full items-start gap-2" : "flex flex-col gap-2"
+        }
+      >
+        {fields.map((field, index) => (
+          <CredentialInput
+            key={field.name}
+            field={field}
+            value={values[field.name] ?? ""}
+            onChange={(value) =>
+              setValues((current) => ({ ...current, [field.name]: value }))
+            }
+            isInvalid={!!error}
+            isDisabled={isPending}
+            size={size}
+            isLabelHidden={isInline}
+            autoFocus={autoFocus && index === 0}
+            focusRef={
+              index === 0
+                ? (element) => {
+                    firstField.current = element;
+                  }
+                : undefined
+            }
+          />
+        ))}
+        {isInline && button}
+      </div>
+      {error && (
+        <p role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      )}
+      {!isInline && button}
+    </Form>
+  );
+}

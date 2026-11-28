@@ -1,4 +1,4 @@
-"""One connector call: the key is bound where the spec says, and never comes back in the output."""
+"""One connector call: the credential is bound where the spec says, and never comes back in the output."""
 
 import base64
 from unittest.mock import AsyncMock, patch
@@ -6,24 +6,16 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.constants.connectors import CONNECTOR_REDACTION, CONNECTOR_STDOUT_HEAD_BYTES
-from app.models.connector_models import ConnectorSpec, InvalidConnectorKeyError
-from app.services.connectors.commands import plan_call
+from app.models.connector_auth import CliLoginCredential, KeyCredential
+from app.models.connector_models import ConnectorSpec
 from app.services.connectors.runner import RunOutcome, RunRequest, RunResult
-from app.services.connectors.scripts.gaia_rest import (
-    ACCOUNT_HEADER_ENV,
-    AUTH_HEADER_ENV,
-    BASE_URL_ENV,
-    SECRET_ENV,
-)
 from app.services.connectors.service import (
     CallFailure,
     ConnectorCallResult,
-    bound_secrets,
-    build_run_request,
     classify_failure,
-    run_with_secret,
+    run_with_credential,
 )
-from tests.connector_factories import ConnectorPreset, make_connector_spec
+from tests.connector_factories import ConnectorPreset, key_of, make_connector_spec
 
 SECRET = "re_live_9f8e7d6c5b4a3210fedcba"
 MODULE = "app.services.connectors.service"
@@ -44,18 +36,22 @@ def _ok(stdout: str, stderr: str = "") -> RunResult:
 
 
 async def _run(
-    spec_kind: ConnectorPreset, args: list[str], result: RunResult
+    spec: ConnectorSpec | ConnectorPreset,
+    args: list[str],
+    result: RunResult,
+    credential: KeyCredential | CliLoginCredential | None = None,
 ) -> tuple[_RecordingRunner, ConnectorCallResult]:
+    spec = make_connector_spec(spec) if isinstance(spec, str) else spec
     runner = _RecordingRunner(result)
     with (
         patch(f"{MODULE}.get_connector_runner", AsyncMock(return_value=runner)),
         patch(f"{MODULE}.log"),
     ):
-        out = await run_with_secret(make_connector_spec(spec_kind), args, SECRET)
+        out = await run_with_credential(spec, args, credential or key_of(spec, SECRET))
     return runner, out
 
 
-async def test_a_cli_key_goes_only_into_the_call_env_the_spec_names() -> None:
+async def test_a_call_holds_its_credential_and_reaches_only_the_spec_hosts() -> None:
     runner, _ = await _run("cli", ["api", "user"], _ok("{}"))
 
     request = runner.requests[0]
@@ -65,112 +61,86 @@ async def test_a_cli_key_goes_only_into_the_call_env_the_spec_names() -> None:
     assert all(SECRET not in host for host in request.install_hosts)
 
 
-async def test_a_rest_key_reaches_the_helper_with_its_base_url_and_header() -> None:
-    runner, _ = await _run("rest", ["GET", "/domains"], _ok("{}"))
-
-    env = runner.requests[0].env
-    assert env[SECRET_ENV] == SECRET
-    assert env[BASE_URL_ENV] == "https://api.resend.com"
-    assert env[AUTH_HEADER_ENV] == "Authorization"
+_AWS_ID = "AKIAIOSFODNN7EXAMPLE"
+_AWS_SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"  # pragma: allowlist secret
 
 
-def test_a_credential_file_gets_the_secret_in_its_template() -> None:
+async def test_each_secret_field_is_scrubbed_on_its_own_and_a_text_field_stays_readable() -> None:
     spec = make_connector_spec(
         "cli",
-        credential={
-            "env": [],
-            "files": [{"path": "~/.config/gh/hosts.yml", "template": "oauth_token: {secret}\n"}],
-        },
+        auth=[
+            {
+                "kind": "key",
+                "fields": [
+                    {"name": "access_key_id", "label": "Access key ID"},
+                    {"name": "secret_access_key", "label": "Secret access key"},
+                    {"name": "region", "label": "Region", "input": "text"},
+                ],
+                "files": [
+                    {
+                        "path": "~/.aws/credentials",
+                        "template": "[default]\nid = {access_key_id}\nkey = {secret_access_key}\n",
+                    },
+                    {"path": "~/.aws/config", "template": "[default]\nregion = {region}\n"},
+                ],
+            }
+        ],
+    )
+    values = {"access_key_id": _AWS_ID, "secret_access_key": _AWS_SECRET, "region": "eu-west-1"}
+
+    _, out = await _run(
+        spec,
+        ["api", "user"],
+        _ok(f"id={_AWS_ID} secret={_AWS_SECRET} region=eu-west-1"),
+        KeyCredential(values=values),
     )
 
-    request = build_run_request(spec, plan_call(spec, ["api", "user"]), SECRET)
-
-    assert request.env == {}
-    assert request.files[0].content == f"oauth_token: {SECRET}\n"
+    assert out.stdout == f"id={CONNECTOR_REDACTION} secret={CONNECTOR_REDACTION} region=eu-west-1"
 
 
-_AWS_ID = "AKIAIOSFODNN7EXAMPLE"
-_AWS_SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
-
-
-def _two_part_spec() -> ConnectorSpec:
-    template = (
-        "[default]\naws_access_key_id = {secret_user}\naws_secret_access_key = {secret_password}\n"
-    )
-    return make_connector_spec(
-        "cli",
-        credential={"env": [], "files": [{"path": "~/.aws/credentials", "template": template}]},
-    )
-
-
-def test_a_two_part_key_is_split_into_the_halves_its_template_names() -> None:
-    spec = _two_part_spec()
-
-    request = build_run_request(spec, plan_call(spec, ["api", "user"]), f"{_AWS_ID}:{_AWS_SECRET}")
-
-    assert request.files[0].content == (
-        f"[default]\naws_access_key_id = {_AWS_ID}\naws_secret_access_key = {_AWS_SECRET}\n"
-    )
-
-
-def test_a_key_a_two_part_template_cannot_split_is_refused_before_anything_runs() -> None:
-    spec = _two_part_spec()
-
-    with pytest.raises(InvalidConnectorKeyError, match="ID:SECRET"):
-        build_run_request(spec, plan_call(spec, ["api", "user"]), _AWS_SECRET)
-
-
-async def test_each_half_of_a_two_part_key_is_scrubbed_on_its_own() -> None:
-    runner = _RecordingRunner(_ok(f"id={_AWS_ID} secret={_AWS_SECRET}"))
-
-    out = await run_with_secret(
-        _two_part_spec(), ["api", "user"], f"{_AWS_ID}:{_AWS_SECRET}", runner=runner
-    )
-
-    assert _AWS_ID not in out.stdout
-    assert _AWS_SECRET not in out.stdout
-    assert out.stdout.count(CONNECTOR_REDACTION) == 2
-
-
-_ALGOLIA_APP = "LATENCY"
-_ALGOLIA_KEY = "6be0576ff61c053d5f9a3225e2a90f76"
-
-
-def test_a_templated_rest_host_reaches_the_helper_resolved_to_the_account() -> None:
-    spec = make_connector_spec("rest_account")
-
-    request = build_run_request(
-        spec, plan_call(spec, ["GET", "/indexes"]), f"{_ALGOLIA_APP}:{_ALGOLIA_KEY}"
-    )
-
-    assert request.env[BASE_URL_ENV] == "https://latency-dsn.algolia.net/1"
-    assert request.env[ACCOUNT_HEADER_ENV] == "X-Algolia-Application-Id"
-    assert request.call_hosts == ("*.algolia.net",)
-
-
-def test_a_key_with_no_account_half_never_becomes_a_host() -> None:
-    spec = make_connector_spec("rest_account")
-
-    with pytest.raises(InvalidConnectorKeyError):
-        build_run_request(spec, plan_call(spec, ["GET", "/indexes"]), _ALGOLIA_KEY)
-
-
-async def test_the_key_half_is_scrubbed_and_the_account_host_is_left_readable() -> None:
+async def test_the_key_is_scrubbed_and_the_account_host_is_left_readable() -> None:
     host = "https://latency-dsn.algolia.net/1/indexes"
-    runner = _RecordingRunner(_ok(f"{host} key={_ALGOLIA_KEY}"))
+    key = "6be0576ff61c053d5f9a3225e2a90f76"  # pragma: allowlist secret
 
-    out = await run_with_secret(
-        make_connector_spec("rest_account"),
+    _, out = await _run(
+        "rest_account",
         ["GET", "/indexes"],
-        f"{_ALGOLIA_APP}:{_ALGOLIA_KEY}",
-        runner=runner,
+        _ok(f"{host} key={key}"),
+        KeyCredential(values={"app_id": "LATENCY", "api_key": key}),
     )
 
     assert out.stdout == f"{host} key={CONNECTOR_REDACTION}"
 
 
-def test_a_whole_key_template_binds_no_halves() -> None:
-    assert bound_secrets(make_connector_spec("cli"), "user:pass") == ["user:pass"]
+_GH_TOKEN = "gho_16C7e42F292c6912E7710c838347Ae178B4a"  # pragma: allowlist secret
+_HOSTS = "~/.config/gh/hosts.yml"
+
+
+def _login(token: str = _GH_TOKEN) -> CliLoginCredential:
+    return CliLoginCredential(files={_HOSTS: f"github.com:\n  oauth_token: {token}\n".encode()})
+
+
+async def test_a_cli_login_runs_with_its_files_and_its_token_never_comes_back() -> None:
+    runner, out = await _run(
+        "cli_login", ["auth", "token"], _ok(f"{_GH_TOKEN}\n"), credential=_login()
+    )
+
+    request = runner.requests[0]
+    assert [f.path for f in request.files] == [_HOSTS]
+    assert request.capture_paths == ("~/.config/gh",)
+    assert _GH_TOKEN not in out.stdout
+    assert out.refreshed is None
+
+
+async def test_a_login_the_cli_rewrote_comes_back_to_store_and_its_new_token_is_scrubbed() -> None:
+    fresh = "gho_ZZZZe42F292c6912E7710c838347Ae17FRESH"  # pragma: allowlist secret
+    rewritten = _login(fresh).files
+    result = RunResult(RunOutcome.OK, 0, f"now {fresh}", "", captured=rewritten)
+
+    _, out = await _run("cli_login", ["api", "user"], result, credential=_login())
+
+    assert out.refreshed == CliLoginCredential(files=rewritten)
+    assert out.stdout == f"now {CONNECTOR_REDACTION}"
 
 
 async def test_an_env_dump_prompt_injection_never_returns_the_key() -> None:

@@ -55,10 +55,10 @@ from app.constants.mcp import CUSTOM_MCP_AGENT_NAME_PREFIX, MCP_PRELOAD_ALL_MAX
 from app.db.repositories.integrations import integration_repository
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.subagent_models import Subagent
+from app.services.connectors.credentials import connection_approves
 from app.services.connectors.service import (
     ConnectorNotFoundError,
     catalog_connectors_named,
-    connection_approves,
     load_connector,
 )
 from app.services.connectors.usage import render_connector_usage

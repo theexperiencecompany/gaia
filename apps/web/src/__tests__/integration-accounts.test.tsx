@@ -132,7 +132,7 @@ describe("connected accounts", () => {
 
     await waitFor(() =>
       expect(onConnect).toHaveBeenCalledExactlyOnceWith("gmail", {
-        accountId: "ca_home",
+        account_id: "ca_home",
       }),
     );
   });

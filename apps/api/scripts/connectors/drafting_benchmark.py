@@ -34,6 +34,7 @@ from scripts.connectors.stages import (
     Target,
     bad_key_stage,
     install_stage,
+    key_credential,
     verify_stage,
 )
 
@@ -187,11 +188,15 @@ async def score_tool(client: httpx.AsyncClient, api: str, user: DevUser, tool: T
         bad_key_stage(spec, e2b), bad_key_stage(spec, docker)
     )
     key = _team_key(tool)
-    cells["verify"] = (
-        await verify_stage(spec, Target(e2b, key))
-        if key
-        else StageResult(Stage.VERIFY, Outcome.SKIP, "no credential")
-    )
+    if not key:
+        cells["verify"] = StageResult(Stage.VERIFY, Outcome.SKIP, "no credential")
+        return Score(tool, cells)
+    try:
+        credential = key_credential(spec, key)
+    except ValueError as error:
+        cells["verify"] = StageResult(Stage.VERIFY, Outcome.FAIL, f"key doesn't fit: {error}")
+        return Score(tool, cells)
+    cells["verify"] = await verify_stage(spec, Target(e2b, credential))
     return Score(tool, cells)
 
 

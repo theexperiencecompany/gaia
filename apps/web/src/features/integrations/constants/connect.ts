@@ -27,3 +27,6 @@ export const AccountOutcome = {
   RECONNECTED: "reconnected",
   ALREADY_CONNECTED: "already_connected",
 } as const;
+
+/** How often a live CLI sign-in is re-read while the user approves it. */
+export const CLI_LOGIN_POLL_MS = 1500;

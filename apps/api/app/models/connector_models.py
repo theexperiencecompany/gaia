@@ -1,9 +1,11 @@
-"""A connector: any CLI, REST API or SDK GAIA runs with the user's key, described as data.
+"""A connector: any CLI, REST API or SDK GAIA runs with the user's credential, described as data.
 
 CLI, REST and SDK are the three shapes of one spec, told apart by kind. Each call runs in a fresh runner that
-holds the credential for that one call (see app/services/connectors/).
+holds the credential for that one call (see app/services/connectors/). How the user connects is the spec's
+auth methods (see app/models/connector_auth.py).
 """
 
+from collections.abc import Mapping
 from enum import StrEnum
 import hashlib
 import re
@@ -20,32 +22,42 @@ from pydantic import (
     model_validator,
 )
 from pydantic.alias_generators import to_camel
+from pydantic.main import IncEx
 import regex
 
 from app.constants.connectors import (
     CONNECTOR_GUIDANCE_MAX_CHARS,
-    CONNECTOR_REST_AUTH_PLACEHOLDERS,
-    CONNECTOR_SECRET_PLACEHOLDER,
-    CONNECTOR_SECRET_PLACEHOLDERS,
-    CONNECTOR_SECRET_USER_PLACEHOLDER,
-    CREDENTIAL_DENIED_DIRS,
-    CREDENTIAL_HOME_FILES,
+    MAX_AUTH_METHODS,
     MAX_CONNECTOR_HOSTS,
     MAX_CONNECTOR_PACKAGES,
 )
+from app.models.connector_auth import (
+    AuthKind,
+    AuthMethod,
+    CliLoginAuth,
+    CredentialField,
+    FieldInput,
+    InvalidConnectorKeyError,
+    KeyAuth,
+    template_values,
+)
 
 _HOST_RE = re.compile(r"^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
-_ENV_NAME_RE = re.compile(r"^[A-Z_][A-Z0-9_]{0,63}$")
 _PINNED_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$")
 _COMMAND_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _DNS_LABEL_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", re.IGNORECASE)
-# Stands in for the account when a host template is checked against allowed_hosts at define time.
+# Stands in for an account's value when a host template is checked against allowed_hosts.
 _SAMPLE_ACCOUNT = "account"
 _WILDCARD = "*."
 # Fields only the connect card reads. Capability and usage steer the model on every later run,
 # so changing them needs the user's yes on the card, as a change of reach does.
-_COSMETIC_FIELDS: dict[str, bool | set[str]] = {"credential": {"label", "token_url"}}
+_CARD_ONLY_FIELD_KEYS: IncEx = {"label", "placeholder"}
+_CARD_ONLY_METHOD_KEYS: dict[str, IncEx | bool] = {
+    "token_url": True,  # nosec B105 -- excludes a field from a dump, holds no value
+    "fields": {"__all__": _CARD_ONLY_FIELD_KEYS},
+}
+_COSMETIC_FIELDS: IncEx = {"auth": {"__all__": _CARD_ONLY_METHOD_KEYS}}
 
 
 def host_allowed(host: str, allowed_hosts: list[str]) -> bool:
@@ -56,10 +68,6 @@ def host_allowed(host: str, allowed_hosts: list[str]) -> bool:
         else host == pattern
         for pattern in allowed_hosts
     )
-
-
-class InvalidConnectorKeyError(ValueError):
-    """Raised when a pasted key cannot fill the spec's slots, e.g. its account half is not a DNS label."""
 
 
 class ConnectorKind(StrEnum):
@@ -78,11 +86,6 @@ class PackageManager(StrEnum):
 class CpuArch(StrEnum):
     AMD64 = "amd64"
     ARM64 = "arm64"
-
-
-class CredentialKind(StrEnum):
-    API_KEY = "api_key"
-    OAUTH = "oauth"
 
 
 class SdkRuntime(StrEnum):
@@ -127,76 +130,6 @@ class InstallPackage(BaseModel):
         elif self.url or self.sha256 or self.archive_member or self.arch:
             raise ValueError("url, sha256 and archive_member apply to binary packages only")
         return self
-
-
-class CredentialFile(BaseModel):
-    """A config file the runner writes before the call; the template holds the secret placeholder."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    path: str = Field(
-        min_length=1,
-        max_length=200,
-        pattern=r"^~/[A-Za-z0-9._/-]+$",
-        description="Path under the runner's home, starting with ~/",
-    )
-    template: str = Field(min_length=1, max_length=4000)
-
-    @field_validator("template")
-    @classmethod
-    def _has_placeholder(cls, value: str) -> str:
-        if not any(placeholder in value for placeholder in CONNECTOR_SECRET_PLACEHOLDERS):
-            raise ValueError(
-                f"template must contain one of {', '.join(CONNECTOR_SECRET_PLACEHOLDERS)}"
-            )
-        return value
-
-    @field_validator("path")
-    @classmethod
-    def _config_location(cls, value: str) -> str:
-        parts = value.removeprefix("~/").split("/")
-        if ".." in parts:
-            raise ValueError("path may not contain ..")
-        if len(parts) == 1:
-            if parts[0] not in CREDENTIAL_HOME_FILES:
-                raise ValueError(
-                    f"a home file must be one of {sorted(CREDENTIAL_HOME_FILES)}; "
-                    "put other config in its tool's dot-directory, e.g. ~/.config/<tool>/"
-                )
-        elif not parts[0].startswith(".") or parts[0] in CREDENTIAL_DENIED_DIRS:
-            raise ValueError(
-                f"path must be in a tool's dot-directory other than {sorted(CREDENTIAL_DENIED_DIRS)}"
-            )
-        return value
-
-
-class CredentialBinding(BaseModel):
-    """Where the user's secret goes in the runner, and where the user gets one."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    kind: CredentialKind = CredentialKind.API_KEY
-    env: list[str] = Field(default_factory=list, max_length=4)
-    files: list[CredentialFile] = Field(default_factory=list, max_length=4)
-    label: str = Field(default="API key", min_length=1, max_length=60)
-    token_url: str | None = Field(
-        default=None, description="https page where the user creates the key (the card's deep link)"
-    )
-
-    @field_validator("env")
-    @classmethod
-    def _env_names(cls, value: list[str]) -> list[str]:
-        for name in value:
-            if not _ENV_NAME_RE.fullmatch(name):
-                raise ValueError(f"invalid environment variable name {name!r}")
-        return value
-
-    @field_validator("token_url")
-    @classmethod
-    def _https(cls, value: str | None) -> str | None:
-        if value is not None and not value.startswith("https://"):
-            raise ValueError("token_url must be https")
-        return value
 
 
 class UsageDocs(BaseModel):
@@ -253,7 +186,7 @@ class VerifySpec(BaseModel):
 
 
 class RestConfig(BaseModel):
-    """REST preset: GAIA's request helper fixes the base URL, so the key only reaches its host."""
+    """REST preset: GAIA's request helper fixes the base URL, so the credential only reaches its host."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -261,20 +194,9 @@ class RestConfig(BaseModel):
         min_length=9,
         max_length=200,
         description=(
-            f"May start its host with {CONNECTOR_SECRET_USER_PLACEHOLDER}, the account half of a key "
-            f"pasted as ID:SECRET, e.g. https://{CONNECTOR_SECRET_USER_PLACEHOLDER}-dsn.algolia.net"
+            "May start its host with one text field of the key method, e.g. "
+            "https://{app_id}-dsn.algolia.net or https://{subdomain}.zendesk.com"
         ),
-    )
-    auth_header: str | None = Field(
-        default="Authorization", max_length=60, pattern=r"^[A-Za-z0-9-]+$"
-    )
-    auth_template: str = Field(default=f"Bearer {CONNECTOR_SECRET_PLACEHOLDER}", max_length=200)
-    auth_query_param: str | None = Field(default=None, max_length=60, pattern=r"^[A-Za-z0-9_.-]+$")
-    account_header: str | None = Field(
-        default=None,
-        max_length=60,
-        pattern=r"^[A-Za-z0-9-]+$",
-        description="A header that carries the account half of an ID:SECRET key",
     )
 
     @field_validator("base_url")
@@ -283,44 +205,35 @@ class RestConfig(BaseModel):
         if not value.startswith("https://"):
             raise ValueError("base_url must be https")
         first_label, _, rest = value.removeprefix("https://").partition(".")
-        if "{" in rest or "{" in first_label.replace(CONNECTOR_SECRET_USER_PLACEHOLDER, "", 1):
-            raise ValueError(
-                f"base_url takes only {CONNECTOR_SECRET_USER_PLACEHOLDER}, once, in its host's first label"
-            )
+        names = template_values(first_label)
+        stripped = first_label
+        for name in names:
+            stripped = stripped.replace(f"{{{name}}}", "", 1)
+        if "{" in rest or "{" in stripped or len(names) > 1:
+            raise ValueError("base_url takes one {field}, once, in its host's first label")
         return value.rstrip("/")
 
-    @field_validator("auth_template")
-    @classmethod
-    def _auth_has_placeholder(cls, value: str) -> str:
-        if not any(placeholder in value for placeholder in CONNECTOR_REST_AUTH_PLACEHOLDERS):
-            raise ValueError(
-                f"auth_template must contain one of {', '.join(CONNECTOR_REST_AUTH_PLACEHOLDERS)}"
-            )
-        return value
-
     @property
-    def uses_account(self) -> bool:
-        """Say whether a call needs the account half of an ID:SECRET key."""
-        return CONNECTOR_SECRET_USER_PLACEHOLDER in self.base_url or self.account_header is not None
+    def account_value(self) -> str | None:
+        """Name the field the host is templated on, if any."""
+        names = template_values(self.base_url.removeprefix("https://").partition(".")[0])
+        return next(iter(names), None)
 
-    def base_url_for(self, account: str) -> str:
-        """Fill the host template with an account, refused unless it is one DNS label."""
+    def base_url_for(self, values: Mapping[str, str]) -> str:
+        """Fill the host template, refused unless the value is one DNS label."""
+        name = self.account_value
+        if name is None:
+            return self.base_url
+        account = values[name]
         if not _DNS_LABEL_RE.fullmatch(account):
             raise InvalidConnectorKeyError(
-                "the account part of the key (before the colon) must be one DNS label: "
-                "letters, digits and inner hyphens"
+                f"{account!r} can't name a host: use letters, digits and inner hyphens only"
             )
-        return self.base_url.replace(CONNECTOR_SECRET_USER_PLACEHOLDER, account.lower())
-
-    @model_validator(mode="after")
-    def _one_auth_slot(self) -> Self:
-        if (self.auth_header is None) == (self.auth_query_param is None):
-            raise ValueError("set exactly one of auth_header or auth_query_param")
-        return self
+        return self.base_url.replace(f"{{{name}}}", account.lower())
 
 
 class _ConnectorSpecBase(BaseModel):
-    """What every connector preset shares: the provider, the install, the key's slots, the reach."""
+    """What every connector preset shares: the provider, the install, how to connect, the reach."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -329,7 +242,11 @@ class _ConnectorSpecBase(BaseModel):
         min_length=1, max_length=140, description="One line: what GAIA can do with it"
     )
     install: list[InstallPackage] = Field(default_factory=list, max_length=MAX_CONNECTOR_PACKAGES)
-    credential: CredentialBinding = Field(default_factory=CredentialBinding)
+    auth: list[AuthMethod] = Field(
+        min_length=1,
+        max_length=MAX_AUTH_METHODS,
+        description="Ways to connect, best first: the card offers the first and lets the user pick",
+    )
     usage: UsageDocs = Field(default_factory=UsageDocs)
     risk: RiskRules = Field(default_factory=RiskRules)
     allowed_hosts: list[str] = Field(min_length=1, max_length=MAX_CONNECTOR_HOSTS)
@@ -351,6 +268,36 @@ class _ConnectorSpecBase(BaseModel):
             if not _HOST_RE.fullmatch(host):
                 raise ValueError(f"invalid host {host!r}")
         return sorted(set(hosts))
+
+    @field_validator("auth")
+    @classmethod
+    def _one_method_per_kind(cls, value: list[AuthMethod]) -> list[AuthMethod]:
+        kinds = [method.kind for method in value]
+        if len(set(kinds)) != len(kinds):
+            raise ValueError("offer each auth kind once")
+        return value
+
+    @model_validator(mode="after")
+    def _key_fields_are_bound(self) -> Self:
+        if self.key is not None:
+            unused = self.key.secret_names() - self.key.used_values() - self._host_values()
+            if unused:
+                raise ValueError(f"key fields {sorted(unused)} are asked for but bound nowhere")
+        return self
+
+    def _host_values(self) -> set[str]:
+        """Name the values a REST host template takes; none for a CLI or SDK."""
+        return set()
+
+    @property
+    def key(self) -> KeyAuth | None:
+        """The key method, when the spec offers one."""
+        return next((m for m in self.auth if isinstance(m, KeyAuth)), None)
+
+    @property
+    def cli_login(self) -> CliLoginAuth | None:
+        """The CLI login method, when the spec offers one."""
+        return next((m for m in self.auth if isinstance(m, CliLoginAuth)), None)
 
     def missing_builds(self) -> dict[str, list[str]]:
         """Name each binary with no build for some runner CPU: cloud runs amd64, self-host may be arm64.
@@ -378,22 +325,25 @@ class _ConnectorSpecBase(BaseModel):
         ]
 
     def trust_fingerprint(self) -> str:
-        """Hash everything a user's connect covers: what runs with the key, where it goes, what steers the model."""
+        """Hash everything a user's connect covers: what runs with the credential, where it goes, what steers the model."""
         canonical = self.model_dump_json(exclude=_COSMETIC_FIELDS)
         return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-class _BindsSecretInRunner(_ConnectorSpecBase):
-    """A preset whose own code reads the key, so the spec names the env vars or files it goes in."""
+class _RunsInRunner(_ConnectorSpecBase):
+    """A preset whose own code reads the credential, so a key method names env vars or files for it."""
 
     @model_validator(mode="after")
-    def _secret_is_bound(self) -> Self:
-        if not (self.credential.env or self.credential.files):
-            raise ValueError("bind the secret to at least one env var or file")
+    def _key_binds_the_runner(self) -> Self:
+        if self.key is not None:
+            if self.key.binds_request:
+                raise ValueError("a key here goes in env or files, not headers, query or basic")
+            if not self.key.binds_runner:
+                raise ValueError("bind the key's fields to an env var or file")
         return self
 
 
-class CliConnectorSpec(_BindsSecretInRunner):
+class CliConnectorSpec(_RunsInRunner):
     """A CLI: the agent passes the args after the executable, never a shell string."""
 
     kind: Literal[ConnectorKind.CLI]
@@ -403,36 +353,58 @@ class CliConnectorSpec(_BindsSecretInRunner):
 
 
 class RestConnectorSpec(_ConnectorSpecBase):
-    """A REST API: GAIA's request helper holds the key and fixes the base URL."""
+    """A REST API: GAIA's request helper holds the credential and fixes the base URL."""
 
     kind: Literal[ConnectorKind.REST]
     rest: RestConfig
 
     @model_validator(mode="after")
-    def _key_reaches_only_the_base_url(self) -> Self:
-        if self.credential.env or self.credential.files:
-            raise ValueError("a rest connector's key goes in rest.auth_*, not env/files")
-        base_host = urlsplit(self.rest.base_url_for(_SAMPLE_ACCOUNT)).hostname or ""
+    def _credential_reaches_only_the_base_url(self) -> Self:
+        key = self.key
+        if self.cli_login is not None or key is None:
+            raise ValueError("a rest connector connects with a key method only")
+        if key.binds_runner:
+            raise ValueError("a rest connector's key goes in headers, query or basic")
+        if not key.binds_request:
+            raise ValueError("bind the key's fields to a header, query or basic")
+        if (account := self.rest.account_value) is not None:
+            field = next((f for f in key.fields if f.name == account), None)
+            if field is None or field.input is not FieldInput.TEXT:
+                raise ValueError(f"base_url's {{{account}}} must be a text field of the key method")
+        base_host = (
+            urlsplit(
+                self.rest.base_url_for(dict.fromkeys(self._host_values(), _SAMPLE_ACCOUNT))
+            ).hostname
+            or ""
+        )
         if not host_allowed(base_host, self.allowed_hosts):
             raise ValueError(f"rest.base_url's host {base_host!r} must be in allowed_hosts")
         return self
 
-    def base_url(self, account: str) -> str:
-        """Return the base URL a call goes to for this account, refused when it leaves allowed_hosts."""
-        url = self.rest.base_url_for(account)
+    def _host_values(self) -> set[str]:
+        account = self.rest.account_value
+        return set() if account is None else {account}
+
+    def base_url(self, values: Mapping[str, str]) -> str:
+        """Return the base URL a call goes to with these values, refused when it leaves allowed_hosts."""
+        url = self.rest.base_url_for(values)
         host = urlsplit(url).hostname or ""
         if not host_allowed(host, self.allowed_hosts):
-            raise InvalidConnectorKeyError(
-                f"the key's account makes a host, {host!r}, outside allowed_hosts"
-            )
+            raise InvalidConnectorKeyError(f"that makes a host, {host!r}, outside allowed_hosts")
         return url
 
 
-class SdkConnectorSpec(_BindsSecretInRunner):
+class SdkConnectorSpec(_RunsInRunner):
     """An SDK: the agent passes a script the runtime's interpreter runs with the installed packages."""
 
     kind: Literal[ConnectorKind.SDK]
     sdk_runtime: SdkRuntime
+
+    @model_validator(mode="after")
+    def _no_cli_login(self) -> Self:
+        if self.cli_login is not None:
+            raise ValueError("cli_login needs a CLI connector")
+        return self
 
 
 # Everything GAIA needs to install, authenticate, run, classify and verify one connector.
@@ -458,16 +430,36 @@ def _read_stored_spec(value: object) -> object:
 StoredConnectorSpec = Annotated[ConnectorSpec, BeforeValidator(_read_stored_spec)]
 
 
-class ConnectorCardInfo(BaseModel):
-    """What a connector's connect card shows before the user hands over a key."""
-
+class _CardModel(BaseModel):
     model_config = ConfigDict(populate_by_name=True, alias_generator=to_camel)
 
-    capability: str
-    # Every host the key can reach; the card lists them verbatim.
-    allowed_hosts: list[str]
-    key_label: str
+
+class KeyMethodCard(_CardModel):
+    """A key method as the card draws it: one input per field, and where the user gets the key."""
+
+    kind: Literal[AuthKind.KEY] = AuthKind.KEY
+    fields: list[CredentialField]
     token_url: str | None = None
+
+
+class CliLoginMethodCard(_CardModel):
+    """A CLI login as the card names it: the command GAIA runs for the user."""
+
+    kind: Literal[AuthKind.CLI_LOGIN] = AuthKind.CLI_LOGIN
+    command: str
+
+
+MethodCard = Annotated[KeyMethodCard | CliLoginMethodCard, Field(discriminator="kind")]
+
+
+class ConnectorCardInfo(_CardModel):
+    """What a connector's connect card shows before the user hands over a credential."""
+
+    capability: str
+    # Every host the credential can reach; the card lists them verbatim.
+    allowed_hosts: list[str]
+    # Best first: the card offers the first and a chooser when there are more.
+    methods: list[MethodCard]
     # An agent-drafted or published spec only: GAIA vouches for a catalog one's install and command.
     installs: list[str] = Field(default_factory=list)
     command: str | None = None
@@ -477,11 +469,19 @@ class ConnectorCardInfo(BaseModel):
         return cls(
             capability=spec.capability,
             allowed_hosts=spec.allowed_hosts,
-            key_label=spec.credential.label,
-            token_url=spec.credential.token_url,
+            methods=[_method_card(spec, method) for method in spec.auth],
             installs=[] if from_catalog else [_install_line(p) for p in spec.install],
             command=None if from_catalog else _command_shape(spec),
         )
+
+
+def _method_card(spec: ConnectorSpec, method: AuthMethod) -> MethodCard:
+    match method:
+        case KeyAuth():
+            return KeyMethodCard(fields=method.fields, token_url=method.token_url)
+        case CliLoginAuth():
+            command = spec.command if isinstance(spec, CliConnectorSpec) else ""
+            return CliLoginMethodCard(command=" ".join([command, *method.args]))
 
 
 _SDK_INTERPRETERS = {SdkRuntime.PYTHON: "python3", SdkRuntime.NODE: "node"}

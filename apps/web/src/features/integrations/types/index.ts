@@ -7,9 +7,12 @@ import type {
   AddIntegrationResponse,
   CommunityIntegrationItem,
   CommunityListResponse,
+  ConnectIntegrationRequest,
   ConnectIntegrationResponse,
+  ConnectorCardInfo,
   PublicIntegrationDetailResponse,
 } from "@shared/api/generated";
+import type { ApiResponse } from "@/lib/api/typed.types";
 
 export type {
   CreateCustomIntegrationRequest,
@@ -47,8 +50,22 @@ export type CommunityIntegrationsResponse = CommunityListResponse;
 
 export type PublicIntegrationResponse = PublicIntegrationDetailResponse;
 
-/** How a connect starts: a bearer token for MCP servers, or the expired account to sign back in. */
-export interface IntegrationConnectOptions {
-  bearerToken?: string;
-  accountId?: string;
-}
+/** How a connect starts: the request body without its redirect path, which the client fills in. */
+export type IntegrationConnectOptions = Omit<
+  ConnectIntegrationRequest,
+  "redirect_path"
+>;
+
+/** What a key connect sends: an MCP server's one token, or a connector's fields by name. */
+export type KeyCredentials = Pick<
+  ConnectIntegrationRequest,
+  "bearer_token" | "connector_fields"
+>;
+
+/** One way a connector connects, as its card lists them, best first. */
+export type ConnectMethod = ConnectorCardInfo["methods"][number];
+
+/** Where a connector's CLI sign-in is, one member per phase. */
+export type CliLoginState = NonNullable<
+  ApiResponse<"get", "/api/v1/integrations/{integration_id}/cli-login">
+>;

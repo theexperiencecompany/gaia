@@ -4,6 +4,7 @@ import pytest
 
 from app.config.connector_catalog import CONNECTOR_CATALOG
 from app.config.oauth_config import OAUTH_INTEGRATIONS, get_integration_by_id
+from app.models.connector_auth import AuthKind
 from app.models.connector_models import ConnectorKind, ConnectorSpec, CpuArch, PackageManager
 from app.models.oauth_models import OAuthIntegration
 from app.services.connectors.commands import plan_call
@@ -42,8 +43,28 @@ def test_a_catalog_connector_is_a_bearer_platform_integration(connector_id: str)
 
 
 @pytest.mark.parametrize("connector_id", _IDS)
-def test_the_card_links_to_where_the_key_is_made(connector_id: str) -> None:
-    assert _spec(connector_id).credential.token_url is not None
+def test_every_catalog_connector_offers_a_key_whose_card_links_to_where_it_is_made(
+    connector_id: str,
+) -> None:
+    key = _spec(connector_id).key
+
+    assert key is not None
+    assert key.token_url is not None
+    assert key.token_url.startswith("https://")
+
+
+_KEY_ONLY_CLIS = {"aws-cli"}
+_CLI_IDS = [i for i in _IDS if _spec(i).kind is ConnectorKind.CLI]
+
+
+@pytest.mark.parametrize("connector_id", _CLI_IDS)
+def test_a_catalog_cli_offers_its_own_login_first_and_a_key_second(connector_id: str) -> None:
+    kinds = [method.kind for method in _spec(connector_id).auth]
+
+    expected = (
+        [AuthKind.KEY] if connector_id in _KEY_ONLY_CLIS else [AuthKind.CLI_LOGIN, AuthKind.KEY]
+    )
+    assert kinds == expected
 
 
 @pytest.mark.parametrize("connector_id", _IDS)

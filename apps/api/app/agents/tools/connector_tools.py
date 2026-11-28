@@ -11,19 +11,23 @@ from app.constants.connectors import DEFINE_CONNECTOR_TOOL, RUN_CONNECTOR_TOOL
 from app.constants.integrations import CONNECT_INTEGRATION_TOOL, ConnectMode, IntegrationStatus
 from app.decorators import with_doc
 from app.models.agent_models import get_user_id
+from app.models.connector_auth import ConnectorCredential
 from app.models.connector_models import ConnectorSpec
 from app.services.analytics_service import capture
 from app.services.connectors.commands import InvalidConnectorCallError
+from app.services.connectors.credentials import (
+    approved_credential,
+    connection_approves,
+    keep_login_current,
+)
 from app.services.connectors.crud import define_connector as save_connector
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import (
     CallFailure,
     ConnectorCallResult,
     ConnectorNotFoundError,
-    approved_secret,
-    connection_approves,
     load_connector,
-    run_with_secret,
+    run_with_credential,
 )
 from app.services.hil.utils import untrusted_fence
 from app.services.integrations.user_integration_status import update_user_integration_status
@@ -56,10 +60,10 @@ def _for_model(result: ConnectorCallResult) -> str:
 
 
 async def _expire_if_revoked(
-    user_id: str, connector_id: str, name: str, spec: ConnectorSpec, secret: str
+    user_id: str, connector_id: str, name: str, spec: ConnectorSpec, credential: ConnectorCredential
 ) -> str | None:
     """Re-run the verify call after an auth failure; when it fails too, ask the user to reconnect."""
-    check = await run_with_secret(spec, spec.verify.args, secret)
+    check = await run_with_credential(spec, spec.verify.args, credential)
     if check.failure is not CallFailure.AUTH:
         return None
     await update_user_integration_status(
@@ -86,15 +90,17 @@ async def run_connector(
         doc, spec = await load_connector(user_id, connector_id)
     except ConnectorNotFoundError:
         return f"Unknown connector '{connector_id}'."
-    secret = await approved_secret(user_id, connector_id, spec)
-    if secret is None:
+    credential = await approved_credential(user_id, connector_id, spec)
+    if credential is None:
         return await request_integration_connection(connector_id, doc.name, user_id)
     try:
-        result = await run_with_secret(spec, argv, secret)
+        result = await run_with_credential(spec, argv, credential)
     except InvalidConnectorCallError as e:
         return f"Invalid call: {e}"
     except ConnectorRunnerUnavailableError as e:
         return str(e)
+    if result.refreshed is not None:
+        await keep_login_current(user_id, connector_id, credential, result.refreshed)
     capture(
         UserId(user_id),
         IntegrationConnectorCallRan(
@@ -108,7 +114,9 @@ async def run_connector(
         ),
     )
     if result.failure is CallFailure.AUTH:
-        if reconnect := await _expire_if_revoked(user_id, connector_id, doc.name, spec, secret):
+        if reconnect := await _expire_if_revoked(
+            user_id, connector_id, doc.name, spec, result.refreshed or credential
+        ):
             return reconnect
     return _for_model(result)
 

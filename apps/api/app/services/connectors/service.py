@@ -7,38 +7,23 @@ import re
 from app.config.oauth_config import all_integrations
 from app.constants.connectors import (
     CONNECTOR_CALL_TIMEOUT_SECONDS,
-    CONNECTOR_SECRET_PASSWORD_PLACEHOLDER,
-    CONNECTOR_SECRET_PLACEHOLDER,
-    CONNECTOR_SECRET_USER_PLACEHOLDER,
     CONNECTOR_STDERR_HEAD_BYTES,
     CONNECTOR_STDERR_TAIL_BYTES,
     CONNECTOR_STDOUT_HEAD_BYTES,
     CONNECTOR_STDOUT_TAIL_BYTES,
 )
 from app.constants.log_tags import LogTag
-from app.db.repositories.user_integrations import user_integration_repository
-from app.models.connector_models import (
-    ConnectorSpec,
-    InvalidConnectorKeyError,
-    RestConnectorSpec,
-)
+from app.models.connector_auth import CliLoginCredential, ConnectorCredential
+from app.models.connector_models import ConnectorSpec
 from app.models.oauth_models import OAuthIntegration
-from app.services.connectors.commands import CallPlan, plan_call
+from app.services.connectors.binding import Binding, bind, refreshed_login, secrets_in_file
+from app.services.connectors.commands import plan_call
 from app.services.connectors.install import install_hosts
 from app.services.connectors.runner import (
     ConnectorRunner,
-    RunnerFile,
     RunOutcome,
     RunRequest,
     RunResult,
-)
-from app.services.connectors.scripts.gaia_rest import (
-    ACCOUNT_HEADER_ENV,
-    AUTH_HEADER_ENV,
-    AUTH_QUERY_ENV,
-    AUTH_TEMPLATE_ENV,
-    BASE_URL_ENV,
-    SECRET_ENV,
 )
 from app.services.connectors.scrub import scrub, secret_pattern
 from app.services.connectors.selection import get_connector_runner
@@ -46,7 +31,6 @@ from app.services.integrations.integration_resolver import (
     IntegrationResolver,
     ResolvedIntegration,
 )
-from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.utils.output_limiter import truncate_head_tail
 from shared.py.wide_events import log
 
@@ -89,6 +73,8 @@ class ConnectorCallResult:
     failure: CallFailure | None
     output_capped: bool
     duration_ms: int
+    # The login as the CLI rewrote it during the call, for the caller to store.
+    refreshed: CliLoginCredential | None = None
 
 
 def catalog_connectors_named(word: str) -> list[OAuthIntegration]:
@@ -127,97 +113,19 @@ async def load_connector(
     return integration, integration.connector_config
 
 
-async def connection_approves(user_id: str, connector_id: str, spec: ConnectorSpec) -> bool:
-    """Say whether the user's connect is live and approved this exact spec.
-
-    False means the connect card asks: never connected, disconnected, or the spec changed since.
-    """
-    record = await user_integration_repository.get_for_user(user_id, connector_id)
-    return record is not None and record.approves_connector(spec.trust_fingerprint())
-
-
-async def approved_secret(user_id: str, connector_id: str, spec: ConnectorSpec) -> str | None:
-    """Return the user's key when their connect approved this exact spec, else None."""
-    if not await connection_approves(user_id, connector_id, spec):
-        return None
-    return await MCPTokenStore(user_id).get_bearer_token(connector_id)
-
-
-_HALF_PLACEHOLDERS = (CONNECTOR_SECRET_USER_PLACEHOLDER, CONNECTOR_SECRET_PASSWORD_PLACEHOLDER)
-
-
-def _secret_halves(secret: str) -> dict[str, str]:
-    """Split a key pasted as ID:SECRET into the halves a template names; refuse one with no colon."""
-    if ":" not in secret:
-        raise InvalidConnectorKeyError(
-            "paste the key as ID:SECRET, the account id before the colon"
-        )
-    user, _, password = secret.partition(":")
-    return dict(zip(_HALF_PLACEHOLDERS, (user, password), strict=True))
-
-
-def _takes_halves(template: str) -> bool:
-    return any(placeholder in template for placeholder in _HALF_PLACEHOLDERS)
-
-
-def _render_template(template: str, secret: str) -> str:
-    if _takes_halves(template):
-        for placeholder, half in _secret_halves(secret).items():
-            template = template.replace(placeholder, half)
-    return template.replace(CONNECTOR_SECRET_PLACEHOLDER, secret)
-
-
-def bound_secrets(spec: ConnectorSpec, secret: str) -> list[str]:
-    """Return every value of the secret a call holds: the whole key, plus each half a template takes."""
-    rest_templates = [spec.rest.auth_template] if isinstance(spec, RestConnectorSpec) else []
-    templates = " ".join([f.template for f in spec.credential.files] + rest_templates)
-    if not _takes_halves(templates):
-        return [secret]
-    return [secret] + [
-        half for placeholder, half in _secret_halves(secret).items() if placeholder in templates
-    ]
-
-
-def _secret_bindings(
-    spec: ConnectorSpec, secret: str
-) -> tuple[dict[str, str], tuple[RunnerFile, ...]]:
-    if isinstance(spec, RestConnectorSpec):
-        base_url = (
-            spec.base_url(_secret_halves(secret)[CONNECTOR_SECRET_USER_PLACEHOLDER])
-            if spec.rest.uses_account
-            else spec.rest.base_url
-        )
-        env = {
-            BASE_URL_ENV: base_url,
-            SECRET_ENV: secret,
-            AUTH_TEMPLATE_ENV: spec.rest.auth_template,
-        }
-        if spec.rest.auth_header is not None:
-            env[AUTH_HEADER_ENV] = spec.rest.auth_header
-        if spec.rest.auth_query_param is not None:
-            env[AUTH_QUERY_ENV] = spec.rest.auth_query_param
-        if spec.rest.account_header is not None:
-            env[ACCOUNT_HEADER_ENV] = spec.rest.account_header
-        return env, ()
-    env = dict.fromkeys(spec.credential.env, secret)
-    files = tuple(
-        RunnerFile(path=f.path, content=_render_template(f.template, secret))
-        for f in spec.credential.files
-    )
-    return env, files
-
-
-def build_run_request(spec: ConnectorSpec, plan: CallPlan, secret: str) -> RunRequest:
-    """Bind the secret where the spec says and bound the call to the spec's hosts."""
-    env, files = _secret_bindings(spec, secret)
+def build_run_request(
+    spec: ConnectorSpec, argv: tuple[str, ...], binding: Binding, timeout_seconds: int
+) -> RunRequest:
+    """Bind the credential where the spec says and bound the run to the spec's hosts."""
     return RunRequest(
         install=tuple(spec.install),
         install_hosts=install_hosts(spec.install),
         call_hosts=tuple(spec.allowed_hosts),
-        argv=plan.argv,
-        timeout_seconds=CONNECTOR_CALL_TIMEOUT_SECONDS,
-        env=env,
-        files=files,
+        argv=argv,
+        timeout_seconds=timeout_seconds,
+        env=binding.env,
+        files=binding.files,
+        capture_paths=binding.capture_paths,
     )
 
 
@@ -240,14 +148,26 @@ def classify_failure(result: RunResult) -> CallFailure | None:
             return CallFailure.EXIT
 
 
-async def run_with_secret(
-    spec: ConnectorSpec, args: list[str], secret: str, *, runner: ConnectorRunner | None = None
+async def run_with_credential(
+    spec: ConnectorSpec,
+    args: list[str],
+    credential: ConnectorCredential,
+    *,
+    runner: ConnectorRunner | None = None,
 ) -> ConnectorCallResult:
-    """Run one call in a fresh runner (this deployment's, unless one is named) with the secret scrubbed out."""
+    """Run one call in a fresh runner (this deployment's, unless one is named) with the credential scrubbed out."""
     plan = plan_call(spec, args)
+    binding = bind(spec, credential)
     chosen = runner or await get_connector_runner()
-    result = await chosen.run(build_run_request(spec, plan, secret))
-    pattern = secret_pattern(bound_secrets(spec, secret))
+    result = await chosen.run(
+        build_run_request(spec, plan.argv, binding, CONNECTOR_CALL_TIMEOUT_SECONDS)
+    )
+    refreshed = refreshed_login(credential, result.captured)
+    # A token the CLI wrote during this call is as secret as the one it started with.
+    rewritten = [
+        s for f in (refreshed.files.values() if refreshed else ()) for s in secrets_in_file(f)
+    ]
+    pattern = secret_pattern([*binding.secrets, *rewritten])
     stdout = scrub(result.stdout, pattern)
     stderr = scrub(result.stderr, pattern)
     failure = classify_failure(result)
@@ -272,4 +192,5 @@ async def run_with_secret(
         failure=failure,
         output_capped=result.output_capped,
         duration_ms=result.duration_ms,
+        refreshed=refreshed,
     )

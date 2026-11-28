@@ -1,4 +1,7 @@
-import type { UpdateIntegrationAccountRequest } from "@shared/api/generated";
+import type {
+  CliLoginCodeRequest,
+  UpdateIntegrationAccountRequest,
+} from "@shared/api/generated";
 import { api } from "@/lib/api/typed";
 import { sanitizeRedirectUrl } from "@/lib/url-safety";
 
@@ -45,7 +48,7 @@ export const integrationsApi = {
    */
   connectIntegration: async (
     integrationId: string,
-    { bearerToken, accountId }: IntegrationConnectOptions = {},
+    options: IntegrationConnectOptions = {},
   ): Promise<ConnectIntegrationOutcome> => {
     if (typeof window === "undefined")
       return {
@@ -69,11 +72,7 @@ export const integrationsApi = {
       "/api/v1/integrations/connect/{integration_id}",
       {
         path: { integration_id: integrationId.toLowerCase() },
-        body: {
-          redirect_path: redirectPath,
-          bearer_token: bearerToken,
-          account_id: accountId,
-        },
+        body: { ...options, redirect_path: redirectPath },
       },
     );
 
@@ -92,6 +91,35 @@ export const integrationsApi = {
 
     return response;
   },
+
+  /** Where the user's CLI sign-in for a connector is; null when none was started. */
+  getCliLogin: (integrationId: string) =>
+    api.get("/api/v1/integrations/{integration_id}/cli-login", {
+      path: { integration_id: integrationId },
+      silent: true,
+      background: true,
+    }),
+
+  /** Start the connector's CLI sign-in, or get the one already under way. */
+  startCliLogin: (integrationId: string) =>
+    api.post("/api/v1/integrations/{integration_id}/cli-login", {
+      path: { integration_id: integrationId },
+      silent: true,
+    }),
+
+  /** Type the code the provider showed back into the waiting CLI. */
+  submitCliLoginCode: (integrationId: string, body: CliLoginCodeRequest) =>
+    api.post("/api/v1/integrations/{integration_id}/cli-login/code", {
+      path: { integration_id: integrationId },
+      body,
+      silent: true,
+    }),
+
+  cancelCliLogin: (integrationId: string) =>
+    api.delete("/api/v1/integrations/{integration_id}/cli-login", {
+      path: { integration_id: integrationId },
+      silent: true,
+    }),
 
   /**
    * Disconnect an integration. The success toast is fired by the hook caller
@@ -198,7 +226,7 @@ export const integrationsApi = {
    */
   addIntegration: async (
     integrationId: string,
-    bearerToken?: string,
+    options: IntegrationConnectOptions = {},
   ): Promise<AddIntegrationOutcome> => {
     if (typeof window === "undefined") {
       return {
@@ -218,7 +246,7 @@ export const integrationsApi = {
       "/api/v1/integrations/public/{integration_id}/add",
       {
         path: { integration_id: integrationId },
-        body: { redirect_path: redirectPath, bearer_token: bearerToken },
+        body: { ...options, redirect_path: redirectPath },
       },
     );
 

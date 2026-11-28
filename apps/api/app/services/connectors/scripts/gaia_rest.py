@@ -9,7 +9,6 @@ the key elsewhere.
 """
 
 import argparse
-import base64
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import http.client
@@ -17,29 +16,13 @@ import json
 import os
 import ssl
 import sys
-from typing import NoReturn
+from typing import NoReturn, TypedDict
 from urllib.parse import urlencode, urlsplit
 from urllib.request import getproxies_environment
 
 BASE_URL_ENV = "GAIA_CONNECTOR_BASE_URL"
-SECRET_ENV = "GAIA_CONNECTOR_SECRET"
-AUTH_HEADER_ENV = "GAIA_CONNECTOR_AUTH_HEADER"
-AUTH_QUERY_ENV = "GAIA_CONNECTOR_AUTH_QUERY"
-AUTH_TEMPLATE_ENV = "GAIA_CONNECTOR_AUTH_TEMPLATE"
-# A header that carries the account half of a key pasted as ID:SECRET.
-ACCOUNT_HEADER_ENV = "GAIA_CONNECTOR_ACCOUNT_HEADER"
-SECRET_PLACEHOLDER = "{secret}"
-# HTTP Basic: the user pastes "user:password" and the header carries its base64.
-SECRET_BASE64_PLACEHOLDER = "{secret_base64}"
-SECRET_USER_PLACEHOLDER = "{secret_user}"
-SECRET_PASSWORD_PLACEHOLDER = "{secret_password}"
-_TEMPLATE_PLACEHOLDERS = (
-    SECRET_PLACEHOLDER,
-    SECRET_BASE64_PLACEHOLDER,
-    SECRET_USER_PLACEHOLDER,
-    SECRET_PASSWORD_PLACEHOLDER,
-)
-_KEY_SEPARATOR = ":"
+# The credential as GAIA already rendered it: {"headers": {...}, "query": {...}}.
+AUTH_ENV = "GAIA_CONNECTOR_AUTH"
 
 EXIT_OK = 0
 EXIT_NO_RESPONSE = 1
@@ -70,16 +53,20 @@ class PreparedRequest:
     body: bytes | None
 
 
+class Auth(TypedDict):
+    """The rendered credential GAIA hands the helper in AUTH_ENV."""
+
+    headers: dict[str, str]
+    query: dict[str, str]
+
+
 @dataclass(frozen=True)
 class _AuthConfig:
     host: str
     port: int | None
     base_path: str
-    secret_value: str
-    header: str | None
-    query: str | None
-    account_header: str | None
-    account: str
+    headers: Mapping[str, str]
+    query: Mapping[str, str]
 
 
 class _Parser(argparse.ArgumentParser):
@@ -104,25 +91,21 @@ def build_request(argv: Sequence[str], env: Mapping[str, str]) -> PreparedReques
     _check_path(args.path)
 
     query = [_split_pair(item, "=", "--query") for item in args.query]
-    if auth.query is not None:
-        if any(key == auth.query for key, _ in query):
-            raise UsageError(f"--query may not set the auth parameter {auth.query}")
-        query.append((auth.query, auth.secret_value))
+    if taken := {key for key, _ in query} & set(auth.query):
+        raise UsageError(f"--query may not set the auth parameter {sorted(taken)[0]}")
+    query += list(auth.query.items())
 
     headers = {"Accept": "application/json", "User-Agent": "gaia-connector"}
+    auth_headers = {h.lower() for h in auth.headers}
     for item in args.header:
         name, value = _split_pair(item, ":", "--header")
         lowered = name.lower()
-        auth_headers = {h.lower() for h in (auth.header, auth.account_header) if h}
         if lowered in RESERVED_HEADERS or lowered in auth_headers:
             raise UsageError(f"--header may not set {name}")
         if not _is_printable_ascii(name + value):
             raise UsageError("--header names and values must be printable ASCII")
         headers[name] = value.strip()
-    if auth.header is not None:
-        headers[auth.header] = auth.secret_value
-    if auth.account_header is not None:
-        headers[auth.account_header] = auth.account
+    headers.update(auth.headers)
 
     body = None
     if args.json_body is not None:
@@ -139,45 +122,24 @@ def build_request(argv: Sequence[str], env: Mapping[str, str]) -> PreparedReques
 
 def _auth_config(env: Mapping[str, str]) -> _AuthConfig:
     base = urlsplit(env.get(BASE_URL_ENV, ""))
-    secret = env.get(SECRET_ENV, "")
-    header = env.get(AUTH_HEADER_ENV) or None
-    query = env.get(AUTH_QUERY_ENV) or None
-    template = env.get(AUTH_TEMPLATE_ENV, "")
-    account_header = env.get(ACCOUNT_HEADER_ENV) or None
     if base.scheme != "https" or not base.hostname or base.username or base.password:
         raise UsageError(f"{BASE_URL_ENV} must be an https URL with a host")
     if base.query or base.fragment:
         raise UsageError(f"{BASE_URL_ENV} may not carry a query or fragment")
-    if not secret:
-        raise UsageError(f"{SECRET_ENV} is not set")
-    if (header is None) == (query is None):
-        raise UsageError(f"set exactly one of {AUTH_HEADER_ENV} or {AUTH_QUERY_ENV}")
-    if not any(placeholder in template for placeholder in _TEMPLATE_PLACEHOLDERS):
-        raise UsageError(
-            f"{AUTH_TEMPLATE_ENV} must contain one of {', '.join(_TEMPLATE_PLACEHOLDERS)}"
-        )
-    account, separator, password = secret.partition(_KEY_SEPARATOR)
-    two_part = account_header or SECRET_USER_PLACEHOLDER in template
-    if (two_part or SECRET_PASSWORD_PLACEHOLDER in template) and not separator:
-        raise UsageError(f"{SECRET_ENV} must be ID:SECRET for this connector")
-    replacements = {
-        SECRET_BASE64_PLACEHOLDER: base64.b64encode(secret.encode()).decode(),
-        SECRET_USER_PLACEHOLDER: account,
-        SECRET_PASSWORD_PLACEHOLDER: password,
-        SECRET_PLACEHOLDER: secret,
-    }
-    secret_value = template
-    for placeholder, value in replacements.items():
-        secret_value = secret_value.replace(placeholder, value)
+    try:
+        auth: Auth = json.loads(env.get(AUTH_ENV, ""))
+    except json.JSONDecodeError as error:
+        raise UsageError(f"{AUTH_ENV} is not set to the credential's JSON") from error
+    if not (auth["headers"] or auth["query"]):
+        raise UsageError(f"{AUTH_ENV} carries no header or query to authenticate with")
+    if not all(_is_printable_ascii(name + value) for name, value in auth["headers"].items()):
+        raise UsageError(f"{AUTH_ENV} headers must be printable ASCII")
     return _AuthConfig(
         host=base.hostname,
         port=base.port,
         base_path=base.path.rstrip("/"),
-        secret_value=secret_value,
-        header=header,
-        query=query,
-        account_header=account_header,
-        account=account,
+        headers=auth["headers"],
+        query=auth["query"],
     )
 
 

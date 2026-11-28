@@ -538,12 +538,15 @@ class TestAddPublicIntegration:
             mock_user_coll.get_for_user = AsyncMock(return_value=None)
             without_key = await client.post(f"{BASE}/public/conn1/add", json={})
             with_key = await client.post(
-                f"{BASE}/public/conn1/add", json={"bearer_token": "re_live_key"}
+                f"{BASE}/public/conn1/add",
+                json={"connector_fields": {"api_key": "re_live_key"}},
             )
 
         assert without_key.json()["error"] == "bearer_required"
-        assert with_key.json()["status"] == "connected"
-        mock_connect.assert_awaited_once_with(FAKE_USER.user_id, "conn1", "re_live_key")
+        assert with_key.json()["status"] == "connected", with_key.json()
+        mock_connect.assert_awaited_once_with(
+            FAKE_USER.user_id, "conn1", {"api_key": "re_live_key"}
+        )
 
     @pytest.mark.asyncio
     async def test_unexpected_error_returns_500(self, client: AsyncClient) -> None:

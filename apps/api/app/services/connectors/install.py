@@ -7,6 +7,7 @@ present, so nothing it installs can read the user's key at install time.
 
 from collections.abc import Sequence
 from enum import StrEnum
+import hashlib
 import posixpath
 import shlex
 from urllib.parse import urlsplit
@@ -15,6 +16,7 @@ from app.constants.connectors import (
     APT_REGISTRY_HOSTS,
     BINARY_REDIRECT_HOSTS,
     CONNECTOR_BINARY_DIR,
+    CONNECTOR_INSTALL_MARKER_DIR,
     CONNECTOR_NODE_PREFIX,
     CONNECTOR_NODE_SHA256,
     CONNECTOR_NODE_VERSION,
@@ -28,6 +30,10 @@ _UNAME_MACHINE = {CpuArch.AMD64: "x86_64", CpuArch.ARM64: "aarch64"}
 _NODE_DIST_ARCH = {CpuArch.AMD64: "x64", CpuArch.ARM64: "arm64"}
 
 _SCRIPT_HEADER = ("set -euo pipefail", "export DEBIAN_FRONTEND=noninteractive")
+# A step's marker is named by its lines' hash: any change to what it installs runs it again.
+_MARKER_CHARS = 24
+# The apt index is fetched by the first apt step that runs, not once per package.
+_APT_UPDATE_ONCE = '[ -n "${apt_updated:-}" ] || { apt-get update; apt_updated=1; }'
 
 
 class _ArchiveKind(StrEnum):
@@ -60,23 +66,30 @@ def install_hosts(packages: Sequence[InstallPackage]) -> tuple[str, ...]:
 
 
 def install_script(packages: Sequence[InstallPackage]) -> str:
-    """Return the bash script that installs every package as root, failing on the first error."""
+    """Return the bash script that installs every package as root, failing on the first error.
+
+    One step per package, each skipped when its marker shows a runner already ran it, so the
+    connector template (every catalog package) and one connector's own script share markers.
+    """
     by_manager = {
-        manager: [p for p in packages if p.manager is manager] for manager in PackageManager
+        manager: list({p.model_dump_json(): p for p in packages if p.manager is manager}.values())
+        for manager in PackageManager
     }
     lines = list(_SCRIPT_HEADER)
-    if apt := by_manager[PackageManager.APT]:
-        specs = " ".join(shlex.quote(f"{p.name}={p.version}") for p in apt)
-        lines += ["apt-get update", f"apt-get install -y --no-install-recommends {specs}"]
+    for package in by_manager[PackageManager.APT]:
+        spec = shlex.quote(f"{package.name}={package.version}")
+        lines += _once([_APT_UPDATE_ONCE, f"apt-get install -y --no-install-recommends {spec}"])
     if npm := by_manager[PackageManager.NPM]:
-        specs = " ".join(shlex.quote(f"{p.name}@{p.version}") for p in npm)
-        lines += [*_node_lines(), f"npm install -g --no-fund --no-audit {specs}"]
-    if pip := by_manager[PackageManager.PIP]:
-        specs = " ".join(shlex.quote(f"{p.name}=={p.version}") for p in pip)
-        lines.append(f"python3 -m pip install --no-input --no-cache-dir {specs}")
+        lines += _node_lines()
+    for package in npm:
+        spec = shlex.quote(f"{package.name}@{package.version}")
+        lines += _once([f"npm install -g --no-fund --no-audit {spec}"])
+    for package in by_manager[PackageManager.PIP]:
+        spec = shlex.quote(f"{package.name}=={package.version}")
+        lines += _once([f"python3 -m pip install --no-input --no-cache-dir {spec}"])
     binaries = by_manager[PackageManager.BINARY]
     for package in binaries:
-        lines += _for_arch(package.arch, _binary_lines(package))
+        lines += _for_arch(package.arch, _once(_binary_lines(package)))
     for executable in dict.fromkeys(p.name for p in binaries):
         # A spec listing no build for this runner's CPU must fail here, not at the call.
         target = shlex.quote(f"{CONNECTOR_BINARY_DIR}/{executable}")
@@ -84,6 +97,18 @@ def install_script(packages: Sequence[InstallPackage]) -> str:
             f'[ -x {target} ] || {{ echo "no {executable} build for $(uname -m)" >&2; exit 1; }}'
         )
     return "\n".join(lines) + "\n"
+
+
+def _once(step: list[str]) -> list[str]:
+    """Run a step unless its marker exists, and leave the marker once it succeeded."""
+    digest = hashlib.sha256("\n".join(step).encode()).hexdigest()[:_MARKER_CHARS]
+    marker = shlex.quote(f"{CONNECTOR_INSTALL_MARKER_DIR}/{digest}")
+    return [
+        f"if [ ! -e {marker} ]; then",
+        *step,
+        f"mkdir -p {shlex.quote(CONNECTOR_INSTALL_MARKER_DIR)} && touch {marker}",
+        "fi",
+    ]
 
 
 def _node_lines() -> list[str]:
@@ -96,13 +121,15 @@ def _node_lines() -> list[str]:
         )
         lines += _for_arch(
             arch,
-            [
-                *_download_lines(url, CONNECTOR_NODE_SHA256[dist_arch]),
-                f"rm -rf {CONNECTOR_NODE_PREFIX}/lib/node_modules/npm",
-                f'tar -xzf "$work/download" -C {CONNECTOR_NODE_PREFIX} '
-                "--strip-components=1 --no-same-owner",
-                'rm -rf "$work"',
-            ],
+            _once(
+                [
+                    *_download_lines(url, CONNECTOR_NODE_SHA256[dist_arch]),
+                    f"rm -rf {CONNECTOR_NODE_PREFIX}/lib/node_modules/npm",
+                    f'tar -xzf "$work/download" -C {CONNECTOR_NODE_PREFIX} '
+                    "--strip-components=1 --no-same-owner",
+                    'rm -rf "$work"',
+                ]
+            ),
         )
     node = f"{CONNECTOR_NODE_PREFIX}/bin/node"
     return [

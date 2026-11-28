@@ -1,38 +1,49 @@
-"""GAIA Cloud's connector runner: one fresh E2B sandbox per call, killed when the call ends.
+"""GAIA Cloud's connector runner: one fresh E2B sandbox per call or login, killed when it ends.
 
 The install phase reaches only the registries and download hosts, with no
 secret present. Egress is then narrowed to the spec's hosts before the
-credential files are written and the call runs. E2B matches "*.domain" in
+credential files are written and the command runs. E2B matches "*.domain" in
 allow_out against subdomains only, so the apex needs its own entry.
 """
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
+import posixpath
 import shlex
 import time
 
 from e2b import AsyncSandbox, AuthenticationException, CommandExitException, SandboxException
-from e2b.sandbox.filesystem.filesystem import WriteEntry
+from e2b.sandbox.filesystem.filesystem import FileType, WriteEntry
 from e2b.sandbox.network import ALL_TRAFFIC
+from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
 
+from app.config.settings import settings
 from app.constants.connectors import (
+    CLI_LOGIN_ASIDE_TIMEOUT_SECONDS,
+    CLI_LOGIN_RUNNER_SLACK_SECONDS,
     CONNECTOR_E2B_PURPOSE,
-    CONNECTOR_E2B_TEMPLATE,
     CONNECTOR_INSTALL_TIMEOUT_SECONDS,
     CONNECTOR_REST_HELPER,
     CONNECTOR_SANDBOX_LIFETIME_SECONDS,
 )
 from app.constants.log_tags import LogTag
+from app.constants.sandbox import SANDBOX_USER_HOME
 from app.services.connectors.install import install_script
 from app.services.connectors.rest_helper import REST_HELPER_SOURCE
 from app.services.connectors.runner import (
     CappedOutput,
+    CapturedFiles,
+    CaptureLimitError,
+    LoginOutput,
     RunnerFile,
+    RunnerNotReadyError,
     RunOutcome,
     RunRequest,
     RunResult,
     failed_before_call,
+    kept_capture,
     run_result,
     runner_path,
 )
@@ -44,70 +55,114 @@ _ROOT_USER = "root"
 _CALL_USER = "user"
 # E2B's own command timeout is off: the runner kills at its deadline itself.
 _NO_SDK_TIMEOUT = 0
+# How deep a captured dir is read: a CLI's config dir is shallow.
+_CAPTURE_DEPTH = 8
 
 
 class E2BConnectorRunner:
-    """Run each connector call in its own throwaway E2B sandbox."""
+    """Run each connector call, or one login, in its own throwaway E2B sandbox."""
 
     async def run(self, request: RunRequest) -> RunResult:
         started = time.monotonic()
-        api_key = await resolved_e2b_api_key()
-        if not api_key:
-            return failed_before_call(
+        try:
+            async with _prepared(request, CONNECTOR_SANDBOX_LIFETIME_SECONDS, started) as sandbox:
+                return await _call(sandbox, request, started)
+        except RunnerNotReadyError as error:
+            return error.result
+
+    @asynccontextmanager
+    async def login(self, request: RunRequest) -> AsyncIterator["_E2BLogin"]:
+        started = time.monotonic()
+        lifetime = (
+            CONNECTOR_INSTALL_TIMEOUT_SECONDS
+            + request.timeout_seconds
+            + CLI_LOGIN_RUNNER_SLACK_SECONDS
+        )
+        async with _prepared(request, lifetime, started) as sandbox:
+            session = _E2BLogin(sandbox, request.env)
+            try:
+                await session.start(request.argv)
+                yield session
+            finally:
+                session.stop()
+
+
+@asynccontextmanager
+async def _prepared(
+    request: RunRequest, lifetime_seconds: int, started: float
+) -> AsyncIterator[AsyncSandbox]:
+    """Yield a sandbox with the install done, egress narrowed to call_hosts and the files written."""
+    api_key = await resolved_e2b_api_key()
+    if not api_key:
+        raise RunnerNotReadyError(
+            failed_before_call(
                 RunOutcome.RUNNER_UNAVAILABLE, "no E2B API key is configured", started
             )
-        try:
-            sandbox = await AsyncSandbox.create(
-                template=CONNECTOR_E2B_TEMPLATE,
-                timeout=CONNECTOR_SANDBOX_LIFETIME_SECONDS,
-                api_key=api_key,
-                metadata={"purpose": CONNECTOR_E2B_PURPOSE},
-                network={
-                    "allow_out": sorted({*request.install_hosts, *request.call_hosts}),
-                    "deny_out": [ALL_TRAFFIC],
-                },
-            )
-        except (SandboxException, AuthenticationException) as error:
-            log.warning(f"{LogTag.SANDBOX} connector sandbox create failed", error=str(error))
-            return failed_before_call(
+        )
+    try:
+        sandbox = await AsyncSandbox.create(
+            template=settings.E2B_CONNECTOR_TEMPLATE,
+            timeout=lifetime_seconds,
+            api_key=api_key,
+            metadata={"purpose": CONNECTOR_E2B_PURPOSE},
+            network={
+                "allow_out": sorted({*request.install_hosts, *request.call_hosts}),
+                "deny_out": [ALL_TRAFFIC],
+            },
+        )
+    except (SandboxException, AuthenticationException) as error:
+        log.warning(f"{LogTag.SANDBOX} connector sandbox create failed", error=str(error))
+        raise RunnerNotReadyError(
+            failed_before_call(
                 RunOutcome.RUNNER_UNAVAILABLE, f"E2B sandbox create failed: {error}", started
             )
-        try:
-            return await _run_in(sandbox, request, started)
-        except (SandboxException, AuthenticationException) as error:
-            # The sandbox died or refused mid-call: the call never finished, so it is the runner's failure.
-            log.warning(f"{LogTag.SANDBOX} connector sandbox failed mid-call", error=str(error))
-            return failed_before_call(
-                RunOutcome.RUNNER_UNAVAILABLE, f"E2B sandbox failed mid-call: {error}", started
-            )
-        finally:
-            await sandbox.kill()
-
-
-async def _run_in(sandbox: AsyncSandbox, request: RunRequest, started: float) -> RunResult:
-    if request.install:
-        install = await _run_command(
-            sandbox,
-            install_script(request.install),
-            user=_ROOT_USER,
-            envs={},
-            deadline_seconds=CONNECTOR_INSTALL_TIMEOUT_SECONDS,
+        ) from error
+    try:
+        await _install(sandbox, request, started)
+        await sandbox.update_network(
+            {"allow_out": list(request.call_hosts), "deny_out": [ALL_TRAFFIC]}
         )
-        if install.timed_out:
-            return failed_before_call(
+        files = [*request.files, RunnerFile(CONNECTOR_REST_HELPER, REST_HELPER_SOURCE.encode())]
+        await sandbox.files.write_files(
+            [WriteEntry(path=runner_path(f.path), data=f.content) for f in files],
+            user=_CALL_USER,
+        )
+        yield sandbox
+    except (SandboxException, AuthenticationException) as error:
+        # The sandbox died or refused mid-run: the command never finished, so it is the runner's failure.
+        log.warning(f"{LogTag.SANDBOX} connector sandbox failed mid-run", error=str(error))
+        raise RunnerNotReadyError(
+            failed_before_call(
+                RunOutcome.RUNNER_UNAVAILABLE, f"E2B sandbox failed mid-run: {error}", started
+            )
+        ) from error
+    finally:
+        await sandbox.kill()
+
+
+async def _install(sandbox: AsyncSandbox, request: RunRequest, started: float) -> None:
+    if not request.install:
+        return
+    install = await _run_command(
+        sandbox,
+        install_script(request.install),
+        user=_ROOT_USER,
+        envs={},
+        deadline_seconds=CONNECTOR_INSTALL_TIMEOUT_SECONDS,
+    )
+    if install.timed_out:
+        raise RunnerNotReadyError(
+            failed_before_call(
                 RunOutcome.INSTALL_FAILED,
                 f"install did not finish within {CONNECTOR_INSTALL_TIMEOUT_SECONDS}s",
                 started,
             )
-        if install.exit_code != 0:
-            return install.result(RunOutcome.INSTALL_FAILED, started)
+        )
+    if install.exit_code != 0:
+        raise RunnerNotReadyError(install.result(RunOutcome.INSTALL_FAILED, started))
 
-    await sandbox.update_network({"allow_out": list(request.call_hosts), "deny_out": [ALL_TRAFFIC]})
-    files = [*request.files, RunnerFile(CONNECTOR_REST_HELPER, REST_HELPER_SOURCE)]
-    await sandbox.files.write_files(
-        [WriteEntry(path=runner_path(f.path), data=f.content) for f in files], user=_CALL_USER
-    )
 
+async def _call(sandbox: AsyncSandbox, request: RunRequest, started: float) -> RunResult:
     call = await _run_command(
         sandbox,
         shlex.join(request.argv) + " < /dev/null",
@@ -118,7 +173,106 @@ async def _run_in(sandbox: AsyncSandbox, request: RunRequest, started: float) ->
     if call.timed_out:
         call.stderr.add(f"\nthe call did not finish within {request.timeout_seconds}s")
         return call.result(RunOutcome.TIMEOUT, started)
-    return call.result(RunOutcome.OK if call.exit_code == 0 else RunOutcome.EXIT_NONZERO, started)
+    outcome = RunOutcome.OK if call.exit_code == 0 else RunOutcome.EXIT_NONZERO
+    captured = None
+    if request.capture_paths:
+        try:
+            captured = await capture(sandbox, request.capture_paths)
+        except CaptureLimitError as error:
+            # The call's own result stands; the stored login just isn't refreshed from it.
+            log.error(f"{LogTag.SANDBOX} connector capture over its limit", error=str(error))
+    return call.result(outcome, started, captured)
+
+
+async def capture(sandbox: AsyncSandbox, paths: tuple[str, ...]) -> CapturedFiles:
+    """Read each ~/ file, or every file under each ~/ dir, the CLI wrote; a symlink is never followed."""
+    found: list[tuple[str, bytes]] = []
+    for path in paths:
+        absolute = runner_path(path)
+        if not await sandbox.files.exists(absolute, user=_CALL_USER):
+            continue
+        info = await sandbox.files.get_info(absolute, user=_CALL_USER)
+        if info.symlink_target is not None:
+            continue
+        if info.type is FileType.FILE:
+            entries = [absolute]
+        elif info.type is FileType.DIR:
+            listed = await sandbox.files.list(absolute, depth=_CAPTURE_DEPTH, user=_CALL_USER)
+            # E2B reports a link by its target's type: only its symlink_target tells it apart.
+            entries = [
+                e.path for e in listed if e.type is FileType.FILE and e.symlink_target is None
+            ]
+        else:
+            continue
+        for entry in entries:
+            content = await sandbox.files.read(entry, format="bytes", user=_CALL_USER)
+            found.append((f"~/{posixpath.relpath(entry, SANDBOX_USER_HOME)}", bytes(content)))
+    return kept_capture(found)
+
+
+class _E2BLogin:
+    """A login's commands in one E2B sandbox: each one's output arrives through its handle's callbacks."""
+
+    def __init__(self, sandbox: AsyncSandbox, env: Mapping[str, str]) -> None:
+        self._sandbox = sandbox
+        self._env = dict(env)
+        self._handle: AsyncCommandHandle | None = None
+        self._output = LoginOutput()
+        self._exit_code: int | None = None
+        self._waiter: asyncio.Future[None] | None = None
+
+    async def start(self, argv: tuple[str, ...]) -> None:
+        output = LoginOutput()
+        handle = await self._sandbox.commands.run(
+            shlex.join(argv),
+            background=True,
+            envs=self._env,
+            user=_CALL_USER,
+            stdin=True,
+            timeout=_NO_SDK_TIMEOUT,
+            on_stdout=output.add,
+            on_stderr=output.add,
+        )
+        self._handle, self._output, self._exit_code = handle, output, None
+        self._waiter = asyncio.ensure_future(self._wait(handle, output))
+
+    async def _wait(self, handle: AsyncCommandHandle, output: LoginOutput) -> None:
+        try:
+            self._exit_code = (await handle.wait()).exit_code
+        except CommandExitException as error:
+            self._exit_code = error.exit_code
+        finally:
+            output.close()
+
+    async def read(self, timeout: float) -> str | None:
+        return await self._output.read(timeout)
+
+    async def write(self, text: str) -> None:
+        assert self._handle is not None  # pragma: no mutate
+        await self._handle.send_stdin(text)
+
+    @property
+    def exit_code(self) -> int | None:
+        return self._exit_code
+
+    async def run_aside(self, argv: tuple[str, ...]) -> tuple[int, str]:
+        try:
+            done = await self._sandbox.commands.run(
+                shlex.join(argv),
+                envs=self._env,
+                user=_CALL_USER,
+                timeout=CLI_LOGIN_ASIDE_TIMEOUT_SECONDS,
+            )
+        except CommandExitException as error:
+            return error.exit_code, error.stdout + error.stderr
+        return done.exit_code, done.stdout + done.stderr
+
+    async def capture(self, paths: tuple[str, ...]) -> CapturedFiles:
+        return await capture(self._sandbox, paths)
+
+    def stop(self) -> None:
+        if self._waiter is not None:
+            self._waiter.cancel()
 
 
 @dataclass(frozen=True)
@@ -130,8 +284,10 @@ class _Finished:
     stdout: CappedOutput
     stderr: CappedOutput
 
-    def result(self, outcome: RunOutcome, started: float) -> RunResult:
-        return run_result(outcome, self.exit_code, self.stdout, self.stderr, started)
+    def result(
+        self, outcome: RunOutcome, started: float, captured: CapturedFiles | None = None
+    ) -> RunResult:
+        return run_result(outcome, self.exit_code, self.stdout, self.stderr, started, captured)
 
 
 async def _run_command(

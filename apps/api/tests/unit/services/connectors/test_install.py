@@ -1,4 +1,4 @@
-"""The install script's shape and hosts, and its checksum gate run for real in a local bash."""
+"""The install script's shape and hosts, and its checksum gate and step markers run for real in a local bash."""
 
 import hashlib
 from pathlib import Path
@@ -8,6 +8,7 @@ import subprocess
 import pytest
 
 from app.constants.connectors import (
+    CONNECTOR_INSTALL_MARKER_DIR,
     CONNECTOR_NODE_VERSION,
     NODE_DIST_HOSTS,
     NPM_REGISTRY_HOSTS,
@@ -39,6 +40,37 @@ def _binary(
 
 def _pkg(manager: PackageManager, name: str, version: str = "1.2.3") -> InstallPackage:
     return InstallPackage(manager=manager, name=name, version=version)
+
+
+# A stand-in that records how it was called instead of installing anything.
+_RECORD = 'echo "$(basename "$0") $*" >> "$HOME/ran.log"'
+# A curl stand-in that "downloads" known bytes, so the real sha256sum gate runs offline.
+_CURL_PRINTING = 'while [ "$1" != "-o" ]; do shift; done\nprintf {body} > "$2"'
+
+
+def _fake_tools(tmp_path: Path, tools: dict[str, str]) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    for name, body in tools.items():
+        tool = bin_dir / name
+        tool.write_text(f"#!/bin/bash\n{body}\n")
+        tool.chmod(0o755)
+
+
+def _bash(script: str, tmp_path: Path) -> subprocess.CompletedProcess[str]:
+    """Run an install script as this user, its step markers under tmp_path instead of /usr/local."""
+    return subprocess.run(
+        ["bash", "-c", script.replace(CONNECTOR_INSTALL_MARKER_DIR, str(tmp_path / "installed"))],
+        env={"PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin:/sbin", "HOME": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _ran(tmp_path: Path) -> list[str]:
+    log = tmp_path / "ran.log"
+    return log.read_text().splitlines() if log.exists() else []
 
 
 def test_install_hosts_cover_each_manager_once_and_sorted() -> None:
@@ -98,9 +130,6 @@ def test_each_manager_installs_exactly_its_pinned_versions() -> None:
     lines = script.splitlines()
     assert lines[0] == "set -euo pipefail"
     assert "apt-get install -y --no-install-recommends jq=1.6-2.1" in lines
-    assert lines.index("apt-get update") < lines.index(
-        "apt-get install -y --no-install-recommends jq=1.6-2.1"
-    )
     assert "npm install -g --no-fund --no-audit @railway/cli@3.17.0" in lines
     assert "python3 -m pip install --no-input --no-cache-dir httpie==3.2.4" in lines
 
@@ -141,44 +170,25 @@ def test_a_binary_name_must_be_a_bare_executable_name() -> None:
 def test_a_checksum_mismatch_fails_the_install_before_anything_is_installed(
     tmp_path: Path,
 ) -> None:
-    # A curl stand-in on PATH "downloads" known bytes, so the real sha256sum gate runs offline.
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    fake_curl = bin_dir / "curl"
-    fake_curl.write_text(
-        '#!/bin/bash\nwhile [ "$1" != "-o" ]; do shift; done\nprintf tampered > "$2"\n'
-    )
-    fake_curl.chmod(0o755)
-    marker = tmp_path / "after-checksum"
+    _fake_tools(tmp_path, {"curl": _CURL_PRINTING.format(body="tampered")})
+    past_the_gate = tmp_path / "past-the-gate"
     expected = hashlib.sha256(b"the real release").hexdigest()
     script = install_script(
         [_binary(url="https://dl.example.org/tool", sha256=expected, archive_member=None)]
     )
-    script = script.replace("install -m 0755", f"touch {marker} && install -m 0755")
+    script = script.replace("install -m 0755", f"touch {past_the_gate} && install -m 0755")
 
-    ran = subprocess.run(
-        ["bash", "-c", script],
-        env={"PATH": f"{bin_dir}:/usr/bin:/bin:/sbin", "HOME": str(tmp_path)},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    ran = _bash(script, tmp_path)
 
     assert ran.returncode != 0
     assert "FAILED" in ran.stdout + ran.stderr
-    assert not marker.exists()
+    assert not past_the_gate.exists()
 
 
 @pytest.mark.skipif(shutil.which("sha256sum") is None, reason="needs coreutils sha256sum")
 def test_a_matching_checksum_passes_the_gate(tmp_path: Path) -> None:
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    fake_curl = bin_dir / "curl"
-    fake_curl.write_text(
-        '#!/bin/bash\nwhile [ "$1" != "-o" ]; do shift; done\nprintf genuine > "$2"\n'
-    )
-    fake_curl.chmod(0o755)
-    marker = tmp_path / "after-checksum"
+    _fake_tools(tmp_path, {"curl": _CURL_PRINTING.format(body="genuine")})
+    past_the_gate = tmp_path / "past-the-gate"
     script = install_script(
         [
             _binary(
@@ -189,39 +199,23 @@ def test_a_matching_checksum_passes_the_gate(tmp_path: Path) -> None:
         ]
     )
     install_line = next(line for line in script.splitlines() if line.startswith("install "))
-    script = script.replace(install_line, f"touch {marker}")
+    script = script.replace(install_line, f"touch {past_the_gate}")
     # The stand-in installs nothing, so drop the check that the executable landed.
     script = "\n".join(line for line in script.splitlines() if not line.startswith("[ -x "))
 
-    ran = subprocess.run(
-        ["bash", "-c", script],
-        env={"PATH": f"{bin_dir}:/usr/bin:/bin:/sbin", "HOME": str(tmp_path)},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    ran = _bash(script, tmp_path)
 
     assert ran.returncode == 0, ran.stderr
-    assert marker.exists()
+    assert past_the_gate.exists()
 
 
 def test_a_binary_for_another_cpu_is_skipped_and_the_install_fails_naming_the_gap(
     tmp_path: Path,
 ) -> None:
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    fake_uname = bin_dir / "uname"
-    fake_uname.write_text("#!/bin/bash\necho aarch64\n")
-    fake_uname.chmod(0o755)
+    _fake_tools(tmp_path, {"uname": "echo aarch64"})
     script = install_script([_binary(arch=CpuArch.AMD64)])
 
-    ran = subprocess.run(
-        ["bash", "-c", script],
-        env={"PATH": f"{bin_dir}:/usr/bin:/bin:/sbin", "HOME": str(tmp_path)},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    ran = _bash(script, tmp_path)
 
     assert ran.returncode != 0
     assert "no tool build for aarch64" in ran.stderr
@@ -235,3 +229,44 @@ def test_each_arch_build_runs_only_on_its_own_cpu() -> None:
     assert 'if [ "$(uname -m)" = x86_64 ]; then' in script
     assert 'if [ "$(uname -m)" = aarch64 ]; then' in script
     assert script.count("[ -x /usr/local/bin/tool ]") == 1
+
+
+def test_the_apt_index_is_fetched_once_before_the_first_apt_install(tmp_path: Path) -> None:
+    _fake_tools(tmp_path, {"apt-get": _RECORD})
+    script = install_script(
+        [_pkg(PackageManager.APT, "jq", "1.6-2.1"), _pkg(PackageManager.APT, "zip", "3.0-13")]
+    )
+
+    ran = _bash(script, tmp_path)
+
+    assert ran.returncode == 0, ran.stderr
+    assert _ran(tmp_path) == [
+        "apt-get update",
+        "apt-get install -y --no-install-recommends jq=1.6-2.1",
+        "apt-get install -y --no-install-recommends zip=3.0-13",
+    ]
+
+
+def test_a_runner_whose_template_installed_a_superset_installs_nothing_again(
+    tmp_path: Path,
+) -> None:
+    _fake_tools(tmp_path, {"apt-get": _RECORD, "python3": _RECORD})
+    jq = _pkg(PackageManager.APT, "jq", "1.6-2.1")
+    httpie = _pkg(PackageManager.PIP, "httpie", "3.2.4")
+    template = install_script(
+        [jq, _pkg(PackageManager.APT, "zip", "3.0-13"), httpie, _pkg(PackageManager.PIP, "rich")]
+    )
+    assert _bash(template, tmp_path).returncode == 0
+    assert [line.split()[-1] for line in _ran(tmp_path)] == [
+        "update",
+        "jq=1.6-2.1",
+        "zip=3.0-13",
+        "httpie==3.2.4",
+        "rich==1.2.3",
+    ]
+    (tmp_path / "ran.log").unlink()
+
+    ran = _bash(install_script([httpie, jq]), tmp_path)
+
+    assert ran.returncode == 0, ran.stderr
+    assert _ran(tmp_path) == []

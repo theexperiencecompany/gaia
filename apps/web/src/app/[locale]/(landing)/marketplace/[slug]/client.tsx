@@ -123,6 +123,7 @@ export function IntegrationDetailClient({
         integrationId={add.bearer.integrationId}
         integrationName={add.bearer.integrationName}
         onSubmit={add.bearer.submit}
+        onSignedIn={add.bearer.signedIn}
       />
     </div>
   );

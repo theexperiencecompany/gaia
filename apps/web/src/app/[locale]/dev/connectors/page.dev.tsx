@@ -6,6 +6,7 @@ import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 
 import { ApprovalSection } from "./ApprovalSection";
 import { ChatCardSection } from "./ChatCardSection";
+import { CliLoginSection } from "./CliLoginSection";
 import { IntegrationRowsSection } from "./IntegrationRowsSection";
 import { KeyInfoSection } from "./KeyInfoSection";
 import { ModalsSection } from "./ModalsSection";
@@ -30,6 +31,7 @@ export default function ConnectorGalleryPage(): JSX.Element {
         {transportReady ? (
           <>
             <ChatCardSection ownerId={ownerId} />
+            <CliLoginSection />
             <KeyInfoSection />
             <ApprovalSection />
             <IntegrationRowsSection ownerId={ownerId} />

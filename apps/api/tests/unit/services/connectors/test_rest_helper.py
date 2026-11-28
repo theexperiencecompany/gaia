@@ -1,4 +1,4 @@
-"""The REST helper run as the runner runs it, against a local HTTPS server that records every request."""
+"""The REST helper run as the runner runs it, with the env GAIA's binding gives it, against a local HTTPS server."""
 
 import base64
 from collections.abc import Iterator
@@ -12,6 +12,7 @@ import ssl
 import subprocess
 import sys
 import threading
+from typing import Any
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -19,18 +20,22 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 import pytest
 
+from app.models.connector_auth import KeyCredential
+from app.models.connector_models import ConnectorSpec
+from app.services.connectors.binding import bind
 from app.services.connectors.rest_helper import REST_HELPER_SOURCE
-from app.services.connectors.scripts.gaia_rest import (
-    ACCOUNT_HEADER_ENV,
-    AUTH_HEADER_ENV,
-    AUTH_QUERY_ENV,
-    AUTH_TEMPLATE_ENV,
-    BASE_URL_ENV,
-    SECRET_ENV,
-)
+from app.services.connectors.scripts.gaia_rest import AUTH_ENV, BASE_URL_ENV
+from tests.connector_factories import make_connector_spec
 
 _SECRET = "sk-live-0123456789"  # pragma: allowlist secret
 _LOCALHOST = "127.0.0.1"
+_RESEND = make_connector_spec("rest")
+_ALGOLIA = make_connector_spec("rest_account")
+
+
+def _rest_key(**binding: Any) -> ConnectorSpec:
+    key = {"kind": "key", "fields": [{"name": "api_key", "label": "k"}], **binding}
+    return make_connector_spec("rest", auth=[key])
 
 
 @dataclass
@@ -128,19 +133,17 @@ def _run(
     tmp_path: Path,
     server: _Server,
     *args: str,
-    auth: dict[str, str] | None = None,
-    secret: str = _SECRET,
+    spec: ConnectorSpec = _RESEND,
+    values: dict[str, str] | None = None,
+    env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    env = {
-        BASE_URL_ENV: server.base_url,
-        SECRET_ENV: secret,
-        AUTH_TEMPLATE_ENV: "Bearer {secret}",
-        "SSL_CERT_FILE": str(server.cert_file),
-        **(auth if auth is not None else {AUTH_HEADER_ENV: "Authorization"}),
-    }
+    """Run the helper with the env bind() gives spec's key, pointed at the local server."""
+    if env is None:
+        bound = bind(spec, KeyCredential(values=values or {"api_key": _SECRET}))
+        env = {**bound.env, BASE_URL_ENV: server.base_url}
     return subprocess.run(
         [sys.executable, "-I", str(_helper(tmp_path)), *args],
-        env=env,
+        env={**env, "SSL_CERT_FILE": str(server.cert_file)},
         capture_output=True,
         text=True,
         timeout=30,
@@ -159,29 +162,40 @@ def test_a_get_sends_the_key_in_the_auth_header_and_prints_the_body(
     assert [s.headers["Authorization"] for s in server.seen] == [f"Bearer {_SECRET}"]
 
 
-def test_a_basic_auth_template_sends_the_pasted_user_and_password_base64_encoded(
-    tmp_path: Path, server: _Server
-) -> None:
-    auth = {AUTH_HEADER_ENV: "Authorization", AUTH_TEMPLATE_ENV: "Basic {secret_base64}"}
+def test_basic_auth_sends_its_two_fields_base64_encoded(tmp_path: Path, server: _Server) -> None:
+    spec = make_connector_spec(
+        "rest",
+        auth=[
+            {
+                "kind": "key",
+                "fields": [
+                    {"name": "account_sid", "label": "SID", "input": "text"},
+                    {"name": "auth_token", "label": "Token"},
+                ],
+                "basic": {"username": "{account_sid}", "password": "{auth_token}"},
+            }
+        ],
+    )
 
-    ran = _run(tmp_path, server, "GET", "/user", auth=auth)
+    ran = _run(
+        tmp_path,
+        server,
+        "GET",
+        "/user",
+        spec=spec,
+        values={"account_sid": "AC123", "auth_token": _SECRET},
+    )
 
     assert ran.returncode == 0, ran.stderr
-    expected = base64.b64encode(_SECRET.encode()).decode()
+    expected = base64.b64encode(f"AC123:{_SECRET}".encode()).decode()
     assert [s.headers["Authorization"] for s in server.seen] == [f"Basic {expected}"]
 
 
-_ACCOUNT_AUTH = {
-    AUTH_HEADER_ENV: "X-Algolia-API-Key",
-    AUTH_TEMPLATE_ENV: "{secret_password}",
-    ACCOUNT_HEADER_ENV: "X-Algolia-Application-Id",
-}
+_ALGOLIA_VALUES = {"app_id": "LATENCY", "api_key": _SECRET}
 
 
-def test_a_two_part_key_sends_its_account_half_and_key_half_in_their_own_headers(
-    tmp_path: Path, server: _Server
-) -> None:
-    ran = _run(tmp_path, server, "GET", "/user", auth=_ACCOUNT_AUTH, secret=f"LATENCY:{_SECRET}")
+def test_two_fields_go_in_their_own_headers(tmp_path: Path, server: _Server) -> None:
+    ran = _run(tmp_path, server, "GET", "/user", spec=_ALGOLIA, values=_ALGOLIA_VALUES)
 
     assert ran.returncode == 0, ran.stderr
     (seen,) = server.seen
@@ -189,7 +203,7 @@ def test_a_two_part_key_sends_its_account_half_and_key_half_in_their_own_headers
     assert seen.headers["X-Algolia-Application-Id"] == "LATENCY"
 
 
-def test_the_account_header_cannot_be_set_by_the_call(tmp_path: Path, server: _Server) -> None:
+def test_an_auth_header_cannot_be_set_by_the_call(tmp_path: Path, server: _Server) -> None:
     ran = _run(
         tmp_path,
         server,
@@ -197,8 +211,8 @@ def test_the_account_header_cannot_be_set_by_the_call(tmp_path: Path, server: _S
         "/user",
         "--header",
         "X-Algolia-Application-Id:OTHER",
-        auth=_ACCOUNT_AUTH,
-        secret=f"LATENCY:{_SECRET}",
+        spec=_ALGOLIA,
+        values=_ALGOLIA_VALUES,
     )
 
     assert ran.returncode == 2
@@ -208,11 +222,11 @@ def test_the_account_header_cannot_be_set_by_the_call(tmp_path: Path, server: _S
 def test_query_auth_puts_the_key_in_its_parameter_not_a_header(
     tmp_path: Path, server: _Server
 ) -> None:
-    ran = _run(tmp_path, server, "GET", "/user", auth={AUTH_QUERY_ENV: "api_key"})
+    ran = _run(tmp_path, server, "GET", "/user", spec=_rest_key(query={"api_key": "{api_key}"}))
 
     assert ran.returncode == 0, ran.stderr
     (seen,) = server.seen
-    assert seen.path == "/v1/user?api_key=Bearer+sk-live-0123456789"
+    assert seen.path == f"/v1/user?api_key={_SECRET}"
     assert "Authorization" not in seen.headers
 
 
@@ -289,7 +303,7 @@ def test_a_custom_auth_header_cannot_be_overridden_either(tmp_path: Path, server
         "/user",
         "--header",
         "X-Api-Key: mine",
-        auth={AUTH_HEADER_ENV: "X-API-Key"},
+        spec=_rest_key(headers={"X-API-Key": "{api_key}"}),
     )
 
     assert ran.returncode == 2
@@ -300,7 +314,13 @@ def test_the_auth_query_parameter_cannot_be_set_by_the_caller(
     tmp_path: Path, server: _Server
 ) -> None:
     ran = _run(
-        tmp_path, server, "GET", "/user", "--query", "api_key=x", auth={AUTH_QUERY_ENV: "api_key"}
+        tmp_path,
+        server,
+        "GET",
+        "/user",
+        "--query",
+        "api_key=x",
+        spec=_rest_key(query={"api_key": "{api_key}"}),
     )
 
     assert ran.returncode == 2
@@ -341,17 +361,15 @@ def test_a_base_url_that_is_not_plain_https_is_refused(
     assert server.seen == []
 
 
-def test_both_or_neither_auth_slot_is_a_usage_error(tmp_path: Path, server: _Server) -> None:
-    both = _run(
-        tmp_path,
-        server,
-        "GET",
-        "/user",
-        auth={AUTH_HEADER_ENV: "Authorization", AUTH_QUERY_ENV: "api_key"},
+@pytest.mark.parametrize("auth", ["", "not json", json.dumps({"headers": {}, "query": {}})])
+def test_a_call_with_no_credential_to_send_is_a_usage_error(
+    tmp_path: Path, server: _Server, auth: str
+) -> None:
+    ran = _run(
+        tmp_path, server, "GET", "/user", env={BASE_URL_ENV: server.base_url, AUTH_ENV: auth}
     )
-    neither = _run(tmp_path, server, "GET", "/user", auth={})
 
-    assert (both.returncode, neither.returncode) == (2, 2)
+    assert ran.returncode == 2
     assert server.seen == []
 
 

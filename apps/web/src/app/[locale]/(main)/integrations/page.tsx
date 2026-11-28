@@ -65,11 +65,12 @@ export default function IntegrationsPage() {
   const clearSelection = useCallback(() => setSelectedIntegrationId(null), []);
   const [isSupportModalOpen, setIsSupportModalOpen] = useState(false);
 
-  // Bearer-token connect modal (MCP `status=bearer_required` flow).
+  // Credential connect modal (`status=bearer_required`): an MCP token or a connector's fields.
   const bearer = useBearerTokenModal({
-    connect: (id, token) => integrationsApi.addIntegration(id, token),
-    onConnected: (_id, result) => {
-      toast.success(`Connected to ${result.name}`);
+    connect: (id, credentials) =>
+      integrationsApi.addIntegration(id, credentials),
+    onConnected: ({ integrationName }) => {
+      toast.success(`Connected to ${integrationName}`);
       invalidateIntegrationCaches(queryClient);
     },
   });
@@ -148,9 +149,7 @@ export default function IntegrationsPage() {
       }
     },
     onConnectRequested: (integrationId, accountId) => {
-      void connectIntegration(integrationId, {
-        accountId: accountId ?? undefined,
-      });
+      void connectIntegration(integrationId, { account_id: accountId });
     },
     onConnectLinkFailed: (reason) => {
       const messages: Partial<Record<string, string>> =
@@ -259,6 +258,7 @@ export default function IntegrationsPage() {
         integrationId={bearer.integrationId}
         integrationName={bearer.integrationName}
         onSubmit={bearer.submit}
+        onSignedIn={bearer.signedIn}
       />
     </div>
   );

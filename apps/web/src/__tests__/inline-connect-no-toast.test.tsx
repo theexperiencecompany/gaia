@@ -72,7 +72,9 @@ describe("a connect from the chat card", () => {
       wrapper: withQueryClient,
     });
 
-    await act(() => result.current.connect("re_wrong"));
+    await act(() =>
+      result.current.connect({ connector_fields: { api_key: "re_wrong" } }),
+    );
 
     expect(result.current.phase).toBe("failed");
     expect(result.current.error).toBe(REFUSED);
@@ -90,7 +92,9 @@ describe("a connect from the chat card", () => {
       wrapper: withQueryClient,
     });
 
-    await act(() => result.current.connect("re_right"));
+    await act(() =>
+      result.current.connect({ connector_fields: { api_key: "re_right" } }),
+    );
 
     expect(result.current.accountLabel).toBe("heygaia.io");
     expect(toastsRaised()).toBe(0);

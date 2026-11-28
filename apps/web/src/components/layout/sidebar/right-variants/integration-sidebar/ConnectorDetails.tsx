@@ -6,6 +6,7 @@ import type { ConnectorCardInfo } from "@shared/api/generated";
 
 import { ConnectorKeyInfo } from "@/features/integrations/components/ConnectorKeyInfo";
 import { usePrimaryAccountName } from "@/features/integrations/hooks/usePrimaryAccountName";
+import { firstKeyMethod } from "@/features/integrations/utils/connectMethods";
 import { connectedAsLabel } from "@/utils/connectedAsLabel";
 
 interface ConnectorDetailsProps {
@@ -35,7 +36,10 @@ export function ConnectorDetails({
   if (isConnected) return <ConnectedAs integrationId={integrationId} />;
   return (
     <div className="mt-3 rounded-2xl bg-zinc-800 p-3">
-      <ConnectorKeyInfo connector={connector} />
+      <ConnectorKeyInfo
+        connector={connector}
+        keyMethod={firstKeyMethod(connector)}
+      />
     </div>
   );
 }

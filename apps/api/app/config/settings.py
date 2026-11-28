@@ -534,6 +534,9 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     E2B_API_KEY: str | None = None
     E2B_TEMPLATE_ID: str | None = None  # gaia-coder template ID (run scripts/build_e2b_template.py)
+    # Connector calls' template: `mise connectors:template` bakes the catalog's installs into
+    # gaia-connector; E2B's plain base works too, installing each call's tools on the call.
+    E2B_CONNECTOR_TEMPLATE: str = "base"
     E2B_DOMAIN: str | None = None
     # A paused sandbox pays a full JuiceFS remount on resume. 60s paused too
     # eagerly between turns; trade-off vs live-sandbox count is the E2B quota

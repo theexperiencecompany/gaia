@@ -111,11 +111,6 @@ beforeAll(() => {
       removeEventListener: vi.fn(),
       dispatchEvent: vi.fn(),
     }));
-  // TextMorph also calls Element.getAnimations for its exit transition;
-  // jsdom doesn't implement the Web Animations API.
-  if (!Element.prototype.getAnimations) {
-    Element.prototype.getAnimations = () => [];
-  }
 });
 
 describe("PricingCards paid-only rendering", () => {

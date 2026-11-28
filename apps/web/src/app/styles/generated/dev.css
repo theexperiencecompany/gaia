@@ -402,8 +402,12 @@
 @source "../../../features/integrations/api/queries.ts";
 @source "../../../features/integrations/api/queryKeys.ts";
 @source "../../../features/integrations/components/BearerTokenModal.tsx";
-@source "../../../features/integrations/components/ConnectorKeyField.tsx";
+@source "../../../features/integrations/components/CliLoginApproval.tsx";
+@source "../../../features/integrations/components/CliLoginFlow.tsx";
+@source "../../../features/integrations/components/ConnectorConnect.tsx";
+@source "../../../features/integrations/components/ConnectorKeyForm.tsx";
 @source "../../../features/integrations/components/ConnectorKeyInfo.tsx";
+@source "../../../features/integrations/components/CredentialInput.tsx";
 @source "../../../features/integrations/components/InstanceSetupNotice.tsx";
 @source "../../../features/integrations/components/IntegrationIcon.tsx";
 @source "../../../features/integrations/components/IntegrationInstructionsEditor.tsx";
@@ -425,7 +429,9 @@
 @source "../../../features/integrations/components/PermissionModeDecision.tsx";
 @source "../../../features/integrations/components/PermissionToolList.tsx";
 @source "../../../features/integrations/constants/categories.ts";
+@source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/hooks/useBearerTokenModal.ts";
+@source "../../../features/integrations/hooks/useCliLogin.ts";
 @source "../../../features/integrations/hooks/useInlineIntegrationConnect.ts";
 @source "../../../features/integrations/hooks/useIntegrationAccounts.ts";
 @source "../../../features/integrations/hooks/useIntegrationLookup.ts";
@@ -437,6 +443,7 @@
 @source "../../../features/integrations/lib/marketplaceDirectoryPages.ts";
 @source "../../../features/integrations/lib/marketplaceSlug.ts";
 @source "../../../features/integrations/utils/catalog.ts";
+@source "../../../features/integrations/utils/connectMethods.ts";
 @source "../../../features/integrations/utils/instructionsPreview.ts";
 @source "../../../features/integrations/utils/mentionDoc.ts";
 @source "../../../features/integrations/utils/permissionCopy.ts";
@@ -519,6 +526,9 @@
 @source "../../[locale]/dev/artifacts/page.dev.tsx";
 @source "../../[locale]/dev/connectors/ApprovalSection.tsx";
 @source "../../[locale]/dev/connectors/ChatCardSection.tsx";
+@source "../../[locale]/dev/connectors/cliLoginFixtures.ts";
+@source "../../[locale]/dev/connectors/CliLoginSection.tsx";
+@source "../../[locale]/dev/connectors/ConnectorCards.tsx";
 @source "../../[locale]/dev/connectors/fixtures.ts";
 @source "../../[locale]/dev/connectors/GalleryCell.tsx";
 @source "../../[locale]/dev/connectors/galleryTransport.ts";

@@ -7,6 +7,7 @@ from pydantic import TypeAdapter
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.config.oauth_config import all_integrations
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.db.chroma.public_integrations_store import search_public_integrations
@@ -177,13 +178,19 @@ async def add_public_integration(
         if resolved is None:
             raise HTTPException(status_code=404, detail="Integration not found")
 
-        if resolved.auth_type == "bearer" and resolved.requires_auth and not request.bearer_token:
+        # A connector's credential is its key fields (or a sign-in the card runs); an MCP server's a token.
+        given = (
+            request.connector_fields
+            if resolved.managed_by == MANAGED_BY_CONNECTOR
+            else request.bearer_token
+        )
+        if resolved.auth_type == "bearer" and resolved.requires_auth and not given:
             return AddIntegrationResponse(
                 integration_id=integration_id,
                 name=integration_name,
                 status="error",
                 error="bearer_required",
-                message="Bearer token required for this integration",
+                message="Credentials required for this integration",
             )
 
         connect_result = await initiate_integration_connection(
@@ -191,6 +198,7 @@ async def add_public_integration(
             resolved,
             redirect_path=request.redirect_path,
             bearer_token=request.bearer_token,
+            connector_fields=request.connector_fields,
         )
 
         log.set(integration_name=integration_name)

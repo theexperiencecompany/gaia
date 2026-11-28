@@ -1,6 +1,9 @@
-"""Catalog connectors that call a provider's REST API through GAIA's host-locked request helper."""
+"""Catalog connectors that call a provider's REST API through GAIA's host-locked request helper.
 
-from app.config.connector_catalog.row import CatalogRow
+None of these providers has a CLI login GAIA can run or an OAuth app GAIA holds, so each is a key.
+"""
+
+from app.config.connector_catalog.row import CatalogRow, bearer_key
 
 REST_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
@@ -11,10 +14,7 @@ REST_CONNECTORS: list[CatalogRow] = [
             "provider_domain": "resend.com",
             "capability": "Send email and manage domains, audiences and contacts with Resend",
             "rest": {"base_url": "https://api.resend.com"},
-            "credential": {
-                "label": "Resend API key",
-                "token_url": "https://resend.com/api-keys",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [bearer_key("Resend API key", "https://resend.com/api-keys")],
             "usage": {
                 "guidance": (
                     "Endpoints: GET /domains, GET /audiences, POST /audiences {name}, "
@@ -35,10 +35,7 @@ REST_CONNECTORS: list[CatalogRow] = [
             "provider_domain": "openai.com",
             "capability": "Run OpenAI models and manage your files, batches and vector stores",
             "rest": {"base_url": "https://api.openai.com/v1"},
-            "credential": {
-                "label": "OpenAI API key",
-                "token_url": "https://platform.openai.com/api-keys",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [bearer_key("OpenAI API key", "https://platform.openai.com/api-keys")],
             "usage": {
                 "guidance": (
                     "Endpoints: GET /models, POST /responses {model, input}, POST /embeddings "
@@ -58,10 +55,7 @@ REST_CONNECTORS: list[CatalogRow] = [
             "provider_domain": "cloudflare.com",
             "capability": "Manage your Cloudflare zones, DNS records, Workers and cache",
             "rest": {"base_url": "https://api.cloudflare.com/client/v4"},
-            "credential": {
-                "label": "API token",
-                "token_url": "https://dash.cloudflare.com/profile/api-tokens",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [bearer_key("API token", "https://dash.cloudflare.com/profile/api-tokens")],
             "usage": {
                 "guidance": (
                     "Endpoints: GET /zones, GET /zones/{zone_id}/dns_records, POST "
@@ -86,17 +80,29 @@ REST_CONNECTORS: list[CatalogRow] = [
             "kind": "rest",
             "provider_domain": "twilio.com",
             "capability": "Read your Twilio messages, calls, phone numbers and usage",
-            "rest": {
-                "base_url": "https://api.twilio.com",
-                "auth_template": "Basic {secret_base64}",
-            },
-            "credential": {
-                "label": "Account SID and Auth Token",
-                "token_url": "https://console.twilio.com/",  # nosec B105 -- a page URL, not a key
-            },
+            "rest": {"base_url": "https://api.twilio.com"},
+            "auth": [
+                {
+                    "kind": "key",
+                    "fields": [
+                        {
+                            "name": "account_sid",
+                            "label": "Account SID",
+                            "input": "text",
+                            "placeholder": "AC...",
+                        },
+                        {"name": "auth_token", "label": "Auth Token"},
+                    ],
+                    "basic": {
+                        "username": "{account_sid}",
+                        "password": "{auth_token}",  # nosec B105 -- a template naming a field
+                    },
+                    "token_url": "https://console.twilio.com/",  # nosec B105 -- a page URL, not a key
+                }
+            ],
             "usage": {
                 "guidance": (
-                    "The key is ACCOUNT_SID:AUTH_TOKEN. Endpoints: GET "
+                    "Paths take the Account SID the user connected with. Endpoints: GET "
                     "/2010-04-01/Accounts.json, GET /2010-04-01/Accounts/{sid}/Messages.json, "
                     "and the same account's Calls.json, IncomingPhoneNumbers.json and "
                     "Usage/Records.json. Reads only: Twilio writes take form-encoded bodies, "
@@ -118,10 +124,7 @@ REST_CONNECTORS: list[CatalogRow] = [
             "provider_domain": "sendgrid.com",
             "capability": "Send email and read templates, contacts and stats with SendGrid",
             "rest": {"base_url": "https://api.sendgrid.com/v3"},
-            "credential": {
-                "label": "SendGrid API key",
-                "token_url": "https://app.sendgrid.com/settings/api_keys",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [bearer_key("SendGrid API key", "https://app.sendgrid.com/settings/api_keys")],
             "usage": {
                 "guidance": (
                     "Endpoints: POST /mail/send {personalizations: [{to: [{email}]}], from: "
@@ -142,15 +145,15 @@ REST_CONNECTORS: list[CatalogRow] = [
             "kind": "rest",
             "provider_domain": "postmarkapp.com",
             "capability": "Send email and read messages, bounces and stats on a Postmark server",
-            "rest": {
-                "base_url": "https://api.postmarkapp.com",
-                "auth_header": "X-Postmark-Server-Token",
-                "auth_template": "{secret}",
-            },
-            "credential": {
-                "label": "Server API token",
-                "token_url": "https://account.postmarkapp.com/servers",  # nosec B105 -- a page URL, not a key
-            },
+            "rest": {"base_url": "https://api.postmarkapp.com"},
+            "auth": [
+                {
+                    "kind": "key",
+                    "fields": [{"name": "server_token", "label": "Server API token"}],
+                    "headers": {"X-Postmark-Server-Token": "{server_token}"},
+                    "token_url": "https://account.postmarkapp.com/servers",  # nosec B105 -- a page URL, not a key
+                }
+            ],
             "usage": {
                 "guidance": (
                     "The token is one server's. Endpoints: POST /email {From, To, Subject, "
@@ -170,10 +173,11 @@ REST_CONNECTORS: list[CatalogRow] = [
             "provider_domain": "digitalocean.com",
             "capability": "Manage your DigitalOcean droplets, apps, domains and databases",
             "rest": {"base_url": "https://api.digitalocean.com/v2"},
-            "credential": {
-                "label": "personal access token",
-                "token_url": "https://cloud.digitalocean.com/account/api/tokens",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [
+                bearer_key(
+                    "personal access token", "https://cloud.digitalocean.com/account/api/tokens"
+                )
+            ],
             "usage": {
                 "guidance": (
                     "Endpoints: GET /droplets, POST /droplets/{id}/actions {type: reboot}, GET "
@@ -193,10 +197,9 @@ REST_CONNECTORS: list[CatalogRow] = [
             "provider_domain": "sentry.io",
             "capability": "Read Sentry issues and events, and resolve or assign issues",
             "rest": {"base_url": "https://sentry.io/api/0"},
-            "credential": {
-                "label": "user auth token",
-                "token_url": "https://sentry.io/settings/account/api/auth-tokens/",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [
+                bearer_key("user auth token", "https://sentry.io/settings/account/api/auth-tokens/")
+            ],
             "usage": {
                 "guidance": (
                     "Paths end with a slash. Endpoints: GET /organizations/, GET "
@@ -217,10 +220,7 @@ REST_CONNECTORS: list[CatalogRow] = [
             "provider_domain": "render.com",
             "capability": "Read your Render services, deploys and logs, and trigger deploys",
             "rest": {"base_url": "https://api.render.com/v1"},
-            "credential": {
-                "label": "API key",
-                "token_url": "https://dashboard.render.com/u/settings#api-keys",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [bearer_key("API key", "https://dashboard.render.com/u/settings#api-keys")],
             "usage": {
                 "guidance": (
                     "Endpoints: GET /owners, GET /services, GET /services/{id}/deploys, POST "
@@ -240,10 +240,7 @@ REST_CONNECTORS: list[CatalogRow] = [
             "provider_domain": "hetzner.cloud",
             "capability": "Manage servers, volumes and firewalls in a Hetzner Cloud project",
             "rest": {"base_url": "https://api.hetzner.cloud/v1"},
-            "credential": {
-                "label": "API token",
-                "token_url": "https://console.hetzner.cloud/projects",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [bearer_key("API token", "https://console.hetzner.cloud/projects")],
             "usage": {
                 "guidance": (
                     "The token belongs to one project (Security, API tokens). Endpoints: GET "

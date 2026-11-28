@@ -117,7 +117,7 @@ def _request(**overrides: Any) -> RunRequest:
         "argv": ("gh", "api", "user"),
         "timeout_seconds": 30,
         "env": {"GH_TOKEN": _SECRET},
-        "files": (RunnerFile("~/.config/gh/hosts.yml", f"token: {_SECRET}"),),
+        "files": (RunnerFile("~/.config/gh/hosts.yml", f"token: {_SECRET}".encode()),),
     }
     return RunRequest(**{**fields, **overrides})
 

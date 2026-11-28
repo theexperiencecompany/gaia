@@ -1,6 +1,7 @@
 """Catalog connectors that run a provider's own CLI, pinned per CPU and checksummed."""
 
-from app.config.connector_catalog.row import CatalogRow
+from app.config.connector_catalog.aws import AWS_ACCESS_KEY
+from app.config.connector_catalog.row import CatalogRow, env_key
 
 _GH_VERSION = "2.106.0"
 # From the release's gh_2.106.0_checksums.txt.
@@ -76,11 +77,28 @@ CLI_CONNECTORS: list[CatalogRow] = [
                 }
                 for arch, sha256 in _GH_SHA256.items()
             ],
-            "credential": {
-                "env": ["GH_TOKEN"],
-                "label": "personal access token",
-                "token_url": "https://github.com/settings/tokens",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [
+                {
+                    "kind": "cli_login",
+                    # No keyring in a runner: --insecure-storage puts the token in hosts.yml.
+                    "args": [
+                        "auth",
+                        "login",
+                        "--web",
+                        "--hostname",
+                        "github.com",
+                        "--git-protocol",
+                        "https",
+                        "--skip-ssh-key",
+                        "--insecure-storage",
+                        "--clipboard=false",
+                    ],
+                    "url_pattern": r"Open this URL to continue in your web browser: (https://\S+)",
+                    "code_pattern": r"one-time code: ([A-Z0-9]{4}-[A-Z0-9]{4})",
+                    "captures": ["~/.config/gh"],
+                },
+                env_key("GH_TOKEN", "personal access token", "https://github.com/settings/tokens"),
+            ],
             "usage": {
                 "json_flag": "--json",
                 "guidance": (
@@ -148,11 +166,19 @@ CLI_CONNECTORS: list[CatalogRow] = [
                 }
                 for arch, sha256 in _STRIPE_SHA256.items()
             ],
-            "credential": {
-                "env": ["STRIPE_API_KEY"],
-                "label": "secret key",
-                "token_url": "https://dashboard.stripe.com/apikeys",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [
+                {
+                    "kind": "cli_login",
+                    # The first run prints the link and exits; the second waits for approval.
+                    "args": ["login"],
+                    "then_args": ["login", "--complete-device"],
+                    "env": {"STRIPE_CLI_TELEMETRY_OPTOUT": "1"},
+                    "url_pattern": r'"browser_url":\s*"(https://[^"]+)"',
+                    "code_pattern": r'"verification_code":\s*"([^"]+)"',
+                    "captures": ["~/.config/stripe"],
+                },
+                env_key("STRIPE_API_KEY", "secret key", "https://dashboard.stripe.com/apikeys"),
+            ],
             "usage": {
                 "guidance": (
                     'Output is JSON. `get` reads any endpoint, e.g. ["get", "/v1/customers", "-d", '
@@ -184,7 +210,13 @@ CLI_CONNECTORS: list[CatalogRow] = [
                     "disputes list",
                 ],
             },
-            "allowed_hosts": ["api.stripe.com", "files.stripe.com"],
+            # The sign-in's device flow runs on access and dashboard.
+            "allowed_hosts": [
+                "access.stripe.com",
+                "api.stripe.com",
+                "dashboard.stripe.com",
+                "files.stripe.com",
+            ],
             "verify": {"args": ["get", "/v1/account"], "identity": {"json_path": "id"}},
         },
     ),
@@ -197,11 +229,18 @@ CLI_CONNECTORS: list[CatalogRow] = [
             "capability": "Check your Vercel deployments, logs, domains and environment variables",
             "command": "vercel",
             "install": [{"manager": "npm", "name": "vercel", "version": _VERCEL_VERSION}],
-            "credential": {
-                "env": ["VERCEL_TOKEN"],
-                "label": "access token",
-                "token_url": "https://vercel.com/account/settings/tokens",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [
+                {
+                    "kind": "cli_login",
+                    "args": ["login"],
+                    "url_pattern": r"Visit (https://vercel\.com/oauth/device\?user_code=\S+)",
+                    "code_pattern": r"user_code=([A-Z0-9]{4}-[A-Z0-9]{4})",
+                    "captures": ["~/.local/share/com.vercel.cli/auth.json"],
+                },
+                env_key(
+                    "VERCEL_TOKEN", "access token", "https://vercel.com/account/settings/tokens"
+                ),
+            ],
             "usage": {
                 "json_flag": "--format=json",
                 "guidance": (
@@ -251,11 +290,22 @@ CLI_CONNECTORS: list[CatalogRow] = [
             "capability": "Check and manage your Cloudflare Workers, Pages, KV, D1 and R2",
             "command": "wrangler",
             "install": [{"manager": "npm", "name": "wrangler", "version": _WRANGLER_VERSION}],
-            "credential": {
-                "env": ["CLOUDFLARE_API_TOKEN"],
-                "label": "API token",
-                "token_url": "https://dash.cloudflare.com/profile/api-tokens",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [
+                {
+                    "kind": "cli_login",
+                    # The default login redirects to localhost, which a remote browser can't reach.
+                    "args": ["login", "--device", "--browser=false"],
+                    "url_pattern": r"(https://dash\.cloudflare\.com/oauth2/device/verify)",
+                    "code_pattern": r"enter the code:\s*\n\s*([A-Za-z0-9]{8})\b",
+                    "captures": ["~/.config/.wrangler/config/default.toml"],
+                    "timeout_seconds": 300,
+                },
+                env_key(
+                    "CLOUDFLARE_API_TOKEN",
+                    "API token",
+                    "https://dash.cloudflare.com/profile/api-tokens",
+                ),
+            ],
             "usage": {
                 "json_flag": "--json",
                 "guidance": (
@@ -286,7 +336,8 @@ CLI_CONNECTORS: list[CatalogRow] = [
                     "vectorize list",
                 ],
             },
-            "allowed_hosts": ["api.cloudflare.com"],
+            # The sign-in and its token refresh run on dash.
+            "allowed_hosts": ["api.cloudflare.com", "dash.cloudflare.com"],
             "verify": {"args": ["whoami", "--json"], "identity": {"json_path": "accounts.0.name"}},
         },
     ),
@@ -313,11 +364,25 @@ CLI_CONNECTORS: list[CatalogRow] = [
                 }
                 for arch, sha256 in _FLYCTL_SHA256.items()
             ],
-            "credential": {
-                "env": ["FLY_API_TOKEN"],
-                "label": "personal access token",
-                "token_url": "https://fly.io/user/personal_access_tokens",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [
+                {
+                    "kind": "cli_login",
+                    # Never set CI: flyctl refuses to log in under it.
+                    "args": ["auth", "login"],
+                    "url_pattern": r"(https://fly\.io/app/auth/cli/[0-9a-f]+)",
+                    "code_from_browser": {
+                        "via": "args",
+                        "args": ["auth", "login", "--code", "{code}"],
+                    },
+                    "captures": ["~/.fly/config.yml"],
+                    "timeout_seconds": 900,
+                },
+                env_key(
+                    "FLY_API_TOKEN",
+                    "personal access token",
+                    "https://fly.io/user/personal_access_tokens",
+                ),
+            ],
             "usage": {
                 "json_flag": "--json",
                 "guidance": (
@@ -376,11 +441,23 @@ CLI_CONNECTORS: list[CatalogRow] = [
                 }
                 for arch, sha256 in _SUPABASE_SHA256.items()
             ],
-            "credential": {
-                "env": ["SUPABASE_ACCESS_TOKEN"],
-                "label": "access token",
-                "token_url": "https://supabase.com/dashboard/account/tokens",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [
+                {
+                    "kind": "cli_login",
+                    # Off a terminal it reads a token from stdin instead of logging in.
+                    "args": ["login", "--no-browser"],
+                    "env": {"SUPABASE_TELEMETRY_DISABLED": "1"},
+                    "tty": True,
+                    "url_pattern": r"(https://supabase\.com/dashboard/cli/login\?\S+)",
+                    "code_from_browser": {"via": "stdin"},
+                    "captures": ["~/.supabase/access-token"],
+                },
+                env_key(
+                    "SUPABASE_ACCESS_TOKEN",
+                    "access token",
+                    "https://supabase.com/dashboard/account/tokens",
+                ),
+            ],
             "usage": {
                 "json_flag": "--output json",
                 "guidance": (
@@ -423,27 +500,14 @@ CLI_CONNECTORS: list[CatalogRow] = [
             "capability": "Manage your AWS resources, logs and costs",
             "command": "aws",
             "install": [{"manager": "pip", "name": "awscli", "version": _AWSCLI_VERSION}],
-            "credential": {
-                "files": [
-                    {
-                        "path": "~/.aws/credentials",
-                        "template": (
-                            "[default]\n"
-                            "aws_access_key_id = {secret_user}\n"
-                            "aws_secret_access_key = {secret_password}\n"
-                        ),
-                    }
-                ],
-                "label": "access key (ACCESS_KEY_ID:SECRET_ACCESS_KEY)",
-                "token_url": "https://console.aws.amazon.com/iam/home#/security_credentials",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [AWS_ACCESS_KEY],
             "usage": {
                 # `help` needs a man renderer the runners lack; --version proves the install.
                 "help_args": ["--version"],
                 "json_flag": "--output json",
                 "guidance": (
-                    "Pass --region REGION (e.g. us-east-1) on every call: no default region is "
-                    "set. Commands are SERVICE OPERATION, e.g. ec2 describe-instances or "
+                    "The user's default region is set; pass --region REGION for another. "
+                    "Commands are SERVICE OPERATION, e.g. ec2 describe-instances or "
                     "s3 ls s3://BUCKET; add --output json. `help` pages cannot render here "
                     "(no man renderer), so rely on known AWS CLI operation names."
                 ),
@@ -512,11 +576,17 @@ CLI_CONNECTORS: list[CatalogRow] = [
                 }
                 for arch, sha256 in _DOPPLER_SHA256.items()
             ],
-            "credential": {
-                "env": ["DOPPLER_TOKEN"],
-                "label": "personal token",
-                "token_url": "https://dashboard.doppler.com",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [
+                {
+                    "kind": "cli_login",
+                    "args": ["login", "--yes", "--no-copy", "--no-check-version"],
+                    "url_pattern": r"Complete authorization at (https://\S+)",
+                    "code_pattern": r"Your auth code is:\s*\n\s*([a-z]+(?:_[a-z]+)+)",
+                    "captures": ["~/.doppler/.doppler.yaml"],
+                    "timeout_seconds": 300,
+                },
+                env_key("DOPPLER_TOKEN", "personal token", "https://dashboard.doppler.com"),
+            ],
             "usage": {
                 "json_flag": "--json",
                 "guidance": (
@@ -562,11 +632,16 @@ CLI_CONNECTORS: list[CatalogRow] = [
                 }
                 for arch, sha256 in _RAILWAY_SHA256.items()
             ],
-            "credential": {
-                "env": ["RAILWAY_API_TOKEN"],
-                "label": "account token",
-                "token_url": "https://railway.com/account/tokens",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [
+                {
+                    "kind": "cli_login",
+                    "args": ["login", "--browserless"],
+                    "url_pattern": r"(https://railway\.com/activate\?user_code=\S+)",
+                    "code_pattern": r"user_code=([A-Z0-9]{4}-[A-Z0-9]{4})",
+                    "captures": ["~/.railway/config.json"],
+                },
+                env_key("RAILWAY_API_TOKEN", "account token", "https://railway.com/account/tokens"),
+            ],
             "usage": {
                 "json_flag": "--json",
                 "guidance": (
@@ -599,11 +674,22 @@ CLI_CONNECTORS: list[CatalogRow] = [
             "capability": "Check and manage your Heroku apps, dynos, add-ons and releases",
             "command": "heroku",
             "install": [{"manager": "npm", "name": "heroku", "version": _HEROKU_VERSION}],
-            "credential": {
-                "env": ["HEROKU_API_KEY"],
-                "label": "API key",
-                "token_url": "https://dashboard.heroku.com/account",  # nosec B105 -- a page URL, not a key
-            },
+            "auth": [
+                {
+                    "kind": "cli_login",
+                    # It refuses to log in off a terminal, then waits for any key before its link.
+                    "args": ["login"],
+                    "env": {"HEROKU_NETRC_WRITE": "true"},
+                    "tty": True,
+                    "start_input": "x",
+                    "url_pattern": (
+                        r"(https://cli-auth\.heroku\.com/auth/cli/browser/[0-9a-f-]+"
+                        r"\?requestor=[\w.-]+)"
+                    ),
+                    "captures": ["~/.netrc"],
+                },
+                env_key("HEROKU_API_KEY", "API key", "https://dashboard.heroku.com/account"),
+            ],
             "usage": {
                 "json_flag": "--json",
                 "guidance": (
@@ -633,7 +719,8 @@ CLI_CONNECTORS: list[CatalogRow] = [
                     "certs",
                 ],
             },
-            "allowed_hosts": ["api.heroku.com"],
+            # The sign-in long-polls cli-auth.
+            "allowed_hosts": ["api.heroku.com", "cli-auth.heroku.com"],
             "verify": {"args": ["whoami"], "identity": {"regex": r"(\S+@\S+)"}},
         },
     ),

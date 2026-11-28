@@ -1,5 +1,6 @@
 "use client";
 
+import type { MyIntegrationItem } from "@shared/api/generated";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { BearerTokenModal } from "@/features/integrations/components/BearerTokenModal";
@@ -9,27 +10,26 @@ import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { toast } from "@/lib/toast";
 import { connectedAsLabel } from "@/utils/connectedAsLabel";
 
-import { RESEND } from "./fixtures";
+import { AWS_CLI, GITHUB_CLI, RESEND } from "./fixtures";
 import { GalleryCell, GallerySection } from "./GalleryCell";
 
 /** The key modal wired as IntegrationActions wires it. */
-function KeyModalLauncher() {
+function KeyModalLauncher({ integration }: { integration: MyIntegrationItem }) {
   const { connectIntegrationWithoutToast } = useIntegrations();
   const bearer = useBearerTokenModal({
-    connect: (id, token) =>
-      connectIntegrationWithoutToast(id, { bearerToken: token }),
-    onConnected: (_id, result) => {
+    connect: connectIntegrationWithoutToast,
+    onConnected: ({ integrationName, accountLabel }) => {
       toast.success(
-        "accountLabel" in result && result.accountLabel
-          ? connectedAsLabel(result.accountLabel)
-          : `Connected to ${RESEND.name}`,
+        accountLabel
+          ? connectedAsLabel(accountLabel)
+          : `Connected to ${integrationName}`,
       );
     },
   });
   return (
     <>
-      <GaiaButton variant="secondary" onPress={() => bearer.open(RESEND)}>
-        Open the Resend key modal
+      <GaiaButton variant="secondary" onPress={() => bearer.open(integration)}>
+        Connect {integration.name}
       </GaiaButton>
       <BearerTokenModal
         isOpen={bearer.isOpen}
@@ -38,10 +38,17 @@ function KeyModalLauncher() {
         integrationName={bearer.integrationName}
         connector={bearer.connector}
         onSubmit={bearer.submit}
+        onSignedIn={bearer.signedIn}
       />
     </>
   );
 }
+
+const MODAL_CONNECTORS = [
+  { state: "one key (Resend)", integration: RESEND },
+  { state: "sign in or a key (GitHub CLI)", integration: GITHUB_CLI },
+  { state: "three fields (AWS CLI)", integration: AWS_CLI },
+];
 
 function McpModalLauncher() {
   const [isOpen, setIsOpen] = useState(false);
@@ -63,13 +70,16 @@ export function ModalsSection() {
       note="Keys with 'pending' never answer and keys with 'revoked' are refused. Creating an MCP server is refused by the gallery transport."
     >
       <div className="flex flex-wrap gap-6">
-        <GalleryCell
-          component="BearerTokenModal"
-          state="Resend key"
-          integrations={[RESEND]}
-        >
-          <KeyModalLauncher />
-        </GalleryCell>
+        {MODAL_CONNECTORS.map(({ state, integration }) => (
+          <GalleryCell
+            key={integration.id}
+            component="BearerTokenModal"
+            state={state}
+            integrations={[integration]}
+          >
+            <KeyModalLauncher integration={integration} />
+          </GalleryCell>
+        ))}
         <GalleryCell component="MCPIntegrationModal" state="add MCP server">
           <McpModalLauncher />
         </GalleryCell>
