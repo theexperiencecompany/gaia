@@ -224,6 +224,10 @@ def _background_message(prompt: _Prompt) -> str:
     )
 
 
+# The card asks on its own; words asking again go stale the moment the user acts on it.
+_NO_ASK = "never ask them to connect, paste or click anything, and never mention the card."
+
+
 def _ui_message(prompt: _Prompt) -> str:
     """Point at the card a UI client renders, relaying any standalone URL, and end the integration's part of the run."""
     ask = prompt.ask
@@ -231,8 +235,9 @@ def _ui_message(prompt: _Prompt) -> str:
     # user's click starts a new turn, so retrying here only stacks failures.
     stop = (
         f"Nothing more can be done with {prompt.integration_name} until they do, so do not "
-        f"call any {prompt.integration_name} tool again this run; finish the rest of the task "
-        "and say what is waiting on them."
+        f"call any {prompt.integration_name} tool again this run. The work picks up by itself "
+        "once they do, so finish the rest of the task and say in a few words what will happen "
+        "then."
     )
     if prompt.auth.kind == "oauth" and prompt.auth.url:
         return (
@@ -243,17 +248,18 @@ def _ui_message(prompt: _Prompt) -> str:
     if prompt.auth.kind == "token_only":
         return (
             f"{ask.lead} This integration authenticates with an API key, so no standalone "
-            f"authorization URL exists. A {ask.button} has been shown to the user; ask "
-            f"them to enter the API key there. {stop}"
+            f"authorization URL exists. A {ask.button} has been shown to the user, and the card "
+            f"asks for the key itself, so {_NO_ASK} {stop}"
         )
     if prompt.auth.kind == "unavailable":
         return (
             f"{ask.lead} A {ask.button} has been shown to the user, but no standalone "
-            f"authorization URL is available right now. Ask the user to click it. {stop}"
+            f"authorization URL is available right now. The card asks them itself, so {_NO_ASK} "
+            f"{stop}"
         )
     return (
         f"{ask.lead} A {ask.button} has been shown to the user, so do NOT include any URL in "
-        f"your reply, the UI card handles it. Ask the user to click it. {stop}"
+        f"your reply, the UI card handles it. The card asks them itself, so {_NO_ASK} {stop}"
     )
 
 
