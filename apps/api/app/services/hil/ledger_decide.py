@@ -32,6 +32,7 @@ from app.constants.hil import DECISION_HANDOFF_LEASE, DECISION_OUTCOME, Approval
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.models.agent_models import DecisionHandoff
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
 from app.models.execute_models import DispatchErrorKind
 from app.models.hil_models import ApprovalLedgerDocument
@@ -289,7 +290,7 @@ async def _deliver_ticket(row: ApprovalLedgerDocument, decision: ApprovalDecided
         row.conversation_id,
         AuthenticatedUser(user_id=row.user_id),
         approval_ticket(row, decision),
-        continues=row.task_id,
+        decision=DecisionHandoff(approval_id=row.approval_id, asked_by=row.task_id),
     )
 
 
@@ -316,6 +317,7 @@ async def _deliver_verdict(
         row.user_id,
         _verdict_task(row.approval_id, row.summary, outcome, result),
         row.task_id,
+        row.approval_id,
     )
 
 
@@ -336,14 +338,17 @@ def _verdict_task(approval_id: str, summary: str, outcome: ApprovalOutcome, resu
 
 
 async def _deliver_verdict_task(
-    conversation_id: str, user_id: str, task: str, asked_by: str | None
+    conversation_id: str, user_id: str, task: str, asked_by: str | None, approval_id: str
 ) -> None:
     from app.agents.core.background.executor_runner import (  # noqa: PLC0415 -- same cycle guard as _deliver_ticket
         deliver_to_executor,
     )
 
     await deliver_to_executor(
-        conversation_id, AuthenticatedUser(user_id=user_id), task, continues=asked_by
+        conversation_id,
+        AuthenticatedUser(user_id=user_id),
+        task,
+        decision=DecisionHandoff(approval_id=approval_id, asked_by=asked_by),
     )
 
 
@@ -688,6 +693,7 @@ async def end_unledgered_approval(
         user_id,
         _verdict_task(approval_id, summary, outcome, None),
         requested.task_id,
+        approval_id,
     )
     return True
 

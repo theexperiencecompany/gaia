@@ -27,7 +27,11 @@ from app.agents.core.background.confirmation_gate import record_confirmation_ask
 from app.agents.core.background.executor_capture import (
     session_approval_cards,
 )
-from app.agents.core.background.executor_channel import ExecutorInbox, decide_drain
+from app.agents.core.background.executor_channel import (
+    ExecutorInbox,
+    decide_drain,
+    holds_unread_decision,
+)
 from app.agents.core.background.executor_progress import ProgressRecorder, StreamWriter
 from app.agents.core.background.executor_queue import (
     PreparedQueuedTask,
@@ -69,6 +73,7 @@ from app.helpers.agent_helpers import recent_assistant_replies, recent_user_mess
 from app.models.agent_models import (
     AgentConfigurable,
     AgentConfigurableView,
+    DecisionHandoff,
     run_analytics_context,
 )
 from app.models.conversation_frame_models import ToolDataEvent
@@ -434,6 +439,8 @@ class TerminalOutcome:
     was_cancelled: bool
     approval_cards: tuple[ToolDataEntry, ...] = ()
     review: OutcomeReview = NOT_REVIEWED
+    # A decision on its approval waits in the inbox, never read: the run that carries it reports.
+    decision_unread: bool = False
 
 
 async def _finalize_executor_run(
@@ -526,10 +533,10 @@ async def _close_executor_run(
 
     if abandoned:
         return was_cancelled, None
-    review = (
+    review, decision_unread = (
         await _review_outcome(run.conversation_id, ctx)
         if ctx is not None and result_type == "final"
-        else NOT_REVIEWED
+        else (NOT_REVIEWED, False)
     )
     return was_cancelled, TerminalOutcome(
         result_text=result_text,
@@ -537,6 +544,7 @@ async def _close_executor_run(
         was_cancelled=was_cancelled,
         approval_cards=approval_cards,
         review=review,
+        decision_unread=decision_unread,
     )
 
 
@@ -575,16 +583,19 @@ async def _hand_on_pending_work(
     await _carry_pending_into_new_run(run, ctx)
 
 
-async def _review_outcome(conversation_id: str, ctx: SubagentExecutionContext) -> OutcomeReview:
-    """Check the run's declared outcome against its own tool calls; delivery reads the review.
+async def _review_outcome(
+    conversation_id: str, ctx: SubagentExecutionContext
+) -> tuple[OutcomeReview, bool]:
+    """Check the run's declared outcome against its own tool calls, and whether a decision it never read waits.
 
     The review is an addition to the result, so one that cannot run is dropped, never the result.
     """
     try:
-        review = review_run(await thread_messages(ctx))
+        messages = await thread_messages(ctx)
+        review = review_run(messages)
     except Exception:  # the thread read is a checkpointer call; the result still delivers
         log.error(f"{LogTag.AGENT} Executor outcome review failed")
-        return NOT_REVIEWED
+        return NOT_REVIEWED, False
     if review.verified and review.declared is OutcomeState.ASK:
         await record_confirmation_asked(conversation_id)
     log.set(
@@ -595,7 +606,7 @@ async def _review_outcome(conversation_id: str, ctx: SubagentExecutionContext) -
     )
     if review.problem:
         log.warning(f"{LogTag.AGENT} Executor outcome not verified", problem=review.problem)
-    return review
+    return review, holds_unread_decision(await ExecutorInbox(conversation_id).read(), messages)
 
 
 def _work_outcome(outcome: TerminalOutcome, *, cut: RunCut | None) -> WorkOutcome:
@@ -636,6 +647,7 @@ async def _log_work_finished(
                 nothing_for_user=review.nothing_for_user,
                 image=published.image,
                 awaits_decision=review.declared is OutcomeState.ASK,
+                decision_unread=outcome.decision_unread,
             ),
             continued_by_decision=run.active_todo_id is None and run.workflow_execution_id is None,
         )
@@ -674,24 +686,26 @@ async def deliver_to_executor(
     *,
     tag: AgentTag | None = None,
     workflow_execution_id: str | None = None,
-    continues: str | None = None,
+    decision: DecisionHandoff | None = None,
 ) -> None:
     """Give the executor work from outside a comms turn — the one way to do it.
 
     A live run absorbs the task through its inbox, an idle one gets a run started
     to carry it; never a second parallel answer. Tagged work (a subagent result)
-    always travels through the inbox so it arrives framed. The claim inside
-    _start_executor_run decides, a dead holder's lock reclaimed; a run it starts shows as continues' work.
+    always travels through the inbox so it arrives framed. A run a decision starts
+    shows as the asking work's continuation.
     """
     if tag is None and await _start_executor_run(
         conversation_id,
         user,
         task,
         workflow_execution_id=workflow_execution_id,
-        continues=continues,
+        continues=decision.asked_by if decision else None,
     ):
         return
-    await ExecutorInbox(conversation_id).append(str(uuid4()), task, tag)
+    await ExecutorInbox(conversation_id).append(
+        str(uuid4()), task, tag, decides=decision.approval_id if decision else None
+    )
     log.info(
         f"{LogTag.AGENT} Work handed to the live executor run",
         conversation_id=conversation_id,

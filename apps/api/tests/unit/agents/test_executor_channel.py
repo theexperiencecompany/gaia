@@ -28,6 +28,7 @@ from app.agents.core.background.executor_channel import (
     as_interjection,
     decide_drain,
     drain_inbox_hook,
+    holds_unread_decision,
 )
 from app.constants.agents import AgentTag
 from app.constants.executor import INBOX_ENTRY_ID
@@ -92,6 +93,15 @@ class TestInbox:
         assert await inbox.read() == [
             InboxEntry(id="t1", text="also check spam", tag=AgentTag.USER_INTERJECTION)
         ]
+
+    async def test_a_decision_entry_keeps_its_approval_and_retires_exactly(
+        self, inbox: ExecutorInbox
+    ) -> None:
+        entry = await inbox.append("t1", "APPROVAL_READY ap1", decides="ap1")
+
+        assert [stored.decides for stored in await inbox.read()] == ["ap1"]
+        await inbox.retire(entry)
+        assert await inbox.read() == []
 
     async def test_read_is_not_destructive(self, inbox: ExecutorInbox) -> None:
         """A run may die between reading and committing; a read that consumed would lose the user's message with nothing left to recover it from."""
@@ -328,6 +338,22 @@ class TestDecideDrain:
 
         assert drain.inject == [fresh]
         assert drain.retire == [seen]
+
+
+class TestUnreadDecision:
+    def test_a_decision_the_thread_never_received_is_unread(self) -> None:
+        decision = InboxEntry(id="d1", text="APPROVAL_READY ap1", decides="ap1")
+
+        assert holds_unread_decision([decision], [AIMessage(content="still working")]) is True
+
+    def test_a_decision_already_in_the_thread_is_read(self) -> None:
+        decision = InboxEntry(id="d1", text="APPROVAL_READY ap1", decides="ap1")
+        committed = HumanMessage(content="x", additional_kwargs={INBOX_ENTRY_ID: "d1"})
+
+        assert holds_unread_decision([decision], [committed]) is False
+
+    def test_other_unread_work_is_not_a_decision(self) -> None:
+        assert holds_unread_decision([InboxEntry(id="t1", text="also check spam")], []) is False
 
 
 class TestFraming:

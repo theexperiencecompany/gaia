@@ -37,7 +37,7 @@ from app.constants.cache import (
 from app.constants.chat import ConversationSource
 from app.constants.executor import EXECUTOR_CARRY_TASK
 from app.constants.log_tags import LogTag
-from app.models.agent_models import InboxEntry
+from app.models.agent_models import DecisionHandoff, InboxEntry
 from app.models.conversation_log_models import ConversationState, Reply, UserMessage
 from app.models.user_models import AuthenticatedUser
 from shared.py.wide_events import log
@@ -86,11 +86,24 @@ class TestMidFinalizeWorkGetsARun:
 
         append_mock.assert_awaited_once()
 
+    async def test_a_decision_a_live_run_absorbs_names_its_approval_in_the_inbox(self) -> None:
+        start, append = _seams(started=[False, False])
+        decision = DecisionHandoff(approval_id="ap1", asked_by="work-1")
+        with start, append as append_mock:
+            await er.deliver_to_executor(
+                CONVERSATION, AuthenticatedUser(user_id="u1"), TASK, decision=decision
+            )
+
+        assert append_mock.await_args.kwargs == {"decides": "ap1"}
+
     async def test_an_idle_conversation_starts_a_run_for_the_task_itself(self) -> None:
         start, append = _seams(started=[True])
         with start as start_mock, append as append_mock:
             await er.deliver_to_executor(
-                CONVERSATION, AuthenticatedUser(user_id="u1"), TASK, continues="work-1"
+                CONVERSATION,
+                AuthenticatedUser(user_id="u1"),
+                TASK,
+                decision=DecisionHandoff(approval_id="ap1", asked_by="work-1"),
             )
 
         start_mock.assert_awaited_once()
@@ -143,11 +156,16 @@ class TestTheRealLockAndInbox:
         real_append = ExecutorInbox.append
 
         async def finalize_the_old_run_then_append(
-            inbox: ExecutorInbox, entry_id: str, text: str, tag: AgentTag | None = None
+            inbox: ExecutorInbox,
+            entry_id: str,
+            text: str,
+            tag: AgentTag | None = None,
+            *,
+            decides: str | None = None,
         ) -> InboxEntry:
             await release_lock_if_owned(CONVERSATION, "stream-a", "task-a")
             await er._carry_pending_into_new_run(old_run, None)
-            return await real_append(inbox, entry_id, text, tag)
+            return await real_append(inbox, entry_id, text, tag, decides=decides)
 
         with (
             _real_lifecycle() as h,

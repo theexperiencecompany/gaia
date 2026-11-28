@@ -216,6 +216,49 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         assert "warnings" not in event
         assert await spend_confirmation("conv-1") is False
 
+    async def test_a_decision_waiting_unread_in_the_inbox_is_logged_as_unread(
+        self, boundaries: _Boundaries
+    ) -> None:
+        """A tap that lands while the run winds down is carried by the next run, which reports."""
+        boundaries.pending = [InboxEntry(id="d1", text="APPROVAL_READY ap1", decides="ap1")]
+
+        await self._finalize(boundaries, _delegation(outcome="ask"))
+
+        assert boundaries.logged.await_args.args[1].decision_unread is True
+        assert {call.args for call in boundaries.inbox_cls.call_args_list} == {("conv-1",)}
+
+    async def test_a_run_whose_thread_cannot_be_read_is_not_logged_as_leaving_a_decision_unread(
+        self, boundaries: _Boundaries
+    ) -> None:
+        boundaries.pending = [InboxEntry(id="d1", text="APPROVAL_READY ap1", decides="ap1")]
+        create_session("s1", RunKind.QUEUED)
+        unreadable = AsyncMock(side_effect=ConnectionError("checkpointer down"))
+        with patch.object(er, "thread_messages", unreadable):
+            await er._finalize_executor_run(
+                _run(RunKind.QUEUED), "result", "final", _executor_ctx()
+            )
+
+        assert boundaries.logged.await_args.args[1].decision_unread is False
+
+    async def test_a_failed_run_is_not_logged_as_leaving_a_decision_unread(
+        self, boundaries: _Boundaries
+    ) -> None:
+        boundaries.pending = [InboxEntry(id="d1", text="APPROVAL_READY ap1", decides="ap1")]
+        create_session("s1", RunKind.QUEUED)
+
+        await er._finalize_executor_run(_run(RunKind.QUEUED), "boom", "error", _executor_ctx())
+
+        assert boundaries.logged.await_args.args[1].decision_unread is False
+
+    async def test_a_run_with_no_waiting_decision_is_not_logged_as_unread(
+        self, boundaries: _Boundaries
+    ) -> None:
+        boundaries.pending = [InboxEntry(id="t1", text="also check spam")]
+
+        await self._finalize(boundaries, _delegation(outcome="ask"))
+
+        assert boundaries.logged.await_args.args[1].decision_unread is False
+
     async def test_a_review_that_cannot_read_the_thread_still_delivers_the_result(
         self, boundaries: _Boundaries
     ) -> None:

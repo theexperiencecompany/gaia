@@ -468,29 +468,59 @@ async def test_a_spoken_turn_is_answered_with_the_voice_prompt_not_the_apps(seam
     assert "read aloud" in str(system.content)
 
 
+def _ledger_row(
+    approval_id: str, summary: str, outcome: ApprovalOutcome | None
+) -> ApprovalLedgerDocument:
+    return ApprovalLedgerDocument(
+        approval_id=approval_id,
+        conversation_id=CONVERSATION,
+        fingerprint=f"fp-{approval_id}",
+        tool_name="add_custom_mcp_server",
+        summary=summary,
+        outcome=outcome,
+    )
+
+
 async def test_finished_work_tells_the_reply_what_the_user_already_answered_on_every_surface(
     seams: Seams,
 ) -> None:
     """Regression for conversation 5a9dac9f: the run's next question was dropped after a typed yes."""
     seams.conversations.get_source.return_value = ConversationSource.TELEGRAM
     work = FinishedWork(
-        seq=6, task_id="t1", cause_through=1, answers=(), decided_approvals=("ap1",)
+        seq=6, task_id="t1", cause_through=1, answers=(), decided_approvals=("ap1", "ap2", "ap3")
     )
     seams.log.state.return_value = fold([])[0].model_copy(update={"finished_work": (work,)})
-    row = ApprovalLedgerDocument(
-        approval_id="ap1",
-        conversation_id=CONVERSATION,
-        fingerprint="f",
-        tool_name="add_mcp_server",
-        summary="Add mcp server Manufact",
-        outcome=ApprovalOutcome.APPROVED,
-    )
+    rows = {
+        "ap1": _ledger_row("ap1", "Add Manufact", ApprovalOutcome.APPROVED),
+        "ap2": _ledger_row("ap2", "Disconnect keyloom", ApprovalOutcome.DENIED),
+        "ap3": _ledger_row("ap3", "Still open", None),
+    }
     with patch(f"{MODULE}.approval_ledger_repository") as ledger:
-        ledger.get_by_approval_id = AsyncMock(return_value=row)
+        ledger.get_by_approval_id = AsyncMock(side_effect=rows.get)
         turn = await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
 
-    line = DECIDED_APPROVAL_LINE.format(summary="Add mcp server Manufact", outcome="approved")
+    seams.log.state.assert_awaited_once_with(CONVERSATION, USER)
+    assert [call.args for call in ledger.get_by_approval_id.await_args_list] == [
+        ("ap1",),
+        ("ap2",),
+        ("ap3",),
+    ]
+    lines = "\n".join(
+        [
+            DECIDED_APPROVAL_LINE.format(summary="Add Manufact", outcome="approved"),
+            DECIDED_APPROVAL_LINE.format(summary="Disconnect keyloom", outcome="denied"),
+        ]
+    )
     assert turn.closing == [
-        HumanMessage(content=DECIDED_APPROVALS_NOTE.format(decisions=line)),
+        HumanMessage(content=DECIDED_APPROVALS_NOTE.format(decisions=lines)),
         seams.context.clock,
     ]
+
+
+async def test_finished_work_with_nothing_answered_gets_no_answered_note(seams: Seams) -> None:
+    work = FinishedWork(seq=6, task_id="t1", cause_through=1, answers=())
+    seams.log.state.return_value = fold([])[0].model_copy(update={"finished_work": (work,)})
+
+    turn = await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
+
+    assert turn.closing == [seams.context.clock]

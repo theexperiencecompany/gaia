@@ -292,8 +292,10 @@ class WorkFinished(_Entry):
     # A chat run that left its proposals to the user: the decision starts the work that carries
     # them out, so while one waits this work is not finished. Todo and workflow runs report instead.
     continued_by_decision: bool = False
-    # The run ended asking the user to decide; an approval it asked that is already decided answers it.
+    # The run ended asking the user to decide.
     awaits_decision: bool = False
+    # A decision on its approval reached the run after its last step: the run that carries it reports.
+    decision_unread: bool = False
 
     @property
     def left_to_decision(self) -> bool:

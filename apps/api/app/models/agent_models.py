@@ -210,6 +210,15 @@ class AgentRunnableConfig(RunnableConfig):
 
 
 @dataclass(frozen=True, slots=True)
+class DecisionHandoff:
+    """A user's decision on an approval, handed to the work that asked it."""
+
+    approval_id: str
+    # The logged work that asked; a run the decision starts shows as its continuation.
+    asked_by: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class InboxEntry:
     """One thing the executor has not been told yet.
 
@@ -220,6 +229,8 @@ class InboxEntry:
     id: str
     text: str
     tag: AgentTag = AgentTag.USER_INTERJECTION
+    # The approval this entry carries the user's decision on, None for any other entry.
+    decides: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
