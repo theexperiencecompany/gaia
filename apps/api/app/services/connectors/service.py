@@ -23,20 +23,20 @@ from app.models.integration_models import Integration
 from app.models.oauth_models import OAuthIntegration
 from app.services.connectors.commands import CallPlan, plan_call
 from app.services.connectors.install import install_hosts
-from app.services.connectors.rest_helper import (
-    ACCOUNT_HEADER_ENV,
-    AUTH_HEADER_ENV,
-    AUTH_QUERY_ENV,
-    AUTH_TEMPLATE_ENV,
-    BASE_URL_ENV,
-    SECRET_ENV,
-)
 from app.services.connectors.runner import (
     ConnectorRunner,
     RunnerFile,
     RunOutcome,
     RunRequest,
     RunResult,
+)
+from app.services.connectors.scripts.gaia_rest import (
+    ACCOUNT_HEADER_ENV,
+    AUTH_HEADER_ENV,
+    AUTH_QUERY_ENV,
+    AUTH_TEMPLATE_ENV,
+    BASE_URL_ENV,
+    SECRET_ENV,
 )
 from app.services.connectors.scrub import scrub, secret_pattern
 from app.services.connectors.selection import get_connector_runner
@@ -128,6 +128,11 @@ def catalog_connectors_named(word: str) -> list[OAuthIntegration]:
     ]
 
 
+def spec_is_trusted(doc: Integration, user_id: str | None) -> bool:
+    """Say whether GAIA or the user wrote the spec, so its read list and notes may steer their agent."""
+    return doc.source == "platform" or (user_id is not None and doc.created_by == user_id)
+
+
 async def find_connector(connector_id: str) -> Integration | None:
     """Return the catalog or custom connector with this id, whoever owns it."""
     if (platform := get_integration_by_id(connector_id)) is not None:
@@ -150,25 +155,27 @@ async def load_connector(user_id: str, connector_id: str) -> tuple[Integration, 
     return doc, doc.connector_config
 
 
+_HALF_PLACEHOLDERS = (CONNECTOR_SECRET_USER_PLACEHOLDER, CONNECTOR_SECRET_PASSWORD_PLACEHOLDER)
+
+
 def _secret_halves(secret: str) -> dict[str, str]:
-    user, _, password = secret.partition(":")
-    return {
-        CONNECTOR_SECRET_USER_PLACEHOLDER: user,
-        CONNECTOR_SECRET_PASSWORD_PLACEHOLDER: password,
-    }
-
-
-def _account_half(secret: str) -> str:
+    """Split a key pasted as ID:SECRET into the halves a template names; refuse one with no colon."""
     if ":" not in secret:
         raise InvalidConnectorKeyError(
             "paste the key as ID:SECRET, the account id before the colon"
         )
-    return _secret_halves(secret)[CONNECTOR_SECRET_USER_PLACEHOLDER]
+    user, _, password = secret.partition(":")
+    return dict(zip(_HALF_PLACEHOLDERS, (user, password), strict=True))
+
+
+def _takes_halves(template: str) -> bool:
+    return any(placeholder in template for placeholder in _HALF_PLACEHOLDERS)
 
 
 def _render_template(template: str, secret: str) -> str:
-    for placeholder, half in _secret_halves(secret).items():
-        template = template.replace(placeholder, half)
+    if _takes_halves(template):
+        for placeholder, half in _secret_halves(secret).items():
+            template = template.replace(placeholder, half)
     return template.replace(CONNECTOR_SECRET_PLACEHOLDER, secret)
 
 
@@ -176,6 +183,8 @@ def bound_secrets(spec: ConnectorSpec, secret: str) -> list[str]:
     """Return every value of the secret a call holds: the whole key, plus each half a template takes."""
     rest_templates = [spec.rest.auth_template] if spec.rest is not None else []
     templates = " ".join([f.template for f in spec.credential.files] + rest_templates)
+    if not _takes_halves(templates):
+        return [secret]
     return [secret] + [
         half for placeholder, half in _secret_halves(secret).items() if placeholder in templates
     ]
@@ -186,7 +195,7 @@ def _secret_bindings(
 ) -> tuple[dict[str, str], tuple[RunnerFile, ...]]:
     if spec.kind is ConnectorKind.REST and spec.rest is not None:
         base_url = (
-            spec.rest_base_url(_account_half(secret))
+            spec.rest_base_url(_secret_halves(secret)[CONNECTOR_SECRET_USER_PLACEHOLDER])
             if spec.rest.uses_account
             else spec.rest.base_url
         )

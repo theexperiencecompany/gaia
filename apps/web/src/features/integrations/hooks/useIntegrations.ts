@@ -11,10 +11,10 @@ import { integrationsApi } from "../api/integrationsApi";
 import { integrationQueries } from "../api/queries";
 import { integrationKeys, invalidateIntegrationCaches } from "../api/queryKeys";
 import type {
-  ConnectIntegrationCallOptions,
   ConnectIntegrationOutcome,
   CreateCustomIntegrationRequest,
   CreateCustomIntegrationResponse,
+  IntegrationConnectOptions,
   IntegrationStatus,
 } from "../types";
 import { byConnectionStateThenName } from "../utils/catalog";
@@ -54,15 +54,18 @@ export interface UseIntegrationsReturn {
   // Actions
   connectIntegration: (
     integrationId: string,
-    options?: ConnectIntegrationCallOptions,
+    options?: IntegrationConnectOptions,
+  ) => Promise<ConnectIntegrationOutcome>;
+  /** For a caller that shows the connect's progress and outcome itself. */
+  connectIntegrationWithoutToast: (
+    integrationId: string,
+    options?: IntegrationConnectOptions,
   ) => Promise<ConnectIntegrationOutcome>;
   disconnectIntegration: (integrationId: string) => Promise<void>;
   createCustomIntegration: (
     request: CreateCustomIntegrationRequest,
   ) => Promise<CreateCustomIntegrationResponse>;
   deleteCustomIntegration: (integrationId: string) => Promise<void>;
-  /** Fetch the user's integrations again, e.g. for one the agent created this turn. */
-  refreshIntegrations: () => void;
   publishIntegration: (integrationId: string) => Promise<void>;
   unpublishIntegration: (integrationId: string) => Promise<void>;
 }
@@ -121,50 +124,64 @@ export const useIntegrations = (): UseIntegrationsReturn => {
     [],
   );
 
-  // Connect integration
-  const connectIntegration = useCallback(
+  // A connect with no toast; the caller shows its own progress and outcome.
+  const connectIntegrationWithoutToast = useCallback(
     async (
       integrationId: string,
-      options?: ConnectIntegrationCallOptions,
+      options?: IntegrationConnectOptions,
     ): Promise<ConnectIntegrationOutcome> => {
-      const integration = integrationsRef.current.find(
-        (i) => i.id.toLowerCase() === integrationId.toLowerCase(),
-      );
-      const integrationName = integration?.name || "Integration";
-      const toastId =
-        options?.feedback === "inline"
-          ? null
-          : toast.loading(`Connecting to ${integrationName}...`);
-
       try {
         const result = await integrationsApi.connectIntegration(
           integrationId,
           options,
         );
+        if (result.status === "connected")
+          invalidateIntegrationCaches(queryClient);
+        return result;
+      } catch (error) {
+        track("integration:error", integrationFailure(integrationId, error));
+        throw error;
+      }
+    },
+    [queryClient],
+  );
+
+  const connectIntegration = useCallback(
+    async (
+      integrationId: string,
+      options?: IntegrationConnectOptions,
+    ): Promise<ConnectIntegrationOutcome> => {
+      const integration = integrationsRef.current.find(
+        (i) => i.id.toLowerCase() === integrationId.toLowerCase(),
+      );
+      const integrationName = integration?.name || "Integration";
+      const toastId = toast.loading(`Connecting to ${integrationName}...`);
+
+      try {
+        const result = await connectIntegrationWithoutToast(
+          integrationId,
+          options,
+        );
 
         if (result.status === "connected") {
-          if (toastId)
-            toast.success(`Connected to ${result.name}`, { id: toastId });
-          invalidateIntegrationCaches(queryClient);
+          toast.success(`Connected to ${result.name}`, { id: toastId });
         } else if (result.status === "redirecting") {
           // OAuth redirect in progress - dismiss toast, browser will navigate
-          if (toastId) toast.dismiss(toastId);
-        } else if (toastId) {
+          toast.dismiss(toastId);
+        } else {
           // Handle unexpected status (e.g., failed, pending, etc.)
           toast.error(`Connection failed: ${result.status}`, { id: toastId });
         }
 
         return result;
       } catch (error) {
-        if (toastId)
-          toast.error(connectFailureMessage(error, integrationName), {
-            id: toastId,
-          });
-        track("integration:error", integrationFailure(integrationId, error));
+        toast.error(connectFailureMessage(error, integrationName), {
+          id: toastId,
+        });
         throw error;
       }
     },
-    [queryClient],
+    [connectIntegrationWithoutToast],
   );
 
   // Disconnect integration
@@ -272,19 +289,14 @@ export const useIntegrations = (): UseIntegrationsReturn => {
     [queryClient],
   );
 
-  const refreshIntegrations = useCallback(
-    () => invalidateIntegrationCaches(queryClient),
-    [queryClient],
-  );
-
   return {
     integrations,
     isLoading,
     isPending,
     error: error as Error | null,
     getIntegrationStatus,
-    refreshIntegrations,
     connectIntegration,
+    connectIntegrationWithoutToast,
     disconnectIntegration,
     createCustomIntegration,
     deleteCustomIntegration,

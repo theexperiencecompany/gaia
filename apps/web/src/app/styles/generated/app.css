@@ -112,6 +112,7 @@
 @source "../../../stores/voiceModeStore.ts";
 @source "../../../stores/whatsNewStore.ts";
 @source "../../../utils/colorUtils.ts";
+@source "../../../utils/connectedAsLabel.ts";
 @source "../../../utils/formatters.ts";
 @source "../../../utils/interceptorUtils.ts";
 @source "../../../utils/jsonFormatters.ts";
@@ -601,6 +602,7 @@
 @source "../../../features/integrations/components/ConnectLinkCard.tsx";
 @source "../../../features/integrations/components/ConnectLinkExpired.tsx";
 @source "../../../features/integrations/components/ConnectLinkLogos.tsx";
+@source "../../../features/integrations/components/ConnectorKeyField.tsx";
 @source "../../../features/integrations/components/ConnectorKeyInfo.tsx";
 @source "../../../features/integrations/components/GlobalIntegrationModal.tsx";
 @source "../../../features/integrations/components/InstanceSetupNotice.tsx";
@@ -861,7 +863,6 @@
 @source "../../../features/settings/utils/chatChannelOrder.ts";
 @source "../../../features/settings/utils/customPresets.ts";
 @source "../../../features/settings/utils/onboardingPreferences.ts";
-@source "../../../features/settings/utils/platformLinkLabels.ts";
 @source "../../../features/settings/utils/providerCatalog.ts";
 @source "../../../features/settings/utils/quietHoursAxis.ts";
 @source "../../../features/settings/utils/subscriptionSummary.ts";

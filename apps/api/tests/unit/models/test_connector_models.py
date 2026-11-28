@@ -3,13 +3,15 @@
 from pydantic import ValidationError
 import pytest
 
+from app.constants.connectors import CONNECTOR_REST_AUTH_PLACEHOLDERS
 from app.models.connector_models import (
     ConnectorSpec,
     InstallPackage,
     InvalidConnectorKeyError,
     PackageManager,
 )
-from tests.factories import make_connector_spec
+from app.services.connectors.scripts import gaia_rest
+from tests.connector_factories import make_connector_spec
 
 
 @pytest.mark.parametrize("version", ["latest", "^1.2.0", ">=2", "1.x || 2.x"])
@@ -241,3 +243,30 @@ def test_the_trust_fingerprint_covers_the_host_template() -> None:
     moved = _account_spec("https://{secret_user}.algolia.net/1")
 
     assert moved.trust_fingerprint() != make_connector_spec("rest_account").trust_fingerprint()
+
+
+@pytest.mark.parametrize(
+    "template", ["Basic {secret_base64}", "Bearer {secret}", "{secret_password}"]
+)
+def test_a_rest_auth_template_takes_any_placeholder_the_request_helper_fills(template: str) -> None:
+    make_connector_spec(
+        "rest", rest={"base_url": "https://api.resend.com", "auth_template": template}
+    )
+
+
+def test_a_rest_auth_template_with_no_placeholder_is_refused_when_defined() -> None:
+    with pytest.raises(ValidationError, match="secret_base64"):
+        make_connector_spec(
+            "rest", rest={"base_url": "https://api.resend.com", "auth_template": "Basic {secrte}"}
+        )
+
+
+def test_the_app_and_the_request_helper_know_the_same_auth_placeholders() -> None:
+    helper = {
+        gaia_rest.SECRET_PLACEHOLDER,
+        gaia_rest.SECRET_BASE64_PLACEHOLDER,
+        gaia_rest.SECRET_USER_PLACEHOLDER,
+        gaia_rest.SECRET_PASSWORD_PLACEHOLDER,
+    }
+
+    assert set(CONNECTOR_REST_AUTH_PLACEHOLDERS) == helper

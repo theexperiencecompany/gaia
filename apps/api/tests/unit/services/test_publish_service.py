@@ -20,7 +20,7 @@ from app.services.integrations.publish_service import (
     publish_custom_integration,
     unpublish_custom_integration,
 )
-from tests.factories import make_connector_spec
+from tests.connector_factories import make_connector_spec
 
 _MOD = "app.services.integrations.publish_service"
 USER_ID = "507f1f77bcf86cd799439011"

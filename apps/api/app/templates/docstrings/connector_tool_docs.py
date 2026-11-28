@@ -18,7 +18,8 @@ Choose the preset:
   version. command is the executable; credential.env names the variable the CLI
   reads its token from (GH_TOKEN, FLY_API_TOKEN).
 - rest: plain HTTPS API. rest.base_url is the API root; the key goes in
-  rest.auth_header with rest.auth_template ("Bearer {secret}") or in
+  rest.auth_header with rest.auth_template ("Bearer {secret}", or "Basic
+  {secret_base64}" for HTTP Basic with a user:password key) or in
   rest.auth_query_param. No install needed. When the API host carries the
   account id (Algolia's {secret_user}-dsn.algolia.net), the user pastes
   ID:SECRET: base_url's host starts with {secret_user}, auth_template takes

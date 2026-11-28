@@ -56,7 +56,6 @@ class UpdateCustomIntegrationRequest(BaseModel):
     server_url: str | None = None
     requires_auth: bool | None = None
     auth_type: Literal["none", "oauth", "bearer"] | None = None
-    is_public: bool | None = None
 
     @field_validator("server_url")
     @classmethod

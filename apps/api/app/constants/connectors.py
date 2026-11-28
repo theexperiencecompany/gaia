@@ -3,6 +3,8 @@
 from typing import Final
 
 MANAGED_BY_CONNECTOR: Final = "connector"
+# The category every connector, catalog or drafted, is listed under.
+CONNECTOR_CATEGORY: Final = "developer"
 
 RUN_CONNECTOR_TOOL: Final = "run_connector"
 DEFINE_CONNECTOR_TOOL: Final = "define_connector"
@@ -16,6 +18,13 @@ CONNECTOR_SECRET_PLACEHOLDERS: Final = (
     CONNECTOR_SECRET_PLACEHOLDER,
     CONNECTOR_SECRET_USER_PLACEHOLDER,
     CONNECTOR_SECRET_PASSWORD_PLACEHOLDER,
+)
+# HTTP Basic: a REST auth header may carry the pasted user:password as base64.
+CONNECTOR_SECRET_BASE64_PLACEHOLDER: Final = "{secret_base64}"
+# What GAIA's request helper fills in a REST auth template; it keeps its own copy, pinned by a test.
+CONNECTOR_REST_AUTH_PLACEHOLDERS: Final = (
+    *CONNECTOR_SECRET_PLACEHOLDERS,
+    CONNECTOR_SECRET_BASE64_PLACEHOLDER,
 )
 
 CONNECTOR_GUIDANCE_MAX_CHARS: Final = 2000

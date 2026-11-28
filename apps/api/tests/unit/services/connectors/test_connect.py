@@ -11,7 +11,7 @@ from app.services.connectors.connect import (
 )
 from app.services.connectors.runner import RunOutcome
 from app.services.connectors.service import CallFailure, ConnectorCallResult
-from tests.factories import make_connector_doc, make_connector_spec
+from tests.connector_factories import make_connector_doc, make_connector_spec
 
 MODULE = "app.services.connectors.connect"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -53,19 +53,20 @@ def test_identity_reads_a_json_path_or_a_regex_group() -> None:
 
 
 class _Patched:
-    def __init__(self, result: ConnectorCallResult) -> None:
+    def __init__(self, result: ConnectorCallResult, doc: Integration | None = None) -> None:
         self.store = MagicMock()
         self.store.store_bearer_token = AsyncMock()
         self.save_accounts = AsyncMock()
         self.publish_connected = AsyncMock()
+        self.integrations = MagicMock(update=AsyncMock())
         self.patches = [
-            patch(f"{MODULE}.load_connector", AsyncMock(return_value=(_doc(), SPEC))),
+            patch(f"{MODULE}.load_connector", AsyncMock(return_value=(doc or _doc(), SPEC))),
             patch(f"{MODULE}.run_with_secret", AsyncMock(return_value=result)),
             patch(f"{MODULE}.MCPTokenStore", MagicMock(return_value=self.store)),
             patch(f"{MODULE}.save_accounts", self.save_accounts),
             patch(f"{MODULE}.publish_connected", self.publish_connected),
             patch(f"{MODULE}.invalidate_user_integration_caches", AsyncMock()),
-            patch(f"{MODULE}.integration_repository", MagicMock(update=AsyncMock())),
+            patch(f"{MODULE}.integration_repository", self.integrations),
             patch(f"{MODULE}.capture"),
             patch(f"{MODULE}.log"),
         ]
@@ -117,20 +118,29 @@ async def test_a_key_that_cannot_fill_the_spec_is_never_stored_and_the_card_says
     patched.store.store_bearer_token.assert_not_awaited()
 
 
-async def test_disconnect_forgets_the_key_and_account_but_keeps_the_connector_to_reconnect() -> (
-    None
-):
+async def test_disconnect_forgets_the_key_and_the_account() -> None:
     store = MagicMock(delete_credentials=AsyncMock())
     save_accounts = AsyncMock()
-    remove = AsyncMock()
     with (
         patch(f"{MODULE}.MCPTokenStore", MagicMock(return_value=store)),
         patch(f"{MODULE}.save_accounts", save_accounts),
-        patch(f"{MODULE}.remove_user_integration", remove, create=True),
         patch(f"{MODULE}.log"),
     ):
         await disconnect_connector(USER_ID, CONNECTOR_ID)
 
     store.delete_credentials.assert_awaited_once_with(CONNECTOR_ID)
     save_accounts.assert_awaited_once_with(USER_ID, CONNECTOR_ID, [], None)
-    remove.assert_not_awaited()
+
+
+def test_a_backtracking_identity_regex_gives_up_instead_of_freezing_the_worker() -> None:
+    hostile = IdentityExtractor(regex=r"^(a+)+$")
+
+    assert extract_identity(hostile, "a" * 5000 + "!") is None
+
+
+async def test_only_the_owner_connecting_marks_a_connector_verified_for_publishing() -> None:
+    adopted = make_connector_doc(CONNECTOR_ID, "someone-else", SPEC, name="GitHub CLI")
+    with _Patched(_result(None, '{"login":"octocat"}'), doc=adopted) as patched:
+        await connect_connector(USER_ID, CONNECTOR_ID, "ghp_key")
+
+    patched.integrations.update.assert_not_awaited()

@@ -8,11 +8,10 @@ from app.config.connector_catalog.cli import CLI_CONNECTORS
 from app.config.connector_catalog.rest import REST_CONNECTORS
 from app.config.connector_catalog.row import CatalogRow
 from app.config.connector_catalog.sdk import SDK_CONNECTORS
+from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR
 from app.constants.integrations import GOOGLE_FAVICON_URL
 from app.models.connector_models import ConnectorSpec
 from app.models.oauth_models import OAuthIntegration
-
-_CATEGORY = "developer"
 
 
 def _entry(row: CatalogRow) -> OAuthIntegration:
@@ -21,10 +20,10 @@ def _entry(row: CatalogRow) -> OAuthIntegration:
         id=row.id,
         name=row.name,
         description=connector.capability,
-        category=_CATEGORY,
+        category=CONNECTOR_CATEGORY,
         provider=row.id,
         scopes=[],
-        managed_by="connector",
+        managed_by=MANAGED_BY_CONNECTOR,
         connector_config=connector,
         icon_url=GOOGLE_FAVICON_URL.format(domain=connector.provider_domain),
     )

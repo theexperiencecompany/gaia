@@ -534,6 +534,11 @@
             "title": "Confirm",
             "type": "string"
           },
+          "covers_call": {
+            "default": false,
+            "title": "Covers Call",
+            "type": "boolean"
+          },
           "details": {
             "items": {
               "$ref": "#/components/schemas/ApprovalDetail"
@@ -569,6 +574,11 @@
       "ApprovalDetail": {
         "description": "One labelled fact about a gated call, e.g. To: bob@x.com.",
         "properties": {
+          "code": {
+            "default": false,
+            "title": "Code",
+            "type": "boolean"
+          },
           "expandable": {
             "default": false,
             "title": "Expandable",
@@ -7112,13 +7122,6 @@
             "title": "Keylabel",
             "type": "string"
           },
-          "kind": {
-            "$ref": "#/components/schemas/ConnectorKind"
-          },
-          "providerDomain": {
-            "title": "Providerdomain",
-            "type": "string"
-          },
           "tokenUrl": {
             "anyOf": [
               {
@@ -7129,31 +7132,15 @@
               }
             ],
             "title": "Tokenurl"
-          },
-          "verified": {
-            "default": false,
-            "title": "Verified",
-            "type": "boolean"
           }
         },
         "required": [
-          "kind",
           "capability",
-          "providerDomain",
           "allowedHosts",
           "keyLabel"
         ],
         "title": "ConnectorCardInfo",
         "type": "object"
-      },
-      "ConnectorKind": {
-        "enum": [
-          "cli",
-          "rest",
-          "sdk"
-        ],
-        "title": "ConnectorKind",
-        "type": "string"
       },
       "ContactCard": {
         "description": "A person flattened to their primary name, email and phone; People may send any as null.",
@@ -31765,17 +31752,6 @@
               }
             ],
             "title": "Description"
-          },
-          "is_public": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Public"
           },
           "name": {
             "anyOf": [

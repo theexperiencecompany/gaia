@@ -15,19 +15,19 @@ from app.models.connector_models import InstallPackage, PackageManager
 from app.services.connectors.docker_runner import DockerConnectorRunner
 from app.services.connectors.e2b_runner import E2BConnectorRunner
 from app.services.connectors.install import install_hosts
-from app.services.connectors.rest_helper import (
-    AUTH_HEADER_ENV,
-    AUTH_TEMPLATE_ENV,
-    BASE_URL_ENV,
-    REST_HELPER_ARGV,
-    SECRET_ENV,
-)
+from app.services.connectors.rest_helper import REST_HELPER_ARGV
 from app.services.connectors.runner import (
     ConnectorRunner,
     RunnerFile,
     RunOutcome,
     RunRequest,
     RunResult,
+)
+from app.services.connectors.scripts.gaia_rest import (
+    AUTH_HEADER_ENV,
+    AUTH_TEMPLATE_ENV,
+    BASE_URL_ENV,
+    SECRET_ENV,
 )
 
 _GH_VERSION = "2.106.0"

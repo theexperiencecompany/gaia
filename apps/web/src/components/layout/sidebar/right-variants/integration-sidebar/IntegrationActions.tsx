@@ -3,19 +3,18 @@
 import { RemoveCircleIcon, Unlink04Icon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { integrationConnectionState } from "@shared/utils";
-import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
-import { integrationsApi } from "@/features/integrations/api/integrationsApi";
-import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
 import { BearerTokenModal } from "@/features/integrations/components/BearerTokenModal";
 import { useBearerTokenModal } from "@/features/integrations/hooks/useBearerTokenModal";
 import { useIntegrationOwnership } from "@/features/integrations/hooks/useIntegrationOwnership";
+import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import type { ConnectIntegrationOutcome } from "@/features/integrations/types";
 import { copyText } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
+import { connectedAsLabel } from "@/utils/connectedAsLabel";
 import { ConnectedActions } from "./ConnectedActions";
 import { NotConnectedActions } from "./NotConnectedActions";
 
@@ -177,7 +176,6 @@ export function IntegrationActions({
   onPublish,
   onUnpublish,
 }: IntegrationActionsProps) {
-  const queryClient = useQueryClient();
   const { isOwnIntegration, isForkedIntegration } =
     useIntegrationOwnership(integration);
 
@@ -199,16 +197,16 @@ export function IntegrationActions({
   const [isConnecting, setIsConnecting] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
 
+  const { connectIntegrationWithoutToast } = useIntegrations();
   const bearer = useBearerTokenModal({
     connect: (id, token) =>
-      integrationsApi.connectIntegration(id, { bearerToken: token }),
+      connectIntegrationWithoutToast(id, { bearerToken: token }),
     onConnected: (_id, result) => {
       toast.success(
         "accountLabel" in result && result.accountLabel
-          ? `Connected as ${result.accountLabel}`
+          ? connectedAsLabel(result.accountLabel)
           : `Connected to ${integration.name}`,
       );
-      invalidateIntegrationCaches(queryClient);
     },
   });
 
@@ -245,7 +243,7 @@ export function IntegrationActions({
 
     // For bearer-auth integrations, show modal instead of direct connect.
     if (usesBearerAuth(integration)) {
-      bearer.open(integration.id, integration.name);
+      bearer.open(integration);
       return;
     }
 
@@ -404,7 +402,7 @@ export function IntegrationActions({
         onClose={bearer.close}
         integrationId={bearer.integrationId}
         integrationName={bearer.integrationName}
-        connector={integration.connector}
+        connector={bearer.connector}
         onSubmit={bearer.submit}
       />
     </>
