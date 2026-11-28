@@ -19,13 +19,13 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 import pytest
 
-from app.services.connectors.rest_helper import (
+from app.services.connectors.rest_helper import REST_HELPER_SOURCE
+from app.services.connectors.scripts.gaia_rest import (
     ACCOUNT_HEADER_ENV,
     AUTH_HEADER_ENV,
     AUTH_QUERY_ENV,
     AUTH_TEMPLATE_ENV,
     BASE_URL_ENV,
-    REST_HELPER_SOURCE,
     SECRET_ENV,
 )
 

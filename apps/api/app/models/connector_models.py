@@ -12,9 +12,11 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
+import regex
 
 from app.constants.connectors import (
     CONNECTOR_GUIDANCE_MAX_CHARS,
+    CONNECTOR_REST_AUTH_PLACEHOLDERS,
     CONNECTOR_SECRET_PLACEHOLDER,
     CONNECTOR_SECRET_PLACEHOLDERS,
     CONNECTOR_SECRET_USER_PLACEHOLDER,
@@ -228,7 +230,7 @@ class IdentityExtractor(BaseModel):
     @classmethod
     def _compiles(cls, value: str | None) -> str | None:
         if value is not None:
-            if re.compile(value).groups < 1:
+            if regex.compile(value).groups < 1:
                 raise ValueError("regex needs one capture group naming the account")
         return value
 
@@ -278,6 +280,15 @@ class RestConfig(BaseModel):
                 f"base_url takes only {CONNECTOR_SECRET_USER_PLACEHOLDER}, once, in its host's first label"
             )
         return value.rstrip("/")
+
+    @field_validator("auth_template")
+    @classmethod
+    def _auth_has_placeholder(cls, value: str) -> str:
+        if not any(placeholder in value for placeholder in CONNECTOR_REST_AUTH_PLACEHOLDERS):
+            raise ValueError(
+                f"auth_template must contain one of {', '.join(CONNECTOR_REST_AUTH_PLACEHOLDERS)}"
+            )
+        return value
 
     @property
     def uses_account(self) -> bool:
@@ -412,23 +423,17 @@ class ConnectorCardInfo(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, alias_generator=to_camel)
 
-    kind: ConnectorKind
     capability: str
-    provider_domain: str
     # Every host the key can reach; the card lists them verbatim.
     allowed_hosts: list[str]
     key_label: str
     token_url: str | None = None
-    verified: bool = False
 
     @classmethod
-    def from_spec(cls, spec: ConnectorSpec, *, verified: bool) -> "ConnectorCardInfo":
+    def from_spec(cls, spec: ConnectorSpec) -> "ConnectorCardInfo":
         return cls(
-            kind=spec.kind,
             capability=spec.capability,
-            provider_domain=spec.provider_domain,
             allowed_hosts=spec.allowed_hosts,
             key_label=spec.credential.label,
             token_url=spec.credential.token_url,
-            verified=verified,
         )

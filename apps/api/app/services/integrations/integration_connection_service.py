@@ -93,7 +93,7 @@ def build_integrations_config() -> IntegrationsConfigResponse:
                 origin=integration.origin,
                 icon_url=integration.icon_url,
                 connector=(
-                    ConnectorCardInfo.from_spec(integration.connector_config, verified=True)
+                    ConnectorCardInfo.from_spec(integration.connector_config)
                     if integration.connector_config
                     else None
                 ),
@@ -589,12 +589,14 @@ async def disconnect_integration(user_id: str, integration_id: str) -> Integrati
 
 
 async def remove_from_workspace(user_id: str, integration_id: str) -> bool:
-    """Remove an integration from the workspace, revoking its Composio accounts when it has any."""
+    """Remove an integration from the workspace, revoking its accounts first when it has any."""
     record = await get_account_record(user_id, integration_id)
-    if record is not None and record.accounts:
-        await disconnect_integration(user_id, integration_id)
-        return True
-    return await remove_user_integration(user_id, integration_id)
+    if record is None or not record.accounts:
+        return await remove_user_integration(user_id, integration_id)
+    await disconnect_integration(user_id, integration_id)
+    # A disconnect keeps a custom integration's row to reconnect; removing it must not.
+    await remove_user_integration(user_id, integration_id)
+    return True
 
 
 async def _invalidate_caches(user_id: str, integration_id: str, managed_by: ManagedBy) -> None:

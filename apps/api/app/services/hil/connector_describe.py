@@ -84,6 +84,7 @@ def describe_connector_call(
                 label=reading.exact_label,
                 value=clip_text(reading.exact, _COMMAND_CHARS),
                 expandable=True,
+                code=True,
             )
         )
     return ApprovalDescription(
@@ -92,6 +93,7 @@ def describe_connector_call(
         question=f"{HIL_DEFAULT_ASK} {phrase}?",
         confirm=HIL_DEFAULT_CONFIRM,
         details=details,
+        covers_call=bool(reading.exact),
     )
 
 

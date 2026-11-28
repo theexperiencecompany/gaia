@@ -8,13 +8,13 @@ import pytest
 from app.constants.connectors import CONNECTOR_REDACTION, CONNECTOR_STDOUT_HEAD_BYTES
 from app.models.connector_models import ConnectorSpec, InvalidConnectorKeyError
 from app.services.connectors.commands import plan_call
-from app.services.connectors.rest_helper import (
+from app.services.connectors.runner import RunOutcome, RunRequest, RunResult
+from app.services.connectors.scripts.gaia_rest import (
     ACCOUNT_HEADER_ENV,
     AUTH_HEADER_ENV,
     BASE_URL_ENV,
     SECRET_ENV,
 )
-from app.services.connectors.runner import RunOutcome, RunRequest, RunResult
 from app.services.connectors.service import (
     CallFailure,
     ConnectorCallResult,
@@ -23,7 +23,7 @@ from app.services.connectors.service import (
     classify_failure,
     run_with_secret,
 )
-from tests.factories import make_connector_spec
+from tests.connector_factories import make_connector_spec
 
 SECRET = "re_live_9f8e7d6c5b4a3210fedcba"
 MODULE = "app.services.connectors.service"
@@ -111,6 +111,13 @@ def test_a_two_part_key_is_split_into_the_halves_its_template_names() -> None:
     assert request.files[0].content == (
         f"[default]\naws_access_key_id = {_AWS_ID}\naws_secret_access_key = {_AWS_SECRET}\n"
     )
+
+
+def test_a_key_a_two_part_template_cannot_split_is_refused_before_anything_runs() -> None:
+    spec = _two_part_spec()
+
+    with pytest.raises(InvalidConnectorKeyError, match="ID:SECRET"):
+        build_run_request(spec, plan_call(spec, ["api", "user"]), _AWS_SECRET)
 
 
 async def test_each_half_of_a_two_part_key_is_scrubbed_on_its_own() -> None:

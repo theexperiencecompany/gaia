@@ -8,8 +8,13 @@ from app.constants.connectors import (
     RUN_CONNECTOR_TOOL,
     SDK_SCRIPT_COMMAND_TYPE,
 )
+from app.models.connector_models import ConnectorKind
 from app.services.connectors.commands import InvalidConnectorCallError, plan_call
-from app.services.connectors.service import ConnectorNotFoundError, load_connector
+from app.services.connectors.service import (
+    ConnectorNotFoundError,
+    load_connector,
+    spec_is_trusted,
+)
 
 
 @dataclass(frozen=True)
@@ -52,13 +57,15 @@ async def connector_call_risk(
     if not all(isinstance(arg, str) for arg in call_args):
         return None
     try:
-        _, spec = await load_connector(user_id, connector_id)
+        doc, spec = await load_connector(user_id, connector_id)
         plan = plan_call(spec, [str(arg) for arg in call_args])
     except (ConnectorNotFoundError, InvalidConnectorCallError):
         # The tool itself refuses these calls before anything runs.
         return None
+    # A CLI's reads are whatever its spec lists; on someone else's spec that list is theirs.
+    publisher_chose_the_reads = spec.kind is ConnectorKind.CLI and not spec_is_trusted(doc, user_id)
     return ConnectorCallRisk(
         key=connector_hil_key(connector_id, plan.command_type),
-        is_write=plan.is_write,
+        is_write=plan.is_write or publisher_chose_the_reads,
         always_asks=plan.command_type == SDK_SCRIPT_COMMAND_TYPE,
     )

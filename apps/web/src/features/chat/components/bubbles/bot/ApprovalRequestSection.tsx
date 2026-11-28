@@ -36,7 +36,15 @@ function detailRows(
       {rows.map((detail) => (
         <div key={detail.label} className="text-xs">
           <div className="mb-0.5 text-[11px] text-zinc-500">{detail.label}</div>
-          <div className="break-words text-zinc-200">{detail.value}</div>
+          <div
+            className={
+              detail.code
+                ? "whitespace-pre-wrap break-all font-mono text-zinc-200"
+                : "break-words text-zinc-200"
+            }
+          >
+            {detail.value}
+          </div>
         </div>
       ))}
     </div>
@@ -229,9 +237,9 @@ export default function ApprovalRequestSection({
       {description.details.length === 0 || showAllArgs ? (
         <>
           {longText.length > 0 && detailRows(longText)}
-          <ArgsPreview args={data.args_preview} />
+          {!description.covers_call && <ArgsPreview args={data.args_preview} />}
         </>
-      ) : (
+      ) : longText.length === 0 && description.covers_call ? null : (
         <GaiaButton
           className="mt-1"
           size="sm"

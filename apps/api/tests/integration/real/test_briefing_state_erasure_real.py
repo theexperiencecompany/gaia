@@ -23,7 +23,7 @@ from app.scripts.delete_user_account import (
     _Footprint,
     _mongo_inventory,
 )
-from tests.factories import make_connector_doc, make_connector_spec
+from tests.connector_factories import make_connector_doc, make_connector_spec
 from tests.helpers import worker_mongo_db_name
 
 _EMAIL = "erased@example.com"

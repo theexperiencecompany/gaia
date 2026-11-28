@@ -21,7 +21,7 @@ from app.services.connectors.docker_runner import DockerConnectorRunner
 from app.services.connectors.e2b_runner import E2BConnectorRunner
 from app.services.connectors.runner import ConnectorRunner
 from app.services.connectors.service import CallFailure, run_with_secret
-from tests.factories import make_connector_spec
+from tests.connector_factories import make_connector_spec
 
 from .test_runners_live import _GH_SHA256, _GH_VERSION
 

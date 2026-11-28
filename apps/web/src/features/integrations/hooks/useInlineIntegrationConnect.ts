@@ -17,7 +17,7 @@ export function useInlineIntegrationConnect(
   integrationId: string,
   accountId?: string,
 ) {
-  const { connectIntegration } = useIntegrations();
+  const { connectIntegrationWithoutToast } = useIntegrations();
   const [phase, setPhase] = useState<ConnectPhase>("idle");
   const [token, setToken] = useState("");
   const [toolsCount, setToolsCount] =
@@ -31,10 +31,9 @@ export function useInlineIntegrationConnect(
       setPhase("connecting");
       setError(undefined);
       try {
-        const result = await connectIntegration(integrationId, {
+        const result = await connectIntegrationWithoutToast(integrationId, {
           bearerToken,
           accountId,
-          feedback: "inline",
         });
         if (result.status === "connected") {
           setToolsCount(result.toolsCount);
@@ -54,7 +53,7 @@ export function useInlineIntegrationConnect(
         setError(e instanceof Error ? e.message : "Connection failed");
       }
     },
-    [connectIntegration, integrationId, accountId],
+    [connectIntegrationWithoutToast, integrationId, accountId],
   );
 
   return { phase, token, setToken, toolsCount, accountLabel, error, connect };

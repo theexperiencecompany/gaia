@@ -250,6 +250,12 @@ async def invalidate_user_integration_caches(user_id: str) -> None:
             )
 
 
+async def invalidate_integration_users_caches(integration_id: str) -> None:
+    """Bust the cached catalog of every user who added this integration, after its row changed."""
+    for user_id in await user_integration_repository.user_ids_with_integration(integration_id):
+        await invalidate_user_integration_caches(user_id)
+
+
 @CacheInvalidator(key_patterns=USER_INTEGRATION_CACHE_PATTERNS)
 async def add_user_integration(
     user_id: str,

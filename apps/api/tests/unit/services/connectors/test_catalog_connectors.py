@@ -21,7 +21,7 @@ from app.services.connectors.service import (
     load_connector,
 )
 from app.services.integrations.integration_connection_service import build_integrations_config
-from tests.factories import make_connector_spec
+from tests.connector_factories import make_connector_spec
 
 USER_ID = "507f1f77bcf86cd799439011"
 ACTIVATION = "app.agents.core.subagents.integration_activation"

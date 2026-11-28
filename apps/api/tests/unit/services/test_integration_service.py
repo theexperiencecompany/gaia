@@ -84,6 +84,7 @@ from app.services.integrations.integration_connection_service import (
     connect_failure_copy,
     connect_mcp_integration,
     disconnect_integration,
+    remove_from_workspace,
 )
 from app.services.integrations.integration_resolver import (
     IntegrationResolver,
@@ -1581,7 +1582,7 @@ class TestCreateCustomIntegration:
 
 
 class TestUpdateCustomIntegration:
-    @patch("app.services.integrations.custom_crud.user_integration_repository")
+    @patch("app.services.integrations.user_integrations.user_integration_repository")
     @patch("app.services.integrations.custom_crud.integration_repository")
     async def test_update_name_success(self, mock_repo, mock_user_int_repo):
         mock_repo.get_custom_for_user = AsyncMock(return_value=_make_custom_integration())
@@ -1694,28 +1695,31 @@ class TestUpdateCustomIntegration:
         assert warning["error_type"] == "Exception"
         assert warning["user_id"] == USER_ID
 
-    @patch("app.services.integrations.custom_crud.user_integration_repository")
+    @patch("app.services.integrations.user_integrations.user_integration_repository")
     @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_update_description_and_is_public(self, mock_repo, mock_user_int_repo):
+    @pytest.mark.regression
+    async def test_an_edit_cannot_publish_only_the_publish_checks_can(
+        self, mock_repo, mock_user_int_repo
+    ):
         mock_repo.get_custom_for_user = AsyncMock(return_value=_make_custom_integration())
-        mock_repo.update = AsyncMock(
-            return_value=_make_custom_integration(is_public=True, name="Custom MCP")
-        )
+        mock_repo.update = AsyncMock(return_value=_make_custom_integration(name="Custom MCP"))
         mock_user_int_repo.user_ids_with_integration = AsyncMock(return_value=[])
 
-        request = UpdateCustomIntegrationRequest(description="new desc", is_public=True)
+        request = UpdateCustomIntegrationRequest.model_validate(
+            {"description": "new desc", "is_public": True}
+        )
         result = await update_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID, request)
 
         assert result is not None
         update_arg = mock_repo.update.call_args[0][1]
         assert update_arg.description == "new desc"
-        assert update_arg.is_public is True
+        assert "is_public" not in update_arg.model_dump(exclude_unset=True)
 
     @patch(
-        "app.services.integrations.custom_crud.invalidate_user_integration_caches",
+        "app.services.integrations.user_integrations.invalidate_user_integration_caches",
         new_callable=AsyncMock,
     )
-    @patch("app.services.integrations.custom_crud.user_integration_repository")
+    @patch("app.services.integrations.user_integrations.user_integration_repository")
     @patch("app.services.integrations.custom_crud.integration_repository")
     async def test_update_catalog_field_invalidates_each_affected_user(
         self, mock_repo, mock_user_int_repo, mock_invalidate
@@ -1733,10 +1737,10 @@ class TestUpdateCustomIntegration:
         assert mock_invalidate.await_args_list == [call(USER_ID), call(USER_ID_2)]
 
     @patch(
-        "app.services.integrations.custom_crud.invalidate_user_integration_caches",
+        "app.services.integrations.user_integrations.invalidate_user_integration_caches",
         new_callable=AsyncMock,
     )
-    @patch("app.services.integrations.custom_crud.user_integration_repository")
+    @patch("app.services.integrations.user_integrations.user_integration_repository")
     @patch("app.services.integrations.custom_crud.integration_repository")
     async def test_update_non_catalog_field_skips_invalidation(
         self, mock_repo, mock_user_int_repo, mock_invalidate
@@ -3796,3 +3800,55 @@ class TestInvalidateCachesWhenTheStoreFails:
 
         bust.assert_awaited_once_with("user-1")
         assert log.warning.call_args.kwargs["error_type"] == "RepositoryError"
+
+
+_CONNECTION_SERVICE = "app.services.integrations.integration_connection_service"
+
+
+def _resolved_connector() -> ResolvedIntegration:
+    return ResolvedIntegration(
+        integration_id=CUSTOM_INTEGRATION_ID,
+        name="GitHub CLI",
+        description="",
+        category="developer",
+        managed_by="connector",
+        source="custom",
+        requires_auth=True,
+        auth_type="bearer",
+        mcp_config=None,
+        platform_integration=None,
+        custom_doc={"created_by": USER_ID},
+    )
+
+
+async def test_disconnecting_an_owned_connector_forgets_the_key_but_keeps_the_connector() -> None:
+    resolve = AsyncMock(return_value=_resolved_connector())
+    with (
+        patch(f"{_CONNECTION_SERVICE}.IntegrationResolver.resolve", resolve),
+        patch(f"{_CONNECTION_SERVICE}.disconnect_connector", new_callable=AsyncMock) as forget,
+        patch(f"{_CONNECTION_SERVICE}.remove_user_integration", new_callable=AsyncMock) as remove,
+        patch(f"{_CONNECTION_SERVICE}.delete_custom_integration", new_callable=AsyncMock) as delete,
+        patch(f"{_CONNECTION_SERVICE}.update_user_integration_status", new_callable=AsyncMock),
+        patch(f"{_CONNECTION_SERVICE}.emit_disconnected", new_callable=AsyncMock),
+        patch(f"{_CONNECTION_SERVICE}.schedule_user_integrations_sync"),
+    ):
+        await disconnect_integration(USER_ID, CUSTOM_INTEGRATION_ID)
+
+    forget.assert_awaited_once_with(USER_ID, CUSTOM_INTEGRATION_ID)
+    remove.assert_not_awaited()
+    delete.assert_not_awaited()
+
+
+async def test_removing_a_connected_connector_from_the_workspace_drops_its_row() -> None:
+    record = MagicMock(accounts=[MagicMock()])
+    with (
+        patch(f"{_CONNECTION_SERVICE}.get_account_record", AsyncMock(return_value=record)),
+        patch(f"{_CONNECTION_SERVICE}.disconnect_integration", new_callable=AsyncMock),
+        patch(
+            f"{_CONNECTION_SERVICE}.remove_user_integration", AsyncMock(return_value=True)
+        ) as remove,
+    ):
+        removed = await remove_from_workspace(USER_ID, CUSTOM_INTEGRATION_ID)
+
+    assert removed
+    remove.assert_awaited_once_with(USER_ID, CUSTOM_INTEGRATION_ID)

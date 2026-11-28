@@ -245,6 +245,7 @@
 @source "../../../features/integrations/api/queries.ts";
 @source "../../../features/integrations/api/queryKeys.ts";
 @source "../../../features/integrations/components/BearerTokenModal.tsx";
+@source "../../../features/integrations/components/ConnectorKeyField.tsx";
 @source "../../../features/integrations/components/ConnectorKeyInfo.tsx";
 @source "../../../features/integrations/components/IntegrationIcon.tsx";
 @source "../../../features/integrations/components/IntegrationRelatedIntegrations.tsx";

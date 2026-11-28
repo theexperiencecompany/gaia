@@ -25,7 +25,7 @@ import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
 import { LINKED_PLATFORM_DETAILS } from "@/features/settings/constants";
 import { usePlatformLinks } from "@/features/settings/hooks/usePlatformLinks";
-import { connectedAsLabel } from "@/features/settings/utils/platformLinkLabels";
+import { connectedAsLabel } from "@/utils/connectedAsLabel";
 
 export default function LinkedAccountsSettings() {
   const {

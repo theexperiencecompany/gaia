@@ -8,7 +8,10 @@ import {
   Share08Icon,
 } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
-import { GaiaButton } from "@/components/shared/GaiaButton";
+import {
+  GaiaButton,
+  type GaiaButtonVariant,
+} from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { useIntegrationOwnership } from "@/features/integrations/hooks/useIntegrationOwnership";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
@@ -36,6 +39,59 @@ interface ConnectedActionsProps {
   onShare: (slug: string) => void;
 }
 
+const PUBLISH_TOGGLE = {
+  unpublish: {
+    label: "Unpublish",
+    tooltip: "Unpublish from Marketplace",
+    Icon: RemoveCircleIcon,
+    variant: "danger-soft",
+  },
+  publish: {
+    label: "Publish",
+    tooltip: "Publish to Community Marketplace",
+    Icon: GlobalIcon,
+    variant: "primary",
+  },
+} as const;
+
+interface ActionButtonProps {
+  useIconOnly: boolean;
+  label: string;
+  tooltip: string;
+  icon: React.ReactNode;
+  variant: GaiaButtonVariant;
+  isPending?: boolean;
+  onPress: () => void;
+}
+
+function ActionButton({
+  useIconOnly,
+  label,
+  tooltip,
+  icon,
+  variant,
+  isPending = false,
+  onPress,
+}: ActionButtonProps) {
+  return (
+    <Tooltip>
+      <GaiaButton
+        isIconOnly={useIconOnly}
+        className="flex-1"
+        onPress={onPress}
+        isPending={isPending}
+        isDisabled={isPending}
+        aria-label={label}
+        variant={variant}
+      >
+        {!isPending && icon}
+        {!useIconOnly && label}
+      </GaiaButton>
+      <Tooltip.Content>{tooltip}</Tooltip.Content>
+    </Tooltip>
+  );
+}
+
 /** Actions for a connected integration: marketplace, publish, share, then a quiet disconnect. */
 export function ConnectedActions({
   integration,
@@ -46,6 +102,8 @@ export function ConnectedActions({
 }: ConnectedActionsProps) {
   const { isOwnIntegration } = useIntegrationOwnership(integration);
   const publicSlug = integration.isPublic ? integration.slug : null;
+  const publishToggle =
+    PUBLISH_TOGGLE[integration.isPublic ? "unpublish" : "publish"];
 
   return (
     <div className="flex w-full gap-2">
@@ -65,79 +123,44 @@ export function ConnectedActions({
         </Tooltip>
       )}
 
-      {isOwnIntegration && integration.isPublic && publish && (
-        <Tooltip>
-          <GaiaButton
-            isIconOnly={useIconOnly}
-            className="flex-1"
-            onPress={publish.onPublish}
-            isPending={publish.isPending}
-            isDisabled={publish.isPending}
-            aria-label="Unpublish"
-            variant="primary"
-          >
-            {!publish.isPending && (
-              <RemoveCircleIcon
-                width={18}
-                height={18}
-                className="outline-none!"
-              />
-            )}
-            {!useIconOnly && "Unpublish"}
-          </GaiaButton>
-          <Tooltip.Content>Unpublish from Marketplace</Tooltip.Content>
-        </Tooltip>
-      )}
-
-      {isOwnIntegration && !integration.isPublic && publish && (
-        <Tooltip>
-          <GaiaButton
-            isIconOnly={useIconOnly}
-            className="flex-1"
-            onPress={publish.onPublish}
-            isPending={publish.isPending}
-            isDisabled={publish.isPending}
-            aria-label="Publish"
-            variant="primary"
-          >
-            {!publish.isPending && <GlobalIcon width={18} height={18} />}
-            {!useIconOnly && "Publish"}
-          </GaiaButton>
-          <Tooltip.Content>Publish to Community Marketplace</Tooltip.Content>
-        </Tooltip>
+      {isOwnIntegration && publish && (
+        <ActionButton
+          useIconOnly={useIconOnly}
+          label={publishToggle.label}
+          tooltip={publishToggle.tooltip}
+          icon={
+            <publishToggle.Icon
+              width={18}
+              height={18}
+              className="outline-none!"
+            />
+          }
+          variant={publishToggle.variant}
+          isPending={publish.isPending}
+          onPress={publish.onPublish}
+        />
       )}
 
       {publicSlug && (
-        <Tooltip>
-          <GaiaButton
-            variant="default-solid"
-            isIconOnly={useIconOnly}
-            className="flex-1"
-            onPress={() => onShare(publicSlug)}
-            aria-label="Share"
-          >
-            <Share08Icon width={18} height={18} />
-            {!useIconOnly && "Share"}
-          </GaiaButton>
-          <Tooltip.Content>Copy share link to clipboard</Tooltip.Content>
-        </Tooltip>
+        <ActionButton
+          useIconOnly={useIconOnly}
+          label="Share"
+          tooltip="Copy share link to clipboard"
+          icon={<Share08Icon width={18} height={18} />}
+          variant="default-solid"
+          onPress={() => onShare(publicSlug)}
+        />
       )}
       {disconnect && (
-        <Tooltip>
-          <GaiaButton
-            isIconOnly={useIconOnly}
-            className="flex-1"
-            onPress={disconnect.onDisconnect}
-            isPending={disconnect.isPending}
-            isDisabled={disconnect.isPending}
-            aria-label={disconnect.label}
-            variant="danger-soft"
-          >
-            {!disconnect.isPending && disconnect.icon}
-            {!useIconOnly && disconnect.label}
-          </GaiaButton>
-          <Tooltip.Content>{`${disconnect.label} this integration`}</Tooltip.Content>
-        </Tooltip>
+        <ActionButton
+          useIconOnly={useIconOnly}
+          label={disconnect.label}
+          tooltip={`${disconnect.label} this integration`}
+          icon={disconnect.icon}
+          variant="danger-soft"
+          isPending={disconnect.isPending}
+          onPress={disconnect.onDisconnect}
+        />
       )}
     </div>
   );

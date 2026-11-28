@@ -23,7 +23,7 @@ import { SettingsSection } from "@/features/settings/components/ui/SettingsSecti
 import { useChannelPreferences } from "@/features/settings/hooks/useChannelPreferences";
 import { useChatChannelSettings } from "@/features/settings/hooks/useChatChannelSettings";
 import { usePlatformLinks } from "@/features/settings/hooks/usePlatformLinks";
-import { connectedAsLabel } from "@/features/settings/utils/platformLinkLabels";
+import { connectedAsLabel } from "@/utils/connectedAsLabel";
 
 export default function NotificationSettings() {
   const channels = useChannelPreferences();

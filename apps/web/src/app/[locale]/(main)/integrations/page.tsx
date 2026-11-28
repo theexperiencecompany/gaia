@@ -134,7 +134,8 @@ export default function IntegrationsPage() {
       // Open the sidebar for the freshly-connected integration; it settles when its tools land.
       markPending(integrationId);
     },
-    onBearerRequired: (integrationId, name) => bearer.open(integrationId, name),
+    onBearerRequired: (integrationId, name) =>
+      bearer.open({ id: integrationId, name }),
     onFailed: (error) =>
       toast.error(`Connection failed: ${error || "Unknown error"}`),
     onOpen: (integrationId, { refresh }) => {

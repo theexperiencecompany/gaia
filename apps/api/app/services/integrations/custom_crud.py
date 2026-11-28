@@ -36,7 +36,7 @@ from app.services.integrations.user_integration_status import (
 )
 from app.services.integrations.user_integrations import (
     add_user_integration,
-    invalidate_user_integration_caches,
+    invalidate_integration_users_caches,
     remove_user_integration,
 )
 from app.services.mcp.mcp_client import MCPClient, drop_local_sessions
@@ -193,8 +193,6 @@ async def update_custom_integration(
         changes["name"] = request.name
     if request.description is not None:
         changes["description"] = request.description
-    if request.is_public is not None:
-        changes["is_public"] = request.is_public
 
     mcp_config = await _build_updated_mcp_config(request, doc, integration_id, user_id)
     if mcp_config is not None:
@@ -205,15 +203,12 @@ async def update_custom_integration(
     if updated is not None and (doc.is_public or updated.is_public):
         await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
 
-    # name / description / is_public all embed into every connected user's cached
+    # name / description embed into every connected user's cached
     # catalog item (MyIntegrationItem + connected-list). Bust those users so the
     # change shows next turn instead of lingering for the 24h cache TTL.
-    catalog_fields = {"name", "description", "is_public"}
+    catalog_fields = {"name", "description"}
     if catalog_fields & update.model_dump(exclude_unset=True).keys():
-        for affected_user_id in await user_integration_repository.user_ids_with_integration(
-            integration_id
-        ):
-            await invalidate_user_integration_caches(affected_user_id)
+        await invalidate_integration_users_caches(integration_id)
 
     return updated
 

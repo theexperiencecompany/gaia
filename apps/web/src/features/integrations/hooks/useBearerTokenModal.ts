@@ -1,5 +1,9 @@
 "use client";
 
+import type {
+  ConnectorCardInfo,
+  MyIntegrationItem,
+} from "@shared/api/generated";
 import { useCallback, useState } from "react";
 import type {
   AddIntegrationOutcome,
@@ -8,6 +12,10 @@ import type {
 
 /** Either endpoint's answer: native `connect` or community `add`. */
 type BearerConnectResult = ConnectIntegrationOutcome | AddIntegrationOutcome;
+
+/** The integration the modal asks a key for; a connector's card names its key and hosts. */
+type BearerTarget = Pick<MyIntegrationItem, "id" | "name"> &
+  Partial<Pick<MyIntegrationItem, "connector">>;
 
 interface UseBearerTokenModalOptions {
   /**
@@ -39,10 +47,12 @@ export function useBearerTokenModal({
   const [isOpen, setIsOpen] = useState(false);
   const [integrationId, setIntegrationId] = useState("");
   const [integrationName, setIntegrationName] = useState("");
+  const [connector, setConnector] = useState<ConnectorCardInfo | null>(null);
 
-  const open = useCallback((id: string, name: string) => {
-    setIntegrationId(id);
-    setIntegrationName(name);
+  const open = useCallback((target: BearerTarget) => {
+    setIntegrationId(target.id);
+    setIntegrationName(target.name);
+    setConnector(target.connector ?? null);
     setIsOpen(true);
   }, []);
 
@@ -60,5 +70,13 @@ export function useBearerTokenModal({
     [connect, onConnected],
   );
 
-  return { isOpen, integrationId, integrationName, open, close, submit };
+  return {
+    isOpen,
+    integrationId,
+    integrationName,
+    connector,
+    open,
+    close,
+    submit,
+  };
 }

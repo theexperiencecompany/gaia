@@ -240,13 +240,13 @@ async def _has_several_accounts(integration_id: str, user_id: str | None) -> boo
     return record is not None and len(record.accounts) > 1
 
 
-async def _overview_section(target: Subagent | CustomMcpSubagent) -> str:
+async def _overview_section(target: Subagent | CustomMcpSubagent, user_id: str | None) -> str:
     """Return a custom integration's own notes, or a platform integration's reframed operating notes."""
     if isinstance(target, CustomMcpSubagent):
         if target.managed_by == MANAGED_BY_CONNECTOR:
             connector = await find_connector(target.id)
             if connector is not None and connector.connector_config is not None:
-                return render_connector_usage(connector, connector.connector_config)
+                return render_connector_usage(connector, connector.connector_config, user_id)
         doc = await integration_repository.get(target.id)
         if not (doc and doc.description):
             return ""
@@ -267,7 +267,7 @@ async def _context_sections(
     target: Subagent | CustomMcpSubagent, user_id: str | None, several_accounts: bool
 ) -> AsyncIterator[str]:
     """Yield each enrichment section in reply order; an empty string means the section has nothing."""
-    yield await _overview_section(target)
+    yield await _overview_section(target, user_id)
     if user_id:
         instructions = await get_instructions(user_id, target.id)
         if instructions:
