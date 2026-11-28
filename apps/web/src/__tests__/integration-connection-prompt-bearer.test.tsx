@@ -294,15 +294,16 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
     expect(screen.getByText("Not Connected")).toBeDefined();
   });
 
-  it("shows the capability, the host the key is sent to, the rest on hover, and where to get the key", () => {
+  it("shows the capability, the hosts the key is sent to, and where to get the key", () => {
     renderCard("fly");
 
     expect(
       screen.getByText("Deploy and manage your Fly.io apps"),
     ).toBeDefined();
     expect(screen.queryByText("Generic description")).toBeNull();
-    expect(screen.getByText("Only sent to api.fly.io")).toBeDefined();
-    expect(screen.getByText("+1 more")).toBeDefined();
+    expect(
+      screen.getByText("Only sent to api.fly.io and 1 more"),
+    ).toBeDefined();
     const link = screen.getByRole("link", { name: /get your api token/i });
     expect(link.getAttribute("href")).toBe(
       "https://fly.io/user/personal_access_tokens",
