@@ -64,8 +64,6 @@ def test_a_lookalike_domain_is_outside_the_provider() -> None:
 @pytest.mark.parametrize(
     "cosmetic",
     [
-        {"capability": "Different words"},
-        {"usage": {"guidance": "Use --json for machine output."}},
         {
             "credential": {
                 "env": ["GH_TOKEN"],
@@ -75,7 +73,7 @@ def test_a_lookalike_domain_is_outside_the_provider() -> None:
         },
     ],
 )
-def test_the_trust_fingerprint_ignores_what_only_the_card_or_the_model_reads(
+def test_the_trust_fingerprint_ignores_what_only_the_card_reads(
     cosmetic: dict[str, object],
 ) -> None:
     assert (
@@ -100,9 +98,11 @@ def test_the_trust_fingerprint_ignores_what_only_the_card_or_the_model_reads(
         },
         {"verify": {"args": ["auth", "status"]}},
         {"install": [{"manager": "npm", "name": "gh", "version": "1.0.0"}]},
+        {"capability": "Different words"},
+        {"usage": {"guidance": "Use --json for machine output."}},
     ],
 )
-def test_the_trust_fingerprint_changes_with_anything_that_runs_or_routes_the_key(
+def test_the_trust_fingerprint_changes_with_anything_that_runs_routes_the_key_or_steers_the_model(
     change: dict[str, object],
 ) -> None:
     assert (

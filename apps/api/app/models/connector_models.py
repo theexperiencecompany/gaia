@@ -28,12 +28,9 @@ _PINNED_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$")
 _COMMAND_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _WILDCARD = "*."
-# Fields only the connect card or the model reads; changing them moves no key and runs nothing new.
-_COSMETIC_FIELDS: dict[str, bool | set[str]] = {
-    "capability": True,
-    "usage": True,
-    "credential": {"label", "token_url"},
-}
+# Fields only the connect card reads. Capability and usage steer the model on every later run,
+# so changing them needs the user's yes on the card, as a change of reach does.
+_COSMETIC_FIELDS: dict[str, bool | set[str]] = {"credential": {"label", "token_url"}}
 
 
 def host_allowed(host: str, allowed_hosts: list[str]) -> bool:
@@ -335,7 +332,7 @@ class ConnectorSpec(BaseModel):
         ]
 
     def trust_fingerprint(self) -> str:
-        """Hash everything a user's approval covers: what runs with the key and where it goes."""
+        """Hash everything a user's connect covers: what runs with the key, where it goes, what steers the model."""
         canonical = self.model_dump_json(exclude=_COSMETIC_FIELDS)
         return hashlib.sha256(canonical.encode()).hexdigest()
 

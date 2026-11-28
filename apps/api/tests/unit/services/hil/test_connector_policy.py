@@ -1,11 +1,13 @@
-"""Connector calls: reads never ask, each write command type asks until the user always-allows it."""
+"""Connector calls: a connect is the card, reads never ask, each write command type asks until always-allowed."""
 
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.constants.connectors import RUN_CONNECTOR_TOOL
+from app.agents.tools.core.registry import ToolRegistry
+from app.constants.connectors import DEFINE_CONNECTOR_TOOL, RUN_CONNECTOR_TOOL
 from app.constants.execute import EXECUTE_TOOL_NAME
+from app.constants.integrations import CONNECT_INTEGRATION_TOOL
 from app.models.hil_models import HILMode, HILPreferences
 from app.models.integration_models import Integration
 from app.services.hil.describe import describe_call
@@ -129,3 +131,26 @@ async def test_a_script_offers_no_always_allow_but_a_command_type_does() -> None
     write_always_asks = await asks_every_time(USER_ID, RUN_CONNECTOR_TOOL, write)
 
     assert (script_always_asks, write_always_asks) == (True, False)
+
+
+@pytest.fixture(scope="module")
+def real_registry() -> ToolRegistry:
+    registry = ToolRegistry()
+    registry._initialize_categories()
+    return registry
+
+
+@pytest.mark.parametrize("tool_name", [CONNECT_INTEGRATION_TOOL, DEFINE_CONNECTOR_TOOL])
+@pytest.mark.parametrize("mode", ["always_ask", "auto", "always_allow"])
+async def test_a_connect_goes_straight_to_the_card_which_is_the_users_consent(
+    real_registry: ToolRegistry, tool_name: str, mode: HILMode
+) -> None:
+    registry = AsyncMock(return_value=real_registry)
+    with (
+        patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs(mode)),
+        patch(f"{POLICY_MODULE}.get_tool_registry", registry),
+        patch("app.services.hil.classification.get_tool_registry", registry),
+    ):
+        policy = await resolve_policy(make_request(name=tool_name), USER_ID, tool_name)
+
+    assert policy == "allow"
