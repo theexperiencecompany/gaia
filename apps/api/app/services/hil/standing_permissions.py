@@ -1,0 +1,111 @@
+"""Standing permissions: the user's own grant to run calls without asking.
+
+A TASK permission reaches only the runs of the todo it was granted in; an APP permission
+reaches every run. Each names one tool or one integration, is granted only on an approval
+card (its tools always ask), and never reaches a tool that always asks.
+"""
+
+from uuid import uuid4
+
+from app.agents.tools.core.registry import get_tool_registry
+from app.constants.hil import ALWAYS_ASK_TOOLS, PERMISSION_SCOPE_PHRASES, PermissionScope
+from app.db.repositories.users import user_repository
+from app.models.hil_models import StandingPermission
+from app.services.hil.intent import GrantedPermission
+from app.services.tools.tools_service import get_integration_tool_list
+from app.utils.errors import AppError
+
+
+async def grant_standing_permission(
+    user_id: str,
+    *,
+    scope: PermissionScope,
+    grant: str,
+    integration: str | None = None,
+    tool: str | None = None,
+    active_todo_id: str | None,
+) -> StandingPermission:
+    """Store a permission the user approved; a TASK one takes its todo from the run.
+
+    Raises AppError for a TASK grant outside a task, a tool that always asks, or an
+    unknown tool or integration.
+    """
+    if tool in ALWAYS_ASK_TOOLS:
+        raise AppError(
+            message=f"{tool} always asks; no permission can change that",
+            why="it changes the user's account or rules, so it always needs their yes",
+            status_code=400,
+        )
+    if scope is PermissionScope.TASK and not active_todo_id:
+        raise AppError(
+            message="A task permission can only be granted inside a task",
+            fix="Grant it from the task's own run, or ask whether they mean everywhere",
+            status_code=400,
+        )
+    await _require_known_target(integration, tool)
+    permission = StandingPermission(
+        id=f"sp_{uuid4().hex[:12]}",
+        scope=scope,
+        todo_id=active_todo_id if scope is PermissionScope.TASK else None,
+        integration=integration,
+        tool=tool,
+        grant=grant.strip(),
+    )
+    await user_repository.add_standing_permission(user_id, permission)
+    return permission
+
+
+async def revoke_standing_permission(user_id: str, permission_id: str) -> None:
+    """Remove one permission; raises AppError when the user has none by that id."""
+    if not await user_repository.remove_standing_permission(user_id, permission_id):
+        raise AppError(message=f"No standing permission {permission_id}", status_code=404)
+
+
+def applicable_permissions(
+    permissions: list[StandingPermission],
+    *,
+    tool_name: str,
+    integration: str | None,
+    active_todo_id: str | None,
+) -> list[StandingPermission]:
+    """Return the permissions that reach this call in this run, matched in code, never by the judge."""
+    if tool_name in ALWAYS_ASK_TOOLS:
+        return []
+    return [
+        p
+        for p in permissions
+        if (p.scope is PermissionScope.APP or p.todo_id == active_todo_id)
+        and (p.tool == tool_name if p.tool else p.integration == integration)
+    ]
+
+
+def permissions_reaching(
+    permissions: list[StandingPermission],
+    *,
+    tool_name: str,
+    integration: str | None,
+    active_todo_id: str | None,
+) -> tuple[GrantedPermission, ...]:
+    """Return the permissions that reach this call in this run, as the judge reads them."""
+    return tuple(
+        GrantedPermission(scope=p.scope, grant=p.grant)
+        for p in applicable_permissions(
+            permissions, tool_name=tool_name, integration=integration, active_todo_id=active_todo_id
+        )
+    )
+
+
+def describe_scope(permission: StandingPermission) -> str:
+    """Name where a permission reaches, in the words its card and reason use."""
+    return PERMISSION_SCOPE_PHRASES[permission.scope]
+
+
+async def _require_known_target(integration: str | None, tool: str | None) -> None:
+    if integration is not None and not await get_integration_tool_list(integration):
+        raise AppError(
+            message=f"No tools found for integration '{integration}'",
+            fix="Use the integration's id as listed in the user's connected integrations",
+            status_code=404,
+        )
+    if tool is not None and (await get_tool_registry()).get_tool_meta(tool) is None:
+        raise AppError(message=f"Unknown tool '{tool}'", status_code=404)

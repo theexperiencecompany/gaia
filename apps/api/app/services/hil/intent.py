@@ -22,7 +22,7 @@ import math
 import re
 from typing import Literal, Protocol
 
-from app.constants.hil import HIL_JUDGE_MAX_ASSISTANT_TURNS
+from app.constants.hil import HIL_JUDGE_MAX_ASSISTANT_TURNS, PermissionScope
 from app.constants.log_tags import LogTag
 from app.models.hil_models import ApprovalLedgerDocument
 from app.services.hil.utils import (
@@ -37,6 +37,7 @@ _JUDGE_FAILED_REASON = "The approval check could not run."
 #: Shown when a call ran on containment rather than on the user's explicit words.
 CONTAINED_RUN_REASON = "Auto mode ran this: it stays in your account and can be undone"
 GO_AHEAD_RUN_REASON = "Auto mode ran this: your reply was the go-ahead for it"
+STANDING_RUN_REASON = "Auto mode ran this under your standing permission"
 
 
 @dataclass(frozen=True)
@@ -85,10 +86,14 @@ class AutoHistory:
 
 @dataclass(frozen=True)
 class IntentDecision:
-    """The judge's call, plus the model-facing why: accept runs the call, ask raises a card."""
+    """The judge's call, plus the model-facing why: accept runs the call, ask raises a card.
+
+    standing_scope is set only on a call a standing permission ran, naming where it reaches.
+    """
 
     outcome: AutoOutcome
     reason: str
+    standing_scope: PermissionScope | None = None
 
 
 # An approved action that then failed or vanished is not counted as a vote to let it run.
@@ -168,6 +173,14 @@ class AssistantTurns:
 
 
 @dataclass(frozen=True)
+class GrantedPermission:
+    """A standing permission the user granted on a card, as the judge reads it."""
+
+    scope: PermissionScope
+    grant: str
+
+
+@dataclass(frozen=True)
 class AutoContext:
     """The user's auto-mode standing for one decision: who, their record, their opt-outs."""
 
@@ -178,6 +191,9 @@ class AutoContext:
     # Saved instructions that reach this call (global and its integration's): they can
     # only make it ask, never authorize it.
     standing_rules: tuple[str, ...] = ()
+    # Standing permissions that reach this call, matched in code by scope and target: the
+    # only standing words that can let it run unasked.
+    permissions: tuple[GrantedPermission, ...] = ()
 
 
 class IntentJudge(Protocol):

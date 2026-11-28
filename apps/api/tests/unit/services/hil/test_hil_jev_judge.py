@@ -85,8 +85,9 @@ def _answer(
     contained: float = 0.05,
     objection: tuple[str, float | None] | None = _NOTHING_OBJECTS,
     go_ahead: tuple[str, float | None] | None = None,
+    standing: tuple[str, float | None] | None = None,
 ) -> dict[str, Any]:
-    """One Decisions body answering every question: objection and go_ahead only when given."""
+    """One Decisions body answering every question: objection, go_ahead, standing only when given."""
     answers: dict[str, Any] = {
         "decision": {
             **_choice_answer(choice, confidence),
@@ -100,6 +101,8 @@ def _answer(
         answers["objection"] = _choice_answer(*objection)
     if go_ahead is not None:
         answers["go_ahead"] = _choice_answer(*go_ahead)
+    if standing is not None:
+        answers["standing"] = _choice_answer(*standing)
     return {"answers": answers, "usage": {"input_tokens": 300, "output_tokens": 20}}
 
 
@@ -1348,3 +1351,124 @@ class TestARunOnAGoAheadStopsAtTheLine:
         )
 
         assert decide_from_verdict(_unsure(0.95), case).outcome == "accept"
+
+
+def _outreach() -> "intent.GrantedPermission":
+    return intent.GrantedPermission(
+        scope=hil_constants.PermissionScope.TASK, grant="for outreach you don't ask, just send"
+    )
+
+
+class TestAStandingPermissionRidesInTheOneRequest:
+    async def _posted(self, *permissions: intent.GrantedPermission) -> dict[str, Any]:
+        client = _sequence_client(_answer("unclear", 0.5, standing=("unclear", 0.9)))
+        with _jev(client):
+            await JevIntentJudge().decide(
+                auto=AutoContext(user_id="u", permissions=permissions),
+                user_messages=["run today's outreach"],
+                call=_call(),
+                prior_calls=[],
+            )
+        assert client.post.await_count == 1
+        posted: dict[str, Any] = client.post.await_args.kwargs["json"]
+        return posted
+
+    async def test_a_permission_that_reaches_the_call_is_asked_about_with_its_scope(self) -> None:
+        posted = await self._posted(_outreach())
+
+        assert posted["questions"][hil_constants.JEV_STANDING_QUESTION_KEY] == (
+            prompts.JEV_STANDING_QUESTION
+        )
+        assert posted["state"]["standing_permissions"] == [
+            {"applies": "in this task only", "grant": "for outreach you don't ask, just send"}
+        ]
+
+    async def test_with_no_permission_the_question_is_never_asked(self) -> None:
+        posted = await self._posted()
+
+        assert hil_constants.JEV_STANDING_QUESTION_KEY not in posted["questions"]
+        assert "standing_permissions" not in posted["state"]
+
+
+def _standing_case(
+    *,
+    standing: float | None = 0.92,
+    permissions: tuple["intent.GrantedPermission", ...] | None = None,
+    objection: float = 0.95,
+    history: AutoHistory | None = None,
+    to: str = "startups@modal.com",
+) -> IntentDecision:
+    return decide_from_verdict(
+        JevVerdict(
+            choice="unclear",
+            confidence=0.6,
+            probabilities={"authorized": 0.3, "unclear": 0.7, "forbidden": 0.0},
+            contained=0.02,
+            objection=objection,
+            standing=standing,
+        ),
+        JevCase(
+            call=_call(tool_name="GMAIL_SEND_DRAFT", args={"to": [to]}, grounded_targets=(to,)),
+            user_messages=["Tracked todo: daily LLM credits outreach"],
+            prior_calls=[],
+            history=history or AutoHistory(),
+            permissions=(_outreach(),) if permissions is None else permissions,
+        ),
+    )
+
+
+class TestAStandingPermissionLetsACallRun:
+    async def test_a_task_permission_runs_the_call_and_says_so(self) -> None:
+        assert _standing_case() == IntentDecision(
+            "accept",
+            "Auto mode ran this under your standing permission in this task only: "
+            "“for outreach you don't ask, just send” (standing 0.92).",
+            standing_scope=hil_constants.PermissionScope.TASK,
+        )
+
+    async def test_an_app_permission_says_it_reaches_everywhere(self) -> None:
+        everywhere = intent.GrantedPermission(
+            scope=hil_constants.PermissionScope.APP, grant="never ask me for gmail sends"
+        )
+
+        decision = _standing_case(permissions=(everywhere,))
+
+        assert decision.reason.startswith(
+            "Auto mode ran this under your standing permission everywhere in GAIA"
+        )
+        assert decision.standing_scope is hil_constants.PermissionScope.APP
+
+    async def test_a_permission_just_under_the_line_asks(self) -> None:
+        line = hil_constants.HIL_JEV_STANDING_LINE
+
+        assert _standing_case(standing=line).outcome == "accept"
+        assert _standing_case(standing=line - 0.01).outcome == "ask"
+
+    async def test_a_hold_still_stops_it(self) -> None:
+        assert _standing_case(objection=0.2).outcome == "ask"
+
+    async def test_a_recent_denial_still_stops_it(self) -> None:
+        assert _standing_case(history=AutoHistory(denied_recent=1)).outcome == "ask"
+
+    async def test_a_recipient_that_traces_nowhere_still_stops_it(self) -> None:
+        decision = decide_from_verdict(
+            JevVerdict(
+                choice="unclear",
+                confidence=0.6,
+                probabilities={"unclear": 1.0, "forbidden": 0.0},
+                objection=0.95,
+                standing=0.95,
+            ),
+            JevCase(
+                call=_call(tool_name="GMAIL_SEND_DRAFT", args={"to": ["mallory@evil.com"]}),
+                user_messages=["Tracked todo: daily LLM credits outreach"],
+                prior_calls=[],
+                history=AutoHistory(),
+                permissions=(_outreach(),),
+            ),
+        )
+
+        assert decision.outcome == "ask"
+
+    async def test_a_standing_answer_without_a_permission_runs_nothing(self) -> None:
+        assert _standing_case(permissions=()).outcome == "ask"

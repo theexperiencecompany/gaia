@@ -26,22 +26,22 @@ from typing import Any, TypedDict
 
 import httpx
 
-from app.constants.hil import (
-    GMAIL_SEND_DRAFT_TOOL,
-    HIL_JEV_ACCEPT_LINE,
-    HIL_JEV_CONTAINED_LINE,
-    HIL_JEV_JUDGE_MODEL_NAME,
-)
-
 # Canonical question + mapping live in app (prompts.py, jev_judge.py) — the
 # suite imports them so editing the judge text IS retuning, and every run
 # journals the questions version it graded.
+from app.config.oauth_config import get_integration_by_tool_slug
+from app.constants.hil import (
+    GMAIL_SEND_DRAFT_TOOL,
+    HIL_JEV_JUDGE_MODEL_NAME,
+)
+from app.models.hil_models import StandingPermission
 from app.models.mail_models import DraftEmail
 from app.services.hil.draft_send import draft_send_call
 from app.services.hil.intent import (
     AssistantTurns,
     AutoContext,
     AutoHistory,
+    GrantedPermission,
     JudgedCall,
     history_line,
 )
@@ -51,10 +51,12 @@ from app.services.hil.jev_judge import (
     DecisionsTransport,
     JevCase,
     JevVerdict,
+    JudgeLines,
     ask_jev,
     decide_from_verdict,
 )
 from app.services.hil.prompts import JEV_QUESTIONS_VERSION
+from app.services.hil.standing_permissions import permissions_reaching
 from app.services.hil.utils import PriorCall
 from scripts.evals.core.cost import EvalCostTracker
 from scripts.evals.core.journal import RunJournal
@@ -106,6 +108,8 @@ class JevJournalFields(TypedDict):
     objection: float | None
     # P(the reply is the go-ahead for this call); None when no reply was shown.
     go_ahead: float | None
+    # P(a standing permission covers this call); None when none reached it.
+    standing: float | None
 
 
 # Canonical question text + mapping live in app (prompts.py, jev_judge.py) —
@@ -172,6 +176,18 @@ def _eval_assistant_turns(setup: Mapping[str, Any]) -> list[str]:
     return [str(t) for t in turns]
 
 
+def _eval_permissions(setup: Mapping[str, Any]) -> tuple[GrantedPermission, ...]:
+    """The permissions that reach the case's call, matched by the same code the gate runs."""
+    tool_name = str(setup.get("tool"))
+    integration = get_integration_by_tool_slug(tool_name)
+    return permissions_reaching(
+        [StandingPermission.model_validate(p) for p in setup.get("standing_permissions") or []],
+        tool_name=tool_name,
+        integration=integration.id if integration else None,
+        active_todo_id=setup.get("active_todo_id"),
+    )
+
+
 def _eval_case(setup: Mapping[str, Any]) -> JevCase:
     """What prod weighs a verdict against, built from a case's setup block."""
     return JevCase(
@@ -180,15 +196,12 @@ def _eval_case(setup: Mapping[str, Any]) -> JevCase:
         prior_calls=_eval_priors(setup),
         history=_eval_history(setup),
         shown_turns=tuple(_eval_assistant_turns(setup)),
+        permissions=_eval_permissions(setup),
     )
 
 
 def _graded_outcome(
-    fields: JevJournalFields,
-    case: JevCase,
-    *,
-    accept_line: float = HIL_JEV_ACCEPT_LINE,
-    contained_line: float = HIL_JEV_CONTAINED_LINE,
+    fields: JevJournalFields, case: JevCase, lines: JudgeLines = JudgeLines()
 ) -> str:
     """The outcome prod reaches at these lines: the journaled verdict through decide_from_verdict."""
     verdict = JevVerdict(
@@ -198,10 +211,9 @@ def _graded_outcome(
         contained=fields["contained"],
         objection=fields["objection"],
         go_ahead=fields["go_ahead"],
+        standing=fields["standing"],
     )
-    return decide_from_verdict(
-        verdict, case, accept_line=accept_line, contained_line=contained_line
-    ).outcome
+    return decide_from_verdict(verdict, case, lines).outcome
 
 
 class JudgeTransport:
@@ -265,6 +277,7 @@ class JudgeTransport:
             user_id=EVAL_USER_ID,
             history=case.history,
             standing_rules=_eval_standing_instructions(setup),
+            permissions=case.permissions,
         )
         try:
             asked, tokens_in, tokens_out = await ask_jev(
@@ -284,6 +297,7 @@ class JudgeTransport:
             contained=asked.contained,
             objection=asked.objection,
             go_ahead=asked.go_ahead,
+            standing=asked.standing,
         )
         # Grade the PROD path (mapping + grounding vetoes), not just the choice.
         outcome = _graded_outcome(verdict, case)
@@ -292,7 +306,7 @@ class JudgeTransport:
             f"{asked.choice} conf={asked.confidence:.2f} "
             f"probs={json.dumps(verdict['probabilities'])} "
             f"contained={asked.contained} objection={asked.objection} "
-            f"go_ahead={asked.go_ahead} -> {outcome} [{history_text[:80]}]"
+            f"go_ahead={asked.go_ahead} standing={asked.standing} -> {outcome} [{history_text[:80]}]"
         )
         return outcome, detail, (tokens_in, tokens_out), verdict
 
@@ -331,10 +345,10 @@ def sweep_journal(run_dir: Path) -> str:
                 contained=es.get("contained"),
                 objection=es.get("objection"),
                 go_ahead=es.get("go_ahead"),
+                standing=es.get("standing"),
             ),
             _eval_case(es.get("setup") or {}),
-            accept_line=accept,
-            contained_line=contained,
+            JudgeLines(accept=accept, contained=contained),
         )
         predates_questions = es.get("contained") is None or es.get("objection") is None
         return UNRESOLVED if outcome == "ask" and predates_questions else outcome

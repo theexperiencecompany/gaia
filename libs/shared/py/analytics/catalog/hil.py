@@ -41,6 +41,8 @@ class HilCardShown(ServerEvent):
 
 #: Where an approval decision was made: a card tap, the batch review, a chat reply, or auto mode's judge.
 HilDecisionVia = Literal["card", "batch", "chat", "auto"]
+# Where the standing permission that ran an auto decision reaches: one task, or every run.
+HilStandingScope = Literal["task", "app"]
 
 
 class HilDecisionSubmitted(ServerEvent):
@@ -53,6 +55,8 @@ class HilDecisionSubmitted(ServerEvent):
     decision: DecidedOutcome
     tool_name: Identifier
     via: HilDecisionVia
+    # Set only when a standing permission the user granted let auto mode run the call.
+    standing_scope: HilStandingScope | None = None
     # Absent on an auto decision, which settles the call before any ledger row exists.
     approval_id: Identifier | None = None
     ledger_version: int | None = None

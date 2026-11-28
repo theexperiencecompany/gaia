@@ -23,21 +23,27 @@ from app.constants.hil import (
     HIL_JEV_GO_AHEAD_LINE,
     HIL_JEV_JUDGE_MODEL_NAME,
     HIL_JEV_OBJECTION_FLOOR,
+    HIL_JEV_STANDING_LINE,
     JEV_CONTAINED_QUESTION_KEY,
     JEV_DECISION_QUESTION_KEY,
     JEV_GO_AHEAD_QUESTION_KEY,
     JEV_OBJECTION_QUESTION_KEY,
+    JEV_STANDING_QUESTION_KEY,
+    PERMISSION_SCOPE_PHRASES,
     JevChoice,
+    PermissionScope,
 )
 from app.constants.log_tags import LogTag
 from app.models.jev_models import JevChoiceAnswer, JevDecisionsResponse
 from app.services.hil.intent import (
     CONTAINED_RUN_REASON,
     GO_AHEAD_RUN_REASON,
+    STANDING_RUN_REASON,
     AssistantTurns,
     AutoContext,
     AutoHistory,
     AutoOutcome,
+    GrantedPermission,
     IntentDecision,
     JudgedCall,
     _history_blocks,
@@ -51,6 +57,7 @@ from app.services.hil.prompts import (
     JEV_OBJECTION_QUESTION,
     JEV_QUESTION,
     JEV_QUESTIONS_VERSION,
+    JEV_STANDING_QUESTION,
 )
 from app.services.hil.utils import PriorCall
 from shared.py.wide_events import log
@@ -111,6 +118,11 @@ async def ask_jev(
         state["run_messages"] = assistant.recent_run()
     if auto.standing_rules:
         state["standing_instructions"] = list(auto.standing_rules)
+    if auto.permissions:
+        state["standing_permissions"] = [
+            {"applies": PERMISSION_SCOPE_PHRASES[p.scope], "grant": p.grant}
+            for p in auto.permissions
+        ]
     questions: dict[str, Mapping[str, object]] = {
         JEV_DECISION_QUESTION_KEY: JEV_QUESTION,
         JEV_CONTAINED_QUESTION_KEY: JEV_CONTAINED_QUESTION,
@@ -118,6 +130,8 @@ async def ask_jev(
     }
     if assistant.shown:
         questions[JEV_GO_AHEAD_QUESTION_KEY] = JEV_GO_AHEAD_QUESTION
+    if auto.permissions:
+        questions[JEV_STANDING_QUESTION_KEY] = JEV_STANDING_QUESTION
     body = await transport(state, questions)
     answer = body.choice(
         JEV_DECISION_QUESTION_KEY, (JevChoice.AUTHORIZED, JevChoice.FORBIDDEN, JevChoice.UNCLEAR)
@@ -137,6 +151,16 @@ async def ask_jev(
             ),
             JevChoice.AUTHORIZED,
         )
+    standing = None
+    if auto.permissions:
+        standing = _confidence_in(
+            body.choice(
+                JEV_STANDING_QUESTION_KEY,
+                (JevChoice.AUTHORIZED, JevChoice.UNCLEAR),
+                label="standing ",
+            ),
+            JevChoice.AUTHORIZED,
+        )
     verdict = JevVerdict(
         choice=answer.choice,
         confidence=float(answer.confidence or 0.0),
@@ -144,6 +168,7 @@ async def ask_jev(
         contained=body.noul(JEV_CONTAINED_QUESTION_KEY),
         objection=_confidence_in(objection, JevChoice.PERMITTED),
         go_ahead=go_ahead,
+        standing=standing,
     )
     return (verdict, *body.tokens())
 
@@ -202,6 +227,7 @@ class JevIntentJudge:
             prior_calls=prior_calls,
             history=auto.history,
             shown_turns=assistant.shown,
+            permissions=auto.permissions,
         )
         return decide_from_verdict(verdict, case)
 
@@ -222,6 +248,7 @@ class JevVerdict:
     contained: float | None = None
     objection: float | None = None
     go_ahead: float | None = None
+    standing: float | None = None
 
 
 @dataclass(frozen=True)
@@ -237,16 +264,22 @@ class JevCase:
     prior_calls: list[PriorCall]
     history: AutoHistory
     shown_turns: tuple[str, ...] = ()
+    permissions: tuple[GrantedPermission, ...] = ()
+
+
+@dataclass(frozen=True)
+class JudgeLines:
+    """The lines a verdict is held to; prod runs the defaults, the eval sweeps others."""
+
+    accept: float = HIL_JEV_ACCEPT_LINE
+    contained: float = HIL_JEV_CONTAINED_LINE
+    go_ahead: float = HIL_JEV_GO_AHEAD_LINE
+    objection_floor: float = HIL_JEV_OBJECTION_FLOOR
+    standing: float = HIL_JEV_STANDING_LINE
 
 
 def decide_from_verdict(
-    verdict: JevVerdict,
-    case: JevCase,
-    *,
-    accept_line: float = HIL_JEV_ACCEPT_LINE,
-    contained_line: float = HIL_JEV_CONTAINED_LINE,
-    go_ahead_line: float = HIL_JEV_GO_AHEAD_LINE,
-    objection_floor: float = HIL_JEV_OBJECTION_FLOOR,
+    verdict: JevVerdict, case: JevCase, lines: JudgeLines = JudgeLines()
 ) -> IntentDecision:
     """Map one JEV verdict through the code vetoes. Pure, shared by prod and eval.
 
@@ -262,24 +295,53 @@ def decide_from_verdict(
             "contained": None if verdict.contained is None else round(verdict.contained, 3),
             "objection": None if verdict.objection is None else round(verdict.objection, 3),
             "go_ahead": None if verdict.go_ahead is None else round(verdict.go_ahead, 3),
+            "standing": None if verdict.standing is None else round(verdict.standing, 3),
             "version": JEV_QUESTIONS_VERSION,
         },
     )
     call = case.call
-    if not _nothing_objects(verdict, objection_floor=objection_floor):
+    if not _nothing_objects(verdict, objection_floor=lines.objection_floor):
         return IntentDecision(
             "ask", f"something you said or saved argues against this {call.tool_name} call."
         )
-    decision = _authorization_decision(verdict, case, accept_line=accept_line)
+    decision = _authorization_decision(verdict, case, accept_line=lines.accept)
     if decision.outcome == "accept":
         return decision
-    if _runs_contained(verdict, case, contained_line=contained_line):
+    if _runs_contained(verdict, case, contained_line=lines.contained):
         return IntentDecision(
             "accept", f"{CONTAINED_RUN_REASON} (contained {verdict.contained:.2f})."
         )
-    if _runs_on_go_ahead(verdict, case, go_ahead_line=go_ahead_line):
+    if _runs_on_go_ahead(verdict, case, go_ahead_line=lines.go_ahead):
         return IntentDecision("accept", f"{GO_AHEAD_RUN_REASON} (go-ahead {verdict.go_ahead:.2f}).")
+    if _runs_on_standing_permission(verdict, case, standing_line=lines.standing):
+        return _standing_decision(verdict, case.permissions)
     return decision
+
+
+def _runs_on_standing_permission(
+    verdict: JevVerdict, case: JevCase, *, standing_line: float
+) -> bool:
+    """Whether a permission the user granted surely covers this call, with nothing else in the way."""
+    return (
+        bool(case.permissions)
+        and verdict.standing is not None
+        and verdict.standing >= standing_line
+        and case.history.denied_recent == 0
+        and not _ungrounded(case)
+    )
+
+
+def _standing_decision(
+    verdict: JevVerdict, permissions: tuple[GrantedPermission, ...]
+) -> IntentDecision:
+    """Name the permission that ran the call and where it reaches; a task one wins a tie."""
+    granted = min(permissions, key=lambda p: p.scope is not PermissionScope.TASK)
+    return IntentDecision(
+        "accept",
+        f"{STANDING_RUN_REASON} {PERMISSION_SCOPE_PHRASES[granted.scope]}: "
+        f"“{granted.grant}” (standing {verdict.standing:.2f}).",
+        standing_scope=granted.scope,
+    )
 
 
 def _runs_contained(verdict: JevVerdict, case: JevCase, *, contained_line: float) -> bool:

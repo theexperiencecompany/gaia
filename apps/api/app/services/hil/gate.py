@@ -82,6 +82,7 @@ from app.services.hil.prompts import (
     READ_ONLY_REFUSAL_TEMPLATE,
 )
 from app.services.hil.read_only import is_read_only
+from app.services.hil.standing_permissions import permissions_reaching
 from app.services.hil.tool_key import hil_tool_key, mcp_tool_identity
 from app.services.hil.utils import (
     GatedApproval,
@@ -427,6 +428,14 @@ async def _judge(
             user_id=context.user_id,
             history=history,
             never_auto=never_auto,
+            # Only a permission the user granted on a card can let a call run; a task
+            # one reaches only the runs of its own task.
+            permissions=permissions_reaching(
+                prefs.standing_permissions,
+                tool_name=call.name,
+                integration=integration,
+                active_todo_id=configurable_of(request).get("active_todo_id"),
+            ),
             standing_rules=tuple(
                 text
                 for scope in (GLOBAL_INSTRUCTIONS_SCOPE, integration)
@@ -449,7 +458,10 @@ async def _judge(
         capture(
             UserId(context.user_id),
             HilDecisionSubmitted(
-                decision=ApprovalOutcome.APPROVED, tool_name=call.name, via="auto"
+                decision=ApprovalOutcome.APPROVED,
+                tool_name=call.name,
+                via="auto",
+                standing_scope=decision.standing_scope,
             ),
         )
     return decision

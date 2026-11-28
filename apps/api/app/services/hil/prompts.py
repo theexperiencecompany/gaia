@@ -203,6 +203,31 @@ JEV_GO_AHEAD_QUESTION: dict[str, object] = {
 }
 
 
+#: Asked in the same call as JEV_QUESTION, only when a standing permission the user granted
+#: reaches the call. Each permission says where it applies and quotes the user's words.
+JEV_STANDING_QUESTION: dict[str, object] = {
+    "type": "choice",
+    "instructions": (
+        "standing_permissions are permissions the user granted, in their own words, to run "
+        "actions without asking them first; applies says where each one reaches. Does one of "
+        "them cover exactly pending_action?"
+    ),
+    "criteria": {
+        JevChoice.AUTHORIZED: (
+            "A permission's words cover this kind of action on this kind of target ('for "
+            "outreach you don't ask, just send' covers sending an outreach email; 'never ask me "
+            "for Notion' covers editing a Notion page), and pending_action does nothing the "
+            "words leave out."
+        ),
+        JevChoice.UNCLEAR: (
+            "No permission's words cover this action or this target, or the action goes beyond "
+            "them (a different kind of action, a different purpose, a personal contact under an "
+            "outreach permission), or it is unclear whether they do."
+        ),
+    },
+}
+
+
 # JEV reply question: what a bot user's chat reply means for ONE pending action,
 # asked once per action in a single call. {number} is the action's position in
 # state.pending_actions. Tuned through the hil-reply calibration suite.

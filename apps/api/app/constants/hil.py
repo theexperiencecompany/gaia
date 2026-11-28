@@ -104,6 +104,13 @@ HIL_JEV_GO_AHEAD_LINE = 0.85
 JEV_OBJECTION_QUESTION_KEY = "objection"
 #: The go-ahead question, asked only when the user was shown a reply to answer.
 JEV_GO_AHEAD_QUESTION_KEY = "go_ahead"
+# A call nothing else lets run runs when the standing question is at least this sure a
+# permission the user granted covers exactly this call.
+HIL_JEV_STANDING_LINE = 0.85
+#: The standing question, asked only when a permission the user granted reaches the call.
+JEV_STANDING_QUESTION_KEY = "standing"
+#: The longest grant a standing permission keeps: the user's own words, never a document.
+STANDING_PERMISSION_MAX_CHARS = 500
 
 # The note on a card auto mode raised instead of running the call. The judge's own
 # reason names tool slugs and scores, so it stays model-facing; the user reads this.
@@ -302,6 +309,10 @@ WRITE_INTENT_TOKENS: Final[frozenset[str]] = frozenset(
 )
 
 
+# The agent's tools for the user's standing permissions; each grant or revoke always asks.
+GRANT_STANDING_PERMISSION_TOOL = "grant_standing_permission"
+REVOKE_STANDING_PERMISSION_TOOL = "revoke_standing_permission"
+
 #: GAIA's own tools that ask in every HIL mode, past any per-tool override and with nothing
 #: else readable: each changes what the agent may do later or what the user's account is,
 #: so text it read in an email or a page must never be able to apply it unseen.
@@ -317,8 +328,24 @@ ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
         "update_user_instructions",
         "update_integration_instructions",
         "set_approval_rule",
+        GRANT_STANDING_PERMISSION_TOOL,
+        REVOKE_STANDING_PERMISSION_TOOL,
     }
 )
+
+
+class PermissionScope(StrEnum):
+    """Where a standing permission reaches: one task's runs, or every run in GAIA."""
+
+    TASK = "task"
+    APP = "app"
+
+
+#: Where a permission reaches, in the words its card, its reason and the judge all use.
+PERMISSION_SCOPE_PHRASES: Final[dict[PermissionScope, str]] = {
+    PermissionScope.TASK: "in this task only",
+    PermissionScope.APP: "everywhere in GAIA",
+}
 
 
 class ApprovalRule(StrEnum):

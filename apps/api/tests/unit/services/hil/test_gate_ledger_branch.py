@@ -11,11 +11,12 @@ from pydantic import BaseModel
 import pytest
 import time_machine
 
+from app.constants import hil as hil_constants
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import AUTO_ASK_NOTE, HIL_APPROVAL_TIMEOUT_SECONDS, HIL_STATUS_KWARG
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
-from app.models import mail_models
+from app.models import hil_models, mail_models
 from app.models.conversation_log_models import ApprovalRequested
 from app.models.hil_models import (
     ApprovalDetail,
@@ -948,6 +949,55 @@ class TestLedgerAutoMode:
         reader.assert_not_awaited()
         gate_seams.judge.assert_not_awaited()
         gate_seams.ledger.register.assert_awaited_once()
+
+    async def test_the_judge_gets_only_the_permissions_that_reach_this_runs_task(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        mine = hil_models.StandingPermission(
+            id="sp_1",
+            scope=hil_constants.PermissionScope.TASK,
+            todo_id="todo-outreach",
+            integration="gmail",
+            grant="for outreach you don't ask, just send",
+        )
+        elsewhere = mine.model_copy(update={"id": "sp_2", "todo_id": "todo-other"})
+        gate_seams.prefs.side_effect = None
+        gate_seams.prefs.return_value = hil_models.HILPreferences(
+            standing_permissions=[mine, elsewhere]
+        )
+
+        await gate.decide_tool_call(gated_request(active_todo_id="todo-outreach"))
+
+        (context,) = gate_seams.judge.await_args.args
+        assert context.permissions == (
+            intent.GrantedPermission(
+                scope=hil_constants.PermissionScope.TASK,
+                grant="for outreach you don't ask, just send",
+            ),
+        )
+
+    async def test_a_run_outside_any_task_gets_no_task_permission(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        gate_seams.prefs.side_effect = None
+        gate_seams.prefs.return_value = hil_models.HILPreferences(
+            standing_permissions=[
+                hil_models.StandingPermission(
+                    id="sp_1",
+                    scope=hil_constants.PermissionScope.TASK,
+                    todo_id="todo-outreach",
+                    integration="gmail",
+                    grant="just send",
+                )
+            ]
+        )
+
+        await gate.decide_tool_call(gated_request())
+
+        (context,) = gate_seams.judge.await_args.args
+        assert context.permissions == ()
 
     async def test_unreadable_instructions_ask_instead_of_running_unchecked(
         self, gate_seams: GateSeams
