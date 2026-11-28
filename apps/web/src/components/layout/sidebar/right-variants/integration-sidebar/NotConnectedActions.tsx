@@ -35,8 +35,8 @@ interface NotConnectedActionsProps {
 }
 
 /**
- * Actions for a not-yet-connected (or "created") integration: Retry + a remove
- * action when available, otherwise a single Connect/Retry button.
+ * Actions for a not-yet-connected integration: Connect or Retry, beside a
+ * remove action when one is given, otherwise a single button.
  */
 export function NotConnectedActions({
   connect,
@@ -59,7 +59,7 @@ export function NotConnectedActions({
     </>
   );
 
-  if (!connect.showRetry || !remove) {
+  if (!remove) {
     return (
       <RaisedButton
         color={connect.showRetry ? "#f5a524" : "#00bbff"}
@@ -81,8 +81,13 @@ export function NotConnectedActions({
         isDisabled={connect.isPending}
         variant="primary"
       >
-        {!connect.isPending && <RedoIcon width={18} height={18} />}
-        Retry
+        {!connect.isPending &&
+          (connect.showRetry ? (
+            <RedoIcon width={18} height={18} />
+          ) : (
+            <ConnectIcon width={18} height={18} />
+          ))}
+        {connect.showRetry ? "Retry" : "Connect"}
       </GaiaButton>
       {remove.kind === "delete" ? (
         <GaiaButton

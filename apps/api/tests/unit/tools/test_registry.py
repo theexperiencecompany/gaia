@@ -426,12 +426,11 @@ _EXPECTED_CATEGORY_METADATA: dict[str, tuple[str, bool, str | None, bool, bool]]
     "desktop": ("desktop", False, None, False, False),
 }
 
-# The three HIL-reviewed built-ins that must come out marked destructive,
+# The HIL-reviewed built-ins that must come out marked destructive,
 # per the docstring on _initialize_categories.
 _EXPECTED_DESTRUCTIVE_TOOL_NAMES = {
     "send_notification",
     "execute_workflow",
-    "connect_integration",
     "browser_task",
 }
 
@@ -441,7 +440,6 @@ _EXPECTED_DESTRUCTIVE_TOOL_NAMES = {
 #: later conversation: text planted in an email must never persist without a yes.
 _EXPECTED_ALWAYS_GATE_TOOL_NAMES = {
     "add_custom_mcp_server",
-    "define_connector",
     "approve_device_pairing",
     "disconnect_integration",
     "set_briefing_schedule",
@@ -1066,7 +1064,7 @@ class TestInitializedCategoryContract:
         }
 
     def test_the_destructive_built_ins_are_stamped_alone(self, registry: ToolRegistry) -> None:
-        """execute_workflow, connect_integration and disconnect_integration are the only irreversible built-ins here; a mangled curated-set member would downgrade a tool that must stop at HIL to safe."""
+        """execute_workflow is the only irreversible built-in here; a mangled curated-set member would downgrade a tool that must stop at HIL to safe."""
         workflows = {
             tool.name: tool.destructive for tool in registry._categories["workflows"].tools
         }
@@ -1087,7 +1085,8 @@ class TestInitializedCategoryContract:
         assert integrations == {
             "list_integrations": False,
             "suggest_integrations": False,
-            "connect_integration": True,
+            # Only shows the connect card; the card is the user's consent.
+            "connect_integration": False,
             "check_integrations_status": False,
             # A label on the user's own account; reversible, so it runs without asking.
             "rename_integration_account": False,
@@ -1097,7 +1096,7 @@ class TestInitializedCategoryContract:
             "disconnect_integration": False,
             # Force-gated (always_gate), not destructive — see the always_gate test.
             "add_custom_mcp_server": False,
-            # Saves a private connector and shows its card; the key is never handled here.
+            # Saves a private connector and shows its card, the consent; the key is never handled here.
             "define_connector": False,
             # Read-only device catalog lookup.
             "list_devices": False,
@@ -1120,7 +1119,6 @@ class TestInitializedCategoryContract:
         }
         assert gated == {
             "add_custom_mcp_server",
-            "define_connector",
             "approve_device_pairing",
             "disconnect_integration",
         }

@@ -3,6 +3,7 @@
 import { Kbd, ScrollShadow, Tooltip } from "@heroui/react";
 import { InternetIcon, PuzzleIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { integrationConnectionState } from "@shared/utils";
 import { useCallback, useMemo, useState } from "react";
 import RightSidebarPanel from "@/components/layout/sidebar/RightSidebarPanel";
 import { IntegrationSidebar } from "@/components/layout/sidebar/right-variants/IntegrationSidebar";
@@ -60,7 +61,11 @@ export default function IntegrationsSidebar() {
   const renderIntegrationItem = useCallback(
     (integration: MyIntegrationItem) => {
       const isConnected = integration.status === "connected";
-      const isCreated = integration.status === "created";
+      const isPending =
+        integrationConnectionState(
+          integration.status,
+          integration.managedBy,
+        ) === "pending";
       const isPublic = integration.isPublic === true;
 
       return (
@@ -92,7 +97,7 @@ export default function IntegrationsSidebar() {
               {isConnected && (
                 <span className="h-1.5 w-1.5 rounded-full bg-success" />
               )}
-              {isCreated && (
+              {isPending && (
                 <span className="h-1.5 w-1.5 rounded-full bg-warning" />
               )}
             </div>

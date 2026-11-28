@@ -41,6 +41,17 @@ describe("integrationConnectionState", () => {
     ).toBe("Connect");
   });
 
+  it("reads a connector with no key as a first connect, never a stalled one to retry", () => {
+    // A connector stores nothing until its key verifies, and Disconnect keeps it as created.
+    expect(integrationConnectionState("created", "connector")).toBe(
+      "disconnected",
+    );
+    expect(
+      CONNECT_ACTION_LABEL[integrationConnectionState("created", "connector")],
+    ).toBe("Connect");
+    expect(integrationConnectionState("created", "mcp")).toBe("pending");
+  });
+
   it("sorts integrations needing attention above healthy ones", () => {
     const byState = (a: string, b: string) =>
       INTEGRATION_STATE_ORDER[integrationConnectionState(a)] -
@@ -104,6 +115,12 @@ describe("connectionPromptState", () => {
         connectionPromptState({ add_account: true }, "connected")
       ],
     ).toBe("Add account");
+  });
+
+  it("offers a never-connected connector Connect, not Retry", () => {
+    expect(
+      PROMPT_ACTION_LABEL[connectionPromptState({}, "created", "connector")],
+    ).toBe("Connect");
   });
 
   it("lets an expired payload win over an add-account one", () => {
