@@ -5,8 +5,14 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.constants.hil import HIL_ACK_APPROVED, HIL_ACK_DENIED, HIL_CLASSIFIER_HISTORY_TURNS
-from app.models.hil_models import ApprovalLedgerDocument
+from app.constants.hil import (
+    HIL_ACK_APPROVED,
+    HIL_ACK_DENIED,
+    HIL_ACKS_APPROVED_ONLY,
+    HIL_ACKS_DENIED_ONLY,
+    HIL_CLASSIFIER_HISTORY_TURNS,
+)
+from app.models.hil_models import ApprovalLedgerDocument, DecisionAction
 from app.models.message_models import MessageDict
 from app.services.conversation.approval_replies import HilApprovalReplies
 from app.services.conversation.ports import ApprovalAnswer
@@ -37,13 +43,13 @@ _OTHER = _row("ap2", "NOTION_CREATE_PAGE")
 @pytest.mark.parametrize(
     ("outcome", "ack"),
     [
-        (ApprovalReplyOutcome("approve", (_EMAIL,)), "Got it, I'll send an email."),
-        (ApprovalReplyOutcome("deny", (_EMAIL,)), "Understood, I won't send an email."),
+        (ApprovalReplyOutcome("approve", (_EMAIL,), waiting=2), "Got it, I'll send an email."),
+        (ApprovalReplyOutcome("deny", (_EMAIL,), waiting=2), "Understood, I won't send an email."),
         (ApprovalReplyOutcome("approve", (_EMAIL, _OTHER)), HIL_ACK_APPROVED),
         (ApprovalReplyOutcome("deny", (_EMAIL, _OTHER)), HIL_ACK_DENIED),
     ],
 )
-async def test_a_reply_that_decided_one_action_is_acknowledged_by_name(
+async def test_a_reply_that_decided_one_of_several_actions_is_acknowledged_by_name(
     outcome: ApprovalReplyOutcome, ack: str
 ) -> None:
     with patch(_RESOLVE, AsyncMock(return_value=outcome)) as resolve:
@@ -51,6 +57,21 @@ async def test_a_reply_that_decided_one_action_is_acknowledged_by_name(
 
     assert answer == ApprovalAnswer(ack=ack)
     resolve.assert_awaited_once_with("c1", "u1", "yes", _HISTORY[-HIL_CLASSIFIER_HISTORY_TURNS:])
+
+
+@pytest.mark.parametrize(
+    ("action", "acks"), [("approve", HIL_ACKS_APPROVED_ONLY), ("deny", HIL_ACKS_DENIED_ONLY)]
+)
+async def test_a_reply_to_the_only_waiting_action_gets_a_short_ack(
+    action: DecisionAction, acks: tuple[str, ...]
+) -> None:
+    outcome = ApprovalReplyOutcome(action, (_EMAIL,), waiting=1)
+
+    with patch(_RESOLVE, AsyncMock(return_value=outcome)):
+        answer = await HilApprovalReplies().resolve("c1", "u1", "sure", _HISTORY)
+
+    assert answer is not None
+    assert answer.ack in acks
 
 
 @pytest.mark.parametrize("outcome", [ApprovalReplyOutcome("unrelated"), None])

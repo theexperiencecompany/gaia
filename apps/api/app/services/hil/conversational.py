@@ -64,6 +64,8 @@ class ApprovalReplyOutcome:
     decided: tuple[ApprovalLedgerDocument, ...] = ()
     # The decided rows approved with a change: the work makes each call again, asking anew.
     amended: tuple[ApprovalLedgerDocument, ...] = ()
+    # How many approvals were waiting when the reply came in.
+    waiting: int = 1
 
 
 def ledger_outcome_text(outcome: ApprovalOutcome | None, action: ActionResult | None) -> str:
@@ -180,6 +182,7 @@ async def _apply_decisions(
         action="approve" if approved else "deny",
         decided=(*approved, *denied),
         amended=tuple(amended),
+        waiting=len(pending),
     )
 
 
