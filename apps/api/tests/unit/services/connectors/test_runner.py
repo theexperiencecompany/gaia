@@ -3,7 +3,6 @@
 import pytest
 
 from app.constants.sandbox import SANDBOX_USER_HOME
-from app.services.connectors import runner
 from app.services.connectors.runner import (
     CappedOutput,
     RunOutcome,
@@ -52,7 +51,7 @@ def test_a_relative_path_is_refused() -> None:
 def test_a_result_carries_the_milliseconds_since_the_run_started(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(runner.time, "monotonic", lambda: 12.0)
+    monkeypatch.setattr("app.services.connectors.runner.time.monotonic", lambda: 12.0)
 
     result = run_result(RunOutcome.OK, 0, capped("out"), CappedOutput(), started=10.5)
 

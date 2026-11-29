@@ -52,7 +52,7 @@ def execs(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[_Exec]]:
         seen.append(_Exec(file, list(argv), dict(os.environ), os.read(read_fd, 64)))
         raise _Replaced
 
-    monkeypatch.setattr(docker_entrypoint.os, "execvp", execvp)
+    monkeypatch.setattr("os.execvp", execvp)
     monkeypatch.setattr(sys, "stdin", stdin)
     monkeypatch.delenv(PROXY_ENV, raising=False)
     yield seen
@@ -119,7 +119,7 @@ def test_a_missing_executable_exits_127_naming_it(
     def missing(file: str, argv: list[str]) -> None:
         raise FileNotFoundError(file)
 
-    monkeypatch.setattr(docker_entrypoint.os, "execvp", missing)
+    monkeypatch.setattr("os.execvp", missing)
     _hand_over(monkeypatch, {}, [])
 
     assert main(["nope", "--x"]) == 127
