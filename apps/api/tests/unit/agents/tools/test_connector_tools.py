@@ -62,6 +62,7 @@ def _ran(stdout: str, refreshed: CliLoginCredential | None = None) -> ConnectorC
         failure=None,
         output_capped=False,
         duration_ms=5,
+        command="curl /domains",
         refreshed=refreshed,
     )
 
@@ -76,12 +77,14 @@ def _failed(failure: CallFailure, *, capped: bool = False) -> ConnectorCallResul
         failure=failure,
         output_capped=capped,
         duration_ms=40,
+        command="curl /domains",
     )
 
 
 @dataclass(frozen=True)
 class _Called:
     out: str
+    artifact: object
     run: AsyncMock
     card: AsyncMock
     stored: AsyncMock
@@ -122,6 +125,7 @@ async def _call(
     }
     called = _Called(
         out="",
+        artifact=None,
         run=AsyncMock(side_effect=list(ran)),
         card=AsyncMock(return_value="connect card shown"),
         stored=AsyncMock(),
@@ -159,11 +163,16 @@ async def _call(
         patch(f"{MODULE}.log"),
         patch(f"{CREDENTIALS}.log"),
     ):
-        out = await run_connector.ainvoke(
-            {"connector_id": CONNECTOR_ID, "argv": spec.verify.args},
+        answer = await run_connector.ainvoke(
+            {
+                "type": "tool_call",
+                "id": "call-1",
+                "name": run_connector.name,
+                "args": {"connector_id": CONNECTOR_ID, "argv": spec.verify.args},
+            },
             config={"configurable": {"user_id": USER_ID}},
         )
-    return _Called(**{**called.__dict__, "out": out})
+    return _Called(**{**called.__dict__, "out": answer.content, "artifact": answer.artifact})
 
 
 def _fence(out: dict[str, str]) -> str:
@@ -334,3 +343,20 @@ async def test_a_key_refused_again_by_the_verify_call_expires_and_asks_to_reconn
     called.card.assert_awaited_once_with(
         CONNECTOR_ID, "Resend", USER_ID, mode=ConnectMode.RECONNECT
     )
+
+
+async def test_the_chat_gets_the_command_output_and_exit_code_the_model_was_told() -> None:
+    called = await _call(RESEND, RESEND_KEY, _failed(CallFailure.EXIT))
+
+    assert called.artifact == {
+        "command": "curl /domains",
+        "stdout": "partial",
+        "stderr": "HTTP 500",
+        "exit_code": 1,
+    }
+
+
+async def test_an_answer_that_is_not_a_run_carries_no_terminal() -> None:
+    called = await _call(RESEND, RESEND_KEY, ConnectorRunnerUnavailableError())
+
+    assert called.artifact is None

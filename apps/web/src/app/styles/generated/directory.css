@@ -254,6 +254,8 @@
 @source "../../../features/integrations/components/ConnectorConnect.tsx";
 @source "../../../features/integrations/components/ConnectorKeyForm.tsx";
 @source "../../../features/integrations/components/ConnectorKeyInfo.tsx";
+@source "../../../features/integrations/components/ConnectorTerminal.tsx";
+@source "../../../features/integrations/components/CopyTextButton.tsx";
 @source "../../../features/integrations/components/CredentialInput.tsx";
 @source "../../../features/integrations/components/IntegrationIcon.tsx";
 @source "../../../features/integrations/components/IntegrationRelatedIntegrations.tsx";

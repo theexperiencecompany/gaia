@@ -6260,6 +6260,16 @@
           "sessionId": {
             "title": "Sessionid",
             "type": "string"
+          },
+          "terminal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorTerminal"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6307,6 +6317,16 @@
           "sessionId": {
             "title": "Sessionid",
             "type": "string"
+          },
+          "terminal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorTerminal"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6336,6 +6356,16 @@
           "sessionId": {
             "title": "Sessionid",
             "type": "string"
+          },
+          "terminal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorTerminal"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6369,6 +6399,16 @@
           "sessionId": {
             "title": "Sessionid",
             "type": "string"
+          },
+          "terminal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorTerminal"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6431,6 +6471,16 @@
           "sessionId": {
             "title": "Sessionid",
             "type": "string"
+          },
+          "terminal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorTerminal"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6456,6 +6506,16 @@
           "sessionId": {
             "title": "Sessionid",
             "type": "string"
+          },
+          "terminal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorTerminal"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6498,6 +6558,16 @@
           "sessionId": {
             "title": "Sessionid",
             "type": "string"
+          },
+          "terminal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorTerminal"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "userCode": {
             "anyOf": [
@@ -7459,6 +7529,42 @@
           "methods"
         ],
         "title": "ConnectorCardInfo",
+        "type": "object"
+      },
+      "ConnectorTerminal": {
+        "description": "One command and what it printed, scrubbed of the connector's secrets before it is built.",
+        "properties": {
+          "command": {
+            "title": "Command",
+            "type": "string"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "stderr": {
+            "title": "Stderr",
+            "type": "string"
+          },
+          "stdout": {
+            "title": "Stdout",
+            "type": "string"
+          }
+        },
+        "required": [
+          "command",
+          "stdout",
+          "stderr",
+          "exit_code"
+        ],
+        "title": "ConnectorTerminal",
         "type": "object"
       },
       "ContactCard": {
@@ -30489,6 +30595,17 @@
           "show_category": {
             "title": "Show Category",
             "type": "boolean"
+          },
+          "terminal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorTerminal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "tool_call_id": {
             "anyOf": [

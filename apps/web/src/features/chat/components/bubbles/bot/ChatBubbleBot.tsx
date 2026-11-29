@@ -102,6 +102,9 @@ export default function ChatBubbleBot(
   // The error bubble gets the same chrome as a text bubble (avatar + actions,
   // so Retry is reachable).
   const showBubbleChrome = itShouldShowTextBubble || hasError;
+  // A "Used N tools" group opens its message, so right after another bubble or group it needs room to read as its own.
+  const startsWithToolGroup = (props.timeline?.steps.length ?? 0) > 0;
+  const gapAbove = startsWithToolGroup ? "mt-4" : "mt-1.5";
   const showAvatar = !hideAvatar && !grouping?.withNext && showBubbleChrome;
 
   return (
@@ -111,7 +114,7 @@ export default function ChatBubbleBot(
       onMouseOut={handleMouseOut}
       onFocus={handleMouseOver}
       onBlur={handleMouseOut}
-      className={`relative flex flex-col ${grouping?.withPrev ? "mt-1.5" : ""}`}
+      className={`relative flex flex-col ${grouping?.withPrev ? gapAbove : ""}`}
     >
       {/*
         Alignment is structural, not per-message. Every bot bubble reserves

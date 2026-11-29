@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 import re
+import shlex
 
 from app.config.oauth_config import all_integrations
 from app.constants.connectors import (
@@ -14,7 +15,8 @@ from app.constants.connectors import (
 )
 from app.constants.log_tags import LogTag
 from app.models.connector_auth import CliLoginCredential, ConnectorCredential
-from app.models.connector_models import ConnectorSpec
+from app.models.connector_models import CliConnectorSpec, ConnectorSpec
+from app.models.connector_terminal import ConnectorTerminal
 from app.models.oauth_models import OAuthIntegration
 from app.services.connectors.binding import Binding, bind, refreshed_login, secrets_in_file
 from app.services.connectors.commands import plan_call
@@ -73,8 +75,16 @@ class ConnectorCallResult:
     failure: CallFailure | None
     output_capped: bool
     duration_ms: int
+    # What the user may read of the call, scrubbed like the output.
+    command: str
     # The login as the CLI rewrote it during the call, for the caller to store.
     refreshed: CliLoginCredential | None = None
+
+    def terminal(self) -> ConnectorTerminal:
+        """Return the call as the chat's terminal view shows it."""
+        return ConnectorTerminal(
+            command=self.command, stdout=self.stdout, stderr=self.stderr, exit_code=self.exit_code
+        )
 
 
 def catalog_connectors_named(word: str) -> list[OAuthIntegration]:
@@ -171,6 +181,9 @@ async def run_with_credential(
     pattern = secret_pattern([*binding.secrets, *rewritten])
     stdout = scrub(result.stdout, pattern)
     stderr = scrub(result.stderr, pattern)
+    # A CLI shows its whole command line; a REST or SDK call shows the arguments GAIA's helper takes.
+    shown = plan.argv if isinstance(spec, CliConnectorSpec) else plan.args
+    command = scrub(shlex.join(shown), pattern)
     failure = classify_failure(result)
     log.set_ns(
         "connector",
@@ -193,5 +206,6 @@ async def run_with_credential(
         failure=failure,
         output_capped=result.output_capped,
         duration_ms=result.duration_ms,
+        command=command,
         refreshed=refreshed,
     )

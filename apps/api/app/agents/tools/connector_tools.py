@@ -82,7 +82,7 @@ async def _ask_to_reconnect(user_id: str, connector_id: str, name: str, reason: 
     )
 
 
-@tool(RUN_CONNECTOR_TOOL)
+@tool(RUN_CONNECTOR_TOOL, response_format="content_and_artifact")
 @with_doc(RUN_CONNECTOR)
 async def run_connector(
     connector_id: Annotated[str, "The connector's integration id."],
@@ -90,27 +90,28 @@ async def run_connector(
         list[str], "The call's arguments, one item per argument; never a shell string."
     ],
     config: RunnableConfig,
-) -> str:
+) -> tuple[str, dict[str, object] | None]:
     user_id = get_user_id(config)
     log.set(tool={"name": RUN_CONNECTOR_TOOL}, connector={"id": connector_id})
     try:
         doc, spec = await load_connector(user_id, connector_id)
     except ConnectorNotFoundError:
-        return f"Unknown connector '{connector_id}'."
+        return f"Unknown connector '{connector_id}'.", None
     try:
         credential = await approved_credential(user_id, connector_id, spec)
     except CredentialUnreadableError:
-        return await _ask_to_reconnect(
-            user_id, connector_id, doc.name, UNREADABLE_CREDENTIAL_MESSAGE
+        return (
+            await _ask_to_reconnect(user_id, connector_id, doc.name, UNREADABLE_CREDENTIAL_MESSAGE),
+            None,
         )
     if credential is None:
-        return await request_integration_connection(connector_id, doc.name, user_id)
+        return await request_integration_connection(connector_id, doc.name, user_id), None
     try:
         result = await run_with_credential(spec, argv, credential)
     except InvalidConnectorCallError as e:
-        return f"Invalid call: {e}"
+        return f"Invalid call: {e}", None
     except ConnectorRunnerUnavailableError as e:
-        return str(e)
+        return str(e), None
     if result.refreshed is not None:
         await keep_login_current(user_id, connector_id, credential, result.refreshed)
     capture(
@@ -129,8 +130,8 @@ async def run_connector(
         if reconnect := await _expire_if_revoked(
             user_id, connector_id, doc.name, spec, result.refreshed or credential
         ):
-            return reconnect
-    return _for_model(result)
+            return reconnect, None
+    return _for_model(result), result.terminal().model_dump(mode="json")
 
 
 @tool(DEFINE_CONNECTOR_TOOL)

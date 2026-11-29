@@ -409,6 +409,8 @@
 @source "../../../features/integrations/components/ConnectorConnect.tsx";
 @source "../../../features/integrations/components/ConnectorKeyForm.tsx";
 @source "../../../features/integrations/components/ConnectorKeyInfo.tsx";
+@source "../../../features/integrations/components/ConnectorTerminal.tsx";
+@source "../../../features/integrations/components/CopyTextButton.tsx";
 @source "../../../features/integrations/components/CredentialInput.tsx";
 @source "../../../features/integrations/components/InstanceSetupNotice.tsx";
 @source "../../../features/integrations/components/IntegrationIcon.tsx";
@@ -540,6 +542,7 @@
 @source "../../[locale]/dev/connectors/ModalsSection.tsx";
 @source "../../[locale]/dev/connectors/page.dev.tsx";
 @source "../../[locale]/dev/connectors/SidebarSection.tsx";
+@source "../../[locale]/dev/connectors/ToolRunSection.tsx";
 @source "../../[locale]/dev/connectors/useCellScript.ts";
 @source "../../[locale]/dev/connectors/useFixtureQueryClient.ts";
 @source "../../[locale]/dev/connectors/useGalleryTransport.ts";

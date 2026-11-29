@@ -991,3 +991,80 @@ async def test_a_login_times_out_exactly_at_its_deadline(
             state = await cli_login._load(USER_ID, CONNECTOR_ID)
 
     assert isinstance(state, ends_as)
+
+
+_TOKEN = "gho_16C7e42F292c6912E7710c838347Ae178B4a"  # pragma: allowlist secret
+
+
+async def test_the_terminal_shows_the_command_and_its_output_while_the_user_approves(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([_GH_OUTPUT], waits=True)])
+    async with _harness(_gh(), _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        waiting = await _until(_waiting)
+        session.approved.set()
+        await h.finished()
+
+    assert isinstance(waiting, CliLoginWaiting)
+    assert waiting.terminal is not None
+    assert waiting.terminal.command == "gh auth login --web --hostname github.com"
+    assert waiting.terminal.stdout == _GH_OUTPUT
+    assert waiting.terminal.exit_code is None
+    ended = await login_status(USER_ID, CONNECTOR_ID)
+    assert ended is not None and ended.terminal is not None
+    assert (ended.terminal.stdout, ended.terminal.exit_code) == (_GH_OUTPUT, 0)
+
+
+async def test_a_failed_sign_in_keeps_what_the_cli_printed_and_its_exit_code(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command(["Error: device code expired\n"], exit_code=1)])
+    async with _harness(_gh(), _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        await h.finished()
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(state, CliLoginFailed) and state.terminal is not None
+    assert (state.terminal.stdout, state.terminal.exit_code) == ("Error: device code expired\n", 1)
+
+
+async def test_a_token_the_cli_printed_and_kept_never_stays_in_the_terminal(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    kept = {"~/.config/gh/hosts.yml": f"github.com:\n  oauth_token: {_TOKEN}\n".encode()}
+    session = _Session([_Command([_GH_OUTPUT, f"Logged in with {_TOKEN}\n"], waits=True)], kept)
+    async with _harness(_gh(), _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        await _until(_waiting)
+        session.approved.set()
+        await h.finished()
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(state, CliLoginConnected) and state.terminal is not None
+    assert _TOKEN not in state.model_dump_json()
+    assert "Logged in with [REDACTED]" in state.terminal.stdout
+
+
+async def test_a_code_the_user_typed_back_is_not_echoed_in_the_terminal(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    spec = _with_login(code_from_browser={"via": "stdin"})
+    session = _Session([_Command(["Open https://fly.io/app/auth/cli/abc123\n"], waits=True)])
+    async with _harness(spec, _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        waiting = await _until(_waiting)
+        assert isinstance(waiting, CliLoginWaiting)
+        await submit_code(USER_ID, CONNECTOR_ID, waiting.session_id, "TYPED-1234")
+        await _until(lambda s: isinstance(s, CliLoginCompleting))
+        session.output_more("code> TYPED-1234\n")
+        state = await _until(lambda s: s is not None and "code>" in _stdout(s))
+        session.approved.set()
+        await h.finished()
+
+    assert "TYPED-1234" not in _stdout(state)
+    assert "code> [REDACTED]" in _stdout(state)
+
+
+def _stdout(state: CliLoginState | None) -> str:
+    return state.terminal.stdout if state is not None and state.terminal is not None else ""

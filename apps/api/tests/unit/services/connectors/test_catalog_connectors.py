@@ -141,6 +141,7 @@ async def test_connecting_a_catalog_connector_never_writes_an_integration_docume
         failure=None,
         output_capped=False,
         duration_ms=10,
+        command="resend",
     )
     repo = MagicMock(update=AsyncMock())
     store_credential = AsyncMock()

@@ -9086,6 +9086,7 @@ export interface components {
             phase: "cancelled";
             /** Sessionid */
             sessionId: string;
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
         };
         /**
          * CliLoginCodeRequest
@@ -9114,6 +9115,7 @@ export interface components {
             phase: "completing";
             /** Sessionid */
             sessionId: string;
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
         };
         /** CliLoginConnected */
         CliLoginConnected: {
@@ -9131,6 +9133,7 @@ export interface components {
             phase: "connected";
             /** Sessionid */
             sessionId: string;
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
         };
         /** CliLoginFailed */
         CliLoginFailed: {
@@ -9149,6 +9152,7 @@ export interface components {
             phase: "failed";
             /** Sessionid */
             sessionId: string;
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
         };
         /**
          * CliLoginFailure
@@ -9186,6 +9190,7 @@ export interface components {
             phase: "starting";
             /** Sessionid */
             sessionId: string;
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
         };
         /** CliLoginTimedOut */
         CliLoginTimedOut: {
@@ -9201,6 +9206,7 @@ export interface components {
             phase: "timed_out";
             /** Sessionid */
             sessionId: string;
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
         };
         /**
          * CliLoginWaiting
@@ -9226,6 +9232,7 @@ export interface components {
             phase: "waiting";
             /** Sessionid */
             sessionId: string;
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
             /** Usercode */
             userCode?: string | null;
             /** Verificationurl */
@@ -9656,6 +9663,20 @@ export interface components {
             installs?: string[];
             /** Methods */
             methods: (components["schemas"]["KeyMethodCard"] | components["schemas"]["CliLoginMethodCard"])[];
+        };
+        /**
+         * ConnectorTerminal
+         * @description One command and what it printed, scrubbed of the connector's secrets before it is built.
+         */
+        ConnectorTerminal: {
+            /** Command */
+            command: string;
+            /** Exit Code */
+            exit_code: number | null;
+            /** Stderr */
+            stderr: string;
+            /** Stdout */
+            stdout: string;
         };
         /**
          * ContactCard
@@ -20175,6 +20196,8 @@ export interface components {
             output_original_length?: number | null;
             /** Show Category */
             show_category: boolean;
+            /** @default null */
+            terminal?: components["schemas"]["ConnectorTerminal"] | null;
             /** Tool Call Id */
             tool_call_id: string | null;
             /** Tool Category */
@@ -22566,6 +22589,7 @@ export type ConnectOption = components['schemas']['ConnectOption'];
 export type ConnectOptionsCard = components['schemas']['ConnectOptionsCard'];
 export type ConnectOptionsData = components['schemas']['ConnectOptionsData'];
 export type ConnectorCardInfo = components['schemas']['ConnectorCardInfo'];
+export type ConnectorTerminal = components['schemas']['ConnectorTerminal'];
 export type ContactCard = components['schemas']['ContactCard'];
 export type ContactsDataCard = components['schemas']['ContactsDataCard'];
 export type ContentTokenResponse = components['schemas']['ContentTokenResponse'];
