@@ -211,7 +211,7 @@ def _describe_browser_task(args: Mapping[str, object]) -> ApprovalDescription:
 
 
 def _values(args: Mapping[str, object], key: str) -> list[str]:
-    """Read a key's display strings; events[].summary reads summary from each list item."""
+    """Read a key's display strings; events[].summary reads summary from each list item, a.b nested."""
     if _EACH not in key:
         return _items(args.get(key))
     # The one key with []. (events[].summary) splits alike under rsplit or any maxsplit.
@@ -219,7 +219,16 @@ def _values(args: Mapping[str, object], key: str) -> list[str]:
     rows = args.get(list_key)
     if not isinstance(rows, list):
         return []
-    return [item for row in rows if isinstance(row, Mapping) for item in _items(row.get(sub_key))]
+    return [item for row in rows for item in _items(_nested(row, sub_key.split(".")))]
+
+
+def _nested(value: object, path: list[str]) -> object:
+    """Follow path through nested mappings; None when any step is missing."""
+    for step in path:
+        if not isinstance(value, Mapping):
+            return None
+        value = value.get(step)
+    return value
 
 
 def _items(value: object) -> list[str]:
