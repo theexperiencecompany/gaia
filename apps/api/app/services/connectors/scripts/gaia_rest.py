@@ -74,7 +74,7 @@ class _Parser(argparse.ArgumentParser):
 
 def build_request(argv: Sequence[str], env: Mapping[str, str]) -> PreparedRequest:
     """Parse the call and the runner's env into one request for base_url's host."""
-    parser = _Parser(add_help=False)
+    parser = _Parser(add_help=False)  # pragma: no mutate — None is as falsy as False
     parser.add_argument("method")
     parser.add_argument("path")
     parser.add_argument("--query", action="append", default=[])

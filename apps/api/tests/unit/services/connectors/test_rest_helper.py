@@ -546,6 +546,15 @@ def test_a_base_url_with_a_trailing_slash_joins_the_path_once(
     assert server.seen[0].path == "/v1/user"
 
 
+def test_only_trailing_slashes_are_trimmed_from_the_base_path(
+    run: Callable[..., _Ran], server: _Server
+) -> None:
+    ran = run("GET", "/user", **{BASE_URL_ENV: f"{server.base_url}/vX/"})
+
+    assert ran.returncode == 0, ran.stderr
+    assert server.seen[0].path == "/v1/vX/user"
+
+
 def test_a_300_is_an_http_error(run: Callable[..., _Ran]) -> None:
     ran = run("GET", "/choices")
 
