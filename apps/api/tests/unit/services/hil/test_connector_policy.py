@@ -1,5 +1,6 @@
 """Connector calls: a connect is the card, reads never ask, each write command type asks until always-allowed."""
 
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -8,11 +9,13 @@ from app.agents.tools.core.registry import ToolRegistry
 from app.constants.connectors import DEFINE_CONNECTOR_TOOL, RUN_CONNECTOR_TOOL
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.integrations import CONNECT_INTEGRATION_TOOL
-from app.models.hil_models import HILMode, HILPreferences
+from app.models.conversation_log_models import ApprovalRequested
+from app.models.hil_models import ApprovalProposal, HILMode, HILPreferences
 from app.models.integration_models import Integration
 from app.services.connectors.commands import plan_call
 from app.services.connectors.service import load_connector
 from app.services.hil.connector_risk import ConnectorCall, read_connector_call, replaces_connector
+from app.services.hil.gate import decide_tool_call
 from app.services.hil.policy import (
     GatingPolicy,
     asks_every_time,
@@ -22,7 +25,7 @@ from app.services.hil.policy import (
 from app.services.hil.utils import unpack_tool_call
 from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 
-from .conftest import USER_ID, make_request
+from .conftest import GATE_MODULE, USER_ID, GateSeams, make_request
 
 CONNECTOR_ID = "c0ffee00-0000-4000-8000-000000000001"
 RISK_MODULE = "app.services.hil.connector_risk"
@@ -316,3 +319,70 @@ async def test_only_a_changed_spec_for_the_users_own_provider_replaces_a_connect
         )
 
     assert replaced == (True, False, False, False, False, False)
+
+
+@pytest.fixture
+def real_gate_policy(gate_seams: GateSeams) -> Iterator[GateSeams]:
+    """Run the gate with its real policy, against the stored connector lookup."""
+    with (
+        patch(f"{GATE_MODULE}.resolve_policy", resolve_policy),
+        patch(f"{GATE_MODULE}.asks_every_time", asks_every_time),
+        _real_lookup(),
+    ):
+        yield gate_seams
+
+
+def _asked(seams: GateSeams) -> tuple[ApprovalRequested, ApprovalProposal]:
+    """Return the request the gate logged and the ledger row it registered."""
+    return seams.requested.await_args.args[2], seams.ledger.register.await_args.args[0]
+
+
+async def test_the_gate_asks_for_a_connector_write_on_a_card_naming_the_connector(
+    real_gate_policy: GateSeams,
+) -> None:
+    with (
+        stored_connectors(_gh_doc()),
+        patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs("auto")),
+    ):
+        blocked = await decide_tool_call(_call(["pr", "create", "--title", "Fix"]))
+
+    requested, proposal = _asked(real_gate_policy)
+    assert blocked is not None
+    assert str(blocked.content).startswith("PENDING ap_abc1234567")
+    assert (requested.description.headline, requested.integration_name) == (
+        "Create a pr with GitHub CLI",
+        "GitHub CLI",
+    )
+    assert requested.always_asks is False
+    assert proposal.tool_key == f"connector:{CONNECTOR_ID}:pr create"
+
+
+async def test_the_gate_asks_for_a_script_every_time_and_says_so_on_its_card(
+    real_gate_policy: GateSeams,
+) -> None:
+    spec = make_connector_spec("sdk")
+    with (
+        stored_connectors(make_connector_doc(CONNECTOR_ID, USER_ID, spec, name="OpenAI")),
+        patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs("always_allow")),
+    ):
+        await decide_tool_call(_call(["-c", "print(1)"]))
+
+    requested, _ = _asked(real_gate_policy)
+    assert (requested.description.headline, requested.always_asks) == (
+        "Run a script with OpenAI",
+        True,
+    )
+
+
+async def test_the_gate_runs_a_connector_write_the_user_always_allowed(
+    real_gate_policy: GateSeams,
+) -> None:
+    allowed = {f"connector:{CONNECTOR_ID}:pr create": False}
+    with (
+        stored_connectors(_gh_doc()),
+        patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs("auto", **allowed)),
+    ):
+        blocked = await decide_tool_call(_call(["pr", "create"]))
+
+    assert blocked is None
+    real_gate_policy.ledger.register.assert_not_awaited()
