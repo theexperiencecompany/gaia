@@ -1,5 +1,6 @@
 """A catalog connector takes the same path as one the agent defined, for every user, with no draft."""
 
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -31,6 +32,14 @@ from tests.connector_factories import make_connector_spec
 USER_ID = "507f1f77bcf86cd799439011"
 ACTIVATION = "app.agents.core.subagents.integration_activation"
 CONNECT = "app.services.connectors.connect"
+
+
+@pytest.fixture
+def fresh_catalog_build() -> Iterator[None]:
+    """Build the catalog inside this test, not from a build an earlier test cached."""
+    build_integrations_config.cache_clear()
+    yield
+    build_integrations_config.cache_clear()
 
 
 async def test_any_user_loads_a_catalog_connector_without_touching_the_database() -> None:
@@ -93,6 +102,7 @@ async def test_defining_a_connector_for_a_shipped_provider_points_at_the_catalog
     save.assert_not_awaited()
 
 
+@pytest.mark.usefixtures("fresh_catalog_build")
 def test_the_catalog_lists_each_connector_with_its_connect_card() -> None:
     [item] = [i for i in build_integrations_config().integrations if i.id == "resend"]
 
@@ -234,6 +244,7 @@ async def test_a_catalog_spec_edit_asks_every_connected_user_to_approve_it_again
     assert await _listed_resend_status(spec.trust_fingerprint()) is IntegrationStatus.CONNECTED
 
 
+@pytest.mark.usefixtures("fresh_catalog_build")
 def test_a_catalog_connect_card_names_no_command_gaia_vouches_for_it() -> None:
     [item] = [i for i in build_integrations_config().integrations if i.id == "resend"]
 
