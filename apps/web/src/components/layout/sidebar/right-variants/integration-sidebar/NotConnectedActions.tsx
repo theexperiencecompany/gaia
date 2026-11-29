@@ -89,7 +89,7 @@ export function NotConnectedActions({
         onPress={connect.onConnect}
         isPending={connect.isPending}
         isDisabled={connect.isPending}
-        variant="primary"
+        variant="warning-soft"
       >
         {!connect.isPending && <ConnectActionIcon state={connect.state} />}
         {label}

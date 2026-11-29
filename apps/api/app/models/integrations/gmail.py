@@ -214,6 +214,14 @@ class GmailListDraftsArguments(BaseModel):
     max_results: int | None = 20
 
 
+class GmailSendDraftArguments(BaseModel):
+    """``GMAIL_SEND_DRAFT``: the draft it sends, by id."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    draft_id: str
+
+
 class GmailGetContactsArguments(BaseModel):
     """``GMAIL_GET_CONTACTS``; the hook defaults ``page_size`` when unset."""
 

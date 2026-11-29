@@ -219,9 +219,9 @@ async def test_a_script_offers_no_always_allow_but_a_command_type_does() -> None
     write = {"connector_id": CONNECTOR_ID, "argv": ["pr", "create"]}
     with _script_connector():
         script_call = await read_connector_call(USER_ID, RUN_CONNECTOR_TOOL, script)
-        script_always_asks = await asks_every_time(RUN_CONNECTOR_TOOL, script, script_call)
+        script_always_asks = asks_every_time(RUN_CONNECTOR_TOOL, script, script_call)
     write_call = await read_connector_call(USER_ID, RUN_CONNECTOR_TOOL, write)
-    write_always_asks = await asks_every_time(RUN_CONNECTOR_TOOL, write, write_call)
+    write_always_asks = asks_every_time(RUN_CONNECTOR_TOOL, write, write_call)
 
     assert (script_always_asks, write_always_asks) == (True, False)
 
@@ -241,7 +241,6 @@ async def test_a_connect_goes_straight_to_the_card_which_is_the_users_consent(
     registry = AsyncMock(return_value=real_registry)
     with (
         patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs(mode)),
-        patch(f"{POLICY_MODULE}.get_tool_registry", registry),
         patch("app.services.hil.classification.get_tool_registry", registry),
     ):
         policy = await _policy(make_request(name=tool_name), tool_name)
@@ -313,7 +312,7 @@ async def test_redefining_a_connector_asks_before_it_replaces_the_one_users_appr
         patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs(mode)),
     ):
         changed = await _policy(_define(wider), DEFINE_CONNECTOR_TOOL)
-        always = await asks_every_time(DEFINE_CONNECTOR_TOOL, {}, None)
+        always = asks_every_time(DEFINE_CONNECTOR_TOOL, {}, None)
 
     assert (changed, always) == ("ask", True)
 
@@ -324,7 +323,6 @@ async def test_redefining_a_connector_with_the_same_spec_or_a_new_provider_asks_
     registry = AsyncMock(return_value=real_registry)
     with (
         patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs("always_ask")),
-        patch(f"{POLICY_MODULE}.get_tool_registry", registry),
         patch("app.services.hil.classification.get_tool_registry", registry),
     ):
         with patch(
