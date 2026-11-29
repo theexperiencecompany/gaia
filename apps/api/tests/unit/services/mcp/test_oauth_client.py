@@ -7,9 +7,11 @@ import pytest
 
 from app.config.settings import settings
 from app.models.mcp_config import DCRClientRegistration, MCPConfig, OAuthDiscovery
+from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.oauth_client import OAuthClient, resolve_oauth_client
 
+AUTHORIZE = CredentialPurpose.AUTHORIZE
 INTEGRATION_ID = "custom_oauth"
 PUBLIC_API = "https://api.gaia.test"
 
@@ -54,6 +56,7 @@ class TestResolveOAuthClient:
             INTEGRATION_ID,
             _config(client_id="cfg-id", client_secret="cfg-secret"),
             _discovery(metadata_document=True),
+            AUTHORIZE,
         )
 
         assert client == OAuthClient("cfg-id", "cfg-secret")
@@ -63,22 +66,22 @@ class TestResolveOAuthClient:
         store = _store(DCRClientRegistration(client_id="dcr-id", client_secret="dcr-secret"))
 
         client = await resolve_oauth_client(
-            store, INTEGRATION_ID, _config(), _discovery(metadata_document=True)
+            store, INTEGRATION_ID, _config(), _discovery(metadata_document=True), AUTHORIZE
         )
 
         assert client == OAuthClient("dcr-id", "dcr-secret")
-        store.get_dcr_client.assert_awaited_once_with(INTEGRATION_ID)
+        store.get_dcr_client.assert_awaited_once_with(INTEGRATION_ID, AUTHORIZE)
 
     async def test_the_metadata_document_url_is_a_public_client(self) -> None:
         client = await resolve_oauth_client(
-            _store(), INTEGRATION_ID, _config(), _discovery(metadata_document=True)
+            _store(), INTEGRATION_ID, _config(), _discovery(metadata_document=True), AUTHORIZE
         )
 
         assert client == OAuthClient(f"{PUBLIC_API}/api/v1/oauth/client-metadata.json", None)
 
     async def test_no_client_when_the_server_does_not_accept_metadata_documents(self) -> None:
         client = await resolve_oauth_client(
-            _store(), INTEGRATION_ID, _config(), _discovery(metadata_document=False)
+            _store(), INTEGRATION_ID, _config(), _discovery(metadata_document=False), AUTHORIZE
         )
 
         assert client is None
@@ -89,7 +92,7 @@ class TestResolveOAuthClient:
         monkeypatch.setattr(settings, "HOST", "http://localhost:8000")
 
         client = await resolve_oauth_client(
-            _store(), INTEGRATION_ID, _config(), _discovery(metadata_document=True)
+            _store(), INTEGRATION_ID, _config(), _discovery(metadata_document=True), AUTHORIZE
         )
 
         assert client is None

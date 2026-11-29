@@ -102,7 +102,7 @@ class _InMemoryTokenStore(MCPTokenStore):
         self._access_token: str | None = None
         self._refresh_token: str | None = None
 
-    async def get_dcr_client(self, integration_id: str) -> None:
+    async def get_dcr_client(self, integration_id: str, purpose: CredentialPurpose) -> None:
         return None
 
     async def create_oauth_state(self, integration_id: str, code_verifier: str) -> str:

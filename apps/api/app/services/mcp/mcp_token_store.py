@@ -49,6 +49,7 @@ from app.services.mcp.credential_cipher import (
     CredentialPurpose,
     CredentialUnreadableError,
     KeyRing,
+    is_sealed,
 )
 from app.utils.mcp_oauth_utils import TokenIntrospectionResponse, introspect_token as do_introspect
 from app.utils.redis_lock import DistributedLock
@@ -146,6 +147,8 @@ def _stored_value(cred: MCPCredential, column: CredentialColumn) -> str | None:
             return cred.refresh_token
         case CredentialColumn.CREDENTIAL:
             return cred.credential
+        case CredentialColumn.CLIENT_REGISTRATION:
+            return cred.client_registration
 
 
 def _mark_errored(cred: MCPCredential) -> None:
@@ -235,6 +238,37 @@ class MCPTokenStore:
         except CredentialUnreadableError:
             await self._mark_unreadable(cell, stored)
             raise
+
+    def _open_registration(
+        self, cred: MCPCredential, purpose: CredentialPurpose
+    ) -> DCRClientRegistration | None:
+        """Read a row's DCR registration; a plaintext one predates sealing and is sealed on its row's next save."""
+        stored = cred.client_registration
+        if not stored:
+            return None
+        if is_sealed(stored):
+            cell = self._cell(cred.integration_id, CredentialColumn.CLIENT_REGISTRATION)
+            stored = self._open(cell, stored, purpose)
+        # Written by store_dcr_client from an RFC 7591 registration response; only the
+        # credential fields are ever read back.
+        return DCRClientRegistration.model_validate_json(stored)
+
+    def _seal_legacy_registration(self, cred: MCPCredential) -> None:
+        if cred.client_registration and not is_sealed(cred.client_registration):
+            cred.client_registration = self._seal(
+                cred.integration_id, CredentialColumn.CLIENT_REGISTRATION, cred.client_registration
+            )
+
+    async def _drop_unreadable_registration(self, integration_id: str, stored: str) -> None:
+        """Take the row out of use and drop its client, so the next connect registers a new one."""
+        async with get_db_session() as session:
+            cred = (await session.execute(self._row(integration_id))).scalar_one_or_none()
+            # A registration stored since the read is not in question.
+            if cred is None or cred.client_registration != stored:
+                return
+            _mark_errored(cred)
+            cred.client_registration = None
+            await session.commit()
 
     async def _mark_unreadable(self, cell: CredentialCell, stored: str) -> None:
         async with get_db_session() as session:
@@ -400,6 +434,7 @@ class MCPTokenStore:
                 cred.access_token = encrypted_access
                 cred.refresh_token = encrypted_refresh
                 cred.token_expires_at = expires_at
+                self._seal_legacy_registration(cred)
                 # Set status to connected so get_oauth_token() can retrieve it
                 cred.status = MCPCredentialStatus.CONNECTED
                 cred.connected_at = now
@@ -543,8 +578,12 @@ class MCPTokenStore:
             cred.refresh_token = None
             cred.token_expires_at = None
             if client_id is not None and cred.client_registration:
-                stored = DCRClientRegistration.model_validate_json(cred.client_registration)
-                if stored.client_id == client_id:
+                try:
+                    registered = self._open_registration(cred, CredentialPurpose.REFRESH)
+                except CredentialUnreadableError:
+                    # Audited and logged by the open; an unreadable client is no client to keep.
+                    registered = None
+                if registered is None or registered.client_id == client_id:
                     cred.client_registration = None
             session.add(cred)
             await session.commit()
@@ -583,17 +622,20 @@ class MCPTokenStore:
             for integration_id in integration_ids
         }
 
-    async def get_dcr_client(self, integration_id: str) -> DCRClientRegistration | None:
-        """Get stored DCR client registration."""
+    async def get_dcr_client(
+        self, integration_id: str, purpose: CredentialPurpose
+    ) -> DCRClientRegistration | None:
+        """Return the stored DCR client; one that does not open is dropped, so the next connect registers anew."""
         cred = await self.get_credential(integration_id)
-        if cred and cred.client_registration:
-            try:
-                # Written by store_dcr_client from an RFC 7591 registration
-                # response; only the credential fields are ever read back.
-                return DCRClientRegistration.model_validate_json(cred.client_registration)
-            except ValidationError:
-                return None
-        return None
+        if cred is None or not cred.client_registration:
+            return None
+        try:
+            return self._open_registration(cred, purpose)
+        except ValidationError:
+            return None
+        except CredentialUnreadableError:
+            await self._drop_unreadable_registration(integration_id, cred.client_registration)
+            return None
 
     async def delete_dcr_client(self, integration_id: str) -> None:
         """Delete stored DCR client registration.
@@ -618,12 +660,15 @@ class MCPTokenStore:
         arbitrary extra metadata alongside the credentials — so the write side
         stays an open JSON object. Reads go through DCRClientRegistration.
         """
+        sealed = self._seal(
+            integration_id, CredentialColumn.CLIENT_REGISTRATION, json.dumps(dict(dcr_data))
+        )
         async with get_db_session() as session:
             result = await session.execute(self._row(integration_id))
             cred = result.scalar_one_or_none()
 
             if cred:
-                cred.client_registration = json.dumps(dict(dcr_data))
+                cred.client_registration = sealed
                 session.add(cred)
             else:
                 cred = MCPCredential(
@@ -631,7 +676,7 @@ class MCPTokenStore:
                     integration_id=integration_id,
                     auth_type=MCPAuthType.OAUTH,
                     status=MCPCredentialStatus.PENDING,
-                    client_registration=json.dumps(dict(dcr_data)),
+                    client_registration=sealed,
                 )
                 session.add(cred)
             await session.commit()

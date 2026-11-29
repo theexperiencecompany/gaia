@@ -64,7 +64,9 @@ async def try_refresh_token(
         await assert_may_carry_credentials(token_endpoint)
 
         configured_client_id, _ = resolve_client_credentials(mcp_config)
-        client = await resolve_oauth_client(token_store, integration_id, mcp_config, oauth_config)
+        client = await resolve_oauth_client(
+            token_store, integration_id, mcp_config, oauth_config, CredentialPurpose.REFRESH
+        )
         if client is None:
             # A config gap (an unset client_id_env, a localhost HOST) can cause this, so
             # the grant is kept for when it is fixed; the operator has to see it.
@@ -173,7 +175,9 @@ async def revoke_tokens(
         return
     revocation_endpoint = str(oauth_config.as_metadata.revocation_endpoint)
 
-    client = await resolve_oauth_client(token_store, integration_id, mcp_config, oauth_config)
+    client = await resolve_oauth_client(
+        token_store, integration_id, mcp_config, oauth_config, CredentialPurpose.REVOKE
+    )
 
     tokens_to_revoke: list[tuple[str, str]] = []
 

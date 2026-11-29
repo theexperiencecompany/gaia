@@ -40,6 +40,8 @@ class CredentialColumn(StrEnum):
     ACCESS_TOKEN = "access_token"  # nosec B105
     REFRESH_TOKEN = "refresh_token"  # nosec B105
     CREDENTIAL = "credential"
+    # A DCR registration: it carries a confidential client's client_secret.
+    CLIENT_REGISTRATION = "client_registration"
 
 
 class CredentialPurpose(StrEnum):
@@ -47,6 +49,8 @@ class CredentialPurpose(StrEnum):
 
     RUN = "run"
     VERIFY = "verify"
+    # Building the authorization URL, or exchanging its code for tokens.
+    AUTHORIZE = "authorize"
     REFRESH = "refresh"
     REVOKE = "revoke"
 
@@ -98,6 +102,11 @@ class CredentialUnreadableError(RuntimeError):
         )
         self.cell = cell
         self.reason = reason
+
+
+def is_sealed(stored: str) -> bool:
+    """Whether a stored value is in the sealed format, rather than a legacy one."""
+    return stored.startswith(f"{SEALED_FORMAT}.")
 
 
 def _secret_bytes(setting: str, value: str) -> bytes:
@@ -153,7 +162,7 @@ class KeyRing:
         return f"{SEALED_FORMAT}.{self.current_id}.{body}"
 
     def open(self, cell: CredentialCell, stored: str) -> Opened:
-        if not stored.startswith(f"{SEALED_FORMAT}."):
+        if not is_sealed(stored):
             return self._open_fernet(cell, stored)
         match = _SEALED_RE.fullmatch(stored)
         if match is None:

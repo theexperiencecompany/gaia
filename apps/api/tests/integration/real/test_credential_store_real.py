@@ -5,6 +5,7 @@ through the store, reads or rewrites the raw column with SQL, and reads back thr
 """
 
 from collections.abc import AsyncIterator
+import json
 from typing import Any
 from uuid import uuid4
 
@@ -34,6 +35,8 @@ KEY_2 = Fernet.generate_key().decode()
 TOKEN = "ghp_real-postgres-token-0123456789"
 REFRESH = "rt_real-postgres-refresh-9876543210"
 RUN = CredentialPurpose.RUN
+AUTHORIZE = CredentialPurpose.AUTHORIZE
+CLIENT_SECRET = "dcr-real-postgres-client-secret-4242"
 
 pytestmark = pytest.mark.usefixtures("pg_engine", "credential_key")
 
@@ -52,7 +55,8 @@ async def _raw(engine: AsyncEngine, user_id: str, integration_id: str) -> dict[s
             await conn.execute(
                 text(
                     "SELECT auth_type, status, access_token, refresh_token, credential, "
-                    "error_message FROM mcp_credentials WHERE user_id = :u AND integration_id = :i"
+                    "client_registration, error_message FROM mcp_credentials "
+                    "WHERE user_id = :u AND integration_id = :i"
                 ),
                 {"u": user_id, "i": integration_id},
             )
@@ -240,6 +244,47 @@ async def test_a_connector_key_copied_to_another_connector_does_not_open(
     assert await store.get_connector_credential("fly", RUN) == KeyCredential(
         values={"token": "fo1_fly"}
     )
+
+
+async def test_a_dcr_client_secret_is_sealed_at_rest_and_opens_only_in_its_own_row(
+    pg_engine: AsyncEngine, user_id: str
+) -> None:
+    store = MCPTokenStore(user_id)
+    await store.store_dcr_client("notion", {"client_id": "cid", "client_secret": CLIENT_SECRET})
+    await store.store_dcr_client("linear", {"client_id": "linear-own"})
+
+    notion = (await _raw(pg_engine, user_id, "notion"))["client_registration"]
+    assert notion.startswith("v2.1.")
+    assert CLIENT_SECRET not in notion
+    registration = await store.get_dcr_client("notion", AUTHORIZE)
+    assert registration is not None
+    assert (registration.client_id, registration.client_secret) == ("cid", CLIENT_SECRET)
+
+    await _set(pg_engine, user_id, "linear", CredentialColumn.CLIENT_REGISTRATION, notion)
+    async with captured_wide_event() as event:
+        assert await store.get_dcr_client("linear", AUTHORIZE) is None
+    assert [a["outcome"] for a in _audits(event)] == [UnreadableReason.REJECTED]
+    linear = await _raw(pg_engine, user_id, "linear")
+    assert (linear["status"], linear["client_registration"]) == ("error", None)
+
+
+async def test_a_plaintext_registration_from_before_reads_and_the_next_token_save_seals_it(
+    pg_engine: AsyncEngine, user_id: str
+) -> None:
+    store = MCPTokenStore(user_id)
+    await store.store_dcr_client("notion", {"client_id": "placeholder"})
+    plaintext = json.dumps({"client_id": "cid", "client_secret": CLIENT_SECRET})
+    await _set(pg_engine, user_id, "notion", CredentialColumn.CLIENT_REGISTRATION, plaintext)
+
+    legacy = await store.get_dcr_client("notion", AUTHORIZE)
+    assert legacy is not None
+    assert legacy.client_secret == CLIENT_SECRET
+    await store.store_oauth_tokens("notion", TOKEN, REFRESH)
+
+    sealed = (await _raw(pg_engine, user_id, "notion"))["client_registration"]
+    assert sealed.startswith("v2.1.")
+    assert CLIENT_SECRET not in sealed
+    assert await store.get_dcr_client("notion", AUTHORIZE) == legacy
 
 
 async def test_the_schema_bootstrap_adds_the_credential_column_and_auth_type_idempotently(

@@ -38,6 +38,7 @@ from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.user_integration_status import (
     update_user_integration_status,
 )
+from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.mcp_errors import DCRNotSupportedError, DCRRegistrationError
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.oauth_client import resolve_oauth_client
@@ -100,7 +101,9 @@ async def _obtain_auth_client_id(
     redirect_uri: str,
 ) -> str:
     """Resolve the client to authorize as, registering one via DCR when none exists yet."""
-    client = await resolve_oauth_client(token_store, integration_id, mcp_config, oauth_config)
+    client = await resolve_oauth_client(
+        token_store, integration_id, mcp_config, oauth_config, CredentialPurpose.AUTHORIZE
+    )
     client_id = client.client_id if client else None
 
     if client_id is None and oauth_config.as_metadata.registration_endpoint:
@@ -490,7 +493,9 @@ async def handle_oauth_callback(
     # The code, the PKCE verifier and any client secret go to it.
     await assert_may_carry_credentials(token_endpoint)
 
-    client = await resolve_oauth_client(token_store, integration_id, mcp_config, oauth_config)
+    client = await resolve_oauth_client(
+        token_store, integration_id, mcp_config, oauth_config, CredentialPurpose.AUTHORIZE
+    )
     if client is None:
         raise ValueError(
             f"Could not resolve client_id for token exchange ({integration_id}). "

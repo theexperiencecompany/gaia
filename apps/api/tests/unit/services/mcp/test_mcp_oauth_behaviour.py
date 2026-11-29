@@ -22,6 +22,7 @@ from app.constants.mcp import (
 from app.models.mcp_config import DCRClientRegistration, MCPConfig, OAuthDiscovery
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp import mcp_oauth
+from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.mcp_errors import DCRNotSupportedError
 from app.services.mcp.mcp_oauth import (
     _build_oauth_scope_string,
@@ -109,7 +110,7 @@ class TestObtainAuthClientId:
         )
 
         assert client_id == "stored-id"
-        store.get_dcr_client.assert_awaited_once_with(INTEGRATION_ID)
+        store.get_dcr_client.assert_awaited_once_with(INTEGRATION_ID, CredentialPurpose.AUTHORIZE)
 
     async def test_no_source_of_client_id_explains_every_attempt(self) -> None:
         store = _token_store()
