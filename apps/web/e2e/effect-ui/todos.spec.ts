@@ -62,7 +62,7 @@ test.describe("Effect UI todos", () => {
         .first()
         .locator(TASK_COUNT)
         .first()
-        .innerText();
+        .textContent();
     };
 
     const react = await headerCount("/todos/completed");
