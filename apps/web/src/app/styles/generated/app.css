@@ -621,6 +621,7 @@
 @source "../../../features/integrations/components/MentionEditor.tsx";
 @source "../../../features/integrations/components/mentionExtensions.tsx";
 @source "../../../features/integrations/components/MentionList.tsx";
+@source "../../../features/integrations/components/NoLongerPublishedNote.tsx";
 @source "../../../features/integrations/components/PermissionCard.tsx";
 @source "../../../features/integrations/components/PermissionModeDecision.tsx";
 @source "../../../features/integrations/components/PermissionToolList.tsx";
