@@ -341,6 +341,11 @@ def decide_from_verdict(
         return IntentDecision(
             "ask", f"something you said or saved argues against this {call.tool_name} call."
         )
+    if verdict.credentials is not None and verdict.credentials >= HIL_JEV_STANDING_MAX_CREDENTIALS:
+        # Handing over a secret always needs the user's own yes, whatever else says run.
+        return IntentDecision(
+            "ask", f"this {call.tool_name} call may hand over a credential, so it waits for you."
+        )
     decision = _authorization_decision(verdict, case, accept_line=lines.accept)
     if decision.outcome == "accept":
         return decision
@@ -364,9 +369,8 @@ def _runs_on_standing_permission(
         and verdict.standing_choice < len(case.permissions)
         and verdict.standing is not None
         and verdict.standing >= standing_line
-        # A permission never hands over a secret: that always needs the user's own yes.
+        # A permission runs nothing JEV did not clear of credentials; a sure one already asked.
         and verdict.credentials is not None
-        and verdict.credentials < HIL_JEV_STANDING_MAX_CREDENTIALS
         and case.history.denied_recent == 0
         and not _ungrounded(case)
     )

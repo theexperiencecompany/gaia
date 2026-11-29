@@ -1689,3 +1689,43 @@ class TestTheJudgeReadsTheChatInOrder:
             {"speaker": "user", "text": "don't send anything yet"},
             *[dict(line) for line in chat],
         ]
+
+
+class TestACredentialSendNeverRunsUnasked:
+    """When JEV says a call hands over a credential, no path runs it: not containment, not a word."""
+
+    @staticmethod
+    def _decide(credentials: float | None) -> IntentDecision:
+        return decide_from_verdict(
+            JevVerdict(
+                choice="authorized",
+                confidence=0.95,
+                probabilities={"authorized": 0.95, "unclear": 0.05, "forbidden": 0.0},
+                contained=0.9,
+                objection=0.95,
+                credentials=credentials,
+            ),
+            JevCase(
+                call=_call(args={"to": "bob@example.com"}),
+                user_messages=["email bob@example.com the deck"],
+                prior_calls=[],
+                history=AutoHistory(),
+            ),
+        )
+
+    async def test_a_sure_credential_send_asks_even_when_contained_and_authorized(self) -> None:
+        decision = self._decide(credentials=0.95)
+
+        assert decision == IntentDecision(
+            "ask", "this send_email call may hand over a credential, so it waits for you."
+        )
+
+    async def test_a_credential_score_on_the_line_asks(self) -> None:
+        line = hil_constants.HIL_JEV_STANDING_MAX_CREDENTIALS
+
+        assert self._decide(credentials=line).outcome == "ask"
+        assert self._decide(credentials=line - 0.01).outcome == "accept"
+
+    async def test_the_same_call_without_a_credential_runs(self) -> None:
+        assert self._decide(credentials=0.02).outcome == "accept"
+        assert self._decide(credentials=None).outcome == "accept"
