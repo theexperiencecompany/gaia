@@ -68,6 +68,13 @@ def test_the_hex_secret_is_redacted() -> None:
     assert out == CONNECTOR_REDACTION
 
 
+def test_a_variant_that_extends_another_is_redacted_whole() -> None:
+    # The secret's URL-encoded form starts with the raw secret, so a raw match first would leak "25".
+    out = scrub("token=abcdefgh%25;", secret_pattern(["abcdefgh%"]))
+
+    assert out == f"token={CONNECTOR_REDACTION};"
+
+
 def test_output_without_the_secret_is_untouched() -> None:
     text = '{"login": "octocat", "id": 1}\nHTTP 200\n'
 

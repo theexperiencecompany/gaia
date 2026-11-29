@@ -93,7 +93,7 @@ def _is_help(args: list[str], words: list[str]) -> bool:
 def _is_write_flag(arg: str, flag: str) -> bool:
     """Match a long flag as --flag or --flag=v, and a short one also with its value attached (-XPOST)."""
     if flag.startswith("--"):
-        return arg.split("=", 1)[0] == flag
+        return arg.split("=", 1)[0] == flag  # pragma: no mutate — only [0] is read
     return arg.startswith(flag) and not arg.startswith("--")
 
 
@@ -135,7 +135,8 @@ def _plan_rest(args: list[str]) -> CallPlan:
     argv = (*REST_HELPER_ARGV, method, *args[1:])
     if method in _READ_METHODS:
         return CallPlan(ConnectorKind.REST, tuple(args), argv, is_write=False, command_type=method)
-    segment = path.lstrip("/").split("/", 1)[0].split("?", 1)[0]
+    # Only [0] of each split is read, so their maxsplit is unobservable.
+    segment = path.lstrip("/").split("/", 1)[0].split("?", 1)[0]  # pragma: no mutate
     command_type = f"{method} /{segment}"
     return CallPlan(ConnectorKind.REST, tuple(args), argv, is_write=True, command_type=command_type)
 
