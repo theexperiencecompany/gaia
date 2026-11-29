@@ -4,6 +4,7 @@ import type { MyIntegrationItem } from "@shared/api/generated";
 import { CONNECT_ACTION_LABEL, formatRelativeTime } from "@shared/utils";
 import type React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { NoLongerPublishedNote } from "@/features/integrations/components/NoLongerPublishedNote";
@@ -48,9 +49,9 @@ const IntegrationRow: React.FC<{
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="font-medium">{integration.name}</div>
           <div className="flex min-w-0 items-center gap-2">
-            <div className="truncate text-sm font-light text-zinc-400">
+            <TruncatedText className="text-sm font-light text-zinc-400">
               {integration.description}
-            </div>
+            </TruncatedText>
             {disconnectedAgo && (
               <span className="shrink-0 text-xs text-zinc-500">
                 Disconnected {disconnectedAgo}

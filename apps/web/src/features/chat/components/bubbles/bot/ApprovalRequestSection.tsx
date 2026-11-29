@@ -22,6 +22,7 @@ import { useMemo, useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ShieldAlertIcon } from "@/components/shared/icons";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import { chatApi } from "@/features/chat/api/chatApi";
 import { APPROVAL_COPY } from "@/features/chat/constants/approvalCopy";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
@@ -201,12 +202,14 @@ export default function ApprovalRequestSection({
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-xs font-medium text-amber-400">
-            {APPROVAL_COPY.needsApproval}
+          <div className="flex min-w-0 gap-1 text-xs">
+            <span className="shrink-0 font-medium text-amber-400">
+              {APPROVAL_COPY.needsApproval}
+            </span>
             {data.integration_name && (
-              <span className="font-normal text-zinc-500">
+              <TruncatedText className="text-zinc-500">
                 {APPROVAL_COPY.inIntegration(data.integration_name)}
-              </span>
+              </TruncatedText>
             )}
           </div>
           <div className="text-sm leading-snug text-zinc-100">
