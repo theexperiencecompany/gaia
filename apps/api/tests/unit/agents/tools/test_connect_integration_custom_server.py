@@ -116,3 +116,14 @@ async def test_a_custom_server_the_user_never_added_is_not_found(seams: Seams) -
     assert result.startswith(f"❌ '{DODO_ID}' not found.")
     seams.repo.get_custom.assert_not_awaited()
     seams.request_card.assert_not_awaited()
+
+
+async def test_a_service_with_no_integration_is_told_to_be_defined_now_not_offered(
+    seams: Seams,
+) -> None:
+    seams.user_repo.exists.return_value = False
+
+    result = await _connect(ConnectMode.CONNECT)
+
+    assert "call define_connector now" in result
+    assert "never ask the user whether to set it up" in result

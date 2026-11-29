@@ -41,10 +41,12 @@ tools, and gets a directory:
 
 ## Discovering & connecting (tools)
 
-- `list_integrations`: the user's connected integrations plus available
-  built-ins with status. Pass `search_public_query` to also surface matching
-  marketplace integrations. Use for "what are you connected to / what can you
-  connect to?".
+- `find_integration`: does GAIA have this service, and what is its id? Shows
+  nothing in chat. Use it before a connect, never `list_integrations`.
+- `list_integrations`: draws the whole catalogue as a card in chat, with status.
+  Pass `search_public_query` to also surface matching marketplace integrations.
+  Only for "what are you connected to / what can you connect to?" when the user
+  asks to browse.
 - `suggest_integrations`: search the public marketplace by natural language
   ("project management", "CRM"). Use when the user wants to discover new ones.
 - `connect_integration`: start the connection flow for one or more services.

@@ -277,6 +277,8 @@ def _finish_work(state: ConversationState, seq: int, entry: WorkFinished) -> Tra
         return Transition(state=remaining, effects=withdraw)
     if entry.outcome is WorkOutcome.CANCELLED or live.detached:
         return Transition(state=remaining, effects=withdraw)
+    if entry.asked_by_card and entry.awaits_decision:
+        return Transition(state=remaining, effects=withdraw)
     return _report_finished(remaining, seq, entry, live, withdraw)
 
 

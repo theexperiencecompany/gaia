@@ -338,6 +338,7 @@ class ToolRegistry:
             connector_tools,
             context_tool,
             desktop_tools,
+            discovery_tools,
             download_tool,
             file_tools,
             finish_task_tool,
@@ -480,6 +481,7 @@ class ToolRegistry:
                 *integration_tool.tools,
                 *integration_account_tools.tools,
                 connector_tools.define_connector,
+                discovery_tools.find_integration,
             ],
             risk=CategoryRisk(
                 # connect_integration and define_connector only show the connect card (the consent);

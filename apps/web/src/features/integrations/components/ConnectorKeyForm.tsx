@@ -11,7 +11,7 @@ interface ConnectorKeyFormProps {
   fields: CredentialField[];
   submitLabel: string;
   isPending: boolean;
-  /** The server's refusal, shown under the fields; the values stay for a fix. */
+  /** The server's refusal, shown under the fields; the refused secrets clear, plain values stay. */
   error: string | null;
   onSubmit: (values: Record<string, string>) => void;
   /** sm is the chat card's: a lone field sits beside its button. md labels each field inside it. */
@@ -34,9 +34,20 @@ export function ConnectorKeyForm({
 }: ConnectorKeyFormProps) {
   const [values, setValues] = useState<Record<string, string>>({});
   const firstField = useRef<HTMLElement | null>(null);
+  const wasPending = useRef(false);
   useEffect(() => {
-    if (error) firstField.current?.focus();
-  }, [error]);
+    if (wasPending.current && !isPending && error) {
+      setValues((current) =>
+        Object.fromEntries(
+          Object.entries(current).filter(
+            ([name]) => fields.find((f) => f.name === name)?.input === "text",
+          ),
+        ),
+      );
+      firstField.current?.focus();
+    }
+    wasPending.current = isPending;
+  }, [isPending, error, fields]);
 
   const isComplete = fields.every((field) => values[field.name]?.trim());
   const isInline = size === "sm" && fields.length === 1;

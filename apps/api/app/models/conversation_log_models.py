@@ -294,6 +294,8 @@ class WorkFinished(_Entry):
     continued_by_decision: bool = False
     # The run ended asking the user to decide; an approval it asked that is already decided answers it.
     awaits_decision: bool = False
+    # The ask is a card the user sees in the chat, so a reply saying it again only repeats the card.
+    asked_by_card: bool = False
 
     @property
     def left_to_decision(self) -> bool:

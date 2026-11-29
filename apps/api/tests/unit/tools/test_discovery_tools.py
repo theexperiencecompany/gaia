@@ -306,8 +306,45 @@ class TestOneMatchPerProvider:
             _mine("notion", "Notion", "Pages"),
         ]
         with _catalogue(mine=mine):
-            result = await find_integration.ainvoke({"query": "github"}, _CONFIG)
+            result = await find_integration.ainvoke({"query": "source control"}, _CONFIG)
 
         assert [m["id"] for m in result["integrations"]] == ["github-cli", "notion"]
         assert result["integrations"][0]["alternatives"] == ["github"]
         assert "alternatives" not in result["integrations"][1]
+
+    async def test_a_named_surface_wins_over_the_sibling_ranked_first(self) -> None:
+        mine = [
+            _mine("github", "GitHub", "Repos and issues"),
+            _mine("github-cli", "GitHub CLI", "The gh CLI"),
+        ]
+        with _catalogue(mine=mine):
+            result = await find_integration.ainvoke(
+                {"query": "Connect the GitHub CLI and list my repos"}, _CONFIG
+            )
+
+        assert [m["id"] for m in result["integrations"]] == ["github-cli"]
+        assert result["integrations"][0]["alternatives"] == ["github"]
+
+    async def test_a_catalogue_id_wins_over_the_connector_ranked_first(self) -> None:
+        mine = [
+            _mine("github-cli", "GitHub CLI", "The gh CLI"),
+            _mine("github", "GitHub", "Repos and issues"),
+        ]
+        with _catalogue(mine=mine):
+            result = await find_integration.ainvoke({"query": "github"}, _CONFIG)
+
+        assert [m["id"] for m in result["integrations"]] == ["github"]
+        assert result["integrations"][0]["alternatives"] == ["github-cli"]
+
+    async def test_with_no_surface_named_the_sibling_that_signs_in_leads_a_key_only_one(
+        self,
+    ) -> None:
+        mine = [
+            _mine("stripe-sdk", "Stripe Python SDK", "Call Stripe from Python"),
+            _mine("stripe-cli", "Stripe CLI", "The stripe CLI"),
+        ]
+        with _catalogue(mine=mine):
+            result = await find_integration.ainvoke({"query": "stripe"}, _CONFIG)
+
+        assert [m["id"] for m in result["integrations"]] == ["stripe-cli"]
+        assert result["integrations"][0]["alternatives"] == ["stripe-sdk"]

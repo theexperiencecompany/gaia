@@ -455,6 +455,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         connector_tools,
         context_tool,
         desktop_tools,
+        discovery_tools,
         download_tool,
         file_tools,
         finish_task_tool,
@@ -508,6 +509,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
                 *integration_tool.tools,
                 *integration_account_tools.tools,
                 connector_tools.define_connector,
+                discovery_tools.find_integration,
             ]
         },
         "instructions": {t.name for t in instructions_tools.tools},
@@ -1090,6 +1092,8 @@ class TestInitializedCategoryContract:
             "add_custom_mcp_server": False,
             # Saves a private connector and shows its card, the consent; the key is never handled here.
             "define_connector": False,
+            # Read-only catalogue lookup: unlike list_integrations it draws no card.
+            "find_integration": False,
             # Read-only device catalog lookup.
             "list_devices": False,
             # Emits the onboarding card; no mutation.

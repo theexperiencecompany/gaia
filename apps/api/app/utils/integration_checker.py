@@ -35,6 +35,8 @@ from app.models.agent_models import (
     read_agent_configurable,
 )
 from app.models.chat_models import SourceCategory
+from app.models.connector_auth import AuthMethod, CliLoginAuth, KeyAuth
+from app.models.connector_models import ConnectorSpec
 from app.models.integration_card_models import (
     IntegrationConnectionData,
     ReconnectAccount,
@@ -77,8 +79,28 @@ async def _log_need(user_id: str, integration_id: str, integration_name: str) ->
 class _StandaloneAuth(NamedTuple):
     """Whether an MCP integration can hand the model a provider OAuth URL, and what it is."""
 
-    kind: Literal["oauth", "token_only", "unavailable", "not_mcp"]
+    kind: Literal["oauth", "token_only", "unavailable", "connector", "not_mcp"]
     url: str | None = None
+    card_offer: str | None = None
+
+
+def _key_labels(method: KeyAuth) -> str:
+    return " and ".join(field.label for field in method.fields)
+
+
+def _auth_method_phrase(method: AuthMethod) -> str:
+    if isinstance(method, CliLoginAuth):
+        return "sign in through the CLI's own login"
+    return f"enter the {_key_labels(method)}"
+
+
+def _connector_card_offer(spec: ConnectorSpec) -> str:
+    """Say what the connect card of spec offers, in the card's own order, for the agent to relay."""
+    first, *others = spec.auth
+    if not others and isinstance(first, KeyAuth):
+        return f"asks them for the {_key_labels(first)}"
+    alternatives = " or ".join(_auth_method_phrase(method) for method in others)
+    return f"lets them {_auth_method_phrase(first)} (the default) or {alternatives} instead"
 
 
 async def _standalone_mcp_auth(
@@ -92,8 +114,14 @@ async def _standalone_mcp_auth(
     """
     try:
         resolved = await IntegrationResolver.resolve(integration_id)
-        if resolved is not None and resolved.managed_by == MANAGED_BY_CONNECTOR:
-            return _StandaloneAuth(kind="token_only")
+        if (
+            resolved is not None
+            and resolved.managed_by == MANAGED_BY_CONNECTOR
+            and resolved.connector_config is not None
+        ):
+            return _StandaloneAuth(
+                kind="connector", card_offer=_connector_card_offer(resolved.connector_config)
+            )
         if resolved is None or resolved.managed_by != MANAGED_BY_MCP or resolved.mcp_config is None:
             return _StandaloneAuth(kind="not_mcp")
         if resolved.auth_type == "bearer":
@@ -211,7 +239,7 @@ def _background_message(prompt: _Prompt) -> str:
             f"your result that {ask.gap} and that the user must enter the API key at "
             f"{prompt.integrations_url}, then carry on with the rest of the task."
         )
-    if prompt.auth.kind == "unavailable":
+    if prompt.auth.kind in ("unavailable", "connector"):
         return (
             f"{ask.lead} No standalone authorization URL is available for this integration. "
             "This is a background run and no user is present, so retrying "
@@ -254,6 +282,11 @@ def _ui_message(prompt: _Prompt) -> str:
             f"authorization URL exists. A {ask.button} has been shown to the user, and the card "
             f"asks for the key itself, so {_NO_ASK} {stop}"
         )
+    if prompt.auth.kind == "connector":
+        return (
+            f"{ask.lead} A {ask.button} has been shown to the user. The card "
+            f"{prompt.auth.card_offer}, so {_NO_ASK} {stop}"
+        )
     if prompt.auth.kind == "unavailable":
         return (
             f"{ask.lead} A {ask.button} has been shown to the user, but no standalone "
@@ -276,7 +309,7 @@ async def _text_only_message(prompt: _Prompt) -> str:
             f"to open {prompt.integrations_url} and enter the API key to connect "
             f"{prompt.integration_name} there."
         )
-    if prompt.auth.kind == "unavailable":
+    if prompt.auth.kind in ("unavailable", "connector"):
         return (
             f"{ask.lead} No standalone authorization URL is available for this integration. "
             f"The user is on a text-only platform (no UI); ask them to open "

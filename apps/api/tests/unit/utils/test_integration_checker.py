@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import ACCOUNT_NEEDS_RECONNECT_HINT, ConnectMode, IntegrationStatus
 from app.constants.waits import WaitCondition
 from app.db.repositories.user_integrations import user_integration_repository
@@ -69,6 +70,26 @@ def _resolved_mcp(auth_type: str | None, integration_id: str = "posthog") -> Res
         auth_type=auth_type,
         mcp_config=MCPConfig(server_url="https://mcp.example.com/mcp", requires_auth=True),
         platform_integration=None,
+        custom_doc=None,
+    )
+
+
+def _resolved_connector(integration_id: str) -> ResolvedIntegration:
+    """Return the catalog connector as the resolver hands it back."""
+    integration = get_integration_by_id(integration_id)
+    assert integration is not None
+    return ResolvedIntegration(
+        integration_id=integration_id,
+        name=integration.name,
+        description=integration.description,
+        category=integration.category,
+        managed_by="connector",
+        source="platform",
+        requires_auth=True,
+        auth_type=None,
+        mcp_config=None,
+        connector_config=integration.connector_config,
+        platform_integration=integration,
         custom_doc=None,
     )
 
@@ -530,26 +551,41 @@ class TestExactCopyPerBranch:
             "and say in a few words what will happen then."
         )
 
-    async def test_ui_connector_asks_for_its_key_on_the_card(self) -> None:
-        connector = _resolved_mcp(None, integration_id="linear-cli")
-        connector.managed_by = "connector"
-        connector.mcp_config = None
+    async def test_ui_connector_with_a_key_only_names_the_key_the_card_asks_for(self) -> None:
         with (
             _graph_run("ui"),
             patch(
                 "app.utils.integration_checker.IntegrationResolver.resolve",
-                AsyncMock(return_value=connector),
+                AsyncMock(return_value=_resolved_connector("resend")),
             ),
         ):
-            msg = await request_integration_connection("linear-cli", "Linear CLI", "user1")
+            msg = await request_integration_connection("resend", "Resend", "user1")
         assert msg == (
-            "Linear CLI needs to be connected. This integration authenticates with an "
-            "API key, so no standalone authorization URL exists. A connect button has been shown "
-            "to the user, and the card asks for the key itself, so never ask them to connect, "
+            "Resend needs to be connected. A connect button has been shown to the user. "
+            "The card asks them for the Resend API key, so never ask them to connect, "
             "paste or click anything, and never mention the card. "
-            "Nothing more can be done with Linear CLI until they do, so do not call any Linear CLI "
-            "tool again this run. The work picks up by itself once they do, so finish the rest of "
-            "the task and say in a few words what will happen then."
+            "Nothing more can be done with Resend until they do, so do not call any Resend "
+            "tool again this run. The work picks up by itself once they do, so finish the rest "
+            "of the task and say in a few words what will happen then."
+        )
+
+    async def test_ui_connector_that_signs_in_says_so_before_the_key(self) -> None:
+        with (
+            _graph_run("ui"),
+            patch(
+                "app.utils.integration_checker.IntegrationResolver.resolve",
+                AsyncMock(return_value=_resolved_connector("flyctl")),
+            ),
+        ):
+            msg = await request_integration_connection("flyctl", "Fly.io CLI", "user1")
+        assert msg == (
+            "Fly.io CLI needs to be connected. A connect button has been shown to the user. "
+            "The card lets them sign in through the CLI's own login (the default) or enter "
+            "the personal access token instead, so never ask them to connect, "
+            "paste or click anything, and never mention the card. "
+            "Nothing more can be done with Fly.io CLI until they do, so do not call any Fly.io CLI "
+            "tool again this run. The work picks up by itself once they do, so finish the rest "
+            "of the task and say in a few words what will happen then."
         )
 
     async def test_ui_unavailable(self) -> None:

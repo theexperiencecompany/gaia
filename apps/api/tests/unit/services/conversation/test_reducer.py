@@ -905,6 +905,17 @@ def test_work_asking_a_question_of_its_own_reports_its_finish() -> None:
     assert result.effects == (KickStep(),)
 
 
+def test_work_ending_on_a_card_the_user_sees_narrates_nothing() -> None:
+    """Regression: a connect card plus a second bubble and chips said what the card already asks."""
+    state, _ = fold([user("u1"), started("w", "t1", 1), *replied("r", ["u1"], 1)])
+    carded = _asking("f", "t1").model_copy(update={"asked_by_card": True})
+    result = _accept(state, 5, carded)
+    assert result.state.work == ()
+    assert result.state.finished_work == ()
+    assert result.state.unsettled_waking == ()
+    assert result.effects == ()
+
+
 def test_a_cancelled_approval_does_not_silence_the_work_that_asked_it() -> None:
     entry = ApprovalDecided(
         id="d", approval_id="ap1", outcome=ApprovalOutcome.CANCELLED, decider=None

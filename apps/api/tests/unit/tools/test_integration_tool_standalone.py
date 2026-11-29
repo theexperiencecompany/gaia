@@ -749,18 +749,8 @@ class TestConnectIntegration:
             "gmail", "Gmail", FAKE_USER_ID, mode="connect", account=None
         )
 
-    @pytest.mark.parametrize(
-        ("catalog_size", "listed"),
-        [
-            pytest.param(5, "i1, i2, i3, i4, i5", id="five fit"),
-            pytest.param(6, "i1, i2, i3, i4, i5...", id="the sixth is elided"),
-        ],
-    )
-    async def test_not_found_names_the_first_five_available_ids_and_the_connector_route(
-        self, catalog_size: int, listed: str
-    ) -> None:
-        catalog = [_make_integration(f"i{n}", f"I{n}") for n in range(1, catalog_size + 1)]
-        catalog.append(_make_integration("soon", "Soon", available=False))
+    async def test_not_found_sends_the_agent_to_find_it_or_define_it_now(self) -> None:
+        catalog = [_make_integration("i1", "I1")]
         with (
             patch(f"{MODULE}.current_stream_writer", return_value=_writer()),
             patch("app.config.oauth_config.OAUTH_INTEGRATIONS", catalog),
@@ -770,9 +760,10 @@ class TestConnectIntegration:
             )
 
         assert result == (
-            f"❌ 'nonexistent' not found. Available IDs: {listed}. "
-            "For a service with no integration, connect it with define_connector "
-            "through its CLI, REST API or SDK."
+            "❌ 'nonexistent' not found. If it is a catalogue service, look its id up with "
+            "find_integration. If GAIA has no integration for it, that is not a dead end: call "
+            "define_connector now to define it through its CLI, REST API or SDK, which shows the "
+            "user its connect card in this run, and never ask the user whether to set it up."
         )
 
     @patch(f"{MODULE}.current_stream_writer")

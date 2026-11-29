@@ -152,7 +152,7 @@ describe("a key of several fields", () => {
     expect(screen.queryByLabelText("Access key ID")).toBeNull();
   });
 
-  it("keeps every field after a refusal and shows the server's words", async () => {
+  it("clears the refused secrets, keeps the plain values and refocuses the first key", async () => {
     const refusal = "AWS CLI refused this key, so check you copied all of it.";
     api.connectIntegration.mockRejectedValue(new Error(refusal));
     renderCard(AWS_CLI);
@@ -161,12 +161,15 @@ describe("a key of several fields", () => {
     fireEvent.click(connectButton());
 
     expect(await screen.findByText(refusal)).toBeDefined();
+    const keyId = screen.getByLabelText("Access key ID") as HTMLInputElement;
+    expect(keyId.value).toBe("");
     expect(
       (screen.getByLabelText("Secret access key") as HTMLInputElement).value,
-    ).toBe("wJalr/secret");
+    ).toBe("");
     expect(
       (screen.getByLabelText("Default region") as HTMLInputElement).value,
     ).toBe("eu-west-1");
+    await waitFor(() => expect(document.activeElement).toBe(keyId));
   });
 });
 

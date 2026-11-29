@@ -349,12 +349,12 @@ async def connect_integration(
                 if custom:
                     results.append(await _connect_custom_server(custom, user_id, mode))
                     continue
-                available = [i.id for i in all_integrations() if i.available]
                 results.append(
-                    f"❌ '{integration_id}' not found. "
-                    f"Available IDs: {', '.join(available[:5])}{'...' if len(available) > 5 else ''}. "
-                    f"For a service with no integration, connect it with {DEFINE_CONNECTOR_TOOL} "
-                    "through its CLI, REST API or SDK."
+                    f"❌ '{integration_id}' not found. If it is a catalogue service, look its id up "
+                    "with find_integration. If GAIA has no integration for it, that is not a "
+                    f"dead end: call {DEFINE_CONNECTOR_TOOL} now to define it through its CLI, "
+                    "REST API or SDK, which shows the user its connect card in this run, and "
+                    "never ask the user whether to set it up."
                 )
                 continue
 

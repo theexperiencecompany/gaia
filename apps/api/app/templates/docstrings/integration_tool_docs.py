@@ -1,7 +1,11 @@
 """Docstrings for integration management tools."""
 
 LIST_INTEGRATIONS = """
-INTEGRATIONS (LIST): This tool lists all available integrations with their connection status.
+INTEGRATIONS (LIST): Show the user the full list of integrations with their connection status.
+
+It draws a card of the whole catalogue in the chat, so use it only when the user asks to browse.
+Never use it to connect a service or to check whether one exists: find_integration answers that
+without showing anything, and connect_integration shows the one card.
 
 Use this tool when the user asks:
 - "What integrations do you have?"
@@ -97,7 +101,7 @@ they want to add another. check_integrations_status lists them.
 
 PARAMETERS:
 - `integration_ids` (List[str]): Exact integration IDs (e.g., "gmail", "notion"), or the id
-  of a custom MCP server the user already added; call list_integrations first if unsure.
+  of a custom MCP server the user already added; look the id up with find_integration if unsure.
 - `mode`: "connect" (default), "add_account" for another account, or "reconnect"
   when they ask to reconnect or refresh access.
 - `account`: with "reconnect", the expired account to sign back in, by its listed
