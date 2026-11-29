@@ -5,10 +5,13 @@ from contextlib import contextmanager
 from typing import Any, Literal
 from unittest.mock import AsyncMock, patch
 
-from app.models.connector_models import ConnectorSpec, parse_connector_spec
+from pydantic import TypeAdapter
+
+from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import Integration
 
 ConnectorPreset = Literal["cli", "rest", "sdk"]
+_SPEC: TypeAdapter[ConnectorSpec] = TypeAdapter(ConnectorSpec)
 
 _CONNECTOR_PRESETS: dict[ConnectorPreset, dict[str, Any]] = {
     "cli": {
@@ -47,7 +50,7 @@ _CONNECTOR_PRESETS: dict[ConnectorPreset, dict[str, Any]] = {
 
 def make_connector_spec(kind: ConnectorPreset = "cli", **overrides: Any) -> ConnectorSpec:
     """Build a valid connector spec per preset: gh (cli), Resend (rest), openai (sdk)."""
-    return parse_connector_spec({**_CONNECTOR_PRESETS[kind], **overrides})
+    return _SPEC.validate_python({**_CONNECTOR_PRESETS[kind], **overrides})
 
 
 def make_connector_doc(

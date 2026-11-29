@@ -364,11 +364,6 @@ ConnectorSpec = Annotated[
 _CONNECTOR_SPEC: TypeAdapter[ConnectorSpec] = TypeAdapter(ConnectorSpec)
 
 
-def parse_connector_spec(data: object) -> ConnectorSpec:
-    """Validate a spec the agent or the catalog wrote: an unknown field is refused, not dropped."""
-    return _CONNECTOR_SPEC.validate_python(data)
-
-
 def _read_stored_spec(value: object) -> object:
     # A stored spec outlives the schema that wrote it: a field since removed must not fail the read.
     if isinstance(value, dict):
