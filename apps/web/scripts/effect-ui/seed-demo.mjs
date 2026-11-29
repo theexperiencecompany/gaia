@@ -4,7 +4,7 @@
  *
  * Usage (from apps/web, against a running dev stack):
  *
- *   WEB_PORT=3740 API_PORT=8740 node scripts/effect-ui/seed-demo.mjs
+ *   API_PORT=8740 node scripts/effect-ui/seed-demo.mjs
  *
  * Or import `seedDemo` from a Playwright spec / harness. The seed is
  * idempotent: demo-owned rows are found and replaced, so a second run

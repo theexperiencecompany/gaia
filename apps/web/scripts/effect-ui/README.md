@@ -6,7 +6,7 @@
 
 ```bash
 cd apps/web
-WEB_PORT=3740 API_PORT=8740 DEV_USER=effect-ui@gaia.local \
+API_PORT=8740 DEV_USER=effect-ui@gaia.local \
   node scripts/effect-ui/seed-demo.mjs
 ```
 
