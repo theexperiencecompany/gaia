@@ -1,22 +1,10 @@
+import type { IntegrationConnectionState } from "../api/generated";
 import type {
   IntegrationConnectionData,
   IntegrationStatusValue,
 } from "../types";
 
-/**
- * How the integrations UI presents one integration's connection state.
- *
- * - `connected` — usable now.
- * - `pending` — added but never authenticated; the action is a retry.
- * - `expired` — was connected and the upstream grant died; the action is a
- *   reconnect, and saying "Connect" here would hide that something broke.
- * - `disconnected` — never connected; the action is a first-time connect.
- */
-export type IntegrationConnectionState =
-  | "connected"
-  | "pending"
-  | "expired"
-  | "disconnected";
+export type { IntegrationConnectionState } from "../api/generated";
 
 /**
  * Collapse the backend status into the states the UI renders. Any value this
