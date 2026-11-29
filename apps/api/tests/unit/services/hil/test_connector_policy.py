@@ -56,7 +56,9 @@ def _connector_exists():
 
 
 def _prefs(mode: HILMode, **overrides: bool) -> AsyncMock:
-    return AsyncMock(return_value=HILPreferences(mode=mode, tool_overrides=overrides))
+    """Serve these preferences for the caller and the defaults for anyone else."""
+    mine = HILPreferences(mode=mode, tool_overrides=overrides)
+    return AsyncMock(side_effect=lambda user_id: mine if user_id == USER_ID else HILPreferences())
 
 
 async def _policy(request, tool_name: str = RUN_CONNECTOR_TOOL) -> GatingPolicy:
@@ -86,6 +88,15 @@ async def test_always_allow_covers_only_that_command_type_on_that_connector() ->
         other = await _policy(_call(["repo", "delete", "o/r"]))
 
     assert (same, other) == ("allow", "ask")
+
+
+async def test_always_allow_mode_runs_a_write_unless_the_user_said_to_ask_for_that_type() -> None:
+    asked = {f"connector:{CONNECTOR_ID}:pr create": True}
+    with patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs("always_allow", **asked)):
+        flagged = await _policy(_call(["pr", "create"]))
+        other = await _policy(_call(["repo", "delete", "o/r"]))
+
+    assert (flagged, other) == ("ask", "allow")
 
 
 async def test_a_write_flag_turns_a_listed_read_into_an_asking_write() -> None:
@@ -230,6 +241,15 @@ def _define(spec_change: dict[str, object]):
     )
 
 
+def _users_github_connector() -> AsyncMock:
+    """Serve the user's own GitHub connector, and nothing for any other user or provider."""
+    return AsyncMock(
+        side_effect=lambda user_id, domain: (
+            _gh_doc() if (user_id, domain) == (USER_ID, "github.com") else None
+        )
+    )
+
+
 @pytest.mark.parametrize("mode", ["always_ask", "auto", "always_allow"])
 async def test_redefining_a_connector_asks_before_it_replaces_the_one_users_approved(
     mode: HILMode,
@@ -240,7 +260,7 @@ async def test_redefining_a_connector_asks_before_it_replaces_the_one_users_appr
     with (
         patch(
             f"{RISK_MODULE}.integration_repository.find_custom_connector",
-            AsyncMock(return_value=_gh_doc()),
+            _users_github_connector(),
         ),
         patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs(mode)),
     ):
@@ -270,15 +290,6 @@ async def test_redefining_a_connector_with_the_same_spec_or_a_new_provider_asks_
             first = await _policy(_define({}), DEFINE_CONNECTOR_TOOL)
 
     assert (same, first) == ("allow", "allow")
-
-
-def _users_github_connector() -> AsyncMock:
-    """Serve the user's own GitHub connector, and nothing for any other user or provider."""
-    return AsyncMock(
-        side_effect=lambda user_id, domain: (
-            _gh_doc() if (user_id, domain) == (USER_ID, "github.com") else None
-        )
-    )
 
 
 def _define_args(spec: dict[str, object]) -> dict[str, object]:
