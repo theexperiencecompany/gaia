@@ -6,7 +6,7 @@ import textwrap
 from urllib.parse import quote
 
 from app.constants.connectors import CONNECTOR_REDACTION
-from app.services.connectors.scrub import scrub, secret_pattern
+from app.services.connectors.scrub import redact_key_shaped, scrub, secret_pattern
 
 SECRET = "ghp_R3alS3cr3t/Token+With=Odd&Chars_0123456789"
 
@@ -84,3 +84,14 @@ def test_output_without_the_secret_is_untouched() -> None:
 def test_no_secret_means_no_scrubbing() -> None:
     assert secret_pattern([""]) is None
     assert scrub("anything", None) == "anything"
+
+
+def test_an_unknown_token_is_redacted_but_a_kept_link_and_plain_words_are_not() -> None:
+    link = "https://example.com/device/Abcdefghijklmnopqrstuvwx1234"
+    text = f"open {link}\ntoken gho_16C7e42F292c6912E7710c838347Ae178B4a\nauthenticationinprogressplease"
+
+    out = redact_key_shaped(text, keep=[link])
+
+    assert link in out
+    assert "gho_16C7e4" not in out
+    assert "authenticationinprogressplease" in out

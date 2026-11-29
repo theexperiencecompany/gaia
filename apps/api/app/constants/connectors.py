@@ -57,6 +57,8 @@ CONNECTOR_STDERR_TAIL_BYTES: Final = 2 * 1024
 CONNECTOR_RAW_OUTPUT_MAX_BYTES: Final = 8 * 1024 * 1024
 
 CONNECTOR_REDACTION: Final = "[REDACTED]"
+# A run of token characters this long, with a digit or mixed case, reads as a credential.
+KEY_SHAPED_RUN_MIN_CHARS: Final = 24
 
 # Hosts the install phase may reach, per package manager, on both runners (E2B's allowlist,
 # docker's install proxy). The call phase reaches only the spec's allowed_hosts.

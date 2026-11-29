@@ -56,7 +56,7 @@ from app.services.connectors.runner import (
     RunnerNotReadyError,
     RunOutcome,
 )
-from app.services.connectors.scrub import scrub, secret_pattern
+from app.services.connectors.scrub import redact_key_shaped, scrub, secret_pattern
 from app.services.connectors.selection import (
     ConnectorRunnerUnavailableError,
     get_connector_runner,
@@ -452,7 +452,12 @@ class _LoginDriver:
             raise _SupersededError
 
     def _terminal(self) -> ConnectorTerminal:
-        output = scrub(self._transcript[-LOGIN_TERMINAL_MAX_CHARS:], secret_pattern(self._secrets))
+        shown = self._shown
+        keep = (shown.verification_url, shown.user_code or "") if shown else ()
+        output = redact_key_shaped(
+            scrub(self._transcript[-LOGIN_TERMINAL_MAX_CHARS:], secret_pattern(self._secrets)),
+            keep,
+        )
         return ConnectorTerminal(
             command=self._command, stdout=output, stderr="", exit_code=self._exit_code
         )
