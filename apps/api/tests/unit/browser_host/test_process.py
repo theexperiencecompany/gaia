@@ -20,6 +20,7 @@ from app.browser_host.process import (
     EngineLaunchError,
     ProcessSampler,
     process_tree_rss_mb,
+    spawn_engine,
     stop_process,
     until_published,
 )
@@ -358,3 +359,8 @@ async def test_a_dead_pid_has_no_sampler_and_says_whose(monkeypatch: pytest.Monk
     (warning,) = event["warnings"]
     assert "sampler unavailable" in warning["msg"]
     assert (warning["error_type"], warning["browser"]) == ("NoSuchProcess", {"pid": 1234})
+
+
+async def test_a_missing_engine_binary_is_named_in_the_error() -> None:
+    with pytest.raises(FileNotFoundError, match="/no/such/obscura"):
+        await spawn_engine(["/no/such/obscura", "serve"], None)

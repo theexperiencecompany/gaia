@@ -3,7 +3,7 @@
 LIST_INTEGRATIONS = """
 INTEGRATIONS (LIST): Show the user the full list of integrations with their connection status.
 
-It draws a card of the whole catalogue in the chat, so use it only when the user asks to browse.
+With show_card it draws a card of the whole catalogue in the chat, so set that only when the user asks to browse.
 Never use it to connect a service or to check whether one exists: find_integration answers that
 without showing anything, and connect_integration shows the one card.
 
@@ -17,16 +17,15 @@ Use this tool when the user asks:
 - "Show me my connected integrations"
 
 PARAMETERS:
-- `connected_only` (bool): If True, only return connected integrations. If False (default), return all available integrations.
+- `show_card` (bool): True draws the catalogue card in chat, only when the user asked to browse.
+  Default False just returns the lists to you and shows nothing.
+- `search_public_query` (str): also search the public marketplace.
 
 BEHAVIOR:
-- Fetches all available integrations from the system
-- Checks connection status for each integration
-- Returns structured data with id, name, description, category, and connection status
-- Triggers frontend UI to display the integration list
+- Fetches all available integrations from the system and checks their connection status
+- Returns structured data with the connected, available and suggested integrations
 
-This tool triggers the UI to show the list of integrations, so the RETURN VALUE is primarily for data purposes.
-So no need to list out the integrations in text form.
+With show_card the card is the answer, so no need to list the integrations out in text.
 
 RETURN VALUE:
 Returns a list of integration objects with the following structure:
@@ -37,8 +36,7 @@ Returns a list of integration objects with the following structure:
 - connected: Boolean indicating if the integration is connected
 
 Examples:
-- User: "What integrations do you have?" → connected_only: False
-- User: "Show me my connected integrations" → connected_only: True
+- User: "What integrations do you have?" → show_card: True
 """
 
 LIST_DEVICES = """

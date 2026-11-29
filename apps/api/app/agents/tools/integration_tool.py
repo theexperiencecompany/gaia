@@ -222,22 +222,24 @@ async def list_integrations(
         str | None,
         "Search query to discover public integrations from the marketplace. "
         "Use natural language like 'API testing', 'email automation', 'project management'. "
-        "Leave empty to just show user's current integrations.",
+        "Leave empty to just list the user's current integrations.",
     ] = None,
+    show_card: Annotated[
+        bool,
+        "True only when the user asked to browse the catalogue: draws it as a card in chat. "
+        "Leave False to just read the lists.",
+    ] = False,
 ) -> ListIntegrationsResult | str:
     """
     List user integrations and optionally search for suggested public integrations.
 
-    Returns structured data for LLM context and streams suggested integrations
-    to the frontend for the 'Discover More' section.
+    Returns structured data for LLM context; draws the catalogue card in chat only on show_card.
     """
     try:
         log.set(tool={"name": "list_integrations", "action": "list"})
         user_id = _configured_user_id(config)
         if not user_id:
             return "Error: User ID not found in configuration."
-
-        writer = current_stream_writer()
 
         lists = _IntegrationLists()
         await _add_platform_integrations(lists, user_id)
@@ -251,15 +253,18 @@ async def list_integrations(
                 search_public_query.strip(), lists.listed_ids | user_integration_ids
             )
 
-        writer(
-            tool_card(
-                "integration_list_data",
-                IntegrationListCard(
-                    has_suggestions=len(suggested_list) > 0,
-                    suggested=[_suggestion_card(s) for s in suggested_list[:MAX_SUGGESTED_FOR_LLM]],
-                ),
+        if show_card:
+            current_stream_writer()(
+                tool_card(
+                    "integration_list_data",
+                    IntegrationListCard(
+                        has_suggestions=len(suggested_list) > 0,
+                        suggested=[
+                            _suggestion_card(s) for s in suggested_list[:MAX_SUGGESTED_FOR_LLM]
+                        ],
+                    ),
+                )
             )
-        )
 
         # Return structured data for LLM (with limits)
         return {
@@ -295,7 +300,9 @@ async def suggest_integrations(
     # always types its result `Any`.
     return cast(
         "ListIntegrationsResult | str",
-        await invoke_tool(list_integrations, {"search_public_query": query}, config),
+        await invoke_tool(
+            list_integrations, {"search_public_query": query, "show_card": True}, config
+        ),
     )
 
 

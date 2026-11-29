@@ -130,7 +130,6 @@ export function draftedConnector(ownerId: string | null): MyIntegrationItem {
           tokenUrl: "https://plausible.io/settings/api-keys",
         },
       ],
-      command: "METHOD https://plausible.io/api/v1/...",
       installs: [],
     },
   };

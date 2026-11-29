@@ -43,10 +43,10 @@ tools, and gets a directory:
 
 - `find_integration`: does GAIA have this service, and what is its id? Shows
   nothing in chat. Use it before a connect, never `list_integrations`.
-- `list_integrations`: draws the whole catalogue as a card in chat, with status.
-  Pass `search_public_query` to also surface matching marketplace integrations.
-  Only for "what are you connected to / what can you connect to?" when the user
-  asks to browse.
+- `list_integrations`: reads the connected and available lists; `show_card=True` draws
+  the whole catalogue as a card in chat, only when the user asks to browse ("what are
+  you connected to / what can you connect to?"). Pass `search_public_query` to also
+  surface matching marketplace integrations.
 - `suggest_integrations`: search the public marketplace by natural language
   ("project management", "CRM"). Use when the user wants to discover new ones.
 - `connect_integration`: start the connection flow for one or more services.
@@ -865,7 +865,7 @@ these.
 | User intent | Do this | Read more |
 |---|---|---|
 | "Connect / add / set up <service>" | `connect_integration([...])` | `integrations` |
-| "What can you connect to / what's connected?" | `list_integrations` | `integrations` |
+| "What can you connect to / what's connected?" | `list_integrations(show_card=True)` | `integrations` |
 | "For <service>, always do X" (standing preference) | `get_user_instructions(scope=id)`, then `update_user_instructions(scope=id, content=full_body, based_on_revision=...)` | `integrations` |
 | "Turn email/Telegram notifications on or off" | `update_notification_settings(...)` | `account` |
 | "Make replies brief / change my timezone" | `update_preferences(response_style=..., timezone=...)` | `account` |

@@ -680,14 +680,14 @@ def test_a_wildcard_over_the_provider_domain_is_inside_the_provider() -> None:
     assert spec.hosts_outside_provider() == ["*.notgithub.com"]
 
 
-def test_the_card_shows_a_rest_connector_its_base_url_and_where_to_get_a_key() -> None:
+def test_the_card_shows_a_rest_connector_no_command_and_where_to_get_a_key() -> None:
     card = ConnectorCardInfo.from_spec(
         make_connector_spec("rest", auth=[_rest_key(token_url="https://resend.com/api-keys")]),
         from_catalog=False,
     )
 
     assert (card.command, card.methods) == (
-        "METHOD https://api.resend.com/...",
+        None,
         [
             KeyMethodCard(
                 fields=[CredentialField(name="api_key", label="Resend API key")],

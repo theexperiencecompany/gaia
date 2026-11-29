@@ -12,6 +12,13 @@ the credential itself and the task resumes once the user connects, so do not
 ask the user to paste a key into chat, and do not call any of its tools this
 run after the card shows.
 
+Research once, then draft. Bind web_search_tool, fetch_webpages and this tool in one
+retrieve_tools call, search once, and fetch every page you need in a single fetch_webpages
+call (it takes a list of urls): the provider's CLI or API docs page for install, login and
+read commands, plus the page for the one call you will verify with. Never read a CLI's source
+files one page per turn, and never install it to try it: a missing detail is a reason to choose
+the key method, not to keep researching. Then define the connector in the same turn.
+
 Choose the preset:
 - cli: the provider's official CLI (gh, flyctl, vercel, stripe). Pin it: a
   binary from its official release with its sha256 (one package per arch,

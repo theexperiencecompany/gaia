@@ -462,6 +462,7 @@ class ConnectorCardInfo(_CardModel):
     # Best first: the card offers the first and a chooser when there are more.
     methods: list[MethodCard]
     # An agent-drafted or published spec only: GAIA vouches for a catalog one's install and command.
+    # A REST connector runs no command, so it has none: its hosts are the card's reach line.
     installs: list[str] = Field(default_factory=list)
     command: str | None = None
 
@@ -503,12 +504,12 @@ def _install_line(package: InstallPackage) -> str:
     return f"{package.manager.value} {package.name} {package.version}"
 
 
-def _command_shape(spec: ConnectorSpec) -> str:
+def _command_shape(spec: ConnectorSpec) -> str | None:
     match spec:
         case CliConnectorSpec():
             return f"{spec.command} ..."
         case RestConnectorSpec():
-            return f"METHOD {spec.rest.base_url}/..."
+            return None
         case SdkConnectorSpec():
             runtime = spec.sdk_runtime
             return f"{sdk_interpreter(runtime)} {_SDK_SCRIPT_FLAGS[runtime]} <script>"

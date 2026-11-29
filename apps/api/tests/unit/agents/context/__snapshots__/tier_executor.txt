@@ -346,7 +346,7 @@
     | User intent | Do this | Read more |
     |---|---|---|
     | "Connect / add / set up <service>" | `connect_integration([...])` | `integrations` |
-    | "What can you connect to / what's connected?" | `list_integrations` | `integrations` |
+    | "What can you connect to / what's connected?" | `list_integrations(show_card=True)` | `integrations` |
     | "For <service>, always do X" (standing preference) | `get_user_instructions(scope=id)`, then `update_user_instructions(scope=id, content=full_body, based_on_revision=...)` | `integrations` |
     | "Turn email/Telegram notifications on or off" | `update_notification_settings(...)` | `account` |
     | "Make replies brief / change my timezone" | `update_preferences(response_style=..., timezone=...)` | `account` |

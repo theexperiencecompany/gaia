@@ -115,13 +115,36 @@ def _custom_doc(
     return doc
 
 
-async def _list(config: RunnableConfig, search: str | None = None):
+async def _list(config: RunnableConfig, search: str | None = None, show_card: bool = True):
     return await list_integrations.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
-        config=config, search_public_query=search
+        config=config, search_public_query=search, show_card=show_card
     )
 
 
 class TestListIntegrations:
+    @patch(f"{MODULE}.integration_repository")
+    @patch(f"{MODULE}.user_integration_repository")
+    @patch(f"{MODULE}.current_stream_writer")
+    @patch(f"{MODULE}.check_multiple_integrations_status", new_callable=AsyncMock)
+    @patch("app.config.oauth_config.OAUTH_INTEGRATIONS", [_make_integration("gmail", "Gmail")])
+    async def test_without_show_card_the_catalogue_card_is_never_drawn(
+        self,
+        mock_status: AsyncMock,
+        mock_gsw: MagicMock,
+        mock_repo: MagicMock,
+        mock_int_repo: MagicMock,
+    ) -> None:
+        """A connect flow that lists integrations must not put the catalogue card in chat."""
+        writer = _writer()
+        mock_gsw.return_value = writer
+        mock_status.return_value = {"gmail": True}
+        mock_repo.list_for_user = AsyncMock(return_value=[])
+
+        result = await _list(_cfg(), show_card=False)
+
+        assert [c["id"] for c in result["connected"]] == ["gmail"]
+        writer.assert_not_called()
+
     @patch(f"{MODULE}.integration_repository")
     @patch(f"{MODULE}.user_integration_repository")
     @patch(f"{MODULE}.current_stream_writer")
