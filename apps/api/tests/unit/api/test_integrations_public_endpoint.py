@@ -526,7 +526,7 @@ class TestAddPublicIntegration:
             patch(_RESOLVER_REPO) as mock_resolver_repo,
             patch(f"{_PUBLIC}.user_integration_repository") as mock_user_coll,
             patch(f"{_PUBLIC}.add_user_integration", new_callable=AsyncMock),
-            patch(f"{_PUBLIC}.capture"),
+            patch(f"{_PUBLIC}.capture") as mock_capture,
             patch(
                 "app.services.integrations.integration_connection_service.connect_connector",
                 new_callable=AsyncMock,
@@ -547,6 +547,7 @@ class TestAddPublicIntegration:
         mock_connect.assert_awaited_once_with(
             FAKE_USER.user_id, "conn1", {"api_key": "re_live_key"}
         )
+        mock_capture.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_unexpected_error_returns_500(self, client: AsyncClient) -> None:

@@ -13,6 +13,7 @@ from app.services.integrations.custom_crud import (
     _delete_owned_integration,
     update_custom_integration,
 )
+from tests.connector_factories import make_connector_doc, make_connector_spec
 
 pytestmark = pytest.mark.unit
 
@@ -108,6 +109,44 @@ class TestDeleteOwnedIntegration:
             await _delete_owned_integration(doc, "user-1", "int-1")
 
         assert calls == [("delete", "int-1", "user-1")]
+
+    async def test_deleting_a_connector_spares_the_adopters_who_approved_it(self) -> None:
+        doc = make_connector_doc("conn-1", "owner", make_connector_spec("cli"))
+
+        async def keeping(integration_id: str, owner_id: str) -> list[str]:
+            return ["adopter"] if (integration_id, owner_id) == ("conn-1", "owner") else []
+
+        session = MagicMock(execute=AsyncMock(), commit=AsyncMock())
+        db_context = MagicMock()
+        db_context.__aenter__ = AsyncMock(return_value=session)
+        db_context.__aexit__ = AsyncMock(return_value=False)
+        remove, bust = AsyncMock(), AsyncMock()
+        with (
+            _delete_seams(AsyncMock()),
+            patch(
+                f"{_MODULE}.user_integration_repository.user_ids_keeping_connector",
+                AsyncMock(side_effect=keeping),
+            ),
+            patch(
+                f"{_MODULE}.user_integration_repository.user_ids_with_integration",
+                AsyncMock(return_value=["owner", "adopter", "leaver"]),
+            ),
+            patch(f"{_MODULE}.get_db_session", return_value=db_context),
+            patch(f"{_MODULE}.remove_user_integration", remove),
+            patch(f"{_MODULE}.invalidate_user_integration_caches", bust),
+        ):
+            deleted = await _delete_owned_integration(doc, "owner", "conn-1")
+
+        assert deleted is True
+        assert [c.args for c in remove.await_args_list] == [
+            ("owner", "conn-1"),
+            ("leaver", "conn-1"),
+        ]
+        [statement] = [c.args[0] for c in session.execute.await_args_list]
+        compiled = str(statement.compile(compile_kwargs={"literal_binds": True}))
+        assert "mcp_credentials.integration_id = 'conn-1'" in compiled
+        assert "mcp_credentials.user_id NOT IN ('adopter')" in compiled
+        bust.assert_awaited_once_with("adopter")
 
     async def test_a_delete_that_removed_nothing_leaves_the_marketplace_alone(self) -> None:
         doc = MagicMock(is_public=True, category="custom")

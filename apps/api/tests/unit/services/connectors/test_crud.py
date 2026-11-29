@@ -4,8 +4,10 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
+from app.constants.connectors import RUN_CONNECTOR_TOOL
 from app.db.repositories.errors import AlreadyExistsError
 from app.models.connector_models import ConnectorSpec
+from app.models.integration_models import StoredIntegrationTool
 from app.services.connectors.crud import define_connector
 from tests.connector_factories import make_connector_doc, make_connector_spec
 
@@ -109,6 +111,21 @@ async def test_a_published_connector_whose_reach_changed_leaves_the_marketplace(
         await define_connector(OWNER, "GitHub CLI", "", wider)
 
     assert patched.unpublish.await_args_list == ([call(CONNECTOR_ID, OWNER)] if is_public else [])
+
+
+async def test_a_redefinition_lists_the_run_tool_its_new_spec_describes() -> None:
+    renamed = make_connector_spec("cli", capability="Reads and files GitHub issues.")
+    with _Patched(make_connector_spec("cli"), is_public=False) as patched:
+        await define_connector(OWNER, "GitHub CLI", "", renamed)
+
+    patched.integrations.store_tools.assert_awaited_once_with(
+        CONNECTOR_ID,
+        [
+            StoredIntegrationTool(
+                name=RUN_CONNECTOR_TOOL, description="Reads and files GitHub issues."
+            )
+        ],
+    )
 
 
 async def test_every_redefinition_refreshes_each_users_cached_card() -> None:

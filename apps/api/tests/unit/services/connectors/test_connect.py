@@ -12,6 +12,7 @@ from app.services.connectors.connect import (
 )
 from app.services.connectors.runner import RunOutcome, RunRequest, RunResult
 from app.services.mcp.mcp_token_store import MCPTokenStore
+from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
 from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 
@@ -19,6 +20,7 @@ MODULE = "app.services.connectors.connect"
 USER_ID = "507f1f77bcf86cd799439011"
 CONNECTOR_ID = "c0ffee00-0000-4000-8000-000000000002"
 SPEC = make_connector_spec("cli")
+ICON_URL = "https://cdn.example.com/github.png"
 
 
 def _doc(spec: ConnectorSpec = SPEC) -> Integration:
@@ -101,7 +103,8 @@ class _Patched:
 
 
 async def test_a_verified_key_is_stored_with_the_account_it_names_and_resumes_the_task() -> None:
-    with _Patched(_verified('{"login":"octocat"}')) as patched:
+    doc = _doc().model_copy(update={"icon_url": ICON_URL})
+    with _Patched(_verified('{"login":"octocat"}'), doc=doc) as patched:
         response = await connect_connector(USER_ID, CONNECTOR_ID, {"token": "  ghp_key  "})
 
     assert (response.status, response.account_label) == ("connected", "octocat")
@@ -114,19 +117,27 @@ async def test_a_verified_key_is_stored_with_the_account_it_names_and_resumes_th
     assert account.label == "octocat"
     patched.publish_connected.assert_awaited_once_with(USER_ID, CONNECTOR_ID)
     # The connect approves this exact spec; a later change to it asks again.
-    [_, _, approved] = patched.users.set_approved_connector.await_args.args
+    [user_id, connector_id, approved] = patched.users.set_approved_connector.await_args.args
+    assert (user_id, connector_id) == (USER_ID, CONNECTOR_ID)
     assert approved.spec.trust_fingerprint() == SPEC.trust_fingerprint()
-    assert (approved.name, approved.publisher_id) == ("GitHub CLI", USER_ID)
+    assert (approved.name, approved.icon_url, approved.publisher_id) == (
+        "GitHub CLI",
+        ICON_URL,
+        USER_ID,
+    )
 
 
 async def test_a_verified_key_counts_one_connect_by_key() -> None:
     with _Patched(_verified('{"login":"octocat"}')) as patched:
         await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
 
-    events = [c.args[1] for c in patched.capture.call_args_list]
-    assert [e for e in events if isinstance(e, IntegrationConnected)] == [
-        IntegrationConnected(
-            integration_id=CONNECTOR_ID, managed_by="connector", connection_method="key"
+    connects = [c.args for c in patched.capture.call_args_list]
+    assert [args for args in connects if isinstance(args[1], IntegrationConnected)] == [
+        (
+            UserId(USER_ID),
+            IntegrationConnected(
+                integration_id=CONNECTOR_ID, managed_by="connector", connection_method="key"
+            ),
         )
     ]
 

@@ -570,3 +570,4 @@ class TestGetIntegrationTools:
         assert response.integration_id == "ghost"
         assert response.tools == []
         assert response.count == 0
+        mock_deps.resolve.assert_awaited_once_with("ghost", USER_ID)

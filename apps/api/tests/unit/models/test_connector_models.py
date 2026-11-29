@@ -22,7 +22,7 @@ from app.models.connector_models import (
     RestConnectorSpec,
     SdkConnectorSpec,
 )
-from app.models.integration_models import Integration
+from app.models.integration_models import Integration, withdrawn_for
 from tests.connector_factories import ConnectorPreset, make_connector_doc, make_connector_spec
 
 
@@ -442,3 +442,21 @@ def test_the_card_shows_what_a_drafted_spec_installs_and_runs_but_vouches_for_a_
     assert ConnectorCardInfo.from_spec(make_connector_spec("cli"), from_catalog=False).command == (
         "gh ..."
     )
+
+
+@pytest.mark.parametrize(
+    ("viewer", "source", "is_public", "withdrawn"),
+    [
+        pytest.param("adopter", "custom", False, True, id="another's unpublished connector"),
+        pytest.param("adopter", "custom", True, False, id="still published"),
+        pytest.param("publisher", "custom", False, False, id="the publisher's own"),
+        pytest.param("adopter", "platform", False, False, id="a catalog connector"),
+    ],
+)
+def test_only_a_connector_its_publisher_stopped_publishing_reads_as_withdrawn(
+    viewer: str, source: str, is_public: bool, withdrawn: bool
+) -> None:
+    doc = make_connector_doc("conn-1", "publisher", make_connector_spec("rest"))
+    doc = doc.model_copy(update={"source": source, "is_public": is_public})
+
+    assert withdrawn_for(doc, viewer) is withdrawn

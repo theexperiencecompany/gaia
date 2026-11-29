@@ -31,6 +31,7 @@ from app.agents.core.integration_capabilities import (
 )
 from app.config.settings import settings
 from app.constants.cache import MCP_TOOLS_CACHE_KEY
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import (
     INTEGRATION_STATUS_UPDATE_EVENT,
     MAX_ACCOUNTS_PER_INTEGRATION,
@@ -3416,6 +3417,54 @@ class TestDisconnectIntegration:
 
         with pytest.raises(ValueError, match="disconnect not supported"):
             await disconnect_integration(USER_ID, "x")
+
+    @pytest.mark.parametrize(
+        ("source", "withdrawn", "kept_in_workspace"),
+        [
+            pytest.param("platform", False, False, id="catalog connector leaves the workspace"),
+            pytest.param("custom", True, False, id="withdrawn connector leaves the workspace"),
+            pytest.param("custom", False, True, id="published connector stays to reconnect"),
+        ],
+    )
+    async def test_a_disconnected_connector_leaves_the_workspace_unless_it_can_reconnect(
+        self, source: str, withdrawn: bool, kept_in_workspace: bool
+    ) -> None:
+        connector = ResolvedIntegration(
+            integration_id="conn-1",
+            name="Resend",
+            description="",
+            category="connector",
+            managed_by=MANAGED_BY_CONNECTOR,
+            source=source,
+            requires_auth=True,
+            auth_type="bearer",
+            mcp_config=None,
+            platform_integration=None,
+            custom_doc=None,
+            no_longer_published=withdrawn,
+        )
+
+        async def as_seen_by(integration_id: str, user_id: str) -> ResolvedIntegration | None:
+            return connector if (integration_id, user_id) == ("conn-1", USER_ID) else None
+
+        module = "app.services.integrations.integration_connection_service"
+        with (
+            patch(f"{module}.IntegrationResolver.resolve_for_user", side_effect=as_seen_by),
+            patch(f"{module}.disconnect_connector", new_callable=AsyncMock) as forget_key,
+            patch(f"{module}.remove_user_integration", new_callable=AsyncMock) as remove,
+            patch(f"{module}.update_user_integration_status", new_callable=AsyncMock) as reset,
+            patch(f"{module}._invalidate_caches", new_callable=AsyncMock),
+        ):
+            result = await disconnect_integration(USER_ID, "conn-1")
+
+        assert result.message == "Successfully disconnected Resend"
+        forget_key.assert_awaited_once_with(USER_ID, "conn-1")
+        if kept_in_workspace:
+            reset.assert_awaited_once_with(USER_ID, "conn-1", IntegrationStatus.CREATED)
+            remove.assert_not_awaited()
+        else:
+            remove.assert_awaited_once_with(USER_ID, "conn-1")
+            reset.assert_not_awaited()
 
 
 class TestInvalidateCaches:

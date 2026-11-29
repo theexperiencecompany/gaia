@@ -10,6 +10,7 @@ import pytest
 from app.agents.tools.integration_account_tools import rename_integration_account
 from app.db.repositories.user_integrations import UserIntegrationsRepository
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
+from tests.connector_factories import approval_of, make_connector_spec
 
 
 @pytest.fixture
@@ -79,6 +80,31 @@ class TestUserIntegrationsRepository:
     async def test_is_expired_is_scoped_to_the_user(self, repo):
         await repo.create(_ui("owner", "gmail", status="expired"))
         assert await repo.is_expired("intruder", "gmail") is False
+
+
+class TestApprovedConnectors:
+    async def test_an_approval_round_trips_whole_and_becomes_the_frozen_copy_once_unpublished(
+        self, repo
+    ):
+        approved = approval_of(make_connector_spec("rest"), publisher_id="publisher", name="Resend")
+        approved = approved.model_copy(update={"icon_url": "https://cdn.example.com/resend.png"})
+
+        await repo.set_approved_connector("adopter", "conn-1", approved)
+
+        doc = await repo.get_for_user("adopter", "conn-1")
+        assert doc is not None and doc.created_at is not None
+        assert doc.approved_connector == approved
+        assert doc.frozen_connector(published=False) == approved
+        assert doc.frozen_connector(published=True) is None
+
+    async def test_only_other_users_who_approved_the_connector_keep_it(self, repo):
+        approved = approval_of(make_connector_spec("rest"), publisher_id="publisher")
+        for user_id in ("publisher", "adopter"):
+            await repo.set_approved_connector(user_id, "conn-1", approved)
+        await repo.set_approved_connector("elsewhere", "conn-2", approved)
+        await repo.create(_ui("added-only", "conn-1"))
+
+        assert await repo.user_ids_keeping_connector("conn-1", "publisher") == ["adopter"]
 
 
 class TestSetStatusStamps:

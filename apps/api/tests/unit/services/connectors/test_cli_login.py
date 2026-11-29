@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import fakeredis.aioredis
 import pytest
 
+from app.constants.connectors import CONNECTOR_NO_SANDBOX_MESSAGE
 from app.models.connector_auth import CliLoginCredential
 from app.models.connector_login import (
     CliLoginCancelled,
@@ -38,12 +39,15 @@ from app.services.connectors.cli_login import (
 )
 from app.services.connectors.runner import (
     CapturedFiles,
+    CaptureLimitError,
     RunnerNotReadyError,
     RunOutcome,
     RunRequest,
     failed_before_call,
 )
+from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import load_connector
+from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
     IntegrationConnectorLoginEnded,
     IntegrationConnectorLoginStarted,
@@ -97,6 +101,7 @@ class _Session:
     asides: list[tuple[str, ...]] = field(default_factory=list)
     closed: bool = False
     exit_code: int | None = None
+    capture_error: CaptureLimitError | None = None
 
     def __post_init__(self) -> None:
         self._current = self.commands.pop(0)
@@ -127,6 +132,8 @@ class _Session:
 
     async def capture(self, paths: tuple[str, ...]) -> CapturedFiles:
         del paths
+        if self.capture_error is not None:
+            raise self.capture_error
         return self.captured
 
 
@@ -281,8 +288,9 @@ async def test_a_device_login_shows_its_link_then_keeps_what_the_cli_wrote(
     assert h.runner.requests[0].argv[:3] == ("gh", "auth", "login")
     assert h.runner.requests[0].capture_paths == ("~/.config/gh",)
     assert session.closed
-    assert h.events()[0] == IntegrationConnectorLoginStarted(
-        integration_id=CONNECTOR_ID, needs_code=False
+    assert h.capture.call_args_list[0].args == (
+        UserId(USER_ID),
+        IntegrationConnectorLoginStarted(integration_id=CONNECTOR_ID, needs_code=False),
     )
     assert (h.ended().outcome, h.ended().failure) == ("connected", None)
 
@@ -443,8 +451,58 @@ async def test_an_install_that_fails_says_so_on_the_card(
         await h.finished()
 
     state = await login_status(USER_ID, CONNECTOR_ID)
-    assert isinstance(state, CliLoginFailed) and "couldn't install" in state.error
+    assert isinstance(state, CliLoginFailed)
+    assert state.error == (
+        "GAIA couldn't install GitHub CLI's tools, so it couldn't check the sign-in."
+        " Try again shortly."
+    )
     assert h.ended().failure == "install"
+
+
+async def test_a_cli_that_exits_silently_fails_without_last_words(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([], exit_code=1)])
+    async with _harness(_gh(), _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        await h.finished()
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(state, CliLoginFailed)
+    assert state.error == "gh stopped before the sign-in finished"
+
+
+async def test_an_instance_without_a_sandbox_fails_the_login_on_the_card(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    no_sandbox = AsyncMock(side_effect=ConnectorRunnerUnavailableError())
+    async with _harness(_gh(), _Runner()) as h:
+        with patch(f"{MODULE}.get_connector_runner", no_sandbox):
+            await start_login(USER_ID, CONNECTOR_ID)
+            await h.finished()
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(state, CliLoginFailed)
+    assert (state.error, state.failure) == (CONNECTOR_NO_SANDBOX_MESSAGE, "runner")
+    assert (h.ended().outcome, h.ended().failure) == ("failed", "runner")
+
+
+async def test_a_sign_in_too_large_to_keep_fails_and_says_why(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([_GH_OUTPUT])], capture_error=CaptureLimitError("over 4 files"))
+    async with _harness(_gh(), _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        await h.finished()
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(state, CliLoginFailed)
+    assert (state.error, state.failure) == (
+        "GAIA can't keep this sign-in: over 4 files",
+        "capture_limit",
+    )
+    h.verify.assert_not_awaited()
+    assert h.ended().failure == "capture_limit"
 
 
 async def test_a_login_that_crashes_fails_on_the_card_and_still_reports_why(
