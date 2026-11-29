@@ -2502,6 +2502,13 @@ class TestCreateAndConnectCustomIntegration:
 
 
 class TestBuildIntegrationsConfig:
+    @pytest.fixture(autouse=True)
+    def _fresh_catalog_cache(self) -> Iterator[None]:
+        """Build from this test's patched catalog, and leave no patched build cached for the next."""
+        build_integrations_config.cache_clear()
+        yield
+        build_integrations_config.cache_clear()
+
     @patch(
         "app.config.oauth_config.OAUTH_INTEGRATIONS",
         [
@@ -2514,7 +2521,6 @@ class TestBuildIntegrationsConfig:
         ],
     )
     def test_excludes_internal_integrations(self):
-        build_integrations_config.cache_clear()
         result = build_integrations_config()
 
         ids = [i.id for i in result.integrations]
@@ -2532,7 +2538,6 @@ class TestBuildIntegrationsConfig:
         ],
     )
     def test_auth_type_none_when_no_auth_required(self):
-        build_integrations_config.cache_clear()
         result = build_integrations_config()
 
         assert result.integrations[0].auth_type == "none"
@@ -2548,7 +2553,6 @@ class TestBuildIntegrationsConfig:
         ],
     )
     def test_auth_type_oauth_when_auth_required(self):
-        build_integrations_config.cache_clear()
         result = build_integrations_config()
 
         assert result.integrations[0].auth_type == "oauth"
@@ -2564,7 +2568,6 @@ class TestBuildIntegrationsConfig:
         ],
     )
     def test_composio_integration_requires_oauth(self):
-        build_integrations_config.cache_clear()
         result = build_integrations_config()
 
         assert (result.integrations[0].requires_auth, result.integrations[0].auth_type) == (
@@ -2577,7 +2580,6 @@ class TestBuildIntegrationsConfig:
         [],
     )
     def test_empty_integrations(self):
-        build_integrations_config.cache_clear()
         result = build_integrations_config()
         assert result.integrations == []
 
