@@ -1068,3 +1068,27 @@ async def test_a_code_the_user_typed_back_is_not_echoed_in_the_terminal(
 
 def _stdout(state: CliLoginState | None) -> str:
     return state.terminal.stdout if state is not None and state.terminal is not None else ""
+
+
+async def test_a_token_printed_before_the_cli_saves_it_is_never_in_a_polled_state(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    kept = {"~/.config/gh/hosts.yml": f"github.com:\n  oauth_token: {_TOKEN}\n".encode()}
+    session = _Session([_Command([_GH_OUTPUT, f"Token: {_TOKEN}\n"], waits=True)], kept)
+    saved: list[str] = []
+    real_save = cli_login._save
+
+    async def recording_save(user_id: str, connector_id: str, state: CliLoginState) -> None:
+        saved.append(state.model_dump_json())
+        await real_save(user_id, connector_id, state)
+
+    async with _harness(_gh(), _Runner(session)) as h:
+        with patch(f"{MODULE}._save", recording_save):
+            await start_login(USER_ID, CONNECTOR_ID)
+            await _until(lambda s: "Token:" in _stdout(s))
+            session.approved.set()
+            await h.finished()
+
+    assert saved
+    assert all(_TOKEN not in state for state in saved)
+    assert "https://github.com/login/device" in saved[-1]

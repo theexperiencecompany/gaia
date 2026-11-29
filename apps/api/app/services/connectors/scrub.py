@@ -7,8 +7,10 @@ breaks, which is how a wrapped base64 dump or a CLI's column wrap would split it
 from collections.abc import Iterable
 import re
 
-from app.constants.connectors import CONNECTOR_REDACTION
+from app.constants.connectors import CONNECTOR_REDACTION, KEY_SHAPED_RUN_MIN_CHARS
 from app.utils.secret_forms import secret_variants
+
+_KEY_SHAPED_RUN = re.compile(rf"[A-Za-z0-9_+=-]{{{KEY_SHAPED_RUN_MIN_CHARS},}}")
 
 
 def _split_tolerant(variant: str) -> str:
@@ -33,3 +35,24 @@ def scrub(text: str, pattern: re.Pattern[str] | None) -> str:
     if pattern is None or not text:
         return text
     return pattern.sub(CONNECTOR_REDACTION, text)
+
+
+def _redact_if_token(match: re.Match[str]) -> str:
+    run = match.group()
+    has_digit = any(char.isdigit() for char in run)
+    mixed_case = run != run.lower() and run != run.upper()
+    return CONNECTOR_REDACTION if has_digit or mixed_case else run
+
+
+def redact_key_shaped(text: str, keep: Iterable[str] = ()) -> str:
+    """Redact every run that looks like a credential, except the exact strings in keep.
+
+    Catches a token the CLI printed before it saved the file that would name it.
+    """
+    kept = [value for value in keep if value]
+    if not kept:
+        return _KEY_SHAPED_RUN.sub(_redact_if_token, text)
+    parts = re.split(f"({'|'.join(re.escape(value) for value in kept)})", text)
+    return "".join(
+        part if part in kept else _KEY_SHAPED_RUN.sub(_redact_if_token, part) for part in parts
+    )
