@@ -3,7 +3,6 @@ import { CheckmarkCircle02Icon } from "@icons";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { TruncatedText } from "@/components/shared/TruncatedText";
 import { CliLoginApproval } from "@/features/integrations/components/CliLoginApproval";
-import { RunsCommand } from "@/features/integrations/components/ConnectorKeyInfo";
 import { ViewTerminalButton } from "@/features/integrations/components/ConnectorTerminal";
 import { useCliLogin } from "@/features/integrations/hooks/useCliLogin";
 import type { CliLoginState } from "@/features/integrations/types";
@@ -41,17 +40,10 @@ function Ended({ message, onRetry }: { message: string; onRetry: () => void }) {
 interface CliLoginPhaseProps {
   login: CliLoginState | null | undefined;
   integrationName: string;
-  command: string;
   cli: ReturnType<typeof useCliLogin>;
 }
 
-function CliLoginPhase({
-  login,
-  integrationName,
-  command,
-  cli,
-}: CliLoginPhaseProps) {
-  const program = command.split(" ")[0];
+function CliLoginPhase({ login, integrationName, cli }: CliLoginPhaseProps) {
   switch (login?.phase) {
     case undefined:
     case "cancelled":
@@ -60,11 +52,13 @@ function CliLoginPhase({
           <GaiaButton variant="primary" onPress={cli.start}>
             Sign in with {integrationName}
           </GaiaButton>
-          <RunsCommand command={command} />
+          <span className="text-xs text-zinc-500">
+            Signs in through {integrationName}'s own login
+          </span>
         </div>
       );
     case "starting":
-      return <Progress label={`Starting ${program}…`} />;
+      return <Progress label="Starting the sign-in…" />;
     case "waiting":
       return (
         <CliLoginApproval
@@ -96,8 +90,6 @@ function CliLoginPhase({
 interface CliLoginFlowProps {
   integrationId: string;
   integrationName: string;
-  /** The login command GAIA runs for the user, as the method card names it. */
-  command: string;
   onSignedIn: (accountLabel: string) => void;
 }
 
@@ -105,12 +97,11 @@ interface CliLoginFlowProps {
 export function CliLoginFlow({
   integrationId,
   integrationName,
-  command,
   onSignedIn,
 }: CliLoginFlowProps) {
   const cli = useCliLogin(integrationId, onSignedIn);
   if (cli.isStarting) {
-    return <Progress label={`Starting ${command.split(" ")[0]}…`} />;
+    return <Progress label="Starting the sign-in…" />;
   }
   if (cli.startError)
     return <Ended message={cli.startError} onRetry={cli.start} />;
@@ -121,7 +112,6 @@ export function CliLoginFlow({
       <CliLoginPhase
         login={login}
         integrationName={integrationName}
-        command={command}
         cli={cli}
       />
       {login?.terminal && (

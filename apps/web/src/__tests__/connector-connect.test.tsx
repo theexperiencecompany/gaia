@@ -211,15 +211,13 @@ describe("a CLI sign-in", () => {
     renderCard(GITHUB_CLI);
 
     expect(
-      screen.getByText(
-        "gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key",
-      ),
+      screen.getByText("Signs in through GitHub CLI's own login"),
     ).toBeDefined();
     fireEvent.click(
       screen.getByRole("button", { name: "Sign in with GitHub CLI" }),
     );
 
-    expect(await screen.findByText("Starting gh…")).toBeDefined();
+    expect(await screen.findByText("Starting the sign-in…")).toBeDefined();
     expect(api.startCliLogin).toHaveBeenCalledWith(GITHUB_CLI.id);
   });
 
@@ -228,7 +226,9 @@ describe("a CLI sign-in", () => {
     api.getCliLogin.mockResolvedValue(waiting.login);
     renderCard(waiting.integration);
 
-    const open = await screen.findByRole("link", { name: /open github cli/i });
+    const open = await screen.findByRole("link", {
+      name: /open the sign-in page/i,
+    });
     expect(open.getAttribute("href")).toBe("https://github.com/login/device");
     expect(open.getAttribute("target")).toBe("_blank");
     expect(screen.getByText("8F2C-41DA")).toBeDefined();
@@ -254,7 +254,7 @@ describe("a CLI sign-in", () => {
       "Paste the code GitHub CLI shows after you approve",
     );
     expect(
-      screen.getByRole("link", { name: /open github cli/i }),
+      screen.getByRole("link", { name: /open the sign-in page/i }),
     ).toBeDefined();
     fireEvent.change(field, { target: { value: "4821-7730" } });
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
@@ -317,7 +317,6 @@ describe("a CLI sign-in", () => {
         <CliLoginFlow
           integrationId={completing.integration.id}
           integrationName={completing.integration.name}
-          command="gh auth login"
           onSignedIn={onSignedIn}
         />
       </QueryClientProvider>,
@@ -354,6 +353,6 @@ describe("a CLI sign-in", () => {
     await waitFor(() =>
       expect(api.startCliLogin).toHaveBeenCalledWith(timedOut.integration.id),
     );
-    expect(await screen.findByText("Starting gh…")).toBeDefined();
+    expect(await screen.findByText("Starting the sign-in…")).toBeDefined();
   });
 });

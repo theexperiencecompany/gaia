@@ -52,7 +52,7 @@ def test_an_untrusted_spec_reads_ask_first() -> None:
 def test_a_rest_connector_lists_reads_and_the_endpoints_approved() -> None:
     entries = _build(RESEND, {"connector:c1:POST /emails": False})
 
-    assert _names(entries, ConnectorToolGroup.RUNS_FREELY) == ["GET any path"]
+    assert _names(entries, ConnectorToolGroup.RUNS_FREELY) == ["Read any of your data"]
     assert _names(entries, ConnectorToolGroup.ALWAYS_ALLOWED) == ["POST /emails"]
 
 
