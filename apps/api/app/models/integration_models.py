@@ -272,18 +272,12 @@ class ApprovedConnector(BaseModel):
             description=self.description,
             category=CONNECTOR_CATEGORY,
             managed_by=MANAGED_BY_CONNECTOR,
-            source="custom",
-            is_public=False,
             created_by=self.publisher_id,
             connector_config=self.spec,
             requires_auth=True,
             auth_type="bearer",
             tools=connector_tools(self.spec),
             icon_url=self.icon_url,
-            display_priority=0,
-            is_featured=False,
-            published_at=None,
-            clone_count=0,
         )
 
 
