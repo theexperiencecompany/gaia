@@ -129,7 +129,8 @@ def _auth_config(env: Mapping[str, str]) -> _AuthConfig:
     if base.query or base.fragment:
         raise UsageError(f"{BASE_URL_ENV} may not carry a query or fragment")
     try:
-        auth: Auth = json.loads(env.get(AUTH_ENV, ""))
+        # Any default is not JSON, so a missing value reads as unset.
+        auth: Auth = json.loads(env.get(AUTH_ENV, ""))  # pragma: no mutate
     except json.JSONDecodeError as error:
         raise UsageError(f"{AUTH_ENV} is not set to the credential's JSON") from error
     if not (auth["headers"] or auth["query"]):
