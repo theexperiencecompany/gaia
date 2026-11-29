@@ -16,10 +16,12 @@ from langchain_core.messages import ToolMessage
 import pytest
 
 from app.constants.hil import HIL_STATUS_KWARG
+from app.models.hil_models import HILPreferences
 from app.services.hil.gate import (
     _integration_name_for,
     read_gate_context,
 )
+from app.services.hil.policy import resolve_policy
 
 from .conftest import (
     CONVERSATION_ID,
@@ -164,6 +166,21 @@ class TestGateBypasses:
         with patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="allow")):
             await run_through_gate(make_request(), handler)
         assert handler.ran is True
+
+    @pytest.mark.usefixtures("gate_seams")
+    async def test_a_tool_that_always_asks_pauses_even_when_the_user_allows_everything(
+        self,
+    ) -> None:
+        handler = _Handler()
+        allow_all = AsyncMock(return_value=HILPreferences(mode="always_allow"))
+        with (
+            patch(f"{MODULE}.resolve_policy", resolve_policy),
+            patch("app.services.hil.policy.get_hil_preferences", allow_all),
+        ):
+            result = await run_through_gate(make_request(name="update_preferences"), handler)
+
+        assert handler.ran is False
+        assert str(result.content).startswith("PENDING ap_abc1234567")
 
 
 class TestTheApprovalCardNamesTheIntegration:

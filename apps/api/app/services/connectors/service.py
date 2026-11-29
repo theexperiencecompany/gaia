@@ -153,7 +153,10 @@ def _secret_halves(secret: str) -> dict[str, str]:
             "paste the key as ID:SECRET, the account id before the colon"
         )
     user, _, password = secret.partition(":")
-    return dict(zip(_HALF_PLACEHOLDERS, (user, password), strict=True))
+    return {
+        CONNECTOR_SECRET_USER_PLACEHOLDER: user,
+        CONNECTOR_SECRET_PASSWORD_PLACEHOLDER: password,
+    }
 
 
 def _takes_halves(template: str) -> bool:
@@ -170,7 +173,9 @@ def _render_template(template: str, secret: str) -> str:
 def bound_secrets(spec: ConnectorSpec, secret: str) -> list[str]:
     """Return every value of the secret a call holds: the whole key, plus each half a template takes."""
     rest_templates = [spec.rest.auth_template] if isinstance(spec, RestConnectorSpec) else []
-    templates = " ".join([f.template for f in spec.credential.files] + rest_templates)
+    templates = " ".join(  # pragma: no mutate — only searched for placeholders, which hold no space
+        [f.template for f in spec.credential.files] + rest_templates
+    )
     if not _takes_halves(templates):
         return [secret]
     return [secret] + [
@@ -223,9 +228,9 @@ def build_run_request(spec: ConnectorSpec, plan: CallPlan, secret: str) -> RunRe
 
 def classify_failure(result: RunResult) -> CallFailure | None:
     """Name why a call failed, reading the key's refusal out of the output; None when it succeeded."""
+    if result.outcome is RunOutcome.OK:
+        return None
     match result.outcome:
-        case RunOutcome.OK:
-            return None
         case RunOutcome.INSTALL_FAILED:
             return CallFailure.INSTALL
         case RunOutcome.TIMEOUT:

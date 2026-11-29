@@ -142,7 +142,7 @@ def _image_script(packages: tuple[InstallPackage, ...]) -> str:
 
 def _image_inputs(packages: tuple[InstallPackage, ...]) -> bytes:
     """Return everything baked into a call image, so its hash names the image."""
-    return "\0".join(
+    return "\0".join(  # pragma: no mutate — any separator names the same inputs
         (LOCAL_SANDBOX_IMAGE, _image_script(packages), _ENTRYPOINT_SOURCE, REST_HELPER_SOURCE)
     ).encode()
 
@@ -156,7 +156,8 @@ def _helpers_tar() -> bytes:
             (REST_HELPER_PATH, REST_HELPER_SOURCE),
         ):
             data = text.encode()
-            info = tarfile.TarInfo(name=path.lstrip("/"))
+            # Strips the same leading /.
+            info = tarfile.TarInfo(name=path.lstrip("/"))  # pragma: no mutate
             info.size = len(data)
             info.mode = 0o644
             tar.addfile(info, io.BytesIO(data))
@@ -165,7 +166,8 @@ def _helpers_tar() -> bytes:
 
 async def _ensure_image(image: str, request: RunRequest, started: float) -> RunResult | None:
     """Build the call image unless it exists; None when it is ready, else the install failure."""
-    async with _build_locks.setdefault(image, asyncio.Lock()):
+    # A shared key only serializes builds.
+    async with _build_locks.setdefault(image, asyncio.Lock()):  # pragma: no mutate
         rc, _, _ = await run_docker("image", "inspect", "--format", "{{.Id}}", image)
         if rc == 0:
             return None

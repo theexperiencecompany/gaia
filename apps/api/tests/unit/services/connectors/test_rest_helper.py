@@ -1,13 +1,15 @@
 """The REST helper run as the runner runs it, against a local HTTPS server that records every request."""
 
 import base64
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+import contextlib
 from dataclasses import dataclass, field
 import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
 from pathlib import Path
+import socket
 import ssl
 import subprocess
 import sys
@@ -20,7 +22,20 @@ from cryptography.x509.oid import NameOID
 import pytest
 
 from app.services.connectors.rest_helper import REST_HELPER_SOURCE
+from app.services.connectors.scripts import gaia_rest
 from app.services.connectors.scripts.gaia_rest import (
+    ACCOUNT_HEADER_ENV,
+    AUTH_HEADER_ENV,
+    AUTH_QUERY_ENV,
+    AUTH_TEMPLATE_ENV,
+    BASE_URL_ENV,
+    PROXY_ENV,
+    SECRET_ENV,
+)
+
+_SECRET = "sk-live-0123456789"  # pragma: allowlist secret
+_LOCALHOST = "127.0.0.1"
+_HELPER_ENV = (
     ACCOUNT_HEADER_ENV,
     AUTH_HEADER_ENV,
     AUTH_QUERY_ENV,
@@ -28,9 +43,6 @@ from app.services.connectors.scripts.gaia_rest import (
     BASE_URL_ENV,
     SECRET_ENV,
 )
-
-_SECRET = "sk-live-0123456789"  # pragma: allowlist secret
-_LOCALHOST = "127.0.0.1"
 
 
 @dataclass
@@ -94,6 +106,7 @@ def server(tmp_path: Path) -> Iterator[_Server]:
                 self.end_headers()
                 return
             status = 404 if self.path.startswith("/v1/missing") else 200
+            status = 300 if self.path.startswith("/v1/choices") else status
             payload = json.dumps({"path": self.path}).encode()
             self.send_response(status)
             self.send_header("Content-Length", str(len(payload)))
@@ -118,40 +131,69 @@ def server(tmp_path: Path) -> Iterator[_Server]:
         httpd.server_close()
 
 
-def _helper(tmp_path: Path) -> Path:
-    path = tmp_path / "gaia_rest.py"
-    path.write_text(REST_HELPER_SOURCE)
-    return path
+@dataclass(frozen=True)
+class _Ran:
+    returncode: int
+    stdout: str
+    stderr: str
 
 
-def _run(
-    tmp_path: Path,
-    server: _Server,
-    *args: str,
-    auth: dict[str, str] | None = None,
-    secret: str = _SECRET,
-) -> subprocess.CompletedProcess[str]:
-    env = {
+def _env(server: _Server, auth: dict[str, str] | None) -> dict[str, str]:
+    return {
         BASE_URL_ENV: server.base_url,
-        SECRET_ENV: secret,
+        SECRET_ENV: _SECRET,
         AUTH_TEMPLATE_ENV: "Bearer {secret}",
         "SSL_CERT_FILE": str(server.cert_file),
         **(auth if auth is not None else {AUTH_HEADER_ENV: "Authorization"}),
     }
-    return subprocess.run(
-        [sys.executable, "-I", str(_helper(tmp_path)), *args],
-        env=env,
+
+
+@pytest.fixture
+def run(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], server: _Server
+) -> Callable[..., _Ran]:
+    """Run the helper's main in this process, with only the env the runner gives it."""
+
+    def _run(*args: str, auth: dict[str, str] | None = None, **env: str | None) -> _Ran:
+        """Run with the server's env; a keyword sets (or, as None, unsets) one more variable."""
+        for name in (*_HELPER_ENV, PROXY_ENV, PROXY_ENV.lower()):
+            monkeypatch.delenv(name, raising=False)
+        for name, value in {**_env(server, auth), **env}.items():
+            if value is None:
+                monkeypatch.delenv(name, raising=False)
+            else:
+                monkeypatch.setenv(name, value)
+        returncode = gaia_rest.main(list(args))
+        out, err = capsys.readouterr()
+        return _Ran(returncode, out, err)
+
+    return _run
+
+
+def test_the_shipped_source_runs_standalone_as_the_runner_runs_it(
+    tmp_path: Path, server: _Server
+) -> None:
+    helper = tmp_path / "gaia_rest.py"
+    helper.write_text(REST_HELPER_SOURCE)
+
+    ran = subprocess.run(
+        [sys.executable, "-I", str(helper), "GET", "/user"],
+        env=_env(server, None),
         capture_output=True,
         text=True,
         timeout=30,
         check=False,
     )
 
+    assert ran.returncode == 0, ran.stderr
+    assert json.loads(ran.stdout) == {"path": "/v1/user"}
+    assert ran.stderr == "HTTP 200\n"
+
 
 def test_a_get_sends_the_key_in_the_auth_header_and_prints_the_body(
-    tmp_path: Path, server: _Server
+    run: Callable[..., _Ran], server: _Server
 ) -> None:
-    ran = _run(tmp_path, server, "GET", "/user", "--query", "per_page=5")
+    ran = run("GET", "/user", "--query", "per_page=5")
 
     assert ran.returncode == 0, ran.stderr
     assert json.loads(ran.stdout) == {"path": "/v1/user?per_page=5"}
@@ -160,11 +202,11 @@ def test_a_get_sends_the_key_in_the_auth_header_and_prints_the_body(
 
 
 def test_a_basic_auth_template_sends_the_pasted_user_and_password_base64_encoded(
-    tmp_path: Path, server: _Server
+    run: Callable[..., _Ran], server: _Server
 ) -> None:
     auth = {AUTH_HEADER_ENV: "Authorization", AUTH_TEMPLATE_ENV: "Basic {secret_base64}"}
 
-    ran = _run(tmp_path, server, "GET", "/user", auth=auth)
+    ran = run("GET", "/user", auth=auth)
 
     assert ran.returncode == 0, ran.stderr
     expected = base64.b64encode(_SECRET.encode()).decode()
@@ -179,9 +221,9 @@ _ACCOUNT_AUTH = {
 
 
 def test_a_two_part_key_sends_its_account_half_and_key_half_in_their_own_headers(
-    tmp_path: Path, server: _Server
+    run: Callable[..., _Ran], server: _Server
 ) -> None:
-    ran = _run(tmp_path, server, "GET", "/user", auth=_ACCOUNT_AUTH, secret=f"LATENCY:{_SECRET}")
+    ran = run("GET", "/user", auth=_ACCOUNT_AUTH, **{SECRET_ENV: f"LATENCY:{_SECRET}"})
 
     assert ran.returncode == 0, ran.stderr
     (seen,) = server.seen
@@ -189,16 +231,16 @@ def test_a_two_part_key_sends_its_account_half_and_key_half_in_their_own_headers
     assert seen.headers["X-Algolia-Application-Id"] == "LATENCY"
 
 
-def test_the_account_header_cannot_be_set_by_the_call(tmp_path: Path, server: _Server) -> None:
-    ran = _run(
-        tmp_path,
-        server,
+def test_the_account_header_cannot_be_set_by_the_call(
+    run: Callable[..., _Ran], server: _Server
+) -> None:
+    ran = run(
         "GET",
         "/user",
         "--header",
         "X-Algolia-Application-Id:OTHER",
         auth=_ACCOUNT_AUTH,
-        secret=f"LATENCY:{_SECRET}",
+        **{SECRET_ENV: f"LATENCY:{_SECRET}"},
     )
 
     assert ran.returncode == 2
@@ -206,9 +248,9 @@ def test_the_account_header_cannot_be_set_by_the_call(tmp_path: Path, server: _S
 
 
 def test_query_auth_puts_the_key_in_its_parameter_not_a_header(
-    tmp_path: Path, server: _Server
+    run: Callable[..., _Ran], server: _Server
 ) -> None:
-    ran = _run(tmp_path, server, "GET", "/user", auth={AUTH_QUERY_ENV: "api_key"})
+    ran = run("GET", "/user", auth={AUTH_QUERY_ENV: "api_key"})
 
     assert ran.returncode == 0, ran.stderr
     (seen,) = server.seen
@@ -216,8 +258,10 @@ def test_query_auth_puts_the_key_in_its_parameter_not_a_header(
     assert "Authorization" not in seen.headers
 
 
-def test_a_json_body_is_sent_with_its_content_type(tmp_path: Path, server: _Server) -> None:
-    ran = _run(tmp_path, server, "post", "/items", "--json", '{"name": "x"}')
+def test_a_json_body_is_sent_with_its_content_type(
+    run: Callable[..., _Ran], server: _Server
+) -> None:
+    ran = run("post", "/items", "--json", '{"name": "x"}')
 
     assert ran.returncode == 0, ran.stderr
     (seen,) = server.seen
@@ -225,8 +269,10 @@ def test_a_json_body_is_sent_with_its_content_type(tmp_path: Path, server: _Serv
     assert seen.headers["Content-Type"] == "application/json"
 
 
-def test_an_http_error_exits_22_with_its_body_and_status(tmp_path: Path, server: _Server) -> None:
-    ran = _run(tmp_path, server, "GET", "/missing")
+def test_an_http_error_exits_22_with_its_body_and_status(
+    run: Callable[..., _Ran], server: _Server
+) -> None:
+    ran = run("GET", "/missing")
 
     assert ran.returncode == 22
     assert json.loads(ran.stdout) == {"path": "/v1/missing"}
@@ -234,9 +280,9 @@ def test_an_http_error_exits_22_with_its_body_and_status(tmp_path: Path, server:
 
 
 def test_a_redirect_is_never_followed_so_the_key_cannot_follow_it(
-    tmp_path: Path, server: _Server
+    run: Callable[..., _Ran], server: _Server
 ) -> None:
-    ran = _run(tmp_path, server, "GET", "/redirect")
+    ran = run("GET", "/redirect")
 
     assert ran.returncode == 22
     assert ran.stderr.strip() == "HTTP 302"
@@ -259,9 +305,9 @@ def test_a_redirect_is_never_followed_so_the_key_cannot_follow_it(
     ],
 )
 def test_a_path_that_could_escape_the_base_host_is_refused_before_any_request(
-    tmp_path: Path, server: _Server, path: str
+    run: Callable[..., _Ran], server: _Server, path: str
 ) -> None:
-    ran = _run(tmp_path, server, "GET", path)
+    ran = run("GET", path)
 
     assert ran.returncode == 2
     assert ran.stdout == ""
@@ -273,18 +319,18 @@ def test_a_path_that_could_escape_the_base_host_is_refused_before_any_request(
     ["Authorization: Bearer other", "authorization:x", "Host: evil.example.org", "Cookie: a=b"],
 )
 def test_a_header_that_overrides_auth_or_host_is_refused(
-    tmp_path: Path, server: _Server, header: str
+    run: Callable[..., _Ran], server: _Server, header: str
 ) -> None:
-    ran = _run(tmp_path, server, "GET", "/user", "--header", header)
+    ran = run("GET", "/user", "--header", header)
 
     assert ran.returncode == 2
     assert server.seen == []
 
 
-def test_a_custom_auth_header_cannot_be_overridden_either(tmp_path: Path, server: _Server) -> None:
-    ran = _run(
-        tmp_path,
-        server,
+def test_a_custom_auth_header_cannot_be_overridden_either(
+    run: Callable[..., _Ran], server: _Server
+) -> None:
+    ran = run(
         "GET",
         "/user",
         "--header",
@@ -297,11 +343,9 @@ def test_a_custom_auth_header_cannot_be_overridden_either(tmp_path: Path, server
 
 
 def test_the_auth_query_parameter_cannot_be_set_by_the_caller(
-    tmp_path: Path, server: _Server
+    run: Callable[..., _Ran], server: _Server
 ) -> None:
-    ran = _run(
-        tmp_path, server, "GET", "/user", "--query", "api_key=x", auth={AUTH_QUERY_ENV: "api_key"}
-    )
+    ran = run("GET", "/user", "--query", "api_key=x", auth={AUTH_QUERY_ENV: "api_key"})
 
     assert ran.returncode == 2
     assert server.seen == []
@@ -318,9 +362,9 @@ def test_the_auth_query_parameter_cannot_be_set_by_the_caller(
     ],
 )
 def test_a_malformed_call_is_a_usage_error(
-    tmp_path: Path, server: _Server, args: tuple[str, ...]
+    run: Callable[..., _Ran], server: _Server, args: tuple[str, ...]
 ) -> None:
-    ran = _run(tmp_path, server, *args)
+    ran = run(*args)
 
     assert ran.returncode == 2
     assert server.seen == []
@@ -331,34 +375,266 @@ def test_a_malformed_call_is_a_usage_error(
     ["http://127.0.0.1:1/v1", "https://user:pw@127.0.0.1:1/v1", "https://127.0.0.1:1/v1?x=1", ""],
 )
 def test_a_base_url_that_is_not_plain_https_is_refused(
-    tmp_path: Path, server: _Server, base_url: str
+    run: Callable[..., _Ran], server: _Server, base_url: str
 ) -> None:
     server.base_url = base_url
 
-    ran = _run(tmp_path, server, "GET", "/user")
+    ran = run("GET", "/user")
 
     assert ran.returncode == 2
     assert server.seen == []
 
 
-def test_both_or_neither_auth_slot_is_a_usage_error(tmp_path: Path, server: _Server) -> None:
-    both = _run(
-        tmp_path,
-        server,
+def test_both_or_neither_auth_slot_is_a_usage_error(
+    run: Callable[..., _Ran], server: _Server
+) -> None:
+    both = run(
         "GET",
         "/user",
         auth={AUTH_HEADER_ENV: "Authorization", AUTH_QUERY_ENV: "api_key"},
     )
-    neither = _run(tmp_path, server, "GET", "/user", auth={})
+    neither = run("GET", "/user", auth={})
 
     assert (both.returncode, neither.returncode) == (2, 2)
     assert server.seen == []
 
 
-def test_an_unreachable_host_exits_1(tmp_path: Path, server: _Server) -> None:
+def test_an_unreachable_host_exits_1(run: Callable[..., _Ran], server: _Server) -> None:
     server.base_url = "https://127.0.0.1:9/v1"
 
-    ran = _run(tmp_path, server, "GET", "/user")
+    ran = run("GET", "/user")
 
     assert ran.returncode == 1
     assert "request failed" in ran.stderr
+
+
+@dataclass
+class _Proxy:
+    url: str
+    connects: list[str] = field(default_factory=list)
+
+
+def _pipe(source: socket.socket, sink: socket.socket) -> None:
+    with contextlib.suppress(OSError):
+        while data := source.recv(65536):
+            sink.sendall(data)
+    with contextlib.suppress(OSError):
+        sink.shutdown(socket.SHUT_WR)
+
+
+@pytest.fixture
+def proxy() -> Iterator[_Proxy]:
+    """Serve a CONNECT-only forward proxy, as the runner's egress proxy is, recording each target."""
+    listener = socket.create_server((_LOCALHOST, 0))
+    seen = _Proxy(f"http://{_LOCALHOST}:{listener.getsockname()[1]}")
+
+    def serve() -> None:
+        with contextlib.suppress(OSError):
+            while True:
+                client, _ = listener.accept()
+                head = b""
+                while b"\r\n\r\n" not in head:
+                    head += client.recv(4096)
+                method, target, _ = head.split(b"\r\n", 1)[0].decode().split(" ")
+                seen.connects.append(f"{method} {target}")
+                host, port = target.rsplit(":", 1)
+                upstream = socket.create_connection((host, int(port)))
+                client.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                threading.Thread(target=_pipe, args=(upstream, client), daemon=True).start()
+                threading.Thread(target=_pipe, args=(client, upstream), daemon=True).start()
+
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        yield seen
+    finally:
+        listener.close()
+
+
+def test_with_a_runner_proxy_the_request_tunnels_to_the_base_host_only(
+    run: Callable[..., _Ran], server: _Server, proxy: _Proxy
+) -> None:
+    ran = run("GET", "/user", HTTPS_PROXY=proxy.url)
+
+    assert ran.returncode == 0, ran.stderr
+    port = server.base_url.split(":")[2].split("/")[0]
+    assert proxy.connects == [f"CONNECT {_LOCALHOST}:{port}"]
+    assert [s.headers["Authorization"] for s in server.seen] == [f"Bearer {_SECRET}"]
+
+
+_QUERY_AUTH = {AUTH_QUERY_ENV: "api_key"}
+
+
+@pytest.mark.parametrize(
+    ("args", "auth", "env", "message"),
+    [
+        (
+            ("TRACE", "/u"),
+            None,
+            {},
+            "method must be one of GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
+        ),
+        (("GET",), None, {}, "the following arguments are required: path"),
+        (("GET", "/u", "-h"), None, {}, "unrecognized arguments: -h"),
+        (("GET", "/u", "--query", "x"), None, {}, "--query takes NAME=VALUE, got 'x'"),
+        (("GET", "/u", "--header", "x"), None, {}, "--header takes NAME:VALUE, got 'x'"),
+        (("GET", "/u", "--header", "Host: e"), None, {}, "--header may not set Host"),
+        (
+            ("GET", "/u", "--header", "X-A: café"),
+            None,
+            {},
+            "--header names and values must be printable ASCII",
+        ),
+        (
+            ("GET", "/u", "--header", "X-A: \x7f"),
+            None,
+            {},
+            "--header names and values must be printable ASCII",
+        ),
+        (
+            ("GET", "/u", "--json", "{x"),
+            None,
+            {},
+            "--json is not valid JSON: Expecting property name enclosed in double quotes: "
+            "line 1 column 2 (char 1)",
+        ),
+        (
+            ("GET", "/u", "--query", "api_key=x"),
+            _QUERY_AUTH,
+            {},
+            "--query may not set the auth parameter api_key",
+        ),
+        (("GET", "u"), None, {}, "path must start with a single /"),
+        (("GET", "/a\\b"), None, {}, "path may not contain :// or a backslash"),
+        (("GET", "/a@b/c/d"), None, {}, "path may not contain @ in its first segment"),
+        (
+            ("GET", "/u?x"),
+            None,
+            {},
+            "path must be printable ASCII (percent-encode the rest), without ? or #",
+        ),
+        (
+            ("GET", "/u"),
+            None,
+            {BASE_URL_ENV: None},
+            "GAIA_CONNECTOR_BASE_URL must be an https URL with a host",
+        ),
+        (
+            ("GET", "/u"),
+            None,
+            {BASE_URL_ENV: "https://127.0.0.1:1/v1#top"},
+            "GAIA_CONNECTOR_BASE_URL may not carry a query or fragment",
+        ),
+        (("GET", "/u"), None, {SECRET_ENV: None}, "GAIA_CONNECTOR_SECRET is not set"),
+        (
+            ("GET", "/u"),
+            {},
+            {},
+            "set exactly one of GAIA_CONNECTOR_AUTH_HEADER or GAIA_CONNECTOR_AUTH_QUERY",
+        ),
+        (
+            ("GET", "/u"),
+            None,
+            {AUTH_TEMPLATE_ENV: None},
+            "GAIA_CONNECTOR_AUTH_TEMPLATE must contain one of {secret}, {secret_base64}, "
+            "{secret_user}, {secret_password}",
+        ),
+    ],
+)
+def test_a_refused_call_tells_the_agent_exactly_why(
+    run: Callable[..., _Ran],
+    server: _Server,
+    args: tuple[str, ...],
+    auth: dict[str, str] | None,
+    env: dict[str, str | None],
+    message: str,
+) -> None:
+    ran = run(*args, auth=auth, **env)
+
+    assert (ran.returncode, ran.stdout, ran.stderr) == (2, "", f"gaia_rest.py: {message}\n")
+    assert server.seen == []
+
+
+@pytest.mark.parametrize(
+    "base_url", ["https://u@127.0.0.1:1/v1", "https:///v1", "https://127.0.0.1:1/v1#x"]
+)
+def test_a_base_url_with_a_user_no_host_or_a_fragment_is_refused(
+    run: Callable[..., _Ran], base_url: str
+) -> None:
+    assert run("GET", "/u", **{BASE_URL_ENV: base_url}).returncode == 2
+
+
+def test_a_get_sends_the_helpers_own_headers_and_no_body(
+    run: Callable[..., _Ran], server: _Server
+) -> None:
+    assert run("GET", "/user").returncode == 0
+
+    (seen,) = server.seen
+    assert (seen.headers["Accept"], seen.headers["User-Agent"]) == (
+        "application/json",
+        "gaia-connector",
+    )
+    assert "Content-Length" not in seen.headers
+
+
+def test_every_custom_header_is_sent_with_its_value_after_the_first_colon(
+    run: Callable[..., _Ran], server: _Server
+) -> None:
+    ran = run("GET", "/user", "--header", "X-One: a b", "--header", "X-Two: t:1")
+
+    assert ran.returncode == 0, ran.stderr
+    (seen,) = server.seen
+    assert (seen.headers["X-One"], seen.headers["X-Two"]) == ("a b", "t:1")
+
+
+def test_query_auth_still_allows_a_custom_header(run: Callable[..., _Ran], server: _Server) -> None:
+    ran = run("GET", "/user", "--header", "X-Trace: 1", auth=_QUERY_AUTH)
+
+    assert ran.returncode == 0, ran.stderr
+    assert server.seen[0].headers["X-Trace"] == "1"
+
+
+def test_a_base_url_with_a_trailing_slash_joins_the_path_once(
+    run: Callable[..., _Ran], server: _Server
+) -> None:
+    ran = run("GET", "/user", **{BASE_URL_ENV: f"{server.base_url}/"})
+
+    assert ran.returncode == 0, ran.stderr
+    assert server.seen[0].path == "/v1/user"
+
+
+def test_only_trailing_slashes_are_trimmed_from_the_base_path(
+    run: Callable[..., _Ran], server: _Server
+) -> None:
+    ran = run("GET", "/user", **{BASE_URL_ENV: f"{server.base_url}/vX/"})
+
+    assert ran.returncode == 0, ran.stderr
+    assert server.seen[0].path == "/v1/vX/user"
+
+
+def test_a_300_is_an_http_error(run: Callable[..., _Ran]) -> None:
+    ran = run("GET", "/choices")
+
+    assert (ran.returncode, ran.stderr) == (22, "HTTP 300\n")
+
+
+@pytest.fixture
+def silent() -> Iterator[str]:
+    """Accept connections and never answer, as a stalled host or proxy does."""
+    listener = socket.create_server((_LOCALHOST, 0))
+    try:
+        yield f"{_LOCALHOST}:{listener.getsockname()[1]}"
+    finally:
+        listener.close()
+
+
+@pytest.mark.parametrize("via_proxy", [False, True])
+def test_a_host_or_proxy_that_never_answers_times_out_as_no_response(
+    run: Callable[..., _Ran], monkeypatch: pytest.MonkeyPatch, silent: str, via_proxy: bool
+) -> None:
+    monkeypatch.setattr(gaia_rest, "REQUEST_TIMEOUT_SECONDS", 0.3)
+    env = {PROXY_ENV: f"http://{silent}"} if via_proxy else {BASE_URL_ENV: f"https://{silent}/v1"}
+
+    ran = run("GET", "/user", **env)
+
+    assert ran.returncode == 1
+    assert ran.stderr.startswith("request failed: ")

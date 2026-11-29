@@ -122,7 +122,7 @@ class TestLedgerPathResolvesForTheRunsUser:
             patch(f"{MODULE}._judge", new=judged),
         ):
             verdict = await gate._auto_ledger_verdict(
-                _execute_request(), _context(), _call(), "auto", None
+                _execute_request(), _context(), _call(), "auto"
             )
 
         assert verdict.runs is True

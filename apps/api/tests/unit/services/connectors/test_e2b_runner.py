@@ -8,11 +8,16 @@ from typing import Any
 from e2b import AsyncSandbox, CommandExitException, CommandResult, SandboxException
 import pytest
 
-from app.constants.connectors import CONNECTOR_RAW_OUTPUT_MAX_BYTES
+from app.constants.connectors import (
+    CONNECTOR_RAW_OUTPUT_MAX_BYTES,
+    CONNECTOR_SANDBOX_LIFETIME_SECONDS,
+)
+from app.constants.sandbox import SANDBOX_USER_HOME
 from app.models.connector_models import InstallPackage, PackageManager
 from app.services.connectors import e2b_runner
 from app.services.connectors.e2b_runner import E2BConnectorRunner
-from app.services.connectors.rest_helper import REST_HELPER_PATH
+from app.services.connectors.install import install_script
+from app.services.connectors.rest_helper import REST_HELPER_PATH, REST_HELPER_SOURCE
 from app.services.connectors.runner import RunnerFile, RunOutcome, RunRequest
 
 _SECRET = "ghp_secretvalue123"  # pragma: allowlist secret
@@ -25,6 +30,7 @@ class _Script:
 
     exit_codes: list[int] = field(default_factory=list)
     stdout_chunks: list[str] = field(default_factory=list)
+    stderr_chunks: list[str] = field(default_factory=list)
     hang: bool = False
 
 
@@ -58,27 +64,32 @@ class _Sandbox:
         self.commands = self
         self.files = self
 
-    async def run(
-        self,
-        cmd: str,
-        *,
-        envs: dict[str, str],
-        user: str,
-        on_stdout: Callable[[str], None],
-        **_: object,
-    ) -> _Handle:
-        self.events.append(("run", {"cmd": cmd, "envs": envs, "user": user}))
+    async def run(self, cmd: str, **kwargs: Any) -> _Handle:
+        on_stdout: Callable[[str], None] = kwargs.pop("on_stdout")
+        on_stderr: Callable[[str], None] = kwargs.pop("on_stderr")
+        self.events.append(("run", {"cmd": cmd, **kwargs}))
         exit_code = self._script.exit_codes.pop(0)
         hang = self._script.hang and not self._script.exit_codes
         for chunk in self._script.stdout_chunks:
             on_stdout(chunk)
+        for chunk in self._script.stderr_chunks:
+            on_stderr(chunk)
         return _Handle(exit_code, hang, self.events)
 
     async def update_network(self, network: dict[str, list[str]]) -> None:
         self.events.append(("update_network", network))
 
     async def write_files(self, files: list[dict[str, str]], user: str) -> None:
-        self.events.append(("write_files", {"paths": [f["path"] for f in files], "user": user}))
+        self.events.append(
+            (
+                "write_files",
+                {
+                    "paths": [f["path"] for f in files],
+                    "data": [f["data"] for f in files],
+                    "user": user,
+                },
+            )
+        )
 
     async def kill(self) -> None:
         self.events.append(("kill", None))
@@ -217,3 +228,82 @@ async def test_a_sandbox_that_fails_mid_call_is_runner_unavailable_and_still_kil
     assert result.outcome is RunOutcome.RUNNER_UNAVAILABLE
     assert "envd went away" in result.stderr
     assert events[-1] == ("kill", None)
+
+
+async def test_e2b_receives_exactly_the_sandbox_commands_and_files_of_a_call(
+    monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
+) -> None:
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0], stderr_chunks=["warn"]))
+
+    result = await E2BConnectorRunner().run(_request())
+
+    assert events[0] == (
+        "create",
+        {
+            "template": "base",
+            "timeout": CONNECTOR_SANDBOX_LIFETIME_SECONDS,
+            "api_key": "e2b_test",  # pragma: allowlist secret
+            "metadata": {"purpose": "connector"},
+            "network": {"allow_out": ["api.github.com", "pypi.org"], "deny_out": ["0.0.0.0/0"]},
+        },
+    )
+    install, call = events[1][1], events[4][1]
+    assert install == {
+        "cmd": install_script((_PIP,)),
+        "envs": {},
+        "user": "root",
+        "background": True,
+        "timeout": 0,
+    }
+    assert (call["background"], call["timeout"]) == (True, 0)
+    assert events[3][1] == {
+        "paths": [f"{SANDBOX_USER_HOME}/.config/gh/hosts.yml", REST_HELPER_PATH],
+        "data": [f"token: {_SECRET}", REST_HELPER_SOURCE],
+        "user": "user",
+    }
+    assert (result.exit_code, result.stderr) == (0, "warn")
+
+
+async def test_no_e2b_key_tells_the_caller_why(
+    monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
+) -> None:
+    _patch(monkeypatch, events, _Script(), api_key="")
+
+    result = await E2BConnectorRunner().run(_request())
+
+    assert (result.exit_code, result.stderr) == (None, "no E2B API key is configured")
+
+
+async def test_an_install_past_its_deadline_is_killed_and_never_runs_the_call(
+    monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
+) -> None:
+    monkeypatch.setattr(e2b_runner, "CONNECTOR_INSTALL_TIMEOUT_SECONDS", 0)
+    _patch(monkeypatch, events, _Script(exit_codes=[0], hang=True))
+
+    result = await E2BConnectorRunner().run(_request())
+
+    assert (result.outcome, result.exit_code) == (RunOutcome.INSTALL_FAILED, None)
+    assert result.stderr == "install did not finish within 0s"
+    assert [name for name, _ in events] == ["create", "run", "kill_command", "kill"]
+
+
+async def test_a_timed_out_call_says_so_after_its_own_stderr(
+    monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
+) -> None:
+    _patch(monkeypatch, events, _Script(exit_codes=[0], stderr_chunks=["partial"], hang=True))
+
+    result = await E2BConnectorRunner().run(_request(install=(), timeout_seconds=0))
+
+    assert result.stderr == "partial\nthe call did not finish within 0s"
+
+
+async def test_stderr_past_the_cap_kills_the_command_too(
+    monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
+) -> None:
+    chunk = "e" * (CONNECTOR_RAW_OUTPUT_MAX_BYTES // 2)
+    _patch(monkeypatch, events, _Script(exit_codes=[0], stderr_chunks=[chunk] * 3, hang=True))
+
+    result = await E2BConnectorRunner().run(_request(install=()))
+
+    assert (result.output_capped, len(result.stderr)) == (True, CONNECTOR_RAW_OUTPUT_MAX_BYTES)
+    assert ("kill_command", None) in events
