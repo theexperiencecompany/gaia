@@ -118,6 +118,7 @@
 @source "../../../components/shared/shape.ts";
 @source "../../../components/shared/tabsVariants.ts";
 @source "../../../components/shared/tone.ts";
+@source "../../../components/shared/TruncatedText.tsx";
 @source "../../../components/ui/blur-stack.tsx";
 @source "../../../components/ui/button-variants.ts";
 @source "../../../components/ui/button.tsx";
@@ -133,6 +134,7 @@
 @source "../../../features/pricing/constants.ts";
 @source "../../../hooks/providers/GlobalAuth.tsx";
 @source "../../../hooks/providers/GlobalInterceptor.tsx";
+@source "../../../hooks/ui/useIsTruncated.ts";
 @source "../../../hooks/ui/useMediaQuery.ts";
 @source "../../../hooks/ui/useNavbar.ts";
 @source "../../../hooks/ui/useWindowOrigin.ts";
