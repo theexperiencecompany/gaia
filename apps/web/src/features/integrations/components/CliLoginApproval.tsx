@@ -93,7 +93,7 @@ export function CliLoginApproval({
         size="lg"
         fullWidth
       >
-        Open {integrationName}
+        Open the sign-in page
         <SquareArrowUpRight02Icon className="size-4" />
       </LinkButton>
       {login.userCode && (
