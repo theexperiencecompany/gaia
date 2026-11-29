@@ -21,7 +21,7 @@ from app.agents.core.subagents.integration_activation import (
     _mcp_preload_names,
     activate_integration,
 )
-from app.agents.core.subagents.integration_target import CustomMcpSubagent
+from app.agents.core.subagents.integration_target import ConnectorTarget, CustomMcpSubagent
 from app.agents.prompts.user_instructions_prompts import USER_INSTRUCTIONS_HEADER
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.integrations import ConnectMode
@@ -172,6 +172,21 @@ class TestActivationContext:
         sources["get_instructions"].assert_awaited_once_with("u1", "abc123")
         sources["get_available_skills_text"].assert_awaited_once_with("u1", "custom_mcp_abc123")
         sources["integration_skills_block"].assert_called_once_with("abc123")
+
+    async def test_a_connector_leads_with_the_usage_notes_it_loads_for_this_user(
+        self, sources: dict[str, MagicMock], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        load = AsyncMock(return_value=(MagicMock(), MagicMock()))
+        monkeypatch.setattr(f"{_MOD}.load_connector", load)
+        monkeypatch.setattr(
+            f"{_MOD}.render_connector_usage", MagicMock(return_value="## Weather: how to use it")
+        )
+        connector = ConnectorTarget(id="weather-abc", name="Weather", source="custom")
+
+        context = await _activation_context(connector, "u1", False)
+
+        assert context.split("\n\n")[0] == "## Weather: how to use it"
+        load.assert_awaited_once_with("u1", "weather-abc")
 
     async def test_empty_everywhere_yields_empty_context(
         self, sources: dict[str, MagicMock]

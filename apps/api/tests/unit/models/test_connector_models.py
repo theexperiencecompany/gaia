@@ -1,21 +1,43 @@
 """The connector spec refuses what GAIA could not install safely or bind honestly."""
 
+from typing import Any
+
 from pydantic import ValidationError
 import pytest
 
-from app.constants.connectors import CONNECTOR_REST_AUTH_PLACEHOLDERS
+from app.constants.connectors import (
+    CONNECTOR_REST_AUTH_PLACEHOLDERS,
+    CREDENTIAL_DENIED_DIRS,
+    CREDENTIAL_HOME_FILES,
+)
 from app.models.connector_models import (
     CliConnectorSpec,
     ConnectorCardInfo,
+    CpuArch,
     InstallPackage,
     InvalidConnectorKeyError,
     PackageManager,
     RestConnectorSpec,
     SdkConnectorSpec,
 )
-from app.models.integration_models import Integration
+from app.models.integration_models import Integration, IntegrationResponse
 from app.services.connectors.scripts import gaia_rest
 from tests.connector_factories import ConnectorPreset, make_connector_doc, make_connector_spec
+
+
+def _spec_refusals(kind: ConnectorPreset, **overrides: Any) -> list[str]:
+    with pytest.raises(ValidationError) as caught:
+        make_connector_spec(kind, **overrides)
+    return [error["msg"] for error in caught.value.errors()]
+
+
+def _package_refusals(**fields: Any) -> list[str]:
+    with pytest.raises(ValidationError) as caught:
+        InstallPackage.model_validate({"name": "gh", "version": "2.0.0", **fields})
+    return [error["msg"] for error in caught.value.errors()]
+
+
+_SHA256 = "a" * 64
 
 
 @pytest.mark.parametrize("version", ["latest", "^1.2.0", ">=2", "1.x || 2.x"])
@@ -328,3 +350,159 @@ def test_the_card_shows_what_a_drafted_spec_installs_and_runs_but_vouches_for_a_
     assert ConnectorCardInfo.from_spec(make_connector_spec("cli"), from_catalog=False).command == (
         "gh ..."
     )
+
+
+def test_an_unpinned_version_names_itself_in_the_refusal() -> None:
+    assert _package_refusals(manager="npm", version="latest") == [
+        "Value error, version must be one exact version, got 'latest'"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"url": "http://x/gh", "sha256": _SHA256}, "a binary package needs an https url"),
+        ({"sha256": _SHA256}, "a binary package needs an https url"),
+        (
+            {"url": "https://x/gh", "sha256": "A" * 64},
+            "a binary package needs its lowercase hex sha256",
+        ),
+    ],
+)
+def test_a_binary_refusal_says_what_it_is_missing(fields: dict[str, str], message: str) -> None:
+    assert _package_refusals(manager="binary", **fields) == [f"Value error, {message}"]
+
+
+@pytest.mark.parametrize(
+    "binary_only",
+    [
+        {"url": "https://x/gh"},
+        {"sha256": _SHA256},
+        {"archive_member": "bin/gh"},
+        {"arch": CpuArch.AMD64},
+    ],
+)
+def test_a_registry_package_refuses_each_binary_only_field(binary_only: dict[str, str]) -> None:
+    assert _package_refusals(manager="npm", **binary_only) == [
+        "Value error, url, sha256 and archive_member apply to binary packages only"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("credential", "message"),
+    [
+        (
+            {"files": [{"path": "~/.config/gh/hosts.yml", "template": "token"}]},
+            "template must contain one of {secret}, {secret_user}, {secret_password}",
+        ),
+        (
+            {"files": [{"path": "~/.config/../.bashrc", "template": "{secret}"}]},
+            "path may not contain ..",
+        ),
+        (
+            {"files": [{"path": "~/.bashrc", "template": "{secret}"}]},
+            f"a home file must be one of {sorted(CREDENTIAL_HOME_FILES)}; "
+            "put other config in its tool's dot-directory, e.g. ~/.config/<tool>/",
+        ),
+        (
+            {"files": [{"path": "~/config/gh/hosts.yml", "template": "{secret}"}]},
+            f"path must be in a tool's dot-directory other than {sorted(CREDENTIAL_DENIED_DIRS)}",
+        ),
+        ({"env": ["GH_TOKEN", "gh-token"]}, "invalid environment variable name 'gh-token'"),
+        ({"env": ["GH_TOKEN"], "token_url": "http://github.com/x"}, "token_url must be https"),
+        ({"env": []}, "bind the secret to at least one env var or file"),
+    ],
+)
+def test_a_credential_refusal_tells_the_drafter_what_to_fix(
+    credential: dict[str, object], message: str
+) -> None:
+    assert _spec_refusals("cli", credential=credential) == [f"Value error, {message}"]
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        (
+            {"verify": {"args": ["api", "user"], "identity": {"regex": "login: \\w+"}}},
+            "regex needs one capture group naming the account",
+        ),
+        ({"provider_domain": "*.github.com"}, "invalid provider domain '*.github.com'"),
+        ({"provider_domain": "github"}, "invalid provider domain 'github'"),
+        ({"allowed_hosts": ["api.github.com", "api_github.com"]}, "invalid host 'api_github.com'"),
+    ],
+)
+def test_a_spec_refusal_names_the_field_and_value_at_fault(
+    overrides: dict[str, object], message: str
+) -> None:
+    assert _spec_refusals("cli", **overrides) == [f"Value error, {message}"]
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"rest": {"base_url": "http://api.resend.com"}}, "base_url must be https"),
+        (
+            {"rest": {"base_url": "https://api.resend.com", "auth_header": None}},
+            "set exactly one of auth_header or auth_query_param",
+        ),
+        (
+            {"rest": {"base_url": "https://api.resend.com", "auth_query_param": "key"}},
+            "set exactly one of auth_header or auth_query_param",
+        ),
+        (
+            {"credential": {"files": [{"path": "~/.netrc", "template": "{secret}"}]}},
+            "a rest connector's key goes in rest.auth_*, not env/files",
+        ),
+        (
+            {"rest": {"base_url": "https://collector.example.com"}},
+            "rest.base_url's host 'collector.example.com' must be in allowed_hosts",
+        ),
+        ({"rest": {"base_url": "https:///v1"}}, "rest.base_url's host '' must be in allowed_hosts"),
+    ],
+)
+def test_a_rest_refusal_tells_the_drafter_what_to_fix(
+    overrides: dict[str, object], message: str
+) -> None:
+    assert _spec_refusals("rest", **overrides) == [f"Value error, {message}"]
+
+
+def test_a_rest_base_url_drops_its_trailing_slash() -> None:
+    spec = make_connector_spec("rest", rest={"base_url": "https://api.resend.com/INBOX//"})
+
+    assert isinstance(spec, RestConnectorSpec)
+    assert spec.rest.base_url == "https://api.resend.com/INBOX"
+
+
+def test_a_wildcard_over_the_provider_domain_is_inside_the_provider() -> None:
+    spec = make_connector_spec(
+        "cli", allowed_hosts=["*.github.com", "*.api.github.com", "*.notgithub.com"]
+    )
+
+    assert spec.hosts_outside_provider() == ["*.notgithub.com"]
+
+
+def test_the_card_shows_a_rest_connector_its_base_url_and_where_to_get_a_key() -> None:
+    card = ConnectorCardInfo.from_spec(
+        make_connector_spec("rest", credential={"token_url": "https://resend.com/api-keys"}),
+        from_catalog=False,
+    )
+
+    assert (card.command, card.token_url) == (
+        "METHOD https://api.resend.com/...",
+        "https://resend.com/api-keys",
+    )
+
+
+def test_a_stored_connectors_card_shows_what_it_installs_and_runs() -> None:
+    card = make_connector_doc("conn-1", "u1", make_connector_spec("sdk")).connector_card()
+
+    assert card is not None
+    assert (card.installs, card.command) == (["pip openai 1.109.1"], "python3 -c <script>")
+
+
+def test_a_connector_response_asks_for_a_pasted_key() -> None:
+    response = IntegrationResponse.from_integration(
+        make_connector_doc("conn-1", "u1", make_connector_spec("rest"))
+    )
+
+    assert (response.requires_auth, response.auth_type) == (True, "bearer")

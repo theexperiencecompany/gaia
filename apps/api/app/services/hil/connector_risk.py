@@ -51,7 +51,7 @@ async def read_connector_call(
     user_id: str, tool_name: str, args: Mapping[str, object] | None
 ) -> ConnectorCall | None:
     """Read a run_connector call against its connector's spec; None for any other tool or an unrunnable call."""
-    if tool_name != RUN_CONNECTOR_TOOL or not args:
+    if tool_name != RUN_CONNECTOR_TOOL:
         return None
     try:
         call = _RunConnectorArgs.model_validate(args)
@@ -81,7 +81,7 @@ async def replaces_connector(
     user_id: str, tool_name: str, args: Mapping[str, object] | None
 ) -> bool:
     """Say whether a define_connector call would change the user's own connector for its provider."""
-    if tool_name != DEFINE_CONNECTOR_TOOL or not args:
+    if tool_name != DEFINE_CONNECTOR_TOOL:
         return False
     try:
         spec = _DefineConnectorArgs.model_validate(args).spec
