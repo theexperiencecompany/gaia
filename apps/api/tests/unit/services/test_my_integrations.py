@@ -565,12 +565,40 @@ class TestGetIntegrationTools:
             response = await get_integration_tools("conn-1", USER_ID)
 
         assert response.tools == []
+        assert response.count == 2
         assert [(t.name, t.group, t.approval_key) for t in response.connector_tools] == [
             ("Read any of your data", ConnectorToolGroup.RUNS_FREELY, None),
             ("Create emails", ConnectorToolGroup.ALWAYS_ALLOWED, mine),
         ]
         read_prefs.assert_awaited_once_with(USER_ID)
         mock_deps.tools.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        ("source", "created_by", "trusted"),
+        [("platform", "someone", True), ("custom", USER_ID, True), ("custom", "someone", False)],
+    )
+    async def test_a_connector_list_is_built_for_its_name_and_whether_the_user_can_trust_its_spec(
+        self, mock_deps: SimpleNamespace, source: str, created_by: str, trusted: bool
+    ) -> None:
+        spec = make_connector_spec("rest")
+        mock_deps.resolve.return_value = SimpleNamespace(
+            source=source,
+            is_public=True,
+            created_by=created_by,
+            name="Resend",
+            connector_config=spec,
+        )
+
+        with (
+            patch.object(
+                my_integrations, "get_hil_preferences", AsyncMock(return_value=HILPreferences())
+            ),
+            patch.object(my_integrations, "build_connector_tool_list", return_value=[]) as build,
+        ):
+            response = await get_integration_tools("conn-1", USER_ID)
+
+        build.assert_called_once_with("conn-1", "Resend", spec, {}, trusted=trusted)
+        assert response.count == 0
 
     async def test_unresolved_returns_empty_response(self, mock_deps: SimpleNamespace) -> None:
         mock_deps.resolve.return_value = None
@@ -579,6 +607,7 @@ class TestGetIntegrationTools:
 
         assert response.integration_id == "ghost"
         assert response.tools == []
+        assert response.count == 0
         assert response.count == 0
         mock_deps.resolve.assert_awaited_once_with("ghost", USER_ID)
 

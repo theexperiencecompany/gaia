@@ -56,7 +56,7 @@ export function ConnectorConnect({
 }: ConnectorConnectProps) {
   const [selectedKind, setSelectedKind] = useState<
     ConnectMethod["kind"] | undefined
-  >(methods[0]?.kind);
+  >(undefined);
   const selected =
     methods.find((method) => method.kind === selectedKind) ?? methods[0];
   if (!selected) {
