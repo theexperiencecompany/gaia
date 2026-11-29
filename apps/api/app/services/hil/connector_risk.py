@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from app.constants.connectors import (
     DEFINE_CONNECTOR_TOOL,
@@ -11,7 +11,7 @@ from app.constants.connectors import (
     SDK_SCRIPT_COMMAND_TYPE,
 )
 from app.db.repositories.integrations import integration_repository
-from app.models.connector_models import CliConnectorSpec, parse_connector_spec
+from app.models.connector_models import CliConnectorSpec, ConnectorSpec
 from app.services.connectors.commands import CallPlan, InvalidConnectorCallError, plan_call
 from app.services.connectors.service import (
     ConnectorNotFoundError,
@@ -19,6 +19,19 @@ from app.services.connectors.service import (
     spec_is_trusted,
 )
 from app.services.hil.tool_key import ConnectorCommand, connector_command_key
+
+
+class _RunConnectorArgs(BaseModel):
+    """A run_connector call's arguments as the tool takes them; anything else is unrunnable."""
+
+    connector_id: str = Field(strict=True)
+    argv: list[str] = Field(strict=True)
+
+
+class _DefineConnectorArgs(BaseModel):
+    """The spec of a define_connector call, validated as the tool validates it."""
+
+    spec: ConnectorSpec
 
 
 @dataclass(frozen=True)
@@ -40,15 +53,14 @@ async def read_connector_call(
     """Read a run_connector call against its connector's spec; None for any other tool or an unrunnable call."""
     if tool_name != RUN_CONNECTOR_TOOL or not args:
         return None
-    connector_id = args.get("connector_id")
-    call_args = args.get("argv")
-    if not isinstance(connector_id, str) or not isinstance(call_args, list):
+    try:
+        call = _RunConnectorArgs.model_validate(args)
+    except ValidationError:
         return None
-    if not all(isinstance(arg, str) for arg in call_args):
-        return None
+    connector_id = call.connector_id
     try:
         connector, spec = await load_connector(user_id, connector_id)
-        plan = plan_call(spec, [str(arg) for arg in call_args])
+        plan = plan_call(spec, call.argv)
     except (ConnectorNotFoundError, InvalidConnectorCallError):
         # The tool itself refuses these calls before anything runs.
         return None
@@ -72,7 +84,7 @@ async def replaces_connector(
     if tool_name != DEFINE_CONNECTOR_TOOL or not args:
         return False
     try:
-        spec = parse_connector_spec(args.get("spec"))
+        spec = _DefineConnectorArgs.model_validate(args).spec
     except ValidationError:
         # The tool refuses a spec that does not validate, so nothing would be replaced.
         return False

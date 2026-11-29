@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import IntegrationConnectionPrompt from "@/features/chat/components/bubbles/bot/IntegrationConnectionPrompt";
@@ -310,6 +316,19 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
     );
     expect(link.getAttribute("target")).toBe("_blank");
     expect(screen.getByLabelText("API token")).toBeDefined();
+  });
+
+  it("lists every host the key goes to on focus, though the shortened line fits", async () => {
+    renderCard("fly");
+
+    const hosts = screen.getByRole("button", {
+      name: "Only sent to api.fly.io and 1 more",
+    });
+    act(() => hosts.focus());
+
+    expect((await screen.findByRole("tooltip")).textContent).toBe(
+      "Only sent to api.fly.io, api.machines.dev",
+    );
   });
 
   it("names the command a drafted connector runs and what it installs, before the key is pasted", () => {
