@@ -9,6 +9,7 @@ from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR
 from app.models.connector_auth import KeyCredential
 from app.models.connector_models import ConnectorSpec, parse_connector_spec
 from app.models.integration_models import Integration
+from app.services.integrations.integration_resolver import IntegrationResolver, ResolvedIntegration
 
 ConnectorPreset = Literal["cli", "cli_login", "rest", "rest_account", "sdk"]
 
@@ -139,3 +140,11 @@ def stored_connectors(*docs: Integration) -> Iterator[None]:
         AsyncMock(side_effect=by_id.get),
     ):
         yield
+
+
+async def resolve_connector_doc(doc: Integration) -> ResolvedIntegration:
+    """Resolve a connector document the way every connector path reads it."""
+    with stored_connectors(doc):
+        resolved = await IntegrationResolver.resolve(doc.integration_id)
+    assert resolved is not None
+    return resolved

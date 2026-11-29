@@ -1,8 +1,8 @@
-"""Behaviour tests for custom_crud's creator-side delete cascade."""
+"""Behaviour tests for custom_crud's creator-side insert, update and delete."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
@@ -11,8 +11,10 @@ from app.constants.public_pages import PublicPageDomain
 from app.models.integration_models import UpdateCustomIntegrationRequest
 from app.services.integrations.custom_crud import (
     _delete_owned_integration,
+    insert_custom_integration,
     update_custom_integration,
 )
+from tests.connector_factories import make_connector_doc, make_connector_spec
 
 pytestmark = pytest.mark.unit
 
@@ -169,3 +171,50 @@ class TestUpdateCustomIntegrationClearsThePublicPages:
             )
 
         invalidate_pages.assert_not_awaited()
+
+
+class TestInsertCustomIntegration:
+    async def test_a_failed_workspace_add_deletes_the_stored_row_and_reraises(self) -> None:
+        doc = make_connector_doc("weather-abc", "user-1", make_connector_spec())
+        with (
+            patch(f"{_MODULE}.integration_repository") as repo,
+            patch(
+                f"{_MODULE}.add_user_integration",
+                AsyncMock(side_effect=RuntimeError("postgres down")),
+            ),
+            patch(f"{_MODULE}.log"),
+        ):
+            repo.create = AsyncMock()
+            repo.delete = AsyncMock()
+            with pytest.raises(RuntimeError, match="postgres down"):
+                await insert_custom_integration("user-1", doc)
+
+        repo.create.assert_awaited_once_with(doc)
+        repo.delete.assert_awaited_once_with("weather-abc")
+
+
+class TestUpdateCustomIntegrationBustsConnectedUsersCaches:
+    @pytest.mark.parametrize(
+        ("request_body", "busted"),
+        [
+            pytest.param({"name": "Renamed"}, True, id="name"),
+            pytest.param({"description": "New words"}, True, id="description"),
+            pytest.param({"server_url": "https://example.com/v2"}, False, id="server url only"),
+        ],
+    )
+    async def test_only_a_catalog_field_edit_busts_them(
+        self, request_body: dict[str, str], busted: bool
+    ) -> None:
+        with (
+            patch(f"{_MODULE}.integration_repository") as repo,
+            patch(f"{_MODULE}.invalidate_integration_users_caches", AsyncMock()) as bust,
+        ):
+            repo.get_custom_for_user = AsyncMock(
+                return_value=MagicMock(is_public=False, mcp_config=None)
+            )
+            repo.update = AsyncMock(return_value=MagicMock(is_public=False))
+            await update_custom_integration(
+                "user-1", "int-1", UpdateCustomIntegrationRequest.model_validate(request_body)
+            )
+
+        assert bust.await_args_list == ([call("int-1")] if busted else [])

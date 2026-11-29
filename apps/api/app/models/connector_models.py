@@ -306,7 +306,7 @@ class _ConnectorSpecBase(BaseModel):
         """
         builds: dict[str, set[CpuArch]] = {}
         for package in self.install:
-            if package.manager is PackageManager.BINARY and package.arch is not None:
+            if package.arch is not None:
                 builds.setdefault(package.name, set()).add(package.arch)
         return {
             name: sorted(arch.value for arch in set(CpuArch) - arches)
@@ -320,8 +320,7 @@ class _ConnectorSpecBase(BaseModel):
         return [
             host
             for host in self.allowed_hosts
-            if host.removeprefix("*.") != domain
-            and not host.removeprefix("*.").endswith(f".{domain}")
+            if host != domain and not host.endswith(f".{domain}")
         ]
 
     def trust_fingerprint(self) -> str:
@@ -388,7 +387,7 @@ class RestConnectorSpec(_ConnectorSpecBase):
     def base_url(self, values: Mapping[str, str]) -> str:
         """Return the base URL a call goes to with these values, refused when it leaves allowed_hosts."""
         url = self.rest.base_url_for(values)
-        host = urlsplit(url).hostname or ""
+        host = urlsplit(url).hostname or ""  # pragma: no mutate — define time proved a host exists
         if not host_allowed(host, self.allowed_hosts):
             raise InvalidConnectorKeyError(f"that makes a host, {host!r}, outside allowed_hosts")
         return url

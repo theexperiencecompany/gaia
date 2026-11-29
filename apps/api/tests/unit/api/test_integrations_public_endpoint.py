@@ -240,6 +240,47 @@ class TestAddPublicIntegration:
         assert resp.status_code == 404
 
     @pytest.mark.asyncio
+    async def test_an_integration_deleted_while_being_added_is_not_found(
+        self, client: AsyncClient
+    ) -> None:
+        listed = Integration.model_validate(
+            {
+                "integration_id": "gone1",
+                "name": "Gone",
+                "description": "",
+                "category": "custom",
+                "managed_by": "mcp",
+                "source": "custom",
+                "is_public": True,
+            }
+        )
+        with (
+            patch("app.api.v1.endpoints.integrations.public.integration_repository") as mock_repo,
+            patch(_RESOLVER_REPO) as mock_resolver_repo,
+            patch(
+                "app.api.v1.endpoints.integrations.public.user_integration_repository"
+            ) as mock_user_coll,
+            patch(
+                "app.api.v1.endpoints.integrations.public.add_user_integration",
+                new_callable=AsyncMock,
+            ),
+            patch(
+                "app.services.integrations.integration_connection_service.connect_mcp_integration",
+                new_callable=AsyncMock,
+            ) as mock_connect,
+        ):
+            mock_repo.get_public = AsyncMock(return_value=listed)
+            mock_repo.increment_clone_count = AsyncMock()
+            mock_resolver_repo.get_custom = AsyncMock(return_value=None)
+            mock_user_coll.get_for_user = AsyncMock(return_value=None)
+
+            resp = await client.post(f"{BASE}/public/gone1/add", json={})
+
+        assert resp.status_code == 404
+        assert resp.json() == {"message": "Integration not found"}
+        mock_connect.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_already_connected(self, client: AsyncClient) -> None:
         original_doc = {
             "integration_id": "integ1",

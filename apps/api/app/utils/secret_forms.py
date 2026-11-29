@@ -37,8 +37,8 @@ def secret_variants(secret: str) -> set[str]:
         secret,
         # As a URL path keeps it (slashes bare), and as a query value encodes it.
         quote(secret),
-        quote(secret, safe=""),
-        quote_plus(secret, safe=""),
+        quote(secret, safe=""),  # pragma: no mutate — unreserved X is never encoded
+        quote_plus(secret),
         json.dumps(secret)[1:-1],
         raw.hex(),
         raw.hex().upper(),

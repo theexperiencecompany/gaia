@@ -9,6 +9,7 @@ import pytest
 
 from app.constants.connectors import (
     CONNECTOR_INSTALL_MARKER_DIR,
+    CONNECTOR_NODE_SHA256,
     CONNECTOR_NODE_VERSION,
     NODE_DIST_HOSTS,
     NPM_REGISTRY_HOSTS,
@@ -270,3 +271,76 @@ def test_a_runner_whose_template_installed_a_superset_installs_nothing_again(
 
     assert ran.returncode == 0, ran.stderr
     assert _ran(tmp_path) == []
+
+
+def test_apt_reaches_only_the_debian_and_ubuntu_archives() -> None:
+    assert install_hosts([_pkg(PackageManager.APT, "jq")]) == (
+        "archive.ubuntu.com",
+        "deb.debian.org",
+        "security.debian.org",
+        "security.ubuntu.com",
+    )
+
+
+def test_each_package_installs_in_its_own_step_apt_then_npm_then_pip() -> None:
+    lines = install_script(
+        [
+            _pkg(PackageManager.PIP, "c", "3.0"),
+            _pkg(PackageManager.APT, "jq", "1.6"),
+            _pkg(PackageManager.NPM, "a", "1.0"),
+            _pkg(PackageManager.APT, "curl", "7.0"),
+            _pkg(PackageManager.NPM, "b", "2.0"),
+            _pkg(PackageManager.PIP, "d", "4.0"),
+        ]
+    ).splitlines()
+
+    assert [line for line in lines if " install " in line] == [
+        "apt-get install -y --no-install-recommends jq=1.6",
+        "apt-get install -y --no-install-recommends curl=7.0",
+        "npm install -g --no-fund --no-audit a@1.0",
+        "npm install -g --no-fund --no-audit b@2.0",
+        "python3 -m pip install --no-input --no-cache-dir c==3.0",
+        "python3 -m pip install --no-input --no-cache-dir d==4.0",
+    ]
+
+
+def _once(step: str) -> str:
+    marker = f"{CONNECTOR_INSTALL_MARKER_DIR}/{hashlib.sha256(step.encode()).hexdigest()[:24]}"
+    return (
+        f"if [ ! -e {marker} ]; then\n{step}\n"
+        f"mkdir -p {CONNECTOR_INSTALL_MARKER_DIR} && touch {marker}\nfi\n"
+    )
+
+
+def test_an_npm_install_is_exactly_the_pinned_node_per_cpu_then_the_package() -> None:
+    version = CONNECTOR_NODE_VERSION
+
+    def node_for(machine: str, dist_arch: str) -> str:
+        url = f"https://nodejs.org/dist/v{version}/node-v{version}-linux-{dist_arch}.tar.gz"
+        step = (
+            'work="$(mktemp -d)"\n'
+            f'curl -fsSL --proto =https --tlsv1.2 -o "$work/download" {url}\n'
+            f"echo '{CONNECTOR_NODE_SHA256[dist_arch]}  '\"$work/download\" | sha256sum -c -\n"
+            "rm -rf /usr/local/lib/node_modules/npm\n"
+            'tar -xzf "$work/download" -C /usr/local --strip-components=1 --no-same-owner\n'
+            'rm -rf "$work"'
+        )
+        return f'if [ "$(uname -m)" = {machine} ]; then\n' + _once(step) + "fi\n"
+
+    assert install_script([_pkg(PackageManager.NPM, "wrangler")]) == (
+        "set -euo pipefail\n"
+        "export DEBIAN_FRONTEND=noninteractive\n"
+        + node_for("x86_64", "x64")
+        + node_for("aarch64", "arm64")
+        + f'[ "$(/usr/local/bin/node --version)" = v{version} ] || '
+        '{ echo "no node build for $(uname -m)" >&2; exit 1; }\n'
+        "ln -sfn node_modules /usr/local/lib/node\n"
+        + _once("npm install -g --no-fund --no-audit wrangler@1.2.3")
+    )
+
+
+def test_a_binary_url_with_no_host_is_refused() -> None:
+    with pytest.raises(ValueError) as refused:
+        install_hosts([_binary(url="https:///tool")])
+
+    assert str(refused.value) == "binary package 'tool' has a url with no host"
