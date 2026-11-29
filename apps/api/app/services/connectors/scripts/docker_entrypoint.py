@@ -66,14 +66,16 @@ def _write_private(entry: PayloadFile) -> None:
 def proxy_ready(proxy_url: str, deadline_seconds: float) -> bool:
     """Wait until the call's egress proxy accepts connections, its only way out."""
     parts = urlsplit(proxy_url)
-    address = (parts.hostname or "", parts.port or 0)
+    # docker_egress always sets host:port.
+    address = (parts.hostname or "", parts.port or 0)  # pragma: no mutate
     deadline = time.monotonic() + deadline_seconds
     while True:
         try:
-            socket.create_connection(address, timeout=1).close()
+            # Bounds one attempt only.
+            socket.create_connection(address, timeout=1).close()  # pragma: no mutate
             return True
         except OSError:
-            if time.monotonic() >= deadline:
+            if time.monotonic() >= deadline:  # pragma: no mutate — a tick either way
                 return False
             time.sleep(_PROXY_POLL_SECONDS)
 

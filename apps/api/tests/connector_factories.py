@@ -9,6 +9,7 @@ from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR
 from app.models.connector_auth import KeyCredential
 from app.models.connector_models import ConnectorSpec, parse_connector_spec
 from app.models.integration_models import ApprovedConnector, Integration
+from app.services.integrations.integration_resolver import IntegrationResolver, ResolvedIntegration
 
 ConnectorPreset = Literal["cli", "cli_login", "rest", "rest_account", "sdk"]
 
@@ -139,10 +140,22 @@ def approval_of(
 
 @contextmanager
 def stored_connectors(*docs: Integration) -> Iterator[None]:
-    """Serve these connector documents to IntegrationResolver, the one read every connector path makes."""
+    """Serve these connector documents to IntegrationResolver, the one read every connector path makes.
+
+    No user holds an approved copy, so a connector the user may not see resolves to nothing.
+    """
     by_id = {doc.integration_id: doc for doc in docs}
-    with patch(
-        "app.services.integrations.integration_resolver.integration_repository.get_custom",
-        AsyncMock(side_effect=by_id.get),
+    resolver = "app.services.integrations.integration_resolver"
+    with (
+        patch(f"{resolver}.integration_repository.get_custom", AsyncMock(side_effect=by_id.get)),
+        patch(f"{resolver}.user_integration_repository.get_for_user", AsyncMock(return_value=None)),
     ):
         yield
+
+
+async def resolve_connector_doc(doc: Integration) -> ResolvedIntegration:
+    """Resolve a connector document the way every connector path reads it."""
+    with stored_connectors(doc):
+        resolved = await IntegrationResolver.resolve(doc.integration_id)
+    assert resolved is not None
+    return resolved

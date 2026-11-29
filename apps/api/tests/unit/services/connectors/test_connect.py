@@ -1,24 +1,40 @@
 """Connecting a connector: a key is stored only after its verify call proves it, with the account it names."""
 
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from app.models.connector_auth import KeyCredential, dump_credential
+import pytest
+import time_machine
+
+from app.constants.connectors import CONNECTOR_NO_SANDBOX_MESSAGE
+from app.models.connector_auth import AuthKind, KeyCredential, dump_credential
 from app.models.connector_models import ConnectorSpec, IdentityExtractor
-from app.models.integration_models import Integration
+from app.models.integration_models import Integration, IntegrationUpdate
+from app.schemas.integrations.responses import ConnectIntegrationResponse
 from app.services.connectors.connect import (
     connect_connector,
     disconnect_connector,
     extract_identity,
+    failure_copy,
 )
 from app.services.connectors.runner import RunOutcome, RunRequest, RunResult
+from app.services.connectors.selection import ConnectorRunnerUnavailableError
+from app.services.connectors.service import CallFailure
 from app.services.mcp.mcp_token_store import MCPTokenStore
-from shared.py.analytics.catalog.integrations import IntegrationConnected
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.integrations import (
+    IntegrationConnected,
+    IntegrationConnectorVerifyFailed,
+)
 from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 
 MODULE = "app.services.connectors.connect"
 USER_ID = "507f1f77bcf86cd799439011"
 CONNECTOR_ID = "c0ffee00-0000-4000-8000-000000000002"
 SPEC = make_connector_spec("cli")
+ICON_URL = "https://cdn.example.com/github.png"
+VERIFIED_AT = datetime(2026, 11, 29, 9, 30, tzinfo=UTC)
 
 
 def _doc(spec: ConnectorSpec = SPEC) -> Integration:
@@ -67,26 +83,37 @@ class _Patched:
     def __init__(self, result: RunResult, doc: Integration | None = None) -> None:
         self.runner = _Runner(result)
         self.store_bearer_token = AsyncMock()
+        # Whose store each write went to, as the real store is opened per user.
+        self.stored_for: list[str] = []
         self.save_accounts = AsyncMock()
         self.publish_connected = AsyncMock()
         self.capture = MagicMock()
         self.integrations = MagicMock(update=AsyncMock())
         self.users = MagicMock(set_approved_connector=AsyncMock())
+        self.get_runner = AsyncMock(return_value=self.runner)
+        self.invalidate = AsyncMock()
         self.stored = stored_connectors(doc or _doc())
         self.patches = [
-            patch(
-                "app.services.connectors.service.get_connector_runner",
-                AsyncMock(return_value=self.runner),
+            patch("app.services.connectors.service.get_connector_runner", self.get_runner),
+            patch.object(
+                MCPTokenStore, "store_bearer_token", autospec=True, side_effect=self._store
             ),
-            patch.object(MCPTokenStore, "store_bearer_token", self.store_bearer_token),
             patch(f"{MODULE}.user_integration_repository", self.users),
             patch(f"{MODULE}.save_accounts", self.save_accounts),
             patch(f"{MODULE}.publish_connected", self.publish_connected),
-            patch(f"{MODULE}.invalidate_user_integration_caches", AsyncMock()),
+            patch(f"{MODULE}.invalidate_user_integration_caches", self.invalidate),
             patch(f"{MODULE}.integration_repository", self.integrations),
             patch(f"{MODULE}.capture", self.capture),
             patch(f"{MODULE}.log"),
         ]
+
+    @property
+    def _store(self) -> Callable[[MCPTokenStore, str, str], Awaitable[None]]:
+        async def store(store: MCPTokenStore, integration_id: str, token: str) -> None:
+            self.stored_for.append(store.user_id)
+            await self.store_bearer_token(integration_id, token)
+
+        return store
 
     def __enter__(self) -> "_Patched":
         self.stored.__enter__()
@@ -100,33 +127,56 @@ class _Patched:
         self.stored.__exit__(None, None, None)
 
 
+@time_machine.travel(VERIFIED_AT, tick=False)
 async def test_a_verified_key_is_stored_with_the_account_it_names_and_resumes_the_task() -> None:
-    with _Patched(_verified('{"login":"octocat"}')) as patched:
+    doc = _doc().model_copy(update={"icon_url": ICON_URL})
+    with _Patched(_verified('{"login":"octocat"}'), doc=doc) as patched:
         response = await connect_connector(USER_ID, CONNECTOR_ID, {"token": "  ghp_key  "})
 
-    assert (response.status, response.account_label) == ("connected", "octocat")
+    assert response == ConnectIntegrationResponse(
+        status="connected",
+        integration_id=CONNECTOR_ID,
+        name="GitHub CLI",
+        message="Connected as octocat",
+        account_label="octocat",
+    )
     # The verify call ran with the key as entered, trimmed, where the spec binds it.
-    assert patched.runner.requests[0].env == {"GH_TOKEN": "ghp_key"}
+    [request] = patched.runner.requests
+    assert (request.argv, request.env) == (("gh", "api", "user"), {"GH_TOKEN": "ghp_key"})
     patched.store_bearer_token.assert_awaited_once_with(
         CONNECTOR_ID, dump_credential(KeyCredential(values={"token": "ghp_key"}))
     )
+    assert patched.stored_for == [USER_ID]
     [account] = patched.save_accounts.await_args.args[2]
-    assert account.label == "octocat"
+    assert (account.label, account.identity) == ("octocat", {"account": "octocat"})
+    patched.save_accounts.assert_awaited_once_with(USER_ID, CONNECTOR_ID, [account], account.id)
+    patched.integrations.update.assert_awaited_once_with(
+        CONNECTOR_ID, IntegrationUpdate(connector_verified_at=VERIFIED_AT)
+    )
+    patched.invalidate.assert_awaited_once_with(USER_ID)
     patched.publish_connected.assert_awaited_once_with(USER_ID, CONNECTOR_ID)
     # The connect approves this exact spec; a later change to it asks again.
-    [_, _, approved] = patched.users.set_approved_connector.await_args.args
+    [user_id, connector_id, approved] = patched.users.set_approved_connector.await_args.args
+    assert (user_id, connector_id) == (USER_ID, CONNECTOR_ID)
     assert approved.spec.trust_fingerprint() == SPEC.trust_fingerprint()
-    assert (approved.name, approved.publisher_id) == ("GitHub CLI", USER_ID)
+    assert (approved.name, approved.icon_url, approved.publisher_id) == (
+        "GitHub CLI",
+        ICON_URL,
+        USER_ID,
+    )
 
 
 async def test_a_verified_key_counts_one_connect_by_key() -> None:
     with _Patched(_verified('{"login":"octocat"}')) as patched:
         await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
 
-    events = [c.args[1] for c in patched.capture.call_args_list]
-    assert [e for e in events if isinstance(e, IntegrationConnected)] == [
-        IntegrationConnected(
-            integration_id=CONNECTOR_ID, managed_by="connector", connection_method="key"
+    connects = [c.args for c in patched.capture.call_args_list]
+    assert [args for args in connects if isinstance(args[1], IntegrationConnected)] == [
+        (
+            UserId(USER_ID),
+            IntegrationConnected(
+                integration_id=CONNECTOR_ID, managed_by="connector", connection_method="key"
+            ),
         )
     ]
 
@@ -135,11 +185,18 @@ async def test_a_refused_key_is_never_stored_and_the_card_says_how_to_fix_it() -
     with _Patched(_refused()) as patched:
         response = await connect_connector(USER_ID, CONNECTOR_ID, {"token": "bad"})
 
-    assert response.status == "error"
-    assert "refused" in (response.error or "")
-    # The card's own key link already names the page; the error stays one short sentence.
-    assert "https://" not in (response.error or "")
-    assert (response.error or "").count(". ") == 0
+    assert response == ConnectIntegrationResponse(
+        status="error",
+        integration_id=CONNECTOR_ID,
+        name="GitHub CLI",
+        error="GitHub CLI refused this key, so check you copied all of it.",
+    )
+    patched.capture.assert_called_once_with(
+        UserId(USER_ID),
+        IntegrationConnectorVerifyFailed(
+            integration_id=CONNECTOR_ID, kind="cli", auth="key", reason="auth"
+        ),
+    )
     patched.store_bearer_token.assert_not_awaited()
     patched.publish_connected.assert_not_awaited()
 
@@ -160,30 +217,35 @@ async def test_an_account_that_cannot_name_a_host_is_never_stored_and_the_card_s
     with _Patched(_verified(), doc=_doc(algolia)) as patched:
         response = await connect_connector(USER_ID, CONNECTOR_ID, fields)
 
-    assert response.status == "error"
-    assert "can't name a host" in (response.error or "")
+    assert (response.status, response.error) == (
+        "error",
+        "'evil.example/x' can't name a host: use letters, digits and inner hyphens only",
+    )
     assert patched.runner.requests == []
     patched.store_bearer_token.assert_not_awaited()
 
 
 async def test_disconnect_forgets_the_key_and_the_account() -> None:
     store = MagicMock(delete_credentials=AsyncMock())
+    store_for_user = MagicMock(return_value=store)
     save_accounts = AsyncMock()
     with (
-        patch(f"{MODULE}.MCPTokenStore", MagicMock(return_value=store)),
+        patch(f"{MODULE}.MCPTokenStore", store_for_user),
         patch(f"{MODULE}.save_accounts", save_accounts),
         patch(f"{MODULE}.log"),
     ):
         await disconnect_connector(USER_ID, CONNECTOR_ID)
 
+    store_for_user.assert_called_once_with(USER_ID)
     store.delete_credentials.assert_awaited_once_with(CONNECTOR_ID)
     save_accounts.assert_awaited_once_with(USER_ID, CONNECTOR_ID, [], None)
 
 
 def test_a_backtracking_identity_regex_gives_up_instead_of_freezing_the_worker() -> None:
-    hostile = IdentityExtractor(regex=r"^(a+)+$")
+    # Its first branch backtracks 2^24 ways (about a second unbounded) before the second matches.
+    hostile = IdentityExtractor(regex=r"^(?:(?:a|a)+!|(a+))")
 
-    assert extract_identity(hostile, "a" * 5000 + "!") is None
+    assert extract_identity(hostile, "a" * 24) is None
 
 
 async def test_only_the_owner_connecting_marks_a_connector_verified_for_publishing() -> None:
@@ -194,3 +256,123 @@ async def test_only_the_owner_connecting_marks_a_connector_verified_for_publishi
 
     assert response.status == "connected"
     patched.integrations.update.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("json_path", "stdout"),
+    [
+        ("data.1.email", '{"data":[{"email":"a@b.c"}]}'),
+        ("data.first", '{"data":[{"email":"a@b.c"}]}'),
+        ("login.0", '{"login":"octocat"}'),
+    ],
+    ids=["index_past_the_end", "word_into_a_list", "index_into_a_string"],
+)
+def test_a_json_path_that_names_no_value_finds_no_identity(json_path: str, stdout: str) -> None:
+    assert extract_identity(IdentityExtractor(json_path=json_path), stdout) is None
+
+
+@pytest.mark.parametrize(
+    ("failure", "kind", "copy"),
+    [
+        (CallFailure.AUTH, AuthKind.KEY, "Fly refused this key, so check you copied all of it."),
+        (CallFailure.AUTH, AuthKind.CLI_LOGIN, "Fly didn't accept the sign-in. Sign in again."),
+        (
+            CallFailure.INSTALL,
+            AuthKind.KEY,
+            "GAIA couldn't install Fly's tools, so it couldn't check the key. Try again shortly.",
+        ),
+        (
+            CallFailure.INSTALL,
+            AuthKind.CLI_LOGIN,
+            "GAIA couldn't install Fly's tools, so it couldn't check the sign-in. Try again shortly.",
+        ),
+        (
+            CallFailure.TIMEOUT,
+            AuthKind.KEY,
+            "Fly took too long to answer, so the key isn't verified yet. Try again.",
+        ),
+        (
+            CallFailure.RUNNER,
+            AuthKind.KEY,
+            "GAIA has no sandbox to run this connector in right now. Try again shortly.",
+        ),
+        (
+            CallFailure.EXIT,
+            AuthKind.KEY,
+            "GAIA couldn't sign in to Fly with this key, so check it can read.",
+        ),
+        (
+            CallFailure.EXIT,
+            AuthKind.CLI_LOGIN,
+            "GAIA couldn't sign in to Fly with this sign-in, so check it can read.",
+        ),
+    ],
+)
+def test_each_verify_failure_tells_the_user_what_to_do(
+    failure: CallFailure, kind: AuthKind, copy: str
+) -> None:
+    assert failure_copy("Fly", failure, kind) == copy
+
+
+@pytest.mark.parametrize("fields", [None, {}, {"token": "   "}])
+async def test_connecting_without_a_key_asks_for_one(fields: dict[str, str] | None) -> None:
+    with _Patched(_verified()) as patched:
+        response = await connect_connector(USER_ID, CONNECTOR_ID, fields)
+
+    assert response == ConnectIntegrationResponse(
+        status="error",
+        integration_id=CONNECTOR_ID,
+        name="GitHub CLI",
+        error="Enter your personal access token",
+    )
+    assert patched.runner.requests == []
+
+
+async def test_a_key_for_a_connector_that_only_signs_in_is_refused_by_name() -> None:
+    login_only = make_connector_spec(
+        "cli",
+        auth=[
+            {
+                "kind": "cli_login",
+                "args": ["auth", "login"],
+                "url_pattern": r"(https://github\.com/login/device)",
+                "captures": ["~/.config/gh"],
+            }
+        ],
+    )
+    with _Patched(_verified(), doc=_doc(login_only)) as patched:
+        response = await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
+
+    assert response == ConnectIntegrationResponse(
+        status="error",
+        integration_id=CONNECTOR_ID,
+        name="GitHub CLI",
+        error="GitHub CLI connects by signing in",
+    )
+    assert patched.runner.requests == []
+
+
+async def test_connecting_an_unknown_connector_says_it_was_not_found() -> None:
+    with _Patched(_verified()), stored_connectors():
+        response = await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
+
+    assert response == ConnectIntegrationResponse(
+        status="error",
+        integration_id=CONNECTOR_ID,
+        name=CONNECTOR_ID,
+        error=f"Integration {CONNECTOR_ID} not found",
+    )
+
+
+async def test_connecting_with_no_sandbox_says_so_on_the_card() -> None:
+    with _Patched(_verified()) as patched:
+        patched.get_runner.side_effect = ConnectorRunnerUnavailableError()
+        response = await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
+
+    assert response == ConnectIntegrationResponse(
+        status="error",
+        integration_id=CONNECTOR_ID,
+        name="GitHub CLI",
+        error=CONNECTOR_NO_SANDBOX_MESSAGE,
+    )
+    patched.store_bearer_token.assert_not_awaited()

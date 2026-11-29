@@ -211,7 +211,7 @@ async def _decide_ledger(
     (deny), never open. Returns None only for the auto-aligned case.
     """
     try:
-        auto = await _auto_ledger_verdict(request, context, call, policy, connector)
+        auto = await _auto_ledger_verdict(request, context, call, policy)
         if auto.runs:
             return None
         auto_note = auto.note
@@ -528,13 +528,15 @@ async def _auto_ledger_verdict(
     context: GateContext,
     call: GatedCall,
     policy: GatingPolicy,
-    connector: ConnectorCall | None,
 ) -> _AutoVerdict:
-    """Let auto mode run a ledger-path call, or say why it still needs the user."""
+    """Let auto mode run a ledger-path call, or say why it still needs the user.
+
+    Never a connector call: the policy decides those itself and never returns auto.
+    """
     if policy != "auto":
         return _AutoVerdict()
-    integration_name = await _integration_name_for(request, context.user_id, call.name, connector)
-    summary = _describe(request, call, connector, integration_name, None).headline
+    integration_name = await _integration_name_for(request, context.user_id, call.name, None)
+    summary = _describe(request, call, None, integration_name, None).headline
     decision = await _judge(request, context, call, summary)
     if decision.outcome == "accept":
         log.info(

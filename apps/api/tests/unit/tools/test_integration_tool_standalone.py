@@ -749,15 +749,31 @@ class TestConnectIntegration:
             "gmail", "Gmail", FAKE_USER_ID, mode="connect", account=None
         )
 
-    @patch(f"{MODULE}.current_stream_writer")
-    @patch("app.config.oauth_config.OAUTH_INTEGRATIONS", [])
-    async def test_not_found(self, mock_gsw: MagicMock) -> None:
-        mock_gsw.return_value = _writer()
+    @pytest.mark.parametrize(
+        ("catalog_size", "listed"),
+        [
+            pytest.param(5, "i1, i2, i3, i4, i5", id="five fit"),
+            pytest.param(6, "i1, i2, i3, i4, i5...", id="the sixth is elided"),
+        ],
+    )
+    async def test_not_found_names_the_first_five_available_ids_and_the_connector_route(
+        self, catalog_size: int, listed: str
+    ) -> None:
+        catalog = [_make_integration(f"i{n}", f"I{n}") for n in range(1, catalog_size + 1)]
+        catalog.append(_make_integration("soon", "Soon", available=False))
+        with (
+            patch(f"{MODULE}.current_stream_writer", return_value=_writer()),
+            patch("app.config.oauth_config.OAUTH_INTEGRATIONS", catalog),
+        ):
+            result = await connect_integration.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
+                config=_cfg(), integration_ids=["nonexistent"]
+            )
 
-        result = await connect_integration.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
-            config=_cfg(), integration_ids=["nonexistent"]
+        assert result == (
+            f"❌ 'nonexistent' not found. Available IDs: {listed}. "
+            "For a service with no integration, connect it with define_connector "
+            "through its CLI, REST API or SDK."
         )
-        assert "not found" in result
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(

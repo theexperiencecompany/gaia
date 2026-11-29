@@ -130,7 +130,7 @@ class UserIntegrationsRepository(
         await self._apply_raw_update(
             {"user_id": user_id, "integration_id": integration_id},
             {
-                "$set": {"approved_connector": approved.model_dump(mode="json")},
+                "$set": {"approved_connector": approved.model_dump()},
                 "$setOnInsert": {"created_at": datetime.now(UTC)},
             },
             upsert=True,

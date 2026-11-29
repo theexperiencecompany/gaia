@@ -17,11 +17,14 @@ def _split_tolerant(variant: str) -> str:
 
 
 def secret_pattern(secrets: Iterable[str]) -> re.Pattern[str] | None:
-    """Compile one pattern for every variant of every secret, longest first; None when there is none."""
+    """Compile one pattern for every variant of every secret; None when there is none.
+
+    Reverse order puts each variant before its own prefixes, so a match is never cut short.
+    """
     variants = {variant for secret in secrets if secret for variant in secret_variants(secret)}
     if not variants:
         return None
-    ordered = sorted(variants, key=len, reverse=True)
+    ordered = sorted(variants, reverse=True)
     return re.compile("|".join(_split_tolerant(variant) for variant in ordered))
 
 

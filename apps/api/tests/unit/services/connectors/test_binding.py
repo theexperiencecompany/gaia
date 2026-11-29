@@ -71,6 +71,8 @@ def test_a_rest_key_reaches_the_helper_rendered_with_its_base_url() -> None:
         "headers": {"Authorization": f"Bearer {TOKEN}"},
         "query": {},
     }
+    assert (bound.files, bound.capture_paths) == ((), ())
+    assert bound.secrets == (TOKEN, f"Bearer {TOKEN}")
 
 
 def test_http_basic_is_rendered_from_its_two_templates() -> None:
@@ -142,8 +144,25 @@ def test_a_cli_login_restores_the_files_its_cli_wrote_and_reads_them_back() -> N
 
 
 def test_a_credential_of_a_kind_the_spec_no_longer_offers_is_refused() -> None:
-    with pytest.raises(CredentialMismatchError):
+    login_only = make_connector_spec(
+        "cli",
+        auth=[
+            {
+                "kind": "cli_login",
+                "args": ["auth", "login"],
+                "url_pattern": r"(https://github\.com/login/device)",
+                "captures": ["~/.config/gh"],
+            }
+        ],
+    )
+
+    with pytest.raises(CredentialMismatchError) as no_login:
         bind(make_connector_spec("cli"), CliLoginCredential(files={"~/.config/gh/x": b"t"}))
+    with pytest.raises(CredentialMismatchError) as no_key:
+        bind(login_only, KeyCredential(values={"token": TOKEN}))
+
+    assert str(no_login.value) == "the spec no longer offers a CLI login"
+    assert str(no_key.value) == "the spec no longer offers a key"
 
 
 @pytest.mark.parametrize(
@@ -153,12 +172,19 @@ def test_a_credential_of_a_kind_the_spec_no_longer_offers_is_refused() -> None:
         ("path: /home/user/.config/gh/hosts.yml and api.github.com", []),
         ("refresh = 1//0gXyZabcDEF123456789-_ghijkl", ["1//0gXyZabcDEF123456789-_ghijkl"]),
         ("version: 2.106.0 short", []),
+        ("dir: /home/User/Config0123456789abcdef", []),
+        ("key: abcdef0123456789abcdef0123", ["abcdef0123456789abcdef0123"]),
+        ("abcdefghijklmnopqrstuvwxyzabcd", []),
     ],
 )
 def test_token_shaped_runs_in_a_config_file_are_secrets_and_paths_are_not(
     text: str, found: list[str]
 ) -> None:
     assert secrets_in_file(text.encode()) == found
+
+
+def test_a_config_file_that_is_not_utf8_still_gives_up_its_token() -> None:
+    assert secrets_in_file(b"\xff\xfe" + f"token: {TOKEN}".encode()) == [TOKEN]
 
 
 def test_a_login_is_written_back_only_when_the_cli_changed_it() -> None:

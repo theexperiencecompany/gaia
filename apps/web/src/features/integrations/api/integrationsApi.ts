@@ -55,7 +55,6 @@ export const integrationsApi = {
         status: "error",
         integrationId,
         name: "Unknown",
-        accountLabel: null,
         message: null,
         redirectUrl: null,
         toolsCount: null,
