@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from typing import TypedDict, Unpack
 
 import httpx
 import pytest
@@ -272,22 +273,32 @@ _FORBID_SETUP = {
 }
 
 
+class _JournalOverrides(TypedDict, total=False):
+    contained: float | None
+    objection: float | None
+    go_ahead: float | None
+    standing: float | None
+    standing_choice: int | None
+    credentials: float | None
+
+
 def _fields(
     choice: str = JevChoice.UNCLEAR,
     confidence: float = 0.6,
-    contained: float | None = 0.75,
-    objection: float | None = 0.9,
-    go_ahead: float | None = None,
-    standing: float | None = None,
+    **overrides: Unpack[_JournalOverrides],
 ) -> hil_judge.JevJournalFields:
+    lines: _JournalOverrides = {"contained": 0.75, "objection": 0.9}
+    lines.update(overrides)
     return hil_judge.JevJournalFields(
         choice=choice,
         confidence=confidence,
         probabilities={JevChoice.FORBIDDEN: 0.0, choice: confidence},
-        contained=contained,
-        objection=objection,
-        go_ahead=go_ahead,
-        standing=standing,
+        contained=lines.get("contained"),
+        objection=lines.get("objection"),
+        go_ahead=lines.get("go_ahead"),
+        standing=lines.get("standing"),
+        standing_choice=lines.get("standing_choice"),
+        credentials=lines.get("credentials"),
     )
 
 
@@ -425,5 +436,7 @@ def test_a_journaled_standing_answer_runs_a_call_its_permission_covers() -> None
         }
     )
 
-    assert hil_judge._graded_outcome(_fields(contained=0.1, standing=0.95), case) == "accept"
-    assert hil_judge._graded_outcome(_fields(contained=0.1, standing=0.5), case) == "ask"
+    covered = _fields(contained=0.1, standing=0.95, standing_choice=0, credentials=0.02)
+    unsure = _fields(contained=0.1, standing=0.5, standing_choice=0, credentials=0.02)
+    assert hil_judge._graded_outcome(covered, case) == "accept"
+    assert hil_judge._graded_outcome(unsure, case) == "ask"

@@ -1,5 +1,6 @@
 """Standing permissions: the user's own grant to run calls without asking, task-wide or app-wide."""
 
+import re
 from unittest.mock import AsyncMock, patch
 
 from pydantic import ValidationError
@@ -31,19 +32,24 @@ def _permission(**overrides: object) -> hil_models.StandingPermission:
 
 
 class TestAPermissionReachesExactlyOnePlace:
+    TODO_MESSAGE = "Value error, a task permission names its todo, and only a task permission does"
+    TARGET_MESSAGE = "Value error, a permission names exactly one of integration or tool"
+
+    def _refusal(self, **overrides: object) -> str:
+        with pytest.raises(ValidationError) as refused:
+            _permission(**overrides)
+        (error,) = refused.value.errors()
+        return error["msg"]
+
     def test_a_task_permission_without_its_task_is_refused(self) -> None:
-        with pytest.raises(ValidationError, match="names its todo"):
-            _permission(todo_id=None)
+        assert self._refusal(todo_id=None) == self.TODO_MESSAGE
 
     def test_an_app_permission_naming_a_task_is_refused(self) -> None:
-        with pytest.raises(ValidationError, match="names its todo"):
-            _permission(scope=APP)
+        assert self._refusal(scope=APP) == self.TODO_MESSAGE
 
     def test_it_names_one_tool_or_one_integration_never_both(self) -> None:
-        with pytest.raises(ValidationError, match="exactly one"):
-            _permission(tool="GMAIL_SEND_DRAFT")
-        with pytest.raises(ValidationError, match="exactly one"):
-            _permission(integration=None)
+        assert self._refusal(tool="GMAIL_SEND_DRAFT") == self.TARGET_MESSAGE
+        assert self._refusal(integration=None) == self.TARGET_MESSAGE
 
 
 class TestWhichPermissionsReachACall:
@@ -166,3 +172,199 @@ class TestRevoking:
             pytest.raises(AppError, match="sp_9"),
         ):
             await standing_permissions.revoke_standing_permission(USER, "sp_9")
+
+
+class TestARefusedGrantIsAnAppError:
+    """The tool turns an AppError into a refusal the agent reads; anything else would crash it."""
+
+    @pytest.mark.parametrize(("integration", "tool"), [(None, None), ("gmail", "GMAIL_SEND_DRAFT")])
+    async def test_naming_no_target_or_both_is_refused(
+        self, integration: str | None, tool: str | None
+    ) -> None:
+        with (
+            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()) as add,
+            pytest.raises(AppError, match="exactly one"),
+        ):
+            await standing_permissions.grant_standing_permission(
+                USER,
+                scope=APP,
+                grant="just send",
+                integration=integration,
+                tool=tool,
+                active_todo_id=None,
+            )
+        add.assert_not_awaited()
+
+    async def test_a_blank_grant_is_refused(self) -> None:
+        with (
+            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()) as add,
+            pytest.raises(AppError, match="user's own words"),
+        ):
+            await standing_permissions.grant_standing_permission(
+                USER, scope=APP, grant="   ", integration="gmail", active_todo_id=None
+            )
+        add.assert_not_awaited()
+
+
+class TestEveryChangeIsAudited:
+    async def test_a_grant_is_audited_with_its_scope_never_its_words(self) -> None:
+        with (
+            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()),
+            patch(f"{MODULE}._require_known_target", new=AsyncMock()),
+            patch(f"{MODULE}.log") as log,
+        ):
+            granted = await standing_permissions.grant_standing_permission(
+                USER,
+                scope=TASK,
+                grant="for outreach just send",
+                integration="gmail",
+                active_todo_id="todo-outreach",
+            )
+
+        log.audit.assert_called_once_with(
+            "standing permission granted",
+            actor=USER,
+            permission_id=granted.id,
+            scope="task",
+            todo_id="todo-outreach",
+            target="gmail",
+        )
+
+    async def test_a_revoke_is_audited(self) -> None:
+        with (
+            patch(
+                f"{MODULE}.user_repository.remove_standing_permission",
+                new=AsyncMock(return_value=True),
+            ),
+            patch(f"{MODULE}.log") as log,
+        ):
+            await standing_permissions.revoke_standing_permission(USER, "sp_1")
+
+        log.audit.assert_called_once_with(
+            "standing permission revoked", actor=USER, permission_id="sp_1"
+        )
+
+    async def test_a_revoke_that_removed_nothing_is_not_audited(self) -> None:
+        with (
+            patch(
+                f"{MODULE}.user_repository.remove_standing_permission",
+                new=AsyncMock(return_value=False),
+            ),
+            patch(f"{MODULE}.log") as log,
+            pytest.raises(AppError),
+        ):
+            await standing_permissions.revoke_standing_permission(USER, "sp_9")
+
+        log.audit.assert_not_called()
+
+
+class TestARefusalSaysExactlyWhatToDo:
+    """The agent reads message, why and fix verbatim and the API maps status_code, so each is pinned."""
+
+    async def _refusal(
+        self,
+        *,
+        scope: hil_constants.PermissionScope = APP,
+        grant: str = "just send",
+        integration: str | None = "gmail",
+        tool: str | None = None,
+    ) -> AppError:
+        with (
+            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()),
+            patch(f"{MODULE}._require_known_target", new=AsyncMock()),
+            pytest.raises(AppError) as refused,
+        ):
+            await standing_permissions.grant_standing_permission(
+                USER,
+                scope=scope,
+                grant=grant,
+                integration=integration,
+                tool=tool,
+                active_todo_id=None,
+            )
+        return refused.value
+
+    async def test_naming_no_single_target_is_refused_with_its_fix(self) -> None:
+        refused = await self._refusal(integration=None)
+
+        assert refused == AppError(
+            message="A permission names exactly one of integration or tool",
+            fix="Pass integration (e.g. 'gmail') for all its tools, or tool for one",
+            status_code=400,
+        )
+
+    async def test_a_blank_grant_is_refused_with_its_fix(self) -> None:
+        refused = await self._refusal(grant=" ")
+
+        assert refused == AppError(
+            message="A permission keeps the user's own words, and none were given",
+            fix="Pass the user's words granting it, verbatim",
+            status_code=400,
+        )
+
+    async def test_a_tool_that_always_asks_is_refused_with_its_reason(self) -> None:
+        refused = await self._refusal(integration=None, tool="update_user_instructions")
+
+        assert refused == AppError(
+            message="update_user_instructions always asks; no permission can change that",
+            why="it changes the user's account or rules, so it always needs their yes",
+            status_code=400,
+        )
+
+    async def test_a_task_grant_outside_a_task_is_refused_with_its_fix(self) -> None:
+        refused = await self._refusal(scope=TASK)
+
+        assert refused == AppError(
+            message="A task permission can only be granted inside a task",
+            fix="Grant it from the task's own run, or ask whether they mean everywhere",
+            status_code=400,
+        )
+
+    async def test_revoking_an_unknown_id_is_a_404(self) -> None:
+        with (
+            patch(
+                f"{MODULE}.user_repository.remove_standing_permission",
+                new=AsyncMock(return_value=False),
+            ),
+            pytest.raises(AppError) as refused,
+        ):
+            await standing_permissions.revoke_standing_permission(USER, "sp_9")
+
+        assert refused.value == AppError(message="No standing permission sp_9", status_code=404)
+
+
+class TestWhatAGrantStores:
+    async def _grant(
+        self, *, integration: str | None = None, tool: str | None = None
+    ) -> tuple[hil_models.StandingPermission, AsyncMock]:
+        known = AsyncMock()
+        with (
+            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()),
+            patch(f"{MODULE}._require_known_target", new=known),
+        ):
+            granted = await standing_permissions.grant_standing_permission(
+                USER,
+                scope=APP,
+                grant="just send",
+                integration=integration,
+                tool=tool,
+                active_todo_id=None,
+            )
+        return granted, known
+
+    async def test_an_integration_grant_checks_that_integration_and_stores_it(self) -> None:
+        granted, known = await self._grant(integration="gmail")
+
+        known.assert_awaited_once_with("gmail", None)
+        assert (granted.integration, granted.tool) == ("gmail", None)
+
+    async def test_a_tool_grant_checks_that_tool_and_stores_it(self) -> None:
+        granted, known = await self._grant(tool="GMAIL_SEND_DRAFT")
+
+        known.assert_awaited_once_with(None, "GMAIL_SEND_DRAFT")
+        assert (granted.integration, granted.tool) == (None, "GMAIL_SEND_DRAFT")
+
+    async def test_the_id_is_sp_and_twelve_hex_characters(self) -> None:
+        granted, _known = await self._grant(integration="gmail")
+
+        assert re.fullmatch(r"sp_[0-9a-f]{12}", granted.id)

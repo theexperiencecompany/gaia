@@ -14,6 +14,7 @@ from app.models.hil_models import StandingPermission
 from app.services.hil.intent import GrantedPermission
 from app.services.tools.tools_service import get_integration_tool_list
 from app.utils.errors import AppError
+from shared.py.wide_events import log
 
 
 async def grant_standing_permission(
@@ -30,6 +31,18 @@ async def grant_standing_permission(
     Raises AppError for a TASK grant outside a task, a tool that always asks, or an
     unknown tool or integration.
     """
+    if (integration is None) == (tool is None):
+        raise AppError(
+            message="A permission names exactly one of integration or tool",
+            fix="Pass integration (e.g. 'gmail') for all its tools, or tool for one",
+            status_code=400,
+        )
+    if not grant.strip():
+        raise AppError(
+            message="A permission keeps the user's own words, and none were given",
+            fix="Pass the user's words granting it, verbatim",
+            status_code=400,
+        )
     if tool in ALWAYS_ASK_TOOLS:
         raise AppError(
             message=f"{tool} always asks; no permission can change that",
@@ -52,6 +65,15 @@ async def grant_standing_permission(
         grant=grant.strip(),
     )
     await user_repository.add_standing_permission(user_id, permission)
+    # The grant's words stay out of the audit trail: only who, which and where it reaches.
+    log.audit(
+        "standing permission granted",
+        actor=user_id,
+        permission_id=permission.id,
+        scope=permission.scope.value,
+        todo_id=permission.todo_id,
+        target=permission.tool or permission.integration,
+    )
     return permission
 
 
@@ -59,6 +81,7 @@ async def revoke_standing_permission(user_id: str, permission_id: str) -> None:
     """Remove one permission; raises AppError when the user has none by that id."""
     if not await user_repository.remove_standing_permission(user_id, permission_id):
         raise AppError(message=f"No standing permission {permission_id}", status_code=404)
+    log.audit("standing permission revoked", actor=user_id, permission_id=permission_id)
 
 
 def applicable_permissions(

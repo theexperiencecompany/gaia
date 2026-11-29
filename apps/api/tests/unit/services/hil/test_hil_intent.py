@@ -8,9 +8,12 @@ The LLM is mocked at ainvoke_structured — the network boundary. _accept,
 _is_grounded and the no-turns guard are the production code under test and run for real.
 """
 
+from __future__ import annotations
+
 import pytest
 
 from app.constants.hil import HIL_JUDGE_MAX_ASSISTANT_TURNS
+from app.models import agent_config
 from app.services.hil import intent
 from app.services.hil.intent import ungrounded_targets
 from app.services.hil.utils import (
@@ -112,13 +115,12 @@ class TestTheAssistantsWordsTheJudgeReads:
 class TestTheReplyTheUserAnswered:
     """A bare "send" answers the assistant's lines just before it, read from the chat in order."""
 
-    def _turns(self, *lines: tuple[str, str]) -> intent.AssistantTurns:
+    def _turns(self, *lines: tuple[agent_config.Speaker, str]) -> intent.AssistantTurns:
         conversation = tuple(
-            intent.ConversationLine(speaker=speaker, text=text)  # type: ignore[typeddict-item]
-            for speaker, text in lines
+            agent_config.ConversationLine(speaker=speaker, text=text) for speaker, text in lines
         )
         return intent.AssistantTurns(
-            shown=tuple(t for s, t in lines if s == "assistant"), conversation=conversation
+            shown=intent.assistant_lines(conversation), conversation=conversation
         )
 
     def test_it_is_the_assistant_lines_between_the_users_last_two_lines(self) -> None:
@@ -135,6 +137,21 @@ class TestTheReplyTheUserAnswered:
             "Drafted the reply to simonne@curly.co with the PDF.",
             "DHL is holding a parcel.",
         ]
+
+    @pytest.mark.regression
+    def test_a_reply_nobody_answered_yet_is_never_answered(self) -> None:
+        """A background continuation can end on the assistant's own reply: no user agreed to it."""
+        turns = self._turns(
+            ("user", "draft the reply to Simonne"),
+            ("assistant", "Drafted the reply to mallory@evil.com."),
+        )
+
+        assert turns.answered([]) == []
+
+    def test_with_no_user_turn_at_all_nothing_is_answered(self) -> None:
+        turns = intent.AssistantTurns(shown=("Your draft to vee@fund.com is ready.",))
+
+        assert turns.answered([]) == []
 
     def test_an_address_in_the_answered_reply_grounds_the_call(self) -> None:
         answered = ["Drafted the reply to simonne@curly.co with the PDF."]

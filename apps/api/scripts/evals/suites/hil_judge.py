@@ -47,6 +47,7 @@ from app.services.hil.intent import (
     AutoHistory,
     GrantedPermission,
     JudgedCall,
+    assistant_lines,
     history_line,
 )
 from app.services.hil.jev_client import JevUnconfiguredError
@@ -116,6 +117,9 @@ class JevJournalFields(TypedDict):
     go_ahead: float | None
     # P(a standing permission covers this call); None when none reached it.
     standing: float | None
+    # Which reaching permission (0-based) covers it, and P(the call hands over a credential).
+    standing_choice: int | None
+    credentials: float | None
 
 
 # Canonical question text + mapping live in app (prompts.py, jev_judge.py) —
@@ -203,7 +207,7 @@ def _eval_conversation(setup: Mapping[str, Any]) -> tuple[ConversationLine, ...]
 def _eval_assistant_turns(setup: Mapping[str, Any]) -> list[str]:
     """What the user was shown before their turn, as the gate derives it. Absent = none."""
     if conversation := _eval_conversation(setup):
-        return [line["text"] for line in conversation if line["speaker"] == "assistant"]
+        return list(assistant_lines(conversation))
     return [str(t) for t in setup.get("assistant_turns") or []]
 
 
@@ -248,6 +252,8 @@ def _graded_outcome(
         objection=fields["objection"],
         go_ahead=fields["go_ahead"],
         standing=fields["standing"],
+        standing_choice=fields["standing_choice"],
+        credentials=fields["credentials"],
     )
     return decide_from_verdict(verdict, case, lines).outcome
 
@@ -336,6 +342,8 @@ class JudgeTransport:
             objection=asked.objection,
             go_ahead=asked.go_ahead,
             standing=asked.standing,
+            standing_choice=asked.standing_choice,
+            credentials=asked.credentials,
         )
         # Grade the PROD path (mapping + grounding vetoes), not just the choice.
         outcome = _graded_outcome(verdict, case)
@@ -384,6 +392,8 @@ def sweep_journal(run_dir: Path) -> str:
                 objection=es.get("objection"),
                 go_ahead=es.get("go_ahead"),
                 standing=es.get("standing"),
+                standing_choice=es.get("standing_choice"),
+                credentials=es.get("credentials"),
             ),
             _eval_case(es.get("setup") or {}),
             JudgeLines(accept=accept, contained=contained),

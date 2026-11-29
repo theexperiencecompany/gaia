@@ -112,6 +112,12 @@ JEV_GO_AHEAD_QUESTION_KEY = "go_ahead"
 HIL_JEV_STANDING_LINE = 0.85
 #: The standing question, asked only when a permission the user granted reaches the call.
 JEV_STANDING_QUESTION_KEY = "standing"
+#: Its "no permission covers it" choice; the others are permission_<number>.
+JEV_STANDING_NONE_CHOICE = "none"
+#: Asked with it: does the call hand anyone a credential? A permission never runs one.
+JEV_CREDENTIALS_QUESTION_KEY = "credentials"
+# A permission runs a call only while P(it carries a credential) stays under this.
+HIL_JEV_STANDING_MAX_CREDENTIALS = 0.15
 #: The longest grant a standing permission keeps: the user's own words, never a document.
 STANDING_PERMISSION_MAX_CHARS = 500
 

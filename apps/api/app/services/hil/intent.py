@@ -15,6 +15,7 @@ Fails toward asking on: no user turns, judge error, malformed output, an
 ungrounded quote, instruction-like arguments, or shipping secrets outward.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 import json
@@ -185,16 +186,24 @@ class AssistantTurns:
     def answered(self, user_messages: list[str]) -> list[str]:
         """Return the assistant lines the user's latest line answers: those since their previous one.
 
-        With no recorded chat the order is unknown, so only the last reply shown counts.
+        Nothing is answered until the user has replied: a chat ending on the assistant's own
+        line (a background continuation) answers nothing. With no recorded chat the order is
+        unknown, so only the last reply shown counts, and only once the user said something.
         """
         if not self.conversation:
-            return list(self.shown[-1:])
-        lines = self.transcript(user_messages)
-        while lines and lines[-1]["speaker"] == "user":
-            lines.pop()
+            return list(self.shown[-1:]) if user_messages else []
         answered: list[str] = []
-        while lines and lines[-1]["speaker"] == "assistant":
-            answered.insert(0, lines.pop()["text"])
+        replied = False
+        line: ConversationLine
+        for line in reversed(self.transcript(user_messages)):
+            if line["speaker"] == "user":
+                if answered:
+                    break
+                replied = True
+            elif not replied:
+                return []
+            else:
+                answered.insert(0, line["text"])
         return answered
 
     def recent_shown(self) -> list[str]:
@@ -524,3 +533,13 @@ def _mentions(source: str, phrase: str) -> bool:
     "ann x com" is not in "joann x com": an address the user named never grounds one it ends.
     """
     return f" {phrase} " in f" {source} "
+
+
+def assistant_lines(conversation: Sequence[ConversationLine]) -> tuple[str, ...]:
+    """Return the assistant's lines of a conversation, in order: what the user was shown."""
+    shown: list[str] = []
+    line: ConversationLine
+    for line in conversation:
+        if line["speaker"] == "assistant":
+            shown.append(line["text"])
+    return tuple(shown)

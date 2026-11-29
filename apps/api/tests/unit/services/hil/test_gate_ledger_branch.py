@@ -16,7 +16,7 @@ from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import AUTO_ASK_NOTE, HIL_APPROVAL_TIMEOUT_SECONDS, HIL_STATUS_KWARG
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
-from app.models import hil_models, mail_models
+from app.models import agent_config, hil_models, mail_models
 from app.models.conversation_log_models import ApprovalRequested
 from app.models.hil_models import (
     ApprovalDetail,
@@ -799,7 +799,7 @@ class TestLedgerAutoMode:
         gate_seams.policy.return_value = "auto"
         messages = [AIMessage(content="Fetched both drafts.")]
 
-        chat = [
+        chat: list[agent_config.ConversationLine] = [
             {
                 "speaker": "assistant",
                 "text": "Drafted the reply to Simonne with the invoice attached.",
@@ -813,7 +813,7 @@ class TestLedgerAutoMode:
         assert gate_seams.judge.await_args.kwargs["assistant"] == intent.AssistantTurns(
             shown=("Drafted the reply to Simonne with the invoice attached.",),
             run=("Fetched both drafts.",),
-            conversation=tuple(chat),  # type: ignore[arg-type]
+            conversation=tuple(chat),
         )
 
     async def test_a_malformed_conversation_reads_as_none(self, gate_seams: GateSeams) -> None:
@@ -991,6 +991,33 @@ class TestLedgerAutoMode:
             intent.GrantedPermission(
                 scope=hil_constants.PermissionScope.TASK,
                 grant="for outreach you don't ask, just send",
+            ),
+        )
+
+    async def test_a_tool_permission_reaches_only_the_call_to_that_tool(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        gate_seams.prefs.side_effect = None
+        gate_seams.prefs.return_value = hil_models.HILPreferences(
+            standing_permissions=[
+                hil_models.StandingPermission(
+                    id=f"sp_{tool}",
+                    scope=hil_constants.PermissionScope.APP,
+                    tool=tool,
+                    grant=f"never ask me before {tool}",
+                )
+                for tool in (GATED_TOOL, "GMAIL_DELETE_THREAD")
+            ]
+        )
+
+        await gate.decide_tool_call(gated_request())
+
+        (context,) = gate_seams.judge.await_args.args
+        assert context.permissions == (
+            intent.GrantedPermission(
+                scope=hil_constants.PermissionScope.APP,
+                grant=f"never ask me before {GATED_TOOL}",
             ),
         )
 

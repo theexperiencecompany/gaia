@@ -67,6 +67,7 @@ from app.services.hil.intent import (
     AutoHistory,
     IntentDecision,
     JudgedCall,
+    assistant_lines,
     judge_intent,
     summarize_history,
 )
@@ -437,6 +438,7 @@ async def _judge(
         log.warning(f"{LogTag.HIL} tool and integration unresolved; asking", tool_name=call.name)
         return IntentDecision("ask", _TOOL_UNRESOLVED_REASON)
     # A deny rule is a security input: unreadable, the gate fails closed rather than judging without it.
+    configurable: AgentConfigurable = configurable_of(request)
     prefs = await get_hil_preferences(context.user_id)
     never_auto = hil_tool_key(call.name, mcp_tool_identity(tool)) in prefs.never_auto_tools
     try:
@@ -461,7 +463,7 @@ async def _judge(
             error_type=type(e).__name__,
         )
         return IntentDecision("ask", _DRAFT_UNREADABLE_REASON)
-    own = await _own_addresses(context.user_id, integration, configurable_of(request))
+    own = await _own_addresses(context.user_id, integration, configurable)
     judged = replace(judged, grounded_targets=(*judged.grounded_targets, *own))
     decision = await judge_intent(
         AutoContext(
@@ -474,7 +476,7 @@ async def _judge(
                 prefs.standing_permissions,
                 tool_name=call.name,
                 integration=integration,
-                active_todo_id=configurable_of(request).get("active_todo_id"),
+                active_todo_id=configurable.get("active_todo_id"),
             ),
             standing_rules=tuple(
                 text
@@ -490,9 +492,7 @@ async def _judge(
         # may ground a pick from a list; this run's own messages are context alone.
         prior_calls=prior_tool_calls(request.state, call.id),
         assistant=AssistantTurns(
-            shown=tuple(
-                line["text"] for line in context.conversation if line["speaker"] == "assistant"
-            ),
+            shown=assistant_lines(context.conversation),
             run=tuple(recent_assistant_turns(request.state)),
             conversation=context.conversation,
         ),
