@@ -27,6 +27,8 @@ _AWS_ID = "AKIAIOSFODNN7EXAMPLE"
 _AWS_SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"  # pragma: allowlist secret
 _NPM = "npm_0123456789abcdefABCDEF01234567"  # pragma: allowlist secret
 _SLASH_B64 = "/9j4AAQSkZJRgABAQAAAQABAAD+2wBDAAg="  # pragma: allowlist secret
+# Lowercase and digits only: two character classes is enough to read as a token.
+_HEX = "9f86d081884c7d659a2feaa0c55ad015"  # pragma: allowlist secret
 
 
 def _aws() -> ConnectorSpec:
@@ -78,6 +80,8 @@ def test_a_rest_key_reaches_the_helper_rendered_with_its_base_url() -> None:
         "headers": {"Authorization": f"Bearer {TOKEN}"},
         "query": {},
     }
+    assert (bound.files, bound.capture_paths) == ((), ())
+    assert bound.secrets == (TOKEN, f"Bearer {TOKEN}")
 
 
 def test_http_basic_is_rendered_from_its_two_templates() -> None:
@@ -161,8 +165,25 @@ def test_a_binding_never_shows_the_values_it_carries_in_a_repr() -> None:
 
 
 def test_a_credential_of_a_kind_the_spec_no_longer_offers_is_refused() -> None:
-    with pytest.raises(CredentialMismatchError):
+    login_only = make_connector_spec(
+        "cli",
+        auth=[
+            {
+                "kind": "cli_login",
+                "args": ["auth", "login"],
+                "url_pattern": r"(https://github\.com/login/device)",
+                "captures": ["~/.config/gh"],
+            }
+        ],
+    )
+
+    with pytest.raises(CredentialMismatchError) as no_login:
         bind(make_connector_spec("cli"), CliLoginCredential(files={"~/.config/gh/x": b"t"}))
+    with pytest.raises(CredentialMismatchError) as no_key:
+        bind(login_only, KeyCredential(values={"token": TOKEN}))
+
+    assert str(no_login.value) == "the spec no longer offers a CLI login"
+    assert str(no_key.value) == "the spec no longer offers a key"
 
 
 @pytest.mark.parametrize(
@@ -175,6 +196,10 @@ def test_a_credential_of_a_kind_the_spec_no_longer_offers_is_refused() -> None:
         (f"//registry.npmjs.org/:_authToken={_NPM}", [_NPM]),
         (f"API_KEY={_NPM}\n", [_NPM]),
         (f"secret: {_SLASH_B64}", [_SLASH_B64]),
+        (f"token: {_HEX}", [_HEX]),
+        ("dir: /home/User/Config0123456789abcdef", ["/home/User/Config0123456789abcdef"]),
+        ("key: abcdef0123456789abcdef0123", ["abcdef0123456789abcdef0123"]),
+        ("abcdefghijklmnopqrstuvwxyzabcd", []),
     ],
 )
 def test_token_shaped_runs_in_a_config_file_are_secrets_and_paths_are_not(
@@ -247,6 +272,10 @@ def test_a_sqlite_file_that_does_not_open_still_gives_up_its_token_runs() -> Non
     torn = b"SQLite format 3\x00" + b"\x00" * 84 + f" {TOKEN} ".encode()
 
     assert TOKEN in secrets_in_file(torn)
+
+
+def test_a_config_file_that_is_not_utf8_still_gives_up_its_token() -> None:
+    assert secrets_in_file(b"\xff\xfe" + f"token: {TOKEN}".encode()) == [TOKEN]
 
 
 def test_a_login_is_written_back_only_when_the_cli_changed_it() -> None:

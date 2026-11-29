@@ -31,6 +31,7 @@ from app.agents.core.integration_capabilities import (
 )
 from app.config.settings import settings
 from app.constants.cache import MCP_TOOLS_CACHE_KEY
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import (
     INTEGRATION_STATUS_UPDATE_EVENT,
     MAX_ACCOUNTS_PER_INTEGRATION,
@@ -108,6 +109,7 @@ from app.services.integrations.user_integrations import (
 from tests.connector_factories import approval_of, make_connector_spec
 from tests.factories import make_oauth_integration
 from tests.helpers import captured_wide_event
+from tests.integration_account_factories import make_integration_account, make_integration_record
 
 # ---------------------------------------------------------------------------
 # Shared constants & helpers
@@ -3417,6 +3419,54 @@ class TestDisconnectIntegration:
         with pytest.raises(ValueError, match="disconnect not supported"):
             await disconnect_integration(USER_ID, "x")
 
+    @pytest.mark.parametrize(
+        ("source", "withdrawn", "kept_in_workspace"),
+        [
+            pytest.param("platform", False, False, id="catalog connector leaves the workspace"),
+            pytest.param("custom", True, False, id="withdrawn connector leaves the workspace"),
+            pytest.param("custom", False, True, id="published connector stays to reconnect"),
+        ],
+    )
+    async def test_a_disconnected_connector_leaves_the_workspace_unless_it_can_reconnect(
+        self, source: str, withdrawn: bool, kept_in_workspace: bool
+    ) -> None:
+        connector = ResolvedIntegration(
+            integration_id="conn-1",
+            name="Resend",
+            description="",
+            category="connector",
+            managed_by=MANAGED_BY_CONNECTOR,
+            source=source,
+            requires_auth=True,
+            auth_type="bearer",
+            mcp_config=None,
+            platform_integration=None,
+            custom_doc=None,
+            no_longer_published=withdrawn,
+        )
+
+        async def as_seen_by(integration_id: str, user_id: str) -> ResolvedIntegration | None:
+            return connector if (integration_id, user_id) == ("conn-1", USER_ID) else None
+
+        module = "app.services.integrations.integration_connection_service"
+        with (
+            patch(f"{module}.IntegrationResolver.resolve_for_user", side_effect=as_seen_by),
+            patch(f"{module}.disconnect_connector", new_callable=AsyncMock) as forget_key,
+            patch(f"{module}.remove_user_integration", new_callable=AsyncMock) as remove,
+            patch(f"{module}.update_user_integration_status", new_callable=AsyncMock) as reset,
+            patch(f"{module}._invalidate_caches", new_callable=AsyncMock),
+        ):
+            result = await disconnect_integration(USER_ID, "conn-1")
+
+        assert result.message == "Successfully disconnected Resend"
+        forget_key.assert_awaited_once_with(USER_ID, "conn-1")
+        if kept_in_workspace:
+            reset.assert_awaited_once_with(USER_ID, "conn-1", IntegrationStatus.CREATED)
+            remove.assert_not_awaited()
+        else:
+            remove.assert_awaited_once_with(USER_ID, "conn-1")
+            reset.assert_not_awaited()
+
 
 class TestInvalidateCaches:
     @patch(
@@ -3852,15 +3902,48 @@ async def test_disconnecting_an_owned_connector_forgets_the_key_but_keeps_the_co
 
 
 async def test_removing_a_connected_connector_from_the_workspace_drops_its_row() -> None:
-    record = MagicMock(accounts=[MagicMock()])
+    record = make_integration_record(
+        make_integration_account("ca_1"), user_id=USER_ID, integration_id=CUSTOM_INTEGRATION_ID
+    )
     with (
         patch(f"{_CONNECTION_SERVICE}.get_account_record", AsyncMock(return_value=record)),
-        patch(f"{_CONNECTION_SERVICE}.disconnect_integration", new_callable=AsyncMock),
         patch(
-            f"{_CONNECTION_SERVICE}.remove_user_integration", AsyncMock(return_value=True)
+            f"{_CONNECTION_SERVICE}.disconnect_integration", new_callable=AsyncMock
+        ) as disconnect,
+        patch(
+            f"{_CONNECTION_SERVICE}.remove_user_integration", AsyncMock(return_value=False)
         ) as remove,
     ):
         removed = await remove_from_workspace(USER_ID, CUSTOM_INTEGRATION_ID)
 
-    assert removed
+    assert removed is True
+    disconnect.assert_awaited_once_with(USER_ID, CUSTOM_INTEGRATION_ID)
+    remove.assert_awaited_once_with(USER_ID, CUSTOM_INTEGRATION_ID)
+
+
+@pytest.mark.parametrize(
+    "has_record", [pytest.param(False, id="no record"), pytest.param(True, id="no accounts")]
+)
+@pytest.mark.parametrize("row_removed", [True, False])
+async def test_removing_an_integration_with_no_accounts_only_drops_its_row(
+    has_record: bool, row_removed: bool
+) -> None:
+    record = (
+        make_integration_record(user_id=USER_ID, integration_id=CUSTOM_INTEGRATION_ID)
+        if has_record
+        else None
+    )
+    with (
+        patch(f"{_CONNECTION_SERVICE}.get_account_record", AsyncMock(return_value=record)),
+        patch(
+            f"{_CONNECTION_SERVICE}.disconnect_integration", new_callable=AsyncMock
+        ) as disconnect,
+        patch(
+            f"{_CONNECTION_SERVICE}.remove_user_integration", AsyncMock(return_value=row_removed)
+        ) as remove,
+    ):
+        removed = await remove_from_workspace(USER_ID, CUSTOM_INTEGRATION_ID)
+
+    assert removed is row_removed
+    disconnect.assert_not_awaited()
     remove.assert_awaited_once_with(USER_ID, CUSTOM_INTEGRATION_ID)

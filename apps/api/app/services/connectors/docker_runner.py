@@ -86,6 +86,8 @@ _CALL_USER_SETUP = (
     f"--home-dir {SANDBOX_USER_HOME} --no-create-home --shell /bin/sh {_RUN_AS}\n"
 )
 
+# Any bytes, not None, make spawn_process pipe stdin; none of them are written.
+_OPEN_STDIN = b""  # pragma: no mutate
 # What docker cp prints for a path the container never wrote.
 _NO_SUCH_PATH = "Could not find the file"
 
@@ -199,7 +201,7 @@ def _image_script(packages: tuple[InstallPackage, ...]) -> str:
 
 def _image_inputs(packages: tuple[InstallPackage, ...]) -> bytes:
     """Return everything baked into a call image, so its hash names the image."""
-    return "\0".join(
+    return "\0".join(  # pragma: no mutate — any separator names the same inputs
         (LOCAL_SANDBOX_IMAGE, _image_script(packages), _ENTRYPOINT_SOURCE, REST_HELPER_SOURCE)
     ).encode()
 
@@ -213,7 +215,8 @@ def _helpers_tar() -> bytes:
             (REST_HELPER_PATH, REST_HELPER_SOURCE),
         ):
             data = text.encode()
-            info = tarfile.TarInfo(name=path.lstrip("/"))
+            # Strips the same leading /.
+            info = tarfile.TarInfo(name=path.lstrip("/"))  # pragma: no mutate
             info.size = len(data)
             info.mode = 0o644
             tar.addfile(info, io.BytesIO(data))
@@ -222,7 +225,8 @@ def _helpers_tar() -> bytes:
 
 async def _ensure_image(image: str, request: RunRequest, started: float) -> RunResult | None:
     """Build the call image unless it exists; None when it is ready, else the install failure."""
-    async with _build_locks.setdefault(image, asyncio.Lock()):
+    # A shared key only serializes builds.
+    async with _build_locks.setdefault(image, asyncio.Lock()):  # pragma: no mutate
         rc, _, _ = await run_docker("image", "inspect", "--format", "{{.Id}}", image)
         if rc == 0:
             return None
@@ -468,13 +472,15 @@ class _DockerLogin:
         self._name = name
         # The login's env is plain (no secret), so it may sit in the host's argv.
         self._env_args = [arg for key, value in env.items() for arg in ("--env", f"{key}={value}")]
-        self._proc: asyncio.subprocess.Process | None = None
-        self._output = LoginOutput()
-        self._waiter: asyncio.Task[None] | None = None
+        # login() starts a command before anything reads these, so their first values are never seen.
+        self._proc: asyncio.subprocess.Process | None = None  # pragma: no mutate
+        self._output = LoginOutput()  # pragma: no mutate
+        self._waiter: asyncio.Task[None] | None = None  # pragma: no mutate
 
     async def start(self, argv: tuple[str, ...]) -> None:
         proc = await spawn_process(
-            ["docker", "exec", "--interactive", *self._env_args, self._name, *argv], stdin=b""
+            ["docker", "exec", "--interactive", *self._env_args, self._name, *argv],
+            stdin=_OPEN_STDIN,
         )
         # spawn_process pipes stdin when given bytes, and always pipes both output streams.
         assert proc.stdin and proc.stdout and proc.stderr  # pragma: no mutate
@@ -484,7 +490,10 @@ class _DockerLogin:
             asyncio.create_task(pump_stream(proc.stderr, output.add)),
         ]
         self._proc, self._output = proc, output
-        self._waiter = asyncio.create_task(_drain_then_close(proc, pumps, output))
+        # Waiting on the pumps only orders the last chunk before the exit; no test can time that.
+        self._waiter = asyncio.create_task(
+            _drain_then_close(proc, pumps, output)  # pragma: no mutate
+        )
 
     async def read(self, timeout: float) -> str | None:
         return await self._output.read(timeout)
@@ -506,7 +515,8 @@ class _DockerLogin:
         return await capture(self._name, paths)
 
     async def stop(self) -> None:
-        if self._waiter is not None:
+        # The kill below ends the waiter as well; cancelling only ends it sooner.
+        if self._waiter is not None:  # pragma: no mutate
             self._waiter.cancel()
         if self._proc is not None and self._proc.returncode is None:
             self._proc.kill()

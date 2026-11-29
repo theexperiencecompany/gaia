@@ -49,6 +49,14 @@ def test_a_key_in_standard_base64_as_coolify_and_render_generate_it_seals_and_op
     assert ring.open(CELL, ring.seal(CELL, SECRET)).plaintext == SECRET
 
 
+def test_a_value_sealed_by_an_earlier_release_still_opens() -> None:
+    # Sealed once under this fixed key; a change to the key derivation strands every stored row.
+    key = "q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq80="  # pragma: allowlist secret
+    stored = "v2.1.AF50QJ39pma_9w68ALDUL9zwrHPa_t4v0D57ZBknkmL6OskdUJTkOSCgGvCkC4fahbo_r-X9XmwDW0E="
+
+    assert KeyRing.from_settings(key, {}, 1).open(CELL, stored).plaintext == SECRET
+
+
 def test_two_seals_of_one_value_differ() -> None:
     ring = _ring()
 

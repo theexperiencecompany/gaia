@@ -320,6 +320,22 @@ async def test_suggestions_made_after_the_reply_settled_are_added_to_it() -> Non
     assert (reply.text, reply.follow_up_actions, reply.revision) == ("done", ("Book it",), 2)
 
 
+async def test_a_reply_beside_any_other_card_still_gets_its_suggestions() -> None:
+    rt = Runtime()
+    rt.runner.script(
+        [
+            text("Two flights found."),
+            card(),
+            Answered(Replied("Two flights found.")),
+            Finished(Replied("Two flights found.", follow_up_actions=("Book it",))),
+        ]
+    )
+    await send(rt, user("u1"))
+    await run(rt)
+    [reply] = await replies(rt)
+    assert (reply.tool_data, reply.follow_up_actions) == ((CARD,), ("Book it",))
+
+
 async def test_a_reply_waiting_on_a_connect_card_gets_no_suggestions() -> None:
     connect_card: ToolDataEntry = {
         "tool_name": INTEGRATION_CONNECTION_CARD,

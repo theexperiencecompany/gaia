@@ -106,8 +106,11 @@ async def test_a_direct_run_carries_the_stream_identity_the_approval_gate_requir
     user_doc.name = "Dev User"
     with patch(f"{MODULE}.require_dev_user", AsyncMock(return_value=user_doc)):
         configurable, _, cid = await _dev_base_configurable("dev@gaia.local", None, "executor")
+        again, _, _ = await _dev_base_configurable("dev@gaia.local", cid, "executor")
 
     assert configurable.get("stream_id")
+    # Per-run records (blocked integrations, approvals) key on it, so a later run must not inherit them.
+    assert again.get("stream_id") != configurable.get("stream_id")
     assert (configurable.get("user_id"), configurable.get("conversation_id")) == ("dev-user-1", cid)
 
 

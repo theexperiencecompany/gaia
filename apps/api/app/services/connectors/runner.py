@@ -195,14 +195,14 @@ class CappedOutput:
         self.capped = False
 
     def add(self, text: str) -> None:
-        if self.capped or not text:
+        if self.capped or not text:  # pragma: no mutate — skips only empty parts
             return
         encoded = text.encode()
         room = self._max_bytes - self._size
         if len(encoded) > room:
             # A cut mid-character drops the partial character rather than inventing one.
             self._parts.append(encoded[:room].decode(errors="ignore"))
-            self._size = self._max_bytes
+            self._size = self._max_bytes  # pragma: no mutate — never read once capped
             self.capped = True
             return
         self._parts.append(text)

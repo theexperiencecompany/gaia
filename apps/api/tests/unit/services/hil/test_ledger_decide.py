@@ -21,6 +21,7 @@ from app.constants.cache import (
     EXECUTOR_BUSY_TTL,
     EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
 )
+from app.constants.connectors import RUN_CONNECTOR_TOOL
 from app.constants.hil import DECISION_HANDOFF_LEASE, ApprovalDecision
 from app.constants.log_tags import LogTag
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
@@ -65,6 +66,7 @@ from shared.py.analytics.catalog.hil import (
     HilRevoked,
 )
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, ApprovalStatus
+from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 from tests.helpers import ledger_facts
 from tests.unit.services.conversation.log_helpers import described
 
@@ -2082,6 +2084,21 @@ class TestDecideLedgerAlwaysToolScope:
     ) -> None:
         repo = _repo(_row(tool_name="update_preferences"))
         with pytest.raises(ToolAlwaysAsksError):
+            await self._decide(repo, decision="approve", scope="always_tool")
+        repo.settle.assert_not_awaited()
+
+    async def test_a_script_on_the_users_own_connector_refuses_the_always_scope(self) -> None:
+        connector_id = "c0ffee00-0000-4000-8000-000000000001"
+        spec = make_connector_spec("sdk")
+        row = _row(
+            tool_name=RUN_CONNECTOR_TOOL,
+            args={"connector_id": connector_id, "argv": ["-c", "print(1)"]},
+        )
+        repo = _repo(row)
+        with (
+            stored_connectors(make_connector_doc(connector_id, USER_ID, spec, name="OpenAI")),
+            pytest.raises(ToolAlwaysAsksError),
+        ):
             await self._decide(repo, decision="approve", scope="always_tool")
         repo.settle.assert_not_awaited()
 
