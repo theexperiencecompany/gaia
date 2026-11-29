@@ -158,7 +158,7 @@ class LoginOutput:
 
     def __init__(self) -> None:
         self._queue: asyncio.Queue[str | None] = asyncio.Queue()
-        self._exited = False
+        self._exited = False  # pragma: no mutate — None reads as False the same
 
     def add(self, text: str) -> None:
         if text:
