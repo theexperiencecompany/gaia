@@ -565,7 +565,7 @@ class TestGetIntegrationTools:
 
         assert response.tools == []
         assert [(t.name, t.group, t.approval_key) for t in response.connector_tools] == [
-            ("GET any path", ConnectorToolGroup.RUNS_FREELY, None),
+            ("Read any of your data", ConnectorToolGroup.RUNS_FREELY, None),
             ("POST /emails", ConnectorToolGroup.ALWAYS_ALLOWED, mine),
         ]
         read_prefs.assert_awaited_once_with(USER_ID)

@@ -11,7 +11,7 @@ from app.models.connector_models import (
 from app.schemas.integrations.responses import ConnectorToolEntry, ConnectorToolGroup
 from app.services.hil.tool_key import ConnectorCommand, parse_hil_tool_key
 
-REST_READS_ROW = "GET any path"
+REST_READS_ROW = "Read any of your data"
 SDK_ROW_DETAIL = "Always asks first"
 
 

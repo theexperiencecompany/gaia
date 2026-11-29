@@ -318,7 +318,7 @@ const CONNECTOR_TOOLS: Record<string, ConnectorTools> = {
     },
   ],
   resend: [
-    { name: "GET any path", group: "runs_freely" },
+    { name: "Read any of your data", group: "runs_freely" },
     {
       name: "POST /emails",
       group: "always_allowed",
