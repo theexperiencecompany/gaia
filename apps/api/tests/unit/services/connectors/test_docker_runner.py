@@ -7,6 +7,7 @@ import json
 import re
 import tarfile
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -482,3 +483,61 @@ def test_the_image_gives_the_call_uid_a_passwd_entry_with_the_runner_home() -> N
 def test_a_different_package_set_runs_in_a_different_image() -> None:
     assert connector_image(()) != connector_image((_PIP_HTTPIE,))
     assert connector_image((_PIP_HTTPIE,)) == connector_image((_PIP_HTTPIE,))
+
+
+_LOGIN_FILES = {"~/.config/gh/hosts.yml": b"oauth_token: gho_new"}
+
+
+async def test_a_call_reads_back_its_capture_paths_from_its_own_container(
+    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    capture = AsyncMock(return_value=_LOGIN_FILES)
+    monkeypatch.setattr(docker_runner, "capture", capture)
+
+    result = await DockerConnectorRunner().run(_request(capture_paths=("~/.config/gh",)))
+
+    name = _name_after(_only(fake_docker.ran("run", "--name")))
+    capture.assert_awaited_once_with(name, ("~/.config/gh",))
+    assert result.captured == _LOGIN_FILES
+
+
+@pytest.mark.parametrize(("timeout_seconds", "capture_paths"), [(0, ("~/.config/gh",)), (30, ())])
+async def test_a_call_reads_nothing_back_when_it_timed_out_or_asked_for_nothing(
+    fake_docker: FakeDocker,
+    monkeypatch: pytest.MonkeyPatch,
+    timeout_seconds: int,
+    capture_paths: tuple[str, ...],
+) -> None:
+    capture = AsyncMock(return_value=_LOGIN_FILES)
+    monkeypatch.setattr(docker_runner, "capture", capture)
+    fake_docker.call_body = _FOREVER if timeout_seconds == 0 else "pass"
+
+    result = await DockerConnectorRunner().run(
+        _request(timeout_seconds=timeout_seconds, capture_paths=capture_paths)
+    )
+
+    capture.assert_not_awaited()
+    assert result.captured is None
+
+
+async def test_a_login_holds_a_detached_container_its_commands_exec_into(
+    fake_docker: FakeDocker,
+) -> None:
+    async with DockerConnectorRunner().login(_request(argv=("gh", "auth", "login"))):
+        pass
+
+    [detached] = [
+        s
+        for s in fake_docker.ran("run", "--detach")
+        if _name_after(s).startswith("gaia-connector-login-")
+        and not _name_after(s).endswith("-proxy")
+    ]
+    name = _name_after(detached)
+    assert detached.args[:4] == ["run", "--detach", "--name", name]
+    assert _only(fake_docker.ran("exec", "--interactive")).args[-4:] == [
+        name,
+        "gh",
+        "auth",
+        "login",
+    ]
+    assert fake_docker.ran("rm", "-f", name) != []

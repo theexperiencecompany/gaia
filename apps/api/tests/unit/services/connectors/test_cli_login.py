@@ -5,12 +5,16 @@ from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis.aioredis
 import pytest
+import time_machine
 
+from app.constants.connectors import CLI_LOGIN_RESULT_TTL_SECONDS, CONNECTOR_NO_SANDBOX_MESSAGE
+from app.db.redis import redis_cache
 from app.models.connector_auth import CliLoginCredential
 from app.models.connector_login import (
     CliLoginCancelled,
@@ -27,6 +31,7 @@ from app.models.integration_models import Integration
 from app.schemas.integrations.responses import ConnectIntegrationResponse
 from app.services.connectors import cli_login
 from app.services.connectors.cli_login import (
+    LoginPrompt,
     LoginUnavailableError,
     cancel_login,
     login_argv,
@@ -38,12 +43,16 @@ from app.services.connectors.cli_login import (
 )
 from app.services.connectors.runner import (
     CapturedFiles,
+    CaptureLimitError,
     RunnerNotReadyError,
     RunOutcome,
     RunRequest,
     failed_before_call,
 )
+from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import load_connector
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.integrations import IntegrationConnectorLoginEnded
 from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 
 MODULE = "app.services.connectors.cli_login"
@@ -93,6 +102,8 @@ class _Session:
     asides: list[tuple[str, ...]] = field(default_factory=list)
     closed: bool = False
     exit_code: int | None = None
+    captured_paths: list[tuple[str, ...]] = field(default_factory=list)
+    capture_error: Exception | None = None
 
     def __post_init__(self) -> None:
         self._current = self.commands.pop(0)
@@ -112,6 +123,12 @@ class _Session:
     async def write(self, text: str) -> None:
         self.writes.append(text)
 
+    def output_more(self, chunk: str) -> None:
+        self._pending.append(chunk)
+
+    def drained(self) -> bool:
+        return not self._pending
+
     async def start(self, argv: tuple[str, ...]) -> None:
         self.started.append(argv)
         self.__post_init__()
@@ -122,7 +139,9 @@ class _Session:
         return self.aside.pop(0)
 
     async def capture(self, paths: tuple[str, ...]) -> CapturedFiles:
-        del paths
+        self.captured_paths.append(paths)
+        if self.capture_error is not None:
+            raise self.capture_error
         return self.captured
 
 
@@ -149,6 +168,9 @@ class _Harness:
     runner: _Runner
     verify: AsyncMock
     tasks: list[asyncio.Task[None]]
+    spawned: list[tuple[str, dict[str, object]]]
+    capture: MagicMock
+    get_runner: AsyncMock
 
     async def finished(self) -> None:
         await asyncio.wait_for(asyncio.gather(*self.tasks), 5)
@@ -166,22 +188,25 @@ async def _harness(
 ) -> AsyncIterator[_Harness]:
     doc: Integration = make_connector_doc(CONNECTOR_ID, USER_ID, spec, name="GitHub CLI")
     tasks: list[asyncio.Task[None]] = []
+    spawned: list[tuple[str, dict[str, object]]] = []
 
-    def spawn(_name: str, coro: Coroutine[Any, Any, None], **_: object) -> asyncio.Task[None]:
+    def spawn(name: str, coro: Coroutine[Any, Any, None], **fields: object) -> asyncio.Task[None]:
+        spawned.append((name, fields))
         task = asyncio.ensure_future(coro)
         tasks.append(task)
         return task
 
     verify_mock = AsyncMock(return_value=verify or _connected())
+    get_runner = AsyncMock(return_value=runner)
     with (
         stored_connectors(doc),
-        patch(f"{MODULE}.get_connector_runner", AsyncMock(return_value=runner)),
+        patch(f"{MODULE}.get_connector_runner", get_runner),
         patch(f"{MODULE}.verify_and_store", verify_mock),
-        patch(f"{MODULE}.capture"),
+        patch(f"{MODULE}.capture") as capture,
         patch(f"{MODULE}.spawn_logged_task", spawn),
         patch(f"{MODULE}._POLL_SECONDS", 0.01),
     ):
-        yield _Harness(runner, verify_mock, tasks)
+        yield _Harness(runner, verify_mock, tasks, spawned, capture, get_runner)
 
 
 async def _until(check: Callable[[CliLoginState | None], bool]) -> CliLoginState | None:
@@ -486,3 +511,398 @@ async def test_a_code_for_a_login_that_is_not_waiting_is_refused(
 ) -> None:
     with pytest.raises(LoginUnavailableError):
         await submit_code(USER_ID, CONNECTOR_ID, "nope", "CODE")
+
+
+def _waiting_for_code(session_id: str, expires_in: timedelta) -> CliLoginWaiting:
+    return CliLoginWaiting(
+        session_id=session_id,
+        expires_at=datetime.now(UTC) + expires_in,
+        verification_url="https://fly.io/x",
+    )
+
+
+def test_a_link_with_no_code_pattern_carries_no_code() -> None:
+    method = _with_login().cli_login
+    assert method is not None
+
+    assert read_prompt(method, "Open https://fly.io/app/auth/cli/abc\n") == LoginPrompt(
+        verification_url="https://fly.io/app/auth/cli/abc", user_code=None, needs_code=False
+    )
+
+
+def test_a_backtracking_link_pattern_gives_up_instead_of_freezing_the_worker() -> None:
+    method = _with_login(url_pattern=r"^(?:(?:a|a)+!|(https://x))").cli_login
+    assert method is not None
+
+    with patch(f"{MODULE}.log"):
+        assert read_prompt(method, "a" * 28) is None
+
+
+def test_a_terminal_login_runs_its_command_exactly_under_script() -> None:
+    spec = _with_login(tty=True)
+    assert spec.cli_login is not None
+
+    assert login_argv(spec, spec.cli_login, ["login", "--no-browser"]) == (
+        "script",
+        "-qfec",
+        "stty cols 500 rows 50; exec gh login --no-browser",
+        "/dev/null",
+    )
+
+
+async def test_a_live_state_is_kept_until_its_deadline_and_an_ended_one_briefly(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    key = cli_login._state_key(USER_ID, CONNECTOR_ID)
+    live = CliLoginStarting(session_id="s-1", expires_at=datetime.now(UTC) + timedelta(seconds=600))
+    await cli_login._save(USER_ID, CONNECTOR_ID, live)
+    live_ttl = await fake_redis.ttl(key)
+
+    await cli_login._save(
+        USER_ID, CONNECTOR_ID, CliLoginCancelled(session_id="s-1", expires_at=live.expires_at)
+    )
+
+    assert CLI_LOGIN_RESULT_TTL_SECONDS + 597 <= live_ttl <= CLI_LOGIN_RESULT_TTL_SECONDS + 600
+    assert (
+        (CLI_LOGIN_RESULT_TTL_SECONDS - 3) * 1000
+        < await fake_redis.pttl(key)
+        <= CLI_LOGIN_RESULT_TTL_SECONDS * 1000
+    )
+
+
+async def test_a_state_redis_refuses_to_keep_fails_loud() -> None:
+    state = CliLoginStarting(session_id="s-1", expires_at=datetime.now(UTC))
+    with (
+        patch(f"{MODULE}.redis_cache.set", AsyncMock(return_value=False)),
+        pytest.raises(RuntimeError) as refused,
+    ):
+        await cli_login._save(USER_ID, CONNECTOR_ID, state)
+
+    assert str(refused.value) == "Redis refused the CLI login state"
+
+
+async def test_a_code_is_kept_only_as_long_as_its_sign_in_and_never_less_than_a_second(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    await cli_login._save(USER_ID, CONNECTOR_ID, _waiting_for_code("s-1", timedelta(seconds=120)))
+    await submit_code(USER_ID, CONNECTOR_ID, "s-1", " CODE ")
+    kept = await fake_redis.ttl(cli_login._code_key("s-1"))
+    await cli_login._save(USER_ID, CONNECTOR_ID, _waiting_for_code("s-2", timedelta(seconds=-30)))
+    await submit_code(USER_ID, CONNECTOR_ID, "s-2", "LATE")
+
+    assert await redis_cache.get(cli_login._code_key("s-1")) == "CODE"
+    assert 117 <= kept <= 120
+    assert 0 < await fake_redis.pttl(cli_login._code_key("s-2")) <= 1000
+
+
+async def test_a_code_redis_refuses_to_keep_fails_loud(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    await cli_login._save(USER_ID, CONNECTOR_ID, _waiting_for_code("s-1", timedelta(seconds=120)))
+    with (
+        patch(f"{MODULE}.redis_cache.set", AsyncMock(return_value=False)),
+        pytest.raises(RuntimeError) as refused,
+    ):
+        await submit_code(USER_ID, CONNECTOR_ID, "s-1", "CODE")
+
+    assert str(refused.value) == "Redis refused the CLI login code"
+
+
+async def test_a_code_for_another_session_is_refused_in_the_users_words(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    await cli_login._save(USER_ID, CONNECTOR_ID, _waiting_for_code("s-1", timedelta(seconds=120)))
+
+    with pytest.raises(LoginUnavailableError) as refused:
+        await submit_code(USER_ID, CONNECTOR_ID, "s-other", "CODE")
+
+    assert str(refused.value) == "That sign-in isn't waiting for a code any more"
+
+
+async def test_cancelling_leaves_an_ended_sign_in_and_no_sign_in_as_they_are(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    await cancel_login(USER_ID, CONNECTOR_ID)
+    assert await login_status(USER_ID, CONNECTOR_ID) is None
+
+    connected = CliLoginConnected(
+        session_id="s-1", expires_at=datetime.now(UTC) + timedelta(seconds=60), account_label="x"
+    )
+    await cli_login._save(USER_ID, CONNECTOR_ID, connected)
+    await cancel_login(USER_ID, CONNECTOR_ID)
+
+    assert await login_status(USER_ID, CONNECTOR_ID) == connected
+
+
+async def test_a_login_runs_in_the_background_named_for_its_connector(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([_GH_OUTPUT])])
+    async with _harness(_gh(), _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        await h.finished()
+
+    assert h.spawned == [("connector_cli_login", {"connector": {"id": CONNECTOR_ID}})]
+
+
+async def test_the_login_runs_with_its_own_env_timeout_and_captures(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    spec = _with_login(env={"NO_BROWSER": "1"}, timeout_seconds=120)
+    session = _Session([_Command(["https://tool.dev/device\n"])])
+    async with _harness(spec, _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        await h.finished()
+
+    [request] = h.runner.requests
+    assert (request.env, request.files, request.timeout_seconds) == ({"NO_BROWSER": "1"}, (), 120)
+    assert request.capture_paths == ("~/.config/tool",)
+    assert session.captured_paths == [("~/.config/tool",)]
+    user_id, doc, verified_spec, credential = h.verify.await_args.args
+    assert (user_id, doc.integration_id, verified_spec, credential) == (
+        USER_ID,
+        CONNECTOR_ID,
+        spec,
+        CliLoginCredential(files=_HOSTS),
+    )
+
+
+async def test_a_login_reports_how_it_ended_and_how_long_it_took(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    clock = iter([10.0, 12.5])
+    session = _Session([_Command([_GH_OUTPUT])])
+    async with _harness(_gh(), _Runner(session)) as h:
+        with patch(f"{MODULE}.time", SimpleNamespace(monotonic=lambda: next(clock))):
+            await start_login(USER_ID, CONNECTOR_ID)
+            await h.finished()
+
+    h.capture.assert_called_once_with(
+        UserId(USER_ID),
+        IntegrationConnectorLoginEnded(
+            integration_id=CONNECTOR_ID, outcome="connected", duration_ms=2500
+        ),
+    )
+
+
+async def test_a_cli_that_stops_silently_fails_without_inventing_last_words(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([], exit_code=1)])
+    async with _harness(_gh(), _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        await h.finished()
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(state, CliLoginFailed)
+    assert state.error == "gh stopped before the sign-in finished"
+
+
+async def test_a_crash_on_gaias_side_says_so_on_the_card(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([_GH_OUTPUT])])
+    async with _harness(_gh(), _Runner(session)) as h:
+        h.verify.side_effect = RuntimeError("mongo went away")
+        await start_login(USER_ID, CONNECTOR_ID)
+        with pytest.raises(RuntimeError):
+            await h.finished()
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(state, CliLoginFailed)
+    assert state.error == "Signing in to GitHub CLI broke on GAIA's side. Try again."
+
+
+async def test_no_sandbox_for_the_login_says_so_on_the_card(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    async with _harness(_gh(), _Runner()) as h:
+        h.get_runner.side_effect = ConnectorRunnerUnavailableError()
+        await start_login(USER_ID, CONNECTOR_ID)
+        await h.finished()
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(state, CliLoginFailed) and state.error == CONNECTOR_NO_SANDBOX_MESSAGE
+
+
+@pytest.mark.parametrize(
+    ("outcome", "error"),
+    [
+        (
+            RunOutcome.INSTALL_FAILED,
+            "GAIA couldn't install GitHub CLI's tools, so it couldn't check the sign-in. "
+            "Try again shortly.",
+        ),
+        (
+            RunOutcome.RUNNER_UNAVAILABLE,
+            "GAIA has no sandbox to run this connector in right now. Try again shortly.",
+        ),
+    ],
+)
+async def test_a_runner_that_never_started_the_login_says_why_on_the_card(
+    fake_redis: fakeredis.aioredis.FakeRedis, outcome: RunOutcome, error: str
+) -> None:
+    broken = RunnerNotReadyError(failed_before_call(outcome, "x", 0.0))
+    async with _harness(_gh(), _Runner(not_ready=broken)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        await h.finished()
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(state, CliLoginFailed) and state.error == error
+
+
+async def test_a_login_that_wrote_too_much_is_not_kept(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([_GH_OUTPUT])])
+    session.capture_error = CaptureLimitError("the login wrote more than 64 files")
+    async with _harness(_gh(), _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        await h.finished()
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(state, CliLoginFailed)
+    assert state.error == "GAIA can't keep this sign-in: the login wrote more than 64 files"
+    h.verify.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("response", "error"),
+    [
+        (
+            ConnectIntegrationResponse(
+                status="error", integration_id=CONNECTOR_ID, name="GitHub CLI"
+            ),
+            "GitHub CLI didn't accept the sign-in",
+        ),
+        (
+            ConnectIntegrationResponse(
+                status="error",
+                integration_id=CONNECTOR_ID,
+                name="GitHub CLI",
+                account_label="octocat",
+                error="refused",
+            ),
+            "refused",
+        ),
+        (
+            ConnectIntegrationResponse(
+                status="connected", integration_id=CONNECTOR_ID, name="GitHub CLI"
+            ),
+            "GitHub CLI didn't accept the sign-in",
+        ),
+    ],
+    ids=["no_copy", "error_with_an_account", "connected_with_no_account"],
+)
+async def test_a_sign_in_that_did_not_connect_with_an_account_fails(
+    fake_redis: fakeredis.aioredis.FakeRedis, response: ConnectIntegrationResponse, error: str
+) -> None:
+    session = _Session([_Command([_GH_OUTPUT])])
+    async with _harness(_gh(), _Runner(session), verify=response) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        await h.finished()
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(state, CliLoginFailed) and state.error == error
+
+
+async def test_a_login_whose_state_vanished_stops_without_writing(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([_GH_OUTPUT], waits=True)])
+    async with _harness(_gh(), _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        await _until(_waiting)
+        await fake_redis.delete(cli_login._state_key(USER_ID, CONNECTOR_ID))
+        await h.finished()
+
+    assert await login_status(USER_ID, CONNECTOR_ID) is None
+    assert session.closed
+    h.verify.assert_not_awaited()
+
+
+async def test_a_refused_code_with_no_words_says_it_was_not_accepted(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    spec = _with_login(
+        code_from_browser={"via": "args", "args": ["auth", "login", "--code", "{code}"]}
+    )
+    session = _Session(
+        [_Command(["Open https://fly.io/app/auth/cli/abc123\n"], waits=True)], aside=[(1, "")]
+    )
+    async with _harness(spec, _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        waiting = await _until(_waiting)
+        assert waiting is not None
+        await submit_code(USER_ID, CONNECTOR_ID, waiting.session_id, "WRONG")
+        refused = await _until(lambda s: isinstance(s, CliLoginWaiting) and bool(s.code_error))
+        await cancel_login(USER_ID, CONNECTOR_ID)
+        await h.finished()
+
+    assert isinstance(refused, CliLoginWaiting)
+    assert refused.code_error == "the code wasn't accepted"
+
+
+async def test_a_blank_code_is_never_typed_into_the_cli(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    spec = _with_login(code_from_browser={"via": "stdin"})
+    session = _Session([_Command(["Go to https://accounts.google.com/o/x\n"], waits=True)])
+    async with _harness(spec, _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        waiting = await _until(_waiting)
+        assert waiting is not None
+        await submit_code(USER_ID, CONNECTOR_ID, waiting.session_id, "   ")
+        for _ in range(500):
+            if not await fake_redis.exists(cli_login._code_key(waiting.session_id)):
+                break
+            await asyncio.sleep(0.01)
+        await submit_code(USER_ID, CONNECTOR_ID, waiting.session_id, "4/0AbC")
+        await _until(lambda s: isinstance(s, CliLoginCompleting))
+        session.approved.set()
+        await h.finished()
+
+    assert session.writes == ["4/0AbC\n"]
+
+
+async def test_once_a_code_is_taken_more_output_never_shows_the_link_again(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    spec = _with_login(code_from_browser={"via": "stdin"})
+    session = _Session([_Command(["Go to https://accounts.google.com/o/x\n"], waits=True)])
+    async with _harness(spec, _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        waiting = await _until(_waiting)
+        assert waiting is not None
+        await submit_code(USER_ID, CONNECTOR_ID, waiting.session_id, "4/0AbC")
+        await _until(lambda s: isinstance(s, CliLoginCompleting))
+        session.output_more("Go to https://accounts.google.com/o/x again\n")
+        await _until(lambda _: session.drained())
+        state = await login_status(USER_ID, CONNECTOR_ID)
+        session.approved.set()
+        await h.finished()
+
+    assert isinstance(state, CliLoginCompleting)
+
+
+@pytest.mark.parametrize(
+    ("left", "ends_as"),
+    [(timedelta(0), CliLoginTimedOut), (timedelta(milliseconds=500), CliLoginConnected)],
+    ids=["at_the_deadline", "just_before_it"],
+)
+async def test_a_login_times_out_exactly_at_its_deadline(
+    fake_redis: fakeredis.aioredis.FakeRedis, left: timedelta, ends_as: type[CliLoginState]
+) -> None:
+    spec = _gh()
+    assert spec.cli_login is not None
+    session = _Session([_Command([_GH_OUTPUT])])
+    now = datetime(2030, 1, 1, 12, 0, tzinfo=UTC)
+    started = CliLoginStarting(session_id="s-1", expires_at=now + left)
+    with time_machine.travel(now, tick=False):
+        async with _harness(spec, _Runner(session)):
+            doc, _ = await load_connector(USER_ID, CONNECTOR_ID)
+            await cli_login._save(USER_ID, CONNECTOR_ID, started)
+            await cli_login._LoginDriver(USER_ID, doc, spec, spec.cli_login, started).drive()
+            state = await cli_login._load(USER_ID, CONNECTOR_ID)
+
+    assert isinstance(state, ends_as)

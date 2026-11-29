@@ -36,24 +36,37 @@ async def test_docker_reads_each_regular_file_under_a_dir_and_skips_links_and_ab
     None
 ):
     archive = _tar({"gh/hosts.yml": b"token", "gh/config.yml": b"v: 1"}, {"gh/link": "/etc/passwd"})
+    calls: list[tuple[str, ...]] = []
 
     async def docker(*args: str, stdin: bytes | None = None) -> tuple[int, bytes, str]:
         del stdin
+        calls.append(args)
         if args[1].endswith("/.config/gh"):
             return 0, archive, ""
         return 1, b"", "Error: Could not find the file /home/user/.netrc in container x"
 
     with patch.object(docker_runner, "run_docker", docker):
-        captured = await docker_runner.capture("x", ("~/.config/gh", "~/.netrc"))
+        captured = await docker_runner.capture("x", ("~/.netrc", "~/.config/gh"))
 
     assert captured == {"~/.config/gh/hosts.yml": b"token", "~/.config/gh/config.yml": b"v: 1"}
+    assert calls == [
+        ("cp", f"x:{SANDBOX_USER_HOME}/.netrc", "-"),
+        ("cp", f"x:{SANDBOX_USER_HOME}/.config/gh", "-"),
+    ]
 
 
 async def test_docker_fails_loud_when_it_cannot_copy_for_another_reason() -> None:
-    docker = AsyncMock(return_value=(1, b"", "Error response from daemon: no such container"))
+    docker = AsyncMock(return_value=(1, b"", "Error response from daemon: no such container\n"))
 
-    with patch.object(docker_runner, "run_docker", docker), pytest.raises(LocalSandboxError):
+    with (
+        patch.object(docker_runner, "run_docker", docker),
+        pytest.raises(LocalSandboxError) as failed,
+    ):
         await docker_runner.capture("x", ("~/.config/gh",))
+
+    assert str(failed.value) == (
+        "docker cp failed for ~/.config/gh: Error response from daemon: no such container"
+    )
 
 
 @dataclass
