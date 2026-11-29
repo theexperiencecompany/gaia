@@ -1,8 +1,9 @@
 """A user's stored connector credential: read only under an approving connect, kept current after a CLI rewrites it."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
-
-import pytest
 
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
@@ -18,7 +19,6 @@ from app.services.connectors.credentials import (
     keep_login_current,
     store_credential,
 )
-from app.services.mcp.mcp_token_store import MCPTokenStore
 from tests.connector_factories import make_connector_spec
 
 SECRET = "re_live_9f8e7d6c5b4a3210fedcba"  # pragma: allowlist secret
@@ -65,34 +65,66 @@ _USED = CliLoginCredential(files={"~/.config/gh/hosts.yml": b"oauth_token: gho_o
 _REFRESHED = CliLoginCredential(files={"~/.config/gh/hosts.yml": b"oauth_token: gho_new"})
 
 
-async def _keep_current(held: ConnectorCredential) -> tuple[AsyncMock, MagicMock, AsyncMock]:
-    stored, read = AsyncMock(), AsyncMock(return_value=dump_credential(held))
-    with (
-        patch.object(MCPTokenStore, "get_bearer_token", read),
-        patch.object(MCPTokenStore, "store_bearer_token", stored),
-        patch(f"{MODULE}.log") as log,
-    ):
+class _UserStore:
+    """MCPTokenStore per user, sharing one vault, recording every lock it holds."""
+
+    vault: ClassVar[dict[tuple[str, str], str]] = {}
+    locks: ClassVar[list[tuple[str, str, str]]] = []
+
+    def __init__(self, user_id: str) -> None:
+        self.user_id = user_id
+
+    async def get_bearer_token(self, integration_id: str) -> str | None:
+        return self.vault.get((self.user_id, integration_id))
+
+    async def store_bearer_token(self, integration_id: str, token: str) -> None:
+        self.locks.append((self.user_id, integration_id, "write"))
+        self.vault[(self.user_id, integration_id)] = token
+
+    def grant_lock(self, integration_id: str) -> MagicMock:
+        @asynccontextmanager
+        async def hold() -> AsyncIterator[None]:
+            self.locks.append((self.user_id, integration_id, "acquired"))
+            yield
+            self.locks.append((self.user_id, integration_id, "released"))
+
+        return MagicMock(hold=hold)
+
+
+async def _keep_current(held: ConnectorCredential) -> MagicMock:
+    _UserStore.vault = {
+        (OWNER, CONNECTOR_ID): dump_credential(held),
+        (OTHER_USER, CONNECTOR_ID): dump_credential(_USED),
+    }
+    _UserStore.locks = []
+    with patch(f"{MODULE}.MCPTokenStore", _UserStore), patch(f"{MODULE}.log") as log:
         await keep_login_current(OWNER, CONNECTOR_ID, _USED, _REFRESHED)
-    return stored, log, read
+    return log
 
 
-@pytest.mark.usefixtures("fake_redis")
 async def test_a_login_the_cli_rewrote_replaces_the_one_the_call_used() -> None:
-    stored, log, read = await _keep_current(_USED)
+    log = await _keep_current(_USED)
 
-    read.assert_awaited_once_with(CONNECTOR_ID)
-    stored.assert_awaited_once_with(CONNECTOR_ID, dump_credential(_REFRESHED))
+    assert _UserStore.vault == {
+        (OWNER, CONNECTOR_ID): dump_credential(_REFRESHED),
+        (OTHER_USER, CONNECTOR_ID): dump_credential(_USED),
+    }
+    # The write happens while the lock a disconnect takes is held.
+    assert _UserStore.locks == [
+        (OWNER, CONNECTOR_ID, "acquired"),
+        (OWNER, CONNECTOR_ID, "write"),
+        (OWNER, CONNECTOR_ID, "released"),
+    ]
     log.set_ns.assert_called_once_with("connector", login_refresh="stored")
     log.info.assert_called_once_with(
         f"{LogTag.INTEGRATION} Connector login refreshed by its CLI", connector_id=CONNECTOR_ID
     )
 
 
-@pytest.mark.usefixtures("fake_redis")
 async def test_a_reconnect_since_the_call_is_never_overwritten_by_its_refresh() -> None:
-    stored, log, _ = await _keep_current(CREDENTIAL)
+    log = await _keep_current(CREDENTIAL)
 
-    stored.assert_not_awaited()
+    assert _UserStore.vault[(OWNER, CONNECTOR_ID)] == dump_credential(CREDENTIAL)
     log.set_ns.assert_called_once_with("connector", login_refresh="superseded")
     log.info.assert_not_called()
 

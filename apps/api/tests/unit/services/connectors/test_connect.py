@@ -1,5 +1,6 @@
 """Connecting a connector: a key is stored only after its verify call proves it, with the account it names."""
 
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -78,6 +79,8 @@ class _Patched:
     def __init__(self, result: RunResult, doc: Integration | None = None) -> None:
         self.runner = _Runner(result)
         self.store_bearer_token = AsyncMock()
+        # Whose store each write went to, as the real store is opened per user.
+        self.stored_for: list[str] = []
         self.save_accounts = AsyncMock()
         self.publish_connected = AsyncMock()
         self.integrations = MagicMock(update=AsyncMock())
@@ -88,7 +91,7 @@ class _Patched:
         self.stored = stored_connectors(doc or _doc())
         self.patches = [
             patch("app.services.connectors.service.get_connector_runner", self.get_runner),
-            patch.object(MCPTokenStore, "store_bearer_token", self.store_bearer_token),
+            patch.object(MCPTokenStore, "store_bearer_token", self._store),
             patch(f"{MODULE}.user_integration_repository", self.users),
             patch(f"{MODULE}.save_accounts", self.save_accounts),
             patch(f"{MODULE}.publish_connected", self.publish_connected),
@@ -97,6 +100,14 @@ class _Patched:
             patch(f"{MODULE}.capture", self.capture),
             patch(f"{MODULE}.log"),
         ]
+
+    @property
+    def _store(self) -> Callable[[MCPTokenStore, str, str], Awaitable[None]]:
+        async def store(store: MCPTokenStore, integration_id: str, token: str) -> None:
+            self.stored_for.append(store.user_id)
+            await self.store_bearer_token(integration_id, token)
+
+        return store
 
     def __enter__(self) -> "_Patched":
         self.stored.__enter__()
@@ -128,6 +139,7 @@ async def test_a_verified_key_is_stored_with_the_account_it_names_and_resumes_th
     patched.store_bearer_token.assert_awaited_once_with(
         CONNECTOR_ID, dump_credential(KeyCredential(values={"token": "ghp_key"}))
     )
+    assert patched.stored_for == [USER_ID]
     [account] = patched.save_accounts.await_args.args[2]
     assert (account.label, account.identity) == ("octocat", {"account": "octocat"})
     patched.save_accounts.assert_awaited_once_with(USER_ID, CONNECTOR_ID, [account], account.id)
@@ -285,6 +297,30 @@ async def test_connecting_without_a_key_asks_for_one(fields: dict[str, str] | No
         integration_id=CONNECTOR_ID,
         name="GitHub CLI",
         error="Enter your personal access token",
+    )
+    assert patched.runner.requests == []
+
+
+async def test_a_key_for_a_connector_that_only_signs_in_is_refused_by_name() -> None:
+    login_only = make_connector_spec(
+        "cli",
+        auth=[
+            {
+                "kind": "cli_login",
+                "args": ["auth", "login"],
+                "url_pattern": r"(https://github\.com/login/device)",
+                "captures": ["~/.config/gh"],
+            }
+        ],
+    )
+    with _Patched(_verified(), doc=_doc(login_only)) as patched:
+        response = await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
+
+    assert response == ConnectIntegrationResponse(
+        status="error",
+        integration_id=CONNECTOR_ID,
+        name="GitHub CLI",
+        error="GitHub CLI connects by signing in",
     )
     assert patched.runner.requests == []
 

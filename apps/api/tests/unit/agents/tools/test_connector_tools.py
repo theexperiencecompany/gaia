@@ -1,6 +1,7 @@
 """run_connector called the way execute calls it: through its own LangChain args schema."""
 
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 import json
 import re
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -81,6 +82,16 @@ class _Called:
     stored: AsyncMock
     capture: MagicMock
     expire: AsyncMock
+    # Whose store each write went to, as the real store is opened per user.
+    stored_for: list[str] = field(default_factory=list)
+
+
+def _recording_store(called: _Called) -> Callable[[MCPTokenStore, str, str], Awaitable[None]]:
+    async def store(store: MCPTokenStore, integration_id: str, token: str) -> None:
+        called.stored_for.append(store.user_id)
+        await called.stored(integration_id, token)
+
+    return store
 
 
 async def _call(
@@ -116,7 +127,7 @@ async def _call(
         patch.object(
             MCPTokenStore, "get_bearer_token", AsyncMock(return_value=dump_credential(held))
         ),
-        patch.object(MCPTokenStore, "store_bearer_token", called.stored),
+        patch.object(MCPTokenStore, "store_bearer_token", _recording_store(called)),
         patch(f"{MODULE}.run_with_credential", called.run),
         patch(f"{MODULE}.request_integration_connection", called.card),
         patch(f"{MODULE}.update_user_integration_status", called.expire),
@@ -195,6 +206,7 @@ async def test_a_login_the_cli_rewrote_during_the_call_is_stored_for_the_next_on
     )
 
     called.stored.assert_awaited_once_with(CONNECTOR_ID, dump_credential(refreshed))
+    assert called.stored_for == [USER_ID]
 
 
 @pytest.mark.usefixtures("fake_redis")
