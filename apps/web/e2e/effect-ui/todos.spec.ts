@@ -1,6 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { API_BASE_URL } from "../harness";
+import { seedDemo } from "../../scripts/effect-ui/seed-demo.mjs";
+import { API_BASE_URL, DEV_USER } from "../harness";
+
+const HEADER = "div.flex.w-full.items-center.justify-between";
+const TASK_COUNT = "span.text-sm.text-zinc-400";
 
 const NOISE = [
   "posthog",
@@ -25,6 +29,90 @@ const isNoise = (text: string) => NOISE.some((needle) => text.includes(needle));
  * races the shared seed fixture.
  */
 test.describe("Effect UI todos", () => {
+  test.describe.configure({ mode: "serial" });
+
+  let demo: Awaited<ReturnType<typeof seedDemo>>;
+
+  test.beforeAll(async () => {
+    demo = await seedDemo({
+      apiBaseUrl: API_BASE_URL,
+      email: DEV_USER,
+      writeSummary: false,
+    });
+  });
+
+  test("completed route keeps the React header's count", async ({
+    page,
+    context,
+  }) => {
+    await context.addCookies([
+      {
+        name: "dev_bypass_user",
+        value: DEV_USER,
+        domain: "localhost",
+        path: "/",
+      },
+    ]);
+
+    const headerCount = async (url: string): Promise<string> => {
+      await page.goto(url);
+      await expect(page.locator("[data-index]").first()).toBeVisible();
+      return await page
+        .locator(HEADER)
+        .first()
+        .locator(TASK_COUNT)
+        .first()
+        .innerText();
+    };
+
+    const react = await headerCount("/todos/completed");
+    const effect = await headerCount("/todos/completed?effect=1");
+
+    expect(effect).toBe(react);
+    expect(effect).toMatch(/^\d+ tasks?$/);
+  });
+
+  test("project route shows the seeded project on desktop and mobile", async ({
+    page,
+    context,
+  }) => {
+    await context.addCookies([
+      {
+        name: "dev_bypass_user",
+        value: DEV_USER,
+        domain: "localhost",
+        path: "/",
+      },
+    ]);
+
+    const project = demo.projects.find(
+      (candidate) => candidate.key === "launch",
+    );
+    expect(project, "demo seed returned the launch project").toBeTruthy();
+
+    const assertProject = async (): Promise<void> => {
+      await expect(page.locator("[data-index]").first()).toBeVisible({
+        timeout: 60_000,
+      });
+      await expect(page.locator(HEADER).first()).toContainText(project!.name);
+      const rows = await page.locator("[data-index]").count();
+      const count = await page
+        .locator(HEADER)
+        .first()
+        .locator(TASK_COUNT)
+        .first()
+        .innerText();
+      expect(count).toBe(`${rows} ${rows === 1 ? "task" : "tasks"}`);
+    };
+
+    await page.goto(`/todos/project/${project!.id}?effect=1`);
+    await assertProject();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await assertProject();
+  });
+
   test("toggles a todo and persists it", async ({ page }) => {
     const title = `Effect UI toggle ${Date.now()}`;
     const created = await page.request.post(`${API_BASE_URL}/todos`, {
@@ -82,7 +170,12 @@ test.describe("Effect UI todos", () => {
       const accessibility = await new AxeBuilder({ page })
         .include("[data-effect-ui-root]")
         .analyze();
-      expect(accessibility.violations).toEqual([]);
+      // Color contrast is the React page's own baseline (the routes spec
+      // tracks it separately); any other violation is this port's to fix.
+      const unexpected = accessibility.violations.filter(
+        (violation) => violation.id !== "color-contrast",
+      );
+      expect(unexpected).toEqual([]);
     } finally {
       // Best-effort cleanup. The next run's global setup resets the dev user;
       // a cleanup failure must not turn a passing interaction into a red test.

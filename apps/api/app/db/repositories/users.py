@@ -744,6 +744,37 @@ class UserRepository(MongoRepository[UserDocument, UserUpdate]):
             return_document=False,
         )
 
+    async def set_holo_card_profile(
+        self,
+        user_id: str,
+        *,
+        house: str,
+        personality_phrase: str,
+        user_bio: str,
+        account_number: int,
+        member_since: str,
+        overlay_color: str,
+        overlay_opacity: int,
+    ) -> bool:
+        """Set the fields `GET /user/holo-card/{id}` publishes on the public card."""
+        updated = await self._apply_raw_update(
+            {"_id": self._id_value(user_id)},
+            {
+                "$set": {
+                    "onboarding.house": house,
+                    "onboarding.personality_phrase": personality_phrase,
+                    "onboarding.user_bio": user_bio,
+                    "onboarding.account_number": account_number,
+                    "onboarding.member_since": member_since,
+                    "onboarding.overlay_color": overlay_color,
+                    "onboarding.overlay_opacity": overlay_opacity,
+                }
+            },
+            scope=REPO_GLOBAL_SCOPE,
+            return_document=False,
+        )
+        return updated is not None
+
     async def set_holo_card_colors(
         self, user_id: str, overlay_color: str, overlay_opacity: int
     ) -> bool:

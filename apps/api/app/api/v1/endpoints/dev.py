@@ -20,6 +20,10 @@ from app.schemas.dev_schemas import (
     RunDevAgentRequest,
     SeedDevDataRequest,
     SeedDevDataResponse,
+    SeedHoloCardRequest,
+    SeedHoloCardResponse,
+    SeedNotificationsRequest,
+    SeedNotificationsResponse,
 )
 from app.services.dev_agent_service import (
     list_dev_subagents,
@@ -31,6 +35,8 @@ from app.services.dev_service import (
     delete_dev_user,
     mint_dev_user,
     seed_dev_data,
+    seed_dev_holo_card,
+    seed_dev_notifications,
 )
 from shared.py.wide_events import log
 
@@ -64,6 +70,34 @@ async def seed_dev_user_data(payload: SeedDevDataRequest) -> SeedDevDataResponse
         payload.platform_links,
         pro=payload.pro,
     )
+    log.set(dev={"user_id": result.user_id})
+    return result
+
+
+@router.post("/notifications")
+async def seed_dev_user_notifications(
+    payload: SeedNotificationsRequest,
+) -> SeedNotificationsResponse:
+    """Idempotently replace the demo-keyed notifications for a dev user."""
+    log.set(
+        dev={
+            "operation": "seed_notifications",
+            "email": payload.email,
+            "items": len(payload.items),
+        }
+    )
+    result = await seed_dev_notifications(payload.email, payload.items)
+    log.set(dev={"user_id": result.user_id})
+    return result
+
+
+@router.post("/holo-card")
+async def seed_dev_user_holo_card(
+    payload: SeedHoloCardRequest,
+) -> SeedHoloCardResponse:
+    """Give a dev user the public profile card the `/profile/{id}` route renders."""
+    log.set(dev={"operation": "seed_holo_card", "email": payload.email})
+    result = await seed_dev_holo_card(payload)
     log.set(dev={"user_id": result.user_id})
     return result
 

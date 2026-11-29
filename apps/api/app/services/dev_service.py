@@ -21,12 +21,19 @@ from app.constants.payments import (
     DEV_SUBSCRIPTION_PREFIX,
 )
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.notifications import notification_repository
 from app.db.repositories.projects import project_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationModel, ConversationSource
 from app.models.files_models import FileDocument
+from app.models.notification.notification_models import (
+    ChannelConfig,
+    NotificationContent,
+    NotificationRequest,
+    NotificationStatus,
+)
 from app.models.payment_models import SubscriptionDocument, SubscriptionStatus
 from app.models.todo_models import TodoModel
 from app.models.user_models import (
@@ -40,9 +47,14 @@ from app.schemas.dev_schemas import (
     DeleteDevUserResponse,
     DevDeletedCounts,
     SeedDevDataResponse,
+    SeedHoloCardRequest,
+    SeedHoloCardResponse,
+    SeedNotificationItem,
+    SeedNotificationsResponse,
 )
 from app.services.conversation_service import create_conversation_service
 from app.services.files import FileService
+from app.services.notification_service import notification_service
 from app.services.oauth.oauth_service import store_user_info
 from app.services.payments.plan_cache import invalidate_plan_cache
 from app.services.platform_link_service import (
@@ -73,6 +85,10 @@ async def require_dev_user(email: str) -> UserDocument:
 
 async def mint_dev_user(email: str, name: str | None = None) -> UserDocument:
     """Idempotently find-or-create a dev user via the real signup path."""
+    existing = await user_repository.get_by_email(email)
+    if existing is not None:
+        return existing
+
     user_id, is_new = await store_user_info(
         name=name,
         email=email,
@@ -231,6 +247,91 @@ async def seed_dev_data(
         platforms_linked=platform_links,
         platform_user_ids=platform_user_ids,
         pro=pro,
+    )
+
+
+async def seed_dev_notifications(
+    email: str, items: list[SeedNotificationItem]
+) -> SeedNotificationsResponse:
+    """Converge the user's demo notifications to `items`, keyed for idempotency.
+
+    Creates through the real orchestrator and in-app channel, so a seeded row is
+    the same delivered record the product writes. Only rows carrying a demo key
+    are replaced; a user's own notifications are untouched.
+    """
+    user = await require_dev_user(email)
+    keys = [f"demo:{item.key}" for item in items]
+    deleted = await notification_repository.delete_demo_seeded(user.id, keys)
+
+    created = 0
+    for item in items:
+        record = await notification_service.create_notification(
+            NotificationRequest(
+                user_id=user.id,
+                source=item.source,
+                type=item.type,
+                priority=item.priority,
+                channels=[ChannelConfig(channel_type="inapp")],
+                content=NotificationContent(title=item.title, body=item.body),
+                metadata={"demo_seed_key": f"demo:{item.key}"},
+                created_at=item.created_at or datetime.now(UTC),
+            )
+        )
+        if record is None:
+            continue
+        created += 1
+        if item.read:
+            await notification_repository.update_fields(
+                record.id,
+                status=NotificationStatus.READ.value,
+                read_at=datetime.now(UTC),
+            )
+
+    log.info(
+        f"{LogTag.DEV} seeded demo notifications",
+        email=email,
+        user_id=user.id,
+        deleted=deleted,
+        created=created,
+    )
+    return SeedNotificationsResponse(
+        email=email,
+        user_id=user.id,
+        deleted=deleted,
+        created=created,
+    )
+
+
+async def seed_dev_holo_card(payload: SeedHoloCardRequest) -> SeedHoloCardResponse:
+    """Give the public `/profile/{user_id}` route a card with real content."""
+    user = await require_dev_user(payload.email)
+    updated = await user_repository.set_holo_card_profile(
+        user.id,
+        house=payload.house,
+        personality_phrase=payload.personality_phrase,
+        user_bio=payload.user_bio,
+        account_number=payload.account_number,
+        member_since=payload.member_since,
+        overlay_color=payload.overlay_color,
+        overlay_opacity=payload.overlay_opacity,
+    )
+    if not updated:
+        raise create_error(
+            message="Dev user disappeared while setting the holo card",
+            why="the profile card write matched no user document",
+            status_code=404,
+        )
+    log.info(
+        f"{LogTag.DEV} seeded demo holo card",
+        email=payload.email,
+        user_id=user.id,
+        house=payload.house,
+    )
+    return SeedHoloCardResponse(
+        email=payload.email,
+        user_id=user.id,
+        house=payload.house,
+        account_number=payload.account_number,
     )
 
 

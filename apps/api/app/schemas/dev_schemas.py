@@ -1,6 +1,13 @@
 """Request/response schemas for the dev-only identity + seeding endpoints."""
 
+from datetime import datetime
+
 from pydantic import BaseModel, Field
+
+from app.models.notification.notification_models import (
+    NotificationSourceEnum,
+    NotificationType,
+)
 
 
 class CreateDevUserRequest(BaseModel):
@@ -38,6 +45,57 @@ class SeedDevDataResponse(BaseModel):
     # Contract for harness clients: inject messages as these ids — never
     # re-derive the format client-side.
     platform_user_ids: dict[str, str]
+
+
+class SeedNotificationItem(BaseModel):
+    """One deterministic notification the demo seed wants to exist."""
+
+    key: str = Field(min_length=1, max_length=120, description="Stable demo key")
+    title: str = Field(min_length=1, max_length=300)
+    body: str = Field(min_length=1, max_length=2000)
+    source: NotificationSourceEnum = NotificationSourceEnum.BACKGROUND_JOB
+    type: NotificationType = NotificationType.INFO
+    priority: int = Field(default=3, ge=1, le=5)
+    created_at: datetime | None = None
+    read: bool = False
+
+
+class SeedNotificationsRequest(BaseModel):
+    """Replace the demo-keyed notifications for an existing dev user."""
+
+    email: str = Field(min_length=3, max_length=320)
+    items: list[SeedNotificationItem] = Field(default_factory=list, max_length=100)
+
+
+class SeedNotificationsResponse(BaseModel):
+    """What the notification seed converged to."""
+
+    email: str
+    user_id: str
+    deleted: int
+    created: int
+
+
+class SeedHoloCardRequest(BaseModel):
+    """The public profile card fields a demo user should show."""
+
+    email: str = Field(min_length=3, max_length=320)
+    house: str = Field(min_length=1, max_length=80)
+    personality_phrase: str = Field(min_length=1, max_length=200)
+    user_bio: str = Field(min_length=1, max_length=500)
+    account_number: int = Field(ge=1)
+    member_since: str = Field(min_length=1, max_length=40)
+    overlay_color: str = Field(default="rgba(0,0,0,0)", max_length=120)
+    overlay_opacity: int = Field(default=40, ge=0, le=100)
+
+
+class SeedHoloCardResponse(BaseModel):
+    """The id the public card route is keyed by."""
+
+    email: str
+    user_id: str
+    house: str
+    account_number: int
 
 
 class DevDeletedCounts(BaseModel):

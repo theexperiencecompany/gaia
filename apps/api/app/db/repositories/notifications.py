@@ -59,6 +59,18 @@ class NotificationRepository(MongoRepository[NotificationRecord, NotificationUpd
             skip=f.offset,
         )
 
+    async def delete_demo_seeded(self, user_id: str, keys: list[str]) -> int:
+        """Delete only the notifications a demo seed owns, keyed by metadata."""
+        if not keys:
+            return 0
+        return await self._delete_many(
+            {
+                "user_id": user_id,
+                "original_request.metadata.demo_seed_key": {"$in": keys},
+            },
+            scope=user_id,
+        )
+
     async def count_for_user(
         self,
         user_id: str,

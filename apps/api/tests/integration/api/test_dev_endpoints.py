@@ -17,7 +17,12 @@ import pytest
 
 from app.constants.auth import DEV_USER_MISSING_HINT
 from app.models.user_models import AuthenticatedUser, UserDocument
-from app.schemas.dev_schemas import DevAgentRunResponse, SeedDevDataResponse
+from app.schemas.dev_schemas import (
+    DevAgentRunResponse,
+    SeedDevDataResponse,
+    SeedHoloCardResponse,
+    SeedNotificationsResponse,
+)
 
 DEV_EMAIL = "dev@gaia.local"
 
@@ -207,6 +212,8 @@ class TestDevRouterMounting:
         ("POST", "/api/v1/dev/subagents/some_agent", {"email": DEV_EMAIL, "task": "noop"}),
         ("POST", "/api/v1/dev/attachments", None),
         ("GET", "/api/v1/dev/subagents", None),
+        ("POST", "/api/v1/dev/notifications", {"email": DEV_EMAIL, "items": []}),
+        ("POST", "/api/v1/dev/holo-card", None),
         ("DELETE", "/api/v1/dev/users/dev@gaia.local", None),
     ]
 
@@ -306,6 +313,76 @@ class TestDevRouterMounting:
         assert body["conversations_created"] == 2
         assert body["pro"] is True
         mock_seed.assert_awaited_once_with(DEV_EMAIL, 3, 2, ["telegram"], pro=True)
+
+    async def test_notifications_endpoint_forwards_payload(self, monkeypatch):
+        from app.config.settings import settings as app_settings
+
+        monkeypatch.setattr(app_settings, "DEV_AUTH_BYPASS_EMAIL", DEV_EMAIL)
+        app = _build_app()
+
+        with patch(
+            "app.api.v1.endpoints.dev.seed_dev_notifications",
+            new_callable=AsyncMock,
+            return_value=SeedNotificationsResponse(
+                email=DEV_EMAIL, user_id="u1", deleted=1, created=2
+            ),
+        ) as mock_seed:
+            client = await _client(app)
+            async with client:
+                response = await client.post(
+                    "/api/v1/dev/notifications",
+                    json={
+                        "email": DEV_EMAIL,
+                        "items": [
+                            {
+                                "key": "probe",
+                                "title": "Probe",
+                                "body": "Body",
+                                "source": "workflow_completed",
+                                "type": "success",
+                            }
+                        ],
+                    },
+                )
+
+        assert response.status_code == 200
+        assert response.json()["created"] == 2
+        forwarded = mock_seed.await_args.args
+        assert forwarded[0] == DEV_EMAIL
+        assert forwarded[1][0].key == "probe"
+
+    async def test_holo_card_endpoint_forwards_payload(self, monkeypatch):
+        from app.config.settings import settings as app_settings
+
+        monkeypatch.setattr(app_settings, "DEV_AUTH_BYPASS_EMAIL", DEV_EMAIL)
+        app = _build_app()
+
+        with patch(
+            "app.api.v1.endpoints.dev.seed_dev_holo_card",
+            new_callable=AsyncMock,
+            return_value=SeedHoloCardResponse(
+                email=DEV_EMAIL, user_id="u1", house="Bluehaven", account_number=42
+            ),
+        ) as mock_seed:
+            client = await _client(app)
+            async with client:
+                response = await client.post(
+                    "/api/v1/dev/holo-card",
+                    json={
+                        "email": DEV_EMAIL,
+                        "house": "Bluehaven",
+                        "personality_phrase": "Builder",
+                        "user_bio": "Bio",
+                        "account_number": 42,
+                        "member_since": "Nov 30, 2026",
+                    },
+                )
+
+        assert response.status_code == 200
+        assert response.json()["house"] == "Bluehaven"
+        forwarded = mock_seed.await_args.args[0]
+        assert forwarded.email == DEV_EMAIL
+        assert forwarded.account_number == 42
 
 
 # ---------------------------------------------------------------------------
