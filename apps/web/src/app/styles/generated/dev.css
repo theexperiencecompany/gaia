@@ -133,6 +133,7 @@
 @source "../../../components/shared/surfaceVariants.ts";
 @source "../../../components/shared/tabsVariants.ts";
 @source "../../../components/shared/tone.ts";
+@source "../../../components/shared/TruncatedText.tsx";
 @source "../../../components/ui/avatar.tsx";
 @source "../../../components/ui/button-variants.ts";
 @source "../../../components/ui/button.tsx";
@@ -173,6 +174,7 @@
 @source "../../../features/short-links/constants.ts";
 @source "../../../features/short-links/link-constants.generated.ts";
 @source "../../../features/wake-word/index.ts";
+@source "../../../hooks/ui/useIsTruncated.ts";
 @source "../../../hooks/ui/useMobile.ts";
 @source "../../../hooks/ui/useModalForm.ts";
 @source "../../../hooks/ui/useModalKeyboardSubmit.ts";
