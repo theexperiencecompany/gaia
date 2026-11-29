@@ -49,7 +49,22 @@ export function EffectRoot<C extends Component.Any>({
       never
     >;
 
-    const fiber = Effect.runFork(Layer.launch(main));
+    const fiber = Effect.runFork(
+      Layer.launch(main).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            console.error("Effect UI root failed", cause);
+            const fallback = document.createElement("div");
+            fallback.setAttribute("role", "alert");
+            fallback.className =
+              "m-6 rounded-2xl border border-danger-200 bg-danger-50 p-4 text-sm text-danger-700";
+            fallback.textContent =
+              "This page could not be loaded. Reload the page to try again.";
+            container.replaceChildren(fallback);
+          }),
+        ),
+      ),
+    );
 
     return () => {
       outer.replaceChildren();

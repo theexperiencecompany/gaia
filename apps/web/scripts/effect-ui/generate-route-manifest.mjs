@@ -38,6 +38,9 @@ const ADAPTER_IMPORTS = readdirSync(EFFECT_PAGES_DIR, { withFileTypes: true })
 
 const PORTED_SIGNALS = [
   /\beffect\s*===\s*["']1["']/,
+  /\beffect\s*=\s*[^;]*\.get\(\s*["']effect["']\s*\)\s*===\s*["']1["']/,
+  /searchParams\.get\(\s*["']effect["']\s*\)\s*===\s*["']1["']/,
+  /\beffect\s*=\s*searchParams\.effect\s*===\s*["']1["']/,
   ...ADAPTER_IMPORTS,
   /@\/components\/effect\/EffectRoot|@heygaia\/effect-ui/,
 ];

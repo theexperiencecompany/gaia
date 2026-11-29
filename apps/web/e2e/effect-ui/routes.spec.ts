@@ -35,6 +35,15 @@ const VERIFIED = new Set<string>(
 const isVerified = (path: string): boolean => {
   if (path === "/blog/create") return false;
   if (path.startsWith("/features/") && path !== "/features/email") return false;
+  if (
+    path === "/login" ||
+    path === "/signup" ||
+    path === "/desktop-login" ||
+    path === "/onboarding" ||
+    path.startsWith("/profile/")
+  ) {
+    return false;
+  }
   if (VERIFIED.has(path)) return true;
   for (const template of VERIFIED) {
     if (!template.includes("[")) continue;

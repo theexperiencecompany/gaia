@@ -422,7 +422,7 @@
   {
     "path": "/onboarding",
     "file": "src/app/[locale]/(main)/onboarding/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -436,7 +436,7 @@
   {
     "path": "/payment/success",
     "file": "src/app/[locale]/(landing)/payment/success/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -464,7 +464,7 @@
   {
     "path": "/profile/sample-profile",
     "file": "src/app/[locale]/(landing)/profile/[id]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },

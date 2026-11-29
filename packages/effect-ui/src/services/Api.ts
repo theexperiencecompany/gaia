@@ -40,8 +40,11 @@ export const ApiLive = (baseUrl: string) =>
               fetch(`${baseUrl.replace(/\/$/, "")}${path}`, {
                 credentials: "include",
                 ...init,
+                signal: init.signal ?? AbortSignal.timeout(30_000),
                 headers: {
                   "content-type": "application/json",
+                  "x-timezone":
+                    Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC",
                   ...(init.headers ?? {}),
                 },
               }),

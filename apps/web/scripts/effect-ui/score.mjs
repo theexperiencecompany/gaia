@@ -150,7 +150,10 @@ const pageFiles = walk(APP_DIR)
 
 const routes = pageFiles.map((file) => {
   const source = readFileSync(file, "utf8");
-  const branch = /\beffect\s*===\s*["']1["']/.test(source);
+  const branch =
+    /\beffect\s*===\s*["']1["']/.test(source) ||
+    /searchParams\.get\(\s*["']effect["']\s*\)\s*===\s*["']1["']/.test(source) ||
+    /\beffect\s*=\s*[^;]*\.get\(\s*["']effect["']\s*\)\s*===\s*["']1["']/.test(source);
   const linked =
     source.includes("@/components/effect/") ||
     source.includes("@heygaia/effect-ui");
