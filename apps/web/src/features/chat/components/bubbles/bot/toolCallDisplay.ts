@@ -95,7 +95,9 @@ export function deriveToolCallDisplay(
     !!call.inputs &&
     typeof call.inputs === "object" &&
     Object.keys(call.inputs).length > 0;
-  const hasOutput = !!call.output && call.output.trim().length > 0;
+  // A call with a terminal shows its output there, not as the model's raw JSON.
+  const hasOutput =
+    !call.terminal && !!call.output && call.output.trim().length > 0;
   return {
     skillLabel,
     primaryLabel,

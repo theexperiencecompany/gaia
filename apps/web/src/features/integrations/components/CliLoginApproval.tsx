@@ -6,53 +6,12 @@ import {
   Spinner,
   TextField,
 } from "@heroui/react";
-import {
-  CheckmarkCircle02Icon,
-  Copy01Icon,
-  SquareArrowUpRight02Icon,
-} from "@icons";
+import { SquareArrowUpRight02Icon } from "@icons";
 import type { CliLoginWaiting } from "@shared/api/generated";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
-import { copyWithFeedback } from "@/lib/clipboard";
-
-const COPIED_FEEDBACK_MS = 1800;
-
-function CopyCodeButton({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false);
-  const reset = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (reset.current) clearTimeout(reset.current);
-    },
-    [],
-  );
-  const copy = () => {
-    void copyWithFeedback(code).then((landed) => {
-      if (!landed) return;
-      setCopied(true);
-      if (reset.current) clearTimeout(reset.current);
-      reset.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS);
-    });
-  };
-  return (
-    <GaiaButton
-      isIconOnly
-      size="sm"
-      variant="ghost"
-      tone={copied ? "default" : "muted"}
-      aria-label={copied ? "Copied" : "Copy code"}
-      onPress={copy}
-    >
-      {copied ? (
-        <CheckmarkCircle02Icon className="size-4 text-success" />
-      ) : (
-        <Copy01Icon className="size-4" />
-      )}
-    </GaiaButton>
-  );
-}
+import { CopyTextButton } from "@/features/integrations/components/CopyTextButton";
 
 interface CodeBackFormProps {
   integrationName: string;
@@ -143,7 +102,7 @@ export function CliLoginApproval({
             <span className="font-mono text-2xl font-semibold tracking-widest text-zinc-100">
               {login.userCode}
             </span>
-            <CopyCodeButton code={login.userCode} />
+            <CopyTextButton text={login.userCode} label="Copy code" />
           </div>
           <p className="text-xs text-zinc-400">
             Enter this code, then approve. GAIA finishes the rest.

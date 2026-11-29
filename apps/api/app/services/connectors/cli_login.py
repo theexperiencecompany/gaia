@@ -20,6 +20,7 @@ from app.constants.connectors import (
     CLI_LOGIN_RESULT_TTL_SECONDS,
     CONNECTOR_INSTALL_TIMEOUT_SECONDS,
     LOGIN_CODE_PLACEHOLDER,
+    LOGIN_TERMINAL_MAX_CHARS,
     LOGIN_TTY_COLUMNS,
 )
 from app.constants.log_tags import LogTag
@@ -45,8 +46,9 @@ from app.models.connector_login import (
     login_is_live,
 )
 from app.models.connector_models import CliConnectorSpec
+from app.models.connector_terminal import ConnectorTerminal
 from app.services.analytics_service import capture
-from app.services.connectors.binding import Binding
+from app.services.connectors.binding import Binding, secrets_in_file
 from app.services.connectors.connect import failure_copy, verify_and_store
 from app.services.connectors.runner import (
     CaptureLimitError,
@@ -54,6 +56,7 @@ from app.services.connectors.runner import (
     RunnerNotReadyError,
     RunOutcome,
 )
+from app.services.connectors.scrub import scrub, secret_pattern
 from app.services.connectors.selection import (
     ConnectorRunnerUnavailableError,
     get_connector_runner,
@@ -163,7 +166,9 @@ async def login_status(user_id: str, connector_id: str) -> CliLoginState | None:
     if isinstance(state, CliLoginStarting | CliLoginWaiting | CliLoginCompleting) and not (
         login_is_live(state)
     ):
-        return CliLoginTimedOut(session_id=state.session_id, expires_at=state.expires_at)
+        return CliLoginTimedOut(
+            session_id=state.session_id, expires_at=state.expires_at, terminal=state.terminal
+        )
     return state
 
 
@@ -204,7 +209,11 @@ async def cancel_login(user_id: str, connector_id: str) -> None:
         await _save(
             user_id,
             connector_id,
-            CliLoginCancelled(session_id=current.session_id, expires_at=current.expires_at),
+            CliLoginCancelled(
+                session_id=current.session_id,
+                expires_at=current.expires_at,
+                terminal=current.terminal,
+            ),
         )
 
 
@@ -242,6 +251,15 @@ class _LoginDriver:
         self._session_id = started.session_id
         self._deadline = started.expires_at
         self._transcript = ""
+        self._state: CliLoginState = started
+        self._command = " && ".join(
+            shlex.join((spec.command, *args))
+            for args in (method.args, method.then_args)
+            if args is not None
+        )
+        self._exit_code: int | None = None
+        # What the terminal view must never show: the code the user typed, the sign-in the CLI kept.
+        self._secrets: list[str] = []
         # The link the card shows; it stays put while the CLI keeps printing.
         self._shown: LoginPrompt | None = None
 
@@ -263,7 +281,7 @@ class _LoginDriver:
             crashed = self._failed(
                 f"Signing in to {self._doc.name} broke on GAIA's side. Try again.",
                 CliLoginFailure.CRASHED,
-            )
+            ).model_copy(update={"terminal": self._terminal()})
             await _save(self._user_id, self._connector_id, crashed)
             self._report(crashed, clock)
             raise
@@ -307,6 +325,7 @@ class _LoginDriver:
                 while True:
                     if (ended := await self._converse(session)) is not None:
                         return ended
+                    self._exit_code = session.exit_code
                     if session.exit_code != 0:
                         why = last_line(self._transcript)
                         return self._failed(
@@ -317,11 +336,15 @@ class _LoginDriver:
                     if then_args is None:
                         break
                     await session.start(login_argv(self._spec, method, then_args))
+                    self._exit_code = None
                     then_args = None
                 await self._write(
                     CliLoginCompleting(session_id=self._session_id, expires_at=self._deadline)
                 )
                 files = await session.capture(tuple(method.captures))
+                self._secrets.extend(
+                    secret for content in files.values() for secret in secrets_in_file(content)
+                )
         except ConnectorRunnerUnavailableError as error:
             return self._failed(str(error), CliLoginFailure.RUNNER)
         except RunnerNotReadyError as error:
@@ -370,7 +393,11 @@ class _LoginDriver:
             if chunk is None:
                 return None
             self._transcript = (self._transcript + plain_text(chunk))[-_TRANSCRIPT_MAX_CHARS:]
-            await self._check_current()
+            # A quiet poll only checks for a cancel; only new output is worth a write.
+            if chunk:
+                await self._write(self._state)
+            else:
+                await self._check_current()
             prompt = read_prompt(self._method, self._transcript)
             if prompt is not None and self._shown is None:
                 self._shown = prompt
@@ -399,6 +426,7 @@ class _LoginDriver:
         code = await redis_cache.get_and_delete(_code_key(self._session_id))
         if not isinstance(code, str) or not code:
             return
+        self._secrets.append(code)
         entry = self._method.code_from_browser
         if isinstance(entry, CodeViaArgs):
             args = [arg.replace(LOGIN_CODE_PLACEHOLDER, code) for arg in entry.args]
@@ -423,7 +451,14 @@ class _LoginDriver:
         ):
             raise _SupersededError
 
+    def _terminal(self) -> ConnectorTerminal:
+        output = scrub(self._transcript[-LOGIN_TERMINAL_MAX_CHARS:], secret_pattern(self._secrets))
+        return ConnectorTerminal(
+            command=self._command, stdout=output, stderr="", exit_code=self._exit_code
+        )
+
     async def _write(self, state: CliLoginState) -> None:
-        """Record a step of this sign-in, unless the user cancelled it or began another."""
+        """Record a step of this sign-in with the terminal so far, unless the user cancelled it or began another."""
         await self._check_current()
-        await _save(self._user_id, self._connector_id, state)
+        self._state = state.model_copy(update={"terminal": self._terminal()})
+        await _save(self._user_id, self._connector_id, self._state)

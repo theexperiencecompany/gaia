@@ -11,6 +11,7 @@ import { IntegrationRowsSection } from "./IntegrationRowsSection";
 import { KeyInfoSection } from "./KeyInfoSection";
 import { ModalsSection } from "./ModalsSection";
 import { SidebarSection } from "./SidebarSection";
+import { ToolRunSection } from "./ToolRunSection";
 import { useGalleryTransport } from "./useGalleryTransport";
 
 export default function ConnectorGalleryPage(): JSX.Element {
@@ -32,6 +33,7 @@ export default function ConnectorGalleryPage(): JSX.Element {
           <>
             <ChatCardSection ownerId={ownerId} />
             <CliLoginSection />
+            <ToolRunSection />
             <KeyInfoSection />
             <ApprovalSection />
             <IntegrationRowsSection ownerId={ownerId} />

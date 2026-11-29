@@ -4,10 +4,17 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { TruncatedText } from "@/components/shared/TruncatedText";
 import { CliLoginApproval } from "@/features/integrations/components/CliLoginApproval";
 import { RunsCommand } from "@/features/integrations/components/ConnectorKeyInfo";
+import { ViewTerminalButton } from "@/features/integrations/components/ConnectorTerminal";
 import { useCliLogin } from "@/features/integrations/hooks/useCliLogin";
+import type { CliLoginState } from "@/features/integrations/types";
 import { connectedAsLabel } from "@/utils/connectedAsLabel";
 
 const TIMED_OUT = "The sign-in timed out before it was approved.";
+const LIVE_PHASES: ReadonlySet<string> = new Set([
+  "starting",
+  "waiting",
+  "completing",
+]);
 
 function Progress({ label }: { label: string }) {
   return (
@@ -31,28 +38,20 @@ function Ended({ message, onRetry }: { message: string; onRetry: () => void }) {
   );
 }
 
-interface CliLoginFlowProps {
-  integrationId: string;
+interface CliLoginPhaseProps {
+  login: CliLoginState | null | undefined;
   integrationName: string;
-  /** The login command GAIA runs for the user, as the method card names it. */
   command: string;
-  onSignedIn: (accountLabel: string) => void;
+  cli: ReturnType<typeof useCliLogin>;
 }
 
-/** A connector's CLI sign-in, phase by phase: start it, approve it in the browser, and GAIA keeps the login. */
-export function CliLoginFlow({
-  integrationId,
+function CliLoginPhase({
+  login,
   integrationName,
   command,
-  onSignedIn,
-}: CliLoginFlowProps) {
-  const cli = useCliLogin(integrationId, onSignedIn);
+  cli,
+}: CliLoginPhaseProps) {
   const program = command.split(" ")[0];
-  if (cli.isStarting) return <Progress label={`Starting ${program}…`} />;
-  if (cli.startError)
-    return <Ended message={cli.startError} onRetry={cli.start} />;
-
-  const { login } = cli;
   switch (login?.phase) {
     case undefined:
     case "cancelled":
@@ -92,4 +91,46 @@ export function CliLoginFlow({
     case "timed_out":
       return <Ended message={TIMED_OUT} onRetry={cli.start} />;
   }
+}
+
+interface CliLoginFlowProps {
+  integrationId: string;
+  integrationName: string;
+  /** The login command GAIA runs for the user, as the method card names it. */
+  command: string;
+  onSignedIn: (accountLabel: string) => void;
+}
+
+/** A connector's CLI sign-in, phase by phase: start it, approve it in the browser, and GAIA keeps the login. */
+export function CliLoginFlow({
+  integrationId,
+  integrationName,
+  command,
+  onSignedIn,
+}: CliLoginFlowProps) {
+  const cli = useCliLogin(integrationId, onSignedIn);
+  if (cli.isStarting) {
+    return <Progress label={`Starting ${command.split(" ")[0]}…`} />;
+  }
+  if (cli.startError)
+    return <Ended message={cli.startError} onRetry={cli.start} />;
+
+  const { login } = cli;
+  return (
+    <div className="flex w-full flex-col items-start gap-2">
+      <CliLoginPhase
+        login={login}
+        integrationName={integrationName}
+        command={command}
+        cli={cli}
+      />
+      {login?.terminal && (
+        <ViewTerminalButton
+          terminal={login.terminal}
+          title={`Signing in to ${integrationName}`}
+          running={LIVE_PHASES.has(login.phase)}
+        />
+      )}
+    </div>
+  );
 }

@@ -332,7 +332,29 @@ async def test_a_failed_call_reports_its_outcome_exit_code_and_cost() -> None:
         failure=CallFailure.EXIT,
         output_capped=True,
         duration_ms=1234,
+        command="gh issue create",
     )
+
+
+async def test_the_terminal_shows_the_command_and_output_with_the_secret_scrubbed() -> None:
+    printed = _ok(f"token {SECRET}", stderr=f"debug: {SECRET}")
+
+    _, out = await _run("cli", ["api", "user", "--header", f"X-Key: {SECRET}"], printed)
+
+    terminal = out.terminal()
+    assert SECRET not in terminal.model_dump_json()
+    assert terminal.command == "gh api user --header 'X-Key: [REDACTED]'"
+    assert (terminal.stdout, terminal.stderr, terminal.exit_code) == (
+        "token [REDACTED]",
+        "debug: [REDACTED]",
+        0,
+    )
+
+
+async def test_a_rest_call_shows_its_method_and_path_not_the_helper_behind_it() -> None:
+    _, out = await _run("rest", ["GET", "/domains"], _ok("{}"))
+
+    assert out.terminal().command == "GET /domains"
 
 
 async def test_long_output_keeps_its_head_and_tail_within_each_stream_budget() -> None:

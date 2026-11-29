@@ -1,4 +1,8 @@
-import type { CliLoginWaiting, MyIntegrationItem } from "@shared/api/generated";
+import type {
+  CliLoginWaiting,
+  ConnectorTerminal,
+  MyIntegrationItem,
+} from "@shared/api/generated";
 import type { CliLoginState } from "@/features/integrations/types";
 
 import { GITHUB_CLI } from "./fixtures";
@@ -13,14 +17,51 @@ function session(sessionId: string) {
   return { sessionId, expiresAt: EXPIRES_AT };
 }
 
+const LOGIN_COMMAND = "gh auth login --web --hostname github.com";
+const LINK_OUTPUT = `! First copy your one-time code: 8F2C-41DA
+Open this URL to continue in your web browser: ${DEVICE_URL}
+`;
+const VERY_LONG_OUTPUT = Array.from(
+  { length: 400 },
+  (_, line) =>
+    `[${String(line + 1).padStart(3, "0")}] polling github.com for the authorization`,
+).join("\n");
+
+/** What the sign-in's terminal view shows: the CLI's output so far, and how it ended. */
+export function loginTerminal(
+  stdout: string,
+  exitCode: number | null,
+  stderr = "",
+): ConnectorTerminal {
+  return {
+    command: LOGIN_COMMAND,
+    stdout,
+    stderr,
+    exit_code: exitCode,
+  };
+}
+
+function completing(sessionId: string): CliLoginState {
+  return {
+    phase: "completing",
+    ...session(sessionId),
+    terminal: loginTerminal(
+      `${LINK_OUTPUT}Waiting for authorization...\n`,
+      null,
+    ),
+  };
+}
+
 function waiting(
   sessionId: string,
-  shown: Pick<CliLoginWaiting, "userCode" | "needsCode" | "codeError">,
+  shown: Pick<CliLoginWaiting, "userCode" | "needsCode" | "codeError"> &
+    Partial<Pick<CliLoginWaiting, "terminal">>,
 ): CliLoginWaiting {
   return {
     phase: "waiting",
     ...session(sessionId),
     verificationUrl: DEVICE_URL,
+    terminal: loginTerminal(LINK_OUTPUT, null),
     ...shown,
   };
 }
@@ -73,21 +114,34 @@ export const CLI_LOGIN_CELLS: CliLoginCell[] = [
         "GitHub CLI didn't take that code. Copy it again from the page.",
     }),
   ),
-  cell("completing", "checking the sign-in", {
-    phase: "completing",
-    ...session("gallery-completing"),
-  }),
+  cell("completing", "checking the sign-in", completing("gallery-completing")),
   cell("connected", "signed in", {
     phase: "connected",
     ...session("gallery-connected"),
     accountLabel: "acme-bot",
+    terminal: loginTerminal(`${LINK_OUTPUT}Logged in as acme-bot\n`, 0),
   }),
   cell("failed", "sign-in failed", {
     phase: "failed",
     ...session("gallery-failed"),
     error: "GitHub CLI didn't accept the sign-in. Sign in again.",
     failure: "refused",
+    terminal: loginTerminal(
+      LINK_OUTPUT,
+      1,
+      "error: authorization was refused\n",
+    ),
   }),
+  cell(
+    "long-output",
+    "waiting, very long output",
+    waiting("gallery-long-output", {
+      userCode: "8F2C-41DA",
+      needsCode: false,
+      codeError: null,
+      terminal: loginTerminal(`${LINK_OUTPUT}${VERY_LONG_OUTPUT}\n`, null),
+    }),
+  ),
   cell("timed-out", "sign-in timed out", {
     phase: "timed_out",
     ...session("gallery-timed-out"),
@@ -126,13 +180,17 @@ export function advanceLogin(
       });
     case "waiting":
       return polls >= POLLS_UNTIL_APPROVED && !login.needsCode
-        ? { phase: "completing", ...session(login.sessionId) }
+        ? completing(login.sessionId)
         : login;
     case "completing":
       return {
         phase: "connected",
         ...session(login.sessionId),
         accountLabel,
+        terminal: loginTerminal(
+          `${LINK_OUTPUT}Logged in as ${accountLabel}\n`,
+          0,
+        ),
       };
     default:
       return login;
@@ -143,5 +201,5 @@ export function advanceLogin(
 export function afterCode(login: CliLoginWaiting, code: string): CliLoginState {
   return code.includes(REFUSED_CODE_MARKER)
     ? { ...login, codeError: "That code didn't work. Copy it again." }
-    : { phase: "completing", ...session(login.sessionId) };
+    : completing(login.sessionId);
 }

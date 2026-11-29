@@ -31,6 +31,8 @@ CLI_LOGIN_RUNNER_SLACK_SECONDS: Final = 60
 CLI_LOGIN_ASIDE_TIMEOUT_SECONDS: Final = 60
 # A terminal wide enough that no CLI wraps its login link across lines.
 LOGIN_TTY_COLUMNS: Final = 500
+# The tail of a sign-in's output the terminal view keeps.
+LOGIN_TERMINAL_MAX_CHARS: Final = 16 * 1024
 # A run of key-shaped characters this long inside a config file is scrubbed on its own.
 FILE_SECRET_MIN_CHARS: Final = 24
 

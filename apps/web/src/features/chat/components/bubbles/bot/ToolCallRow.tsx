@@ -11,6 +11,7 @@ import { useState } from "react";
 import { ChevronDown, ShieldAlertIcon } from "@/components/shared/icons";
 import { TruncatedText } from "@/components/shared/TruncatedText";
 import { CompactMarkdown } from "@/components/ui/CompactMarkdown";
+import { ViewTerminalButton } from "@/features/integrations/components/ConnectorTerminal";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { OutputTruncatedNote } from "./OutputTruncatedNote";
 import {
@@ -236,6 +237,12 @@ export function ToolCallRow({
           awaitingApproval={awaitingApproval}
           approvalOutcome={approvalOutcome}
         />
+        {call.terminal && (
+          <ViewTerminalButton
+            terminal={call.terminal}
+            title={call.integration_name ?? display.primaryLabel}
+          />
+        )}
         <ToolCallDetails call={call} display={display} expanded={expanded} />
       </div>
     </div>

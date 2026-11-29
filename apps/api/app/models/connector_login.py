@@ -11,6 +11,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from pydantic.alias_generators import to_camel
 
+from app.models.connector_terminal import ConnectorTerminal
+
 
 class CliLoginPhase(StrEnum):
     STARTING = "starting"
@@ -43,6 +45,8 @@ class _CliLoginState(BaseModel):
     session_id: str
     # When GAIA gives up on the sign-in; a live phase read past it has lost its driver.
     expires_at: datetime
+    # The CLI's command and scrubbed output so far, for the terminal view; None before it starts.
+    terminal: ConnectorTerminal | None = None
 
 
 class CliLoginStarting(_CliLoginState):

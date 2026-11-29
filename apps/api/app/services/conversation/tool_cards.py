@@ -53,7 +53,10 @@ MCP_APP_CARD = "mcp_app"
 REASONING_STEP = "reasoning"
 #: On a tool call whose output was cut: how many characters the tool returned.
 OUTPUT_ORIGINAL_LENGTH = "output_original_length"
+#: On a connector call: its command and output, for the terminal view.
+TERMINAL = "terminal"
 _DEFAULT_TODO_SOURCE = "executor"
+_TERMINAL_STREAMS = ("stdout", "stderr")
 
 _Json = dict[str, object]
 _Group = dict[str, object]
@@ -202,6 +205,15 @@ def _capped_call(call: object, budget: _Budget) -> object:
             whole = call.get(OUTPUT_ORIGINAL_LENGTH)
             capped["output"] = kept
             capped[OUTPUT_ORIGINAL_LENGTH] = whole if isinstance(whole, int) else len(output)
+    if isinstance(terminal := call.get(TERMINAL), dict):
+        capped[TERMINAL] = {
+            **terminal,
+            **{
+                stream: budget.kept(text)
+                for stream in _TERMINAL_STREAMS
+                if isinstance(text := terminal.get(stream), str)
+            },
+        }
     return capped
 
 
@@ -347,13 +359,18 @@ def _take_output(cards: list[ToolDataEntry], output: ToolOutputPayload) -> None:
         data = card["data"]
         if isinstance(data, dict) and _refs(card).tool_call_id == output.tool_call_id:
             field = "tool_result" if card["tool_name"] == MCP_APP_CARD else "output"
-            cards[index] = cast(ToolDataEntry, {**card, "data": {**data, field: output.output}})
+            kept = {field: output.output, **_terminal_field(output)}
+            cards[index] = cast(ToolDataEntry, {**card, "data": {**data, **kept}})
 
 
 def _with_output(call: object, output: ToolOutputPayload) -> object:
     if isinstance(call, dict) and call.get("tool_call_id") == output.tool_call_id:
-        return {**call, "output": output.output}
+        return {**call, "output": output.output, **_terminal_field(output)}
     return call
+
+
+def _terminal_field(output: ToolOutputPayload) -> _Json:
+    return {} if output.terminal is None else {TERMINAL: output.terminal.model_dump()}
 
 
 def _reasoning_step(content: str) -> _Json:

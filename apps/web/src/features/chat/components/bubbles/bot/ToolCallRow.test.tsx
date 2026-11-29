@@ -64,3 +64,28 @@ describe("ToolCallRow output the server cut", () => {
     expect(screen.queryByText(/characters long/)).toBeNull();
   });
 });
+
+describe("ToolCallRow terminal", () => {
+  const terminal = {
+    command: "gh pr view 9999",
+    stdout: "",
+    stderr: "no pull request found",
+    exit_code: 1,
+  };
+
+  it("opens the command, its error output and its exit code from the row", () => {
+    renderRow(call({ output: "{}", terminal }));
+
+    fireEvent.click(screen.getByRole("button", { name: "View terminal" }));
+
+    expect(screen.getByText("$ gh pr view 9999")).toBeDefined();
+    expect(screen.getByText("no pull request found")).toBeDefined();
+    expect(screen.getByText("Exit 1")).toBeDefined();
+  });
+
+  it("offers no terminal for a call that carries none", () => {
+    renderRow(call({ output: "sunny" }));
+
+    expect(screen.queryByRole("button", { name: "View terminal" })).toBeNull();
+  });
+});
