@@ -34,6 +34,7 @@ const VIEWPORTS = [
 ];
 
 const HEADER = "div.flex.w-full.items-center.justify-between";
+const TASK_COUNT = "span.text-sm.text-zinc-400";
 const CONTENT = "div.w-full.flex-1.overflow-y-auto.px-4";
 
 const sameSize = (a, b) =>
@@ -83,6 +84,18 @@ async function capture(browser, viewport, url) {
     timeout: 60_000,
   });
   await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
+  await page.addStyleTag({
+    content:
+      "nextjs-portal, [data-agentation-root] { display: none !important; }",
+  });
+  // A failed side request (the desktop release probe when GitHub is blocked)
+  // raises the shell's error toast. It is not this route's content, and it
+  // auto-dismisses; wait it out rather than diffing it.
+  await page
+    .getByText(/Server Error/)
+    .first()
+    .waitFor({ state: "detached", timeout: 8_000 })
+    .catch(() => {});
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() =>
     document.getAnimations().forEach((animation) => {
@@ -93,6 +106,20 @@ async function capture(browser, viewport, url) {
       }
     }),
   );
+
+  // A server-rendered list can paint before the Effect root hydrates and
+  // publishes its count. Both routes count their rendered rows, so wait for
+  // the header to reach that number before measuring the settled page.
+  const rows = await page.locator("[data-index]").count();
+  const expected = new RegExp(`^${rows} task`);
+  await page
+    .locator(HEADER)
+    .first()
+    .locator(TASK_COUNT)
+    .first()
+    .filter({ hasText: expected })
+    .waitFor({ state: "visible", timeout: 15_000 })
+    .catch(() => {});
   await page.waitForTimeout(250);
 
   // Mongo does not promise row order; both branches get the same order so the
