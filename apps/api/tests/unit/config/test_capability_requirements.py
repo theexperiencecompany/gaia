@@ -40,15 +40,27 @@ SELFHOST_REQUIRED = frozenset(
 )  # fmt: skip
 
 
-@pytest.mark.regression
-@pytest.mark.parametrize("kind", [DeploymentKind.PRODUCTION, DeploymentKind.SELFHOST])
+@pytest.mark.parametrize(
+    "kind",
+    # Production always required it; self-host is the regression.
+    [
+        DeploymentKind.PRODUCTION,
+        pytest.param(DeploymentKind.SELFHOST, marks=pytest.mark.regression),
+    ],
+)
 def test_every_real_deployment_needs_the_web_servers_token(kind: DeploymentKind) -> None:
     """Self-host's web server renders from one docker address too: without it every page is one anonymous viewer."""
     assert "INTERNAL_API_TOKEN" in required_keys(baseline_profile(kind))
 
 
-@pytest.mark.regression
-@pytest.mark.parametrize("kind", [DeploymentKind.PRODUCTION, DeploymentKind.SELFHOST])
+@pytest.mark.parametrize(
+    "kind",
+    # Production always required it; self-host is the regression.
+    [
+        DeploymentKind.PRODUCTION,
+        pytest.param(DeploymentKind.SELFHOST, marks=pytest.mark.regression),
+    ],
+)
 def test_every_real_deployment_needs_the_key_that_seals_stored_credentials(
     kind: DeploymentKind,
 ) -> None:
