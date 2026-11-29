@@ -305,8 +305,7 @@ class _ConnectorSpecBase(BaseModel):
         return [
             host
             for host in self.allowed_hosts
-            if host.removeprefix("*.") != domain
-            and not host.removeprefix("*.").endswith(f".{domain}")
+            if host != domain and not host.endswith(f".{domain}")
         ]
 
     def trust_fingerprint(self) -> str:
