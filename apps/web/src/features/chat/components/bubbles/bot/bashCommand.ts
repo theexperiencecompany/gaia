@@ -337,6 +337,27 @@ function parseUrl(value: string): URL | null {
   }
 }
 
+/** A flag token split into its name and the value written onto it (`--data=x`, `-dx`), if any. */
+function splitFlag(arg: string): {
+  name: string;
+  attached: string | undefined;
+} {
+  if (arg.startsWith("--")) {
+    const equals = arg.indexOf("=");
+    return equals > 0
+      ? { name: arg.slice(0, equals), attached: arg.slice(equals + 1) }
+      : { name: arg, attached: undefined };
+  }
+  return {
+    name: arg.slice(0, 2),
+    attached: arg.length > 2 ? arg.slice(2) : undefined,
+  };
+}
+
+function takesValue(spec: HttpFlagSpec, name: string): boolean {
+  return [...spec.method, ...spec.body, ...spec.value].includes(name);
+}
+
 /** The flag-value pairs of one HTTP client invocation: its method flag, whether a body flag was given, and its plain words. */
 function scanHttpArgs(
   spec: HttpFlagSpec,
@@ -352,24 +373,8 @@ function scanHttpArgs(
       words.push(unquote(arg));
       continue;
     }
-    const isLong = arg.startsWith("--");
-    const equals = arg.indexOf("=");
-    const name = isLong
-      ? equals > 0
-        ? arg.slice(0, equals)
-        : arg
-      : arg.slice(0, 2);
-    const attached = isLong
-      ? equals > 0
-        ? arg.slice(equals + 1)
-        : undefined
-      : arg.length > 2
-        ? arg.slice(2)
-        : undefined;
-    const takesValue = [...spec.method, ...spec.body, ...spec.value].includes(
-      name,
-    );
-    if (!takesValue) continue;
+    const { name, attached } = splitFlag(arg);
+    if (!takesValue(spec, name)) continue;
     const value = attached ?? args[++i];
     if (value === undefined) break;
     if (spec.method.includes(name)) flagMethod = unquote(value).toUpperCase();

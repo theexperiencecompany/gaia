@@ -29,6 +29,7 @@ import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { toneVariants } from "@/components/shared/tone";
 import { useConfirmation } from "@/hooks/useConfirmation";
+import { faviconUrl } from "@/lib/favicon";
 import { useBrowserLogins } from "../hooks/useBrowserLogins";
 import type { SavedBrowserLogin } from "../types";
 import { ConnectBrowserBanner } from "./ConnectBrowserBanner";
@@ -162,7 +163,7 @@ function LoginRow({
             <GlobalIcon className="size-4 shrink-0 text-zinc-500" />
           ) : (
             <Image
-              src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(login.domain)}&sz=64`}
+              src={faviconUrl(encodeURIComponent(login.domain), 64)}
               alt=""
               width={32}
               height={32}

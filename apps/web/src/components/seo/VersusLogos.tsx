@@ -1,4 +1,5 @@
 import Image, { type ImageProps } from "next/image";
+import { faviconUrl } from "@/lib/favicon";
 
 // Domains Google's favicon service answers 404 for: Height shut down, TickTick serves none it can read.
 const LOCAL_LOGOS: Readonly<Record<string, string>> = {
@@ -35,10 +36,7 @@ export function VersusLogos({
         style={{ rotate: "9deg", zIndex: 0 }}
       >
         <Image
-          src={
-            LOCAL_LOGOS[domain] ??
-            `https://www.google.com/s2/favicons?domain=${domain}&sz=128`
-          }
+          src={LOCAL_LOGOS[domain] ?? faviconUrl(domain, 128)}
           alt={`${name} logo`}
           width={40}
           height={40}
