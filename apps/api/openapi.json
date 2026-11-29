@@ -28761,6 +28761,11 @@
         "additionalProperties": false,
         "description": "A card rendered on its own below the thread; a grouped tool's calls arrive as one card.",
         "properties": {
+          "after_text": {
+            "default": false,
+            "title": "After Text",
+            "type": "boolean"
+          },
           "card": {
             "$ref": "#/components/schemas/TimelineToolCard"
           },
@@ -28771,7 +28776,8 @@
         },
         "required": [
           "key",
-          "card"
+          "card",
+          "after_text"
         ],
         "title": "TimelineCard",
         "type": "object"
@@ -30590,6 +30596,18 @@
       "ToolCallsDataEntryData": {
         "description": "One tool call as its tool_calls_data card shows it; the fold adds its output once the tool returns.",
         "properties": {
+          "finished_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Finished Message"
+          },
           "icon_url": {
             "anyOf": [
               {

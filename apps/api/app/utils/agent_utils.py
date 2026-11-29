@@ -23,7 +23,11 @@ from app.constants.execute import (
     TICKET_REVOKE_NAME,
 )
 from app.constants.log_tags import LogTag
-from app.constants.tool_labels import TOOL_DISPLAY_NAMES, humanize_tool_name
+from app.constants.tool_labels import (
+    FINISHED_TOOL_DISPLAY_NAMES,
+    TOOL_DISPLAY_NAMES,
+    humanize_tool_name,
+)
 from app.db.redis import get_cache, set_cache
 from app.db.repositories.integrations import integration_repository
 from app.models.oauth_models import OAuthIntegration
@@ -244,6 +248,7 @@ async def format_tool_call_entry(
                 tool_name=tool_name_raw,
                 tool_category=tool_category or "",
                 message=tool_display_name,
+                finished_message=FINISHED_TOOL_DISPLAY_NAMES.get(tool_name_raw),
                 show_category=show_category,
                 tool_call_id=call.id,
                 inputs=call_args,

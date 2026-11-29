@@ -64,7 +64,7 @@ export const CONNECTION_STATE_LABEL: Record<
 > = {
   connected: "Connected",
   pending: "Not Connected",
-  expired: "Disconnected",
+  expired: "Expired",
   disconnected: "Not Connected",
 };
 

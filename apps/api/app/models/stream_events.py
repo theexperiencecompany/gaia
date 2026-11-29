@@ -79,6 +79,8 @@ class ToolCallsDataEntryData(ResponseModel):
     output_original_length: int | None = Field(
         default=None, exclude_if=lambda length: length is None
     )
+    #: What `message` says once the call has its output, e.g. "Ran a connector command" for "Running a connector command".
+    finished_message: str | None = Field(default=None, exclude_if=lambda title: title is None)
     #: A connector call's command and output, for the terminal view.
     terminal: ConnectorTerminal | None = Field(
         default=None, exclude_if=lambda terminal: terminal is None

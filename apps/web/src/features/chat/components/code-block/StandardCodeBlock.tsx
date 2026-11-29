@@ -1,8 +1,7 @@
-import { Copy01Icon, Tick02Icon } from "@icons";
 import type React from "react";
 import { PrismAsyncLight } from "react-syntax-highlighter";
 import { vscDarkPlus } from "react-syntax-highlighter/dist/esm/styles/prism";
-import { GaiaButton } from "@/components/shared/GaiaButton";
+import CopyButton from "@/components/ui/CopyButton";
 
 import DownloadButton from "./DownloadButton";
 import { getLanguageIcon } from "./languageIcons";
@@ -10,21 +9,18 @@ import { getLanguageIcon } from "./languageIcons";
 interface StandardCodeBlockProps {
   className?: string;
   children: React.ReactNode;
-  copied: boolean;
-  onCopy: () => void;
   hideToolbar?: boolean;
 }
 
 const StandardCodeBlock: React.FC<StandardCodeBlockProps> = ({
   className,
   children,
-  copied,
-  onCopy,
   hideToolbar,
 }) => {
   const match = /language-(\w+)/.exec(className || "");
   const language = match ? match[1] : undefined;
   const iconClass = getLanguageIcon(language);
+  const code = String(children).replace(/\n$/, "");
 
   return (
     <div className="relative my-2 flex flex-col gap-0 rounded-xl">
@@ -41,22 +37,7 @@ const StandardCodeBlock: React.FC<StandardCodeBlockProps> = ({
               content={String(children)}
               language={match ? match[1] : undefined}
             />
-            <GaiaButton
-              aria-label="Copy code"
-              className="text-xs"
-              tone="muted"
-              hoverTone="dim"
-              size="sm"
-              isIconOnly
-              variant="ghost"
-              onPress={onCopy}
-            >
-              {copied ? (
-                <Tick02Icon width={18} height={18} />
-              ) : (
-                <Copy01Icon width={18} height={18} />
-              )}
-            </GaiaButton>
+            <CopyButton textToCopy={code} label="Copy code" variant="ghost" />
           </div>
         </div>
       )}

@@ -173,6 +173,12 @@ TOOL_DISPLAY_NAMES: dict[str, str] = {
     "edit": "Editing a file",
 }
 
+# What a connector call's label says once it has its output; every other tool keeps its one label.
+FINISHED_TOOL_DISPLAY_NAMES: dict[str, str] = {
+    "run_connector": "Ran a connector command",
+    "define_connector": "Set up the connector",
+}
+
 # Tokens that carry no meaning in a user-facing label. "TOOL"/"TOOLS" are the
 # internal naming suffix (e.g. web_search_tool, create_reminder_tool) and read
 # awkwardly when title-cased ("Web Search Tool").

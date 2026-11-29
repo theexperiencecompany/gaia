@@ -12,8 +12,6 @@ import {
   firstKeyMethod,
   isLiveLogin,
 } from "@/features/integrations/utils/connectMethods";
-import type { FixtureReply, FixtureRequest } from "@/lib/api/fixtureTransport";
-
 import {
   advanceLogin,
   afterCode,
@@ -35,6 +33,7 @@ import {
   TWILIO,
   toolsFor,
 } from "./fixtures";
+import type { FixtureReply, FixtureRequest } from "./fixtureTransport";
 
 const CATALOG: MyIntegrationItem[] = [
   RESEND,

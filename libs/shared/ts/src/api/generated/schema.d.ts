@@ -19439,6 +19439,11 @@ export interface components {
          * @description A card rendered on its own below the thread; a grouped tool's calls arrive as one card.
          */
         TimelineCard: {
+            /**
+             * After Text
+             * @default false
+             */
+            after_text: boolean;
             card: components["schemas"]["TimelineToolCard"];
             /** Key */
             key: string;
@@ -20203,6 +20208,11 @@ export interface components {
          * @description One tool call as its tool_calls_data card shows it; the fold adds its output once the tool returns.
          */
         ToolCallsDataEntryData: {
+            /**
+             * Finished Message
+             * @default null
+             */
+            finished_message?: string | null;
             /** Icon Url */
             icon_url: string | null;
             /** Inputs */

@@ -28,11 +28,6 @@ import { useToolRenderAudit } from "./useToolRenderAudit";
 
 const REPLY_QUOTE_MAX_LENGTH = 40;
 
-/** Cards the reply introduces ("Getting you the connect card now"), so they follow it instead of leading it. */
-const CARDS_AFTER_TEXT: ReadonlySet<string> = new Set([
-  "integration_connection_required",
-]);
-
 /** Inline reply quote shown at the top of a bot bubble, scrolls to the original message on click. */
 function ReplyQuote({
   replyToMessage,
@@ -439,9 +434,7 @@ export default function TextBubble({
       )}
 
       {cards.map((entry, index) =>
-        CARDS_AFTER_TEXT.has(entry.card.tool_name)
-          ? null
-          : renderCard(entry, index),
+        entry.after_text ? null : renderCard(entry, index),
       )}
 
       {shouldShowTextBubble(text, isConvoSystemGenerated, systemPurpose) &&
@@ -517,9 +510,7 @@ export default function TextBubble({
         })()}
 
       {cards.map((entry, index) =>
-        CARDS_AFTER_TEXT.has(entry.card.tool_name)
-          ? renderCard(entry, index)
-          : null,
+        entry.after_text ? renderCard(entry, index) : null,
       )}
 
       {/* Every errored turn surfaces its failure and a retry. With no text this

@@ -3,8 +3,7 @@
 import dynamic from "next/dynamic";
 import type React from "react";
 import { type ReactNode, useState } from "react";
-import { copyWithFeedback } from "@/lib/clipboard";
-import CopyButton from "./CopyButton";
+import CopyButton from "@/components/ui/CopyButton";
 import DownloadButton from "./DownloadButton";
 
 // Dynamic imports keep heavy syntax/diagram deps out of the SSR bundle —
@@ -47,17 +46,11 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
   // preview is the useful view. Deriving it keeps the tab in sync with the
   // prop without an effect, and a manual pick wins from then on.
   const [pickedTab, setPickedTab] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const activeTab = pickedTab ?? (isLoading ? "code" : "preview");
 
   const match = /language-(\w+)/.exec(className || "");
   const isMermaid = match && match[1] === "mermaid";
-
-  const handleCopy = async () => {
-    if (!(await copyWithFeedback(String(children).replace(/\n$/, "")))) return;
-    setCopied(true);
-    setTimeout(() => setCopied(false), 4000);
-  };
+  const codeText = String(children).replace(/\n$/, "");
 
   if (isMermaid) {
     return (
@@ -78,7 +71,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
             content={String(children)}
             language={match ? match[1] : undefined}
           />
-          <CopyButton copied={copied} onPress={handleCopy} />
+          <CopyButton textToCopy={codeText} label="Copy code" variant="ghost" />
         </div>
       </div>
     );
@@ -87,12 +80,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
   return (
     <>
       {!inline && match ? (
-        <StandardCodeBlock
-          className={className}
-          copied={copied}
-          onCopy={handleCopy}
-          hideToolbar={hideToolbar}
-        >
+        <StandardCodeBlock className={className} hideToolbar={hideToolbar}>
           {children}
         </StandardCodeBlock>
       ) : (
