@@ -138,6 +138,20 @@ repos:
         files: '^libs/shared/py/analytics/|^libs/shared/ts/src/analytics/generated/|^uv\.lock$|^scripts/ci/checks\.mjs$'
         pass_filenames: false
 
+      # Each web area stylesheet @sources exactly the files its routes reach, so a new,
+      # moved or newly imported component changes it; the web build's prebuild fails on a
+      # stale one. The regenerated sheets are build outputs of the change, so they are restaged.
+      - id: area-css
+        name: web area stylesheets list every file their routes reach
+        entry: >-
+          mise exec -- bash -c 'set -e; pnpm --filter ./apps/web --silent area-css;
+          regenerated=$(git status --porcelain -- apps/web/src/app/styles/generated | cut -c4-);
+          if [ -n "$regenerated" ]; then echo "area-css regenerated and staged:"; echo
+          "$regenerated"; git add -- $regenerated; else echo "area-css: already in sync"; fi'
+        language: system
+        files: '^(apps/web/src/.*\.(tsx?|jsx?|mjs|css)|libs/shared/ts/src/.*\.(tsx?|jsx?|mjs)|apps/web/scripts/generate-area-css\.mjs|apps/web/tsconfig\.json)$'
+        pass_filenames: false
+
       - id: generate-changelog-pages
         name: Generate changelog sub-pages from release-notes.mdx
         entry: mise exec -- bash -c 'node docs/scripts/generate-changelog-pages.js && git add docs/release-notes.mdx docs/release-notes/'
