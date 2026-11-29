@@ -67,7 +67,7 @@ def _seams(credentials: _Credentials) -> Iterator[None]:
     store = "app.services.mcp.mcp_token_store.MCPTokenStore"
     stand_ins: dict[str, object] = {
         "app.services.connectors.service.get_connector_runner": AsyncMock(return_value=_Runner()),
-        f"{store}.store_bearer_token": AsyncMock(),
+        f"{store}.store_connector_credential": AsyncMock(),
         f"{store}.delete_credentials": credentials.forget,
         "app.services.connectors.connect.publish_connected": AsyncMock(),
         "app.services.connectors.connect.capture": MagicMock(),

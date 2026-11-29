@@ -131,7 +131,7 @@ async def test_connecting_a_catalog_connector_never_writes_an_integration_docume
         duration_ms=10,
     )
     repo = MagicMock(update=AsyncMock())
-    store_bearer_token = AsyncMock()
+    store_credential = AsyncMock()
     with (
         patch(f"{CONNECT}.load_connector", AsyncMock(return_value=(doc, spec))),
         patch(
@@ -139,7 +139,7 @@ async def test_connecting_a_catalog_connector_never_writes_an_integration_docume
             MagicMock(set_approved_connector=AsyncMock()),
         ),
         patch(f"{CONNECT}.run_with_credential", AsyncMock(return_value=verified)),
-        patch.object(MCPTokenStore, "store_bearer_token", store_bearer_token),
+        patch.object(MCPTokenStore, "store_connector_credential", store_credential),
         patch(f"{CONNECT}.save_accounts", AsyncMock()),
         patch(f"{CONNECT}.publish_connected", AsyncMock()),
         patch(f"{CONNECT}.invalidate_user_integration_caches", AsyncMock()),
@@ -149,7 +149,7 @@ async def test_connecting_a_catalog_connector_never_writes_an_integration_docume
         response = await connect_connector(USER_ID, "resend", {"api_key": "re_key"})
 
     assert (response.status, response.account_label) == ("connected", "heygaia.io")
-    store_bearer_token.assert_awaited_once()
+    store_credential.assert_awaited_once()
     repo.update.assert_not_awaited()
 
 

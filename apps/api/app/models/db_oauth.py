@@ -16,6 +16,7 @@ class MCPAuthType(str, Enum):
     NONE = "none"
     OAUTH = "oauth"
     BEARER = "bearer"
+    CONNECTOR = "connector"
 
 
 class MCPCredentialStatus(str, Enum):
@@ -74,6 +75,8 @@ class MCPCredential(Base):
         DateTime(timezone=True), nullable=True
     )
     client_registration: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # A connector's sealed credential (its key's field values or a CLI login's files); only connectors use it.
+    credential: Mapped[str | None] = mapped_column(Text, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(

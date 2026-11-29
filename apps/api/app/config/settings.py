@@ -585,7 +585,13 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     # MCP OAuth Credentials
     # ----------------------------------------------
+
+    # The key ring sealing every stored credential (services/mcp/credential_cipher.py): this is
+    # key id 1, MCP_ENCRYPTION_KEYS adds ids as JSON {"2": "<Fernet.generate_key()>"}, and new
+    # writes seal under MCP_ENCRYPTION_KEY_ID while every listed key still reads.
     MCP_ENCRYPTION_KEY: str | None = None
+    MCP_ENCRYPTION_KEYS: dict[int, str] = Field(default_factory=dict)
+    MCP_ENCRYPTION_KEY_ID: int = 1
     VERCEL_MCP_CLIENT_ID: str | None = None
     NOTION_MCP_CLIENT_ID: str | None = None
     NOTION_MCP_CLIENT_SECRET: str | None = None

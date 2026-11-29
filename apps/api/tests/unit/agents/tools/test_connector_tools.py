@@ -8,18 +8,19 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.agents.tools.connector_tools import run_connector
-from app.constants.integrations import IntegrationStatus
-from app.models.connector_auth import (
-    CliLoginCredential,
-    ConnectorCredential,
-    KeyCredential,
-    dump_credential,
-)
+from app.constants.integrations import ConnectMode, IntegrationStatus
+from app.models.connector_auth import CliLoginCredential, ConnectorCredential, KeyCredential
 from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import UserIntegrationDocument
 from app.services.connectors.runner import RunOutcome
 from app.services.connectors.service import ConnectorCallResult
-from app.services.mcp.mcp_token_store import MCPTokenStore
+from app.services.mcp.credential_cipher import (
+    CredentialCell,
+    CredentialColumn,
+    CredentialUnreadableError,
+    UnreadableReason,
+)
+from app.services.mcp.mcp_token_store import UNREADABLE_CREDENTIAL_MESSAGE, MCPTokenStore
 from tests.connector_factories import (
     approval_of,
     key_of,
@@ -68,6 +69,7 @@ async def _call(
     held: ConnectorCredential,
     ran: ConnectorCallResult,
     approved: ConnectorSpec | None = None,
+    read: AsyncMock | None = None,
 ) -> _Called:
     """Invoke the tool for the spec's own read call, its connection in the store, the run's answer given."""
     record = UserIntegrationDocument(
@@ -86,9 +88,9 @@ async def _call(
             AsyncMock(return_value=record),
         ),
         patch.object(
-            MCPTokenStore, "get_bearer_token", AsyncMock(return_value=dump_credential(held))
+            MCPTokenStore, "get_connector_credential", read or AsyncMock(return_value=held)
         ),
-        patch.object(MCPTokenStore, "store_bearer_token", stored),
+        patch.object(MCPTokenStore, "store_connector_credential", stored),
         patch(f"{MODULE}.run_with_credential", run),
         patch(f"{MODULE}.request_integration_connection", card),
         patch(f"{MODULE}.capture"),
@@ -153,7 +155,7 @@ async def test_a_login_the_cli_rewrote_during_the_call_is_stored_for_the_next_on
         GH_LOGIN, _gh_login("gho_storedAtConnect00000000000000000"), _ran("{}", refreshed)
     )
 
-    called.stored.assert_awaited_once_with(CONNECTOR_ID, dump_credential(refreshed))
+    called.stored.assert_awaited_once_with(CONNECTOR_ID, refreshed)
 
 
 @pytest.mark.usefixtures("fake_redis")
@@ -162,3 +164,28 @@ async def test_a_call_whose_cli_left_its_login_alone_stores_nothing() -> None:
 
     called.run.assert_awaited_once()
     called.stored.assert_not_awaited()
+
+
+async def test_a_stored_credential_that_does_not_decrypt_signs_the_connection_out_and_asks_again() -> (
+    None
+):
+    unreadable = CredentialUnreadableError(
+        CredentialCell(USER_ID, CONNECTOR_ID, CredentialColumn.CREDENTIAL),
+        UnreadableReason.REJECTED,
+    )
+    with patch(f"{MODULE}.update_user_integration_status", AsyncMock()) as sign_out:
+        called = await _call(
+            RESEND, key_of(RESEND, "re_key"), _ran("{}"), read=AsyncMock(side_effect=unreadable)
+        )
+
+    called.run.assert_not_awaited()
+    sign_out.assert_awaited_once_with(
+        USER_ID,
+        CONNECTOR_ID,
+        IntegrationStatus.EXPIRED,
+        expired_reason=UNREADABLE_CREDENTIAL_MESSAGE,
+    )
+    called.card.assert_awaited_once_with(
+        CONNECTOR_ID, "Connector", USER_ID, mode=ConnectMode.RECONNECT
+    )
+    assert called.out == "connect card shown"

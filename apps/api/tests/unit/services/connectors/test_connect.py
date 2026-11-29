@@ -2,7 +2,7 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from app.models.connector_auth import KeyCredential, dump_credential
+from app.models.connector_auth import KeyCredential
 from app.models.connector_models import ConnectorSpec, IdentityExtractor
 from app.models.integration_models import Integration
 from app.services.connectors.connect import (
@@ -66,7 +66,7 @@ class _Patched:
 
     def __init__(self, result: RunResult, doc: Integration | None = None) -> None:
         self.runner = _Runner(result)
-        self.store_bearer_token = AsyncMock()
+        self.store_credential = AsyncMock()
         self.save_accounts = AsyncMock()
         self.publish_connected = AsyncMock()
         self.capture = MagicMock()
@@ -78,7 +78,7 @@ class _Patched:
                 "app.services.connectors.service.get_connector_runner",
                 AsyncMock(return_value=self.runner),
             ),
-            patch.object(MCPTokenStore, "store_bearer_token", self.store_bearer_token),
+            patch.object(MCPTokenStore, "store_connector_credential", self.store_credential),
             patch(f"{MODULE}.user_integration_repository", self.users),
             patch(f"{MODULE}.save_accounts", self.save_accounts),
             patch(f"{MODULE}.publish_connected", self.publish_connected),
@@ -107,8 +107,8 @@ async def test_a_verified_key_is_stored_with_the_account_it_names_and_resumes_th
     assert (response.status, response.account_label) == ("connected", "octocat")
     # The verify call ran with the key as entered, trimmed, where the spec binds it.
     assert patched.runner.requests[0].env == {"GH_TOKEN": "ghp_key"}
-    patched.store_bearer_token.assert_awaited_once_with(
-        CONNECTOR_ID, dump_credential(KeyCredential(values={"token": "ghp_key"}))
+    patched.store_credential.assert_awaited_once_with(
+        CONNECTOR_ID, KeyCredential(values={"token": "ghp_key"})
     )
     [account] = patched.save_accounts.await_args.args[2]
     assert account.label == "octocat"
@@ -140,7 +140,7 @@ async def test_a_refused_key_is_never_stored_and_the_card_says_how_to_fix_it() -
     # The card's own key link already names the page; the error stays one short sentence.
     assert "https://" not in (response.error or "")
     assert (response.error or "").count(". ") == 0
-    patched.store_bearer_token.assert_not_awaited()
+    patched.store_credential.assert_not_awaited()
     patched.publish_connected.assert_not_awaited()
 
 
@@ -151,7 +151,7 @@ async def test_a_connect_missing_a_field_answers_that_fields_own_copy_and_runs_n
 
     assert (response.status, response.error) == ("error", "Enter your Application ID")
     assert patched.runner.requests == []
-    patched.store_bearer_token.assert_not_awaited()
+    patched.store_credential.assert_not_awaited()
 
 
 async def test_an_account_that_cannot_name_a_host_is_never_stored_and_the_card_says_why() -> None:
@@ -163,7 +163,7 @@ async def test_an_account_that_cannot_name_a_host_is_never_stored_and_the_card_s
     assert response.status == "error"
     assert "can't name a host" in (response.error or "")
     assert patched.runner.requests == []
-    patched.store_bearer_token.assert_not_awaited()
+    patched.store_credential.assert_not_awaited()
 
 
 async def test_disconnect_forgets_the_key_and_the_account() -> None:

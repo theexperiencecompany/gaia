@@ -31,6 +31,8 @@ from app.services.connectors.service import (
 )
 from app.services.hil.utils import untrusted_fence
 from app.services.integrations.user_integration_status import update_user_integration_status
+from app.services.mcp.credential_cipher import CredentialUnreadableError
+from app.services.mcp.mcp_token_store import UNREADABLE_CREDENTIAL_MESSAGE
 from app.templates.docstrings.connector_tool_docs import DEFINE_CONNECTOR, RUN_CONNECTOR
 from app.utils.integration_checker import request_integration_connection
 from shared.py.analytics import UserId
@@ -66,8 +68,13 @@ async def _expire_if_revoked(
     check = await run_with_credential(spec, spec.verify.args, credential)
     if check.failure is not CallFailure.AUTH:
         return None
+    return await _ask_to_reconnect(user_id, connector_id, name, _REVOKED_REASON)
+
+
+async def _ask_to_reconnect(user_id: str, connector_id: str, name: str, reason: str) -> str:
+    """Mark the connection signed out for reason and answer with the card that reconnects it."""
     await update_user_integration_status(
-        user_id, connector_id, IntegrationStatus.EXPIRED, expired_reason=_REVOKED_REASON
+        user_id, connector_id, IntegrationStatus.EXPIRED, expired_reason=reason
     )
     log.set_ns("connector", expired=True)
     return await request_integration_connection(
@@ -90,7 +97,12 @@ async def run_connector(
         doc, spec = await load_connector(user_id, connector_id)
     except ConnectorNotFoundError:
         return f"Unknown connector '{connector_id}'."
-    credential = await approved_credential(user_id, connector_id, spec)
+    try:
+        credential = await approved_credential(user_id, connector_id, spec)
+    except CredentialUnreadableError:
+        return await _ask_to_reconnect(
+            user_id, connector_id, doc.name, UNREADABLE_CREDENTIAL_MESSAGE
+        )
     if credential is None:
         return await request_integration_connection(connector_id, doc.name, user_id)
     try:

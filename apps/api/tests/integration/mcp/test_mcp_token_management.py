@@ -8,30 +8,23 @@ and credential deletion.
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from cryptography.fernet import Fernet
 import pytest
 
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
+from app.services.mcp.credential_cipher import CredentialColumn, CredentialPurpose
 from app.services.mcp.mcp_token_store import MCPTokenStore
+from tests.helpers import sealed_credential
 
-
-def _fernet_key() -> str:
-    """Generate a valid Fernet key for testing."""
-    return Fernet.generate_key().decode()
-
-
-@pytest.fixture
-def fernet_key():
-    return _fernet_key()
+RUN = CredentialPurpose.RUN
 
 
 @pytest.fixture
-def token_store(fernet_key):
-    """Create a MCPTokenStore with a valid Fernet key injected directly."""
-    store = MCPTokenStore("test-user")
-    # Inject cipher directly to bypass settings lookup
-    store._cipher = Fernet(fernet_key.encode())
-    return store
+def token_store(credential_key: None) -> MCPTokenStore:
+    return MCPTokenStore("test-user")
+
+
+def _sealed(integration_id: str, plaintext: str) -> str:
+    return sealed_credential("test-user", integration_id, CredentialColumn.ACCESS_TOKEN, plaintext)
 
 
 def _make_bearer_credential(
@@ -43,7 +36,7 @@ def _make_bearer_credential(
         user_id=token_store.user_id,
         integration_id=integration_id,
         auth_type=MCPAuthType.BEARER,
-        access_token=token_store._encrypt(plaintext),
+        access_token=_sealed(integration_id, plaintext),
         status=MCPCredentialStatus.CONNECTED,
         connected_at=now,
     )
@@ -68,21 +61,6 @@ def owner_key_delete():
 @pytest.mark.usefixtures("owner_key_delete", "fake_redis")
 class TestMCPTokenManagement:
     """Test token store encrypt/decrypt and credential lifecycle."""
-
-    def test_encrypt_decrypt_roundtrip(self, token_store):
-        """Encrypting then decrypting should return the original plaintext."""
-        original = "my-secret-token-abc123"
-        encrypted = token_store._encrypt(original)
-        assert encrypted != original
-        decrypted = token_store._decrypt(encrypted)
-        assert decrypted == original
-
-    def test_different_encryptions_produce_different_ciphertext(self, token_store):
-        """Fernet produces unique ciphertext on each encryption call."""
-        token = "same-token"
-        enc1 = token_store._encrypt(token)
-        enc2 = token_store._encrypt(token)
-        assert enc1 != enc2  # Fernet uses a timestamp nonce
 
     @patch("app.services.mcp.mcp_token_store.get_db_session")
     async def test_store_and_get_bearer_token(self, mock_get_session, token_store):
@@ -121,7 +99,7 @@ class TestMCPTokenManagement:
         mock_session.execute = AsyncMock(return_value=mock_result)
         mock_get_session.return_value = _make_db_session_context(mock_session)
 
-        result = await token_store.get_bearer_token("int-get-bearer")
+        result = await token_store.get_bearer_token("int-get-bearer", RUN)
 
         assert result == plaintext, (
             f"get_bearer_token should decrypt to '{plaintext}', got {result!r}"
@@ -137,7 +115,7 @@ class TestMCPTokenManagement:
         mock_session.execute = AsyncMock(return_value=mock_result)
         mock_get_session.return_value = _make_db_session_context(mock_session)
 
-        result = await token_store.get_bearer_token("non-existent-integration")
+        result = await token_store.get_bearer_token("non-existent-integration", RUN)
 
         assert result is None, "get_bearer_token must return None for an unknown integration_id"
 
@@ -157,7 +135,7 @@ class TestMCPTokenManagement:
         mock_session.execute = AsyncMock(return_value=mock_result)
         mock_get_session.return_value = _make_db_session_context(mock_session)
 
-        result = await token_store.get_bearer_token("int-stale")
+        result = await token_store.get_bearer_token("int-stale", RUN)
 
         assert result is None, (
             "get_bearer_token must return None for a non-CONNECTED credential; "
@@ -186,15 +164,16 @@ class TestMCPTokenManagement:
         added_obj = mock_session.add.call_args[0][0]
         assert added_obj.access_token != "access-abc"
         assert added_obj.refresh_token != "refresh-xyz"
-        # Decrypt to verify
-        assert token_store._decrypt(added_obj.access_token) == "access-abc"
-        assert token_store._decrypt(added_obj.refresh_token) == "refresh-xyz"
+        mock_result.scalar_one_or_none.return_value = added_obj
+        assert await token_store.get_oauth_token("integration-2", RUN) == "access-abc"
+        refresh = await token_store.get_refresh_token("integration-2", CredentialPurpose.REFRESH)
+        assert refresh == "refresh-xyz"
 
     @patch("app.services.mcp.mcp_token_store.get_db_session")
     async def test_get_oauth_token_returns_none_when_expired(self, mock_get_session, token_store):
         """get_oauth_token should return None if the token has expired."""
         expired_cred = MagicMock()
-        expired_cred.access_token = token_store._encrypt("expired-token")
+        expired_cred.access_token = _sealed("integration-expired", "expired-token")
         expired_cred.status = MCPCredentialStatus.CONNECTED
         expired_cred.auth_type = MCPAuthType.OAUTH
         # Set expired time (1 hour ago) as a UTC-aware datetime
@@ -206,7 +185,7 @@ class TestMCPTokenManagement:
         mock_session.execute = AsyncMock(return_value=mock_result)
         mock_get_session.return_value = _make_db_session_context(mock_session)
 
-        result = await token_store.get_oauth_token("integration-expired")
+        result = await token_store.get_oauth_token("integration-expired", RUN)
         assert result is None
 
     @patch("app.services.mcp.mcp_token_store.get_db_session")
@@ -328,7 +307,8 @@ class TestGetBearerToken:
     async def test_returns_decrypted_token_for_active_bearer(self, mock_get_session, token_store):
         """get_bearer_token should decrypt and return the token for a healthy BEARER credential."""
         bearer_cred = MagicMock()
-        bearer_cred.access_token = token_store._encrypt("my-bearer-secret")
+        bearer_cred.integration_id = "integration-bearer"
+        bearer_cred.access_token = _sealed("integration-bearer", "my-bearer-secret")
         bearer_cred.status = MCPCredentialStatus.CONNECTED
         bearer_cred.auth_type = MCPAuthType.BEARER
 
@@ -342,7 +322,7 @@ class TestGetBearerToken:
         context.__aexit__ = AsyncMock(return_value=False)
         mock_get_session.return_value = context
 
-        result = await token_store.get_bearer_token("integration-bearer")
+        result = await token_store.get_bearer_token("integration-bearer", RUN)
 
         assert result == "my-bearer-secret"
 
@@ -350,7 +330,7 @@ class TestGetBearerToken:
     async def test_returns_none_for_wrong_auth_type(self, mock_get_session, token_store):
         """get_bearer_token should return None when the stored credential is OAuth, not BEARER."""
         oauth_cred = MagicMock()
-        oauth_cred.access_token = token_store._encrypt("oauth-access-token")
+        oauth_cred.access_token = _sealed("integration-oauth", "oauth-access-token")
         oauth_cred.status = MCPCredentialStatus.CONNECTED
         oauth_cred.auth_type = MCPAuthType.OAUTH
 
@@ -364,7 +344,7 @@ class TestGetBearerToken:
         context.__aexit__ = AsyncMock(return_value=False)
         mock_get_session.return_value = context
 
-        result = await token_store.get_bearer_token("integration-oauth")
+        result = await token_store.get_bearer_token("integration-oauth", RUN)
 
         assert result is None
 
@@ -372,7 +352,7 @@ class TestGetBearerToken:
     async def test_returns_none_for_inactive_status(self, mock_get_session, token_store):
         """get_bearer_token should return None when the credential status is not CONNECTED."""
         inactive_cred = MagicMock()
-        inactive_cred.access_token = token_store._encrypt("my-bearer-secret")
+        inactive_cred.access_token = _sealed("integration-inactive", "my-bearer-secret")
         inactive_cred.status = MCPCredentialStatus.ERROR
         inactive_cred.auth_type = MCPAuthType.BEARER
 
@@ -386,6 +366,6 @@ class TestGetBearerToken:
         context.__aexit__ = AsyncMock(return_value=False)
         mock_get_session.return_value = context
 
-        result = await token_store.get_bearer_token("integration-inactive")
+        result = await token_store.get_bearer_token("integration-inactive", RUN)
 
         assert result is None

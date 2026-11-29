@@ -27,8 +27,7 @@ from langchain_core.messages import BaseMessage
 from pydantic import BaseModel
 import pytest
 from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
-from sqlalchemy.pool import NullPool
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config.settings import settings
 from app.constants.memory import (
@@ -39,7 +38,6 @@ from app.constants.memory import (
     EMBEDDING_SIDECAR_URL_ENV,
 )
 from app.db.chroma.chromadb import ChromaClient
-import app.db.postgresql as postgresql_module
 from app.db.redis import redis_cache
 from app.memory import chroma_store, consolidation, management
 import app.memory.embeddings as embeddings_module
@@ -47,7 +45,6 @@ from app.memory.embeddings import _embed_sync, _rerank_sync
 import app.memory.extraction as extraction_module
 from tests.integration.real.memory.llm import FakeMemoryLLM
 
-_schema_ready = False
 _chroma_collections_ready = False
 
 
@@ -77,29 +74,6 @@ def warm_embedding_models() -> None:
         fcntl.flock(lock_file, fcntl.LOCK_EX)
         _embed_sync(["warmup"])
         _rerank_sync("warmup", ["warmup document"])
-
-
-@pytest.fixture
-async def pg_engine(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[AsyncEngine, None]:
-    """Per-test Postgres engine patched into the production session accessor."""
-    global _schema_ready
-    assert settings.POSTGRES_URL, "POSTGRES_URL must be configured for memory tests"
-    url, connect_args = postgresql_module._adapt_url_for_asyncpg(settings.POSTGRES_URL)
-    engine = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
-
-    if not _schema_ready:
-        async with engine.begin() as conn:
-            await postgresql_module.bootstrap_schema(conn)
-        _schema_ready = True
-
-    async def _get_engine() -> AsyncEngine:
-        # Must be async: replaces get_postgresql_engine which is awaited by callers.
-        await asyncio.sleep(0)
-        return engine
-
-    monkeypatch.setattr(postgresql_module, "get_postgresql_engine", _get_engine)
-    yield engine
-    await engine.dispose()
 
 
 @pytest.fixture

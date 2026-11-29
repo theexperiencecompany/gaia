@@ -20,6 +20,7 @@ import pytest
 
 from app.config.settings import settings
 from app.models.mcp_config import MCPConfig, OAuthDiscovery
+from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.mcp_client import MCPClient
 from app.services.mcp.mcp_oauth import build_oauth_auth_url, handle_oauth_callback
 from app.services.mcp.mcp_token_store import MCPTokenStore
@@ -127,14 +128,19 @@ class _InMemoryTokenStore(MCPTokenStore):
     async def get_credential(self, integration_id: str) -> None:
         return None
 
-    async def get_bearer_token(self, integration_id: str) -> str | None:
+    async def get_bearer_token(self, integration_id: str, purpose: CredentialPurpose) -> str | None:
         return None
 
-    async def get_oauth_token(self, integration_id: str) -> str | None:
+    async def get_oauth_token(self, integration_id: str, purpose: CredentialPurpose) -> str | None:
         return self._access_token
 
-    async def get_refresh_token(self, integration_id: str) -> str | None:
+    async def get_refresh_token(
+        self, integration_id: str, purpose: CredentialPurpose
+    ) -> str | None:
         return self._refresh_token
+
+    async def has_refresh_token(self, integration_id: str) -> bool:
+        return self._refresh_token is not None
 
     async def forget_rejected_grant(
         self, integration_id: str, refresh_token: str, client_id: str | None = None
@@ -221,7 +227,7 @@ async def test_a_refresh_no_client_can_present_keeps_the_grant(
     )
 
     assert refreshed is False
-    assert await store.get_refresh_token(INTEGRATION_ID) is not None
+    assert await store.has_refresh_token(INTEGRATION_ID)
     assert [r["grant_type"] for r in auth_server.token_requests] == ["authorization_code"]
 
 

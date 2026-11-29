@@ -12,7 +12,6 @@ import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
-from cryptography.fernet import Fernet
 import httpx
 from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
 from pydantic import ValidationError
@@ -48,17 +47,6 @@ from app.utils.mcp_oauth_utils import (
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def _fernet_key() -> str:
-    return Fernet.generate_key().decode()
-
-
-def _make_token_store(user_id: str = "test-user") -> MCPTokenStore:
-    """Create a MCPTokenStore with a valid Fernet key injected."""
-    store = MCPTokenStore(user_id)
-    store._cipher = Fernet(_fernet_key().encode())
-    return store
 
 
 def _make_db_session_context(mock_session: AsyncMock) -> AsyncMock:
@@ -190,7 +178,7 @@ class TestOAuthDiscovery:
 
     async def test_discover_oauth_config_from_prm(self):
         """discover_oauth_config fetches PRM, selects auth server, and returns metadata."""
-        token_store = _make_token_store()
+        token_store = MCPTokenStore("test-user")
         mcp_config = _make_mcp_config()
         integration_id = "test-integration"
 
@@ -245,7 +233,7 @@ class TestOAuthDiscovery:
 
     async def test_discover_returns_cached_when_available(self):
         """discover_oauth_config returns cached data without any HTTP calls."""
-        token_store = _make_token_store()
+        token_store = MCPTokenStore("test-user")
         cached = _make_oauth_discovery()
         token_store.get_oauth_discovery = AsyncMock(return_value=cached)
         token_store.store_oauth_discovery = AsyncMock()
@@ -260,7 +248,7 @@ class TestOAuthDiscovery:
 
     async def test_discover_fallback_to_direct_oauth(self):
         """When PRM has no authorization_servers, fall back to RFC 8414 direct."""
-        token_store = _make_token_store()
+        token_store = MCPTokenStore("test-user")
         token_store.get_oauth_discovery = AsyncMock(return_value=None)
         token_store.store_oauth_discovery = AsyncMock()
 
@@ -300,7 +288,7 @@ class TestOAuthDiscovery:
 
     async def test_discover_raises_when_all_methods_fail(self):
         """When both PRM and direct discovery fail, OAuthDiscoveryError is raised."""
-        token_store = _make_token_store()
+        token_store = MCPTokenStore("test-user")
         token_store.get_oauth_discovery = AsyncMock(return_value=None)
 
         mcp_config = _make_mcp_config()
@@ -335,7 +323,7 @@ class TestAuthorizationURLGeneration:
     async def test_auth_url_contains_pkce_and_required_params(self):
         """Generated auth URL must contain code_challenge, state, redirect_uri, resource."""
         client = MCPClient(user_id="test-user")
-        client.token_store = _make_token_store()
+        client.token_store = MCPTokenStore("test-user")
 
         oauth_config = _make_oauth_discovery()
 
@@ -378,7 +366,7 @@ class TestAuthorizationURLGeneration:
     async def test_auth_url_includes_offline_access_when_supported(self):
         """When server supports offline_access scope, it gets appended."""
         client = MCPClient(user_id="test-user")
-        client.token_store = _make_token_store()
+        client.token_store = MCPTokenStore("test-user")
 
         oauth_config = _make_oauth_discovery(scopes_supported=["read", "write", "offline_access"])
 
@@ -411,7 +399,7 @@ class TestAuthorizationURLGeneration:
     async def test_auth_url_raises_without_pkce_support(self):
         """When server does not advertise S256 PKCE, build_oauth_auth_url raises."""
         client = MCPClient(user_id="test-user")
-        client.token_store = _make_token_store()
+        client.token_store = MCPTokenStore("test-user")
 
         oauth_config = _make_oauth_discovery(code_challenge_methods_supported=[])  # No PKCE
 
@@ -438,7 +426,7 @@ class TestAuthorizationURLGeneration:
     async def test_auth_url_adds_oidc_nonce_when_openid_scope(self):
         """When scope includes openid, a nonce param is added and stored."""
         client = MCPClient(user_id="test-user")
-        client.token_store = _make_token_store()
+        client.token_store = MCPTokenStore("test-user")
 
         oauth_config = _make_oauth_discovery()
 
@@ -482,7 +470,7 @@ class TestTokenExchange:
     async def test_successful_token_exchange_stores_tokens(self):
         """Backgrounds the MCP connect to keep the OAuth redirect under ~1.5s; returns without awaiting it."""
         client = MCPClient(user_id="test-user")
-        client.token_store = _make_token_store()
+        client.token_store = MCPTokenStore("test-user")
 
         # Verify state succeeds, returns code_verifier
         client.token_store.verify_oauth_state = AsyncMock(return_value=(True, "test-code-verifier"))
@@ -568,7 +556,7 @@ class TestTokenExchange:
     async def test_token_exchange_rejects_invalid_state(self):
         """Invalid OAuth state (CSRF protection) raises ValueError."""
         client = MCPClient(user_id="test-user")
-        client.token_store = _make_token_store()
+        client.token_store = MCPTokenStore("test-user")
         client.token_store.verify_oauth_state = AsyncMock(return_value=(False, None))
 
         with pytest.raises(ValueError, match="Invalid OAuth state"):
@@ -584,7 +572,7 @@ class TestTokenExchange:
     async def test_token_exchange_handles_server_error(self):
         """When token endpoint returns error, ValueError with details is raised."""
         client = MCPClient(user_id="test-user")
-        client.token_store = _make_token_store()
+        client.token_store = MCPTokenStore("test-user")
         client.token_store.verify_oauth_state = AsyncMock(return_value=(True, "verifier"))
         client.token_store.get_dcr_client = AsyncMock(
             return_value=DCRClientRegistration(client_id="cid")
@@ -632,7 +620,7 @@ class TestTokenExchange:
     async def test_token_exchange_validates_token_type(self):
         """OAuthToken.model_validate's token_type is Literal["Bearer"], so a non-Bearer response fails as a pydantic ValidationError."""
         client = MCPClient(user_id="test-user")
-        client.token_store = _make_token_store()
+        client.token_store = MCPTokenStore("test-user")
         client.token_store.verify_oauth_state = AsyncMock(return_value=(True, "verifier"))
         client.token_store.get_dcr_client = AsyncMock(
             return_value=DCRClientRegistration(client_id="cid")
@@ -691,7 +679,7 @@ class TestTokenRefresh:
 
     async def test_successful_refresh_stores_new_tokens(self):
         """Successful refresh stores new access and refresh tokens."""
-        token_store = _make_token_store()
+        token_store = MCPTokenStore("test-user")
         token_store.get_refresh_token = AsyncMock(return_value="old-refresh-token")
         token_store.get_dcr_client = AsyncMock(
             return_value=DCRClientRegistration(client_id="dcr-cid", client_secret=None)
@@ -729,7 +717,7 @@ class TestTokenRefresh:
 
     async def test_refresh_fails_without_refresh_token(self):
         """When no refresh token is stored, try_refresh_token returns False."""
-        token_store = _make_token_store()
+        token_store = MCPTokenStore("test-user")
         token_store.get_refresh_token = AsyncMock(return_value=None)
 
         mcp_config = _make_mcp_config()
@@ -741,7 +729,7 @@ class TestTokenRefresh:
 
     async def test_refresh_fails_on_server_error(self):
         """When token endpoint returns non-200, refresh returns False."""
-        token_store = _make_token_store()
+        token_store = MCPTokenStore("test-user")
         token_store.get_refresh_token = AsyncMock(return_value="valid-refresh")
         token_store.get_dcr_client = AsyncMock(return_value=DCRClientRegistration(client_id="cid"))
 
@@ -766,7 +754,7 @@ class TestTokenRefresh:
 
     async def test_refresh_fails_without_client_id(self):
         """When no client_id can be resolved, refresh fails and keeps the grant: a config gap is fixable."""
-        token_store = _make_token_store()
+        token_store = MCPTokenStore("test-user")
         token_store.get_refresh_token = AsyncMock(return_value="valid-refresh")
         token_store.get_dcr_client = AsyncMock(return_value=None)
         token_store.forget_rejected_grant = AsyncMock()
@@ -792,7 +780,7 @@ class TestTokenRevocation:
 
     async def test_revoke_tokens_calls_revocation_endpoint(self):
         """revoke_tokens sends revocation requests for both tokens."""
-        token_store = _make_token_store()
+        token_store = MCPTokenStore("test-user")
         token_store.get_refresh_token = AsyncMock(return_value="refresh-to-revoke")
         token_store.get_oauth_token = AsyncMock(return_value="access-to-revoke")
         token_store.get_dcr_client = AsyncMock(return_value=DCRClientRegistration(client_id="cid"))
@@ -819,7 +807,7 @@ class TestTokenRevocation:
 
     async def test_revoke_skipped_when_no_revocation_endpoint(self):
         """When no revocation_endpoint in config, revoke_tokens is a no-op."""
-        token_store = _make_token_store()
+        token_store = MCPTokenStore("test-user")
         mcp_config = _make_mcp_config()
         oauth_config = _make_oauth_discovery(revocation_endpoint=None)
         assert oauth_config.as_metadata.revocation_endpoint is None
@@ -829,7 +817,7 @@ class TestTokenRevocation:
 
     async def test_revoke_handles_server_failure_gracefully(self):
         """Token revocation failure is logged but does not raise."""
-        token_store = _make_token_store()
+        token_store = MCPTokenStore("test-user")
         token_store.get_refresh_token = AsyncMock(return_value="rt")
         token_store.get_oauth_token = AsyncMock(return_value="at")
         token_store.get_dcr_client = AsyncMock(return_value=None)
@@ -1090,7 +1078,7 @@ class TestErrorHandling:
         client.token_store = MagicMock()
         client.token_store.get_bearer_token = AsyncMock(return_value=None)
         client.token_store.get_oauth_token = AsyncMock(return_value=None)
-        client.token_store.get_refresh_token = AsyncMock(return_value=None)
+        client.token_store.has_refresh_token = AsyncMock(return_value=False)
 
         resolved = MagicMock()
         resolved.mcp_config = _make_mcp_config(requires_auth=True)
@@ -1192,8 +1180,8 @@ class TestConcurrentConnectionIsolation:
     @patch("app.services.mcp.mcp_token_store.get_db_session")
     async def test_oauth_state_per_user_per_integration(self, mock_get_session):
         """OAuth state is keyed by (user_id, integration_id) for isolation."""
-        store_a = _make_token_store("user-a")
-        store_b = _make_token_store("user-b")
+        store_a = MCPTokenStore("user-a")
+        store_b = MCPTokenStore("user-b")
 
         with patch(
             "app.services.mcp.mcp_token_store.set_cache", new_callable=AsyncMock

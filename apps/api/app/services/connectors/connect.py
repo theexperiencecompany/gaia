@@ -26,7 +26,6 @@ from app.models.integration_models import (
 )
 from app.schemas.integrations.responses import ConnectIntegrationResponse
 from app.services.analytics_service import capture
-from app.services.connectors.credentials import store_credential
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import (
     CallFailure,
@@ -148,7 +147,9 @@ async def verify_and_store(
             connector_id, doc.name, failure_copy(doc.name, result.failure, credential.kind)
         )
     identity = extract_identity(spec.verify.identity, result.stdout) or _UNNAMED_ACCOUNT
-    await store_credential(user_id, connector_id, result.refreshed or credential)
+    await MCPTokenStore(user_id).store_connector_credential(
+        connector_id, result.refreshed or credential
+    )
     # Before the connect lands: a crash between the two leaves an approval with no connection.
     await user_integration_repository.set_approved_connector(
         user_id,

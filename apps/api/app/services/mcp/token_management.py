@@ -13,6 +13,7 @@ from app.models.mcp_config import (
     OAuthErrorResponse,
 )
 from app.services.integrations.integration_resolver import IntegrationResolver
+from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.oauth_client import resolve_client_credentials, resolve_oauth_client
 from app.utils.mcp_oauth_utils import (
@@ -49,7 +50,7 @@ async def try_refresh_token(
         }
     )
 
-    refresh_token = await token_store.get_refresh_token(integration_id)
+    refresh_token = await token_store.get_refresh_token(integration_id, CredentialPurpose.REFRESH)
     if not refresh_token:
         log.warning(
             f"{LogTag.MCP} try_refresh_token: no refresh_token stored for user=; user must re-OAuth",
@@ -176,11 +177,11 @@ async def revoke_tokens(
 
     tokens_to_revoke: list[tuple[str, str]] = []
 
-    refresh_token = await token_store.get_refresh_token(integration_id)
+    refresh_token = await token_store.get_refresh_token(integration_id, CredentialPurpose.REVOKE)
     if refresh_token:
         tokens_to_revoke.append(("refresh_token", refresh_token))
 
-    access_token = await token_store.get_oauth_token(integration_id)
+    access_token = await token_store.get_oauth_token(integration_id, CredentialPurpose.REVOKE)
     if access_token:
         tokens_to_revoke.append(("access_token", access_token))
 
