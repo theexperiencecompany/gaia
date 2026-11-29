@@ -1110,8 +1110,11 @@ class TestSandboxConnectorWrites:
         result, tool = await self._dispatch(["pr", "create", "-t", "x"], integration_only=True)
 
         assert result.ok is False
-        assert result.error is not None
-        assert result.error.kind is DispatchErrorKind.APPROVAL_REQUIRED
+        assert result.error == DispatchError(
+            kind=DispatchErrorKind.APPROVAL_REQUIRED,
+            detail=f"'{RUN_CONNECTOR_TOOL}' would change something, which needs the user's approval.",
+            hint="Make this call from the conversation with execute, where the user is asked first.",
+        )
         tool.ainvoke.assert_not_awaited()
 
     async def test_a_read_from_a_sandbox_script_runs(self) -> None:
