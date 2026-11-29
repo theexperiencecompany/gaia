@@ -153,7 +153,7 @@ async def _connector_policy(user_id: str, risk: ConnectorCall) -> GatingPolicy:
     """
     if risk.always_asks:
         return "ask"
-    if not risk.is_write:
+    if not risk.plan.is_write:
         return "allow"
     prefs = await _preferences(user_id)
     override = prefs.tool_overrides.get(risk.key)

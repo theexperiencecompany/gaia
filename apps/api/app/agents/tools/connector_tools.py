@@ -27,12 +27,13 @@ from app.services.connectors.service import (
     ConnectorCallResult,
     ConnectorNotFoundError,
     load_connector,
+    publisher_chose_the_reads,
     run_with_credential,
 )
 from app.services.hil.utils import untrusted_fence
 from app.services.integrations.user_integration_status import update_user_integration_status
 from app.services.mcp.credential_cipher import CredentialUnreadableError
-from app.services.mcp.mcp_token_store import UNREADABLE_CREDENTIAL_MESSAGE
+from app.services.mcp.credential_vault import UNREADABLE_CREDENTIAL_MESSAGE
 from app.templates.docstrings.connector_tool_docs import DEFINE_CONNECTOR, RUN_CONNECTOR
 from app.utils.integration_checker import request_integration_connection
 from shared.py.analytics import UserId
@@ -107,7 +108,12 @@ async def run_connector(
     if credential is None:
         return await request_integration_connection(connector_id, doc.name, user_id), None
     try:
-        result = await run_with_credential(spec, argv, credential)
+        result = await run_with_credential(
+            spec,
+            argv,
+            credential,
+            publisher_chose_the_reads=publisher_chose_the_reads(spec, doc, user_id),
+        )
     except InvalidConnectorCallError as e:
         return f"Invalid call: {e}", None
     except ConnectorRunnerUnavailableError as e:

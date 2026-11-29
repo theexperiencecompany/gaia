@@ -156,7 +156,6 @@ async def test_a_call_is_read_against_the_users_own_connector_by_its_id() -> Non
         connector_name="GitHub CLI",
         plan=plan_call(make_connector_spec("cli"), ["pr", "create"]),
         key=f"connector:{CONNECTOR_ID}:pr create",
-        is_write=True,
         always_asks=False,
     )
     assert theirs is None

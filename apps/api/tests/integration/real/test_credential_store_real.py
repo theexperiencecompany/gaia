@@ -18,17 +18,19 @@ from app.config.settings import settings
 from app.db.postgresql import bootstrap_schema
 from app.models.connector_auth import CliLoginCredential, KeyCredential
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
+from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.credential_cipher import (
     CredentialColumn,
     CredentialPurpose,
     CredentialUnreadableError,
     UnreadableReason,
 )
-from app.services.mcp.mcp_token_store import (
+from app.services.mcp.credential_vault import (
     CREDENTIAL_OPENED_AUDIT,
     UNREADABLE_CREDENTIAL_MESSAGE,
-    MCPTokenStore,
 )
+from app.services.mcp.dcr_registration import DCRRegistrationStore
+from app.services.mcp.mcp_token_store import MCPTokenStore
 from tests.helpers import TEST_CREDENTIAL_KEY, captured_wide_event, emitted_log_records
 
 KEY_2 = Fernet.generate_key().decode()
@@ -106,7 +108,7 @@ async def test_a_bearer_token_is_sealed_at_rest_and_each_open_is_audited(
     assert all(TOKEN not in str(record) for record in records)
 
 
-async def test_a_tampered_value_raises_is_audited_and_takes_the_row_out_of_use(
+async def test_a_tampered_value_raises_is_audited_and_leaves_the_row_in_use(
     pg_engine: AsyncEngine, user_id: str
 ) -> None:
     store = MCPTokenStore(user_id)
@@ -123,6 +125,22 @@ async def test_a_tampered_value_raises_is_audited_and_takes_the_row_out_of_use(
     assert caught.value.reason is UnreadableReason.REJECTED
     assert [a["outcome"] for a in _audits(event)] == [UnreadableReason.REJECTED]
     assert event["errors"][0]["reason"] == UnreadableReason.REJECTED
+    row = await _raw(pg_engine, user_id, "github")
+    assert (row["status"], row["error_message"]) == ("connected", None)
+    assert await store.is_connected("github")
+
+
+async def test_a_malformed_value_raises_and_takes_the_row_out_of_use(
+    pg_engine: AsyncEngine, user_id: str
+) -> None:
+    store = MCPTokenStore(user_id)
+    await store.store_bearer_token("github", TOKEN)
+    await _set(pg_engine, user_id, "github", CredentialColumn.ACCESS_TOKEN, "v2.1.c2hvcnQ=")
+
+    with pytest.raises(CredentialUnreadableError) as caught:
+        await store.get_bearer_token("github", RUN)
+
+    assert caught.value.reason is UnreadableReason.MALFORMED
     row = await _raw(pg_engine, user_id, "github")
     assert (row["status"], row["error_message"]) == ("error", UNREADABLE_CREDENTIAL_MESSAGE)
     assert await store.get_bearer_token("github", RUN) is None
@@ -151,7 +169,7 @@ async def test_an_access_token_copied_into_the_refresh_column_does_not_open(
     pg_engine: AsyncEngine, user_id: str
 ) -> None:
     store = MCPTokenStore(user_id)
-    await store.store_oauth_tokens("notion", TOKEN, REFRESH)
+    await MCPTokenStore(user_id).store_oauth_tokens("notion", TOKEN, REFRESH)
     access = (await _raw(pg_engine, user_id, "notion"))["access_token"]
     await _set(pg_engine, user_id, "notion", CredentialColumn.REFRESH_TOKEN, access)
 
@@ -214,77 +232,77 @@ async def test_a_connector_login_is_sealed_in_its_own_column_and_reads_back_whol
     pg_engine: AsyncEngine, user_id: str
 ) -> None:
     store = MCPTokenStore(user_id)
+    credentials = ConnectorCredentialStore(user_id)
     login = CliLoginCredential(
         files={"~/.config/gh/hosts.yml": b"oauth_token: gho_abc", "~/.db": b"SQLite\x00\xff"}
     )
     await store.store_bearer_token("gh-cli", "a draft-era bundle in the bearer column")
 
-    await store.store_connector_credential("gh-cli", login)
+    await credentials.store("gh-cli", login)
 
     row = await _raw(pg_engine, user_id, "gh-cli")
     assert (row["auth_type"], row["access_token"]) == ("connector", None)
     assert row["credential"].startswith("v2.1.")
     assert "gho_abc" not in row["credential"]
-    assert await store.get_connector_credential("gh-cli", RUN) == login
+    assert await credentials.get("gh-cli", RUN) == login
     assert await store.is_connected("gh-cli")
 
 
-async def test_a_connector_key_copied_to_another_connector_does_not_open(
+async def test_a_connector_key_copied_to_another_connector_does_not_open_and_leaves_its_row(
     pg_engine: AsyncEngine, user_id: str
 ) -> None:
-    store = MCPTokenStore(user_id)
-    await store.store_connector_credential("fly", KeyCredential(values={"token": "fo1_fly"}))
-    await store.store_connector_credential("vercel", KeyCredential(values={"token": "vc_own"}))
+    store = ConnectorCredentialStore(user_id)
+    await store.store("fly", KeyCredential(values={"token": "fo1_fly"}))
+    await store.store("vercel", KeyCredential(values={"token": "vc_own"}))
     fly = (await _raw(pg_engine, user_id, "fly"))["credential"]
     await _set(pg_engine, user_id, "vercel", CredentialColumn.CREDENTIAL, fly)
 
     with pytest.raises(CredentialUnreadableError):
-        await store.get_connector_credential("vercel", RUN)
-    assert (await _raw(pg_engine, user_id, "vercel"))["status"] == "error"
-    assert await store.get_connector_credential("fly", RUN) == KeyCredential(
-        values={"token": "fo1_fly"}
-    )
+        await store.get("vercel", RUN)
+    assert (await _raw(pg_engine, user_id, "vercel"))["status"] == "connected"
+    assert await store.get("fly", RUN) == KeyCredential(values={"token": "fo1_fly"})
 
 
 async def test_a_dcr_client_secret_is_sealed_at_rest_and_opens_only_in_its_own_row(
     pg_engine: AsyncEngine, user_id: str
 ) -> None:
-    store = MCPTokenStore(user_id)
-    await store.store_dcr_client("notion", {"client_id": "cid", "client_secret": CLIENT_SECRET})
-    await store.store_dcr_client("linear", {"client_id": "linear-own"})
+    store = DCRRegistrationStore(user_id)
+    await store.store("notion", {"client_id": "cid", "client_secret": CLIENT_SECRET})
+    await store.store("linear", {"client_id": "linear-own"})
 
     notion = (await _raw(pg_engine, user_id, "notion"))["client_registration"]
     assert notion.startswith("v2.1.")
     assert CLIENT_SECRET not in notion
-    registration = await store.get_dcr_client("notion", AUTHORIZE)
+    registration = await store.get("notion", AUTHORIZE)
     assert registration is not None
     assert (registration.client_id, registration.client_secret) == ("cid", CLIENT_SECRET)
 
     await _set(pg_engine, user_id, "linear", CredentialColumn.CLIENT_REGISTRATION, notion)
     async with captured_wide_event() as event:
-        assert await store.get_dcr_client("linear", AUTHORIZE) is None
+        with pytest.raises(CredentialUnreadableError):
+            await store.get("linear", AUTHORIZE)
     assert [a["outcome"] for a in _audits(event)] == [UnreadableReason.REJECTED]
     linear = await _raw(pg_engine, user_id, "linear")
-    assert (linear["status"], linear["client_registration"]) == ("error", None)
+    assert (linear["status"], linear["client_registration"]) == ("pending", notion)
 
 
 async def test_a_plaintext_registration_from_before_reads_and_the_next_token_save_seals_it(
     pg_engine: AsyncEngine, user_id: str
 ) -> None:
-    store = MCPTokenStore(user_id)
-    await store.store_dcr_client("notion", {"client_id": "placeholder"})
+    store = DCRRegistrationStore(user_id)
+    await store.store("notion", {"client_id": "placeholder"})
     plaintext = json.dumps({"client_id": "cid", "client_secret": CLIENT_SECRET})
     await _set(pg_engine, user_id, "notion", CredentialColumn.CLIENT_REGISTRATION, plaintext)
 
-    legacy = await store.get_dcr_client("notion", AUTHORIZE)
+    legacy = await store.get("notion", AUTHORIZE)
     assert legacy is not None
     assert legacy.client_secret == CLIENT_SECRET
-    await store.store_oauth_tokens("notion", TOKEN, REFRESH)
+    await MCPTokenStore(user_id).store_oauth_tokens("notion", TOKEN, REFRESH)
 
     sealed = (await _raw(pg_engine, user_id, "notion"))["client_registration"]
     assert sealed.startswith("v2.1.")
     assert CLIENT_SECRET not in sealed
-    assert await store.get_dcr_client("notion", AUTHORIZE) == legacy
+    assert await store.get("notion", AUTHORIZE) == legacy
 
 
 async def test_the_schema_bootstrap_adds_the_credential_column_and_auth_type_idempotently(

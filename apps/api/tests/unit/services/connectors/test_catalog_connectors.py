@@ -26,7 +26,7 @@ from app.services.connectors.service import (
 )
 from app.services.integrations.integration_connection_service import build_integrations_config
 from app.services.integrations.user_integrations import get_user_integrations
-from app.services.mcp.mcp_token_store import MCPTokenStore
+from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from tests.connector_factories import approval_of, make_connector_spec
 
 USER_ID = "507f1f77bcf86cd799439011"
@@ -152,7 +152,7 @@ async def test_connecting_a_catalog_connector_never_writes_an_integration_docume
             MagicMock(set_approved_connector=AsyncMock()),
         ),
         patch(f"{CONNECT}.run_with_credential", AsyncMock(return_value=verified)),
-        patch.object(MCPTokenStore, "store_connector_credential", store_credential),
+        patch.object(ConnectorCredentialStore, "store", store_credential),
         patch(f"{CONNECT}.save_accounts", AsyncMock()),
         patch(f"{CONNECT}.publish_connected", AsyncMock()),
         patch(f"{CONNECT}.invalidate_user_integration_caches", AsyncMock()),

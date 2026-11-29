@@ -76,6 +76,8 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
 )
 
 # Values added to a native enum type that already exists (create_all never ALTERs a type).
+# The schema is migrated at startup, not by Alembic, and Postgres cannot use a new enum value in
+# the transaction that adds it, so each value is added here ahead of any row that uses it.
 _ADDED_ENUM_VALUES: tuple[tuple[str, str], ...] = (("mcpauthtype", "connector"),)
 
 

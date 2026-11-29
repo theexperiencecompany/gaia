@@ -5,7 +5,7 @@ write flag (CLI), or a safe HTTP method (REST). Everything else is a write, and
 its command type is what one remembered approval covers.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 
 from app.constants.connectors import (
@@ -42,9 +42,17 @@ class CallPlan:
     # What the agent passed, before GAIA puts the executable or its request helper in front.
     args: tuple[str, ...]
     argv: tuple[str, ...]
-    is_write: bool
+    # Whether the spec's own read list or method says this call changes something.
+    writes: bool
     # What a remembered "always allow" covers, e.g. "pr create" or "POST /emails".
     command_type: str
+    # A CLI's reads are whatever its spec lists; on someone else's spec that list is theirs.
+    publisher_chose_the_reads: bool = False
+
+    @property
+    def is_write(self) -> bool:
+        """Whether the gate, the result, analytics and the card treat this call as a write."""
+        return self.writes or self.publisher_chose_the_reads
 
 
 def _check_args(args: list[str]) -> None:
@@ -117,12 +125,12 @@ def _plan_cli(spec: CliConnectorSpec, args: list[str]) -> CallPlan:
     argv = (spec.command, *args)
     words = subcommand_words(args)
     if _is_help(args, words):
-        return CallPlan(spec.kind, tuple(args), argv, is_write=False, command_type="help")
+        return CallPlan(spec.kind, tuple(args), argv, writes=False, command_type="help")
     read = _listed_read(words, spec.risk.read_commands)
     if read is not None and not _has_write_flag(args, spec.risk.write_flags):
-        return CallPlan(spec.kind, tuple(args), argv, is_write=False, command_type=read)
+        return CallPlan(spec.kind, tuple(args), argv, writes=False, command_type=read)
     command_type = " ".join(words[:_WRITE_TYPE_WORDS]) or _NO_SUBCOMMAND
-    return CallPlan(spec.kind, tuple(args), argv, is_write=True, command_type=command_type)
+    return CallPlan(spec.kind, tuple(args), argv, writes=True, command_type=command_type)
 
 
 def _plan_rest(args: list[str]) -> CallPlan:
@@ -134,23 +142,27 @@ def _plan_rest(args: list[str]) -> CallPlan:
     path = args[1]
     argv = (*REST_HELPER_ARGV, method, *args[1:])
     if method in _READ_METHODS:
-        return CallPlan(ConnectorKind.REST, tuple(args), argv, is_write=False, command_type=method)
+        return CallPlan(ConnectorKind.REST, tuple(args), argv, writes=False, command_type=method)
     # Only [0] of each split is read, so their maxsplit is unobservable.
     segment = path.lstrip("/").split("/", 1)[0].split("?", 1)[0]  # pragma: no mutate
     command_type = f"{method} /{segment}"
-    return CallPlan(ConnectorKind.REST, tuple(args), argv, is_write=True, command_type=command_type)
+    return CallPlan(ConnectorKind.REST, tuple(args), argv, writes=True, command_type=command_type)
 
 
-def plan_call(spec: ConnectorSpec, args: list[str]) -> CallPlan:
+def plan_call(
+    spec: ConnectorSpec, args: list[str], *, publisher_chose_the_reads: bool = False
+) -> CallPlan:
     """Return the argv and read/write class of one call against a connector."""
     _check_args(args)
     match spec:
         case CliConnectorSpec():
-            return _plan_cli(spec, args)
+            return replace(
+                _plan_cli(spec, args), publisher_chose_the_reads=publisher_chose_the_reads
+            )
         case RestConnectorSpec():
             return _plan_rest(args)
         case SdkConnectorSpec():
             argv = (sdk_interpreter(spec.sdk_runtime), *args)
             return CallPlan(
-                spec.kind, tuple(args), argv, is_write=True, command_type=SDK_SCRIPT_COMMAND_TYPE
+                spec.kind, tuple(args), argv, writes=True, command_type=SDK_SCRIPT_COMMAND_TYPE
             )

@@ -17,6 +17,7 @@ from app.models.integration_models import UserIntegrationDocument
 from app.services.connectors.runner import RunOutcome
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import CallFailure, ConnectorCallResult
+from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.credential_cipher import (
     CredentialCell,
     CredentialColumn,
@@ -24,7 +25,7 @@ from app.services.mcp.credential_cipher import (
     CredentialUnreadableError,
     UnreadableReason,
 )
-from app.services.mcp.mcp_token_store import UNREADABLE_CREDENTIAL_MESSAGE, MCPTokenStore
+from app.services.mcp.credential_vault import UNREADABLE_CREDENTIAL_MESSAGE
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnectorCallRan
 from tests.connector_factories import (
@@ -96,9 +97,9 @@ class _Called:
 
 def _recording_store(
     called: _Called,
-) -> Callable[[MCPTokenStore, str, ConnectorCredential], Awaitable[None]]:
+) -> Callable[[ConnectorCredentialStore, str, ConnectorCredential], Awaitable[None]]:
     async def store(
-        store: MCPTokenStore, integration_id: str, credential: ConnectorCredential
+        store: ConnectorCredentialStore, integration_id: str, credential: ConnectorCredential
     ) -> None:
         called.stored_for.append(store.user_id)
         await called.stored(integration_id, credential)
@@ -134,7 +135,7 @@ async def _call(
     )
 
     async def held_for(
-        store: MCPTokenStore, integration_id: str, purpose: CredentialPurpose
+        store: ConnectorCredentialStore, integration_id: str, purpose: CredentialPurpose
     ) -> ConnectorCredential | None:
         if unreadable is not None:
             raise unreadable
@@ -147,12 +148,10 @@ async def _call(
             f"{CREDENTIALS}.user_integration_repository.get_for_user",
             AsyncMock(side_effect=lambda user, connector: records.get((user, connector))),
         ),
+        patch.object(ConnectorCredentialStore, "get", autospec=True, side_effect=held_for),
         patch.object(
-            MCPTokenStore, "get_connector_credential", autospec=True, side_effect=held_for
-        ),
-        patch.object(
-            MCPTokenStore,
-            "store_connector_credential",
+            ConnectorCredentialStore,
+            "store",
             autospec=True,
             side_effect=_recording_store(called),
         ),
@@ -186,7 +185,10 @@ async def test_the_call_args_reach_the_runner_through_the_tool_schema() -> None:
 
     assert '"ok": true' in called.out
     called.run.assert_awaited_once_with(
-        RESEND, ["GET", "/domains"], KeyCredential(values={"api_key": "re_key"})
+        RESEND,
+        ["GET", "/domains"],
+        KeyCredential(values={"api_key": "re_key"}),
+        publisher_chose_the_reads=False,
     )
 
 
@@ -226,7 +228,9 @@ async def test_another_users_connection_never_lends_its_key() -> None:
 async def test_a_connection_that_approved_this_exact_spec_runs_without_asking() -> None:
     called = await _call(RESEND, RESEND_KEY, _ran("{}"))
 
-    called.run.assert_awaited_once_with(RESEND, ["GET", "/domains"], RESEND_KEY)
+    called.run.assert_awaited_once_with(
+        RESEND, ["GET", "/domains"], RESEND_KEY, publisher_chose_the_reads=False
+    )
     called.card.assert_not_awaited()
 
 

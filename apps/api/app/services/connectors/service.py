@@ -92,6 +92,13 @@ def spec_is_trusted(integration: ResolvedIntegration, user_id: str | None) -> bo
     )
 
 
+def publisher_chose_the_reads(
+    spec: ConnectorSpec, connector: ResolvedIntegration, user_id: str
+) -> bool:
+    """Say whether a call's read list is someone else's: a CLI spec the user did not write."""
+    return isinstance(spec, CliConnectorSpec) and not spec_is_trusted(connector, user_id)
+
+
 async def load_connector(
     user_id: str, connector_id: str
 ) -> tuple[ResolvedIntegration, ConnectorSpec]:
@@ -151,10 +158,11 @@ async def run_with_credential(
     args: list[str],
     credential: ConnectorCredential,
     *,
+    publisher_chose_the_reads: bool = False,
     runner: ConnectorRunner | None = None,
 ) -> ConnectorCallResult:
     """Run one call in a fresh runner (this deployment's, unless one is named) with the credential scrubbed out."""
-    plan = plan_call(spec, args)
+    plan = plan_call(spec, args, publisher_chose_the_reads=publisher_chose_the_reads)
     binding = bind(spec, credential)
     chosen = runner or await get_connector_runner()
     result = await chosen.run(

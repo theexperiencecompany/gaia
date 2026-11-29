@@ -127,7 +127,7 @@ async def _unasked_connector_write(
 ) -> DispatchError | None:
     """Refuse a connector write from a sandbox script: only the conversation can ask the user."""
     risk = await read_connector_call(user_id, tool_name, args)
-    if risk is None or not (risk.is_write or risk.always_asks):
+    if risk is None or not (risk.plan.is_write or risk.always_asks):
         return None
     log.warning(f"{LogTag.TOOL} execute: connector write refused from a sandbox script")
     return DispatchError(

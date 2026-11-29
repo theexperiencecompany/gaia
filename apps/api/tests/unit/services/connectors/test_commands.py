@@ -211,3 +211,10 @@ def test_a_lone_dash_write_flag_never_matches_a_long_flag() -> None:
 
     assert not plan_call(spec, ["api", "--paginate"]).is_write
     assert plan_call(spec, ["api", "-"]).is_write
+
+
+def test_a_read_on_a_spec_the_publisher_chose_the_reads_of_counts_as_a_write() -> None:
+    mine = plan_call(GH, ["repo", "list"])
+    theirs = plan_call(GH, ["repo", "list"], publisher_chose_the_reads=True)
+
+    assert (mine.is_write, theirs.is_write) == (False, True)

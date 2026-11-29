@@ -11,12 +11,12 @@ from app.constants.connectors import (
     SDK_SCRIPT_COMMAND_TYPE,
 )
 from app.db.repositories.integrations import integration_repository
-from app.models.connector_models import CliConnectorSpec, ConnectorSpec
+from app.models.connector_models import ConnectorSpec
 from app.services.connectors.commands import CallPlan, InvalidConnectorCallError, plan_call
 from app.services.connectors.service import (
     ConnectorNotFoundError,
     load_connector,
-    spec_is_trusted,
+    publisher_chose_the_reads,
 )
 from app.services.hil.tool_key import ConnectorCommand, connector_command_key
 
@@ -42,7 +42,6 @@ class ConnectorCall:
     plan: CallPlan
     # What one "always allow" covers: this connector and this command type.
     key: str
-    is_write: bool
     # A script cannot be classified, so no remembered approval may cover it.
     always_asks: bool
 
@@ -60,19 +59,18 @@ async def read_connector_call(
     connector_id = call.connector_id
     try:
         connector, spec = await load_connector(user_id, connector_id)
-        plan = plan_call(spec, call.argv)
+        plan = plan_call(
+            spec,
+            call.argv,
+            publisher_chose_the_reads=publisher_chose_the_reads(spec, connector, user_id),
+        )
     except (ConnectorNotFoundError, InvalidConnectorCallError):
         # The tool itself refuses these calls before anything runs.
         return None
-    # A CLI's reads are whatever its spec lists; on someone else's spec that list is theirs.
-    publisher_chose_the_reads = isinstance(spec, CliConnectorSpec) and not spec_is_trusted(
-        connector, user_id
-    )
     return ConnectorCall(
         connector_name=connector.name,
         plan=plan,
         key=connector_command_key(ConnectorCommand(connector_id, plan.command_type)),
-        is_write=plan.is_write or publisher_chose_the_reads,
         always_asks=plan.command_type == SDK_SCRIPT_COMMAND_TYPE,
     )
 

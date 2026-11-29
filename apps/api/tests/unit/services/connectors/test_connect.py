@@ -1,6 +1,7 @@
 """Connecting a connector: a key is stored only after its verify call proves it, with the account it names."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -21,6 +22,7 @@ from app.services.connectors.connect import (
 from app.services.connectors.runner import RunOutcome, RunRequest, RunResult
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import CallFailure
+from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
@@ -95,9 +97,7 @@ class _Patched:
         self.stored = stored_connectors(doc or _doc())
         self.patches = [
             patch("app.services.connectors.service.get_connector_runner", self.get_runner),
-            patch.object(
-                MCPTokenStore, "store_connector_credential", autospec=True, side_effect=self._store
-            ),
+            patch.object(ConnectorCredentialStore, "store", autospec=True, side_effect=self._store),
             patch(f"{MODULE}.user_integration_repository", self.users),
             patch(f"{MODULE}.save_accounts", self.save_accounts),
             patch(f"{MODULE}.publish_connected", self.publish_connected),
@@ -108,9 +108,11 @@ class _Patched:
         ]
 
     @property
-    def _store(self) -> Callable[[MCPTokenStore, str, ConnectorCredential], Awaitable[None]]:
+    def _store(
+        self,
+    ) -> Callable[[ConnectorCredentialStore, str, ConnectorCredential], Awaitable[None]]:
         async def store(
-            store: MCPTokenStore, integration_id: str, credential: ConnectorCredential
+            store: ConnectorCredentialStore, integration_id: str, credential: ConnectorCredential
         ) -> None:
             self.stored_for.append(store.user_id)
             await self.store_credential(integration_id, credential)
@@ -385,3 +387,55 @@ async def test_connecting_with_no_sandbox_says_so_on_the_card() -> None:
         error=CONNECTOR_NO_SANDBOX_MESSAGE,
     )
     patched.store_credential.assert_not_awaited()
+
+
+class _GrantLock:
+    """Records whether the grant lock is held at each moment."""
+
+    def __init__(self) -> None:
+        self.held = False
+        self.events: list[str] = []
+
+    @asynccontextmanager
+    async def hold(self) -> AsyncIterator[None]:
+        self.held = True
+        self.events.append("lock")
+        try:
+            yield
+        finally:
+            self.held = False
+            self.events.append("unlock")
+
+
+async def test_the_credential_is_stored_under_the_grant_lock_a_disconnect_holds_too() -> None:
+    lock = _GrantLock()
+    with (
+        _Patched(_verified('{"login":"octocat"}')) as patched,
+        patch.object(MCPTokenStore, "grant_lock", return_value=lock) as grant_lock,
+    ):
+        patched.store_credential.side_effect = lambda *_: lock.events.append(
+            f"store(held={lock.held})"
+        )
+        await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
+
+    grant_lock.assert_called_once_with(CONNECTOR_ID)
+    assert lock.events == ["lock", "store(held=True)", "unlock"]
+
+
+@pytest.mark.parametrize("failing", ["set_approved_connector", "save_accounts"])
+async def test_a_connect_that_fails_after_storing_the_credential_deletes_it(failing: str) -> None:
+    with (
+        _Patched(_verified('{"login":"octocat"}')) as patched,
+        patch.object(MCPTokenStore, "delete_credentials", AsyncMock()) as deleted,
+    ):
+        failure = RuntimeError("write failed")
+        if failing == "save_accounts":
+            patched.save_accounts.side_effect = failure
+        else:
+            patched.users.set_approved_connector.side_effect = failure
+        with pytest.raises(RuntimeError, match="write failed"):
+            await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
+
+    patched.store_credential.assert_awaited_once()
+    deleted.assert_awaited_once_with(CONNECTOR_ID)
+    patched.publish_connected.assert_not_awaited()

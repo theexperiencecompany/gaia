@@ -1,6 +1,7 @@
 """resolve_oauth_client: the one answer to which OAuth client an MCP integration uses."""
 
-from unittest.mock import AsyncMock
+from collections.abc import Iterator
+from unittest.mock import AsyncMock, patch
 
 from mcp.shared.auth import OAuthMetadata
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from app.config.settings import settings
 from app.models.mcp_config import DCRClientRegistration, MCPConfig, OAuthDiscovery
 from app.services.mcp.credential_cipher import CredentialPurpose
+from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.oauth_client import OAuthClient, resolve_oauth_client
 
@@ -31,10 +33,16 @@ def _discovery(*, metadata_document: bool) -> OAuthDiscovery:
     )
 
 
-def _store(registration: DCRClientRegistration | None = None) -> AsyncMock:
+def _store() -> AsyncMock:
     store = AsyncMock(spec=MCPTokenStore)
-    store.get_dcr_client.return_value = registration
+    store.user_id = "user-1"
     return store
+
+
+@pytest.fixture(autouse=True)
+def stored_registration() -> Iterator[AsyncMock]:
+    with patch.object(DCRRegistrationStore, "get", AsyncMock(return_value=None)) as get:
+        yield get
 
 
 def _config(**fields: object) -> MCPConfig:
@@ -48,8 +56,11 @@ def _public_api_base(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.unit
 class TestResolveOAuthClient:
-    async def test_configured_credentials_win_without_reading_the_registration(self) -> None:
-        store = _store(DCRClientRegistration(client_id="dcr-id"))
+    async def test_configured_credentials_win_without_reading_the_registration(
+        self, stored_registration: AsyncMock
+    ) -> None:
+        stored_registration.return_value = DCRClientRegistration(client_id="dcr-id")
+        store = _store()
 
         client = await resolve_oauth_client(
             store,
@@ -60,17 +71,22 @@ class TestResolveOAuthClient:
         )
 
         assert client == OAuthClient("cfg-id", "cfg-secret")
-        store.get_dcr_client.assert_not_awaited()
+        stored_registration.assert_not_awaited()
 
-    async def test_a_stored_registration_beats_the_metadata_document(self) -> None:
-        store = _store(DCRClientRegistration(client_id="dcr-id", client_secret="dcr-secret"))
+    async def test_a_stored_registration_beats_the_metadata_document(
+        self, stored_registration: AsyncMock
+    ) -> None:
+        stored_registration.return_value = DCRClientRegistration(
+            client_id="dcr-id", client_secret="dcr-secret"
+        )
+        store = _store()
 
         client = await resolve_oauth_client(
             store, INTEGRATION_ID, _config(), _discovery(metadata_document=True), AUTHORIZE
         )
 
         assert client == OAuthClient("dcr-id", "dcr-secret")
-        store.get_dcr_client.assert_awaited_once_with(INTEGRATION_ID, AUTHORIZE)
+        stored_registration.assert_awaited_once_with(INTEGRATION_ID, AUTHORIZE)
 
     async def test_the_metadata_document_url_is_a_public_client(self) -> None:
         client = await resolve_oauth_client(

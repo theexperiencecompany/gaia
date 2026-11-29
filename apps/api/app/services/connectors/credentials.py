@@ -4,6 +4,7 @@ from app.constants.log_tags import LogTag
 from app.db.repositories.user_integrations import user_integration_repository
 from app.models.connector_auth import CliLoginCredential, ConnectorCredential
 from app.models.connector_models import ConnectorSpec
+from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from shared.py.wide_events import log
@@ -24,9 +25,7 @@ async def approved_credential(
     """Return the user's credential for a call when their connect approved this exact spec, else None."""
     if not await connection_approves(user_id, connector_id, spec):
         return None
-    return await MCPTokenStore(user_id).get_connector_credential(
-        connector_id, CredentialPurpose.RUN
-    )
+    return await ConnectorCredentialStore(user_id).get(connector_id, CredentialPurpose.RUN)
 
 
 async def keep_login_current(
@@ -36,14 +35,14 @@ async def keep_login_current(
     refreshed: CliLoginCredential,
 ) -> None:
     """Store what a call's CLI rewrote, unless the user disconnected or reconnected meanwhile."""
-    store = MCPTokenStore(user_id)
+    store = ConnectorCredentialStore(user_id)
     # The lock a disconnect holds too: a write-back never resurrects a forgotten login.
-    async with store.grant_lock(connector_id).hold():
-        stored = await store.get_connector_credential(connector_id, CredentialPurpose.REFRESH)
+    async with MCPTokenStore(user_id).grant_lock(connector_id).hold():
+        stored = await store.get(connector_id, CredentialPurpose.REFRESH)
         if stored != used:
             log.set_ns("connector", login_refresh="superseded")
             return
-        await store.store_connector_credential(connector_id, refreshed)
+        await store.store(connector_id, refreshed)
     log.set_ns("connector", login_refresh="stored")
     log.info(
         f"{LogTag.INTEGRATION} Connector login refreshed by its CLI", connector_id=connector_id

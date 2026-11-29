@@ -30,12 +30,12 @@ CREDENTIAL = KeyCredential(values={"token": SECRET})
 
 
 class _KeyStore:
-    """MCPTokenStore keyed by the user it is opened for, as the real one is."""
+    """ConnectorCredentialStore keyed by the user it is opened for, as the real one is."""
 
     def __init__(self, user_id: str) -> None:
         self.user_id = user_id
 
-    async def get_connector_credential(
+    async def get(
         self, integration_id: str, purpose: CredentialPurpose
     ) -> ConnectorCredential | None:
         stored = {(OWNER, CONNECTOR_ID, CredentialPurpose.RUN): CREDENTIAL}
@@ -58,7 +58,7 @@ async def _approved_credential_for(
             f"{MODULE}.user_integration_repository.get_for_user",
             AsyncMock(side_effect=lambda user, connector: records.get((user, connector))),
         ),
-        patch(f"{MODULE}.MCPTokenStore", _KeyStore),
+        patch(f"{MODULE}.ConnectorCredentialStore", _KeyStore),
     ):
         return await approved_credential(user_id, CONNECTOR_ID, make_connector_spec("cli"))
 
@@ -68,7 +68,7 @@ _REFRESHED = CliLoginCredential(files={"~/.config/gh/hosts.yml": b"oauth_token: 
 
 
 class _UserStore:
-    """MCPTokenStore per user, sharing one vault, recording every lock it holds."""
+    """Credential store and lock per user, sharing one vault, recording every lock it holds."""
 
     vault: ClassVar[dict[tuple[str, str], ConnectorCredential]] = {}
     locks: ClassVar[list[tuple[str, str, str]]] = []
@@ -76,16 +76,14 @@ class _UserStore:
     def __init__(self, user_id: str) -> None:
         self.user_id = user_id
 
-    async def get_connector_credential(
+    async def get(
         self, integration_id: str, purpose: CredentialPurpose
     ) -> ConnectorCredential | None:
         if purpose is not CredentialPurpose.REFRESH:
             return None
         return self.vault.get((self.user_id, integration_id))
 
-    async def store_connector_credential(
-        self, integration_id: str, credential: ConnectorCredential
-    ) -> None:
+    async def store(self, integration_id: str, credential: ConnectorCredential) -> None:
         self.locks.append((self.user_id, integration_id, "write"))
         self.vault[(self.user_id, integration_id)] = credential
 
@@ -105,7 +103,11 @@ async def _keep_current(held: ConnectorCredential) -> MagicMock:
         (OTHER_USER, CONNECTOR_ID): _USED,
     }
     _UserStore.locks = []
-    with patch(f"{MODULE}.MCPTokenStore", _UserStore), patch(f"{MODULE}.log") as log:
+    with (
+        patch(f"{MODULE}.MCPTokenStore", _UserStore),
+        patch(f"{MODULE}.ConnectorCredentialStore", _UserStore),
+        patch(f"{MODULE}.log") as log,
+    ):
         await keep_login_current(OWNER, CONNECTOR_ID, _USED, _REFRESHED)
     return log
 

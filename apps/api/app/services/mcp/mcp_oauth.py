@@ -39,6 +39,7 @@ from app.services.integrations.user_integration_status import (
     update_user_integration_status,
 )
 from app.services.mcp.credential_cipher import CredentialPurpose
+from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.mcp_errors import DCRNotSupportedError, DCRRegistrationError
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.oauth_client import resolve_oauth_client
@@ -338,7 +339,7 @@ async def _register_client(
             # create_client_registration_request above — keeps DCR handling
             # spec-aligned in one place instead of hand-rolling status/body checks.
             client_info = await handle_registration_response(response)
-            await token_store.store_dcr_client(
+            await DCRRegistrationStore(token_store.user_id).store(
                 integration_id, client_info.model_dump(mode="json", exclude_none=True)
             )
             log.info(

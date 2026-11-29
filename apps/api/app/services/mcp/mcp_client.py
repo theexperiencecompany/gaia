@@ -51,6 +51,7 @@ from app.services.mcp.custom_mcp_index import (
     CustomMcpIndexRequest,
     index_custom_mcp_as_subagent,
 )
+from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.device_connector import DeviceConnector
 from app.services.mcp.mcp_client_pool import get_mcp_client_pool
 from app.services.mcp.mcp_errors import (
@@ -478,7 +479,7 @@ class MCPClient:
             "credential delete",
         )
         await _swallow(
-            self.token_store.delete_dcr_client(integration_id),
+            DCRRegistrationStore(self.user_id).delete(integration_id),
             "dcr client delete",
         )
         await _swallow(

@@ -37,6 +37,7 @@ from app.services.integrations.integration_accounts import save_accounts
 from app.services.integrations.integration_resolver import ResolvedIntegration
 from app.services.integrations.user_integration_status import publish_connected
 from app.services.integrations.user_integrations import invalidate_user_integration_caches
+from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
@@ -156,28 +157,33 @@ async def verify_and_store(
             ),
         )
     identity = extract_identity(spec.verify.identity, result.stdout) or _UNNAMED_ACCOUNT
-    await MCPTokenStore(user_id).store_connector_credential(
-        connector_id, result.refreshed or credential
-    )
-    # Before the connect lands: a crash between the two leaves an approval with no connection.
-    await user_integration_repository.set_approved_connector(
-        user_id,
-        connector_id,
-        ApprovedConnector(
-            name=doc.name,
-            description=doc.description,
-            icon_url=doc.icon_url,
-            publisher_id=doc.created_by,
-            spec=spec,
-        ),
-    )
-    account = IntegrationAccount(
-        id=new_account_id(),
-        connected_account_id=connector_id,
-        identity={"account": identity},
-        label=identity,
-    )
-    await save_accounts(user_id, connector_id, [account], account.id)
+    # The lock a disconnect and a login write-back hold too: a connect never lands over either.
+    async with MCPTokenStore(user_id).grant_lock(connector_id).hold():
+        await ConnectorCredentialStore(user_id).store(connector_id, result.refreshed or credential)
+    try:
+        # Before the connect lands: a crash between the two leaves an approval with no connection.
+        await user_integration_repository.set_approved_connector(
+            user_id,
+            connector_id,
+            ApprovedConnector(
+                name=doc.name,
+                description=doc.description,
+                icon_url=doc.icon_url,
+                publisher_id=doc.created_by,
+                spec=spec,
+            ),
+        )
+        account = IntegrationAccount(
+            id=new_account_id(),
+            connected_account_id=connector_id,
+            identity={"account": identity},
+            label=identity,
+        )
+        await save_accounts(user_id, connector_id, [account], account.id)
+    except Exception:
+        # A credential with no approval or account would read as a connection that never finished.
+        await MCPTokenStore(user_id).delete_credentials(connector_id)
+        raise
     # Only the owner's credential vouches for the spec they would publish.
     if doc.created_by == user_id:
         await integration_repository.update(

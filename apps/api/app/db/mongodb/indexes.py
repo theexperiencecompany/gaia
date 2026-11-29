@@ -95,6 +95,9 @@ class _DuplicateShapeGroup(TypedDict):
     ids: list[ObjectId]
 
 
+SERVER_URL_BACKFILL_BATCH_SIZE = 500
+
+
 class _McpConfigProjection(TypedDict, total=False):
     server_url: str | None
 
@@ -1529,7 +1532,7 @@ async def create_integration_indexes() -> None:
 async def _backfill_custom_server_url_keys() -> None:
     """Populate the dedup key on custom integrations missing it.
 
-    First writer (by created_at) wins a contested key; losers stay keyless so
+    First writer (by _id) wins a contested key; losers stay keyless so
     they are excluded from the partial unique index — no data loss, and the
     index build can never fail on legacy duplicates. Keyless rows are still
     fully functional (found by id); only URL-dedup skips them.
@@ -1537,40 +1540,53 @@ async def _backfill_custom_server_url_keys() -> None:
     integrations_collection = get_async_collection("integrations")
     try:
         total_backfilled = 0
-        # One pass, oldest first: a row that stays keyless (no usable URL, a
-        # connector, a contested key's loser) is seen once, never re-queried.
-        cursor = integrations_collection.find(
-            {
+        # Batches in _id order (insertion order, so the oldest row claims a key first): a row
+        # that stays keyless (no usable URL, a connector, a contested key's loser) is seen
+        # once, never re-queried.
+        last_id: object | None = None
+        while True:
+            query: dict[str, object] = {
                 "source": "custom",
                 "mcp_config.server_url_normalized": {"$exists": False},
-            },
-            {
-                "integration_id": 1,
-                "created_by": 1,
-                "mcp_config.server_url": 1,
-            },
-        ).sort("created_at", 1)
-        async for raw_doc in cursor:
-            doc: _ServerUrlBackfillDoc = cast(_ServerUrlBackfillDoc, raw_doc)
-            mcp_config: _McpConfigProjection = doc.get("mcp_config") or {}
-            key = dedup_server_url_key(mcp_config.get("server_url") or "")
-            if not key:
-                continue
-            claimed = await integrations_collection.find_one(
-                {
-                    "source": "custom",
-                    "created_by": doc.get("created_by"),
-                    "mcp_config.server_url_normalized": key,
-                },
-                {"_id": 1},
+            }
+            if last_id is not None:
+                query["_id"] = {"$gt": last_id}
+            batch = (
+                await integrations_collection.find(
+                    query,
+                    {
+                        "integration_id": 1,
+                        "created_by": 1,
+                        "mcp_config.server_url": 1,
+                    },
+                )
+                .sort("_id", 1)
+                .to_list(SERVER_URL_BACKFILL_BATCH_SIZE)
             )
-            if claimed is not None:
-                continue
-            await integrations_collection.update_one(
-                {"integration_id": doc["integration_id"]},
-                {"$set": {"mcp_config.server_url_normalized": key}},
-            )
-            total_backfilled += 1
+            if not batch:
+                break
+            last_id = batch[-1]["_id"]
+            for raw_doc in batch:
+                doc: _ServerUrlBackfillDoc = cast(_ServerUrlBackfillDoc, raw_doc)
+                mcp_config: _McpConfigProjection = doc.get("mcp_config") or {}
+                key = dedup_server_url_key(mcp_config.get("server_url") or "")
+                if not key:
+                    continue
+                claimed = await integrations_collection.find_one(
+                    {
+                        "source": "custom",
+                        "created_by": doc.get("created_by"),
+                        "mcp_config.server_url_normalized": key,
+                    },
+                    {"_id": 1},
+                )
+                if claimed is not None:
+                    continue
+                await integrations_collection.update_one(
+                    {"integration_id": doc["integration_id"]},
+                    {"$set": {"mcp_config.server_url_normalized": key}},
+                )
+                total_backfilled += 1
 
         if total_backfilled:
             log.info(

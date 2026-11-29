@@ -11,6 +11,7 @@ from app.constants.log_tags import LogTag
 from app.helpers.mcp_helpers import get_api_base_url
 from app.models.mcp_config import MCPConfig, OAuthDiscovery
 from app.services.mcp.credential_cipher import CredentialPurpose
+from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.utils.mcp_oauth_utils import get_client_metadata_document_url, is_localhost_url
 from shared.py.wide_events import log
@@ -56,7 +57,7 @@ async def resolve_oauth_client(
     if configured_id:
         return OAuthClient(configured_id, configured_secret)
 
-    registration = await token_store.get_dcr_client(integration_id, purpose)
+    registration = await DCRRegistrationStore(token_store.user_id).get(integration_id, purpose)
     if registration:
         return OAuthClient(registration.client_id, registration.client_secret)
 

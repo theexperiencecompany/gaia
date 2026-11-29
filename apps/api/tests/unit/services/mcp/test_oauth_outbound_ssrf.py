@@ -14,6 +14,7 @@ import respx
 
 from app.config.settings import settings
 from app.models.mcp_config import MCPConfig, OAuthDiscovery
+from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.mcp_oauth import _exchange_code_for_tokens, _register_client
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.token_management import try_refresh_token
@@ -122,10 +123,13 @@ async def test_a_selfhost_instance_registers_with_an_authorization_server_on_its
     route = respx_mock.post(f"https://{AUTH_HOST}/register").respond(
         201, json={"client_id": "registered", "redirect_uris": ["https://gaia/callback"]}
     )
-    assert (
-        await _register_client(
-            AsyncMock(spec=MCPTokenStore), INTEGRATION_ID, _metadata(), "https://gaia/callback"
+    token_store = AsyncMock(spec=MCPTokenStore)
+    token_store.user_id = "u1"
+    with patch.object(DCRRegistrationStore, "store", AsyncMock()) as stored:
+        client_id = await _register_client(
+            token_store, INTEGRATION_ID, _metadata(), "https://gaia/callback"
         )
-        == "registered"
-    )
+
+    assert client_id == "registered"
+    stored.assert_awaited_once()
     assert route.called
