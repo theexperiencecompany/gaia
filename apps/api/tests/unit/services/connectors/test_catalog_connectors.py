@@ -84,8 +84,10 @@ async def test_defining_a_connector_for_a_shipped_provider_points_at_the_catalog
             config={"configurable": {"user_id": USER_ID}},
         )
 
-    assert "'resend'" in reply
-    assert "connect_integration" in reply
+    assert reply == (
+        "GAIA already ships a connector for resend.com: 'resend' (Resend), 'resend-sdk' "
+        "(Resend Python SDK). Connect it with connect_integration instead of defining one."
+    )
     save.assert_not_awaited()
 
 
@@ -134,22 +136,25 @@ async def test_connecting_a_catalog_connector_never_writes_an_integration_docume
     repo.update.assert_not_awaited()
 
 
-async def test_defining_a_binary_with_no_arm64_build_is_refused_before_anything_is_saved() -> None:
-    save = AsyncMock()
-    package = {
+def _amd64_binary(name: str) -> dict[str, str]:
+    return {
         "manager": "binary",
-        "name": "terraform",
+        "name": name,
         "version": "1.17.2",
         "arch": "amd64",
-        "url": "https://releases.hashicorp.com/terraform_1.17.2_linux_amd64.zip",
+        "url": f"https://releases.hashicorp.com/{name}_1.17.2_linux_amd64.zip",
         "sha256": "a" * 64,
-        "archive_member": "terraform",
+        "archive_member": name,
     }
+
+
+async def test_defining_a_binary_with_no_arm64_build_is_refused_before_anything_is_saved() -> None:
+    save = AsyncMock()
     spec = make_connector_spec(
         "cli",
         provider_domain="hashicorp.com",
         allowed_hosts=["app.terraform.io"],
-        install=[package],
+        install=[_amd64_binary("terraform"), _amd64_binary("vault")],
     )
     with patch("app.agents.tools.connector_tools.save_connector", save):
         reply = await define_connector.ainvoke(
@@ -157,7 +162,11 @@ async def test_defining_a_binary_with_no_arm64_build_is_refused_before_anything_
             config={"configurable": {"user_id": USER_ID}},
         )
 
-    assert "terraform has no arm64 build" in reply
+    assert reply == (
+        "Not saved: terraform has no arm64 build; vault has no arm64 build. List one binary "
+        "package per arch (GAIA Cloud runs amd64, a self-host box may be arm64), or install it "
+        "with npm or pip."
+    )
     save.assert_not_awaited()
 
 
