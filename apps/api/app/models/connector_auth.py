@@ -360,14 +360,17 @@ class CliLoginAuth(BaseModel):
 # One way to connect, as the spec offers it.
 AuthMethod = Annotated[KeyAuth | CliLoginAuth, Field(discriminator="kind")]
 
+# A credential's values never reach a repr or a validation error's text.
+_CREDENTIAL_CONFIG = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
 
 class KeyCredential(BaseModel):
     """What the user entered into a key method's fields, by field name."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = _CREDENTIAL_CONFIG
 
     kind: Literal[AuthKind.KEY] = AuthKind.KEY
-    values: dict[str, str] = Field(max_length=MAX_CREDENTIAL_FIELDS)
+    values: dict[str, str] = Field(max_length=MAX_CREDENTIAL_FIELDS, repr=False)
 
 
 def _from_base64(value: object) -> object:
@@ -385,15 +388,17 @@ FileBytes = Annotated[
 class CliLoginCredential(BaseModel):
     """The files a CLI's own login wrote, by ~/ path, restored before each call and kept current."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = _CREDENTIAL_CONFIG
 
     kind: Literal[AuthKind.CLI_LOGIN] = AuthKind.CLI_LOGIN
-    files: dict[str, FileBytes]
+    files: dict[str, FileBytes] = Field(repr=False)
 
 
 # What a user's connect stores, encrypted, for one connector.
 ConnectorCredential = Annotated[KeyCredential | CliLoginCredential, Field(discriminator="kind")]
-_CREDENTIAL: TypeAdapter[ConnectorCredential] = TypeAdapter(ConnectorCredential)
+_CREDENTIAL: TypeAdapter[ConnectorCredential] = TypeAdapter(
+    ConnectorCredential, config=_CREDENTIAL_CONFIG
+)
 
 
 def dump_credential(credential: ConnectorCredential) -> str:

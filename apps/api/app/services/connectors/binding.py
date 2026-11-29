@@ -6,7 +6,7 @@ token keeps working.
 """
 
 import base64
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import re
 
@@ -24,8 +24,9 @@ from app.models.connector_models import ConnectorSpec, RestConnectorSpec
 from app.services.connectors.runner import CapturedFiles, RunnerFile
 from app.services.connectors.scripts.gaia_rest import AUTH_ENV, BASE_URL_ENV, Auth
 
-# A run of characters a token, a JWT or a base64 key is made of.
-_TOKEN_RUN_RE = re.compile(rf"[A-Za-z0-9+/=_.\-]{{{FILE_SECRET_MIN_CHARS},}}")
+# A run of characters a token, a JWT or a base64 key is made of; "=" only as padding, so
+# a KEY=value line or npm's _authToken= gives up the value alone.
+_TOKEN_RUN_RE = re.compile(rf"[A-Za-z0-9+/_.\-]{{{FILE_SECRET_MIN_CHARS},}}={{0,2}}")
 _CHAR_CLASSES = (str.islower, str.isupper, str.isdigit)
 _BASIC_AUTH_HEADER = "Authorization"
 
@@ -38,19 +39,19 @@ class CredentialMismatchError(LookupError):
 class Binding:
     """One call's credential: env and files for the runner, paths to read back, values to scrub."""
 
-    env: dict[str, str]
-    files: tuple[RunnerFile, ...]
+    env: dict[str, str] = field(repr=False)
+    files: tuple[RunnerFile, ...] = field(repr=False)
     capture_paths: tuple[str, ...]
-    secrets: tuple[str, ...]
+    secrets: tuple[str, ...] = field(repr=False)
 
 
 def secrets_in_file(content: bytes) -> list[str]:
-    """Return each token-shaped run in a config file: mixed-case or alphanumeric, never a path."""
+    """Return each token-shaped run in a config file: mixed-case or alphanumeric, so no lowercase path."""
     text = content.decode(errors="ignore")
     return [
         run
         for run in _TOKEN_RUN_RE.findall(text)
-        if not run.startswith("/") and sum(any(c(ch) for ch in run) for c in _CHAR_CLASSES) >= 2
+        if sum(any(c(ch) for ch in run) for c in _CHAR_CLASSES) >= 2
     ]
 
 

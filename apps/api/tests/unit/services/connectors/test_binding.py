@@ -15,11 +15,14 @@ from app.services.connectors.binding import (
     secrets_in_file,
 )
 from app.services.connectors.scripts.gaia_rest import AUTH_ENV, BASE_URL_ENV
+from app.services.connectors.service import build_run_request
 from tests.connector_factories import make_connector_spec
 
 TOKEN = "ghp_0123456789abcdefABCDEF0123456789"  # pragma: allowlist secret
 _AWS_ID = "AKIAIOSFODNN7EXAMPLE"
 _AWS_SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"  # pragma: allowlist secret
+_NPM = "npm_0123456789abcdefABCDEF01234567"  # pragma: allowlist secret
+_SLASH_B64 = "/9j4AAQSkZJRgABAQAAAQABAAD+2wBDAAg="  # pragma: allowlist secret
 
 
 def _aws() -> ConnectorSpec:
@@ -141,6 +144,18 @@ def test_a_cli_login_restores_the_files_its_cli_wrote_and_reads_them_back() -> N
     assert "octocat" not in bound.secrets
 
 
+def test_a_binding_never_shows_the_values_it_carries_in_a_repr() -> None:
+    hosts = f"github.com:\n    oauth_token: {TOKEN}\n".encode()
+
+    for bound in (
+        bind(make_connector_spec("cli"), KeyCredential(values={"token": TOKEN})),
+        bind(make_connector_spec("cli_login"), CliLoginCredential(files={"~/.gh": hosts})),
+    ):
+        request = build_run_request(make_connector_spec("cli"), ("api", "user"), bound, 30)
+        assert TOKEN not in repr(bound)
+        assert TOKEN not in repr(request)
+
+
 def test_a_credential_of_a_kind_the_spec_no_longer_offers_is_refused() -> None:
     with pytest.raises(CredentialMismatchError):
         bind(make_connector_spec("cli"), CliLoginCredential(files={"~/.config/gh/x": b"t"}))
@@ -153,6 +168,9 @@ def test_a_credential_of_a_kind_the_spec_no_longer_offers_is_refused() -> None:
         ("path: /home/user/.config/gh/hosts.yml and api.github.com", []),
         ("refresh = 1//0gXyZabcDEF123456789-_ghijkl", ["1//0gXyZabcDEF123456789-_ghijkl"]),
         ("version: 2.106.0 short", []),
+        (f"//registry.npmjs.org/:_authToken={_NPM}", [_NPM]),
+        (f"API_KEY={_NPM}\n", [_NPM]),
+        (f"secret: {_SLASH_B64}", [_SLASH_B64]),
     ],
 )
 def test_token_shaped_runs_in_a_config_file_are_secrets_and_paths_are_not(

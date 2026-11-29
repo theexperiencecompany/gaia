@@ -31,7 +31,7 @@ class RunnerFile:
     """A file written into the runner before the call; a ~/ path is under the runner's home."""
 
     path: str
-    content: bytes
+    content: bytes = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -46,8 +46,8 @@ class RunRequest:
     argv: tuple[str, ...]
     timeout_seconds: int
     # Present only during the call phase, never during install.
-    env: Mapping[str, str] = field(default_factory=dict)
-    files: tuple[RunnerFile, ...] = ()
+    env: Mapping[str, str] = field(default_factory=dict, repr=False)
+    files: tuple[RunnerFile, ...] = field(default=(), repr=False)
     # ~/ files or dirs read back after the call: a CLI keeps its login current in them.
     capture_paths: tuple[str, ...] = ()
 

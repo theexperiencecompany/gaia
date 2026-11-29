@@ -388,6 +388,30 @@ def test_a_stored_credential_round_trips_its_kind_and_binary_files() -> None:
     assert load_credential(dump_credential(key)) == key
 
 
+def test_a_credential_never_shows_its_values_in_a_repr() -> None:
+    key = KeyCredential(values={"token": "fo1_key-value"})
+    login = CliLoginCredential(files={"~/.config/gh/hosts.yml": b"oauth_token: gho_login"})
+
+    assert "fo1_key-value" not in repr(key)
+    assert "gho_login" not in repr(login)
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        '{"kind": "key", "values": {"token": "fo1_key-value"}, "extra": "fo1_key-value"}',
+        '{"kind": "nope", "values": {"token": "fo1_key-value"}}',
+        '{"kind": "cli_login", "files": {"~/.x": "fo1_key-value!"}}',
+    ],
+    ids=["an unknown field", "an unknown kind", "a file that is no base64"],
+)
+def test_a_stored_credential_that_fails_to_parse_never_shows_its_values(stored: str) -> None:
+    with pytest.raises(ValidationError) as caught:
+        load_credential(stored)
+
+    assert "fo1_key-value" not in str(caught.value)
+
+
 def test_a_stored_spec_with_a_field_since_removed_still_reads() -> None:
     spec = make_connector_spec("cli")
     stored = {**spec.model_dump(mode="json"), "retired_field": True}
