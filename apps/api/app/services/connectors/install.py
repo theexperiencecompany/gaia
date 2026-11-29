@@ -141,8 +141,11 @@ def _binary_url_host(package: InstallPackage) -> str:
 
 def _binary_source(package: InstallPackage) -> tuple[str, str]:
     """Return a binary package's url and sha256, refusing one that lacks either."""
-    if package.url is None or package.sha256 is None:
-        raise ValueError(f"binary package {package.name!r} needs a url and a sha256")
+    # The model already requires both for a binary package; this only narrows the types.
+    if package.url is None or package.sha256 is None:  # pragma: no mutate
+        raise ValueError(
+            f"binary package {package.name!r} needs a url and a sha256"  # pragma: no mutate
+        )
     return package.url, package.sha256
 
 
