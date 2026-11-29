@@ -9258,6 +9258,12 @@
             "description": "ISO 8601 publish timestamp",
             "title": "Published At"
           },
+          "status": {
+            "const": "available",
+            "default": "available",
+            "title": "Status",
+            "type": "string"
+          },
           "tag": {
             "description": "Release tag, e.g. desktop-v0.3.0",
             "title": "Tag",
@@ -9271,6 +9277,35 @@
         ],
         "title": "DesktopReleaseResponse",
         "type": "object"
+      },
+      "DesktopReleaseUnavailable": {
+        "description": "No desktop release to offer; the download page links to the GitHub releases list.",
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/DesktopReleaseUnavailableReason",
+            "description": "GitHub could not be read and nothing is cached, or no desktop release exists"
+          },
+          "status": {
+            "const": "unavailable",
+            "default": "unavailable",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "DesktopReleaseUnavailable",
+        "type": "object"
+      },
+      "DesktopReleaseUnavailableReason": {
+        "description": "Why no desktop release can be offered.",
+        "enum": [
+          "github_unreachable",
+          "not_published"
+        ],
+        "title": "DesktopReleaseUnavailableReason",
+        "type": "string"
       },
       "DesktopToolResultRequest": {
         "description": "Result of a desktop-executed action, POSTed back by the Electron app.",
@@ -40374,14 +40409,29 @@
     },
     "/api/v1/desktop/releases/latest": {
       "get": {
-        "description": "Return the newest published desktop release and its per-platform binaries.\n\nPublic (no auth) \u2014 the download page links straight to the correct\nplatform/arch asset instead of falling back to the GitHub releases list.",
+        "description": "Return the newest published desktop release and its per-platform binaries, or why there is none.\n\nPublic (no auth). The download page links straight to the correct\nplatform/arch asset, and to the GitHub releases list when none is available.",
         "operationId": "desktop_latest_desktop_release",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DesktopReleaseResponse"
+                  "discriminator": {
+                    "mapping": {
+                      "available": "#/components/schemas/DesktopReleaseResponse",
+                      "unavailable": "#/components/schemas/DesktopReleaseUnavailable"
+                    },
+                    "propertyName": "status"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DesktopReleaseResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DesktopReleaseUnavailable"
+                    }
+                  ],
+                  "title": "Response Desktop Latest Desktop Release"
                 }
               }
             },
