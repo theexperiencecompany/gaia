@@ -131,7 +131,7 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
     expect(screen.getByText("2 tools available")).toBeDefined();
   });
 
-  it("shows the error inline and keeps the token for a fix", async () => {
+  it("shows the error inline and clears the refused token for a new paste", async () => {
     connectIntegration.mockRejectedValueOnce(new Error("bad token"));
     integrations = [bearerIntegration()];
     renderCard("custom-bearer");
@@ -145,7 +145,7 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
     const input = screen.getByPlaceholderText(
       "Paste your API token",
     ) as HTMLInputElement;
-    expect(input.value).toBe("wrong");
+    expect(input.value).toBe("");
     expect(document.activeElement).toBe(input);
     expect(screen.getByRole("button", { name: "Connect" })).toBeDefined();
     expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
