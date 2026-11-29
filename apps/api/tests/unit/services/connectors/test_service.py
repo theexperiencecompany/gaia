@@ -33,9 +33,11 @@ from app.services.connectors.service import (
     approved_secret,
     bound_secrets,
     build_run_request,
+    catalog_connectors_named,
     classify_failure,
     load_connector,
     run_with_secret,
+    spec_is_trusted,
 )
 from tests.connector_factories import (
     ConnectorPreset,
@@ -135,11 +137,24 @@ def test_a_two_part_key_is_split_into_the_halves_its_template_names() -> None:
     )
 
 
+def test_only_the_first_colon_splits_a_two_part_key() -> None:
+    spec = _two_part_spec()
+
+    request = build_run_request(spec, plan_call(spec, ["api", "user"]), f"{_AWS_ID}:pa:ss")
+
+    assert request.files[0].content == (
+        f"[default]\naws_access_key_id = {_AWS_ID}\naws_secret_access_key = pa:ss\n"
+    )
+    assert bound_secrets(spec, f"{_AWS_ID}:pa:ss") == [f"{_AWS_ID}:pa:ss", _AWS_ID, "pa:ss"]
+
+
 def test_a_key_a_two_part_template_cannot_split_is_refused_before_anything_runs() -> None:
     spec = _two_part_spec()
 
-    with pytest.raises(InvalidConnectorKeyError, match="ID:SECRET"):
+    with pytest.raises(InvalidConnectorKeyError) as caught:
         build_run_request(spec, plan_call(spec, ["api", "user"]), _AWS_SECRET)
+
+    assert str(caught.value) == "paste the key as ID:SECRET, the account id before the colon"
 
 
 async def test_each_half_of_a_two_part_key_is_scrubbed_on_its_own() -> None:
@@ -401,6 +416,37 @@ async def test_anyone_loads_a_published_connector() -> None:
         _, spec = await load_connector(OTHER_USER, CONNECTOR_ID)
 
     assert spec == doc.connector_config
+
+
+@pytest.mark.parametrize(
+    ("word", "ids"),
+    [
+        ("AWS", ["aws-cli"]),
+        ("amazonaws", ["aws-cli", "boto3"]),
+        ("vercel", ["vercel-cli"]),
+        ("com", []),
+    ],
+)
+def test_a_guessed_name_finds_the_catalog_connectors_by_id_or_provider(
+    word: str, ids: list[str]
+) -> None:
+    assert [i.id for i in catalog_connectors_named(word)] == ids
+
+
+async def test_a_catalog_spec_is_trusted_for_every_user_and_a_published_one_only_by_its_author() -> (
+    None
+):
+    published = _private_doc()
+    published.is_public = True
+    with stored_connectors(published):
+        catalog, _ = await load_connector(OTHER_USER, "resend")
+        stranger, _ = await load_connector(OTHER_USER, CONNECTOR_ID)
+
+    assert (spec_is_trusted(catalog, None), spec_is_trusted(catalog, OTHER_USER)) == (True, True)
+    assert (spec_is_trusted(stranger, OTHER_USER), spec_is_trusted(stranger, OWNER)) == (
+        False,
+        True,
+    )
 
 
 @pytest.mark.parametrize(
