@@ -73,4 +73,7 @@ regexes = [
   '''^gho_ZZZZe42F292c6912E7710c838347Ae17FRESH?$''',
   '''^ghp_0123456789abcdefABCDEF0123456789$''',
   '''^wJalr/K7MDENG/bPxRfiCY$''',
+  # The made-up DCR client secret and Google access token the credential sealing tests seal
+  '''^sec-0123456789$''',
+  '''^ya29\.a0AfB_byC1x2Y3z4AbCdEfGhIjKlMnOpQrStUv$''',
 ]
