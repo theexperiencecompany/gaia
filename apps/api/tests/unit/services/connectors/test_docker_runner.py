@@ -322,6 +322,24 @@ async def test_a_failed_install_is_reported_with_its_output_and_nothing_is_commi
     assert fake_docker.commands()[-1] == ["rm", "--force", name]
 
 
+async def test_the_install_container_reads_the_script_and_its_bad_bytes_read_as_replacements(
+    fake_docker: FakeDocker,
+) -> None:
+    _image_missing(fake_docker, connector_image((_PIP,)))
+    fake_docker.install_body = (
+        "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read() + b'\\xff'); "
+        "sys.stderr.buffer.write(b'bad \\xfe'); sys.exit(1)"
+    )
+
+    result = await DockerConnectorRunner().run(_request())
+
+    install = _only(fake_docker.ran("run", "--interactive"))
+    assert install.stdin is not None
+    assert result.stdout == install.stdin.decode() + "�"
+    assert result.stderr == "bad �"
+    assert result.stdout.endswith(install_script((_PIP,)) + "�")
+
+
 async def test_an_install_past_its_deadline_is_killed_and_reported(
     fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
 ) -> None:

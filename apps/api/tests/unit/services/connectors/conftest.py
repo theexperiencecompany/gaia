@@ -50,9 +50,12 @@ class FakeDocker:
     def ran(self, *prefix: str) -> list[Spawned]:
         return [s for s in self.spawned if tuple(s.args[: len(prefix)]) == prefix]
 
-    def _reply(self, args: list[str]) -> str:
+    def _answer_for(self, args: list[str]) -> tuple[int, str, str]:
         matches = [p for p in self._answers if tuple(args[: len(p)]) == p]
-        rc, stdout, stderr = self._answers[max(matches, key=len)] if matches else (0, "", "")
+        return self._answers[max(matches, key=len)] if matches else (0, "", "")
+
+    def _reply(self, args: list[str]) -> str:
+        rc, stdout, stderr = self._answer_for(args)
         return f"import sys; sys.stdout.write({stdout!r}); sys.stderr.write({stderr!r}); sys.exit({rc})"
 
     async def spawn(
@@ -65,7 +68,8 @@ class FakeDocker:
         assert argv[0] == "docker"
         args = argv[1:]
         self.spawned.append(Spawned(args, stdin, dict(extra_env or {})))
-        if args[:2] == ["rm", "-f"] and args[2] in self._running:
+        removed = args[:2] == ["rm", "-f"] and self._answer_for(args)[0] == 0
+        if removed and args[2] in self._running:
             self._running.pop(args[2]).kill()
         if args[:2] == ["run", "--rm"]:
             body = self.call_body
