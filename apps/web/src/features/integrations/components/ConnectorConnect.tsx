@@ -80,7 +80,6 @@ export function ConnectorConnect({
       <CliLoginFlow
         integrationId={integrationId}
         integrationName={integrationName}
-        command={method.command}
         onSignedIn={onSignedIn}
       />
     );
