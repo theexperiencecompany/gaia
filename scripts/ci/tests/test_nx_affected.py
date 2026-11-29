@@ -22,6 +22,7 @@ DETECT_TASK_GATE = re.compile(r"contains\(fromJSON\(needs\.detect\.outputs\.task
 
 PYTHON = {"api", "shared-python", "voice-agent"}
 JS = {
+    "@gaia/heroui-migration",
     "artifact-validate",
     "artifacts",
     "bot-discord",

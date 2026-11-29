@@ -10,28 +10,20 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { IntegrationToolsHeading } from "@/components/layout/sidebar/right-variants/integration-sidebar/IntegrationToolsHeading";
 import { isSettingUpTools } from "@/features/integrations/utils/catalog";
+import { makeMyIntegration } from "./fixtures/integration";
 
 function connectedMcp(
   toolsSetup: MyIntegrationItem["toolsSetup"],
 ): MyIntegrationItem {
-  return {
-    id: "posthog",
+  return makeMyIntegration("posthog", {
     name: "PostHog",
     description: "Analytics",
     category: "analytics",
-    source: "platform",
     managedBy: "mcp",
     status: "connected",
     connectionState: "connected",
-    disconnectRemoves: false,
-    requiresAuth: true,
-    isFeatured: false,
-    displayPriority: 0,
-    available: true,
-    toolCount: 0,
-    cloneCount: 0,
     toolsSetup,
-  };
+  });
 }
 
 function renderHeading(toolsSetup: MyIntegrationItem["toolsSetup"]) {
