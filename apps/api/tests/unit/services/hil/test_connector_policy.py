@@ -10,7 +10,9 @@ from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.integrations import CONNECT_INTEGRATION_TOOL
 from app.models.hil_models import HILMode, HILPreferences
 from app.models.integration_models import Integration
-from app.services.hil.connector_risk import read_connector_call
+from app.services.connectors.commands import plan_call
+from app.services.connectors.service import load_connector
+from app.services.hil.connector_risk import ConnectorCall, read_connector_call, replaces_connector
 from app.services.hil.policy import (
     GatingPolicy,
     asks_every_time,
@@ -18,7 +20,7 @@ from app.services.hil.policy import (
     resolve_policy,
 )
 from app.services.hil.utils import unpack_tool_call
-from tests.connector_factories import make_connector_doc, make_connector_spec
+from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 
 from .conftest import USER_ID, make_request
 
@@ -110,12 +112,40 @@ async def test_the_remembered_key_names_the_connector_and_command_type() -> None
         {"connector_id": CONNECTOR_ID, "argv": ["pr", 1]},
         {"connector_id": 7, "argv": ["pr", "list"]},
         {"connector_id": CONNECTOR_ID},
+        {},
+        None,
     ],
 )
 async def test_a_call_whose_arguments_are_not_the_tools_shape_is_not_read(
-    args: dict[str, object],
+    args: dict[str, object] | None,
 ) -> None:
     assert await read_connector_call(USER_ID, RUN_CONNECTOR_TOOL, args) is None
+
+
+async def test_a_call_to_another_tool_is_not_read_even_with_a_connector_shape() -> None:
+    args = {"connector_id": CONNECTOR_ID, "argv": ["pr", "create"]}
+
+    assert await read_connector_call(USER_ID, DEFINE_CONNECTOR_TOOL, args) is None
+
+
+def _real_lookup():
+    return patch(f"{RISK_MODULE}.load_connector", load_connector)
+
+
+async def test_a_call_is_read_against_the_users_own_connector_by_its_id() -> None:
+    args = {"connector_id": CONNECTOR_ID, "argv": ["pr", "create"]}
+    with _real_lookup(), stored_connectors(_gh_doc()):
+        mine = await read_connector_call(USER_ID, RUN_CONNECTOR_TOOL, args)
+        theirs = await read_connector_call("someone-else", RUN_CONNECTOR_TOOL, args)
+
+    assert mine == ConnectorCall(
+        connector_name="GitHub CLI",
+        plan=plan_call(make_connector_spec("cli"), ["pr", "create"]),
+        key=f"connector:{CONNECTOR_ID}:pr create",
+        is_write=True,
+        always_asks=False,
+    )
+    assert theirs is None
 
 
 def _script_connector():
@@ -240,3 +270,38 @@ async def test_redefining_a_connector_with_the_same_spec_or_a_new_provider_asks_
             first = await _policy(_define({}), DEFINE_CONNECTOR_TOOL)
 
     assert (same, first) == ("allow", "allow")
+
+
+def _users_github_connector() -> AsyncMock:
+    """Serve the user's own GitHub connector, and nothing for any other user or provider."""
+    return AsyncMock(
+        side_effect=lambda user_id, domain: (
+            _gh_doc() if (user_id, domain) == (USER_ID, "github.com") else None
+        )
+    )
+
+
+def _define_args(spec: dict[str, object]) -> dict[str, object]:
+    return {"name": "GitHub CLI", "description": "", "spec": spec}
+
+
+async def test_only_a_changed_spec_for_the_users_own_provider_replaces_a_connector() -> None:
+    wider = make_connector_spec(
+        "cli", allowed_hosts=["api.github.com", "uploads.github.com"]
+    ).model_dump(mode="json")
+    other_provider = make_connector_spec("rest").model_dump(mode="json")
+    find = patch(
+        f"{RISK_MODULE}.integration_repository.find_custom_connector", _users_github_connector()
+    )
+
+    with find:
+        replaced = (
+            await replaces_connector(USER_ID, DEFINE_CONNECTOR_TOOL, _define_args(wider)),
+            await replaces_connector("someone-else", DEFINE_CONNECTOR_TOOL, _define_args(wider)),
+            await replaces_connector(USER_ID, DEFINE_CONNECTOR_TOOL, _define_args(other_provider)),
+            await replaces_connector(USER_ID, DEFINE_CONNECTOR_TOOL, _define_args({"kind": "cli"})),
+            await replaces_connector(USER_ID, RUN_CONNECTOR_TOOL, _define_args(wider)),
+            await replaces_connector(USER_ID, DEFINE_CONNECTOR_TOOL, None),
+        )
+
+    assert replaced == (True, False, False, False, False, False)
