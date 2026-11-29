@@ -50,7 +50,7 @@ const PUBLISH_TOGGLE = {
     label: "Publish",
     tooltip: "Publish to Community Marketplace",
     Icon: GlobalIcon,
-    variant: "primary",
+    variant: "accent-soft",
   },
 } as const;
 
@@ -110,7 +110,7 @@ export function ConnectedActions({
       {publicSlug && (
         <Tooltip>
           <LinkButton
-            variant="primary"
+            variant="accent-soft"
             isIconOnly={useIconOnly}
             className="flex-1"
             href={marketplacePath(publicSlug)}
@@ -147,7 +147,7 @@ export function ConnectedActions({
           label="Share"
           tooltip="Copy share link to clipboard"
           icon={<Share08Icon width={18} height={18} />}
-          variant="default-solid"
+          variant="default-soft"
           onPress={() => onShare(publicSlug)}
         />
       )}
