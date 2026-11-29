@@ -90,7 +90,11 @@ class IntegrationResolver:
         if resolved is not None and not withdrawn_for(resolved, user_id):
             return resolved
         record = await user_integration_repository.get_for_user(user_id, integration_id)
-        if record is not None and (frozen := record.frozen_connector(published=False)):
+        if record is not None and (
+            frozen := record.frozen_connector(  # pragma: no mutate — None reads as False
+                published=False,
+            )
+        ):
             approved = await _from_custom(frozen.as_integration(integration_id))
             return replace(approved, no_longer_published=True, frozen=True)
         if resolved is None:

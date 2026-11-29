@@ -113,3 +113,20 @@ def test_composio_providers_cover_instance_toolkits_and_skip_mcp_integrations(
     assert by_provider["attio"].origin == "instance"
     assert by_provider["gmail"].id == "gmail"
     assert "deepwiki" not in by_provider
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("provider_key", "ids"),
+    [
+        ("resend.com", ["resend", "resend-sdk"]),
+        ("github.com", ["github", "github-cli"]),
+        ("not-a-provider.example", []),
+    ],
+)
+def test_integrations_for_provider_returns_every_integration_reaching_it(
+    provider_key: str, ids: list[str]
+) -> None:
+    found = oauth_config.integrations_for_provider(provider_key)
+
+    assert sorted(i.id for i in found) == ids
