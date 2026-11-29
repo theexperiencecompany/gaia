@@ -57,6 +57,17 @@ describe("bashProgramIcon", () => {
     expect(BASH_PROGRAM_ICONS[program]).toBeDefined();
   });
 
+  it("tints every tile with its own brand colour, not a shared tone", () => {
+    const brands = Object.values(BASH_PROGRAM_ICONS).map((icon) => icon.brand);
+    expect(brands.every((brand) => /^#[0-9A-F]{6}$/i.test(brand))).toBe(true);
+    expect(BASH_PROGRAM_ICONS.npm.brand).not.toBe(
+      BASH_PROGRAM_ICONS.node.brand,
+    );
+    expect(BASH_PROGRAM_ICONS.git.brand).not.toBe(
+      BASH_PROGRAM_ICONS.docker.brand,
+    );
+  });
+
   it("uses the launched tool's tile when it has one", () => {
     expect(bashProgramIcon("pytest", "uv")).toBe(BASH_PROGRAM_ICONS.pytest);
   });

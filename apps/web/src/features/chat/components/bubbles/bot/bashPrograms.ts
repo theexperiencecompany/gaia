@@ -1,205 +1,197 @@
-/** The semantic colour a program's tile is tinted with; HeroUI's `color` scale, which a brand hue maps onto. */
-export type BashProgramTone =
-  | "accent"
-  | "success"
-  | "warning"
-  | "danger"
-  | "default";
-
-/** How a program shows in its tool-call tile: a devicon logo, or the terminal glyph, on a tinted tile. */
+/** How a program shows in its tool-call tile: a devicon logo, or the terminal glyph, on a tile tinted in the program's brand colour. */
 export interface BashProgramIcon {
   /** devicon class of the program's logo; null where devicon has none. */
   devicon: string | null;
   /** A brand logo that is black or white, drawn in zinc instead of its own colours so it reads on the dark tile. */
   monochrome?: boolean;
-  /** Tile tint and, without a devicon logo, the glyph's colour. */
-  tone: BashProgramTone;
+  /** The program's brand colour as a hex: the tile's tint and, without a devicon logo, the glyph's colour. */
+  brand: string;
 }
 
 const NODE: BashProgramIcon = {
   devicon: "devicon-nodejs-plain",
-  tone: "success",
+  brand: "#5FA04E",
 };
 const NPM: BashProgramIcon = {
   devicon: "devicon-npm-plain",
-  tone: "danger",
+  brand: "#CB3837",
 };
 const PNPM: BashProgramIcon = {
   devicon: "devicon-pnpm-plain",
-  tone: "warning",
+  brand: "#F9AD00",
 };
 const YARN: BashProgramIcon = {
   devicon: "devicon-yarn-original",
-  tone: "accent",
+  brand: "#2C8EBB",
 };
 const BUN: BashProgramIcon = {
   devicon: "devicon-bun-plain",
-  tone: "warning",
+  brand: "#FBF0DF",
 };
 const DENO: BashProgramIcon = {
   devicon: "devicon-denojs-original",
   monochrome: true,
-  tone: "default",
+  brand: "#E4E4E7",
 };
 const PYTHON: BashProgramIcon = {
   devicon: "devicon-python-plain",
-  tone: "warning",
+  brand: "#3776AB",
 };
 const PYTEST: BashProgramIcon = {
   devicon: "devicon-pytest-plain",
-  tone: "accent",
+  brand: "#0A9EDC",
 };
 const RUBY: BashProgramIcon = {
   devicon: "devicon-ruby-plain",
-  tone: "danger",
+  brand: "#CC342D",
 };
 const GO: BashProgramIcon = {
   devicon: "devicon-go-plain",
-  tone: "accent",
+  brand: "#00ADD8",
 };
 const RUST: BashProgramIcon = {
   devicon: "devicon-rust-original",
   monochrome: true,
-  tone: "warning",
+  brand: "#DEA584",
 };
 const JAVA: BashProgramIcon = {
   devicon: "devicon-java-plain",
-  tone: "danger",
+  brand: "#E76F00",
 };
 const MAVEN: BashProgramIcon = {
   devicon: "devicon-maven-plain",
-  tone: "danger",
+  brand: "#C71A36",
 };
 const GRADLE: BashProgramIcon = {
   devicon: "devicon-gradle-original",
-  tone: "success",
+  brand: "#1BA8CB",
 };
 const PHP: BashProgramIcon = {
   devicon: "devicon-php-plain",
-  tone: "accent",
+  brand: "#777BB4",
 };
 const COMPOSER: BashProgramIcon = {
   devicon: "devicon-composer-line",
-  tone: "warning",
+  brand: "#A66A3F",
 };
 const DOTNET: BashProgramIcon = {
   devicon: "devicon-dotnetcore-plain",
-  tone: "accent",
+  brand: "#512BD4",
 };
 const GIT: BashProgramIcon = {
   devicon: "devicon-git-plain",
-  tone: "warning",
+  brand: "#F05032",
 };
 const GITHUB: BashProgramIcon = {
   devicon: "devicon-github-original",
   monochrome: true,
-  tone: "default",
+  brand: "#E4E4E7",
 };
 const DOCKER: BashProgramIcon = {
   devicon: "devicon-docker-plain",
-  tone: "accent",
+  brand: "#2496ED",
 };
 const KUBERNETES: BashProgramIcon = {
   devicon: "devicon-kubernetes-plain",
-  tone: "accent",
+  brand: "#326CE5",
 };
 const HELM: BashProgramIcon = {
   devicon: "devicon-helm-original",
-  tone: "accent",
+  brand: "#4F5BD5",
 };
 const TERRAFORM: BashProgramIcon = {
   devicon: "devicon-terraform-plain",
-  tone: "accent",
+  brand: "#844FBA",
 };
 const AWS: BashProgramIcon = {
   devicon: "devicon-amazonwebservices-plain",
-  tone: "warning",
+  brand: "#FF9900",
 };
 const GOOGLE_CLOUD: BashProgramIcon = {
   devicon: "devicon-googlecloud-plain",
-  tone: "accent",
+  brand: "#4285F4",
 };
 const AZURE: BashProgramIcon = {
   devicon: "devicon-azure-plain",
-  tone: "accent",
+  brand: "#0078D4",
 };
 const CURL: BashProgramIcon = {
   devicon: null,
-  tone: "accent",
+  brand: "#4FA3D8",
 };
 const WGET: BashProgramIcon = {
   devicon: null,
-  tone: "success",
+  brand: "#4CAF50",
 };
 const JQ: BashProgramIcon = {
   devicon: null,
-  tone: "accent",
+  brand: "#E0486E",
 };
 const MAKE: BashProgramIcon = {
   devicon: null,
-  tone: "warning",
+  brand: "#F5A623",
 };
 const FFMPEG: BashProgramIcon = {
   devicon: null,
-  tone: "success",
+  brand: "#2EA043",
 };
 const POSTGRES: BashProgramIcon = {
   devicon: "devicon-postgresql-plain",
-  tone: "accent",
+  brand: "#336791",
 };
 const MYSQL: BashProgramIcon = {
   devicon: "devicon-mysql-original",
-  tone: "accent",
+  brand: "#4479A1",
 };
 const REDIS: BashProgramIcon = {
   devicon: "devicon-redis-plain",
-  tone: "danger",
+  brand: "#DC382D",
 };
 const MONGODB: BashProgramIcon = {
   devicon: "devicon-mongodb-plain",
-  tone: "success",
+  brand: "#47A248",
 };
 const SQLITE: BashProgramIcon = {
   devicon: "devicon-sqlite-plain",
-  tone: "accent",
+  brand: "#0F80CC",
 };
 const HOMEBREW: BashProgramIcon = {
   devicon: "devicon-homebrew-plain",
-  tone: "warning",
+  brand: "#FBB040",
 };
 const DEBIAN: BashProgramIcon = {
   devicon: "devicon-debian-plain",
-  tone: "danger",
+  brand: "#D70A53",
 };
 const VERCEL: BashProgramIcon = {
   devicon: "devicon-vercel-original",
   monochrome: true,
-  tone: "default",
+  brand: "#E4E4E7",
 };
 const CLOUDFLARE: BashProgramIcon = {
   devicon: "devicon-cloudflare-plain",
-  tone: "warning",
+  brand: "#F38020",
 };
 const FLY: BashProgramIcon = {
   devicon: null,
-  tone: "accent",
+  brand: "#8B5CF6",
 };
 const SUPABASE: BashProgramIcon = {
   devicon: "devicon-supabase-plain",
-  tone: "success",
+  brand: "#3ECF8E",
 };
 const STRIPE: BashProgramIcon = {
   devicon: null,
-  tone: "accent",
+  brand: "#635BFF",
 };
 const HEROKU: BashProgramIcon = {
   devicon: "devicon-heroku-original",
-  tone: "accent",
+  brand: "#79589F",
 };
 const RAILWAY: BashProgramIcon = {
   devicon: "devicon-railway-original",
   monochrome: true,
-  tone: "default",
+  brand: "#E4E4E7",
 };
 
 /** The one table from a program to its tile; a program not here keeps the terminal icon. */
