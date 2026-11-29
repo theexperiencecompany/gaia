@@ -29,6 +29,12 @@ async def start_connector_login(
     except LoginUnavailableError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     log.set(outcome="success", login={"phase": state.phase, "session": state.session_id})
+    log.audit(
+        "connector cli login started",
+        actor=user_id,
+        resource=integration_id,
+        session=state.session_id,
+    )
     return state
 
 
@@ -39,6 +45,8 @@ async def get_connector_login(
     log.set(user={"id": user_id}, integration={"id": integration_id, "action": "cli_login_status"})
     state = await login_status(user_id, integration_id)
     log.set(outcome="success", login={"phase": state.phase if state else None})
+    # The state carries the sign-in link and code the provider showed: reading it is audited.
+    log.audit("connector cli login read", actor=user_id, resource=integration_id)
     return state
 
 
@@ -56,6 +64,12 @@ async def submit_connector_login_code(
     except LoginUnavailableError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     log.set(outcome="success")
+    log.audit(
+        "connector cli login code submitted",
+        actor=user_id,
+        resource=integration_id,
+        session=payload.session_id,
+    )
     return await login_status(user_id, integration_id)
 
 
@@ -66,4 +80,5 @@ async def cancel_connector_login(
     log.set(user={"id": user_id}, integration={"id": integration_id, "action": "cli_login_cancel"})
     await cancel_login(user_id, integration_id)
     log.set(outcome="success")
+    log.audit("connector cli login cancelled", actor=user_id, resource=integration_id)
     return await login_status(user_id, integration_id)

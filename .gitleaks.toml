@@ -67,4 +67,10 @@ regexes = [
   '''^sk-live-0123456789$''',
   # The made-up Algolia key the catalog's REST account tests connect with
   '''^6be0576ff61c053d5f9a3225e2a90f76$''',
+  # Made-up gh tokens and an AWS secret in the connector auth tests and the dev gallery's card
+  '''^gho_16C7e42F292c6912E7710c838347Ae178B4a$''',
+  # the github-oauth rule matches its first 40 characters
+  '''^gho_ZZZZe42F292c6912E7710c838347Ae17FRESH?$''',
+  '''^ghp_0123456789abcdefABCDEF0123456789$''',
+  '''^wJalr/K7MDENG/bPxRfiCY$''',
 ]

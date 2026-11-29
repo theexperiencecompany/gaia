@@ -135,6 +135,7 @@ UNCOVERED: dict[str, Gap] = {
     "integration:connected": Gap.EXTERNAL_PROVIDER,
     "integration:connector_call_ran": Gap.EXTERNAL_PROVIDER,
     "integration:connector_defined": Gap.EXTERNAL_PROVIDER,
+    "integration:connector_login_ended": Gap.EXTERNAL_PROVIDER,
     "integration:connector_verify_failed": Gap.EXTERNAL_PROVIDER,
     "integration:custom_deleted": Gap.EXTERNAL_PROVIDER,
     "integration:custom_published": Gap.EXTERNAL_PROVIDER,
