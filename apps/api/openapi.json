@@ -13036,6 +13036,37 @@
         "title": "HistoryUsagePeriod",
         "type": "object"
       },
+      "HttpRequestDescription": {
+        "description": "An HTTP request a command makes: its method and the host and path it targets, query string dropped.",
+        "properties": {
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "host",
+          "target"
+        ],
+        "title": "HttpRequestDescription",
+        "type": "object"
+      },
       "ImageData": {
         "description": "Generated-image metadata attached to a chat message.",
         "properties": {
@@ -29914,6 +29945,53 @@
             "title": "Failed",
             "type": "boolean"
           },
+          "failure_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Failure Summary"
+          },
+          "finished_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Finished Message"
+          },
+          "http": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HttpRequestDescription"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "icon_program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Icon Program"
+          },
           "icon_url": {
             "anyOf": [
               {
@@ -29975,6 +30053,18 @@
             ],
             "default": null,
             "title": "Output Original Length"
+          },
+          "program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Program"
           },
           "show_category": {
             "title": "Show Category",

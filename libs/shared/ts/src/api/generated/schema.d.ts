@@ -12122,6 +12122,18 @@ export interface components {
             used: number;
         };
         /**
+         * HttpRequestDescription
+         * @description An HTTP request a command makes: its method and the host and path it targets, query string dropped.
+         */
+        HttpRequestDescription: {
+            /** Host */
+            host: string | null;
+            /** Method */
+            method: string;
+            /** Target */
+            target: string;
+        };
+        /**
          * ImageData
          * @description Generated-image metadata attached to a chat message.
          */
@@ -19867,6 +19879,23 @@ export interface components {
              * @default false
              */
             failed?: boolean;
+            /**
+             * Failure Summary
+             * @default null
+             */
+            failure_summary?: string | null;
+            /**
+             * Finished Message
+             * @default null
+             */
+            finished_message?: string | null;
+            /** @default null */
+            http?: components["schemas"]["HttpRequestDescription"] | null;
+            /**
+             * Icon Program
+             * @default null
+             */
+            icon_program?: string | null;
             /** Icon Url */
             icon_url: string | null;
             /** Inputs */
@@ -19887,6 +19916,11 @@ export interface components {
              * @default null
              */
             output_original_length?: number | null;
+            /**
+             * Program
+             * @default null
+             */
+            program?: string | null;
             /** Show Category */
             show_category: boolean;
             /** Tool Call Id */
@@ -22421,6 +22455,7 @@ export type HeardFrom = components['schemas']['HeardFrom'];
 export type HILPreferencesResponse = components['schemas']['HILPreferencesResponse'];
 export type HistoryFeatureUsage = components['schemas']['HistoryFeatureUsage'];
 export type HistoryUsagePeriod = components['schemas']['HistoryUsagePeriod'];
+export type HttpRequestDescription = components['schemas']['HttpRequestDescription'];
 export type ImageData = components['schemas']['ImageData'];
 export type ImageToTextResponse = components['schemas']['ImageToTextResponse'];
 export type ImportedCookie = components['schemas']['ImportedCookie'];

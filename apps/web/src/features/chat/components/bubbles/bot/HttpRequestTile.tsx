@@ -2,21 +2,22 @@
 
 import { Chip } from "@heroui/react";
 import { Globe02Icon } from "@icons";
+import type { HttpRequestDescription } from "@shared/api/generated";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { faviconUrl } from "@/lib/favicon";
-import type { HttpRequestDescription } from "./bashCommand";
 
 const TILE_ICON_SIZE_PX = 21;
 const GLOBE_TILE = "bg-zinc-700";
 
-const METHOD_TONE: Record<string, string> = {
-  GET: "bg-emerald-400/10 text-emerald-400",
-  POST: "bg-blue-400/10 text-blue-400",
-  PUT: "bg-amber-400/10 text-amber-400",
-  PATCH: "bg-amber-400/10 text-amber-400",
-  DELETE: "bg-red-400/10 text-red-400",
+type MethodColor = "success" | "accent" | "warning" | "danger" | "default";
+
+const METHOD_COLOR: Record<string, MethodColor> = {
+  GET: "success",
+  POST: "accent",
+  PUT: "warning",
+  PATCH: "warning",
+  DELETE: "danger",
 };
-const OTHER_METHOD_TONE = "bg-zinc-700/50 text-zinc-400";
 
 /** The tile of an HTTP request: the target host's favicon, or a globe when the host is unknown. */
 export function HttpRequestTile({
@@ -50,7 +51,8 @@ export function HttpMethodChip({ method }: Readonly<{ method: string }>) {
     <Chip
       size="sm"
       variant="soft"
-      className={`h-5 shrink-0 text-[10px] font-medium ${METHOD_TONE[method] ?? OTHER_METHOD_TONE}`}
+      color={METHOD_COLOR[method] ?? "default"}
+      className="h-5 shrink-0 text-[10px] font-medium"
     >
       {method}
     </Chip>

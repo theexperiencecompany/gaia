@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { describeBashCommand } from "./bashCommand";
 import { BASH_PROGRAM_ICONS, bashProgramIcon } from "./bashPrograms";
 
 const PROGRAMS_WITH_A_TILE = [
@@ -59,18 +58,14 @@ describe("bashProgramIcon", () => {
   });
 
   it("uses the launched tool's tile when it has one", () => {
-    expect(bashProgramIcon(describeBashCommand("uv run pytest"))).toBe(
-      BASH_PROGRAM_ICONS.pytest,
-    );
+    expect(bashProgramIcon("pytest", "uv")).toBe(BASH_PROGRAM_ICONS.pytest);
   });
 
   it("falls back to the launcher's tile when the launched tool has none", () => {
-    expect(bashProgramIcon(describeBashCommand("npx vitest run"))).toBe(
-      BASH_PROGRAM_ICONS.npx,
-    );
+    expect(bashProgramIcon("vitest", "npx")).toBe(BASH_PROGRAM_ICONS.npx);
   });
 
   it("has no tile for an unknown program, so the terminal icon shows", () => {
-    expect(bashProgramIcon(describeBashCommand("frobnicate --now"))).toBeNull();
+    expect(bashProgramIcon("frobnicate", "frobnicate")).toBeNull();
   });
 });

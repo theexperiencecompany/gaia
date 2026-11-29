@@ -610,6 +610,23 @@ def test_a_failed_command_card_keeps_its_exit_code_and_failure() -> None:
     assert (data["exit_code"], data["failed"]) == (1, True)
 
 
+def test_a_failed_command_card_carries_the_first_stderr_line() -> None:
+    call = {"tool_name": "bash", "tool_call_id": "c1", "inputs": {"command": "false"}}
+    failed = ToolOutputEvent(
+        tool_output=ToolOutputPayload(
+            tool_call_id="c1",
+            output="exit_code: 1\n\nstderr:\nboom",
+            exit_code=1,
+            failed=True,
+        )
+    )
+    folded = fold_cards(
+        [ToolDataEvent(tool_data=card(TOOL_CALLS_CARD, call, tool_call_id="c1")), failed]
+    )
+    data = cast(dict[str, object], folded.tool_data[0]["data"])
+    assert data["failure_summary"] == "boom"
+
+
 def test_a_clean_tool_output_adds_no_outcome_fields() -> None:
     call = {"tool_name": "read", "tool_call_id": "c1", "inputs": {}}
     folded = fold_cards(
@@ -621,3 +638,4 @@ def test_a_clean_tool_output_adds_no_outcome_fields() -> None:
     data = cast(dict[str, object], folded.tool_data[0]["data"])
     assert "exit_code" not in data
     assert "failed" not in data
+    assert "failure_summary" not in data

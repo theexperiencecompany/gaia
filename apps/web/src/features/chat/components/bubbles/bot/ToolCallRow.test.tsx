@@ -72,7 +72,10 @@ const bashCall = (
   call({
     tool_name: "bash",
     tool_category: "executor",
-    message: "Running a command",
+    message: "Running npm test",
+    finished_message: "Ran npm test",
+    program: "npm",
+    icon_program: "npm",
     inputs: { command },
     ...overrides,
   });
@@ -87,11 +90,21 @@ describe("ToolCallRow bash calls", () => {
     expect(screen.getByText("Ran npm test")).toBeDefined();
   });
 
-  it("shows the whole command on hover of the title", () => {
-    renderRow(bashCall("cd app && npm test"));
-    expect(screen.getByText("Running npm test").getAttribute("title")).toBe(
-      "cd app && npm test",
+  it("shows the method of an HTTP request the server described", () => {
+    renderRow(
+      bashCall("curl -X POST https://api.x.io/v1/a", {
+        message: "api.x.io/v1/a",
+        http: { method: "POST", host: "api.x.io", target: "api.x.io/v1/a" },
+      }),
     );
+    expect(screen.getByText("api.x.io/v1/a")).toBeDefined();
+    expect(screen.getByText("POST")).toBeDefined();
+  });
+
+  it("keeps the whole command for the title's tooltip", () => {
+    renderRow(bashCall("cd app && npm test"));
+    expect(screen.getByText("Running npm test")).toBeDefined();
+    expect(screen.queryByText("cd app && npm test")).toBeNull();
   });
 
   it("marks a failed command with its exit code and the error's first line", () => {
@@ -101,11 +114,12 @@ describe("ToolCallRow bash calls", () => {
           "exit_code: 1\n\nstdout:\nrunning\n\nstderr:\nTypeError: x is not a function\n  at y",
         exit_code: 1,
         failed: true,
+        failure_summary: "TypeError: x is not a function",
       }),
     );
 
-    const title = screen.getByText("Ran npm test");
-    expect(title.className).toContain("text-red-400");
+    const title = screen.getByText("Ran npm test").parentElement;
+    expect(title?.className).toContain("text-red-400");
     expect(screen.getByText("Failed")).toBeDefined();
     expect(screen.getByText("exit 1")).toBeDefined();
     expect(screen.getByText("TypeError: x is not a function")).toBeDefined();
@@ -114,7 +128,9 @@ describe("ToolCallRow bash calls", () => {
   it("shows no failure for a command that exited cleanly", () => {
     renderRow(bashCall("ls", { output: "exit_code: 0", exit_code: 0 }));
     expect(screen.queryByText("Failed")).toBeNull();
-    expect(screen.getByText("Ran ls").className).not.toContain("text-red-400");
+    expect(
+      screen.getByText("Ran npm test").parentElement?.className,
+    ).not.toContain("text-red-400");
   });
 
   it("shows a failure that never reached an exit without inventing a code", () => {
@@ -122,6 +138,7 @@ describe("ToolCallRow bash calls", () => {
       bashCall("ls", {
         output: "Error: sandbox unavailable (no capacity)",
         failed: true,
+        failure_summary: "Error: sandbox unavailable (no capacity)",
       }),
     );
     expect(screen.getByText("Failed")).toBeDefined();

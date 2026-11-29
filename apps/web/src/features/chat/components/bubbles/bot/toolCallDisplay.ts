@@ -1,15 +1,11 @@
-import type { ToolCallsDataEntryData } from "@shared/api/generated";
+import type {
+  HttpRequestDescription,
+  ToolCallsDataEntryData,
+} from "@shared/api/generated";
 import { formatToolName } from "@/features/chat/utils/chatUtils";
-import {
-  type BashCommandDescription,
-  describeBashCommand,
-} from "./bashCommand";
 
 const BASH_TOOL_NAME = "bash";
 const COMMAND_INPUT = "command";
-// The sections the bash tool's text output is made of; none is an error line.
-const BASH_OUTPUT_HEADER = /^(exit_code:.*|stdout:|stderr:)$/;
-const STDERR_HEADER = /^stderr:$/m;
 
 // Matches LoadingIndicator's expand animation.
 export const expandTransition = {
@@ -71,15 +67,18 @@ function categoryLabel(category: string | undefined): string {
     .join(" ");
 }
 
-/** How a bash call ended badly: the exit code the server recorded, when there is one, and the error's first line. */
+/** How a bash call ended badly: the exit code the server recorded, when there is one, and the server's one-line summary. */
 export interface BashFailure {
   exitCode: number | null;
-  firstLine: string;
+  summary: string;
 }
 
+/** A bash call as its row shows it; the server describes the command, the web only draws it. */
 export interface BashCallDisplay {
   command: string;
-  description: BashCommandDescription;
+  program: string | null;
+  iconProgram: string | null;
+  http: HttpRequestDescription | null;
   failure: BashFailure | null;
 }
 
@@ -94,13 +93,6 @@ export interface ToolCallDisplay {
   hasDetails: boolean;
 }
 
-function firstErrorLine(output: string | null | undefined): string {
-  const text = output ?? "";
-  const stderr = text.split(STDERR_HEADER)[1] ?? text;
-  const lines = stderr.split("\n").map((line) => line.trim());
-  return lines.find((line) => line && !BASH_OUTPUT_HEADER.test(line)) ?? "";
-}
-
 function deriveBashDisplay(
   call: ToolCallsDataEntryData,
 ): BashCallDisplay | null {
@@ -110,11 +102,13 @@ function deriveBashDisplay(
   }
   return {
     command,
-    description: describeBashCommand(command),
+    program: call.program ?? null,
+    iconProgram: call.icon_program ?? null,
+    http: call.http ?? null,
     failure: call.failed
       ? {
           exitCode: call.exit_code ?? null,
-          firstLine: firstErrorLine(call.output),
+          summary: call.failure_summary ?? "",
         }
       : null,
   };
@@ -126,14 +120,13 @@ export function deriveToolCallDisplay(
   // The skill label wins over any backend-provided custom message.
   const skillLabel = skillToolLabel(call);
   const bash = deriveBashDisplay(call);
-  // A finished call has its output; a bash title names what ran, in the tense it is in.
-  const bashTitle =
-    bash &&
-    (call.output == null
-      ? bash.description.runningTitle
-      : bash.description.ranTitle);
+  // A finished call has its output; the server words it in the past tense when it has such a label.
+  const finishedLabel = call.output == null ? null : call.finished_message;
   const primaryLabel =
-    skillLabel || bashTitle || call.message || formatToolName(call.tool_name);
+    skillLabel ||
+    finishedLabel ||
+    call.message ||
+    formatToolName(call.tool_name);
   const integrationLabel =
     call.integration_name || categoryLabel(call.tool_category);
   // `show_category === false` means the backend sent a curated, user-facing label;

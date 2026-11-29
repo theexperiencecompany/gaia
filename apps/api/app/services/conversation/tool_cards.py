@@ -45,6 +45,7 @@ from app.models.stream_events import (
     ToolOutputPayload,
 )
 from app.models.tool_card_registry import tool_card_data
+from app.utils.bash_command import summarize_bash_failure
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 
 TODO_PROGRESS_CARD = "todo_progress"
@@ -366,6 +367,7 @@ def _run_outcome(output: ToolOutputPayload) -> _Json:
         outcome["exit_code"] = output.exit_code
     if output.failed:
         outcome["failed"] = True
+        outcome["failure_summary"] = summarize_bash_failure(output.output)
     return outcome
 
 

@@ -55,6 +55,7 @@ from pydantic import AwareDatetime, BaseModel, Field, JsonValue
 
 from app.models.hil_models import ApprovalDescription
 from app.schemas.common import ResponseModel
+from app.utils.bash_command import HttpRequestDescription
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, ApprovalStatus
 
 # ---------------------------------------------------------------------------
@@ -82,6 +83,14 @@ class ToolCallsDataEntryData(ResponseModel):
     exit_code: int | None = Field(default=None, exclude_if=lambda code: code is None)
     #: Set when the call ended in failure: a non-zero exit, or an error before or instead of one.
     failed: bool = Field(default=False, exclude_if=lambda failed: not failed)
+    #: The first error line of a failed command's output.
+    failure_summary: str | None = Field(default=None, exclude_if=lambda line: line is None)
+    #: What `message` says once the call has its output, e.g. "Ran npm test" for "Running npm test".
+    finished_message: str | None = Field(default=None, exclude_if=lambda title: title is None)
+    #: A bash call's program as typed, the program whose logo fits (the tool a launcher starts) and any HTTP request.
+    program: str | None = Field(default=None, exclude_if=lambda program: program is None)
+    icon_program: str | None = Field(default=None, exclude_if=lambda program: program is None)
+    http: HttpRequestDescription | None = Field(default=None, exclude_if=lambda http: http is None)
 
 
 class ToolCallReasoningStep(ResponseModel):

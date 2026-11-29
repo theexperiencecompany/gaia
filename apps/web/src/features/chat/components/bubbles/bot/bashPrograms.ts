@@ -1,246 +1,205 @@
-import type { BashCommandDescription } from "./bashCommand";
+/** The semantic colour a program's tile is tinted with; HeroUI's `color` scale, which a brand hue maps onto. */
+export type BashProgramTone =
+  | "accent"
+  | "success"
+  | "warning"
+  | "danger"
+  | "default";
 
-/** How a program shows in its tool-call tile: a devicon logo, or the terminal glyph tinted to its brand. */
+/** How a program shows in its tool-call tile: a devicon logo, or the terminal glyph, on a tinted tile. */
 export interface BashProgramIcon {
   /** devicon class of the program's logo; null where devicon has none. */
   devicon: string | null;
   /** A brand logo that is black or white, drawn in zinc instead of its own colours so it reads on the dark tile. */
   monochrome?: boolean;
-  /** Tile background, a brand tint at 20% like every other tool-call tile. */
-  tile: string;
-  /** Glyph colour when there is no devicon logo. */
-  glyph: string;
+  /** Tile tint and, without a devicon logo, the glyph's colour. */
+  tone: BashProgramTone;
 }
 
 const NODE: BashProgramIcon = {
   devicon: "devicon-nodejs-plain",
-  tile: "bg-green-500/20",
-  glyph: "text-green-400",
+  tone: "success",
 };
 const NPM: BashProgramIcon = {
   devicon: "devicon-npm-plain",
-  tile: "bg-red-500/20",
-  glyph: "text-red-400",
+  tone: "danger",
 };
 const PNPM: BashProgramIcon = {
   devicon: "devicon-pnpm-plain",
-  tile: "bg-amber-500/20",
-  glyph: "text-amber-400",
+  tone: "warning",
 };
 const YARN: BashProgramIcon = {
   devicon: "devicon-yarn-original",
-  tile: "bg-sky-500/20",
-  glyph: "text-sky-400",
+  tone: "accent",
 };
 const BUN: BashProgramIcon = {
   devicon: "devicon-bun-plain",
-  tile: "bg-orange-200/20",
-  glyph: "text-orange-200",
+  tone: "warning",
 };
 const DENO: BashProgramIcon = {
   devicon: "devicon-denojs-original",
   monochrome: true,
-  tile: "bg-zinc-500/20",
-  glyph: "text-zinc-300",
+  tone: "default",
 };
 const PYTHON: BashProgramIcon = {
   devicon: "devicon-python-plain",
-  tile: "bg-yellow-500/20",
-  glyph: "text-yellow-400",
+  tone: "warning",
 };
 const PYTEST: BashProgramIcon = {
   devicon: "devicon-pytest-plain",
-  tile: "bg-sky-500/20",
-  glyph: "text-sky-400",
+  tone: "accent",
 };
 const RUBY: BashProgramIcon = {
   devicon: "devicon-ruby-plain",
-  tile: "bg-red-500/20",
-  glyph: "text-red-400",
+  tone: "danger",
 };
 const GO: BashProgramIcon = {
   devicon: "devicon-go-plain",
-  tile: "bg-cyan-500/20",
-  glyph: "text-cyan-400",
+  tone: "accent",
 };
 const RUST: BashProgramIcon = {
   devicon: "devicon-rust-original",
   monochrome: true,
-  tile: "bg-orange-500/20",
-  glyph: "text-orange-400",
+  tone: "warning",
 };
 const JAVA: BashProgramIcon = {
   devicon: "devicon-java-plain",
-  tile: "bg-red-500/20",
-  glyph: "text-red-400",
+  tone: "danger",
 };
 const MAVEN: BashProgramIcon = {
   devicon: "devicon-maven-plain",
-  tile: "bg-rose-500/20",
-  glyph: "text-rose-400",
+  tone: "danger",
 };
 const GRADLE: BashProgramIcon = {
   devicon: "devicon-gradle-original",
-  tile: "bg-teal-500/20",
-  glyph: "text-teal-400",
+  tone: "success",
 };
 const PHP: BashProgramIcon = {
   devicon: "devicon-php-plain",
-  tile: "bg-indigo-500/20",
-  glyph: "text-indigo-400",
+  tone: "accent",
 };
 const COMPOSER: BashProgramIcon = {
   devicon: "devicon-composer-line",
-  tile: "bg-amber-500/20",
-  glyph: "text-amber-400",
+  tone: "warning",
 };
 const DOTNET: BashProgramIcon = {
   devicon: "devicon-dotnetcore-plain",
-  tile: "bg-violet-500/20",
-  glyph: "text-violet-400",
+  tone: "accent",
 };
 const GIT: BashProgramIcon = {
   devicon: "devicon-git-plain",
-  tile: "bg-orange-500/20",
-  glyph: "text-orange-400",
+  tone: "warning",
 };
 const GITHUB: BashProgramIcon = {
   devicon: "devicon-github-original",
   monochrome: true,
-  tile: "bg-zinc-500/20",
-  glyph: "text-zinc-300",
+  tone: "default",
 };
 const DOCKER: BashProgramIcon = {
   devicon: "devicon-docker-plain",
-  tile: "bg-sky-500/20",
-  glyph: "text-sky-400",
+  tone: "accent",
 };
 const KUBERNETES: BashProgramIcon = {
   devicon: "devicon-kubernetes-plain",
-  tile: "bg-blue-500/20",
-  glyph: "text-blue-400",
+  tone: "accent",
 };
 const HELM: BashProgramIcon = {
   devicon: "devicon-helm-original",
-  tile: "bg-sky-500/20",
-  glyph: "text-sky-400",
+  tone: "accent",
 };
 const TERRAFORM: BashProgramIcon = {
   devicon: "devicon-terraform-plain",
-  tile: "bg-violet-500/20",
-  glyph: "text-violet-400",
+  tone: "accent",
 };
 const AWS: BashProgramIcon = {
   devicon: "devicon-amazonwebservices-plain",
-  tile: "bg-amber-500/20",
-  glyph: "text-amber-400",
+  tone: "warning",
 };
 const GOOGLE_CLOUD: BashProgramIcon = {
   devicon: "devicon-googlecloud-plain",
-  tile: "bg-blue-500/20",
-  glyph: "text-blue-400",
+  tone: "accent",
 };
 const AZURE: BashProgramIcon = {
   devicon: "devicon-azure-plain",
-  tile: "bg-blue-500/20",
-  glyph: "text-blue-400",
+  tone: "accent",
 };
 const CURL: BashProgramIcon = {
   devicon: null,
-  tile: "bg-sky-500/20",
-  glyph: "text-sky-400",
+  tone: "accent",
 };
 const WGET: BashProgramIcon = {
   devicon: null,
-  tile: "bg-emerald-500/20",
-  glyph: "text-emerald-400",
+  tone: "success",
 };
 const JQ: BashProgramIcon = {
   devicon: null,
-  tile: "bg-cyan-500/20",
-  glyph: "text-cyan-400",
+  tone: "accent",
 };
 const MAKE: BashProgramIcon = {
   devicon: null,
-  tile: "bg-amber-500/20",
-  glyph: "text-amber-400",
+  tone: "warning",
 };
 const FFMPEG: BashProgramIcon = {
   devicon: null,
-  tile: "bg-green-500/20",
-  glyph: "text-green-400",
+  tone: "success",
 };
 const POSTGRES: BashProgramIcon = {
   devicon: "devicon-postgresql-plain",
-  tile: "bg-sky-500/20",
-  glyph: "text-sky-400",
+  tone: "accent",
 };
 const MYSQL: BashProgramIcon = {
   devicon: "devicon-mysql-original",
-  tile: "bg-cyan-500/20",
-  glyph: "text-cyan-400",
+  tone: "accent",
 };
 const REDIS: BashProgramIcon = {
   devicon: "devicon-redis-plain",
-  tile: "bg-red-500/20",
-  glyph: "text-red-400",
+  tone: "danger",
 };
 const MONGODB: BashProgramIcon = {
   devicon: "devicon-mongodb-plain",
-  tile: "bg-green-500/20",
-  glyph: "text-green-400",
+  tone: "success",
 };
 const SQLITE: BashProgramIcon = {
   devicon: "devicon-sqlite-plain",
-  tile: "bg-sky-500/20",
-  glyph: "text-sky-400",
+  tone: "accent",
 };
 const HOMEBREW: BashProgramIcon = {
   devicon: "devicon-homebrew-plain",
-  tile: "bg-amber-500/20",
-  glyph: "text-amber-400",
+  tone: "warning",
 };
 const DEBIAN: BashProgramIcon = {
   devicon: "devicon-debian-plain",
-  tile: "bg-rose-500/20",
-  glyph: "text-rose-400",
+  tone: "danger",
 };
 const VERCEL: BashProgramIcon = {
   devicon: "devicon-vercel-original",
   monochrome: true,
-  tile: "bg-zinc-500/20",
-  glyph: "text-zinc-300",
+  tone: "default",
 };
 const CLOUDFLARE: BashProgramIcon = {
   devicon: "devicon-cloudflare-plain",
-  tile: "bg-orange-500/20",
-  glyph: "text-orange-400",
+  tone: "warning",
 };
 const FLY: BashProgramIcon = {
   devicon: null,
-  tile: "bg-violet-500/20",
-  glyph: "text-violet-400",
+  tone: "accent",
 };
 const SUPABASE: BashProgramIcon = {
   devicon: "devicon-supabase-plain",
-  tile: "bg-emerald-500/20",
-  glyph: "text-emerald-400",
+  tone: "success",
 };
 const STRIPE: BashProgramIcon = {
   devicon: null,
-  tile: "bg-indigo-500/20",
-  glyph: "text-indigo-400",
+  tone: "accent",
 };
 const HEROKU: BashProgramIcon = {
   devicon: "devicon-heroku-original",
-  tile: "bg-violet-500/20",
-  glyph: "text-violet-400",
+  tone: "accent",
 };
 const RAILWAY: BashProgramIcon = {
   devicon: "devicon-railway-original",
   monochrome: true,
-  tile: "bg-zinc-500/20",
-  glyph: "text-zinc-300",
+  tone: "default",
 };
 
 /** The one table from a program to its tile; a program not here keeps the terminal icon. */
@@ -314,9 +273,9 @@ export const BASH_PROGRAM_ICONS: Readonly<Record<string, BashProgramIcon>> = {
 
 /** The tile for a command: the tool a launcher starts if that has one, else the launcher or program itself. */
 export function bashProgramIcon(
-  description: BashCommandDescription,
+  iconProgram: string | null | undefined,
+  program: string | null | undefined,
 ): BashProgramIcon | null {
-  const { iconProgram, program } = description;
   return (
     (iconProgram && BASH_PROGRAM_ICONS[iconProgram]) ||
     (program && BASH_PROGRAM_ICONS[program]) ||

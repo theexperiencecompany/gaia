@@ -9,6 +9,7 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useState } from "react";
 import { ChevronDown, ShieldAlertIcon } from "@/components/shared/icons";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import { CompactMarkdown } from "@/components/ui/CompactMarkdown";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { BashProgramTile } from "./BashProgramTile";
@@ -94,11 +95,16 @@ function ToolCallIcon({
   call: ToolCallsDataEntryData;
   display: ToolCallDisplay;
 }>) {
-  if (display.bash?.description.http) {
-    return <HttpRequestTile http={display.bash.description.http} />;
+  if (display.bash?.http) {
+    return <HttpRequestTile http={display.bash.http} />;
   }
   if (display.bash) {
-    return <BashProgramTile description={display.bash.description} />;
+    return (
+      <BashProgramTile
+        program={display.bash.program}
+        iconProgram={display.bash.iconProgram}
+      />
+    );
   }
   if (display.skillLabel) {
     return (
@@ -125,11 +131,7 @@ function BashFailureLine({ failure }: Readonly<{ failure: BashFailure }>) {
       {failure.exitCode !== null && (
         <span className="shrink-0">exit {failure.exitCode}</span>
       )}
-      {failure.firstLine && (
-        <span className="min-w-0 truncate" title={failure.firstLine}>
-          {failure.firstLine}
-        </span>
-      )}
+      {failure.summary && <TruncatedText>{failure.summary}</TruncatedText>}
     </p>
   );
 }
@@ -156,15 +158,13 @@ function ToolCallHeader({
       onClick={() => hasDetails && onToggle()}
     >
       <div className="flex min-w-0 items-center gap-1">
-        <p
-          title={bash?.command}
-          className={`min-w-0 truncate text-xs font-medium ${failure ? "text-red-400" : "text-zinc-400"} ${hasDetails && !failure ? "group-hover/parent:text-white transition-colors" : ""}`}
+        <TruncatedText
+          fullText={bash?.command}
+          className={`text-xs font-medium ${failure ? "text-red-400" : "text-zinc-400"} ${hasDetails && !failure ? "group-hover/parent:text-white transition-colors" : ""}`}
         >
           {display.primaryLabel}
-        </p>
-        {bash?.description.http && (
-          <HttpMethodChip method={bash.description.http.method} />
-        )}
+        </TruncatedText>
+        {bash?.http && <HttpMethodChip method={bash.http.method} />}
         {hasDetails && (
           <ChevronDown
             className={`text-zinc-500 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
