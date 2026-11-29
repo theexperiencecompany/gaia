@@ -98,6 +98,51 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     "GMAIL_BATCH_DELETE_MESSAGES": ToolDescription(
         "Permanently delete several emails", ("permanently delete several emails",), "delete them"
     ),
+    "GMAIL_DELETE_DRAFT": ToolDescription(
+        "Delete an email draft", ("delete an email draft",), "delete it"
+    ),
+    "SLACK_SEND_MESSAGE": ToolDescription(
+        "Send a Slack message",
+        ("send a Slack message",),
+        "send it",
+        (
+            DetailField("Channel", ("channel",)),
+            DetailField(
+                "Message", ("markdown_text", "text", "blocks[].text.text"), DetailRole.CONTENT
+            ),
+        ),
+    ),
+    "NOTION_INSERT_MARKDOWN": ToolDescription(
+        "Add text to a Notion page",
+        ("add text to a Notion page",),
+        "add it",
+        (DetailField("Text", ("markdown",), DetailRole.CONTENT),),
+    ),
+    "add_custom_mcp_server": ToolDescription(
+        "Add an MCP server",
+        ("add", " {title}", " as an MCP server"),
+        "add it",
+        (
+            DetailField("Name", ("name",), DetailRole.TITLE),
+            DetailField("Server URL", ("server_url",)),
+        ),
+    ),
+    "connect_integration": ToolDescription(
+        "Connect an integration", ("connect an integration",), "connect it"
+    ),
+    "disconnect_integration": ToolDescription(
+        "Disconnect an integration", ("disconnect an integration",), "disconnect it"
+    ),
+    "execute_workflow": ToolDescription("Run a workflow", ("run a workflow",), "run it"),
+    "send_notification": ToolDescription(
+        "Send a notification",
+        ("send a notification", " titled {title}"),
+        "send it",
+        (
+            DetailField("Title", ("title",), DetailRole.TITLE),
+            DetailField("Message", ("message",), DetailRole.CONTENT),
+        ),
+    ),
     "GOOGLECALENDAR_CUSTOM_CREATE_EVENT": ToolDescription(
         "Add a calendar event",
         ("add", " {title}", " to your calendar", " for {when}"),

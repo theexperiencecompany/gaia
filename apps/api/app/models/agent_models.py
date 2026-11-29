@@ -220,6 +220,8 @@ class InboxEntry:
     id: str
     text: str
     tag: AgentTag = AgentTag.USER_INTERJECTION
+    # The logged work this entry continues: a decision on an approval that work asked.
+    continues: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

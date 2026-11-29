@@ -27,7 +27,11 @@ from app.agents.core.background.confirmation_gate import record_confirmation_ask
 from app.agents.core.background.executor_capture import (
     session_approval_cards,
 )
-from app.agents.core.background.executor_channel import ExecutorInbox, decide_drain
+from app.agents.core.background.executor_channel import (
+    ExecutorInbox,
+    continues_unread,
+    decide_drain,
+)
 from app.agents.core.background.executor_progress import ProgressRecorder, StreamWriter
 from app.agents.core.background.executor_queue import (
     PreparedQueuedTask,
@@ -434,6 +438,8 @@ class TerminalOutcome:
     was_cancelled: bool
     approval_cards: tuple[ToolDataEntry, ...] = ()
     review: OutcomeReview = NOT_REVIEWED
+    # A decision on its approval waits unread in the inbox: the run that carries it reports.
+    decision_waits: bool = False
 
 
 async def _finalize_executor_run(
@@ -475,6 +481,9 @@ async def _settle_executor_run(
     finally:
         await _release_executor_lock(run)
 
+    if outcome is not None and outcome.decision_waits:
+        # Started first, so the log shows this work taken over and only the carry run reports.
+        await _carry_pending_into_new_run(run, ctx)
     await _log_work_finished(run, outcome, cut=cut)
 
     end_status = (
@@ -526,10 +535,10 @@ async def _close_executor_run(
 
     if abandoned:
         return was_cancelled, None
-    review = (
-        await _review_outcome(run.conversation_id, ctx)
+    review, decision_waits = (
+        await _review_outcome(run.conversation_id, run.task_id, ctx)
         if ctx is not None and result_type == "final"
-        else NOT_REVIEWED
+        else (NOT_REVIEWED, False)
     )
     return was_cancelled, TerminalOutcome(
         result_text=result_text,
@@ -537,6 +546,7 @@ async def _close_executor_run(
         was_cancelled=was_cancelled,
         approval_cards=approval_cards,
         review=review,
+        decision_waits=decision_waits,
     )
 
 
@@ -575,16 +585,21 @@ async def _hand_on_pending_work(
     await _carry_pending_into_new_run(run, ctx)
 
 
-async def _review_outcome(conversation_id: str, ctx: SubagentExecutionContext) -> OutcomeReview:
-    """Check the run's declared outcome against its own tool calls; delivery reads the review.
+async def _review_outcome(
+    conversation_id: str, task_id: str | None, ctx: SubagentExecutionContext
+) -> tuple[OutcomeReview, bool]:
+    """Check the run's declared outcome against its own tool calls, and whether a decision it never read waits.
 
     The review is an addition to the result, so one that cannot run is dropped, never the result.
     """
     try:
-        review = review_run(await thread_messages(ctx))
-    except Exception:  # the thread read is a checkpointer call; the result still delivers
+        messages = await thread_messages(ctx)
+        review = review_run(messages)
+        inbox = await ExecutorInbox(conversation_id).read()
+        waits = task_id is not None and continues_unread(inbox, messages, task_id)
+    except Exception:  # checkpointer and Redis reads; the result still delivers without them
         log.error(f"{LogTag.AGENT} Executor outcome review failed")
-        return NOT_REVIEWED
+        return NOT_REVIEWED, False
     if review.verified and review.declared is OutcomeState.ASK:
         await record_confirmation_asked(conversation_id)
     log.set(
@@ -595,7 +610,7 @@ async def _review_outcome(conversation_id: str, ctx: SubagentExecutionContext) -
     )
     if review.problem:
         log.warning(f"{LogTag.AGENT} Executor outcome not verified", problem=review.problem)
-    return review
+    return review, waits
 
 
 def _work_outcome(outcome: TerminalOutcome, *, cut: RunCut | None) -> WorkOutcome:
@@ -691,7 +706,7 @@ async def deliver_to_executor(
         continues=continues,
     ):
         return
-    await ExecutorInbox(conversation_id).append(str(uuid4()), task, tag)
+    await ExecutorInbox(conversation_id).append(str(uuid4()), task, tag, continues=continues)
     log.info(
         f"{LogTag.AGENT} Work handed to the live executor run",
         conversation_id=conversation_id,
