@@ -381,31 +381,6 @@ class TestDeleteMongoData:
 
         integrations.delete_many.assert_called_once_with({"user_id": UID})
 
-
-@pytest.mark.unit
-class TestDeleteOwnedIntegrations:
-    async def test_owned_custom_integrations_go_through_the_owner_cascade(self) -> None:
-        d = _footprint(owned_integration_ids=["mcp-1", "conn-1"])
-        with patch(
-            "app.scripts.delete_user_account.delete_custom_integration",
-            AsyncMock(return_value=True),
-        ) as cascade:
-            await _delete_owned_integrations(d)
-
-        assert cascade.await_args_list == [call(UID, "mcp-1"), call(UID, "conn-1")]
-
-    async def test_a_failed_cascade_is_recorded_and_the_rest_still_run(self) -> None:
-        d = _footprint(owned_integration_ids=["boom", "conn-1"])
-        with patch(
-            "app.scripts.delete_user_account.delete_custom_integration",
-            AsyncMock(side_effect=[RuntimeError("chroma down"), True]),
-        ) as cascade:
-            await _delete_owned_integrations(d)
-
-        assert cascade.await_count == 2
-        assert len(_failures) == 1
-        assert "integrations:boom" in _failures[0]
-
     def test_support_requests_are_deleted_by_email_too(self, capsys: Any) -> None:
         d = _footprint()
         support = MagicMock()
@@ -514,6 +489,31 @@ class TestDeleteOwnedIntegrations:
 
         assert len(_failures) == 1
         assert _failures[0].startswith("mongo:")
+
+
+@pytest.mark.unit
+class TestDeleteOwnedIntegrations:
+    async def test_owned_custom_integrations_go_through_the_owner_cascade(self) -> None:
+        d = _footprint(owned_integration_ids=["mcp-1", "conn-1"])
+        with patch(
+            "app.scripts.delete_user_account.delete_custom_integration",
+            AsyncMock(return_value=True),
+        ) as cascade:
+            await _delete_owned_integrations(d)
+
+        assert cascade.await_args_list == [call(UID, "mcp-1"), call(UID, "conn-1")]
+
+    async def test_a_failed_cascade_is_recorded_and_the_rest_still_run(self) -> None:
+        d = _footprint(owned_integration_ids=["boom", "conn-1"])
+        with patch(
+            "app.scripts.delete_user_account.delete_custom_integration",
+            AsyncMock(side_effect=[RuntimeError("chroma down"), True]),
+        ) as cascade:
+            await _delete_owned_integrations(d)
+
+        assert cascade.await_count == 2
+        assert len(_failures) == 1
+        assert "integrations:boom" in _failures[0]
 
 
 class TestDeleteNewStores:

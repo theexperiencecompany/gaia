@@ -12,7 +12,6 @@ from app.models.connector_models import (
     PackageManager,
     RestConnectorSpec,
     SdkConnectorSpec,
-    parse_connector_spec,
 )
 from app.models.integration_models import Integration
 from app.services.connectors.scripts import gaia_rest
@@ -179,7 +178,7 @@ def test_a_credential_file_may_be_a_cli_config_file(path: str) -> None:
 
 def test_an_unknown_field_is_refused() -> None:
     with pytest.raises(ValidationError):
-        parse_connector_spec({**make_connector_spec("cli").model_dump(), "shell": "sh -c"})
+        make_connector_spec("cli", unknown_field="sh -c")
 
 
 def _binary(arch: str) -> dict[str, str]:
