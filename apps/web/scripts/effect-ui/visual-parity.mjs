@@ -80,6 +80,14 @@ const ALL_ROUTES = [
     waitFor: "[data-index]",
   },
   {
+    name: "todos-label",
+    react: "/todos/label/work",
+    effect: "/todos/label/work?effect=1",
+    selector: "div.w-full.flex-1.overflow-y-auto.px-4 > div.flex.w-full.justify-center",
+    waitFor: "[data-index]",
+    maxDiffRatio: 0.005,
+  },
+  {
     name: "todos-today",
     react: "/todos/today",
     effect: "/todos/today?effect=1",
@@ -503,6 +511,31 @@ const ALL_ROUTES = [
     waitFor: "h1",
     scrollPage: true,
     maxDiffRatio: 0.01,
+  },
+
+  {
+    name: "blog-desktop",
+    react: "/blog/desktop",
+    effect: "/blog/desktop?effect=1",
+    selector: "div.min-h-screen.w-full.pt-28",
+    waitFor: "h1",
+    scrollPage: false,
+  },
+  {
+    name: "feature-email",
+    react: "/features/email",
+    effect: "/features/email?effect=1",
+    selector: "div.w-full.min-h-screen",
+    waitFor: "text=Draft reply ready to send",
+    scrollPage: true,
+  },
+  {
+    name: "file-icons",
+    react: "/file-icons",
+    effect: "/file-icons?effect=1",
+    selector: "main.min-h-screen.bg-zinc-900.px-10.py-12.text-zinc-100",
+    waitFor: "h1",
+    scrollPage: false,
   },
   {
     name: "privacy",

@@ -202,6 +202,18 @@ const CODE_TOOLBAR =
 const CODE_LANG = "monospace flex items-center gap-2 font-mono text-xs";
 const CODE_ACTIONS = "flex items-center gap-1";
 const CODE_PRE = "overflow-x-auto rounded-b-xl";
+// `react-syntax-highlighter`'s vscDarkPlus `code[class*="language-"]` metrics:
+// the 13px/1.5 Menlo stack and 1em padding are what size the block in React.
+const CODE_PRE_STYLE = {
+  fontFamily:
+    'Menlo, Monaco, Consolas, "Andale Mono", "Ubuntu Mono", "Courier New", monospace',
+  fontSize: "13px",
+  lineHeight: "1.5",
+  padding: "13px",
+  margin: "6.5px 0",
+  backgroundColor: "#1e1e1e",
+  tabSize: "4",
+} as const;
 // `Button({ variant: "light", size: "sm", isIconOnly: true })` with the
 // toolbar's "text-xs text-zinc-400 hover:text-gray-300".
 const CODE_COPY_BUTTON =
@@ -309,6 +321,33 @@ export const slugifyHeading = (text: string): string =>
     .replace(/--+/g, "-")
     .trim();
 
+// `remark-smartypants`' typographic replacements, applied to the text nodes
+// `react-markdown` would have smartened. Without them the port prints straight
+// quotes, which are narrower than the curly ones and re-wrap every paragraph.
+const OPENING = /(^|[\s([{<"'\u2018\u201c\u2013\u2014])$/;
+
+/** `smartypants`' dash/ellipsis pass plus its opening/closing quote rules. */
+export const smartText = (text: string): string => {
+  const replaced = text
+    .replace(/---/g, "\u2014")
+    .replace(/--/g, "\u2013")
+    .replace(/\.\.\./g, "\u2026");
+
+  let output = "";
+  for (const character of replaced) {
+    const previous = output.at(-1) ?? "";
+    if (character === '"') {
+      output += OPENING.test(previous) ? "\u201c" : "\u201d";
+    } else if (character === "'") {
+      // Inside a word ("it's", "can't") the quote is always an apostrophe.
+      output += OPENING.test(previous) ? "\u2018" : "\u2019";
+    } else {
+      output += character;
+    }
+  }
+  return output;
+};
+
 /** `mdast-util-to-string` over an inline node's content. */
 const inlineText = (content: readonly Markdown.Inline[]): string =>
   content
@@ -382,6 +421,9 @@ const AuthorAvatar = (h: BlogDetailH, author: BlogDetailAuthor) =>
             : author.avatar,
         )
         .class(AVATAR_IMG)
+        // HeroUI's AvatarImage flips `data-loaded` once the image decodes,
+        // which is the only thing that lifts the slot's `opacity-0`.
+        .attr("data-loaded", "true")
         .attr("width", "32")
         .attr("height", "32")
         .attr("loading", "lazy")
@@ -515,6 +557,7 @@ const CodeBlockView = (
 
   const code = h.pre
     .class(CODE_PRE)
+    .style(CODE_PRE_STYLE)
     .children(
       h.code.children(
         lines.map((line, index) =>
@@ -535,6 +578,7 @@ const CodeBlockView = (
 const markdownViews = (
   imageDimensions: BlogDetailProps["imageDimensions"],
 ): Partial<Markdown.Views<typeof BlogDetailMessage.Type>> => ({
+  Text: (_hh, text) => smartText(text.value),
   Heading: (hh, heading, content) => {
     const id = slugifyHeading(inlineText(heading.content));
 

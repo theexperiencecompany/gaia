@@ -10,10 +10,14 @@ import {
   ZapIcon,
 } from "@icons";
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, use } from "react";
+import { EffectDashboardBranch } from "@/components/effect/EffectDashboardBranch";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import { GridSection } from "@/features/chat/components/interface/sections/GridSection";
 import DummyComposer from "@/features/landing/components/demo/DummyComposer";
 import { useHomePage } from "@/hooks/useHomePage";
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
 
 function DashboardComposer() {
   const router = useRouter();
@@ -163,7 +167,21 @@ function DashboardSummary({
   );
 }
 
-export default function HomePage() {
+export default function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ effect?: string }>;
+}) {
+  const { effect } = use(searchParams);
+
+  if (effect === "1" && EFFECT_UI_ENABLED) {
+    return <EffectDashboardBranch apiBaseUrl={API_BASE_URL} />;
+  }
+
+  return <DashboardReactPage />;
+}
+
+function DashboardReactPage() {
   const {
     user,
     simpleGreeting,

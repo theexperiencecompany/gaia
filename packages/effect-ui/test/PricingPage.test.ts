@@ -117,6 +117,11 @@ it.effect("pricing: the hero, the tabs and both cards render at rest", () =>
 
     scene.expect(Locator.text("GAIA", { exact: true })).toExist();
     scene.expect(Locator.text("$30", { exact: true })).toExist();
+    // NumberFlow pads its 1em line box to 1.5em for the digit mask, which is
+    // what puts the headline's baseline where React's is.
+    scene
+      .expect(Locator.text("$30", { exact: true }))
+      .toHaveStyle({ paddingTop: "0.25em", paddingBottom: "0.25em" });
     scene.expect(Locator.text("Billed monthly", { exact: true })).toExist();
     scene.expect(Locator.text("/ month", { exact: true })).toExist();
     scene.expect(Locator.text("Enterprise", { exact: true })).toExist();

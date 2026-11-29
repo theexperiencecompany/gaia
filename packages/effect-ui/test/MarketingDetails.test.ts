@@ -10,6 +10,7 @@ import {
   CopyPostLink,
   headingsOf,
   slugifyHeading,
+  smartText,
 } from "../src/pages/marketing/BlogDetailPage";
 import {
   CopyShareLink,
@@ -113,6 +114,19 @@ it.effect(
     }),
 );
 
+it.effect("blog detail: text nodes take smartypants' typography", () =>
+  Effect.sync(() => {
+    assert.strictEqual(
+      smartText('"How hard could it be?" I thought. "It\'s a wrapper."'),
+      "\u201cHow hard could it be?\u201d I thought. \u201cIt\u2019s a wrapper.\u201d",
+    );
+    assert.strictEqual(
+      smartText("It's a -- b --- c ..."),
+      "It\u2019s a \u2013 b \u2014 c \u2026",
+    );
+  }),
+);
+
 it.effect(
   "blog detail: the loaded post renders its header, body and sidebar",
   () =>
@@ -150,7 +164,10 @@ it.effect(
       // BlogMetadata: author avatar, the publish date and the revision.
       scene
         .expect(Locator.attr("alt", "Aryan Randeriya, Founder & CEO"))
-        .toExist();
+        .toHaveCount(2);
+      // HeroUI's AvatarImage reveals each slot with `data-loaded`: the header
+      // and footer avatars plus the suggested card's.
+      scene.expect(Locator.attr("data-loaded", "true")).toHaveCount(3);
       scene.expect(Locator.text("December 4, 2025")).toExist();
       scene.expect(Locator.text("(Updated December 10, 2025)")).toExist();
       scene.expect(Locator.text("Copy Link")).toExist();

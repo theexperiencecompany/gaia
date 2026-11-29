@@ -462,12 +462,12 @@ const PlanPrice = (
         .class("text-5xl font-semibold tracking-tight")
         // NumberFlow's shadow CSS pins `line-height: 1` and pads each digit
         // by half the mask height (0.25em), which puts the host's baseline
-        // 0.125em lower than bare text; the same padding keeps the row's
+        // 0.25em lower than bare text; the same padding keeps the row's
         // baseline where React's is.
         .style({
           lineHeight: "1",
-          paddingTop: "0.125em",
-          paddingBottom: "0.125em",
+          paddingTop: "0.25em",
+          paddingBottom: "0.25em",
         })
         .children(perMonth),
       h.span.class("text-base font-normal text-zinc-400").children("/ month"),
