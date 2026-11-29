@@ -663,13 +663,7 @@ const VIEWPORTS = [
   { name: "mobile", width: 390, height: 844 },
 ];
 
-async function capture(browser, url, selector, waitFor, viewport, options = {}) {
-  const context = await browser.newContext({
-    viewport: { width: viewport.width, height: viewport.height },
-    reducedMotion: "reduce",
-    colorScheme: "dark",
-    timezoneId: "UTC",
-  });
+async function capture(context, url, selector, waitFor, viewport, options = {}) {
   const page = await context.newPage();
   if (options.deterministicRandom === true) {
     await page.addInitScript(() => {
@@ -688,6 +682,14 @@ async function capture(browser, url, selector, waitFor, viewport, options = {}) 
     .locator(waitFor)
     .first()
     .waitFor({ state: "visible", timeout: 60_000 });
+  if (url.includes("effect=1")) {
+    const root = page.locator("[data-effect-ui-root]").first();
+    await root.waitFor({ state: "visible", timeout: 60_000 });
+    const text = (await root.innerText()).trim();
+    if (text === "") {
+      throw new Error(`${url}: Effect root mounted empty`);
+    }
+  }
   // Polling routes (releases, notifications) never reach networkidle; settle
   // for a short window instead of hanging on it.
   await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
@@ -722,10 +724,13 @@ async function capture(browser, url, selector, waitFor, viewport, options = {}) 
     const parent = rows[0]?.parentElement;
     if (!parent) return;
     rows.sort((a, b) => (a.textContent ?? "").localeCompare(b.textContent ?? ""));
-    rows.forEach((row, index) => {
+    let top = 16;
+    for (const row of rows) {
       parent.appendChild(row);
-      row.style.transform = `translateY(${16 + index * 42}px)`;
-    });
+      row.style.transform = "none";
+      row.style.top = `${top}px`;
+      top += row.getBoundingClientRect().height;
+    }
   });
   const box = await page.locator(selector).first().boundingBox();
   if (!box) throw new Error(`no bounding box for ${selector} at ${url}`);
@@ -737,7 +742,7 @@ async function capture(browser, url, selector, waitFor, viewport, options = {}) 
       height: Math.ceil(box.height),
     },
   });
-  await context.close();
+  await page.close();
   return png;
 }
 
@@ -788,24 +793,30 @@ let failed = false;
 for (const route of ROUTES) {
   for (const viewport of VIEWPORTS) {
     const label = `${route.name}-${viewport.name}`;
+    const context = await browser.newContext({
+      viewport: { width: viewport.width, height: viewport.height },
+      reducedMotion: "reduce",
+      colorScheme: "dark",
+      timezoneId: "UTC",
+    });
     await seed();
     const react = await capture(
-      browser,
+      context,
       route.react,
       route.selector,
       route.waitFor,
       viewport,
       route,
     );
-    await seed();
     const effect = await capture(
-      browser,
+      context,
       route.effect,
       route.selector,
       route.waitFor,
       viewport,
       route,
     );
+    await context.close();
     const result = await compare(react, effect);
 
     await writeFile(path.join(OUT, `${label}-react.png`), react);

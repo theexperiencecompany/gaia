@@ -71,6 +71,7 @@ apps/web/e2e/visual/.baseline/
 
 # next.js
 .next/
+.next-*/
 /out/
 
 # production

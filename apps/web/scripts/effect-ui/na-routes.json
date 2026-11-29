@@ -1,0 +1,36 @@
+{
+  "routes": [
+    {
+      "path": "/desktop-popup",
+      "reason": "Desktop-only Electron window; the web route renders no page chrome."
+    },
+    {
+      "path": "/desktop-popup/feed",
+      "reason": "Desktop-only Electron window; the web route renders no page chrome."
+    },
+    {
+      "path": "/wake-listener",
+      "reason": "Desktop-only Electron listener; no browser page."
+    },
+    {
+      "path": "/calendar",
+      "reason": "The React route is a 404; there is no page to port."
+    },
+    {
+      "path": "/settings",
+      "reason": "Redirects to /settings/account; covered by the verified settings section route."
+    },
+    {
+      "path": "/redirect",
+      "reason": "Client redirect to /c; covered by the chat route."
+    },
+    {
+      "path": "/setup",
+      "reason": "Hosted builds render 404; self-host setup is environment-gated."
+    },
+    {
+      "path": "/workflows/[id]",
+      "reason": "React redirects to /workflows?id=<id> and opens the edit modal; there is no page-level React detail target to diff."
+    }
+  ]
+}
