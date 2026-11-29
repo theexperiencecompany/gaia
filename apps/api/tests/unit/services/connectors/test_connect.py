@@ -91,7 +91,9 @@ class _Patched:
         self.stored = stored_connectors(doc or _doc())
         self.patches = [
             patch("app.services.connectors.service.get_connector_runner", self.get_runner),
-            patch.object(MCPTokenStore, "store_bearer_token", self._store),
+            patch.object(
+                MCPTokenStore, "store_bearer_token", autospec=True, side_effect=self._store
+            ),
             patch(f"{MODULE}.user_integration_repository", self.users),
             patch(f"{MODULE}.save_accounts", self.save_accounts),
             patch(f"{MODULE}.publish_connected", self.publish_connected),
