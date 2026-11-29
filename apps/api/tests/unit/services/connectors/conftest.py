@@ -36,6 +36,8 @@ class FakeDocker:
 
     call_body: str = "pass"
     install_body: str = "import sys; sys.stdin.read()"
+    # A login's command (exec --interactive), when a test gives it one; else it answers by prefix.
+    login_body: str | None = None
     spawned: list[Spawned] = field(default_factory=list)
     _answers: dict[tuple[str, ...], tuple[int, str, str]] = field(default_factory=dict)
     _running: dict[str, asyncio.subprocess.Process] = field(default_factory=dict)
@@ -77,6 +79,8 @@ class FakeDocker:
             body = self.call_body
         elif args[:2] == ["run", "--interactive"]:
             body = self.install_body
+        elif args[:2] == ["exec", "--interactive"] and self.login_body is not None:
+            body = self.login_body
         else:
             body = self._reply(args)
         proc = await asyncio.create_subprocess_exec(

@@ -8,10 +8,13 @@ import pytest
 from app.constants.connectors import (
     CREDENTIAL_DENIED_DIRS,
     CREDENTIAL_HOME_FILES,
+    MAX_FIELD_VALUE_CHARS,
+    MAX_FILE_FIELD_CHARS,
 )
 from app.models.connector_auth import (
     CliLoginCredential,
     CredentialField,
+    FieldInput,
     InvalidConnectorKeyError,
     KeyCredential,
     dump_credential,
@@ -665,3 +668,149 @@ def test_a_connector_response_asks_for_a_pasted_key() -> None:
     )
 
     assert (response.requires_auth, response.auth_type) == (True, "bearer")
+
+
+_REGION = {"name": "region", "label": "Region", "input": "text"}
+
+
+@pytest.mark.parametrize(
+    ("kind", "overrides", "message"),
+    [
+        (
+            "rest_account",
+            {"rest": {"base_url": "https://{app_id}-{api_key}.algolia.net/1"}},
+            "base_url takes one {field}, once, in its host's first label",
+        ),
+        ("cli", {"auth": [_key(), _key()]}, "offer each auth kind once"),
+        (
+            "cli",
+            {"auth": [{"kind": "key", "fields": [_REGION]}]},
+            "bind the key's fields to an env var or file",
+        ),
+        (
+            "rest_account",
+            {"auth": [{"kind": "key", "fields": [{**_REGION, "name": "app_id"}]}]},
+            "bind the key's fields to a header, query or basic",
+        ),
+        (
+            "rest_account",
+            {
+                "auth": [
+                    {
+                        "kind": "key",
+                        "fields": [{"name": "app_id", "label": "App"}],
+                        "headers": {"X-Key": "{app_id}"},
+                    }
+                ]
+            },
+            "base_url's {app_id} must be a text field of the key method",
+        ),
+        ("sdk", {"auth": [_login()]}, "cli_login needs a CLI connector"),
+    ],
+)
+def test_a_spec_refusal_says_exactly_what_to_fix(
+    kind: ConnectorPreset, overrides: dict[str, object], message: str
+) -> None:
+    assert _spec_refusals(kind, **overrides) == [f"Value error, {message}"]
+
+
+@pytest.mark.parametrize(
+    ("path", "message"),
+    [
+        ("~/.config//gh", "path may not contain empty, . or .. segments"),
+        ("~/.config/./gh", "path may not contain empty, . or .. segments"),
+        ("~/.local/bin/gh", "under ~/.local only a tool's dir in share/ or state/ may hold config"),
+    ],
+)
+def test_a_config_path_refusal_names_its_rule(path: str, message: str) -> None:
+    files = [{"path": path, "template": "{token}"}]
+
+    assert _spec_refusals("cli", auth=[_key(env={}, files=files)]) == [f"Value error, {message}"]
+
+
+@pytest.mark.parametrize(
+    ("key", "message"),
+    [
+        (
+            {
+                "fields": [{"name": "token", "label": "a"}, {"name": "token", "label": "b"}],
+                "headers": {"X-Key": "{token}"},
+            },
+            "each field needs its own name",
+        ),
+        (
+            {
+                "fields": [{"name": "token", "label": "a"}],
+                "headers": {"Authorization": "{token}"},
+                "basic": {"username": "u", "password": "{token}"},
+            },
+            "basic sets the Authorization header; drop it from headers",
+        ),
+        (
+            {"fields": [{"name": "token", "label": "a"}], "headers": {"X Key": "{token}"}},
+            "invalid header name 'X Key'",
+        ),
+        (
+            {"fields": [{"name": "token", "label": "a"}], "query": {"key?": "{token}"}},
+            "invalid query parameter 'key?'",
+        ),
+    ],
+)
+def test_a_rest_key_method_refusal_names_what_is_wrong(
+    key: dict[str, object], message: str
+) -> None:
+    assert _spec_refusals("rest", auth=[{"kind": "key", **key}]) == [f"Value error, {message}"]
+
+
+@pytest.mark.parametrize(
+    ("login", "message"),
+    [
+        ({"args": ["auth", ""]}, "each arg is 1 to 200 characters"),
+        ({"args": ["a" * 201]}, "each arg is 1 to 200 characters"),
+        (
+            {"code_from_browser": {"via": "args", "args": ["auth", "--code"]}},
+            "exactly one arg holds {code}",
+        ),
+        ({"env": {"no-browser": "1"}}, "invalid environment variable name 'no-browser'"),
+    ],
+)
+def test_a_cli_login_refusal_names_what_is_wrong(login: dict[str, object], message: str) -> None:
+    assert _spec_refusals("cli", auth=[_login(**login)]) == [f"Value error, {message}"]
+
+
+def test_a_login_arg_of_exactly_200_characters_is_kept() -> None:
+    spec = make_connector_spec("cli", auth=[_login(args=["a" * 200])])
+
+    assert spec.cli_login is not None and spec.cli_login.args == ["a" * 200]
+
+
+_FILE_FIELD = CredentialField(name="kubeconfig", label="kubeconfig", input=FieldInput.FILE)
+_TEXT_FIELD = CredentialField(name="token", label="token")
+
+
+def test_a_file_field_takes_a_whole_file_up_to_its_limit() -> None:
+    assert _FILE_FIELD.check("x" * MAX_FILE_FIELD_CHARS) == "x" * MAX_FILE_FIELD_CHARS
+    with pytest.raises(InvalidConnectorKeyError) as blank:
+        _FILE_FIELD.check("  \n")
+    with pytest.raises(InvalidConnectorKeyError) as too_big:
+        _FILE_FIELD.check("x" * (MAX_FILE_FIELD_CHARS + 1))
+
+    assert str(blank.value) == "Paste or upload your kubeconfig"
+    assert str(too_big.value) == "Your kubeconfig is too large"
+
+
+@pytest.mark.parametrize("value", ["a\nb", "a\rb", "x" * (MAX_FIELD_VALUE_CHARS + 1)])
+def test_a_one_line_field_refuses_a_second_line_or_an_overlong_value(value: str) -> None:
+    with pytest.raises(InvalidConnectorKeyError) as refused:
+        _TEXT_FIELD.check(value)
+
+    assert str(refused.value) == "Your token should be one line"
+
+
+def test_a_one_line_field_takes_a_value_right_at_its_limit() -> None:
+    assert _TEXT_FIELD.check("x" * MAX_FIELD_VALUE_CHARS) == "x" * MAX_FIELD_VALUE_CHARS
+
+
+def test_a_stored_login_file_that_is_not_clean_base64_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        CliLoginCredential.model_validate({"files": {"~/.config/gh/hosts.yml": "!!!!"}})

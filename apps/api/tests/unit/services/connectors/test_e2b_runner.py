@@ -307,3 +307,31 @@ async def test_stderr_past_the_cap_kills_the_command_too(
 
     assert (result.output_capped, len(result.stderr)) == (True, CONNECTOR_RAW_OUTPUT_MAX_BYTES)
     assert ("kill_command", None) in events
+
+
+_LOGIN_FILES = {"~/.config/gh/hosts.yml": b"oauth_token: gho_new"}
+
+
+@pytest.mark.parametrize(
+    ("capture_paths", "captured"), [(("~/.config/gh",), _LOGIN_FILES), ((), None)]
+)
+async def test_a_call_reads_back_only_the_capture_paths_it_asked_for(
+    monkeypatch: pytest.MonkeyPatch,
+    events: list[tuple[str, Any]],
+    capture_paths: tuple[str, ...],
+    captured: dict[str, bytes] | None,
+) -> None:
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0]))
+    read_back: list[tuple[object, tuple[str, ...]]] = []
+
+    async def capture(sandbox: object, paths: tuple[str, ...]) -> dict[str, bytes]:
+        read_back.append((sandbox, paths))
+        return _LOGIN_FILES
+
+    monkeypatch.setattr(e2b_runner, "capture", capture)
+
+    result = await E2BConnectorRunner().run(_request(capture_paths=capture_paths))
+
+    assert result.captured == captured
+    assert [paths for _, paths in read_back] == ([capture_paths] if capture_paths else [])
+    assert all(isinstance(sandbox, _Sandbox) for sandbox, _ in read_back)

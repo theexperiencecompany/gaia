@@ -80,17 +80,22 @@ class _Files:
     def __init__(self, entries: dict[str, _Entry], contents: dict[str, bytes]) -> None:
         self._entries = entries
         self._contents = contents
+        self.calls: list[tuple[str, str, dict[str, Any]]] = []
 
-    async def exists(self, path: str, **_: Any) -> bool:
+    async def exists(self, path: str, **kwargs: Any) -> bool:
+        self.calls.append(("exists", path, kwargs))
         return path in self._entries
 
-    async def get_info(self, path: str, **_: Any) -> _Entry:
+    async def get_info(self, path: str, **kwargs: Any) -> _Entry:
+        self.calls.append(("get_info", path, kwargs))
         return self._entries[path]
 
-    async def list(self, path: str, **_: Any) -> list[_Entry]:
+    async def list(self, path: str, **kwargs: Any) -> list[_Entry]:
+        self.calls.append(("list", path, kwargs))
         return [e for p, e in self._entries.items() if p.startswith(f"{path}/")]
 
-    async def read(self, path: str, **_: Any) -> bytes:
+    async def read(self, path: str, **kwargs: Any) -> bytes:
+        self.calls.append(("read", path, kwargs))
         return self._contents[path]
 
 
@@ -110,12 +115,34 @@ async def test_e2b_reads_files_under_a_dir_and_never_follows_a_link_its_cli_left
         f"{SANDBOX_USER_HOME}/.netrc": _Entry(
             f"{SANDBOX_USER_HOME}/.netrc", FileType.FILE, symlink_target="/etc/shadow"
         ),
+        f"{SANDBOX_USER_HOME}/.sock": _Entry(f"{SANDBOX_USER_HOME}/.sock", FileType.SYMLINK),
+        f"{SANDBOX_USER_HOME}/.npmrc": _Entry(f"{SANDBOX_USER_HOME}/.npmrc", FileType.FILE),
     }
-    sandbox = cast(AsyncSandbox, _Sandbox(_Files(entries, {f"{root}/hosts.yml": b"token"})))
+    contents = {f"{root}/hosts.yml": b"token", f"{SANDBOX_USER_HOME}/.npmrc": b"//r:_authToken=t"}
+    files = _Files(entries, contents)
+    sandbox = cast(AsyncSandbox, _Sandbox(files))
 
-    captured = await e2b_runner.capture(sandbox, ("~/.config/gh", "~/.netrc", "~/.absent"))
+    captured = await e2b_runner.capture(
+        sandbox, ("~/.absent", "~/.netrc", "~/.sock", "~/.npmrc", "~/.config/gh")
+    )
 
-    assert captured == {"~/.config/gh/hosts.yml": b"token"}
+    assert captured == {"~/.npmrc": b"//r:_authToken=t", "~/.config/gh/hosts.yml": b"token"}
+    user = {"user": "user"}
+    home = SANDBOX_USER_HOME
+    assert files.calls == [
+        ("exists", f"{home}/.absent", user),
+        ("exists", f"{home}/.netrc", user),
+        ("get_info", f"{home}/.netrc", user),
+        ("exists", f"{home}/.sock", user),
+        ("get_info", f"{home}/.sock", user),
+        ("exists", f"{home}/.npmrc", user),
+        ("get_info", f"{home}/.npmrc", user),
+        ("read", f"{home}/.npmrc", {"format": "bytes", **user}),
+        ("exists", root, user),
+        ("get_info", root, user),
+        ("list", root, {"depth": 8, **user}),
+        ("read", f"{root}/hosts.yml", {"format": "bytes", **user}),
+    ]
 
 
 def test_a_login_that_wrote_too_much_is_refused_rather_than_kept_in_part() -> None:

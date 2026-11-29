@@ -6,6 +6,7 @@ import io
 import json
 import re
 import tarfile
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -23,7 +24,13 @@ from app.services.connectors.docker_runner import (
 )
 from app.services.connectors.install import install_script
 from app.services.connectors.rest_helper import REST_HELPER_PATH, REST_HELPER_SOURCE
-from app.services.connectors.runner import RunnerFile, RunOutcome, RunRequest, RunResult
+from app.services.connectors.runner import (
+    RunnerFile,
+    RunnerNotReadyError,
+    RunOutcome,
+    RunRequest,
+    RunResult,
+)
 from app.services.connectors.scripts.docker_entrypoint import PAYLOAD_ENV
 from app.services.sandbox import local_sandbox
 from app.services.sandbox.local_sandbox import LOCAL_SANDBOX_IMAGE
@@ -520,24 +527,113 @@ async def test_a_call_reads_nothing_back_when_it_timed_out_or_asked_for_nothing(
     assert result.captured is None
 
 
-async def test_a_login_holds_a_detached_container_its_commands_exec_into(
-    fake_docker: FakeDocker,
-) -> None:
-    async with DockerConnectorRunner().login(_request(argv=("gh", "auth", "login"))):
-        pass
+_LOGIN_NAME = "gaia-connector-login-0123456789ab"
+_LOGIN_REQUEST = _request(
+    argv=("gh", "auth", "login"),
+    call_hosts=("github.com",),
+    env={"NO_BROWSER": "1"},
+    files=(),
+    timeout_seconds=60,
+    capture_paths=("~/.config/gh",),
+)
 
-    [detached] = [
-        s
-        for s in fake_docker.ran("run", "--detach")
-        if _name_after(s).startswith("gaia-connector-login-")
-        and not _name_after(s).endswith("-proxy")
-    ]
-    name = _name_after(detached)
-    assert detached.args[:4] == ["run", "--detach", "--name", name]
-    assert _only(fake_docker.ran("exec", "--interactive")).args[-4:] == [
-        name,
+
+@pytest.fixture
+def login_name(monkeypatch: pytest.MonkeyPatch) -> str:
+    monkeypatch.setattr(
+        docker_runner,
+        "uuid",
+        SimpleNamespace(uuid4=lambda: SimpleNamespace(hex="0123456789abcdef")),
+    )
+    return _LOGIN_NAME
+
+
+async def _read_all(session: Any) -> str:
+    out = ""
+    while (chunk := await session.read(5)) is not None:
+        out += chunk
+    return out
+
+
+async def test_a_login_runs_its_commands_in_one_held_container_and_reads_back_its_files(
+    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch, login_name: str
+) -> None:
+    fake_docker.login_body = (
+        "import sys; line = sys.stdin.readline(); print('got', line.strip()); "
+        "sys.stdout.flush(); sys.stderr.write('warn\\n'); sys.exit(3)"
+    )
+    fake_docker.answer("exec", "--env", rc=0, stdout="aside out ", stderr="aside err")
+    read_back: list[tuple[str, tuple[str, ...]]] = []
+
+    async def capture(name: str, paths: tuple[str, ...]) -> dict[str, bytes]:
+        read_back.append((name, paths))
+        return _LOGIN_FILES
+
+    monkeypatch.setattr(docker_runner, "capture", capture)
+
+    async with DockerConnectorRunner().login(_LOGIN_REQUEST) as session:
+        await session.write("the-code\n")
+        output = await _read_all(session)
+        exit_code = session.exit_code
+        aside = await session.run_aside(("gh", "auth", "status"))
+        files = await session.capture(("~/.config/gh",))
+
+    assert sorted(output.splitlines()) == ["got the-code", "warn"]
+    assert (exit_code, aside, files) == (3, (0, "aside out aside err"), _LOGIN_FILES)
+    assert read_back == [(login_name, ("~/.config/gh",))]
+    held = _only(fake_docker.ran("run", "--detach", "--name", login_name))
+    assert held.args[held.args.index("--network") + 1] == f"{login_name}-net"
+    assert held.args[-5:] == [connector_image((_PIP,)), "python3", _ENTRYPOINT, "sleep", "120"]
+    assert json.loads(held.extra_env[PAYLOAD_ENV]) == {"env": {"NO_BROWSER": "1"}, "files": []}
+    proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{login_name}-proxy"))
+    assert f"SQUID_CONF={squid_config(('github.com',))}" in proxy.args
+    command = _only(fake_docker.ran("exec", "--interactive"))
+    assert command.args == [
+        "exec",
+        "--interactive",
+        "--env",
+        "NO_BROWSER=1",
+        login_name,
         "gh",
         "auth",
         "login",
     ]
-    assert fake_docker.ran("rm", "-f", name) != []
+    assert _only(fake_docker.ran("exec", "--env")).args == [
+        "exec",
+        "--env",
+        "NO_BROWSER=1",
+        login_name,
+        "gh",
+        "auth",
+        "status",
+    ]
+    assert fake_docker.ran("rm", "-f", login_name) != []
+
+
+async def test_a_login_command_still_running_when_the_login_ends_is_killed(
+    fake_docker: FakeDocker, login_name: str
+) -> None:
+    fake_docker.login_body = _FOREVER
+
+    async with DockerConnectorRunner().login(_LOGIN_REQUEST) as session:
+        assert await session.read(0.05) == ""
+
+    assert session.exit_code is not None
+
+
+async def test_a_login_whose_container_never_started_is_not_ready_and_says_why(
+    fake_docker: FakeDocker, login_name: str
+) -> None:
+    fake_docker.answer("run", "--detach", "--name", login_name, rc=1, stderr="no space\n")
+
+    with pytest.raises(RunnerNotReadyError) as refused:
+        async with DockerConnectorRunner().login(_LOGIN_REQUEST):
+            pass
+
+    assert _without_duration(refused.value.result) == RunResult(
+        RunOutcome.RUNNER_UNAVAILABLE,
+        None,
+        "",
+        "connector egress proxy failed: docker run failed: no space",
+    )
+    assert fake_docker.ran("exec") == []

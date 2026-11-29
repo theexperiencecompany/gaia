@@ -535,7 +535,7 @@ def test_a_backtracking_link_pattern_gives_up_instead_of_freezing_the_worker() -
     assert method is not None
 
     with patch(f"{MODULE}.log"):
-        assert read_prompt(method, "a" * 28) is None
+        assert read_prompt(method, "a" * 34) is None
 
 
 def test_a_terminal_login_runs_its_command_exactly_under_script() -> None:

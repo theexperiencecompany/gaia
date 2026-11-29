@@ -89,6 +89,8 @@ _CALL_USER_SETUP = (
     f"--home-dir {SANDBOX_USER_HOME} --no-create-home --shell /bin/sh {_RUN_AS}\n"
 )
 
+# Any bytes, not None, make spawn_process pipe stdin; none of them are written.
+_OPEN_STDIN = b""  # pragma: no mutate
 # What docker cp prints for a path the container never wrote.
 _NO_SUCH_PATH = "Could not find the file"
 
@@ -456,13 +458,15 @@ class _DockerLogin:
         self._name = name
         # The login's env is plain (no secret), so it may sit in the host's argv.
         self._env_args = [arg for key, value in env.items() for arg in ("--env", f"{key}={value}")]
-        self._proc: asyncio.subprocess.Process | None = None
-        self._output = LoginOutput()
-        self._waiter: asyncio.Task[None] | None = None
+        # login() starts a command before anything reads these, so their first values are never seen.
+        self._proc: asyncio.subprocess.Process | None = None  # pragma: no mutate
+        self._output = LoginOutput()  # pragma: no mutate
+        self._waiter: asyncio.Task[None] | None = None  # pragma: no mutate
 
     async def start(self, argv: tuple[str, ...]) -> None:
         proc = await spawn_process(
-            ["docker", "exec", "--interactive", *self._env_args, self._name, *argv], stdin=b""
+            ["docker", "exec", "--interactive", *self._env_args, self._name, *argv],
+            stdin=_OPEN_STDIN,
         )
         # spawn_process pipes stdin when given bytes, and always pipes both output streams.
         assert proc.stdin and proc.stdout and proc.stderr  # pragma: no mutate
@@ -494,7 +498,8 @@ class _DockerLogin:
         return await capture(self._name, paths)
 
     async def stop(self) -> None:
-        if self._waiter is not None:
+        # The kill below ends the waiter as well; cancelling only ends it sooner.
+        if self._waiter is not None:  # pragma: no mutate
             self._waiter.cancel()
         if self._proc is not None and self._proc.returncode is None:
             self._proc.kill()

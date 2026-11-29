@@ -204,11 +204,13 @@ class RestConfig(BaseModel):
     def _https_base(cls, value: str) -> str:
         if not value.startswith("https://"):
             raise ValueError("base_url must be https")
-        first_label, _, rest = value.removeprefix("https://").partition(".")
+        # The scheme holds no "." or "{", so it rides along in the first label harmlessly.
+        first_label, _, rest = value.partition(".")
         names = template_values(first_label)
         stripped = first_label
         for name in names:
-            stripped = stripped.replace(f"{{{name}}}", "", 1)
+            # Any brace-free stand-in passes the same urls.
+            stripped = stripped.replace(f"{{{name}}}", "", 1)  # pragma: no mutate
         if "{" in rest or "{" in stripped or len(names) > 1:
             raise ValueError("base_url takes one {field}, once, in its host's first label")
         return value.rstrip("/")
@@ -479,7 +481,10 @@ def _method_card(spec: ConnectorSpec, method: AuthMethod) -> MethodCard:
         case KeyAuth():
             return KeyMethodCard(fields=method.fields, token_url=method.token_url)
         case CliLoginAuth():
-            command = spec.command if isinstance(spec, CliConnectorSpec) else ""
+            # Only a CLI spec may offer a cli_login, so the else never runs.
+            command = (
+                spec.command if isinstance(spec, CliConnectorSpec) else ""  # pragma: no mutate
+            )
             return CliLoginMethodCard(command=" ".join([command, *method.args]))
 
 
