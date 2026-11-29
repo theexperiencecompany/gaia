@@ -96,7 +96,6 @@ class CredentialUnreadableError(RuntimeError):
         super().__init__(
             f"the stored {cell.column} of {cell.integration_id} did not open: {reason}"
         )
-        self.cell = cell
         self.reason = reason
 
 
@@ -113,7 +112,9 @@ def _secret_bytes(setting: str, value: str) -> bytes:
 
 
 def _derived(secret: bytes) -> AESGCM:
-    key = HKDF(algorithm=hashes.SHA256(), length=_SECRET_BYTES, salt=None, info=_HKDF_INFO)
+    key = HKDF(  # pragma: no mutate — salt=None is HKDF's runtime default; its stub requires it
+        algorithm=hashes.SHA256(), length=_SECRET_BYTES, salt=None, info=_HKDF_INFO
+    )
     return AESGCM(key.derive(secret))
 
 

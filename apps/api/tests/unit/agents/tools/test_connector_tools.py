@@ -17,6 +17,7 @@ from app.services.connectors.service import ConnectorCallResult
 from app.services.mcp.credential_cipher import (
     CredentialCell,
     CredentialColumn,
+    CredentialPurpose,
     CredentialUnreadableError,
     UnreadableReason,
 )
@@ -36,6 +37,8 @@ CONNECTOR_ID = "c0ffee00-0000-4000-8000-000000000003"
 RESEND = make_connector_spec("rest")
 GH_LOGIN = make_connector_spec("cli_login")
 _HOSTS = "~/.config/gh/hosts.yml"
+# A call opens the key to run with it; a login write-back reopens it to refresh.
+_READ_PURPOSES = {CredentialPurpose.RUN, CredentialPurpose.REFRESH}
 
 
 def _gh_login(token: str) -> CliLoginCredential:
@@ -69,7 +72,7 @@ async def _call(
     held: ConnectorCredential,
     ran: ConnectorCallResult,
     approved: ConnectorSpec | None = None,
-    read: AsyncMock | None = None,
+    unreadable: CredentialUnreadableError | None = None,
 ) -> _Called:
     """Invoke the tool for the spec's own read call, its connection in the store, the run's answer given."""
     record = UserIntegrationDocument(
@@ -78,6 +81,18 @@ async def _call(
         status=IntegrationStatus.CONNECTED,
         approved_connector=approval_of(approved or spec, publisher_id=USER_ID),
     )
+
+    async def record_of(user_id: str, integration_id: str) -> UserIntegrationDocument | None:
+        return record if (user_id, integration_id) == (USER_ID, CONNECTOR_ID) else None
+
+    async def held_for(
+        store: MCPTokenStore, integration_id: str, purpose: CredentialPurpose
+    ) -> ConnectorCredential | None:
+        if unreadable is not None:
+            raise unreadable
+        mine = (store.user_id, integration_id) == (USER_ID, CONNECTOR_ID)
+        return held if mine and purpose in _READ_PURPOSES else None
+
     run = AsyncMock(return_value=ran)
     card = AsyncMock(return_value="connect card shown")
     stored = AsyncMock()
@@ -85,12 +100,14 @@ async def _call(
         stored_connectors(make_connector_doc(CONNECTOR_ID, USER_ID, spec, name="Connector")),
         patch(
             f"{CREDENTIALS}.user_integration_repository.get_for_user",
-            AsyncMock(return_value=record),
+            AsyncMock(side_effect=record_of),
         ),
         patch.object(
-            MCPTokenStore, "get_connector_credential", read or AsyncMock(return_value=held)
+            MCPTokenStore, "get_connector_credential", autospec=True, side_effect=held_for
         ),
-        patch.object(MCPTokenStore, "store_connector_credential", stored),
+        patch.object(
+            MCPTokenStore, "store_connector_credential", autospec=True, side_effect=stored
+        ),
         patch(f"{MODULE}.run_with_credential", run),
         patch(f"{MODULE}.request_integration_connection", card),
         patch(f"{MODULE}.capture"),
@@ -155,7 +172,8 @@ async def test_a_login_the_cli_rewrote_during_the_call_is_stored_for_the_next_on
         GH_LOGIN, _gh_login("gho_storedAtConnect00000000000000000"), _ran("{}", refreshed)
     )
 
-    called.stored.assert_awaited_once_with(CONNECTOR_ID, refreshed)
+    [(store, integration_id, credential)] = [c.args for c in called.stored.await_args_list]
+    assert (store.user_id, integration_id, credential) == (USER_ID, CONNECTOR_ID, refreshed)
 
 
 @pytest.mark.usefixtures("fake_redis")
@@ -174,9 +192,7 @@ async def test_a_stored_credential_that_does_not_decrypt_signs_the_connection_ou
         UnreadableReason.REJECTED,
     )
     with patch(f"{MODULE}.update_user_integration_status", AsyncMock()) as sign_out:
-        called = await _call(
-            RESEND, key_of(RESEND, "re_key"), _ran("{}"), read=AsyncMock(side_effect=unreadable)
-        )
+        called = await _call(RESEND, key_of(RESEND, "re_key"), _ran("{}"), unreadable=unreadable)
 
     called.run.assert_not_awaited()
     sign_out.assert_awaited_once_with(

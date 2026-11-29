@@ -23,6 +23,8 @@ _AWS_ID = "AKIAIOSFODNN7EXAMPLE"
 _AWS_SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"  # pragma: allowlist secret
 _NPM = "npm_0123456789abcdefABCDEF01234567"  # pragma: allowlist secret
 _SLASH_B64 = "/9j4AAQSkZJRgABAQAAAQABAAD+2wBDAAg="  # pragma: allowlist secret
+# Lowercase and digits only: two character classes is enough to read as a token.
+_HEX = "9f86d081884c7d659a2feaa0c55ad015"  # pragma: allowlist secret
 
 
 def _aws() -> ConnectorSpec:
@@ -171,6 +173,7 @@ def test_a_credential_of_a_kind_the_spec_no_longer_offers_is_refused() -> None:
         (f"//registry.npmjs.org/:_authToken={_NPM}", [_NPM]),
         (f"API_KEY={_NPM}\n", [_NPM]),
         (f"secret: {_SLASH_B64}", [_SLASH_B64]),
+        (f"token: {_HEX}", [_HEX]),
     ],
 )
 def test_token_shaped_runs_in_a_config_file_are_secrets_and_paths_are_not(

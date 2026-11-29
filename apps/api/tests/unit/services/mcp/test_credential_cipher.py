@@ -39,6 +39,14 @@ def test_a_sealed_value_opens_in_its_own_cell_and_holds_no_plaintext() -> None:
     assert (opened.plaintext, opened.format, opened.key_id) == (SECRET, SealFormat.SEALED, 1)
 
 
+def test_a_value_sealed_by_an_earlier_release_still_opens() -> None:
+    # Sealed once under this fixed key; a change to the key derivation strands every stored row.
+    key = "q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq80="  # pragma: allowlist secret
+    stored = "v2.1.AF50QJ39pma_9w68ALDUL9zwrHPa_t4v0D57ZBknkmL6OskdUJTkOSCgGvCkC4fahbo_r-X9XmwDW0E="
+
+    assert KeyRing.from_settings(key, {}, 1).open(CELL, stored).plaintext == SECRET
+
+
 def test_two_seals_of_one_value_differ() -> None:
     ring = _ring()
 

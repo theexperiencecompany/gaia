@@ -78,7 +78,12 @@ class _Patched:
                 "app.services.connectors.service.get_connector_runner",
                 AsyncMock(return_value=self.runner),
             ),
-            patch.object(MCPTokenStore, "store_connector_credential", self.store_credential),
+            patch.object(
+                MCPTokenStore,
+                "store_connector_credential",
+                autospec=True,
+                side_effect=self.store_credential,
+            ),
             patch(f"{MODULE}.user_integration_repository", self.users),
             patch(f"{MODULE}.save_accounts", self.save_accounts),
             patch(f"{MODULE}.publish_connected", self.publish_connected),
@@ -107,8 +112,11 @@ async def test_a_verified_key_is_stored_with_the_account_it_names_and_resumes_th
     assert (response.status, response.account_label) == ("connected", "octocat")
     # The verify call ran with the key as entered, trimmed, where the spec binds it.
     assert patched.runner.requests[0].env == {"GH_TOKEN": "ghp_key"}
-    patched.store_credential.assert_awaited_once_with(
-        CONNECTOR_ID, KeyCredential(values={"token": "ghp_key"})
+    [(store, connector_id, credential)] = [c.args for c in patched.store_credential.await_args_list]
+    assert (store.user_id, connector_id, credential) == (
+        USER_ID,
+        CONNECTOR_ID,
+        KeyCredential(values={"token": "ghp_key"}),
     )
     [account] = patched.save_accounts.await_args.args[2]
     assert account.label == "octocat"

@@ -53,6 +53,7 @@ from app.constants.mcp import (
 )
 from app.db.repositories.integrations import IntegrationsRepository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.models.connector_auth import KeyCredential
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
 from app.models.device import Device
 from app.models.integration_models import (
@@ -68,7 +69,11 @@ from app.models.mcp_config import (
     OidcTokenResponse,
 )
 from app.services.mcp import mcp_client, mcp_oauth, server_routing, tool_naming
-from app.services.mcp.credential_cipher import CredentialColumn, CredentialPurpose
+from app.services.mcp.credential_cipher import (
+    CredentialColumn,
+    CredentialPurpose,
+    CredentialUnreadableError,
+)
 from app.services.mcp.custom_mcp_index import CustomMcpIndexRequest
 from app.services.mcp.langchain_adapter import SanitizingLangChainAdapter
 from app.services.mcp.mcp_client import (
@@ -99,7 +104,11 @@ from app.services.mcp.mcp_oauth import (
     build_oauth_auth_url,
     handle_oauth_callback,
 )
-from app.services.mcp.mcp_token_store import MCPTokenStore
+from app.services.mcp.mcp_token_store import (
+    CREDENTIAL_OPENED_AUDIT,
+    UNREADABLE_CREDENTIAL_MESSAGE,
+    MCPTokenStore,
+)
 from app.services.mcp.oauth_client import OAuthClient, resolve_client_credentials
 from app.services.mcp.oauth_discovery import discover_oauth_config, probe_mcp_connection
 from app.services.mcp.oauth_session_auth import StoredOAuthTokenAuth
@@ -2187,6 +2196,217 @@ class TestMCPTokenStoreStoreUnauthenticated:
         mock_session.commit.assert_not_awaited()
 
 
+class _ScopedRows:
+    """mcp_credentials as one row per user and integration: a query reaches a row only through its WHERE."""
+
+    def __init__(self, *rows: MCPCredential) -> None:
+        self.rows = list(rows)
+
+    def _match(self, statement: Any) -> MCPCredential | None:
+        sql = str(statement.compile(compile_kwargs={"literal_binds": True}))
+        return next(
+            (
+                row
+                for row in self.rows
+                if f"mcp_credentials.user_id = '{row.user_id}'" in sql
+                and f"mcp_credentials.integration_id = '{row.integration_id}'" in sql
+            ),
+            None,
+        )
+
+    async def execute(self, statement: Any) -> MagicMock:
+        return MagicMock(scalar_one_or_none=MagicMock(return_value=self._match(statement)))
+
+    def add(self, cred: MCPCredential) -> None:
+        if any(row is cred for row in self.rows):
+            return
+        owners = {(row.user_id, row.integration_id) for row in self.rows}
+        assert (cred.user_id, cred.integration_id) not in owners, "a second row for one cell"
+        self.rows.append(cred)
+
+    async def delete(self, cred: MCPCredential) -> None:
+        self.rows.remove(cred)
+
+    async def commit(self) -> None:
+        return None
+
+    @asynccontextmanager
+    async def session(self) -> AsyncIterator["_ScopedRows"]:
+        yield self
+
+    @contextmanager
+    def serving(self) -> Iterator["_ScopedRows"]:
+        with patch("app.services.mcp.mcp_token_store.get_db_session", self.session):
+            yield self
+
+
+def _row(user_id: str = USER_ID, **fields: Any) -> MCPCredential:
+    return MCPCredential(
+        user_id=user_id,
+        integration_id=INTEGRATION_ID,
+        **{"auth_type": MCPAuthType.OAUTH, "status": MCPCredentialStatus.CONNECTED, **fields},
+    )
+
+
+def _neighbour() -> MCPCredential:
+    """Another user's row for the same integration, which no read or write of USER_ID's may reach."""
+    return _row(
+        "someone-else",
+        access_token=sealed_credential(
+            "someone-else", INTEGRATION_ID, CredentialColumn.ACCESS_TOKEN, "their-token"
+        ),
+    )
+
+
+def _opened(event: dict[str, Any]) -> list[tuple[str, str]]:
+    return [
+        (audit["column"], audit["purpose"])
+        for audit in event.get("audit", [])
+        if audit["msg"] == CREDENTIAL_OPENED_AUDIT
+    ]
+
+
+@pytest.mark.usefixtures("credential_key")
+class TestMCPTokenStoreAgainstItsOwnRow:
+    async def test_a_connector_credential_round_trips_through_its_own_column(self) -> None:
+        key = KeyCredential(values={"token": "ghp_key"})
+        store = MCPTokenStore(user_id=USER_ID)
+        with _ScopedRows(_neighbour()).serving() as db:
+            await store.store_connector_credential(INTEGRATION_ID, key)
+            async with captured_wide_event() as event:
+                read = await store.get_connector_credential(INTEGRATION_ID, CredentialPurpose.RUN)
+            connected = await store.is_connected(INTEGRATION_ID)
+
+        assert read == key
+        assert connected is True
+        assert len(db.rows) == 2
+        assert _opened(event) == [(CredentialColumn.CREDENTIAL, CredentialPurpose.RUN)]
+
+    @pytest.mark.parametrize(
+        ("read", "auth_type", "column"),
+        [
+            ("get_bearer_token", MCPAuthType.BEARER, CredentialColumn.ACCESS_TOKEN),
+            ("get_oauth_token", MCPAuthType.OAUTH, CredentialColumn.ACCESS_TOKEN),
+            ("get_refresh_token", MCPAuthType.OAUTH, CredentialColumn.REFRESH_TOKEN),
+        ],
+    )
+    async def test_each_open_is_audited_with_the_purpose_it_was_opened_for(
+        self, read: str, auth_type: MCPAuthType, column: CredentialColumn
+    ) -> None:
+        mine = _row(auth_type=auth_type, **{column.value: _sealed(column, "the-secret")})
+        store = MCPTokenStore(user_id=USER_ID)
+        with _ScopedRows(_neighbour(), mine).serving():
+            async with captured_wide_event() as event:
+                opened = await getattr(store, read)(INTEGRATION_ID, CredentialPurpose.REVOKE)
+
+        assert opened == "the-secret"
+        assert _opened(event) == [(column, CredentialPurpose.REVOKE)]
+
+    async def test_a_value_that_does_not_open_raises_and_takes_its_row_out_of_use(self) -> None:
+        copied = sealed_credential(
+            "someone-else", INTEGRATION_ID, CredentialColumn.ACCESS_TOKEN, "their-token"
+        )
+        mine = _row(auth_type=MCPAuthType.BEARER, access_token=copied)
+        store = MCPTokenStore(user_id=USER_ID)
+        with _ScopedRows(mine).serving(), pytest.raises(CredentialUnreadableError):
+            await store.get_bearer_token(INTEGRATION_ID, CredentialPurpose.RUN)
+
+        assert (mine.status, mine.error_message) == (
+            MCPCredentialStatus.ERROR,
+            UNREADABLE_CREDENTIAL_MESSAGE,
+        )
+
+    @pytest.mark.parametrize(
+        "write",
+        [
+            pytest.param(lambda s: s.store_bearer_token(INTEGRATION_ID, "tok"), id="bearer"),
+            pytest.param(lambda s: s.store_oauth_tokens(INTEGRATION_ID, "tok", "rt"), id="oauth"),
+        ],
+    )
+    async def test_a_reconnect_rewrites_the_errored_row_in_place_and_clears_its_error(
+        self, write: Any
+    ) -> None:
+        mine = _row(status=MCPCredentialStatus.ERROR, error_message=UNREADABLE_CREDENTIAL_MESSAGE)
+        store = MCPTokenStore(user_id=USER_ID)
+        with _ScopedRows(_neighbour(), mine).serving() as db:
+            await write(store)
+
+        assert len(db.rows) == 2
+        assert (mine.status, mine.error_message) == (MCPCredentialStatus.CONNECTED, None)
+
+    async def test_registration_and_an_unauthenticated_mark_land_on_the_existing_row(
+        self,
+    ) -> None:
+        mine = _row(client_registration='{"client_id": "old"}')
+        store = MCPTokenStore(user_id=USER_ID)
+        with _ScopedRows(_neighbour(), mine).serving() as db:
+            await store.store_unauthenticated(INTEGRATION_ID)
+            await store.store_dcr_client(INTEGRATION_ID, {"client_id": "new"})
+            registered = mine.client_registration
+            await store.delete_dcr_client(INTEGRATION_ID)
+
+        assert len(db.rows) == 2
+        assert json.loads(registered) == {"client_id": "new"}
+        assert mine.client_registration is None
+
+    @pytest.mark.usefixtures("fake_redis")
+    async def test_a_disconnect_deletes_only_this_users_row(self) -> None:
+        neighbour = _neighbour()
+        with _ScopedRows(neighbour, _row()).serving() as db:
+            await MCPTokenStore(user_id=USER_ID).delete_credentials(INTEGRATION_ID)
+
+        assert db.rows == [neighbour]
+
+    async def test_a_rejected_refresh_forgets_the_grant_it_opened_to_check(self) -> None:
+        mine = _row(
+            access_token=_sealed(CredentialColumn.ACCESS_TOKEN, "at"),
+            refresh_token=_sealed(CredentialColumn.REFRESH_TOKEN, "rt"),
+        )
+        with _ScopedRows(mine).serving():
+            async with captured_wide_event() as event:
+                await MCPTokenStore(user_id=USER_ID).forget_rejected_grant(INTEGRATION_ID, "rt")
+
+        assert (mine.access_token, mine.refresh_token) == (None, None)
+        assert _opened(event) == [(CredentialColumn.REFRESH_TOKEN, CredentialPurpose.REFRESH)]
+
+    async def test_a_refresh_token_that_does_not_open_errors_the_row_it_was_checked_on(
+        self,
+    ) -> None:
+        copied = sealed_credential(USER_ID, INTEGRATION_ID, CredentialColumn.ACCESS_TOKEN, "rt")
+        mine = _row(refresh_token=copied)
+        with _ScopedRows(mine).serving(), pytest.raises(CredentialUnreadableError):
+            await MCPTokenStore(user_id=USER_ID).forget_rejected_grant(INTEGRATION_ID, "rt")
+
+        assert (mine.status, mine.error_message) == (
+            MCPCredentialStatus.ERROR,
+            UNREADABLE_CREDENTIAL_MESSAGE,
+        )
+
+    @pytest.mark.usefixtures("fake_redis")
+    async def test_introspection_opens_the_access_token_to_verify_it(self) -> None:
+        mine = _row(access_token=_sealed(CredentialColumn.ACCESS_TOKEN, "at"))
+        store = MCPTokenStore(user_id=USER_ID)
+        await store.store_oauth_discovery(
+            INTEGRATION_ID,
+            _make_oauth_discovery(
+                metadata_overrides={"introspection_endpoint": "https://auth.example.com/introspect"}
+            ),
+        )
+        with (
+            _ScopedRows(mine).serving(),
+            patch(
+                "app.services.mcp.mcp_token_store.do_introspect",
+                new_callable=AsyncMock,
+                return_value={"active": True},
+            ) as introspect,
+        ):
+            async with captured_wide_event() as event:
+                assert await store.introspect_token(INTEGRATION_ID) == {"active": True}
+
+        assert introspect.await_args.kwargs["token"] == "at"
+        assert _opened(event) == [(CredentialColumn.ACCESS_TOKEN, CredentialPurpose.VERIFY)]
+
+
 # ===========================================================================
 # Token Management Tests
 # ===========================================================================
@@ -2251,6 +2471,9 @@ class TestTryRefreshToken:
             result = await try_refresh_token(token_store, INTEGRATION_ID, mcp_config, oauth_config)
 
         assert result is True
+        token_store.get_refresh_token.assert_awaited_once_with(
+            INTEGRATION_ID, CredentialPurpose.REFRESH
+        )
         token_store.store_oauth_tokens.assert_awaited_once()
         posted = mock_client.post.await_args
         # A confidential client authenticates with Basic auth, never a client_id field.
@@ -2593,6 +2816,12 @@ class TestRevokeTokens:
             await revoke_tokens(token_store, INTEGRATION_ID, mcp_config, oauth_config)
 
         assert mock_client.post.await_count == 2
+        token_store.get_refresh_token.assert_awaited_once_with(
+            INTEGRATION_ID, CredentialPurpose.REVOKE
+        )
+        token_store.get_oauth_token.assert_awaited_once_with(
+            INTEGRATION_ID, CredentialPurpose.REVOKE
+        )
 
     async def test_revocation_uses_dcr_credentials_when_unconfigured(self):
         token_store = AsyncMock(spec=MCPTokenStore)
