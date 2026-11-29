@@ -12,12 +12,18 @@ from app.agents.core.subagents.integration_activation import (
     _connect_and_activate,
     _overview_section,
 )
-from app.agents.core.subagents.integration_target import CustomMcpSubagent
+from app.agents.core.subagents.integration_target import ConnectorTarget, CustomMcpSubagent
 from app.agents.core.subagents.registry import all_subagents
+from app.constants.connectors import RUN_CONNECTOR_TOOL
+from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_PRELOAD_ALL_MAX
 from app.models.subagent_models import Subagent
+from app.services.connectors.service import ConnectorNotFoundError
+from tests.connector_factories import make_connector_spec
+from tests.helpers import captured_wide_event
 
 _MOD = "app.agents.core.subagents.integration_activation"
+_WEATHER = ConnectorTarget(id="weather-abc", name="Weather", source="custom")
 
 
 def _tool(name: str) -> MagicMock:
@@ -97,6 +103,35 @@ class TestOverviewSection:
         assert result == ""
         repo.get.assert_awaited_once_with("abc123")
 
+    async def test_a_connector_overview_is_its_usage_notes_for_this_user(self) -> None:
+        doc, spec = MagicMock(), make_connector_spec("rest")
+        load = AsyncMock(return_value=(doc, spec))
+        render = MagicMock(return_value="## Weather: how to use it")
+        with (
+            patch(f"{_MOD}.load_connector", new=load),
+            patch(f"{_MOD}.render_connector_usage", new=render),
+        ):
+            result = await _overview_section(_WEATHER, "u1")
+
+        assert result == "## Weather: how to use it"
+        load.assert_awaited_once_with("u1", "weather-abc")
+        render.assert_called_once_with(doc, spec, "u1")
+
+    @pytest.mark.parametrize(
+        ("user_id", "load"),
+        [
+            pytest.param(None, AsyncMock(), id="no signed-in user"),
+            pytest.param(
+                "u1", AsyncMock(side_effect=ConnectorNotFoundError("gone")), id="connector gone"
+            ),
+        ],
+    )
+    async def test_a_connector_it_cannot_load_has_no_overview(
+        self, user_id: str | None, load: AsyncMock
+    ) -> None:
+        with patch(f"{_MOD}.load_connector", new=load):
+            assert await _overview_section(_WEATHER, user_id) == ""
+
 
 #: Phrases that only make sense to a delegated worker reporting to a parent. The
 #: executor reads these notes about itself, acting in its own turn, so any of them
@@ -158,3 +193,74 @@ class TestConnectAndActivateOwnership:
 
         assert result == "Unknown integration 'abc123'."
         owns.assert_awaited_once_with("user1", "abc123")
+
+    async def test_an_approved_connector_preloads_run_connector_for_this_user(self) -> None:
+        spec = make_connector_spec("rest")
+        owns = AsyncMock(return_value=True)
+        load = AsyncMock(return_value=(MagicMock(), spec))
+        approves = AsyncMock(return_value=True)
+        render = AsyncMock(return_value="RUN_CONNECTOR DOCS")
+        with (
+            patch(f"{_MOD}.check_user_has_integration", new=owns),
+            patch(f"{_MOD}.load_connector", new=load),
+            patch(f"{_MOD}.connection_approves", new=approves),
+            patch(f"{_MOD}.render_preload_block", new=render),
+        ):
+            result = await _connect_and_activate(_WEATHER, "user1")
+
+        assert result == ActivatedTools(
+            total=1, bind=[], preload=[RUN_CONNECTOR_TOOL], docs="RUN_CONNECTOR DOCS"
+        )
+        owns.assert_awaited_once_with("user1", "weather-abc")
+        load.assert_awaited_once_with("user1", "weather-abc")
+        approves.assert_awaited_once_with("user1", "weather-abc", spec)
+        render.assert_awaited_once_with("user1", [RUN_CONNECTOR_TOOL])
+
+    async def test_a_connector_whose_docs_render_empty_is_warned_under_its_id(self) -> None:
+        with (
+            patch(f"{_MOD}.check_user_has_integration", new=AsyncMock(return_value=True)),
+            patch(
+                f"{_MOD}.load_connector",
+                new=AsyncMock(return_value=(MagicMock(), make_connector_spec("rest"))),
+            ),
+            patch(f"{_MOD}.connection_approves", new=AsyncMock(return_value=True)),
+            patch(f"{_MOD}.render_preload_block", new=AsyncMock(return_value="")),
+        ):
+            async with captured_wide_event() as event:
+                await _connect_and_activate(_WEATHER, "user1")
+
+        assert event["warnings"] == [
+            {
+                "msg": f"{LogTag.AGENT} Activation preloaded tools but rendered no docs",
+                "integration": "weather-abc",
+                "preloaded": [RUN_CONNECTOR_TOOL],
+            }
+        ]
+
+    async def test_a_connector_spec_the_user_has_not_approved_asks_them_to_connect(self) -> None:
+        prompt = AsyncMock(return_value="connect weather")
+        with (
+            patch(f"{_MOD}.check_user_has_integration", new=AsyncMock(return_value=True)),
+            patch(
+                f"{_MOD}.load_connector",
+                new=AsyncMock(return_value=(MagicMock(), make_connector_spec("rest"))),
+            ),
+            patch(f"{_MOD}.connection_approves", new=AsyncMock(return_value=False)),
+            patch(f"{_MOD}.request_integration_connection", new=prompt),
+        ):
+            result = await _connect_and_activate(_WEATHER, "user1")
+
+        assert result == "connect weather"
+        prompt.assert_awaited_once_with("weather-abc", "Weather", "user1")
+
+    async def test_a_connector_that_is_gone_is_unknown(self) -> None:
+        with (
+            patch(f"{_MOD}.check_user_has_integration", new=AsyncMock(return_value=True)),
+            patch(
+                f"{_MOD}.load_connector",
+                new=AsyncMock(side_effect=ConnectorNotFoundError("gone")),
+            ),
+        ):
+            result = await _connect_and_activate(_WEATHER, "user1")
+
+        assert result == "Unknown integration 'weather-abc'."
