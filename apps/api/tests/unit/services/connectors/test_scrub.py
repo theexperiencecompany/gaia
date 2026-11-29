@@ -5,6 +5,8 @@ import json
 import textwrap
 from urllib.parse import quote
 
+import pytest
+
 from app.constants.connectors import CONNECTOR_REDACTION
 from app.services.connectors.scrub import redact_key_shaped, scrub, secret_pattern
 
@@ -84,6 +86,32 @@ def test_output_without_the_secret_is_untouched() -> None:
 def test_no_secret_means_no_scrubbing() -> None:
     assert secret_pattern([""]) is None
     assert scrub("anything", None) == "anything"
+
+
+@pytest.mark.parametrize(
+    ("run", "redacted"),
+    [
+        ("abcdefghijklmnopqrstuvwxyz1", True),
+        ("abcdefghijklmnopqrstuvwxYz", True),
+        ("abcdefghijklmnopqrstuvwxyz", False),
+        ("ABCDEFGHIJKLMNOPQRSTUVWXYZ", False),
+    ],
+)
+def test_a_long_run_is_redacted_only_when_it_has_a_digit_or_mixed_case(
+    run: str, redacted: bool
+) -> None:
+    assert redact_key_shaped(f"see {run} end") == (
+        f"see {CONNECTOR_REDACTION} end" if redacted else f"see {run} end"
+    )
+
+
+def test_kept_values_survive_while_the_rest_of_the_text_is_still_redacted() -> None:
+    kept = "keepMeKeepMeKeepMeKeepMe1234"
+    secret = "gho_16C7e42F292c6912E7710c838347Ae178B4a"
+
+    out = redact_key_shaped(f"{kept} {secret} {kept}", keep=[kept])
+
+    assert out == f"{kept} {CONNECTOR_REDACTION} {kept}"
 
 
 def test_an_unknown_token_is_redacted_but_a_kept_link_and_plain_words_are_not() -> None:

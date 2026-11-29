@@ -26,6 +26,7 @@ WAITING = CliLoginWaiting(
 WAITING_JSON = {
     "sessionId": "s-1",
     "expiresAt": _EXPIRES_JSON,
+    "terminal": None,
     "phase": "waiting",
     "verificationUrl": "https://github.com/login/device",
     "userCode": "ABCD-1234",
@@ -153,7 +154,7 @@ async def test_cancelling_ends_the_sign_in_and_is_audited(
 
     assert (resp.status_code, resp.json()) == (
         200,
-        {"sessionId": "s-1", "expiresAt": _EXPIRES_JSON, "phase": "cancelled"},
+        {"sessionId": "s-1", "expiresAt": _EXPIRES_JSON, "terminal": None, "phase": "cancelled"},
     )
     service.cancel.assert_awaited_once_with(USER_ID, CONNECTOR)
     service.status.assert_awaited_once_with(USER_ID, CONNECTOR)

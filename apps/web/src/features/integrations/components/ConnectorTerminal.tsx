@@ -45,10 +45,7 @@ interface TerminalOutputProps {
 }
 
 /** A command and what it printed, in a terminal-style pane. */
-export function TerminalOutput({
-  terminal,
-  running = false,
-}: TerminalOutputProps) {
+function TerminalOutput({ terminal, running = false }: TerminalOutputProps) {
   // Runs on every render, so the pane follows output as it grows.
   const followOutput = (pane: HTMLDivElement | null) => {
     if (running && pane) pane.scrollTop = pane.scrollHeight;

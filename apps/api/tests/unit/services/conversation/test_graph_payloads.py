@@ -10,6 +10,7 @@ import pytest
 from app.agents.core.background.session import RunKind, create_session, teardown_session
 from app.agents.tools.core.registry import ToolRegistry
 from app.db.repositories.short_links import short_link_repository
+from app.models.connector_terminal import ConnectorTerminal
 from app.models.conversation_frame_models import (
     MessageBoundaryEvent,
     ReasoningEvent,
@@ -521,3 +522,17 @@ async def test_a_preamble_ending_on_a_link_placeholder_is_said_unresolved_at_the
         ResponseEvent(response="Drafted "),
         ResponseEvent(response=placeholder),
     ]
+
+
+async def test_a_tool_result_artifact_reaches_the_card_as_its_terminal() -> None:
+    artifact = {"command": "gh auth status", "stdout": "ok", "stderr": "", "exit_code": 0}
+    result = (
+        (),
+        "messages",
+        (ToolMessage(content="ok", tool_call_id="call-1", artifact=artifact), _NODE_RUN),
+    )
+
+    payloads = await _stream([result], None)
+
+    (event,) = [p for p in payloads if isinstance(p, ToolOutputEvent)]
+    assert event.tool_output.terminal == ConnectorTerminal(**artifact)
