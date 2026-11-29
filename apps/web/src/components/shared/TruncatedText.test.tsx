@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TruncatedText } from "./TruncatedText";
@@ -141,5 +141,26 @@ describe("TruncatedText", () => {
     expect((await focusText("api.fly.io and 1 more")).textContent).toBe(
       "Only sent to api.fly.io, api.machines.dev",
     );
+  });
+
+  it("inside a row that is a button, adds no focus stop and still shows the whole text on hover", async () => {
+    const text = "Deploy and manage your Fly.io apps";
+    render(
+      <button type="button">
+        <TruncatedText>{text}</TruncatedText>
+      </button>,
+    );
+
+    const row = screen.getByRole("button");
+    expect(row.querySelector("[tabindex], [role]")).toBeNull();
+
+    fireEvent.pointerMove(document.body, { pointerType: "mouse" });
+    fireEvent.pointerEnter(
+      screen.getByText(text).parentElement as HTMLElement,
+      {
+        pointerType: "mouse",
+      },
+    );
+    expect((await screen.findByRole("tooltip")).textContent).toBe(text);
   });
 });

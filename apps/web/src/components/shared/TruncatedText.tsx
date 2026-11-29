@@ -1,6 +1,7 @@
 "use client";
 
 import { Tooltip } from "@heroui/react";
+import { useState } from "react";
 import { useIsTruncated } from "@/hooks/ui/useIsTruncated";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +24,17 @@ const CLAMPS: Record<Lines, Clamp> = {
   },
 };
 
+const CONTROL_SELECTOR =
+  "button, a[href], [role='button'], [role='link'], [role='option'], [role='menuitem']";
+
+// Inside a row that is itself a button or link, the row stays the one focus stop.
+const HOVER_ONLY = { tabIndex: undefined, role: undefined };
+
+/** Whether the text sits inside a control; its span's parent is the text's own box, so the search starts above that. */
+function isInsideControl(text: HTMLElement | null) {
+  return text?.parentElement?.parentElement?.closest(CONTROL_SELECTOR) != null;
+}
+
 interface TruncatedTextProps {
   children: string;
   /** The whole text when children already shortens it, as "Only sent to a.io and 2 more" does. */
@@ -40,13 +52,11 @@ export function TruncatedText({
   className,
 }: TruncatedTextProps) {
   const clamp = CLAMPS[lines];
-  const { ref, isTruncated } = useIsTruncated<HTMLSpanElement>(
-    clamp.overflows,
-    children,
-  );
+  const [textElement, setTextElement] = useState<HTMLSpanElement | null>(null);
+  const isTruncated = useIsTruncated(textElement, clamp.overflows, children);
   const boxClassName = cn("block min-w-0 max-w-full", className);
   const text = (
-    <span ref={ref} className={clamp.className}>
+    <span ref={setTextElement} className={clamp.className}>
       {children}
     </span>
   );
@@ -55,9 +65,17 @@ export function TruncatedText({
   if (!isTruncated && fullText === children)
     return <div className={boxClassName}>{text}</div>;
 
+  const hoverOnly = isInsideControl(textElement);
   return (
     <Tooltip>
-      <Tooltip.Trigger className={boxClassName}>{text}</Tooltip.Trigger>
+      <Tooltip.Trigger
+        className={boxClassName}
+        render={(props) => (
+          <div {...props} {...(hoverOnly ? HOVER_ONLY : {})} />
+        )}
+      >
+        {text}
+      </Tooltip.Trigger>
       <Tooltip.Content>{fullText}</Tooltip.Content>
     </Tooltip>
   );
