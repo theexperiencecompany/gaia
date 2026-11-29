@@ -682,6 +682,7 @@
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/IntegrationHeaderChips.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/IntegrationToolsHeading.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/NotConnectedActions.tsx";
+@source "../../../components/layout/sidebar/right-variants/integration-sidebar/ToolChip.tsx";
 @source "../../../features/chat/components/bubbles/actions/ChatBubble_Actions.tsx";
 @source "../../../features/chat/components/bubbles/bot/ApprovalRequestGroup.tsx";
 @source "../../../features/chat/components/bubbles/bot/ApprovalRequestSection.tsx";

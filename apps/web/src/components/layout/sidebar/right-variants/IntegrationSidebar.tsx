@@ -1,12 +1,9 @@
 "use client";
 
-import { Chip, Skeleton } from "@heroui/react";
+import { Skeleton } from "@heroui/react";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import nextDynamic from "next/dynamic";
 import { useState } from "react";
-import { chipVariants } from "@/components/shared/controlVariants";
-import { shapeVariants } from "@/components/shared/shape";
-import { toneVariants } from "@/components/shared/tone";
 import { SidebarContent, SidebarHeader } from "@/components/ui/sidebar";
 import { InstanceSetupCallout } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
@@ -27,6 +24,7 @@ import { IntegrationAccounts } from "./integration-sidebar/IntegrationAccounts";
 import { IntegrationActions } from "./integration-sidebar/IntegrationActions";
 import { IntegrationHeaderChips } from "./integration-sidebar/IntegrationHeaderChips";
 import { IntegrationToolsHeading } from "./integration-sidebar/IntegrationToolsHeading";
+import { ToolChip } from "./integration-sidebar/ToolChip";
 
 // Only needed when the instructions modal opens; keeps KaTeX/Streamdown CSS
 // out of the app shell's blocking stylesheets.
@@ -187,23 +185,7 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
           <div className="flex-1 min-h-0 overflow-y-auto pb-2">
             <div className="flex flex-wrap gap-2 content-start">
               {integrationTools.map((tool) => (
-                <Chip
-                  key={tool.name}
-                  variant="tertiary"
-                  color="default"
-                  className={shapeVariants({
-                    shape: "pill",
-                    className: chipVariants({
-                      isBordered: true,
-                      className: toneVariants({
-                        tone: "dim",
-                        className: "font-light",
-                      }),
-                    }),
-                  })}
-                >
-                  {tool.label}
-                </Chip>
+                <ToolChip key={tool.name}>{tool.label}</ToolChip>
               ))}
             </div>
           </div>
