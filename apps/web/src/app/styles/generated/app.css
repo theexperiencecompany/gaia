@@ -1247,6 +1247,9 @@
 @source "../../../features/chat/components/bubbles/bot/ApprovalRequestGroup.tsx";
 @source "../../../features/chat/components/bubbles/bot/ApprovalRequestSection.tsx";
 @source "../../../features/chat/components/bubbles/bot/ApprovalReviewSheet.tsx";
+@source "../../../features/chat/components/bubbles/bot/bashCommand.ts";
+@source "../../../features/chat/components/bubbles/bot/bashPrograms.ts";
+@source "../../../features/chat/components/bubbles/bot/BashProgramTile.tsx";
 @source "../../../features/chat/components/bubbles/bot/BotBubbleChrome.tsx";
 @source "../../../features/chat/components/bubbles/bot/botBubbleContent.ts";
 @source "../../../features/chat/components/bubbles/bot/BriefMessageCard.tsx";

@@ -29897,6 +29897,23 @@
       "ToolCallsDataEntryData": {
         "description": "One tool call as its tool_calls_data card shows it; the fold adds its output once the tool returns.",
         "properties": {
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Exit Code"
+          },
+          "failed": {
+            "default": false,
+            "title": "Failed",
+            "type": "boolean"
+          },
           "icon_url": {
             "anyOf": [
               {

@@ -1,5 +1,15 @@
 import type { ToolCallsDataEntryData } from "@shared/api/generated";
 import { formatToolName } from "@/features/chat/utils/chatUtils";
+import {
+  type BashCommandDescription,
+  describeBashCommand,
+} from "./bashCommand";
+
+const BASH_TOOL_NAME = "bash";
+const COMMAND_INPUT = "command";
+// The sections the bash tool's text output is made of; none is an error line.
+const BASH_OUTPUT_HEADER = /^(exit_code:.*|stdout:|stderr:)$/;
+const STDERR_HEADER = /^stderr:$/m;
 
 // Matches LoadingIndicator's expand animation.
 export const expandTransition = {
@@ -61,7 +71,20 @@ function categoryLabel(category: string | undefined): string {
     .join(" ");
 }
 
+/** How a bash call ended badly: the exit code the server recorded, when there is one, and the error's first line. */
+export interface BashFailure {
+  exitCode: number | null;
+  firstLine: string;
+}
+
+export interface BashCallDisplay {
+  command: string;
+  description: BashCommandDescription;
+  failure: BashFailure | null;
+}
+
 export interface ToolCallDisplay {
+  bash: BashCallDisplay | null;
   skillLabel: string | null;
   primaryLabel: string;
   secondaryLabel: string;
@@ -71,18 +94,52 @@ export interface ToolCallDisplay {
   hasDetails: boolean;
 }
 
+function firstErrorLine(output: string | null | undefined): string {
+  const text = output ?? "";
+  const stderr = text.split(STDERR_HEADER)[1] ?? text;
+  const lines = stderr.split("\n").map((line) => line.trim());
+  return lines.find((line) => line && !BASH_OUTPUT_HEADER.test(line)) ?? "";
+}
+
+function deriveBashDisplay(
+  call: ToolCallsDataEntryData,
+): BashCallDisplay | null {
+  const command = call.inputs?.[COMMAND_INPUT];
+  if (call.tool_name !== BASH_TOOL_NAME || typeof command !== "string") {
+    return null;
+  }
+  return {
+    command,
+    description: describeBashCommand(command),
+    failure: call.failed
+      ? {
+          exitCode: call.exit_code ?? null,
+          firstLine: firstErrorLine(call.output),
+        }
+      : null,
+  };
+}
+
 export function deriveToolCallDisplay(
   call: ToolCallsDataEntryData,
 ): ToolCallDisplay {
   // The skill label wins over any backend-provided custom message.
   const skillLabel = skillToolLabel(call);
+  const bash = deriveBashDisplay(call);
+  // A finished call has its output; a bash title names what ran, in the tense it is in.
+  const bashTitle =
+    bash &&
+    (call.output == null
+      ? bash.description.runningTitle
+      : bash.description.ranTitle);
   const primaryLabel =
-    skillLabel || call.message || formatToolName(call.tool_name);
+    skillLabel || bashTitle || call.message || formatToolName(call.tool_name);
   const integrationLabel =
     call.integration_name || categoryLabel(call.tool_category);
   // `show_category === false` means the backend sent a curated, user-facing label;
   // the raw tool name under it would only show the user GAIA's internal machinery.
-  const secondaryLabel = call.show_category === false ? "" : integrationLabel;
+  const secondaryLabel =
+    call.show_category === false || bash ? "" : integrationLabel;
   // Hide the secondary when it adds nothing, e.g. "Gmail" under "Gmail search".
   const normPrimary = normalizeLabel(primaryLabel);
   const normSecondary = normalizeLabel(secondaryLabel);
@@ -97,6 +154,7 @@ export function deriveToolCallDisplay(
     Object.keys(call.inputs).length > 0;
   const hasOutput = !!call.output && call.output.trim().length > 0;
   return {
+    bash,
     skillLabel,
     primaryLabel,
     secondaryLabel,

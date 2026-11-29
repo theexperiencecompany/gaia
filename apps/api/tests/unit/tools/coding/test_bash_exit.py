@@ -46,9 +46,10 @@ def _sbx_with_run(run_mock: AsyncMock) -> AsyncMock:
 
 async def test_zero_exit_returns_exit_code_and_streams() -> None:
     run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="done", stderr=""))
-    out = await _run_foreground(_sbx_with_run(run), _invocation("echo done"))
-    assert "exit_code: 0" in out
-    assert "done" in out
+    result = await _run_foreground(_sbx_with_run(run), _invocation("echo done"))
+    assert "exit_code: 0" in result.text
+    assert "done" in result.text
+    assert (result.exit_code, result.failed) == (0, False)
 
 
 async def test_nonzero_exit_is_surfaced_as_result_not_error() -> None:
@@ -58,7 +59,9 @@ async def test_nonzero_exit_is_surfaced_as_result_not_error() -> None:
             stdout="partial out", stderr="grep: no match", exit_code=1, error=None
         )
     )
-    out = await _run_foreground(_sbx_with_run(run), _invocation("grep x f"))
+    result = await _run_foreground(_sbx_with_run(run), _invocation("grep x f"))
+    out = result.text
+    assert (result.exit_code, result.failed) == (1, True)
     assert "exit_code: 1" in out, "a non-zero exit must report its code, not raise"
     assert "partial out" in out
     assert "grep: no match" in out
@@ -70,8 +73,9 @@ async def test_various_nonzero_exit_codes_surface(code: int) -> None:
     run = AsyncMock(
         side_effect=CommandExitException(stdout="", stderr="boom", exit_code=code, error=None)
     )
-    out = await _run_foreground(_sbx_with_run(run), _invocation("cmd"))
-    assert f"exit_code: {code}" in out
+    result = await _run_foreground(_sbx_with_run(run), _invocation("cmd"))
+    assert f"exit_code: {code}" in result.text
+    assert (result.exit_code, result.failed) == (code, True)
 
 
 async def test_command_timeout_propagates_as_a_command_timeout(

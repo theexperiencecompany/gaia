@@ -1,15 +1,22 @@
-// Load devicon stylesheet dynamically
-if (
-  typeof window !== "undefined" &&
-  !document.querySelector('link[href*="devicon"]')
-) {
+const DEVICON_STYLESHEET_HREF =
+  "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/devicon.min.css";
+
+/** Load the devicon logo font once; every devicon-* class on the page depends on it. */
+export function ensureDeviconStylesheet(): void {
+  if (
+    typeof window === "undefined" ||
+    document.querySelector('link[href*="devicon"]')
+  ) {
+    return;
+  }
   const link = document.createElement("link");
   link.rel = "stylesheet";
   link.type = "text/css";
-  link.href =
-    "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/devicon.min.css";
+  link.href = DEVICON_STYLESHEET_HREF;
   document.head.appendChild(link);
 }
+
+ensureDeviconStylesheet();
 
 export const getLanguageIcon = (language?: string): string | null => {
   if (!language) return null;

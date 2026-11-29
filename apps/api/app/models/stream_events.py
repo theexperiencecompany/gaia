@@ -49,7 +49,7 @@ in exactly one helper, so the frame and the persisted record can never
 disagree.
 """
 
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, Field, JsonValue
 
@@ -78,6 +78,10 @@ class ToolCallsDataEntryData(ResponseModel):
     output_original_length: int | None = Field(
         default=None, exclude_if=lambda length: length is None
     )
+    #: A command tool's exit code, set once it ran to an exit.
+    exit_code: int | None = Field(default=None, exclude_if=lambda code: code is None)
+    #: Set when the call ended in failure: a non-zero exit, or an error before or instead of one.
+    failed: bool = Field(default=False, exclude_if=lambda failed: not failed)
 
 
 class ToolCallReasoningStep(ResponseModel):
@@ -128,12 +132,35 @@ class ApprovalRequestEntry(BaseModel):
     timestamp: str
 
 
+class ToolRunOutcome(BaseModel):
+    """How a command tool's run ended, carried on its ToolMessage artifact beside the text the model reads."""
+
+    exit_code: int | None = None
+    failed: bool = False
+
+
 class ToolOutputPayload(BaseModel):
     """Result text for a completed tool call, keyed by its ``tool_call_id``."""
 
     tool_call_id: str
     output: str
     subagent_id: str | None = None
+    exit_code: int | None = None
+    failed: bool = False
+
+    @classmethod
+    def of_message(
+        cls, tool_call_id: str, output: str, artifact: object, subagent_id: str | None = None
+    ) -> Self:
+        """Build the payload, taking the run outcome from a ToolMessage artifact that carries one."""
+        outcome = artifact if isinstance(artifact, ToolRunOutcome) else ToolRunOutcome()
+        return cls(
+            tool_call_id=tool_call_id,
+            output=output,
+            subagent_id=subagent_id,
+            exit_code=outcome.exit_code,
+            failed=outcome.failed,
+        )
 
 
 class MessageBoundaryPayload(BaseModel):

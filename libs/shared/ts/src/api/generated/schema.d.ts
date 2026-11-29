@@ -19857,6 +19857,16 @@ export interface components {
          * @description One tool call as its tool_calls_data card shows it; the fold adds its output once the tool returns.
          */
         ToolCallsDataEntryData: {
+            /**
+             * Exit Code
+             * @default null
+             */
+            exit_code?: number | null;
+            /**
+             * Failed
+             * @default false
+             */
+            failed?: boolean;
             /** Icon Url */
             icon_url: string | null;
             /** Inputs */

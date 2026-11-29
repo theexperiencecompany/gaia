@@ -11,8 +11,10 @@ import { useState } from "react";
 import { ChevronDown, ShieldAlertIcon } from "@/components/shared/icons";
 import { CompactMarkdown } from "@/components/ui/CompactMarkdown";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { BashProgramTile } from "./BashProgramTile";
 import { OutputTruncatedNote } from "./OutputTruncatedNote";
 import {
+  type BashFailure,
   deriveToolCallDisplay,
   displayToolOutput,
   expandTransition,
@@ -86,12 +88,15 @@ function ApprovalOutcomeChip({
 
 function ToolCallIcon({
   call,
-  isSkill,
+  display,
 }: Readonly<{
   call: ToolCallsDataEntryData;
-  isSkill: boolean;
+  display: ToolCallDisplay;
 }>) {
-  if (isSkill) {
+  if (display.bash) {
+    return <BashProgramTile description={display.bash.description} />;
+  }
+  if (display.skillLabel) {
     return (
       <div className="relative rounded-lg p-1">
         <div className="absolute inset-0 rounded-lg bg-lime-500/20 backdrop-blur" />
@@ -109,6 +114,22 @@ function ToolCallIcon({
   );
 }
 
+function BashFailureLine({ failure }: Readonly<{ failure: BashFailure }>) {
+  return (
+    <p className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-red-400/80">
+      <span className="shrink-0 font-medium">Failed</span>
+      {failure.exitCode !== null && (
+        <span className="shrink-0">exit {failure.exitCode}</span>
+      )}
+      {failure.firstLine && (
+        <span className="min-w-0 truncate" title={failure.firstLine}>
+          {failure.firstLine}
+        </span>
+      )}
+    </p>
+  );
+}
+
 function ToolCallHeader({
   display,
   expanded,
@@ -122,16 +143,18 @@ function ToolCallHeader({
   awaitingApproval: boolean;
   approvalOutcome?: ApprovalReceipt;
 }>) {
-  const { hasCategoryText, hasDetails } = display;
+  const { hasCategoryText, hasDetails, bash } = display;
+  const failure = bash?.failure ?? null;
   return (
     <button
       type="button"
-      className={`w-full text-left group/parent ${hasCategoryText ? "min-h-8 flex flex-col justify-center" : "flex items-center min-h-8"} ${hasDetails ? "cursor-pointer" : "cursor-default"}`}
+      className={`w-full text-left group/parent ${hasCategoryText || failure ? "min-h-8 flex flex-col justify-center" : "flex items-center min-h-8"} ${hasDetails ? "cursor-pointer" : "cursor-default"}`}
       onClick={() => hasDetails && onToggle()}
     >
-      <div className="flex items-center gap-1">
+      <div className="flex min-w-0 items-center gap-1">
         <p
-          className={`text-xs text-zinc-400 font-medium ${hasDetails ? "group-hover/parent:text-white transition-colors" : ""}`}
+          title={bash?.command}
+          className={`min-w-0 truncate text-xs font-medium ${failure ? "text-red-400" : "text-zinc-400"} ${hasDetails && !failure ? "group-hover/parent:text-white transition-colors" : ""}`}
         >
           {display.primaryLabel}
         </p>
@@ -149,6 +172,7 @@ function ToolCallHeader({
         )}
         {approvalOutcome && <ApprovalOutcomeChip outcome={approvalOutcome} />}
       </div>
+      {failure && <BashFailureLine failure={failure} />}
       {hasCategoryText && (
         <p className="text-[11px] text-zinc-600 leading-tight">
           {display.secondaryLabel}
@@ -221,7 +245,7 @@ export function ToolCallRow({
     <div className="flex items-stretch gap-2">
       <div className="flex flex-col items-center self-stretch">
         <div className="min-h-8 min-w-8 flex items-center justify-center shrink-0">
-          <ToolCallIcon call={call} isSkill={!!display.skillLabel} />
+          <ToolCallIcon call={call} display={display} />
         </div>
         {!isLast && <div className="w-px flex-1 bg-zinc-700 min-h-4" />}
       </div>
