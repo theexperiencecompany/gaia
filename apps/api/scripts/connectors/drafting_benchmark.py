@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 import os
+import time
 from uuid import uuid4
 
 import httpx
@@ -248,9 +249,19 @@ async def _main(only: list[str], api: str) -> int:
 
         async def one(tool: Tool) -> Score:
             async with gate:
-                user = await _fresh_pro_user(client, api, tool)
-                score = await score_tool(client, api, user, tool)
-                print(f"scored {tool.name}", flush=True)
+                started = time.monotonic()
+                try:
+                    user = await _fresh_pro_user(client, api, tool)
+                    score = await score_tool(client, api, user, tool)
+                except httpx.HTTPError as error:
+                    why = f"the API call failed: {type(error).__name__}: {error}"
+                    score = Score(tool, {"spec": StageResult(Stage.SPEC, Outcome.FAIL, why)})
+                cells = "  ".join(
+                    f"{c}={score.cells.get(c, _NOT_RUN).outcome.value}" for c in _COLUMNS
+                )
+                print(
+                    f"scored {tool.name} in {time.monotonic() - started:.0f}s: {cells}", flush=True
+                )
                 return score
 
         scores = list(await asyncio.gather(*(one(tool) for tool in tools)))
