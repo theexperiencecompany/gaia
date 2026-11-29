@@ -1,11 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useRef } from "react";
 import { apiErrorMessage } from "@/lib/api/errorMessage";
 
 import { integrationsApi } from "../api/integrationsApi";
-import { integrationQueries } from "../api/queries";
 import { integrationKeys, invalidateIntegrationCaches } from "../api/queryKeys";
 import { CLI_LOGIN_POLL_MS } from "../constants/connect";
 import type { CliLoginState } from "../types";
@@ -24,13 +22,31 @@ export function useCliLogin(
   onConnected: (accountLabel: string) => void,
 ) {
   const queryClient = useQueryClient();
+  const key = integrationKeys.cliLogin(integrationId);
+  const receive = (next: CliLoginState | null) => {
+    const previous = queryClient.getQueryData<CliLoginState | null>(key);
+    const isNewConnect =
+      next?.phase === "connected" &&
+      (previous?.phase !== "connected" ||
+        previous.sessionId !== next.sessionId);
+    if (isNewConnect) {
+      // cached first: the invalidation below re-reads this key, and must see it already connected
+      queryClient.setQueryData(key, next);
+      invalidateIntegrationCaches(queryClient);
+      onConnected(next.accountLabel);
+    }
+    return next;
+  };
+  const keep = (state: CliLoginState | null) =>
+    queryClient.setQueryData(key, receive(state));
+
   const { data: login = null } = useQuery({
-    ...integrationQueries.cliLogin(integrationId),
+    queryKey: key,
+    queryFn: async () =>
+      receive(await integrationsApi.getCliLogin(integrationId)),
     refetchInterval: ({ state }) =>
       isLiveLogin(state.data) ? CLI_LOGIN_POLL_MS : false,
   });
-  const keep = (state: CliLoginState | null) =>
-    queryClient.setQueryData(integrationKeys.cliLogin(integrationId), state);
 
   const start = useMutation({
     mutationFn: () => integrationsApi.startCliLogin(integrationId),
@@ -48,16 +64,6 @@ export function useCliLogin(
     mutationFn: () => integrationsApi.cancelCliLogin(integrationId),
     onSuccess: keep,
   });
-
-  const reportConnected = useEffectEvent(onConnected);
-  const reportedSession = useRef<string | null>(null);
-  useEffect(() => {
-    if (login?.phase !== "connected") return;
-    if (reportedSession.current === login.sessionId) return;
-    reportedSession.current = login.sessionId;
-    invalidateIntegrationCaches(queryClient);
-    reportConnected(login.accountLabel);
-  }, [login, queryClient]);
 
   return {
     login,

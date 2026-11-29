@@ -18,6 +18,7 @@ import {
 } from "@/app/[locale]/dev/connectors/fixtures";
 import IntegrationConnectionPrompt from "@/features/chat/components/bubbles/bot/IntegrationConnectionPrompt";
 import { integrationKeys } from "@/features/integrations/api/queryKeys";
+import { CliLoginFlow } from "@/features/integrations/components/CliLoginFlow";
 
 const api = vi.hoisted(() => ({
   connectIntegration: vi.fn(),
@@ -296,6 +297,44 @@ describe("a CLI sign-in", () => {
     ).toBeDefined();
     expect(screen.getByText("Connected")).toBeDefined();
     expect(screen.queryByRole("tablist")).toBeNull();
+  });
+
+  it("tells its owner about a connected sign-in once, however often it is read again", async () => {
+    const completing = loginCell("completing");
+    const connected = loginCell("connected");
+    api.getCliLogin
+      .mockResolvedValueOnce(completing.login)
+      .mockResolvedValue(connected.login);
+    const onSignedIn = vi.fn();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <CliLoginFlow
+          integrationId={completing.integration.id}
+          integrationName={completing.integration.name}
+          command="gh auth login"
+          onSignedIn={onSignedIn}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByText("Connected as acme-bot", undefined, {
+        timeout: 4000,
+      }),
+    ).toBeDefined();
+    await client.refetchQueries({
+      queryKey: integrationKeys.cliLogin(completing.integration.id),
+    });
+    await client.refetchQueries({
+      queryKey: integrationKeys.cliLogin(completing.integration.id),
+    });
+
+    expect(onSignedIn).toHaveBeenCalledTimes(1);
+    expect(onSignedIn).toHaveBeenCalledWith("acme-bot");
+    expect(api.getCliLogin.mock.calls.length).toBeLessThanOrEqual(5);
   });
 
   it("offers Try again after the sign-in timed out", async () => {
