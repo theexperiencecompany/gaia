@@ -26,9 +26,9 @@ from app.agents.core.background import executor_channel as channel
 from app.agents.core.background.executor_channel import (
     ExecutorInbox,
     as_interjection,
+    continues_unread,
     decide_drain,
     drain_inbox_hook,
-    holds_unread_decision,
 )
 from app.constants.agents import AgentTag
 from app.constants.executor import INBOX_ENTRY_ID
@@ -94,12 +94,12 @@ class TestInbox:
             InboxEntry(id="t1", text="also check spam", tag=AgentTag.USER_INTERJECTION)
         ]
 
-    async def test_a_decision_entry_keeps_its_approval_and_retires_exactly(
+    async def test_a_decision_entry_keeps_the_work_it_continues_and_retires_exactly(
         self, inbox: ExecutorInbox
     ) -> None:
-        entry = await inbox.append("t1", "APPROVAL_READY ap1", decides="ap1")
+        entry = await inbox.append("t1", "APPROVAL_READY ap1", continues="w1")
 
-        assert [stored.decides for stored in await inbox.read()] == ["ap1"]
+        assert [stored.continues for stored in await inbox.read()] == ["w1"]
         await inbox.retire(entry)
         assert await inbox.read() == []
 
@@ -340,20 +340,26 @@ class TestDecideDrain:
         assert drain.retire == [seen]
 
 
-class TestUnreadDecision:
-    def test_a_decision_the_thread_never_received_is_unread(self) -> None:
-        decision = InboxEntry(id="d1", text="APPROVAL_READY ap1", decides="ap1")
+class TestContinuesUnread:
+    def test_a_decision_for_the_work_the_thread_never_received_is_unread(self) -> None:
+        decision = InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="w1")
 
-        assert holds_unread_decision([decision], [AIMessage(content="still working")]) is True
+        assert continues_unread([decision], [AIMessage(content="working")], "w1") is True
 
     def test_a_decision_already_in_the_thread_is_read(self) -> None:
-        decision = InboxEntry(id="d1", text="APPROVAL_READY ap1", decides="ap1")
+        decision = InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="w1")
         committed = HumanMessage(content="x", additional_kwargs={INBOX_ENTRY_ID: "d1"})
 
-        assert holds_unread_decision([decision], [committed]) is False
+        assert continues_unread([decision], [committed], "w1") is False
 
-    def test_other_unread_work_is_not_a_decision(self) -> None:
-        assert holds_unread_decision([InboxEntry(id="t1", text="also check spam")], []) is False
+    def test_a_decision_for_other_work_does_not_count(self) -> None:
+        """Approving an older card while another task runs must not silence that task."""
+        decision = InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="w-old")
+
+        assert continues_unread([decision], [], "w1") is False
+
+    def test_other_unread_work_does_not_count(self) -> None:
+        assert continues_unread([InboxEntry(id="t1", text="also check spam")], [], "w1") is False
 
 
 class TestFraming:

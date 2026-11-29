@@ -927,21 +927,6 @@ def test_work_another_work_took_over_leaves_its_finish_to_that_work() -> None:
     assert result.effects == ()
 
 
-def test_work_ending_before_it_read_a_decision_leaves_its_finish_to_the_run_that_carries_it() -> (
-    None
-):
-    """Approve tapped while the run wound down: its stale ask is never said; the carry run reports."""
-    entry = ApprovalDecided(
-        id="d", approval_id="ap1", outcome=ApprovalOutcome.APPROVED, decider=ApprovalDecider.USER
-    )
-    decided = _accept(_before_park(), 6, entry).state
-    unread = _asking("f", "t1").model_copy(update={"decision_unread": True})
-    result = _accept(decided, 7, unread)
-    assert result.state.work == ()
-    assert result.state.finished_work == ()
-    assert result.effects == ()
-
-
 def test_work_asking_a_question_of_its_own_reports_its_finish() -> None:
     state, _ = fold([user("u1"), started("w", "t1", 1), *replied("r", ["u1"], 1)])
     result = _accept(state, 5, _asking("f", "t1"))

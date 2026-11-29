@@ -216,21 +216,43 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         assert "warnings" not in event
         assert await spend_confirmation("conv-1") is False
 
-    async def test_a_decision_waiting_unread_in_the_inbox_is_logged_as_unread(
+    async def test_a_decision_waiting_unread_starts_its_carry_run_before_the_finish_is_logged(
         self, boundaries: _Boundaries
     ) -> None:
-        """A tap that lands while the run winds down is carried by the next run, which reports."""
-        boundaries.pending = [InboxEntry(id="d1", text="APPROVAL_READY ap1", decides="ap1")]
+        """A tap that lands while the run winds down: the carry run is logged first, so it alone reports."""
+        boundaries.pending = [InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="task-1")]
+        order: list[str] = []
+        boundaries.logged.side_effect = lambda *_, **__: order.append("finished")
+        carry = AsyncMock(side_effect=lambda *_: order.append("carried"))
+        with patch.object(er, "_carry_pending_into_new_run", carry):
+            await self._finalize(boundaries, _delegation(outcome="ask"))
+
+        assert boundaries.logged.await_args.args[1].decision_waits is True
+        assert order == ["carried", "finished", "carried"]
+        run, ctx = carry.await_args_list[0].args
+        assert (run.task_id, ctx is not None) == ("task-1", True)
+        assert {call.args for call in boundaries.inbox_cls.call_args_list} == {("conv-1",)}
+
+    @pytest.mark.parametrize(
+        "pending",
+        [
+            InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="task-old"),
+            InboxEntry(id="t1", text="also check spam"),
+        ],
+    )
+    async def test_work_not_continuing_this_run_leaves_its_finish_to_be_reported(
+        self, boundaries: _Boundaries, pending: InboxEntry
+    ) -> None:
+        boundaries.pending = [pending]
 
         await self._finalize(boundaries, _delegation(outcome="ask"))
 
-        assert boundaries.logged.await_args.args[1].decision_unread is True
-        assert {call.args for call in boundaries.inbox_cls.call_args_list} == {("conv-1",)}
+        assert boundaries.logged.await_args.args[1].decision_waits is False
 
-    async def test_a_run_whose_thread_cannot_be_read_is_not_logged_as_leaving_a_decision_unread(
+    async def test_a_run_whose_thread_cannot_be_read_does_not_wait_on_a_decision(
         self, boundaries: _Boundaries
     ) -> None:
-        boundaries.pending = [InboxEntry(id="d1", text="APPROVAL_READY ap1", decides="ap1")]
+        boundaries.pending = [InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="task-1")]
         create_session("s1", RunKind.QUEUED)
         unreadable = AsyncMock(side_effect=ConnectionError("checkpointer down"))
         with patch.object(er, "thread_messages", unreadable):
@@ -238,7 +260,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
                 _run(RunKind.QUEUED), "result", "final", _executor_ctx()
             )
 
-        assert boundaries.logged.await_args.args[1].decision_unread is False
+        assert boundaries.logged.await_args.args[1].decision_waits is False
 
     async def test_an_unreadable_inbox_still_delivers_the_result(
         self, boundaries: _Boundaries
@@ -253,26 +275,15 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
             )
 
         logged = boundaries.logged.await_args.args[1]
-        assert (logged.result_text, logged.decision_unread) == ("result", False)
+        assert (logged.result_text, logged.decision_waits) == ("result", False)
 
-    async def test_a_failed_run_is_not_logged_as_leaving_a_decision_unread(
-        self, boundaries: _Boundaries
-    ) -> None:
-        boundaries.pending = [InboxEntry(id="d1", text="APPROVAL_READY ap1", decides="ap1")]
+    async def test_a_failed_run_does_not_wait_on_a_decision(self, boundaries: _Boundaries) -> None:
+        boundaries.pending = [InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="task-1")]
         create_session("s1", RunKind.QUEUED)
 
         await er._finalize_executor_run(_run(RunKind.QUEUED), "boom", "error", _executor_ctx())
 
-        assert boundaries.logged.await_args.args[1].decision_unread is False
-
-    async def test_a_run_with_no_waiting_decision_is_not_logged_as_unread(
-        self, boundaries: _Boundaries
-    ) -> None:
-        boundaries.pending = [InboxEntry(id="t1", text="also check spam")]
-
-        await self._finalize(boundaries, _delegation(outcome="ask"))
-
-        assert boundaries.logged.await_args.args[1].decision_unread is False
+        assert boundaries.logged.await_args.args[1].decision_waits is False
 
     async def test_a_review_that_cannot_read_the_thread_still_delivers_the_result(
         self, boundaries: _Boundaries

@@ -23,7 +23,6 @@ from app.constants.cache import (
 )
 from app.constants.hil import DECISION_HANDOFF_LEASE, ApprovalDecision
 from app.constants.log_tags import LogTag
-from app.models.agent_models import DecisionHandoff
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
 from app.models.execute_models import DispatchError, DispatchErrorKind
 from app.models.hil_models import ApprovalLedgerDocument
@@ -1458,7 +1457,7 @@ class TestDecideLedgerOutcomes:
             "APPROVAL_READY ap_1: the user approved Send it (2h5m old). Run it now with "
             'execute(tool_name="approve", data={"id": "ap_1"}) and continue with its result. '
             "If it is no longer needed, say so instead of running it.",
-            decision=DecisionHandoff(approval_id="ap_1", asked_by="t-asked"),
+            continues="t-asked",
         )
 
     async def test_a_ticket_with_no_birth_time_says_so(self, seams: LedgerSeams) -> None:
@@ -1515,7 +1514,7 @@ class TestDecideLedgerOutcomes:
             wrap_agent_payload(
                 AgentTag.HIL_DECISION, f"DECISION ap_1=DENIED Send it :: nope{_DENY_TAIL}"
             ),
-            decision=DecisionHandoff(approval_id="ap_1", asked_by="t-asked"),
+            continues="t-asked",
         )
         [(denied, note)] = [call.args for call in seams.record_deny.await_args_list]
         assert (denied.approval_id, denied.outcome, note) == (
@@ -2113,9 +2112,7 @@ async def test_an_unledgered_approval_is_decided_once_and_resumes_its_work(
 
     decided.assert_awaited_once_with("c1", "u1", "ap-gone", outcome, None)
     # The verdict resumes the work that asked, not a new run of its own.
-    assert deliver.await_args.kwargs == {
-        "decision": DecisionHandoff(approval_id="ap-gone", asked_by="t1")
-    }
+    assert deliver.await_args.kwargs == {"continues": "t1"}
     conversation_id, user, task = deliver.await_args.args
     assert (conversation_id, user) == ("c1", AuthenticatedUser(user_id="u1"))
     assert task == wrap_agent_payload(

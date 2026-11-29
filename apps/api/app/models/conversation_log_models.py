@@ -294,8 +294,6 @@ class WorkFinished(_Entry):
     continued_by_decision: bool = False
     # The run ended asking the user to decide.
     awaits_decision: bool = False
-    # A decision on its approval reached the run after its last step: the run that carries it reports.
-    decision_unread: bool = False
 
     @property
     def left_to_decision(self) -> bool:

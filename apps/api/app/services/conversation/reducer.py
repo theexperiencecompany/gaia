@@ -280,8 +280,8 @@ def _finish_work(state: ConversationState, seq: int, entry: WorkFinished) -> Tra
     )
     if entry.outcome is WorkOutcome.CANCELLED or live.detached:
         return Transition(state=remaining, effects=withdraw)
-    if entry.outcome is WorkOutcome.DONE and (live.taken_over or entry.decision_unread):
-        # A decision it never read continues it, and the work that carries the decision reports.
+    if live.taken_over and entry.outcome is WorkOutcome.DONE:
+        # The work that continues it carries its result to the user.
         return Transition(state=remaining, effects=withdraw)
     return _report_finished(remaining, seq, entry, live, withdraw)
 
