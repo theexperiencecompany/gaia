@@ -11,7 +11,7 @@ from app.models.connector_models import (
     RestConnectorSpec,
     SdkConnectorSpec,
 )
-from app.models.integration_models import Integration
+from app.models.integration_models import Integration, IntegrationResponse
 from tests.connector_factories import ConnectorPreset, make_connector_doc, make_connector_spec
 
 
@@ -223,3 +223,18 @@ def test_the_card_shows_what_a_drafted_spec_installs_and_runs_but_vouches_for_a_
     assert ConnectorCardInfo.from_spec(make_connector_spec("cli"), from_catalog=False).command == (
         "gh ..."
     )
+
+
+def test_a_stored_connectors_card_shows_what_it_installs_and_runs() -> None:
+    card = make_connector_doc("conn-1", "u1", make_connector_spec("sdk")).connector_card()
+
+    assert card is not None
+    assert (card.installs, card.command) == (["pip openai 1.109.1"], "python3 -c <script>")
+
+
+def test_a_connector_response_asks_for_a_pasted_key() -> None:
+    response = IntegrationResponse.from_integration(
+        make_connector_doc("conn-1", "u1", make_connector_spec("rest"))
+    )
+
+    assert (response.requires_auth, response.auth_type) == (True, "bearer")

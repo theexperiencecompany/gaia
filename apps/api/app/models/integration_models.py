@@ -218,7 +218,9 @@ class Integration(MongoDocument):
         """What this connector's connect card shows; None for an MCP or Composio integration."""
         if self.connector_config is None:
             return None
-        return ConnectorCardInfo.from_spec(self.connector_config, from_catalog=False)
+        return ConnectorCardInfo.from_spec(  # pragma: no mutate — None reads as False
+            self.connector_config, from_catalog=False
+        )
 
     model_config = ConfigDict(extra="ignore", json_encoders={datetime: lambda v: v.isoformat()})
 
