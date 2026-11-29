@@ -21,7 +21,6 @@ from app.models.connector_models import (
     PackageManager,
     RestConnectorSpec,
     SdkConnectorSpec,
-    parse_connector_spec,
 )
 from app.models.integration_models import Integration
 from tests.connector_factories import ConnectorPreset, make_connector_doc, make_connector_spec
@@ -273,7 +272,7 @@ def test_a_credential_file_or_capture_may_be_a_cli_config_file(path: str) -> Non
 
 def test_an_unknown_field_is_refused() -> None:
     with pytest.raises(ValidationError):
-        parse_connector_spec({**make_connector_spec("cli").model_dump(), "shell": "sh -c"})
+        make_connector_spec("cli", unknown_field="sh -c")
 
 
 def _binary(arch: str) -> dict[str, str]:
