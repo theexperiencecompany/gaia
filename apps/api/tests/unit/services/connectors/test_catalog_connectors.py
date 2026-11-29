@@ -201,14 +201,14 @@ async def test_defining_a_binary_with_no_arm64_build_is_refused_before_anything_
     save.assert_not_awaited()
 
 
-async def test_activating_a_guessed_provider_name_points_at_the_catalog_connector() -> None:
+async def test_a_guessed_provider_name_resolves_to_the_one_catalog_connector() -> None:
     with patch(
         "app.agents.core.subagents.integration_target.integration_repository",
         MagicMock(find_by_id_prefix_or_name=AsyncMock(return_value=None)),
     ):
-        load = await load_integration("vercel", {"user_id": USER_ID}, [])
+        target = await get_integration_target("vercel")
 
-    assert load.text == "Unknown integration 'vercel'. GAIA ships: 'vercel-cli' (Vercel CLI)."
+    assert target == ConnectorTarget(id="vercel-cli", name="Vercel CLI", source="platform")
 
 
 async def test_a_guessed_provider_with_several_connectors_lists_every_one() -> None:
