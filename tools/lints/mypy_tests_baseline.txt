@@ -110,7 +110,6 @@ apps/api/tests/unit/browser_host/test_proxy.py	index
 apps/api/tests/unit/browser_host/test_proxy.py	var-annotated
 apps/api/tests/unit/browser_host/test_storage.py	arg-type
 apps/api/tests/unit/config/test_deployment.py	unused-ignore
-apps/api/tests/unit/config/test_oauth_config.py	attr-defined
 apps/api/tests/unit/config/test_prod_isolation.py	arg-type
 apps/api/tests/unit/config/test_prod_isolation.py	attr-defined
 apps/api/tests/unit/config/test_prod_isolation.py	index
