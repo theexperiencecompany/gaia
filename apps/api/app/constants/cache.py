@@ -40,7 +40,6 @@ OAUTH_STATE_TTL = TEN_MINUTES_TTL
 OAUTH_DISCOVERY_TTL = ONE_DAY_TTL
 MCP_TOOLS_CACHE_TTL = ONE_DAY_TTL
 USER_SKILLS_CACHE_TTL = TWELVE_HOUR_TTL
-SKILLS_TEXT_CACHE_TTL = TWELVE_HOUR_TTL
 USER_INSTRUCTIONS_CACHE_TTL = ONE_DAY_TTL
 COMMUNITY_CACHE_TTL = FIVE_MINUTES_TTL
 FAVICON_CACHE_TTL = SIX_MONTH_TTL
@@ -109,8 +108,6 @@ USER_INTEGRATION_CACHE_PATTERNS = [
 ]
 MCP_TOOLS_CACHE_KEY = "mcp:tools:all"
 USER_SKILLS_CACHE_KEY = "skills:user:{user_id}:agent:{agent_name}"
-# v2: the listing now merges in-memory builtin skills; bump busts stale empty entries.
-SKILLS_TEXT_CACHE_KEY = "skills:text:v2:{user_id}:{agent_name}"
 USER_INSTRUCTIONS_CACHE_KEY = "user_instructions:{user_id}"
 # A user's uploaded-file listings; busted on every file upload/update/delete.
 FILES_CACHE_PATTERN = "files:{user_id}:*"
