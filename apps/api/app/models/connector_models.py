@@ -282,8 +282,12 @@ class RestConfig(BaseModel):
     def _https_base(cls, value: str) -> str:
         if not value.startswith("https://"):
             raise ValueError("base_url must be https")
-        first_label, _, rest = value.removeprefix("https://").partition(".")
-        if "{" in rest or "{" in first_label.replace(CONNECTOR_SECRET_USER_PLACEHOLDER, "", 1):
+        scheme_and_first_label, _, rest = value.partition(".")
+        if "{" in rest or "{" in scheme_and_first_label.replace(
+            CONNECTOR_SECRET_USER_PLACEHOLDER,
+            "",  # pragma: no mutate — any brace-free stand-in passes the same urls
+            1,
+        ):
             raise ValueError(
                 f"base_url takes only {CONNECTOR_SECRET_USER_PLACEHOLDER}, once, in its host's first label"
             )
@@ -359,7 +363,7 @@ class _ConnectorSpecBase(BaseModel):
         """
         builds: dict[str, set[CpuArch]] = {}
         for package in self.install:
-            if package.manager is PackageManager.BINARY and package.arch is not None:
+            if package.arch is not None:
                 builds.setdefault(package.name, set()).add(package.arch)
         return {
             name: sorted(arch.value for arch in set(CpuArch) - arches)
@@ -419,7 +423,7 @@ class RestConnectorSpec(_ConnectorSpecBase):
     def base_url(self, account: str) -> str:
         """Return the base URL a call goes to for this account, refused when it leaves allowed_hosts."""
         url = self.rest.base_url_for(account)
-        host = urlsplit(url).hostname or ""
+        host = urlsplit(url).hostname or ""  # pragma: no mutate — define time proved a host exists
         if not host_allowed(host, self.allowed_hosts):
             raise InvalidConnectorKeyError(
                 f"the key's account makes a host, {host!r}, outside allowed_hosts"

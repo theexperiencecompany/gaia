@@ -221,6 +221,12 @@ def test_a_saved_binary_built_for_one_cpu_still_loads_and_names_the_missing_buil
     assert spec.missing_builds() == {"terraform": ["arm64"]}
 
 
+def test_a_binary_with_no_arch_runs_on_every_cpu_so_no_build_is_missing() -> None:
+    spec = make_connector_spec("cli", install=[{**_binary("amd64"), "arch": None}])
+
+    assert spec.missing_builds() == {}
+
+
 def test_a_binary_built_for_both_cpus_is_accepted() -> None:
     spec = make_connector_spec("cli", install=[_binary("amd64"), _binary("arm64")])
 
@@ -250,8 +256,24 @@ def test_a_templated_rest_host_resolves_to_the_accounts_own_host() -> None:
     "account", ["evil.com/x", "a.b", "x@y", "x:443", "a%2eb", "", "-a", "a-", "a" * 64, "a b"]
 )
 def test_an_account_that_is_not_one_dns_label_never_reaches_the_host(account: str) -> None:
-    with pytest.raises(InvalidConnectorKeyError):
+    with pytest.raises(InvalidConnectorKeyError) as caught:
         _rest_account().base_url(account)
+
+    assert str(caught.value) == (
+        "the account part of the key (before the colon) must be one DNS label: "
+        "letters, digits and inner hyphens"
+    )
+
+
+def test_an_account_that_makes_a_host_outside_the_allowed_ones_is_refused_by_name() -> None:
+    spec = _account_spec("https://{secret_user}-dsn.algolia.net", ["account-dsn.algolia.net"])
+
+    with pytest.raises(InvalidConnectorKeyError) as caught:
+        spec.base_url("latency")
+
+    assert str(caught.value) == (
+        "the key's account makes a host, 'latency-dsn.algolia.net', outside allowed_hosts"
+    )
 
 
 @pytest.mark.parametrize(
@@ -458,6 +480,15 @@ def test_a_spec_refusal_names_the_field_and_value_at_fault(
             "rest.base_url's host 'collector.example.com' must be in allowed_hosts",
         ),
         ({"rest": {"base_url": "https:///v1"}}, "rest.base_url's host '' must be in allowed_hosts"),
+        (
+            {"rest": {"base_url": "https://api.{secret_user}.resend.com"}},
+            "base_url takes only {secret_user}, once, in its host's first label",
+        ),
+        (
+            {"rest": {"base_url": "https://api.resend.com", "auth_template": "Bearer {key}"}},
+            "auth_template must contain one of {secret}, {secret_user}, {secret_password}, "
+            "{secret_base64}",
+        ),
     ],
 )
 def test_a_rest_refusal_tells_the_drafter_what_to_fix(
