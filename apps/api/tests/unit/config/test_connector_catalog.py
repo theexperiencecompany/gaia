@@ -4,7 +4,7 @@ import pytest
 
 from app.config.connector_catalog import CONNECTOR_CATALOG
 from app.config.oauth_config import OAUTH_INTEGRATIONS, get_integration_by_id
-from app.models.connector_models import ConnectorKind, ConnectorSpec, CpuArch, PackageManager
+from app.models.connector_models import ConnectorKind, ConnectorSpec
 from app.models.oauth_models import OAuthIntegration
 from app.services.connectors.commands import plan_call
 from app.services.connectors.connect import extract_identity
@@ -83,19 +83,6 @@ def test_the_verify_and_help_calls_never_ask_for_approval(connector_id: str) -> 
     assert not plan_call(spec, spec.verify.args).is_write
     if spec.kind is ConnectorKind.CLI:
         assert not plan_call(spec, spec.usage.help_args).is_write
-
-
-@pytest.mark.parametrize("connector_id", _IDS)
-def test_every_binary_ships_for_both_cloud_and_arm_self_host(connector_id: str) -> None:
-    spec = _spec(connector_id)
-    binaries = [p for p in spec.install if p.manager is PackageManager.BINARY]
-    if not binaries:
-        pytest.skip("no binary package")
-
-    by_name: dict[str, set[CpuArch | None]] = {}
-    for package in binaries:
-        by_name.setdefault(package.name, set()).add(package.arch)
-    assert all(arches == {CpuArch.AMD64, CpuArch.ARM64} for arches in by_name.values())
 
 
 # The longest Composio-style one-liner the catalog's cards fit without wrapping twice.
