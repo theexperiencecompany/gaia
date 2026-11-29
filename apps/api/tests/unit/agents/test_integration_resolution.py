@@ -13,7 +13,9 @@ from app.agents.core.subagents.integration_resolution import (
     is_per_user_mcp,
 )
 from app.agents.core.subagents.integration_target import (
+    ConnectorTarget,
     CustomMcpSubagent,
+    IntegrationTarget,
     get_integration_target,
 )
 from app.db.repositories.user_integrations import user_integration_repository
@@ -216,10 +218,11 @@ class TestIsPerUserMcp:
             ),
             (_make_subagent("gmail", managed_by="composio"), False),
             (_make_subagent("todos", managed_by="internal"), False),
+            (ConnectorTarget(id="weather", name="Weather", source="custom"), False),
         ],
     )
     def test_only_custom_and_auth_required_mcp_are_per_user(
-        self, target: Subagent | CustomMcpSubagent, expected: bool
+        self, target: IntegrationTarget, expected: bool
     ) -> None:
         assert is_per_user_mcp(target) is expected
 
@@ -263,6 +266,21 @@ class TestCheckMcpConnection:
         assert result is not None and result.startswith("My MCP needs to be connected")
         assert _connect_card_ids(writer) == ["abc123"]
 
+    async def test_a_nameless_custom_mcp_is_named_by_its_id_in_the_connect_prompt(self):
+        custom = CustomMcpSubagent(
+            id="abc123",
+            mcp_config=MCPConfig(server_url="https://example.com", requires_auth=True),
+        )
+        writer = MagicMock()
+        with (
+            patch(f"{RESOLUTION}.get_integration_target", new=AsyncMock(return_value=custom)),
+            _token_store({"abc123": False}),
+            _ui_graph_run(writer),
+        ):
+            result = await check_mcp_connection("abc123", "user1")
+
+        assert result is not None and result.startswith("abc123 needs to be connected")
+
     @pytest.mark.parametrize(
         "target",
         [
@@ -272,10 +290,11 @@ class TestCheckMcpConnection:
             _make_subagent(
                 "deepwiki", managed_by="mcp", mcp_config=MCPConfig(server_url="https://x.test")
             ),
+            ConnectorTarget(id="weather", name="Weather", source="custom"),
         ],
     )
     async def test_targets_without_per_user_auth_are_never_gated(
-        self, target: Subagent | CustomMcpSubagent | None
+        self, target: IntegrationTarget | None
     ) -> None:
         with (
             patch(f"{RESOLUTION}.get_integration_target", new=AsyncMock(return_value=target)),
