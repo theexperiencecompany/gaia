@@ -1974,6 +1974,47 @@ class TestMCPTokenStoreDCRClient:
         assert cred.status == MCPCredentialStatus.ERROR
         mock_session.commit.assert_awaited_once()
 
+    async def test_an_unreadable_registration_is_audited_for_its_read_and_drops_its_own_row(self):
+        store = MCPTokenStore(user_id=USER_ID)
+        copied = sealed_credential(
+            "someone-else", INTEGRATION_ID, CredentialColumn.CLIENT_REGISTRATION, _REGISTRATION
+        )
+        cred = _make_credential(client_registration=copied)
+        store.get_credential = AsyncMock(return_value=cred)
+        ctx_fn, mock_session = _fake_db_session(cred)
+        with (
+            patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn),
+            patch("app.services.mcp.mcp_token_store.log") as log,
+        ):
+            assert await store.get_dcr_client(INTEGRATION_ID, AUTHORIZE) is None
+
+        assert log.audit.call_args.kwargs["purpose"] is AUTHORIZE
+        [statement] = mock_session.execute.await_args.args
+        where = str(statement.compile(compile_kwargs={"literal_binds": True}))
+        assert f"'{USER_ID}'" in where
+        assert f"'{INTEGRATION_ID}'" in where
+
+    async def test_a_registration_replaced_since_the_unreadable_read_is_kept(self):
+        store = MCPTokenStore(user_id=USER_ID)
+        copied = sealed_credential(
+            "someone-else", INTEGRATION_ID, CredentialColumn.CLIENT_REGISTRATION, _REGISTRATION
+        )
+        store.get_credential = AsyncMock(return_value=_make_credential(client_registration=copied))
+        fresh = _make_credential(client_registration=_REGISTRATION)
+        ctx_fn, mock_session = _fake_db_session(fresh)
+        with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
+            assert await store.get_dcr_client(INTEGRATION_ID, AUTHORIZE) is None
+
+        assert fresh.client_registration == _REGISTRATION
+        assert fresh.status != MCPCredentialStatus.ERROR
+        mock_session.commit.assert_not_awaited()
+
+    async def test_no_row_has_no_client(self):
+        store = MCPTokenStore(user_id=USER_ID)
+        store.get_credential = AsyncMock(return_value=None)
+
+        assert await store.get_dcr_client(INTEGRATION_ID, AUTHORIZE) is None
+
     async def test_the_next_token_save_seals_a_registration_stored_before_sealing(self):
         store = MCPTokenStore(user_id=USER_ID)
         existing = _make_credential(client_registration=_REGISTRATION)
@@ -2094,6 +2135,26 @@ class TestForgetRejectedGrant:
         assert existing.refresh_token is None
         assert existing.client_registration is None
         mock_session.commit.assert_awaited_once()
+
+    async def test_an_unreadable_client_is_forgotten_with_the_grant_and_its_read_audited(self):
+        store = MCPTokenStore(user_id=USER_ID)
+        existing = _make_credential(
+            refresh_token=_sealed(CredentialColumn.REFRESH_TOKEN, "old_refresh"),
+            client_registration=sealed_credential(
+                "someone-else", INTEGRATION_ID, CredentialColumn.CLIENT_REGISTRATION, _REGISTRATION
+            ),
+        )
+        ctx_fn, _ = _fake_db_session(existing)
+        with (
+            patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn),
+            patch("app.services.mcp.mcp_token_store.log") as log,
+        ):
+            await store.forget_rejected_grant(INTEGRATION_ID, "old_refresh", client_id="old_client")
+
+        assert existing.refresh_token is None
+        assert existing.client_registration is None
+        purposes = [c.kwargs["purpose"] for c in log.audit.call_args_list]
+        assert purposes == [CredentialPurpose.REFRESH, CredentialPurpose.REFRESH]
 
     async def test_a_dead_grant_alone_keeps_the_client(self):
         store = MCPTokenStore(user_id=USER_ID)

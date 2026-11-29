@@ -2,6 +2,7 @@
 
 import base64
 import json
+from pathlib import Path
 import sqlite3
 from typing import Any
 
@@ -202,6 +203,44 @@ def test_each_token_in_a_sqlite_login_file_is_a_secret_of_its_own() -> None:
     assert scrub(f"token {access}\nrapt {rapt}\n", pattern) == (
         f"token {CONNECTOR_REDACTION}\nrapt {CONNECTOR_REDACTION}\n"
     )
+
+
+def _two_cell_db(table: str, first: str | bytes, second: str) -> bytes:
+    db = sqlite3.connect(":memory:")
+    quoted = table.replace('"', '""')
+    db.execute(f'CREATE TABLE "{quoted}" (a, b)')
+    insert = f'INSERT INTO "{quoted}" VALUES (?, ?)'  # noqa: S608 — the test's own table name
+    db.execute(insert, (first, second))
+    db.commit()
+    return db.serialize()
+
+
+def test_a_sqlite_table_whose_name_holds_a_quote_is_still_read_cell_by_cell() -> None:
+    access = "ya29.a0AfB_byC1x2Y3z4AbCdEfGhIjKlMnOpQrStUv"  # pragma: allowlist secret
+    rapt = "AEjHL4MnOpQrStUvWxYz0123456789AbCd"  # pragma: allowlist secret
+
+    found = secrets_in_file(_two_cell_db('tok"ens', access, rapt))
+
+    assert {access, rapt} <= set(found)
+
+
+def test_a_blob_cell_that_is_not_utf8_still_gives_up_its_token() -> None:
+    access = "ya29.a0AfB_byC1x2Y3z4AbCdEfGhIjKlMnOpQrStUv"  # pragma: allowlist secret
+    rapt = "AEjHL4MnOpQrStUvWxYz0123456789AbCd"  # pragma: allowlist secret
+
+    found = secrets_in_file(_two_cell_db("tokens", b"\xff" + access.encode(), rapt))
+
+    assert {access, rapt} <= set(found)
+
+
+def test_reading_a_sqlite_login_file_writes_nothing_to_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    secrets_in_file(_two_cell_db("tokens", TOKEN, _NPM))
+
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_a_sqlite_file_that_does_not_open_still_gives_up_its_token_runs() -> None:

@@ -68,7 +68,8 @@ def _sqlite_cells(content: bytes) -> Iterator[str]:
     db = sqlite3.connect(":memory:")
     try:
         db.deserialize(content)
-        tables = [row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+        listing = "SELECT name FROM sqlite_master WHERE type='table'"  # pragma: no mutate — SQL keywords are case-blind
+        tables = [row[0] for row in db.execute(listing)]
         for table in tables:
             quoted = table.replace('"', '""')
             # Safe to splice: a table name the file holds, quoted as an identifier, in a throwaway copy.
