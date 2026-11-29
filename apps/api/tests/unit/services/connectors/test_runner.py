@@ -3,7 +3,15 @@
 import pytest
 
 from app.constants.sandbox import SANDBOX_USER_HOME
-from app.services.connectors.runner import CappedOutput, runner_path
+from app.services.connectors.runner import (
+    CappedOutput,
+    RunnerNotReadyError,
+    RunOutcome,
+    RunResult,
+    capped,
+    run_result,
+    runner_path,
+)
 
 
 def test_output_under_the_cap_is_kept_whole() -> None:
@@ -39,3 +47,21 @@ def test_a_home_path_resolves_under_the_runner_home() -> None:
 def test_a_relative_path_is_refused() -> None:
     with pytest.raises(ValueError, match="absolute or starts with ~/"):
         runner_path("config/x")
+
+
+def test_a_result_carries_the_milliseconds_since_the_run_started(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.services.connectors.runner.time.monotonic", lambda: 12.0)
+
+    result = run_result(RunOutcome.OK, 0, capped("out"), CappedOutput(), started=10.5)
+
+    assert result == RunResult(RunOutcome.OK, 0, "out", "", output_capped=False, duration_ms=1500)
+
+
+def test_a_runner_that_never_reached_the_command_says_why_in_its_error() -> None:
+    result = RunResult(RunOutcome.INSTALL_FAILED, None, "", "sha256 mismatch")
+
+    error = RunnerNotReadyError(result)
+
+    assert (str(error), error.result) == ("sha256 mismatch", result)

@@ -215,6 +215,23 @@ class TestMongoInventory:
         bucket_cls.assert_called_once_with(db)
         bucket_cls.return_value.find.assert_called_once_with({"metadata.user_id": UID})
 
+    def test_integrations_count_the_users_links_plus_the_custom_ones_they_created(self) -> None:
+        db = MagicMock()
+        db.list_collection_names.return_value = ["integrations"]
+        integrations = MagicMock()
+        integrations.count_documents.side_effect = [1, 2]
+        db.__getitem__.side_effect = {"integrations": integrations}.__getitem__
+
+        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket") as bucket_cls:
+            bucket_cls.return_value.find.return_value = []
+            counts = _mongo_inventory(db, UID, "user@example.com")
+
+        assert counts == {"integrations": 3}
+        assert integrations.count_documents.call_args_list == [
+            call({"user_id": UID}),
+            call({"source": "custom", "created_by": UID}),
+        ]
+
 
 @pytest.mark.unit
 class TestPgInventory:
@@ -493,7 +510,9 @@ class TestDeleteMongoData:
 
 @pytest.mark.unit
 class TestDeleteOwnedIntegrations:
-    async def test_owned_custom_integrations_go_through_the_owner_cascade(self) -> None:
+    async def test_owned_custom_integrations_go_through_the_owner_cascade(
+        self, capsys: Any
+    ) -> None:
         d = _footprint(owned_integration_ids=["mcp-1", "conn-1"])
         with patch(
             "app.scripts.delete_user_account.delete_custom_integration",
@@ -502,6 +521,10 @@ class TestDeleteOwnedIntegrations:
             await _delete_owned_integrations(d)
 
         assert cascade.await_args_list == [call(UID, "mcp-1"), call(UID, "conn-1")]
+        assert capsys.readouterr().out.splitlines() == [
+            "[integrations] deleted mcp-1 and its other users' links",
+            "[integrations] deleted conn-1 and its other users' links",
+        ]
 
     async def test_a_failed_cascade_is_recorded_and_the_rest_still_run(self) -> None:
         d = _footprint(owned_integration_ids=["boom", "conn-1"])
@@ -512,8 +535,7 @@ class TestDeleteOwnedIntegrations:
             await _delete_owned_integrations(d)
 
         assert cascade.await_count == 2
-        assert len(_failures) == 1
-        assert "integrations:boom" in _failures[0]
+        assert _failures == ["integrations:boom: RuntimeError: chroma down"]
 
 
 class TestDeleteNewStores:
@@ -1214,7 +1236,7 @@ class TestBuildFootprint:
         with pytest.raises(SystemExit, match="refusing to touch"):
             await _run_build_footprint(MagicMock(), _user_doc(), uid="../escape")
 
-    async def test_collects_the_custom_integrations_the_user_created(self) -> None:
+    async def test_collects_the_custom_integrations_the_user_created(self, capsys: Any) -> None:
         db = MagicMock()
         db.integrations.distinct.return_value = ["conn-1"]
 
@@ -1224,6 +1246,15 @@ class TestBuildFootprint:
             "integration_id", {"source": "custom", "created_by": UID}
         )
         assert d.owned_integration_ids == ["conn-1"]
+        assert "custom integrations created: ['conn-1']" in capsys.readouterr().out.splitlines()
+
+    async def test_a_user_who_created_no_integrations_prints_none(self, capsys: Any) -> None:
+        db = MagicMock()
+        db.integrations.distinct.return_value = []
+
+        await _run_build_footprint(db, _user_doc())
+
+        assert "custom integrations created: none" in capsys.readouterr().out.splitlines()
 
 
 @pytest.mark.unit

@@ -387,13 +387,14 @@ class TestConnectIntegration:
             f"{_MODULE}.IntegrationResolver.resolve_for_user",
             new_callable=AsyncMock,
             return_value=None,
-        ):
+        ) as mock_resolve:
             resp = await client.post(
                 f"{API}/connect/nonexistent",
                 json={"redirect_path": "/integrations"},
             )
         assert resp.status_code == 404
         assert resp.json() == {"message": "Integration nonexistent not found"}
+        mock_resolve.assert_awaited_once_with("nonexistent", _VALID_UID)
 
     async def test_connect_unavailable_platform(self, client: AsyncClient) -> None:
         resolved = _resolved("unavailable", managed_by="mcp")

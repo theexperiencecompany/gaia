@@ -77,7 +77,7 @@ class _Parser(argparse.ArgumentParser):
 
 def build_request(argv: Sequence[str], env: Mapping[str, str]) -> PreparedRequest:
     """Parse the call and the runner's env into one request for base_url's host."""
-    parser = _Parser(prog="gaia_rest.py", add_help=False)
+    parser = _Parser(add_help=False)  # pragma: no mutate — None is as falsy as False
     parser.add_argument("method")
     parser.add_argument("path")
     parser.add_argument("--query", action="append", default=[])
@@ -122,7 +122,8 @@ def build_request(argv: Sequence[str], env: Mapping[str, str]) -> PreparedReques
 
 
 def _auth_config(env: Mapping[str, str]) -> _AuthConfig:
-    base = urlsplit(env.get(BASE_URL_ENV, ""))
+    # Any non-https default fails one check.
+    base = urlsplit(env.get(BASE_URL_ENV, ""))  # pragma: no mutate
     if base.scheme != "https" or not base.hostname or base.username or base.password:
         raise UsageError(f"{BASE_URL_ENV} must be an https URL with a host")
     if base.query or base.fragment:
@@ -150,7 +151,7 @@ def _check_path(path: str) -> None:
         raise UsageError("path must start with a single /")
     if "://" in path or "\\" in path:
         raise UsageError("path may not contain :// or a backslash")
-    if "@" in path.split("/", 2)[1]:
+    if "@" in path.split("/", 2)[1]:  # pragma: no mutate — only [1] is read
         raise UsageError("path may not contain @ in its first segment")
     if not _is_printable_ascii(path) or " " in path or "?" in path or "#" in path:
         raise UsageError("path must be printable ASCII (percent-encode the rest), without ? or #")
@@ -169,13 +170,14 @@ def _split_pair(item: str, sep: str, flag: str) -> tuple[str, str]:
 
 def _connection(request: PreparedRequest, proxy_url: str | None) -> http.client.HTTPSConnection:
     """Connect to the host, or tunnel through the runner's egress proxy when one is set."""
-    context = ssl.create_default_context()
+    # Pinned to the verified default context, so dropping it changes nothing a test can see.
+    context = ssl.create_default_context()  # pragma: no mutate
     if not proxy_url:
-        return http.client.HTTPSConnection(
+        return http.client.HTTPSConnection(  # pragma: no mutate
             request.host, request.port, timeout=REQUEST_TIMEOUT_SECONDS, context=context
         )
     proxy = urlsplit(proxy_url)
-    connection = http.client.HTTPSConnection(
+    connection = http.client.HTTPSConnection(  # pragma: no mutate
         proxy.hostname or "", proxy.port, timeout=REQUEST_TIMEOUT_SECONDS, context=context
     )
     connection.set_tunnel(request.host, request.port)

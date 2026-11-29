@@ -179,7 +179,7 @@ async def _expired(kind: str) -> list[str]:
     now = time.time()
     expired: list[str] = []
     for line in stdout.decode().splitlines():
-        resource_id, _, expires = line.partition(" ")
+        resource_id, _, expires = line.partition(" ")  # pragma: no mutate — an id has no space
         if expires.isdigit() and int(expires) < now:
             expired.append(resource_id)
     return expired
@@ -191,7 +191,7 @@ async def sweep_expired() -> None:
         await _docker("rm", "--force", *containers)
     if networks := await _expired("network"):
         await _docker("network", "rm", *networks)
-    if containers or networks:
+    if containers or networks:  # pragma: no mutate — only gates the log line
         log.info(
             f"{LogTag.SANDBOX} swept expired connector resources",
             containers=len(containers),

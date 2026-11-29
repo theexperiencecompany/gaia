@@ -2,8 +2,13 @@
 
 import pytest
 
-from app.constants.connectors import MAX_CONNECTOR_ARGS, SDK_SCRIPT_COMMAND_TYPE
-from app.services.connectors.commands import InvalidConnectorCallError, plan_call
+from app.constants.connectors import (
+    MAX_CONNECTOR_ARG_CHARS,
+    MAX_CONNECTOR_ARGS,
+    SDK_SCRIPT_COMMAND_TYPE,
+)
+from app.models.connector_models import ConnectorKind, ConnectorSpec
+from app.services.connectors.commands import CallPlan, InvalidConnectorCallError, plan_call
 from app.services.connectors.rest_helper import REST_HELPER_ARGV
 from tests.connector_factories import make_connector_spec
 
@@ -114,3 +119,95 @@ def test_a_flag_value_that_names_a_read_does_not_hide_the_write_after_it() -> No
     plan = plan_call(GH, ["--repo", "api", "issue", "create"])
 
     assert (plan.is_write, plan.command_type) == (True, "issue create")
+
+
+def test_a_listed_read_plans_the_whole_call() -> None:
+    assert plan_call(GH, ["repo", "list"]) == CallPlan(
+        ConnectorKind.CLI, ("repo", "list"), ("gh", "repo", "list"), False, "repo list"
+    )
+
+
+def test_help_plans_the_whole_call() -> None:
+    assert plan_call(GH, ["help", "pr"]) == CallPlan(
+        ConnectorKind.CLI, ("help", "pr"), ("gh", "help", "pr"), False, "help"
+    )
+
+
+def test_a_rest_read_and_write_plan_the_whole_call() -> None:
+    assert plan_call(RESEND, ["head", "/domains"]) == CallPlan(
+        ConnectorKind.REST,
+        ("head", "/domains"),
+        (*REST_HELPER_ARGV, "HEAD", "/domains"),
+        False,
+        "HEAD",
+    )
+    assert plan_call(RESEND, ["DELETE", "/domains/d1"]) == CallPlan(
+        ConnectorKind.REST,
+        ("DELETE", "/domains/d1"),
+        (*REST_HELPER_ARGV, "DELETE", "/domains/d1"),
+        True,
+        "DELETE /domains",
+    )
+
+
+@pytest.mark.parametrize(
+    ("path", "command_type"),
+    [("emails", "POST /emails"), ("/emails?draft=1", "POST /emails"), ("/a/b/c", "POST /a")],
+)
+def test_a_rest_write_is_typed_by_its_first_path_segment(path: str, command_type: str) -> None:
+    assert plan_call(RESEND, ["POST", path]).command_type == command_type
+
+
+def test_exactly_the_arg_limits_are_allowed() -> None:
+    assert len(plan_call(GH, ["x"] * MAX_CONNECTOR_ARGS).args) == MAX_CONNECTOR_ARGS
+    assert plan_call(GH, ["api", "a" * MAX_CONNECTOR_ARG_CHARS]).command_type == "api"
+
+
+@pytest.mark.parametrize(
+    ("spec", "args", "message"),
+    [
+        (GH, ["x"] * (MAX_CONNECTOR_ARGS + 1), f"at most {MAX_CONNECTOR_ARGS} args per call"),
+        (
+            GH,
+            ["a" * (MAX_CONNECTOR_ARG_CHARS + 1)],
+            f"an arg is longer than {MAX_CONNECTOR_ARG_CHARS}",
+        ),
+        (GH, ["api", "a\0b"], "an arg contains a NUL byte"),
+        (RESEND, ["GET"], "a REST call is METHOD PATH [options]"),
+        (RESEND, ["trace", "/x"], "unsupported HTTP method 'trace'"),
+    ],
+)
+def test_a_refused_call_tells_the_agent_why(
+    spec: ConnectorSpec, args: list[str], message: str
+) -> None:
+    with pytest.raises(InvalidConnectorCallError) as refused:
+        plan_call(spec, args)
+
+    assert str(refused.value) == message
+
+
+def test_a_flag_with_its_value_attached_does_not_swallow_the_next_word() -> None:
+    assert plan_call(GH, ["--repo=o/r", "issue", "list"]).command_type == "issue list"
+
+
+def test_a_help_flag_after_a_flag_with_an_attached_value_is_help() -> None:
+    assert plan_call(GH, ["issue", "create", "--title=x", "--help"]).command_type == "help"
+
+
+def test_a_help_flag_that_is_the_only_flags_value_is_not_help() -> None:
+    assert plan_call(GH, ["--title", "--help"]).is_write
+
+
+def test_a_long_write_flag_matches_up_to_its_first_equals_only() -> None:
+    assert plan_call(GH, ["api", "/x", "--method=a=b"]).is_write
+
+
+def test_a_short_flag_that_is_not_a_write_flag_keeps_a_read() -> None:
+    assert not plan_call(GH, ["api", "/x", "-i"]).is_write
+
+
+def test_a_lone_dash_write_flag_never_matches_a_long_flag() -> None:
+    spec = make_connector_spec("cli", risk={"read_commands": ["api"], "write_flags": ["-"]})
+
+    assert not plan_call(spec, ["api", "--paginate"]).is_write
+    assert plan_call(spec, ["api", "-"]).is_write

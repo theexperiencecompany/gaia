@@ -86,7 +86,7 @@ def _read(plan: CallPlan) -> _Reading:
     args = list(plan.args)
     match plan.kind:
         case ConnectorKind.SDK:
-            script = args[1:] if args[:1] and args[0] in _SCRIPT_FLAGS else args
+            script = args[1:] if args and args[0] in _SCRIPT_FLAGS else args
             return _Reading(_SCRIPT_PHRASE, [], _SCRIPT_LABEL, " ".join(script))
         case ConnectorKind.REST:
             phrase, facts = _read_rest(args[0].upper(), args[1], args[2:])
@@ -97,7 +97,7 @@ def _read(plan: CallPlan) -> _Reading:
 
 
 def _read_rest(method: str, path: str, options: list[str]) -> tuple[str, list[ApprovalDetail]]:
-    segments = [s for s in path.split("?", 1)[0].split("/") if s and not _VERSION_SEGMENT.match(s)]
+    segments = [s for s in path.partition("?")[0].split("/") if s and not _VERSION_SEGMENT.match(s)]
     nouns = [s for s in segments if not _is_id(s)]
     facts: list[ApprovalDetail] = []
     verb = _METHOD_VERB[method]
