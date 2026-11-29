@@ -17,6 +17,7 @@ from app.models.connector_auth import CliLoginCredential, KeyCredential
 from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import Integration
 from app.services.connectors.binding import bind
+from app.services.connectors.catalog_guess import catalog_connectors_named
 from app.services.connectors.runner import RunnerFile, RunOutcome, RunRequest, RunResult
 from app.services.connectors.scripts.gaia_rest import AUTH_ENV, BASE_URL_ENV
 from app.services.connectors.service import (
@@ -24,7 +25,6 @@ from app.services.connectors.service import (
     ConnectorCallResult,
     ConnectorNotFoundError,
     build_run_request,
-    catalog_connectors_named,
     classify_failure,
     load_connector,
     run_with_credential,
@@ -419,6 +419,8 @@ async def test_anyone_loads_a_published_connector() -> None:
         ("AWS", ["aws-cli"]),
         ("amazonaws", ["aws-cli", "boto3"]),
         ("vercel", ["vercel-cli"]),
+        ("flyio", ["flyctl"]),
+        ("Fly.io", ["flyctl"]),
         ("com", []),
     ],
 )

@@ -308,7 +308,7 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
     ).toBeDefined();
     expect(screen.queryByText("Generic description")).toBeNull();
     expect(
-      screen.getByText("Only sent to api.fly.io and 1 more"),
+      screen.getByText("Only sent to api.fly.io and api.machines.dev"),
     ).toBeDefined();
     const link = screen.getByRole("link", { name: /get your api token/i });
     expect(link.getAttribute("href")).toBe(
@@ -322,7 +322,7 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
     renderCard("fly");
 
     const hosts = screen.getByRole("button", {
-      name: "Only sent to api.fly.io and 1 more",
+      name: "Only sent to api.fly.io and api.machines.dev",
     });
     act(() => hosts.focus());
 
@@ -339,7 +339,7 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
         connector: {
           ...drafted.connector,
           command: "flyctl ...",
-          installs: ["flyctl 0.3.40 from https://github.com/superfly/flyctl"],
+          installs: ["flyctl 0.3.40"],
         },
       },
     ];
@@ -347,10 +347,9 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
     renderCard("fly");
 
     expect(
-      screen.getByText(
-        "after installing flyctl 0.3.40 from https://github.com/superfly/flyctl",
-        { exact: false },
-      ),
+      screen.getByText("Installs flyctl 0.3.40 when it runs.", {
+        exact: false,
+      }),
     ).toBeDefined();
     expect(screen.getByText("flyctl ...")).toBeDefined();
   });

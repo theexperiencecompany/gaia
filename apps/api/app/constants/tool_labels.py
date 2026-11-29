@@ -141,6 +141,8 @@ TOOL_DISPLAY_NAMES: dict[str, str] = {
     "list_integrations": "Checking your integrations",
     "suggest_integrations": "Finding integrations",
     "connect_integration": "Connecting the integration",
+    "run_connector": "Running a connector command",
+    "define_connector": "Setting up the connector",
     "check_integrations_status": "Checking integration status",
     "disconnect_integration": "Disconnecting the account",
     "set_primary_integration_account": "Changing the primary account",

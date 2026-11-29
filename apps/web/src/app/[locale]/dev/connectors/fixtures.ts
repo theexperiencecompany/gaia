@@ -258,7 +258,7 @@ export function draftedKubectl(ownerId: string | null): MyIntegrationItem {
         },
       ],
       command: "kubectl ...",
-      installs: ["kubectl 1.31.2 from https://dl.k8s.io"],
+      installs: ["kubectl 1.31.2"],
     },
   };
 }
@@ -328,7 +328,6 @@ const CONNECTOR_TOOLS: Record<string, ConnectorTools> = {
     {
       name: "Runs scripts with Stripe",
       group: "asks_first",
-      detail: "Always asks first",
     },
   ],
 };

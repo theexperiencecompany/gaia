@@ -48,7 +48,7 @@ export function ConnectorToolList({
               {title}
             </h3>
             <div className="flex flex-wrap gap-2">
-              {rows.map(({ name, detail, approval_key: approvalKey }) => (
+              {rows.map(({ name, command, approval_key: approvalKey }) => (
                 <ToolChip
                   key={`${group}:${name}`}
                   onRemove={
@@ -58,8 +58,10 @@ export function ConnectorToolList({
                   }
                   removeLabel={`Revoke always allowed for ${name}`}
                 >
-                  <TruncatedText>
-                    {detail ? `${name} · ${detail}` : name}
+                  <TruncatedText
+                    fullText={command ? `${name} (${command})` : undefined}
+                  >
+                    {name}
                   </TruncatedText>
                 </ToolChip>
               ))}

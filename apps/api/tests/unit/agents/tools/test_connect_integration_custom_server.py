@@ -125,5 +125,6 @@ async def test_a_service_with_no_integration_is_told_to_be_defined_now_not_offer
 
     result = await _connect(ConnectMode.CONNECT)
 
-    assert "call define_connector now" in result
+    assert "bind define_connector and fetch_webpages" in result
+    assert "then call define_connector" in result
     assert "never ask the user whether to set it up" in result

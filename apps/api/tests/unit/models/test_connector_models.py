@@ -515,7 +515,7 @@ def test_the_card_shows_what_a_drafted_spec_installs_and_runs_but_vouches_for_a_
     drafted = ConnectorCardInfo.from_spec(spec, from_catalog=False)
     shipped = ConnectorCardInfo.from_spec(spec, from_catalog=True)
 
-    assert (drafted.installs, drafted.command) == (["pip openai 1.109.1"], "python3 -c <script>")
+    assert (drafted.installs, drafted.command) == (["openai 1.109.1"], "python3 -c <script>")
     assert (shipped.installs, shipped.command) == ([], None)
     assert ConnectorCardInfo.from_spec(make_connector_spec("cli"), from_catalog=False).command == (
         "gh ..."
@@ -701,7 +701,7 @@ def test_a_stored_connectors_card_shows_what_it_installs_and_runs() -> None:
     card = make_connector_doc("conn-1", "u1", make_connector_spec("sdk")).connector_card()
 
     assert card is not None
-    assert (card.installs, card.command) == (["pip openai 1.109.1"], "python3 -c <script>")
+    assert (card.installs, card.command) == (["openai 1.109.1"], "python3 -c <script>")
 
 
 def test_a_connector_response_asks_for_a_pasted_key() -> None:

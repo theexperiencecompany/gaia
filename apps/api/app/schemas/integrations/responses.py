@@ -236,7 +236,10 @@ class ConnectorToolEntry(BaseModel):
 
     name: str
     group: ConnectorToolGroup
-    detail: str | None = Field(default=None, description="A note shown beside the name.")
+    command: str | None = Field(
+        default=None,
+        description="The raw command or endpoint behind a worded row, or its other spellings.",
+    )
     approval_key: str | None = Field(
         default=None,
         description="Key of the user's stored approval for this row; clearing it revokes the choice.",

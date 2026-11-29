@@ -12,7 +12,34 @@ from app.schemas.integrations.responses import ConnectorToolEntry, ConnectorTool
 from app.services.hil.tool_key import ConnectorCommand, parse_hil_tool_key
 
 REST_READS_ROW = "Read any of your data"
-SDK_ROW_DETAIL = "Always asks first"
+_REST_VERBS = {"POST": "Create", "PUT": "Update", "PATCH": "Update", "DELETE": "Delete"}
+# Spellings of one subcommand a CLI accepts, folded onto the one shown.
+_ALIASES = {"ls": "list"}
+
+
+def _human_label(command_type: str) -> str:
+    """Word a stored approval's command type for a person: "POST /emails" is "Create emails", "pr create" is "Create pr"."""
+    method, _, path = command_type.partition(" /")
+    if path and method in _REST_VERBS:
+        return f"{_REST_VERBS[method]} {path}"
+    *objects, verb = command_type.split()
+    return " ".join([verb.capitalize(), *objects])
+
+
+def _one_per_command(reads: list[str], group: ConnectorToolGroup) -> list[ConnectorToolEntry]:
+    """Show each read once however many spellings the spec lists ("ls" and "list"), the others in its tooltip."""
+    spellings: dict[tuple[str, ...], list[str]] = {}
+    for read in reads:
+        folded = tuple(_ALIASES.get(word, word) for word in read.split())
+        spellings.setdefault(folded, []).append(read)
+    return [
+        ConnectorToolEntry(
+            name=next((r for r in forms if r.split()[-1] not in _ALIASES), forms[0]),
+            group=group,
+            command=", ".join(forms) if len(forms) > 1 else None,
+        )
+        for forms in spellings.values()
+    ]
 
 
 def _approved_commands(
@@ -25,7 +52,12 @@ def _approved_commands(
         if isinstance(command, ConnectorCommand) and command.connector_id == connector_id:
             group = ConnectorToolGroup.ASKS_FIRST if asks else ConnectorToolGroup.ALWAYS_ALLOWED
             entries.append(
-                ConnectorToolEntry(name=command.command_type, group=group, approval_key=key)
+                ConnectorToolEntry(
+                    name=_human_label(command.command_type),
+                    group=group,
+                    command=command.command_type,
+                    approval_key=key,
+                )
             )
     return entries
 
@@ -45,7 +77,6 @@ def build_connector_tool_list(
                 ConnectorToolEntry(
                     name=f"Runs scripts with {connector_name}",
                     group=ConnectorToolGroup.ASKS_FIRST,
-                    detail=SDK_ROW_DETAIL,
                 )
             ]
         case CliConnectorSpec():
@@ -57,6 +88,6 @@ def build_connector_tool_list(
             reads = [REST_READS_ROW]
             read_group = ConnectorToolGroup.RUNS_FREELY
     return [
-        *(ConnectorToolEntry(name=read, group=read_group) for read in reads),
+        *_one_per_command(reads, read_group),
         *_approved_commands(connector_id, overrides),
     ]

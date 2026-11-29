@@ -43,6 +43,7 @@ from app.models.integration_models import (
 from app.models.mcp_config import AuthType, McpProbeResult
 from app.models.oauth_models import OAuthIntegration
 from app.models.tool_card_registry import tool_card
+from app.services.connectors.catalog_guess import resolve_catalog_connector
 from app.services.device.bridge import online_device_ids
 from app.services.device.device_service import (
     list_device_servers,
@@ -346,21 +347,19 @@ async def connect_integration(
         connections_to_initiate: list[tuple[OAuthIntegration, ConnectStep]] = []
 
         for integration_id in integration_ids:
-            integration = next(
-                (integ for integ in all_integrations() if integ.id.lower() == integration_id),
-                None,
-            )
+            integration, custom = await _find_integration(integration_id, user_id)
+            if custom:
+                results.append(await _connect_custom_server(custom, user_id, mode))
+                continue
 
             if not integration:
-                custom = await _users_custom_server(integration_id, user_id)
-                if custom:
-                    results.append(await _connect_custom_server(custom, user_id, mode))
-                    continue
                 results.append(
                     f"❌ '{integration_id}' not found. If it is a catalogue service, look its id up "
                     "with find_integration. If GAIA has no integration for it, that is not a "
-                    f"dead end: call {DEFINE_CONNECTOR_TOOL} now to define it through its CLI, "
-                    "REST API or SDK, which shows the user its connect card in this run, and "
+                    f"dead end: bind {DEFINE_CONNECTOR_TOOL} and fetch_webpages with one "
+                    "retrieve_tools call by exact name (no search), read the provider's docs with "
+                    f"fetch_webpages, then call {DEFINE_CONNECTOR_TOOL} to define it through its "
+                    "CLI, REST API or SDK. That shows the user its connect card in this run; "
                     "never ask the user whether to set it up."
                 )
                 continue
@@ -482,6 +481,19 @@ async def _users_custom_server(integration_id: str, user_id: str) -> Integration
     if not await user_integration_repository.exists(user_id, integration_id):
         return None
     return await integration_repository.get_custom(integration_id)
+
+
+async def _find_integration(
+    integration_id: str, user_id: str
+) -> tuple[OAuthIntegration | None, Integration | None]:
+    """Resolve an id the model gave to a catalogue entry or the user's own server; a near-miss name ("flyio") counts."""
+    catalog = next((i for i in all_integrations() if i.id.lower() == integration_id), None)
+    if catalog:
+        return catalog, None
+    custom = await _users_custom_server(integration_id, user_id)
+    if custom:
+        return None, custom
+    return resolve_catalog_connector(integration_id), None
 
 
 async def _connect_custom_server(integration: Integration, user_id: str, mode: ConnectMode) -> str:

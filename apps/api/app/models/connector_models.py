@@ -499,9 +499,7 @@ def sdk_interpreter(runtime: SdkRuntime) -> str:
 
 
 def _install_line(package: InstallPackage) -> str:
-    if package.manager is PackageManager.BINARY:
-        return f"{package.name} {package.version} from {package.url}"
-    return f"{package.manager.value} {package.name} {package.version}"
+    return f"{package.name} {package.version}"
 
 
 def _command_shape(spec: ConnectorSpec) -> str | None:

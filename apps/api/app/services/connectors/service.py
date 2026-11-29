@@ -5,7 +5,6 @@ from enum import StrEnum
 import re
 import shlex
 
-from app.config.oauth_config import all_integrations
 from app.constants.connectors import (
     CONNECTOR_CALL_TIMEOUT_SECONDS,
     CONNECTOR_STDERR_HEAD_BYTES,
@@ -17,7 +16,6 @@ from app.constants.log_tags import LogTag
 from app.models.connector_auth import CliLoginCredential, ConnectorCredential
 from app.models.connector_models import CliConnectorSpec, ConnectorSpec
 from app.models.connector_terminal import ConnectorTerminal
-from app.models.oauth_models import OAuthIntegration
 from app.services.connectors.binding import Binding, bind, refreshed_login, secrets_in_file
 from app.services.connectors.commands import plan_call
 from app.services.connectors.install import install_hosts
@@ -85,17 +83,6 @@ class ConnectorCallResult:
         return ConnectorTerminal(
             command=self.command, stdout=self.stdout, stderr=self.stderr, exit_code=self.exit_code
         )
-
-
-def catalog_connectors_named(word: str) -> list[OAuthIntegration]:
-    """Return the catalog connectors a guessed id means: "vercel" is vercel-cli, "stripe" both Stripe's."""
-    word = word.lower().strip()
-    return [
-        i
-        for i in all_integrations()
-        if i.connector_config is not None
-        and word in (i.id.split("-")[0], i.connector_config.provider_domain.split(".")[0])
-    ]
 
 
 def spec_is_trusted(integration: ResolvedIntegration, user_id: str | None) -> bool:

@@ -79,13 +79,15 @@ def extract_identity(extractor: IdentityExtractor, stdout: str) -> str | None:
     return None
 
 
-def failure_copy(name: str, failure: CallFailure, kind: AuthKind) -> str:
+def failure_copy(name: str, failure: CallFailure, kind: AuthKind, secret_fields: int = 1) -> str:
     """Say in one short sentence why the credential could not be verified."""
     noun = _CREDENTIAL_NOUN[kind]
     match failure:
         case CallFailure.AUTH:
             if kind is AuthKind.CLI_LOGIN:
                 return f"{name} didn't accept the sign-in. Sign in again."
+            if secret_fields > 1:
+                return f"{name} refused these credentials, so check you copied all of them."
             return f"{name} refused this key, so check you copied all of it."
         case CallFailure.INSTALL:
             return f"GAIA couldn't install {name}'s tools, so it couldn't check the {noun}. Try again shortly."
@@ -144,7 +146,14 @@ async def verify_and_store(
             ),
         )
         return connect_error(
-            connector_id, doc.name, failure_copy(doc.name, result.failure, credential.kind)
+            connector_id,
+            doc.name,
+            failure_copy(
+                doc.name,
+                result.failure,
+                credential.kind,
+                len(credential.values) if isinstance(credential, KeyCredential) else 1,
+            ),
         )
     identity = extract_identity(spec.verify.identity, result.stdout) or _UNNAMED_ACCOUNT
     await MCPTokenStore(user_id).store_connector_credential(

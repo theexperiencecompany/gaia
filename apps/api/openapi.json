@@ -7582,7 +7582,7 @@
             "description": "Key of the user's stored approval for this row; clearing it revokes the choice.",
             "title": "Approval Key"
           },
-          "detail": {
+          "command": {
             "anyOf": [
               {
                 "type": "string"
@@ -7591,8 +7591,8 @@
                 "type": "null"
               }
             ],
-            "description": "A note shown beside the name.",
-            "title": "Detail"
+            "description": "The raw command or endpoint behind a worded row, or its other spellings.",
+            "title": "Command"
           },
           "group": {
             "$ref": "#/components/schemas/ConnectorToolGroup"

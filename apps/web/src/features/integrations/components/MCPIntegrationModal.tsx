@@ -163,8 +163,7 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
                 New Integration
               </Modal.Heading>
               <p className="text-sm font-normal text-zinc-400">
-                Use the Model Context Protocol to extend GAIA&apos;s
-                capabilities with external data and tools
+                Connect a server that gives GAIA new tools
               </p>
             </Modal.Header>
 

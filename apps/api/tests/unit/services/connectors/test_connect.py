@@ -273,6 +273,13 @@ def test_a_json_path_that_names_no_value_finds_no_identity(json_path: str, stdou
     assert extract_identity(IdentityExtractor(json_path=json_path), stdout) is None
 
 
+def test_a_refusal_of_several_fields_says_credentials_not_key() -> None:
+    assert (
+        failure_copy("AWS", CallFailure.AUTH, AuthKind.KEY, secret_fields=2)
+        == "AWS refused these credentials, so check you copied all of them."
+    )
+
+
 @pytest.mark.parametrize(
     ("failure", "kind", "copy"),
     [

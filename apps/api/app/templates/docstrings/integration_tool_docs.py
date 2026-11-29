@@ -108,7 +108,8 @@ PARAMETERS:
 The user signs in through a card (or a single-use link on text-only platforms); this
 tool never connects anything by itself. To remove an account, use disconnect_integration.
 A service with no integration here, not even a ready-made connector, is connected
-with define_connector instead.
+with define_connector instead (bind define_connector and fetch_webpages with one
+retrieve_tools call by exact name, read the provider's docs, then define it).
 """
 
 CHECK_INTEGRATIONS_STATUS = """

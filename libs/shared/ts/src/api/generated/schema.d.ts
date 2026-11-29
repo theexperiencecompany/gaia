@@ -9689,10 +9689,10 @@ export interface components {
              */
             approval_key?: string | null;
             /**
-             * Detail
-             * @description A note shown beside the name.
+             * Command
+             * @description The raw command or endpoint behind a worded row, or its other spellings.
              */
-            detail?: string | null;
+            command?: string | null;
             group: components["schemas"]["ConnectorToolGroup"];
             /** Name */
             name: string;

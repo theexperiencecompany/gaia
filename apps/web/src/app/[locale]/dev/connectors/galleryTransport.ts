@@ -83,7 +83,9 @@ function fieldProblem(
   if (!method) return `${integration.name} connects by signing in`;
   const values = Object.values(entered);
   if (values.some((value) => value.includes(REFUSED_KEY_MARKER))) {
-    return `${integration.name} refused this key, so check you copied all of it.`;
+    return method.fields.length > 1
+      ? `${integration.name} refused these credentials, so check you copied all of them.`
+      : `${integration.name} refused this key, so check you copied all of it.`;
   }
   const missing = method.fields.find((field) => !entered[field.name]?.trim());
   if (!missing) return null;

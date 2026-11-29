@@ -9,6 +9,8 @@ import { TruncatedText } from "@/components/shared/TruncatedText";
 import { toneVariants } from "@/components/shared/tone";
 import { keyLinkLabel } from "@/features/integrations/utils/connectMethods";
 
+const MAX_INLINE_HOSTS = 2;
+
 interface ConnectorKeyInfoProps {
   connector: ConnectorCardInfo;
   /** The key method on show, whose page the link opens; null when the user signs in instead. */
@@ -23,11 +25,12 @@ export function ConnectorKeyInfo({
   connector,
   keyMethod,
 }: ConnectorKeyInfoProps) {
-  const [firstHost, ...otherHosts] = connector.allowedHosts;
+  const shownHosts = connector.allowedHosts.slice(0, MAX_INLINE_HOSTS);
+  const hiddenHostCount = connector.allowedHosts.length - shownHosts.length;
   const hostsLabel =
-    otherHosts.length > 0
-      ? `Only sent to ${firstHost} and ${otherHosts.length} more`
-      : `Only sent to ${firstHost}`;
+    hiddenHostCount > 0
+      ? `Only sent to ${shownHosts.join(", ")} +${hiddenHostCount} more`
+      : `Only sent to ${shownHosts.join(" and ")}`;
   return (
     <div className="flex flex-col gap-1.5 text-xs text-zinc-500">
       <span className="flex min-w-0 items-center gap-1">
@@ -76,7 +79,7 @@ function RunsCommand({ command, installs }: RunsCommandProps) {
       <span className="min-w-0 break-words">
         Runs <span className="font-mono">{command}</span>
         {installs && installs.length > 0 && (
-          <> after installing {installs.join(", ")}</>
+          <>. Installs {installs.join(", ")} when it runs.</>
         )}
       </span>
     </span>

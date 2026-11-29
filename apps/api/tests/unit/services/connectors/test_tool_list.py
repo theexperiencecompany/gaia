@@ -32,8 +32,12 @@ def test_a_stored_approval_lists_its_command_under_the_choice_made() -> None:
 
     allowed = [e for e in entries if e.group == ConnectorToolGroup.ALWAYS_ALLOWED]
     asks = [e for e in entries if e.group == ConnectorToolGroup.ASKS_FIRST]
-    assert [(e.name, e.approval_key) for e in allowed] == [("pr create", "connector:c1:pr create")]
-    assert [(e.name, e.approval_key) for e in asks] == [("issue close", "connector:c1:issue close")]
+    assert [(e.name, e.command, e.approval_key) for e in allowed] == [
+        ("Create pr", "pr create", "connector:c1:pr create")
+    ]
+    assert [(e.name, e.command, e.approval_key) for e in asks] == [
+        ("Close issue", "issue close", "connector:c1:issue close")
+    ]
 
 
 def test_another_connectors_approvals_are_not_listed() -> None:
@@ -53,7 +57,8 @@ def test_a_rest_connector_lists_reads_and_the_endpoints_approved() -> None:
     entries = _build(RESEND, {"connector:c1:POST /emails": False})
 
     assert _names(entries, ConnectorToolGroup.RUNS_FREELY) == ["Read any of your data"]
-    assert _names(entries, ConnectorToolGroup.ALWAYS_ALLOWED) == ["POST /emails"]
+    allowed = [e for e in entries if e.group == ConnectorToolGroup.ALWAYS_ALLOWED]
+    assert [(e.name, e.command) for e in allowed] == [("Create emails", "POST /emails")]
 
 
 def test_an_sdk_is_one_row_that_always_asks_first() -> None:
@@ -62,4 +67,17 @@ def test_an_sdk_is_one_row_that_always_asks_first() -> None:
     assert [(e.name, e.group, e.approval_key) for e in entries] == [
         ("Runs scripts with Connector", ConnectorToolGroup.ASKS_FIRST, None)
     ]
-    assert entries[0].detail == "Always asks first"
+
+
+def test_alias_spellings_of_one_read_show_as_one_chip_with_both_in_the_tooltip() -> None:
+    spec = make_connector_spec(
+        "cli", risk={"read_commands": ["ls", "list", "project ls", "project list", "api"]}
+    )
+
+    entries = _build(spec)
+
+    assert [(e.name, e.command) for e in entries] == [
+        ("list", "ls, list"),
+        ("project list", "project ls, project list"),
+        ("api", None),
+    ]
