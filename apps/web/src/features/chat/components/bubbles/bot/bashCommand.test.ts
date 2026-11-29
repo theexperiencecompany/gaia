@@ -57,12 +57,7 @@ describe("describeBashCommand", () => {
       "Running cat log.txt",
       "Ran cat log.txt",
     ],
-    [
-      "curl -sS https://x.dev | jq .",
-      "curl",
-      "Running curl https://x.dev",
-      "Ran curl https://x.dev",
-    ],
+    ["curl -sS https://x.dev | jq .", "curl", "GET x.dev", "GET x.dev"],
     [
       'echo "a && b" && git push',
       "echo",
@@ -109,5 +104,143 @@ describe("describeBashCommand", () => {
 
   it("has no program for a command that is only environment assignments", () => {
     expect(describeBashCommand("FOO=1").program).toBeNull();
+  });
+});
+
+describe("describeBashCommand HTTP requests", () => {
+  it.each([
+    ["curl https://api.github.com/user", "GET", "api.github.com", "/user"],
+    [
+      "curl -X POST https://api.example.com/v1/items",
+      "POST",
+      "api.example.com",
+      "/v1/items",
+    ],
+    [
+      "curl --request PATCH https://api.example.com/items/3",
+      "PATCH",
+      "api.example.com",
+      "/items/3",
+    ],
+    [
+      "curl -XDELETE https://api.example.com/items/3",
+      "DELETE",
+      "api.example.com",
+      "/items/3",
+    ],
+    [
+      "curl -d 'name=x' https://api.example.com/items",
+      "POST",
+      "api.example.com",
+      "/items",
+    ],
+    [
+      "curl --json '{\"a\":1}' https://api.example.com/items",
+      "POST",
+      "api.example.com",
+      "/items",
+    ],
+    [
+      "curl -X GET -d x https://api.example.com/items",
+      "GET",
+      "api.example.com",
+      "/items",
+    ],
+    [
+      "curl -H 'Accept: application/json' -o out.json https://api.example.com/a",
+      "GET",
+      "api.example.com",
+      "/a",
+    ],
+    [
+      "curl -sS -L https://api.example.com/a?token=secret&x=1",
+      "GET",
+      "api.example.com",
+      "/a",
+    ],
+    ["curl --url https://api.example.com/b", "GET", "api.example.com", "/b"],
+    [
+      "curl 'https://api.example.com/quoted?key=abc'",
+      "GET",
+      "api.example.com",
+      "/quoted",
+    ],
+    ["curl http://localhost:3000/health", "GET", "localhost:3000", "/health"],
+    ["wget https://example.com/file.zip", "GET", "example.com", "/file.zip"],
+    [
+      "wget --post-data='a=1' https://example.com/submit",
+      "POST",
+      "example.com",
+      "/submit",
+    ],
+    [
+      "wget --method=PUT https://example.com/item",
+      "PUT",
+      "example.com",
+      "/item",
+    ],
+    [
+      "http POST api.example.com/users name=ana",
+      "POST",
+      "api.example.com",
+      "/users",
+    ],
+    ["http api.example.com/users", "GET", "api.example.com", "/users"],
+    [
+      "http DELETE https://api.example.com/users/9",
+      "DELETE",
+      "api.example.com",
+      "/users/9",
+    ],
+    ["https --json PUT api.example.com/x a=1", "PUT", "api.example.com", "/x"],
+    ["xh PATCH api.example.com/y", "PATCH", "api.example.com", "/y"],
+    ["xh api.example.com/z token==abc", "POST", "api.example.com", "/z"],
+    [
+      "FOO=1 curl -X DELETE https://api.example.com/d",
+      "DELETE",
+      "api.example.com",
+      "/d",
+    ],
+    [
+      "cd app && curl -X PUT https://api.example.com/e",
+      "PUT",
+      "api.example.com",
+      "/e",
+    ],
+  ])("%s -> %s %s%s", (command, method, target, path) => {
+    const expected = `${method} ${target}${path}`;
+    expect(describeBashCommand(command).http).toEqual({
+      method,
+      host: target.split(":")[0],
+      target: `${target}${path}`,
+    });
+    expect(describeBashCommand(command).ranTitle).toBe(expected);
+    expect(describeBashCommand(command).runningTitle).toBe(expected);
+  });
+
+  it("keeps an unresolved URL as typed, without its query, and no host", () => {
+    expect(describeBashCommand('curl "$API/user?key=secret"').http).toEqual({
+      method: "GET",
+      host: null,
+      target: "$API/user",
+    });
+  });
+
+  it("titles a client run that names no URL as the program, not a request", () => {
+    const description = describeBashCommand("curl --version");
+    expect(description.http).toBeNull();
+    expect(description.ranTitle).toBe("Ran curl");
+  });
+
+  it("does not take a file or header value for the URL", () => {
+    expect(
+      describeBashCommand("curl -o report.json -H 'X-A: b' https://h.io/r")
+        .http,
+    ).toEqual({ method: "GET", host: "h.io", target: "h.io/r" });
+  });
+
+  it("gives a non-HTTP program no http description", () => {
+    expect(describeBashCommand("npm test").http).toBeNull();
+    expect(describeBashCommand("cd app").http).toBeNull();
   });
 });

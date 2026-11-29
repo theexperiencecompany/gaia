@@ -12,6 +12,7 @@ import { ChevronDown, ShieldAlertIcon } from "@/components/shared/icons";
 import { CompactMarkdown } from "@/components/ui/CompactMarkdown";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { BashProgramTile } from "./BashProgramTile";
+import { HttpMethodChip, HttpRequestTile } from "./HttpRequestTile";
 import { OutputTruncatedNote } from "./OutputTruncatedNote";
 import {
   type BashFailure,
@@ -93,6 +94,9 @@ function ToolCallIcon({
   call: ToolCallsDataEntryData;
   display: ToolCallDisplay;
 }>) {
+  if (display.bash?.description.http) {
+    return <HttpRequestTile http={display.bash.description.http} />;
+  }
   if (display.bash) {
     return <BashProgramTile description={display.bash.description} />;
   }
@@ -158,6 +162,9 @@ function ToolCallHeader({
         >
           {display.primaryLabel}
         </p>
+        {bash?.description.http && (
+          <HttpMethodChip method={bash.description.http.method} />
+        )}
         {hasDetails && (
           <ChevronDown
             className={`text-zinc-500 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}

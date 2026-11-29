@@ -1277,6 +1277,7 @@
 @source "../../../features/chat/components/bubbles/bot/FollowUpActions.tsx";
 @source "../../../features/chat/components/bubbles/bot/GoogleDocsSection.tsx";
 @source "../../../features/chat/components/bubbles/bot/HandoffPrompt.tsx";
+@source "../../../features/chat/components/bubbles/bot/HttpRequestTile.tsx";
 @source "../../../features/chat/components/bubbles/bot/ImageBubble.tsx";
 @source "../../../features/chat/components/bubbles/bot/IntegrationConnectionPrompt.tsx";
 @source "../../../features/chat/components/bubbles/bot/LiveKeyboard.tsx";

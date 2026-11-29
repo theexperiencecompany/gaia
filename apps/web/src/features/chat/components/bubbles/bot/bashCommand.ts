@@ -1,3 +1,12 @@
+/** An HTTP request a command makes: its method and the host and path it targets, query string dropped. */
+export interface HttpRequestDescription {
+  method: string;
+  /** The URL's host, or null when the URL does not parse to one (a `$VAR` or a template). */
+  host: string | null;
+  /** `host/path` for a parsed URL, else the URL as typed without its query; empty when the command names none. */
+  target: string;
+}
+
 export interface BashCommandDescription {
   /** The program the command runs, as typed (`npx` for `npx vitest`); null when it runs none. */
   program: string | null;
@@ -5,6 +14,8 @@ export interface BashCommandDescription {
   iconProgram: string | null;
   runningTitle: string;
   ranTitle: string;
+  /** Set when the program is an HTTP client (curl, wget, httpie, xh). */
+  http: HttpRequestDescription | null;
 }
 
 const COMMAND_OPERATORS = ["&&", "||", ";", "|", "&", "\n"] as const;
@@ -53,6 +64,134 @@ const MODULE_FLAG = "-m";
 
 // A subcommand that is only a verb for the word after it (`npm run build`).
 const COMPOUND_SUBCOMMANDS = new Set(["run", "exec", "dlx", "compose", "x"]);
+
+// Flags of each HTTP client, split by what they do with the word after them.
+interface HttpFlagSpec {
+  method: readonly string[];
+  body: readonly string[];
+  value: readonly string[];
+}
+const CURL_FLAGS: HttpFlagSpec = {
+  method: ["-X", "--request"],
+  body: [
+    "-d",
+    "--data",
+    "--data-raw",
+    "--data-binary",
+    "--data-urlencode",
+    "--json",
+    "-F",
+    "--form",
+  ],
+  value: [
+    "-H",
+    "--header",
+    "-o",
+    "--output",
+    "-u",
+    "--user",
+    "-A",
+    "--user-agent",
+    "-e",
+    "--referer",
+    "-b",
+    "--cookie",
+    "-c",
+    "--cookie-jar",
+    "-m",
+    "--max-time",
+    "--connect-timeout",
+    "-w",
+    "--write-out",
+    "-x",
+    "--proxy",
+    "-T",
+    "--upload-file",
+    "-z",
+    "--time-cond",
+    "-r",
+    "--range",
+    "-E",
+    "--cert",
+    "--resolve",
+    "--retry",
+    "-K",
+    "--config",
+    "-D",
+    "--dump-header",
+    "--cacert",
+  ],
+};
+const WGET_FLAGS: HttpFlagSpec = {
+  method: ["--method"],
+  body: ["--post-data", "--post-file", "--body-data", "--body-file"],
+  value: [
+    "-O",
+    "--output-document",
+    "-o",
+    "--output-file",
+    "-a",
+    "--append-output",
+    "-P",
+    "--directory-prefix",
+    "-t",
+    "--tries",
+    "-T",
+    "--timeout",
+    "-U",
+    "--user-agent",
+    "-e",
+    "--execute",
+    "-w",
+    "--wait",
+    "--header",
+    "--referer",
+    "--user",
+    "--password",
+    "--load-cookies",
+    "--save-cookies",
+    "-i",
+    "--input-file",
+  ],
+};
+// httpie and xh: the method is a positional word, and body data is `key=value` items after the URL.
+const HTTPIE_FLAGS: HttpFlagSpec = {
+  method: [],
+  body: [],
+  value: [
+    "-a",
+    "--auth",
+    "-A",
+    "--auth-type",
+    "-o",
+    "--output",
+    "-p",
+    "--print",
+    "--timeout",
+    "--proxy",
+    "--verify",
+    "--session",
+    "--session-read-only",
+    "--cert",
+    "--cert-key",
+    "--max-redirects",
+    "--format-options",
+    "--ciphers",
+  ],
+};
+const HTTP_CLIENT_FLAGS: Record<string, HttpFlagSpec> = {
+  curl: CURL_FLAGS,
+  wget: WGET_FLAGS,
+  http: HTTPIE_FLAGS,
+  https: HTTPIE_FLAGS,
+  xh: HTTPIE_FLAGS,
+};
+const HTTPIE_CLIENTS = new Set(["http", "https", "xh"]);
+const HTTP_METHOD_WORD = /^[A-Z]+$/;
+const SCHEMED_URL = /^https?:\/\//i;
+const SCHEMELESS_HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/|$)/i;
+const DEFAULT_HTTP_METHOD = "GET";
+const BODY_METHOD = "POST";
 
 const GENERIC_RUNNING_TITLE = "Running a command";
 const GENERIC_RAN_TITLE = "Ran a command";
@@ -169,6 +308,105 @@ function titleSubject(program: string, args: readonly string[]): string {
   return compound ? `${program} ${first} ${second}` : `${program} ${first}`;
 }
 
+function unquote(word: string): string {
+  const quoted = /^(["'])(.*)\1$/.exec(word);
+  return quoted ? quoted[2] : word;
+}
+
+/** The host and path of a URL word, query string dropped; null when it is not a URL. */
+function urlTarget(
+  word: string,
+): Pick<HttpRequestDescription, "host" | "target"> {
+  const withScheme = SCHEMED_URL.test(word)
+    ? word
+    : SCHEMELESS_HOST.test(word)
+      ? `https://${word}`
+      : null;
+  const parsed = withScheme ? parseUrl(withScheme) : null;
+  if (!parsed) return { host: null, target: word.split("?")[0] };
+  const path = parsed.pathname === "/" ? "" : parsed.pathname;
+  return { host: parsed.hostname, target: `${parsed.host}${path}` };
+}
+
+// A URL the parser rejects is an unresolved template, not a failure: the row shows it unparsed.
+function parseUrl(value: string): URL | null {
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+}
+
+/** The flag-value pairs of one HTTP client invocation: its method flag, whether a body flag was given, and its plain words. */
+function scanHttpArgs(
+  spec: HttpFlagSpec,
+  args: readonly string[],
+): { flagMethod: string | null; bodyFlag: boolean; words: string[] } {
+  let flagMethod: string | null = null;
+  let bodyFlag = false;
+  const words: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (REDIRECT.test(arg)) continue;
+    if (!arg.startsWith("-")) {
+      words.push(unquote(arg));
+      continue;
+    }
+    const isLong = arg.startsWith("--");
+    const equals = arg.indexOf("=");
+    const name = isLong
+      ? equals > 0
+        ? arg.slice(0, equals)
+        : arg
+      : arg.slice(0, 2);
+    const attached = isLong
+      ? equals > 0
+        ? arg.slice(equals + 1)
+        : undefined
+      : arg.length > 2
+        ? arg.slice(2)
+        : undefined;
+    const takesValue = [...spec.method, ...spec.body, ...spec.value].includes(
+      name,
+    );
+    if (!takesValue) continue;
+    const value = attached ?? args[++i];
+    if (value === undefined) break;
+    if (spec.method.includes(name)) flagMethod = unquote(value).toUpperCase();
+    if (spec.body.includes(name)) bodyFlag = true;
+  }
+  return { flagMethod, bodyFlag, words };
+}
+
+/** An HTTP client's request: its method (flag, httpie positional, or the body's default) and its URL's host and path. */
+function describeHttpRequest(
+  program: string,
+  spec: HttpFlagSpec,
+  args: readonly string[],
+): HttpRequestDescription {
+  const { flagMethod, bodyFlag, words } = scanHttpArgs(spec, args);
+  const httpie = HTTPIE_CLIENTS.has(program);
+  let positionalMethod: string | null = null;
+  if (httpie && words.length > 1 && HTTP_METHOD_WORD.test(words[0])) {
+    positionalMethod = words.shift() ?? null;
+  }
+  const url = httpie
+    ? words[0]
+    : (words.find(
+        (word) => SCHEMED_URL.test(word) || SCHEMELESS_HOST.test(word),
+      ) ?? words[0]);
+  const itemsGiven = httpie && words.slice(1).some((word) => /[=:]/.test(word));
+  const bodyGiven = httpie ? itemsGiven : bodyFlag;
+  const method =
+    flagMethod ??
+    positionalMethod ??
+    (bodyGiven ? BODY_METHOD : DEFAULT_HTTP_METHOD);
+  return {
+    method,
+    ...(url === undefined ? { host: null, target: "" } : urlTarget(url)),
+  };
+}
+
 /** What a shell command runs: its program, the logo's program, and the row's titles. */
 export function describeBashCommand(command: string): BashCommandDescription {
   const commands = splitCommands(command)
@@ -184,6 +422,7 @@ export function describeBashCommand(command: string): BashCommandDescription {
       iconProgram: null,
       runningTitle: GENERIC_RUNNING_TITLE,
       ranTitle: GENERIC_RAN_TITLE,
+      http: null,
     };
   }
   const program = baseName(lead);
@@ -193,6 +432,20 @@ export function describeBashCommand(command: string): BashCommandDescription {
       iconProgram: program,
       runningTitle: CHANGING_DIRECTORY_TITLE,
       ranTitle: CHANGED_DIRECTORY_TITLE,
+      http: null,
+    };
+  }
+  const httpSpec = HTTP_CLIENT_FLAGS[program];
+  const http = httpSpec ? describeHttpRequest(program, httpSpec, args) : null;
+  // A client run without a URL (`curl --version`) is titled as the program, not as a request.
+  if (http?.target) {
+    const title = `${http.method} ${http.target}`;
+    return {
+      program,
+      iconProgram: program,
+      runningTitle: title,
+      ranTitle: title,
+      http,
     };
   }
   const subject = titleSubject(program, args);
@@ -201,5 +454,6 @@ export function describeBashCommand(command: string): BashCommandDescription {
     iconProgram: launchedTool(program, args) ?? program,
     runningTitle: `Running ${subject}`,
     ranTitle: `Ran ${subject}`,
+    http: null,
   };
 }
