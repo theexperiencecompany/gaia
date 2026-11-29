@@ -1,6 +1,6 @@
 """Connector calls: a connect is the card, reads never ask, each write command type asks until always-allowed."""
 
-import json
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -9,11 +9,13 @@ from app.agents.tools.core.registry import ToolRegistry
 from app.constants.connectors import DEFINE_CONNECTOR_TOOL, RUN_CONNECTOR_TOOL
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.integrations import CONNECT_INTEGRATION_TOOL
-from app.models.hil_models import ApprovalDescription, HILMode, HILPreferences
+from app.models.conversation_log_models import ApprovalRequested
+from app.models.hil_models import ApprovalProposal, HILMode, HILPreferences
 from app.models.integration_models import Integration
 from app.services.connectors.commands import plan_call
-from app.services.hil.connector_describe import describe_connector_call
-from app.services.hil.connector_risk import read_connector_call
+from app.services.connectors.service import load_connector
+from app.services.hil.connector_risk import ConnectorCall, read_connector_call, replaces_connector
+from app.services.hil.gate import decide_tool_call
 from app.services.hil.policy import (
     GatingPolicy,
     asks_every_time,
@@ -21,9 +23,9 @@ from app.services.hil.policy import (
     resolve_policy,
 )
 from app.services.hil.utils import unpack_tool_call
-from tests.connector_factories import ConnectorPreset, make_connector_doc, make_connector_spec
+from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 
-from .conftest import USER_ID, make_request
+from .conftest import GATE_MODULE, USER_ID, GateSeams, make_request
 
 CONNECTOR_ID = "c0ffee00-0000-4000-8000-000000000001"
 RISK_MODULE = "app.services.hil.connector_risk"
@@ -57,7 +59,9 @@ def _connector_exists():
 
 
 def _prefs(mode: HILMode, **overrides: bool) -> AsyncMock:
-    return AsyncMock(return_value=HILPreferences(mode=mode, tool_overrides=overrides))
+    """Serve these preferences for the caller and the defaults for anyone else."""
+    mine = HILPreferences(mode=mode, tool_overrides=overrides)
+    return AsyncMock(side_effect=lambda user_id: mine if user_id == USER_ID else HILPreferences())
 
 
 async def _policy(request, tool_name: str = RUN_CONNECTOR_TOOL) -> GatingPolicy:
@@ -89,6 +93,15 @@ async def test_always_allow_covers_only_that_command_type_on_that_connector() ->
     assert (same, other) == ("allow", "ask")
 
 
+async def test_always_allow_mode_runs_a_write_unless_the_user_said_to_ask_for_that_type() -> None:
+    asked = {f"connector:{CONNECTOR_ID}:pr create": True}
+    with patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs("always_allow", **asked)):
+        flagged = await _policy(_call(["pr", "create"]))
+        other = await _policy(_call(["repo", "delete", "o/r"]))
+
+    assert (flagged, other) == ("ask", "allow")
+
+
 async def test_a_write_flag_turns_a_listed_read_into_an_asking_write() -> None:
     with patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs("always_ask")):
         policy = await _policy(_call(["api", "/repos/o/r/issues", "-X", "POST"]))
@@ -113,87 +126,40 @@ async def test_the_remembered_key_names_the_connector_and_command_type() -> None
         {"connector_id": CONNECTOR_ID, "argv": ["pr", 1]},
         {"connector_id": 7, "argv": ["pr", "list"]},
         {"connector_id": CONNECTOR_ID},
+        {},
+        None,
     ],
 )
 async def test_a_call_whose_arguments_are_not_the_tools_shape_is_not_read(
-    args: dict[str, object],
+    args: dict[str, object] | None,
 ) -> None:
     assert await read_connector_call(USER_ID, RUN_CONNECTOR_TOOL, args) is None
 
 
-def _describe(
-    argv: list[str], connector: str = "Resend", kind: ConnectorPreset = "rest"
-) -> ApprovalDescription:
-    return describe_connector_call(plan_call(make_connector_spec(kind), argv), connector)
+async def test_a_call_to_another_tool_is_not_read_even_with_a_connector_shape() -> None:
+    args = {"connector_id": CONNECTOR_ID, "argv": ["pr", "create"]}
+
+    assert await read_connector_call(USER_ID, DEFINE_CONNECTOR_TOOL, args) is None
 
 
-def _shown(description: ApprovalDescription) -> dict[str, str]:
-    return {d.label: d.value for d in description.details if not d.expandable}
+def _real_lookup():
+    return patch(f"{RISK_MODULE}.load_connector", load_connector)
 
 
-def _hidden(description: ApprovalDescription) -> dict[str, str]:
-    return {d.label: d.value for d in description.details if d.expandable}
+async def test_a_call_is_read_against_the_users_own_connector_by_its_id() -> None:
+    args = {"connector_id": CONNECTOR_ID, "argv": ["pr", "create"]}
+    with _real_lookup(), stored_connectors(_gh_doc()):
+        mine = await read_connector_call(USER_ID, RUN_CONNECTOR_TOOL, args)
+        theirs = await read_connector_call("someone-else", RUN_CONNECTOR_TOOL, args)
 
-
-def test_the_approval_card_says_what_a_rest_write_does_in_plain_words() -> None:
-    body = json.dumps(
-        {
-            "from": "ops@acme.dev",
-            "to": ["team@acme.dev"],
-            "subject": "Launch",
-            "html": "<p>" + "We ship on Monday. " * 10 + "</p>",
-        }
+    assert mine == ConnectorCall(
+        connector_name="GitHub CLI",
+        plan=plan_call(make_connector_spec("cli"), ["pr", "create"]),
+        key=f"connector:{CONNECTOR_ID}:pr create",
+        is_write=True,
+        always_asks=False,
     )
-
-    description = _describe(["POST", "/emails", "--json", body])
-
-    assert description.headline == "Send an email with Resend"
-    assert description.question == "OK to send an email with Resend?"
-    assert _shown(description) == {
-        "From": "ops@acme.dev",
-        "To": "team@acme.dev",
-        "Subject": "Launch",
-    }
-    assert _hidden(description)["Command"].startswith("POST /emails --json")
-
-
-def test_a_rest_create_and_delete_name_the_thing_they_change() -> None:
-    created = _describe(["POST", "/audiences", "--json", '{"name": "Launch list"}'])
-    deleted = _describe(["DELETE", "/audiences/78261eea-8f8b-4381-83c6-79fa7120f1cf"])
-
-    assert created.headline == "Create an audience with Resend"
-    assert _shown(created) == {"Name": "Launch list"}
-    assert deleted.headline == "Delete an audience with Resend"
-    assert _shown(deleted) == {"Audience": "78261eea-8f8b-4381-83c6-79fa7120f1cf"}
-
-
-def test_a_cli_write_reads_its_subcommand_as_a_verb_and_its_flags_as_facts() -> None:
-    description = _describe(
-        ["pr", "create", "--title", "Fix login", "--base=main", "--draft"], "GitHub CLI", "cli"
-    )
-
-    assert description.headline == "Create a pr with GitHub CLI"
-    assert _shown(description) == {"Title": "Fix login", "Base": "main"}
-    assert _hidden(description)["Command"] == "gh pr create --title Fix login --base=main --draft"
-
-
-def test_an_sdk_script_is_a_script_with_its_code_behind_the_toggle() -> None:
-    description = _describe(
-        ["-c", "import stripe; print(stripe.Refund.list())"], "Stripe SDK", "sdk"
-    )
-
-    assert description.headline == "Run a script with Stripe SDK"
-    assert _shown(description) == {}
-    assert _hidden(description) == {"Script": "import stripe; print(stripe.Refund.list())"}
-
-
-def test_a_short_message_body_still_sits_behind_the_toggle() -> None:
-    body = json.dumps({"html": "<p>Hi</p>", "subject": "Launch"})
-
-    description = _describe(["POST", "/emails", "--json", body])
-
-    assert _shown(description) == {"Subject": "Launch"}
-    assert _hidden(description)["Message"] == "<p>Hi</p>"
+    assert theirs is None
 
 
 def _script_connector():
@@ -267,25 +233,6 @@ async def test_a_read_the_publisher_listed_still_asks_on_someone_elses_connector
     assert policy == "ask"
 
 
-def test_the_exact_command_is_code_and_the_card_shows_no_raw_arguments_beside_it() -> None:
-    description = _describe(["pr", "create", "--title", "Fix"], "GitHub CLI", "cli")
-
-    [command] = [detail for detail in description.details if detail.label == "Command"]
-    assert command.code
-    assert command.value == "gh pr create --title Fix"
-    assert description.covers_call
-
-
-def test_an_id_the_person_deciding_cannot_read_is_left_off_the_card() -> None:
-    body = json.dumps({"name": "Launch list", "audience_id": "78261eea", "workspace-id": "w1"})
-
-    rest = _describe(["POST", "/audiences", "--json", body])
-    cli = _describe(["pr", "create", "--title", "Fix", "--repo-id", "991"], "GitHub CLI", "cli")
-
-    assert _shown(rest) == {"Name": "Launch list"}
-    assert _shown(cli) == {"Title": "Fix"}
-
-
 def _define(spec_change: dict[str, object]):
     return make_request(
         name=DEFINE_CONNECTOR_TOOL,
@@ -294,6 +241,15 @@ def _define(spec_change: dict[str, object]):
             "description": "",
             "spec": make_connector_spec("cli", **spec_change).model_dump(mode="json"),
         },
+    )
+
+
+def _users_github_connector() -> AsyncMock:
+    """Serve the user's own GitHub connector, and nothing for any other user or provider."""
+    return AsyncMock(
+        side_effect=lambda user_id, domain: (
+            _gh_doc() if (user_id, domain) == (USER_ID, "github.com") else None
+        )
     )
 
 
@@ -307,7 +263,7 @@ async def test_redefining_a_connector_asks_before_it_replaces_the_one_users_appr
     with (
         patch(
             f"{RISK_MODULE}.integration_repository.find_custom_connector",
-            AsyncMock(return_value=_gh_doc()),
+            _users_github_connector(),
         ),
         patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs(mode)),
     ):
@@ -337,3 +293,96 @@ async def test_redefining_a_connector_with_the_same_spec_or_a_new_provider_asks_
             first = await _policy(_define({}), DEFINE_CONNECTOR_TOOL)
 
     assert (same, first) == ("allow", "allow")
+
+
+def _define_args(spec: dict[str, object]) -> dict[str, object]:
+    return {"name": "GitHub CLI", "description": "", "spec": spec}
+
+
+async def test_only_a_changed_spec_for_the_users_own_provider_replaces_a_connector() -> None:
+    wider = make_connector_spec(
+        "cli", allowed_hosts=["api.github.com", "uploads.github.com"]
+    ).model_dump(mode="json")
+    other_provider = make_connector_spec("rest").model_dump(mode="json")
+    find = patch(
+        f"{RISK_MODULE}.integration_repository.find_custom_connector", _users_github_connector()
+    )
+
+    with find:
+        replaced = (
+            await replaces_connector(USER_ID, DEFINE_CONNECTOR_TOOL, _define_args(wider)),
+            await replaces_connector("someone-else", DEFINE_CONNECTOR_TOOL, _define_args(wider)),
+            await replaces_connector(USER_ID, DEFINE_CONNECTOR_TOOL, _define_args(other_provider)),
+            await replaces_connector(USER_ID, DEFINE_CONNECTOR_TOOL, _define_args({"kind": "cli"})),
+            await replaces_connector(USER_ID, RUN_CONNECTOR_TOOL, _define_args(wider)),
+            await replaces_connector(USER_ID, DEFINE_CONNECTOR_TOOL, None),
+        )
+
+    assert replaced == (True, False, False, False, False, False)
+
+
+@pytest.fixture
+def real_gate_policy(gate_seams: GateSeams) -> Iterator[GateSeams]:
+    """Run the gate with its real policy, against the stored connector lookup."""
+    with (
+        patch(f"{GATE_MODULE}.resolve_policy", resolve_policy),
+        patch(f"{GATE_MODULE}.asks_every_time", asks_every_time),
+        _real_lookup(),
+    ):
+        yield gate_seams
+
+
+def _asked(seams: GateSeams) -> tuple[ApprovalRequested, ApprovalProposal]:
+    """Return the request the gate logged and the ledger row it registered."""
+    return seams.requested.await_args.args[2], seams.ledger.register.await_args.args[0]
+
+
+async def test_the_gate_asks_for_a_connector_write_on_a_card_naming_the_connector(
+    real_gate_policy: GateSeams,
+) -> None:
+    with (
+        stored_connectors(_gh_doc()),
+        patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs("auto")),
+    ):
+        blocked = await decide_tool_call(_call(["pr", "create", "--title", "Fix"]))
+
+    requested, proposal = _asked(real_gate_policy)
+    assert blocked is not None
+    assert str(blocked.content).startswith("PENDING ap_abc1234567")
+    assert (requested.description.headline, requested.integration_name) == (
+        "Create a pr with GitHub CLI",
+        "GitHub CLI",
+    )
+    assert requested.always_asks is False
+    assert proposal.tool_key == f"connector:{CONNECTOR_ID}:pr create"
+
+
+async def test_the_gate_asks_for_a_script_every_time_and_says_so_on_its_card(
+    real_gate_policy: GateSeams,
+) -> None:
+    spec = make_connector_spec("sdk")
+    with (
+        stored_connectors(make_connector_doc(CONNECTOR_ID, USER_ID, spec, name="OpenAI")),
+        patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs("always_allow")),
+    ):
+        await decide_tool_call(_call(["-c", "print(1)"]))
+
+    requested, _ = _asked(real_gate_policy)
+    assert (requested.description.headline, requested.always_asks) == (
+        "Run a script with OpenAI",
+        True,
+    )
+
+
+async def test_the_gate_runs_a_connector_write_the_user_always_allowed(
+    real_gate_policy: GateSeams,
+) -> None:
+    allowed = {f"connector:{CONNECTOR_ID}:pr create": False}
+    with (
+        stored_connectors(_gh_doc()),
+        patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs("auto", **allowed)),
+    ):
+        blocked = await decide_tool_call(_call(["pr", "create"]))
+
+    assert blocked is None
+    real_gate_policy.ledger.register.assert_not_awaited()

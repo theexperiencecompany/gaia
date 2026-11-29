@@ -556,10 +556,15 @@ class TestGetIntegrationTools:
         )
         prefs = HILPreferences(tool_overrides={mine: False, other: False, "GMAIL_SEND_EMAIL": True})
 
-        with patch.object(my_integrations, "get_hil_preferences", AsyncMock(return_value=prefs)):
+        with patch.object(
+            my_integrations, "get_hil_preferences", AsyncMock(return_value=prefs)
+        ) as read_prefs:
             response = await get_integration_tools("conn-1", USER_ID)
 
-        assert [(t.name, t.approval_key) for t in response.tools] == [("POST /emails", mine)]
+        assert response.tools == [
+            IntegrationToolApproval(name="POST /emails", destructive=True, approval_key=mine)
+        ]
+        read_prefs.assert_awaited_once_with(USER_ID)
         mock_deps.tools.assert_not_awaited()
 
     async def test_unresolved_returns_empty_response(self, mock_deps: SimpleNamespace) -> None:

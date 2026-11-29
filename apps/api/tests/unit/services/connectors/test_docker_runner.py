@@ -1,11 +1,484 @@
-"""The self-host call image: what its install container runs as root before the image is committed."""
+"""The self-host runner against a stand-in docker CLI: what docker is told to run, and what comes back."""
 
-from app.constants.connectors import CONNECTOR_DOCKER_USER
+import base64
+import dataclasses
+import io
+import json
+import re
+import tarfile
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock
+
+import pytest
+
+from app.constants.connectors import CONNECTOR_DOCKER_USER, CONNECTOR_RAW_OUTPUT_MAX_BYTES
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.models.connector_models import InstallPackage, PackageManager
-from app.services.connectors.docker_runner import _image_script, connector_image
+from app.services.connectors import docker_runner
+from app.services.connectors.docker_egress import squid_config
+from app.services.connectors.docker_runner import (
+    DockerConnectorRunner,
+    _image_script,
+    connector_image,
+)
+from app.services.connectors.install import install_script
+from app.services.connectors.rest_helper import REST_HELPER_PATH, REST_HELPER_SOURCE
+from app.services.connectors.runner import (
+    RunnerFile,
+    RunnerNotReadyError,
+    RunOutcome,
+    RunRequest,
+    RunResult,
+)
+from app.services.connectors.scripts.docker_entrypoint import PAYLOAD_ENV
+from app.services.sandbox import local_sandbox
+from app.services.sandbox.local_sandbox import LOCAL_SANDBOX_IMAGE
+from tests.unit.services.connectors.conftest import FROZEN_NOW, FakeDocker, Spawned
 
+_SECRET = "ghp_docker_runner_secret"  # pragma: allowlist secret
 _PIP = InstallPackage(manager=PackageManager.PIP, name="httpie", version="3.2.4")
+_EXPIRES = f"gaia.connector.expires={FROZEN_NOW + 420}"
+_ENTRYPOINT = "/usr/local/lib/gaia-connector/entrypoint.py"
+_FOREVER = "import time; time.sleep(60)"
+
+
+def _request(**overrides: Any) -> RunRequest:
+    fields: dict[str, Any] = {
+        "install": (_PIP,),
+        "install_hosts": ("pypi.org",),
+        "call_hosts": ("api.github.com",),
+        "argv": ("gh", "api", "user"),
+        "timeout_seconds": 30,
+        "env": {"GH_TOKEN": _SECRET},
+        "files": (RunnerFile("~/.config/gh/hosts.yml", f"token: {_SECRET}".encode()),),
+    }
+    return RunRequest(**{**fields, **overrides})
+
+
+def _without_duration(result: RunResult) -> RunResult:
+    return dataclasses.replace(result, duration_ms=0)
+
+
+def _proxy_env(owner: str) -> dict[str, str]:
+    url = f"http://{owner}-proxy:3128"
+    return {
+        "HTTPS_PROXY": url,
+        "https_proxy": url,
+        "HTTP_PROXY": url,
+        "http_proxy": url,
+        "NO_PROXY": "",
+        "no_proxy": "",
+        "NODE_USE_ENV_PROXY": "1",
+    }
+
+
+def _only(spawns: list[Spawned]) -> Spawned:
+    (spawn,) = spawns
+    return spawn
+
+
+def _name_after(spawn: Spawned) -> str:
+    return spawn.args[spawn.args.index("--name") + 1]
+
+
+def _image_missing(docker: FakeDocker, image: str) -> None:
+    docker.answer("image", "inspect", "--format", "{{.Id}}", image, rc=1)
+
+
+async def test_a_call_runs_in_a_locked_down_container_that_only_its_proxy_lets_out(
+    fake_docker: FakeDocker,
+) -> None:
+    fake_docker.call_body = (
+        "import os, sys; sys.stdout.write(os.environ['GAIA_CONNECTOR_PAYLOAD']); "
+        "sys.stderr.write('note')"
+    )
+
+    result = await DockerConnectorRunner().run(_request())
+
+    call = _only(fake_docker.ran("run", "--name"))
+    name = _name_after(call)
+    assert re.fullmatch(r"gaia-connector-[0-9a-f]{12}", name)
+    egress = [arg for key, value in _proxy_env(name).items() for arg in ("--env", f"{key}={value}")]
+    assert call.args == [
+        "run",
+        "--name",
+        name,
+        "--label",
+        "gaia.connector=call",
+        "--label",
+        _EXPIRES,
+        "--network",
+        f"{name}-net",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--pids-limit",
+        "256",
+        "--memory",
+        "1g",
+        "--memory-swap",
+        "1g",
+        "--cpus",
+        "1",
+        "--user",
+        "1000:1000",
+        "--workdir",
+        "/home/user",
+        "--env",
+        "HOME=/home/user",
+        *egress,
+        "--env",
+        PAYLOAD_ENV,
+        "--init",
+        connector_image((_PIP,)),
+        "python3",
+        _ENTRYPOINT,
+        "gh",
+        "api",
+        "user",
+    ]
+    assert list(call.extra_env) == [PAYLOAD_ENV]
+    assert json.loads(result.stdout) == {
+        "env": {"GH_TOKEN": _SECRET},
+        "files": [
+            {
+                "path": "/home/user/.config/gh/hosts.yml",
+                "content": base64.b64encode(f"token: {_SECRET}".encode()).decode(),
+            }
+        ],
+    }
+    assert _without_duration(result) == RunResult(RunOutcome.OK, 0, result.stdout, "note")
+    assert not any(_SECRET in arg for args in fake_docker.commands() for arg in args)
+
+
+async def test_a_run_prepares_docker_sweeps_and_wraps_the_call_in_its_egress(
+    fake_docker: FakeDocker,
+) -> None:
+    await DockerConnectorRunner().run(_request())
+
+    commands = fake_docker.commands()
+    name = _name_after(_only(fake_docker.ran("run", "--name")))
+    assert commands[0] == ["image", "inspect", "--format", "{{.Id}}", LOCAL_SANDBOX_IMAGE]
+    assert commands[4] == [
+        "image",
+        "prune",
+        "--all",
+        "--force",
+        "--filter",
+        "label=gaia.connector=image",
+        "--filter",
+        "until=720h",
+    ]
+    assert commands[5] == ["image", "inspect", "--format", "{{.Id}}", connector_image((_PIP,))]
+    assert commands[7][:4] == ["run", "--detach", "--name", f"{name}-proxy"]
+    assert f"SQUID_CONF={squid_config(('api.github.com',))}" in commands[7]
+    assert [args[:2] for args in commands] == [
+        ["image", "inspect"],
+        ["network", "create"],
+        ["container", "ls"],
+        ["network", "ls"],
+        ["image", "prune"],
+        ["image", "inspect"],
+        ["network", "create"],
+        ["run", "--detach"],
+        ["network", "connect"],
+        ["run", "--name"],
+        ["rm", "-f"],
+        ["rm", "--force"],
+        ["network", "rm"],
+    ]
+
+
+async def test_what_a_crashed_process_left_is_swept_once_per_process(
+    fake_docker: FakeDocker,
+) -> None:
+    runner = DockerConnectorRunner()
+
+    await runner.run(_request())
+    await runner.run(_request())
+
+    assert len(fake_docker.ran("image", "prune")) == 1
+    assert len(fake_docker.ran("run", "--name")) == 2
+
+
+async def test_a_failed_prune_makes_docker_unavailable_and_is_retried_next_run(
+    fake_docker: FakeDocker,
+) -> None:
+    fake_docker.answer("image", "prune", rc=1, stderr="disk full\n")
+    runner = DockerConnectorRunner()
+
+    failed = await runner.run(_request())
+    fake_docker.answer("image", "prune")
+    retried = await runner.run(_request())
+
+    assert _without_duration(failed) == RunResult(
+        RunOutcome.RUNNER_UNAVAILABLE,
+        None,
+        "",
+        "local docker is unavailable: docker image prune failed: disk full",
+    )
+    assert retried.outcome is RunOutcome.OK
+    assert (len(fake_docker.ran("image", "prune")), len(fake_docker.ran("run", "--name"))) == (2, 1)
+
+
+async def test_no_docker_binary_makes_the_runner_unavailable(
+    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def no_docker(argv: list[str], **_: object) -> None:
+        raise FileNotFoundError("docker is not on PATH")
+
+    monkeypatch.setattr(local_sandbox, "spawn_process", no_docker)
+
+    result = await DockerConnectorRunner().run(_request())
+
+    assert (result.outcome, result.stderr) == (
+        RunOutcome.RUNNER_UNAVAILABLE,
+        "local docker is unavailable: docker is not on PATH",
+    )
+
+
+async def test_a_missing_image_is_built_once_behind_the_install_proxy_with_no_secret(
+    fake_docker: FakeDocker,
+) -> None:
+    image = connector_image((_PIP,))
+    _image_missing(fake_docker, image)
+
+    result = await DockerConnectorRunner().run(_request())
+
+    install = _only(fake_docker.ran("run", "--interactive"))
+    name = _name_after(install)
+    assert re.fullmatch(r"gaia-connector-install-[0-9a-f]{12}", name)
+    assert install.args == [
+        "run",
+        "--interactive",
+        "--name",
+        name,
+        "--label",
+        "gaia.connector=install",
+        "--label",
+        _EXPIRES,
+        "--network",
+        f"{name}-net",
+        LOCAL_SANDBOX_IMAGE,
+        "bash",
+        "-s",
+    ]
+    exports = (
+        f"export HTTPS_PROXY=http://{name}-proxy:3128\n"
+        f"export https_proxy=http://{name}-proxy:3128\n"
+        f"export HTTP_PROXY=http://{name}-proxy:3128\n"
+        f"export http_proxy=http://{name}-proxy:3128\n"
+        "export NO_PROXY=''\n"
+        "export no_proxy=''\n"
+        "export NODE_USE_ENV_PROXY=1\n"
+    )
+    assert install.stdin == (exports + _image_script((_PIP,))).encode()
+    assert install.extra_env == {}
+    install_proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{name}-proxy"))
+    assert f"SQUID_CONF={squid_config(('pypi.org',), plain_http=True)}" in install_proxy.args
+    after_install = fake_docker.commands()[fake_docker.commands().index(install.args) + 1 :]
+    assert after_install[2:5] == [
+        ["cp", "-", f"{name}:/"],
+        [
+            "commit",
+            "--change",
+            "LABEL gaia.connector=image",
+            "--change",
+            "LABEL gaia.connector.expires=",
+            "--change",
+            'CMD ["python3"]',
+            name,
+            image,
+        ],
+        ["rm", "--force", name],
+    ]
+    call = _only(fake_docker.ran("run", "--name"))
+    assert call.args[-6:] == [image, "python3", _ENTRYPOINT, "gh", "api", "user"]
+    assert result.outcome is RunOutcome.OK
+
+
+async def test_the_image_carries_the_entrypoint_and_rest_helper_as_readable_files(
+    fake_docker: FakeDocker,
+) -> None:
+    _image_missing(fake_docker, connector_image((_PIP,)))
+
+    await DockerConnectorRunner().run(_request())
+
+    copied = _only(fake_docker.ran("cp"))
+    assert copied.stdin is not None
+    members: dict[str, tuple[int, str]] = {}
+    with tarfile.open(fileobj=io.BytesIO(copied.stdin)) as tar:
+        for member in tar.getmembers():
+            content = tar.extractfile(member)
+            assert content is not None
+            members[member.name] = (member.mode, content.read().decode())
+    assert members == {
+        _ENTRYPOINT.lstrip("/"): (0o644, docker_runner._ENTRYPOINT_SOURCE),
+        REST_HELPER_PATH.lstrip("/"): (0o644, REST_HELPER_SOURCE),
+    }
+
+
+async def test_a_failed_install_is_reported_with_its_output_and_nothing_is_committed(
+    fake_docker: FakeDocker,
+) -> None:
+    _image_missing(fake_docker, connector_image((_PIP,)))
+    fake_docker.install_body = (
+        "import sys; sys.stdin.read(); print('E: no such package'); "
+        "sys.stderr.write('pip failed'); sys.exit(100)"
+    )
+
+    result = await DockerConnectorRunner().run(_request())
+
+    assert _without_duration(result) == RunResult(
+        RunOutcome.INSTALL_FAILED, 100, "E: no such package\n", "pip failed"
+    )
+    name = _name_after(_only(fake_docker.ran("run", "--interactive")))
+    assert (
+        fake_docker.ran("cp") == fake_docker.ran("commit") == fake_docker.ran("run", "--name") == []
+    )
+    assert fake_docker.commands()[-1] == ["rm", "--force", name]
+
+
+async def test_the_install_container_reads_the_script_and_its_bad_bytes_read_as_replacements(
+    fake_docker: FakeDocker,
+) -> None:
+    _image_missing(fake_docker, connector_image((_PIP,)))
+    fake_docker.install_body = (
+        "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read() + b'\\xff'); "
+        "sys.stderr.buffer.write(b'bad \\xfe'); sys.exit(1)"
+    )
+
+    result = await DockerConnectorRunner().run(_request())
+
+    install = _only(fake_docker.ran("run", "--interactive"))
+    assert install.stdin is not None
+    assert result.stdout == install.stdin.decode() + "�"
+    assert result.stderr == "bad �"
+    assert result.stdout.endswith(install_script((_PIP,)) + "�")
+
+
+async def test_an_install_past_its_deadline_is_killed_and_reported(
+    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(docker_runner, "CONNECTOR_INSTALL_TIMEOUT_SECONDS", 0)
+    _image_missing(fake_docker, connector_image((_PIP,)))
+    fake_docker.install_body = _FOREVER
+
+    result = await DockerConnectorRunner().run(_request())
+
+    assert _without_duration(result) == RunResult(
+        RunOutcome.INSTALL_FAILED, None, "", "install did not finish within 0s"
+    )
+    assert fake_docker.ran("commit") == fake_docker.ran("run", "--name") == []
+
+
+async def test_an_image_that_cannot_be_committed_makes_the_runner_unavailable(
+    fake_docker: FakeDocker,
+) -> None:
+    _image_missing(fake_docker, connector_image((_PIP,)))
+    fake_docker.answer("commit", rc=1, stderr="no space left\n")
+
+    result = await DockerConnectorRunner().run(_request())
+
+    assert (result.outcome, result.stderr) == (
+        RunOutcome.RUNNER_UNAVAILABLE,
+        "connector image build failed: docker commit failed: no space left",
+    )
+    name = _name_after(_only(fake_docker.ran("run", "--interactive")))
+    assert fake_docker.commands()[-1] == ["rm", "--force", name]
+    assert fake_docker.ran("run", "--name") == []
+
+
+async def test_a_call_that_exits_nonzero_returns_its_code_and_output(
+    fake_docker: FakeDocker,
+) -> None:
+    fake_docker.call_body = "import sys; print('out'); sys.stderr.write('err'); sys.exit(3)"
+
+    result = await DockerConnectorRunner().run(_request())
+
+    assert _without_duration(result) == RunResult(RunOutcome.EXIT_NONZERO, 3, "out\n", "err")
+
+
+async def test_a_call_past_its_deadline_is_removed_and_times_out(fake_docker: FakeDocker) -> None:
+    fake_docker.call_body = _FOREVER
+
+    result = await DockerConnectorRunner().run(_request(timeout_seconds=0))
+
+    name = _name_after(_only(fake_docker.ran("run", "--name")))
+    assert _without_duration(result) == RunResult(
+        RunOutcome.TIMEOUT, None, "", "\nthe call did not finish within 0s"
+    )
+    assert fake_docker.ran("rm", "-f", name) != []
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+async def test_output_past_the_cap_removes_the_container_and_flags_the_result(
+    fake_docker: FakeDocker, stream: str
+) -> None:
+    fake_docker.call_body = (
+        f"import sys, time; sys.{stream}.write('y' * {CONNECTOR_RAW_OUTPUT_MAX_BYTES + 1}); "
+        f"sys.{stream}.flush(); time.sleep(60)"
+    )
+
+    result = await DockerConnectorRunner().run(_request())
+
+    name = _name_after(_only(fake_docker.ran("run", "--name")))
+    assert result.output_capped
+    assert len(getattr(result, stream)) == CONNECTOR_RAW_OUTPUT_MAX_BYTES
+    assert result.outcome is RunOutcome.EXIT_NONZERO
+    assert fake_docker.ran("rm", "-f", name) != []
+
+
+async def test_a_call_whose_egress_cannot_be_built_never_runs(fake_docker: FakeDocker) -> None:
+    fake_docker.answer("network", "create", "--internal", rc=1, stderr="address pools exhausted")
+
+    result = await DockerConnectorRunner().run(_request())
+
+    assert (result.outcome, result.stderr) == (
+        RunOutcome.RUNNER_UNAVAILABLE,
+        "connector egress proxy failed: docker network create failed: address pools exhausted",
+    )
+    assert fake_docker.ran("run", "--name") == []
+
+
+async def test_a_container_docker_cannot_remove_makes_the_runner_unavailable(
+    fake_docker: FakeDocker,
+) -> None:
+    fake_docker.call_body = _FOREVER
+    fake_docker.answer("rm", "-f", rc=1, stderr="daemon gone\n")
+
+    result = await DockerConnectorRunner().run(_request(timeout_seconds=0))
+
+    name = _name_after(_only(fake_docker.ran("run", "--name")))
+    assert (result.outcome, result.stderr) == (
+        RunOutcome.RUNNER_UNAVAILABLE,
+        f"connector egress proxy failed: docker rm failed for {name}: daemon gone",
+    )
+
+
+def test_an_image_tag_names_the_hash_of_what_is_baked_in() -> None:
+    tag = connector_image((_PIP,))
+
+    assert re.fullmatch(r"gaia-connector:[0-9a-f]{12}", tag)
+    assert connector_image((_PIP,)) == tag
+    assert connector_image(()) != tag
+
+
+@pytest.mark.parametrize(
+    "baked_in", ["LOCAL_SANDBOX_IMAGE", "_ENTRYPOINT_SOURCE", "REST_HELPER_SOURCE"]
+)
+def test_an_edit_to_anything_baked_in_names_a_new_image(
+    monkeypatch: pytest.MonkeyPatch, baked_in: str
+) -> None:
+    before = connector_image((_PIP,))
+    monkeypatch.setattr(docker_runner, baked_in, getattr(docker_runner, baked_in) + "\n# edited")
+
+    assert connector_image((_PIP,)) != before
+
+
+_PIP_HTTPIE = InstallPackage(manager=PackageManager.PIP, name="httpie", version="3.2.4")
 
 
 def test_the_image_gives_the_call_uid_a_passwd_entry_with_the_runner_home() -> None:
@@ -15,5 +488,199 @@ def test_the_image_gives_the_call_uid_a_passwd_entry_with_the_runner_home() -> N
 
 
 def test_a_different_package_set_runs_in_a_different_image() -> None:
-    assert connector_image(()) != connector_image((_PIP,))
-    assert connector_image((_PIP,)) == connector_image((_PIP,))
+    assert connector_image(()) != connector_image((_PIP_HTTPIE,))
+    assert connector_image((_PIP_HTTPIE,)) == connector_image((_PIP_HTTPIE,))
+
+
+_LOGIN_FILES = {"~/.config/gh/hosts.yml": b"oauth_token: gho_new"}
+
+
+async def test_a_call_reads_back_its_capture_paths_from_its_own_container(
+    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    capture = AsyncMock(return_value=_LOGIN_FILES)
+    monkeypatch.setattr(docker_runner, "capture", capture)
+
+    result = await DockerConnectorRunner().run(_request(capture_paths=("~/.config/gh",)))
+
+    name = _name_after(_only(fake_docker.ran("run", "--name")))
+    capture.assert_awaited_once_with(name, ("~/.config/gh",))
+    assert result.captured == _LOGIN_FILES
+
+
+@pytest.mark.parametrize(("timeout_seconds", "capture_paths"), [(0, ("~/.config/gh",)), (30, ())])
+async def test_a_call_reads_nothing_back_when_it_timed_out_or_asked_for_nothing(
+    fake_docker: FakeDocker,
+    monkeypatch: pytest.MonkeyPatch,
+    timeout_seconds: int,
+    capture_paths: tuple[str, ...],
+) -> None:
+    capture = AsyncMock(return_value=_LOGIN_FILES)
+    monkeypatch.setattr(docker_runner, "capture", capture)
+    fake_docker.call_body = _FOREVER if timeout_seconds == 0 else "pass"
+
+    result = await DockerConnectorRunner().run(
+        _request(timeout_seconds=timeout_seconds, capture_paths=capture_paths)
+    )
+
+    capture.assert_not_awaited()
+    assert result.captured is None
+
+
+_LOGIN_NAME = "gaia-connector-login-0123456789ab"
+_LOGIN_REQUEST = _request(
+    argv=("gh", "auth", "login"),
+    call_hosts=("github.com",),
+    env={"NO_BROWSER": "1"},
+    files=(),
+    timeout_seconds=60,
+    capture_paths=("~/.config/gh",),
+)
+
+
+@pytest.fixture
+def login_name(monkeypatch: pytest.MonkeyPatch) -> str:
+    monkeypatch.setattr(
+        docker_runner,
+        "uuid",
+        SimpleNamespace(uuid4=lambda: SimpleNamespace(hex="0123456789abcdef")),
+    )
+    return _LOGIN_NAME
+
+
+async def _read_all(session: Any) -> str:
+    out = ""
+    while (chunk := await session.read(5)) is not None:
+        out += chunk
+    return out
+
+
+async def test_a_login_runs_its_commands_in_one_held_container_and_reads_back_its_files(
+    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch, login_name: str
+) -> None:
+    fake_docker.login_body = (
+        "import sys; line = sys.stdin.readline(); print('got', line.strip()); "
+        "sys.stdout.flush(); sys.stderr.write('warn\\n'); sys.exit(3)"
+    )
+    fake_docker.answer("exec", "--env", rc=0, stdout="aside out ", stderr="aside err")
+    read_back: list[tuple[str, tuple[str, ...]]] = []
+
+    async def capture(name: str, paths: tuple[str, ...]) -> dict[str, bytes]:
+        read_back.append((name, paths))
+        return _LOGIN_FILES
+
+    monkeypatch.setattr(docker_runner, "capture", capture)
+
+    async with DockerConnectorRunner().login(_LOGIN_REQUEST) as session:
+        await session.write("the-code\n")
+        output = await _read_all(session)
+        exit_code = session.exit_code
+        aside = await session.run_aside(("gh", "auth", "status"))
+        files = await session.capture(("~/.config/gh",))
+
+    assert sorted(output.splitlines()) == ["got the-code", "warn"]
+    assert (exit_code, aside, files) == (3, (0, "aside out aside err"), _LOGIN_FILES)
+    assert read_back == [(login_name, ("~/.config/gh",))]
+    held = _only(fake_docker.ran("run", "--detach", "--name", login_name))
+    assert held.args[held.args.index("--network") + 1] == f"{login_name}-net"
+    assert held.args[-5:] == [connector_image((_PIP,)), "python3", _ENTRYPOINT, "sleep", "120"]
+    assert json.loads(held.extra_env[PAYLOAD_ENV]) == {"env": {"NO_BROWSER": "1"}, "files": []}
+    proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{login_name}-proxy"))
+    assert f"SQUID_CONF={squid_config(('github.com',))}" in proxy.args
+    command = _only(fake_docker.ran("exec", "--interactive"))
+    assert command.args == [
+        "exec",
+        "--interactive",
+        "--env",
+        "NO_BROWSER=1",
+        login_name,
+        "gh",
+        "auth",
+        "login",
+    ]
+    assert _only(fake_docker.ran("exec", "--env")).args == [
+        "exec",
+        "--env",
+        "NO_BROWSER=1",
+        login_name,
+        "gh",
+        "auth",
+        "status",
+    ]
+    assert fake_docker.ran("rm", "-f", login_name) != []
+
+
+async def test_a_login_command_still_running_when_the_login_ends_is_killed(
+    fake_docker: FakeDocker, login_name: str
+) -> None:
+    fake_docker.login_body = _FOREVER
+
+    async with DockerConnectorRunner().login(_LOGIN_REQUEST) as session:
+        assert await session.read(0.05) == ""
+
+    assert session.exit_code is not None
+
+
+async def test_a_login_whose_container_never_started_is_not_ready_and_says_why(
+    fake_docker: FakeDocker, login_name: str
+) -> None:
+    fake_docker.answer("run", "--detach", "--name", login_name, rc=1, stderr="no space\n")
+
+    with pytest.raises(RunnerNotReadyError) as refused:
+        async with DockerConnectorRunner().login(_LOGIN_REQUEST):
+            pass
+
+    assert _without_duration(refused.value.result) == RunResult(
+        RunOutcome.RUNNER_UNAVAILABLE,
+        None,
+        "",
+        "connector egress proxy failed: docker run failed: no space",
+    )
+    assert fake_docker.ran("exec") == []
+
+
+async def test_a_login_on_a_docker_that_cannot_prepare_is_not_ready_and_says_why(
+    fake_docker: FakeDocker,
+) -> None:
+    fake_docker.answer("image", "prune", rc=1, stderr="disk full")
+
+    with pytest.raises(RunnerNotReadyError) as refused:
+        async with DockerConnectorRunner().login(_LOGIN_REQUEST):
+            pass
+
+    assert _without_duration(refused.value.result) == RunResult(
+        RunOutcome.RUNNER_UNAVAILABLE,
+        None,
+        "",
+        "local docker is unavailable: docker image prune failed: disk full",
+    )
+
+
+async def test_docker_words_that_are_not_utf8_still_reach_the_login(
+    fake_docker: FakeDocker, login_name: str
+) -> None:
+    fake_docker.answer("exec", "--env", rc=1, stdout=b"bad \xff", stderr=b"worse \xfe")
+    fake_docker.answer("run", "--detach", "--name", login_name, rc=1, stderr=b"no \xffspace")
+
+    with pytest.raises(RunnerNotReadyError) as refused:
+        async with DockerConnectorRunner().login(_LOGIN_REQUEST):
+            pass
+    fake_docker.answer("run", "--detach", "--name", login_name, rc=0)
+    async with DockerConnectorRunner().login(_LOGIN_REQUEST) as session:
+        aside = await session.run_aside(("gh", "auth", "status"))
+
+    assert refused.value.result.stderr == (
+        "connector egress proxy failed: docker run failed: no �space"
+    )
+    assert aside == (1, "bad �worse �")
+
+
+async def test_a_login_hands_over_all_of_a_long_output_before_its_exit(
+    fake_docker: FakeDocker,
+) -> None:
+    fake_docker.login_body = "import sys; sys.stdout.write('x' * 400000); sys.stdout.flush()"
+
+    async with DockerConnectorRunner().login(_LOGIN_REQUEST) as session:
+        output = await _read_all(session)
+
+    assert len(output) == 400000

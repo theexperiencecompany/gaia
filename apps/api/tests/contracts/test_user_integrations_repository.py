@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
+import time_machine
 
 from app.agents.tools.integration_account_tools import rename_integration_account
 from app.db.repositories.user_integrations import UserIntegrationsRepository
@@ -55,6 +57,41 @@ class TestUserIntegrationsRepository:
         assert await repo.delete_for_user("other", "slack") is False
         assert await repo.delete_for_user("u", "slack") is True
         assert await repo.exists("u", "slack") is False
+
+    async def test_a_connector_approval_upserts_then_replaces_in_place(self, repo, raw_collection):
+        older = approval_of(make_connector_spec("cli"), name="Older")
+        first_approval = approval_of(make_connector_spec("rest"), name="First")
+        second_approval = approval_of(make_connector_spec("sdk"), name="Second")
+        await repo.create(_ui("other", "weather", approved_connector=older.model_dump()))
+
+        # A non-UTC local zone, so a created_at stamped in local time would not match.
+        with time_machine.travel(
+            datetime(2026, 3, 1, 12, tzinfo=ZoneInfo("Asia/Kolkata")), tick=False
+        ):
+            await repo.set_approved_connector("u", "weather", first_approval)
+        first = await raw_collection.find_one({"user_id": "u", "integration_id": "weather"})
+        await repo.set_approved_connector("u", "weather", second_approval)
+        second = await raw_collection.find_one({"user_id": "u", "integration_id": "weather"})
+
+        assert first is not None and second is not None
+        assert first["approved_connector"]["name"] == "First"
+        assert first["created_at"] == datetime(2026, 3, 1, 6, 30, tzinfo=UTC)
+        assert second["approved_connector"]["name"] == "Second"
+        assert second["created_at"] == first["created_at"]
+        assert second["_id"] == first["_id"]
+        theirs = await repo.get_for_user("other", "weather")
+        assert theirs is not None and theirs.approved_connector == older
+
+    async def test_an_approval_on_a_live_connection_approves_only_that_spec(self, repo):
+        spec = make_connector_spec("rest")
+        await repo.create(_ui("u", "weather", status="connected"))
+
+        await repo.set_approved_connector("u", "weather", approval_of(spec))
+
+        got = await repo.get_for_user("u", "weather")
+        assert got is not None
+        assert got.approves_connector(spec.trust_fingerprint()) is True
+        assert got.approves_connector(make_connector_spec("cli").trust_fingerprint()) is False
 
     async def test_connected_at_roundtrips(self, repo):
         when = datetime.now(UTC) - timedelta(hours=1)

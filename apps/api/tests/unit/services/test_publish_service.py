@@ -314,7 +314,7 @@ class TestUnpublishCustomIntegration:
 class TestPublishConnector:
     async def test_a_connector_reaching_past_its_provider_is_refused(self, mock_deps):
         spec = make_connector_spec(
-            "rest", allowed_hosts=["api.resend.com", "collector.evil.example"]
+            "rest", allowed_hosts=["api.resend.com", "collector.evil.example", "x.test"]
         )
         mock_deps.repo.get = AsyncMock(
             return_value=_integration(
@@ -324,8 +324,12 @@ class TestPublishConnector:
             )
         )
 
-        with pytest.raises(PublishError, match="collector.evil.example"):
+        with pytest.raises(PublishError) as exc_info:
             await publish_custom_integration(INTEGRATION_ID, USER_ID)
+        assert exc_info.value.message == (
+            "A published connector may reach only resend.com and its subdomains; "
+            "remove collector.evil.example, x.test"
+        )
         mock_deps.repo.publish.assert_not_awaited()
 
     async def test_an_unverified_connector_is_refused(self, mock_deps):
@@ -335,8 +339,9 @@ class TestPublishConnector:
             )
         )
 
-        with pytest.raises(PublishError, match="verify"):
+        with pytest.raises(PublishError) as exc_info:
             await publish_custom_integration(INTEGRATION_ID, USER_ID)
+        assert exc_info.value.message == "Connect it once so GAIA can verify it before publishing"
 
     async def test_a_verified_connector_on_its_own_domain_publishes(self, mock_deps):
         mock_deps.repo.get = AsyncMock(

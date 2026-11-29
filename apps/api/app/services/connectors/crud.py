@@ -87,19 +87,12 @@ async def _create(
         description=description,
         category=CONNECTOR_CATEGORY,
         managed_by=MANAGED_BY_CONNECTOR,
-        source="custom",
-        is_public=False,
         created_by=user_id,
         connector_config=spec,
         requires_auth=True,
         auth_type="bearer",
         tools=connector_tools(spec),
         icon_url=await fetch_favicon_from_url(f"https://{spec.provider_domain}"),
-        display_priority=0,
-        is_featured=False,
-        published_at=None,
-        clone_count=0,
-        created_at=datetime.now(UTC),
     )
     try:
         await insert_custom_integration(user_id, doc)

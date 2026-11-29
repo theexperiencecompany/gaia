@@ -109,6 +109,7 @@ from app.services.integrations.user_integrations import (
 from tests.connector_factories import approval_of, make_connector_spec
 from tests.factories import make_oauth_integration
 from tests.helpers import captured_wide_event
+from tests.integration_account_factories import make_integration_account, make_integration_record
 
 # ---------------------------------------------------------------------------
 # Shared constants & helpers
@@ -3901,15 +3902,48 @@ async def test_disconnecting_an_owned_connector_forgets_the_key_but_keeps_the_co
 
 
 async def test_removing_a_connected_connector_from_the_workspace_drops_its_row() -> None:
-    record = MagicMock(accounts=[MagicMock()])
+    record = make_integration_record(
+        make_integration_account("ca_1"), user_id=USER_ID, integration_id=CUSTOM_INTEGRATION_ID
+    )
     with (
         patch(f"{_CONNECTION_SERVICE}.get_account_record", AsyncMock(return_value=record)),
-        patch(f"{_CONNECTION_SERVICE}.disconnect_integration", new_callable=AsyncMock),
         patch(
-            f"{_CONNECTION_SERVICE}.remove_user_integration", AsyncMock(return_value=True)
+            f"{_CONNECTION_SERVICE}.disconnect_integration", new_callable=AsyncMock
+        ) as disconnect,
+        patch(
+            f"{_CONNECTION_SERVICE}.remove_user_integration", AsyncMock(return_value=False)
         ) as remove,
     ):
         removed = await remove_from_workspace(USER_ID, CUSTOM_INTEGRATION_ID)
 
-    assert removed
+    assert removed is True
+    disconnect.assert_awaited_once_with(USER_ID, CUSTOM_INTEGRATION_ID)
+    remove.assert_awaited_once_with(USER_ID, CUSTOM_INTEGRATION_ID)
+
+
+@pytest.mark.parametrize(
+    "has_record", [pytest.param(False, id="no record"), pytest.param(True, id="no accounts")]
+)
+@pytest.mark.parametrize("row_removed", [True, False])
+async def test_removing_an_integration_with_no_accounts_only_drops_its_row(
+    has_record: bool, row_removed: bool
+) -> None:
+    record = (
+        make_integration_record(user_id=USER_ID, integration_id=CUSTOM_INTEGRATION_ID)
+        if has_record
+        else None
+    )
+    with (
+        patch(f"{_CONNECTION_SERVICE}.get_account_record", AsyncMock(return_value=record)),
+        patch(
+            f"{_CONNECTION_SERVICE}.disconnect_integration", new_callable=AsyncMock
+        ) as disconnect,
+        patch(
+            f"{_CONNECTION_SERVICE}.remove_user_integration", AsyncMock(return_value=row_removed)
+        ) as remove,
+    ):
+        removed = await remove_from_workspace(USER_ID, CUSTOM_INTEGRATION_ID)
+
+    assert removed is row_removed
+    disconnect.assert_not_awaited()
     remove.assert_awaited_once_with(USER_ID, CUSTOM_INTEGRATION_ID)

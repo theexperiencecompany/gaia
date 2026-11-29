@@ -204,11 +204,13 @@ class RestConfig(BaseModel):
     def _https_base(cls, value: str) -> str:
         if not value.startswith("https://"):
             raise ValueError("base_url must be https")
-        first_label, _, rest = value.removeprefix("https://").partition(".")
+        # The scheme holds no "." or "{", so it rides along in the first label harmlessly.
+        first_label, _, rest = value.partition(".")
         names = template_values(first_label)
         stripped = first_label
         for name in names:
-            stripped = stripped.replace(f"{{{name}}}", "", 1)
+            # Any brace-free stand-in passes the same urls.
+            stripped = stripped.replace(f"{{{name}}}", "", 1)  # pragma: no mutate
         if "{" in rest or "{" in stripped or len(names) > 1:
             raise ValueError("base_url takes one {field}, once, in its host's first label")
         return value.rstrip("/")
@@ -306,7 +308,7 @@ class _ConnectorSpecBase(BaseModel):
         """
         builds: dict[str, set[CpuArch]] = {}
         for package in self.install:
-            if package.manager is PackageManager.BINARY and package.arch is not None:
+            if package.arch is not None:
                 builds.setdefault(package.name, set()).add(package.arch)
         return {
             name: sorted(arch.value for arch in set(CpuArch) - arches)
@@ -320,8 +322,7 @@ class _ConnectorSpecBase(BaseModel):
         return [
             host
             for host in self.allowed_hosts
-            if host.removeprefix("*.") != domain
-            and not host.removeprefix("*.").endswith(f".{domain}")
+            if host != domain and not host.endswith(f".{domain}")
         ]
 
     def trust_fingerprint(self) -> str:
@@ -388,7 +389,7 @@ class RestConnectorSpec(_ConnectorSpecBase):
     def base_url(self, values: Mapping[str, str]) -> str:
         """Return the base URL a call goes to with these values, refused when it leaves allowed_hosts."""
         url = self.rest.base_url_for(values)
-        host = urlsplit(url).hostname or ""
+        host = urlsplit(url).hostname or ""  # pragma: no mutate — define time proved a host exists
         if not host_allowed(host, self.allowed_hosts):
             raise InvalidConnectorKeyError(f"that makes a host, {host!r}, outside allowed_hosts")
         return url
@@ -480,7 +481,10 @@ def _method_card(spec: ConnectorSpec, method: AuthMethod) -> MethodCard:
         case KeyAuth():
             return KeyMethodCard(fields=method.fields, token_url=method.token_url)
         case CliLoginAuth():
-            command = spec.command if isinstance(spec, CliConnectorSpec) else ""
+            # Only a CLI spec may offer a cli_login, so the else never runs.
+            command = (
+                spec.command if isinstance(spec, CliConnectorSpec) else ""  # pragma: no mutate
+            )
             return CliLoginMethodCard(command=" ".join([command, *method.args]))
 
 

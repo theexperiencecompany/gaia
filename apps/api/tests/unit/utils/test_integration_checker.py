@@ -530,6 +530,28 @@ class TestExactCopyPerBranch:
             "and say in a few words what will happen then."
         )
 
+    async def test_ui_connector_asks_for_its_key_on_the_card(self) -> None:
+        connector = _resolved_mcp(None, integration_id="linear-cli")
+        connector.managed_by = "connector"
+        connector.mcp_config = None
+        with (
+            _graph_run("ui"),
+            patch(
+                "app.utils.integration_checker.IntegrationResolver.resolve",
+                AsyncMock(return_value=connector),
+            ),
+        ):
+            msg = await request_integration_connection("linear-cli", "Linear CLI", "user1")
+        assert msg == (
+            "Linear CLI needs to be connected. This integration authenticates with an "
+            "API key, so no standalone authorization URL exists. A connect button has been shown "
+            "to the user, and the card asks for the key itself, so never ask them to connect, "
+            "paste or click anything, and never mention the card. "
+            "Nothing more can be done with Linear CLI until they do, so do not call any Linear CLI "
+            "tool again this run. The work picks up by itself once they do, so finish the rest of "
+            "the task and say in a few words what will happen then."
+        )
+
     async def test_ui_unavailable(self) -> None:
         with (
             _graph_run("ui"),
@@ -947,16 +969,16 @@ class TestOneCardPerProvider:
 
     @staticmethod
     @contextmanager
-    def _run_blocks() -> Iterator[set[str]]:
-        shown: set[str] = set()
+    def _run_blocks() -> Iterator[set[tuple[str, str]]]:
+        shown: set[tuple[str, str]] = set()
 
-        async def _block(_stream_id: str, integration_id: str) -> bool:
-            first = integration_id not in shown
-            shown.add(integration_id)
+        async def _block(stream_id: str, integration_id: str) -> bool:
+            first = (stream_id, integration_id) not in shown
+            shown.add((stream_id, integration_id))
             return first
 
-        async def _blocked(_stream_id: str, integration_id: str) -> bool:
-            return integration_id in shown
+        async def _blocked(stream_id: str, integration_id: str) -> bool:
+            return (stream_id, integration_id) in shown
 
         with (
             patch("app.utils.integration_checker.block_integration", side_effect=_block),
@@ -984,6 +1006,17 @@ class TestOneCardPerProvider:
         ]
         assert cards == [first]
         assert f"'{first}'" in message
+
+    async def test_the_second_integration_is_told_to_wait_for_the_first(self) -> None:
+        with self._run_blocks(), _graph_run("ui", run_ids=CHAT_RUN):
+            await request_integration_connection("github", "GitHub", _USER)
+            message = await request_integration_connection("github-cli", "GitHub CLI", _USER)
+
+        assert message == (
+            "This run already asked the user to connect GitHub ('github'), which reaches the "
+            "same provider as GitHub CLI, so no second card was shown. Use 'github' once it is "
+            "connected; offer GitHub CLI only if the user asks for it by name."
+        )
 
     async def test_integrations_for_different_providers_each_show_their_card(self) -> None:
         with self._run_blocks(), _graph_run("ui", run_ids=CHAT_RUN) as writer:

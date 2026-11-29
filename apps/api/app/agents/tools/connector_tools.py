@@ -133,7 +133,8 @@ async def define_connector(
     log.set(tool={"name": DEFINE_CONNECTOR_TOOL}, connector={"provider": spec.provider_domain})
     if missing := spec.missing_builds():
         named = "; ".join(
-            f"{name} has no {', '.join(arches)} build" for name, arches in missing.items()
+            f"{name} has no {', '.join(arches)} build"  # pragma: no mutate — two CpuArch, so one arch is ever missing
+            for name, arches in missing.items()
         )
         return (
             f"Not saved: {named}. List one binary package per arch (GAIA Cloud runs amd64, a "

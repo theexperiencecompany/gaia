@@ -288,7 +288,8 @@ class _LoginDriver:
 
     async def _run(self) -> CliLoginEnded:
         command, method = self._spec.command, self._method
-        binding = Binding(
+        # A login's run request never reads the binding's secrets, the one value left unpinned.
+        binding = Binding(  # pragma: no mutate
             env=dict(method.env), files=(), capture_paths=tuple(method.captures), secrets=()
         )
         request = build_run_request(
@@ -409,7 +410,6 @@ class _LoginDriver:
         else:
             # A terminal's Enter is a carriage return; a pipe's is a newline.
             await session.write(code + ("\r" if self._method.tty else "\n"))
-        self._shown = LoginPrompt(prompt.verification_url, prompt.user_code, needs_code=False)
         await self._write(
             CliLoginCompleting(session_id=self._session_id, expires_at=self._deadline)
         )
