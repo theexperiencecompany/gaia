@@ -231,9 +231,20 @@ APPROVAL_TOOL_CATEGORY = "hil"
 # starting a new turn.
 HIL_ACK_APPROVED = "Got it, going ahead."
 HIL_ACK_DENIED = "Understood, I will not do that."
-# The same acks when the reply decided exactly one action, named in plain words.
+# The same acks when the reply decided one action of several waiting, named in plain words.
 HIL_ACK_APPROVED_ONE = "Got it, I'll {action}."
 HIL_ACK_DENIED_ONE = "Understood, I won't {action}."
+# The acks when only one action was waiting, so the answer needs no name; one is picked at random.
+HIL_ACKS_APPROVED_ONLY: Final[tuple[str, ...]] = (
+    "On it.",
+    "Okay, going ahead.",
+    "Got it, doing that now.",
+)
+HIL_ACKS_DENIED_ONLY: Final[tuple[str, ...]] = (
+    "Okay, I won't.",
+    "Got it, skipping that.",
+    "Okay, leaving it.",
+)
 
 # A read-only run (configurable read_only) may call a tool only when it is read-only: its
 # own metadata says so (MCP readOnlyHint, Composio tags), or, when the metadata is silent,

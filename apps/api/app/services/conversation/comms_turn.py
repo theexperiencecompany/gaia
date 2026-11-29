@@ -11,7 +11,12 @@ from app.agents.core.messages import MessageScope, build_turn_context
 from app.agents.llm.lane import AgentRole
 from app.agents.prompts.comms_prompts import PLATFORM_DELIVERY_NOTE
 from app.constants.chat import BOT_CONVERSATION_SOURCES, ConversationSource, SourceCategory
-from app.constants.conversation import WORKFLOW_RUN_REQUEST
+from app.constants.conversation import (
+    DECIDED_APPROVAL_LINE,
+    DECIDED_APPROVALS_NOTE,
+    WORKFLOW_RUN_REQUEST,
+)
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.conversations import conversation_repository
 from app.helpers.agent_helpers import (
     AgentIdentity,
@@ -134,7 +139,11 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
     return CommsTurn(
         config=config,
         opening=[*context.chain, *(m for m in (context.presence,) if m is not None)],
-        closing=[*await _delivery_note(claim, batch, source), context.clock],
+        closing=[
+            *await _decided_note(claim, batch),
+            *await _delivery_note(claim, batch, source),
+            context.clock,
+        ],
         analytics=_analytics(said, fired),
         run_started=AgentRunStarted(
             agent="comms",
@@ -152,6 +161,29 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
             **({"active_todo_id": todo_id} if todo_id else {}),
         },
     )
+
+
+async def _decided_note(claim: StepClaim, batch: Batch) -> list[AnyMessage]:
+    """Tell a reply which of its finished work's requests the user already answered, so it never asks them again."""
+    seqs = {logged.seq for logged in batch.waking if isinstance(logged.entry, WorkFinished)}
+    if not seqs:
+        return []
+    state = await runtime_ports().log.state(claim.conversation_id, claim.user_id)
+    decided = [
+        approval_id
+        for work in state.finished_work
+        if work.seq in seqs
+        for approval_id in work.decided_approvals
+    ]
+    rows = [await approval_ledger_repository.get_by_approval_id(approval) for approval in decided]
+    lines = [
+        DECIDED_APPROVAL_LINE.format(summary=row.summary, outcome=row.outcome)
+        for row in rows
+        if row is not None and row.outcome is not None
+    ]
+    if not lines:
+        return []
+    return [HumanMessage(content=DECIDED_APPROVALS_NOTE.format(decisions="\n".join(lines)))]
 
 
 async def _delivery_note(

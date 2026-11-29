@@ -86,6 +86,15 @@ class TestMidFinalizeWorkGetsARun:
 
         append_mock.assert_awaited_once()
 
+    async def test_work_a_live_run_absorbs_names_the_work_it_continues(self) -> None:
+        start, append = _seams(started=[False, False])
+        with start, append as append_mock:
+            await er.deliver_to_executor(
+                CONVERSATION, AuthenticatedUser(user_id="u1"), TASK, continues="work-1"
+            )
+
+        assert append_mock.await_args.kwargs == {"continues": "work-1"}
+
     async def test_an_idle_conversation_starts_a_run_for_the_task_itself(self) -> None:
         start, append = _seams(started=[True])
         with start as start_mock, append as append_mock:
@@ -143,11 +152,16 @@ class TestTheRealLockAndInbox:
         real_append = ExecutorInbox.append
 
         async def finalize_the_old_run_then_append(
-            inbox: ExecutorInbox, entry_id: str, text: str, tag: AgentTag | None = None
+            inbox: ExecutorInbox,
+            entry_id: str,
+            text: str,
+            tag: AgentTag | None = None,
+            *,
+            continues: str | None = None,
         ) -> InboxEntry:
             await release_lock_if_owned(CONVERSATION, "stream-a", "task-a")
             await er._carry_pending_into_new_run(old_run, None)
-            return await real_append(inbox, entry_id, text, tag)
+            return await real_append(inbox, entry_id, text, tag, continues=continues)
 
         with (
             _real_lifecycle() as h,
