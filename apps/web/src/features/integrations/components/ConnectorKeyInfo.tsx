@@ -69,7 +69,7 @@ interface RunsCommandProps {
 }
 
 /** The command GAIA runs for the user, and what it installs first. */
-export function RunsCommand({ command, installs }: RunsCommandProps) {
+function RunsCommand({ command, installs }: RunsCommandProps) {
   return (
     <span className="flex min-w-0 items-start gap-1 text-xs text-zinc-500">
       <ComputerTerminal01Icon className="mt-px size-3.5 shrink-0" />
