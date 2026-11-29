@@ -6,7 +6,7 @@ import pytest
 
 from app.schemas.integrations.composio_setup import ComposioToolkit
 from app.services.composio import toolkit_catalog
-from app.services.composio.toolkit_catalog import find_toolkit, search_toolkits
+from app.services.composio.toolkit_catalog import search_toolkits
 
 
 def _toolkit(
@@ -85,7 +85,7 @@ def catalog(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     "name", ["googlecalendar", "Google Calendar", "GOOGLE_CALENDAR", "google-calendar"]
 )
 async def test_find_toolkit_ignores_case_and_separators(catalog: AsyncMock, name: str) -> None:
-    found = await find_toolkit(name)
+    found = await toolkit_catalog.find_toolkit(name)
 
     assert found is not None
     assert found.slug == "googlecalendar"
@@ -93,4 +93,4 @@ async def test_find_toolkit_ignores_case_and_separators(catalog: AsyncMock, name
 
 @pytest.mark.parametrize("name", ["calendar", "google", "", "  -_ "])
 async def test_find_toolkit_requires_an_exact_match(catalog: AsyncMock, name: str) -> None:
-    assert await find_toolkit(name) is None
+    assert await toolkit_catalog.find_toolkit(name) is None

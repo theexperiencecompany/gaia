@@ -54,7 +54,8 @@ from shared.py.analytics.catalog.integrations import (
     IntegrationToolkitAdded,
     IntegrationToolkitEnabled,
 )
-from tests.helpers import FakeToolkitsRepository, captured_wide_event
+from tests.composio_toolkit_fakes import FakeToolkitsRepository
+from tests.helpers import captured_wide_event
 
 ADMIN = "a" * 24
 U0 = "0" * 24

@@ -21,7 +21,8 @@ from app.services.composio.user_toolkits import (
     save_user_toolkit,
 )
 from app.services.runtime.config_updates import USER_TOOLKITS_SCOPE
-from tests.helpers import FakeToolkitsRepository, captured_wide_event
+from tests.composio_toolkit_fakes import FakeToolkitsRepository
+from tests.helpers import captured_wide_event
 
 ATTIO = ToolkitRecord(
     slug="attio",
