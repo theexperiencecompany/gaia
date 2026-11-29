@@ -19,6 +19,7 @@ from app.db.postgresql import (
     Base,
     _adapt_url_for_asyncpg,
     _ensure_added_columns,
+    _ensure_added_enum_values,
     _ensure_timestamptz_columns,
     close_postgresql_db,
     get_db_session,
@@ -333,7 +334,7 @@ class TestInitPostgresqlEngine:
         assert create.call_args.kwargs["hide_parameters"] is True
 
     async def test_creates_tables_on_init(self) -> None:
-        """Startup runs the three schema steps, in order."""
+        """Startup runs the four schema steps, in order."""
         mock_engine = MagicMock()
         mock_conn = AsyncMock()
         mock_ctx = AsyncMock()
@@ -355,6 +356,7 @@ class TestInitPostgresqlEngine:
             assert [call.args[0] for call in mock_conn.run_sync.await_args_list] == [
                 Base.metadata.create_all,
                 _ensure_added_columns,
+                _ensure_added_enum_values,
                 _ensure_timestamptz_columns,
             ]
 
