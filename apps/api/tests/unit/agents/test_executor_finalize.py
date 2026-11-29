@@ -240,6 +240,21 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
 
         assert boundaries.logged.await_args.args[1].decision_unread is False
 
+    async def test_an_unreadable_inbox_still_delivers_the_result(
+        self, boundaries: _Boundaries
+    ) -> None:
+        boundaries.read_inbox.side_effect = ConnectionError("redis down")
+        create_session("s1", RunKind.QUEUED)
+        with patch.object(
+            er, "thread_messages", AsyncMock(return_value=_delegation(outcome="done"))
+        ):
+            await er._finalize_executor_run(
+                _run(RunKind.QUEUED), "result", "final", _executor_ctx()
+            )
+
+        logged = boundaries.logged.await_args.args[1]
+        assert (logged.result_text, logged.decision_unread) == ("result", False)
+
     async def test_a_failed_run_is_not_logged_as_leaving_a_decision_unread(
         self, boundaries: _Boundaries
     ) -> None:

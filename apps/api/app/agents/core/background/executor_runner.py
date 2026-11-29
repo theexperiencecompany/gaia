@@ -593,7 +593,8 @@ async def _review_outcome(
     try:
         messages = await thread_messages(ctx)
         review = review_run(messages)
-    except Exception:  # the thread read is a checkpointer call; the result still delivers
+        unread = holds_unread_decision(await ExecutorInbox(conversation_id).read(), messages)
+    except Exception:  # checkpointer and Redis reads; the result still delivers without them
         log.error(f"{LogTag.AGENT} Executor outcome review failed")
         return NOT_REVIEWED, False
     if review.verified and review.declared is OutcomeState.ASK:
@@ -606,7 +607,7 @@ async def _review_outcome(
     )
     if review.problem:
         log.warning(f"{LogTag.AGENT} Executor outcome not verified", problem=review.problem)
-    return review, holds_unread_decision(await ExecutorInbox(conversation_id).read(), messages)
+    return review, unread
 
 
 def _work_outcome(outcome: TerminalOutcome, *, cut: RunCut | None) -> WorkOutcome:
