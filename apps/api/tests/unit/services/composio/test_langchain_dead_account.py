@@ -324,10 +324,11 @@ class TestDeadAccountReconciles:
             "successful": False,
             "error": "The user's Gmail account work@acme.com lost its connection and must be "
             f"signed in again. {ACCOUNT_NEEDS_RECONNECT_HINT} A reconnect button has been shown "
-            "to the user, so do NOT include any URL in your reply, the UI card handles it. Ask "
-            "the user to click it. Nothing more can be done with Gmail until they do, so do not "
-            "call any Gmail tool again this run; finish the rest of the task and say what is "
-            "waiting on them.",
+            "to the user, so do NOT include any URL in your reply, the UI card handles it. The "
+            "card asks them itself, so never ask them to connect, paste or click anything, and "
+            "never mention the card. Nothing more can be done with Gmail until they do, so do "
+            "not call any Gmail tool again this run. The work picks up by itself once they do, "
+            "so finish the rest of the task and say in a few words what will happen then.",
             "data": None,
         }
 
