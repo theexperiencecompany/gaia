@@ -1,10 +1,11 @@
-"""The runner's shared pieces: output capping and ~/ path resolution."""
+"""The runner's shared pieces: output capping, a login's output queue and ~/ path resolution."""
 
 import pytest
 
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.services.connectors.runner import (
     CappedOutput,
+    LoginOutput,
     RunnerNotReadyError,
     RunOutcome,
     RunResult,
@@ -65,3 +66,26 @@ def test_a_runner_that_never_reached_the_command_says_why_in_its_error() -> None
     error = RunnerNotReadyError(result)
 
     assert (str(error), error.result) == ("sha256 mismatch", result)
+
+
+async def test_a_login_read_joins_what_arrived_then_reads_none_once_it_exited() -> None:
+    output = LoginOutput()
+    output.add("Open ")
+    output.add("")
+    output.add("https://github.com/login/device")
+    output.close()
+
+    assert await output.read(timeout=1) == "Open https://github.com/login/device"
+    assert await output.read(timeout=5) is None
+
+
+async def test_a_login_that_exited_with_nothing_more_to_say_reads_none() -> None:
+    output = LoginOutput()
+    output.close()
+
+    assert await output.read(timeout=1) is None
+    assert await output.read(timeout=5) is None
+
+
+async def test_a_quiet_live_login_reads_as_empty_after_the_timeout() -> None:
+    assert await LoginOutput().read(timeout=0.01) == ""
