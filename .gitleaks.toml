@@ -59,7 +59,7 @@ paths = [
 regexes = [
   '''^0123456789abcdef0123456789abcdef$''',
   '''sk_test_configured''',
-  '''^dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlcw==$''',
+  '''^Z2FpYV90ZXN0X2VuY3J5cHRpb25fa2V5XzMyYnl0ZXM=$''',
   # gitleaks also reports the key's base64-decoded text
-  '''^test_encryption_key_32_bytes$''',
+  '''^gaia_test_encryption_key_32bytes$''',
 ]
