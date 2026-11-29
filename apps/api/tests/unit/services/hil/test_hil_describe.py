@@ -434,3 +434,12 @@ class TestCuratedPhrases:
 
         assert described.question == "OK to send a Slack message?"
         assert ("Message", quoted("ship it")) in [(d.label, d.value) for d in described.details]
+
+    def test_a_slack_message_built_from_blocks_shows_their_text(self) -> None:
+        blocks = [
+            {"type": "section", "text": {"type": "mrkdwn", "text": "ship it"}},
+            {"type": "divider"},
+        ]
+        described = describe("SLACK_SEND_MESSAGE", {"channel": "C1", "blocks": blocks})
+
+        assert ("Message", quoted("ship it")) in [(d.label, d.value) for d in described.details]

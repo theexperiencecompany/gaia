@@ -107,7 +107,9 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         "send it",
         (
             DetailField("Channel", ("channel",)),
-            DetailField("Message", ("markdown_text", "text"), DetailRole.CONTENT),
+            DetailField(
+                "Message", ("markdown_text", "text", "blocks[].text.text"), DetailRole.CONTENT
+            ),
         ),
     ),
     "NOTION_INSERT_MARKDOWN": ToolDescription(
