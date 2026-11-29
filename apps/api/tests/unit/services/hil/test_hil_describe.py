@@ -415,3 +415,31 @@ class TestAmendedCall:
         assert described.change_note is None
         assert described.question is not None
         assert described.question.startswith("Want me to add")
+
+
+class TestCuratedPhrases:
+    def test_adding_an_mcp_server_names_the_server_in_the_question(self) -> None:
+        described = describe(
+            "add_custom_mcp_server", {"name": "Manufact", "server_url": "https://mcp.manufact.com"}
+        )
+
+        assert described.question == f"OK to add {quoted('Manufact')} as an MCP server?"
+        assert [(d.label, d.value) for d in described.details] == [
+            ("Server URL", "https://mcp.manufact.com")
+        ]
+
+    @pytest.mark.parametrize("key", ["markdown_text", "text"])
+    def test_a_slack_message_shows_its_text_from_either_field(self, key: str) -> None:
+        described = describe("SLACK_SEND_MESSAGE", {"channel": "C1", key: "ship it"})
+
+        assert described.question == "OK to send a Slack message?"
+        assert ("Message", quoted("ship it")) in [(d.label, d.value) for d in described.details]
+
+    def test_a_slack_message_built_from_blocks_shows_their_text(self) -> None:
+        blocks = [
+            {"type": "section", "text": {"type": "mrkdwn", "text": "ship it"}},
+            {"type": "divider"},
+        ]
+        described = describe("SLACK_SEND_MESSAGE", {"channel": "C1", "blocks": blocks})
+
+        assert ("Message", quoted("ship it")) in [(d.label, d.value) for d in described.details]

@@ -29,6 +29,7 @@ turns:
   - send: "yes"
     settleMs: 15000
     expect:
-      - bubbles: ["Got it", "Added am-changed."]
+      # The first bubble is the ack, one of a few short phrasings, so any text matches it.
+      - bubbles: ["", "Added am-changed."]
       - excludes: ["am-plain"]
       - noTakeBacks: true

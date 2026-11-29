@@ -292,7 +292,7 @@ class WorkFinished(_Entry):
     # A chat run that left its proposals to the user: the decision starts the work that carries
     # them out, so while one waits this work is not finished. Todo and workflow runs report instead.
     continued_by_decision: bool = False
-    # The run ended asking the user to decide; an approval it asked that is already decided answers it.
+    # The run ended asking the user to decide.
     awaits_decision: bool = False
     # The ask is a card the user sees in the chat, so a reply saying it again only repeats the card.
     asked_by_card: bool = False
@@ -458,6 +458,8 @@ class LiveWork(BaseModel):
     ended: bool = False
     # Approvals it asked that a decision the decision path carries on has already answered.
     decided_approvals: tuple[str, ...] = ()
+    # A later work continues it (WorkStarted.continues) while it still runs: that work reports.
+    taken_over: bool = False
 
 
 class FinishedWork(BaseModel):
@@ -470,6 +472,8 @@ class FinishedWork(BaseModel):
     cause_through: int
     cause_from: int = Field(default=1, ge=1)
     answers: tuple[str, ...]
+    # Approvals the work asked that the user answered before its result reached them.
+    decided_approvals: tuple[str, ...] = ()
 
 
 class ConversationState(BaseModel):
