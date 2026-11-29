@@ -1,12 +1,14 @@
 """The REST helper run as the runner runs it, against a local HTTPS server that records every request."""
 
 from collections.abc import Callable, Iterator
+import contextlib
 from dataclasses import dataclass, field
 import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
 from pathlib import Path
+import socket
 import ssl
 import subprocess
 import sys
@@ -142,9 +144,11 @@ def run(
 ) -> Callable[..., _Ran]:
     """Run the helper's main in this process, with only the env the runner gives it."""
 
-    def _run(*args: str, auth: dict[str, str] | None = None) -> _Ran:
+    def _run(*args: str, auth: dict[str, str] | None = None, proxy: str | None = None) -> _Ran:
         for name in (*_HELPER_ENV, PROXY_ENV, PROXY_ENV.lower()):
             monkeypatch.delenv(name, raising=False)
+        if proxy is not None:
+            monkeypatch.setenv(PROXY_ENV, proxy)
         for name, value in _env(server, auth).items():
             monkeypatch.setenv(name, value)
         returncode = gaia_rest.main(list(args))
@@ -344,3 +348,56 @@ def test_an_unreachable_host_exits_1(run: Callable[..., _Ran], server: _Server) 
 
     assert ran.returncode == 1
     assert "request failed" in ran.stderr
+
+
+@dataclass
+class _Proxy:
+    url: str
+    connects: list[str] = field(default_factory=list)
+
+
+def _pipe(source: socket.socket, sink: socket.socket) -> None:
+    with contextlib.suppress(OSError):
+        while data := source.recv(65536):
+            sink.sendall(data)
+    with contextlib.suppress(OSError):
+        sink.shutdown(socket.SHUT_WR)
+
+
+@pytest.fixture
+def proxy() -> Iterator[_Proxy]:
+    """Serve a CONNECT-only forward proxy, as the runner's egress proxy is, recording each target."""
+    listener = socket.create_server((_LOCALHOST, 0))
+    seen = _Proxy(f"http://{_LOCALHOST}:{listener.getsockname()[1]}")
+
+    def serve() -> None:
+        with contextlib.suppress(OSError):
+            while True:
+                client, _ = listener.accept()
+                head = b""
+                while b"\r\n\r\n" not in head:
+                    head += client.recv(4096)
+                method, target, _ = head.split(b"\r\n", 1)[0].decode().split(" ")
+                seen.connects.append(f"{method} {target}")
+                host, port = target.rsplit(":", 1)
+                upstream = socket.create_connection((host, int(port)))
+                client.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                threading.Thread(target=_pipe, args=(upstream, client), daemon=True).start()
+                threading.Thread(target=_pipe, args=(client, upstream), daemon=True).start()
+
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        yield seen
+    finally:
+        listener.close()
+
+
+def test_with_a_runner_proxy_the_request_tunnels_to_the_base_host_only(
+    run: Callable[..., _Ran], server: _Server, proxy: _Proxy
+) -> None:
+    ran = run("GET", "/user", proxy=proxy.url)
+
+    assert ran.returncode == 0, ran.stderr
+    port = server.base_url.split(":")[2].split("/")[0]
+    assert proxy.connects == [f"CONNECT {_LOCALHOST}:{port}"]
+    assert [s.headers["Authorization"] for s in server.seen] == [f"Bearer {_SECRET}"]
