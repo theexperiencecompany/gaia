@@ -177,8 +177,20 @@ async def test_activating_a_guessed_provider_name_points_at_the_catalog_connecto
     ):
         load = await load_integration("vercel", {"user_id": USER_ID}, [])
 
-    assert "Unknown integration 'vercel'" in load.text
-    assert "'vercel-cli' (Vercel CLI)" in load.text
+    assert load.text == "Unknown integration 'vercel'. GAIA ships: 'vercel-cli' (Vercel CLI)."
+
+
+async def test_a_guessed_provider_with_several_connectors_lists_every_one() -> None:
+    with patch(
+        "app.agents.core.subagents.integration_target.integration_repository",
+        MagicMock(find_by_id_prefix_or_name=AsyncMock(return_value=None)),
+    ):
+        load = await load_integration("openai", {"user_id": USER_ID}, [])
+
+    assert load.text == (
+        "Unknown integration 'openai'. GAIA ships: 'openai-api' (OpenAI API), "
+        "'openai-sdk' (OpenAI Python SDK)."
+    )
 
 
 async def _listed_resend_status(approved_fingerprint: str) -> IntegrationStatus:
