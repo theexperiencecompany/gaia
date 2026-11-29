@@ -19,7 +19,6 @@ import ssl
 import sys
 from typing import NoReturn
 from urllib.parse import urlencode, urlsplit
-from urllib.request import getproxies_environment
 
 BASE_URL_ENV = "GAIA_CONNECTOR_BASE_URL"
 SECRET_ENV = "GAIA_CONNECTOR_SECRET"
@@ -40,6 +39,8 @@ _TEMPLATE_PLACEHOLDERS = (
     SECRET_PASSWORD_PLACEHOLDER,
 )
 _KEY_SEPARATOR = ":"
+# The runner's egress proxy, when it has one (docker_egress sets it).
+PROXY_ENV = "HTTPS_PROXY"
 
 EXIT_OK = 0
 EXIT_NO_RESPONSE = 1
@@ -221,7 +222,7 @@ def _connection(request: PreparedRequest, proxy_url: str | None) -> http.client.
 
 def send(request: PreparedRequest) -> int:
     """Send the request, print the body and status, and return the exit code."""
-    connection = _connection(request, getproxies_environment().get("https"))
+    connection = _connection(request, os.environ.get(PROXY_ENV))
     try:
         connection.request(request.method, request.target, request.body, dict(request.headers))
         response = connection.getresponse()

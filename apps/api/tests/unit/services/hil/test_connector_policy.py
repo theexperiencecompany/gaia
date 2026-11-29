@@ -106,6 +106,21 @@ async def test_the_remembered_key_names_the_connector_and_command_type() -> None
     assert key == f"connector:{CONNECTOR_ID}:pr create"
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"connector_id": CONNECTOR_ID, "argv": "pr list"},
+        {"connector_id": CONNECTOR_ID, "argv": ["pr", 1]},
+        {"connector_id": 7, "argv": ["pr", "list"]},
+        {"connector_id": CONNECTOR_ID},
+    ],
+)
+async def test_a_call_whose_arguments_are_not_the_tools_shape_is_not_read(
+    args: dict[str, object],
+) -> None:
+    assert await read_connector_call(USER_ID, RUN_CONNECTOR_TOOL, args) is None
+
+
 def _describe(
     argv: list[str], connector: str = "Resend", kind: ConnectorPreset = "rest"
 ) -> ApprovalDescription:
