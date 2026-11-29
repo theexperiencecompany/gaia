@@ -81,6 +81,7 @@ async def test_a_call_holds_its_credential_and_reaches_only_the_spec_hosts() -> 
     request = runner.requests[0]
     assert request.env == {"GH_TOKEN": SECRET}
     assert request.argv == ("gh", "api", "user")
+    assert request.timeout_seconds == CONNECTOR_CALL_TIMEOUT_SECONDS
     assert request.call_hosts == ("api.github.com", "github.com")
     assert all(SECRET not in host for host in request.install_hosts)
 

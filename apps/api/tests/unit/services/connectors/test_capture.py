@@ -10,10 +10,10 @@ from e2b import AsyncSandbox
 from e2b.sandbox.filesystem.filesystem import FileType
 import pytest
 
-from app.constants.connectors import MAX_CAPTURE_FILES
+from app.constants.connectors import MAX_CAPTURE_BYTES, MAX_CAPTURE_FILES
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.services.connectors import docker_runner, e2b_runner
-from app.services.connectors.runner import CaptureLimitError, kept_capture
+from app.services.connectors.runner import CaptureLimitError, home_relative, kept_capture
 from app.services.sandbox.local_sandbox import LocalSandboxError
 
 
@@ -106,7 +106,25 @@ async def test_e2b_reads_files_under_a_dir_and_never_follows_a_link_its_cli_left
 
 
 def test_a_login_that_wrote_too_much_is_refused_rather_than_kept_in_part() -> None:
-    with pytest.raises(CaptureLimitError):
+    with pytest.raises(CaptureLimitError) as too_many:
         kept_capture((f"~/.x/{i}", b"") for i in range(MAX_CAPTURE_FILES + 1))
-    with pytest.raises(CaptureLimitError):
-        kept_capture([("~/.x/big", b"x" * (1024 * 1024))])
+    with pytest.raises(CaptureLimitError) as too_big:
+        kept_capture([("~/.x/big", b"x" * (MAX_CAPTURE_BYTES + 1))])
+
+    assert str(too_many.value) == f"the login wrote more than {MAX_CAPTURE_FILES} files"
+    assert str(too_big.value) == "the login wrote more than 512 KB"
+
+
+def test_a_login_right_at_the_limits_is_kept_whole() -> None:
+    files = [(f"~/.x/{i}", b"") for i in range(MAX_CAPTURE_FILES - 1)]
+    files.append(("~/.x/big", b"x" * MAX_CAPTURE_BYTES))
+
+    assert kept_capture(files) == dict(files)
+
+
+def test_a_capture_path_is_read_relative_to_the_runner_home() -> None:
+    assert home_relative("~/.config/gh") == ".config/gh"
+    with pytest.raises(ValueError) as refused:
+        home_relative("/etc/passwd")
+
+    assert str(refused.value) == "a capture path starts with ~/, got '/etc/passwd'"
