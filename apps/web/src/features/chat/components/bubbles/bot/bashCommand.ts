@@ -439,7 +439,7 @@ export function describeBashCommand(command: string): BashCommandDescription {
   const http = httpSpec ? describeHttpRequest(program, httpSpec, args) : null;
   // A client run without a URL (`curl --version`) is titled as the program, not as a request.
   if (http?.target) {
-    const title = `${http.method} ${http.target}`;
+    const title = http.target;
     return {
       program,
       iconProgram: program,

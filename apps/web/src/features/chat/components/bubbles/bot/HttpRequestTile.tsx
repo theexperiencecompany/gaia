@@ -3,6 +3,7 @@
 import { Chip } from "@heroui/react";
 import { Globe02Icon } from "@icons";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { faviconUrl } from "@/lib/favicon";
 import type { HttpRequestDescription } from "./bashCommand";
 
 const TILE_ICON_SIZE_PX = 21;
@@ -16,11 +17,6 @@ const METHOD_TONE: Record<string, string> = {
   DELETE: "bg-red-400/10 text-red-400",
 };
 const OTHER_METHOD_TONE = "bg-zinc-700/50 text-zinc-400";
-
-/** The favicon of a host through the same Google service integration logos use. */
-function hostFaviconUrl(host: string): string {
-  return `https://www.google.com/s2/favicons?domain=${host}&sz=64`;
-}
 
 /** The tile of an HTTP request: the target host's favicon, or a globe when the host is unknown. */
 export function HttpRequestTile({
@@ -41,7 +37,7 @@ export function HttpRequestTile({
   return (
     <IntegrationIcon
       integrationId={http.host}
-      iconUrl={hostFaviconUrl(http.host)}
+      iconUrl={faviconUrl(http.host, 64)}
       size={TILE_ICON_SIZE_PX}
       showBackground
     />

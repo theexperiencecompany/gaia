@@ -57,7 +57,7 @@ describe("describeBashCommand", () => {
       "Running cat log.txt",
       "Ran cat log.txt",
     ],
-    ["curl -sS https://x.dev | jq .", "curl", "GET x.dev", "GET x.dev"],
+    ["curl -sS https://x.dev | jq .", "curl", "x.dev", "x.dev"],
     [
       'echo "a && b" && git push',
       "echo",
@@ -208,7 +208,7 @@ describe("describeBashCommand HTTP requests", () => {
       "/e",
     ],
   ])("%s -> %s %s%s", (command, method, target, path) => {
-    const expected = `${method} ${target}${path}`;
+    const expected = `${target}${path}`;
     expect(describeBashCommand(command).http).toEqual({
       method,
       host: target.split(":")[0],
