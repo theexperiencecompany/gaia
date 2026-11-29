@@ -121,16 +121,21 @@ def test_a_legacy_value_does_not_open_without_key_one() -> None:
     assert _unreadable(ring, CELL, legacy) is UnreadableReason.UNKNOWN_KEY
 
 
+# Named by the message: ids built from the random keys would differ between xdist workers.
+BAD_KEY_SETTINGS: list[tuple[str | None, dict[int, str], int, str]] = [
+    (None, {}, 1, "MCP_ENCRYPTION_KEY_ID 1 names no key"),
+    (KEY_1, {}, 2, "MCP_ENCRYPTION_KEY_ID 2 names no key"),
+    ("not base64!", {}, 1, "MCP_ENCRYPTION_KEY is not url-safe base64"),
+    ("c2hvcnQ=", {}, 1, "MCP_ENCRYPTION_KEY must decode to 32 bytes"),
+    (KEY_1, {1: KEY_2}, 1, "MCP_ENCRYPTION_KEYS ids start at 2"),
+    (KEY_1, {3: "c2hvcnQ="}, 1, "MCP_ENCRYPTION_KEYS[3] must decode to 32 bytes"),
+]
+
+
 @pytest.mark.parametrize(
     ("primary", "others", "current_id", "names"),
-    [
-        (None, {}, 1, "MCP_ENCRYPTION_KEY_ID 1 names no key"),
-        (KEY_1, {}, 2, "MCP_ENCRYPTION_KEY_ID 2 names no key"),
-        ("not base64!", {}, 1, "MCP_ENCRYPTION_KEY is not url-safe base64"),
-        ("c2hvcnQ=", {}, 1, "MCP_ENCRYPTION_KEY must decode to 32 bytes"),
-        (KEY_1, {1: KEY_2}, 1, "MCP_ENCRYPTION_KEYS ids start at 2"),
-        (KEY_1, {3: "c2hvcnQ="}, 1, "MCP_ENCRYPTION_KEYS[3] must decode to 32 bytes"),
-    ],
+    BAD_KEY_SETTINGS,
+    ids=[case[-1] for case in BAD_KEY_SETTINGS],
 )
 def test_bad_key_settings_fail_naming_the_setting_never_its_value(
     primary: str | None, others: dict[int, str], current_id: int, names: str
