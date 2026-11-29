@@ -231,6 +231,17 @@ def test_a_two_part_key_sends_its_account_half_and_key_half_in_their_own_headers
     assert seen.headers["X-Algolia-Application-Id"] == "LATENCY"
 
 
+def test_a_two_part_key_splits_at_its_first_colon_so_the_key_half_may_hold_more(
+    run: Callable[..., _Ran], server: _Server
+) -> None:
+    ran = run("GET", "/user", auth=_ACCOUNT_AUTH, **{SECRET_ENV: f"LATENCY:{_SECRET}:x"})
+
+    assert ran.returncode == 0, ran.stderr
+    (seen,) = server.seen
+    assert seen.headers["X-Algolia-Application-Id"] == "LATENCY"
+    assert seen.headers["X-Algolia-API-Key"] == f"{_SECRET}:x"
+
+
 def test_the_account_header_cannot_be_set_by_the_call(
     run: Callable[..., _Ran], server: _Server
 ) -> None:
@@ -525,6 +536,24 @@ _QUERY_AUTH = {AUTH_QUERY_ENV: "api_key"}
             "GAIA_CONNECTOR_BASE_URL may not carry a query or fragment",
         ),
         (("GET", "/u"), None, {SECRET_ENV: None}, "GAIA_CONNECTOR_SECRET is not set"),
+        (
+            ("GET", "/u"),
+            {**_ACCOUNT_AUTH, AUTH_TEMPLATE_ENV: "{secret}"},
+            {},
+            "GAIA_CONNECTOR_SECRET must be ID:SECRET for this connector",
+        ),
+        (
+            ("GET", "/u"),
+            {AUTH_HEADER_ENV: "Authorization", AUTH_TEMPLATE_ENV: "{secret_user}"},
+            {},
+            "GAIA_CONNECTOR_SECRET must be ID:SECRET for this connector",
+        ),
+        (
+            ("GET", "/u"),
+            {AUTH_HEADER_ENV: "Authorization", AUTH_TEMPLATE_ENV: "{secret_password}"},
+            {},
+            "GAIA_CONNECTOR_SECRET must be ID:SECRET for this connector",
+        ),
         (
             ("GET", "/u"),
             {},
