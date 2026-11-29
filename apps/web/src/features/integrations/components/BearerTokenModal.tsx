@@ -4,10 +4,8 @@ import { Kbd, Modal } from "@heroui/react";
 import type { ConnectorCardInfo } from "@shared/api/generated";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import {
-  ConnectorKeyField,
-  keyActionLabel,
-} from "@/features/integrations/components/ConnectorKeyField";
+import { ConnectorKeyField } from "@/features/integrations/components/ConnectorKeyField";
+import { keyActionLabel } from "@/features/integrations/utils/keyActionLabel";
 import { usePlatform } from "@/hooks/ui/usePlatform";
 
 interface BearerTokenModalProps {

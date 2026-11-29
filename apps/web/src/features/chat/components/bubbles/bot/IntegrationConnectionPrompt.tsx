@@ -12,16 +12,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
-import {
-  ConnectorKeyField,
-  keyActionLabel,
-} from "@/features/integrations/components/ConnectorKeyField";
+import { ConnectorKeyField } from "@/features/integrations/components/ConnectorKeyField";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { IntegrationStatusChip } from "@/features/integrations/components/IntegrationStatusChip";
 import { useInlineIntegrationConnect } from "@/features/integrations/hooks/useInlineIntegrationConnect";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { usePrimaryAccountName } from "@/features/integrations/hooks/usePrimaryAccountName";
 import type { IntegrationConnectionData } from "@/features/integrations/types";
+import { keyActionLabel } from "@/features/integrations/utils/keyActionLabel";
 import { connectedAsLabel } from "@/utils/connectedAsLabel";
 
 interface IntegrationConnectionPromptProps {
