@@ -1705,6 +1705,7 @@ async def test_mirror_tags_each_action_output_with_the_group_it_belongs_to() -> 
         "tool_call_id": "browser:call-1:1:0",
         "output": "ok",
         "subagent_id": "browser:call-1",
+        "terminal": None,
     }
 
 
