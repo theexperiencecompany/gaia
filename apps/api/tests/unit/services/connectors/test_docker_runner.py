@@ -637,3 +637,50 @@ async def test_a_login_whose_container_never_started_is_not_ready_and_says_why(
         "connector egress proxy failed: docker run failed: no space",
     )
     assert fake_docker.ran("exec") == []
+
+
+async def test_a_login_on_a_docker_that_cannot_prepare_is_not_ready_and_says_why(
+    fake_docker: FakeDocker,
+) -> None:
+    fake_docker.answer("image", "prune", rc=1, stderr="disk full")
+
+    with pytest.raises(RunnerNotReadyError) as refused:
+        async with DockerConnectorRunner().login(_LOGIN_REQUEST):
+            pass
+
+    assert _without_duration(refused.value.result) == RunResult(
+        RunOutcome.RUNNER_UNAVAILABLE,
+        None,
+        "",
+        "local docker is unavailable: docker image prune failed: disk full",
+    )
+
+
+async def test_docker_words_that_are_not_utf8_still_reach_the_login(
+    fake_docker: FakeDocker, login_name: str
+) -> None:
+    fake_docker.answer("exec", "--env", rc=1, stdout=b"bad \xff", stderr=b"worse \xfe")
+    fake_docker.answer("run", "--detach", "--name", login_name, rc=1, stderr=b"no \xffspace")
+
+    with pytest.raises(RunnerNotReadyError) as refused:
+        async with DockerConnectorRunner().login(_LOGIN_REQUEST):
+            pass
+    fake_docker.answer("run", "--detach", "--name", login_name, rc=0)
+    async with DockerConnectorRunner().login(_LOGIN_REQUEST) as session:
+        aside = await session.run_aside(("gh", "auth", "status"))
+
+    assert refused.value.result.stderr == (
+        "connector egress proxy failed: docker run failed: no �space"
+    )
+    assert aside == (1, "bad �worse �")
+
+
+async def test_a_login_hands_over_all_of_a_long_output_before_its_exit(
+    fake_docker: FakeDocker,
+) -> None:
+    fake_docker.login_body = "import sys; sys.stdout.write('x' * 400000); sys.stdout.flush()"
+
+    async with DockerConnectorRunner().login(_LOGIN_REQUEST) as session:
+        output = await _read_all(session)
+
+    assert len(output) == 400000

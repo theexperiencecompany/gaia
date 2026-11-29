@@ -39,11 +39,15 @@ class FakeDocker:
     # A login's command (exec --interactive), when a test gives it one; else it answers by prefix.
     login_body: str | None = None
     spawned: list[Spawned] = field(default_factory=list)
-    _answers: dict[tuple[str, ...], tuple[int, str, str]] = field(default_factory=dict)
+    _answers: dict[tuple[str, ...], tuple[int, str | bytes, str | bytes]] = field(
+        default_factory=dict
+    )
     _running: dict[str, asyncio.subprocess.Process] = field(default_factory=dict)
     _procs: list[asyncio.subprocess.Process] = field(default_factory=list)
 
-    def answer(self, *prefix: str, rc: int = 0, stdout: str = "", stderr: str = "") -> None:
+    def answer(
+        self, *prefix: str, rc: int = 0, stdout: str | bytes = "", stderr: str | bytes = ""
+    ) -> None:
         self._answers[prefix] = (rc, stdout, stderr)
 
     def commands(self) -> list[list[str]]:
@@ -52,13 +56,17 @@ class FakeDocker:
     def ran(self, *prefix: str) -> list[Spawned]:
         return [s for s in self.spawned if tuple(s.args[: len(prefix)]) == prefix]
 
-    def _answer_for(self, args: list[str]) -> tuple[int, str, str]:
+    def _answer_for(self, args: list[str]) -> tuple[int, str | bytes, str | bytes]:
         matches = [p for p in self._answers if tuple(args[: len(p)]) == p]
         return self._answers[max(matches, key=len)] if matches else (0, "", "")
 
     def _reply(self, args: list[str]) -> str:
         rc, stdout, stderr = self._answer_for(args)
-        return f"import sys; sys.stdout.write({stdout!r}); sys.stderr.write({stderr!r}); sys.exit({rc})"
+        out, err = (s.encode() if isinstance(s, str) else s for s in (stdout, stderr))
+        return (
+            f"import sys; sys.stdout.buffer.write({out!r}); sys.stderr.buffer.write({err!r}); "
+            f"sys.exit({rc})"
+        )
 
     async def spawn(
         self,
