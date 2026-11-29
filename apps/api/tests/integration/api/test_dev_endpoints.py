@@ -403,11 +403,17 @@ class TestDevServiceLogic:
 
         with (
             patch.object(
+                dev_service.user_repository,
+                "get_by_email",
+                new_callable=AsyncMock,
+                side_effect=[None, user],
+            ),
+            patch.object(
                 dev_service,
                 "store_user_info",
                 new_callable=AsyncMock,
-                side_effect=[(oid, True), (oid, False)],
-            ),
+                return_value=(oid, True),
+            ) as mock_create,
             patch.object(
                 dev_service.user_repository, "get", new_callable=AsyncMock, return_value=user
             ),
@@ -417,6 +423,7 @@ class TestDevServiceLogic:
 
         assert first.id == second.id == str(oid)
         assert first.email == DEV_EMAIL
+        mock_create.assert_awaited_once()
 
     async def test_mint_passes_an_explicit_name_through_untouched(self):
         """A caller-supplied name reaches the signup path verbatim."""
