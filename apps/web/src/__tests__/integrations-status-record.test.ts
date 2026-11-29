@@ -17,24 +17,15 @@ import {
   byConnectionStateThenName,
   findIntegrationStatus,
 } from "@/features/integrations/utils/catalog";
+import { makeMyIntegration } from "./fixtures/integration";
 
 function item(overrides: Partial<MyIntegrationItem> = {}): MyIntegrationItem {
-  return {
-    id: "gmail",
+  return makeMyIntegration("gmail", {
     name: "Gmail",
     description: "Email",
-    category: "productivity",
-    source: "platform",
-    managedBy: "composio",
-    status: "not_connected",
-    requiresAuth: true,
-    isFeatured: false,
-    displayPriority: 0,
-    available: true,
     toolCount: 3,
-    cloneCount: 0,
     ...overrides,
-  };
+  });
 }
 
 const statusOf = (items: MyIntegrationItem[], id: string) =>
