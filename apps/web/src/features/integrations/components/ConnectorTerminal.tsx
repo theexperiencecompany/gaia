@@ -6,7 +6,7 @@ import type { ConnectorTerminal } from "@shared/api/generated";
 import { useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { CopyTextButton } from "@/features/integrations/components/CopyTextButton";
+import CopyButton from "@/components/ui/CopyButton";
 
 /** What a terminal copies: the command line, then what it printed. */
 function terminalText({ command, stdout, stderr }: ConnectorTerminal): string {
@@ -58,7 +58,11 @@ export function TerminalOutput({
     <div className="flex min-w-0 flex-col gap-2 rounded-2xl bg-zinc-900 p-3">
       <div className="flex items-center justify-between gap-2">
         <ExitStatus exitCode={terminal.exit_code} running={running} />
-        <CopyTextButton text={terminalText(terminal)} label="Copy output" />
+        <CopyButton
+          textToCopy={terminalText(terminal)}
+          label="Copy output"
+          variant="ghost"
+        />
       </div>
       <div
         ref={followOutput}

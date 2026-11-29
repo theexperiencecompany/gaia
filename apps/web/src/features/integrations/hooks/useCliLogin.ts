@@ -9,13 +9,16 @@ import { CLI_LOGIN_POLL_MS } from "../constants/connect";
 import type { CliLoginState } from "../types";
 import { isLiveLogin } from "../utils/connectMethods";
 
+type ConnectedLogin = Extract<CliLoginState, { phase: "connected" }>;
+
 const START_FAILED = "Couldn't start the sign-in. Try again.";
 const CODE_FAILED = "Couldn't send that code. Try again.";
 
 /**
  * A connector's CLI sign-in as the server runs it: start, the code typed back, cancel,
- * and the live phase polled until it ends. A sign-in that connects refreshes the
- * integration caches and reports its account once, as a key connect does.
+ * and the live phase polled until it ends. A sign-in that connects while this hook is
+ * watching refreshes the integration caches and reports its account once, as a key
+ * connect does; one it finds already connected on a visit reports nothing.
  */
 export function useCliLogin(
   integrationId: string,
@@ -23,27 +26,39 @@ export function useCliLogin(
 ) {
   const queryClient = useQueryClient();
   const key = integrationKeys.cliLogin(integrationId);
-  const receive = (next: CliLoginState | null) => {
-    const previous = queryClient.getQueryData<CliLoginState | null>(key);
-    const isNewConnect =
-      next?.phase === "connected" &&
-      (previous?.phase !== "connected" ||
-        previous.sessionId !== next.sessionId);
-    if (isNewConnect) {
-      // cached first: the invalidation below re-reads this key, and must see it already connected
-      queryClient.setQueryData(key, next);
-      invalidateIntegrationCaches(queryClient);
-      onConnected(next.accountLabel);
-    }
-    return next;
+  const cached = () => queryClient.getQueryData<CliLoginState | null>(key);
+  const connectedSince = (
+    previous: CliLoginState | null | undefined,
+    next: CliLoginState | null,
+  ): next is ConnectedLogin =>
+    next?.phase === "connected" &&
+    (previous?.phase !== "connected" || previous.sessionId !== next.sessionId);
+  const announce = (connected: ConnectedLogin) => {
+    // cached first: the invalidation below re-reads this key, and must see it already connected
+    queryClient.setQueryData(key, connected);
+    invalidateIntegrationCaches(queryClient);
+    onConnected(connected.accountLabel);
   };
-  const keep = (state: CliLoginState | null) =>
-    queryClient.setQueryData(key, receive(state));
+  // A start or code reply is the user's own action, so a connect it carries is observed.
+  const keep = (state: CliLoginState | null) => {
+    if (connectedSince(cached(), state)) {
+      announce(state);
+      return;
+    }
+    queryClient.setQueryData(key, state);
+  };
 
   const { data: login = null } = useQuery({
     queryKey: key,
-    queryFn: async () =>
-      receive(await integrationsApi.getCliLogin(integrationId)),
+    // Only a poll that finds a live sign-in connected is a transition; a cold read is a revisit.
+    queryFn: async () => {
+      const previous = cached();
+      const next = await integrationsApi.getCliLogin(integrationId);
+      if (isLiveLogin(previous) && connectedSince(previous, next)) {
+        announce(next);
+      }
+      return next;
+    },
     refetchInterval: ({ state }) =>
       isLiveLogin(state.data) ? CLI_LOGIN_POLL_MS : false,
   });

@@ -138,3 +138,24 @@ class TestTheEntryEnvelope:
             entry = await format_tool_call_entry(cast(ToolCall, call))
         assert entry is not None
         assert entry["tool_category"] == entry["data"]["tool_category"] == ""
+
+
+@pytest.mark.unit
+class TestFinishedLabel:
+    async def test_a_connector_call_names_how_it_reads_once_finished(self) -> None:
+        call = {"name": "run_connector", "id": "tc-conn-1", "args": {"command": "gh issue list"}}
+        with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry("connectors")):
+            entry = await format_tool_call_entry(cast(ToolCall, call))
+        assert entry is not None
+        data = entry["data"]
+        assert (data["message"], data["finished_message"]) == (
+            "Running a connector command",
+            "Ran a connector command",
+        )
+
+    async def test_a_tool_with_one_label_has_no_finished_label(self) -> None:
+        call = {"name": "read", "id": "tc-read-2", "args": {}}
+        with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry("coding")):
+            entry = await format_tool_call_entry(cast(ToolCall, call))
+        assert entry is not None
+        assert "finished_message" not in entry["data"]

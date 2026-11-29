@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { installFixtureTransport } from "@/lib/api/fixtureTransport";
+import { installFixtureTransport } from "./fixtureTransport";
 
 import { answerGalleryRequest } from "./galleryTransport";
 

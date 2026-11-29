@@ -1,11 +1,9 @@
 import { Accordion, Skeleton } from "@heroui/react";
 import dynamic from "next/dynamic";
 import type React from "react";
-import { useState } from "react";
 import { accordionVariants } from "@/components/shared/accordionVariants";
 
 import { ChatCodeBlock } from "@/features/chat/components/code-block/ChatCodeBlock";
-import { copyWithFeedback } from "@/lib/clipboard";
 import type { CodeData } from "@/types/features/toolDataTypes";
 import CodeExecutionOutput from "./CodeExecutionOutput";
 
@@ -23,17 +21,6 @@ interface CodeExecutionSectionProps {
   code_data: CodeData;
 }
 
-const createCopyHandler = (
-  text: string,
-  setCopied: (value: boolean) => void,
-) => {
-  return async () => {
-    if (!(await copyWithFeedback(text))) return;
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-};
-
 const TRIGGER_CLASS = "text-sm font-medium text-gray-300 hover:text-white";
 // v2 sized this chevron to the trigger's 14px text, not its heading's 24px
 const INDICATOR_CLASS = accordionStyles.indicator({ className: "size-[1em]" });
@@ -41,19 +28,6 @@ const INDICATOR_CLASS = accordionStyles.indicator({ className: "size-[1em]" });
 const CodeExecutionSection: React.FC<CodeExecutionSectionProps> = ({
   code_data,
 }) => {
-  const [outputCopied, setOutputCopied] = useState(false);
-
-  const handleCopyOutput = createCopyHandler(
-    [
-      code_data.output?.stdout,
-      code_data.output?.stderr,
-      ...(code_data.output?.results || []),
-    ]
-      .filter(Boolean)
-      .join("\n"),
-    setOutputCopied,
-  );
-
   return (
     <div className="w-full max-w-[30vw] rounded-3xl rounded-l-none bg-zinc-800 px-3 py-4">
       <Accordion
@@ -97,8 +71,6 @@ const CodeExecutionSection: React.FC<CodeExecutionSectionProps> = ({
                 output={code_data.output}
                 status={code_data.status}
                 language={code_data.language}
-                onCopy={handleCopyOutput}
-                copied={outputCopied}
               />
             </div>
           </Accordion.Panel>

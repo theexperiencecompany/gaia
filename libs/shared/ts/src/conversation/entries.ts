@@ -272,7 +272,14 @@ export const ToolTimelineSchema = z.object({
       data: z.unknown(),
     }),
   ),
-  cards: z.array(z.object({ key: z.string(), card: TimelineToolCardSchema })),
+  cards: z.array(
+    z.object({
+      key: z.string(),
+      card: TimelineToolCardSchema,
+      // Stored entries from before the server placed cards lack it: they lead the text.
+      after_text: z.boolean().default(false),
+    }),
+  ),
   progress: z
     .object({
       message: z.string().min(1),

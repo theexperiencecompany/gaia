@@ -602,7 +602,6 @@
 @source "../../../features/integrations/components/ConnectorKeyForm.tsx";
 @source "../../../features/integrations/components/ConnectorKeyInfo.tsx";
 @source "../../../features/integrations/components/ConnectorTerminal.tsx";
-@source "../../../features/integrations/components/CopyTextButton.tsx";
 @source "../../../features/integrations/components/CredentialInput.tsx";
 @source "../../../features/integrations/components/GlobalIntegrationModal.tsx";
 @source "../../../features/integrations/components/InstanceSetupNotice.tsx";
@@ -1053,7 +1052,6 @@
 @source "../../../features/chat/components/bubbles/MessageReactions.tsx";
 @source "../../../features/chat/components/code-block/ChatCodeBlock.tsx";
 @source "../../../features/chat/components/code-block/CodeBlock.tsx";
-@source "../../../features/chat/components/code-block/CopyButton.tsx";
 @source "../../../features/chat/components/code-block/CustomAnchor.tsx";
 @source "../../../features/chat/components/code-block/DownloadButton.tsx";
 @source "../../../features/chat/components/code-block/FlowchartPreview.tsx";

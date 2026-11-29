@@ -18,8 +18,9 @@ vi.mock("./ToolRenderers", () => ({
   renderTool: (toolName: string) => <div data-testid={toolName} />,
 }));
 
-const card = (tool_name: string) => ({
+const card = (tool_name: string, after_text = false) => ({
   key: tool_name,
+  after_text,
   card: {
     tool_name,
     data: {},
@@ -42,7 +43,7 @@ describe("a connect card the reply introduces", () => {
       timeline: {
         steps: [],
         cards: [
-          card("integration_connection_required"),
+          card("integration_connection_required", true),
           card("email_thread_data"),
         ],
         progress: null,

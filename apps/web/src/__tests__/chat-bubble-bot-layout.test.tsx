@@ -64,6 +64,7 @@ describe("ChatBubbleBot visibility", () => {
         cards: [
           {
             key: "screenshot_data-c1",
+            after_text: false,
             card: {
               tool_name: "screenshot_data",
               tool_category: "desktop",

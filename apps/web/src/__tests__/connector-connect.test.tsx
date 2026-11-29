@@ -339,6 +339,24 @@ describe("a CLI sign-in", () => {
     expect(api.getCliLogin.mock.calls.length).toBeLessThanOrEqual(5);
   });
 
+  it("stays quiet when a visit finds the sign-in already connected", async () => {
+    const connected = loginCell("connected");
+    api.getCliLogin.mockResolvedValue(connected.login);
+    const onSignedIn = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CliLoginFlow
+          integrationId={connected.integration.id}
+          integrationName={connected.integration.name}
+          onSignedIn={onSignedIn}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("Connected as acme-bot")).toBeDefined();
+    expect(onSignedIn).not.toHaveBeenCalled();
+  });
+
   it("offers Try again after the sign-in timed out", async () => {
     const timedOut = loginCell("timed-out");
     api.getCliLogin.mockResolvedValue(timedOut.login);

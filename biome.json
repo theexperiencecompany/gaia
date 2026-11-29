@@ -203,6 +203,7 @@
         "!apps/web/src/**/*.test.ts",
         "!apps/web/src/**/*.test.tsx",
         "!apps/web/src/features/team/api/teamApi.ts",
+        "!apps/web/src/app/*/dev/connectors/fixtureTransport.ts",
         "!apps/web/src/lib/analytics.ts",
         "!apps/web/src/lib/observability/**",
         "!apps/web/src/app/global-error.tsx"

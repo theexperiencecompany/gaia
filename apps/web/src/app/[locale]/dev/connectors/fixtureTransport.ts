@@ -4,7 +4,7 @@ import {
   type InternalAxiosRequestConfig,
 } from "axios";
 
-import { apiauth } from "./client";
+import { apiauth } from "@/lib/api/client";
 
 export interface FixtureRequest {
   method: string;

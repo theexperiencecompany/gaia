@@ -11,7 +11,7 @@ import type { CliLoginWaiting } from "@shared/api/generated";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
-import { CopyTextButton } from "@/features/integrations/components/CopyTextButton";
+import CopyButton from "@/components/ui/CopyButton";
 
 interface CodeBackFormProps {
   integrationName: string;
@@ -102,7 +102,11 @@ export function CliLoginApproval({
             <span className="font-mono text-2xl font-semibold tracking-widest text-zinc-100">
               {login.userCode}
             </span>
-            <CopyTextButton text={login.userCode} label="Copy code" />
+            <CopyButton
+              textToCopy={login.userCode}
+              label="Copy code"
+              variant="ghost"
+            />
           </div>
           <p className="text-xs text-zinc-400">
             Enter this code, then approve. GAIA finishes the rest.
