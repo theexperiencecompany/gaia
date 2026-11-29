@@ -29,7 +29,13 @@ The React app is the host until a route passes every gate. Each route gets an
 | 1 | notifications, settings/account, pins | done |
 | 2 | todos filters/meta, settings/preferences, integrations, workflows | done |
 | 3 | mail, workflows detail, remaining settings, onboarding | previews built |
-| 4 | chat, marketing/SEO, host cutover | chat + about/privacy/terms/faq/manifesto/thanks; client-only Vite host |
+| 4 | chat, marketing/SEO, host cutover | chat + full marketing surface; client-only Vite host |
 
-Current verified: 15 routes (9 app routes + 6 marketing routes). `apps/web/scripts/effect-ui/verified-routes.json` is the
-source of truth; a branch that is not listed is a preview, not a migration.
+Current verified: 64 of 87 routes (73.6%). 77 routes have an Effect branch; the
+remaining previews are app/auth/chat/mail/onboarding routes that need a fixture,
+a non-bypass auth stack, or an OpenUI renderer. `apps/web/scripts/effect-ui/verified-routes.json`
+is the source of truth; a branch that is not listed is a preview, not a migration.
+
+The full gate is `pnpm --filter gaia verify:effect-ui` against a live dev stack.
+It runs package typecheck/tests, web typecheck, manifest freshness, score, desktop +
+mobile visual parity, and the Playwright/axe suite.
