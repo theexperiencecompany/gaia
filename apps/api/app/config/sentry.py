@@ -311,6 +311,9 @@ def init_sentry() -> None:
         # the loguru sink already forwards the pseudonymous ids needed to
         # correlate an issue back to its wide event in Loki.
         send_default_pii=False,
+        # send_default_pii gates neither: a body carries typed keys, a frame's locals decrypted ones.
+        max_request_body_size="never",
+        include_local_variables=False,
         traces_sample_rate=0.1 if settings.deployment.kind is DeploymentKind.PRODUCTION else 1.0,
         profiles_sample_rate=0.1 if settings.deployment.kind is DeploymentKind.PRODUCTION else 1.0,
         profile_lifecycle="trace",
