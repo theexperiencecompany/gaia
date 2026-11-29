@@ -1,5 +1,7 @@
 """A sealed credential opens only in the cell it was sealed for, under a key the ring still holds."""
 
+from base64 import b64encode
+
 from cryptography.fernet import Fernet
 import pytest
 
@@ -37,6 +39,14 @@ def test_a_sealed_value_opens_in_its_own_cell_and_holds_no_plaintext() -> None:
     assert SECRET not in sealed
     opened = ring.open(CELL, sealed)
     assert (opened.plaintext, opened.format, opened.key_id) == (SECRET, SealFormat.SEALED, 1)
+
+
+def test_a_key_in_standard_base64_as_coolify_and_render_generate_it_seals_and_opens() -> None:
+    standard = b64encode(bytes([0xFB, 0xFF] * 16)).decode()
+    assert {"+", "/"} <= set(standard)
+    ring = KeyRing.from_settings(standard, {}, 1)
+
+    assert ring.open(CELL, ring.seal(CELL, SECRET)).plaintext == SECRET
 
 
 def test_two_seals_of_one_value_differ() -> None:

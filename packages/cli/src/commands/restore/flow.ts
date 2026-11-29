@@ -21,6 +21,7 @@ import {
   readDockerComposePortOverrides,
 } from "../../lib/env-writer.js";
 import { apiEnvPath, findInstallRoot } from "../../lib/install-root.js";
+import { ensureApiMachineSecrets } from "../../lib/machine-secrets.js";
 import {
   homeRelative,
   SELFHOST_COMPOSE_FILE,
@@ -186,6 +187,8 @@ export async function runRestore(
   if (apiEnvFile) {
     report.onPart("settings");
     restoreApiEnv(apiEnvFile, repoPath);
+    // A backup taken on an older release can lack a secret this one boots with.
+    ensureApiMachineSecrets(repoPath);
   }
 
   if (mongoFile) {

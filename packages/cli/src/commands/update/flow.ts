@@ -20,7 +20,10 @@ import {
 } from "../../lib/env-writer.js";
 import type { ReleaseImageGap } from "../../lib/image-availability.js";
 import { detectSetupMode } from "../../lib/install-root.js";
-import { ensureWebServerSecrets } from "../../lib/machine-secrets.js";
+import {
+  ensureApiMachineSecrets,
+  ensureWebServerSecrets,
+} from "../../lib/machine-secrets.js";
 import { pinReleaseImages, releaseGitTag } from "../../lib/release.js";
 import {
   checkoutOwnedFiles,
@@ -170,7 +173,8 @@ export async function applyReleaseUpdate(
     await detectSetupMode(plan.repoPath),
   );
   pinReleaseImages(plan.repoPath, plan.toVersion);
-  // The release's compose may read a secret an older `gaia up` never wrote.
+  // The release may require a secret an older `gaia up` never wrote.
+  ensureApiMachineSecrets(plan.repoPath);
   ensureWebServerSecrets(plan.repoPath);
 
   report.onStage("start");
