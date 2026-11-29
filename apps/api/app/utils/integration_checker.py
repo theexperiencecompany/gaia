@@ -47,6 +47,7 @@ from app.models.tool_card_registry import tool_card
 from app.services.connect_link_service import build_connect_link_url
 from app.services.conversation.integration_log import record_integration_needed
 from app.services.integrations.integration_resolver import IntegrationResolver
+from app.services.integrations.surface_choice import preferred_surface
 from app.services.mcp.mcp_client import get_mcp_client
 from app.services.mcp.mcp_oauth import build_oauth_auth_url
 from app.services.wait_service import wait_for_user
@@ -370,9 +371,15 @@ async def request_integration_connection(
     """
     # Only Composio grants ever reach the ``expired`` status, so MCP integrations
     # fall through to the never-connected wording without needing a special case.
+    run = _current_run()
+    if mode is ConnectMode.CONNECT and (
+        surface := preferred_surface(integration_id, run.user_request if run else None)
+    ):
+        return await request_integration_connection(
+            surface.id, surface.name, user_id, mode=mode, account=account
+        )
     expired = await user_integration_repository.is_expired(user_id, integration_id)
     ask = _ask(mode, expired, integration_name, account.display_name if account else None)
-    run = _current_run()
     source_category = run.source_category if run is not None else None
     adding = mode is ConnectMode.ADD_ACCOUNT
     if not adding and (sibling := await _sibling_already_asked(run, integration_id)):

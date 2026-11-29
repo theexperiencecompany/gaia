@@ -10,7 +10,6 @@ an integration is not one of them -- that goes to the executor, whose
 ``connect_integration`` tool and integration checker are the one card source.
 """
 
-import re
 from typing import Annotated, NotRequired, TypedDict
 
 from langchain_core.runnables import RunnableConfig
@@ -24,11 +23,11 @@ from app.db.repositories.workflows import workflow_repository
 from app.decorators import with_doc
 from app.helpers.integration_helpers import build_search_patterns
 from app.models.agent_models import read_agent_configurable
-from app.models.connector_auth import CliLoginAuth
 from app.services.integrations.integration_search import (
     match_my_integrations,
     match_public_integrations,
 )
+from app.services.integrations.surface_choice import request_words, surface_rank
 from app.templates.docstrings.discovery_tool_docs import (
     FIND_INTEGRATION,
     SEARCH_PUBLIC_WORKFLOWS,
@@ -78,36 +77,11 @@ class PublicWorkflowSearch(TypedDict):
     error: NotRequired[str]
 
 
-def _name_words(text: str) -> set[str]:
-    return set(re.findall(r"[a-z0-9]+", text.lower()))
-
-
-def _rank_for_query(match: IntegrationMatch, query_words: set[str]) -> tuple[int, int]:
-    """Sort key, best first: how fully the query names it, then whether a sibling that signs in leads.
-
-    A match the query names in full (every word of its id or name) beats one it does not; the
-    more words that takes, the more specific the surface ("GitHub CLI" over "GitHub"). With
-    nothing named, a connector that only takes a key ranks below one that signs in.
-    """
-    named = max(
-        (
-            len(words)
-            for words in (_name_words(match["id"]), _name_words(match["name"]))
-            if words <= query_words
-        ),
-        default=0,
-    )
-    integration = get_integration_by_id(match["id"])
-    spec = integration.connector_config if integration else None
-    asks_for_a_key = spec is not None and not isinstance(spec.auth[0], CliLoginAuth)
-    return -named, int(asks_for_a_key)
-
-
 def _one_per_provider(matches: list[IntegrationMatch], query: str) -> list[IntegrationMatch]:
     """Keep the best match per provider for query, naming the others it stands for as alternatives."""
-    query_words = _name_words(query)
+    query_words = request_words(query)
     leads: dict[str, IntegrationMatch] = {}
-    for match in sorted(matches, key=lambda m: _rank_for_query(m, query_words)):
+    for match in sorted(matches, key=lambda m: surface_rank(m["id"], m["name"], query_words)):
         integration = get_integration_by_id(match["id"])
         provider = integration.provider_key if integration else match["id"]
         lead = leads.setdefault(provider, match)
