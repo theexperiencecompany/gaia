@@ -578,12 +578,22 @@ class TestAddPublicIntegration:
             mock_repo.increment_clone_count = AsyncMock()
             mock_user_coll.get_for_user = AsyncMock(return_value=None)
             without_key = await client.post(f"{BASE}/public/conn1/add", json={})
+            mcp_token_only = await client.post(
+                f"{BASE}/public/conn1/add", json={"bearer_token": "re_live_key"}
+            )
             with_key = await client.post(
                 f"{BASE}/public/conn1/add",
                 json={"connector_fields": {"api_key": "re_live_key"}},
             )
 
-        assert without_key.json()["error"] == "bearer_required"
+        refused = {
+            "name": "Resend",
+            "status": "error",
+            "error": "bearer_required",
+            "message": "Credentials required for this integration",
+        }
+        assert {k: without_key.json().get(k) for k in refused} == refused
+        assert {k: mcp_token_only.json().get(k) for k in refused} == refused
         assert with_key.json()["status"] == "connected", with_key.json()
         mock_connect.assert_awaited_once_with(
             FAKE_USER.user_id, "conn1", {"api_key": "re_live_key"}

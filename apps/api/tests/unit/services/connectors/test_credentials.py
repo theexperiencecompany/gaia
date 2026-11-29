@@ -1,11 +1,24 @@
 """A user's stored connector credential: read only under an approving connect, kept current after a CLI rewrites it."""
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 from app.constants.integrations import IntegrationStatus
-from app.models.connector_auth import ConnectorCredential, KeyCredential, dump_credential
+from app.constants.log_tags import LogTag
+from app.models.connector_auth import (
+    CliLoginCredential,
+    ConnectorCredential,
+    KeyCredential,
+    dump_credential,
+)
 from app.models.integration_models import UserIntegrationDocument
-from app.services.connectors.credentials import approved_credential
+from app.services.connectors.credentials import (
+    approved_credential,
+    keep_login_current,
+    store_credential,
+)
+from app.services.mcp.mcp_token_store import MCPTokenStore
 from tests.connector_factories import make_connector_spec
 
 SECRET = "re_live_9f8e7d6c5b4a3210fedcba"  # pragma: allowlist secret
@@ -46,6 +59,57 @@ async def _approved_credential_for(
         patch(f"{MODULE}.MCPTokenStore", _KeyStore),
     ):
         return await approved_credential(user_id, CONNECTOR_ID, make_connector_spec("cli"))
+
+
+_USED = CliLoginCredential(files={"~/.config/gh/hosts.yml": b"oauth_token: gho_old"})
+_REFRESHED = CliLoginCredential(files={"~/.config/gh/hosts.yml": b"oauth_token: gho_new"})
+
+
+async def _keep_current(held: ConnectorCredential) -> tuple[AsyncMock, MagicMock, AsyncMock]:
+    stored, read = AsyncMock(), AsyncMock(return_value=dump_credential(held))
+    with (
+        patch.object(MCPTokenStore, "get_bearer_token", read),
+        patch.object(MCPTokenStore, "store_bearer_token", stored),
+        patch(f"{MODULE}.log") as log,
+    ):
+        await keep_login_current(OWNER, CONNECTOR_ID, _USED, _REFRESHED)
+    return stored, log, read
+
+
+@pytest.mark.usefixtures("fake_redis")
+async def test_a_login_the_cli_rewrote_replaces_the_one_the_call_used() -> None:
+    stored, log, read = await _keep_current(_USED)
+
+    read.assert_awaited_once_with(CONNECTOR_ID)
+    stored.assert_awaited_once_with(CONNECTOR_ID, dump_credential(_REFRESHED))
+    log.set_ns.assert_called_once_with("connector", login_refresh="stored")
+    log.info.assert_called_once_with(
+        f"{LogTag.INTEGRATION} Connector login refreshed by its CLI", connector_id=CONNECTOR_ID
+    )
+
+
+@pytest.mark.usefixtures("fake_redis")
+async def test_a_reconnect_since_the_call_is_never_overwritten_by_its_refresh() -> None:
+    stored, log, _ = await _keep_current(CREDENTIAL)
+
+    stored.assert_not_awaited()
+    log.set_ns.assert_called_once_with("connector", login_refresh="superseded")
+    log.info.assert_not_called()
+
+
+async def test_a_credential_is_stored_serialized_as_the_users_one_connection() -> None:
+    opened: list[str] = []
+    stored = AsyncMock()
+
+    def store_for(user_id: str) -> MagicMock:
+        opened.append(user_id)
+        return MagicMock(store_bearer_token=stored)
+
+    with patch(f"{MODULE}.MCPTokenStore", store_for):
+        await store_credential(OWNER, CONNECTOR_ID, CREDENTIAL)
+
+    assert opened == [OWNER]
+    stored.assert_awaited_once_with(CONNECTOR_ID, dump_credential(CREDENTIAL))
 
 
 async def test_the_credential_comes_back_only_for_the_user_whose_connect_approved_this_spec() -> (
