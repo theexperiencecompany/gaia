@@ -2231,6 +2231,10 @@ _T = TypeVar("_T")
 class CatalogCached(Generic[_T]):
     """A zero-argument builder over the integration catalog, rebuilt when the instance set changes."""
 
+    # Set by update_wrapper, so the cached builder keeps its builder's name and doc.
+    __name__: str
+    __wrapped__: Callable[[], _T]
+
     def __init__(self, build: Callable[[], _T]) -> None:
         self._build = build
         self._entry: tuple[int, _T] | None = None
