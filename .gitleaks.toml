@@ -73,4 +73,6 @@ regexes = [
   '''^gho_ZZZZe42F292c6912E7710c838347Ae17FRESH?$''',
   '''^ghp_0123456789abcdefABCDEF0123456789$''',
   '''^wJalr/K7MDENG/bPxRfiCY$''',
+  # The made-up hex token a binding test scrubs from a YAML login file
+  '''^abcdef0123456789abcdef0123$''',
 ]
