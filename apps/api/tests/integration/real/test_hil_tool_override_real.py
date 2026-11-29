@@ -1,7 +1,6 @@
 """A per-tool approval setting saved through the settings API wins over the approval mode, in every mode."""
 
 from collections.abc import AsyncIterator
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from bson import ObjectId
@@ -44,17 +43,10 @@ async def _save(client: AsyncClient, mode: HILMode, ask: bool) -> None:
 
 
 async def _policy(user_id: str, *, destructive: bool) -> str:
-    # The catalog and classifier are the boundary: no forced-ask stamp, and the
-    # classifier's opinion is the opposite of the user's setting.
-    with (
-        patch(
-            "app.services.hil.policy.get_tool_registry",
-            new=AsyncMock(return_value=SimpleNamespace(get_tool_meta=lambda name: None)),
-        ),
-        patch(
-            "app.services.hil.policy.is_tool_destructive",
-            new=AsyncMock(return_value=destructive),
-        ),
+    # The classifier is the boundary: its opinion is the opposite of the user's setting.
+    with patch(
+        "app.services.hil.policy.is_tool_destructive",
+        new=AsyncMock(return_value=destructive),
     ):
         request = make_request(name=TOOL, tool=make_tool(name=TOOL))
         return await resolve_policy(request, user_id, TOOL)
