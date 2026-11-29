@@ -194,6 +194,17 @@ class TestGetIntegrationTarget:
         )
         repo.find_by_id_prefix_or_name.assert_awaited_once_with("abc")
 
+    async def test_a_connector_resolves_to_its_connector_target(self):
+        connector = _integration("weather-abc", "Weather", managed_by="connector")
+        with (
+            patch(f"{TARGET}.get_subagent_by_id", return_value=None),
+            patch(f"{TARGET}.integration_repository") as repo,
+        ):
+            repo.find_by_id_prefix_or_name = AsyncMock(return_value=connector)
+            result = await get_integration_target("weather")
+
+        assert result == ConnectorTarget(id="weather-abc", name="Weather", source="custom")
+
     async def test_a_miss_everywhere_returns_none(self):
         with (
             patch(f"{TARGET}.get_subagent_by_id", return_value=None),
