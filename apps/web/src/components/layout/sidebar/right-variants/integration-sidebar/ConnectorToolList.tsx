@@ -58,7 +58,7 @@ export function ConnectorToolList({
                   }
                   removeLabel={`Revoke always allowed for ${name}`}
                 >
-                  <TruncatedText className="font-mono">
+                  <TruncatedText>
                     {detail ? `${name} · ${detail}` : name}
                   </TruncatedText>
                 </ToolChip>
