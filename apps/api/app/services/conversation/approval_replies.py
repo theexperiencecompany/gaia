@@ -1,10 +1,14 @@
 """The ApprovalReplies port over the HIL reply classifier, for button-less surfaces."""
 
+import secrets
+
 from app.constants.hil import (
     HIL_ACK_APPROVED,
     HIL_ACK_APPROVED_ONE,
     HIL_ACK_DENIED,
     HIL_ACK_DENIED_ONE,
+    HIL_ACKS_APPROVED_ONLY,
+    HIL_ACKS_DENIED_ONLY,
 )
 from app.models.message_models import MessageDict
 from app.services.conversation.ports import ApprovalAnswer
@@ -36,7 +40,7 @@ class HilApprovalReplies:
 
 
 def _acknowledgement(outcome: ApprovalReplyOutcome) -> str | None:
-    """Name the action when the reply decided exactly one, so the user hears what it settled.
+    """Acknowledge the reply; name the action only when it settled one of several waiting.
 
     None when every approval was a yes with a change: the work asks again with the change shown,
     and a "got it" before that ask would claim the action is under way.
@@ -47,6 +51,8 @@ def _acknowledgement(outcome: ApprovalReplyOutcome) -> str | None:
     approved = outcome.action == "approve"
     if len(outcome.decided) != 1:
         return HIL_ACK_APPROVED if approved else HIL_ACK_DENIED
+    if outcome.waiting == 1:
+        return secrets.choice(HIL_ACKS_APPROVED_ONLY if approved else HIL_ACKS_DENIED_ONLY)
     [record] = outcome.decided
     action = describe_action(record.tool_name, None)
     template = HIL_ACK_APPROVED_ONE if approved else HIL_ACK_DENIED_ONE

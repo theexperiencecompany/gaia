@@ -44,6 +44,7 @@ class _StoredInboxEntry(TypedDict):
     id: str
     text: str
     tag: NotRequired[str]
+    continues: NotRequired[str]
 
 
 def decide_drain(entries: list[InboxEntry], messages: list[AnyMessage]) -> InboxDrain:
@@ -57,6 +58,11 @@ def decide_drain(entries: list[InboxEntry], messages: list[AnyMessage]) -> Inbox
     inject = [entry for entry in entries if entry.id not in committed]
     retire = [entry for entry in entries if entry.id in committed]
     return InboxDrain(inject=inject, retire=retire)
+
+
+def continues_unread(entries: list[InboxEntry], messages: list[AnyMessage], task_id: str) -> bool:
+    """Return whether an entry continuing task_id waits in entries that the thread never received."""
+    return any(entry.continues == task_id for entry in decide_drain(entries, messages).inject)
 
 
 def as_interjection(entry: InboxEntry) -> HumanMessage:
@@ -95,11 +101,15 @@ class RedisInbox:
     def _encode(entry: InboxEntry) -> str:
         """Encode deterministically so retire can remove the exact value append wrote."""
         stored: _StoredInboxEntry = {"id": entry.id, "text": entry.text, "tag": entry.tag.value}
+        if entry.continues is not None:
+            stored["continues"] = entry.continues
         return json.dumps(stored, sort_keys=True)
 
-    async def append(self, entry_id: str, text: str, tag: AgentTag | None = None) -> InboxEntry:
+    async def append(
+        self, entry_id: str, text: str, tag: AgentTag | None = None, *, continues: str | None = None
+    ) -> InboxEntry:
         """Add pending work for whichever run reads this channel next."""
-        entry = InboxEntry(id=entry_id, text=text, tag=tag or self.default_tag)
+        entry = InboxEntry(id=entry_id, text=text, tag=tag or self.default_tag, continues=continues)
         if redis_cache.client:
             await redis_cache.client.rpush(self._key, self._encode(entry))
             await redis_cache.client.expire(self._key, self.ttl)
@@ -216,6 +226,7 @@ def _decode(raw: bytes | memoryview | str) -> InboxEntry | None:
             id=payload["id"],
             text=payload["text"],
             tag=AgentTag(payload.get("tag", AgentTag.USER_INTERJECTION)),
+            continues=payload.get("continues"),
         )
     except (json.JSONDecodeError, KeyError, TypeError, ValueError):
         log.warning(f"{LogTag.AGENT} Discarding unreadable executor inbox entry")
