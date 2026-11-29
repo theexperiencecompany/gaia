@@ -4,7 +4,6 @@ import type {
   ConnectIntegrationResponse,
   InstructionsResponse,
   IntegrationSuccessResponse,
-  IntegrationToolsResponse,
   MyIntegrationItem,
   MyIntegrationsResponse,
 } from "@shared/api/generated";
@@ -34,6 +33,7 @@ import {
   RESEND,
   STRIPE_SDK,
   TWILIO,
+  toolsFor,
 } from "./fixtures";
 
 const CATALOG: MyIntegrationItem[] = [
@@ -240,14 +240,7 @@ const ROUTES: Route[] = [
   {
     method: "GET",
     pattern: /^\/api\/v1\/integrations\/([^/]+)\/tools$/,
-    reply: (id) => {
-      const reply: IntegrationToolsResponse = {
-        integrationId: id,
-        tools: [],
-        count: 0,
-      };
-      return respond(reply);
-    },
+    reply: (id) => respond(toolsFor(id)),
   },
   ...LOGIN_ROUTES,
   {

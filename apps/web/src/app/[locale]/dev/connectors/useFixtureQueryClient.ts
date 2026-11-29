@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CURRENT_USER_QUERY_KEY } from "@/features/auth/hooks/useCurrentUser";
 import { integrationKeys } from "@/features/integrations/api/queryKeys";
 
-import { accountsFor } from "./fixtures";
+import { accountsFor, toolsFor } from "./fixtures";
 
 /**
  * A query client of its own for one gallery cell, seeded on the app's own keys.
@@ -33,11 +33,7 @@ export function useFixtureQueryClient(
     });
     for (const { id } of integrations) {
       seeded.setQueryData(integrationKeys.accounts(id), accountsFor(id));
-      seeded.setQueryData(integrationKeys.tools(id), {
-        integrationId: id,
-        tools: [],
-        count: 0,
-      });
+      seeded.setQueryData(integrationKeys.tools(id), toolsFor(id));
     }
     return seeded;
   });

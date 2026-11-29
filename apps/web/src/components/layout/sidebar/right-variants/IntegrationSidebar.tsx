@@ -22,6 +22,7 @@ import type {
 } from "@/features/integrations/types";
 import { isSettingUpTools } from "@/features/integrations/utils/catalog";
 import { ConnectorDetails } from "./integration-sidebar/ConnectorDetails";
+import { ConnectorToolList } from "./integration-sidebar/ConnectorToolList";
 import { IntegrationAccounts } from "./integration-sidebar/IntegrationAccounts";
 import { IntegrationActions } from "./integration-sidebar/IntegrationActions";
 import { IntegrationHeaderChips } from "./integration-sidebar/IntegrationHeaderChips";
@@ -72,6 +73,7 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
   const {
     tools: integrationTools,
     mentionNames: toolMentionNames,
+    connectorTools,
     isLoading: isLoadingTools,
   } = useIntegrationTools(integration, category);
   const { isOwnIntegration, isForkedIntegration } =
@@ -85,8 +87,10 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
   // server says a just-connected integration is still discovering its tools —
   // either way the list is empty and would otherwise flash in.
   const isSettling = isSettingUpTools(integration);
-  const showToolsSkeleton =
-    integrationTools.length === 0 && (isLoadingTools || isSettling);
+  const toolCount = integration.connector
+    ? connectorTools.length
+    : integrationTools.length;
+  const showToolsSkeleton = toolCount === 0 && (isLoadingTools || isSettling);
 
   return (
     <div className="flex h-full max-h-[calc(100vh-60px)] flex-col px-5">
@@ -161,8 +165,8 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
           </div>
         )}
         <IntegrationToolsHeading
-          toolCount={integrationTools.length}
-          isConnected={isConnected}
+          toolCount={toolCount}
+          isConnected={isConnected && !integration.connector}
           showToolsSkeleton={showToolsSkeleton}
           isSettling={isSettling}
           setupFailed={integration.toolsSetup === "failed"}
@@ -171,6 +175,14 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
       </SidebarHeader>
 
       <SidebarContent className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        {connectorTools.length > 0 && (
+          <div className="flex-1 min-h-0 overflow-y-auto pb-2">
+            <ConnectorToolList
+              integrationId={integration.id}
+              tools={connectorTools}
+            />
+          </div>
+        )}
         {integrationTools.length > 0 && (
           <div className="flex-1 min-h-0 overflow-y-auto pb-2">
             <div className="flex flex-wrap gap-2 content-start">

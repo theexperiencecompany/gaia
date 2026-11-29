@@ -9679,6 +9679,30 @@ export interface components {
             stdout: string;
         };
         /**
+         * ConnectorToolEntry
+         * @description One command or endpoint a connector runs, and how GAIA treats it for this user.
+         */
+        ConnectorToolEntry: {
+            /**
+             * Approval Key
+             * @description Key of the user's stored approval for this row; clearing it revokes the choice.
+             */
+            approval_key?: string | null;
+            /**
+             * Detail
+             * @description A note shown beside the name.
+             */
+            detail?: string | null;
+            group: components["schemas"]["ConnectorToolGroup"];
+            /** Name */
+            name: string;
+        };
+        /**
+         * ConnectorToolGroup
+         * @enum {string}
+         */
+        ConnectorToolGroup: "runs_freely" | "asks_first" | "always_allowed";
+        /**
          * ContactCard
          * @description A person flattened to their primary name, email and phone; People may send any as null.
          */
@@ -13034,6 +13058,11 @@ export interface components {
          * @description Full tool list for a single integration (catalog data, on demand).
          */
         IntegrationToolsResponse: {
+            /**
+             * Connectortools
+             * @default []
+             */
+            connectorTools: components["schemas"]["ConnectorToolEntry"][];
             /**
              * Count
              * @default 0
@@ -22590,6 +22619,8 @@ export type ConnectOptionsCard = components['schemas']['ConnectOptionsCard'];
 export type ConnectOptionsData = components['schemas']['ConnectOptionsData'];
 export type ConnectorCardInfo = components['schemas']['ConnectorCardInfo'];
 export type ConnectorTerminal = components['schemas']['ConnectorTerminal'];
+export type ConnectorToolEntry = components['schemas']['ConnectorToolEntry'];
+export type ConnectorToolGroup = components['schemas']['ConnectorToolGroup'];
 export type ContactCard = components['schemas']['ContactCard'];
 export type ContactsDataCard = components['schemas']['ContactsDataCard'];
 export type ContentTokenResponse = components['schemas']['ContentTokenResponse'];

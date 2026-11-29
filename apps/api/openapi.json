@@ -7567,6 +7567,57 @@
         "title": "ConnectorTerminal",
         "type": "object"
       },
+      "ConnectorToolEntry": {
+        "description": "One command or endpoint a connector runs, and how GAIA treats it for this user.",
+        "properties": {
+          "approval_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Key of the user's stored approval for this row; clearing it revokes the choice.",
+            "title": "Approval Key"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A note shown beside the name.",
+            "title": "Detail"
+          },
+          "group": {
+            "$ref": "#/components/schemas/ConnectorToolGroup"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "group"
+        ],
+        "title": "ConnectorToolEntry",
+        "type": "object"
+      },
+      "ConnectorToolGroup": {
+        "enum": [
+          "runs_freely",
+          "asks_first",
+          "always_allowed"
+        ],
+        "title": "ConnectorToolGroup",
+        "type": "string"
+      },
       "ContactCard": {
         "description": "A person flattened to their primary name, email and phone; People may send any as null.",
         "properties": {
@@ -14924,6 +14975,14 @@
       "IntegrationToolsResponse": {
         "description": "Full tool list for a single integration (catalog data, on demand).",
         "properties": {
+          "connectorTools": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ConnectorToolEntry"
+            },
+            "title": "Connectortools",
+            "type": "array"
+          },
           "count": {
             "default": 0,
             "title": "Count",
@@ -14945,6 +15004,7 @@
         "required": [
           "integrationId",
           "tools",
+          "connectorTools",
           "count"
         ],
         "title": "IntegrationToolsResponse",

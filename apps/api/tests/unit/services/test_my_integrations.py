@@ -22,6 +22,7 @@ from app.models.integration_models import (
 )
 from app.models.runtime_models import InstanceSettingsDocument
 from app.schemas.integrations.responses import (
+    ConnectorToolGroup,
     IntegrationConfigItem,
     IntegrationsConfigResponse,
     IntegrationToolApproval,
@@ -552,6 +553,7 @@ class TestGetIntegrationTools:
             source="custom",
             is_public=False,
             created_by=USER_ID,
+            name="Resend",
             connector_config=make_connector_spec("rest"),
         )
         prefs = HILPreferences(tool_overrides={mine: False, other: False, "GMAIL_SEND_EMAIL": True})
@@ -561,8 +563,10 @@ class TestGetIntegrationTools:
         ) as read_prefs:
             response = await get_integration_tools("conn-1", USER_ID)
 
-        assert response.tools == [
-            IntegrationToolApproval(name="POST /emails", destructive=True, approval_key=mine)
+        assert response.tools == []
+        assert [(t.name, t.group, t.approval_key) for t in response.connector_tools] == [
+            ("GET any path", ConnectorToolGroup.RUNS_FREELY, None),
+            ("POST /emails", ConnectorToolGroup.ALWAYS_ALLOWED, mine),
         ]
         read_prefs.assert_awaited_once_with(USER_ID)
         mock_deps.tools.assert_not_awaited()

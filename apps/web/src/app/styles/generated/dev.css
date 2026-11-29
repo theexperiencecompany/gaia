@@ -674,6 +674,7 @@
 @source "../../[locale]/dev/tool-gallery/[tool]/page.dev.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/ConnectedActions.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/ConnectorDetails.tsx";
+@source "../../../components/layout/sidebar/right-variants/integration-sidebar/ConnectorToolList.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/IntegrationAccountRenameModal.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/IntegrationAccountRow.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/IntegrationAccounts.tsx";

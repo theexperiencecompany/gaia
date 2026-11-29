@@ -48,6 +48,10 @@ export function SidebarSection({ ownerId }: { ownerId: string | null }) {
       integration: withStatus(GITHUB_CLI, "connected"),
     },
     { state: "Stripe SDK: not connected", integration: STRIPE_SDK },
+    {
+      state: "Stripe SDK: connected",
+      integration: withStatus(STRIPE_SDK, "connected"),
+    },
     { state: "drafted: not connected", integration: drafted },
     {
       state: "drafted: connected",

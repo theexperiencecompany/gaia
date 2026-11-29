@@ -2,6 +2,7 @@ import type {
   ApprovalRequestEntryData,
   IntegrationAccountsResponse,
   IntegrationConnectionState,
+  IntegrationToolsResponse,
   MyIntegrationItem,
   ToolCallsDataEntryData,
 } from "@shared/api/generated";
@@ -295,6 +296,52 @@ export function accountsFor(
           },
         ]
       : [],
+  };
+}
+
+type ConnectorTools = IntegrationToolsResponse["connectorTools"];
+
+const CONNECTOR_TOOLS: Record<string, ConnectorTools> = {
+  "github-cli": [
+    { name: "api", group: "runs_freely" },
+    { name: "repo list", group: "runs_freely" },
+    { name: "issue list", group: "runs_freely" },
+    {
+      name: "pr create --repo acme/a-repository-with-a-very-long-name-that-truncates",
+      group: "asks_first",
+      approval_key: "connector:github-cli:pr create",
+    },
+    {
+      name: "issue close",
+      group: "always_allowed",
+      approval_key: "connector:github-cli:issue close",
+    },
+  ],
+  resend: [
+    { name: "GET any path", group: "runs_freely" },
+    {
+      name: "POST /emails",
+      group: "always_allowed",
+      approval_key: "connector:resend:POST /emails",
+    },
+  ],
+  "stripe-sdk": [
+    {
+      name: "Runs scripts with Stripe",
+      group: "asks_first",
+      detail: "Always asks first",
+    },
+  ],
+};
+
+/** A connector's tools response as the API builds it; any other integration lists none. */
+export function toolsFor(integrationId: string): IntegrationToolsResponse {
+  const connectorTools = CONNECTOR_TOOLS[integrationId] ?? [];
+  return {
+    integrationId,
+    tools: [],
+    connectorTools,
+    count: connectorTools.length,
   };
 }
 

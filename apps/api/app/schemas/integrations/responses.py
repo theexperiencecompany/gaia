@@ -1,6 +1,7 @@
 """Integration response models with camelCase aliases."""
 
 from datetime import datetime
+from enum import StrEnum
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
@@ -224,11 +225,31 @@ class MyIntegrationsResponse(ResponseModel):
     total: int = 0
 
 
+class ConnectorToolGroup(StrEnum):
+    RUNS_FREELY = "runs_freely"
+    ASKS_FIRST = "asks_first"
+    ALWAYS_ALLOWED = "always_allowed"
+
+
+class ConnectorToolEntry(BaseModel):
+    """One command or endpoint a connector runs, and how GAIA treats it for this user."""
+
+    name: str
+    group: ConnectorToolGroup
+    detail: str | None = Field(default=None, description="A note shown beside the name.")
+    approval_key: str | None = Field(
+        default=None,
+        description="Key of the user's stored approval for this row; clearing it revokes the choice.",
+    )
+
+
 class IntegrationToolsResponse(CamelModel, ResponseModel):
     """Full tool list for a single integration (catalog data, on demand)."""
 
     integration_id: str
     tools: list[IntegrationToolApproval] = []
+    # A connector only: its commands or endpoints grouped by how they run for this user.
+    connector_tools: list[ConnectorToolEntry] = []
     count: int = 0
 
 
