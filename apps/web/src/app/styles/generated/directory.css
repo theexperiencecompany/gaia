@@ -264,6 +264,7 @@
 @source "../../../features/integrations/lib/relatedIntegrations.ts";
 @source "../../../features/integrations/lib/serverMarketplaceApi.ts";
 @source "../../../features/integrations/utils/catalog.ts";
+@source "../../../features/integrations/utils/keyActionLabel.ts";
 @source "../../../features/landing/components/LazyMotionProvider.tsx";
 @source "../../../features/landing/components/motionFeatures.ts";
 @source "../../../features/pricing/api/pricingApi.ts";
