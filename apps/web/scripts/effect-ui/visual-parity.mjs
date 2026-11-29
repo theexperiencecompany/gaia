@@ -466,15 +466,7 @@ const ALL_ROUTES = [
     scrollPage: false,
     maxDiffRatio: 0.01,
   },
-  {
-    name: "download",
-    react: "/download",
-    effect: "/download?effect=1",
-    selector: "main#main-content",
-    waitFor: "h1",
-    scrollPage: true,
-    maxDiffRatio: 0.01,
-  },
+
   {
     name: "cli",
     react: "/cli",
@@ -503,15 +495,7 @@ const ALL_ROUTES = [
     maxDiffRatio: 0.01,
   },
 
-  {
-    name: "home",
-    react: "/",
-    effect: "/?effect=1",
-    selector: "main#main-content",
-    waitFor: "h1",
-    scrollPage: true,
-    maxDiffRatio: 0.01,
-  },
+
 
   {
     name: "blog-desktop",

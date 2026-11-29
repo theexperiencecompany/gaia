@@ -2,7 +2,7 @@
   {
     "path": "/",
     "file": "src/app/[locale]/(landing)/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -72,7 +72,7 @@
   {
     "path": "/auth/link-platform",
     "file": "src/app/[locale]/(main)/auth/link-platform/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -156,14 +156,14 @@
   {
     "path": "/bots",
     "file": "src/app/[locale]/(landing)/bots/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/brand",
     "file": "src/app/[locale]/(landing)/brand/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -191,7 +191,7 @@
   {
     "path": "/cli",
     "file": "src/app/[locale]/(landing)/cli/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -240,7 +240,7 @@
   {
     "path": "/dashboard",
     "file": "src/app/[locale]/(main)/dashboard/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -268,7 +268,7 @@
   {
     "path": "/download",
     "file": "src/app/[locale]/(landing)/download/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -289,14 +289,14 @@
   {
     "path": "/features/smart-chat",
     "file": "src/app/[locale]/(landing)/features/[slug]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/file-icons",
     "file": "src/app/[locale]/file-icons/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -492,7 +492,7 @@
   {
     "path": "/settings/devices/approve",
     "file": "src/app/[locale]/(main)/settings/devices/approve/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },

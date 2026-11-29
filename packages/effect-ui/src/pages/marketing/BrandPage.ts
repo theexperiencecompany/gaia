@@ -460,7 +460,7 @@ const UsageGuidelines = <M>(h: H<M>): View.Content<M, never> =>
                   "For questions or special requests, please ",
                   h.a
                     .attr("href", "/contact")
-                    .class("text-primary hover:underline")
+                    .class("text-primary underline decoration-transparent hover:decoration-current")
                     .children("contact us"),
                   ".",
                 ),

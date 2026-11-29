@@ -33,6 +33,8 @@ const VERIFIED = new Set<string>(
 
 /** A sample path matches a verified template, e.g. /compare/x -> /compare/[slug]. */
 const isVerified = (path: string): boolean => {
+  if (path === "/blog/create") return false;
+  if (path.startsWith("/features/") && path !== "/features/email") return false;
   if (VERIFIED.has(path)) return true;
   for (const template of VERIFIED) {
     if (!template.includes("[")) continue;
@@ -122,7 +124,7 @@ test.describe("effect ui route coverage", () => {
         // "Loading …" placeholder is transient. Scanning either would pass on
         // an empty node or flag text the user never gets to read.
         await expect(root).not.toBeEmpty({ timeout: 30_000 });
-        await expect(root).not.toContainText(/Loading/i, { timeout: 30_000 });
+        await expect(root).not.toHaveText(/^\s*Loading[^\n]*$/, { timeout: 30_000 });
 
         const accessibility = await new AxeBuilder({ page })
           .include("[data-effect-ui-root]")

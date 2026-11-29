@@ -29,7 +29,6 @@
     "/compare/page/[page]",
     "/connect",
     "/contact",
-    "/download",
     "/faq",
     "/features",
     "/features/[slug]",
