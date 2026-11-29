@@ -6,9 +6,11 @@ token keeps working.
 """
 
 import base64
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 import json
 import re
+import sqlite3
 
 from app.constants.connectors import FILE_SECRET_MIN_CHARS
 from app.models.connector_auth import (
@@ -23,11 +25,14 @@ from app.models.connector_auth import (
 from app.models.connector_models import ConnectorSpec, RestConnectorSpec
 from app.services.connectors.runner import CapturedFiles, RunnerFile
 from app.services.connectors.scripts.gaia_rest import AUTH_ENV, BASE_URL_ENV, Auth
+from shared.py.wide_events import log
 
 # A run of characters a token, a JWT or a base64 key is made of; "=" only as padding, so
 # a KEY=value line or npm's _authToken= gives up the value alone.
 _TOKEN_RUN_RE = re.compile(rf"[A-Za-z0-9+/_.\-]{{{FILE_SECRET_MIN_CHARS},}}={{0,2}}")
 _CHAR_CLASSES = (str.islower, str.isupper, str.isdigit)
+# A SQLite file's adjacent cells sit side by side on disk, so its tokens are read cell by cell.
+_SQLITE_HEADER = b"SQLite format 3\x00"
 _BASIC_AUTH_HEADER = "Authorization"
 
 
@@ -47,12 +52,38 @@ class Binding:
 
 def secrets_in_file(content: bytes) -> list[str]:
     """Return each token-shaped run in a config file: mixed-case or alphanumeric, so no lowercase path."""
-    text = content.decode(errors="ignore")
+    texts = [content.decode(errors="ignore")]
+    if content.startswith(_SQLITE_HEADER):
+        texts.extend(_sqlite_cells(content))
     return [
         run
+        for text in texts
         for run in _TOKEN_RUN_RE.findall(text)
         if sum(any(c(ch) for ch in run) for c in _CHAR_CLASSES) >= 2
     ]
+
+
+def _sqlite_cells(content: bytes) -> Iterator[str]:
+    """Yield every text or blob cell of a SQLite file, each on its own."""
+    db = sqlite3.connect(":memory:")
+    try:
+        db.deserialize(content)
+        tables = [row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+        for table in tables:
+            quoted = table.replace('"', '""')
+            # Safe to splice: a table name the file holds, quoted as an identifier, in a throwaway copy.
+            select = f'SELECT * FROM "{quoted}"'  # noqa: S608  # nosec B608
+            for row in db.execute(select):
+                for cell in row:
+                    if isinstance(cell, bytes):
+                        yield cell.decode(errors="ignore")
+                    elif isinstance(cell, str):
+                        yield cell
+    except sqlite3.DatabaseError as error:
+        # Its raw runs are still scrubbed; a token glued to its neighbour cell may not be.
+        log.error("connector login file is not a readable SQLite database", error=str(error))
+    finally:
+        db.close()
 
 
 def bind(spec: ConnectorSpec, credential: ConnectorCredential) -> Binding:

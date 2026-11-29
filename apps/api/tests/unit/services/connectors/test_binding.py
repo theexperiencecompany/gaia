@@ -2,10 +2,12 @@
 
 import base64
 import json
+import sqlite3
 from typing import Any
 
 import pytest
 
+from app.constants.connectors import CONNECTOR_REDACTION
 from app.models.connector_auth import CliLoginCredential, InvalidConnectorKeyError, KeyCredential
 from app.models.connector_models import ConnectorSpec
 from app.services.connectors.binding import (
@@ -15,6 +17,7 @@ from app.services.connectors.binding import (
     secrets_in_file,
 )
 from app.services.connectors.scripts.gaia_rest import AUTH_ENV, BASE_URL_ENV
+from app.services.connectors.scrub import scrub, secret_pattern
 from app.services.connectors.service import build_run_request
 from tests.connector_factories import make_connector_spec
 
@@ -177,6 +180,34 @@ def test_token_shaped_runs_in_a_config_file_are_secrets_and_paths_are_not(
     text: str, found: list[str]
 ) -> None:
     assert secrets_in_file(text.encode()) == found
+
+
+def _gcloud_token_db(access: str, rapt: str) -> bytes:
+    """Build a token cache shaped like gcloud's access_tokens.db: tokens in adjacent text columns."""
+    db = sqlite3.connect(":memory:")
+    db.execute(
+        "CREATE TABLE access_tokens (account_id TEXT PRIMARY KEY, access_token TEXT, "
+        "token_expiry TIMESTAMP, rapt_token TEXT, id_token TEXT)"
+    )
+    db.execute("INSERT INTO access_tokens VALUES (?, ?, NULL, ?, NULL)", ("me@x.dev", access, rapt))
+    db.commit()
+    return db.serialize()
+
+
+def test_each_token_in_a_sqlite_login_file_is_a_secret_of_its_own() -> None:
+    access = "ya29.a0AfB_byC1x2Y3z4AbCdEfGhIjKlMnOpQrStUv"  # pragma: allowlist secret
+    rapt = "AEjHL4MnOpQrStUvWxYz0123456789AbCd"  # pragma: allowlist secret
+    pattern = secret_pattern(secrets_in_file(_gcloud_token_db(access, rapt)))
+
+    assert scrub(f"token {access}\nrapt {rapt}\n", pattern) == (
+        f"token {CONNECTOR_REDACTION}\nrapt {CONNECTOR_REDACTION}\n"
+    )
+
+
+def test_a_sqlite_file_that_does_not_open_still_gives_up_its_token_runs() -> None:
+    torn = b"SQLite format 3\x00" + b"\x00" * 84 + f" {TOKEN} ".encode()
+
+    assert TOKEN in secrets_in_file(torn)
 
 
 def test_a_login_is_written_back_only_when_the_cli_changed_it() -> None:
