@@ -48,6 +48,9 @@ CONNECTOR_INSTALL_TIMEOUT_SECONDS: Final = 240
 # The throwaway E2B sandbox's own lifetime: install + call + slack, then E2B kills it.
 CONNECTOR_SANDBOX_LIFETIME_SECONDS: Final = 420
 
+# The stock E2B image; a connector call on it downloads its CLI each time.
+DEFAULT_E2B_CONNECTOR_TEMPLATE: Final = "base"
+
 # What reaches the model of one call's stdout and stderr, after scrubbing.
 CONNECTOR_STDOUT_HEAD_BYTES: Final = 24 * 1024
 CONNECTOR_STDOUT_TAIL_BYTES: Final = 6 * 1024
@@ -110,8 +113,12 @@ CONNECTOR_DOCKER_CONTAINER_PREFIX: Final = "gaia-connector-"
 CONNECTOR_DOCKER_LABEL: Final = "gaia.connector"
 # When a call's container, proxy or network may be swept: a crashed process never removes its own.
 CONNECTOR_DOCKER_EXPIRES_LABEL: Final = "gaia.connector.expires"
-# A call image no container used for this long is pruned; the next call rebuilds it.
-CONNECTOR_DOCKER_IMAGE_RETENTION: Final = "720h"
+# A call image no call used for this many days is removed; the next call rebuilds it.
+CONNECTOR_DOCKER_IMAGE_RETENTION_DAYS: Final = 30
+# Each use tags the image here with the day, so the sweep prunes by last use, not by build age.
+CONNECTOR_DOCKER_USED_REPOSITORY: Final = "gaia-connector-used"
+# A container, proxy or network outlives the work it serves by this much before a sweep may remove it.
+CONNECTOR_DOCKER_EXPIRY_SLACK_SECONDS: Final = 60
 # Not the API's uid: a call's container shares no files with the host.
 CONNECTOR_DOCKER_USER: Final = "1000:1000"
 CONNECTOR_DOCKER_MEMORY_LIMIT: Final = "1g"

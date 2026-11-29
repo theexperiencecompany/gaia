@@ -14,6 +14,7 @@ from app.agents.core.subagents.integration_target import (
     get_integration_target,
 )
 from app.agents.tools.connector_tools import define_connector
+from app.config.connector_catalog.cli import CLI_CONNECTORS
 from app.constants.integrations import IntegrationStatus
 from app.models.connector_models import CliLoginMethodCard, ConnectorSpec, KeyMethodCard
 from app.models.integration_models import UserIntegrationDocument
@@ -258,3 +259,21 @@ def test_a_catalog_connect_card_names_no_command_gaia_vouches_for_it() -> None:
 
     assert item.connector is not None
     assert (item.connector.command, item.connector.installs) == (None, [])
+
+
+# Commands that print stored secret values: reading them must ask first.
+_SECRET_PRINTING = {
+    "heroku-cli": {"config"},
+    "doppler-cli": {"secrets get"},
+    "railway-cli": {"variable list", "variable ls", "variables list", "variables ls"},
+    "aws-cli": {"lambda get-function"},
+    "wrangler": {"kv key get"},
+}
+
+
+@pytest.mark.parametrize(("connector_id", "printing"), _SECRET_PRINTING.items())
+def test_no_command_that_prints_secret_values_is_a_free_read(
+    connector_id: str, printing: set[str]
+) -> None:
+    row = next(row for row in CLI_CONNECTORS if row.id == connector_id)
+    assert not printing & set(row.spec["risk"]["read_commands"])

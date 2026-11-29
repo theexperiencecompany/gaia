@@ -33,6 +33,7 @@ from app.constants.bot import (
     GAIA_CLOUD_WHATSAPP_NUMBER,
 )
 from app.constants.browser import BrowserAgentEffort
+from app.constants.connectors import DEFAULT_E2B_CONNECTOR_TEMPLATE
 from app.constants.email import BRIEF_SENDER, BRIEF_SENDER_MAILBOX
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.files import S3AddressingStyle
@@ -536,7 +537,7 @@ class Settings(BrowserHostSettings):
     E2B_TEMPLATE_ID: str | None = None  # gaia-coder template ID (run scripts/build_e2b_template.py)
     # Connector calls' template: `mise connectors:template` bakes the catalog's installs into
     # gaia-connector; E2B's plain base works too, installing each call's tools on the call.
-    E2B_CONNECTOR_TEMPLATE: str = "base"
+    E2B_CONNECTOR_TEMPLATE: str = DEFAULT_E2B_CONNECTOR_TEMPLATE
     E2B_DOMAIN: str | None = None
     # A paused sandbox pays a full JuiceFS remount on resume. 60s paused too
     # eagerly between turns; trade-off vs live-sandbox count is the E2B quota

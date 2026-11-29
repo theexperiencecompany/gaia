@@ -47,7 +47,7 @@ from app.services.connectors.runner import (
     run_result,
     runner_path,
 )
-from app.services.sandbox.lifecycle import resolved_e2b_api_key
+from app.services.sandbox.lifecycle import resolved_e2b_access
 from shared.py.wide_events import log
 
 _ROOT_USER = "root"
@@ -92,8 +92,8 @@ async def _prepared(
     request: RunRequest, lifetime_seconds: int, started: float
 ) -> AsyncIterator[AsyncSandbox]:
     """Yield a sandbox with the install done, egress narrowed to call_hosts and the files written."""
-    api_key = await resolved_e2b_api_key()
-    if not api_key:
+    access = await resolved_e2b_access()
+    if access is None:
         raise RunnerNotReadyError(
             failed_before_call(
                 RunOutcome.RUNNER_UNAVAILABLE, "no E2B API key is configured", started
@@ -103,7 +103,8 @@ async def _prepared(
         sandbox = await AsyncSandbox.create(
             template=settings.E2B_CONNECTOR_TEMPLATE,
             timeout=lifetime_seconds,
-            api_key=api_key,
+            api_key=access.api_key,
+            domain=access.domain,
             metadata={"purpose": CONNECTOR_E2B_PURPOSE},
             network={
                 "allow_out": sorted({*request.install_hosts, *request.call_hosts}),
@@ -178,9 +179,9 @@ async def _call(sandbox: AsyncSandbox, request: RunRequest, started: float) -> R
     if request.capture_paths:
         try:
             captured = await capture(sandbox, request.capture_paths)
-        except CaptureLimitError as error:
-            # The call's own result stands; the stored login just isn't refreshed from it.
-            log.error(f"{LogTag.SANDBOX} connector capture over its limit", error=str(error))
+        except (CaptureLimitError, SandboxException, AuthenticationException) as error:
+            # The call already ran: its result stands even when the stored login can't be refreshed from it.
+            log.error(f"{LogTag.SANDBOX} connector capture failed", error=str(error))
     return call.result(outcome, started, captured)
 
 

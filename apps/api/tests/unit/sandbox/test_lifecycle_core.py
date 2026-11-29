@@ -321,6 +321,21 @@ async def test_fresh_sandbox_is_created_with_the_full_lifetime_and_owner_metadat
     assert kwargs["api_key"] == "test-e2b-key"
 
 
+async def test_a_self_hosted_e2b_domain_reaches_create_connect_and_kill() -> None:
+    sbx = _fake_sandbox("sbx-new")
+    cls = _sandbox_class(sbx)
+    cls.connect = AsyncMock(return_value=sbx)
+    with (
+        patch.object(settings, "E2B_DOMAIN", "e2b.self-hosted.example"),
+        patch.object(lifecycle, "AsyncSandbox", cls),
+        patch.object(lifecycle, "_run_mount_script", AsyncMock()),
+    ):
+        await lifecycle._create_fresh_sandbox("u1", 2, "gaia-coder")
+        await lifecycle._connect_sandbox("sbx-old", 60)
+    assert cls.create.await_args.kwargs["domain"] == "e2b.self-hosted.example"
+    assert cls.connect.await_args.kwargs["domain"] == "e2b.self-hosted.example"
+
+
 async def test_a_fresh_sandbox_is_mounted_with_its_own_shard_credentials() -> None:
     # Skipping the mount (or mounting with another shard's meta URL) hands back
     # a sandbox whose /workspace is empty or belongs to the wrong volume.
@@ -730,7 +745,7 @@ async def test_an_unreachable_control_plane_is_logged_and_a_longer_probe_decides
             patch.object(AsyncSandbox, "get_info", get_info),
         ):
             assert await lifecycle._liveness(sbx) == lifecycle.SandboxLiveness.ALIVE
-    get_info.assert_awaited_once_with("sbx-7", api_key="test-e2b-key")
+    get_info.assert_awaited_once_with("sbx-7", api_key="test-e2b-key", domain=settings.E2B_DOMAIN)
     assert probe.await_args_list == [
         call(sbx),
         call(
@@ -1127,7 +1142,9 @@ async def test_a_flagged_users_recorded_default_sandbox_is_killed_and_replaced()
     try:
         entry = await lifecycle._acquire_or_create(uid, await lifecycle._template_for(uid))
         assert recorded["resume_status"] == "template_upgrade"
-        cls.kill.assert_awaited_once_with("sbx-small", api_key="test-e2b-key")
+        cls.kill.assert_awaited_once_with(
+            "sbx-small", api_key="test-e2b-key", domain=settings.E2B_DOMAIN
+        )
         cls.connect.assert_not_awaited()
         assert cls.create.await_args.kwargs["template"] == "gaia-coder-8gb"
         assert entry.sandbox is sbx
@@ -1430,7 +1447,9 @@ async def test_renewing_pauses_then_resumes_with_a_full_lifetime_and_swaps_the_h
             p.stop()
     try:
         old.pause.assert_awaited_once()
-        cls.connect.assert_awaited_once_with("sbx-1", timeout=LAB_LIFETIME, api_key="test-e2b-key")
+        cls.connect.assert_awaited_once_with(
+            "sbx-1", timeout=LAB_LIFETIME, api_key="test-e2b-key", domain=settings.E2B_DOMAIN
+        )
         assert get_sandbox_pool().get(uid).sandbox is resumed
     finally:
         get_sandbox_pool().evict(uid)
@@ -1806,6 +1825,7 @@ async def test_the_pool_provider_is_silent_when_e2b_is_configured(
     monkeypatch.setattr(
         pool_module, "resolve_e2b_config", _resolve_e2b_only(ProviderConfig(api_key="k"))
     )
+    monkeypatch.setattr(settings, "E2B_CONNECTOR_TEMPLATE", "gaia-connector")
 
     load_pool = pool_module.init_sandbox_pool().loader_func
     async with captured_wide_event() as event:
@@ -1813,6 +1833,26 @@ async def test_the_pool_provider_is_silent_when_e2b_is_configured(
 
     assert pool is existing
     assert event.get("warnings", []) == []
+
+
+async def test_the_pool_provider_warns_when_connector_calls_run_on_the_base_template(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(pool_module, "_pool_singleton", SandboxPool())
+    monkeypatch.setattr(
+        pool_module, "resolve_e2b_config", _resolve_e2b_only(ProviderConfig(api_key="k"))
+    )
+    monkeypatch.setattr(settings, "E2B_CONNECTOR_TEMPLATE", "base")
+
+    load_pool = pool_module.init_sandbox_pool().loader_func
+    async with captured_wide_event() as event:
+        await cast(Awaitable[SandboxPool], load_pool())
+
+    assert [w["msg"] for w in event["warnings"]] == [
+        f"{LogTag.SANDBOX} connector calls run on the stock E2B template, so each one "
+        "downloads its CLI first; build one with `mise connectors:template` "
+        "and set E2B_CONNECTOR_TEMPLATE"
+    ]
 
 
 def _renew_world(uid: str, *, connect: AsyncMock) -> tuple[AsyncMock, AsyncMock, list[Any]]:

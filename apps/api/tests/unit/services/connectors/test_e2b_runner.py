@@ -19,7 +19,9 @@ from app.services.connectors.e2b_runner import E2BConnectorRunner
 from app.services.connectors.install import install_script
 from app.services.connectors.rest_helper import REST_HELPER_PATH, REST_HELPER_SOURCE
 from app.services.connectors.runner import RunnerFile, RunOutcome, RunRequest
+from app.services.sandbox.lifecycle import E2BAccess
 
+_DOMAIN = "e2b.self-hosted.example"
 _SECRET = "ghp_secretvalue123"  # pragma: allowlist secret
 _PIP = InstallPackage(manager=PackageManager.PIP, name="httpie", version="3.2.4")
 
@@ -107,8 +109,8 @@ def _patch(
     api_key: str | None = "e2b_test",  # pragma: allowlist secret
     create_error: Exception | None = None,
 ) -> None:
-    async def resolve() -> str | None:
-        return api_key
+    async def resolve() -> E2BAccess | None:
+        return E2BAccess(api_key, _DOMAIN) if api_key else None
 
     async def create(**kwargs: Any) -> _Sandbox:
         events.append(("create", kwargs))
@@ -116,7 +118,7 @@ def _patch(
             raise create_error
         return _Sandbox(script, events)
 
-    monkeypatch.setattr(e2b_runner, "resolved_e2b_api_key", resolve)
+    monkeypatch.setattr(e2b_runner, "resolved_e2b_access", resolve)
     monkeypatch.setattr(AsyncSandbox, "create", create)
 
 
@@ -164,6 +166,17 @@ async def test_a_failed_install_never_writes_the_secret_or_runs_the_call(
     assert (result.outcome, result.exit_code) == (RunOutcome.INSTALL_FAILED, 1)
     assert [name for name, _ in events] == ["create", "run", "kill"]
     assert _SECRET not in repr(events)
+
+
+async def test_the_sandbox_is_created_against_the_resolved_e2b_domain(
+    monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
+) -> None:
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0]))
+
+    await E2BConnectorRunner().run(_request())
+
+    create = events[0][1]
+    assert (create["api_key"], create["domain"]) == ("e2b_test", _DOMAIN)
 
 
 async def test_no_e2b_key_is_runner_unavailable_without_creating_a_sandbox(
@@ -243,6 +256,7 @@ async def test_e2b_receives_exactly_the_sandbox_commands_and_files_of_a_call(
             "template": "base",
             "timeout": CONNECTOR_SANDBOX_LIFETIME_SECONDS,
             "api_key": "e2b_test",  # pragma: allowlist secret
+            "domain": _DOMAIN,
             "metadata": {"purpose": "connector"},
             "network": {"allow_out": ["api.github.com", "pypi.org"], "deny_out": ["0.0.0.0/0"]},
         },
@@ -335,3 +349,18 @@ async def test_a_call_reads_back_only_the_capture_paths_it_asked_for(
     assert result.captured == captured
     assert [paths for _, paths in read_back] == ([capture_paths] if capture_paths else [])
     assert all(isinstance(sandbox, _Sandbox) for sandbox, _ in read_back)
+
+
+async def test_a_capture_the_sandbox_refuses_leaves_the_completed_call_result_standing(
+    monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
+) -> None:
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0]))
+
+    async def capture(sandbox: object, paths: tuple[str, ...]) -> dict[str, bytes]:
+        raise SandboxException("sandbox went away")
+
+    monkeypatch.setattr(e2b_runner, "capture", capture)
+
+    result = await E2BConnectorRunner().run(_request(capture_paths=("~/.config/gh",)))
+
+    assert (result.outcome, result.captured) == (RunOutcome.OK, None)

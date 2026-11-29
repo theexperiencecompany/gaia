@@ -131,7 +131,7 @@ def _proxy_run(hosts: tuple[str, ...], *, plain_http: bool) -> list[str]:
 async def test_a_container_gets_its_own_internal_network_and_proxy_both_removed_after(
     fake_docker: FakeDocker,
 ) -> None:
-    async with egress_proxy("c1", ("api.github.com",)) as egress:
+    async with egress_proxy("c1", ("api.github.com",), lifetime_seconds=360) as egress:
         during = len(fake_docker.spawned)
 
     assert egress == EgressProxy(
@@ -158,7 +158,7 @@ async def test_a_container_gets_its_own_internal_network_and_proxy_both_removed_
 
 
 async def test_an_install_proxy_also_allows_plain_http(fake_docker: FakeDocker) -> None:
-    async with egress_proxy("c1", ("deb.debian.org",), plain_http=True):
+    async with egress_proxy("c1", ("deb.debian.org",), lifetime_seconds=360, plain_http=True):
         pass
 
     assert fake_docker.commands()[1] == _proxy_run(("deb.debian.org",), plain_http=True)
@@ -170,7 +170,7 @@ async def test_a_proxy_that_fails_to_start_still_removes_its_network(
     fake_docker.answer("run", "--detach", rc=125, stderr="no such image\n")
 
     with pytest.raises(LocalSandboxError) as failed:
-        async with egress_proxy("c1", ()):
+        async with egress_proxy("c1", (), lifetime_seconds=360):
             pytest.fail("the body never runs without a proxy")
 
     assert str(failed.value) == "docker run --detach failed: no such image"
@@ -183,7 +183,7 @@ async def test_a_proxy_that_cannot_join_the_network_is_removed_with_it(
     fake_docker.answer("network", "connect", rc=1, stderr="gone")
 
     with pytest.raises(LocalSandboxError):
-        async with egress_proxy("c1", ()):
+        async with egress_proxy("c1", (), lifetime_seconds=360):
             pytest.fail("the body never runs without a connected proxy")
 
     assert fake_docker.commands()[-2:] == [
