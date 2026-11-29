@@ -12,6 +12,13 @@ import {
   ToggleTodo,
   todosQuery,
 } from "../src/pages/todos/TodosPage";
+import {
+  clearTodosShellSummary,
+  getTodosShellSummary,
+  PublishTodosShell,
+  publishTodosShellSummary,
+  todosShellCount,
+} from "../src/pages/todos/todosShell";
 import { Api, type ApiError } from "../src/services/Api";
 
 const todayAtNoon = new Date(new Date().setHours(12, 0, 0, 0)).toISOString();
@@ -205,6 +212,9 @@ it.effect("unmeasured rows keep the React list's 42px stride", () =>
     const other = { ...todo, id: "todo-4", title: "Brew coffee" };
     const scene = yield* HtmlScene.make(TodosPageNoDeps, { completed: false });
     scene.given({ heights: {} }, { todos: [todo, other], projects: [] });
+    scene.expectMount(
+      PublishTodosShell({ completedView: false, count: 2, projectName: null }),
+    );
     scene.expectMount(MeasureTodoRows({ ids: [todo.id, other.id] }));
 
     scene
@@ -226,6 +236,9 @@ it.effect("a measured height moves the rows below it", () =>
       { heights: { [todo.id]: 72 } },
       { todos: [todo, other], projects: [] },
     );
+    scene.expectMount(
+      PublishTodosShell({ completedView: false, count: 2, projectName: null }),
+    );
     scene.expectMount(MeasureTodoRows({ ids: [todo.id, other.id] }));
 
     scene
@@ -243,6 +256,9 @@ it.effect("the list renders the task title and its checkbox", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(TodosPageNoDeps, { completed: false });
     scene.given({ heights: {} }, { todos: [todo], projects: [] });
+    scene.expectMount(
+      PublishTodosShell({ completedView: false, count: 1, projectName: null }),
+    );
     scene.expectMount(MeasureTodoRows({ ids: [todo.id] }));
 
     scene.expect(Locator.text("Buy milk")).toExist();
@@ -256,6 +272,9 @@ it.effect("the row renders its description and every metadata chip", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(TodosPageNoDeps, { completed: false });
     scene.given({ heights: {} }, { todos: [richTodo], projects: [project] });
+    scene.expectMount(
+      PublishTodosShell({ completedView: false, count: 1, projectName: null }),
+    );
     scene.expectMount(MeasureTodoRows({ ids: [richTodo.id] }));
 
     scene.expect(Locator.text("Port the meta row")).toExist();
@@ -275,6 +294,9 @@ it.effect("a tracked todo hides its workflow category icons", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(TodosPageNoDeps, { completed: false });
     scene.given({ heights: {} }, { todos: [richTodo], projects: [project] });
+    scene.expectMount(
+      PublishTodosShell({ completedView: false, count: 1, projectName: null }),
+    );
     scene.expectMount(MeasureTodoRows({ ids: [richTodo.id] }));
 
     // richTodo carries four categories, but is tracked, so the fan-out is
@@ -287,6 +309,9 @@ it.effect("a workflow todo fans out three category icons and a +N badge", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(TodosPageNoDeps, { completed: false });
     scene.given({ heights: {} }, { todos: [workflowTodo], projects: [] });
+    scene.expectMount(
+      PublishTodosShell({ completedView: false, count: 1, projectName: null }),
+    );
     scene.expectMount(MeasureTodoRows({ ids: [workflowTodo.id] }));
 
     scene.expect(Locator.text("+1")).toExist();
@@ -294,10 +319,72 @@ it.effect("a workflow todo fans out three category icons and a +N badge", () =>
   }),
 );
 
+it("the shell count matches the header's rule for each view", () => {
+  const rows = [
+    { completed: false },
+    { completed: true },
+    { completed: false },
+  ];
+
+  assert.strictEqual(todosShellCount(rows, false), 2);
+  assert.strictEqual(todosShellCount(rows, true), 3);
+  assert.strictEqual(todosShellCount([], false), 0);
+});
+
+it("the shell bridge keeps the newest summary and clears only its owner", () => {
+  publishTodosShellSummary({
+    token: 9001,
+    count: 3,
+    projectName: "Launch",
+  });
+  assert.deepStrictEqual(getTodosShellSummary(), {
+    token: 9001,
+    count: 3,
+    projectName: "Launch",
+  });
+
+  publishTodosShellSummary({
+    token: 9002,
+    count: 1,
+    projectName: null,
+  });
+  clearTodosShellSummary(9001);
+  assert.deepStrictEqual(getTodosShellSummary(), {
+    token: 9002,
+    count: 1,
+    projectName: null,
+  });
+
+  clearTodosShellSummary(9002);
+  assert.strictEqual(getTodosShellSummary(), null);
+});
+
+it.effect("the project route publishes its project name to the shell", () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(TodosPageNoDeps, {
+      projectId: project.id,
+      completed: false,
+    });
+    scene.given({ heights: {} }, { todos: [richTodo], projects: [project] });
+
+    scene.expectMount(
+      PublishTodosShell({
+        completedView: false,
+        count: 1,
+        projectName: project.name,
+      }),
+    );
+    scene.expectMount(MeasureTodoRows({ ids: [richTodo.id] }));
+  }),
+);
+
 it.effect("the empty filter renders the empty state", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(TodosPageNoDeps, { completed: true });
     scene.given({ heights: {} }, { todos: [], projects: [] });
+    scene.expectMount(
+      PublishTodosShell({ completedView: true, count: 0, projectName: null }),
+    );
 
     scene.expect(Locator.text("No tasks found")).toExist();
     scene.expect(Locator.text("Create a new task to get started")).toExist();

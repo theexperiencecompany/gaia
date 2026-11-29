@@ -5,6 +5,8 @@ import { CheckmarkCircle02Icon } from "@icons";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo } from "react";
+import { useTodosShellSummary } from "@/components/effect/todos/useTodosShellSummary";
+import { todosHeaderSummary } from "@/components/layout/headers/todosHeaderSummary";
 import { ChevronRight } from "@/components/shared/icons";
 import { NotificationCenter } from "@/features/notification/components/NotificationCenter";
 import TodoModal from "@/features/todo/components/TodoModal";
@@ -23,47 +25,33 @@ export default function TodosHeader() {
   // Get filter parameters
   const projectId = searchParams.get("project");
   const priority = searchParams.get("priority");
+  const effectRoute = searchParams.get("effect") === "1";
 
-  // Determine page title and task count
-  const { pageTitle, taskCount } = useMemo(() => {
-    let title = "Inbox";
-    let count = 0;
+  // The Effect list publishes its own title/count; the React list reads the
+  // store. One derivation keeps both branches on the same rule.
+  const effectSummary = useTodosShellSummary();
 
-    if (pathname === "/todos/today") {
-      title = "Today";
-    } else if (pathname === "/todos/upcoming") {
-      title = "Upcoming";
-    } else if (pathname === "/todos/completed") {
-      title = "Completed";
-      count = todos.length;
-    } else if (pathname.startsWith("/todos/priority/")) {
-      const priorityValue = priority || pathname.split("/").pop();
-      if (priorityValue) {
-        title = `${priorityValue.charAt(0).toUpperCase() + priorityValue.slice(1)} Priority`;
-      }
-    } else if (pathname.startsWith("/todos/label/")) {
-      const labelValue = pathname.split("/").pop();
-      if (labelValue) {
-        const labelValueDecoded = decodeURIComponent(labelValue);
-        title =
-          labelValueDecoded.charAt(0).toUpperCase() +
-          labelValueDecoded.slice(1);
-      }
-    } else if (projectId || pathname.startsWith("/todos/project/")) {
-      const project = projects.find(
-        (p) => p.id === (projectId || pathname.split("/").pop()),
-      );
-      title = project ? project.name : "Project";
-    }
-
-    // Count incomplete todos unless we're on the completed page
-    count =
-      pathname === "/todos/completed"
-        ? todos.length
-        : todos.filter((t) => !t.completed).length;
-
-    return { pageTitle: title, taskCount: count };
-  }, [pathname, priority, projectId, projects, todos]);
+  const { pageTitle, taskCount } = useMemo(
+    () =>
+      todosHeaderSummary({
+        pathname,
+        projectId,
+        priority,
+        projects,
+        todos,
+        effectSummary,
+        effectRoute,
+      }),
+    [
+      pathname,
+      priority,
+      projectId,
+      projects,
+      todos,
+      effectSummary,
+      effectRoute,
+    ],
+  );
 
   return (
     <div className="flex w-full items-center justify-between">

@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity";
 import { Project, ProjectList, Todo, TodoList } from "../../domain/Todo";
 import { Api, ApiError } from "../../services/Api";
 import { CATEGORY_ALIASES, CATEGORY_ICONS, GLYPHS } from "./icons";
+import { PublishTodosShell, todosShellCount } from "./todosShell";
 
 /**
  * The Todos list, ported 1:1 from
@@ -976,97 +977,116 @@ export const TodosPageNoDeps = TodosPageDef.make({
       }),
   },
 
-  view: (h, model) =>
-    h.div.class("flex h-full min-h-full w-full flex-col").children(
-      h.div.class("w-full flex-1 overflow-y-auto px-4").children(
-        AsyncResult.match(h.queries.todos, {
-          onInitial: () =>
-            h.div
-              .class("flex h-64 items-center justify-center")
-              .children(
-                h.p.class("text-sm text-zinc-500").children("Loading tasks…"),
-              ),
-          onFailure: () =>
-            h.div
-              .class(
-                "flex h-64 flex-col items-center justify-center gap-3 px-4",
-              )
-              .children(
-                h.p
-                  .class("text-base text-zinc-300")
-                  .children("Couldn't load tasks"),
-                h.p
-                  .class("text-sm text-zinc-500")
-                  .children("Refresh the page to try again."),
-              ),
-          onSuccess: ({ value }) => {
-            const sorted = [...value].sort(
-              (a, b) => Number(a.completed) - Number(b.completed),
-            );
+  view: (h, model) => {
+    const shellTodos = AsyncResult.getOrElse(h.queries.todos, () => []);
+    const shellProjects = AsyncResult.getOrElse(h.queries.projects, () => []);
+    const shellProject = h.props.projectId
+      ? shellProjects.find((project) => project.id === h.props.projectId)
+      : undefined;
+    const completedView = h.props.completed === true;
 
-            if (sorted.length === 0) {
-              return h.div
+    return h.div
+      .class("flex h-full min-h-full w-full flex-col")
+      .onMount(
+        PublishTodosShell({
+          completedView,
+          count: todosShellCount(shellTodos, completedView),
+          projectName: shellProject?.name ?? null,
+        }),
+      )
+      .children(
+        h.div.class("w-full flex-1 overflow-y-auto px-4").children(
+          AsyncResult.match(h.queries.todos, {
+            onInitial: () =>
+              h.div
+                .class("flex h-64 items-center justify-center")
+                .children(
+                  h.p.class("text-sm text-zinc-500").children("Loading tasks…"),
+                ),
+            onFailure: () =>
+              h.div
                 .class(
-                  "flex h-64 flex-col items-center justify-center text-foreground-500 sm:min-w-5xl",
+                  "flex h-64 flex-col items-center justify-center gap-3 px-4",
                 )
                 .children(
-                  h.p.class("mb-2 text-lg").children("No tasks found"),
                   h.p
-                    .class("text-sm")
-                    .children("Create a new task to get started"),
-                );
-            }
+                    .class("text-base text-zinc-300")
+                    .children("Couldn't load tasks"),
+                  h.p
+                    .class("text-sm text-zinc-500")
+                    .children("Refresh the page to try again."),
+                ),
+            onSuccess: ({ value }) => {
+              const sorted = [...value].sort(
+                (a, b) => Number(a.completed) - Number(b.completed),
+              );
 
-            const projects = AsyncResult.getOrElse(
-              h.queries.projects,
-              () => [],
-            );
-            const projectById = new Map(
-              projects.map((project) => [project.id, project]),
-            );
-            const layout = layoutRows(sorted, model.heights);
+              if (sorted.length === 0) {
+                return h.div
+                  .class(
+                    "flex h-64 flex-col items-center justify-center text-foreground-500 sm:min-w-5xl",
+                  )
+                  .children(
+                    h.p.class("mb-2 text-lg").children("No tasks found"),
+                    h.p
+                      .class("text-sm")
+                      .children("Create a new task to get started"),
+                  );
+              }
 
-            return h.div.class("flex w-full justify-center").children(
-              h.div
-                .style({
-                  height: `${layout.height}px`,
-                  position: "relative",
-                  width: "100%",
-                })
-                .onMount(
-                  MeasureTodoRows({ ids: sorted.map((todo) => todo.id) }).pipe(
-                    Mount.map((rows) =>
-                      TodosMessage.MeasuredRows({ heights: [...rows] }),
+              const projects = AsyncResult.getOrElse(
+                h.queries.projects,
+                () => [],
+              );
+              const projectById = new Map(
+                projects.map((project) => [project.id, project]),
+              );
+              const layout = layoutRows(sorted, model.heights);
+
+              return h.div.class("flex w-full justify-center").children(
+                h.div
+                  .style({
+                    height: `${layout.height}px`,
+                    position: "relative",
+                    width: "100%",
+                  })
+                  .onMount(
+                    MeasureTodoRows({
+                      ids: sorted.map((todo) => todo.id),
+                    }).pipe(
+                      Mount.map((rows) =>
+                        TodosMessage.MeasuredRows({ heights: [...rows] }),
+                      ),
+                    ),
+                  )
+                  .children(
+                    layout.rows.map((row, index) =>
+                      h.div
+                        .key(row.todo.id)
+                        .attr("data-index", String(index))
+                        .attr("data-row-id", row.todo.id)
+                        .style({
+                          position: "absolute",
+                          top: "0",
+                          left: "0",
+                          width: "100%",
+                          transform: `translateY(${row.top}px)`,
+                        })
+                        .children(
+                          TodoRow(
+                            h,
+                            row.todo,
+                            projectById.get(row.todo.project_id ?? ""),
+                          ),
+                        ),
                     ),
                   ),
-                )
-                .children(
-                  layout.rows.map((row, index) =>
-                    h.div
-                      .key(row.todo.id)
-                      .attr("data-index", String(index))
-                      .attr("data-row-id", row.todo.id)
-                      .style({
-                        position: "absolute",
-                        top: "0",
-                        left: "0",
-                        width: "100%",
-                        transform: `translateY(${row.top}px)`,
-                      })
-                      .children(
-                        TodoRow(
-                          h,
-                          row.todo,
-                          projectById.get(row.todo.project_id ?? ""),
-                        ),
-                      ),
-                  ),
-                ),
-            );
-          },
-        }),
-      ),
-    ),
+              );
+            },
+          }),
+        ),
+      );
+  },
 });
 
 export const TodosPage = TodosPageNoDeps.pipe(
