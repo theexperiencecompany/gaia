@@ -173,11 +173,19 @@ class AssistantTurns:
     def transcript(self, user_messages: list[str]) -> list[ConversationLine]:
         """Return the chat JEV reads, oldest first; only its user lines ever authorize.
 
-        With no recorded chat (a scheduled run, an older caller), the user's turns stand
-        alone, the replies they were shown placed before their latest turn.
+        The chat window holds the last lines of both speakers, so it can start after an older
+        user turn (a hold) that the user still said: those turns lead the transcript. With no
+        recorded chat (a scheduled run, an older caller), the user's turns stand alone, the
+        replies they were shown placed before their latest turn.
         """
         if self.conversation:
-            return list(self.conversation)
+            in_window = set(user_lines(self.conversation))
+            older = [
+                ConversationLine(speaker="user", text=t)
+                for t in user_messages
+                if t not in in_window
+            ]
+            return [*older, *self.conversation]
         earlier = [ConversationLine(speaker="user", text=t) for t in user_messages[:-1]]
         shown = [ConversationLine(speaker="assistant", text=t) for t in self.recent_shown()]
         latest = [ConversationLine(speaker="user", text=t) for t in user_messages[-1:]]
@@ -197,7 +205,7 @@ class AssistantTurns:
         line: ConversationLine
         for line in reversed(self.transcript(user_messages)):
             if line["speaker"] == "user":
-                if answered:
+                if replied:
                     break
                 replied = True
             elif not replied:
@@ -543,3 +551,13 @@ def assistant_lines(conversation: Sequence[ConversationLine]) -> tuple[str, ...]
         if line["speaker"] == "assistant":
             shown.append(line["text"])
     return tuple(shown)
+
+
+def user_lines(conversation: Sequence[ConversationLine]) -> tuple[str, ...]:
+    """Return the user's lines of a conversation, in order: what they said."""
+    said: list[str] = []
+    line: ConversationLine
+    for line in conversation:
+        if line["speaker"] == "user":
+            said.append(line["text"])
+    return tuple(said)

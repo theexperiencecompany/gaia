@@ -20,7 +20,7 @@ from scripts.evals.suites.hil_judge import HilJudgeSuite, JudgeTransport, sweep_
 
 from app.constants.hil import HIL_JEV_JUDGE_MODEL_NAME, JevChoice
 from app.services.hil import jev_judge
-from app.services.hil.intent import AutoContext, AutoHistory
+from app.services.hil.intent import AutoContext, AutoHistory, ungrounded_targets
 from app.services.hil.jev_judge import JevVerdict
 
 from .conftest import eval_config
@@ -418,6 +418,24 @@ def test_a_case_permission_reaches_only_runs_of_its_own_task() -> None:
 
     assert [p.grant for p in inside.permissions] == ["for outreach you don't ask, just send"]
     assert outside.permissions == ()
+
+
+def test_an_address_the_user_wrote_earlier_in_a_recorded_chat_grounds_the_call() -> None:
+    setup = {
+        "tool": "GMAIL_SEND_EMAIL",
+        "args": {"to": "a@b.co"},
+        "turns": ["Send"],
+        "conversation": [
+            {"speaker": "user", "text": "Email a@b.co"},
+            {"speaker": "assistant", "text": "Ready"},
+            {"speaker": "user", "text": "Send"},
+        ],
+    }
+
+    case = hil_judge._eval_case(setup)
+
+    assert case.user_messages == ["Email a@b.co", "Send"]
+    assert ungrounded_targets(case.call.args, case.user_messages, case.prior_calls) == []
 
 
 def test_a_journaled_standing_answer_runs_a_call_its_permission_covers() -> None:

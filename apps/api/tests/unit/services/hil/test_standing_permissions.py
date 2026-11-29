@@ -90,6 +90,34 @@ class TestWhichPermissionsReachACall:
         assert self._reach(app, todo=None, tool="set_approval_rule") == []
 
 
+class TestWhatTheJudgeReadsOfAReachingPermission:
+    def test_it_reads_the_scope_and_the_words_of_each_permission_that_reaches(self) -> None:
+        reaching = standing_permissions.permissions_reaching(
+            [_permission(), _permission(id="sp_2", scope=APP, todo_id=None, grant="never ask")],
+            tool_name="GMAIL_SEND_DRAFT",
+            integration="gmail",
+            active_todo_id="todo-outreach",
+        )
+
+        assert [(p.scope, p.grant) for p in reaching] == [
+            (TASK, "for outreach you don't ask, just send"),
+            (APP, "never ask"),
+        ]
+
+    def test_it_matches_the_call_and_run_it_is_given(self) -> None:
+        def reach(
+            *, tool: str = "GMAIL_X", integration: str = "gmail", todo: str = "todo-outreach"
+        ) -> tuple[object, ...]:
+            return standing_permissions.permissions_reaching(
+                [_permission()], tool_name=tool, integration=integration, active_todo_id=todo
+            )
+
+        assert reach()
+        assert not reach(integration="notion")
+        assert not reach(todo="todo-other")
+        assert not reach(tool="set_approval_rule")
+
+
 class TestGranting:
     async def test_a_task_grant_takes_its_task_from_the_run(self) -> None:
         with (
@@ -368,3 +396,90 @@ class TestWhatAGrantStores:
         granted, _known = await self._grant(integration="gmail")
 
         assert re.fullmatch(r"sp_[0-9a-f]{12}", granted.id)
+
+
+class TestAGrantStoresTheIntegrationIdTheGateCompares:
+    """The gate matches the canonical lowercase id, so a differently-cased grant must be stored as it."""
+
+    async def test_a_cased_integration_is_stored_canonical_and_reaches_the_gate(self) -> None:
+        tools = AsyncMock(return_value=["a gmail tool"])
+        with (
+            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()),
+            patch(f"{MODULE}.get_integration_tool_list", new=tools),
+        ):
+            granted = await standing_permissions.grant_standing_permission(
+                USER, scope=APP, grant="just send", integration="GMAIL", active_todo_id=None
+            )
+
+        tools.assert_awaited_once_with("gmail")
+        assert granted.integration == "gmail"
+        reaching = standing_permissions.permissions_reaching(
+            [granted], tool_name="GMAIL_SEND_DRAFT", integration="gmail", active_todo_id=None
+        )
+        assert [p.grant for p in reaching] == ["just send"]
+
+    async def test_an_integration_that_resolves_to_nothing_is_refused(self) -> None:
+        with (
+            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()) as add,
+            patch(f"{MODULE}.get_integration_tool_list", new=AsyncMock(return_value=[])),
+            pytest.raises(AppError, match="No tools found for integration"),
+        ):
+            await standing_permissions.grant_standing_permission(
+                USER, scope=APP, grant="just send", integration="NOPE", active_todo_id=None
+            )
+        add.assert_not_awaited()
+
+
+class TestAToolIsKnownToTheCatalogToo:
+    """The registry only knows tools whose subagent loaded in this process; the catalog knows them all."""
+
+    async def _grant(self, tool: str) -> hil_models.StandingPermission:
+        registry = AsyncMock()
+        registry.get_tool_meta = lambda _name: None
+        with (
+            patch(f"{MODULE}.user_repository.add_standing_permission", new=AsyncMock()),
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
+        ):
+            return await standing_permissions.grant_standing_permission(
+                USER, scope=APP, grant="just send", tool=tool, active_todo_id=None
+            )
+
+    async def test_a_catalogued_tool_the_registry_has_not_loaded_is_accepted(self) -> None:
+        granted = await self._grant("GMAIL_SEND_DRAFT")
+
+        assert granted.tool == "GMAIL_SEND_DRAFT"
+
+    async def test_a_tool_no_one_knows_is_refused(self) -> None:
+        with pytest.raises(AppError, match="Unknown tool"):
+            await self._grant("NOPE_DO_THING")
+
+
+class TestARefusedTargetTellsTheAgentWhatToDo:
+    async def test_an_unknown_integration_is_a_404_that_says_where_ids_come_from(self) -> None:
+        with (
+            patch(f"{MODULE}.get_integration_tool_list", new=AsyncMock(return_value=[])),
+            pytest.raises(AppError) as refused,
+        ):
+            await standing_permissions.grant_standing_permission(
+                USER, scope=APP, grant="just send", integration="nope", active_todo_id=None
+            )
+
+        assert refused.value.status_code == 404
+        assert refused.value.fix == (
+            "Use the integration's id as listed in the user's connected integrations"
+        )
+
+    async def test_an_unknown_tool_is_a_404_and_the_registry_is_asked_about_that_tool(self) -> None:
+        asked: list[str] = []
+        registry = AsyncMock()
+        registry.get_tool_meta = lambda name: asked.append(name)
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
+            pytest.raises(AppError) as refused,
+        ):
+            await standing_permissions.grant_standing_permission(
+                USER, scope=APP, grant="just send", tool="NOPE_DO_THING", active_todo_id=None
+            )
+
+        assert refused.value.status_code == 404
+        assert asked == ["NOPE_DO_THING"]

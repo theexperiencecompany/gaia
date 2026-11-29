@@ -166,6 +166,20 @@ class TestTheReplyTheUserAnswered:
             {"to": ["simonne@curly.co"]}, ["send"], [], answered_turns=[]
         ) == ["simonne@curly.co"]
 
+    def test_an_old_reply_is_not_answered_by_a_later_line_the_user_already_followed(self) -> None:
+        turns = self._turns(
+            ("assistant", "Drafted to old@example.com"),
+            ("user", "thanks"),
+            ("user", "run outreach"),
+        )
+
+        answered = turns.answered([])
+
+        assert answered == []
+        assert ungrounded_targets(
+            {"to": ["old@example.com"]}, ["run outreach"], [], answered_turns=answered
+        ) == ["old@example.com"]
+
     def test_without_a_recorded_chat_the_last_shown_reply_is_the_one_answered(self) -> None:
         turns = intent.AssistantTurns(shown=("older", "Your draft to vee@fund.com is ready."))
 
@@ -403,3 +417,40 @@ class TestAPickFromAList:
 
         assert ungrounded_targets({"id": "d-2"}, ["send simonne's"], listed) == []
         assert ungrounded_targets({"id": "d-1"}, ["send simonne's"], listed) == ["d-1"]
+
+
+class TestTheTranscriptKeepsEveryRecentUserTurn:
+    """The chat window holds the last lines of both speakers: an older user turn must not fall out of it."""
+
+    def _chat(self, *lines: tuple[agent_config.Speaker, str]) -> intent.AssistantTurns:
+        return intent.AssistantTurns(
+            conversation=tuple(
+                agent_config.ConversationLine(speaker=speaker, text=text) for speaker, text in lines
+            )
+        )
+
+    def test_a_hold_older_than_the_window_still_leads_the_transcript(self) -> None:
+        turns = self._chat(
+            ("assistant", "Drafted three mails."),
+            ("assistant", "Want me to send?"),
+            ("user", "send"),
+        )
+
+        transcript = turns.transcript(["hold every send until I say so", "send"])
+
+        assert transcript[0] == agent_config.ConversationLine(
+            speaker="user", text="hold every send until I say so"
+        )
+        assert transcript[1:] == list(turns.conversation)
+
+    def test_older_turns_keep_their_order_before_the_window(self) -> None:
+        turns = self._chat(("assistant", "Done."), ("user", "send"))
+
+        transcript = turns.transcript(["first", "second", "send"])
+
+        assert [line["text"] for line in transcript] == ["first", "second", "Done.", "send"]
+
+    def test_turns_already_in_the_window_are_not_repeated(self) -> None:
+        turns = self._chat(("user", "draft it"), ("assistant", "Drafted."), ("user", "send"))
+
+        assert turns.transcript(["draft it", "send"]) == list(turns.conversation)

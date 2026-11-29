@@ -8,6 +8,11 @@ card (its tools always ask), and never reaches a tool that always asks.
 from uuid import uuid4
 
 from app.agents.tools.core.registry import get_tool_registry
+from app.config.oauth_config import (
+    all_integrations,
+    canonical_integration_id,
+    get_integration_by_tool_slug,
+)
 from app.constants.hil import ALWAYS_ASK_TOOLS, PERMISSION_SCOPE_PHRASES, PermissionScope
 from app.db.repositories.users import user_repository
 from app.models.hil_models import StandingPermission
@@ -55,6 +60,8 @@ async def grant_standing_permission(
             fix="Grant it from the task's own run, or ask whether they mean everywhere",
             status_code=400,
         )
+    if integration is not None:
+        integration = _canonical_integration(integration)
     await _require_known_target(integration, tool)
     permission = StandingPermission(
         id=f"sp_{uuid4().hex[:12]}",
@@ -123,6 +130,12 @@ def describe_scope(permission: StandingPermission) -> str:
     return PERMISSION_SCOPE_PHRASES[permission.scope]
 
 
+def _canonical_integration(integration: str) -> str:
+    """Return the id the gate compares against; an id the catalog does not list stays as given."""
+    listed = next((i.id for i in all_integrations() if i.id.lower() == integration.lower()), None)
+    return canonical_integration_id(listed or integration)
+
+
 async def _require_known_target(integration: str | None, tool: str | None) -> None:
     if integration is not None and not await get_integration_tool_list(integration):
         raise AppError(
@@ -130,5 +143,9 @@ async def _require_known_target(integration: str | None, tool: str | None) -> No
             fix="Use the integration's id as listed in the user's connected integrations",
             status_code=404,
         )
-    if tool is not None and (await get_tool_registry()).get_tool_meta(tool) is None:
+    if (
+        tool is not None
+        and (await get_tool_registry()).get_tool_meta(tool) is None
+        and get_integration_by_tool_slug(tool) is None
+    ):
         raise AppError(message=f"Unknown tool '{tool}'", status_code=404)

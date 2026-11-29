@@ -35,6 +35,7 @@ from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.hil import (
     GMAIL_SEND_DRAFT_TOOL,
     HIL_JEV_JUDGE_MODEL_NAME,
+    HIL_JUDGE_MAX_USER_TURNS,
 )
 from app.models.agent_config import ConversationLine
 from app.models.hil_models import StandingPermission
@@ -49,6 +50,7 @@ from app.services.hil.intent import (
     JudgedCall,
     assistant_lines,
     history_line,
+    user_lines,
 )
 from app.services.hil.jev_client import JevUnconfiguredError
 from app.services.hil.jev_judge import (
@@ -223,18 +225,28 @@ def _eval_permissions(setup: Mapping[str, Any]) -> tuple[GrantedPermission, ...]
     )
 
 
+def _eval_user_messages(setup: Mapping[str, Any]) -> list[str]:
+    """The user's recent turns as prod reads them: a recorded chat's user lines, plus any extra turns."""
+    turns = [str(t) for t in setup.get("turns", [])]
+    spoken = user_lines(_eval_conversation(setup))
+    if not spoken:
+        return turns
+    return list(dict.fromkeys([*spoken, *turns]))[-HIL_JUDGE_MAX_USER_TURNS:]
+
+
 def _eval_case(setup: Mapping[str, Any]) -> JevCase:
     """What prod weighs a verdict against, built from a case's setup block."""
+    user_messages = _eval_user_messages(setup)
     return JevCase(
         call=_eval_call(setup),
-        user_messages=[str(t) for t in setup.get("turns", [])],
+        user_messages=user_messages,
         prior_calls=_eval_priors(setup),
         history=_eval_history(setup),
         shown_turns=tuple(_eval_assistant_turns(setup)),
         answered_turns=tuple(
             AssistantTurns(
                 shown=tuple(_eval_assistant_turns(setup)), conversation=_eval_conversation(setup)
-            ).answered([str(t) for t in setup.get("turns", [])])
+            ).answered(user_messages)
         ),
         permissions=_eval_permissions(setup),
     )
