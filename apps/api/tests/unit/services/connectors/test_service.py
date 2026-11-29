@@ -35,6 +35,7 @@ from tests.connector_factories import (
     key_of,
     make_connector_doc,
     make_connector_spec,
+    resolve_connector_doc,
     stored_connectors,
 )
 
@@ -377,7 +378,8 @@ async def test_the_owner_loads_their_private_connector() -> None:
     with stored_connectors(doc):
         integration, spec = await load_connector(OWNER, CONNECTOR_ID)
 
-    assert (integration.integration_id, spec) == (CONNECTOR_ID, doc.connector_config)
+    assert (integration, spec) == (await resolve_connector_doc(doc), doc.connector_config)
+    assert integration.no_longer_published is False
 
 
 async def test_anyone_loads_a_published_connector() -> None:

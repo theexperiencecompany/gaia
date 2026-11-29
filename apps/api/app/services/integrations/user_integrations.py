@@ -129,7 +129,7 @@ async def get_user_integrations(user_id: str) -> UserIntegrationsListResponse:
 
 class _Listed(NamedTuple):
     integration: IntegrationResponse
-    # The spec the user's connection must have approved; None for anything but a connector.
+    # The spec the user's connection must have approved; None for anything but a live connector.
     connector_spec: ConnectorSpec | None
     no_longer_published: bool
 
@@ -140,7 +140,7 @@ def _listed_integration(
     """Return what the user's row shows: a withdrawn connector lists only as the copy they approved."""
     if frozen := record.frozen_connector(published=doc is not None and doc.is_public):
         approved = frozen.as_integration(record.integration_id)
-        return _Listed(IntegrationResponse.from_integration(approved), frozen.spec, True)
+        return _Listed(IntegrationResponse.from_integration(approved), None, True)
     if doc is not None and withdrawn_for(doc, record.user_id):
         return None
     integration = _build_integration_response(
