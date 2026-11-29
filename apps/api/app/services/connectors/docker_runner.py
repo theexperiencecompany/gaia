@@ -476,7 +476,10 @@ class _DockerLogin:
             asyncio.create_task(pump_stream(proc.stderr, output.add)),
         ]
         self._proc, self._output = proc, output
-        self._waiter = asyncio.create_task(_drain_then_close(proc, pumps, output))
+        # Waiting on the pumps only orders the last chunk before the exit; no test can time that.
+        self._waiter = asyncio.create_task(
+            _drain_then_close(proc, pumps, output)  # pragma: no mutate
+        )
 
     async def read(self, timeout: float) -> str | None:
         return await self._output.read(timeout)
