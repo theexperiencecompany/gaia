@@ -60,7 +60,7 @@ def main() -> int:
         cpu_count=_CPU_COUNT,
         on_build_logs=on_log,
     )
-    print(f"built {info}; set E2B_CONNECTOR_TEMPLATE={args.name}")
+    print(f"built {info} on {os.environ['E2B_DOMAIN']}; set E2B_CONNECTOR_TEMPLATE={args.name}")
     return 0
 
 

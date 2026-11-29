@@ -928,6 +928,29 @@ async def test_a_refused_code_with_no_words_says_it_was_not_accepted(
     assert refused.code_error == "the code wasn't accepted"
 
 
+async def test_a_refusal_that_echoes_the_code_never_shows_it(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    spec = _with_login(
+        code_from_browser={"via": "args", "args": ["auth", "login", "--code", "{code}"]}
+    )
+    session = _Session(
+        [_Command(["Open https://fly.io/app/auth/cli/abc123\n"], waits=True)],
+        aside=[(1, "invalid code ZXCV-9876-qwer")],
+    )
+    async with _harness(spec, _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        waiting = await _until(_waiting)
+        assert waiting is not None
+        await submit_code(USER_ID, CONNECTOR_ID, waiting.session_id, "ZXCV-9876-qwer")
+        refused = await _until(lambda s: isinstance(s, CliLoginWaiting) and bool(s.code_error))
+        await cancel_login(USER_ID, CONNECTOR_ID)
+        await h.finished()
+
+    assert isinstance(refused, CliLoginWaiting)
+    assert "ZXCV-9876-qwer" not in (refused.code_error or "")
+
+
 async def test_a_blank_code_is_never_typed_into_the_cli(
     fake_redis: fakeredis.aioredis.FakeRedis,
 ) -> None:

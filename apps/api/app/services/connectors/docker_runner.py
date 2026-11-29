@@ -25,10 +25,11 @@ from app.constants.connectors import (
     CONNECTOR_DOCKER_CPUS,
     CONNECTOR_DOCKER_EXPIRES_LABEL,
     CONNECTOR_DOCKER_IMAGE_REPOSITORY,
-    CONNECTOR_DOCKER_IMAGE_RETENTION,
+    CONNECTOR_DOCKER_IMAGE_RETENTION_DAYS,
     CONNECTOR_DOCKER_LABEL,
     CONNECTOR_DOCKER_MEMORY_LIMIT,
     CONNECTOR_DOCKER_PIDS_LIMIT,
+    CONNECTOR_DOCKER_USED_REPOSITORY,
     CONNECTOR_DOCKER_USER,
     CONNECTOR_INSTALL_TIMEOUT_SECONDS,
 )
@@ -90,6 +91,7 @@ _CALL_USER_SETUP = (
 _OPEN_STDIN = b""  # pragma: no mutate
 # What docker cp prints for a path the container never wrote.
 _NO_SUCH_PATH = "Could not find the file"
+_SECONDS_PER_DAY = 86_400
 
 _build_locks: dict[str, asyncio.Lock] = {}
 _sweep_lock = asyncio.Lock()
@@ -117,10 +119,13 @@ class DockerConnectorRunner:
         name = f"{CONNECTOR_DOCKER_CONTAINER_PREFIX}login-{uuid.uuid4().hex[:12]}"
         # The container only holds the login's home; each of its commands is a docker exec.
         keep_alive = ("sleep", str(request.timeout_seconds + CLI_LOGIN_RUNNER_SLACK_SECONDS))
+        lifetime = CONNECTOR_INSTALL_TIMEOUT_SECONDS + request.timeout_seconds
         try:
-            async with egress_proxy(name, request.call_hosts) as egress:
+            async with egress_proxy(name, request.call_hosts, lifetime_seconds=lifetime) as egress:
                 try:
-                    await _start_detached(_run_argv(name, image, keep_alive, egress, detach=True))
+                    await _start_detached(
+                        _run_argv(name, image, keep_alive, egress, lifetime, detach=True)
+                    )
                     # Writes the login's files into the home its commands share, once egress is up.
                     await _docker_or_raise(
                         "exec",
@@ -137,7 +142,7 @@ class DockerConnectorRunner:
                     finally:
                         await session.stop()
                 finally:
-                    await _remove(name)
+                    await _remove_or_log(name)
         except LocalSandboxError as error:
             raise RunnerNotReadyError(
                 failed_before_call(
@@ -164,6 +169,7 @@ async def _ready_image(request: RunRequest, started: float) -> str:
     build_failed = await _ensure_image(image, request, started)
     if build_failed is not None:
         raise RunnerNotReadyError(build_failed)
+    await _mark_used(image)
     return image
 
 
@@ -173,19 +179,75 @@ async def _sweep_once() -> None:
         if _swept.is_set():
             return
         await sweep_expired()
-        rc, _, stderr = await run_docker(
-            "image",
-            "prune",
-            "--all",
-            "--force",
-            "--filter",
-            f"label={CONNECTOR_DOCKER_LABEL}=image",
-            "--filter",
-            f"until={CONNECTOR_DOCKER_IMAGE_RETENTION}",
-        )
-        if rc != 0:
-            raise LocalSandboxError(f"docker image prune failed: {stderr.strip()}")
+        await _remove_unused_images()
         _swept.set()
+
+
+def _used_tag(image: str, day: int) -> str:
+    return f"{CONNECTOR_DOCKER_USED_REPOSITORY}:{image.split(':')[-1]}-{day}"
+
+
+async def _mark_used(image: str) -> None:
+    """Tag the image with today's date, the last-use record the sweep prunes by."""
+    await _docker_or_raise("tag", image, _used_tag(image, _today()))
+
+
+def _today() -> int:
+    return int(time.time() // _SECONDS_PER_DAY)
+
+
+async def _image_refs(*filters: str, repository: str | None = None) -> list[str]:
+    rc, stdout, stderr = await run_docker(
+        "image",
+        "ls",
+        *([repository] if repository else []),
+        *filters,
+        "--format",
+        "{{.Repository}}:{{.Tag}}",
+    )
+    if rc != 0:
+        raise LocalSandboxError(f"docker image ls failed: {stderr.strip()}")
+    return stdout.decode().split()
+
+
+def _split_use_tag(ref: str) -> tuple[str, int]:
+    """Return the image digest and the day a use tag records."""
+    digest, _, day = ref.split(":", 1)[1].rpartition("-")
+    return digest, int(day)
+
+
+async def _remove_unused_images() -> None:
+    """Remove the call images no call has used within the retention window.
+
+    docker's own prune filters by build time, which would drop an image in daily use.
+    An image with no use tag predates this record and is removed too; the next call rebuilds it.
+    """
+    # The label filter matches every tag of an image, the use tags among them.
+    images = [
+        ref
+        for ref in await _image_refs("--filter", f"label={CONNECTOR_DOCKER_LABEL}=image")
+        if ref.startswith(f"{CONNECTOR_DOCKER_IMAGE_REPOSITORY}:")
+    ]
+    use_tags = await _image_refs(repository=CONNECTOR_DOCKER_USED_REPOSITORY)
+    last_used: dict[str, int] = {}
+    for ref in use_tags:
+        digest, day = _split_use_tag(ref)
+        last_used[digest] = max(last_used.get(digest, 0), day)
+    cutoff = _today() - CONNECTOR_DOCKER_IMAGE_RETENTION_DAYS
+    for image in images:
+        digest = image.split(":")[-1]
+        if last_used.get(digest, 0) >= cutoff:
+            continue
+        # An image carrying a tag is only untagged, so its use tags go first.
+        for ref in use_tags:
+            if _split_use_tag(ref)[0] == digest:
+                await _docker_or_raise("image", "rm", ref)
+        # No -f: an image a running call holds stays, and goes at a later sweep.
+        rc, _, stderr = await run_docker("image", "rm", image)
+        if rc != 0:
+            log.warning(
+                f"{LogTag.SANDBOX} connector image not removed", image=image, error=stderr.strip()
+            )
 
 
 def connector_image(packages: tuple[InstallPackage, ...]) -> str:
@@ -232,7 +294,12 @@ async def _ensure_image(image: str, request: RunRequest, started: float) -> RunR
             return None
         name = f"{CONNECTOR_DOCKER_CONTAINER_PREFIX}install-{uuid.uuid4().hex[:12]}"
         try:
-            async with egress_proxy(name, request.install_hosts, plain_http=True) as egress:
+            async with egress_proxy(
+                name,
+                request.install_hosts,
+                lifetime_seconds=CONNECTOR_INSTALL_TIMEOUT_SECONDS,
+                plain_http=True,
+            ) as egress:
                 failed = await _install(name, request.install, egress, started)
             if failed is not None:
                 return failed
@@ -274,7 +341,7 @@ async def _install(
             "--interactive",
             "--name",
             name,
-            *expiry_labels("install"),
+            *expiry_labels("install", CONNECTOR_INSTALL_TIMEOUT_SECONDS),
             "--network",
             egress.network,
             LOCAL_SANDBOX_IMAGE,
@@ -316,6 +383,7 @@ def _run_argv(
     image: str,
     command: tuple[str, ...],
     egress: EgressProxy,
+    lifetime_seconds: int,
     *,
     detach: bool = False,
 ) -> list[str]:
@@ -328,7 +396,7 @@ def _run_argv(
         "--detach" if detach else "--interactive",
         "--name",
         name,
-        *expiry_labels("call"),
+        *expiry_labels("call", lifetime_seconds),
         "--network",
         egress.network,
         "--cap-drop",
@@ -360,7 +428,9 @@ async def _call(image: str, request: RunRequest, started: float) -> RunResult:
     """Run argv in a fresh container behind its own egress proxy, both removed when it ends."""
     name = f"{CONNECTOR_DOCKER_CONTAINER_PREFIX}{uuid.uuid4().hex[:12]}"
     try:
-        async with egress_proxy(name, request.call_hosts) as egress:
+        async with egress_proxy(
+            name, request.call_hosts, lifetime_seconds=request.timeout_seconds
+        ) as egress:
             return await _run_container(name, image, request, egress, started)
     except LocalSandboxError as error:
         return failed_before_call(
@@ -374,7 +444,14 @@ async def _run_container(
     """Run argv in a fresh container, read back its capture paths, and remove it."""
     payload = _payload(request)
     proc = await spawn_process(
-        _run_argv(name, image, (*_ENTRYPOINT_ARGV, *request.argv), egress), stdin=payload
+        _run_argv(
+            name,
+            image,
+            (*_ENTRYPOINT_ARGV, *request.argv),
+            egress,
+            request.timeout_seconds,
+        ),
+        stdin=payload,
     )
     # spawn_process pipes stdin when given bytes, and always pipes both output streams.
     assert proc.stdin and proc.stdout and proc.stderr  # pragma: no mutate
@@ -403,7 +480,7 @@ async def _run_container(
         cap_hit.cancel()
         if proc.returncode is None:
             proc.kill()
-        await _remove(name)
+        await _remove_or_log(name)
     if timed_out:
         stderr.add(f"\nthe call did not finish within {request.timeout_seconds}s")
         return run_result(RunOutcome.TIMEOUT, None, stdout, stderr, started)
@@ -440,9 +517,9 @@ async def _start_detached(argv: list[str]) -> None:
 async def _capture_or_log(name: str, paths: tuple[str, ...]) -> CapturedFiles | None:
     try:
         return await capture(name, paths)
-    except CaptureLimitError as error:
-        # The call's own result stands; the stored login just isn't refreshed from it.
-        log.error(f"{LogTag.SANDBOX} connector capture over its limit", error=str(error))
+    except (CaptureLimitError, LocalSandboxError) as error:
+        # The call already ran: its result stands even when the stored login can't be refreshed from it.
+        log.error(f"{LogTag.SANDBOX} connector capture failed", error=str(error))
         return None
 
 
@@ -541,6 +618,14 @@ def _keep_until_cap(output: CappedOutput, cap_reached: asyncio.Event) -> Callabl
             cap_reached.set()
 
     return keep
+
+
+async def _remove_or_log(name: str) -> None:
+    """Remove a container on the way out of a call, without masking what ended it; the sweep catches a miss."""
+    try:
+        await _remove(name)
+    except LocalSandboxError as error:
+        log.error(f"{LogTag.SANDBOX} connector container removal failed", error=str(error))
 
 
 async def _remove(name: str) -> None:

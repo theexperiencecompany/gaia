@@ -429,10 +429,12 @@ class _LoginDriver:
         self._secrets.append(code)
         entry = self._method.code_from_browser
         if isinstance(entry, CodeViaArgs):
+            # The CLI takes its code only as an argument (a spec's CodeViaArgs), so the code is in
+            # the aside's argv for its up-to-60s life, inside a container only this login reaches.
             args = [arg.replace(LOGIN_CODE_PLACEHOLDER, code) for arg in entry.args]
             rc, output = await session.run_aside((self._spec.command, *args))
             if rc != 0:
-                why = last_line(plain_text(output)) or "the code wasn't accepted"
+                why = self._code_error(output)
                 await self._write(self._waiting(prompt, code_error=why))
                 return
         else:
@@ -441,6 +443,13 @@ class _LoginDriver:
         await self._write(
             CliLoginCompleting(session_id=self._session_id, expires_at=self._deadline)
         )
+
+    def _code_error(self, output: str) -> str:
+        """Return the CLI's last line on a refused code, scrubbed like the terminal: it may echo the code."""
+        line = last_line(plain_text(output))
+        if not line:
+            return "the code wasn't accepted"
+        return redact_key_shaped(scrub(line, secret_pattern(self._secrets)))
 
     async def _check_current(self) -> None:
         current = await _load(self._user_id, self._connector_id)

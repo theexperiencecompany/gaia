@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -120,5 +121,10 @@ async def fake_docker(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[FakeDock
     monkeypatch.setattr(docker_runner, "_swept", asyncio.Event())
     monkeypatch.setattr(docker_runner, "_build_locks", {})
     monkeypatch.setattr(docker_egress, "time", SimpleNamespace(time=lambda: FROZEN_NOW))
+    monkeypatch.setattr(
+        docker_runner,
+        "time",
+        SimpleNamespace(time=lambda: FROZEN_NOW, monotonic=time.monotonic),
+    )
     yield docker
     await docker.close()

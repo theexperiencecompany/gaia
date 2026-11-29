@@ -18,13 +18,13 @@ import time
 
 from app.constants.connectors import (
     CONNECTOR_DOCKER_EXPIRES_LABEL,
+    CONNECTOR_DOCKER_EXPIRY_SLACK_SECONDS,
     CONNECTOR_DOCKER_LABEL,
     CONNECTOR_EGRESS_PROXY_BINARY,
     CONNECTOR_EGRESS_PROXY_IMAGE,
     CONNECTOR_EGRESS_PROXY_MEMORY_LIMIT,
     CONNECTOR_EGRESS_PROXY_PIDS_LIMIT,
     CONNECTOR_EGRESS_PROXY_PORT,
-    CONNECTOR_SANDBOX_LIFETIME_SECONDS,
 )
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import LOCAL_SANDBOX_NETWORK
@@ -97,9 +97,12 @@ async def _docker(*args: str) -> None:
         raise LocalSandboxError(f"docker {args[0]} {args[1]} failed: {stderr.strip()}")
 
 
-def expiry_labels(role: str) -> list[str]:
-    """Return the labels that name a connector resource's role and when a sweep may remove it."""
-    expires = int(time.time()) + CONNECTOR_SANDBOX_LIFETIME_SECONDS
+def expiry_labels(role: str, lifetime_seconds: int) -> list[str]:
+    """Return the labels that name a connector resource's role and when a sweep may remove it.
+
+    lifetime_seconds is how long the work it serves may run; the slack is added here.
+    """
+    expires = int(time.time()) + lifetime_seconds + CONNECTOR_DOCKER_EXPIRY_SLACK_SECONDS
     return [
         "--label",
         f"{CONNECTOR_DOCKER_LABEL}={role}",
@@ -108,13 +111,15 @@ def expiry_labels(role: str) -> list[str]:
     ]
 
 
-def _proxy_argv(name: str, hosts: tuple[str, ...], *, plain_http: bool) -> list[str]:
+def _proxy_argv(
+    name: str, hosts: tuple[str, ...], *, plain_http: bool, lifetime_seconds: int
+) -> list[str]:
     return [
         "run",
         "--detach",
         "--name",
         name,
-        *expiry_labels("proxy"),
+        *expiry_labels("proxy", lifetime_seconds),
         "--network",
         LOCAL_SANDBOX_NETWORK,
         "--cap-drop",
@@ -146,14 +151,21 @@ def _proxy_env(proxy_name: str) -> dict[str, str]:
 
 @asynccontextmanager
 async def egress_proxy(
-    owner: str, hosts: tuple[str, ...], *, plain_http: bool = False
+    owner: str, hosts: tuple[str, ...], *, lifetime_seconds: int, plain_http: bool = False
 ) -> AsyncIterator[EgressProxy]:
-    """Stand up an internal network and its proxy for one container, and tear both down after."""
+    """Stand up an internal network and its proxy for one container, and tear both down after.
+
+    lifetime_seconds is how long the container they serve may run, for their expiry labels.
+    """
     network = f"{owner}-net"
     proxy = f"{owner}-proxy"
-    await _docker("network", "create", "--internal", *expiry_labels("egress"), network)
+    await _docker(
+        "network", "create", "--internal", *expiry_labels("egress", lifetime_seconds), network
+    )
     try:
-        await _docker(*_proxy_argv(proxy, hosts, plain_http=plain_http))
+        await _docker(
+            *_proxy_argv(proxy, hosts, plain_http=plain_http, lifetime_seconds=lifetime_seconds)
+        )
         try:
             await _docker("network", "connect", network, proxy)
             yield EgressProxy(network=network, env=_proxy_env(proxy))

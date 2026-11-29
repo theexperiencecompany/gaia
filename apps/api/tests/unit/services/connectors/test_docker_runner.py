@@ -32,12 +32,15 @@ from app.services.connectors.runner import (
     RunResult,
 )
 from app.services.sandbox import local_sandbox
-from app.services.sandbox.local_sandbox import LOCAL_SANDBOX_IMAGE
+from app.services.sandbox.local_sandbox import LOCAL_SANDBOX_IMAGE, LocalSandboxError
 from tests.unit.services.connectors.conftest import FROZEN_NOW, FakeDocker, Spawned
 
 _SECRET = "ghp_docker_runner_secret"  # pragma: allowlist secret
 _PIP = InstallPackage(manager=PackageManager.PIP, name="httpie", version="3.2.4")
-_EXPIRES = f"gaia.connector.expires={FROZEN_NOW + 420}"
+# A call lives its timeout, an install its own, each plus the sweep slack.
+_TODAY = FROZEN_NOW // 86_400
+_CALL_EXPIRES = f"gaia.connector.expires={FROZEN_NOW + 30 + 60}"
+_INSTALL_EXPIRES = f"gaia.connector.expires={FROZEN_NOW + 240 + 60}"
 _ENTRYPOINT = "/usr/local/lib/gaia-connector/entrypoint.py"
 _FOREVER = "import time; time.sleep(60)"
 
@@ -106,7 +109,7 @@ async def test_a_call_runs_in_a_locked_down_container_that_only_its_proxy_lets_o
         "--label",
         "gaia.connector=call",
         "--label",
-        _EXPIRES,
+        _CALL_EXPIRES,
         "--network",
         f"{name}-net",
         "--cap-drop",
@@ -159,26 +162,28 @@ async def test_a_run_prepares_docker_sweeps_and_wraps_the_call_in_its_egress(
     commands = fake_docker.commands()
     name = _name_after(_only(fake_docker.containers("call")))
     assert commands[0] == ["image", "inspect", "--format", "{{.Id}}", LOCAL_SANDBOX_IMAGE]
-    assert commands[4] == [
+    assert commands[4][:2] == ["image", "ls"]
+    assert commands[5] == [
         "image",
-        "prune",
-        "--all",
-        "--force",
-        "--filter",
-        "label=gaia.connector=image",
-        "--filter",
-        "until=720h",
+        "ls",
+        "gaia-connector-used",
+        "--format",
+        "{{.Repository}}:{{.Tag}}",
     ]
-    assert commands[5] == ["image", "inspect", "--format", "{{.Id}}", connector_image((_PIP,))]
-    assert commands[7][:4] == ["run", "--detach", "--name", f"{name}-proxy"]
-    assert f"SQUID_CONF={squid_config(('api.github.com',))}" in commands[7]
+    image = connector_image((_PIP,))
+    assert commands[6] == ["image", "inspect", "--format", "{{.Id}}", image]
+    assert commands[7] == ["tag", image, f"gaia-connector-used:{image.split(':')[1]}-{_TODAY}"]
+    assert commands[9][:4] == ["run", "--detach", "--name", f"{name}-proxy"]
+    assert f"SQUID_CONF={squid_config(('api.github.com',))}" in commands[9]
     assert [args[:2] for args in commands] == [
         ["image", "inspect"],
         ["network", "create"],
         ["container", "ls"],
         ["network", "ls"],
-        ["image", "prune"],
+        ["image", "ls"],
+        ["image", "ls"],
         ["image", "inspect"],
+        ["tag", connector_image((_PIP,))],
         ["network", "create"],
         ["run", "--detach"],
         ["network", "connect"],
@@ -197,28 +202,28 @@ async def test_what_a_crashed_process_left_is_swept_once_per_process(
     await runner.run(_request())
     await runner.run(_request())
 
-    assert len(fake_docker.ran("image", "prune")) == 1
+    assert len(fake_docker.ran("image", "ls", "gaia-connector-used")) == 1
     assert len(fake_docker.containers("call")) == 2
 
 
 async def test_a_failed_prune_makes_docker_unavailable_and_is_retried_next_run(
     fake_docker: FakeDocker,
 ) -> None:
-    fake_docker.answer("image", "prune", rc=1, stderr="disk full\n")
+    fake_docker.answer("image", "ls", rc=1, stderr="disk full\n")
     runner = DockerConnectorRunner()
 
     failed = await runner.run(_request())
-    fake_docker.answer("image", "prune")
+    fake_docker.answer("image", "ls")
     retried = await runner.run(_request())
 
     assert _without_duration(failed) == RunResult(
         RunOutcome.RUNNER_UNAVAILABLE,
         None,
         "",
-        "local docker is unavailable: docker image prune failed: disk full",
+        "local docker is unavailable: docker image ls failed: disk full",
     )
     assert retried.outcome is RunOutcome.OK
-    assert (len(fake_docker.ran("image", "prune")), len(fake_docker.containers("call"))) == (2, 1)
+    assert (len(fake_docker.ran("image", "ls")), len(fake_docker.containers("call"))) == (3, 1)
 
 
 async def test_no_docker_binary_makes_the_runner_unavailable(
@@ -256,7 +261,7 @@ async def test_a_missing_image_is_built_once_behind_the_install_proxy_with_no_se
         "--label",
         "gaia.connector=install",
         "--label",
-        _EXPIRES,
+        _INSTALL_EXPIRES,
         "--network",
         f"{name}-net",
         LOCAL_SANDBOX_IMAGE,
@@ -646,7 +651,7 @@ async def test_a_login_whose_container_never_started_is_not_ready_and_says_why(
 async def test_a_login_on_a_docker_that_cannot_prepare_is_not_ready_and_says_why(
     fake_docker: FakeDocker,
 ) -> None:
-    fake_docker.answer("image", "prune", rc=1, stderr="disk full")
+    fake_docker.answer("image", "ls", rc=1, stderr="disk full")
 
     with pytest.raises(RunnerNotReadyError) as refused:
         async with DockerConnectorRunner().login(_LOGIN_REQUEST):
@@ -656,7 +661,7 @@ async def test_a_login_on_a_docker_that_cannot_prepare_is_not_ready_and_says_why
         RunOutcome.RUNNER_UNAVAILABLE,
         None,
         "",
-        "local docker is unavailable: docker image prune failed: disk full",
+        "local docker is unavailable: docker image ls failed: disk full",
     )
 
 
@@ -688,3 +693,75 @@ async def test_a_login_hands_over_all_of_a_long_output_before_its_exit(
         output = await _read_all(session)
 
     assert len(output) == 400000
+
+
+_RETENTION_DAYS = 30
+
+
+def _answer_images(fake_docker: FakeDocker, images: list[str], used: list[str]) -> None:
+    fake_docker.answer("image", "ls", "--filter", stdout="\n".join(images))
+    fake_docker.answer("image", "ls", "gaia-connector-used", stdout="\n".join(used))
+
+
+async def test_an_image_is_removed_for_going_unused_not_for_being_old(
+    fake_docker: FakeDocker,
+) -> None:
+    _answer_images(
+        fake_docker,
+        ["gaia-connector:busy", "gaia-connector:idle", "gaia-connector-used:busy-1"],
+        [
+            f"gaia-connector-used:busy-{_TODAY - 1}",
+            f"gaia-connector-used:idle-{_TODAY - _RETENTION_DAYS - 1}",
+        ],
+    )
+
+    await DockerConnectorRunner().run(_request())
+
+    removed = [args[2] for args in fake_docker.commands() if args[:2] == ["image", "rm"]]
+    assert removed == [
+        f"gaia-connector-used:idle-{_TODAY - _RETENTION_DAYS - 1}",
+        "gaia-connector:idle",
+    ]
+
+
+async def test_an_image_nobody_marked_as_used_is_removed(fake_docker: FakeDocker) -> None:
+    _answer_images(fake_docker, ["gaia-connector:legacy"], [])
+
+    await DockerConnectorRunner().run(_request())
+
+    assert [args for args in fake_docker.commands() if args[:2] == ["image", "rm"]] == [
+        ["image", "rm", "gaia-connector:legacy"]
+    ]
+
+
+async def test_an_image_a_running_call_holds_is_left_and_the_run_goes_on(
+    fake_docker: FakeDocker,
+) -> None:
+    _answer_images(fake_docker, ["gaia-connector:idle"], [])
+    fake_docker.answer("image", "rm", rc=1, stderr="image is being used by running container")
+
+    result = await DockerConnectorRunner().run(_request())
+
+    assert result.outcome is RunOutcome.OK
+
+
+async def test_a_capture_docker_cannot_read_leaves_the_completed_call_standing(
+    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        docker_runner, "capture", AsyncMock(side_effect=LocalSandboxError("docker cp failed"))
+    )
+
+    result = await DockerConnectorRunner().run(_request(capture_paths=("~/.config/gh",)))
+
+    assert (result.outcome, result.captured) == (RunOutcome.OK, None)
+
+
+async def test_a_container_that_will_not_go_does_not_hide_the_calls_own_result(
+    fake_docker: FakeDocker,
+) -> None:
+    fake_docker.answer("rm", "-f", rc=1, stderr="daemon gone\n")
+
+    result = await DockerConnectorRunner().run(_request())
+
+    assert result.outcome is RunOutcome.OK
