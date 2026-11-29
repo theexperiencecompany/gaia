@@ -86,9 +86,15 @@ async def grant_standing_permission(
 
 async def revoke_standing_permission(user_id: str, permission_id: str) -> None:
     """Remove one permission; raises AppError when the user has none by that id."""
-    if not await user_repository.remove_standing_permission(user_id, permission_id):
+    removed = await user_repository.remove_standing_permission(user_id, permission_id)
+    if removed is None:
         raise AppError(message=f"No standing permission {permission_id}", status_code=404)
-    log.audit("standing permission revoked", actor=user_id, permission_id=permission_id)
+    log.audit(
+        "standing permission revoked",
+        actor=user_id,
+        permission_id=permission_id,
+        scope=removed.scope.value,
+    )
 
 
 def applicable_permissions(

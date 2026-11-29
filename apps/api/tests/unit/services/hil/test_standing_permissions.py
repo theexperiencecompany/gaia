@@ -185,7 +185,8 @@ class TestGranting:
 class TestRevoking:
     async def test_revoking_removes_that_permission(self) -> None:
         with patch(
-            f"{MODULE}.user_repository.remove_standing_permission", new=AsyncMock(return_value=True)
+            f"{MODULE}.user_repository.remove_standing_permission",
+            new=AsyncMock(return_value=_permission(scope=APP, todo_id=None)),
         ) as remove:
             await standing_permissions.revoke_standing_permission(USER, "sp_1")
 
@@ -195,7 +196,7 @@ class TestRevoking:
         with (
             patch(
                 f"{MODULE}.user_repository.remove_standing_permission",
-                new=AsyncMock(return_value=False),
+                new=AsyncMock(return_value=None),
             ),
             pytest.raises(AppError, match="sp_9"),
         ):
@@ -262,21 +263,21 @@ class TestEveryChangeIsAudited:
         with (
             patch(
                 f"{MODULE}.user_repository.remove_standing_permission",
-                new=AsyncMock(return_value=True),
+                new=AsyncMock(return_value=_permission(scope=APP, todo_id=None)),
             ),
             patch(f"{MODULE}.log") as log,
         ):
             await standing_permissions.revoke_standing_permission(USER, "sp_1")
 
         log.audit.assert_called_once_with(
-            "standing permission revoked", actor=USER, permission_id="sp_1"
+            "standing permission revoked", actor=USER, permission_id="sp_1", scope="app"
         )
 
     async def test_a_revoke_that_removed_nothing_is_not_audited(self) -> None:
         with (
             patch(
                 f"{MODULE}.user_repository.remove_standing_permission",
-                new=AsyncMock(return_value=False),
+                new=AsyncMock(return_value=None),
             ),
             patch(f"{MODULE}.log") as log,
             pytest.raises(AppError),
@@ -352,7 +353,7 @@ class TestARefusalSaysExactlyWhatToDo:
         with (
             patch(
                 f"{MODULE}.user_repository.remove_standing_permission",
-                new=AsyncMock(return_value=False),
+                new=AsyncMock(return_value=None),
             ),
             pytest.raises(AppError) as refused,
         ):

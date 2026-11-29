@@ -475,15 +475,26 @@ class TestStandingPermissions:
             return_document=False,
         )
 
-    @pytest.mark.parametrize(
-        ("matched", "removed"), [(UserDocument(id=USER_ID), True), (None, False)]
-    )
-    async def test_removing_pulls_by_id_and_says_whether_the_user_had_it(
-        self, matched: UserDocument | None, removed: bool
-    ) -> None:
+    async def test_removing_pulls_by_id_and_returns_the_permission_it_removed(self) -> None:
+        held = hil_models.StandingPermission(
+            id="sp_1",
+            scope=hil_constants.PermissionScope.APP,
+            integration="gmail",
+            grant="never ask me for gmail",
+        )
+        other = held.model_copy(update={"id": "sp_2"})
+        before = UserDocument(
+            id=USER_ID,
+            hil_preferences={
+                "standing_permissions": [
+                    other.model_dump(mode="json"),
+                    held.model_dump(mode="json"),
+                ]
+            },
+        )
         repo = UserRepository()
-        with patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=matched)) as raw:
-            assert await repo.remove_standing_permission(USER_ID, "sp_1") is removed
+        with patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=before)) as raw:
+            assert await repo.remove_standing_permission(USER_ID, "sp_1") == held
 
         raw.assert_awaited_once_with(
             {"_id": ObjectId(USER_ID)},
@@ -491,3 +502,8 @@ class TestStandingPermissions:
             extra_filter={"hil_preferences.standing_permissions.id": "sp_1"},
             return_document=False,
         )
+
+    async def test_removing_one_the_user_never_had_returns_none(self) -> None:
+        repo = UserRepository()
+        with patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=None)):
+            assert await repo.remove_standing_permission(USER_ID, "sp_9") is None
