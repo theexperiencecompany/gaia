@@ -41,12 +41,10 @@ tools, and gets a directory:
 
 ## Discovering & connecting (tools)
 
-- `list_integrations`: the user's connected integrations plus available
-  built-ins with status. Pass `search_public_query` to also surface matching
-  marketplace integrations. Use for "what are you connected to / what can you
-  connect to?".
-- `suggest_integrations`: search the public marketplace by natural language
-  ("project management", "CRM"). Use when the user wants to discover new ones.
+- `find_integrations`: the user's own integrations with status. Pass `query`
+  to also search matching marketplace integrations and Composio apps they
+  could add ("project management", "CRM"). Use for "what are you connected to /
+  what can you connect to?" and when the user wants to discover new ones.
 - `connect_integration`: start the connection flow for one or more services.
   In the web UI it renders a "Connect" card; on bot / non-UI surfaces the reply
   embeds a login-free connect link instead. Use whenever the user asks to
@@ -59,11 +57,11 @@ tools, and gets a directory:
   with several (pass `account`). Asks the user to approve first.
 - `set_primary_integration_account` / `rename_integration_account`: change which
   account is the default, or give one a clear name.
-- `check_integrations_status`: is a service connected, and with which accounts?
-  Use for "is Gmail connected?" or "which Gmail accounts do I have?".
 
 When activation reports a service isn't connected, the same connect prompt
 is surfaced automatically. Relay it, then activate again once connected.
+
+Which of these tools to use, and in what order: read skill `gaia-integrations`.
 
 ## Per-integration standing instructions ("remember this for Gmail")
 
@@ -863,7 +861,7 @@ these.
 | User intent | Do this | Read more |
 |---|---|---|
 | "Connect / add / set up <service>" | `connect_integration([...])` | `integrations` |
-| "What can you connect to / what's connected?" | `list_integrations` | `integrations` |
+| "What can you connect to / what's connected?" | `find_integrations` | `integrations` |
 | "For <service>, always do X" (standing preference) | `get_user_instructions(scope=id)`, then `update_user_instructions(scope=id, content=full_body, based_on_revision=...)` | `integrations` |
 | "Turn email/Telegram notifications on or off" | `update_notification_settings(...)` | `account` |
 | "Make replies brief / change my timezone" | `update_preferences(response_style=..., timezone=...)` | `account` |
@@ -888,7 +886,7 @@ these.
 | "Am I on Pro / what am I paying / show my invoices?" | `get_subscription_details` | `billing` |
 | "Upgrade me / I want Pro / how do I pay?" | `create_upgrade_link` | `billing` |
 | "How do you work / how do I configure you?" | answer from this core + the doc | (this core) |
-| "What is GAIA / what does it cost / who built it / what can't it do?" | `activate_integration("gaia_knowledge_guide", ...)` | (product Q&A) |
+| "What is GAIA / what does it cost / who built it?" (never whether an app can be connected: that is `find_integrations` / `connect_integration`) | `activate_integration("gaia_knowledge_guide", ...)` | (product Q&A) |
 
 Persist a preference only when it is DURABLE, not a one-off for this turn.
 

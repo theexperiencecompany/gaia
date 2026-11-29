@@ -43,6 +43,7 @@ _EAGER_ENTRYPOINTS = (
     "init_reminder_service",
     "init_workflow_service",
     "init_system_subtree",
+    "load_user_toolkits",
     "declare_outbound_topology_on_startup",
     "warmup_tools_cache",
     "refuse_unmigrated_conversations",
@@ -141,6 +142,24 @@ class TestBootRequiresTheInstanceToolkits:
 
         assert str(raised.value.__cause__) == (
             "Failed to initialize required services: ['instance_toolkits']"
+        )
+
+
+class TestBootRequiresTheUserToolkits:
+    async def test_user_toolkits_failing_to_load_aborts_the_boot_by_name(
+        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            provider_registration,
+            "load_user_toolkits",
+            AsyncMock(side_effect=RuntimeError("mongo down")),
+        )
+
+        with pytest.raises(RuntimeError, match="arq_worker startup failed") as raised:
+            await unified_startup("arq_worker")
+
+        assert str(raised.value.__cause__) == (
+            "Failed to initialize required services: ['user_toolkits']"
         )
 
 

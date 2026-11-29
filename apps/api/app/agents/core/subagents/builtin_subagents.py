@@ -57,7 +57,7 @@ BUILTIN_SUBAGENTS: Final[tuple[Subagent, ...]] = (
             has_subagent=True,
             agent_name="gaia_knowledge_guide_agent",
             tool_space="gaia_knowledge_guide",
-            domain="any question about GAIA itself: the product, company, agent system, integrations, pricing, architecture, philosophy, or anything else",
+            domain="any question about GAIA itself: the product, company, agent system, pricing, architecture, philosophy, or anything else",
             capabilities=(
                 "exploring GAIA's own documentation to answer any question "
                 "about GAIA, grounding every claim in fetched content rather "
@@ -71,7 +71,9 @@ BUILTIN_SUBAGENTS: Final[tuple[Subagent, ...]] = (
                 "onboarding, account questions. Use this whenever the user "
                 "asks ABOUT GAIA. Do NOT use this for action requests "
                 "(send email, schedule, build a workflow); those belong "
-                "to other subagents."
+                "to other subagents. Never use it to decide whether an app "
+                "can be connected: find_integrations and connect_integration "
+                "answer that."
             ),
             system_prompt=GAIA_AGENT_SYSTEM_PROMPT,
             use_direct_tools=True,

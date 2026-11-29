@@ -28,6 +28,7 @@ from app.models.integration_models import (
 )
 from app.models.mcp_config import MCPConfig, McpProbeResult
 from app.schemas.integrations.responses import CustomIntegrationConnectionResult
+from app.services.analytics_service import capture
 from app.services.device.device_service import (
     deregister_device_server_for_integration,
 )
@@ -48,6 +49,8 @@ from app.services.public_pages import invalidate_public_pages
 from app.utils.favicon_utils import fetch_favicon_from_url
 from app.utils.mcp_oauth_utils import OAuthDiscoveryError, OAuthSecurityError
 from app.utils.url_safety import CredentialsNeedHttpsError, assert_may_carry_credentials
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.integrations import IntegrationConnected
 from shared.py.wide_events import log
 
 #: OAuth discovery/DCR failures that are the remote server's policy, not a GAIA
@@ -380,7 +383,7 @@ async def create_and_connect_custom_integration(
         return integration, await _build_oauth_result(mcp_client, integration_id)
 
     # No auth required - try direct connection
-    return await _connect_without_auth(integration, mcp_client)
+    return await _connect_without_auth(user_id, integration, mcp_client)
 
 
 async def _fetch_icon_safely(server_url: str) -> str | None:
@@ -409,24 +412,24 @@ async def _connect_with_bearer_token(
     try:
         tools = await mcp_client.connect(integration_id)
         await update_user_integration_status(user_id, integration_id, IntegrationStatus.CONNECTED)
-        return await _get_integration(integration_id), CustomIntegrationConnectionResult(
-            status=IntegrationStatus.CONNECTED, tools_count=len(tools) if tools else 0
-        )
     except Exception as e:
         return await _get_integration(integration_id), _connect_failed(
             integration_id, str(e), type(e).__name__
         )
+    capture(
+        UserId(user_id), IntegrationConnected(integration_id=integration_id, auth_type="bearer")
+    )
+    return await _get_integration(integration_id), CustomIntegrationConnectionResult(
+        status=IntegrationStatus.CONNECTED, tools_count=len(tools) if tools else 0
+    )
 
 
 async def _connect_without_auth(
-    integration: Integration, mcp_client: MCPClient
+    user_id: str, integration: Integration, mcp_client: MCPClient
 ) -> tuple[Integration, CustomIntegrationConnectionResult]:
     """Attempt connection without authentication."""
     try:
         tools = await mcp_client.connect(integration.integration_id)
-        return integration, CustomIntegrationConnectionResult(
-            status=IntegrationStatus.CONNECTED, tools_count=len(tools) if tools else 0
-        )
     except OAuthAuthenticationError:
         await mcp_client.update_integration_auth_status(
             integration.integration_id, requires_auth=True, auth_type="oauth"
@@ -434,6 +437,13 @@ async def _connect_without_auth(
         return integration, await _build_oauth_result(mcp_client, integration.integration_id)
     except Exception as e:
         return integration, _connect_failed(integration.integration_id, str(e), type(e).__name__)
+    capture(
+        UserId(user_id),
+        IntegrationConnected(integration_id=integration.integration_id, auth_type="none"),
+    )
+    return integration, CustomIntegrationConnectionResult(
+        status=IntegrationStatus.CONNECTED, tools_count=len(tools) if tools else 0
+    )
 
 
 def _connect_failed(

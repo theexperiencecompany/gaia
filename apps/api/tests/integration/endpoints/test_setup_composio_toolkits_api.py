@@ -99,7 +99,7 @@ async def test_enabling_a_catalog_toolkit_makes_it_an_integration_users_can_conn
     client: AsyncClient, composio: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     captured: list[object] = []
-    monkeypatch.setattr(endpoint_module, "capture", lambda _user, event: captured.append(event))
+    monkeypatch.setattr(toolkit_enablement, "capture", lambda _user, event: captured.append(event))
 
     listed = await client.get(TOOLKITS, params={"q": "att"})
     detail = await client.get(f"{TOOLKITS}/attio")
@@ -273,7 +273,7 @@ async def test_enabling_a_toolkit_is_audited_and_stamped(
 ) -> None:
     captured: list[tuple[object, object]] = []
     monkeypatch.setattr(
-        endpoint_module, "capture", lambda user, event: captured.append((user, event))
+        toolkit_enablement, "capture", lambda user, event: captured.append((user, event))
     )
 
     async with captured_wide_event() as live:

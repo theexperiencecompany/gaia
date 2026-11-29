@@ -10,12 +10,15 @@ tools are fetched on demand via get_integration_tools.
 import asyncio
 from typing import TypedDict, cast
 
+from app.config.oauth_config import get_integration_by_id
 from app.constants.cache import MY_INTEGRATIONS_SNAPSHOT_KEY, ONE_DAY_TTL
 from app.constants.integrations import IntegrationStatus
 from app.decorators.caching import Cacheable
-from app.models.integration_models import UserIntegrationsListResponse
+from app.models.integration_models import UserIntegrationResponse, UserIntegrationsListResponse
+from app.models.oauth_models import OAuthIntegration
 from app.schemas.integrations.responses import (
     CommunityIntegrationCreator,
+    IntegrationConfigItem,
     IntegrationToolsResponse,
     MyIntegrationItem,
     MyIntegrationsResponse,
@@ -126,6 +129,39 @@ async def _get_cached_my_integrations_snapshot(user_id: str) -> MyIntegrationsRe
     return _build_my_integrations_response(added, category_counts)
 
 
+def _platform_item(
+    cfg: IntegrationConfigItem | OAuthIntegration,
+    ui: UserIntegrationResponse | None,
+    counts: dict[str, int],
+) -> MyIntegrationItem:
+    """One catalogued integration with the user's connection state, if they added it."""
+    # Mongo-only snapshot: not added means not connected here; liveness
+    # arrives via the overlay in get_my_integrations, never here.
+    status: MyIntegrationStatus = ui.status if ui is not None else "not_connected"
+    catalog_count = counts.get(cfg.id.lower(), 0)
+    tool_count = (len(ui.integration.tools) or catalog_count) if ui is not None else catalog_count
+    return MyIntegrationItem(
+        id=cfg.id,
+        name=cfg.name,
+        description=cfg.description,
+        category=cfg.category,
+        source="platform",
+        managed_by=cfg.managed_by,
+        status=status,
+        expired_at=ui.expired_at if ui is not None else None,
+        tools_setup=ui.tools_setup if ui is not None else None,
+        requires_auth=cfg.requires_auth,
+        auth_type=cfg.auth_type,
+        is_featured=cfg.is_featured,
+        display_priority=cfg.display_priority,
+        available=cfg.available,
+        slug=cfg.id,
+        origin=cfg.origin,
+        icon_url=cfg.icon_url,
+        tool_count=tool_count,
+    )
+
+
 def _build_my_integrations_response(
     added: UserIntegrationsListResponse,
     category_counts: dict[str, int],
@@ -141,41 +177,17 @@ def _build_my_integrations_response(
     items: list[MyIntegrationItem] = []
 
     for cfg in config.integrations:
-        ui = added_by_id.get(cfg.id.lower())
-        # Mongo-only snapshot: not added means not connected here; liveness
-        # arrives via the overlay in get_my_integrations, never here.
-        status: MyIntegrationStatus = ui.status if ui is not None else "not_connected"
-        tool_count = (
-            (len(ui.integration.tools) or counts.get(cfg.id.lower(), 0))
-            if ui is not None
-            else counts.get(cfg.id.lower(), 0)
-        )
-        items.append(
-            MyIntegrationItem(
-                id=cfg.id,
-                name=cfg.name,
-                description=cfg.description,
-                category=cfg.category,
-                source="platform",
-                managed_by=cfg.managed_by,
-                status=status,
-                expired_at=ui.expired_at if ui is not None else None,
-                tools_setup=ui.tools_setup if ui is not None else None,
-                requires_auth=cfg.requires_auth,
-                auth_type=cfg.auth_type,
-                is_featured=cfg.is_featured,
-                display_priority=cfg.display_priority,
-                available=cfg.available,
-                slug=cfg.slug,
-                origin=cfg.origin,
-                icon_url=cfg.icon_url,
-                tool_count=tool_count,
-            )
-        )
+        items.append(_platform_item(cfg, added_by_id.get(cfg.id.lower()), counts))
 
     for ui in added.integrations:
         if ui.integration_id.lower() in platform_ids:
             continue  # platform integrations are already emitted above
+        user_toolkit = get_integration_by_id(ui.integration_id)
+        if user_toolkit is not None:
+            # A Composio toolkit this user added: catalogued for them alone, so it
+            # is never a custom Mongo integration and never in the shared config.
+            items.append(_platform_item(user_toolkit, ui, counts))
+            continue
         integ = ui.integration
         items.append(
             MyIntegrationItem(

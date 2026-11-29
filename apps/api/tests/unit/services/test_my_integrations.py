@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.config.oauth_config import set_user_toolkit_integrations
 from app.config.settings import settings
 from app.constants.integrations import IntegrationStatus
 from app.models.integration_models import (
@@ -19,6 +20,7 @@ from app.models.integration_models import (
     UserIntegrationResponse,
     UserIntegrationsListResponse,
 )
+from app.models.mcp_config import ComposioConfig
 from app.models.runtime_models import InstanceSettingsDocument
 from app.schemas.integrations.responses import (
     IntegrationConfigItem,
@@ -31,6 +33,7 @@ from app.services.composio import auth_config_resolver
 from app.services.integrations import my_integrations
 from app.services.integrations.my_integrations import get_integration_tools, get_my_integrations
 from app.utils.errors import AppError
+from tests.factories import make_oauth_integration
 
 _MOD = "app.services.integrations.my_integrations"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -122,6 +125,82 @@ def mock_deps() -> Iterator[SimpleNamespace]:
             has=m_has,
             tools=m_tools,
         )
+
+
+@pytest.fixture
+def user_toolkit() -> Iterator[None]:
+    """Install one user-added Composio toolkit in the user layer, then reset it."""
+    set_user_toolkit_integrations(
+        [
+            make_oauth_integration(
+                integration_id="splitwise",
+                name="Splitwise",
+                description="Split expenses",
+                category="finance",
+                provider="splitwise",
+                managed_by="composio",
+                origin="user",
+                icon_url="https://example.com/splitwise.png",
+                composio_config=ComposioConfig(auth_config_id="ac_user", toolkit="SPLITWISE"),
+            )
+        ]
+    )
+    yield
+    set_user_toolkit_integrations([])
+
+
+def _user_toolkit_row(status: str) -> UserIntegrationResponse:
+    return _user_integration(
+        integration_id="splitwise",
+        status=status,
+        integration=_integration_response(
+            integration_id="splitwise", name="Splitwise", managed_by="composio", source="platform"
+        ),
+    )
+
+
+@pytest.mark.usefixtures("user_toolkit", "mock_redis_cache")
+class TestUserToolkits:
+    @pytest.mark.parametrize("status", ["created", "connected"])
+    async def test_added_toolkit_is_a_platform_item_with_its_row_status(
+        self, mock_deps: SimpleNamespace, status: str
+    ) -> None:
+        mock_deps.user.return_value = UserIntegrationsListResponse(
+            integrations=[_user_toolkit_row(status)]
+        )
+
+        result = await my_integrations.get_my_integrations_snapshot(USER_ID)
+
+        item = next(i for i in result.integrations if i.id == "splitwise")
+        assert (item.source, item.origin, item.status) == ("platform", "user", status)
+        assert (item.name, item.description, item.category) == (
+            "Splitwise",
+            "Split expenses",
+            "finance",
+        )
+        assert item.managed_by == "composio"
+        assert item.icon_url == "https://example.com/splitwise.png"
+        assert item.created_by is None
+        assert item.instance_setup_required is False
+        assert [i.id for i in result.integrations].count("splitwise") == 1
+
+    async def test_another_user_without_the_row_does_not_see_it(
+        self, mock_deps: SimpleNamespace
+    ) -> None:
+        result = await my_integrations.get_my_integrations_snapshot("507f1f77bcf86cd799439022")
+
+        assert [i.id for i in result.integrations] == ["github"]
+
+    async def test_code_and_custom_items_are_unchanged(self, mock_deps: SimpleNamespace) -> None:
+        mock_deps.user.return_value = UserIntegrationsListResponse(
+            integrations=[_user_toolkit_row("created"), _user_integration()]
+        )
+
+        result = await my_integrations.get_my_integrations_snapshot(USER_ID)
+
+        by_id = {i.id: i for i in result.integrations}
+        assert (by_id["github"].source, by_id["github"].origin) == ("platform", "code")
+        assert (by_id["custom-tool"].source, by_id["custom-tool"].origin) == ("custom", "code")
 
 
 class TestGetMyIntegrations:

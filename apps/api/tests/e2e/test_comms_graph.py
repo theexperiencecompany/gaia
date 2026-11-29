@@ -92,7 +92,7 @@ class TestCommsToolSurface:
             # The discovery pair. They read catalogues and never touch the
             # user's data, so they widen the surface without making comms a
             # worker tier.
-            "find_integration",
+            "find_integrations",
             "search_public_workflows",
             # What the user says to a browser task already running.
             "browser_step_done",

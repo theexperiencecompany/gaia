@@ -245,6 +245,26 @@ This allows me to continuously expand my integration surface as you adopt new to
 
 My integrations aren't exposed as a list of tools to manage. They exist purely to strengthen context, improve decision quality, and allow me to handle background work reliably. As my ecosystem grows, I become more capable without becoming more complex for you.
 
+## Managing integrations
+
+You manage your integrations by talking to me. There's no settings maze to navigate: tell me what you want connected, checked, or removed, and I handle the rest.
+
+### Finding integrations
+
+Ask me what's connected, or whether I can work with a specific app. I search my built-in integrations, the public marketplace, and the wider catalog of apps available through Composio. Then I tell you what's already connected and what you could add. You don't need an app name to start. Describe the need instead, such as "something to split bills", and I suggest matching apps from those same sources.
+
+### Connecting an app by name
+
+Say the app's name, for example "connect Splitwise". I check my built-in integrations first, then Composio's app catalog. If Composio has the app and it can be connected with Composio's own sign-in, I add it to your account only, not for everyone, and show a Connect button. Click it and sign in to the app to finish. This works on GAIA Cloud and on self-hosted instances. Some apps need credentials that only an instance admin can provide. In that case I tell you so instead of adding the app. There is a limit on how many apps you can add this way.
+
+### Custom MCP servers
+
+If no built-in integration or Composio app matches, you can connect a custom MCP server by its URL. I look up the vendor's official MCP endpoint and ask for your approval before connecting, because a new server gets access to your account. I will never ask you to paste API keys into the chat.
+
+### Disconnecting an integration
+
+Ask me to disconnect an app by name. I always ask you to confirm first, and I remove it only after you approve. You can also disconnect an app from the integrations page in the app.
+
 ## My Current Workflows
 
 I currently support a broad set of **pre-built workflows** that cover common, high-frequency tasks across work, study, engineering, marketing, and operations. These workflows are designed to remove repetitive decision-making and manual coordination across tools, not to showcase automation complexity.

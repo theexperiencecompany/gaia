@@ -66,8 +66,10 @@ from app.constants.auth import SESSION_HINT_COOKIE
 from app.constants.chat import ConversationSource
 from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
 from app.constants.trigger_gates import GateKind
+from app.db.repositories.composio_toolkits import InsertOutcome
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
+from app.models.composio_toolkit_models import ComposioToolkitDoc
 from app.models.conversation_log_models import LoggedEntry, Reply, ReplySettled, UserMessage
 from app.models.conversation_models import LogPage
 from app.models.conversation_screen_models import NoticeItem, ScreenItem, UserItem, WorkItem
@@ -1165,3 +1167,20 @@ async def log_history(
         )
         await log.append(conversation_id, user_id, settle)
         asked = []
+
+
+class FakeToolkitsRepository:
+    def __init__(self, docs: list[ComposioToolkitDoc] | None = None) -> None:
+        self.docs = {d.slug: d for d in docs or []}
+
+    async def list_all(self) -> list[ComposioToolkitDoc]:
+        return sorted(self.docs.values(), key=lambda d: d.slug)
+
+    async def insert_if_absent(self, doc: ComposioToolkitDoc) -> InsertOutcome:
+        if doc.slug in self.docs:
+            return InsertOutcome(doc=self.docs[doc.slug], created=False)
+        self.docs[doc.slug] = doc
+        return InsertOutcome(doc=doc, created=True)
+
+    async def delete(self, slug: str) -> bool:
+        return self.docs.pop(slug, None) is not None

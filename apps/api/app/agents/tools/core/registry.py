@@ -467,8 +467,9 @@ class ToolRegistry:
             "integrations",
             tools=[*integration_tool.tools, *integration_account_tools.tools],
             risk=CategoryRisk(
-                # add_custom_mcp_server, approve_device_pairing and disconnect_integration
-                # ask in every HIL mode (ALWAYS_ASK_TOOLS).
+                # approve_device_pairing and disconnect_integration ask in every HIL mode
+                # (ALWAYS_ASK_TOOLS); connect_integration is destructive, and a server_url
+                # connect always asks (policy.py).
                 destructive_tools={CONNECT_INTEGRATION_TOOL},
             ),
         )

@@ -423,7 +423,6 @@ _EXPECTED_DESTRUCTIVE_TOOL_NAMES = {
 #: Standing-instruction writes are here because what the agent saves rides in every
 #: later conversation: text planted in an email must never persist without a yes.
 _EXPECTED_ALWAYS_GATE_TOOL_NAMES = {
-    "add_custom_mcp_server",
     "approve_device_pairing",
     "disconnect_integration",
     "set_briefing_schedule",
@@ -1067,18 +1066,14 @@ class TestInitializedCategoryContract:
             "edit_workflow": False,
         }
         assert integrations == {
-            "list_integrations": False,
-            "suggest_integrations": False,
+            "find_integrations": False,
             "connect_integration": True,
-            "check_integrations_status": False,
             # A label on the user's own account; reversible, so it runs without asking.
             "rename_integration_account": False,
             # Which account is the default; reversible, so it runs without asking.
             "set_primary_integration_account": False,
             # Always asks: revoking the grant is undone only by signing in again.
             "disconnect_integration": False,
-            # Always asks, not destructive — see the ALWAYS_ASK_TOOLS test.
-            "add_custom_mcp_server": False,
             # Read-only device catalog lookup.
             "list_devices": False,
             # Emits the onboarding card; no mutation.
@@ -1101,7 +1096,6 @@ class TestInitializedCategoryContract:
             if tool.name in hil_constants.ALWAYS_ASK_TOOLS
         }
         assert gated == {
-            "add_custom_mcp_server",
             "approve_device_pairing",
             "disconnect_integration",
         }

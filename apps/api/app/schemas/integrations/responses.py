@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 from app.constants.integrations import IntegrationStatus, ToolsSetup
-from app.models.oauth_models import IntegrationContent, ManagedBy
+from app.models.oauth_models import IntegrationContent, IntegrationOrigin, ManagedBy
 from app.schemas.common import ResponseModel, SuccessResponse
 
 
@@ -49,8 +49,8 @@ class IntegrationConfigItem(CamelModel):
     requires_auth: bool = False
     source: Literal["platform"] = "platform"
     slug: str  # For platform integrations, this is the same as id
-    # "instance": a Composio toolkit the instance admin enabled; no hand-written tools or triggers.
-    origin: Literal["code", "instance"] = "code"
+    # "instance"/"user": a Composio toolkit an admin enabled or a user added; no hand-written tools or triggers.
+    origin: IntegrationOrigin = "code"
     icon_url: str | None = None
 
 
@@ -173,7 +173,7 @@ class MyIntegrationItem(CamelModel, CloneCountMixin):
     instance_setup_required: bool = False
     icon_url: str | None = None
     slug: str | None = None
-    origin: Literal["code", "instance"] = "code"
+    origin: IntegrationOrigin = "code"
     tool_count: int = 0
     # Where the post-connect tool discovery stands; the UI waits only while it is running.
     tools_setup: ToolsSetup | None = None

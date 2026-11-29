@@ -108,7 +108,8 @@ EXECUTOR_ACTIVATION_CONNECTED_INTEGRATIONS_HEADER = (
     "its tools yourself. If the user asks for an integration that is NOT listed here, STILL "
     "call activate_integration on it: that call is what shows the user the connect card. "
     "Telling the user to connect WITHOUT calling it leaves them hunting for a button that was "
-    "never rendered. Built-in integrations (reminders, todos, gaia_knowledge_guide, docgen) "
+    "never rendered. An app you have no id for is added with connect_integration (skill "
+    "gaia-integrations). Built-in integrations (reminders, todos, gaia_knowledge_guide, docgen) "
     "are always available and are not listed here:"
 )
 

@@ -3,10 +3,12 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from app.config.oauth_config import set_user_toolkit_integrations
 from app.constants.integrations import IntegrationStatus
 from app.constants.mcp import MCP_RENAMED_TOOL_NOTE
 from app.models.hil_models import HILPreferences
 from app.models.integration_models import McpToolsRollupEntry, StoredIntegrationTool
+from app.models.mcp_config import ComposioConfig
 from app.models.tools_models import ToolsCategoryResponse, ToolsListResponse
 from app.services.hil.policy import is_gated
 from app.services.hil.tool_key import MCPToolIdentity, hil_tool_key
@@ -19,6 +21,7 @@ from app.services.tools.tools_service import (
     get_tool_categories,
     get_tools_by_category,
 )
+from tests.factories import make_oauth_integration
 from tests.helpers import captured_wide_event
 from tests.integration_account_factories import make_integration_record
 
@@ -66,6 +69,23 @@ class TestGetIntegrationName:
         ):
             assert get_integration_name("gmail") == "Gmail"
             assert get_integration_name("Gmail") == "Gmail"
+
+    def test_resolves_a_user_added_toolkit(self):
+        set_user_toolkit_integrations(
+            [
+                make_oauth_integration(
+                    integration_id="splitwise",
+                    name="Splitwise",
+                    managed_by="composio",
+                    origin="user",
+                    composio_config=ComposioConfig(auth_config_id="ac_user", toolkit="SPLITWISE"),
+                )
+            ]
+        )
+        try:
+            assert get_integration_name("Splitwise") == "Splitwise"
+        finally:
+            set_user_toolkit_integrations([])
 
     def test_returns_none_for_unknown(self):
         with patch("app.config.oauth_config.OAUTH_INTEGRATIONS", []):

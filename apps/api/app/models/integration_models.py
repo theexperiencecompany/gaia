@@ -8,6 +8,7 @@ This module defines Pydantic models for:
 """
 
 from datetime import UTC, datetime
+from enum import StrEnum
 import secrets
 from typing import Literal, TypedDict, cast
 
@@ -275,6 +276,37 @@ class ConnectStep(BaseModel):
     account: IntegrationAccount | None = None
 
 
+class ConnectKind(StrEnum):
+    """What connecting an integration by name came to."""
+
+    # Nothing to do: the integration is added and signed in.
+    ALREADY_CONNECTED = "already_connected"
+    # The user must sign in: carries the integration, mode and account for the connect card.
+    NEEDS_CONNECTION = "needs_connection"
+    # No sign-in starts and the message says why (account limit, which account, one account only).
+    NOT_STARTED = "not_started"
+    NEEDS_SERVER_URL = "needs_server_url"
+    REJECTED = "rejected"
+    CUSTOM_CONNECTED = "custom_connected"
+    # Saved but the first connect failed; it can be retried.
+    CUSTOM_FAILED = "custom_failed"
+
+
+class ConnectOutcome(BaseModel):
+    """What connect-by-name decided, for the tool layer to present.
+
+    Never carries a secret or an OAuth URL: those are collected by the secure connect card.
+    """
+
+    kind: ConnectKind
+    integration_name: str
+    message: str
+    integration_id: str | None = None
+    tools_count: int | None = None
+    mode: ConnectMode = ConnectMode.CONNECT
+    account: IntegrationAccount | None = None
+
+
 class UserIntegrationDocument(UserScopedDocument):
     """Storage model for the ``user_integrations`` collection — one document per
     ``(user_id, integration_id)`` (unique index). The Mongo ``_id`` (ObjectId) is
@@ -520,33 +552,28 @@ class ConnectIntegrationResponse(BaseModel):
 
 # TypedDicts for integration tool LLM responses
 
-
-class IntegrationInfo(TypedDict):
-    """Integration information returned to LLM for context."""
-
-    id: str
-    name: str
-    description: str
-    category: str
-    connected: bool
+IntegrationFindSource = Literal["platform", "custom", "public", "composio"]
+IntegrationFindStatus = IntegrationStatus | Literal["not_connected", "not_added"]
 
 
-class SuggestedIntegration(TypedDict):
-    """Suggested public integration from marketplace search."""
+class FoundIntegration(TypedDict):
+    """One `find_integrations` hit. `not_added` marks public/Composio hits the
+    user does not have yet; for `composio` hits `id` is the toolkit slug."""
 
     id: str
     name: str
     description: str
     category: str
+    source: IntegrationFindSource
+    status: IntegrationFindStatus
+    slug: str | None
     icon_url: str | None
-    auth_type: str | None
-    relevance_score: float
-    slug: str
 
 
-class ListIntegrationsResult(TypedDict):
-    """Result from list_integrations tool for LLM context."""
+class FindIntegrationsResult(TypedDict):
+    """Result of `find_integrations`: the user's own integrations first (connected
+    first), then marketplace and Composio hits they could add."""
 
-    connected: list[IntegrationInfo]
-    available: list[IntegrationInfo]
-    suggested: list[SuggestedIntegration]
+    integrations: list[FoundIntegration]
+    truncated: bool
+    query: str

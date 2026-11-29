@@ -475,7 +475,7 @@ def _ledger_row(
         approval_id=approval_id,
         conversation_id=CONVERSATION,
         fingerprint=f"fp-{approval_id}",
-        tool_name="add_custom_mcp_server",
+        tool_name="connect_integration",
         summary=summary,
         outcome=outcome,
     )

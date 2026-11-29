@@ -1,4 +1,4 @@
-"""connect_integration and check_integrations_status on integrations that hold several accounts."""
+"""connect_integration on integrations that hold several accounts."""
 
 from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from pydantic import ValidationError
 import pytest
 
-from app.agents.tools.integration_tool import check_integrations_status, connect_integration
+from app.agents.tools.integration_tool import connect_integration
 from app.constants.integrations import MAX_ACCOUNTS_PER_INTEGRATION, ConnectMode
 from app.models.integration_models import IntegrationAccountStatus
 from tests.helpers import captured_wide_event
@@ -300,44 +300,3 @@ class TestReconnectMode:
             "posthog", "PostHog", FAKE_USER_ID, mode=ConnectMode.RECONNECT, account=None
         )
         record.assert_not_awaited()
-
-
-class TestCheckIntegrationsStatusAccounts:
-    async def test_a_composio_integration_with_no_account_record_lists_no_accounts(self) -> None:
-        with (
-            patch(f"{MODULE}.check_single_integration_status", AsyncMock(return_value=True)),
-            patch(
-                "app.config.oauth_config.OAUTH_INTEGRATIONS",
-                [_integration("gmail", "Gmail", composio=True)],
-            ),
-            patch(f"{MODULE}.get_account_record", AsyncMock(return_value=None)),
-        ):
-            result = await check_integrations_status.ainvoke(
-                {"integration_names": ["gmail"]}, config=_cfg()
-            )
-
-        assert result == "Gmail: ✅ Connected"
-
-    async def test_a_multi_account_integration_reports_each_account(self) -> None:
-        record = make_integration_record(
-            make_integration_account("ca_1"),
-            make_integration_account("ca_2", "expired", nickname="Work"),
-            user_id=FAKE_USER_ID,
-        )
-        with (
-            patch(f"{MODULE}.check_single_integration_status", AsyncMock(return_value=True)),
-            patch(
-                "app.config.oauth_config.OAUTH_INTEGRATIONS",
-                [_integration("gmail", "Gmail", composio=True)],
-            ),
-            patch(f"{MODULE}.get_account_record", AsyncMock(return_value=record)) as lookup,
-        ):
-            result = await check_integrations_status.ainvoke(
-                {"integration_names": ["gmail"]}, config=_cfg()
-            )
-
-        assert result == (
-            'Gmail: ✅ Connected; accounts: "ca_1@acme.com" (id ca_1, default), '
-            '"Work" or "ca_2@acme.com" (id ca_2, expired)'
-        )
-        lookup.assert_awaited_once_with(FAKE_USER_ID, "gmail")

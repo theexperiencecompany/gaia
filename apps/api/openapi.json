@@ -6409,7 +6409,8 @@
         "enum": [
           "stored",
           "env",
-          "catalog"
+          "catalog",
+          "toolkit_record"
         ],
         "title": "ComposioAuthConfigSource",
         "type": "string"
@@ -6634,10 +6635,11 @@
             "type": "string"
           },
           "origin": {
-            "description": "instance: a toolkit the admin enabled from the catalog",
+            "description": "instance: a toolkit the admin enabled from the catalog; user: a toolkit a user added from chat",
             "enum": [
               "code",
-              "instance"
+              "instance",
+              "user"
             ],
             "title": "Origin",
             "type": "string"
@@ -13571,7 +13573,8 @@
             "default": "code",
             "enum": [
               "code",
-              "instance"
+              "instance",
+              "user"
             ],
             "title": "Origin",
             "type": "string"
@@ -17725,7 +17728,8 @@
             "default": "code",
             "enum": [
               "code",
-              "instance"
+              "instance",
+              "user"
             ],
             "title": "Origin",
             "type": "string"
