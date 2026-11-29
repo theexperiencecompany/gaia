@@ -76,12 +76,6 @@ from app.models.user_models import AuthenticatedUser, UserDocument
 from app.services.conversation.mongo_log import MongoConversationLog
 from app.services.conversation.screen import project_screen
 from app.services.hil.jev_client import decisions_url
-from app.services.mcp.credential_cipher import (
-    PRIMARY_KEY_ID,
-    CredentialCell,
-    CredentialColumn,
-    KeyRing,
-)
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.runtime.secrets_store import fernet_key_from
 from app.utils.artifact_utils import FILE_LINKS
@@ -792,14 +786,6 @@ class WideEventRecorder:
 
 # The credential store's key in tests (the credential_key fixture): the hermetic env's is no 32-byte key.
 TEST_CREDENTIAL_KEY = Fernet.generate_key().decode()
-
-
-def sealed_credential(
-    user_id: str, integration_id: str, column: CredentialColumn, plaintext: str
-) -> str:
-    """Seal a value as the store does under TEST_CREDENTIAL_KEY, for a row a test builds by hand."""
-    ring = KeyRing.from_settings(TEST_CREDENTIAL_KEY, {}, PRIMARY_KEY_ID)
-    return ring.seal(CredentialCell(user_id, integration_id, column), plaintext)
 
 
 @contextmanager
