@@ -323,6 +323,31 @@ async def test_docker_never_puts_the_secret_in_a_host_process_argv() -> None:
     assert result.outcome is RunOutcome.OK, result.stderr
 
 
+async def test_docker_never_puts_the_secret_where_docker_inspect_shows_it() -> None:
+    secret = "connector-secret-" + os.urandom(8).hex()  # pragma: allowlist secret
+    call = asyncio.create_task(
+        DockerConnectorRunner().run(
+            _request(
+                ("bash", "-c", 'sleep 4; test "$TOKEN" = "$EXPECTED" && test -s ~/.cred'),
+                env={"TOKEN": secret, "EXPECTED": secret},
+                files=(RunnerFile("~/.cred", secret.encode()),),
+            )
+        )
+    )
+    inspected = 0
+    deadline = time.monotonic() + _PROMPT_SECONDS
+    while not call.done() and time.monotonic() < deadline:
+        for name in _connector_containers():
+            shown = await _docker_inspect(name)
+            inspected += bool(shown)
+            assert secret not in shown
+        await asyncio.sleep(0.2)
+
+    result = await call
+    assert inspected
+    assert result.outcome is RunOutcome.OK, result.stderr
+
+
 _BINARY = b"\x00\xffSQLite format 3\x00"
 
 
@@ -401,6 +426,15 @@ async def _host_process_args() -> str:
     )
     stdout, _ = await ps.communicate()
     return stdout.decode(errors="replace")
+
+
+async def _docker_inspect(name: str) -> str:
+    """Return what anyone with the docker socket sees of a container; empty once it is gone."""
+    inspect = await asyncio.create_subprocess_exec(
+        "docker", "inspect", name, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
+    )
+    stdout, _ = await inspect.communicate()
+    return stdout.decode(errors="replace") if inspect.returncode == 0 else ""
 
 
 def _connector_containers() -> list[str]:

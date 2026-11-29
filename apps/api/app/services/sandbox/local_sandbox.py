@@ -15,7 +15,7 @@ reach another's.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from encodings.utf_8 import IncrementalDecoder
@@ -243,20 +243,15 @@ def _make_mount_sources(user_id: str) -> None:
 
 
 async def spawn_process(
-    argv: list[str], *, stdin: bytes | None = None, extra_env: Mapping[str, str] | None = None
+    argv: list[str], *, stdin: bytes | None = None
 ) -> asyncio.subprocess.Process:
-    """Spawn a host subprocess. Single seam tests patch instead of real Docker.
-
-    extra_env reaches the subprocess's environment, never its argv, so a value
-    passed to docker as a bare --env NAME stays out of the host's process list.
-    """
+    """Spawn a host subprocess. Single seam tests patch instead of real Docker."""
     return await asyncio.create_subprocess_exec(  # NOSONAR python:S603 — argv list is fully constructed, never a shell string
         *argv,
         stdin=asyncio.subprocess.PIPE if stdin is not None else asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
         start_new_session=True,
-        env={**os.environ, **extra_env} if extra_env else None,
     )
 
 

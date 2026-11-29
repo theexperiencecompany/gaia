@@ -1,7 +1,7 @@
 """A docker connector call's entrypoint: write the call's files, set its env, exec its argv.
 
-The payload arrives in one env var the docker CLI forwards by name, so neither
-the secret nor the credential files ever appear in a host process's argv.
+The payload arrives on stdin, so neither the secret nor the credential files ever appear
+in a host process's argv or in the container's config, which docker inspect shows.
 """
 
 import base64
@@ -15,7 +15,6 @@ import time
 from typing import TypedDict
 from urllib.parse import urlsplit
 
-PAYLOAD_ENV = "GAIA_CONNECTOR_PAYLOAD"
 FILE_MODE = 0o600
 DIR_MODE = 0o700
 EXIT_NOT_FOUND = 127
@@ -43,7 +42,7 @@ def payload_file(path: str, content: bytes) -> PayloadFile:
 
 
 def encode_payload(env: Mapping[str, str], files: Iterable[PayloadFile]) -> str:
-    """Encode what one call needs for the host to hand over in PAYLOAD_ENV."""
+    """Encode what one call needs for the host to write to the entrypoint's stdin."""
     return json.dumps(Payload(env=dict(env), files=list(files)))
 
 
@@ -79,11 +78,11 @@ def proxy_ready(proxy_url: str, deadline_seconds: float) -> bool:
 
 
 def main(argv: list[str]) -> int:
-    """Apply the payload, close stdin, and replace this process with argv."""
+    """Apply the payload read from stdin, close stdin, and replace this process with argv."""
     if not argv:
         print("docker_entrypoint.py: no command to run", file=sys.stderr)
         return EXIT_USAGE
-    apply_payload(os.environ.pop(PAYLOAD_ENV))
+    apply_payload(sys.stdin.read())
     proxy_url = os.environ.get(PROXY_ENV)
     if proxy_url and not proxy_ready(proxy_url, PROXY_READY_SECONDS):
         print(f"docker_entrypoint.py: egress proxy {proxy_url} never came up", file=sys.stderr)

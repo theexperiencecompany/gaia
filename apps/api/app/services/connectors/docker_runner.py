@@ -60,11 +60,7 @@ from app.services.connectors.runner import (
     runner_path,
 )
 from app.services.connectors.scripts import docker_entrypoint
-from app.services.connectors.scripts.docker_entrypoint import (
-    PAYLOAD_ENV,
-    encode_payload,
-    payload_file,
-)
+from app.services.connectors.scripts.docker_entrypoint import encode_payload, payload_file
 from app.services.sandbox.local_sandbox import (
     LOCAL_SANDBOX_IMAGE,
     LocalSandboxError,
@@ -79,6 +75,7 @@ from shared.py.wide_events import log
 _IMAGE_LIB_DIR = "/usr/local/lib/gaia-connector"
 _ENTRYPOINT_PATH = f"{_IMAGE_LIB_DIR}/entrypoint.py"
 _ENTRYPOINT_SOURCE = Path(docker_entrypoint.__file__).read_text(encoding="utf-8")
+_ENTRYPOINT_ARGV = ("python3", _ENTRYPOINT_PATH)
 # The install container ran `bash -s`; the committed image keeps its base's command instead.
 _IMAGE_CMD = 'CMD ["python3"]'
 _UID, _GID = CONNECTOR_DOCKER_USER.split(":")
@@ -121,8 +118,15 @@ class DockerConnectorRunner:
         try:
             async with egress_proxy(name, request.call_hosts) as egress:
                 try:
-                    await _start_detached(
-                        _run_argv(name, image, keep_alive, egress, detach=True), request
+                    await _start_detached(_run_argv(name, image, keep_alive, egress, detach=True))
+                    # Writes the login's files into the home its commands share, once egress is up.
+                    await _docker_or_raise(
+                        "exec",
+                        "--interactive",
+                        name,
+                        *_ENTRYPOINT_ARGV,
+                        "true",
+                        stdin=_payload(request),
                     )
                     session = _DockerLogin(name, request.env)
                     await session.start(request.argv)
@@ -306,7 +310,7 @@ async def _docker_or_raise(*args: str, stdin: bytes | None = None) -> None:
 def _run_argv(
     name: str,
     image: str,
-    call_argv: tuple[str, ...],
+    command: tuple[str, ...],
     egress: EgressProxy,
     *,
     detach: bool = False,
@@ -316,7 +320,8 @@ def _run_argv(
     return [
         "docker",
         "run",
-        *(["--detach"] if detach else []),
+        # A call reads its payload on stdin; a login's keep-alive reads nothing.
+        "--detach" if detach else "--interactive",
         "--name",
         name,
         *expiry_labels("call"),
@@ -341,14 +346,9 @@ def _run_argv(
         "--env",
         f"HOME={SANDBOX_USER_HOME}",
         *egress_env,
-        # Bare name: docker reads the value from its own environment, never from argv.
-        "--env",
-        PAYLOAD_ENV,
         "--init",
         image,
-        "python3",
-        _ENTRYPOINT_PATH,
-        *call_argv,
+        *command,
     ]
 
 
@@ -368,11 +368,12 @@ async def _run_container(
     name: str, image: str, request: RunRequest, egress: EgressProxy, started: float
 ) -> RunResult:
     """Run argv in a fresh container, read back its capture paths, and remove it."""
+    payload = _payload(request)
     proc = await spawn_process(
-        _run_argv(name, image, request.argv, egress), extra_env={PAYLOAD_ENV: _payload(request)}
+        _run_argv(name, image, (*_ENTRYPOINT_ARGV, *request.argv), egress), stdin=payload
     )
-    # spawn_process always pipes both streams; this only narrows the types.
-    assert proc.stdout is not None and proc.stderr is not None  # pragma: no mutate
+    # spawn_process pipes stdin when given bytes, and always pipes both output streams.
+    assert proc.stdin and proc.stdout and proc.stderr  # pragma: no mutate
     stdout, stderr = CappedOutput(), CappedOutput()
     cap_reached = asyncio.Event()
     pumps = [
@@ -382,6 +383,7 @@ async def _run_container(
     exited = asyncio.create_task(proc.wait())
     cap_hit = asyncio.create_task(cap_reached.wait())
     try:
+        await _feed(proc.stdin, payload)
         done, _ = await asyncio.wait(
             {exited, cap_hit}, timeout=request.timeout_seconds, return_when=asyncio.FIRST_COMPLETED
         )
@@ -405,15 +407,27 @@ async def _run_container(
     return run_result(outcome, exit_code, stdout, stderr, started, captured)
 
 
-def _payload(request: RunRequest) -> str:
+async def _feed(stdin: asyncio.StreamWriter, payload: bytes) -> None:
+    """Hand the entrypoint its payload, then EOF."""
+    try:
+        stdin.write(payload)
+        await stdin.drain()
+    except (BrokenPipeError, ConnectionResetError):
+        # docker run exited before reading it; its exit code and stderr say why.
+        return
+    finally:
+        stdin.close()
+
+
+def _payload(request: RunRequest) -> bytes:
     return encode_payload(
         request.env, (payload_file(runner_path(f.path), f.content) for f in request.files)
-    )
+    ).encode()
 
 
-async def _start_detached(argv: list[str], request: RunRequest) -> None:
-    """Start a container in the background, its payload handed over in the docker CLI's own env."""
-    proc = await spawn_process(argv, extra_env={PAYLOAD_ENV: _payload(request)})
+async def _start_detached(argv: list[str]) -> None:
+    """Start a container in the background."""
+    proc = await spawn_process(argv)
     _, stderr = await proc.communicate()
     if proc.returncode != 0:
         raise LocalSandboxError(f"docker run failed: {stderr.decode(errors='replace').strip()}")
