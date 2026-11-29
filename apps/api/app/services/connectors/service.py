@@ -144,9 +144,9 @@ def build_run_request(spec: ConnectorSpec, plan: CallPlan, secret: str) -> RunRe
 
 def classify_failure(result: RunResult) -> CallFailure | None:
     """Name why a call failed, reading the key's refusal out of the output; None when it succeeded."""
+    if result.outcome is RunOutcome.OK:
+        return None
     match result.outcome:
-        case RunOutcome.OK:
-            return None
         case RunOutcome.INSTALL_FAILED:
             return CallFailure.INSTALL
         case RunOutcome.TIMEOUT:
