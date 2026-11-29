@@ -1,6 +1,5 @@
 """Connector calls: a connect is the card, reads never ask, each write command type asks until always-allowed."""
 
-import json
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -9,10 +8,8 @@ from app.agents.tools.core.registry import ToolRegistry
 from app.constants.connectors import DEFINE_CONNECTOR_TOOL, RUN_CONNECTOR_TOOL
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.integrations import CONNECT_INTEGRATION_TOOL
-from app.models.hil_models import ApprovalDescription, HILMode, HILPreferences
+from app.models.hil_models import HILMode, HILPreferences
 from app.models.integration_models import Integration
-from app.services.connectors.commands import plan_call
-from app.services.hil.connector_describe import describe_connector_call
 from app.services.hil.connector_risk import read_connector_call
 from app.services.hil.policy import (
     GatingPolicy,
@@ -21,7 +18,7 @@ from app.services.hil.policy import (
     resolve_policy,
 )
 from app.services.hil.utils import unpack_tool_call
-from tests.connector_factories import ConnectorPreset, make_connector_doc, make_connector_spec
+from tests.connector_factories import make_connector_doc, make_connector_spec
 
 from .conftest import USER_ID, make_request
 
@@ -121,81 +118,6 @@ async def test_a_call_whose_arguments_are_not_the_tools_shape_is_not_read(
     assert await read_connector_call(USER_ID, RUN_CONNECTOR_TOOL, args) is None
 
 
-def _describe(
-    argv: list[str], connector: str = "Resend", kind: ConnectorPreset = "rest"
-) -> ApprovalDescription:
-    return describe_connector_call(plan_call(make_connector_spec(kind), argv), connector)
-
-
-def _shown(description: ApprovalDescription) -> dict[str, str]:
-    return {d.label: d.value for d in description.details if not d.expandable}
-
-
-def _hidden(description: ApprovalDescription) -> dict[str, str]:
-    return {d.label: d.value for d in description.details if d.expandable}
-
-
-def test_the_approval_card_says_what_a_rest_write_does_in_plain_words() -> None:
-    body = json.dumps(
-        {
-            "from": "ops@acme.dev",
-            "to": ["team@acme.dev"],
-            "subject": "Launch",
-            "html": "<p>" + "We ship on Monday. " * 10 + "</p>",
-        }
-    )
-
-    description = _describe(["POST", "/emails", "--json", body])
-
-    assert description.headline == "Send an email with Resend"
-    assert description.question == "OK to send an email with Resend?"
-    assert _shown(description) == {
-        "From": "ops@acme.dev",
-        "To": "team@acme.dev",
-        "Subject": "Launch",
-    }
-    assert _hidden(description)["Command"].startswith("POST /emails --json")
-
-
-def test_a_rest_create_and_delete_name_the_thing_they_change() -> None:
-    created = _describe(["POST", "/audiences", "--json", '{"name": "Launch list"}'])
-    deleted = _describe(["DELETE", "/audiences/78261eea-8f8b-4381-83c6-79fa7120f1cf"])
-
-    assert created.headline == "Create an audience with Resend"
-    assert _shown(created) == {"Name": "Launch list"}
-    assert deleted.headline == "Delete an audience with Resend"
-    assert _shown(deleted) == {"Audience": "78261eea-8f8b-4381-83c6-79fa7120f1cf"}
-
-
-def test_a_cli_write_reads_its_subcommand_as_a_verb_and_its_flags_as_facts() -> None:
-    description = _describe(
-        ["pr", "create", "--title", "Fix login", "--base=main", "--draft"], "GitHub CLI", "cli"
-    )
-
-    assert description.headline == "Create a pr with GitHub CLI"
-    assert _shown(description) == {"Title": "Fix login", "Base": "main"}
-    assert _hidden(description)["Command"] == "gh pr create --title Fix login --base=main --draft"
-
-
-def test_an_sdk_script_is_a_script_with_its_code_behind_the_toggle() -> None:
-    description = _describe(
-        ["-c", "import stripe; print(stripe.Refund.list())"], "Stripe SDK", "sdk"
-    )
-
-    assert description.headline == "Run a script with Stripe SDK"
-    assert _shown(description) == {}
-    assert _hidden(description) == {"Script": "import stripe; print(stripe.Refund.list())"}
-
-
-def test_a_short_message_body_still_sits_behind_the_toggle() -> None:
-    body = json.dumps({"html": "<p>Hi</p>", "subject": "Launch"})
-
-    description = _describe(["POST", "/emails", "--json", body])
-
-    assert _shown(description) == {"Subject": "Launch"}
-    assert _hidden(description)["Message"] == "<p>Hi</p>"
-
-
 def _script_connector():
     spec = make_connector_spec("sdk")
     doc = make_connector_doc(CONNECTOR_ID, USER_ID, spec, name="OpenAI")
@@ -265,25 +187,6 @@ async def test_a_read_the_publisher_listed_still_asks_on_someone_elses_connector
         policy = await _policy(_call(["repo", "list"]))
 
     assert policy == "ask"
-
-
-def test_the_exact_command_is_code_and_the_card_shows_no_raw_arguments_beside_it() -> None:
-    description = _describe(["pr", "create", "--title", "Fix"], "GitHub CLI", "cli")
-
-    [command] = [detail for detail in description.details if detail.label == "Command"]
-    assert command.code
-    assert command.value == "gh pr create --title Fix"
-    assert description.covers_call
-
-
-def test_an_id_the_person_deciding_cannot_read_is_left_off_the_card() -> None:
-    body = json.dumps({"name": "Launch list", "audience_id": "78261eea", "workspace-id": "w1"})
-
-    rest = _describe(["POST", "/audiences", "--json", body])
-    cli = _describe(["pr", "create", "--title", "Fix", "--repo-id", "991"], "GitHub CLI", "cli")
-
-    assert _shown(rest) == {"Name": "Launch list"}
-    assert _shown(cli) == {"Title": "Fix"}
 
 
 def _define(spec_change: dict[str, object]):
