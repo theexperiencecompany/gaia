@@ -13,7 +13,7 @@ import pytest
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
 from app.services.mcp.credential_cipher import CredentialColumn, CredentialPurpose
 from app.services.mcp.mcp_token_store import MCPTokenStore
-from tests.helpers import sealed_credential
+from tests.credential_helpers import sealed_credential
 
 RUN = CredentialPurpose.RUN
 

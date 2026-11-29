@@ -128,7 +128,8 @@ from app.services.providers.provider_credentials_service import ProviderConfig
 from app.utils.mcp_oauth_utils import MCP_PROTOCOL_VERSION
 from app.utils.mcp_utils import gaia_tool_names
 from shared.py.wide_events import log
-from tests.helpers import captured_wide_event, sealed_credential
+from tests.credential_helpers import sealed_credential
+from tests.helpers import captured_wide_event
 
 # ---------------------------------------------------------------------------
 # Helpers / Factories
