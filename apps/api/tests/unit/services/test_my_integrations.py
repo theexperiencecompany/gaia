@@ -13,6 +13,7 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.integrations import IntegrationStatus
+from app.models.connector_models import ConnectorCardInfo
 from app.models.hil_models import HILPreferences
 from app.models.integration_models import (
     IntegrationResponse,
@@ -566,7 +567,7 @@ class TestGetIntegrationTools:
         assert response.tools == []
         assert [(t.name, t.group, t.approval_key) for t in response.connector_tools] == [
             ("Read any of your data", ConnectorToolGroup.RUNS_FREELY, None),
-            ("POST /emails", ConnectorToolGroup.ALWAYS_ALLOWED, mine),
+            ("Create emails", ConnectorToolGroup.ALWAYS_ALLOWED, mine),
         ]
         read_prefs.assert_awaited_once_with(USER_ID)
         mock_deps.tools.assert_not_awaited()
@@ -580,3 +581,36 @@ class TestGetIntegrationTools:
         assert response.tools == []
         assert response.count == 0
         mock_deps.resolve.assert_awaited_once_with("ghost", USER_ID)
+
+
+def _item(**overrides: object) -> MyIntegrationItem:
+    data: dict[str, object] = {
+        "id": "x",
+        "name": "X",
+        "description": "d",
+        "category": "custom",
+        "source": "custom",
+        "managed_by": "mcp",
+        "status": "connected",
+    }
+    return MyIntegrationItem.model_validate(data | overrides)
+
+
+def test_a_bearer_mcp_server_offers_its_token_as_the_one_key_method() -> None:
+    [method] = _item(auth_type="bearer", requires_auth=True).connect_methods
+
+    assert method.kind == "key"
+    assert [(f.name, f.label) for f in method.fields] == [("bearer_token", "API token")]
+
+
+def test_an_oauth_or_open_mcp_server_offers_no_key_method() -> None:
+    assert _item(auth_type="oauth").connect_methods == []
+    assert _item(auth_type="none").connect_methods == []
+
+
+def test_a_connector_offers_its_own_methods_not_the_mcp_token() -> None:
+    connector = ConnectorCardInfo.from_spec(make_connector_spec(), from_catalog=False)
+
+    item = _item(managed_by="connector", auth_type="bearer", connector=connector)
+
+    assert item.connect_methods == connector.methods

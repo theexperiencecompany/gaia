@@ -18294,6 +18294,29 @@
             "title": "Clonecount",
             "type": "integer"
           },
+          "connectMethods": {
+            "description": "The ways to connect, best first, for a connector and a bearer MCP server alike.",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "cli_login": "#/components/schemas/CliLoginMethodCard",
+                  "key": "#/components/schemas/KeyMethodCard"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/KeyMethodCard"
+                },
+                {
+                  "$ref": "#/components/schemas/CliLoginMethodCard"
+                }
+              ]
+            },
+            "readOnly": true,
+            "title": "Connectmethods",
+            "type": "array"
+          },
           "connectionState": {
             "$ref": "#/components/schemas/IntegrationConnectionState",
             "description": "The state every surface renders; a connector added but never connected is not a pending sign-in.",
@@ -18494,6 +18517,7 @@
           "managedBy",
           "status",
           "connectionState",
+          "connectMethods",
           "disconnectRemoves"
         ],
         "title": "MyIntegrationItem",
@@ -22283,6 +22307,29 @@
             "title": "Clonecount",
             "type": "integer"
           },
+          "connectMethods": {
+            "description": "The ways to connect, best first: the one token of a bearer MCP server, none otherwise.",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "cli_login": "#/components/schemas/CliLoginMethodCard",
+                  "key": "#/components/schemas/KeyMethodCard"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/KeyMethodCard"
+                },
+                {
+                  "$ref": "#/components/schemas/CliLoginMethodCard"
+                }
+              ]
+            },
+            "readOnly": true,
+            "title": "Connectmethods",
+            "type": "array"
+          },
           "content": {
             "anyOf": [
               {
@@ -22386,7 +22433,8 @@
           "slug",
           "name",
           "description",
-          "category"
+          "category",
+          "connectMethods"
         ],
         "title": "PublicIntegrationDetailResponse",
         "type": "object"

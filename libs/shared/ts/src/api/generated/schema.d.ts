@@ -14637,6 +14637,11 @@ export interface components {
             cloneCount?: number;
             /** @description The state every surface renders; a connector added but never connected is not a pending sign-in. */
             readonly connectionState: components["schemas"]["IntegrationConnectionState"];
+            /**
+             * Connectmethods
+             * @description The ways to connect, best first, for a connector and a bearer MCP server alike.
+             */
+            readonly connectMethods: (components["schemas"]["KeyMethodCard"] | components["schemas"]["CliLoginMethodCard"])[];
             connector?: components["schemas"]["ConnectorCardInfo"] | null;
             /** Createdby */
             createdBy?: string | null;
@@ -16460,6 +16465,11 @@ export interface components {
              * @default 0
              */
             cloneCount?: number;
+            /**
+             * Connectmethods
+             * @description The ways to connect, best first: the one token of a bearer MCP server, none otherwise.
+             */
+            readonly connectMethods: (components["schemas"]["KeyMethodCard"] | components["schemas"]["CliLoginMethodCard"])[];
             content?: components["schemas"]["IntegrationContent"] | null;
             creator?: components["schemas"]["CommunityIntegrationCreator"] | null;
             /** Description */

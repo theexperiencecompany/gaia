@@ -95,6 +95,7 @@ function InlineConnectAction({
         <ConnectorConnect
           integrationId={integration.id}
           integrationName={integration.name}
+          methods={integration.connectMethods}
           connector={integration.connector ?? null}
           size="sm"
           submitLabel={PROMPT_ACTION_LABEL[state]}

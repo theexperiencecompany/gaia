@@ -9,11 +9,7 @@ import type {
   ConnectMethod,
   KeyCredentials,
 } from "@/features/integrations/types";
-import {
-  connectMethods,
-  keyCredentials,
-  methodTabLabel,
-} from "@/features/integrations/utils/connectMethods";
+import { methodTabLabel } from "@/features/integrations/utils/connectMethods";
 
 const methodTabs = tabsVariants({
   variant: "solid",
@@ -24,7 +20,9 @@ const methodTabs = tabsVariants({
 interface ConnectorConnectProps {
   integrationId: string;
   integrationName: string;
-  /** Null for an MCP server, which takes one bearer token. */
+  /** The ways to connect, best first, as the server lists them. */
+  methods: ConnectMethod[];
+  /** Set for a connector: the hosts its credential can reach. Null for an MCP server. */
   connector: ConnectorCardInfo | null;
   /** sm is the chat card's compact layout; md is the modal's. */
   size: "sm" | "md";
@@ -46,6 +44,7 @@ interface ConnectorConnectProps {
 export function ConnectorConnect({
   integrationId,
   integrationName,
+  methods,
   connector,
   size,
   submitLabel,
@@ -55,7 +54,6 @@ export function ConnectorConnect({
   onSignedIn,
   autoFocus,
 }: ConnectorConnectProps) {
-  const methods = connectMethods(connector);
   const [selectedKind, setSelectedKind] = useState<
     ConnectMethod["kind"] | undefined
   >(methods[0]?.kind);
@@ -72,7 +70,7 @@ export function ConnectorConnect({
         submitLabel={isPending && connector ? "Verifying…" : submitLabel}
         isPending={isPending}
         error={error}
-        onSubmit={(values) => onSubmitKey(keyCredentials(connector, values))}
+        onSubmit={(values) => onSubmitKey({ connector_fields: values })}
         size={size}
         autoFocus={autoFocus}
       />

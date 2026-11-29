@@ -11,6 +11,8 @@ DEFINE_CONNECTOR_TOOL: Final = "define_connector"
 
 MAX_AUTH_METHODS: Final = 3
 MAX_CREDENTIAL_FIELDS: Final = 6
+# The one key field of an MCP server's bearer token, sent in connector_fields like a connector's own.
+MCP_TOKEN_FIELD: Final = "bearer_token"  # nosec B105 -- a field name, holds no secret
 MAX_FIELD_VALUE_CHARS: Final = 4096
 # A config file the user pastes or uploads into a file field.
 MAX_FILE_FIELD_CHARS: Final = 64 * 1024

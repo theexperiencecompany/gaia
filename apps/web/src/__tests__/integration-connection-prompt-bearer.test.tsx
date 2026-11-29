@@ -64,6 +64,13 @@ function bearerIntegration() {
     available: true,
     authType: "bearer",
     requiresAuth: true,
+    connectMethods: [
+      {
+        kind: "key",
+        fields: [{ name: "bearer_token", label: "API token", input: "secret" }],
+        tokenUrl: null,
+      },
+    ],
   };
 }
 
@@ -123,7 +130,7 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
 
     await waitFor(() =>
       expect(connectIntegration).toHaveBeenCalledWith("custom-bearer", {
-        bearer_token: "sk-test-123",
+        connector_fields: { bearer_token: "sk-test-123" },
       }),
     );
     // success surfaces inline, no navigation/modal
@@ -263,6 +270,13 @@ function connectorIntegration() {
     name: "Fly.io",
     description: "Generic description",
     managedBy: "connector",
+    connectMethods: [
+      {
+        kind: "key",
+        fields: [{ name: "token", label: "API token", input: "secret" }],
+        tokenUrl: "https://fly.io/user/personal_access_tokens",
+      },
+    ],
     connector: {
       capability: "Deploy and manage your Fly.io apps",
       allowedHosts: ["api.fly.io", "api.machines.dev"],

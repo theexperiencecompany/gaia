@@ -4,14 +4,19 @@ import { Modal } from "@heroui/react";
 import type { ConnectorCardInfo } from "@shared/api/generated";
 import { useCallback, useState } from "react";
 import { ConnectorConnect } from "@/features/integrations/components/ConnectorConnect";
-import type { KeyCredentials } from "@/features/integrations/types";
+import type {
+  ConnectMethod,
+  KeyCredentials,
+} from "@/features/integrations/types";
 
 interface BearerTokenModalProps {
   isOpen: boolean;
   onClose: () => void;
   integrationId: string;
   integrationName: string;
-  /** Set for a connector: its ways in and the hosts its credential can reach. */
+  /** The ways to connect, best first, as the server lists them. */
+  methods: ConnectMethod[];
+  /** Set for a connector: the hosts its credential can reach. */
   connector?: ConnectorCardInfo | null;
   onSubmit: (
     integrationId: string,
@@ -26,6 +31,7 @@ export const BearerTokenModal: React.FC<BearerTokenModalProps> = ({
   onClose,
   integrationId,
   integrationName,
+  methods,
   connector,
   onSubmit,
   onSignedIn,
@@ -93,6 +99,7 @@ export const BearerTokenModal: React.FC<BearerTokenModalProps> = ({
               <ConnectorConnect
                 integrationId={integrationId}
                 integrationName={integrationName}
+                methods={methods}
                 connector={connector ?? null}
                 size="md"
                 submitLabel="Connect"

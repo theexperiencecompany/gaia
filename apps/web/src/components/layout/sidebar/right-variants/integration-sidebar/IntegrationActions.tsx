@@ -400,6 +400,7 @@ export function IntegrationActions({
         onClose={bearer.close}
         integrationId={bearer.integrationId}
         integrationName={bearer.integrationName}
+        methods={bearer.methods}
         connector={bearer.connector}
         onSubmit={bearer.submit}
         onSignedIn={bearer.signedIn}

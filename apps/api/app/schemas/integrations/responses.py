@@ -9,7 +9,7 @@ from pydantic.alias_generators import to_camel
 
 from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import IntegrationConnectionState, IntegrationStatus, ToolsSetup
-from app.models.connector_models import ConnectorCardInfo
+from app.models.connector_models import ConnectorCardInfo, MethodCard, connect_methods
 from app.models.oauth_models import IntegrationContent, ManagedBy
 from app.schemas.common import ResponseModel, SuccessResponse
 
@@ -185,6 +185,12 @@ class MyIntegrationItem(CamelModel, CloneCountMixin):
 
     @computed_field  # type: ignore[prop-decorator]  # pydantic's documented computed_field-on-property form
     @property
+    def connect_methods(self) -> list[MethodCard]:
+        """The ways to connect, best first, for a connector and a bearer MCP server alike."""
+        return connect_methods(self.connector, self.auth_type)
+
+    @computed_field  # type: ignore[prop-decorator]  # pydantic's documented computed_field-on-property form
+    @property
     def disconnect_removes(self) -> bool:
         """Whether disconnecting also removes it: a custom MCP goes, a connector stays to reconnect.
 
@@ -351,6 +357,12 @@ class PublicIntegrationDetailResponse(CamelModel, CloneCountMixin):
 
     # Rich content — only present for native (platform) integrations
     content: IntegrationContent | None = None
+
+    @computed_field  # type: ignore[prop-decorator]  # pydantic's documented computed_field-on-property form
+    @property
+    def connect_methods(self) -> list[MethodCard]:
+        """The ways to connect, best first: the one token of a bearer MCP server, none otherwise."""
+        return connect_methods(None, self.auth_type)
 
 
 class AddIntegrationResponse(ResponseModel, CamelModel):
