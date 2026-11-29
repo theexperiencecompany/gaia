@@ -1551,7 +1551,7 @@ async def _backfill_custom_server_url_keys() -> None:
             },
         ).sort("created_at", 1)
         async for raw_doc in cursor:
-            doc = cast(_ServerUrlBackfillDoc, raw_doc)
+            doc: _ServerUrlBackfillDoc = cast(_ServerUrlBackfillDoc, raw_doc)
             mcp_config: _McpConfigProjection = doc.get("mcp_config") or {}
             key = dedup_server_url_key(mcp_config.get("server_url") or "")
             if not key:
