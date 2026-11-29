@@ -8,7 +8,7 @@ retry/skip logic.
 
 import asyncio
 import base64
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 import contextlib
 from contextlib import asynccontextmanager, contextmanager
 import copy
@@ -53,7 +53,7 @@ from app.constants.mcp import (
 )
 from app.db.repositories.integrations import IntegrationsRepository
 from app.db.repositories.user_integrations import user_integration_repository
-from app.models.connector_auth import KeyCredential
+from app.models.connector_auth import KeyCredential, dump_credential
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
 from app.models.device import Device
 from app.models.integration_models import (
@@ -2201,6 +2201,9 @@ class _ScopedRows:
 
     def __init__(self, *rows: MCPCredential) -> None:
         self.rows = list(rows)
+        # Another request's write, landing just before our second query.
+        self.meanwhile: Callable[[], None] | None = None
+        self._queries = 0
 
     def _match(self, statement: Any) -> MCPCredential | None:
         sql = str(statement.compile(compile_kwargs={"literal_binds": True}))
@@ -2215,7 +2218,11 @@ class _ScopedRows:
         )
 
     async def execute(self, statement: Any) -> MagicMock:
-        return MagicMock(scalar_one_or_none=MagicMock(return_value=self._match(statement)))
+        self._queries += 1
+        if self._queries == 2 and self.meanwhile is not None:
+            self.meanwhile()
+        found = self._match(statement)
+        return MagicMock(scalar_one_or_none=MagicMock(return_value=found))
 
     def add(self, cred: MCPCredential) -> None:
         if any(row is cred for row in self.rows):
@@ -2281,6 +2288,68 @@ class TestMCPTokenStoreAgainstItsOwnRow:
         assert connected is True
         assert len(db.rows) == 2
         assert _opened(event) == [(CredentialColumn.CREDENTIAL, CredentialPurpose.RUN)]
+
+    async def test_a_connect_replaces_whatever_the_row_held_before(self) -> None:
+        key = KeyCredential(values={"token": "ghp_key"})
+        mine = _row(
+            auth_type=MCPAuthType.OAUTH,
+            status=MCPCredentialStatus.ERROR,
+            access_token=_sealed(CredentialColumn.ACCESS_TOKEN, "at"),
+            refresh_token=_sealed(CredentialColumn.REFRESH_TOKEN, "rt"),
+            token_expires_at=datetime.now(UTC),
+            error_message=UNREADABLE_CREDENTIAL_MESSAGE,
+        )
+        with _ScopedRows(_neighbour(), mine).serving() as db:
+            await MCPTokenStore(user_id=USER_ID).store_connector_credential(INTEGRATION_ID, key)
+
+        assert len(db.rows) == 2
+        assert (mine.auth_type, mine.status, mine.error_message) == (
+            MCPAuthType.CONNECTOR,
+            MCPCredentialStatus.CONNECTED,
+            None,
+        )
+        assert (mine.access_token, mine.refresh_token, mine.token_expires_at) == (None, None, None)
+        assert mine.connected_at is not None and mine.connected_at.tzinfo is UTC
+
+    @pytest.mark.parametrize(
+        "unusable",
+        [
+            pytest.param({"status": MCPCredentialStatus.ERROR}, id="signed out"),
+            pytest.param({"auth_type": MCPAuthType.BEARER}, id="not a connector's row"),
+        ],
+    )
+    async def test_a_connector_credential_reads_only_from_a_connected_connector_row(
+        self, unusable: dict[str, Any]
+    ) -> None:
+        sealed = _sealed(
+            CredentialColumn.CREDENTIAL, dump_credential(KeyCredential(values={"token": "k"}))
+        )
+        mine = _row(**{"auth_type": MCPAuthType.CONNECTOR, "credential": sealed, **unusable})
+        with _ScopedRows(mine).serving():
+            read = await MCPTokenStore(user_id=USER_ID).get_connector_credential(
+                INTEGRATION_ID, CredentialPurpose.RUN
+            )
+
+        assert read is None
+
+    async def test_a_value_replaced_since_the_failed_read_is_left_in_use(self) -> None:
+        copied = sealed_credential(
+            "someone-else", INTEGRATION_ID, CredentialColumn.ACCESS_TOKEN, "their-token"
+        )
+        mine = _row(auth_type=MCPAuthType.BEARER, access_token=copied)
+        fresh = _sealed(CredentialColumn.ACCESS_TOKEN, "reconnected")
+        db = _ScopedRows(mine)
+        db.meanwhile = lambda: setattr(mine, "access_token", fresh)
+        with db.serving(), pytest.raises(CredentialUnreadableError):
+            await MCPTokenStore(user_id=USER_ID).get_bearer_token(
+                INTEGRATION_ID, CredentialPurpose.RUN
+            )
+
+        assert (mine.status, mine.error_message, mine.access_token) == (
+            MCPCredentialStatus.CONNECTED,
+            None,
+            fresh,
+        )
 
     @pytest.mark.parametrize(
         ("read", "auth_type", "column"),

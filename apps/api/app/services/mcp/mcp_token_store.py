@@ -331,11 +331,7 @@ class MCPTokenStore:
         async with get_db_session() as session:
             cred = (await session.execute(self._row(integration_id))).scalar_one_or_none()
             if cred is None:
-                cred = MCPCredential(
-                    user_id=self.user_id,
-                    integration_id=integration_id,
-                    auth_type=MCPAuthType.CONNECTOR,
-                )
+                cred = MCPCredential(user_id=self.user_id, integration_id=integration_id)
             cred.auth_type = MCPAuthType.CONNECTOR
             cred.credential = sealed
             cred.access_token = None
