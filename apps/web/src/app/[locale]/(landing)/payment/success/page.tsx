@@ -11,7 +11,9 @@ import {
 import * as m from "motion/react-m";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { EffectMarketingPaymentSuccessBranch } from "@/components/effect/EffectMarketingBranch";
 import { RaisedButton } from "@/components/ui/raised-button";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { PaymentBackdrop } from "@/features/pricing/components/PaymentBackdrop";
 import { PostPaymentReceipt } from "@/features/pricing/components/PostPaymentReceipt";
@@ -36,12 +38,42 @@ const trackFailure = (reason: VerificationFailureReason): void => {
   });
 };
 
+/** The `?effect=1` preview's API origin, the same base the other ports use. */
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+/**
+ * `?effect=1` swaps the page for the Effect UI port. The branch is chosen here,
+ * above the React body, so neither component changes its hook order; the port
+ * reads Dodo's `subscription_id` hint itself.
+ */
 export default function PaymentSuccessPage() {
+  const searchParams = useSearchParams();
+
+  if (searchParams.get("effect") === "1" && EFFECT_UI_ENABLED) {
+    return (
+      <EffectMarketingPaymentSuccessBranch
+        apiBaseUrl={API_BASE_URL}
+        subscriptionId={searchParams.get("subscription_id")}
+      />
+    );
+  }
+
+  return (
+    <PaymentSuccessContent
+      subscriptionId={searchParams.get("subscription_id") ?? undefined}
+    />
+  );
+}
+
+function PaymentSuccessContent({
+  subscriptionId,
+}: {
+  subscriptionId: string | undefined;
+}) {
   const router = useRouter();
   // Dodo appends the subscription id to the return URL. It is a hint the
   // server verifies against Dodo before trusting, and it lets verification
   // recover a paid user whose webhook never landed.
-  const subscriptionId = useSearchParams().get("subscription_id") ?? undefined;
   const { plans, subscriptionStatus, verifyPayment } = usePricing();
   const { createSubscriptionAndRedirect, isLoading: isRestarting } =
     useDodoPayments();

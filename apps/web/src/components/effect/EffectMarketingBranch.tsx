@@ -13,8 +13,10 @@ import type { BlogProps } from "@heygaia/effect-ui/pages/marketing/BlogPage";
 import type { CompareDetailProps } from "@heygaia/effect-ui/pages/marketing/CompareDetailPage";
 import type { ComparePageProps } from "@heygaia/effect-ui/pages/marketing/ComparePage";
 import type { FaqItem } from "@heygaia/effect-ui/pages/marketing/FAQPage";
+import type { FeatureDetailProps } from "@heygaia/effect-ui/pages/marketing/FeatureDetailPage";
 import type { FeaturesProps } from "@heygaia/effect-ui/pages/marketing/FeaturesPage";
 import type { GuideData } from "@heygaia/effect-ui/pages/marketing/GuideLandingPage";
+import type { HomeProps } from "@heygaia/effect-ui/pages/marketing/HomePage";
 import type { LearnDetailProps } from "@heygaia/effect-ui/pages/marketing/LearnDetailPage";
 import type {
   LearnCategoryProps,
@@ -122,10 +124,26 @@ const EffectMarketingPersonasPage = dynamic(
   { ssr: false, loading: () => null },
 );
 
+const EffectMarketingHomePage = dynamic(
+  () =>
+    import("./pages/EffectMarketingHomePage").then(
+      (module) => module.EffectMarketingHomePage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
 const EffectMarketingFeaturesPage = dynamic(
   () =>
     import("./pages/EffectMarketingFeaturesPage").then(
       (module) => module.EffectMarketingFeaturesPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingFeatureDetailPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingFeatureDetailPage").then(
+      (module) => module.EffectMarketingFeatureDetailPage,
     ),
   { ssr: false, loading: () => null },
 );
@@ -270,6 +288,46 @@ const EffectMarketingOpenSourcePage = dynamic(
   () =>
     import("./pages/EffectMarketingOpenSourcePage").then(
       (module) => module.EffectMarketingOpenSourcePage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingBrandPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingBrandPage").then(
+      (module) => module.EffectMarketingBrandPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingDownloadPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingDownloadPage").then(
+      (module) => module.EffectMarketingDownloadPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingCliPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingCliPage").then(
+      (module) => module.EffectMarketingCliPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingBotsPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingBotsPage").then(
+      (module) => module.EffectMarketingBotsPage,
+    ),
+  { ssr: false, loading: () => null },
+);
+
+const EffectMarketingPaymentSuccessPage = dynamic(
+  () =>
+    import("./pages/EffectMarketingPaymentSuccessPage").then(
+      (module) => module.EffectMarketingPaymentSuccessPage,
     ),
   { ssr: false, loading: () => null },
 );
@@ -500,6 +558,27 @@ export function EffectMarketingMarketplaceDetailBranch({
 }
 
 /**
+ * The landing content is the ported page; the branch keeps React's own
+ * `relative overflow-hidden` page box and FinalSection below it. The route
+ * resolves the release pill, plan catalogue, explore workflows and the
+ * contributors strip, so both branches read one snapshot.
+ */
+export function EffectMarketingHomeBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: HomeProps;
+}) {
+  return (
+    <div className="relative overflow-hidden">
+      <EffectMarketingHomePage apiBaseUrl={apiBaseUrl} content={content} />
+      <FinalSection showSocials={false} />
+    </div>
+  );
+}
+
+/**
  * The feature grid is the ported page; FinalSection is shared landing chrome
  * that keeps its React scroll animation and image optimizer output.
  */
@@ -515,6 +594,30 @@ export function EffectMarketingFeaturesBranch({
       <EffectMarketingFeaturesPage apiBaseUrl={apiBaseUrl} content={content} />
       <FinalSection />
     </>
+  );
+}
+
+/**
+ * The feature article is the ported page, inside the same
+ * `w-full min-h-screen` box the React client owns, so `FinalSection` stays
+ * React below it. The route only takes this branch for a slug whose demo is
+ * ported, and runs `notFound()` before it, so a missing slug never arrives.
+ */
+export function EffectMarketingFeatureDetailBranch({
+  apiBaseUrl,
+  content,
+}: {
+  apiBaseUrl: string;
+  content: FeatureDetailProps;
+}) {
+  return (
+    <div className="w-full min-h-screen">
+      <EffectMarketingFeatureDetailPage
+        apiBaseUrl={apiBaseUrl}
+        content={content}
+      />
+      <FinalSection />
+    </div>
   );
 }
 
@@ -757,6 +860,132 @@ export function EffectMarketingOpenSourceBranch({
       <EffectMarketingOpenSourcePage apiBaseUrl={apiBaseUrl} />
       <FinalSection />
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// /brand, /download, /cli, /bots and /payment/success
+// ---------------------------------------------------------------------------
+
+/**
+ * The whole asset page is the ported one: its root box is the React page's own
+ * wrapper, so the route renders the branch instead of that wrapper and the
+ * parity harness's selector matches both branches.
+ */
+export function EffectMarketingBrandBranch({
+  apiBaseUrl,
+}: {
+  apiBaseUrl: string;
+}) {
+  return <EffectMarketingBrandPage apiBaseUrl={apiBaseUrl} />;
+}
+
+/**
+ * The hero and the three download sections are the ported page; the page
+ * detects the platform and queries the release itself, as the React client
+ * does, so the route hands over nothing but the API base URL.
+ */
+export function EffectMarketingDownloadBranch({
+  apiBaseUrl,
+}: {
+  apiBaseUrl: string;
+}) {
+  return <EffectMarketingDownloadPage apiBaseUrl={apiBaseUrl} />;
+}
+
+/**
+ * The hero, the three steps and the FAQ are the ported page. The route hands
+ * over the same install commands and self-host copy the React client imports,
+ * so both branches read one source of truth.
+ */
+export function EffectMarketingCliBranch({
+  apiBaseUrl,
+  installCommands,
+  faqs,
+  requirements,
+  selfHostDocsUrl,
+  cliReferenceUrl,
+  repoUrl,
+}: {
+  apiBaseUrl: string;
+  installCommands: { npm: string; pnpm: string; bun: string };
+  faqs: readonly { question: string; answer: string }[];
+  requirements: readonly { label: string; detail: string }[];
+  selfHostDocsUrl: string;
+  cliReferenceUrl: string;
+  repoUrl: string;
+}) {
+  return (
+    <EffectMarketingCliPage
+      apiBaseUrl={apiBaseUrl}
+      installCommands={installCommands}
+      faqs={faqs}
+      requirements={requirements}
+      selfHostDocsUrl={selfHostDocsUrl}
+      cliReferenceUrl={cliReferenceUrl}
+      repoUrl={repoUrl}
+    />
+  );
+}
+
+/**
+ * The hero, the cards and the guide are the ported page. The route resolves the
+ * cards `useBotCards()` would produce for this deployment and hands them over,
+ * so the hosted branch paints GAIA Cloud's five bots exactly as React does.
+ */
+export function EffectMarketingBotsBranch({
+  apiBaseUrl,
+  bots,
+  commandGroups,
+  faqs,
+  hosted,
+}: {
+  apiBaseUrl: string;
+  bots: readonly {
+    id: string;
+    icon: string;
+    name: string;
+    description: string;
+    reach: string;
+    primaryAction?: { label: string; href: string; external?: boolean };
+    secondaryAction?: { label: string; href: string; external?: boolean };
+    setupCommand?: string;
+  }[];
+  commandGroups: readonly {
+    commands: readonly string[];
+    description: string;
+  }[];
+  faqs: readonly { question: string; answer: string }[];
+  hosted: boolean;
+}) {
+  return (
+    <EffectMarketingBotsPage
+      apiBaseUrl={apiBaseUrl}
+      bots={bots}
+      commandGroups={commandGroups}
+      faqs={faqs}
+      hosted={hosted}
+    />
+  );
+}
+
+/**
+ * The verifying, success and error frames are the ported page; the route keeps
+ * Dodo's `?subscription_id=` and hands it over, the same value the React page
+ * reads. Verification runs inside the port, on the same retry schedule.
+ */
+export function EffectMarketingPaymentSuccessBranch({
+  apiBaseUrl,
+  subscriptionId,
+}: {
+  apiBaseUrl: string;
+  subscriptionId: string | null;
+}) {
+  return (
+    <EffectMarketingPaymentSuccessPage
+      apiBaseUrl={apiBaseUrl}
+      subscriptionId={subscriptionId}
+    />
   );
 }
 

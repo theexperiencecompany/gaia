@@ -1,5 +1,8 @@
+import { CLI_INSTALL_COMMANDS } from "@shared/cli/command-manifest";
 import type { Metadata } from "next";
+import { EffectMarketingCliBranch } from "@/components/effect/EffectMarketingBranch";
 import JsonLd from "@/components/seo/JsonLd";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import {
   generateBreadcrumbSchema,
   generateFAQSchema,
@@ -8,7 +11,12 @@ import {
   generateWebPageSchema,
   siteConfig,
 } from "@/lib/seo";
-import { CLI_FAQS } from "./cliContent";
+import {
+  CLI_FAQS,
+  CLI_REFERENCE_URL,
+  SELFHOST_DOCS_URL,
+  SELFHOST_REQUIREMENTS,
+} from "./cliContent";
 import { InstallPageClient } from "./InstallPageClient";
 
 export const metadata: Metadata = generatePageMetadata({
@@ -28,7 +36,16 @@ export const metadata: Metadata = generatePageMetadata({
   ],
 });
 
-export default function InstallPage() {
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+interface InstallPageProps {
+  searchParams: Promise<{ effect?: string }>;
+}
+
+export default async function InstallPage({
+  searchParams,
+}: Readonly<InstallPageProps>) {
+  const { effect } = await searchParams;
   const webPageSchema = generateWebPageSchema(
     "Install GAIA",
     "Self-host GAIA with one command, then manage it with the GAIA CLI",
@@ -53,7 +70,19 @@ export default function InstallPage() {
           generateProductSchema(),
         ]}
       />
-      <InstallPageClient />
+      {effect === "1" && EFFECT_UI_ENABLED ? (
+        <EffectMarketingCliBranch
+          apiBaseUrl={API_BASE_URL}
+          installCommands={CLI_INSTALL_COMMANDS}
+          faqs={CLI_FAQS}
+          requirements={SELFHOST_REQUIREMENTS}
+          selfHostDocsUrl={SELFHOST_DOCS_URL}
+          cliReferenceUrl={CLI_REFERENCE_URL}
+          repoUrl={siteConfig.links.repo}
+        />
+      ) : (
+        <InstallPageClient />
+      )}
     </>
   );
 }

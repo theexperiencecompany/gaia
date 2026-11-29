@@ -16,42 +16,42 @@
   {
     "path": "/ai-assistant-like-jarvis",
     "file": "src/app/[locale]/(landing)/ai-assistant-like-jarvis/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/ai-assistant-that-can-see-your-screen",
     "file": "src/app/[locale]/(landing)/ai-assistant-that-can-see-your-screen/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/ai-assistant-that-uses-your-computer",
     "file": "src/app/[locale]/(landing)/ai-assistant-that-uses-your-computer/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/ai-assistant-whatsapp-telegram-imessage",
     "file": "src/app/[locale]/(landing)/ai-assistant-whatsapp-telegram-imessage/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/ai-assistant-with-memory",
     "file": "src/app/[locale]/(landing)/ai-assistant-with-memory/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/ai-chief-of-staff",
     "file": "src/app/[locale]/(landing)/ai-chief-of-staff/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -79,56 +79,56 @@
   {
     "path": "/automate",
     "file": "src/app/[locale]/(landing)/automate/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/automate/gmail-slack",
     "file": "src/app/[locale]/(landing)/automate/[combo]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/automate/page/2",
     "file": "src/app/[locale]/(landing)/automate/page/[page]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/automate/with/gmail",
     "file": "src/app/[locale]/(landing)/automate/with/[app]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/best-ai-assistant",
     "file": "src/app/[locale]/(landing)/best-ai-assistant/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/best-ai-calendar-assistant",
     "file": "src/app/[locale]/(landing)/best-ai-calendar-assistant/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/best-ai-email-assistant",
     "file": "src/app/[locale]/(landing)/best-ai-email-assistant/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/best-ai-executive-assistant",
     "file": "src/app/[locale]/(landing)/best-ai-executive-assistant/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -142,7 +142,7 @@
   {
     "path": "/blog/create",
     "file": "src/app/[locale]/(landing)/blog/create/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -212,21 +212,21 @@
   {
     "path": "/compare/category/ai-assistants",
     "file": "src/app/[locale]/(landing)/compare/category/[category]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/compare/page/2",
     "file": "src/app/[locale]/(landing)/compare/page/[page]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/connect",
     "file": "src/app/connect/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -247,7 +247,7 @@
   {
     "path": "/desktop-login",
     "file": "src/app/[locale]/(landing)/desktop-login/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -317,14 +317,14 @@
   {
     "path": "/how-to-use-ai-as-a-personal-assistant",
     "file": "src/app/[locale]/(landing)/how-to-use-ai-as-a-personal-assistant/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/inbox-zero-ai",
     "file": "src/app/[locale]/(landing)/inbox-zero-ai/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -338,42 +338,42 @@
   {
     "path": "/learn",
     "file": "src/app/[locale]/(landing)/learn/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/learn/ai-agent",
     "file": "src/app/[locale]/(landing)/learn/[term]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/learn/category/ai-concepts",
     "file": "src/app/[locale]/(landing)/learn/category/[category]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/learn/page/2",
     "file": "src/app/[locale]/(landing)/learn/page/[page]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/live/sample-code",
     "file": "src/app/[locale]/(live)/live/[code]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
   {
     "path": "/login",
     "file": "src/app/[locale]/(landing)/login/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -408,7 +408,7 @@
   {
     "path": "/marketplace/page/2",
     "file": "src/app/[locale]/(landing)/marketplace/page/[page]/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -429,7 +429,7 @@
   {
     "path": "/open-source-ai-assistant",
     "file": "src/app/[locale]/(landing)/open-source-ai-assistant/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },
@@ -506,7 +506,7 @@
   {
     "path": "/signup",
     "file": "src/app/[locale]/(landing)/signup/page.tsx",
-    "ported": false,
+    "ported": true,
     "skip": false,
     "reason": null
   },

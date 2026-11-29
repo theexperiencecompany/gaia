@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import type { SoftwareApplication, WithContext } from "schema-dts";
+import { EffectMarketingDownloadBranch } from "@/components/effect/EffectMarketingBranch";
 import JsonLd from "@/components/seo/JsonLd";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import DownloadPage from "@/features/download/components/DownloadPage";
 import { GITHUB_RELEASES_BASE } from "@/hooks/ui/usePlatformDetection";
 import {
@@ -55,7 +57,14 @@ function generateDownloadSchema(): WithContext<SoftwareApplication> {
   };
 }
 
-export default function Download() {
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+
+export default async function Download({
+  searchParams,
+}: {
+  searchParams: Promise<{ effect?: string }>;
+}) {
+  const { effect } = await searchParams;
   const webPageSchema = generateWebPageSchema(
     "Download GAIA",
     "Download GAIA for macOS, Windows, and Linux. Experience GAIA on desktop.",
@@ -74,7 +83,11 @@ export default function Download() {
   return (
     <>
       <JsonLd data={[webPageSchema, breadcrumbSchema, downloadSchema]} />
-      <DownloadPage />
+      {effect === "1" && EFFECT_UI_ENABLED ? (
+        <EffectMarketingDownloadBranch apiBaseUrl={API_BASE_URL} />
+      ) : (
+        <DownloadPage />
+      )}
     </>
   );
 }
