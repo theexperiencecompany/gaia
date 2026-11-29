@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 
 from bson import ObjectId
 from chromadb.api import ClientAPI
+from pymongo.errors import OperationFailure
 import pytest
 
 from app.config.settings import settings
@@ -164,6 +165,20 @@ class TestMongoInventory:
 
         assert counts == {"users": 3}
         db.users.count_documents.assert_called_once_with({"_id": ObjectId(UID)})
+
+    def test_system_collections_are_not_counted(self) -> None:
+        db = MagicMock()
+        db.list_collection_names.return_value = ["system.profile", "todos"]
+        per_collection = {"system.profile": MagicMock(), "todos": MagicMock()}
+        db.__getitem__.side_effect = per_collection.__getitem__
+        per_collection["system.profile"].count_documents.return_value = 4
+        per_collection["todos"].count_documents.return_value = 2
+
+        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket") as bucket_cls:
+            bucket_cls.return_value.find.return_value = []
+            counts = _mongo_inventory(db, UID, "user@example.com")
+
+        assert counts == {"todos": 2}
 
     def test_full_inventory_shape(self) -> None:
         """Covers fs.* via gridfs, plain collections by user_id, and support_requests by the $or over id and email."""
@@ -383,6 +398,25 @@ class TestDeleteMongoData:
         # ...and the users doc is removed by its ObjectId, last.
         users.delete_one.assert_called_once_with(object_id_filter(UID))
         assert "[mongo] todos: deleted 3" in capsys.readouterr().out
+
+    def test_system_collections_are_never_swept(self) -> None:
+        """A database with the profiler on lists system.profile, which no user may write."""
+        d = _footprint()
+        profile = MagicMock()
+        profile.delete_many.side_effect = OperationFailure("not authorized", code=13)
+        todos = MagicMock()
+        todos.delete_many.return_value.deleted_count = 1
+        cols = {"system.profile": profile, "todos": todos}
+        d.db.__getitem__.side_effect = cols.__getitem__
+        d.db.users.delete_one.return_value.deleted_count = 1
+        d.db.list_collection_names.return_value = ["system.profile", "todos", "users"]
+
+        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket"):
+            _delete_mongo_data(d)
+
+        profile.delete_many.assert_not_called()
+        todos.delete_many.assert_called_once_with({"user_id": UID})
+        assert _failures == []
 
     def test_the_raw_sweep_leaves_owned_integrations_to_their_cascade(self) -> None:
         d = _footprint()

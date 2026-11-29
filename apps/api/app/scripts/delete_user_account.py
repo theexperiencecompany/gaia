@@ -120,10 +120,14 @@ async def _resolve_user(email: str) -> UserDocument:
     return matches[0]
 
 
+# GridFS is swept through its bucket; system.* (the profiler's system.profile) holds no user rows and no user may write it.
+_NOT_USER_DATA_PREFIXES = ("fs.", "system.")
+
+
 def _mongo_inventory(db: MongoDatabase, uid: str, email: str) -> dict[str, int]:
     counts: dict[str, int] = {}
     for name in sorted(db.list_collection_names()):
-        if name.startswith("fs."):
+        if name.startswith(_NOT_USER_DATA_PREFIXES):
             continue
         n = db[name].count_documents({"user_id": uid})
         if name == "users":
@@ -348,7 +352,7 @@ def _delete_mongo_data(d: _Footprint) -> None:
         for grid_file in bucket.find({"metadata.user_id": d.uid}):
             bucket.delete(grid_file._id)
         for name in sorted(d.db.list_collection_names()):
-            if name == "users" or name.startswith("fs."):
+            if name == "users" or name.startswith(_NOT_USER_DATA_PREFIXES):
                 continue
             n = d.db[name].delete_many({"user_id": d.uid}).deleted_count
             if name == "support_requests":
