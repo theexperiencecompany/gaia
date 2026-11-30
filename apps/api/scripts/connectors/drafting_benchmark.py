@@ -28,6 +28,7 @@ from app.models.connector_models import ConnectorSpec
 from app.models.conversation_log_models import EntryKind
 from app.services.connectors.docker_runner import DockerConnectorRunner
 from app.services.connectors.e2b_runner import E2BConnectorRunner
+from app.services.connectors.self_check import key_credential
 from scripts.connectors.stages import (
     Outcome,
     Stage,
@@ -35,7 +36,6 @@ from scripts.connectors.stages import (
     Target,
     bad_key_stage,
     install_stage,
-    key_credential,
     verify_stage,
 )
 

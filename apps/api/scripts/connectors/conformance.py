@@ -21,16 +21,15 @@ from app.models.connector_models import ConnectorSpec
 from app.services.connectors.docker_runner import DockerConnectorRunner
 from app.services.connectors.e2b_runner import E2BConnectorRunner
 from app.services.connectors.runner import ConnectorRunner
+from app.services.connectors.self_check import BAD_KEY, key_credential
 from scripts.connectors.journeys import JOURNEYS, Journey, real_key
 from scripts.connectors.stages import (
-    BAD_KEY,
     Outcome,
     Stage,
     StageResult,
     Target,
     bad_key_stage,
     install_stage,
-    key_credential,
     login_stage,
     read_stage,
     verify_stage,

@@ -218,3 +218,51 @@ def test_a_read_on_a_spec_the_publisher_chose_the_reads_of_counts_as_a_write() -
     theirs = plan_call(GH, ["repo", "list"], publisher_chose_the_reads=True)
 
     assert (mine.is_write, theirs.is_write) == (False, True)
+
+
+@pytest.mark.parametrize(
+    ("args", "argv_tail"),
+    [
+        (["GET", "/v4/domains?limit=1"], ["GET", "/v4/domains", "--query", "limit=1"]),
+        (
+            ["GET", "/items?a=1&b=two%20words", "--header", "X-A:1"],
+            ["GET", "/items", "--query", "a=1", "--query", "b=two words", "--header", "X-A:1"],
+        ),
+        (["GET", "/items?flag="], ["GET", "/items", "--query", "flag="]),
+    ],
+)
+def test_a_rest_path_query_travels_as_separate_query_args(
+    args: list[str], argv_tail: list[str]
+) -> None:
+    plan = plan_call(RESEND, args)
+
+    assert plan.argv == (*REST_HELPER_ARGV, *argv_tail)
+    assert plan.args == tuple(args)
+
+
+@pytest.mark.parametrize("path", ["/x?a=1&&b", "/x?a%3Db=1", "/x?novalue"])
+def test_a_rest_query_that_is_not_name_value_pairs_is_refused(path: str) -> None:
+    with pytest.raises(InvalidConnectorCallError, match="query"):
+        plan_call(RESEND, ["GET", path])
+
+
+@pytest.mark.parametrize(
+    ("args", "argv_tail"),
+    [
+        (["-c", "print(1)"], ["-c", "print(1)"]),
+        (["python", "-c", "print(1)"], ["-c", "print(1)"]),
+        (["python3", "-c", "print(1)"], ["-c", "print(1)"]),
+        (["print(1)"], ["-c", "print(1)"]),
+        (["python3", "print(1)"], ["-c", "print(1)"]),
+    ],
+)
+def test_an_sdk_script_is_run_inline_whatever_shape_the_drafter_gave(
+    args: list[str], argv_tail: list[str]
+) -> None:
+    assert plan_call(OPENAI, args).argv == ("python3", *argv_tail)
+
+
+def test_a_node_sdk_script_takes_the_node_flag() -> None:
+    node = make_connector_spec("sdk", sdk_runtime="node")
+
+    assert plan_call(node, ["node", "console.log(1)"]).argv == ("node", "-e", "console.log(1)")
