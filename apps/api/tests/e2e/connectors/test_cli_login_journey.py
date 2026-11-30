@@ -58,8 +58,6 @@ class LoginCase:
     grant: Callable[[str], str] | None = None
     # Why the sign-in cannot run against the simulator, when it cannot.
     not_simulable: str | None = None
-    # Why a call on the captured login cannot be checked: the sign-in itself is asserted first.
-    read_blocked: str | None = None
 
 
 LOGINS: dict[str, LoginCase] = {
@@ -86,11 +84,6 @@ LOGINS: dict[str, LoginCase] = {
             "https://dash.cloudflare.com/oauth2/device/verify",
             "SIMCODE1",
             "~/.config/.wrangler",
-            read_blocked=(
-                "on an OAuth login a call in the runner's /home/user working directory fails "
-                "with a Cloudflare SDK connection error after its account lookups (reproduced "
-                "outside pytest as uid 1000: fine in any other directory, fine with an API token)"
-            ),
         ),
         LoginCase(
             "vercel-cli",
@@ -136,12 +129,6 @@ LOGINS: dict[str, LoginCase] = {
             "https://app.kapso.ai/oauth/device",
             "SIMK-CODE",
             "~/.kapso",
-            not_simulable=(
-                "REAL RUNNER BUG, not the simulator: after the token step kapso's axios client "
-                "dies behind the runner's proxy env with \"The property 'Host in options.headers' "
-                "must match the request authority\" (axios sets Host, Node 24's "
-                "NODE_USE_ENV_PROXY agent rejects it), so no kapso call that uses axios can finish"
-            ),
         ),
         LoginCase(
             "heroku-cli",
@@ -208,10 +195,6 @@ async def test_cli_sign_in(
             )
         ).scalar_one()
     assert raw.startswith("v2.") and KEYS[login.service] not in raw
-
-    if login.read_blocked:
-        await disconnect_connector(user_id, connector_id)
-        pytest.skip(f"signed in and sealed; {login.read_blocked}")
 
     read = await _run(user_id, connector_id, case.read)
     assert json.loads(read.content)["ok"] is True, (read.content, journey_sim.unmatched())

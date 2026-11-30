@@ -619,6 +619,30 @@ def test_only_trailing_slashes_are_trimmed_from_the_base_path(
     assert server.seen[0].path == "/v1/vX/user"
 
 
+@pytest.mark.parametrize(
+    ("base_path", "path"),
+    [("/v1", "/v1/user"), ("/api/v1", "/api/v2/query"), ("/api/v1", "/api")],
+)
+def test_a_path_that_repeats_the_base_prefix_is_refused_not_doubled(
+    run: Callable[..., _Ran], server: _Server, base_path: str, path: str
+) -> None:
+    host = server.base_url.removesuffix("/v1")
+    ran = run("POST", path, **{BASE_URL_ENV: f"{host}{base_path}"})
+
+    assert ran.returncode == 2
+    assert f"relative to {host}{base_path}" in ran.stderr
+    assert server.seen == []
+
+
+def test_a_path_that_only_starts_like_the_base_prefix_is_joined(
+    run: Callable[..., _Ran], server: _Server
+) -> None:
+    ran = run("GET", "/v1beta/user")
+
+    assert ran.returncode == 0, ran.stderr
+    assert server.seen[0].path == "/v1/v1beta/user"
+
+
 def test_a_300_is_an_http_error(run: Callable[..., _Ran]) -> None:
     ran = run("GET", "/choices")
 

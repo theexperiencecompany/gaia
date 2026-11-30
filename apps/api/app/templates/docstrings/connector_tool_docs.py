@@ -24,7 +24,10 @@ Choose the preset:
   binary from its official release with its sha256 (one package per arch,
   amd64 and arm64, each with its own url and sha256), or npm/pip with an exact
   version. command is the executable.
-- rest: plain HTTPS API. rest.base_url is the API root. No install needed.
+- rest: plain HTTPS API. rest.base_url is the API root, and every request path is
+  relative to it (base_url https://api.x.com/v1, path /users -> /v1/users). If the
+  API's endpoints span versions or roots (/api/v1/... and /api/v2/...), make base_url
+  the host alone and write the full path in guidance. No install needed.
 - sdk: the provider's official python or node package.
 
 auth lists the ways to connect, best first (the card offers the first and a

@@ -32,6 +32,7 @@ from app.constants.connectors import (
     CONNECTOR_DOCKER_PIDS_LIMIT,
     CONNECTOR_DOCKER_USED_REPOSITORY,
     CONNECTOR_DOCKER_USER,
+    CONNECTOR_DOCKER_WORKDIR,
     CONNECTOR_INSTALL_TIMEOUT_SECONDS,
     CONNECTOR_SIM_CA_ENV,
     CONNECTOR_SIM_CA_MOUNT,
@@ -39,6 +40,7 @@ from app.constants.connectors import (
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.models.connector_models import InstallPackage
+from app.services.connectors import scripts
 from app.services.connectors.docker_egress import (
     EgressProxy,
     egress_proxy,
@@ -79,15 +81,22 @@ from shared.py.wide_events import log
 _IMAGE_LIB_DIR = "/usr/local/lib/gaia-connector"
 _ENTRYPOINT_PATH = f"{_IMAGE_LIB_DIR}/entrypoint.py"
 _ENTRYPOINT_SOURCE = Path(docker_entrypoint.__file__).read_text(encoding="utf-8")
+_NODE_PROXY_FILE = Path(scripts.__file__).with_name("node_proxy.cjs")
+_NODE_PROXY_PATH = f"{_IMAGE_LIB_DIR}/{_NODE_PROXY_FILE.name}"
+_NODE_PROXY_SOURCE = _NODE_PROXY_FILE.read_text(encoding="utf-8")
+# Calls and logins run the preload; the install container that builds the image does not have it yet.
+_NODE_OPTIONS_ENV = f"NODE_OPTIONS=--require {_NODE_PROXY_PATH}"
 _ENTRYPOINT_ARGV = ("python3", _ENTRYPOINT_PATH)
 # The install container ran `bash -s`; the committed image keeps its base's command instead.
 _IMAGE_CMD = 'CMD ["python3"]'
 _UID, _GID = CONNECTOR_DOCKER_USER.split(":")
 _RUN_AS = "user"
-# Node CLIs (heroku) read the user's passwd entry; the call's uid needs one.
+# Node CLIs (heroku) read the user's passwd entry; the call's uid needs one. The workdir is
+# the call's own, since docker would create it root-owned.
 _CALL_USER_SETUP = (
     f"groupadd --gid {_GID} {_RUN_AS} && useradd --uid {_UID} --gid {_GID} "
-    f"--home-dir {SANDBOX_USER_HOME} --no-create-home --shell /bin/sh {_RUN_AS}\n"
+    f"--home-dir {SANDBOX_USER_HOME} --no-create-home --shell /bin/sh {_RUN_AS} && "
+    f"install -d --owner {_UID} --group {_GID} {CONNECTOR_DOCKER_WORKDIR}\n"
 )
 
 # Any bytes, not None, make spawn_process pipe stdin; none of them are written.
@@ -267,16 +276,23 @@ def _image_script(packages: tuple[InstallPackage, ...]) -> str:
 def _image_inputs(packages: tuple[InstallPackage, ...]) -> bytes:
     """Return everything baked into a call image, so its hash names the image."""
     return "\0".join(  # pragma: no mutate — any separator names the same inputs
-        (LOCAL_SANDBOX_IMAGE, _image_script(packages), _ENTRYPOINT_SOURCE, REST_HELPER_SOURCE)
+        (
+            LOCAL_SANDBOX_IMAGE,
+            _image_script(packages),
+            _ENTRYPOINT_SOURCE,
+            _NODE_PROXY_SOURCE,
+            REST_HELPER_SOURCE,
+        )
     ).encode()
 
 
 def _helpers_tar() -> bytes:
-    """Return the tar docker cp unpacks at /: the call entrypoint and the REST helper."""
+    """Return the tar docker cp unpacks at /: the call entrypoint, the Node preload and the REST helper."""
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as tar:
         for path, text in (
             (_ENTRYPOINT_PATH, _ENTRYPOINT_SOURCE),
+            (_NODE_PROXY_PATH, _NODE_PROXY_SOURCE),
             (REST_HELPER_PATH, REST_HELPER_SOURCE),
         ):
             data = text.encode()
@@ -417,10 +433,12 @@ def _run_argv(
         "--user",
         CONNECTOR_DOCKER_USER,
         "--workdir",
-        SANDBOX_USER_HOME,
+        CONNECTOR_DOCKER_WORKDIR,
         "--env",
         f"HOME={SANDBOX_USER_HOME}",
         *egress_env,
+        "--env",
+        _NODE_OPTIONS_ENV,
         *_sim_ca_args(),
         "--init",
         image,

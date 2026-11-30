@@ -47,7 +47,7 @@
         "write_flags": []
       },
       "usage": {
-        "guidance": "GET /products lists products (query: page_size up to 100, page_number from 0, archived, recurring, brand_id). Each item has product_id, name, price (integer in minor units \u2014 divide by 100 for the major amount), price_detail.currency, price_detail.type, is_recurring, tax_category, created_at, updated_at. GET /products/{id} returns one product. GET /brands lists brands. GET /payments, /customers, /discounts, /refunds, /subscriptions, /addons, /license_keys list the other resources. Archived products are excluded unless archived=true is passed.",
+        "guidance": "GET /products lists products (query: page_size up to 100, page_number from 0, archived, recurring, brand_id). Each item has product_id, name, price (integer in minor units — divide by 100 for the major amount), price_detail.currency, price_detail.type, is_recurring, tax_category, created_at, updated_at. GET /products/{id} returns one product. GET /brands lists brands. GET /payments, /customers, /discounts, /refunds, /subscriptions, /addons, /license_keys list the other resources. Archived products are excluded unless archived=true is passed.",
         "help_args": [
           "--help"
         ]
@@ -289,14 +289,14 @@
       "kind": "rest",
       "provider_domain": "plausible.io",
       "rest": {
-        "base_url": "https://plausible.io/api/v1"
+        "base_url": "https://plausible.io"
       },
       "risk": {
         "read_commands": [],
         "write_flags": []
       },
       "usage": {
-        "guidance": "Auth is a Bearer API key created under Settings -> API Keys (choose Stats API; it also allows the read-only Sites API endpoints). GET /sites lists sites (each has domain + timezone). GET /sites/teams lists teams. Stats queries are POST /api/v2/query with a JSON body like {\"site_id\":\"example.com\",\"metrics\":[\"visitors\",\"pageviews\",\"bounce_rate\"],\"date_range\":\"7d\"}; date_range accepts 7d, 28d, 30d, 91d, 6mo, 12mo, day, month, year, all, or [\"YYYY-MM-DD\",\"YYYY-MM-DD\"]. Optional dimensions (e.g. visit:source, event:page, time:day) and filters. Note the stats endpoint is /api/v2/query, not v1. List endpoints paginate with limit/after/before.",
+        "guidance": "Auth is a Bearer API key created under Settings -> API Keys (choose Stats API; it also allows the read-only Sites API endpoints). GET /api/v1/sites lists sites (each has domain + timezone). GET /api/v1/sites/teams lists teams. Stats queries are POST /api/v2/query with a JSON body like {\"site_id\":\"example.com\",\"metrics\":[\"visitors\",\"pageviews\",\"bounce_rate\"],\"date_range\":\"7d\"}; date_range accepts 7d, 28d, 30d, 91d, 6mo, 12mo, day, month, year, all, or [\"YYYY-MM-DD\",\"YYYY-MM-DD\"]. Optional dimensions (e.g. visit:source, event:page, time:day) and filters. Note the stats endpoint is /api/v2/query, not v1. List endpoints paginate with limit/after/before.",
         "help_args": [
           "--help"
         ]
@@ -304,7 +304,7 @@
       "verify": {
         "args": [
           "GET",
-          "/sites/teams"
+          "/api/v1/sites/teams"
         ],
         "identity": {
           "json_path": "teams.0.name"

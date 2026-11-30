@@ -65,6 +65,7 @@ class Auth(TypedDict):
 class _AuthConfig:
     host: str
     port: int | None
+    base_url: str
     base_path: str
     headers: Mapping[str, str]
     query: Mapping[str, str]
@@ -90,6 +91,7 @@ def build_request(argv: Sequence[str], env: Mapping[str, str]) -> PreparedReques
         raise UsageError(f"method must be one of {', '.join(METHODS)}")
     auth = _auth_config(env)
     _check_path(args.path)
+    _check_relative_to_base(args.path, auth)
 
     query = [_split_pair(item, "=", "--query") for item in args.query]
     if taken := {key for key, _ in query} & set(auth.query):
@@ -140,10 +142,21 @@ def _auth_config(env: Mapping[str, str]) -> _AuthConfig:
     return _AuthConfig(
         host=base.hostname,
         port=base.port,
+        base_url=base.geturl().rstrip("/"),
         base_path=base.path.rstrip("/"),
         headers=auth["headers"],
         query=auth["query"],
     )
+
+
+def _check_relative_to_base(path: str, auth: _AuthConfig) -> None:
+    """Refuse a path that restarts base_url's own prefix, which would double it in the target."""
+    prefix = auth.base_path.partition("/")[2].partition("/")[0]
+    if prefix and path.split("/", 2)[1] == prefix:
+        raise UsageError(
+            f"path {path} repeats /{prefix}: paths are relative to {auth.base_url}, "
+            "so write the part after it"
+        )
 
 
 def _check_path(path: str) -> None:

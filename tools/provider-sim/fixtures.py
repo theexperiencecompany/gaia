@@ -284,6 +284,8 @@ CLOUDFLARE = Service(
             public=True,
         ),
         Route("POST", "/oauth2/token", _cloudflare_token, public=True),
+        # wrangler login probes the dashboard's root before it starts the device flow.
+        Route("GET", "/", ok({}), public=True),
         Route("GET", "/client/v4/accounts", ok(_CF_ACCOUNTS)),
         Route(
             "GET",
@@ -581,6 +583,8 @@ KAPSO = Service(
             public=True,
         ),
         Route("POST", "/oauth/token", _kapso_token, public=True),
+        # The CLI reports each command it runs here, signed in or not.
+        Route("POST", "/api/cli/events", ok({}), public=True),
         Route(
             "GET",
             "/platform/v1/customers",
