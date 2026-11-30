@@ -9,7 +9,7 @@ from app.config.connector_catalog.rest import REST_CONNECTORS
 from app.config.connector_catalog.row import CatalogRow
 from app.config.connector_catalog.sdk import SDK_CONNECTORS
 from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR
-from app.constants.integrations import GOOGLE_FAVICON_URL
+from app.constants.integrations import GOOGLE_FAVICON_DEFAULT_SIZE, GOOGLE_FAVICON_URL
 from app.models.connector_models import parse_connector_spec
 from app.models.oauth_models import OAuthIntegration
 
@@ -25,7 +25,9 @@ def _entry(row: CatalogRow) -> OAuthIntegration:
         scopes=[],
         managed_by=MANAGED_BY_CONNECTOR,
         connector_config=connector,
-        icon_url=GOOGLE_FAVICON_URL.format(domain=connector.provider_domain),
+        icon_url=GOOGLE_FAVICON_URL.format(
+            domain=connector.provider_domain, size=GOOGLE_FAVICON_DEFAULT_SIZE
+        ),
     )
 
 
