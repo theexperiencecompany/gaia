@@ -385,6 +385,7 @@ def _gate_view(sender: str) -> GmailGateView:
     [
         ("GAIA <brief@heygaia.io>", True),
         ("notices@HeyGaia.IO", True),
+        ('"maya@acme.com"@heygaia.io', True),
         ("Maya <maya@acme.com>", False),
         ("brief@heygaia.io.evil.com", False),
         ("not an address", False),

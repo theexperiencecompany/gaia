@@ -7,7 +7,6 @@ still resolve; the frozen replay then calls the untouched tools and reads every 
 
 import json
 
-from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 
 from app.constants.scouts import (
@@ -45,8 +44,9 @@ class _SampledTool(BaseTool):
     def _run(self, *args: object, **kwargs: object) -> str:
         raise NotImplementedError("a scout's tools are only called async")
 
-    async def _arun(self, config: RunnableConfig, **kwargs: object) -> str:
-        return row_sample(await self.inner.ainvoke(kwargs, config=config))
+    async def _arun(self, **kwargs: object) -> str:
+        # The inner tool runs under this call's config, which ainvoke reads from the run's context.
+        return row_sample(await self.inner.ainvoke(kwargs))
 
 
 def sampled_tools(tools: dict[str, BaseTool]) -> dict[str, BaseTool]:

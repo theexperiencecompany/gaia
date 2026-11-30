@@ -353,6 +353,15 @@ def test_selfhost_sends_brief_email_from_the_instances_own_domain(monkeypatch) -
     assert settings_obj.EMAIL_FROM == "GAIA <brief@gaia.example.org>"
 
 
+def test_a_selfhost_frontend_url_with_no_host_refuses_to_boot(monkeypatch) -> None:
+    monkeypatch.delenv("EMAIL_FROM", raising=False)
+
+    with pytest.raises(ValidationError) as refused:
+        _selfhost_settings("local", FRONTEND_URL="gaia.example.org")
+
+    assert "FRONTEND_URL 'gaia.example.org' names no host to send email from" in str(refused.value)
+
+
 def test_an_explicit_selfhost_sender_wins(monkeypatch) -> None:
     monkeypatch.delenv("EMAIL_FROM", raising=False)
 

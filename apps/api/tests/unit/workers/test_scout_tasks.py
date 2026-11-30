@@ -54,7 +54,11 @@ async def test_the_forget_job_drops_the_scout_unless_its_integration_came_back(
 ) -> None:
     drop_scout, drop_memory = AsyncMock(), AsyncMock()
     monkeypatch.setattr(
-        user_integration_repository, "is_connected", AsyncMock(return_value=connected)
+        user_integration_repository,
+        "is_connected",
+        AsyncMock(
+            side_effect=lambda user_id, app: connected and (user_id, app) == (USER_ID, "linear")
+        ),
     )
     monkeypatch.setattr(scouts_repository, "delete_for", drop_scout)
     monkeypatch.setattr(signal_memory_repository, "delete_for_integration", drop_memory)
@@ -64,7 +68,8 @@ async def test_the_forget_job_drops_the_scout_unless_its_integration_came_back(
 
     assert (event["user_id"], event["integration_id"]) == (USER_ID, "linear")
     assert event["scouts"] == {"forgot": not connected}
-    assert drop_scout.await_count == drop_memory.await_count == int(not connected)
+    dropped = [] if connected else [((USER_ID, "linear"),)]
+    assert drop_scout.await_args_list == drop_memory.await_args_list == dropped
 
 
 async def test_an_integration_no_scout_watches_is_reported_not_scouted(
