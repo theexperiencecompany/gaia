@@ -620,17 +620,26 @@ def test_only_trailing_slashes_are_trimmed_from_the_base_path(
 
 
 @pytest.mark.parametrize(
-    ("base_path", "path"),
-    [("/v1", "/v1/user"), ("/api/v1", "/api/v2/query"), ("/api/v1", "/api")],
+    ("base_path", "path", "prefix"),
+    [
+        ("/v1", "/v1/user", "v1"),
+        ("/v1/", "/v1/user", "v1"),
+        ("/vX/", "/vX/user", "vX"),
+        ("/api/v1", "/api/v2/query", "api"),
+        ("/api/v1", "/api", "api"),
+    ],
 )
 def test_a_path_that_repeats_the_base_prefix_is_refused_not_doubled(
-    run: Callable[..., _Ran], server: _Server, base_path: str, path: str
+    run: Callable[..., _Ran], server: _Server, base_path: str, path: str, prefix: str
 ) -> None:
     host = server.base_url.removesuffix("/v1")
     ran = run("POST", path, **{BASE_URL_ENV: f"{host}{base_path}"})
 
     assert ran.returncode == 2
-    assert f"relative to {host}{base_path}" in ran.stderr
+    assert ran.stderr == (
+        f"gaia_rest.py: path {path} repeats /{prefix}: paths are relative to "
+        f"{host}{base_path.rstrip('/')}, so write the part after it\n"
+    )
     assert server.seen == []
 
 

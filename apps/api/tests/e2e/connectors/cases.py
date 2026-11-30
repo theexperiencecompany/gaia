@@ -57,23 +57,23 @@ class Case:
         }
 
 
-def _token(connector_id: str, service: str, **kw: object) -> Case:
+def _token(connector_id: str, service: str, **kw: Any) -> Case:
     return Case(
         connector_id,
         service,
         {"token": KEYS[service]},
         secrets=(KEYS[service],),
-        **kw,  # type: ignore[arg-type]
+        **kw,
     )
 
 
-def _api_key(connector_id: str, service: str, **kw: object) -> Case:
+def _api_key(connector_id: str, service: str, **kw: Any) -> Case:
     return Case(
         connector_id,
         service,
         {"api_key": KEYS[service]},
         secrets=(KEYS[service],),
-        **kw,  # type: ignore[arg-type]
+        **kw,
     )
 
 

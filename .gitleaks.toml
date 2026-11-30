@@ -78,4 +78,10 @@ regexes = [
   # The made-up DCR client secret and Google access token the credential sealing tests seal
   '''^sec-0123456789$''',
   '''^ya29\.a0AfB_byC1x2Y3z4AbCdEfGhIjKlMnOpQrStUv$''',
+  # The provider simulator's made-up keys (tools/provider-sim/fixtures.py) and the AWS secret its
+  # e2e cases sign with (apps/api/tests/e2e/connectors/cases.py): the sim accepts exactly these
+  '''^ghp_simtoken0123456789abcdefghijklmnopqr$''',
+  '''^AKIASIMKEY0123456789$''',
+  '''^SIMSECRET0123456789abcdefghijklmnopqrstuv$''',
+  '''^0a1b2c3d-1111-2222-3333-444455556666$''',
 ]

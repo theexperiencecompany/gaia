@@ -138,6 +138,7 @@ class TestDispatchTicketNames:
         )
         assert result.ok is True
         assert "Revoked" in str(result.output)
+        assert result.artifact is None
 
     async def test_missing_id_is_guidance_not_failure(self) -> None:
         """A ticket call without an id answers with the shape, not an error — refusals are read by the model, not counted as failures."""

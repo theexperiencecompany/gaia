@@ -98,7 +98,7 @@ CHATS: dict[httpx.Client, Chat] = {}
 def _seed_draft(case: Case) -> None:
     """Put the drafted connector in the stack's database as the dev user's own."""
     assert case.draft and MONGO_URL
-    with MongoClient(MONGO_URL) as mongo:
+    with MongoClient[dict[str, Any]](MONGO_URL) as mongo:
         integrations = mongo[MONGO_DB]["integrations"]
         user = mongo[MONGO_DB]["users"].find_one({"email": DEV_USER["email"]})
         assert user is not None

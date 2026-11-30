@@ -127,6 +127,10 @@ const config: KnipConfig = {
     // Jev's in-page scripts: read by jev/page.py and evaluated in the tab over CDP, never imported.
     "apps/api/app/services/browser/jev/*.js",
 
+    // Connector runner preload: docker_runner.py bakes it into the call image and Node loads it
+    // with --require, never imported as a module.
+    "apps/api/app/services/connectors/scripts/*.cjs",
+
     // Agent-lab sandbox files: read by agents_home.py render_vendored() and written
     // into every lab sandbox at setup, never imported — so knip reads them as unused files.
     "apps/api/app/services/agent_lab/*.js",

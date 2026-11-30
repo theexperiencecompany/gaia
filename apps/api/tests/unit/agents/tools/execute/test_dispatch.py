@@ -1005,6 +1005,24 @@ class TestSuccessReporting:
         assert operation == "record_tool_output_shape"
         assert spawn.call_args.kwargs == {"tool_name": "GMAIL_SEND_EMAIL"}
 
+    async def test_a_tool_that_answers_in_plain_text_carries_no_artifact(self) -> None:
+        tool = _tool()
+        with (
+            patch(
+                f"{MODULE}.resolve_tool",
+                new=AsyncMock(return_value=ResolvedTool(tool.name, tool, is_integration=False)),
+            ),
+            patch(f"{MODULE}.capture"),
+        ):
+            result = await dispatch_tool(
+                user_id=USER_ID,
+                tool_name="GMAIL_SEND_EMAIL",
+                data={"recipient": "a@b.c", "subject": "hi"},
+                config=CONFIG,
+            )
+        assert result.ok is True
+        assert result.artifact is None
+
     async def test_an_honored_ticket_counts_as_an_ok_dispatch(self) -> None:
         before = _dispatched("ok")
         with patch(

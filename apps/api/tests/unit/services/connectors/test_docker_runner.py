@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from app.config.settings import settings
 from app.constants.connectors import CONNECTOR_DOCKER_USER, CONNECTOR_RAW_OUTPUT_MAX_BYTES
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.models.connector_models import InstallPackage, PackageManager
@@ -866,3 +867,31 @@ async def test_an_image_docker_removes_leaves_no_warning(
     await DockerConnectorRunner().run(_request())
 
     log.warning.assert_not_called()
+
+
+async def test_a_call_trusts_the_provider_simulators_ca_only_when_a_dev_stack_names_one(
+    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await DockerConnectorRunner().run(_request())
+    monkeypatch.setattr(settings, "CONNECTOR_SIM_CA_PATH", "/tmp/provider-sim/ca.pem")
+    await DockerConnectorRunner().run(_request())
+
+    plain, trusting = fake_docker.containers("call")
+    assert "--volume" not in plain.args
+    mount = "/etc/gaia-provider-sim-ca.pem"
+    trust = [
+        "--volume",
+        f"/tmp/provider-sim/ca.pem:{mount}:ro",
+        *[
+            arg
+            for name in (
+                "SSL_CERT_FILE",
+                "NODE_EXTRA_CA_CERTS",
+                "REQUESTS_CA_BUNDLE",
+                "CURL_CA_BUNDLE",
+            )
+            for arg in ("--env", f"{name}={mount}")
+        ],
+    ]
+    start = trusting.args.index("--volume")
+    assert trusting.args[start : start + len(trust)] == trust
