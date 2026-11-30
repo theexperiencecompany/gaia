@@ -11,36 +11,14 @@ re-running is safe.
 """
 
 import asyncio
+from collections import Counter
 
-from app.constants.briefing import DAILY_BRIEFING_HOUR, BriefChannel, DailyBriefDays
 from app.db.mongodb.collections import get_async_collection
+from app.models.briefing_state_models import schedule_from_frequency
 from scripts._cli import apply_requested
 
-_FREQUENCY = "$schedule.frequency"
 _LEGACY = ("schedule.frequency", "schedule.hour")
 _UNMIGRATED = {"schedule.frequency": {"$exists": True}, "schedule.daily": {"$exists": False}}
-
-_DAILY_DAYS = {
-    "$cond": [
-        {"$eq": [_FREQUENCY, "weekdays"]},
-        DailyBriefDays.WEEKDAYS.value,
-        DailyBriefDays.EVERY_DAY.value,
-    ]
-}
-_SCHEDULE_FROM_FREQUENCY = {
-    "$set": {
-        "schedule.daily": {
-            "enabled": {"$in": [_FREQUENCY, ["daily", "weekdays"]]},
-            "days": _DAILY_DAYS,
-            "hour": {"$ifNull": ["$schedule.hour", DAILY_BRIEFING_HOUR]},
-            "channels": [BriefChannel.EMAIL.value, BriefChannel.CHAT.value],
-        },
-        "schedule.weekly": {
-            "enabled": {"$ne": [_FREQUENCY, "off"]},
-            "channels": [BriefChannel.EMAIL.value],
-        },
-    }
-}
 
 briefing_state_collection = get_async_collection("briefing_state")
 
@@ -48,15 +26,17 @@ briefing_state_collection = get_async_collection("briefing_state")
 async def migrate(apply: bool) -> int:
     """Store daily and weekly on every schedule still carrying only frequency; return how many."""
     mode = "APPLY" if apply else "DRY RUN"
-    counts = {
-        frequency: await briefing_state_collection.count_documents(
-            {**_UNMIGRATED, "schedule.frequency": frequency}
-        )
-        for frequency in ("daily", "weekdays", "weekly_only", "off")
-    }
-    if apply:
-        await briefing_state_collection.update_many(_UNMIGRATED, [_SCHEDULE_FROM_FREQUENCY])
-    print(f"[{mode}] schedules " + " ".join(f"{name}={n}" for name, n in counts.items()))
+    counts: Counter[str] = Counter()
+    async for row in briefing_state_collection.find(_UNMIGRATED, {"schedule": 1}):
+        stored = row["schedule"]
+        counts[stored["frequency"]] += 1
+        if apply:
+            schedule = schedule_from_frequency(stored["frequency"], stored.get("hour"))
+            await briefing_state_collection.update_one(
+                {"_id": row["_id"], **_UNMIGRATED},
+                {"$set": {f"schedule.{k}": v for k, v in schedule.model_dump(mode="json").items()}},
+            )
+    print(f"[{mode}] schedules " + " ".join(f"{name}={n}" for name, n in sorted(counts.items())))
     return sum(counts.values())
 
 

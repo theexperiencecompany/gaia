@@ -2,11 +2,43 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.constants.briefing import BriefingBag, EditionChoice
-from app.models.brief_settings_models import BriefingSchedule
+from app.constants.briefing import (
+    DAILY_BRIEFING_HOUR,
+    BriefChannel,
+    BriefingBag,
+    DailyBriefDays,
+    EditionChoice,
+)
+from app.models.brief_settings_models import (
+    BriefingSchedule,
+    DailyBriefSettings,
+    WeeklyBriefSettings,
+)
 from app.models.document_models import MongoDocument
+
+#: The one frequency the previous release stored, as the daily and weekly choice it meant.
+_FREQUENCY_KINDS: dict[str, tuple[bool, DailyBriefDays, bool]] = {
+    "daily": (True, DailyBriefDays.EVERY_DAY, True),
+    "weekdays": (True, DailyBriefDays.WEEKDAYS, True),
+    "weekly_only": (False, DailyBriefDays.EVERY_DAY, True),
+    "off": (False, DailyBriefDays.EVERY_DAY, False),
+}
+
+
+def schedule_from_frequency(frequency: str, hour: int | None) -> BriefingSchedule:
+    """Read a schedule stored as one frequency; an existing weekly digest goes by email only."""
+    daily_on, days, weekly_on = _FREQUENCY_KINDS[frequency]
+    return BriefingSchedule(
+        daily=DailyBriefSettings(
+            enabled=daily_on,
+            days=days,
+            hour=DAILY_BRIEFING_HOUR if hour is None else hour,
+            channels=[BriefChannel.EMAIL, BriefChannel.CHAT],
+        ),
+        weekly=WeeklyBriefSettings(enabled=weekly_on, channels=[BriefChannel.EMAIL]),
+    )
 
 
 class BriefingWindDown(BaseModel):
@@ -59,6 +91,14 @@ class BriefingStateDocument(MongoDocument):
     wind_down: BriefingWindDown | None = None
     day_zero_hello: DayZeroHello | None = None
     shuffle_bags: dict[BriefingBag, ShuffleBag] = Field(default_factory=dict)
+
+    @field_validator("schedule", mode="before")
+    @classmethod
+    def _per_kind(cls, stored: object) -> object:
+        """Read a schedule the previous release saved as one frequency as its per-kind choice."""
+        if isinstance(stored, dict) and "daily" not in stored and "frequency" in stored:
+            return schedule_from_frequency(stored["frequency"], stored.get("hour"))
+        return stored
 
 
 class BriefingStateUpdate(BaseModel):
