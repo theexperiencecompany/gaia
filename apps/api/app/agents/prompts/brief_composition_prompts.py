@@ -109,7 +109,11 @@ open; never lead with it when anything new needs the user.
 - line and spark draw a time series of at least {min_trend} days (line may draw several sharing
   their days, spark one); bar draws one series of at most {max_bars} points; stacked_bar stacks
   two or more series of one unit that share their days or categories.
-- At most {max_blocks} blocks, {max_items} items in all and {max_charts} charts.
+- At most {max_blocks} blocks and {max_charts} charts. There is no cap on items: place every item
+  that needs the user.
+- Cover every app that needs the user. When {spread_apps} or more apps have news waiting on the
+  user, place at least one item from each, and no app takes more than its share of the page
+  while another app's asks go unsaid. One busy app never crowds out the rest.
 - In headings, chart titles, takeaways and notes you never type a figure, a time or a
   date. Write a slot and code fills it: {fact_slot} is item N's title, {fact_time_slot} its time
   (only on an item whose line shows "at" or "due"), {series_slot} one of the figures

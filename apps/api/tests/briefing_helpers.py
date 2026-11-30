@@ -12,7 +12,6 @@ from unittest.mock import AsyncMock, patch
 import zoneinfo
 
 from app.agents.prompts.briefing_prompts import UNTRUSTED_DATA_NOTE
-from app.constants.briefing import BriefingFrequency
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.briefings import briefing_repository
 from app.db.repositories.users import user_repository
@@ -24,13 +23,13 @@ from app.services.briefing.clock import UserClock
 _FENCE_RE = re.compile(r"<<[0-9a-f]{8,}>>")
 
 
-def briefs_on(frequency: BriefingFrequency) -> Callable[[str], Awaitable[BriefingStateDocument]]:
-    """Stand in for briefing_state_repository.state_for with briefs that run at frequency."""
+def briefs_on(
+    schedule: BriefingSchedule | None = None,
+) -> Callable[[str], Awaitable[BriefingStateDocument]]:
+    """Stand in for briefing_state_repository.state_for with the schedule, daily and weekly on by default."""
 
     async def state_for(user_id: str) -> BriefingStateDocument:
-        return BriefingStateDocument(
-            user_id=user_id, schedule=BriefingSchedule(frequency=frequency)
-        )
+        return BriefingStateDocument(user_id=user_id, schedule=schedule or BriefingSchedule())
 
     return state_for
 
@@ -42,9 +41,7 @@ def brief_loop_awake() -> Iterator[None]:
         patch.object(
             user_repository, "get", new=AsyncMock(side_effect=lambda uid: UserDocument(id=uid))
         ),
-        patch.object(
-            briefing_state_repository, "state_for", new=briefs_on(BriefingFrequency.DAILY)
-        ),
+        patch.object(briefing_state_repository, "state_for", new=briefs_on()),
         patch.object(briefing_repository, "list_recent", new=AsyncMock(return_value=[])),
     ):
         yield

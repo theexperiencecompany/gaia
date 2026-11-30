@@ -20,7 +20,7 @@ from app.constants.notifications import (
 from app.constants.onboarding import INTELLIGENCE_TASK
 from app.constants.payments import PAID_PERSON_SYNC_TASK, SUBSCRIPTION_WORKFLOW_SYNC_TASK
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
-from app.constants.scouts import LEARN_SCOUT_TASK
+from app.constants.scouts import FORGET_SCOUT_TASK, LEARN_SCOUT_TASK
 from app.constants.todos import (
     EXECUTE_TRACKED_TODO_TASK,
     PROVISION_INBOX_DESK_TASK,
@@ -79,7 +79,7 @@ from app.workers.tasks.proactive_delivery_tasks import (
     deliver_deferred_chat_message,
 )
 from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_tasks
-from app.workers.tasks.scout_tasks import learn_scout_task
+from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
 from app.workers.tasks.subscription_workflow_tasks import sync_workflows_for_subscription_state
 from app.workers.tasks.tracked_todo_tasks import (
     execute_tracked_todo,
@@ -136,6 +136,7 @@ _execute_tracked_todo = func(arq_task(execute_tracked_todo), name=EXECUTE_TRACKE
 _provision_inbox_desk = func(arq_task(provision_inbox_desk_task), name=PROVISION_INBOX_DESK_TASK)
 # Named from the constant the connect path enqueues by.
 _learn_scout = func(arq_task(learn_scout_task), name=LEARN_SCOUT_TASK)
+_forget_scout = func(arq_task(forget_scout_task), name=FORGET_SCOUT_TASK)
 _resume_waiter = func(
     arq_task(resume_waiter), name=RESUME_WAITER_TASK, max_tries=RESUME_WAITER_MAX_TRIES
 )
@@ -232,6 +233,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _sync_paid_person_properties,
     _provision_inbox_desk,
     _learn_scout,
+    _forget_scout,
     _resume_waiter,
     _record_delivery_failure,
     _refresh_delivery_incident,

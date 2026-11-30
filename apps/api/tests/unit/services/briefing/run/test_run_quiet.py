@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
+from tests.brief_schedule_helpers import WEEKLY_ONLY
 from tests.briefing_run_world import (
     BRIEF_ID,
     CHART,
@@ -35,7 +36,6 @@ from app.constants.briefing import (
     WEEKLY_KICKER,
     BriefAction,
     BriefForm,
-    BriefingFrequency,
     BriefingKind,
     BriefingRunOutcome,
 )
@@ -47,7 +47,6 @@ from app.models.brief_payload_models import (
     BriefingMood,
     UnreadSource,
 )
-from app.models.brief_settings_models import BriefingSchedule
 from app.models.brief_view_models import BriefNoteNotification
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.scout_models import (
@@ -55,6 +54,7 @@ from app.models.scout_models import (
 )
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.goals import StatedGoal
+from app.services.briefing.message import chat_text, delivered_message
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.quiet_note import QuietFacts
 from app.services.briefing.wind_down import ladder_state
@@ -84,8 +84,13 @@ class TestAQuietDay:
         assert request.content.rich_content is None
         assert [c.channel_type for c in request.channels] == ["inapp", "email"]
         posted = world.post.await_args.kwargs
-        assert (posted["message"].text, posted["message"].image_url) == (payload.message, None)
-        world.brief_message.assert_awaited_once_with(USER, BRIEF_ID, payload.message, None)
+        assert (posted["message"].text, posted["message"].image_url) == (
+            chat_text(BriefingKind.DAILY, payload, None),
+            None,
+        )
+        world.brief_message.assert_awaited_once_with(
+            USER, BRIEF_ID, delivered_message(payload), None
+        )
         assert world.capture.call_args.args[1].form == "quiet_note"
         assert world.bags == bags_before
 
@@ -257,7 +262,7 @@ class TestAQuietWeek:
         self, world: World
     ) -> None:
         """Regression: a weekly-only loop stopped silently after its third empty digest."""
-        world.state.schedule = BriefingSchedule(frequency=BriefingFrequency.WEEKLY_ONLY)
+        world.state.schedule = WEEKLY_ONLY
         world.calendar = []
         world.todos.rows.clear()
         idle_day(world, IDLE_DORMANT_DAYS)

@@ -62,6 +62,7 @@ from app.models.notification.notification_models import (
 from app.models.user_models import UserDocument
 from app.services.briefing import delivery, errors
 from app.services.briefing.kinds import KIND_SPECS
+from app.services.briefing.message import brief_title, chat_text, delivered_message
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.wind_down import ladder_state
 from app.services.outbound_delivery import OutboundResult
@@ -289,7 +290,8 @@ class TestHowARunEnds:
     ) -> None:
         await run_brief(USER, BriefingKind.DAILY)
 
-        message = world.stored().message
+        payload = world.stored()
+        message = delivered_message(payload)
         post = world.post.await_args.kwargs
         assert set(post) == {
             "user",
@@ -303,7 +305,7 @@ class TestHowARunEnds:
             ProactiveMessageClass.ROUTINE,
         )
         assert split_message_bubbles(post["message"].text) == [
-            "Your morning, sorted",
+            f"{brief_title(BriefingKind.DAILY, payload)}\nYour morning, sorted",
             f"{message}\n\nFull brief: {BRIEF_LINK}",
         ]
         assert post["message"].image_url.startswith(CHAT_EDITION_URL)
@@ -318,10 +320,11 @@ class TestHowARunEnds:
 
         await run_brief(USER, BriefingKind.DAILY)
 
-        message = world.stored().message
+        payload = world.stored()
+        message = delivered_message(payload)
         post = world.post.await_args.kwargs
         assert (post["message"].text, post["message"].image_url, post["message"].origin) == (
-            message,
+            chat_text(BriefingKind.DAILY, payload, None),
             None,
             "daily brief",
         )

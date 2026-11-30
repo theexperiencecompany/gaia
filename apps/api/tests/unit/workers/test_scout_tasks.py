@@ -6,13 +6,20 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from app.db.repositories.scouts import scouts_repository
+from app.db.repositories.signal_memory import signal_memory_repository
+from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.users import user_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.scout_models import ScoutOutcome, ScoutResult
 from app.models.user_models import UserDocument
 from app.utils.occurrence import occurrence_stamp
 from app.workers.tasks import scout_tasks
-from app.workers.tasks.scout_tasks import learn_scout_task, refresh_scouts_task
+from app.workers.tasks.scout_tasks import (
+    forget_scout_task,
+    learn_scout_task,
+    refresh_scouts_task,
+)
 from tests.factories import make_user_id
 from tests.helpers import captured_wide_event
 
@@ -39,6 +46,30 @@ async def test_the_job_learns_the_connected_integration_for_its_user(
     learn.assert_awaited_once_with(USER, "linear")
     assert (event["user_id"], event["integration_id"]) == (USER_ID, "linear")
     assert event["scouts"] == {"learn_outcome": "learned"}
+
+
+@pytest.mark.parametrize(("connected", "outcome"), [(False, "forgot"), (True, "reconnected")])
+async def test_the_forget_job_drops_the_scout_unless_its_integration_came_back(
+    monkeypatch: pytest.MonkeyPatch, connected: bool, outcome: str
+) -> None:
+    drop_scout, drop_memory = AsyncMock(), AsyncMock()
+    monkeypatch.setattr(
+        user_integration_repository,
+        "is_connected",
+        AsyncMock(
+            side_effect=lambda user_id, app: connected and (user_id, app) == (USER_ID, "linear")
+        ),
+    )
+    monkeypatch.setattr(scouts_repository, "delete_for", drop_scout)
+    monkeypatch.setattr(signal_memory_repository, "delete_for_integration", drop_memory)
+
+    async with captured_wide_event() as event:
+        assert await forget_scout_task({}, USER_ID, "linear") == f"forget_scout linear: {outcome}"
+
+    assert (event["user_id"], event["integration_id"]) == (USER_ID, "linear")
+    assert event["scouts"] == {"forgot": not connected}
+    dropped = [] if connected else [((USER_ID, "linear"),)]
+    assert drop_scout.await_args_list == drop_memory.await_args_list == dropped
 
 
 async def test_an_integration_no_scout_watches_is_reported_not_scouted(
