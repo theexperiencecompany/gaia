@@ -381,15 +381,27 @@ async def test_an_answer_that_is_not_a_run_carries_no_terminal() -> None:
     assert called.artifact is None
 
 
-async def _define(problem: str | None) -> tuple[str, AsyncMock, AsyncMock]:
-    save = AsyncMock(return_value=MagicMock(doc=make_connector_doc(CONNECTOR_ID, USER_ID, RESEND)))
+@dataclass
+class _Defined:
+    answer: str
+    save: AsyncMock
+    verify: AsyncMock
+    approves: AsyncMock
+    request: AsyncMock
+
+
+async def _define(problem: str | None) -> _Defined:
+    doc = make_connector_doc(CONNECTOR_ID, USER_ID, RESEND)
+    save = AsyncMock(return_value=MagicMock(doc=doc))
     verify = AsyncMock(return_value=problem)
+    approves = AsyncMock(return_value=False)
+    request = AsyncMock(return_value="card shown")
     with (
         patch(f"{MODULE}.verify_problem", verify),
         patch(f"{MODULE}.integrations_for_provider", return_value=[]),
         patch(f"{MODULE}.save_connector", save),
-        patch(f"{MODULE}.connection_approves", AsyncMock(return_value=False)),
-        patch(f"{MODULE}.request_integration_connection", AsyncMock(return_value="card shown")),
+        patch(f"{MODULE}.connection_approves", approves),
+        patch(f"{MODULE}.request_integration_connection", request),
         patch(f"{MODULE}.log"),
     ):
         answer = await define_connector.ainvoke(
@@ -398,26 +410,28 @@ async def _define(problem: str | None) -> tuple[str, AsyncMock, AsyncMock]:
                 "id": "call-1",
                 "name": define_connector.name,
                 "args": {
-                    "name": "Resend",
-                    "description": "Email. Send mail.",
+                    "name": " Resend ",
+                    "description": " Email. Send mail. ",
                     "spec": RESEND.model_dump(mode="json"),
                 },
             },
             config={"configurable": {"user_id": USER_ID}},
         )
-    return answer.content, save, verify
+    return _Defined(answer.content, save, verify, approves, request)
 
 
 async def test_a_draft_whose_verify_call_fails_its_self_check_is_not_saved() -> None:
-    out, save, verify = await _define("The verify call succeeded with a made-up key.")
+    defined = await _define("The verify call succeeded with a made-up key.")
 
-    assert out == "Not saved: The verify call succeeded with a made-up key."
-    verify.assert_awaited_once_with(RESEND)
-    save.assert_not_awaited()
+    assert defined.answer == "Not saved: The verify call succeeded with a made-up key."
+    defined.verify.assert_awaited_once_with(RESEND)
+    defined.save.assert_not_awaited()
 
 
 async def test_a_draft_that_passes_its_self_check_is_saved_and_offered_to_the_user() -> None:
-    out, save, verify = await _define(None)
+    defined = await _define(None)
 
-    assert out == "card shown"
-    save.assert_awaited_once()
+    assert defined.answer == "card shown"
+    defined.save.assert_awaited_once_with(USER_ID, "Resend", "Email. Send mail.", RESEND)
+    defined.approves.assert_awaited_once_with(USER_ID, CONNECTOR_ID, RESEND)
+    defined.request.assert_awaited_once_with(CONNECTOR_ID, "Connector", USER_ID)

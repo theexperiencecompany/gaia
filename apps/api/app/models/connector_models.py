@@ -534,11 +534,9 @@ def _install_line(package: InstallPackage) -> str:
 
 
 def _command_shape(spec: ConnectorSpec) -> str | None:
-    match spec:
-        case CliConnectorSpec():
-            return f"{spec.command} ..."
-        case RestConnectorSpec():
-            return None
-        case SdkConnectorSpec():
-            runtime = spec.sdk_runtime
-            return f"{sdk_interpreter(runtime)} {_SDK_SCRIPT_FLAGS[runtime]} <script>"
+    if isinstance(spec, CliConnectorSpec):
+        return f"{spec.command} ..."
+    if isinstance(spec, SdkConnectorSpec):
+        runtime = spec.sdk_runtime
+        return f"{sdk_interpreter(runtime)} {_SDK_SCRIPT_FLAGS[runtime]} <script>"
+    return None

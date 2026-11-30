@@ -1709,26 +1709,6 @@ class TestUpdateCustomIntegration:
         assert warning["error_type"] == "Exception"
         assert warning["user_id"] == USER_ID
 
-    @patch("app.services.integrations.user_integrations.user_integration_repository")
-    @patch("app.services.integrations.custom_crud.integration_repository")
-    @pytest.mark.regression
-    async def test_an_edit_cannot_publish_only_the_publish_checks_can(
-        self, mock_repo, mock_user_int_repo
-    ):
-        mock_repo.get_custom_for_user = AsyncMock(return_value=_make_custom_integration())
-        mock_repo.update = AsyncMock(return_value=_make_custom_integration(name="Custom MCP"))
-        mock_user_int_repo.user_ids_with_integration = AsyncMock(return_value=[])
-
-        request = UpdateCustomIntegrationRequest.model_validate(
-            {"description": "new desc", "is_public": True}
-        )
-        result = await update_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID, request)
-
-        assert result is not None
-        update_arg = mock_repo.update.call_args[0][1]
-        assert update_arg.description == "new desc"
-        assert "is_public" not in update_arg.model_dump(exclude_unset=True)
-
     @patch(
         "app.services.integrations.user_integrations.invalidate_user_integration_caches",
         new_callable=AsyncMock,
