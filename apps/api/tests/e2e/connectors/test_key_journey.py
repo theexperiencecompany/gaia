@@ -72,6 +72,13 @@ async def _run(user_id: str, connector_id: str, argv: list[str]) -> ToolMessage:
     return result
 
 
+def _answer(message: ToolMessage) -> dict[str, object]:
+    """Read the JSON a connector call answered the model with."""
+    assert isinstance(message.content, str)
+    answer: dict[str, object] = json.loads(message.content)
+    return answer
+
+
 def _visible(message: ToolMessage) -> str:
     """Everything a user or a model could read of one call: the model's text and the terminal view."""
     return f"{message.content}\n{json.dumps(message.artifact, default=str)}"
@@ -153,7 +160,7 @@ async def test_key_journey(
         if policy == "ask":
             await _approve_on_the_ledger(user_id, connector_id, case.read, edges)
         read = await _run(user_id, connector_id, case.read)
-        assert json.loads(read.content)["ok"] is True, (read.content, sim.unmatched())
+        assert _answer(read)["ok"] is True, (read.content, sim.unmatched())
         assert case.read_expect in _visible(read), (_visible(read), sim.unmatched())
 
         outputs = [_visible(read)]
@@ -161,7 +168,7 @@ async def test_key_journey(
             assert await _policy(user_id, connector_id, case.write) == "ask"
             await _approve_on_the_ledger(user_id, connector_id, case.write, edges)
             write = await _run(user_id, connector_id, case.write)
-            assert json.loads(write.content)["ok"] is True, (write.content, sim.unmatched())
+            assert _answer(write)["ok"] is True, (write.content, sim.unmatched())
             assert case.write_expect in _visible(write), (_visible(write), sim.unmatched())
             method, path = case.write_request
             seen = [

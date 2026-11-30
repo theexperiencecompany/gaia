@@ -9,7 +9,6 @@ disconnect. Only the provider is a stand-in.
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
-import json
 import time
 
 import pytest
@@ -23,7 +22,7 @@ from tests.e2e.connectors.provider_sim import (
     ProviderSim,
     supabase_login_grant,
 )
-from tests.e2e.connectors.test_key_journey import _run, _visible
+from tests.e2e.connectors.test_key_journey import _answer, _run, _visible
 
 from app.models.connector_auth import CliLoginCredential
 from app.models.connector_login import CliLoginConnected, CliLoginState, CliLoginWaiting
@@ -197,12 +196,12 @@ async def test_cli_sign_in(
     assert raw.startswith("v2.") and KEYS[login.service] not in raw
 
     read = await _run(user_id, connector_id, case.read)
-    assert json.loads(read.content)["ok"] is True, (read.content, journey_sim.unmatched())
+    assert _answer(read)["ok"] is True, (read.content, journey_sim.unmatched())
     assert case.read_expect in _visible(read)
     visible = _visible(read)
     if not case.reads_only:
         write = await _run(user_id, connector_id, case.write)
-        assert json.loads(write.content)["ok"] is True, (write.content, journey_sim.unmatched())
+        assert _answer(write)["ok"] is True, (write.content, journey_sim.unmatched())
         assert any(
             r["method"] == case.write_request[0]
             and r["path"] == case.write_request[1]

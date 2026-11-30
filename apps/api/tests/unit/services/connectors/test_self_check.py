@@ -1,13 +1,20 @@
 """A drafted connector is saved only if its verify call refuses a made-up key as an auth failure."""
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.models.connector_auth import CredentialField, FieldInput
 from app.models.connector_models import ConnectorSpec
 from app.services.connectors.runner import RunOutcome
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
-from app.services.connectors.self_check import BAD_KEY, verify_problem
+from app.services.connectors.self_check import (
+    BAD_KEY,
+    bad_credential,
+    key_credential,
+    probe_bad_key,
+    verify_problem,
+)
 from app.services.connectors.service import CallFailure, ConnectorCallResult
 from tests.connector_factories import make_connector_spec
 
@@ -105,3 +112,121 @@ async def test_a_verify_call_that_is_not_a_call_is_named_before_any_run() -> Non
     assert problem is not None
     assert "not a valid call" in problem
     run.assert_not_awaited()
+
+
+def _two_secret_spec(*extra: CredentialField) -> ConnectorSpec:
+    key = RESEND.key
+    assert key is not None
+    fields = [
+        CredentialField(name="access_id", label="Access ID"),
+        CredentialField(name="secret", label="Secret"),
+        *extra,
+    ]
+    auth = [key.model_copy(update={"fields": fields})]
+    return RESEND.model_copy(update={"auth": auth})
+
+
+def test_a_key_is_split_across_the_secret_fields_and_the_last_keeps_any_colons() -> None:
+    credential = key_credential(_two_secret_spec(), "id-1:se:cret")
+
+    assert credential.values == {"access_id": "id-1", "secret": "se:cret"}
+
+
+@pytest.mark.parametrize("placeholder", ["e.g. us-east-1", "eg. us-east-1", "us-east-1"])
+def test_a_text_field_takes_its_placeholder_without_the_example_prefix(placeholder: str) -> None:
+    region = CredentialField(
+        name="region", label="Region", input=FieldInput.TEXT, placeholder=placeholder
+    )
+
+    credential = key_credential(_two_secret_spec(region), "id-1:secret-1")
+
+    assert credential.values == {"access_id": "id-1", "secret": "secret-1", "region": "us-east-1"}
+
+
+@pytest.mark.parametrize("placeholder", [None, "", "e.g."])
+def test_a_text_field_with_no_example_takes_the_key_itself(placeholder: str | None) -> None:
+    region = CredentialField(
+        name="region", label="Region", input=FieldInput.TEXT, placeholder=placeholder
+    )
+
+    credential = key_credential(_two_secret_spec(region), "id-1:secret-1")
+
+    assert credential.values["region"] == "id-1:secret-1"
+
+
+def test_a_key_with_too_few_parts_says_how_many_it_needs() -> None:
+    with pytest.raises(ValueError, match=r"^the key needs 2 parts joined by ':'$"):
+        key_credential(_two_secret_spec(), "only-one")
+
+
+def test_a_connector_without_a_key_method_cannot_be_given_one() -> None:
+    cli = make_connector_spec("cli_login")
+    login_only = cli.model_copy(update={"auth": [cli.cli_login]})
+
+    with pytest.raises(ValueError, match=r"^this connector takes no key$"):
+        key_credential(login_only, "k")
+    with pytest.raises(ValueError, match=r"^this connector takes no key$"):
+        bad_credential(login_only, BAD_KEY)
+
+
+def test_the_made_up_key_fills_every_secret_field() -> None:
+    credential = bad_credential(_two_secret_spec(), BAD_KEY)
+
+    assert credential.values == {"access_id": BAD_KEY, "secret": BAD_KEY}
+
+
+async def test_the_made_up_key_runs_the_specs_verify_args_on_the_runner_it_was_given() -> None:
+    runner = MagicMock()
+    run = AsyncMock(return_value=_result(CallFailure.AUTH))
+
+    with patch(f"{MODULE}.run_with_credential", run):
+        await probe_bad_key(RESEND, runner=runner)
+
+    run.assert_awaited_once_with(
+        RESEND, RESEND.verify.args, key_credential(RESEND, BAD_KEY), runner=runner
+    )
+
+
+async def test_a_verify_call_that_needs_no_key_is_told_what_to_verify_with() -> None:
+    problem, _ = await _check(RESEND, _result(None, stdout="HTTP 200 ok"))
+
+    assert problem == (
+        "The verify call succeeded with a made-up key, so it never uses the credential. "
+        "Verify with an endpoint or command that reads the user's own account "
+        "(a /me, whoami or list call that needs the key)."
+    )
+
+
+async def test_a_failed_install_names_what_to_fix_in_full() -> None:
+    problem, _ = await _check(
+        RESEND,
+        _result(CallFailure.INSTALL, stderr="sha256   mismatch", outcome=RunOutcome.INSTALL_FAILED),
+    )
+
+    assert problem == (
+        "The verify call install failed: sha256 mismatch. "
+        "Fix the package names, versions or urls; "
+        "a package too heavy to install within the install limit needs another route, "
+        "such as the provider's REST API."
+    )
+
+
+async def test_a_verify_call_refused_for_another_reason_names_what_to_fix_in_full() -> None:
+    problem, _ = await _check(RESEND, _result(CallFailure.EXIT, stdout="HTTP 400 missing body"))
+
+    assert problem == (
+        "The verify call failed with a made-up key, but not as an auth refusal: "
+        "HTTP 400 missing body. "
+        "Fix the verify args or the key bindings so a wrong key is refused as 401/403 "
+        "(a malformed config, a missing body or a bad path fail first, and so would a real key)."
+    )
+
+
+async def test_an_inconclusive_check_is_logged_with_how_the_run_ended() -> None:
+    run = AsyncMock(side_effect=[_result(CallFailure.TIMEOUT, outcome=RunOutcome.TIMEOUT)])
+    with patch(f"{MODULE}.run_with_credential", run), patch(f"{MODULE}.log") as log:
+        await verify_problem(RESEND)
+
+    log.warning.assert_called_once_with(
+        "[INTEGRATION] Connector self-check inconclusive", outcome=RunOutcome.TIMEOUT
+    )

@@ -18,11 +18,17 @@ _ALIASES = {"ls": "list"}
 
 
 def _human_label(command_type: str) -> str:
-    """Word a stored approval's command type for a person: "POST /emails" is "Create emails", "pr create" is "Create pr"."""
+    """Word a stored approval's command type for a person: "POST /emails" is "Create emails", "pr create" is "Create pr", "api -X DELETE" is "Delete via api"."""
     method, _, path = command_type.partition(" /")
     if path and method in _REST_VERBS:
         return f"{_REST_VERBS[method]} {path}"
-    *objects, verb = command_type.split()
+    words = [word for word in command_type.split() if not word.startswith("-")]
+    if not words:
+        return command_type
+    *objects, verb = words
+    if objects and verb in _REST_VERBS:
+        command = " ".join(objects)
+        return f"{_REST_VERBS[verb]} via {command}"
     return " ".join([verb.capitalize(), *objects])
 
 

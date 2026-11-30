@@ -967,6 +967,23 @@ class TestTearingDownADeadIntegration:
         update_status.assert_awaited_once_with(USER_ID, INTEGRATION_ID, status)
         deleted.assert_awaited_once_with(INTEGRATION_ID)
 
+    async def test_the_registered_client_is_dropped_for_the_users_own_registration(self) -> None:
+        client = MCPClient(user_id=USER_ID)
+        with (
+            patch.object(client.token_store, "delete_credentials", AsyncMock()),
+            patch("app.services.mcp.mcp_client.DCRRegistrationStore") as registrations,
+            patch("app.services.mcp.mcp_client.delete_cache", new_callable=AsyncMock),
+            patch(
+                "app.services.mcp.mcp_client.update_user_integration_status",
+                new_callable=AsyncMock,
+            ),
+        ):
+            registrations.return_value.delete = AsyncMock()
+            await client._reset_to_disconnected(INTEGRATION_ID)
+
+        registrations.assert_called_once_with(USER_ID)
+        registrations.return_value.delete.assert_awaited_once_with(INTEGRATION_ID)
+
 
 class TestMCPClientGetTools:
     async def test_returns_tools_for_connected(self):
@@ -4903,7 +4920,7 @@ class TestMCPClientBuildOauthAuthUrl:
                     client.token_store, INTEGRATION_ID, "https://callback.com"
                 )
 
-    async def test_uses_dcr_client_id(self, dcr_get: AsyncMock):
+    async def test_uses_dcr_client_id(self, monkeypatch: pytest.MonkeyPatch, dcr_get: AsyncMock):
         client = MCPClient(user_id=USER_ID)
 
         resolved = MagicMock()
@@ -4928,7 +4945,9 @@ class TestMCPClientBuildOauthAuthUrl:
         ):
             mock_resolver.resolve = AsyncMock(return_value=resolved)
             dcr_get.return_value = DCRClientRegistration(client_id="dcr_id")
-            client.token_store.create_oauth_state = AsyncMock(return_value="state")
+            monkeypatch.setattr(
+                client.token_store, "create_oauth_state", AsyncMock(return_value="state")
+            )
 
             url = await build_oauth_auth_url(
                 client.token_store, INTEGRATION_ID, "https://callback.com"
@@ -5053,9 +5072,13 @@ class TestMCPClientHandleOauthCallback:
     # by the SDK OAuthMetadata model, so a discovery result without it can no
     # longer be constructed — enforced by the model, not handle_oauth_callback.
 
-    async def test_raises_when_no_client_id_for_exchange(self, dcr_get: AsyncMock):
+    async def test_raises_when_no_client_id_for_exchange(
+        self, monkeypatch: pytest.MonkeyPatch, dcr_get: AsyncMock
+    ):
         client = MCPClient(user_id=USER_ID)
-        client.token_store.verify_oauth_state = AsyncMock(return_value=(True, "verifier"))
+        monkeypatch.setattr(
+            client.token_store, "verify_oauth_state", AsyncMock(return_value=(True, "verifier"))
+        )
 
         resolved = MagicMock()
         resolved.mcp_config = _make_mcp_config(requires_auth=True)

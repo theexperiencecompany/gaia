@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.config.settings import settings
 from app.constants.connectors import CONNECTOR_NO_SANDBOX_MESSAGE
 from app.services.connectors import selection
 from app.services.connectors.docker_runner import DockerConnectorRunner
@@ -50,6 +51,6 @@ async def test_a_dev_stack_with_the_simulator_ca_runs_connectors_in_docker(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(selection, "use_local_sandbox", _local(False))
-    monkeypatch.setattr(selection.settings, "CONNECTOR_SIM_CA_PATH", "/tmp/provider-sim/ca.pem")
+    monkeypatch.setattr(settings, "CONNECTOR_SIM_CA_PATH", "/tmp/provider-sim/ca.pem")
 
     assert isinstance(await get_connector_runner(), DockerConnectorRunner)

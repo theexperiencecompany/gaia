@@ -152,7 +152,7 @@ def _auth_config(env: Mapping[str, str]) -> _AuthConfig:
 def _check_relative_to_base(path: str, auth: _AuthConfig) -> None:
     """Refuse a path that restarts base_url's own prefix, which would double it in the target."""
     prefix = auth.base_path.partition("/")[2].partition("/")[0]
-    if prefix and path.split("/", 2)[1] == prefix:
+    if prefix and path.removeprefix("/").partition("/")[0] == prefix:
         raise UsageError(
             f"path {path} repeats /{prefix}: paths are relative to {auth.base_url}, "
             "so write the part after it"

@@ -88,6 +88,17 @@ class TestResolveOAuthClient:
         assert client == OAuthClient("dcr-id", "dcr-secret")
         stored_registration.assert_awaited_once_with(INTEGRATION_ID, AUTHORIZE)
 
+    async def test_the_registration_is_read_for_the_user_the_client_is_resolved_for(self) -> None:
+        with patch("app.services.mcp.oauth_client.DCRRegistrationStore") as registrations:
+            registrations.return_value.get = AsyncMock(
+                return_value=DCRClientRegistration(client_id="dcr-id")
+            )
+            await resolve_oauth_client(
+                _store(), INTEGRATION_ID, _config(), _discovery(metadata_document=True), AUTHORIZE
+            )
+
+        registrations.assert_called_once_with("user-1")
+
     async def test_the_metadata_document_url_is_a_public_client(self) -> None:
         client = await resolve_oauth_client(
             _store(), INTEGRATION_ID, _config(), _discovery(metadata_document=True), AUTHORIZE

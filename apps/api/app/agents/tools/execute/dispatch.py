@@ -333,7 +333,6 @@ def _as_graph_call(tool: BaseTool, args: Mapping[str, object]) -> Mapping[str, o
     return {
         "type": GRAPH_TOOL_CALL_TYPE,
         "id": f"execute-{uuid.uuid4().hex}",
-        "name": tool.name,
         "args": args,
     }
 

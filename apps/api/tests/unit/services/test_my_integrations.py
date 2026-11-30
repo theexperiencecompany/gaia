@@ -13,7 +13,7 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.integrations import IntegrationStatus
-from app.models.connector_models import ConnectorCardInfo
+from app.models.connector_models import ConnectorCardInfo, KeyMethodCard
 from app.models.hil_models import HILPreferences
 from app.models.integration_models import (
     IntegrationResponse,
@@ -628,7 +628,7 @@ def _item(**overrides: object) -> MyIntegrationItem:
 def test_a_bearer_mcp_server_offers_its_token_as_the_one_key_method() -> None:
     [method] = _item(auth_type="bearer", requires_auth=True).connect_methods
 
-    assert method.kind == "key"
+    assert isinstance(method, KeyMethodCard)
     assert [(f.name, f.label) for f in method.fields] == [("bearer_token", "API token")]
 
 

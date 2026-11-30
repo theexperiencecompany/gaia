@@ -7,6 +7,7 @@ engine's children with it and nothing beside them.
 from __future__ import annotations
 
 import asyncio
+import errno
 import subprocess
 import sys
 from typing import Any, cast
@@ -218,7 +219,7 @@ def test_children_that_exit_while_being_stopped_are_skipped(
     gone, stubborn = MagicMock(), MagicMock()
     gone.terminate.side_effect = psutil.NoSuchProcess(1)
     stubborn.kill.side_effect = psutil.NoSuchProcess(2)
-    monkeypatch.setattr(process.psutil, "wait_procs", lambda procs, timeout: ([], procs))
+    monkeypatch.setattr(psutil, "wait_procs", lambda procs, timeout: ([], procs))
 
     process._stop_all([gone, stubborn])
 
@@ -234,7 +235,7 @@ def test_a_process_trees_memory_is_the_sum_of_its_members(monkeypatch: pytest.Mo
     root = MagicMock()
     root.memory_info.return_value.rss = 3 * 1024 * 1024
     root.children.return_value = [gone, child, grandchild]
-    monkeypatch.setattr(process.psutil, "Process", MagicMock(return_value=root))
+    monkeypatch.setattr(psutil, "Process", MagicMock(return_value=root))
 
     assert process_tree_rss_mb(1) == 6.0
     root.children.assert_called_once_with(recursive=True)
@@ -269,7 +270,7 @@ def _sampler_over(
 ) -> ProcessSampler:
     """Return a real sampler for pid whose process tree resolves to root."""
     process_of = MagicMock(return_value=root)
-    monkeypatch.setattr(process.psutil, "Process", process_of)
+    monkeypatch.setattr(psutil, "Process", process_of)
     sampler = ProcessSampler.for_pid(pid)
     assert sampler is not None
     # Aimed anywhere else, it reports another process's numbers as the engine's.
@@ -322,7 +323,7 @@ def test_a_busy_child_reads_busy_from_its_second_sample_and_an_exited_one_drops_
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     root = _PsProcess(1, 10.0, tree={2: 50.0, 3: 30.0})
-    monkeypatch.setattr(process.psutil, "Process", MagicMock(return_value=root))
+    monkeypatch.setattr(psutil, "Process", MagicMock(return_value=root))
     sampler = ProcessSampler(1)
 
     # The first sample primes each child, as psutil's first call on a process does.
@@ -351,7 +352,7 @@ async def test_a_tree_that_cannot_be_read_has_no_sample_and_says_whose(
 
 
 async def test_a_dead_pid_has_no_sampler_and_says_whose(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(process.psutil, "Process", MagicMock(side_effect=psutil.NoSuchProcess(1)))
+    monkeypatch.setattr(psutil, "Process", MagicMock(side_effect=psutil.NoSuchProcess(1)))
 
     async with captured_wide_event() as event:
         assert ProcessSampler.for_pid(1234) is None
@@ -362,5 +363,7 @@ async def test_a_dead_pid_has_no_sampler_and_says_whose(monkeypatch: pytest.Monk
 
 
 async def test_a_missing_engine_binary_is_named_in_the_error() -> None:
-    with pytest.raises(FileNotFoundError, match="/no/such/obscura"):
+    with pytest.raises(FileNotFoundError, match="/no/such/obscura") as raised:
         await spawn_engine(["/no/such/obscura", "serve"], None)
+
+    assert raised.value.errno == errno.ENOENT

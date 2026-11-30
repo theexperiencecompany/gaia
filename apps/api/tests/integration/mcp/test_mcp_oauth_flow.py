@@ -482,18 +482,25 @@ class TestTokenExchange:
     """Test handle_oauth_callback: code-for-token exchange with PKCE."""
 
     async def test_successful_token_exchange_stores_tokens(
-        self, dcr_delete: AsyncMock, dcr_get: AsyncMock
+        self, monkeypatch: pytest.MonkeyPatch, dcr_delete: AsyncMock, dcr_get: AsyncMock
     ):
         """Backgrounds the MCP connect to keep the OAuth redirect under ~1.5s; returns without awaiting it."""
         client = MCPClient(user_id="test-user")
         client.token_store = MCPTokenStore("test-user")
 
         # Verify state succeeds, returns code_verifier
-        client.token_store.verify_oauth_state = AsyncMock(return_value=(True, "test-code-verifier"))
-        client.token_store.store_oauth_tokens = AsyncMock()
-        client.token_store.get_and_delete_oauth_nonce = AsyncMock(return_value=None)
+        monkeypatch.setattr(
+            client.token_store,
+            "verify_oauth_state",
+            AsyncMock(return_value=(True, "test-code-verifier")),
+        )
+        stored_tokens = AsyncMock()
+        monkeypatch.setattr(client.token_store, "store_oauth_tokens", stored_tokens)
+        monkeypatch.setattr(
+            client.token_store, "get_and_delete_oauth_nonce", AsyncMock(return_value=None)
+        )
         dcr_get.return_value = DCRClientRegistration(client_id="dcr-cid")
-        client.token_store.delete_credentials = AsyncMock()
+        monkeypatch.setattr(client.token_store, "delete_credentials", AsyncMock())
 
         resolved = MagicMock()
         resolved.mcp_config = _make_mcp_config()
@@ -559,8 +566,8 @@ class TestTokenExchange:
             ToolsSetup.RUNNING,
         )
         # Verify tokens were stored with correct values
-        client.token_store.store_oauth_tokens.assert_awaited_once()
-        call_kwargs = client.token_store.store_oauth_tokens.call_args[1]
+        stored_tokens.assert_awaited_once()
+        call_kwargs = stored_tokens.call_args[1]
         assert call_kwargs["integration_id"] == "exchange-int"
         assert call_kwargs["access_token"] == "new-access-token"
         assert call_kwargs["refresh_token"] == "new-refresh-token"
@@ -582,13 +589,19 @@ class TestTokenExchange:
                 connect_after_oauth=client.connect_after_oauth,
             )
 
-    async def test_token_exchange_handles_server_error(self, dcr_get: AsyncMock):
+    async def test_token_exchange_handles_server_error(
+        self, monkeypatch: pytest.MonkeyPatch, dcr_get: AsyncMock
+    ):
         """When token endpoint returns error, ValueError with details is raised."""
         client = MCPClient(user_id="test-user")
         client.token_store = MCPTokenStore("test-user")
-        client.token_store.verify_oauth_state = AsyncMock(return_value=(True, "verifier"))
+        monkeypatch.setattr(
+            client.token_store, "verify_oauth_state", AsyncMock(return_value=(True, "verifier"))
+        )
         dcr_get.return_value = DCRClientRegistration(client_id="cid")
-        client.token_store.get_and_delete_oauth_nonce = AsyncMock(return_value=None)
+        monkeypatch.setattr(
+            client.token_store, "get_and_delete_oauth_nonce", AsyncMock(return_value=None)
+        )
 
         resolved = MagicMock()
         resolved.mcp_config = _make_mcp_config()
@@ -628,13 +641,19 @@ class TestTokenExchange:
                     connect_after_oauth=client.connect_after_oauth,
                 )
 
-    async def test_token_exchange_validates_token_type(self, dcr_get: AsyncMock):
+    async def test_token_exchange_validates_token_type(
+        self, monkeypatch: pytest.MonkeyPatch, dcr_get: AsyncMock
+    ):
         """OAuthToken.model_validate's token_type is Literal["Bearer"], so a non-Bearer response fails as a pydantic ValidationError."""
         client = MCPClient(user_id="test-user")
         client.token_store = MCPTokenStore("test-user")
-        client.token_store.verify_oauth_state = AsyncMock(return_value=(True, "verifier"))
+        monkeypatch.setattr(
+            client.token_store, "verify_oauth_state", AsyncMock(return_value=(True, "verifier"))
+        )
         dcr_get.return_value = DCRClientRegistration(client_id="cid")
-        client.token_store.get_and_delete_oauth_nonce = AsyncMock(return_value=None)
+        monkeypatch.setattr(
+            client.token_store, "get_and_delete_oauth_nonce", AsyncMock(return_value=None)
+        )
 
         resolved = MagicMock()
         resolved.mcp_config = _make_mcp_config()
@@ -686,12 +705,17 @@ class TestTokenExchange:
 class TestTokenRefresh:
     """Test try_refresh_token: expired token refresh via refresh_token grant."""
 
-    async def test_successful_refresh_stores_new_tokens(self, dcr_get: AsyncMock):
+    async def test_successful_refresh_stores_new_tokens(
+        self, monkeypatch: pytest.MonkeyPatch, dcr_get: AsyncMock
+    ):
         """Successful refresh stores new access and refresh tokens."""
         token_store = MCPTokenStore("test-user")
-        token_store.get_refresh_token = AsyncMock(return_value="old-refresh-token")
+        monkeypatch.setattr(
+            token_store, "get_refresh_token", AsyncMock(return_value="old-refresh-token")
+        )
         dcr_get.return_value = DCRClientRegistration(client_id="dcr-cid", client_secret=None)
-        token_store.store_oauth_tokens = AsyncMock()
+        stored_tokens = AsyncMock()
+        monkeypatch.setattr(token_store, "store_oauth_tokens", stored_tokens)
 
         mcp_config = _make_mcp_config()
         oauth_config = _make_oauth_discovery()
@@ -716,8 +740,8 @@ class TestTokenRefresh:
             result = await try_refresh_token(token_store, "refresh-int", mcp_config, oauth_config)
 
         assert result is True
-        token_store.store_oauth_tokens.assert_awaited_once()
-        call_kwargs = token_store.store_oauth_tokens.call_args[1]
+        stored_tokens.assert_awaited_once()
+        call_kwargs = stored_tokens.call_args[1]
         assert call_kwargs["access_token"] == "refreshed-access-token"
         assert call_kwargs["refresh_token"] == "new-refresh-token"
         assert call_kwargs["expires_at"] is not None
@@ -734,10 +758,14 @@ class TestTokenRefresh:
 
         assert result is False
 
-    async def test_refresh_fails_on_server_error(self, dcr_get: AsyncMock):
+    async def test_refresh_fails_on_server_error(
+        self, monkeypatch: pytest.MonkeyPatch, dcr_get: AsyncMock
+    ):
         """When token endpoint returns non-200, refresh returns False."""
         token_store = MCPTokenStore("test-user")
-        token_store.get_refresh_token = AsyncMock(return_value="valid-refresh")
+        monkeypatch.setattr(
+            token_store, "get_refresh_token", AsyncMock(return_value="valid-refresh")
+        )
         dcr_get.return_value = DCRClientRegistration(client_id="cid")
 
         mcp_config = _make_mcp_config()
@@ -759,11 +787,16 @@ class TestTokenRefresh:
 
         assert result is False
 
-    async def test_refresh_fails_without_client_id(self, dcr_get: AsyncMock):
+    async def test_refresh_fails_without_client_id(
+        self, monkeypatch: pytest.MonkeyPatch, dcr_get: AsyncMock
+    ):
         """When no client_id can be resolved, refresh fails and keeps the grant: a config gap is fixable."""
         token_store = MCPTokenStore("test-user")
-        token_store.get_refresh_token = AsyncMock(return_value="valid-refresh")
-        token_store.forget_rejected_grant = AsyncMock()
+        monkeypatch.setattr(
+            token_store, "get_refresh_token", AsyncMock(return_value="valid-refresh")
+        )
+        forgotten = AsyncMock()
+        monkeypatch.setattr(token_store, "forget_rejected_grant", forgotten)
 
         # No client_id anywhere
         mcp_config = _make_mcp_config(client_id=None)
@@ -772,7 +805,7 @@ class TestTokenRefresh:
         result = await try_refresh_token(token_store, "no-cid-int", mcp_config, oauth_config)
 
         assert result is False
-        token_store.forget_rejected_grant.assert_not_awaited()
+        forgotten.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------
@@ -784,11 +817,17 @@ class TestTokenRefresh:
 class TestTokenRevocation:
     """Test revoke_tokens: RFC 7009 token revocation."""
 
-    async def test_revoke_tokens_calls_revocation_endpoint(self, dcr_get: AsyncMock):
+    async def test_revoke_tokens_calls_revocation_endpoint(
+        self, monkeypatch: pytest.MonkeyPatch, dcr_get: AsyncMock
+    ):
         """revoke_tokens sends revocation requests for both tokens."""
         token_store = MCPTokenStore("test-user")
-        token_store.get_refresh_token = AsyncMock(return_value="refresh-to-revoke")
-        token_store.get_oauth_token = AsyncMock(return_value="access-to-revoke")
+        monkeypatch.setattr(
+            token_store, "get_refresh_token", AsyncMock(return_value="refresh-to-revoke")
+        )
+        monkeypatch.setattr(
+            token_store, "get_oauth_token", AsyncMock(return_value="access-to-revoke")
+        )
         dcr_get.return_value = DCRClientRegistration(client_id="cid")
 
         mcp_config = _make_mcp_config()
@@ -821,11 +860,13 @@ class TestTokenRevocation:
         # Should not raise or call any HTTP
         await revoke_tokens(token_store, "no-revoke-int", mcp_config, oauth_config)
 
-    async def test_revoke_handles_server_failure_gracefully(self, dcr_get: AsyncMock):
+    async def test_revoke_handles_server_failure_gracefully(
+        self, monkeypatch: pytest.MonkeyPatch, dcr_get: AsyncMock
+    ):
         """Token revocation failure is logged but does not raise."""
         token_store = MCPTokenStore("test-user")
-        token_store.get_refresh_token = AsyncMock(return_value="rt")
-        token_store.get_oauth_token = AsyncMock(return_value="at")
+        monkeypatch.setattr(token_store, "get_refresh_token", AsyncMock(return_value="rt"))
+        monkeypatch.setattr(token_store, "get_oauth_token", AsyncMock(return_value="at"))
 
         mcp_config = _make_mcp_config()
         oauth_config = _make_oauth_discovery()

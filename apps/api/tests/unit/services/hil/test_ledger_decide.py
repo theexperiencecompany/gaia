@@ -1706,6 +1706,19 @@ class TestRedeemOutcomes:
         assert stands.outcome is ApprovalOutcome.APPROVED
         assert stands.action is ActionResult.EXECUTED
 
+    async def test_a_redeemed_call_hands_back_the_terminal_view_it_ran_with(
+        self, seams: LedgerSeams
+    ) -> None:
+        terminal = {"command": "gh pr create", "stdout": "ok", "stderr": "", "exit_code": 0}
+        seams.rows["ap_1"] = _doc(outcome=ApprovalOutcome.APPROVED, action=None)
+        seams.dispatch.return_value = MagicMock(
+            ok=True, output="sent", error=None, artifact=terminal
+        )
+
+        result = await self._redeem(caller="gmail_conv-1")
+
+        assert result.artifact == terminal
+
     async def test_another_worker_cannot_redeem(self, seams: LedgerSeams) -> None:
         seams.rows["ap_1"] = _doc(outcome=ApprovalOutcome.APPROVED, action=None)
 
