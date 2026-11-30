@@ -50,7 +50,7 @@ from app.services.briefing.view import briefing_card
 from app.workers.brief_slots import slot_minute
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.briefings import BriefingOpened, BriefingPostmarksViewed
-from tests.briefing_helpers import make_schedule
+from tests.brief_schedule_helpers import make_schedule
 from tests.conftest import FAKE_USER
 from tests.helpers import captured_wide_event
 

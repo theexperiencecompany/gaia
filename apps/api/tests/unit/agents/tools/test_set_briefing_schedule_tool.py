@@ -15,13 +15,8 @@ from app.models.brief_settings_models import (
 from app.models.user_models import UserDocument
 from app.services.briefing.schedule import BriefDeliveryWorkflowsError
 from app.workers.brief_slots import slot_minute
-from tests.briefing_helpers import (
-    NO_BRIEFS,
-    WEEKLY_ONLY,
-    briefs_on,
-    daily_brief,
-    weekly_brief,
-)
+from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY, daily_brief, weekly_brief
+from tests.briefing_helpers import briefs_on
 from tests.factories import make_user_id
 from tests.helpers import captured_wide_event
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from tests.briefing_helpers import make_schedule
+from tests.brief_schedule_helpers import make_schedule
 from tests.briefing_run_world import (
     BRIEF_ID,
     BRIEF_LINK,

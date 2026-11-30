@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from tests.briefing_helpers import WEEKLY_ONLY
+from tests.brief_schedule_helpers import WEEKLY_ONLY
 from tests.briefing_run_world import (
     BRIEF_ID,
     CHART,

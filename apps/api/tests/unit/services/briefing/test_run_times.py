@@ -4,7 +4,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pytest
-from tests.briefing_helpers import NO_BRIEFS, WEEKDAYS, WEEKLY_ONLY, make_schedule
+from tests.brief_schedule_helpers import NO_BRIEFS, WEEKDAYS, WEEKLY_ONLY, make_schedule
 
 from app.constants.briefing import (
     DAILY_BRIEFING_WORKFLOW_KEY,

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from tests.briefing_helpers import make_schedule
+from tests.brief_schedule_helpers import make_schedule
 from tests.briefing_run_world import (
     DAY_START,
     DORMANT_SINCE,

@@ -31,7 +31,8 @@ from app.schemas.integrations.responses import (
 import app.services.workflow.service  # noqa: F401  # side-effect import breaks the documented circular-dependency chain
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.workflows import WorkflowCreated
-from tests.briefing_helpers import NO_BRIEFS, WEEKLY_ONLY, briefs_on
+from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY
+from tests.briefing_helpers import briefs_on
 from tests.helpers import captured_wide_event
 
 # ---------------------------------------------------------------------------

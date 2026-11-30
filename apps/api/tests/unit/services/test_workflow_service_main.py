@@ -62,7 +62,8 @@ from app.utils.errors import AppError
 from app.utils.exceptions import TriggerRegistrationError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.triggers import TriggerGateEdited
-from tests.briefing_helpers import NO_BRIEFS, briefs_on
+from tests.brief_schedule_helpers import NO_BRIEFS
+from tests.briefing_helpers import briefs_on
 from tests.helpers import UNKNOWN_USER_ID, users_get
 
 # ---------------------------------------------------------------------------

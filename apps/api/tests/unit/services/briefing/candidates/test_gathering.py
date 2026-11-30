@@ -11,12 +11,8 @@ import pytest
 from tests.factories import make_user_id
 from tests.helpers import captured_wide_event
 
-from app.constants.briefing import (
-    BRIEF_POOL_PER_APP,
-    BRIEF_POOL_PER_SOURCE,
-    BriefAction,
-    BriefItemSource,
-)
+from app.constants import briefing as briefing_constants
+from app.constants.briefing import BRIEF_POOL_PER_SOURCE, BriefAction, BriefItemSource
 from app.constants.todos import GAIA_TRACKED_LABEL, NEEDS_REPLY_LABEL, WaitingOn
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.reminders import reminder_repository
@@ -529,18 +525,18 @@ class TestEachSourceIsCappedByRank:
     async def test_a_flooded_source_keeps_its_most_important_finds_and_others_keep_theirs(
         self,
     ) -> None:
-        normal = [_app_signal(n) for n in range(BRIEF_POOL_PER_APP)]
+        normal = [_app_signal(n) for n in range(briefing_constants.BRIEF_POOL_PER_APP)]
         high = [_app_signal(n, SignalImportance.HIGH) for n in range(100, 102)]
         linear = [_app_signal(n, app="Linear") for n in range(200, 202)]
 
         async with captured_wide_event() as event:
             gathered = await _gathered_signals(*normal, *high, *linear)
 
-        assert list(gathered.pool) == list(range(1, BRIEF_POOL_PER_APP + 4))
+        assert list(gathered.pool) == list(range(1, briefing_constants.BRIEF_POOL_PER_APP + 4))
         assert _titles(gathered, "gmail") == [
             "Gmail 100",
             "Gmail 101",
-            *(f"Gmail {n}" for n in range(BRIEF_POOL_PER_APP - 2)),
+            *(f"Gmail {n}" for n in range(briefing_constants.BRIEF_POOL_PER_APP - 2)),
         ]
         assert _titles(gathered, "linear") == ["Linear 200", "Linear 201"]
         assert [c.title for c in gathered.pool.values() if c.is_event] == ["Board call"]
@@ -582,7 +578,7 @@ class TestEachSourceIsCappedByRank:
 
         gathered = await _gathered_signals(*linear, *slack)
 
-        assert len(_titles(gathered, "linear")) == BRIEF_POOL_PER_APP <= 8
+        assert len(_titles(gathered, "linear")) == briefing_constants.BRIEF_POOL_PER_APP <= 8
         assert _titles(gathered, "slack") == ["Slack 100", "Slack 101"]
 
     async def test_a_pool_within_its_caps_drops_nothing_and_says_nothing(self) -> None:

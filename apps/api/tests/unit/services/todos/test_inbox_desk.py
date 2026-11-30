@@ -41,7 +41,7 @@ from app.services.todos.inbox_desk import (
 from app.services.tracked_todo_service import TrackedTodoService, starting_canvas
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosInboxDeskProvisioned
-from tests.briefing_helpers import make_schedule
+from tests.brief_schedule_helpers import make_schedule
 from tests.helpers import captured_wide_event, local_timezone
 
 MODULE = "app.services.todos.inbox_desk"

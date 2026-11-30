@@ -30,7 +30,7 @@ from app.workers.tasks import day_zero_hello_tasks as hello
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.briefings import BriefingDayZeroHelloSent
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
-from tests.briefing_helpers import NO_BRIEFS, WEEKLY_ONLY, make_schedule
+from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY, make_schedule
 from tests.factories import make_user_id
 from tests.helpers import WideEventRecorder
 

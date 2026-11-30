@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import call
 
 import pytest
-from tests.briefing_helpers import make_schedule
+from tests.brief_schedule_helpers import make_schedule
 from tests.briefing_run_world import (
     DATE,
     DORMANT_SINCE,

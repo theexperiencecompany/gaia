@@ -49,7 +49,8 @@ from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosChatOpened, TodosToggled
 from shared.py.analytics.catalog.triggers import TriggerGateEdited
-from tests.briefing_helpers import NO_BRIEFS, WEEKLY_ONLY, briefs_on, make_schedule
+from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY, make_schedule
+from tests.briefing_helpers import briefs_on
 from tests.conftest import FAKE_USER
 
 TODOS_ENDPOINT = "app.api.v1.endpoints.todos"

@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
-from tests.briefing_helpers import WEEKLY_ONLY
+from tests.brief_schedule_helpers import WEEKLY_ONLY
 from tests.factories import make_user_id
 import time_machine
 

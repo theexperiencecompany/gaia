@@ -41,7 +41,8 @@ from shared.py.analytics.catalog.workflows import (
     WorkflowPublished,
 )
 from shared.py.wide_events import WorkflowContext, log
-from tests.briefing_helpers import NO_BRIEFS, WEEKDAYS, WEEKLY_ONLY, briefs_on
+from tests.brief_schedule_helpers import NO_BRIEFS, WEEKDAYS, WEEKLY_ONLY
+from tests.briefing_helpers import briefs_on
 from tests.conftest import FAKE_USER
 from tests.helpers import users_get
 

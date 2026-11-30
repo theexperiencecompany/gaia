@@ -13,7 +13,7 @@ import pytest
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.models.briefing_state_models import BriefingStateUpdate
 from app.scripts.delete_user_account import _delete_mongo_data, _Footprint, _mongo_inventory
-from tests.briefing_helpers import make_schedule
+from tests.brief_schedule_helpers import make_schedule
 from tests.helpers import worker_mongo_db_name
 
 _EMAIL = "erased@example.com"

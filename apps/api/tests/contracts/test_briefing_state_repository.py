@@ -17,7 +17,7 @@ from app.models.briefing_state_models import (
     BriefingWindDown,
     ShuffleBag,
 )
-from tests.briefing_helpers import NO_BRIEFS, make_schedule
+from tests.brief_schedule_helpers import NO_BRIEFS, make_schedule
 
 USER = "64f1c0ffee0000000000aaa1"
 OTHER = "64f1c0ffee0000000000aaa2"

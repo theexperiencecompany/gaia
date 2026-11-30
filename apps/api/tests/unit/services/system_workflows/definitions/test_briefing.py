@@ -26,7 +26,7 @@ from app.services.system_workflows.definitions.briefing import (
     BRIEFING_SYSTEM_WORKFLOWS,
 )
 from app.workers.brief_slots import slot_minute
-from tests.briefing_helpers import WEEKDAYS
+from tests.brief_schedule_helpers import WEEKDAYS
 from tests.factories import make_user_id
 
 

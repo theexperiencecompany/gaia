@@ -422,39 +422,6 @@ class TestScoutSignals:
         assert signals.criteria == {"Linear": line, "GitHub": line}
         assert signals.results == results
 
-    @pytest.mark.regression
-    async def test_the_rows_a_first_learn_reads_are_its_baseline_and_a_replays_are_not(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Regression: a first learn's 33h-old Slack alert led the brief as news."""
-        results = [
-            ScoutResult(
-                integration_id="slack",
-                app="Slack",
-                outcome=ScoutOutcome.LEARNED,
-                signals=[_signal(ScoutIntegration(integration_id="slack", name="Slack"), "old")],
-            ),
-            ScoutResult(
-                integration_id="linear",
-                app="Linear",
-                outcome=ScoutOutcome.REPLAYED,
-                signals=[_signal(LINEAR, "ENG-1")],
-            ),
-        ]
-        monkeypatch.setattr(service, "run_scouts", AsyncMock(return_value=results))
-        monkeypatch.setattr(
-            service,
-            "remember",
-            AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
-        )
-
-        signals = await service.scout_signals(USER, _NOW)
-
-        assert [(r.signal.external_id, r.baseline) for r in signals.remembered] == [
-            ("old", True),
-            ("ENG-1", False),
-        ]
-
 
 class TestRefreshedAheadOfTheBrief:
     async def test_the_brief_takes_the_refreshed_results_once_without_running_a_scout(

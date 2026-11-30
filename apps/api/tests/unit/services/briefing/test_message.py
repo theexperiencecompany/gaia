@@ -5,13 +5,12 @@ from tests.briefing_factories import make_briefing_payload
 
 from app.constants.briefing import BriefingKind
 from app.models.brief_payload_models import NewStamp
+from app.services.briefing import message as briefing_message
 from app.services.briefing.message import (
     brief_message,
-    brief_title,
     chat_text,
     delivered_message,
     email_subject,
-    notification_body,
     preheader,
 )
 from app.utils.message_breaks import split_message_bubbles
@@ -36,10 +35,10 @@ class TestBriefTitle:
         self, kind: BriefingKind, on: str, title: str
     ) -> None:
         """Regression: the title was the headline, so nothing said it was the daily brief."""
-        assert brief_title(kind, make_briefing_payload(date=on)) == title
+        assert briefing_message.brief_title(kind, make_briefing_payload(date=on)) == title
 
     def test_the_notification_body_opens_on_the_headline_then_the_message(self) -> None:
-        assert notification_body(_BRIEF) == f"The deck, then Sequoia\n\n{_MESSAGE}"
+        assert briefing_message.notification_body(_BRIEF) == f"The deck, then Sequoia\n\n{_MESSAGE}"
 
 
 @pytest.mark.unit

@@ -6,7 +6,7 @@ from datetime import UTC, datetime, time
 from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
-from tests.briefing_helpers import NO_BRIEFS, WEEKLY_ONLY, daily_brief, weekly_brief
+from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY, daily_brief, weekly_brief
 from tests.factories import make_user_id
 from tests.helpers import captured_wide_event
 import time_machine
