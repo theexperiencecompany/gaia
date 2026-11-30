@@ -77,14 +77,15 @@ def _one_per_provider(
     """Pair the best item per provider for query with the ids of the others it stands for."""
     words = request_words(query)
     ranked = sorted(items, key=lambda item: surface_rank(item.id, item.name, words))
-    alternatives: dict[str, list[str]] = {}
-    leads: dict[str, MyIntegrationItem] = {}
+    leads: dict[str, tuple[MyIntegrationItem, list[str]]] = {}
     for item in ranked:
         integration = get_integration_by_id(item.id)
         provider = integration.provider_key if integration else item.id
-        if leads.setdefault(provider, item) is not item:
-            alternatives.setdefault(provider, []).append(item.id)
-    return [(lead, alternatives.get(provider, [])) for provider, lead in leads.items()]
+        if provider in leads:
+            leads[provider][1].append(item.id)
+        else:
+            leads[provider] = (item, [])
+    return list(leads.values())
 
 
 def _own_hit(item: MyIntegrationItem, alternatives: list[str]) -> FoundIntegration:

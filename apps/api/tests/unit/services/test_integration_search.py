@@ -446,6 +446,18 @@ class TestOneHitPerProvider:
         assert by_id["github-cli"]["alternatives"] == ["github"]
         assert "alternatives" not in by_id["notion"]
 
+    async def test_a_surface_named_only_by_its_display_name_ranks_first(
+        self, seams: _Seams
+    ) -> None:
+        seams.mine = [
+            _mine("ghtool", name="Tool", description="a hub cli"),
+            _mine("hubx", name="Hub CLI", description="gh"),
+        ]
+
+        result = await find_integrations(USER, "hub cli")
+
+        assert [hit["id"] for hit in result["integrations"]] == ["hubx", "ghtool"]
+
     async def test_a_named_surface_wins_over_the_sibling_ranked_first(self, seams: _Seams) -> None:
         seams.mine = [
             _mine("github", name="GitHub", description="repos"),

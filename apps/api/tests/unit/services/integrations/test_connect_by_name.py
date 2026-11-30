@@ -147,10 +147,12 @@ async def test_a_catalog_integration_hands_off_to_the_connect_step(
 
 
 async def test_a_near_miss_name_reaches_its_catalog_connector(seams: SimpleNamespace) -> None:
-    outcome = await connect_by_name(USER_ID, "flyio")
+    outcome = await connect_by_name(USER_ID, "flyio", mode=ConnectMode.ADD_ACCOUNT, account="work")
 
     assert outcome.kind is ConnectKind.NEEDS_CONNECTION
     assert outcome.integration_id == "flyctl"
+    connector, *rest = seams.step.await_args.args
+    assert (connector.id, rest) == ("flyctl", [USER_ID, ConnectMode.ADD_ACCOUNT, "work"])
     _assert_nothing_written(seams)
 
 
@@ -470,6 +472,13 @@ async def test_no_match_and_no_url_needs_a_server_url(seams: SimpleNamespace) ->
         "No integration or Composio toolkit matched 'Obscure App', and no MCP server URL was given."
     )
     assert "bind define_connector and fetch_webpages" in outcome.message
+    assert "retrieve_tools call by exact name (no search), read the provider's docs" in (
+        outcome.message
+    )
+    assert "docs with fetch_webpages, then call define_connector" in outcome.message
+    assert "through its CLI, REST API or SDK. That shows the user its connect card" in (
+        outcome.message
+    )
     assert "then call define_connector" in outcome.message
     assert "never ask the user whether to set it up" in outcome.message
     seams.find_toolkit.assert_awaited_once_with("Obscure App")
