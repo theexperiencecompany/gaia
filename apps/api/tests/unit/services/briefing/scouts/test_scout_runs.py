@@ -50,7 +50,7 @@ from app.models.scout_models import (
     SignalSource,
 )
 from app.models.user_models import UserDocument
-from app.services.briefing.scouts import service
+from app.services.briefing.scouts import learning, replay, service, turn
 from app.services.briefing.scouts.learn import Learned
 from app.services.briefing.scouts.spend import ScoutSpend
 from app.services.briefing.scouts.tools import ScoutIntegration, ScoutTools
@@ -284,7 +284,7 @@ def scouts(
         return s.plan is PlanType.PRO
 
     monkeypatch.setattr(service, "scout_integrations", integrations)
-    monkeypatch.setattr(service, "scout_tools", tools)
+    monkeypatch.setattr(turn, "scout_tools", tools)
     monkeypatch.setattr(scouts_repository, "find_for", find_for)
     monkeypatch.setattr(scouts_repository, "replace", s.replace)
     monkeypatch.setattr(scouts_repository, "count_on_recipe", s.count_on_recipe)
@@ -292,8 +292,8 @@ def scouts(
     monkeypatch.setattr(scout_recipes_repository, "find_shared", s.find_shared)
     monkeypatch.setattr(scout_recipes_repository, "get", s.get_recipe)
     monkeypatch.setattr(scout_recipes_repository, "add_failed_user", s.add_failed_user)
-    monkeypatch.setattr(service, "learn_scout", s.learn)
-    monkeypatch.setattr(service, "watch", s.watch)
+    monkeypatch.setattr(learning, "learn_scout", s.learn)
+    monkeypatch.setattr(replay, "watch", s.watch)
     monkeypatch.setattr(service, "activity_status_of", activity)
     monkeypatch.setattr(service, "is_paid", paid)
     with time_machine.travel(_NOW, tick=False):
@@ -927,7 +927,7 @@ class TestScoutsRunTogether:
         scouts.keep(_scout(GITHUB))
         scouts.keep(_scout(LINEAR))
         monkeypatch.setattr(service, "SCOUT_CONCURRENCY", 1)
-        monkeypatch.setattr(service, "SCOUT_TURN_TIMEOUT", timedelta(seconds=0.05))
+        monkeypatch.setattr(turn, "SCOUT_TURN_TIMEOUT", timedelta(seconds=0.05))
 
         async def watch(user: Any, user_id: str, frozen: FrozenWatch, tools: ScoutTools) -> Any:
             if frozen.integration.integration_id == "github":
@@ -982,7 +982,7 @@ class TestScoutsRunTogether:
         self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         scouts.keep(_scout(LINEAR))
-        monkeypatch.setattr(service, "SCOUT_TURN_TIMEOUT", timedelta(milliseconds=20))
+        monkeypatch.setattr(turn, "SCOUT_TURN_TIMEOUT", timedelta(milliseconds=20))
         monkeypatch.setattr(service, "SCOUT_TIME_CAP", timedelta(seconds=60))
 
         async def watch(user: Any, user_id: str, frozen: FrozenWatch, tools: ScoutTools) -> Any:
@@ -1048,7 +1048,7 @@ class TestOneScoutFailing:
         scouts.integrations = [GITHUB, LINEAR]
         scouts.keep(_scout(GITHUB))
         scouts.keep(_scout(LINEAR))
-        monkeypatch.setattr(service, "SCOUT_TURN_TIMEOUT", timedelta(milliseconds=50))
+        monkeypatch.setattr(turn, "SCOUT_TURN_TIMEOUT", timedelta(milliseconds=50))
 
         github, linear = await service.run_scouts(USER)
 
