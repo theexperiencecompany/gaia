@@ -1,0 +1,38 @@
+"""A learned watch is shared only when its calls carry nothing read from the learner's own data."""
+
+from app.models.playbook_models import ToolStep
+from app.services.briefing.scouts.freeze import LearnCall
+from app.services.briefing.scouts.shared import is_shared
+from app.services.workflow.playbook.evaluator import PlaybookUser
+
+ADA = PlaybookUser(email="ada@example.com", name="Ada", timezone="UTC")
+_TEAMS = LearnCall(
+    tool_name="list_teams", args={}, result={"data": [{"id": "team-7f3", "name": "Core"}]}
+)
+
+
+def test_calls_of_plain_words_and_placeholders_are_shared() -> None:
+    steps = [
+        ToolStep(id="mine", tool="list_issues", args={"assignee": "me", "state": "open"}),
+        ToolStep(id="by", tool="search", args={"query": "$user.email", "limit": 5}),
+    ]
+
+    assert is_shared(steps, [_TEAMS], ADA) is True
+
+
+def test_a_call_naming_an_id_an_earlier_call_returned_is_the_learners_alone() -> None:
+    steps = [ToolStep(id="team", tool="list_issues_by_team", args={"team_id": "team-7f3"})]
+
+    assert is_shared(steps, [_TEAMS], ADA) is False
+
+
+def test_a_call_naming_the_learners_own_email_is_theirs_alone() -> None:
+    steps = [ToolStep(id="mine", tool="search", args={"query": {"author": "Ada@Example.com"}})]
+
+    assert is_shared(steps, [], ADA) is False
+
+
+def test_a_name_an_app_returned_outside_an_id_key_does_not_make_it_personal() -> None:
+    steps = [ToolStep(id="core", tool="search", args={"label": "Core"})]
+
+    assert is_shared(steps, [_TEAMS], ADA) is True

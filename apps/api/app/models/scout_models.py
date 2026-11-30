@@ -21,7 +21,7 @@ from pydantic import (
 )
 
 from app.constants.scouts import SCOUT_CRITERION_MAX_CHARS
-from app.models.document_models import UserScopedDocument
+from app.models.document_models import MongoDocument, UserScopedDocument
 from app.models.playbook_models import MAX_FOR_EACH_ITEMS, ForEachStep, PlaybookBody, ToolStep
 
 
@@ -229,19 +229,53 @@ class ScoutStatus(StrEnum):
     LEARN_FAILED = "learn_failed"
 
 
+class ScoutWatch(BaseModel):
+    """A learned watch: the calls a scout replays, where their results hold items, and how to judge them."""
+
+    playbook: PlaybookBody
+    sources: list[SignalSource] = Field(default_factory=list)
+    criteria: ScoutCriteria
+
+
+class ScoutRecipeDocument(MongoDocument):
+    """A learned watch for one integration's tool list, replayed by every user who adopts it.
+
+    Keyed by (integration_id, tool_fingerprint, user_id). user_id is None on a shared recipe,
+    one whose calls carry no value read from the learner's own data, so any user of the
+    integration replays it as is; a recipe that does carry one is that user's alone (and goes
+    with their account). watch is None when the app has nothing to watch. failed_user_ids
+    names the users whose replays failed it since it was learned.
+    """
+
+    integration_id: str
+    tool_fingerprint: str
+    user_id: str | None = None
+    watch: ScoutWatch | None = None
+    learned_at: datetime
+    failed_user_ids: list[str] = Field(default_factory=list)
+
+
+class ScoutRecipeUpdate(BaseModel):
+    """A recipe is replaced whole on every learn; failures are added by their own writer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class ScoutDocument(UserScopedDocument):
     """One user's scout for one integration, keyed by (user_id, integration_id).
 
-    tool_fingerprint is the integration's tool list when the scout learned; a different
-    list means the frozen calls may no longer exist, so the scout learns again. A failed
-    learn waits until next_learn_at, unless the tools change: a working scout keeps its
-    frozen calls meanwhile, any other is left LEARN_FAILED. failed_replays counts briefs in
-    a row its app did not answer.
+    tool_fingerprint is the integration's tool list when the scout learned or adopted; a
+    different list means the frozen calls may no longer exist, so the scout adopts or learns
+    again. A watching scout replays the recipe named by recipe_id (a scout stored before
+    recipes carries its own playbook, sources and criteria instead). A failed learn waits
+    until next_learn_at, unless the tools change: a working scout keeps its watch meanwhile,
+    any other is left LEARN_FAILED. failed_replays counts briefs in a row its app did not answer.
     """
 
     integration_id: str
     status: ScoutStatus
     tool_fingerprint: str
+    recipe_id: str | None = None
     playbook: PlaybookBody | None = None
     sources: list[SignalSource] = Field(default_factory=list)
     #: The learn run's criteria for which items matter; replayed items are judged by them.
@@ -253,10 +287,18 @@ class ScoutDocument(UserScopedDocument):
 
     @model_validator(mode="after")
     def _a_watch_is_complete(self) -> Self:
-        """A watching scout always holds the calls it replays and the criteria its rows are judged by."""
-        if self.status is ScoutStatus.WATCHING and (self.playbook is None or self.criteria is None):
-            raise ValueError("a watching scout needs its playbook and its criteria")
+        """A watching scout always names its recipe or holds its own calls and criteria."""
+        own = self.playbook is not None and self.criteria is not None
+        if self.status is ScoutStatus.WATCHING and self.recipe_id is None and not own:
+            raise ValueError("a watching scout needs its recipe, or its playbook and criteria")
         return self
+
+    @property
+    def own_watch(self) -> ScoutWatch | None:
+        """Return the watch a scout stored before recipes holds itself; None for one on a recipe."""
+        if self.playbook is None or self.criteria is None:
+            return None
+        return ScoutWatch(playbook=self.playbook, sources=self.sources, criteria=self.criteria)
 
 
 class ScoutUpdate(BaseModel):
@@ -270,6 +312,8 @@ class ScoutOutcome(StrEnum):
 
     REPLAYED = "replayed"
     LEARNED = "learned"
+    #: Took a recipe another user's learn made, with no model call; replayed as its baseline.
+    ADOPTED = "adopted"
     NOTHING_TO_WATCH = "nothing_to_watch"
     SKIPPED = "skipped"
 

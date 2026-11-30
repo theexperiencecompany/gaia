@@ -75,7 +75,10 @@ When you are done, your ENTIRE final message is one JSON object in a ```json fen
 
 "steps" are the calls that answered the question, so tomorrow's look repeats them exactly, with no
 model: copy each call's tool name and the args you sent, leaving out calls that found nothing
-useful or only discovered ids. Write a date that should move with the calendar as
+useful or only discovered ids. Other GAIA users of {app} reuse these steps and criteria, so
+prefer calls that read "whoever is signed in" (the viewer, me, my items) over ones that name this
+user's own team, channel or project ids, and write "criteria" about {app} itself (what needs the
+signed-in user), never about this user's people, projects or names. Write a date that should move with the calendar as
 {{"$time": "$today", "format": "<the strftime layout you sent, e.g. %Y-%m-%d>"}} (or "$today + 7d").
 "sources" say where each step's result holds the items and how to read one item; every path is
 dotted keys and list indexes into the JSON that tool returned. Tomorrow's look reads EVERY item

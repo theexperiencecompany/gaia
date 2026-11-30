@@ -36,6 +36,7 @@ from app.models.scout_models import ScoutDocument, ScoutReport, ScoutStatus, Sig
 from app.services.briefing.scouts.extract import is_the_user, page_url
 from app.services.briefing.scouts.freeze import LearnCall, freeze_sources, learn_calls
 from app.services.briefing.scouts.sample import sampled_tools
+from app.services.briefing.scouts.shared import is_shared
 from app.services.briefing.scouts.spend import ScoutSpend
 from app.services.briefing.scouts.tools import ScoutIntegration, ScoutTools, bound_tools
 from app.services.briefing.scouts.watch import FrozenWatch, read_only_space, watch
@@ -56,6 +57,8 @@ class Learned:
     signals: list[Signal]
     scout: ScoutDocument | None
     freeze_problem: str | None = None
+    #: Whether its calls carry nothing of the learner's own data, so every user may adopt them.
+    shared: bool = False
 
 
 async def _run_agent(
@@ -221,7 +224,7 @@ async def learn_scout(
             tool_fingerprint=tools.fingerprint,
             learned_at=now,
         )
-        return Learned(signals=[], scout=scout)
+        return Learned(signals=[], scout=scout, shared=True)
     body = _body(report)
     if body is None:
         return _not_frozen(integration, signals, "the report froze no calls")
@@ -239,4 +242,6 @@ async def learn_scout(
         criteria=report.criteria,
         learned_at=now,
     )
-    return Learned(signals=replayed, scout=scout)
+    return Learned(
+        signals=replayed, scout=scout, shared=is_shared(freeze.body.steps, freeze.calls, user)
+    )

@@ -24,6 +24,7 @@ from app.constants.scouts import (
 )
 from app.constants.user_activity import ActivityStatus
 from app.db.redis import AsyncRedisCommands
+from app.db.repositories.scout_recipes import scout_recipes_repository
 from app.db.repositories.scouts import scouts_repository
 from app.decorators.entitlements import is_paid
 from app.models.scout_models import (
@@ -31,6 +32,7 @@ from app.models.scout_models import (
     RememberedSignal,
     ScoutDocument,
     ScoutOutcome,
+    ScoutRecipeDocument,
     ScoutResult,
     ScoutSkipReason,
     ScoutStatus,
@@ -39,6 +41,7 @@ from app.models.user_models import UserDocument
 from app.services.briefing.scouts.learn import learn_scout
 from app.services.briefing.scouts.memory import remember
 from app.services.briefing.scouts.metrics import record_scout_turn
+from app.services.briefing.scouts.recipes import adopt, recipe_failed, store_learned, watch_of
 from app.services.briefing.scouts.redis_client import scouts_redis
 from app.services.briefing.scouts.spend import start_learn
 from app.services.briefing.scouts.tools import (
@@ -53,6 +56,9 @@ from app.services.user_activity.status import activity_status_of
 from app.services.workflow.playbook.evaluator import PlaceholderError, PlaybookUser
 from app.utils.timezone import Timezone
 from shared.py.wide_events import log
+
+#: Outcomes whose rows are an app's first read: its backlog, never news.
+_FIRST_READS = frozenset({ScoutOutcome.LEARNED, ScoutOutcome.ADOPTED})
 
 
 @dataclass(slots=True)
@@ -135,7 +141,7 @@ async def _learn(
     if learned.scout is None:
         await _record_failed_learn(user.id, tools, stale, now)
     else:
-        await scouts_repository.replace(learned.scout)
+        await store_learned(learned.scout, shared=learned.shared)
     nothing = learned.scout is not None and learned.scout.status is ScoutStatus.NOTHING_TO_WATCH
     return ScoutResult(
         integration_id=integration.integration_id,
@@ -144,6 +150,28 @@ async def _learn(
         signals=learned.signals,
         criteria=learned.scout.criteria if learned.scout is not None else None,
     )
+
+
+async def _adopt(
+    user: UserDocument,
+    integration: ScoutIntegration,
+    tools: ScoutTools,
+    recipe: ScoutRecipeDocument,
+    slot: LearnSlot,
+) -> ScoutResult:
+    """Take a recipe another user's learn made, with no model call; its first replay is the baseline."""
+    scout = await adopt(user.id, recipe, datetime.now(UTC))
+    log.info("briefing.scout_adopted", integration_id=integration.integration_id)
+    if scout.status is ScoutStatus.NOTHING_TO_WATCH:
+        return ScoutResult(
+            integration_id=integration.integration_id,
+            app=integration.name,
+            outcome=ScoutOutcome.NOTHING_TO_WATCH,
+        )
+    result = await _replay(user, integration, tools, scout, slot)
+    if result.outcome is not ScoutOutcome.REPLAYED:
+        return result
+    return result.model_copy(update={"outcome": ScoutOutcome.ADOPTED})
 
 
 async def _relearn(
@@ -176,7 +204,7 @@ async def _source_failed(
         failed_replays=scout.failed_replays,
         reason=exc.why,
     )
-    if scout.failed_replays >= SCOUT_REPLAY_FAILURES_BEFORE_RELEARN:
+    if scout.failed_replays >= SCOUT_REPLAY_FAILURES_BEFORE_RELEARN and await recipe_failed(scout):
         return await _relearn(user, integration, tools, scout, slot)
     return ScoutResult(
         integration_id=integration.integration_id,
@@ -194,14 +222,13 @@ async def _replay(
     scout: ScoutDocument,
     slot: LearnSlot,
 ) -> ScoutResult:
-    """Replay a watching scout; a moved result shape relearns it, an app that fails keeps it."""
-    if scout.playbook is None:
-        raise ValueError("only a watching scout replays, and it always holds its playbook")
+    """Replay a watching scout; a moved result shape relearns its recipe once enough users hit it."""
+    frozen = await watch_of(scout)
     try:
         signals = await watch(
             _playbook_user(user),
             user.id,
-            FrozenWatch(integration, scout.playbook, scout.sources),
+            FrozenWatch(integration, frozen.playbook, frozen.sources),
             tools.read_only,
         )
     except ScoutSourceFailed as exc:
@@ -213,7 +240,15 @@ async def _replay(
             reason=str(exc),
             error_type=type(exc).__name__,
         )
-        return await _relearn(user, integration, tools, scout, slot)
+        if await recipe_failed(scout):
+            return await _relearn(user, integration, tools, scout, slot)
+        return ScoutResult(
+            integration_id=integration.integration_id,
+            app=integration.name,
+            outcome=ScoutOutcome.SKIPPED,
+            skip_reason=ScoutSkipReason.SOURCE_FAILED,
+            error=str(exc),
+        )
     cleared = scout.model_copy(
         update={"failed_replays": 0, "failed_learns": 0, "next_learn_at": None}
     )
@@ -224,7 +259,7 @@ async def _replay(
         app=integration.name,
         outcome=ScoutOutcome.REPLAYED,
         signals=signals,
-        criteria=scout.criteria,
+        criteria=frozen.criteria,
     )
 
 
@@ -249,6 +284,11 @@ async def _scouted(
     """Learn, relearn or replay the integration's scout, by what it last froze."""
     scout = await scouts_repository.find_for(user.id, integration.integration_id)
     if scout is None or scout.tool_fingerprint != tools.fingerprint:
+        recipe = await scout_recipes_repository.find_shared(
+            integration.integration_id, tools.fingerprint
+        )
+        if recipe is not None:
+            return await _adopt(user, integration, tools, recipe, slot)
         return await _learn(user, integration, tools, slot)
     if scout.status is ScoutStatus.NOTHING_TO_WATCH:
         return ScoutResult(
@@ -257,6 +297,11 @@ async def _scouted(
             outcome=ScoutOutcome.NOTHING_TO_WATCH,
         )
     if scout.status is ScoutStatus.LEARN_FAILED:
+        recipe = await scout_recipes_repository.find_shared(
+            integration.integration_id, tools.fingerprint
+        )
+        if recipe is not None:
+            return await _adopt(user, integration, tools, recipe, slot)
         return await _relearn(user, integration, tools, scout, slot)
     return await _replay(user, integration, tools, scout, slot)
 
@@ -384,7 +429,7 @@ async def scout_signals(user: UserDocument, now: datetime) -> ScoutSignals:
     seen = refreshed.fetched_at if refreshed is not None else now
     remembered = await remember(user.id, [s for r in results for s in r.signals], seen)
     # A first read of an app finds its whole backlog: remembered as seen, never news.
-    first_reads = {r.integration_id for r in results if r.outcome is ScoutOutcome.LEARNED}
+    first_reads = {r.integration_id for r in results if r.outcome in _FIRST_READS}
     remembered = [
         r.model_copy(update={"baseline": True}) if r.signal.integration_id in first_reads else r
         for r in remembered
