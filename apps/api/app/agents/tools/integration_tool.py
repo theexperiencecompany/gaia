@@ -69,6 +69,10 @@ def _require_user_id(config: RunnableConfig) -> str:
     return user_id
 
 
+def _is_public(hit: FoundIntegration) -> bool:
+    return hit["source"] == "public"
+
+
 def _suggestion_card(hit: FoundIntegration) -> SuggestedIntegrationCard:
     if hit["slug"] is None:
         raise ValueError(f"public integration {hit['id']} has no slug")
@@ -95,11 +99,11 @@ async def find_integrations(
     ] = None,
 ) -> FindIntegrationsResult:
     log.set(tool={"name": "find_integrations", "action": "find"})
-    result = await find_integrations_service(_require_user_id(config), query or "")
+    result: FindIntegrationsResult = await find_integrations_service(
+        _require_user_id(config), query or ""
+    )
 
-    suggested = [
-        _suggestion_card(hit) for hit in result["integrations"] if hit["source"] == "public"
-    ]
+    suggested = [_suggestion_card(hit) for hit in filter(_is_public, result["integrations"])]
     if suggested:
         current_stream_writer()(
             tool_card(

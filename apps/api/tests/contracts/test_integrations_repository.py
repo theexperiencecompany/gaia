@@ -272,15 +272,6 @@ class TestIntegrationsRepository:
         assert got.requires_auth is True
         assert got.auth_type == "oauth"
 
-    async def test_find_custom_by_ids_filters_source(self, repo):
-        custom_id = f"c-{uuid.uuid4().hex}"
-        platform_id = f"p-{uuid.uuid4().hex}"
-        await repo.create(_integration(custom_id, "Custom", source="custom"))
-        await repo.create(_integration(platform_id, "Platform", source="platform"))
-
-        found = await repo.find_custom_by_ids([custom_id, platform_id])
-        assert [i.integration_id for i in found] == [custom_id]
-
     async def test_list_public_custom_newest_first_and_category(self, repo):
         await repo.create(
             _integration(

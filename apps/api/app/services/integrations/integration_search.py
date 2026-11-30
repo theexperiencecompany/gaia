@@ -35,25 +35,6 @@ from app.services.providers.provider_credentials_service import (
 )
 
 
-def _matching(mine: list[MyIntegrationItem], query: str | None) -> list[MyIntegrationItem]:
-    matches = build_search_matcher(query)
-    matched = [
-        item
-        for item in mine
-        if item.available
-        and matches(f"{item.id} {item.name} {item.category} {item.description}".lower())
-    ]
-    # Connected first: if a cap ever bites, what gets dropped is an integration
-    # the user has not set up, never one they can already use.
-    matched.sort(key=lambda item: item.status != IntegrationStatus.CONNECTED)
-    return matched
-
-
-async def match_my_integrations(user_id: str, query: str | None) -> list[MyIntegrationItem]:
-    """Return the user's integrations matching query, connected ones first; no query means all."""
-    return _matching((await get_my_integrations(user_id)).integrations, query)
-
-
 async def match_public_integrations(
     query: str, *, exclude_ids: set[str], limit: int
 ) -> list[CommunityIntegrationItem]:
@@ -156,7 +137,16 @@ async def find_integrations(user_id: str, query: str) -> FindIntegrationsResult:
     propagate: an empty answer would read as "nothing exists".
     """
     mine = (await get_my_integrations(user_id)).integrations
-    own = _matching(mine, query)
+    matches = build_search_matcher(query)
+    own = [
+        item
+        for item in mine
+        if item.available
+        and matches(f"{item.id} {item.name} {item.category} {item.description}".lower())
+    ]
+    # Connected first: if a cap ever bites, what gets dropped is an integration
+    # the user has not set up, never one they can already use.
+    own.sort(key=lambda item: item.status != IntegrationStatus.CONNECTED)
     own_shown = own[:MAX_MY_INTEGRATIONS_RESULTS]
     hits = [_own_hit(item) for item in own_shown]
     truncated = len(own) > len(own_shown)
@@ -174,7 +164,9 @@ async def find_integrations(user_id: str, query: str) -> FindIntegrationsResult:
     )
     public_shown = public[:MAX_INTEGRATION_SEARCH_RESULTS]
     hits.extend(_public_hit(item) for item in public_shown)
-    listed_ids = {hit["id"].lower() for hit in hits}
+    listed_ids = {item.id.lower() for item in own_shown} | {
+        item.integration_id.lower() for item in public_shown
+    }
     new_toolkits = [toolkit for toolkit in toolkits if toolkit.slug.lower() not in listed_ids]
     toolkits_shown = new_toolkits[:MAX_SUGGESTED_FOR_LLM]
     hits.extend(_composio_hit(toolkit) for toolkit in toolkits_shown)

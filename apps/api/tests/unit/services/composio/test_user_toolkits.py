@@ -104,7 +104,9 @@ async def test_a_definition_the_admin_since_enabled_is_skipped(
 
     await load_user_toolkits()
 
-    assert get_integration_by_id("attio").origin == "instance"  # type: ignore[union-attr]
+    integration = get_integration_by_id("attio")
+    assert integration is not None
+    assert integration.origin == "instance"
 
 
 async def test_saving_stores_applies_locally_and_publishes_the_scope(

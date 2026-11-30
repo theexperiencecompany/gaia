@@ -350,7 +350,7 @@ async def create_and_connect_custom_integration(
     request: CreateCustomIntegrationRequest,
     mcp_client: MCPClient,
 ) -> tuple[Integration, CustomIntegrationConnectionResult]:
-    """Create a custom integration and attempt connection."""
+    """Create a custom integration and attempt connection; a finished connect is captured once."""
     log.set(
         integration={
             "provider": request.name,
@@ -361,6 +361,25 @@ async def create_and_connect_custom_integration(
         await assert_may_carry_credentials(request.server_url)
     icon_url = await _fetch_icon_safely(request.server_url)
     integration = await create_custom_integration(user_id, request, icon_url)
+    connected, result = await _connect_created(user_id, request, integration, mcp_client)
+    if result.status == IntegrationStatus.CONNECTED:
+        capture(
+            UserId(user_id),
+            IntegrationConnected(
+                integration_id=integration.integration_id,
+                auth_type="bearer" if request.bearer_token else "none",
+            ),
+        )
+    return connected, result
+
+
+async def _connect_created(
+    user_id: str,
+    request: CreateCustomIntegrationRequest,
+    integration: Integration,
+    mcp_client: MCPClient,
+) -> tuple[Integration | None, CustomIntegrationConnectionResult]:
+    """Connect a freshly created custom integration by bearer token, OAuth or no auth."""
     integration_id = integration.integration_id
 
     # Bearer token flow - store and connect
@@ -383,7 +402,7 @@ async def create_and_connect_custom_integration(
         return integration, await _build_oauth_result(mcp_client, integration_id)
 
     # No auth required - try direct connection
-    return await _connect_without_auth(user_id, integration, mcp_client)
+    return await _connect_without_auth(integration, mcp_client)
 
 
 async def _fetch_icon_safely(server_url: str) -> str | None:
@@ -416,16 +435,13 @@ async def _connect_with_bearer_token(
         return await _get_integration(integration_id), _connect_failed(
             integration_id, str(e), type(e).__name__
         )
-    capture(
-        UserId(user_id), IntegrationConnected(integration_id=integration_id, auth_type="bearer")
-    )
     return await _get_integration(integration_id), CustomIntegrationConnectionResult(
         status=IntegrationStatus.CONNECTED, tools_count=len(tools) if tools else 0
     )
 
 
 async def _connect_without_auth(
-    user_id: str, integration: Integration, mcp_client: MCPClient
+    integration: Integration, mcp_client: MCPClient
 ) -> tuple[Integration, CustomIntegrationConnectionResult]:
     """Attempt connection without authentication."""
     try:
@@ -437,10 +453,6 @@ async def _connect_without_auth(
         return integration, await _build_oauth_result(mcp_client, integration.integration_id)
     except Exception as e:
         return integration, _connect_failed(integration.integration_id, str(e), type(e).__name__)
-    capture(
-        UserId(user_id),
-        IntegrationConnected(integration_id=integration.integration_id, auth_type="none"),
-    )
     return integration, CustomIntegrationConnectionResult(
         status=IntegrationStatus.CONNECTED, tools_count=len(tools) if tools else 0
     )

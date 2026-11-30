@@ -222,9 +222,10 @@ async def _connect_server_url(
     # Probe and persist the exact user-provided URL: normalization is for
     # dedup only, and some servers distinguish /mcp from /mcp/.
     mcp_client = await get_mcp_client(user_id=user_id)
-    probe = await mcp_client.probe_connection(url)
-    if probe.get("error"):
-        return _rejected(name, f"Couldn't reach that MCP server: {probe['error']}")
+    probe: McpProbeResult = await mcp_client.probe_connection(url)
+    probe_error = probe.get("error")
+    if probe_error:
+        return _rejected(name, f"Couldn't reach that MCP server: {probe_error}")
     return await _create_and_report_custom_server(user_id, name, url, probe, mcp_client)
 
 

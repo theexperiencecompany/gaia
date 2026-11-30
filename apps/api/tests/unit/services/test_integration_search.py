@@ -16,7 +16,6 @@ from app.schemas.integrations.responses import (
 from app.services.integrations.integration_search import (
     find_integrations,
     match_integration,
-    match_my_integrations,
     match_public_integrations,
 )
 
@@ -54,47 +53,6 @@ def _public(integration_id: str) -> CommunityIntegrationItem:
 
 def _catalogue(*items: MyIntegrationItem) -> AsyncMock:
     return AsyncMock(return_value=MyIntegrationsResponse(integrations=list(items)))
-
-
-class TestMatchMyIntegrations:
-    async def test_matches_on_id_name_category_or_description(self) -> None:
-        mine = _catalogue(
-            _mine("gmail", description="Read and send email", category="communication"),
-            _mine("notion", description="Pages and notes"),
-            _mine("linear", description="Issue tracking"),
-        )
-        with patch(f"{MODULE}.get_my_integrations", mine):
-            by_description = await match_my_integrations(USER, "email")
-            by_category = await match_my_integrations(USER, "communication")
-            by_name = await match_my_integrations(USER, "Notion")
-
-        mine.assert_awaited_with(USER)
-        assert [i.id for i in by_description] == ["gmail"]
-        assert [i.id for i in by_category] == ["gmail"]
-        assert [i.id for i in by_name] == ["notion"]
-
-    async def test_connected_integrations_come_first(self) -> None:
-        mine = _catalogue(
-            _mine("crm-a", category="crm"), _mine("crm-b", category="crm", connected=True)
-        )
-        with patch(f"{MODULE}.get_my_integrations", mine):
-            matched = await match_my_integrations(USER, "crm")
-
-        assert [i.id for i in matched] == ["crm-b", "crm-a"]
-
-    async def test_unavailable_integrations_never_match(self) -> None:
-        mine = _catalogue(_mine("gmail", available=False))
-        with patch(f"{MODULE}.get_my_integrations", mine):
-            assert await match_my_integrations(USER, "gmail") == []
-
-    async def test_no_query_lists_everything_but_a_stopword_query_matches_nothing(self) -> None:
-        mine = _catalogue(_mine("gmail"), _mine("notion"))
-        with patch(f"{MODULE}.get_my_integrations", mine):
-            everything = await match_my_integrations(USER, None)
-            nothing = await match_my_integrations(USER, "the")
-
-        assert [i.id for i in everything] == ["gmail", "notion"]
-        assert nothing == []
 
 
 class TestMatchPublicIntegrations:
@@ -244,6 +202,19 @@ class TestFindIntegrations:
         result = await find_integrations(USER, "crm")
 
         assert [hit["id"] for hit in result["integrations"]] == ["crm-b", "crm-a"]
+
+    async def test_own_match_on_category_and_never_include_unavailable_ones(
+        self, seams: _Seams
+    ) -> None:
+        seams.mine = [
+            _mine("gmail", category="communication"),
+            _mine("outlook", category="communication", available=False),
+            _mine("linear", category="issues"),
+        ]
+
+        result = await find_integrations(USER, "communication")
+
+        assert [hit["id"] for hit in result["integrations"]] == ["gmail"]
 
     async def test_public_hits_exclude_what_the_user_owns(self, seams: _Seams) -> None:
         seams.mine = [_mine("notion", description="notes")]

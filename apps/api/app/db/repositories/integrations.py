@@ -80,10 +80,6 @@ class IntegrationsRepository(CachedMongoRepository[Integration, IntegrationUpdat
             }
         )
 
-    async def find_custom_by_ids(self, integration_ids: list[str]) -> list[Integration]:
-        """Custom-source integrations among the given ids (a user's added customs)."""
-        return await self._find({"integration_id": {"$in": integration_ids}, "source": "custom"})
-
     async def get_custom(self, integration_id: str) -> Integration | None:
         """Return a custom-source integration by id (the delete-ownership check reads this)."""
         return await self._find_one({"integration_id": integration_id, "source": "custom"})
