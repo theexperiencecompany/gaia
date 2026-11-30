@@ -2316,7 +2316,7 @@ def find_integration_by_name(name: str) -> OAuthIntegration | None:
         (
             i
             for i in known_integrations()
-            if search_name in (i.id.lower(), i.name.lower(), (i.short_name or "").lower())
+            if search_name in {n.lower() for n in (i.id, i.name, i.short_name) if n}
         ),
         None,
     )

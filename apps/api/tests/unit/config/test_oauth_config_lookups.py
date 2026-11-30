@@ -82,3 +82,5 @@ class TestFindIntegrationByName:
         set_user_toolkit_integrations([splitwise])
 
         assert find_integration_by_name("SPLITWISE") is splitwise
+        # No short name: a blank name must not match its absence.
+        assert find_integration_by_name("  ") is None
