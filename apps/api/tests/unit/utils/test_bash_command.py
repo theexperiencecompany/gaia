@@ -178,3 +178,125 @@ def test_a_shell_line_splits_into_commands_of_raw_words(
     line: str, commands: list[list[str]]
 ) -> None:
     assert _split_commands(line) == commands
+
+
+@pytest.mark.parametrize(
+    ("command", "program"),
+    [
+        ("sudo -E ls", "ls"),
+        ("FOO=1 sudo ls", "ls"),
+        ("FOO=1 BAR=2 nohup node x.js", "node"),
+        ("sudo -E -H ls", "ls"),
+        ("nice -n 5 ls", "ls"),
+        ("timeout 10 curl https://x.dev", "curl"),
+        ("timeout 2.5m curl https://x.dev", "curl"),
+        ("timeout -k 5 10 git status", "git"),
+        ("timeout git status", "git"),
+        ("time 5 ls", "5"),
+        ("env -u HOME -C /tmp make", "make"),
+    ],
+)
+def test_wrappers_and_their_flags_are_skipped_to_the_program_that_runs(
+    command: str, program: str
+) -> None:
+    assert describe_bash_command(command).program == program
+
+
+@pytest.mark.parametrize("command", ["sudo -E", "sudo -u", "timeout", "timeout -k"])
+def test_a_wrapper_with_nothing_after_it_runs_no_program(command: str) -> None:
+    assert describe_bash_command(command).program is None
+
+
+@pytest.mark.parametrize(
+    ("command", "icon"),
+    [
+        ("python -m", "python"),
+        ("python3 -m pytest", "pytest"),
+        ("uv tool", "uv"),
+        ("uv run", "uv"),
+        ("npx", "npx"),
+        ("uv tool run ruff check", "ruff"),
+    ],
+)
+def test_a_launcher_with_no_tool_after_it_keeps_its_own_logo(command: str, icon: str) -> None:
+    assert describe_bash_command(command).icon_program == icon
+
+
+@pytest.mark.parametrize(
+    ("command", "target"),
+    [
+        ("curl https://x.dev/", "x.dev"),
+        ("curl https://x.dev", "x.dev"),
+        ("curl https://x.dev/a/", "x.dev/a/"),
+        ("curl https://x.dev:8080/a?b=1", "x.dev:8080/a"),
+    ],
+)
+def test_an_http_target_is_the_host_and_path_without_a_bare_trailing_slash(
+    command: str, target: str
+) -> None:
+    http = describe_bash_command(command).http
+    assert http is not None and http.target == target
+
+
+@pytest.mark.parametrize(
+    ("command", "method"),
+    [
+        ("curl -X DELETE https://x.dev", "DELETE"),
+        ("curl -XPUT https://x.dev", "PUT"),
+        ("curl --request=PATCH https://x.dev", "PATCH"),
+        ("curl --request PATCH https://x.dev", "PATCH"),
+        ("curl 2>&1 -X DELETE https://x.dev", "DELETE"),
+        ("curl -d x https://x.dev", "POST"),
+        ("curl --data=x https://x.dev", "POST"),
+        ("curl -dx https://x.dev", "POST"),
+        ("curl https://x.dev -X", "GET"),
+        ("curl https://x.dev -d", "GET"),
+        ("curl https://x.dev", "GET"),
+        ("curl -s https://x.dev", "GET"),
+    ],
+)
+def test_a_curls_method_comes_from_its_flags_or_its_body(command: str, method: str) -> None:
+    http = describe_bash_command(command).http
+    assert http is not None and http.method == method
+
+
+@pytest.mark.parametrize(
+    ("command", "method", "target"),
+    [
+        ("http POST x.dev/a name=1", "POST", "x.dev/a"),
+        ("http x.dev/a name=1", "POST", "x.dev/a"),
+        ("http x.dev/a", "GET", "x.dev/a"),
+        ("http GET", "GET", "GET"),
+    ],
+)
+def test_an_httpie_request_reads_its_method_from_the_first_word_or_its_items(
+    command: str, method: str, target: str
+) -> None:
+    http = describe_bash_command(command).http
+    assert http is not None and (http.method, http.target) == (method, target)
+
+
+@pytest.mark.parametrize(
+    ("command", "host"),
+    [
+        ("curl localthing api.example.com/v1", "api.example.com"),
+        ("curl x https://a.dev/v1", "a.dev"),
+    ],
+)
+def test_the_url_is_the_word_that_looks_like_one(command: str, host: str) -> None:
+    http = describe_bash_command(command).http
+    assert http is not None and http.host == host
+
+
+@pytest.mark.parametrize(
+    ("command", "icon"),
+    [("cd /workspace", "cd"), ("curl https://x.dev", "curl"), ("wget https://x.dev/f", "wget")],
+)
+def test_a_directory_change_and_an_http_request_keep_their_own_logo(
+    command: str, icon: str
+) -> None:
+    assert describe_bash_command(command).icon_program == icon
+
+
+def test_a_failure_summary_skips_repeated_stderr_headers() -> None:
+    assert summarize_bash_failure("stderr:\nstderr:\nboom") == "boom"

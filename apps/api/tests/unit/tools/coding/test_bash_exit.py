@@ -21,6 +21,7 @@ from app.agents.tools.coding.bash_tool import (
     _record_bash_exit_code,
     _run_foreground,
 )
+from shared.py.wide_events import log
 
 
 def _invocation(command: str, timeout: int = 60) -> _BashInvocation:
@@ -107,9 +108,33 @@ def test_metrics_failure_does_not_break_exit_code_recording(
     broken_counter.labels.side_effect = ValueError("boom: bad label")
     monkeypatch.setattr(bash_tool, "_BASH_EXIT_CODE_TOTAL", broken_counter)
     warning_mock = MagicMock()
-    monkeypatch.setattr(bash_tool.log, "warning", warning_mock)
+    monkeypatch.setattr(log, "warning", warning_mock)
 
     _record_bash_exit_code(0, timed_out=False)  # must not raise
 
     warning_mock.assert_called_once()
     assert warning_mock.call_args.kwargs["error_type"] == "ValueError"
+
+
+async def test_a_command_refused_before_it_runs_is_a_failed_run() -> None:
+    request = bash_tool._BashRequest(
+        command="  ", cwd="", timeout=5, background=False, run_todo_id=None
+    )
+
+    result = await bash_tool._run_bash(
+        config={"configurable": {}}, request=request, scoped_tools=None
+    )
+
+    assert result == bash_tool._BashResult("Error: command cannot be empty", failed=True)
+
+
+def test_an_error_emitted_for_a_run_is_returned_as_its_failed_result(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    emit = MagicMock()
+    monkeypatch.setattr(bash_tool, "safe_emit", emit)
+
+    result = bash_tool._emit_bash_error("r1", "boom", "Error: boom", "s1")
+
+    assert result == bash_tool._BashResult("Error: boom", failed=True)
+    emit.assert_called_once()

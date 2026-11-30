@@ -240,7 +240,7 @@ def _parse_url(value: str) -> tuple[str, str, str] | None:
     if not hostname:
         return None
     host = f"{hostname}:{port}" if port is not None else hostname
-    return host, hostname, "" if parts.path in ("", "/") else parts.path
+    return host, hostname, "" if parts.path == "/" else parts.path
 
 
 def _url_target(word: str) -> tuple[str | None, str]:
@@ -261,9 +261,9 @@ def _url_target(word: str) -> tuple[str | None, str]:
 def _split_flag(arg: str) -> tuple[str, str | None]:
     """Split a flag token into its name and the value written onto it (--data=x, -dx), if any."""
     if arg.startswith("--"):
-        equals = arg.find("=")
-        return (arg[:equals], arg[equals + 1 :]) if equals > 0 else (arg, None)
-    return arg[:2], arg[2:] if len(arg) > 2 else None
+        name, equals, value = arg.partition("=")
+        return (name, value) if equals else (arg, None)
+    return arg[:2], arg[2:] or None
 
 
 @dataclass(frozen=True)
@@ -275,8 +275,8 @@ class _HttpArgs:
 
 def _scan_http_args(spec: _HttpFlagSpec, args: list[str]) -> _HttpArgs:
     """Scan one HTTP client invocation for its method flag, whether a body flag was given, and its plain words."""
-    flag_method: str | None = None
-    body_flag = False
+    flag_method: str | None = None  # pragma: no mutate — an empty method reads as none
+    body_flag = False  # pragma: no mutate — None is as false as False
     words: list[str] = []
     i = 0
     while i < len(args):
@@ -309,7 +309,7 @@ def _describe_http_request(
     scanned = _scan_http_args(spec, args)
     words = list(scanned.words)
     httpie = program in _HTTPIE_CLIENTS
-    positional_method: str | None = None
+    positional_method: str | None = None  # pragma: no mutate — an empty method reads as none
     if httpie and len(words) > 1 and _HTTP_METHOD_WORD.match(words[0]):
         positional_method = words.pop(0)
     if httpie:
