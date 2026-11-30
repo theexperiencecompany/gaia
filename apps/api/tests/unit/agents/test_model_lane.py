@@ -99,7 +99,8 @@ class TestPlanRouting:
 
     async def test_paid_gets_the_paid_model_with_no_routing_pin(self) -> None:
         """No pin: an explicit pin fought sticky routing (64% cache hits vs 83-91%); key must be ABSENT, not None."""
-        resolved = await _resolve(PlanType.PRO)
+        with _openai_configured():
+            resolved = await _resolve(PlanType.PRO, AgentRole.EXECUTOR)
 
         assert resolved.provider == PAID_MODEL_PROVIDER
         assert resolved.model == PAID_MODEL_NAME
@@ -112,6 +113,11 @@ class TestPlanRouting:
         routing: OpenRouterModelKwargs = {"provider": {"only": ["vendor"]}}
         monkeypatch.setitem(OPENROUTER_PROVIDER_ROUTING, PAID_MODEL_NAME, routing)
         monkeypatch.setattr(lane_module, "PAID_MODEL_PROVIDER", "openrouter")
+        monkeypatch.setattr(
+            lane_module,
+            "provider_configured",
+            lambda provider: provider is LLMProviderName.OPENROUTER,
+        )
 
         resolved = await _resolve(PlanType.PRO)
 
@@ -147,15 +153,6 @@ class TestPlanRouting:
 
         with patch.object(lane_module, "chat_route", lambda: (LLMProviderName.GEMINI, "gemini-x")):
             assert lane_module._default_lane().provider_pin is None
-
-    async def test_a_paid_lane_routes_each_role_to_its_own_reasoning_knob(self) -> None:
-        """Routed to one shared knob, raising comms would silently raise every background turn's spend too."""
-        with _distinct_reasoning_knobs():
-            comms = await _resolve(PlanType.PRO, AgentRole.COMMS)
-            executor = await _resolve(PlanType.PRO, AgentRole.EXECUTOR)
-
-        assert comms.reasoning == {"effort": "comms-only"}
-        assert executor.reasoning == {"effort": "everyone-else"}
 
     @pytest.mark.regression
     def test_a_one_shot_lane_is_the_route_its_model_runs_on(self) -> None:

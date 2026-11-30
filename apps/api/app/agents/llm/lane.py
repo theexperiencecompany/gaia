@@ -352,21 +352,23 @@ async def resolve_lane(
     if comms_lane is not None:
         return comms_lane, plan
 
-    # Without plans every user is Pro, yet the paid model is a hosted tier: the
-    # instance's own configured lane serves everyone. A configured override serves every plan.
+    paid_provider = LLMProviderName(PAID_MODEL_PROVIDER)
+    # Without plans every user is Pro, yet the paid model is a hosted tier: the instance's own
+    # lane serves everyone, as it does when the paid provider has no key or an override is set.
     if (
         plan == PlanType.FREE
         or not settings.deployment.enforces_plans
+        or not provider_configured(paid_provider)
         or any(provider_configured(p) for p in OVERRIDE_PROVIDERS)
     ):
         return _default_lane(), plan
 
     return (
         ModelLane(
-            provider=LLMProviderName(PAID_MODEL_PROVIDER),
+            provider=paid_provider,
             model=PAID_MODEL_NAME,
             reasoning=_reasoning_for(role),
-            provider_pin=_provider_pin(LLMProviderName(PAID_MODEL_PROVIDER), PAID_MODEL_NAME),
+            provider_pin=_provider_pin(paid_provider, PAID_MODEL_NAME),
             max_input_tokens=DEFAULT_MAX_TOKENS,
         ),
         plan,

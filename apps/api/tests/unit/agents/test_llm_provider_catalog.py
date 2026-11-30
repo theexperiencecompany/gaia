@@ -210,6 +210,20 @@ class TestProductionRoutingIsPinned:
 
         assert (lane.provider, lane.model) == ("openrouter", "openai/gpt-6-luna")
 
+    async def test_a_paying_executor_without_an_openai_key_runs_a_configured_provider(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def _plan(_user_id: str) -> PlanType:
+            return PlanType.PRO
+
+        monkeypatch.setattr(payment_service, "get_cached_plan_type", _plan)
+        monkeypatch.setattr(settings, "OPENAI_API_KEY", None)
+
+        lane, plan = await resolve_lane("u1", AgentRole.EXECUTOR)
+
+        assert (lane.provider, lane.model) == ("openrouter", "openai/gpt-6-luna")
+        assert plan == PlanType.PRO
+
     def test_openai_is_registered_as_the_primary(self) -> None:
         available = {
             LLMProviderName(name): cast(ProviderLLM, object())
