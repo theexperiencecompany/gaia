@@ -5,10 +5,11 @@ import re
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import fakeredis.aioredis
 from pydantic import BaseModel
 import pytest
 
-from app.decorators.caching import Cacheable, CacheInvalidator, _pattern_to_key
+from app.decorators.caching import Cacheable, CacheInvalidator, ServeStale, _pattern_to_key
 from app.utils.cache_utils import create_cache_key_hash
 
 pytestmark = pytest.mark.unit
@@ -519,3 +520,47 @@ class TestCacheInvalidatorClearFirst:
             await notify()
 
         mock_delete.assert_awaited_once_with("list:*")
+
+
+class TestServeStale:
+    async def test_a_failed_refresh_returns_the_last_result(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        answers = iter([_Recall(answer="first", degraded=False)])
+
+        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall)
+        async def recall() -> _Recall:
+            try:
+                return next(answers)
+            except StopIteration:
+                raise ConnectionError("down") from None
+
+        assert (await recall()).answer == "first"
+        assert (await recall()).answer == "first"
+
+    async def test_a_failed_refresh_with_nothing_kept_raises(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall)
+        async def recall() -> _Recall:
+            raise ConnectionError("down")
+
+        with pytest.raises(ConnectionError, match="down"):
+            await recall()
+
+    async def test_an_error_it_does_not_name_is_never_masked(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        calls = 0
+
+        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall)
+        async def recall() -> _Recall:
+            nonlocal calls
+            calls += 1
+            if calls > 1:
+                raise ValueError("bad payload")
+            return _Recall(answer="first", degraded=False)
+
+        await recall()
+        with pytest.raises(ValueError, match="bad payload"):
+            await recall()

@@ -1,6 +1,7 @@
 """Pydantic schemas for the desktop tool bridge."""
 
-from typing import Any
+from enum import StrEnum
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -66,6 +67,7 @@ class DesktopReleaseAsset(BaseModel):
 class DesktopReleaseResponse(BaseModel):
     """Latest published desktop (Electron) release and its per-platform binaries."""
 
+    status: Literal["available"] = "available"
     tag: str = Field(description="Release tag, e.g. desktop-v0.3.0")
     name: str | None = Field(default=None, description="Human-readable release name")
     html_url: str = Field(description="GitHub release page URL")
@@ -73,3 +75,24 @@ class DesktopReleaseResponse(BaseModel):
     assets: list[DesktopReleaseAsset] = Field(
         description="Downloadable binaries for every platform/arch in this release"
     )
+
+
+class DesktopReleaseUnavailableReason(StrEnum):
+    """Why no desktop release can be offered."""
+
+    GITHUB_UNREACHABLE = "github_unreachable"
+    NOT_PUBLISHED = "not_published"
+
+
+class DesktopReleaseUnavailable(BaseModel):
+    """No desktop release to offer; the download page links to the GitHub releases list."""
+
+    status: Literal["unavailable"] = "unavailable"
+    reason: DesktopReleaseUnavailableReason = Field(
+        description="GitHub could not be read and nothing is cached, or no desktop release exists"
+    )
+
+
+LatestDesktopRelease = Annotated[
+    DesktopReleaseResponse | DesktopReleaseUnavailable, Field(discriminator="status")
+]

@@ -1465,10 +1465,10 @@ export interface paths {
         };
         /**
          * Latest Desktop Release
-         * @description Return the newest published desktop release and its per-platform binaries.
+         * @description Return the newest published desktop release and its per-platform binaries, or why there is none.
          *
-         *     Public (no auth) — the download page links straight to the correct
-         *     platform/arch asset instead of falling back to the GitHub releases list.
+         *     Public (no auth). The download page links straight to the correct
+         *     platform/arch asset, and to the GitHub releases list when none is available.
          */
         get: operations["desktop_latest_desktop_release"];
         put?: never;
@@ -10679,11 +10679,35 @@ export interface components {
              */
             published_at?: string | null;
             /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "available";
+            /**
              * Tag
              * @description Release tag, e.g. desktop-v0.3.0
              */
             tag: string;
         };
+        /**
+         * DesktopReleaseUnavailable
+         * @description No desktop release to offer; the download page links to the GitHub releases list.
+         */
+        DesktopReleaseUnavailable: {
+            /** @description GitHub could not be read and nothing is cached, or no desktop release exists */
+            reason: components["schemas"]["DesktopReleaseUnavailableReason"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unavailable";
+        };
+        /**
+         * DesktopReleaseUnavailableReason
+         * @description Why no desktop release can be offered.
+         * @enum {string}
+         */
+        DesktopReleaseUnavailableReason: "github_unreachable" | "not_published";
         /**
          * DesktopToolResultRequest
          * @description Result of a desktop-executed action, POSTed back by the Electron app.
@@ -22691,6 +22715,8 @@ export type DeploymentStatus = components['schemas']['DeploymentStatus'];
 export type DeregisterServerResponse = components['schemas']['DeregisterServerResponse'];
 export type DesktopReleaseAsset = components['schemas']['DesktopReleaseAsset'];
 export type DesktopReleaseResponse = components['schemas']['DesktopReleaseResponse'];
+export type DesktopReleaseUnavailable = components['schemas']['DesktopReleaseUnavailable'];
+export type DesktopReleaseUnavailableReason = components['schemas']['DesktopReleaseUnavailableReason'];
 export type DesktopToolResultRequest = components['schemas']['DesktopToolResultRequest'];
 export type DesktopToolResultResponse = components['schemas']['DesktopToolResultResponse'];
 export type DeviceApprovalCard = components['schemas']['DeviceApprovalCard'];
@@ -27457,7 +27483,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DesktopReleaseResponse"];
+                    "application/json": components["schemas"]["DesktopReleaseResponse"] | components["schemas"]["DesktopReleaseUnavailable"];
                 };
             };
             /** @description Unprocessable Entity */

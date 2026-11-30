@@ -181,8 +181,8 @@ function useLatestDesktopRelease(): {
     let active = true;
     desktopApi
       .getLatestRelease()
-      .then((data) => {
-        if (active) setRelease(data);
+      .then((outcome) => {
+        if (active && outcome.status === "available") setRelease(outcome);
       })
       .catch((error) => {
         // Degrade gracefully: buttons fall back to the GitHub releases page.
