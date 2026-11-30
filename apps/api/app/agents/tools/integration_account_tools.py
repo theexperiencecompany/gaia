@@ -54,8 +54,9 @@ class DisconnectIntegrationArgs(BaseModel):
     )
 
 
-async def _connected_accounts(user_id: str, integration_id: str) -> UserIntegrationDocument:
-    record = await list_accounts(user_id, integration_id)
+def _require_accounts(
+    record: UserIntegrationDocument | None, integration_id: str
+) -> UserIntegrationDocument:
     if record is None or not record.accounts:
         raise AppError(
             message=f"The user has no connected {integration_id} accounts",
@@ -81,7 +82,9 @@ async def _rename_integration_account(
     user_id: str, integration_id: str, account: str, name: str
 ) -> str:
     target = _named_account(
-        await _connected_accounts(user_id, integration_id), integration_id, account
+        _require_accounts(await list_accounts(user_id, integration_id), integration_id),
+        integration_id,
+        account,
     )
     saved = await update_account(user_id, integration_id, target.id, nickname=name, rename=True)
     renamed = saved.find_account(target.id)
@@ -92,7 +95,9 @@ async def _rename_integration_account(
 
 async def _set_primary_integration_account(user_id: str, integration_id: str, account: str) -> str:
     target = _named_account(
-        await _connected_accounts(user_id, integration_id), integration_id, account
+        _require_accounts(await list_accounts(user_id, integration_id), integration_id),
+        integration_id,
+        account,
     )
     await update_account(user_id, integration_id, target.id, make_primary=True)
     return f"{target.display_name} is now the default {integration_id} account."
@@ -117,7 +122,17 @@ async def _disconnect_integration(user_id: str, integration_id: str, account: st
             )
         return await _disconnect_single_connection(user_id, integration_id)
 
-    record = await _connected_accounts(user_id, integration_id)
+    found = await list_accounts(user_id, integration_id)
+    if account is None and (found is None or not found.accounts):
+        # Added but never authorized: nothing to revoke, only the workspace entry to drop.
+        if not await integration_connection_service.remove_from_workspace(user_id, integration_id):
+            raise AppError(
+                message=f"{integration_id} is not in the user's integrations",
+                fix="Check the integration_id against find_integrations",
+            )
+        return f"Removed {integration_id}; it had no connected account."
+
+    record = _require_accounts(found, integration_id)
     if account is not None:
         target = _named_account(record, integration_id, account)
     elif len(record.accounts) == 1:

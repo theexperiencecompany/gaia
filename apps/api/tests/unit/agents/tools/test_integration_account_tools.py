@@ -307,6 +307,41 @@ class TestDisconnectIntegration:
         seams.disconnect_all.assert_awaited_once_with(USER_ID, "googlecalendar")
         seams.revoke.assert_not_awaited()
 
+    @pytest.mark.regression
+    async def test_an_added_integration_never_authorized_is_removed_from_the_workspace(
+        self, seams: Seams
+    ) -> None:
+        with patch(
+            f"{TOOLS}.integration_connection_service.remove_from_workspace",
+            AsyncMock(return_value=True),
+        ) as remove:
+            result = await _disconnect("googlecalendar")
+
+        assert result == "Removed googlecalendar; it had no connected account."
+        remove.assert_awaited_once_with(USER_ID, "googlecalendar")
+        seams.disconnect_all.assert_not_awaited()
+        seams.tool_capture.assert_not_called()
+
+    async def test_an_integration_not_in_the_workspace_says_so(self, seams: Seams) -> None:
+        with patch(
+            f"{TOOLS}.integration_connection_service.remove_from_workspace",
+            AsyncMock(return_value=False),
+        ):
+            result = await _disconnect("googlecalendar")
+
+        assert result.startswith("Error: googlecalendar is not in the user's integrations")
+
+    async def test_naming_an_account_of_an_unconnected_integration_removes_nothing(
+        self, seams: Seams
+    ) -> None:
+        with patch(
+            f"{TOOLS}.integration_connection_service.remove_from_workspace", AsyncMock()
+        ) as remove:
+            result = await _disconnect("googlecalendar", "Work")
+
+        assert result.startswith("Error: The user has no connected googlecalendar accounts")
+        remove.assert_not_awaited()
+
     async def test_an_unknown_account_removes_nothing(self, seams: Seams) -> None:
         seams.get_record.return_value = _work_and_personal()
 
