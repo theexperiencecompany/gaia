@@ -2189,6 +2189,18 @@ class TestForgetRejectedGrant:
         assert json.loads(existing.client_registration) == {"client_id": "new_client"}
         mock_session.commit.assert_not_awaited()
 
+    async def test_a_refresh_naming_no_client_never_reads_the_registration(self):
+        store = MCPTokenStore(user_id=USER_ID)
+        existing = _make_credential(
+            refresh_token=_sealed(CredentialColumn.REFRESH_TOKEN, "old_refresh"),
+            client_registration="not_json",
+        )
+        ctx_fn, _ = _fake_db_session(existing)
+        with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
+            await store.forget_rejected_grant(INTEGRATION_ID, "old_refresh")
+        assert existing.refresh_token is None
+        assert existing.client_registration == "not_json"
+
     async def test_it_reads_and_saves_this_users_credential_row(self):
         store = MCPTokenStore(user_id=USER_ID)
         existing = self._stored(store, "old_refresh", "old_client")

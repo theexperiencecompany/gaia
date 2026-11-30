@@ -24,6 +24,7 @@ from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import CallFailure
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.mcp_token_store import MCPTokenStore
+from app.utils import redis_lock
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
     IntegrationConnected,
@@ -105,6 +106,8 @@ class _Patched:
             patch(f"{MODULE}.integration_repository", self.integrations),
             patch(f"{MODULE}.capture", self.capture),
             patch(f"{MODULE}.log"),
+            # The connect lock takes no lease without Redis, so no test shares a pool across loops.
+            patch.object(redis_lock.redis_cache, "redis", None),
         ]
 
     @property

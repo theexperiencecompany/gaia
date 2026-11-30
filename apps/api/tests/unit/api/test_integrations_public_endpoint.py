@@ -599,6 +599,8 @@ class TestAddPublicIntegration:
             FAKE_USER.user_id, "conn1", {"api_key": "re_live_key"}
         )
         mock_capture.assert_not_called()
+        looked_up = {call.args for call in mock_resolver_repo.get_custom.await_args_list}
+        assert looked_up == {("conn1",)}
 
     @pytest.mark.asyncio
     async def test_unexpected_error_returns_500(self, client: AsyncClient) -> None:
