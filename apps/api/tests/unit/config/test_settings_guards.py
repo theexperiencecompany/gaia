@@ -336,10 +336,12 @@ def test_an_explicit_selfhost_short_link_base_wins(monkeypatch) -> None:
     assert settings_obj.SHORTLINK_BASE_URL == "https://go.example.org"
 
 
-def test_production_sends_brief_email_from_the_heygaia_domain(monkeypatch) -> None:
+@pytest.mark.regression
+def test_production_sends_brief_email_as_gaia_from_the_heygaia_domain(monkeypatch) -> None:
+    """Regression: a bare address made Gmail list the sender as "brief"."""
     monkeypatch.delenv("EMAIL_FROM", raising=False)
 
-    assert _prod_settings().EMAIL_FROM == "brief@heygaia.io"
+    assert _prod_settings().EMAIL_FROM == "GAIA <brief@heygaia.io>"
 
 
 def test_selfhost_sends_brief_email_from_the_instances_own_domain(monkeypatch) -> None:
@@ -348,7 +350,7 @@ def test_selfhost_sends_brief_email_from_the_instances_own_domain(monkeypatch) -
 
     settings_obj = _selfhost_settings("local", FRONTEND_URL="https://gaia.example.org:8443/")
 
-    assert settings_obj.EMAIL_FROM == "brief@gaia.example.org"
+    assert settings_obj.EMAIL_FROM == "GAIA <brief@gaia.example.org>"
 
 
 def test_an_explicit_selfhost_sender_wins(monkeypatch) -> None:

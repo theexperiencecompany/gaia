@@ -16,7 +16,6 @@ from app.constants.briefing import (
     BRIEF_TAKEAWAY_MAX_CHARS,
     MAX_BAR_CATEGORIES,
     MAX_BRIEF_BLOCKS,
-    MAX_BRIEF_ITEMS,
     MAX_ITEMS_PER_BLOCK,
     MIN_TREND_POINTS,
     BriefAction,
@@ -331,16 +330,15 @@ class TestChartsFitTheirSeries:
 
 
 class TestThePageBudget:
-    def test_more_items_than_a_brief_holds_is_refused(self) -> None:
+    @pytest.mark.regression
+    def test_every_item_that_needs_the_user_holds_past_the_old_ten_item_budget(self) -> None:
         groups = [
             _items(1, 2, 3, 4, 5),
             _items(6, 7, 8, 9, 10, heading="Also"),
             _items(11, heading="And"),
         ]
 
-        assert _problems(*groups) == [
-            f"{MAX_BRIEF_ITEMS + 1} items in all; a brief holds at most {MAX_BRIEF_ITEMS}"
-        ]
+        assert _problems(*groups) == []
 
     def test_a_third_chart_is_refused(self) -> None:
         charts = [_chart("meetings"), _chart("emails"), _chart("threads_closed")]
@@ -675,10 +673,6 @@ class TestEveryProblemOfABlockIsReported:
     def test_a_trend_on_exactly_the_minimum_days_holds(self) -> None:
         assert len(POOL.series_by_id["five_days"].points) == MIN_TREND_POINTS
         assert _problems(_chart("five_days")) == []
-
-    def test_a_brief_of_exactly_its_item_budget_holds(self) -> None:
-        assert MAX_BRIEF_ITEMS == 10
-        assert _problems(_items(1, 2, 3, 4, 5), _items(6, 7, 8, 9, 10, heading="Also")) == []
 
     def test_an_item_after_a_fitting_one_is_still_checked_against_its_group(self) -> None:
         group = {

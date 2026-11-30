@@ -17,7 +17,6 @@ from app.constants.briefing import (
     BRIEF_TAKEAWAY_MAX_CHARS,
     MAX_BAR_CATEGORIES,
     MAX_BRIEF_CHARTS,
-    MAX_BRIEF_ITEMS,
     MAX_LINE_SERIES,
     MIN_TREND_POINTS,
     BriefOutcome,
@@ -277,9 +276,6 @@ def _placed_ids(composition: BriefComposition) -> Iterator[str]:
 def _budget_problems(composition: BriefComposition) -> list[str]:
     blocks = composition.blocks
     problems: list[str] = []
-    items = sum(len(placed_items(b)) for b in blocks)
-    if items > MAX_BRIEF_ITEMS:
-        problems.append(says.TOO_MANY_ITEMS.format(count=items, limit=MAX_BRIEF_ITEMS))
     charts = sum(1 for b in blocks if b.kind == "chart")
     if charts > MAX_BRIEF_CHARTS:
         problems.append(says.TOO_MANY_CHARTS.format(count=charts, limit=MAX_BRIEF_CHARTS))

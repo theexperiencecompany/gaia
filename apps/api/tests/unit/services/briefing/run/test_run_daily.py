@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from tests.briefing_helpers import make_schedule
 from tests.briefing_run_world import (
     BRIEF_ID,
     BRIEF_LINK,
@@ -30,6 +31,7 @@ from tests.briefing_run_world import (
 
 from app.agents.prompts.brief_fact_prompts import UNNAMED_READER
 from app.constants.briefing import (
+    BriefChannel,
     BriefForm,
     BriefingBag,
     BriefingKind,
@@ -61,7 +63,12 @@ from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.editions import DAILY_FAMILY_WEIGHTS
 from app.services.briefing.editions.artworks import artwork_weights
 from app.services.briefing.editions.stamps import stamp_weights
-from app.services.briefing.message import email_subject
+from app.services.briefing.message import (
+    brief_title,
+    delivered_message,
+    email_subject,
+    notification_body,
+)
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.prose import reader_block
 from app.utils.message_breaks import split_message_bubbles
@@ -111,12 +118,13 @@ class TestADailyBrief:
         assert request.details.kind == NotificationKind.BRIEFING_DAILY
         # GAIA's Briefings-conversation message carries the same folded card the notification does.
         user_id, briefing_id, text, card = world.brief_message.await_args.args
-        assert (user_id, briefing_id, text) == (USER, BRIEF_ID, message)
+        assert (user_id, briefing_id, text) == (USER, BRIEF_ID, delivered_message(payload))
         assert (card.briefing_id, card.kind) == (BRIEF_ID, "daily")
         assert card.needs_you_count == 1
         assert card.edition is not None and card.edition.image_url.startswith(EDITION_URL)
         assert request.details.card == card
-        assert request.content.body == message
+        assert request.content.title == brief_title(BriefingKind.DAILY, payload)
+        assert request.content.body == notification_body(payload)
         assert request.content.email_subject == email_subject(BriefingKind.DAILY, payload)
         assert request.content.rich_content is None
         world.render.assert_awaited_once()
@@ -124,10 +132,29 @@ class TestADailyBrief:
         assert post["channel"] == CHAT
         assert post["message"].image_url.startswith(CHAT_EDITION_URL)
         assert split_message_bubbles(post["message"].text) == [
-            "Your morning, sorted",
-            f"{message}\n\nFull brief: {BRIEF_LINK}",
+            f"{brief_title(BriefingKind.DAILY, payload)}\nYour morning, sorted",
+            f"{delivered_message(payload)}\n\nFull brief: {BRIEF_LINK}",
         ]
         assert world.delivered_to() == [*ORCHESTRATED, "telegram"]
+
+    async def test_a_brief_set_to_chat_only_sends_no_email(self, world: World) -> None:
+        world.state.schedule = make_schedule(daily_channels=[BriefChannel.CHAT])
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        assert [c.channel_type for c in world.notify.await_args.args[0].channels] == ["inapp"]
+        world.post.assert_awaited_once()
+
+    async def test_a_brief_set_to_email_only_never_posts_to_the_chat_app(
+        self, world: World
+    ) -> None:
+        world.state.schedule = make_schedule(daily_channels=[BriefChannel.EMAIL])
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        assert [c.channel_type for c in world.notify.await_args.args[0].channels] == ORCHESTRATED
+        world.post.assert_not_awaited()
+        assert world.delivered_to() == ORCHESTRATED
 
     async def test_without_a_chat_platform_nothing_is_posted(self, world: World) -> None:
         world.chat = None

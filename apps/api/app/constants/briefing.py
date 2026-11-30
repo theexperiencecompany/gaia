@@ -142,7 +142,6 @@ BRIEF_VOICE_LABEL: Final[str] = "brief_voice"
 BRIEF_HEADING_CHECK_TEMPERATURE: Final[float] = 0.0
 # The page budget a composition is held to: what one edition image and a minute's read can carry.
 MAX_BRIEF_BLOCKS: Final[int] = 7
-MAX_BRIEF_ITEMS: Final[int] = 10
 MAX_ITEMS_PER_BLOCK: Final[int] = 5
 #: Rows an edition prints in one group or the calendar; the rest are "+N more in the full brief".
 EDITION_ROWS_SHOWN: Final[int] = 3
@@ -456,6 +455,19 @@ BRIEF_EMAIL_SUBJECT_LABELS: Final[dict[BriefingKind, str]] = {
     BriefingKind.WEEKLY: "Weekly digest",
 }
 BRIEF_EMAIL_SUBJECT: Final[str] = "{label}, {day}: {headline}"
+#: The title of a brief's push, in-app notification and chat post: what it is, then its day or week.
+BRIEF_TITLES: Final[dict[BriefingKind, str]] = {
+    BriefingKind.DAILY: "Your daily brief \u00b7 {when}",
+    BriefingKind.WEEKLY: "Your weekly digest \u00b7 {when}",
+}
+#: The greeting every brief's message opens on, by the hour it was written: (from hour, words).
+BRIEF_GREETINGS: Final[tuple[tuple[int, str], ...]] = (
+    (0, "Good morning"),
+    (12, "Good afternoon"),
+    (17, "Good evening"),
+)
+#: The days a weekly digest covers, ending on the Sunday it lands.
+WEEKLY_DIGEST_SPAN_DAYS: Final[int] = 7
 
 # An edition key's length in hex characters: 128 bits, unguessable.
 EDITION_KEY_CHARS: Final[int] = 32

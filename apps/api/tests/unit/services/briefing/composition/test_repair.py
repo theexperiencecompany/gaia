@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 import pytest
 from tests.briefing_helpers import user_clock
 
-from app.constants.briefing import MAX_BRIEF_ITEMS, BriefAction, BriefOutcome
+from app.constants.briefing import BriefAction, BriefOutcome
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
 from app.models.brief_composition_models import (
     BriefComposition,
@@ -48,6 +48,8 @@ _MEETINGS = DataSeries(
     points=[SeriesPoint(x=f"2026-11-{d:02d}", y=d % 3) for d in range(5, 12)],
 )
 NOTE = ComposedNote(kind="note", text="A light day.")
+#: Two full groups' worth of items: as many as the old ten-item page budget held.
+_FULL = 10
 
 
 def _candidate(title: str, **fields: object) -> BriefCandidate:
@@ -303,53 +305,52 @@ class TestAnApprovalNoBriefHasShown:
         assert repaired(_of(placed, NOTE), pool) == _of(placed, NOTE)
 
     def test_one_the_composer_groups_costs_no_other_item_its_place(self) -> None:
-        others = [_candidate(f"Ask {n}") for n in range(1, MAX_BRIEF_ITEMS)]
+        others = [_candidate(f"Ask {n}") for n in range(1, _FULL)]
         pool = _pool(*others, APPROVAL)
-        approval = _item(MAX_BRIEF_ITEMS, action=BriefAction.APPROVE, title="Connect")
+        approval = _item(_FULL, action=BriefAction.APPROVE, title="Connect")
         composition = _of(
             _group(*(_item(n) for n in range(1, 6))),
-            _group(*(_item(n) for n in range(6, MAX_BRIEF_ITEMS)), approval),
+            _group(*(_item(n) for n in range(6, _FULL)), approval),
         )
 
         assert repaired(composition, pool) == composition
 
     def test_one_the_composer_leads_with_costs_no_other_item_its_place(self) -> None:
-        others = [_candidate(f"Ask {n}") for n in range(1, MAX_BRIEF_ITEMS)]
+        others = [_candidate(f"Ask {n}") for n in range(1, _FULL)]
         pool = _pool(*others, APPROVAL)
-        lead = _lead(_item(MAX_BRIEF_ITEMS, action=BriefAction.APPROVE, title="Connect"))
+        lead = _lead(_item(_FULL, action=BriefAction.APPROVE, title="Connect"))
         composition = _of(
             lead,
             _group(*(_item(n) for n in range(1, 6))),
-            _group(*(_item(n) for n in range(6, MAX_BRIEF_ITEMS))),
+            _group(*(_item(n) for n in range(6, _FULL))),
         )
 
         assert repaired(composition, pool) == composition
 
-    def test_it_takes_its_place_inside_the_brief_cap(self) -> None:
-        pool = _pool(*(_candidate(f"Ask {n}") for n in range(1, MAX_BRIEF_ITEMS + 1)), APPROVAL)
+    @pytest.mark.regression
+    def test_it_is_placed_beside_every_item_the_composer_placed(self) -> None:
+        pool = _pool(*(_candidate(f"Ask {n}") for n in range(1, _FULL + 1)), APPROVAL)
         full = _of(
             _group(*(_item(n) for n in range(1, 6))),
-            _group(*(_item(n) for n in range(6, MAX_BRIEF_ITEMS + 1))),
+            _group(*(_item(n) for n in range(6, _FULL + 1))),
         )
 
         placed = [i.id for b in repaired(full, pool).blocks for i in placed_items(b)]
 
-        assert placed == [*range(1, MAX_BRIEF_ITEMS), MAX_BRIEF_ITEMS + 1]
+        assert placed == [*range(1, _FULL + 1), _FULL + 1]
 
 
 class TestThePageBudget:
-    def test_items_past_the_brief_cap_are_cut_in_reading_order(self) -> None:
+    @pytest.mark.regression
+    def test_no_item_the_composer_placed_is_cut_for_a_page_budget(self) -> None:
+        """Regression: a brief cut every item past ten, so needs-you work went unsaid."""
         composition = _of(
             _lead(_item(1)),
             _group(*(_item(n) for n in range(2, 7))),
             _group(*(_item(n) for n in range(7, 12))),
         )
 
-        assert repaired(composition, MANY) == _of(
-            _lead(_item(1)),
-            _group(*(_item(n) for n in range(2, 7))),
-            _group(*(_item(n) for n in range(7, 11))),
-        )
+        assert repaired(composition, MANY) == composition
 
     def test_a_group_left_with_nothing_is_dropped_and_what_follows_is_kept(self) -> None:
         composition = _of(_group(_item(98), _item(99)), NOTE)
@@ -416,6 +417,26 @@ class TestSalvage:
 
 
 class TestThePoolsOwnBrief:
+    @pytest.mark.regression
+    def test_every_item_waiting_on_the_user_is_placed_in_groups_of_at_most_five(self) -> None:
+        pool = _pool(*(_candidate(f"Ask {n}") for n in range(1, 8)))
+
+        composed = pool_composition(pool, pool_values(pool))
+
+        assert [len(placed_items(b)) for b in composed.blocks] == [5, 2]
+
+    def test_past_the_block_cap_what_asks_nothing_gives_way_to_what_waits_on_the_user(
+        self,
+    ) -> None:
+        asks = [_candidate(f"Ask {n}") for n in range(1, 31)]
+        done = [_candidate(f"Done {n}", state=ItemState.LOOKBACK) for n in range(1, 11)]
+        pool = _pool(*asks, *done)
+
+        composed = pool_composition(pool, pool_values(pool))
+
+        states = [b.state for b in composed.blocks if isinstance(b, ComposedItems)]
+        assert states == [GroupState.NEEDS_YOU] * 6 + [GroupState.DONE]
+
     def test_its_news_is_grouped_by_state_with_each_items_own_side(self) -> None:
         pool = _pool(
             _candidate("Reply to Maya"),

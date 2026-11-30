@@ -17,7 +17,6 @@ from app.constants.briefing import (
     MAX_BAR_CATEGORIES,
     MAX_BRIEF_BLOCKS,
     MAX_BRIEF_CHARTS,
-    MAX_BRIEF_ITEMS,
     MAX_ITEMS_PER_BLOCK,
     MIN_TREND_POINTS,
     BriefAction,
@@ -71,6 +70,5 @@ def composition_prompt(pool: FactPool, frame: str, facts: str) -> str:
         min_trend=MIN_TREND_POINTS,
         max_bars=MAX_BAR_CATEGORIES,
         max_blocks=MAX_BRIEF_BLOCKS,
-        max_items=MAX_BRIEF_ITEMS,
         max_charts=MAX_BRIEF_CHARTS,
     )

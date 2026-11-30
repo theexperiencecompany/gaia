@@ -73,7 +73,6 @@ SHARED_HEADING = (
     "group one that says what sets it apart"
 )
 
-TOO_MANY_ITEMS = "{count} items in all; a brief holds at most {limit}"
 TOO_MANY_CHARTS = "{count} charts; a brief holds at most {limit}"
 TOO_MANY_LEADS = "{count} leads; a brief has at most one"
 

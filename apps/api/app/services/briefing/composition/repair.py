@@ -7,7 +7,7 @@ retry is dropped, a misfit heading gives way to one code derives from what the g
 composition with nothing left is built from the pool. The user always gets a correct brief.
 """
 
-from collections.abc import Callable, Collection
+from collections.abc import Collection
 
 from app.constants.briefing import (
     ACTION_HEADINGS,
@@ -15,8 +15,8 @@ from app.constants.briefing import (
     BRIEF_HEADING_MAX_CHARS,
     BRIEF_ITEM_TITLE_MAX_CHARS,
     GAIA_APP_NAME,
+    MAX_BRIEF_BLOCKS,
     MAX_BRIEF_CHARTS,
-    MAX_BRIEF_ITEMS,
     MAX_ITEMS_PER_BLOCK,
     BriefAction,
     BriefOutcome,
@@ -61,12 +61,12 @@ def _shared_state(items: list[ComposedItem]) -> GroupState | None:
 
 
 def _owed(pool: FactPool) -> list[int]:
-    """Return the pending approvals no brief has shown, in pool order, as many as a brief holds."""
+    """Return the pending approvals no brief has shown, in pool order."""
     return [
         item_id
         for item_id, candidate in pool.items.items()
         if candidate.origin is CandidateOrigin.APPROVAL and candidate.is_news
-    ][:MAX_BRIEF_ITEMS]
+    ]
 
 
 def derived_heading(group: ComposedItems, pool: FactPool) -> str:
@@ -110,12 +110,7 @@ def _with_owed(
     blocks: list[ComposedBlock], owed: list[ComposedItem], pool: FactPool
 ) -> list[ComposedBlock]:
     """Place the owed approvals in groups of their own, right after what already asks the user."""
-    asks = [
-        i
-        for i, b in enumerate(blocks)
-        if isinstance(b, ComposedLead)
-        or (isinstance(b, ComposedItems) and b.state is GroupState.NEEDS_YOU)
-    ]
+    asks = [i for i, b in enumerate(blocks) if _asks(b)]
     at = asks[-1] + 1 if asks else 0
     groups: list[ComposedBlock] = [
         _derived(
@@ -129,16 +124,32 @@ def _with_owed(
         )
         for start in range(0, len(owed), MAX_ITEMS_PER_BLOCK)
     ]
-    return blocks[:at] + groups + blocks[at:]
+    return _room_for_asks(blocks[:at] + groups + blocks[at:])
+
+
+def _asks(block: ComposedBlock) -> bool:
+    return isinstance(block, ComposedLead) or (
+        isinstance(block, ComposedItems) and block.state is GroupState.NEEDS_YOU
+    )
+
+
+def _room_for_asks(blocks: list[ComposedBlock]) -> list[ComposedBlock]:
+    """Drop the last blocks that ask nothing of the user until the page holds MAX_BRIEF_BLOCKS."""
+    kept = list(blocks)
+    while len(kept) > MAX_BRIEF_BLOCKS:
+        spare = [i for i, block in enumerate(kept) if not _asks(block)]
+        if not spare:
+            break
+        del kept[spare[-1]]
+    return kept
 
 
 def _kept(
     items: list[ComposedItem],
     pool: FactPool,
     said: tuple[set[int], set[str]],
-    fits: Callable[[int], bool],
 ) -> list[ComposedItem]:
-    """Keep a group's items not yet said by id or title that fit the page; said grows with them.
+    """Keep a group's items not yet said by id or title; said grows with them.
 
     An item dropped for its title counts as said, so an owed approval among them is not owed again.
     """
@@ -150,7 +161,7 @@ def _kept(
         if title in titles:
             seen.add(item.id)
             continue
-        if candidate is None or item.id in seen or not fits(item.id):
+        if candidate is None or item.id in seen:
             continue
         seen.add(item.id)
         titles.add(title)
@@ -174,7 +185,7 @@ def _merged_into_earlier(blocks: list[ComposedBlock], group: ComposedItems) -> b
 
 
 def repaired(composition: BriefComposition, pool: FactPool) -> BriefComposition:
-    """Enforce what code decides alone: known ids and titles once each, one group per heading, producers' sides, one lead, the budget.
+    """Enforce what code decides alone: known ids and titles once each, one group per heading, producers' sides, one lead, the chart cap.
 
     A pending approval no brief has shown always has its place: the composer's choice is
     what else fills the page.
@@ -183,27 +194,18 @@ def repaired(composition: BriefComposition, pool: FactPool) -> BriefComposition:
     # Two items the composer titles alike are one subject to the reader, even from two todos.
     titles: set[str] = set()
     owed = _owed(pool)
-    left = MAX_BRIEF_ITEMS - len(owed)
     charts = 0
     blocks: list[ComposedBlock] = []
-
-    def fits(item_id: int) -> bool:
-        nonlocal left
-        if item_id in owed:
-            return True
-        left -= 1
-        return left >= 0
-
     for block in composition.blocks:
         if isinstance(block, ComposedLead):
             candidate = pool.items.get(block.item.id)
-            if blocks or candidate is None or not fits(block.item.id):
+            if blocks or candidate is None:
                 continue
             seen.add(block.item.id)
             titles.add(same_text_key(block.item.title))
             blocks.append(block.model_copy(update={"item": _sided(block.item, candidate)}))
         elif isinstance(block, ComposedItems):
-            items = _kept(block.items, pool, (seen, titles), fits)
+            items = _kept(block.items, pool, (seen, titles))
             if not items:
                 continue
             state = _shared_state(items) or block.state
@@ -285,7 +287,7 @@ def _placed(item_id: int, candidate: BriefCandidate) -> ComposedItem:
 
 
 def pool_composition(pool: FactPool, values: SlotValues) -> BriefComposition:
-    """Build a plain brief from the pool's news, one group per state, each in pool order."""
+    """Build a plain brief from all the pool's news, grouped by state in pool order, a group per MAX_ITEMS_PER_BLOCK."""
     by_state: dict[GroupState, list[ComposedItem]] = {state: [] for state in GroupState}
     for item_id, candidate in pool.items.items():
         if candidate.is_news:
@@ -297,14 +299,14 @@ def pool_composition(pool: FactPool, values: SlotValues) -> BriefComposition:
                 kind="items",
                 state=state,
                 heading=state.fallback_heading,
-                items=items[:MAX_ITEMS_PER_BLOCK],
+                items=items[start : start + MAX_ITEMS_PER_BLOCK],
             ),
             pool,
         )
         for state, items in by_state.items()
-        if items
+        for start in range(0, len(items), MAX_ITEMS_PER_BLOCK)
     ]
-    composed = repaired(BriefComposition(blocks=groups), pool)
+    composed = repaired(BriefComposition(blocks=_room_for_asks(groups)), pool)
     return BriefComposition(
         blocks=[b for i, b in enumerate(composed.blocks) if not block_problems(i, b, pool, values)]
     )

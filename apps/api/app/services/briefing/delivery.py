@@ -51,9 +51,11 @@ from app.services.briefing.edition_image import edition_url
 from app.services.briefing.lifecycle import settle_brief
 from app.services.briefing.message import (
     brief_path,
+    brief_title,
     chat_text,
     delivered_message,
     email_subject,
+    notification_body,
 )
 from app.services.briefing.view import briefing_card
 from app.services.delivery.chat_channel import ChatChannel, resolve_proactive_target
@@ -96,9 +98,9 @@ async def _notify(
             priority=BRIEF_NOTIFICATION_PRIORITY,
             channels=[ChannelConfig(channel_type=c) for c in channels],
             content=NotificationContent(
-                title=payload.headline,
+                title=brief_title(brief.kind, payload),
                 email_subject=email_subject(brief.kind, payload),
-                body=delivered_message(payload),
+                body=notification_body(payload),
                 actions=[
                     NotificationAction(
                         type=ActionType.REDIRECT,
@@ -128,9 +130,9 @@ async def _notify(
 
 
 async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: BriefingModel) -> bool:
-    """Post the edition captioned with the headline, then the message, into the user's DM.
+    """Post the edition captioned with the title and headline, then the message, into the user's DM.
 
-    A note has no edition and posts as text. A reply there lands with the brief in context.
+    A note has no edition or link and posts as text. A reply there lands with the brief in context.
     """
     payload, edition = brief.payload, brief.edition
     result = await post_to_platform_chat(
@@ -138,9 +140,7 @@ async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: Briefin
         channel=channel,
         message=ProactiveMessage(
             notice_id=f"brief:{brief.id}:{channel.source.value}",
-            text=chat_text(payload, brief.link)
-            if brief.link is not None
-            else delivered_message(payload),
+            text=chat_text(brief.kind, payload, brief.link),
             origin=f"{brief.kind} brief",
             message_class=ProactiveMessageClass.ROUTINE,
             image_url=await edition_url(
