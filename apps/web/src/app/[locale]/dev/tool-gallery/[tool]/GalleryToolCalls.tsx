@@ -15,7 +15,7 @@ export function GalleryToolCalls({
     <div className="max-w-xl">
       {calls.map((call, index) => (
         <StepRow
-          key={"tool_call_id" in call ? (call.tool_call_id ?? index) : index}
+          key={"reasoning" in call ? call.reasoning : call.tool_call_id}
           call={call}
           isLast={index === calls.length - 1}
           pendingApprovalToolCallIds={NO_APPROVALS}
