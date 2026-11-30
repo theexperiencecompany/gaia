@@ -125,6 +125,15 @@ CONNECTOR_DOCKER_MEMORY_LIMIT: Final = "1g"
 CONNECTOR_DOCKER_CPUS: Final = "1"
 CONNECTOR_DOCKER_PIDS_LIMIT: Final = 256
 
+# The provider simulator's CA in a call container (dev or test only) and the env names TLS stacks read it from.
+CONNECTOR_SIM_CA_MOUNT: Final = "/etc/gaia-provider-sim-ca.pem"
+CONNECTOR_SIM_CA_ENV: Final = (
+    "SSL_CERT_FILE",
+    "NODE_EXTRA_CA_CERTS",
+    "REQUESTS_CA_BUNDLE",
+    "CURL_CA_BUNDLE",
+)
+
 # Self-host egress: each call gets its own internal network with no route out, and one
 # allowlisting forward proxy (CONNECT to the spec's hosts only, no TLS interception) as
 # its only way out. Canonical's ubuntu/squid:7.2-26.04_stable, pinned by its index digest.

@@ -1,0 +1,604 @@
+"""What each provider answers: its credential check, its identity, one read, one write and its sign-in.
+
+A provider is named for its API, not for the connector that reaches it, so the stripe CLI and the
+stripe SDK meet one Stripe. KEYS holds the one valid secret each provider accepts.
+"""
+
+import os
+from pathlib import Path
+
+from sim import Request, Response, Route, Service, ok
+
+KEYS: dict[str, str] = {
+    "github": "ghp_simtoken0123456789abcdefghijklmnopqr",
+    "stripe": "sk_" + "test_simkey0123456789abcdefgh",
+    "vercel": "sim_vercel_0123456789abcdefgh",
+    "cloudflare": "sim_cf_0123456789abcdefghijklmnop",
+    "fly": "sim_fly_0123456789abcdefghijkl",
+    "supabase": "sbp_" + "0123456789abcdef0123456789abcdef01234567",
+    "aws": "AKIASIMKEY0123456789",
+    "doppler": "dp.pt.simdoppler0123456789abcdefghijklmn",
+    "railway": "sim-railway-0123456789abcdefghij",
+    "heroku": "HRKU-sim-0123456789abcdefghijklmnop",
+    "resend": "re_simkey_0123456789abcdefghij",
+    "openai": "sk-proj-simkey0123456789abcdefghij",
+    "twilio": "simtwilioauthtoken0123456789abcd",
+    "sendgrid": "SG.simkey0123456789.abcdefghijklmnopqrstuv",
+    "postmark": "sim-postmark-0123456789abcdefghijkl",
+    "digitalocean": "dop_v1_simkey0123456789abcdefghij",
+    "sentry": "sntrys_simkey0123456789abcdefghij",
+    "render": "rnd_simkey0123456789abcdefghij",
+    "hetzner": "simhetznerkey0123456789abcdefghijklmnop",
+}
+TWILIO_SID = "ACsim0123456789abcdef0123456789ab"
+CONTROL_DIR = Path(os.environ.get("SIM_CONTROL_DIR", "."))
+
+
+def approved(service: str) -> bool:
+    """Whether the test has approved this provider's pending device sign-in."""
+    return (CONTROL_DIR / f"approved-{service}").exists()
+
+
+def _bearer(req: Request, key: str) -> bool:
+    return req.credential() == key
+
+
+def _header(name: str):
+    return lambda req, key: req.headers.get(name.lower()) == key
+
+
+def _sigv4(req: Request, key: str) -> bool:
+    return f"Credential={key}/" in req.headers.get("authorization", "")
+
+
+def _any_secret(req: Request, key: str) -> bool:
+    return key in (req.headers.get("authorization", ""), req.credential())
+
+
+def _basic_password(req: Request, key: str) -> bool:
+    pair = req.basic()
+    return pair is not None and pair[1] == key
+
+
+def _refusal(status: int, body: object) -> Response:
+    return Response(status=status, body=body)
+
+
+def _bearer_rest(
+    name: str,
+    hosts: tuple[str, ...],
+    *routes: Route,
+    refusal: Response | None = None,
+) -> Service:
+    return Service(
+        name=name,
+        hosts=hosts,
+        key=KEYS[name],
+        authenticated=_bearer,
+        refusal=refusal or _refusal(401, {"error": {"message": "Invalid API key"}}),
+        routes=routes,
+    )
+
+
+# ---------------------------------------------------------------- GitHub (gh), with device sign-in
+_GH_DEVICE = {
+    "device_code": "simdevicecode0123456789",
+    "user_code": "SIM1-2345",
+    "verification_uri": "https://github.com/login/device",
+    "expires_in": 900,
+    "interval": 1,
+}
+
+
+def _gh_token(_req: Request) -> Response:
+    if not approved("github"):
+        return ok({"error": "authorization_pending"})
+    return ok({"access_token": KEYS["github"], "token_type": "bearer", "scope": "repo,read:org"})
+
+
+GITHUB = Service(
+    name="github",
+    hosts=("api.github.com", "github.com", "uploads.github.com"),
+    key=KEYS["github"],
+    authenticated=_bearer,
+    refusal=_refusal(401, {"message": "Bad credentials", "status": "401"}),
+    routes=(
+        Route("POST", "/login/device/code", ok(_GH_DEVICE), public=True),
+        Route("POST", "/login/oauth/access_token", _gh_token, public=True),
+        Route(
+            "HEAD",
+            "/",
+            Response(headers={"x-oauth-scopes": "repo, read:org, gist"}),
+        ),
+        Route("GET", "/", ok({"current_user_url": "https://api.github.com/user"})),
+        Route("GET", "/user", ok({"login": "sim-octocat", "id": 1})),
+        Route("POST", "/graphql", ok({"data": {"viewer": {"login": "sim-octocat"}}})),
+        Route("GET", "/user/emails", ok([{"email": "sim@example.com", "primary": True}])),
+        Route("GET", "/repos/sim-octocat/hello", ok({"full_name": "sim-octocat/hello"})),
+        Route(
+            "POST",
+            "/repos/sim-octocat/hello/issues",
+            ok({"number": 7, "title": "from the simulator"}, 201),
+        ),
+    ),
+)
+
+# ---------------------------------------------------------------- Stripe (CLI and SDK)
+STRIPE = Service(
+    name="stripe",
+    hosts=("api.stripe.com", "files.stripe.com", "access.stripe.com", "dashboard.stripe.com"),
+    key=KEYS["stripe"],
+    authenticated=_any_secret,
+    refusal=_refusal(
+        401,
+        {
+            "error": {
+                "message": "Invalid API Key provided: sk_test_****",
+                "type": "invalid_request_error",
+            }
+        },
+    ),
+    routes=(
+        Route(
+            "GET",
+            "/v1/account",
+            ok(
+                {
+                    "id": "acct_sim123",
+                    "object": "account",
+                    "settings": {"dashboard": {"display_name": "Sim Co"}},
+                }
+            ),
+        ),
+        Route("GET", "/v1/customers", ok({"object": "list", "data": [{"id": "cus_sim1"}]})),
+        Route("POST", "/v1/customers", ok({"id": "cus_sim2", "object": "customer"}, 200)),
+        Route("GET", "/v1/balance", ok({"object": "balance", "available": []})),
+    ),
+)
+
+# ---------------------------------------------------------------- Cloudflare (wrangler and REST)
+_CF_ACCOUNTS = {
+    "success": True,
+    "errors": [],
+    "result": [{"id": "acc_sim_1", "name": "Sim Account"}],
+    "result_info": {"page": 1, "per_page": 20, "count": 1, "total_count": 1},
+}
+CLOUDFLARE = Service(
+    name="cloudflare",
+    hosts=("api.cloudflare.com", "dash.cloudflare.com"),
+    key=KEYS["cloudflare"],
+    authenticated=_bearer,
+    refusal=_refusal(
+        401,
+        {
+            "success": False,
+            "errors": [{"code": 10000, "message": "Authentication error"}],
+            "result": None,
+        },
+    ),
+    routes=(
+        Route("GET", "/client/v4/accounts", ok(_CF_ACCOUNTS)),
+        Route(
+            "GET",
+            "/client/v4/memberships",
+            ok(
+                {
+                    **_CF_ACCOUNTS,
+                    "result": [{"id": "m1", "account": {"id": "acc_sim_1", "name": "Sim Account"}}],
+                }
+            ),
+        ),
+        Route(
+            "GET",
+            "/client/v4/user/tokens/verify",
+            ok({"success": True, "errors": [], "result": {"id": "tok1", "status": "active"}}),
+        ),
+        Route(
+            "GET",
+            "/client/v4/user",
+            ok({"success": True, "errors": [], "result": {"email": "sim@example.com"}}),
+        ),
+        Route(
+            "GET",
+            "/client/v4/zones",
+            ok({"success": True, "errors": [], "result": [{"id": "zone_sim", "name": "sim.dev"}]}),
+        ),
+        Route(
+            "POST",
+            "/client/v4/zones/zone_sim/dns_records",
+            ok({"success": True, "errors": [], "result": {"id": "rec_sim"}}),
+        ),
+        Route(
+            "GET",
+            "/client/v4/accounts/acc_sim_1/workers/scripts",
+            ok({"success": True, "errors": [], "result": [{"id": "sim-worker"}]}),
+        ),
+        Route(
+            "GET",
+            "/client/v4/accounts/acc_sim_1/storage/kv/namespaces",
+            ok({"success": True, "errors": [], "result": []}),
+        ),
+        Route(
+            "POST",
+            "/client/v4/accounts/acc_sim_1/storage/kv/namespaces",
+            ok({"success": True, "errors": [], "result": {"id": "kv_sim", "title": "sim"}}),
+        ),
+    ),
+)
+
+
+# ---------------------------------------------------------------- AWS (CLI and boto3)
+def _sts(_req: Request) -> Response:
+    xml = (
+        '<GetCallerIdentityResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/">'
+        "<GetCallerIdentityResult><Arn>arn:aws:iam::123456789012:user/sim</Arn>"
+        "<UserId>AIDASIM</UserId><Account>123456789012</Account></GetCallerIdentityResult>"
+        "<ResponseMetadata><RequestId>sim</RequestId></ResponseMetadata>"
+        "</GetCallerIdentityResponse>"
+    )
+    return Response(raw=xml, headers={"content-type": "text/xml"})
+
+
+def _buckets(_req: Request) -> Response:
+    xml = (
+        '<ListAllMyBucketsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+        "<Owner><ID>sim</ID><DisplayName>sim</DisplayName></Owner>"
+        "<Buckets><Bucket><Name>sim-bucket</Name>"
+        "<CreationDate>2026-01-01T00:00:00.000Z</CreationDate></Bucket></Buckets>"
+        "</ListAllMyBucketsResult>"
+    )
+    return Response(raw=xml, headers={"content-type": "application/xml"})
+
+
+def _aws_refusal() -> Response:
+    xml = (
+        "<ErrorResponse><Error><Type>Sender</Type><Code>InvalidClientTokenId</Code>"
+        "<Message>The security token included in the request is invalid.</Message></Error>"
+        "<RequestId>sim</RequestId></ErrorResponse>"
+    )
+    return Response(status=403, raw=xml, headers={"content-type": "text/xml"})
+
+
+AWS = Service(
+    name="aws",
+    hosts=(
+        "sts.us-east-1.amazonaws.com",
+        "sts.amazonaws.com",
+        "s3.amazonaws.com",
+        "s3.us-east-1.amazonaws.com",
+        "sim-new-bucket.s3.us-east-1.amazonaws.com",
+        "sim-new-bucket.s3.amazonaws.com",
+    ),
+    key=KEYS["aws"],
+    authenticated=_sigv4,
+    refusal=_aws_refusal(),
+    routes=(
+        Route("POST", "/", _sts),
+        Route("GET", "/", _buckets),
+        Route("PUT", "/", Response(headers={"location": "/sim-new-bucket"})),
+        Route("PUT", "/sim-new-bucket", Response(headers={"location": "/sim-new-bucket"})),
+    ),
+)
+
+
+# ---------------------------------------------------------------- Stubs for the others, filled by their journey
+def _services_from_rest() -> tuple[Service, ...]:
+    return (
+        _bearer_rest(
+            "resend",
+            ("api.resend.com",),
+            Route("GET", "/domains", ok({"data": [{"name": "sim.example.com"}]})),
+            Route("GET", "/audiences", ok({"data": [{"id": "aud_1", "name": "Sim"}]})),
+            Route("POST", "/audiences", ok({"id": "aud_new", "name": "created"}, 201)),
+            *(
+                Route("POST", "/emails", ok({"id": "email_sim"})),
+                # resend's SDK maps its Audiences calls onto Resend's renamed segments API.
+                Route("GET", "/segments", ok({"object": "list", "data": [{"id": "aud_1"}]})),
+                Route("POST", "/segments", ok({"object": "segment", "id": "aud_new"})),
+            ),
+            refusal=_refusal(401, {"name": "validation_error", "message": "API key is invalid"}),
+        ),
+        _bearer_rest(
+            "openai",
+            ("api.openai.com",),
+            Route("GET", "/v1/me", ok({"email": "sim@example.com", "object": "user"})),
+            Route("GET", "/v1/models", ok({"data": [{"id": "sim-model"}]})),
+            Route("POST", "/v1/embeddings", ok({"data": [{"embedding": [0.1]}]})),
+            refusal=_refusal(
+                401,
+                {
+                    "error": {
+                        "message": "Incorrect API key provided: sk-proj-****",
+                        "type": "invalid_request_error",
+                        "code": "invalid_api_key",
+                    }
+                },
+            ),
+        ),
+        Service(
+            name="twilio",
+            hosts=("api.twilio.com",),
+            key=KEYS["twilio"],
+            authenticated=_basic_password,
+            refusal=_refusal(401, {"code": 20003, "message": "Authenticate", "status": 401}),
+            routes=(
+                Route(
+                    "GET",
+                    "/2010-04-01/Accounts.json",
+                    ok({"accounts": [{"sid": TWILIO_SID, "friendly_name": "Sim Twilio"}]}),
+                ),
+                Route(
+                    "GET",
+                    f"/2010-04-01/Accounts/{TWILIO_SID}/Messages.json",
+                    ok({"messages": []}),
+                ),
+            ),
+        ),
+        _bearer_rest(
+            "sendgrid",
+            ("api.sendgrid.com",),
+            Route("GET", "/v3/user/username", ok({"username": "sim-sendgrid"})),
+            Route("GET", "/v3/marketing/contacts", ok({"result": [], "contact_count": 0})),
+            Route("POST", "/v3/mail/send", Response(status=202, raw="")),
+            refusal=_refusal(
+                401, {"errors": [{"message": "The provided authorization grant is invalid"}]}
+            ),
+        ),
+        Service(
+            name="postmark",
+            hosts=("api.postmarkapp.com",),
+            key=KEYS["postmark"],
+            authenticated=_header("X-Postmark-Server-Token"),
+            refusal=_refusal(
+                401, {"ErrorCode": 10, "Message": "No Account or Server API tokens were supplied"}
+            ),
+            routes=(
+                Route("GET", "/server", ok({"Name": "Sim Postmark Server"})),
+                Route("GET", "/bounces", ok({"TotalCount": 0, "Bounces": []})),
+                Route("POST", "/email", ok({"MessageID": "sim-msg", "ErrorCode": 0})),
+            ),
+        ),
+        _bearer_rest(
+            "digitalocean",
+            ("api.digitalocean.com",),
+            Route("GET", "/v2/account", ok({"account": {"email": "sim@example.com"}})),
+            Route("GET", "/v2/droplets", ok({"droplets": []})),
+            Route(
+                "POST", "/v2/droplets/42/actions", ok({"action": {"id": 1, "type": "reboot"}}, 201)
+            ),
+            refusal=_refusal(401, {"id": "Unauthorized", "message": "Unable to authenticate you"}),
+        ),
+        _bearer_rest(
+            "sentry",
+            ("sentry.io",),
+            Route("GET", "/api/0/organizations/", ok([{"slug": "sim-org"}])),
+            Route("GET", "/api/0/organizations/sim-org/projects/", ok([{"slug": "web"}])),
+            Route("PUT", "/api/0/organizations/sim-org/issues/", ok({"status": "resolved"})),
+            refusal=_refusal(401, {"detail": "Invalid token"}),
+        ),
+        _bearer_rest(
+            "render",
+            ("api.render.com",),
+            Route("GET", "/v1/users", ok({"email": "sim@example.com"})),
+            Route("GET", "/v1/services", ok([])),
+            Route("POST", "/v1/services/srv-sim/deploys", ok({"id": "dep-sim"}, 201)),
+            refusal=_refusal(401, {"message": "Unauthorized"}),
+        ),
+        _bearer_rest(
+            "hetzner",
+            ("api.hetzner.cloud",),
+            Route("GET", "/v1/servers", ok({"servers": [{"id": 1, "name": "sim-server"}]})),
+            Route("GET", "/v1/volumes", ok({"volumes": []})),
+            Route(
+                "POST",
+                "/v1/servers/1/actions/reboot",
+                ok({"action": {"id": 9, "status": "running"}}),
+            ),
+            refusal=_refusal(
+                401, {"error": {"code": "unauthorized", "message": "unable to authenticate"}}
+            ),
+        ),
+    )
+
+
+# ---------------------------------------------------------------- CLI-only providers
+VERCEL = Service(
+    name="vercel",
+    hosts=("api.vercel.com", "vercel.com"),
+    key=KEYS["vercel"],
+    authenticated=_bearer,
+    refusal=_refusal(403, {"error": {"code": "forbidden", "message": "Not authorized"}}),
+    routes=(
+        Route(
+            "GET",
+            "/v2/user",
+            ok(
+                {
+                    "user": {
+                        "id": "u_sim",
+                        "uid": "u_sim",
+                        "username": "sim-vercel",
+                        "email": "sim@example.com",
+                        "name": "Sim",
+                        "defaultTeamId": None,
+                        "version": "northstar",
+                    }
+                }
+            ),
+        ),
+        Route(
+            "GET",
+            "/.well-known/openid-configuration",
+            ok(
+                {
+                    "issuer": "https://vercel.com",
+                    "device_authorization_endpoint": "https://vercel.com/api/login/oauth/device",
+                    "token_endpoint": "https://vercel.com/api/login/oauth/token",
+                }
+            ),
+            public=True,
+        ),
+        Route("GET", "/v2/teams", ok({"teams": []})),
+        Route("GET", "/v1/teams", ok({"teams": [], "pagination": {"count": 0}})),
+        Route(
+            "GET",
+            "/v9/projects",
+            ok(
+                {
+                    "projects": [
+                        {
+                            "id": "prj_1",
+                            "name": "sim-site",
+                            "createdAt": 1767225600000,
+                            "updatedAt": 1767225600000,
+                            "latestDeployments": [],
+                        }
+                    ],
+                    "pagination": {"count": 1, "next": None, "prev": None},
+                }
+            ),
+        ),
+        Route(
+            "POST",
+            "/v1/projects",
+            ok(
+                {
+                    "name": "sim-new",
+                    "id": "prj_sim",
+                    "createdAt": 1767225600000,
+                    "updatedAt": 1767225600000,
+                }
+            ),
+        ),
+    ),
+)
+SUPABASE = Service(
+    name="supabase",
+    hosts=("api.supabase.com",),
+    key=KEYS["supabase"],
+    authenticated=_bearer,
+    refusal=_refusal(
+        401, {"message": "Invalid access token format. Must be like `sbp_0102...1920`."}
+    ),
+    routes=(
+        Route(
+            "GET", "/v1/organizations", ok([{"id": "org_sim", "name": "Sim Org", "slug": "sim"}])
+        ),
+        Route(
+            "GET",
+            "/v1/projects",
+            ok([{"id": "abcdefghijklmnopqrst", "name": "sim-db", "organization_id": "org_sim"}]),
+        ),
+        Route(
+            "GET",
+            "/v1/projects/abcdefghijklmnopqrst",
+            ok({"id": "abcdefghijklmnopqrst", "name": "sim-db", "status": "ACTIVE_HEALTHY"}),
+        ),
+        Route("POST", "/v1/projects/abcdefghijklmnopqrst/secrets", Response(status=201, raw="")),
+    ),
+)
+DOPPLER = Service(
+    name="doppler",
+    hosts=("api.doppler.com",),
+    key=KEYS["doppler"],
+    authenticated=_bearer,
+    refusal=_refusal(401, {"messages": ["Invalid Auth token"], "success": False}),
+    routes=(
+        Route(
+            "GET",
+            "/v3/me",
+            ok(
+                {
+                    "success": True,
+                    "workplace": {"name": "Sim Workplace"},
+                    "name": "Sim",
+                    "email": "sim@example.com",
+                    "token_preview": "dp.pt.sim",
+                }
+            ),
+        ),
+        Route(
+            "GET",
+            "/v3/projects",
+            ok({"success": True, "projects": [{"slug": "sim", "name": "sim"}]}),
+        ),
+        Route(
+            "GET",
+            "/v3/projects/project",
+            ok({"success": True, "project": {"slug": "sim", "name": "sim-proj"}}),
+        ),
+        Route("POST", "/v3/projects", ok({"success": True, "project": {"slug": "sim-new"}})),
+    ),
+)
+FLY = Service(
+    name="fly",
+    hosts=("api.fly.io", "api.machines.dev"),
+    key=KEYS["fly"],
+    authenticated=lambda req, key: key in req.headers.get("authorization", ""),
+    refusal=_refusal(401, {"errors": [{"message": "Unauthorized"}]}),
+    routes=(
+        Route(
+            "POST",
+            "/graphql",
+            lambda req: ok(
+                {"data": {"viewer": {"id": "u1", "email": "sim@example.com", "name": "Sim"}}}
+            ),
+        ),
+        Route("GET", "/v1/apps", ok({"apps": []})),
+        Route("GET", "/api/v1/releases/all_current", ok([])),
+        Route("GET", "/api/v1/organizations", ok({"organizations": []})),
+    ),
+)
+RAILWAY = Service(
+    name="railway",
+    hosts=("backboard.railway.com",),
+    key=KEYS["railway"],
+    authenticated=_bearer,
+    refusal=_refusal(200, {"errors": [{"message": "Not Authorized"}]}),
+    routes=(
+        Route(
+            "POST",
+            "/graphql/v2",
+            lambda req: ok(
+                {
+                    "data": {
+                        "me": {
+                            "id": "u1",
+                            "email": "sim@example.com",
+                            "name": "Sim",
+                            "workspaces": [],
+                        },
+                        "externalWorkspaces": [],
+                    }
+                }
+            ),
+        ),
+    ),
+)
+HEROKU = Service(
+    name="heroku",
+    hosts=("api.heroku.com", "cli-auth.heroku.com"),
+    key=KEYS["heroku"],
+    authenticated=_bearer,
+    refusal=_refusal(401, {"id": "unauthorized", "message": "Invalid credentials provided."}),
+    routes=(
+        Route("GET", "/account", ok({"email": "sim@example.com", "id": "u1"})),
+        Route("GET", "/apps", ok([{"name": "sim-app"}])),
+        Route("GET", "/users/~/apps", ok([{"name": "sim-app", "id": "a1"}])),
+        Route("POST", "/apps", ok({"name": "sim-created"}, 201)),
+    ),
+)
+
+SERVICES: tuple[Service, ...] = (
+    GITHUB,
+    STRIPE,
+    CLOUDFLARE,
+    AWS,
+    VERCEL,
+    SUPABASE,
+    DOPPLER,
+    FLY,
+    RAILWAY,
+    HEROKU,
+    *_services_from_rest(),
+)

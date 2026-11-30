@@ -36,7 +36,7 @@ from shared.py.wide_events import log
 
 # What a CLI or API prints when the key itself is refused, as opposed to a missing permission.
 _AUTH_FAILURE_RE = re.compile(
-    r"\bHTTP 401\b|\b401 Unauthorized\b|\bError code: 401\b|\bstatus(_code)?[ :=]+401\b"
+    r"\bHTTP 401\b|\b401 Unauthorized\b|\bError code: 401\b|\bstatus([ _]code)?[ :=]+401\b"
     r"|bad credentials|invalid (auth |access )?(api[ _-]?)?(key|token)|AuthenticationError"
     r"|invalid credentials|\bunauthorized\b|must be authenticated|token provided .{0,60}is not valid"
     r"|only supports using a secret or restricted key|api key not valid|authentication error"

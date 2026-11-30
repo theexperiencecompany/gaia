@@ -213,6 +213,17 @@ async def test_huge_output_is_scrubbed_before_it_is_truncated() -> None:
             CallFailure.AUTH,
         ),
         (RunResult(RunOutcome.EXIT_NONZERO, 1, "", "Error: API key is invalid"), CallFailure.AUTH),
+        # flyctl on a token Fly never issued, found by the connector e2e against a simulated Fly.
+        (
+            RunResult(
+                RunOutcome.EXIT_NONZERO,
+                1,
+                "",
+                "Error: failed retrieving current user: failed to run get_current_user: "
+                "server returned a non-200 status code: 401",
+            ),
+            CallFailure.AUTH,
+        ),
         # boto3 and the AWS CLI on a key AWS never issued, seen live on E2B.
         (
             RunResult(

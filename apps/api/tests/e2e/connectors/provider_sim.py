@@ -1,0 +1,200 @@
+"""The provider simulator (tools/provider-sim) as a container a connector call reaches over TLS.
+
+The container joins the connector sandbox network under every provider host's name, so the
+egress proxy a call runs behind resolves the real hostnames to it. It serves one certificate
+for all of them, signed by a CA the harness hands to the call containers (CONNECTOR_SIM_CA_PATH).
+"""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+import ipaddress
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+
+from app.constants.sandbox import LOCAL_SANDBOX_NETWORK
+
+REPO_ROOT = Path(__file__).resolve().parents[5]
+SIM_DIR = REPO_ROOT / "tools" / "provider-sim"
+SIM_IMAGE = "python:3.12-alpine"
+_READY_TIMEOUT_SECONDS = 30
+_CERT_DAYS = 2
+
+sys.path.insert(0, str(SIM_DIR))
+from fixtures import KEYS, SERVICES, TWILIO_SID
+
+__all__ = ["KEYS", "SERVICES", "TWILIO_SID", "ProviderSim", "running_sim"]
+
+
+def _name(common: str) -> x509.Name:
+    return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common)])
+
+
+def _write_pki(directory: Path, hosts: list[str]) -> None:
+    now = datetime.now(UTC)
+    ca_key = ec.generate_private_key(ec.SECP256R1())
+    ca = (
+        x509.CertificateBuilder()
+        .subject_name(_name("GAIA provider-sim CA"))
+        .issuer_name(_name("GAIA provider-sim CA"))
+        .public_key(ca_key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=5))
+        .not_valid_after(now + timedelta(days=_CERT_DAYS))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+        .sign(ca_key, hashes.SHA256())
+    )
+    leaf_key = ec.generate_private_key(ec.SECP256R1())
+    leaf = (
+        x509.CertificateBuilder()
+        .subject_name(_name("provider-sim"))
+        .issuer_name(ca.subject)
+        .public_key(leaf_key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=5))
+        .not_valid_after(now + timedelta(days=_CERT_DAYS))
+        .add_extension(
+            x509.SubjectAlternativeName(
+                [x509.DNSName(h) for h in hosts]
+                + [x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]
+            ),
+            critical=False,
+        )
+        .sign(ca_key, hashes.SHA256())
+    )
+    pem = serialization.Encoding.PEM
+    (directory / "ca.pem").write_bytes(ca.public_bytes(pem))
+    (directory / "cert.pem").write_bytes(leaf.public_bytes(pem))
+    (directory / "key.pem").write_bytes(
+        leaf_key.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    )
+
+
+class ProviderSim:
+    """One running simulator: its control directory is the test's window onto what providers saw."""
+
+    def __init__(self, directory: Path, container: str, hosts: list[str]) -> None:
+        self.directory = directory
+        self.container = container
+        self._hosts = hosts
+
+    @contextmanager
+    def impersonating(self) -> Iterator[None]:
+        """Answer to every provider host's name on the sandbox network, only while a call runs.
+
+        An install must still reach the real download hosts (github.com), so the names are
+        taken after the call image is built and given back right after.
+        """
+        self._rejoin([arg for host in self._hosts for arg in ("--alias", host)])
+        try:
+            yield
+        finally:
+            self._rejoin([])
+
+    def _rejoin(self, aliases: list[str]) -> None:
+        _docker("network", "disconnect", LOCAL_SANDBOX_NETWORK, self.container)
+        _docker("network", "connect", *aliases, LOCAL_SANDBOX_NETWORK, self.container)
+
+    @property
+    def ca_path(self) -> str:
+        return str(self.directory / "ca.pem")
+
+    def requests(self, service: str | None = None) -> list[dict[str, object]]:
+        """Every request the providers received, oldest first, optionally one provider's."""
+        log = self.directory / "requests.jsonl"
+        if not log.exists():
+            return []
+        rows = [json.loads(line) for line in log.read_text().splitlines() if line]
+        return [r for r in rows if service is None or r["service"] == service]
+
+    def unmatched(self) -> list[dict[str, object]]:
+        """Return the requests no fixture answered; the simulator replied 404 naming the route."""
+        return [r for r in self.requests() if not r["matched"]]
+
+    def approve(self, service: str) -> None:
+        """Approve a provider's pending device sign-in, as the user would in their browser."""
+        (self.directory / f"approved-{service}").write_text("1")
+
+    def forget(self) -> None:
+        """Clear the request log and any approval between journeys."""
+        (self.directory / "requests.jsonl").unlink(missing_ok=True)
+        for approval in self.directory.glob("approved-*"):
+            approval.unlink()
+
+
+def _docker(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["docker", *args], capture_output=True, text=True, check=True)  # nosec B603 B607
+
+
+@contextmanager
+def running_sim() -> Iterator[ProviderSim]:
+    """Start the simulator on the connector sandbox network; remove it on exit."""
+    hosts = sorted({host for service in SERVICES for host in service.hosts})
+    with tempfile.TemporaryDirectory(prefix="provider-sim-") as tmp:
+        directory = Path(tmp)
+        _write_pki(directory, hosts)
+        for child in directory.iterdir():
+            child.chmod(0o644)
+        directory.chmod(0o777)
+        container = f"gaia-provider-sim-{uuid.uuid4().hex[:8]}"
+        _docker("network", "create", LOCAL_SANDBOX_NETWORK) if not _network_exists() else None
+        _docker(
+            "run",
+            "--detach",
+            "--name",
+            container,
+            "--network",
+            LOCAL_SANDBOX_NETWORK,
+            "--memory",
+            "128m",
+            "--env",
+            "SIM_CONTROL_DIR=/sim",
+            "--volume",
+            f"{SIM_DIR}:/sim-app:ro",
+            "--volume",
+            f"{directory}:/sim",
+            "--workdir",
+            "/sim-app",
+            SIM_IMAGE,
+            "python3",
+            "/sim-app/server.py",
+            "/sim",
+        )
+        try:
+            deadline = time.monotonic() + _READY_TIMEOUT_SECONDS
+            while not (directory / "ready").exists():
+                if time.monotonic() > deadline:
+                    logs = subprocess.run(  # nosec B603
+                        ["docker", "logs", container],
+                        capture_output=True,
+                        text=True,
+                        check=False,  # nosec B607
+                    )
+                    raise TimeoutError(
+                        f"provider-sim never became ready: {logs.stdout}{logs.stderr}"
+                    )
+                time.sleep(0.2)
+            yield ProviderSim(directory, container, hosts)
+        finally:
+            subprocess.run(["docker", "rm", "--force", container], capture_output=True, check=False)  # nosec B603 B607
+
+
+def _network_exists() -> bool:
+    return (
+        subprocess.run(
+            ["docker", "network", "inspect", LOCAL_SANDBOX_NETWORK],  # nosec B607
+            capture_output=True,
+            check=False,
+        ).returncode
+        == 0
+    )

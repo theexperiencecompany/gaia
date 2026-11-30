@@ -19,6 +19,7 @@ import tarfile
 import time
 import uuid
 
+from app.config.settings import settings
 from app.constants.connectors import (
     CLI_LOGIN_RUNNER_SLACK_SECONDS,
     CONNECTOR_DOCKER_CONTAINER_PREFIX,
@@ -32,6 +33,8 @@ from app.constants.connectors import (
     CONNECTOR_DOCKER_USED_REPOSITORY,
     CONNECTOR_DOCKER_USER,
     CONNECTOR_INSTALL_TIMEOUT_SECONDS,
+    CONNECTOR_SIM_CA_ENV,
+    CONNECTOR_SIM_CA_MOUNT,
 )
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import SANDBOX_USER_HOME
@@ -418,10 +421,23 @@ def _run_argv(
         "--env",
         f"HOME={SANDBOX_USER_HOME}",
         *egress_env,
+        *_sim_ca_args(),
         "--init",
         image,
         *command,
     ]
+
+
+def _sim_ca_args() -> list[str]:
+    """Mount the provider simulator's CA and point every TLS client at it; nothing outside a dev or test run."""
+    if not settings.CONNECTOR_SIM_CA_PATH:
+        return []
+    trust = [
+        arg
+        for name in CONNECTOR_SIM_CA_ENV
+        for arg in ("--env", f"{name}={CONNECTOR_SIM_CA_MOUNT}")
+    ]
+    return ["--volume", f"{settings.CONNECTOR_SIM_CA_PATH}:{CONNECTOR_SIM_CA_MOUNT}:ro", *trust]
 
 
 async def _call(image: str, request: RunRequest, started: float) -> RunResult:
