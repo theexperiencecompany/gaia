@@ -23,8 +23,11 @@ function asDirectHttpsRequest(options) {
   const headers = Object.fromEntries(
     Object.entries(options.headers ?? {}).filter(([name]) => name.toLowerCase() !== "host"),
   );
+  // An http.Agent (axios's httpAgent) cannot serve https: drop it so Node's own agent tunnels.
+  const { agent, ...rest } = options;
   return {
-    ...options,
+    ...rest,
+    ...(agent instanceof https.Agent ? { agent } : {}),
     protocol: "https:",
     hostname: target.hostname,
     host: target.hostname,
