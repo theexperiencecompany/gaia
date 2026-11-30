@@ -80,8 +80,13 @@ class PublicWorkflowSearch(TypedDict):
 def _one_per_provider(matches: list[IntegrationMatch], query: str) -> list[IntegrationMatch]:
     """Keep the best match per provider for query, naming the others it stands for as alternatives."""
     query_words = request_words(query)
+
+    def rank(match: IntegrationMatch) -> tuple[int, int]:
+        return surface_rank(match["id"], match["name"], query_words)
+
+    ranked: list[IntegrationMatch] = sorted(matches, key=rank)
     leads: dict[str, IntegrationMatch] = {}
-    for match in sorted(matches, key=lambda m: surface_rank(m["id"], m["name"], query_words)):
+    for match in ranked:
         integration = get_integration_by_id(match["id"])
         provider = integration.provider_key if integration else match["id"]
         lead = leads.setdefault(provider, match)
