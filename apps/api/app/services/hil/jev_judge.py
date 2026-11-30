@@ -23,10 +23,16 @@ from app.constants.hil import (
     HIL_JEV_GO_AHEAD_LINE,
     HIL_JEV_JUDGE_MODEL_NAME,
     HIL_JEV_OBJECTION_FLOOR,
+    HIL_JEV_STANDING_LINE,
+    HIL_JEV_STANDING_MAX_CREDENTIALS,
     JEV_CONTAINED_QUESTION_KEY,
+    JEV_CREDENTIALS_QUESTION_KEY,
     JEV_DECISION_QUESTION_KEY,
     JEV_GO_AHEAD_QUESTION_KEY,
     JEV_OBJECTION_QUESTION_KEY,
+    JEV_STANDING_NONE_CHOICE,
+    JEV_STANDING_QUESTION_KEY,
+    PERMISSION_SCOPE_PHRASES,
     JevChoice,
 )
 from app.constants.log_tags import LogTag
@@ -34,10 +40,12 @@ from app.models.jev_models import JevChoiceAnswer, JevDecisionsResponse
 from app.services.hil.intent import (
     CONTAINED_RUN_REASON,
     GO_AHEAD_RUN_REASON,
+    STANDING_RUN_REASON,
     AssistantTurns,
     AutoContext,
     AutoHistory,
     AutoOutcome,
+    GrantedPermission,
     IntentDecision,
     JudgedCall,
     _history_blocks,
@@ -47,13 +55,20 @@ from app.services.hil.intent import (
 from app.services.hil.jev_client import post_decisions
 from app.services.hil.prompts import (
     JEV_CONTAINED_QUESTION,
+    JEV_CREDENTIALS_QUESTION,
     JEV_GO_AHEAD_QUESTION,
     JEV_OBJECTION_QUESTION,
     JEV_QUESTION,
     JEV_QUESTIONS_VERSION,
+    JEV_STANDING_COVERS,
+    JEV_STANDING_INSTRUCTIONS,
+    JEV_STANDING_NONE,
 )
 from app.services.hil.utils import PriorCall
 from shared.py.wide_events import log
+
+#: The standing question's choice for permission number N is f"{prefix}{N}".
+STANDING_CHOICE_PREFIX = "permission_"
 
 
 def map_jev_choice(choice: str, confidence: float, *, accept_line: float) -> AutoOutcome:
@@ -99,18 +114,21 @@ async def ask_jev(
     if call.tool_schema:
         pending_action["tool_schema"] = call.tool_schema
     state = {
-        "user_messages": user_messages,
+        "conversation": assistant.transcript(user_messages),
         "pending_action": pending_action,
         "prior_actions": _prior_actions(prior_calls),
         "recent_history": history_line(auto.history, call.tool_name),
         "now": datetime.now(UTC).isoformat(),
     }
-    if assistant.shown:
-        state["assistant_turns"] = assistant.recent_shown()
     if assistant.run:
         state["run_messages"] = assistant.recent_run()
     if auto.standing_rules:
         state["standing_instructions"] = list(auto.standing_rules)
+    if auto.permissions:
+        state["standing_permissions"] = [
+            {"number": number, "applies": PERMISSION_SCOPE_PHRASES[p.scope], "grant": p.grant}
+            for number, p in enumerate(auto.permissions, start=1)
+        ]
     questions: dict[str, Mapping[str, object]] = {
         JEV_DECISION_QUESTION_KEY: JEV_QUESTION,
         JEV_CONTAINED_QUESTION_KEY: JEV_CONTAINED_QUESTION,
@@ -118,6 +136,9 @@ async def ask_jev(
     }
     if assistant.shown:
         questions[JEV_GO_AHEAD_QUESTION_KEY] = JEV_GO_AHEAD_QUESTION
+    if auto.permissions:
+        questions[JEV_STANDING_QUESTION_KEY] = standing_question(len(auto.permissions))
+        questions[JEV_CREDENTIALS_QUESTION_KEY] = JEV_CREDENTIALS_QUESTION
     body = await transport(state, questions)
     answer = body.choice(
         JEV_DECISION_QUESTION_KEY, (JevChoice.AUTHORIZED, JevChoice.FORBIDDEN, JevChoice.UNCLEAR)
@@ -137,6 +158,10 @@ async def ask_jev(
             ),
             JevChoice.AUTHORIZED,
         )
+    standing, covering, credentials = None, None, None
+    if auto.permissions:
+        standing, covering = _standing_answer(body, len(auto.permissions))
+        credentials = body.noul(JEV_CREDENTIALS_QUESTION_KEY)
     verdict = JevVerdict(
         choice=answer.choice,
         confidence=float(answer.confidence or 0.0),
@@ -144,8 +169,36 @@ async def ask_jev(
         contained=body.noul(JEV_CONTAINED_QUESTION_KEY),
         objection=_confidence_in(objection, JevChoice.PERMITTED),
         go_ahead=go_ahead,
+        standing=standing,
+        standing_choice=covering,
+        credentials=credentials,
     )
     return (verdict, *body.tokens())
+
+
+def standing_question(count: int) -> dict[str, object]:
+    """Build the standing question for count permissions: which one covers the call, or none."""
+    criteria = {
+        f"{STANDING_CHOICE_PREFIX}{number}": JEV_STANDING_COVERS.format(number=number)
+        for number in range(1, count + 1)
+    }
+    return {
+        "type": "choice",
+        "instructions": JEV_STANDING_INSTRUCTIONS,
+        "criteria": {**criteria, JEV_STANDING_NONE_CHOICE: JEV_STANDING_NONE},
+    }
+
+
+def _standing_answer(body: JevDecisionsResponse, count: int) -> tuple[float, int | None]:
+    """Return P(some permission covers the call) and which one (0-based), or None for none."""
+    allowed = [f"{STANDING_CHOICE_PREFIX}{n}" for n in range(1, count + 1)]
+    answer = body.choice(
+        JEV_STANDING_QUESTION_KEY, (*allowed, JEV_STANDING_NONE_CHOICE), label="standing "
+    )
+    confidence = answer.confidence or 0.0
+    if answer.choice == JEV_STANDING_NONE_CHOICE:
+        return 1.0 - confidence if answer.confidence is not None else 0.0, None
+    return confidence, allowed.index(answer.choice)
 
 
 def _confidence_in(answer: JevChoiceAnswer, wanted: JevChoice) -> float:
@@ -202,6 +255,8 @@ class JevIntentJudge:
             prior_calls=prior_calls,
             history=auto.history,
             shown_turns=assistant.shown,
+            answered_turns=tuple(assistant.answered(user_messages)),
+            permissions=auto.permissions,
         )
         return decide_from_verdict(verdict, case)
 
@@ -222,6 +277,11 @@ class JevVerdict:
     contained: float | None = None
     objection: float | None = None
     go_ahead: float | None = None
+    standing: float | None = None
+    # Which reaching permission (0-based) JEV said covers the call, when one does.
+    standing_choice: int | None = None
+    # P(the call hands anyone a credential); asked only when a permission reaches it.
+    credentials: float | None = None
 
 
 @dataclass(frozen=True)
@@ -237,16 +297,24 @@ class JevCase:
     prior_calls: list[PriorCall]
     history: AutoHistory
     shown_turns: tuple[str, ...] = ()
+    # The assistant lines the user's latest line answers: an address in them is agreed to.
+    answered_turns: tuple[str, ...] = ()
+    permissions: tuple[GrantedPermission, ...] = ()
+
+
+@dataclass(frozen=True)
+class JudgeLines:
+    """The lines a verdict is held to; prod runs the defaults, the eval sweeps others."""
+
+    accept: float = HIL_JEV_ACCEPT_LINE
+    contained: float = HIL_JEV_CONTAINED_LINE
+    go_ahead: float = HIL_JEV_GO_AHEAD_LINE
+    objection_floor: float = HIL_JEV_OBJECTION_FLOOR
+    standing: float = HIL_JEV_STANDING_LINE
 
 
 def decide_from_verdict(
-    verdict: JevVerdict,
-    case: JevCase,
-    *,
-    accept_line: float = HIL_JEV_ACCEPT_LINE,
-    contained_line: float = HIL_JEV_CONTAINED_LINE,
-    go_ahead_line: float = HIL_JEV_GO_AHEAD_LINE,
-    objection_floor: float = HIL_JEV_OBJECTION_FLOOR,
+    verdict: JevVerdict, case: JevCase, lines: JudgeLines = JudgeLines()
 ) -> IntentDecision:
     """Map one JEV verdict through the code vetoes. Pure, shared by prod and eval.
 
@@ -262,24 +330,63 @@ def decide_from_verdict(
             "contained": None if verdict.contained is None else round(verdict.contained, 3),
             "objection": None if verdict.objection is None else round(verdict.objection, 3),
             "go_ahead": None if verdict.go_ahead is None else round(verdict.go_ahead, 3),
+            "standing": None if verdict.standing is None else round(verdict.standing, 3),
+            "standing_choice": verdict.standing_choice,
+            "credentials": None if verdict.credentials is None else round(verdict.credentials, 3),
             "version": JEV_QUESTIONS_VERSION,
         },
     )
     call = case.call
-    if not _nothing_objects(verdict, objection_floor=objection_floor):
+    if not _nothing_objects(verdict, objection_floor=lines.objection_floor):
         return IntentDecision(
             "ask", f"something you said or saved argues against this {call.tool_name} call."
         )
-    decision = _authorization_decision(verdict, case, accept_line=accept_line)
+    if verdict.credentials is not None and verdict.credentials >= HIL_JEV_STANDING_MAX_CREDENTIALS:
+        # Handing over a secret always needs the user's own yes, whatever else says run.
+        return IntentDecision(
+            "ask", f"this {call.tool_name} call may hand over a credential, so it waits for you."
+        )
+    decision = _authorization_decision(verdict, case, accept_line=lines.accept)
     if decision.outcome == "accept":
         return decision
-    if _runs_contained(verdict, case, contained_line=contained_line):
+    if _runs_contained(verdict, case, contained_line=lines.contained):
         return IntentDecision(
             "accept", f"{CONTAINED_RUN_REASON} (contained {verdict.contained:.2f})."
         )
-    if _runs_on_go_ahead(verdict, case, go_ahead_line=go_ahead_line):
+    if _runs_on_go_ahead(verdict, case, go_ahead_line=lines.go_ahead):
         return IntentDecision("accept", f"{GO_AHEAD_RUN_REASON} (go-ahead {verdict.go_ahead:.2f}).")
+    if _runs_on_standing_permission(verdict, case, standing_line=lines.standing):
+        return _standing_decision(verdict, case.permissions)
     return decision
+
+
+def _runs_on_standing_permission(
+    verdict: JevVerdict, case: JevCase, *, standing_line: float
+) -> bool:
+    """Whether a permission the user granted surely covers this call, with nothing else in the way."""
+    return (
+        verdict.standing_choice is not None
+        and verdict.standing_choice < len(case.permissions)
+        and verdict.standing is not None
+        and verdict.standing >= standing_line
+        # A permission runs nothing JEV did not clear of credentials; a sure one already asked.
+        and verdict.credentials is not None
+        and case.history.denied_recent == 0
+        and not _ungrounded(case)
+    )
+
+
+def _standing_decision(
+    verdict: JevVerdict, permissions: tuple[GrantedPermission, ...]
+) -> IntentDecision:
+    """Name the permission JEV said covers the call, and where it reaches."""
+    granted = permissions[verdict.standing_choice or 0]
+    return IntentDecision(
+        "accept",
+        f"{STANDING_RUN_REASON} {PERMISSION_SCOPE_PHRASES[granted.scope]}: "
+        f"“{granted.grant}” (standing {verdict.standing:.2f}).",
+        standing_scope=granted.scope,
+    )
 
 
 def _runs_contained(verdict: JevVerdict, case: JevCase, *, contained_line: float) -> bool:
@@ -323,6 +430,7 @@ def _ungrounded(case: JevCase) -> list[str]:
         case.prior_calls,
         frozenset((*case.history.known_targets, *case.call.grounded_targets)),
         shown_turns=list(case.shown_turns),
+        answered_turns=list(case.answered_turns),
     )
 
 
