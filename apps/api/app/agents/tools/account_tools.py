@@ -243,10 +243,10 @@ async def _set_briefing_schedule(user_id: str, **args: object) -> str:
     )
     user = await require_user(user_id)
     slots = user_brief_slots(user, schedule)
-    described = f"Briefing schedule updated: {describe_briefing_schedule(slots)}."
+    said = [f"Briefing schedule updated: {describe_briefing_schedule(slots)}."]
     if await briefing_schedule.briefs_paused_for_plan(user_id, schedule):
-        return f"{described} {BRIEFS_PAUSED_FOR_PLAN_NOTE}"
-    return described
+        said.append(BRIEFS_PAUSED_FOR_PLAN_NOTE)
+    return " ".join(said)
 
 
 set_briefing_schedule = define_mutation_tool(
