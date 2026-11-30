@@ -14,7 +14,7 @@ import asyncio
 from collections import Counter
 
 from app.db.mongodb.collections import get_async_collection
-from app.models.briefing_state_models import schedule_from_frequency
+from app.models.briefing_state_models import LegacySchedule, schedule_from_frequency
 from scripts._cli import apply_requested
 
 _LEGACY = ("schedule.frequency", "schedule.hour")
@@ -28,10 +28,10 @@ async def migrate(apply: bool) -> int:
     mode = "APPLY" if apply else "DRY RUN"
     counts: Counter[str] = Counter()
     async for row in briefing_state_collection.find(_UNMIGRATED, {"schedule": 1}):
-        stored = row["schedule"]
-        counts[stored["frequency"]] += 1
+        legacy = LegacySchedule.model_validate(row["schedule"])
+        counts[legacy.frequency] += 1
         if apply:
-            schedule = schedule_from_frequency(stored["frequency"], stored.get("hour"))
+            schedule = schedule_from_frequency(legacy)
             await briefing_state_collection.update_one(
                 {"_id": row["_id"], **_UNMIGRATED},
                 {"$set": {f"schedule.{k}": v for k, v in schedule.model_dump(mode="json").items()}},
