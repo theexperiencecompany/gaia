@@ -10,17 +10,18 @@ never read. Writes invalidate locally and publish so other pods rebuild too.
 from collections.abc import Callable
 import json
 from time import monotonic
-from typing import NamedTuple
+from typing import NamedTuple, get_args
 
 from cryptography.fernet import Fernet, InvalidToken
 from pydantic import BaseModel, ConfigDict
 
 from app.config.settings import settings
+from app.constants.llm import CLOUDFLARE_AI_API_URL
 from app.constants.log_tags import LogTag
 from app.constants.providers import CredentialProviderName, CredentialSource
 from app.core.lazy_loader import providers
 from app.db.repositories.provider_credentials import provider_credentials_repository
-from app.services.providers.provider_registry import PROVIDER_SPECS
+from app.services.providers.provider_registry import PROVIDER_SPECS, ConfigField
 from app.services.runtime.config_updates import PROVIDER_SCOPE_PREFIX, publish_config_update
 from app.services.runtime.secrets_store import fernet_key_from, get_instance_secret
 from shared.py.wide_events import log
@@ -70,12 +71,21 @@ def cloudinary_account(config: ProviderConfig | None) -> CloudinaryAccount | Non
     return CloudinaryAccount(cloud_name=cloud_name, api_key=api_key, api_secret=api_secret)
 
 
+def cloudflare_api_url(config: ProviderConfig) -> str:
+    """Return Workers AI's OpenAI-wire API root for a config whose account_id is already required."""
+    return CLOUDFLARE_AI_API_URL.format(account_id=config.account_id)
+
+
+def missing_fields(provider: CredentialProviderName, config: ProviderConfig) -> list[ConfigField]:
+    """Return the fields the provider's spec requires that config leaves unset, in a stable order."""
+    values = config.model_dump()
+    required = PROVIDER_SPECS[provider].requires
+    return [field for field in get_args(ConfigField) if field in required and not values[field]]
+
+
 def is_usable(provider: CredentialProviderName, config: ProviderConfig | None) -> bool:
     """Whether a resolved config can serve its consumer: every field the provider's spec requires is set."""
-    if config is None:
-        return False
-    values = config.model_dump()
-    return all(values[field] for field in PROVIDER_SPECS[provider].requires)
+    return config is not None and not missing_fields(provider, config)
 
 
 # Pod-local caches built from resolved configs in modules that import this one,

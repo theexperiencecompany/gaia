@@ -49,7 +49,8 @@ SECRET_KEY = "sk-live-supersecret-9876"
 STORED_KEY = "sk-stored"
 EVIL_BASE_URL = "https://evil.example"
 CHAT_COMPLETION = {"choices": [{"message": {"role": "assistant", "content": "OK"}}]}
-CUSTOM_PROBE_BODY = {"base_url": "https://gw.test/v1", "model": "m-1"}
+CUSTOM_PROBE_BODY = {"base_url": "https://gw.test/v1", "api_key": "k", "model": "m-1"}
+CLOUDFLARE_CHAT_URL = "https://api.cloudflare.com/client/v4/accounts/acc-1/ai/v1/chat/completions"
 
 # Public IP the DNS stub answers with for every hostname (the guard's
 # ``is_global`` check must pass it).
@@ -773,7 +774,7 @@ class TestProviderProbe:
 
     async def test_custom_without_a_model_is_not_ok(self, client: AsyncClient) -> None:
         resp = await client.post(
-            f"{API}/providers/custom/test", json={"base_url": "https://gw.test/v1"}
+            f"{API}/providers/custom/test", json={"base_url": "https://gw.test/v1", "api_key": "k"}
         )
         assert resp.json() == {
             "ok": False,
@@ -1048,7 +1049,7 @@ class TestProviderProbe:
             )
             resp = await client.post(
                 f"{API}/providers/custom/test",
-                json={"base_url": "https://dead.test/v1", "model": "m"},
+                json={"base_url": "https://dead.test/v1", "api_key": "k", "model": "m"},
             )
         assert resp.json() == {
             "ok": False,
@@ -1085,16 +1086,56 @@ class TestProviderProbe:
             )
             resp = await client.post(
                 f"{API}/providers/custom/test",
-                json={"base_url": "https://gw.test/proxyX/", "model": "m"},
+                json={"base_url": "https://gw.test/proxyX/", "api_key": "k", "model": "m"},
             )
         assert route.called
         assert resp.json()["ok"] is True
+
+    async def test_cloudflare_probes_its_account_endpoint_before_anything_is_saved(
+        self, client: AsyncClient
+    ) -> None:
+        with respx.mock:
+            route = respx.post(CLOUDFLARE_CHAT_URL).mock(
+                return_value=httpx.Response(200, json=CHAT_COMPLETION)
+            )
+            resp = await client.post(
+                f"{API}/providers/cloudflare/test",
+                json={"account_id": "acc-1", "api_key": "cf-token"},
+            )
+        request = route.calls.last.request
+        assert request.headers["Authorization"] == "Bearer cf-token"
+        assert (
+            json.loads(request.content)["model"]
+            == LLM_MODEL_PROFILES[LLMProviderName.CLOUDFLARE].chat
+        )
+        assert resp.json()["ok"] is True
+
+    async def test_a_stored_cloudflare_config_probes_its_account(self, client: AsyncClient) -> None:
+        await provider_service.upsert(
+            "cloudflare", ProviderConfig(account_id="acc-1", api_key=STORED_KEY)
+        )
+        with respx.mock:
+            route = respx.post(CLOUDFLARE_CHAT_URL).mock(
+                return_value=httpx.Response(200, json=CHAT_COMPLETION)
+            )
+            resp = await client.post(f"{API}/providers/cloudflare/test", json={})
+        assert route.calls.last.request.headers["Authorization"] == f"Bearer {STORED_KEY}"
+        assert resp.json()["ok"] is True
+
+    async def test_cloudflare_without_an_account_id_is_not_ok(self, client: AsyncClient) -> None:
+        resp = await client.post(f"{API}/providers/cloudflare/test", json={"api_key": "cf-token"})
+        assert resp.json() == {
+            "ok": False,
+            "detail": "No Account ID configured for Cloudflare Workers AI",
+            "failure": "not_configured",
+            "models": [],
+        }
 
     async def test_a_canonical_provider_without_a_key_is_not_ok(self, client: AsyncClient) -> None:
         resp = await client.post(f"{API}/providers/openai/test", json={})
         assert resp.json() == {
             "ok": False,
-            "detail": "No OpenAI API key configured",
+            "detail": "No API key configured for OpenAI",
             "failure": "not_configured",
             "models": [],
         }
@@ -1128,7 +1169,7 @@ class TestProviderProbe:
         resp = await client.post(f"{API}/providers/gemini/test", json={})
         assert resp.json() == {
             "ok": False,
-            "detail": "No Gemini API key configured",
+            "detail": "No API key configured for Google Gemini",
             "failure": "not_configured",
             "models": [],
         }
@@ -1167,7 +1208,7 @@ class TestProviderProbe:
         resp = await client.post(f"{API}/providers/ollama/test", json={})
         assert resp.json() == {
             "ok": False,
-            "detail": "No Ollama base URL configured",
+            "detail": "No base URL configured for Ollama",
             "failure": "not_configured",
             "models": [],
         }

@@ -4772,7 +4772,7 @@ export interface paths {
          *     environment-fallback config — the probe uses the STORED ``base_url`` and
          *     api_key exclusively; body values are ignored, so a caller-supplied URL can
          *     never be paired with a server-held key. Body values (preset / base_url /
-         *     api_key / model) are honored only for first-time validation before
+         *     api_key / model / account_id) are honored only for first-time validation before
          *     anything has been saved. Non-public endpoints are refused outright with a
          *     422 by the SSRF guard inside ``probe_provider``.
          */
