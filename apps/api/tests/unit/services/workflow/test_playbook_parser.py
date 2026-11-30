@@ -30,6 +30,7 @@ from app.services.workflow.playbook.parser import (
     PlaybookValidation,
     RecordedResult,
     dump_playbook,
+    typed_args,
     validate_playbook,
 )
 
@@ -2487,3 +2488,49 @@ result_brief: x
         result = await validate_playbook(body)
 
     assert result.issues == []
+
+
+@tool
+def _filtered_search(
+    query: str, open_only: bool, first: int, ratio: float, labels: list[str]
+) -> str:
+    """Search issues."""
+    return query
+
+
+class TestTypedArgs:
+    def test_each_plain_string_is_read_as_the_scalar_its_tool_takes(self) -> None:
+        args = {"labels": ["5"], "query": "42", "open_only": " True ", "first": "5", "ratio": "2.5"}
+
+        assert typed_args(args, _filtered_search) == {
+            "labels": ["5"],
+            "query": "42",
+            "open_only": True,
+            "first": 5,
+            "ratio": 2.5,
+        }
+
+    @pytest.mark.parametrize(
+        ("key", "text", "read"),
+        [
+            ("open_only", "FALSE", False),
+            ("open_only", "maybe", "maybe"),
+            ("first", "5.0", 5),
+            ("first", "five", "five"),
+            ("ratio", "3", 3),
+        ],
+    )
+    def test_a_string_reads_as_its_scalar_or_stays_as_written(
+        self, key: str, text: str, read: object
+    ) -> None:
+        assert typed_args({key: text}, _filtered_search) == {key: read}
+
+    def test_a_placeholder_is_left_for_the_replay_to_fill_and_the_rest_still_read(self) -> None:
+        args = {"query": "x", "first": "$user.limit", "open_only": "true", "unknown": "7"}
+
+        assert typed_args(args, _filtered_search) == {
+            "query": "x",
+            "first": "$user.limit",
+            "open_only": True,
+            "unknown": "7",
+        }

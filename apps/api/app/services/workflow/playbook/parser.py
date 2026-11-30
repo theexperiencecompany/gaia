@@ -743,8 +743,6 @@ def typed_args(args: Mapping[str, object], tool: BaseTool) -> dict[str, object]:
         schema = tool.args.get(key)
         if not isinstance(value, str) or not isinstance(schema, dict):
             continue
-        if PLACEHOLDER_TOKEN.search(value):
-            continue
         typed[key] = _scalar_from_text(
             value, _accepted_types(JsonSchemaNode.model_validate(schema))
         )
