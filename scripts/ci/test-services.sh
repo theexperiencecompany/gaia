@@ -53,6 +53,8 @@
 #   GAIA_SHARED_*_PORT      shared-set host ports.
 #   GAIA_SHARED_PG_MAX_CONNECTIONS, GAIA_SHARED_PG_SHARED_BUFFERS
 #   GAIA_SHARED_STALE_HOURS janitor threshold (default 3).
+#   GAIA_TEST_SERVICES_READY_TIMEOUT_SECS  how long a service gets to answer (90).
+#   GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS  how long one probe attempt may take (10).
 #   GITHUB_ENV              when set, `prepare` publishes the endpoints to it.
 set -euo pipefail
 
@@ -63,7 +65,9 @@ source "$(dirname "$0")/lib/runner-host.sh"
 # shellcheck source=scripts/ci/lib/service-images.sh
 source "$(dirname "$0")/lib/service-images.sh"
 
-READY_TIMEOUT_SECS=90
+READY_TIMEOUT_SECS="${GAIA_TEST_SERVICES_READY_TIMEOUT_SECS:-90}"
+# One probe attempt that never returns (a wedged `docker exec`) once held a lane for 20 minutes.
+PROBE_TIMEOUT_SECS="${GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS:-10}"
 PULL_ATTEMPTS=5
 PULL_BACKOFF_SECS=5
 
@@ -303,6 +307,10 @@ mongo_probe() { docker exec "$MONGO_NAME" mongosh --quiet --eval "db.runCommand(
 # (running as rabbitmq) then crashes with eacces
 # (docker-library/rabbitmq#318, rabbitmq-server discussion #11856).
 rabbitmq_probe() { docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmq-diagnostics -q ping; }
+provision_vhost() {
+  docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q add_vhost "$1" \
+    && docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q set_permissions -p "$1" guest ".*" ".*" ".*"
+}
 
 # Chroma's heartbeat path moved between API v1 and v2; probe both so an image
 # bump across that boundary can't silently break readiness.
@@ -311,9 +319,25 @@ chroma_probe() {
     || curl -sf "http://localhost:${CHROMA_PORT}/api/v1/heartbeat"
 }
 
+# bounded <cmd...> — run cmd, killing it and its children after PROBE_TIMEOUT_SECS.
+bounded() {
+  "$@" &
+  local pid=$!
+  (
+    sleep "$PROBE_TIMEOUT_SECS"
+    pkill -TERM -P "$pid" 2>/dev/null
+    kill -TERM "$pid" 2>/dev/null
+  ) >/dev/null 2>&1 &
+  local watchdog=$! status=0
+  wait "$pid" || status=$?
+  pkill -TERM -P "$watchdog" 2>/dev/null || true
+  kill -TERM "$watchdog" 2>/dev/null || true
+  return "$status"
+}
+
 probe_until_deadline() {
   local deadline=$((SECONDS + READY_TIMEOUT_SECS))
-  until "$@" >/dev/null 2>&1; do
+  until bounded "$@" >/dev/null 2>&1; do
     if ((SECONDS >= deadline)); then
       return 1
     fi
@@ -339,11 +363,10 @@ all_running() {
 all_healthy() {
   all_running || return 1
   config_current || return 1
-  pg_probe >/dev/null 2>&1 || return 1
-  redis_probe >/dev/null 2>&1 || return 1
-  mongo_probe >/dev/null 2>&1 || return 1
-  rabbitmq_probe >/dev/null 2>&1 || return 1
-  chroma_probe >/dev/null 2>&1 || return 1
+  local probe
+  for probe in pg_probe redis_probe mongo_probe rabbitmq_probe chroma_probe; do
+    bounded "$probe" >/dev/null 2>&1 || return 1
+  done
 }
 
 # Every running container was started with the flags this script would use now.
@@ -380,7 +403,7 @@ wait_ready() {
       echo "${label}: ready (slow probe, container kept)"
       return 0
     fi
-    ci_die "${label} (${container}) is running but unresponsive after $((READY_TIMEOUT_SECS * 2))s. Refusing to recreate a live shared container; inspect it (docker logs ${container}) and restart it by hand if it is wedged."
+    ci_die "${label} (${container}) is running but unresponsive after $((READY_TIMEOUT_SECS * 2))s. Refusing to recreate a live shared container; inspect it (docker logs ${container}) and, if it is wedged, run: docker restart ${container}"
   fi
   ci_warn "${label} not ready after ${READY_TIMEOUT_SECS}s — recreating container once (boot flake)"
   docker rm -f "$container" >/dev/null 2>&1 || true
@@ -390,7 +413,7 @@ wait_ready() {
     return 0
   fi
   docker logs "$container" 2>&1 | tail -50
-  ci_die "${label} not ready after ${READY_TIMEOUT_SECS}s and one restart"
+  ci_die "${label} (${container}) not ready after ${READY_TIMEOUT_SECS}s and one recreate. Inspect it (docker logs ${container}), then run: docker restart ${container}"
 }
 
 # ── up ────────────────────────────────────────────────────────────────────
@@ -519,13 +542,8 @@ _prepare_shared() {
   # `rabbitmq-diagnostics ping` (the readiness probe) answers before the
   # management subsystem accepts vhost commands, so right after `up` the first
   # rabbitmqctl call can fail with a usage/"not running" error. Retry briefly.
-  local tries=0
-  until docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q add_vhost "$vhost" >/dev/null 2>&1 \
-     && docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q set_permissions -p "$vhost" guest ".*" ".*" ".*" >/dev/null 2>&1; do
-    tries=$((tries + 1))
-    ((tries < 30)) || ci_die "RabbitMQ: could not provision vhost ${vhost} after 30 attempts"
-    sleep 1
-  done
+  probe_until_deadline provision_vhost "$vhost" \
+    || ci_die "RabbitMQ (${RABBITMQ_NAME}): could not provision vhost ${vhost} within ${READY_TIMEOUT_SECS}s. Inspect it (docker logs ${RABBITMQ_NAME}), then run: docker restart ${RABBITMQ_NAME}"
   echo "RabbitMQ: vhost ${vhost} ready"
 
   # Mongo and Chroma need no provisioning: a Mongo database and a Chroma
