@@ -27,7 +27,15 @@ from app.db.repositories.base import (
     UserScopedRepository,
     _BaseRepository,
 )
-from app.db.repositories.cache import CachePolicy, bump_generation, query_arg_hash, read_generation
+from app.db.repositories.cache import (
+    CachePolicy,
+    bump_entity_version,
+    bump_generation,
+    publish_entity_if_unwritten,
+    query_arg_hash,
+    read_entity_version,
+    read_generation,
+)
 from app.models.document_models import MongoDocument
 from app.utils.errors import RepositoryMisconfiguredError
 
@@ -57,11 +65,12 @@ class _CachedRepository(_BaseRepository[TDoc, TUpdate], abstract=True):
 
     async def _cache_store(self, scope: str, doc: TDoc) -> None:
         policy = self.cache_policy
-        await set_cache(
-            policy.entity_key(scope, self._doc_identity(doc)), doc, ttl=policy.entity_ttl
-        )
+        doc_id = self._doc_identity(doc)
+        await bump_entity_version(policy, scope, doc_id)
+        await set_cache(policy.entity_key(scope, doc_id), doc, ttl=policy.entity_ttl)
 
     async def _cache_evict(self, scope: str, doc_id: str) -> None:
+        await bump_entity_version(self.cache_policy, scope, doc_id)
         await delete_cache(self.cache_policy.entity_key(scope, doc_id))
 
     async def _invalidate(self, scope: str) -> None:
@@ -82,13 +91,14 @@ class _CachedRepository(_BaseRepository[TDoc, TUpdate], abstract=True):
 
     async def _fetch(self, doc_id: str, extra_filter: Mapping[str, object]) -> TDoc | None:
         policy = self.cache_policy
-        key = policy.entity_key(self._filter_scope(extra_filter), doc_id)
-        cached = await get_cache(key, model=self.document_model)
+        scope = self._filter_scope(extra_filter)
+        cached = await get_cache(policy.entity_key(scope, doc_id), model=self.document_model)
         if cached is not None:
             return cast(TDoc, cached)
+        version = await read_entity_version(policy, scope, doc_id)
         doc = await super()._fetch(doc_id, extra_filter)
-        if doc is not None:
-            await set_cache(key, doc, ttl=policy.entity_ttl)
+        if doc is not None and version is not None:
+            await publish_entity_if_unwritten(policy, scope, doc_id, doc, version)
         return doc
 
     async def _apply_update(

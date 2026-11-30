@@ -12873,6 +12873,13 @@
             "title": "Never Auto Tools",
             "type": "array"
           },
+          "standing_permissions": {
+            "items": {
+              "$ref": "#/components/schemas/StandingPermission"
+            },
+            "title": "Standing Permissions",
+            "type": "array"
+          },
           "tool_overrides": {
             "additionalProperties": {
               "type": "boolean"
@@ -12884,7 +12891,8 @@
         "required": [
           "mode",
           "tool_overrides",
-          "never_auto_tools"
+          "never_auto_tools",
+          "standing_permissions"
         ],
         "title": "HILPreferencesResponse",
         "type": "object"
@@ -20145,6 +20153,15 @@
         "title": "PeopleSearchDataCard",
         "type": "object"
       },
+      "PermissionScope": {
+        "description": "Where a standing permission reaches: one task's runs, or every run in GAIA.",
+        "enum": [
+          "task",
+          "app"
+        ],
+        "title": "PermissionScope",
+        "type": "string"
+      },
       "PersistedTriageSummary": {
         "description": "``users.onboarding.triage_summary``.\n\nWritten only by the onboarding pipeline's ``_persist_profiles`` and surfaced\nby ``GET /onboarding/personalization``.\n\nEvery field defaults so that *any* subset of keys validates. This subdoc is\nread back from rows written by older versions of the pipeline, and what those\nversions wrote cannot be established from here \u2014 a missing key must degrade to\nan empty value, never turn the whole personalization fetch into a 500. The\ncurrent writer always populates all five, so the defaults only apply on read.",
         "properties": {
@@ -26609,6 +26626,69 @@
           "profiles"
         ],
         "title": "SocialProfilesConfirmRequest",
+        "type": "object"
+      },
+      "StandingPermission": {
+        "description": "A permission the user granted, on an approval card, to run calls without asking.\n\nTASK reaches only runs of todo_id; APP reaches every run. It names one tool or one\nintegration. grant is the user's words, the only text the judge reads to match a call.",
+        "properties": {
+          "grant": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Grant",
+            "type": "string"
+          },
+          "granted_at": {
+            "format": "date-time",
+            "title": "Granted At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "integration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Integration"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/PermissionScope"
+          },
+          "todo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "grant"
+        ],
+        "title": "StandingPermission",
         "type": "object"
       },
       "StarConversationResponse": {

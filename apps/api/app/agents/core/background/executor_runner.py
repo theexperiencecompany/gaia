@@ -69,7 +69,7 @@ from app.constants.executor import (
     EXECUTOR_STEP_LIMIT_MESSAGE,
 )
 from app.constants.log_tags import LogTag
-from app.helpers.agent_helpers import recent_assistant_replies, recent_user_messages
+from app.helpers.agent_helpers import recent_conversation, recent_user_messages
 from app.models.agent_models import (
     AgentConfigurable,
     AgentConfigurableView,
@@ -770,7 +770,7 @@ async def _prepare_executor_run(
         head = (await conversation_log.state(conversation_id, user.user_id)).head
         before = await turns_before(conversation_log, conversation_id, user.user_id, head + 1)
         configurable["user_messages"] = recent_user_messages(before, [])
-        configurable["assistant_turns"] = recent_assistant_replies(before)
+        configurable["recent_conversation"] = recent_conversation(before, [])
     # Equivalent under mutation: prepare_run_from_item claims the conversation it is
     # handed, never this item's copy, and the item is never stored.
     identity = RunIdentity(  # pragma: no mutate

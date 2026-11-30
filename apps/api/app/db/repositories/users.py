@@ -42,6 +42,7 @@ from app.constants.onboarding import (
 from app.constants.user_activity import ActivityStatus
 from app.db.repositories.cache import CachePolicy
 from app.db.repositories.cached_base import CachedMongoRepository, cached_query
+from app.models.hil_models import HILPreferences, StandingPermission
 from app.models.onboarding_models import (
     PersistedTriageSummary,
     SocialProfile,
@@ -65,6 +66,7 @@ from app.utils.email_utils import canonical_email
 from shared.py.analytics.catalog.onboarding import OnboardingStep
 
 _SOCIAL_PROFILES_FIELD = "onboarding.social_profiles"
+_STANDING_PERMISSIONS_FIELD = "hil_preferences.standing_permissions"
 # $unset reads only the field names; the value is ignored.
 _UNSET = ""
 
@@ -415,6 +417,27 @@ class UserRepository(CachedMongoRepository[UserDocument, UserUpdate]):
             {"$set": set_fields},
             return_document=False,
         )
+
+    async def add_standing_permission(self, user_id: str, permission: StandingPermission) -> None:
+        """Append one standing permission; the others stay exactly as they were."""
+        await self._apply_raw_update(
+            {"_id": self._id_value(user_id)},
+            {"$push": {_STANDING_PERMISSIONS_FIELD: permission.model_dump(mode="json")}},
+            return_document=False,
+        )
+
+    async def remove_standing_permission(
+        self, user_id: str, permission_id: str
+    ) -> StandingPermission | None:
+        """Remove the standing permission with this id; return it, or None when the user has none."""
+        before = await self._apply_raw_update(
+            {"_id": self._id_value(user_id)},
+            {"$pull": {_STANDING_PERMISSIONS_FIELD: {"id": permission_id}}},
+            extra_filter={f"{_STANDING_PERMISSIONS_FIELD}.id": permission_id},
+            return_document=False,
+        )
+        held = HILPreferences(**((before.hil_preferences if before else None) or {}))
+        return next((p for p in held.standing_permissions if p.id == permission_id), None)
 
     async def set_hil_tool_override(self, user_id: str, tool_name: str, ask: bool | None) -> None:
         """Set (ask = True/False) or clear (ask = None) one HIL tool override.

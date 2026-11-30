@@ -12104,6 +12104,8 @@ export interface components {
             mode: "always_allow" | "always_ask" | "auto";
             /** Never Auto Tools */
             never_auto_tools: string[];
+            /** Standing Permissions */
+            standing_permissions: components["schemas"]["StandingPermission"][];
             /** Tool Overrides */
             tool_overrides: {
                 [key: string]: boolean;
@@ -15370,6 +15372,12 @@ export interface components {
             tool_name: "people_search_data";
         };
         /**
+         * PermissionScope
+         * @description Where a standing permission reaches: one task's runs, or every run in GAIA.
+         * @enum {string}
+         */
+        PermissionScope: "task" | "app";
+        /**
          * PersistedTriageSummary
          * @description ``users.onboarding.triage_summary``.
          *
@@ -18354,6 +18362,31 @@ export interface components {
         SocialProfilesConfirmRequest: {
             /** Profiles */
             profiles: components["schemas"]["ConfirmedSocialProfile"][];
+        };
+        /**
+         * StandingPermission
+         * @description A permission the user granted, on an approval card, to run calls without asking.
+         *
+         *     TASK reaches only runs of todo_id; APP reaches every run. It names one tool or one
+         *     integration. grant is the user's words, the only text the judge reads to match a call.
+         */
+        StandingPermission: {
+            /** Grant */
+            grant: string;
+            /**
+             * Granted At
+             * Format: date-time
+             */
+            granted_at?: string;
+            /** Id */
+            id: string;
+            /** Integration */
+            integration?: string | null;
+            scope: components["schemas"]["PermissionScope"];
+            /** Todo Id */
+            todo_id?: string | null;
+            /** Tool */
+            tool?: string | null;
         };
         /**
          * StarConversationResponse
@@ -22618,6 +22651,7 @@ export type PartialReply = components['schemas']['PartialReply'];
 export type PaymentVerificationResponse = components['schemas']['PaymentVerificationResponse'];
 export type PendingApprovalRef = components['schemas']['PendingApprovalRef'];
 export type PeopleSearchDataCard = components['schemas']['PeopleSearchDataCard'];
+export type PermissionScope = components['schemas']['PermissionScope'];
 export type PersistedTriageSummary = components['schemas']['PersistedTriageSummary'];
 export type PersonalizationResponse = components['schemas']['PersonalizationResponse'];
 export type PersonalizationTodo = components['schemas']['PersonalizationTodo'];
@@ -22780,6 +22814,7 @@ export type SlackChannelCreatedConfig = components['schemas']['SlackChannelCreat
 export type SlackNewMessageConfig = components['schemas']['SlackNewMessageConfig'];
 export type SocialProfile = components['schemas']['SocialProfile'];
 export type SocialProfilesConfirmRequest = components['schemas']['SocialProfilesConfirmRequest'];
+export type StandingPermission = components['schemas']['StandingPermission'];
 export type StarConversationResponse = components['schemas']['StarConversationResponse'];
 export type StarredUpdate = components['schemas']['StarredUpdate'];
 export type StarredVoicesResponse = components['schemas']['StarredVoicesResponse'];
