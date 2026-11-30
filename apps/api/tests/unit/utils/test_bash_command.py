@@ -1,6 +1,6 @@
 import pytest
 
-from app.utils.bash_command import describe_bash_command, summarize_bash_failure
+from app.utils.bash_command import _split_commands, describe_bash_command, summarize_bash_failure
 
 
 @pytest.mark.parametrize(
@@ -158,3 +158,23 @@ def test_a_non_http_program_has_no_http_description(command: str) -> None:
 )
 def test_failure_summary_is_the_first_error_line(output: str, summary: str) -> None:
     assert summarize_bash_failure(output) == summary
+
+
+@pytest.mark.parametrize(
+    ("line", "commands"),
+    [
+        ("a b && c", [["a", "b"], ["c"]]),
+        ("a; b\nc | d", [["a"], ["b"], ["c"], ["d"]]),
+        ("cmd 2> err.log", [["cmd", "2>", "err.log"]]),
+        ("cmd > out", [["cmd", ">", "out"]]),
+        ("cmd 12>&1 x", [["cmd", "12>&", "1", "x"]]),
+        ("cmd x2 > out", [["cmd", "x2", ">", "out"]]),
+        ("echo \"a;b\" 'c|d'", [["echo", '"a;b"', "'c|d'"]]),
+        ('git commit -m "wip', [["git", "commit", "-m", '"wip']]),
+        ("&& a", [["a"]]),
+    ],
+)
+def test_a_shell_line_splits_into_commands_of_raw_words(
+    line: str, commands: list[list[str]]
+) -> None:
+    assert _split_commands(line) == commands

@@ -140,7 +140,7 @@ class BashCommandDescription(BaseModel):
 
 def _split_commands(line: str) -> list[list[str]]:
     """Split a shell line into commands, each a list of raw words; quotes stay inside their word."""
-    lexer = shlex.shlex(line, posix=False, punctuation_chars=_PUNCTUATION)
+    lexer = shlex.shlex(line, punctuation_chars=_PUNCTUATION)
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
     commands: list[list[str]] = []
@@ -152,7 +152,7 @@ def _split_commands(line: str) -> list[list[str]]:
                     words[-1] += token
                 else:
                     words.append(token)
-            elif set(token) <= set(_PUNCTUATION):
+            elif all(char in _PUNCTUATION for char in token):
                 if words:
                     commands.append(words)
                 words = []

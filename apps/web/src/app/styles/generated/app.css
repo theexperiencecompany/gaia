@@ -80,6 +80,7 @@
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/clipboard.ts";
 @source "../../../lib/environment.ts";
+@source "../../../lib/favicon.ts";
 @source "../../../lib/firstInteraction.ts";
 @source "../../../lib/hubPagination.ts";
 @source "../../../lib/idle.ts";
@@ -173,6 +174,7 @@
 @source "../../../components/shared/SuspenseLoader.tsx";
 @source "../../../components/shared/tabsVariants.ts";
 @source "../../../components/shared/tone.ts";
+@source "../../../components/shared/TruncatedText.tsx";
 @source "../../../components/shared/WaveSpinnerSquare.tsx";
 @source "../../../components/ui/accordion.tsx";
 @source "../../../components/ui/avatar.tsx";
@@ -245,6 +247,7 @@
 @source "../../../hooks/providers/GlobalInterceptor.tsx";
 @source "../../../hooks/ui/useCreateConfetti.ts";
 @source "../../../hooks/ui/useDragAndDrop.ts";
+@source "../../../hooks/ui/useIsTruncated.ts";
 @source "../../../hooks/ui/useMobile.ts";
 @source "../../../hooks/ui/useModalForm.ts";
 @source "../../../hooks/ui/useModalKeyboardSubmit.ts";
@@ -1247,7 +1250,6 @@
 @source "../../../features/chat/components/bubbles/bot/ApprovalRequestGroup.tsx";
 @source "../../../features/chat/components/bubbles/bot/ApprovalRequestSection.tsx";
 @source "../../../features/chat/components/bubbles/bot/ApprovalReviewSheet.tsx";
-@source "../../../features/chat/components/bubbles/bot/bashCommand.ts";
 @source "../../../features/chat/components/bubbles/bot/bashPrograms.ts";
 @source "../../../features/chat/components/bubbles/bot/BashProgramTile.tsx";
 @source "../../../features/chat/components/bubbles/bot/BotBubbleChrome.tsx";
