@@ -472,6 +472,10 @@ run = "cd apps/api && LOG_LEVEL=ERROR uv run --group backend python -m scripts.c
 description = "Build the gaia-connector E2B template (E2B's base image with every catalog connector's tools pre-installed, so a call skips its install) on the cluster E2B_DOMAIN names, then set E2B_CONNECTOR_TEMPLATE to the alias it prints. Templates are per cluster: build one per cluster. Run it as `mise infisical connectors:template`. Not a CI lane"
 run = "cd apps/api && LOG_LEVEL=ERROR uv run --group backend python -m scripts.connectors.build_template"
 
+[tasks."connectors:lock"]
+description = "Freeze every catalog npm and pip package's dependency tree with integrity hashes (npm package-lock.json, uv hashed requirements) into app/config/connector_catalog/locks: `mise connectors:lock [package names...]`. Re-run it whenever a catalog pin changes; the lock test fails until you do. Not a CI lane"
+run = "cd apps/api && LOG_LEVEL=ERROR uv run --group backend python -m scripts.connectors.lock {{arg(name=\"names\", var=true, default=\"\")}}"
+
 [tasks."connectors:benchmark"]
 description = "Ask the real executor on the real model to connect thirty tools GAIA does not ship (or the ones named) and score each drafted connector with real calls on both runners: spec valid, install (and CLI help), a bad key refused as auth, and verify where the team holds a key. Prints a table and the pass rate per stage. Needs a stack booted with `mise infisical -- dev --agent`; run it as `mise infisical connectors:benchmark`. Not a CI lane"
 run = "cd apps/api && LOG_LEVEL=ERROR uv run --group backend python -m scripts.connectors.drafting_benchmark"

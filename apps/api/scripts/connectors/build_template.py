@@ -9,19 +9,23 @@ E2B_CONNECTOR_TEMPLATE to the alias it prints. Not a CI lane.
 
 import argparse
 import os
+from pathlib import Path
 import sys
+import tempfile
 
 from e2b import Template
 from e2b.template.logger import LogEntry
+from e2b.template.main import TemplateBuilder
 
 from app.config.connector_catalog import CONNECTOR_CATALOG
+from app.constants.connectors import CONNECTOR_INSTALL_SCRIPT_PATH
 from app.models.connector_models import InstallPackage
 from app.services.connectors.install import install_script
 
 _TEMPLATE_NAME = "gaia-connector"
 _MEMORY_MB = 1024
 _CPU_COUNT = 2
-_SCRIPT_PATH = "/tmp/gaia-connector-install.sh"  # NOSONAR python:S5443 build-time only, root-run
+_SCRIPT_FILE = "install.sh"
 
 
 def catalog_packages() -> list[InstallPackage]:
@@ -29,14 +33,20 @@ def catalog_packages() -> list[InstallPackage]:
     return [p for i in CONNECTOR_CATALOG if i.connector_config for p in i.connector_config.install]
 
 
-def template() -> Template:
-    """Return E2B's base image with the catalog install run as root, as a call's install runs."""
-    script = install_script(catalog_packages())
+def template(context: Path) -> TemplateBuilder:
+    """Return E2B's base image with the catalog install run as root, as a call's install runs.
+
+    The script is uploaded as a file: the locked packages' script outgrows one RUN command.
+    """
+    (context / _SCRIPT_FILE).write_text(install_script(catalog_packages()))
     return (
-        Template()
+        Template(file_context_path=context)
         .from_base_image()
-        .run_cmd(f"cat > {_SCRIPT_PATH} <<'GAIA_EOF'\n{script}GAIA_EOF", user="root")
-        .run_cmd(f"bash {_SCRIPT_PATH} && rm -f {_SCRIPT_PATH}", user="root")
+        .copy(_SCRIPT_FILE, CONNECTOR_INSTALL_SCRIPT_PATH, user="root")
+        .run_cmd(
+            f"bash {CONNECTOR_INSTALL_SCRIPT_PATH} && rm -f {CONNECTOR_INSTALL_SCRIPT_PATH}",
+            user="root",
+        )
     )
 
 
@@ -53,13 +63,14 @@ def main() -> int:
     def on_log(entry: LogEntry) -> None:
         print(f"  [e2b] {entry}", file=sys.stderr)
 
-    info = Template.build(
-        template(),
-        alias=args.name,
-        memory_mb=_MEMORY_MB,
-        cpu_count=_CPU_COUNT,
-        on_build_logs=on_log,
-    )
+    with tempfile.TemporaryDirectory() as context:
+        info = Template.build(
+            template(Path(context)),
+            alias=args.name,
+            memory_mb=_MEMORY_MB,
+            cpu_count=_CPU_COUNT,
+            on_build_logs=on_log,
+        )
     print(f"built {info} on {os.environ['E2B_DOMAIN']}; set E2B_CONNECTOR_TEMPLATE={args.name}")
     return 0
 

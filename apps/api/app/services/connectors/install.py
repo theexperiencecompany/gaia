@@ -20,11 +20,18 @@ from app.constants.connectors import (
     CONNECTOR_NODE_PREFIX,
     CONNECTOR_NODE_SHA256,
     CONNECTOR_NODE_VERSION,
+    CONNECTOR_NPM_LOCK_ROOT,
     NODE_DIST_HOSTS,
     NPM_REGISTRY_HOSTS,
     PIP_REGISTRY_HOSTS,
 )
 from app.models.connector_models import CpuArch, InstallPackage, PackageManager
+from app.services.connectors.locks import (
+    NPM_PACKAGE_JSON,
+    NPM_PACKAGE_LOCK,
+    npm_lock,
+    pip_lock,
+)
 
 _UNAME_MACHINE = {CpuArch.AMD64: "x86_64", CpuArch.ARM64: "aarch64"}
 _NODE_DIST_ARCH = {CpuArch.AMD64: "x64", CpuArch.ARM64: "arm64"}
@@ -82,11 +89,9 @@ def install_script(packages: Sequence[InstallPackage]) -> str:
     if npm := by_manager[PackageManager.NPM]:
         lines += _node_lines()
     for package in npm:
-        spec = shlex.quote(f"{package.name}@{package.version}")
-        lines += _once([f"npm install -g --no-fund --no-audit {spec}"])
+        lines += _once(_npm_lines(package))
     for package in by_manager[PackageManager.PIP]:
-        spec = shlex.quote(f"{package.name}=={package.version}")
-        lines += _once([f"python3 -m pip install --no-input --no-cache-dir {spec}"])
+        lines += _once(_pip_lines(package))
     binaries = by_manager[PackageManager.BINARY]
     for package in binaries:
         lines += _for_arch(package.arch, _once(_binary_lines(package)))
@@ -97,6 +102,52 @@ def install_script(packages: Sequence[InstallPackage]) -> str:
             f'[ -x {target} ] || {{ echo "no {executable} build for $(uname -m)" >&2; exit 1; }}'
         )
     return "\n".join(lines) + "\n"
+
+
+def _npm_lines(package: InstallPackage) -> list[str]:
+    """Install a catalog package from its lock with npm ci, and a drafted one by its version alone."""
+    lock = npm_lock(package)
+    if lock is None:
+        spec = shlex.quote(f"{package.name}@{package.version}")
+        return [f"npm install -g --no-fund --no-audit {spec}"]
+    root = f"{CONNECTOR_NPM_LOCK_ROOT}/{package.name.replace('/', '__')}"
+    module = f"{root}/node_modules/{package.name}"
+    lib_link = f"{CONNECTOR_NODE_PREFIX}/lib/node_modules/{package.name}"
+    lines = [
+        f"mkdir -p {shlex.quote(root)}",
+        *_heredoc(shlex.quote(f"{root}/{NPM_PACKAGE_JSON}"), lock.package_json),
+        *_heredoc(shlex.quote(f"{root}/{NPM_PACKAGE_LOCK}"), lock.package_lock),
+        f"npm ci --prefix {shlex.quote(root)} --no-fund --no-audit",
+        # require() finds the package as it does after npm install -g.
+        f"mkdir -p {shlex.quote(posixpath.dirname(lib_link))}",
+        f"ln -sfn {shlex.quote(module)} {shlex.quote(lib_link)}",
+    ]
+    for executable, path in lock.bins.items():
+        target = shlex.quote(posixpath.normpath(f"{module}/{path}"))
+        link = shlex.quote(f"{CONNECTOR_BINARY_DIR}/{executable}")
+        lines += [f"chmod +x {target}", f"ln -sfn {target} {link}"]
+    return lines
+
+
+def _pip_lines(package: InstallPackage) -> list[str]:
+    """Install a catalog package from its hashed requirements, and a drafted one by its version alone."""
+    requirements = pip_lock(package)
+    if requirements is None:
+        spec = shlex.quote(f"{package.name}=={package.version}")
+        return [f"python3 -m pip install --no-input --no-cache-dir {spec}"]
+    return [
+        'requirements="$(mktemp)"',
+        *_heredoc('"$requirements"', requirements),
+        "python3 -m pip install --no-input --no-cache-dir --require-hashes --no-deps "
+        '-r "$requirements"',
+        'rm -f "$requirements"',
+    ]
+
+
+def _heredoc(target: str, text: str) -> list[str]:
+    """Write text verbatim to a shell-quoted target; the delimiter is the text's own hash."""
+    delimiter = f"GAIA_LOCK_{hashlib.sha256(text.encode()).hexdigest()[:_MARKER_CHARS]}"
+    return [f"cat > {target} <<'{delimiter}'", text.removesuffix("\n"), delimiter]
 
 
 def _once(step: list[str]) -> list[str]:

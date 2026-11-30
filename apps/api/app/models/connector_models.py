@@ -95,7 +95,11 @@ class SdkRuntime(StrEnum):
 
 
 class InstallPackage(BaseModel):
-    """One pinned package the runner installs before the call; a binary is checksummed."""
+    """One pinned package the runner installs before the call; a binary is checksummed.
+
+    A catalog npm or pip package also installs from a hashed lock of its transitive dependencies.
+    A drafted connector's package has no lock: only its top-level version is pinned.
+    """
 
     model_config = ConfigDict(extra="forbid")
 

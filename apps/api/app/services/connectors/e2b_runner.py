@@ -24,6 +24,7 @@ from app.constants.connectors import (
     CLI_LOGIN_ASIDE_TIMEOUT_SECONDS,
     CLI_LOGIN_RUNNER_SLACK_SECONDS,
     CONNECTOR_E2B_PURPOSE,
+    CONNECTOR_INSTALL_SCRIPT_PATH,
     CONNECTOR_INSTALL_TIMEOUT_SECONDS,
     CONNECTOR_REST_HELPER,
     CONNECTOR_SANDBOX_LIFETIME_SECONDS,
@@ -146,9 +147,12 @@ async def _prepared(
 async def _install(sandbox: AsyncSandbox, request: RunRequest, started: float) -> None:
     if not request.install:
         return
+    await sandbox.files.write(
+        CONNECTOR_INSTALL_SCRIPT_PATH, install_script(request.install), user=_ROOT_USER
+    )
     install = await _run_command(
         sandbox,
-        install_script(request.install),
+        f"bash {CONNECTOR_INSTALL_SCRIPT_PATH}",
         user=_ROOT_USER,
         envs={},
         deadline_seconds=CONNECTOR_INSTALL_TIMEOUT_SECONDS,

@@ -1,0 +1,107 @@
+"""Freeze every catalog npm and pip package's dependency tree, with integrity hashes.
+
+Run: mise connectors:lock [package names ...]. For each catalog package it resolves the pinned
+version's whole tree on the registry (npm install --package-lock-only; uv pip compile
+--generate-hashes for the runners' Python) and writes the result next to the catalog, where
+install.py reads it. Re-run it whenever a catalog pin changes; the lock test fails until you do.
+"""
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+from app.constants.connectors import CONNECTOR_NODE_VERSION
+from app.models.connector_models import InstallPackage, PackageManager
+from app.services.connectors.locks import (
+    NPM_PACKAGE_JSON,
+    NPM_PACKAGE_LOCK,
+    PIP_LOCK_PYTHON,
+    PIP_REQUIREMENTS,
+    lock_dir,
+    pip_pin_line,
+)
+from scripts.connectors.build_template import catalog_packages
+
+# Resolved with the npm the runners get from their pinned Node, so npm ci reads what it wrote.
+_NPM_RESOLVE = (
+    "mise",
+    "exec",
+    f"node@{CONNECTOR_NODE_VERSION}",
+    "--",
+    "npm",
+    "install",
+    "--package-lock-only",
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+)
+
+
+def _npm_lock_files(package: InstallPackage, work: Path) -> dict[str, str]:
+    manifest = {
+        "name": "gaia-connector-lock",
+        "version": "0.0.0",
+        "private": True,
+        "dependencies": {package.name: package.version},
+    }
+    (work / NPM_PACKAGE_JSON).write_text(json.dumps(manifest, indent=2) + "\n")
+    subprocess.run(_NPM_RESOLVE, cwd=work, check=True)
+    return {
+        NPM_PACKAGE_JSON: (work / NPM_PACKAGE_JSON).read_text(),
+        NPM_PACKAGE_LOCK: (work / NPM_PACKAGE_LOCK).read_text(),
+    }
+
+
+def _pip_lock_files(package: InstallPackage, work: Path) -> dict[str, str]:
+    requirements_in = work / "requirements.in"
+    requirements_in.write_text(pip_pin_line(package) + "\n")
+    compiled = subprocess.run(
+        (
+            "uv",
+            "pip",
+            "compile",
+            str(requirements_in),
+            "--generate-hashes",
+            "--universal",
+            "--python-version",
+            PIP_LOCK_PYTHON,
+            "--no-header",
+            "--no-annotate",
+            "--quiet",
+            "--no-config",
+        ),
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return {PIP_REQUIREMENTS: compiled.stdout}
+
+
+def lock_package(package: InstallPackage) -> None:
+    """Resolve one catalog package and replace its lock files."""
+    resolve = _npm_lock_files if package.manager is PackageManager.NPM else _pip_lock_files
+    with tempfile.TemporaryDirectory() as work:
+        files = resolve(package, Path(work))
+    directory = lock_dir(package)
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        (directory / name).write_text(text)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("names", nargs="*", help="catalog package names; none locks them all")
+    args = parser.parse_args()
+    names = {name for name in args.names if name}
+    lockable = (PackageManager.NPM, PackageManager.PIP)
+    for package in catalog_packages():
+        if package.manager in lockable and (not names or package.name in names):
+            print(f"  {package.manager.value} {package.name}=={package.version}")
+            lock_package(package)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

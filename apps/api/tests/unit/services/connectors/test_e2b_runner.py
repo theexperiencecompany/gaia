@@ -9,6 +9,7 @@ from e2b import AsyncSandbox, CommandExitException, CommandResult, SandboxExcept
 import pytest
 
 from app.constants.connectors import (
+    CONNECTOR_INSTALL_SCRIPT_PATH,
     CONNECTOR_RAW_OUTPUT_MAX_BYTES,
     CONNECTOR_SANDBOX_LIFETIME_SECONDS,
 )
@@ -87,6 +88,9 @@ class _Sandbox:
         self.events.append(("make_dir", {"path": path, "user": user}))
         return True
 
+    async def write(self, path: str, data: str, user: str) -> None:
+        self.events.append(("write", {"path": path, "data": data, "user": user}))
+
     async def update_network(self, network: dict[str, list[str]]) -> None:
         self.events.append(("update_network", network))
 
@@ -153,14 +157,23 @@ async def test_the_secret_arrives_only_after_egress_narrows_to_the_call_hosts(
 
     assert result.outcome is RunOutcome.OK
     names = [name for name, _ in events]
-    assert names == ["create", "make_dir", "run", "update_network", "write_files", "run", "kill"]
-    create, install = events[0][1], events[2][1]
+    assert names == [
+        "create",
+        "make_dir",
+        "write",
+        "run",
+        "update_network",
+        "write_files",
+        "run",
+        "kill",
+    ]
+    create, install = events[0][1], events[3][1]
     assert create["network"]["allow_out"] == ["api.github.com", "pypi.org"]
     assert (install["user"], install["envs"]) == ("root", {})
-    assert _SECRET not in repr(events[:4])
-    assert events[3][1] == {"allow_out": ["api.github.com"], "deny_out": ["0.0.0.0/0"]}
-    assert REST_HELPER_PATH in events[4][1]["paths"]
-    call = events[5][1]
+    assert _SECRET not in repr(events[:5])
+    assert events[4][1] == {"allow_out": ["api.github.com"], "deny_out": ["0.0.0.0/0"]}
+    assert REST_HELPER_PATH in events[5][1]["paths"]
+    call = events[6][1]
     assert call["cmd"] == "gh api user < /dev/null"
     assert (call["user"], call["envs"]) == ("user", {"GH_TOKEN": _SECRET})
 
@@ -173,7 +186,7 @@ async def test_a_failed_install_never_writes_the_secret_or_runs_the_call(
     result = await E2BConnectorRunner().run(_request())
 
     assert (result.outcome, result.exit_code) == (RunOutcome.INSTALL_FAILED, 1)
-    assert [name for name, _ in events] == ["create", "make_dir", "run", "kill"]
+    assert [name for name, _ in events] == ["create", "make_dir", "write", "run", "kill"]
     assert _SECRET not in repr(events)
 
 
@@ -270,9 +283,9 @@ async def test_e2b_receives_exactly_the_sandbox_commands_and_files_of_a_call(
             "network": {"allow_out": ["api.github.com", "pypi.org"], "deny_out": ["0.0.0.0/0"]},
         },
     )
-    install, call = events[2][1], events[5][1]
+    install, call = events[3][1], events[6][1]
     assert install == {
-        "cmd": install_script((_PIP,)),
+        "cmd": f"bash {CONNECTOR_INSTALL_SCRIPT_PATH}",
         "envs": {},
         "user": "root",
         "background": True,
@@ -281,8 +294,16 @@ async def test_e2b_receives_exactly_the_sandbox_commands_and_files_of_a_call(
     }
     assert (call["background"], call["timeout"]) == (True, 0)
     assert events[1] == ("make_dir", {"path": CONNECTOR_CALL_WORKDIR, "user": "user"})
+    assert events[2] == (
+        "write",
+        {
+            "path": CONNECTOR_INSTALL_SCRIPT_PATH,
+            "data": install_script((_PIP,)),
+            "user": "root",
+        },
+    )
     assert call["cwd"] == CONNECTOR_CALL_WORKDIR
-    assert events[4][1] == {
+    assert events[5][1] == {
         "paths": [f"{SANDBOX_USER_HOME}/.config/gh/hosts.yml", REST_HELPER_PATH],
         "data": [f"token: {_SECRET}".encode(), REST_HELPER_SOURCE.encode()],
         "user": "user",
@@ -310,7 +331,14 @@ async def test_an_install_past_its_deadline_is_killed_and_never_runs_the_call(
 
     assert (result.outcome, result.exit_code) == (RunOutcome.INSTALL_FAILED, None)
     assert result.stderr == "install did not finish within 0s"
-    assert [name for name, _ in events] == ["create", "make_dir", "run", "kill_command", "kill"]
+    assert [name for name, _ in events] == [
+        "create",
+        "make_dir",
+        "write",
+        "run",
+        "kill_command",
+        "kill",
+    ]
 
 
 async def test_a_timed_out_call_says_so_after_its_own_stderr(
