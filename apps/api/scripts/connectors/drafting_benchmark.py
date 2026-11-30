@@ -28,6 +28,7 @@ from app.models.connector_models import ConnectorSpec
 from app.models.conversation_log_models import EntryKind
 from app.services.connectors.docker_runner import DockerConnectorRunner
 from app.services.connectors.e2b_runner import E2BConnectorRunner
+from app.services.connectors.self_check import key_credential
 from scripts.connectors.stages import (
     Outcome,
     Stage,
@@ -35,7 +36,6 @@ from scripts.connectors.stages import (
     Target,
     bad_key_stage,
     install_stage,
-    key_credential,
     verify_stage,
 )
 
@@ -230,10 +230,10 @@ def _print(scores: list[Score]) -> None:
                 print(f"  {score.tool.name} {column}: {result.detail}")
 
 
-async def _fresh_pro_user(client: httpx.AsyncClient, api: str, tool: Tool) -> DevUser:
-    """Mint one Pro dev user per tool with a real conversation for its chat turn."""
+async def _fresh_pro_user(client: httpx.AsyncClient, api: str, tool: Tool, run_id: str) -> DevUser:
+    """Mint a new Pro dev user per tool and run, so an earlier run's drafts can't hide this one's."""
     slug = "".join(ch for ch in tool.name.lower() if ch.isalnum())
-    email = f"delivered+bench-{slug}@resend.dev"
+    email = f"delivered+bench-{run_id}-{slug}@resend.dev"
     minted = await client.post(f"{api}/api/v1/dev/users", json={"email": email, "name": tool.name})
     minted.raise_for_status()
     seeded = await client.post(f"{api}/api/v1/dev/seed", json={"email": email, "pro": True})
@@ -245,16 +245,17 @@ async def _fresh_pro_user(client: httpx.AsyncClient, api: str, tool: Tool) -> De
 async def _main(only: list[str], api: str) -> int:
     tools = [t for t in TOOLS if not only or t.name.lower() in {o.lower() for o in only}]
     gate = asyncio.Semaphore(_PARALLEL_TOOLS)
+    run_id = uuid4().hex[:8]
     async with httpx.AsyncClient(timeout=httpx.Timeout(_HTTP_TIMEOUT_SECONDS, read=None)) as client:
 
         async def one(tool: Tool) -> Score:
             async with gate:
                 started = time.monotonic()
                 try:
-                    user = await _fresh_pro_user(client, api, tool)
+                    user = await _fresh_pro_user(client, api, tool, run_id)
                     score = await score_tool(client, api, user, tool)
-                except httpx.HTTPError as error:
-                    why = f"the API call failed: {type(error).__name__}: {error}"
+                except (httpx.HTTPError, ValueError) as error:
+                    why = f"crashed: {type(error).__name__}: {error}"
                     score = Score(tool, {"spec": StageResult(Stage.SPEC, Outcome.FAIL, why)})
                 cells = "  ".join(
                     f"{c}={score.cells.get(c, _NOT_RUN).outcome.value}" for c in _COLUMNS

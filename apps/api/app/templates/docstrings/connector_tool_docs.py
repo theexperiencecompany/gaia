@@ -62,7 +62,13 @@ Rules:
   the calls need (API host, upload host). Only the provider's own domains.
 - verify is one read-only call proving the credential works and naming the
   account, the same for every auth method (gh: ["api", "user"] with
-  identity.json_path "login"; rest: ["GET", "/me"]).
+  identity.json_path "login"; rest: ["GET", "/me"]; sdk: ["-c", "<script>"], the
+  script alone, no python or node in front). It must need the key: GAIA runs it
+  once with a made-up key before saving, and does not save unless the provider
+  refuses that key (401/403), so a public endpoint, a call missing its body or
+  a deprecated SDK function is sent back to you. A rest query goes in the path
+  ("/v4/domains?limit=1") or as "--query", "limit=1"; a POST verify (a search
+  API) carries its body as "--json", "{...}".
 - risk.read_commands lists the CLI subcommands that only read ("repo list",
   "api"); risk.write_flags lists flags that turn a read into a write ("-X",
   "--method", "-f"). Anything else asks the user once per kind of change.

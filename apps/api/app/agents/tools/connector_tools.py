@@ -22,6 +22,7 @@ from app.services.connectors.credentials import (
 )
 from app.services.connectors.crud import define_connector as save_connector
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
+from app.services.connectors.self_check import verify_problem
 from app.services.connectors.service import (
     CallFailure,
     ConnectorCallResult,
@@ -168,6 +169,9 @@ async def define_connector(
             f"GAIA already ships a connector for {spec.provider_domain}: {options}. Connect it with "
             f"{CONNECT_INTEGRATION_TOOL} instead of defining one."
         )
+    if problem := await verify_problem(spec):
+        log.set_ns("connector", self_check="refused")
+        return f"Not saved: {problem}"
     doc = (await save_connector(user_id, name.strip(), description.strip(), spec)).doc
     if await connection_approves(user_id, doc.integration_id, spec):
         return (

@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.agents.tools.connector_tools import run_connector
+from app.agents.tools.connector_tools import define_connector, run_connector
 from app.constants.connectors import CONNECTOR_NO_SANDBOX_MESSAGE
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.models.connector_auth import CliLoginCredential, ConnectorCredential, KeyCredential
@@ -364,3 +364,43 @@ async def test_an_answer_that_is_not_a_run_carries_no_terminal() -> None:
     called = await _call(RESEND, RESEND_KEY, ConnectorRunnerUnavailableError())
 
     assert called.artifact is None
+
+
+async def _define(problem: str | None) -> tuple[str, AsyncMock]:
+    save = AsyncMock(return_value=MagicMock(doc=make_connector_doc(CONNECTOR_ID, USER_ID, RESEND)))
+    with (
+        patch(f"{MODULE}.verify_problem", AsyncMock(return_value=problem)),
+        patch(f"{MODULE}.integrations_for_provider", return_value=[]),
+        patch(f"{MODULE}.save_connector", save),
+        patch(f"{MODULE}.connection_approves", AsyncMock(return_value=False)),
+        patch(f"{MODULE}.request_integration_connection", AsyncMock(return_value="card shown")),
+        patch(f"{MODULE}.log"),
+    ):
+        answer = await define_connector.ainvoke(
+            {
+                "type": "tool_call",
+                "id": "call-1",
+                "name": define_connector.name,
+                "args": {
+                    "name": "Resend",
+                    "description": "Email. Send mail.",
+                    "spec": RESEND.model_dump(mode="json"),
+                },
+            },
+            config={"configurable": {"user_id": USER_ID}},
+        )
+    return answer.content, save
+
+
+async def test_a_draft_whose_verify_call_fails_its_self_check_is_not_saved() -> None:
+    out, save = await _define("The verify call succeeded with a made-up key.")
+
+    assert out == "Not saved: The verify call succeeded with a made-up key."
+    save.assert_not_awaited()
+
+
+async def test_a_draft_that_passes_its_self_check_is_saved_and_offered_to_the_user() -> None:
+    out, save = await _define(None)
+
+    assert out == "card shown"
+    save.assert_awaited_once()

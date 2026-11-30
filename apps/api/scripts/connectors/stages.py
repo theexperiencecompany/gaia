@@ -10,7 +10,7 @@ from enum import StrEnum
 import time
 
 from app.constants.connectors import LOGIN_CODE_PLACEHOLDER
-from app.models.connector_auth import CliLoginAuth, CodeViaArgs, FieldInput, KeyCredential
+from app.models.connector_auth import CliLoginAuth, CodeViaArgs, KeyCredential
 from app.models.connector_models import (
     CliConnectorSpec,
     ConnectorSpec,
@@ -23,10 +23,9 @@ from app.services.connectors.binding import Binding
 from app.services.connectors.cli_login import last_line, login_argv, plain_text, read_prompt
 from app.services.connectors.connect import extract_identity
 from app.services.connectors.runner import ConnectorRunner, LoginSession, RunnerNotReadyError
+from app.services.connectors.self_check import BAD_KEY, bad_credential, probe_bad_key
 from app.services.connectors.service import CallFailure, build_run_request, run_with_credential
 
-# Never a real key: the provider must refuse it, and GAIA must read the refusal as an auth failure.
-BAD_KEY = "gaia_conformance_bad_key_0123456789abcdef"
 _DETAIL_CHARS = 160
 # A login gets this long to print its link, then must still be waiting for approval after the settle.
 _LOGIN_PROBE_SECONDS = 90
@@ -74,26 +73,6 @@ class Target:
     credential: KeyCredential
 
 
-def key_credential(spec: ConnectorSpec, key: str) -> KeyCredential:
-    """Fill the spec's key fields from one env value: secret fields joined by ':', text fields their placeholder."""
-    if spec.key is None:
-        raise ValueError("this connector takes no key")
-    secrets = [f for f in spec.key.fields if f.input is not FieldInput.TEXT]
-    parts = key.split(":", len(secrets) - 1)
-    if len(parts) != len(secrets):
-        raise ValueError(f"the key needs {len(secrets)} parts joined by ':'")
-    values = dict(zip((f.name for f in secrets), parts, strict=True))
-    for text in (f for f in spec.key.fields if f.input is FieldInput.TEXT):
-        values[text.name] = text.placeholder or key
-    return KeyCredential(values=values)
-
-
-def _bad_key(spec: ConnectorSpec, key: str) -> str:
-    """Repeat a never-issued key once per secret field, in key_credential's ':' form."""
-    count = sum(1 for f in spec.key.fields if f.input is not FieldInput.TEXT) if spec.key else 1
-    return ":".join([key] * count)
-
-
 def _short(text: str) -> str:
     return " ".join(text.split())[-_DETAIL_CHARS:]
 
@@ -125,7 +104,7 @@ async def install_stage(spec: ConnectorSpec, runner: ConnectorRunner) -> StageRe
             argv = spec.usage.help_args
         case SdkConnectorSpec():
             argv = _installed_check(spec)
-    output = await call(spec, argv, Target(runner, key_credential(spec, _bad_key(spec, BAD_KEY))))
+    output = await call(spec, argv, Target(runner, bad_credential(spec, BAD_KEY)))
     if output.failure is not None:
         return StageResult(Stage.INSTALL, Outcome.FAIL, _why(output))
     return StageResult(Stage.INSTALL, Outcome.PASS, " ".join(output.stdout.split())[:60])
@@ -215,12 +194,12 @@ async def bad_key_stage(
     spec: ConnectorSpec, runner: ConnectorRunner, bad_key: str = BAD_KEY
 ) -> StageResult:
     """Run the verify call with a key the provider has never issued; it must read as an auth failure."""
-    output = await call(
-        spec, spec.verify.args, Target(runner, key_credential(spec, _bad_key(spec, bad_key)))
-    )
-    if output.failure is CallFailure.AUTH:
+    result = await probe_bad_key(spec, runner, bad_key)
+    if result.failure is CallFailure.AUTH:
         return StageResult(Stage.BAD_KEY, Outcome.PASS, "refused as auth")
-    return StageResult(Stage.BAD_KEY, Outcome.FAIL, _why(output))
+    return StageResult(
+        Stage.BAD_KEY, Outcome.FAIL, _why(CallOutput(result.failure, result.stdout, result.stderr))
+    )
 
 
 async def verify_stage(spec: ConnectorSpec, target: Target) -> StageResult:

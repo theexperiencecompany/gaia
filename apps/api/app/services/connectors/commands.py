@@ -7,6 +7,7 @@ its command type is what one remembered approval covers.
 
 from dataclasses import dataclass, replace
 import re
+from urllib.parse import parse_qsl
 
 from app.constants.connectors import (
     MAX_CONNECTOR_ARG_CHARS,
@@ -19,7 +20,7 @@ from app.models.connector_models import (
     ConnectorSpec,
     RestConnectorSpec,
     SdkConnectorSpec,
-    sdk_interpreter,
+    sdk_argv,
 )
 from app.services.connectors.rest_helper import REST_HELPER_ARGV
 
@@ -149,18 +150,34 @@ def _plan_cli(spec: CliConnectorSpec, args: list[str]) -> CallPlan:
     return CallPlan(spec.kind, tuple(args), argv, writes=True, command_type=command_type)
 
 
+def _split_query(target: str) -> tuple[str, list[str]]:
+    """Split a path's ?query into --query NAME=VALUE args, so the helper encodes every pair itself."""
+    path, has_query, raw = target.partition("?")
+    if not has_query:
+        return path, []
+    try:
+        pairs = parse_qsl(raw, keep_blank_values=True, strict_parsing=True)
+    except ValueError as error:
+        raise InvalidConnectorCallError(
+            f"the query in {target!r} must be name=value pairs joined by &"
+        ) from error
+    if any("=" in name or not name for name, _ in pairs):
+        raise InvalidConnectorCallError(f"a query name in {target!r} is empty or contains =")
+    return path, [arg for name, value in pairs for arg in ("--query", f"{name}={value}")]
+
+
 def _plan_rest(args: list[str]) -> CallPlan:
     if len(args) < 2:
         raise InvalidConnectorCallError("a REST call is METHOD PATH [options]")
     method = args[0].upper()
     if method not in _REST_METHODS:
         raise InvalidConnectorCallError(f"unsupported HTTP method {args[0]!r}")
-    path = args[1]
-    argv = (*REST_HELPER_ARGV, method, *args[1:])
+    path, query = _split_query(args[1])
+    argv = (*REST_HELPER_ARGV, method, path, *query, *args[2:])
     if method in _READ_METHODS:
         return CallPlan(ConnectorKind.REST, tuple(args), argv, writes=False, command_type=method)
-    # Only [0] of each split is read, so their maxsplit is unobservable.
-    segment = path.lstrip("/").split("/", 1)[0].split("?", 1)[0]  # pragma: no mutate
+    # Only [0] of the split is read, so its maxsplit is unobservable.
+    segment = path.lstrip("/").split("/", 1)[0]  # pragma: no mutate
     command_type = f"{method} /{segment}"
     return CallPlan(ConnectorKind.REST, tuple(args), argv, writes=True, command_type=command_type)
 
@@ -178,7 +195,7 @@ def plan_call(
         case RestConnectorSpec():
             return _plan_rest(args)
         case SdkConnectorSpec():
-            argv = (sdk_interpreter(spec.sdk_runtime), *args)
+            argv = sdk_argv(spec.sdk_runtime, args)
             return CallPlan(
                 spec.kind, tuple(args), argv, writes=True, command_type=SDK_SCRIPT_COMMAND_TYPE
             )

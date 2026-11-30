@@ -254,6 +254,12 @@ async def test_huge_output_is_scrubbed_before_it_is_truncated() -> None:
                 "Authentication error, API token missing/invalid",
                 "Error: token in TURSO_API_TOKEN env var is invalid. Update the env var",
                 "The token in the HF_TOKEN environment variable is invalid.",
+                # Hugging Face's own wording, from the drafting benchmark's bad-key run.
+                "The HF_TOKEN environment variable is invalid. Note that HF_TOKEN takes "
+                "precedence over `hf auth login`. Hint: set HF_DEBUG=1 as environment variable",
+                # Cohere's SDK error on a key it never issued.
+                "cohere.errors.UnauthorizedError: status_code: 401, body: "
+                "{'message': 'invalid api token'}",
                 # Algolia on a key it never issued, seen live (HTTP 403).
                 '{"message":"Invalid Application-ID or API key","status":403}',
             )
