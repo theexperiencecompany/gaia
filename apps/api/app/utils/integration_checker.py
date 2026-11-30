@@ -310,7 +310,7 @@ async def _text_only_message(prompt: _Prompt) -> str:
             f"to open {prompt.integrations_url} and enter the API key to connect "
             f"{prompt.integration_name} there."
         )
-    if prompt.auth.kind in ("unavailable", "connector"):
+    if prompt.auth.kind == "connector":
         return (
             f"{ask.lead} No standalone authorization URL is available for this integration. "
             f"The user is on a text-only platform (no UI); ask them to open "
@@ -376,7 +376,7 @@ async def request_integration_connection(
         surface := preferred_surface(integration_id, run.user_request if run else None)
     ):
         return await request_integration_connection(
-            surface.id, surface.name, user_id, mode=mode, account=account
+            surface.id, surface.name, user_id, account=account
         )
     expired = await user_integration_repository.is_expired(user_id, integration_id)
     ask = _ask(mode, expired, integration_name, account.display_name if account else None)

@@ -7,6 +7,7 @@ real, so a dropped field or a broken cap goes red here.
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from types import SimpleNamespace
 from typing import Any, Literal
 from unittest.mock import AsyncMock, patch
 
@@ -324,6 +325,23 @@ class TestOneMatchPerProvider:
 
         assert [m["id"] for m in result["integrations"]] == ["github-cli"]
         assert result["integrations"][0]["alternatives"] == ["github"]
+
+    async def test_a_surface_named_only_by_its_display_name_wins(self) -> None:
+        mine = [
+            _mine("acme-a", "Alpha", "First"),
+            _mine("acme-b", "Octocat Tool", "Second"),
+        ]
+        same_provider = SimpleNamespace(provider_key="acme")
+        with (
+            _catalogue(mine=mine),
+            patch(
+                "app.agents.tools.discovery_tools.get_integration_by_id", return_value=same_provider
+            ),
+        ):
+            result = await find_integration.ainvoke({"query": "the octocat tool"}, _CONFIG)
+
+        assert [m["id"] for m in result["integrations"]] == ["acme-b"]
+        assert result["integrations"][0]["alternatives"] == ["acme-a"]
 
     async def test_a_catalogue_id_wins_over_the_connector_ranked_first(self) -> None:
         mine = [
