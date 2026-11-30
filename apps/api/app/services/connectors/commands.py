@@ -69,7 +69,7 @@ def _check_args(args: list[str]) -> None:
 def _scan_subcommand_words(args: list[str]) -> tuple[list[str], bool]:
     """Return the leading subcommand words and whether a skipped flag value could have been one."""
     words: list[str] = []
-    skipped_a_possible_word = False
+    hidden_verbs: list[str] = []
     after_flag = False
     for arg in args:
         if arg.startswith("-"):
@@ -77,12 +77,14 @@ def _scan_subcommand_words(args: list[str]) -> tuple[list[str], bool]:
             continue
         if after_flag:
             after_flag = False
-            skipped_a_possible_word = skipped_a_possible_word or bool(_SUBCOMMAND_RE.fullmatch(arg))
+            # Only before the verb: a value after it (--output json) hides nothing.
+            if not words and _SUBCOMMAND_RE.fullmatch(arg):
+                hidden_verbs.append(arg)  # pragma: no mutate — only whether any exist is read
             continue
         if not _SUBCOMMAND_RE.fullmatch(arg):
             break
         words.append(arg)
-    return words, skipped_a_possible_word
+    return words, bool(hidden_verbs)
 
 
 def subcommand_words(args: list[str]) -> list[str]:
@@ -118,8 +120,7 @@ def _write_flag_use(args: list[str], write_flags: list[str]) -> str | None:
     for index, arg in enumerate(args):
         if not arg.startswith("-") or not any(_is_write_flag(arg, flag) for flag in write_flags):
             continue
-        is_bare = "=" not in arg and arg in write_flags
-        return f"{arg} {args[index + 1]}" if is_bare and index + 1 < len(args) else arg
+        return f"{arg} {args[index + 1]}" if arg in write_flags and index + 1 < len(args) else arg
     return None
 
 

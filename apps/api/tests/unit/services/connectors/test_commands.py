@@ -288,3 +288,15 @@ def test_a_node_sdk_script_takes_the_node_flag() -> None:
     node = make_connector_spec("sdk", sdk_runtime="node")
 
     assert plan_call(node, ["node", "console.log(1)"]).argv == ("node", "-e", "console.log(1)")
+
+
+def test_a_word_flag_value_after_the_verb_keeps_a_listed_read_a_read() -> None:
+    plan = plan_call(GH, ["repo", "list", "--sort", "name"])
+
+    assert (plan.is_write, plan.command_type) == (False, "repo list")
+
+
+def test_a_write_flag_on_an_unlisted_subcommand_keeps_the_subcommand_as_its_type() -> None:
+    plan = plan_call(GH, ["issue", "create", "-f", "title=x"])
+
+    assert (plan.is_write, plan.command_type) == (True, "issue create")
