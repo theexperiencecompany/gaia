@@ -1,7 +1,7 @@
 """Connecting a connector: a key is stored only after its verify call proves it, with the account it names."""
 
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import AbstractContextManager, ExitStack, asynccontextmanager
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -9,6 +9,7 @@ import pytest
 import time_machine
 
 from app.constants.connectors import CONNECTOR_NO_SANDBOX_MESSAGE
+from app.db.redis import redis_cache
 from app.models.connector_auth import AuthKind, ConnectorCredential, KeyCredential
 from app.models.connector_models import ConnectorSpec, IdentityExtractor
 from app.models.integration_models import Integration, IntegrationUpdate
@@ -24,7 +25,6 @@ from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import CallFailure
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.mcp_token_store import MCPTokenStore
-from app.utils import redis_lock
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
     IntegrationConnected,
@@ -96,7 +96,7 @@ class _Patched:
         self.get_runner = AsyncMock(return_value=self.runner)
         self.invalidate = AsyncMock()
         self.stored = stored_connectors(doc or _doc())
-        self.patches = [
+        self.patches: list[AbstractContextManager[object]] = [
             patch("app.services.connectors.service.get_connector_runner", self.get_runner),
             patch.object(ConnectorCredentialStore, "store", autospec=True, side_effect=self._store),
             patch(f"{MODULE}.user_integration_repository", self.users),
@@ -107,7 +107,7 @@ class _Patched:
             patch(f"{MODULE}.capture", self.capture),
             patch(f"{MODULE}.log"),
             # The connect lock takes no lease without Redis, so no test shares a pool across loops.
-            patch.object(redis_lock.redis_cache, "redis", None),
+            patch.object(redis_cache, "redis", None),
         ]
 
     @property
@@ -123,15 +123,14 @@ class _Patched:
         return store
 
     def __enter__(self) -> "_Patched":
-        self.stored.__enter__()
+        self.stack = ExitStack()
+        self.stack.enter_context(self.stored)
         for p in self.patches:
-            p.start()
+            self.stack.enter_context(p)
         return self
 
     def __exit__(self, *_: object) -> None:
-        for p in self.patches:
-            p.stop()
-        self.stored.__exit__(None, None, None)
+        self.stack.close()
 
 
 @time_machine.travel(VERIFIED_AT, tick=False)
