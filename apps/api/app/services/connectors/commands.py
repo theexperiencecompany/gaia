@@ -65,12 +65,10 @@ def _check_args(args: list[str]) -> None:
             raise InvalidConnectorCallError("an arg contains a NUL byte")
 
 
-def subcommand_words(args: list[str]) -> list[str]:
-    """Return the leading subcommand words, skipping flags and the arg after a bare flag.
-
-    The arg after a bare flag may be its value, so it never counts as a subcommand.
-    """
+def _scan_subcommand_words(args: list[str]) -> tuple[list[str], bool]:
+    """Return the leading subcommand words and whether a skipped flag value could have been one."""
     words: list[str] = []
+    skipped_a_possible_word = False
     after_flag = False
     for arg in args:
         if arg.startswith("-"):
@@ -78,11 +76,20 @@ def subcommand_words(args: list[str]) -> list[str]:
             continue
         if after_flag:
             after_flag = False
+            skipped_a_possible_word = skipped_a_possible_word or bool(_SUBCOMMAND_RE.fullmatch(arg))
             continue
         if not _SUBCOMMAND_RE.fullmatch(arg):
             break
         words.append(arg)
-    return words
+    return words, skipped_a_possible_word
+
+
+def subcommand_words(args: list[str]) -> list[str]:
+    """Return the leading subcommand words, skipping flags and the arg after a bare flag.
+
+    The arg after a bare flag may be its value, so it never counts as a subcommand.
+    """
+    return _scan_subcommand_words(args)[0]
 
 
 def _is_bare_flag(arg: str) -> bool:
@@ -105,10 +112,14 @@ def _is_write_flag(arg: str, flag: str) -> bool:
     return arg.startswith(flag) and not arg.startswith("--")
 
 
-def _has_write_flag(args: list[str], write_flags: list[str]) -> bool:
-    return any(
-        _is_write_flag(arg, flag) for arg in args if arg.startswith("-") for flag in write_flags
-    )
+def _write_flag_use(args: list[str], write_flags: list[str]) -> str | None:
+    """Return the first write flag as the call used it, with its separate value, or None."""
+    for index, arg in enumerate(args):
+        if not arg.startswith("-") or not any(_is_write_flag(arg, flag) for flag in write_flags):
+            continue
+        is_bare = "=" not in arg and arg in write_flags
+        return f"{arg} {args[index + 1]}" if is_bare and index + 1 < len(args) else arg
+    return None
 
 
 def _listed_read(words: list[str], read_commands: list[str]) -> str | None:
@@ -123,13 +134,18 @@ def _listed_read(words: list[str], read_commands: list[str]) -> str | None:
 
 def _plan_cli(spec: CliConnectorSpec, args: list[str]) -> CallPlan:
     argv = (spec.command, *args)
-    words = subcommand_words(args)
+    words, skipped_a_possible_word = _scan_subcommand_words(args)
     if _is_help(args, words):
         return CallPlan(spec.kind, tuple(args), argv, writes=False, command_type="help")
     read = _listed_read(words, spec.risk.read_commands)
-    if read is not None and not _has_write_flag(args, spec.risk.write_flags):
+    write_flag = _write_flag_use(args, spec.risk.write_flags)
+    if read is not None and write_flag is None and not skipped_a_possible_word:
         return CallPlan(spec.kind, tuple(args), argv, writes=False, command_type=read)
-    command_type = " ".join(words[:_WRITE_TYPE_WORDS]) or _NO_SUBCOMMAND
+    # A write flag keeps the read word out of the type alone: one "always allow" must not cover DELETE.
+    if read is not None and write_flag is not None:
+        command_type = f"{read} {write_flag}"
+    else:
+        command_type = " ".join(words[:_WRITE_TYPE_WORDS]) or _NO_SUBCOMMAND
     return CallPlan(spec.kind, tuple(args), argv, writes=True, command_type=command_type)
 
 

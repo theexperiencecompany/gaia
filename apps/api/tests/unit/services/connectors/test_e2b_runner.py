@@ -18,7 +18,12 @@ from app.services.connectors import e2b_runner
 from app.services.connectors.e2b_runner import E2BConnectorRunner
 from app.services.connectors.install import install_script
 from app.services.connectors.rest_helper import REST_HELPER_PATH, REST_HELPER_SOURCE
-from app.services.connectors.runner import RunnerFile, RunOutcome, RunRequest
+from app.services.connectors.runner import (
+    CONNECTOR_CALL_WORKDIR,
+    RunnerFile,
+    RunOutcome,
+    RunRequest,
+)
 from app.services.sandbox.lifecycle import E2BAccess
 
 _DOMAIN = "e2b.self-hosted.example"
@@ -77,6 +82,10 @@ class _Sandbox:
         for chunk in self._script.stderr_chunks:
             on_stderr(chunk)
         return _Handle(exit_code, hang, self.events)
+
+    async def make_dir(self, path: str, user: str) -> bool:
+        self.events.append(("make_dir", {"path": path, "user": user}))
+        return True
 
     async def update_network(self, network: dict[str, list[str]]) -> None:
         self.events.append(("update_network", network))
@@ -144,14 +153,14 @@ async def test_the_secret_arrives_only_after_egress_narrows_to_the_call_hosts(
 
     assert result.outcome is RunOutcome.OK
     names = [name for name, _ in events]
-    assert names == ["create", "run", "update_network", "write_files", "run", "kill"]
-    create, install = events[0][1], events[1][1]
+    assert names == ["create", "make_dir", "run", "update_network", "write_files", "run", "kill"]
+    create, install = events[0][1], events[2][1]
     assert create["network"]["allow_out"] == ["api.github.com", "pypi.org"]
     assert (install["user"], install["envs"]) == ("root", {})
-    assert _SECRET not in repr(events[:3])
-    assert events[2][1] == {"allow_out": ["api.github.com"], "deny_out": ["0.0.0.0/0"]}
-    assert REST_HELPER_PATH in events[3][1]["paths"]
-    call = events[4][1]
+    assert _SECRET not in repr(events[:4])
+    assert events[3][1] == {"allow_out": ["api.github.com"], "deny_out": ["0.0.0.0/0"]}
+    assert REST_HELPER_PATH in events[4][1]["paths"]
+    call = events[5][1]
     assert call["cmd"] == "gh api user < /dev/null"
     assert (call["user"], call["envs"]) == ("user", {"GH_TOKEN": _SECRET})
 
@@ -164,7 +173,7 @@ async def test_a_failed_install_never_writes_the_secret_or_runs_the_call(
     result = await E2BConnectorRunner().run(_request())
 
     assert (result.outcome, result.exit_code) == (RunOutcome.INSTALL_FAILED, 1)
-    assert [name for name, _ in events] == ["create", "run", "kill"]
+    assert [name for name, _ in events] == ["create", "make_dir", "run", "kill"]
     assert _SECRET not in repr(events)
 
 
@@ -261,16 +270,19 @@ async def test_e2b_receives_exactly_the_sandbox_commands_and_files_of_a_call(
             "network": {"allow_out": ["api.github.com", "pypi.org"], "deny_out": ["0.0.0.0/0"]},
         },
     )
-    install, call = events[1][1], events[4][1]
+    install, call = events[2][1], events[5][1]
     assert install == {
         "cmd": install_script((_PIP,)),
         "envs": {},
         "user": "root",
         "background": True,
+        "cwd": CONNECTOR_CALL_WORKDIR,
         "timeout": 0,
     }
     assert (call["background"], call["timeout"]) == (True, 0)
-    assert events[3][1] == {
+    assert events[1] == ("make_dir", {"path": CONNECTOR_CALL_WORKDIR, "user": "user"})
+    assert call["cwd"] == CONNECTOR_CALL_WORKDIR
+    assert events[4][1] == {
         "paths": [f"{SANDBOX_USER_HOME}/.config/gh/hosts.yml", REST_HELPER_PATH],
         "data": [f"token: {_SECRET}".encode(), REST_HELPER_SOURCE.encode()],
         "user": "user",
@@ -298,7 +310,7 @@ async def test_an_install_past_its_deadline_is_killed_and_never_runs_the_call(
 
     assert (result.outcome, result.exit_code) == (RunOutcome.INSTALL_FAILED, None)
     assert result.stderr == "install did not finish within 0s"
-    assert [name for name, _ in events] == ["create", "run", "kill_command", "kill"]
+    assert [name for name, _ in events] == ["create", "make_dir", "run", "kill_command", "kill"]
 
 
 async def test_a_timed_out_call_says_so_after_its_own_stderr(

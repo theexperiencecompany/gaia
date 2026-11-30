@@ -12,7 +12,7 @@ from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from enum import StrEnum
 import time
-from typing import Protocol
+from typing import Final, Protocol
 
 from app.constants.connectors import (
     CONNECTOR_RAW_OUTPUT_MAX_BYTES,
@@ -21,6 +21,10 @@ from app.constants.connectors import (
 )
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.models.connector_models import InstallPackage
+
+# A call runs in an empty directory, never in the home that holds its login: wrangler's account
+# calls fail with a connection error when its working directory is its home.
+CONNECTOR_CALL_WORKDIR: Final = f"{SANDBOX_USER_HOME}/work"
 
 # Files read back from a runner, by the ~/ path the spec names them with.
 CapturedFiles = dict[str, bytes]

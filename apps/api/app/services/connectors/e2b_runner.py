@@ -33,6 +33,7 @@ from app.constants.sandbox import SANDBOX_USER_HOME
 from app.services.connectors.install import install_script
 from app.services.connectors.rest_helper import REST_HELPER_SOURCE
 from app.services.connectors.runner import (
+    CONNECTOR_CALL_WORKDIR,
     CappedOutput,
     CapturedFiles,
     CaptureLimitError,
@@ -119,6 +120,7 @@ async def _prepared(
             )
         ) from error
     try:
+        await sandbox.files.make_dir(CONNECTOR_CALL_WORKDIR, user=_CALL_USER)
         await _install(sandbox, request, started)
         await sandbox.update_network(
             {"allow_out": list(request.call_hosts), "deny_out": [ALL_TRAFFIC]}
@@ -229,6 +231,7 @@ class _E2BLogin:
             background=True,
             envs=self._env,
             user=_CALL_USER,
+            cwd=CONNECTOR_CALL_WORKDIR,
             stdin=True,
             timeout=_NO_SDK_TIMEOUT,
             on_stdout=output.add,
@@ -262,6 +265,7 @@ class _E2BLogin:
                 shlex.join(argv),
                 envs=self._env,
                 user=_CALL_USER,
+                cwd=CONNECTOR_CALL_WORKDIR,
                 timeout=CLI_LOGIN_ASIDE_TIMEOUT_SECONDS,
             )
         except CommandExitException as error:
@@ -307,6 +311,7 @@ async def _run_command(
         background=True,
         envs=dict(envs),
         user=user,
+        cwd=CONNECTOR_CALL_WORKDIR,
         timeout=_NO_SDK_TIMEOUT,
         on_stdout=_Collector(stdout, cap_reached),
         on_stderr=_Collector(stderr, cap_reached),

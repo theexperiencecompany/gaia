@@ -25,6 +25,7 @@ from app.services.connectors.docker_runner import (
 from app.services.connectors.install import install_script
 from app.services.connectors.rest_helper import REST_HELPER_PATH, REST_HELPER_SOURCE
 from app.services.connectors.runner import (
+    CONNECTOR_CALL_WORKDIR,
     RunnerFile,
     RunnerNotReadyError,
     RunOutcome,
@@ -127,7 +128,7 @@ async def test_a_call_runs_in_a_locked_down_container_that_only_its_proxy_lets_o
         "--user",
         "1000:1000",
         "--workdir",
-        "/home/user/work",
+        CONNECTOR_CALL_WORKDIR,
         "--env",
         "HOME=/home/user",
         *egress,
@@ -774,4 +775,4 @@ async def test_a_container_that_will_not_go_does_not_hide_the_calls_own_result(
 def test_the_image_makes_the_calls_workdir_owned_by_the_call_uid() -> None:
     uid, gid = CONNECTOR_DOCKER_USER.split(":")
 
-    assert f"install -d --owner {uid} --group {gid} /home/user/work" in _image_script(())
+    assert f"install -d --owner {uid} --group {gid} {CONNECTOR_CALL_WORKDIR}" in _image_script(())

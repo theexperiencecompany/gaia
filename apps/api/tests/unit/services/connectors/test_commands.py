@@ -32,11 +32,25 @@ def test_a_listed_read_subcommand_runs_as_a_read(args: list[str], command_type: 
     assert plan.argv == ("gh", *args)
 
 
-@pytest.mark.parametrize("flag", ["-X", "--method=POST", "-f"])
-def test_a_write_flag_makes_a_listed_read_a_write(flag: str) -> None:
-    plan = plan_call(GH, ["api", "/repos/o/r/issues", flag, "title=x"])
+@pytest.mark.parametrize(
+    ("args", "command_type"),
+    [
+        (["api", "/repos/o/r/issues", "-X", "DELETE"], "api -X DELETE"),
+        (["api", "/repos/o/r/issues", "--method=POST"], "api --method=POST"),
+        (["api", "/repos/o/r/issues", "-f", "title=x"], "api -f title=x"),
+    ],
+)
+def test_a_write_flag_makes_a_listed_read_a_write(args: list[str], command_type: str) -> None:
+    plan = plan_call(GH, args)
 
-    assert (plan.is_write, plan.command_type) == (True, "api")
+    assert (plan.is_write, plan.command_type) == (True, command_type)
+
+
+def test_an_approval_for_one_flag_write_does_not_cover_another() -> None:
+    post = plan_call(GH, ["api", "/x", "-XPOST"]).command_type
+    delete = plan_call(GH, ["api", "/x", "-XDELETE"]).command_type
+
+    assert post != delete != "api"
 
 
 def test_an_unlisted_subcommand_is_a_write_typed_by_its_first_two_words() -> None:
@@ -112,7 +126,7 @@ def test_help_in_the_help_position_is_a_read(args: list[str]) -> None:
 def test_an_attached_short_write_flag_makes_a_listed_read_a_write(flag: str) -> None:
     plan = plan_call(GH, ["api", "/repos/o/r", flag])
 
-    assert (plan.is_write, plan.command_type) == (True, "api")
+    assert (plan.is_write, plan.command_type) == (True, f"api {flag}")
 
 
 def test_a_flag_value_that_names_a_read_does_not_hide_the_write_after_it() -> None:
@@ -218,3 +232,11 @@ def test_a_read_on_a_spec_the_publisher_chose_the_reads_of_counts_as_a_write() -
     theirs = plan_call(GH, ["repo", "list"], publisher_chose_the_reads=True)
 
     assert (mine.is_write, theirs.is_write) == (False, True)
+
+
+def test_a_bare_flag_before_the_verb_cannot_hide_it_behind_a_listed_read() -> None:
+    cli = make_connector_spec("cli", risk={"read_commands": ["list"], "write_flags": ["-X"]})
+
+    plan = plan_call(cli, ["--yes", "rm", "list"])
+
+    assert plan.is_write

@@ -32,7 +32,6 @@ from app.constants.connectors import (
     CONNECTOR_DOCKER_PIDS_LIMIT,
     CONNECTOR_DOCKER_USED_REPOSITORY,
     CONNECTOR_DOCKER_USER,
-    CONNECTOR_DOCKER_WORKDIR,
     CONNECTOR_INSTALL_TIMEOUT_SECONDS,
     CONNECTOR_SIM_CA_ENV,
     CONNECTOR_SIM_CA_MOUNT,
@@ -50,6 +49,7 @@ from app.services.connectors.docker_egress import (
 from app.services.connectors.install import install_script
 from app.services.connectors.rest_helper import REST_HELPER_PATH, REST_HELPER_SOURCE
 from app.services.connectors.runner import (
+    CONNECTOR_CALL_WORKDIR,
     CappedOutput,
     CapturedFiles,
     CaptureLimitError,
@@ -96,7 +96,7 @@ _RUN_AS = "user"
 _CALL_USER_SETUP = (
     f"groupadd --gid {_GID} {_RUN_AS} && useradd --uid {_UID} --gid {_GID} "
     f"--home-dir {SANDBOX_USER_HOME} --no-create-home --shell /bin/sh {_RUN_AS} && "
-    f"install -d --owner {_UID} --group {_GID} {CONNECTOR_DOCKER_WORKDIR}\n"
+    f"install -d --owner {_UID} --group {_GID} {CONNECTOR_CALL_WORKDIR}\n"
 )
 
 # Any bytes, not None, make spawn_process pipe stdin; none of them are written.
@@ -433,7 +433,7 @@ def _run_argv(
         "--user",
         CONNECTOR_DOCKER_USER,
         "--workdir",
-        CONNECTOR_DOCKER_WORKDIR,
+        CONNECTOR_CALL_WORKDIR,
         "--env",
         f"HOME={SANDBOX_USER_HOME}",
         *egress_env,

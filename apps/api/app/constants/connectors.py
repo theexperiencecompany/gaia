@@ -2,8 +2,6 @@
 
 from typing import Final
 
-from app.constants.sandbox import SANDBOX_USER_HOME
-
 MANAGED_BY_CONNECTOR: Final = "connector"
 # The category every connector, catalog or drafted, is listed under.
 CONNECTOR_CATEGORY: Final = "developer"
@@ -125,9 +123,6 @@ CONNECTOR_DOCKER_USED_REPOSITORY: Final = "gaia-connector-used"
 CONNECTOR_DOCKER_EXPIRY_SLACK_SECONDS: Final = 60
 # Not the API's uid: a call's container shares no files with the host.
 CONNECTOR_DOCKER_USER: Final = "1000:1000"
-# A call runs in an empty directory, never in the home that holds its login: wrangler's account
-# calls fail with a connection error when its working directory is its home.
-CONNECTOR_DOCKER_WORKDIR: Final = f"{SANDBOX_USER_HOME}/work"
 CONNECTOR_DOCKER_MEMORY_LIMIT: Final = "1g"
 CONNECTOR_DOCKER_CPUS: Final = "1"
 CONNECTOR_DOCKER_PIDS_LIMIT: Final = 256
