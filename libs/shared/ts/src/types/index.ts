@@ -21,19 +21,14 @@ export type {
   UserIntegration,
 } from "./integrations";
 export type {
-  BriefChannel,
-  BriefingScheduleState,
   ChannelPlatform,
   ChannelPreferences,
-  DailyBriefDays,
-  DailyBriefSettings,
   InAppNotification,
   InAppNotificationContent,
   NotificationAction,
   NotificationActionConfig,
   PlatformLink,
   PlatformLinksResponse,
-  WeeklyBriefSettings,
 } from "./notification";
 export {
   EMAIL_CHANNEL_DESCRIPTION,
