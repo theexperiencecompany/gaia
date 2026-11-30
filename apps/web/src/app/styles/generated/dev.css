@@ -450,6 +450,7 @@
 @source "../../../features/integrations/utils/catalog.ts";
 @source "../../../features/integrations/utils/connectMethods.ts";
 @source "../../../features/integrations/utils/instructionsPreview.ts";
+@source "../../../features/integrations/utils/keyActionLabel.ts";
 @source "../../../features/integrations/utils/mentionDoc.ts";
 @source "../../../features/integrations/utils/permissionCopy.ts";
 @source "../../../features/integrations/utils/toolMentions.ts";

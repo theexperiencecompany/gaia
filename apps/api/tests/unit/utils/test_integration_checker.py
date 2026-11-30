@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -11,9 +12,12 @@ from app.constants.integrations import ACCOUNT_NEEDS_RECONNECT_HINT, ConnectMode
 from app.constants.waits import WaitCondition
 from app.db.repositories.user_integrations import user_integration_repository
 from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
+from app.models.connector_auth import AuthKind, CliLoginAuth, CredentialField, KeyAuth
+from app.models.connector_models import CliConnectorSpec
 from app.models.mcp_config import MCPConfig
 from app.services.integrations.integration_resolver import ResolvedIntegration
 from app.utils.integration_checker import (
+    _connector_card_offer,
     _standalone_mcp_auth,
     request_integration_connection,
 )
@@ -586,6 +590,96 @@ class TestExactCopyPerBranch:
             "Nothing more can be done with Fly.io CLI until they do, so do not call any Fly.io CLI "
             "tool again this run. The work picks up by itself once they do, so finish the rest "
             "of the task and say in a few words what will happen then."
+        )
+
+    async def test_bot_connector_sends_the_user_to_the_integrations_page(self) -> None:
+        with (
+            _graph_run("bot"),
+            patch(
+                "app.utils.integration_checker.IntegrationResolver.resolve",
+                AsyncMock(return_value=_resolved_connector("resend")),
+            ),
+        ):
+            msg = await request_integration_connection("resend", "Resend", "user1")
+        assert msg == (
+            "Resend needs to be connected. No standalone authorization URL is available for "
+            "this integration. The user is on a text-only platform (no UI); ask them to open "
+            f"{_FAKE_FRONTEND}/integrations and connect Resend there."
+        )
+
+    async def test_a_preferred_surface_is_connected_for_the_same_user_in_the_same_mode(
+        self,
+    ) -> None:
+        surface = SimpleNamespace(id="gmail", name="Gmail")
+        with (
+            _graph_run("ui", expired=True),
+            patch(
+                "app.utils.integration_checker.preferred_surface", side_effect=[surface, None]
+            ) as pick,
+        ):
+            msg = await request_integration_connection("github", "GitHub", "user1")
+
+        assert pick.call_count == 2
+        assert msg.startswith("The user's Gmail connection EXPIRED")
+
+    async def test_a_preferred_surface_keeps_the_account_being_reconnected(self) -> None:
+        surface = SimpleNamespace(id="gmail", name="Gmail")
+        with (
+            _graph_run("ui"),
+            patch("app.utils.integration_checker.preferred_surface", side_effect=[surface, None]),
+        ):
+            msg = await request_integration_connection(
+                "github",
+                "GitHub",
+                "user1",
+                account=make_integration_account(
+                    "ca_work", IntegrationStatus.EXPIRED, label="work@acme.com"
+                ),
+            )
+
+        assert "work@acme.com" in msg
+
+    async def test_background_connector_is_recorded_as_not_connected(self) -> None:
+        with (
+            _graph_run("bg", execution_mode="background"),
+            patch(
+                "app.utils.integration_checker.IntegrationResolver.resolve",
+                AsyncMock(return_value=_resolved_connector("resend")),
+            ),
+        ):
+            msg = await request_integration_connection("resend", "Resend", "user1")
+        assert msg == (
+            "Resend needs to be connected. No standalone authorization URL is available for "
+            "this integration. This is a background run and no user is present, so retrying "
+            "Resend this run cannot succeed. Record in your result that Resend is not connected "
+            f"(the user can connect it at {_FAKE_FRONTEND}/integrations), then carry on with "
+            "the rest of the task."
+        )
+
+    def test_the_card_offer_joins_every_field_of_a_key_and_every_alternative(self) -> None:
+        def key(*labels: str) -> KeyAuth:
+            return KeyAuth.model_construct(
+                kind=AuthKind.KEY,
+                fields=[
+                    CredentialField.model_construct(name=label, label=label) for label in labels
+                ],
+            )
+
+        cli = CliLoginAuth.model_construct(kind=AuthKind.CLI_LOGIN)
+        assert (
+            _connector_card_offer(CliConnectorSpec.model_construct(auth=[key("Key", "Region")]))
+            == "asks them for the Key and Region"
+        )
+        assert _connector_card_offer(
+            CliConnectorSpec.model_construct(auth=[cli, key("Token"), key("Key", "Region")])
+        ) == (
+            "lets them sign in through the CLI's own login (the default) or enter the Token "
+            "or enter the Key and Region instead"
+        )
+        assert _connector_card_offer(
+            CliConnectorSpec.model_construct(auth=[key("Token"), cli])
+        ) == (
+            "lets them enter the Token (the default) or sign in through the CLI's own login instead"
         )
 
     async def test_ui_unavailable(self) -> None:
