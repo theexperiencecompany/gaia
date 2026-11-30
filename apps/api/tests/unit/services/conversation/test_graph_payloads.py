@@ -535,4 +535,4 @@ async def test_a_tool_result_artifact_reaches_the_card_as_its_terminal() -> None
     payloads = await _stream([result], None)
 
     (event,) = [p for p in payloads if isinstance(p, ToolOutputEvent)]
-    assert event.tool_output.terminal == ConnectorTerminal(**artifact)
+    assert event.tool_output.terminal == ConnectorTerminal.model_validate(artifact)
