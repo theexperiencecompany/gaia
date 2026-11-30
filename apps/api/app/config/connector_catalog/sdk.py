@@ -3,6 +3,10 @@
 from app.config.connector_catalog.aws import AWS_ACCESS_KEY
 from app.config.connector_catalog.row import CatalogRow, env_key
 
+# The stripe package verifies TLS against its own bundle and ignores SSL_CERT_FILE; a runner
+# that trusts another CA (the provider simulator) exports it there, and this keeps the bundle.
+_STRIPE_CA_BUNDLE = "stripe.ca_bundle_path = os.environ.get('SSL_CERT_FILE', stripe.ca_bundle_path)"
+
 SDK_CONNECTORS: list[CatalogRow] = [
     CatalogRow(
         id="openai-sdk",
@@ -48,7 +52,8 @@ SDK_CONNECTORS: list[CatalogRow] = [
             "usage": {
                 "guidance": (
                     "The SDK does not read the env itself: start with stripe.api_key = "
-                    "os.environ['STRIPE_API_KEY']. Use stripe.Customer.list(limit=10), "
+                    "os.environ['STRIPE_API_KEY'] and " + _STRIPE_CA_BUNDLE + ". "
+                    "Use stripe.Customer.list(limit=10), "
                     "stripe.Charge.list(), stripe.Subscription.list() and stripe.Balance.retrieve(); "
                     "print results with json.dumps(obj.to_dict())."
                 )
@@ -58,7 +63,8 @@ SDK_CONNECTORS: list[CatalogRow] = [
                 "args": [
                     "-c",
                     "import json, os, stripe; stripe.api_key = os.environ['STRIPE_API_KEY']; "
-                    "print(json.dumps(stripe.Account.retrieve().to_dict()))",
+                    + _STRIPE_CA_BUNDLE
+                    + "; print(json.dumps(stripe.Account.retrieve().to_dict()))",
                 ],
                 "identity": {"json_path": "settings.dashboard.display_name"},
             },

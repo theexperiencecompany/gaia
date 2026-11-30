@@ -318,20 +318,18 @@ _CASES: list[Case] = [
         read=[
             "-c",
             "import json, os, stripe; stripe.api_key = os.environ['STRIPE_API_KEY']; "
+            "stripe.ca_bundle_path = os.environ.get('SSL_CERT_FILE', stripe.ca_bundle_path); "
             "print(json.dumps(stripe.Customer.list(limit=1).to_dict()))",
         ],
         read_expect="cus_sim1",
         write=[
             "-c",
             "import json, os, stripe; stripe.api_key = os.environ['STRIPE_API_KEY']; "
+            "stripe.ca_bundle_path = os.environ.get('SSL_CERT_FILE', stripe.ca_bundle_path); "
             "print(json.dumps(stripe.Customer.create(name='Sim').to_dict()))",
         ],
         write_expect="cus_sim2",
         write_request=("POST", "/v1/customers"),
-        not_simulable=(
-            "the stripe package verifies TLS against its own bundled ca-certs.crt, not "
-            "SSL_CERT_FILE or REQUESTS_CA_BUNDLE"
-        ),
     ),
     Case(
         "boto3",
