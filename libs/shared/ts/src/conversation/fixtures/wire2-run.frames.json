@@ -360,7 +360,8 @@
                     ]
                   }
                 }
-              }
+              },
+              "after_text": false
             }
           }
         ],
@@ -817,7 +818,8 @@
                   ]
                 }
               }
-            }
+            },
+            "after_text": false
           }
         ],
         "progress": {

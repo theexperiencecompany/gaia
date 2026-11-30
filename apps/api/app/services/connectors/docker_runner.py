@@ -8,6 +8,7 @@ input builds a new one.
 """
 
 import asyncio
+from collections import defaultdict
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 import hashlib
@@ -183,8 +184,12 @@ async def _sweep_once() -> None:
         _swept.set()
 
 
+def _digest_of(image: str) -> str:
+    return image.removeprefix(f"{CONNECTOR_DOCKER_IMAGE_REPOSITORY}:")
+
+
 def _used_tag(image: str, day: int) -> str:
-    return f"{CONNECTOR_DOCKER_USED_REPOSITORY}:{image.split(':')[-1]}-{day}"
+    return f"{CONNECTOR_DOCKER_USED_REPOSITORY}:{_digest_of(image)}-{day}"
 
 
 async def _mark_used(image: str) -> None:
@@ -193,7 +198,7 @@ async def _mark_used(image: str) -> None:
 
 
 def _today() -> int:
-    return int(time.time() // _SECONDS_PER_DAY)
+    return int(time.time() // _SECONDS_PER_DAY)  # pragma: no mutate — int floors / too
 
 
 async def _image_refs(*filters: str, repository: str | None = None) -> list[str]:
@@ -212,7 +217,8 @@ async def _image_refs(*filters: str, repository: str | None = None) -> list[str]
 
 def _split_use_tag(ref: str) -> tuple[str, int]:
     """Return the image digest and the day a use tag records."""
-    digest, _, day = ref.split(":", 1)[1].rpartition("-")
+    tag = ref.removeprefix(f"{CONNECTOR_DOCKER_USED_REPOSITORY}:")
+    digest, _, day = tag.rpartition("-")
     return digest, int(day)
 
 
@@ -229,14 +235,14 @@ async def _remove_unused_images() -> None:
         if ref.startswith(f"{CONNECTOR_DOCKER_IMAGE_REPOSITORY}:")
     ]
     use_tags = await _image_refs(repository=CONNECTOR_DOCKER_USED_REPOSITORY)
-    last_used: dict[str, int] = {}
+    last_used: defaultdict[str, int] = defaultdict(int)
     for ref in use_tags:
         digest, day = _split_use_tag(ref)
-        last_used[digest] = max(last_used.get(digest, 0), day)
+        last_used[digest] = max(last_used[digest], day)
     cutoff = _today() - CONNECTOR_DOCKER_IMAGE_RETENTION_DAYS
     for image in images:
-        digest = image.split(":")[-1]
-        if last_used.get(digest, 0) >= cutoff:
+        digest = _digest_of(image)
+        if last_used[digest] >= cutoff:
             continue
         # An image carrying a tag is only untagged, so its use tags go first.
         for ref in use_tags:

@@ -205,6 +205,18 @@ async def test_a_refused_key_is_never_stored_and_the_card_says_how_to_fix_it() -
     patched.publish_connected.assert_not_awaited()
 
 
+async def test_a_refused_key_of_several_fields_says_credentials_not_key() -> None:
+    algolia = make_connector_spec("rest_account")
+    with _Patched(_refused(), doc=_doc(algolia)):
+        response = await connect_connector(
+            USER_ID, CONNECTOR_ID, {"app_id": "APP", "api_key": "bad"}
+        )
+
+    assert (
+        response.error == "GitHub CLI refused these credentials, so check you copied all of them."
+    )
+
+
 async def test_a_connect_missing_a_field_answers_that_fields_own_copy_and_runs_nothing() -> None:
     algolia = make_connector_spec("rest_account")
     with _Patched(_verified(), doc=_doc(algolia)) as patched:
@@ -411,14 +423,16 @@ async def test_the_credential_is_stored_under_the_grant_lock_a_disconnect_holds_
     lock = _GrantLock()
     with (
         _Patched(_verified('{"login":"octocat"}')) as patched,
-        patch.object(MCPTokenStore, "grant_lock", return_value=lock) as grant_lock,
+        patch.object(MCPTokenStore, "grant_lock", autospec=True, return_value=lock) as grant_lock,
     ):
         patched.store_credential.side_effect = lambda *_: lock.events.append(
             f"store(held={lock.held})"
         )
         await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
 
-    grant_lock.assert_called_once_with(CONNECTOR_ID)
+    grant_lock.assert_called_once()
+    held_for, held_connector = grant_lock.call_args.args
+    assert (held_for.user_id, held_connector) == (USER_ID, CONNECTOR_ID)
     assert lock.events == ["lock", "store(held=True)", "unlock"]
 
 
@@ -426,7 +440,7 @@ async def test_the_credential_is_stored_under_the_grant_lock_a_disconnect_holds_
 async def test_a_connect_that_fails_after_storing_the_credential_deletes_it(failing: str) -> None:
     with (
         _Patched(_verified('{"login":"octocat"}')) as patched,
-        patch.object(MCPTokenStore, "delete_credentials", AsyncMock()) as deleted,
+        patch.object(MCPTokenStore, "delete_credentials", autospec=True) as deleted,
     ):
         failure = RuntimeError("write failed")
         if failing == "save_accounts":
@@ -437,5 +451,7 @@ async def test_a_connect_that_fails_after_storing_the_credential_deletes_it(fail
             await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
 
     patched.store_credential.assert_awaited_once()
-    deleted.assert_awaited_once_with(CONNECTOR_ID)
+    deleted.assert_awaited_once()
+    deleted_for, deleted_connector = deleted.call_args.args
+    assert (deleted_for.user_id, deleted_connector) == (USER_ID, CONNECTOR_ID)
     patched.publish_connected.assert_not_awaited()

@@ -310,6 +310,23 @@ class TestRegisterClient:
         assert stored["redirect_uris"] == [REDIRECT_URI]
         assert None not in stored.values()
 
+    @respx.mock
+    async def test_the_registration_is_stored_for_the_user_who_registered(
+        self, respx_mock: respx.MockRouter
+    ) -> None:
+        respx_mock.post(REGISTRATION_ENDPOINT).respond(
+            201, json={"client_id": "registered", "redirect_uris": [REDIRECT_URI]}
+        )
+
+        with (
+            patch.object(mcp_oauth, "get_frontend_url", return_value="http://localhost:3000"),
+            patch.object(mcp_oauth, "DCRRegistrationStore") as registrations,
+        ):
+            registrations.return_value.store = AsyncMock()
+            await _register_client(_token_store(), INTEGRATION_ID, _metadata(), REDIRECT_URI)
+
+        registrations.assert_called_once_with("user-1")
+
     @pytest.mark.parametrize("status", [403, 404, 405])
     @respx.mock
     async def test_unsupported_registration_is_reported_with_status(

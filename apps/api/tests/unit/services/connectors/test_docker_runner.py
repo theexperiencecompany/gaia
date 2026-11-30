@@ -8,7 +8,7 @@ import re
 import tarfile
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -586,6 +586,11 @@ async def test_a_login_runs_its_commands_in_one_held_container_and_reads_back_it
     held = _only(fake_docker.ran("run", "--detach", "--name", login_name))
     assert held.args[held.args.index("--network") + 1] == f"{login_name}-net"
     assert held.args[-3:] == [connector_image((_PIP,)), "sleep", "120"]
+    # The login's containers live the install window plus its own timeout, plus the sweep slack.
+    login_expires = f"gaia.connector.expires={FROZEN_NOW + 240 + 60 + 60}"
+    proxy_name = f"{login_name}-proxy"
+    assert login_expires in held.args
+    assert login_expires in _only(fake_docker.ran("run", "--detach", "--name", proxy_name)).args
     assert held.stdin is None
     # The login's files go in by exec once its container is up, the payload on stdin.
     payload = _only(fake_docker.ran("exec", "--interactive", login_name))
@@ -765,3 +770,88 @@ async def test_a_container_that_will_not_go_does_not_hide_the_calls_own_result(
     result = await DockerConnectorRunner().run(_request())
 
     assert result.outcome is RunOutcome.OK
+
+
+async def test_the_image_sweep_lists_only_images_carrying_the_connector_label(
+    fake_docker: FakeDocker,
+) -> None:
+    _answer_images(fake_docker, [], [])
+
+    await DockerConnectorRunner().run(_request())
+
+    (listing,) = fake_docker.ran("image", "ls", "--filter")
+    assert listing.args[:4] == ["image", "ls", "--filter", "label=gaia.connector=image"]
+
+
+async def test_an_image_used_on_any_recent_day_is_kept_whatever_order_the_tags_list_in(
+    fake_docker: FakeDocker,
+) -> None:
+    _answer_images(
+        fake_docker,
+        ["gaia-connector:busy"],
+        [f"gaia-connector-used:busy-{_TODAY - 1}", f"gaia-connector-used:busy-{_TODAY - 90}"],
+    )
+
+    await DockerConnectorRunner().run(_request())
+
+    assert [args for args in fake_docker.commands() if args[:2] == ["image", "rm"]] == []
+
+
+async def test_an_image_last_used_on_the_last_day_of_the_window_is_kept_and_a_day_later_goes(
+    fake_docker: FakeDocker,
+) -> None:
+    _answer_images(
+        fake_docker,
+        ["gaia-connector:edge", "gaia-connector:past"],
+        [
+            f"gaia-connector-used:edge-{_TODAY - _RETENTION_DAYS}",
+            f"gaia-connector-used:past-{_TODAY - _RETENTION_DAYS - 1}",
+        ],
+    )
+
+    await DockerConnectorRunner().run(_request())
+
+    removed = [args[2] for args in fake_docker.commands() if args[:2] == ["image", "rm"]]
+    assert "gaia-connector:past" in removed
+    assert "gaia-connector:edge" not in removed
+
+
+async def test_an_image_whose_digest_has_a_dash_is_read_back_whole_from_its_use_tag(
+    fake_docker: FakeDocker,
+) -> None:
+    _answer_images(
+        fake_docker, ["gaia-connector:ab-cd"], [f"gaia-connector-used:ab-cd-{_TODAY - 1}"]
+    )
+
+    await DockerConnectorRunner().run(_request())
+
+    assert [args for args in fake_docker.commands() if args[:2] == ["image", "rm"]] == []
+
+
+async def test_an_image_docker_will_not_remove_is_logged_and_one_it_removes_is_not(
+    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = MagicMock()
+    monkeypatch.setattr(docker_runner, "log", log)
+    _answer_images(fake_docker, ["gaia-connector:held"], [])
+    fake_docker.answer("image", "rm", rc=1, stderr="image is being used\n")
+
+    await DockerConnectorRunner().run(_request())
+
+    log.warning.assert_called_once()
+    assert log.warning.call_args.kwargs == {
+        "image": "gaia-connector:held",
+        "error": "image is being used",
+    }
+
+
+async def test_an_image_docker_removes_leaves_no_warning(
+    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = MagicMock()
+    monkeypatch.setattr(docker_runner, "log", log)
+    _answer_images(fake_docker, ["gaia-connector:idle"], [])
+
+    await DockerConnectorRunner().run(_request())
+
+    log.warning.assert_not_called()

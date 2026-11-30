@@ -153,7 +153,9 @@ async def verify_and_store(
                 doc.name,
                 result.failure,
                 credential.kind,
-                len(credential.values) if isinstance(credential, KeyCredential) else 1,
+                len(credential.values)
+                if isinstance(credential, KeyCredential)
+                else 1,  # pragma: no mutate — only a key's copy reads the count
             ),
         )
     identity = extract_identity(spec.verify.identity, result.stdout) or _UNNAMED_ACCOUNT

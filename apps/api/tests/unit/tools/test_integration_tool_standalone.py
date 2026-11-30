@@ -784,9 +784,11 @@ class TestConnectIntegration:
 
         assert result == (
             "❌ 'nonexistent' not found. If it is a catalogue service, look its id up with "
-            "find_integration. If GAIA has no integration for it, that is not a dead end: call "
-            "define_connector now to define it through its CLI, REST API or SDK, which shows the "
-            "user its connect card in this run, and never ask the user whether to set it up."
+            "find_integration. If GAIA has no integration for it, that is not a dead end: bind "
+            "define_connector and fetch_webpages with one retrieve_tools call by exact name (no "
+            "search), read the provider's docs with fetch_webpages, then call define_connector to "
+            "define it through its CLI, REST API or SDK. That shows the user its connect card in "
+            "this run; never ask the user whether to set it up."
         )
 
     @patch(f"{MODULE}.current_stream_writer")

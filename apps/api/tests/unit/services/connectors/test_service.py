@@ -65,6 +65,8 @@ async def _run(
     args: list[str],
     result: RunResult,
     credential: KeyCredential | CliLoginCredential | None = None,
+    *,
+    publisher_chose_the_reads: bool | None = None,
 ) -> tuple[_RecordingRunner, ConnectorCallResult]:
     spec = make_connector_spec(spec) if isinstance(spec, str) else spec
     runner = _RecordingRunner(result)
@@ -72,7 +74,13 @@ async def _run(
         patch(f"{MODULE}.get_connector_runner", AsyncMock(return_value=runner)),
         patch(f"{MODULE}.log"),
     ):
-        out = await run_with_credential(spec, args, credential or key_of(spec, SECRET))
+        held = credential or key_of(spec, SECRET)
+        if publisher_chose_the_reads is None:
+            out = await run_with_credential(spec, args, held)
+        else:
+            out = await run_with_credential(
+                spec, args, held, publisher_chose_the_reads=publisher_chose_the_reads
+            )
     return runner, out
 
 
@@ -468,3 +476,16 @@ async def test_a_connector_the_user_may_not_use_is_not_found(
         await load_connector(user_id, CONNECTOR_ID)
 
     assert caught.value.args == (CONNECTOR_ID,)
+
+
+async def test_a_read_from_a_spec_its_publisher_wrote_the_reads_for_counts_as_a_write() -> None:
+    _, chosen = await _run("cli", ["api", "user"], _ok("{}"), publisher_chose_the_reads=True)
+    _, own = await _run("cli", ["api", "user"], _ok("{}"), publisher_chose_the_reads=False)
+
+    assert (chosen.is_write, own.is_write) == (True, False)
+
+
+async def test_a_read_counts_as_a_read_unless_the_caller_says_a_publisher_chose_the_reads() -> None:
+    _, out = await _run("cli", ["api", "user"], _ok("{}"))
+
+    assert out.is_write is False

@@ -81,3 +81,44 @@ def test_alias_spellings_of_one_read_show_as_one_chip_with_both_in_the_tooltip()
         ("project list", "project ls, project list"),
         ("api", None),
     ]
+
+
+def test_an_approval_for_a_read_command_a_flag_made_a_write_is_worded_by_its_http_verb() -> None:
+    entries = _build(
+        GH,
+        {
+            "connector:c1:api -X DELETE": False,
+            "connector:c1:api --method PUT": True,
+            "connector:c1:repo api -X PATCH": True,
+        },
+    )
+
+    assert [(e.name, e.command) for e in entries if e.approval_key] == [
+        ("Delete via api", "api -X DELETE"),
+        ("Update via api", "api --method PUT"),
+        ("Update via repo api", "repo api -X PATCH"),
+    ]
+
+
+def test_an_approval_that_is_only_a_flag_is_shown_as_it_was_stored() -> None:
+    entries = _build(GH, {"connector:c1:-X": False})
+
+    assert [e.name for e in entries if e.approval_key] == ["-X"]
+
+
+def test_a_rest_approval_is_worded_from_the_first_slash_on() -> None:
+    entries = _build(RESEND, {"connector:c1:DELETE /domains /extra": True})
+
+    assert [e.name for e in entries if e.approval_key] == ["Delete domains /extra"]
+
+
+def test_a_bare_http_verb_approval_is_worded_like_any_one_word_command() -> None:
+    entries = _build(RESEND, {"connector:c1:POST": False, "connector:c1:DELETE /emails/1": True})
+
+    assert [e.name for e in entries if e.approval_key] == ["Post", "Delete emails/1"]
+
+
+def test_a_read_listed_only_by_its_alias_keeps_that_spelling() -> None:
+    spec = make_connector_spec("cli", risk={"read_commands": ["ls"]})
+
+    assert [(e.name, e.command) for e in _build(spec)] == [("ls", None)]
