@@ -1382,6 +1382,19 @@ class TestRecentConversation:
         assert "oldest line" not in user_texts
         assert long_turn in user_texts
 
+    def test_earlier_user_lines_that_exactly_fill_the_budget_are_all_kept(self):
+        budget = hil_constants.HIL_JUDGE_MAX_EARLIER_USER_CHARS
+        oldest, newer = "a" * 10, "b" * (budget - 10)
+        history: list[MessageDict] = [
+            {"role": "user", "content": oldest},
+            {"role": "user", "content": newer},
+            *({"role": "assistant", "content": f"reply {i}"} for i in range(20)),
+        ]
+
+        lines = agent_helpers.recent_conversation(history, ["send"])
+
+        assert [line["text"] for line in lines[:2]] == [oldest, newer]
+
     def test_assistant_lines_before_the_window_are_not_kept(self):
         history: list[MessageDict] = [
             {"role": "assistant", "content": f"reply {i}"} for i in range(30)
