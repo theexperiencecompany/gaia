@@ -74,6 +74,8 @@ class Signal(BaseModel):
     #: When the item was created and last changed in the app; None when the app does not say.
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    #: The conversation, channel or thread the item belongs to, when the app has one.
+    thread: str | None = None
 
 
 class SignalFields(BaseModel):
@@ -95,6 +97,8 @@ class SignalFields(BaseModel):
     author: str | None = None
     created_at: str | None = None
     updated_at: str | None = None
+    #: The path to the channel, conversation or thread the item belongs to.
+    thread: str | None = None
 
 
 class SignalSource(BaseModel):

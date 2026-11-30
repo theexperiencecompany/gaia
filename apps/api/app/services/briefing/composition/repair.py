@@ -32,6 +32,7 @@ from app.models.brief_composition_models import (
 from app.models.brief_item_models import GroupState
 from app.services.briefing.candidates.subjects import same_text_key
 from app.services.briefing.composition.checks import block_problems
+from app.services.briefing.composition.spread import owed_for_spread
 from app.services.briefing.fact_pool.pool import FactPool
 from app.services.briefing.slots import SlotValues
 
@@ -187,8 +188,8 @@ def _merged_into_earlier(blocks: list[ComposedBlock], group: ComposedItems) -> b
 def repaired(composition: BriefComposition, pool: FactPool) -> BriefComposition:
     """Enforce what code decides alone: known ids and titles once each, one group per heading, producers' sides, one lead, the chart cap.
 
-    A pending approval no brief has shown always has its place: the composer's choice is
-    what else fills the page.
+    A pending approval no brief has shown always has its place, and so does each waiting app's
+    first ask the composer left out: the composer's choice is what else fills the page.
     """
     seen: set[int] = set()
     # Two items the composer titles alike are one subject to the reader, even from two todos.
@@ -218,6 +219,7 @@ def repaired(composition: BriefComposition, pool: FactPool) -> BriefComposition:
                 blocks.append(block)
         else:
             blocks.append(block)
+    owed += [i for i in owed_for_spread(seen, pool) if i not in owed]
     missing = [_placed(i, pool.items[i]) for i in owed if i not in seen]
     return BriefComposition(blocks=_with_owed(blocks, missing, pool) if missing else blocks)
 

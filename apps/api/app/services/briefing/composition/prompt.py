@@ -13,6 +13,7 @@ from app.constants.briefing import (
     BRIEF_ITEM_DETAIL_MAX_CHARS,
     BRIEF_ITEM_TITLE_MAX_CHARS,
     BRIEF_NOTE_MAX_CHARS,
+    BRIEF_SPREAD_MIN_APPS,
     BRIEF_TAKEAWAY_MAX_CHARS,
     MAX_BAR_CATEGORIES,
     MAX_BRIEF_BLOCKS,
@@ -71,4 +72,5 @@ def composition_prompt(pool: FactPool, frame: str, facts: str) -> str:
         max_bars=MAX_BAR_CATEGORIES,
         max_blocks=MAX_BRIEF_BLOCKS,
         max_charts=MAX_BRIEF_CHARTS,
+        spread_apps=BRIEF_SPREAD_MIN_APPS,
     )

@@ -43,7 +43,8 @@ When you are done, your ENTIRE final message is one JSON object in a ```json fen
         "text": "<path to the item's own words (a message body, a comment), or null>",
         "author": "<path to who wrote those words, inside the same item, or null>",
         "created_at": "<path to when the item was created, or null>",
-        "updated_at": "<path to when the item last changed, or null>"
+        "updated_at": "<path to when the item last changed, or null>",
+        "thread": "<path to the channel, conversation or thread id the item belongs to, or null>"
       }},
       "amount_unit": "<what that figure counts, exactly as the values read: USD, USD cents, points; or null>",
       "due_label": "<what the due date is to the user, in plain words, when it is not a deadline; null when it is one>"

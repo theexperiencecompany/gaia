@@ -602,6 +602,48 @@ def test_a_row_from_an_apps_first_read_is_never_news() -> None:
     assert "already open when GAIA first read Slack" in found.detail
 
 
+def _slack(external_id: str, *, created: datetime, thread: str | None = "C-ops") -> Signal:
+    return Signal(
+        integration_id="slack",
+        app="Slack",
+        external_id=external_id,
+        kind="alert",
+        title=f"prod stuck {external_id}",
+        created_at=created,
+        thread=thread,
+    )
+
+
+@pytest.mark.regression
+def test_a_row_seen_before_the_last_brief_and_untouched_since_is_not_news() -> None:
+    signal = _slack("p1", created=SINCE - timedelta(hours=30)).model_copy(
+        update={"due_at": NOW + timedelta(days=1)}
+    )
+    memory = SignalMemoryDocument(
+        user_id=USER_ID,
+        integration_id="slack",
+        external_id="p1",
+        first_seen=SINCE - timedelta(hours=1),
+    )
+
+    [found] = app_signal_candidates([RememberedSignal(signal=signal, memory=memory)], CLOCK, SINCE)
+
+    assert found.is_news is False
+
+
+@pytest.mark.regression
+def test_only_the_newest_row_of_a_thread_is_offered() -> None:
+    older = _slack("p1", created=NOW - timedelta(hours=5))
+    newer = _slack("p2", created=NOW - timedelta(hours=1))
+    elsewhere = _slack("p3", created=NOW - timedelta(hours=9), thread="C-dev")
+
+    found = app_signal_candidates(
+        [RememberedSignal(signal=s) for s in (older, newer, elsewhere)], CLOCK, SINCE
+    )
+
+    assert sorted(c.signal.external_id for c in found if c.signal is not None) == ["p2", "p3"]
+
+
 def _docs_row(
     external_id: str,
     *,

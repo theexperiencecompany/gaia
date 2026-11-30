@@ -416,6 +416,37 @@ class TestSalvage:
         assert kept == _of(_group(_item(1), _item(2), heading="To review"), NOTE)
 
 
+def _app_ask(title: str, source: str, app: str) -> BriefCandidate:
+    return _candidate(title, origin=CandidateOrigin.APP_SIGNAL, source=source, app=app)
+
+
+class TestEveryAppThatNeedsTheUser:
+    @pytest.mark.regression
+    def test_with_three_apps_waiting_none_is_crowded_out_by_one(self) -> None:
+        """Regression: Linear's 28 rows filled the brief and Slack and Notion said nothing."""
+        linear = [_app_ask(f"Issue {n}", "linear", "Linear") for n in range(1, 6)]
+        pool = _pool(
+            *linear,
+            _app_ask("Prod alert in #ops", "slack", "Slack"),
+            _app_ask("Spec comment", "notion", "Notion"),
+        )
+        only_linear = _of(_group(*(_item(n, title=f"Issue {n}") for n in range(1, 6))))
+
+        placed = [
+            pool.items[i.id].source
+            for b in repaired(only_linear, pool).blocks
+            for i in placed_items(b)
+        ]
+
+        assert {"slack", "notion"} <= set(placed)
+
+    def test_with_two_apps_waiting_the_composer_keeps_its_choice(self) -> None:
+        pool = _pool(_app_ask("Issue 1", "linear", "Linear"), _app_ask("Alert", "slack", "Slack"))
+        composition = _of(_group(_item(1, title="Issue 1")))
+
+        assert repaired(composition, pool) == composition
+
+
 class TestThePoolsOwnBrief:
     @pytest.mark.regression
     def test_every_item_waiting_on_the_user_is_placed_in_groups_of_at_most_five(self) -> None:

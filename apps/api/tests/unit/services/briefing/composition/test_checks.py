@@ -1,6 +1,7 @@
 """The composition contract: ids only and each once, charts that fit their series, the page budget, slots."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 from pydantic import ValidationError
@@ -344,6 +345,35 @@ class TestThePageBudget:
         charts = [_chart("meetings"), _chart("emails"), _chart("threads_closed")]
 
         assert _problems(*charts) == ["3 charts; a brief holds at most 2"]
+
+
+class TestEveryAppThatNeedsTheUser:
+    _POOL = replace(
+        POOL,
+        items={
+            **{n: _item(f"Issue {n}", source="linear", app="Linear") for n in range(1, 6)},
+            6: _item("Prod alert", source="slack", app="Slack"),
+            7: _item("Spec comment", source="notion", app="Notion"),
+        },
+    )
+
+    @pytest.mark.regression
+    def test_a_brief_that_leaves_out_an_app_waiting_on_the_user_is_sent_back(self) -> None:
+        composition = BriefComposition.model_validate(
+            {"blocks": [_items(1, 2, 3, 4, 5), _items(6, heading="Slack")]}
+        )
+
+        problems = composition_problems(composition, self._POOL, pool_values(self._POOL))
+
+        assert any("Notion" in p for p in problems)
+        assert any("Linear" in p and "share" in p for p in problems)
+
+    def test_a_brief_that_covers_every_app_holds(self) -> None:
+        composition = BriefComposition.model_validate(
+            {"blocks": [_items(1, 2), _items(6, heading="Slack"), _items(7, heading="Notion")]}
+        )
+
+        assert composition_problems(composition, self._POOL, pool_values(self._POOL)) == []
 
 
 class TestAGroupHoldsWhatItsStateSays:

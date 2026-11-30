@@ -37,6 +37,7 @@ from app.models.brief_composition_models import (
 from app.models.brief_item_models import GroupState
 from app.models.brief_pool_models import DataSeries, SeriesShape
 from app.services.briefing.candidates.subjects import same_text_key
+from app.services.briefing.composition.spread import spread_problems
 from app.services.briefing.fact_pool.pool import FactPool
 from app.services.briefing.slots import SlotError, SlotValues, render_slots, slot_problems
 
@@ -336,4 +337,6 @@ def composition_problems(
     if repeated:
         problems.append(says.PLACED_TWICE.format(ids=", ".join(repeated)))
     problems += _shared_heading_problems(composition)
+    placed = (item.id for block in composition.blocks for item in placed_items(block))
+    problems += spread_problems(placed, pool)
     return problems + _budget_problems(composition) + _slot_problems(composition, values)

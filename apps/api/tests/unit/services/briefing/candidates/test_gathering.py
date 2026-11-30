@@ -11,7 +11,12 @@ import pytest
 from tests.factories import make_user_id
 from tests.helpers import captured_wide_event
 
-from app.constants.briefing import BRIEF_POOL_PER_SOURCE, BriefAction, BriefItemSource
+from app.constants.briefing import (
+    BRIEF_POOL_PER_APP,
+    BRIEF_POOL_PER_SOURCE,
+    BriefAction,
+    BriefItemSource,
+)
 from app.constants.todos import GAIA_TRACKED_LABEL, NEEDS_REPLY_LABEL, WaitingOn
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.reminders import reminder_repository
@@ -524,18 +529,18 @@ class TestEachSourceIsCappedByRank:
     async def test_a_flooded_source_keeps_its_most_important_finds_and_others_keep_theirs(
         self,
     ) -> None:
-        normal = [_app_signal(n) for n in range(BRIEF_POOL_PER_SOURCE)]
+        normal = [_app_signal(n) for n in range(BRIEF_POOL_PER_APP)]
         high = [_app_signal(n, SignalImportance.HIGH) for n in range(100, 102)]
         linear = [_app_signal(n, app="Linear") for n in range(200, 202)]
 
         async with captured_wide_event() as event:
             gathered = await _gathered_signals(*normal, *high, *linear)
 
-        assert list(gathered.pool) == list(range(1, BRIEF_POOL_PER_SOURCE + 4))
+        assert list(gathered.pool) == list(range(1, BRIEF_POOL_PER_APP + 4))
         assert _titles(gathered, "gmail") == [
             "Gmail 100",
             "Gmail 101",
-            *(f"Gmail {n}" for n in range(BRIEF_POOL_PER_SOURCE - 2)),
+            *(f"Gmail {n}" for n in range(BRIEF_POOL_PER_APP - 2)),
         ]
         assert _titles(gathered, "linear") == ["Linear 200", "Linear 201"]
         assert [c.title for c in gathered.pool.values() if c.is_event] == ["Board call"]
@@ -558,17 +563,27 @@ class TestEachSourceIsCappedByRank:
             f"Done {BRIEF_POOL_PER_SOURCE - 2}",
         )
 
-    async def test_news_outranks_what_an_earlier_brief_already_showed(self) -> None:
-        shown = [_app_signal(n, shown=True) for n in range(BRIEF_POOL_PER_SOURCE)]
+    @pytest.mark.regression
+    async def test_a_row_an_earlier_brief_already_showed_unchanged_is_not_weighed_again(
+        self,
+    ) -> None:
+        shown = [_app_signal(n, shown=True) for n in range(3)]
         news = [_app_signal(n) for n in range(100, 102)]
 
         gathered = await _gathered_signals(*shown, *news)
 
-        assert _titles(gathered, "gmail")[-3:] == [
-            f"Gmail {BRIEF_POOL_PER_SOURCE - 3}",
-            "Gmail 100",
-            "Gmail 101",
-        ]
+        assert _titles(gathered, "gmail") == ["Gmail 100", "Gmail 101"]
+
+    @pytest.mark.regression
+    async def test_one_busy_app_brings_a_handful_of_rows_not_its_whole_backlog(self) -> None:
+        """Regression: Linear brought 28 rows and Docs 40, crowding every other app out."""
+        linear = [_app_signal(n, app="Linear") for n in range(28)]
+        slack = [_app_signal(n, app="Slack") for n in range(100, 102)]
+
+        gathered = await _gathered_signals(*linear, *slack)
+
+        assert len(_titles(gathered, "linear")) == BRIEF_POOL_PER_APP <= 8
+        assert _titles(gathered, "slack") == ["Slack 100", "Slack 101"]
 
     async def test_a_pool_within_its_caps_drops_nothing_and_says_nothing(self) -> None:
         async with captured_wide_event() as event:
