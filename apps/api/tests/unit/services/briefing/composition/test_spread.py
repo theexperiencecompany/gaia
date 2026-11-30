@@ -78,3 +78,18 @@ def test_only_an_apps_news_that_asks_the_user_counts_it_as_waiting(
     pool = _pool(_ask("Issue 1", "linear", "Linear"), _ask("Prod alert", "slack", "Slack"), third)
 
     assert spread_problems([1], pool) == []
+
+
+def test_an_app_holding_just_its_share_is_not_over_it() -> None:
+    pool = _pool(
+        _ask("Issue 1", "linear", "Linear"),
+        _ask("Issue 2", "linear", "Linear"),
+        _ask("Alert 1", "slack", "Slack"),
+        _ask("Alert 2", "slack", "Slack"),
+        _ask("Spec comment", "notion", "Notion"),
+    )
+
+    assert spread_problems([1, 2, 3, 4], pool) == [
+        "Notion has items waiting on the user and the brief places none of them; place at "
+        "least one",
+    ]

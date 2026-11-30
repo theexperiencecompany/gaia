@@ -55,6 +55,16 @@ class TestChatText:
             f"{_MESSAGE}\n\nFull brief: {_LINK}",
         ]
 
+    def test_without_a_link_the_message_ends_the_post(self) -> None:
+        brief = make_briefing_payload(
+            date="2026-11-30", headline="The deck, then Sequoia", message=_MESSAGE
+        )
+
+        assert split_message_bubbles(chat_text(BriefingKind.DAILY, brief, None)) == [
+            "Your daily brief \u00b7 Mon, Nov 30\nThe deck, then Sequoia",
+            _MESSAGE,
+        ]
+
     def test_the_message_keeps_its_line_breaks(self) -> None:
         text = chat_text(BriefingKind.DAILY, _BRIEF, _LINK)
 
@@ -151,6 +161,21 @@ class TestGreeting:
         payload = make_briefing_payload(
             message=_MESSAGE, recipient_name="Priya Shah", generated_at=at
         )
+
+        assert delivered_message(payload) == f"{greeting}\n\n{_MESSAGE}"
+
+    @pytest.mark.parametrize(
+        ("at", "name", "greeting"),
+        [
+            ("12:00 AM", "Priya", "Good morning, Priya."),
+            ("12:00 PM", "Mary Ann Lee", "Good afternoon, Mary."),
+            ("5:00 PM", "Priya", "Good evening, Priya."),
+        ],
+    )
+    def test_each_greeting_starts_on_its_hour_and_names_the_first_name(
+        self, at: str, name: str, greeting: str
+    ) -> None:
+        payload = make_briefing_payload(message=_MESSAGE, recipient_name=name, generated_at=at)
 
         assert delivered_message(payload) == f"{greeting}\n\n{_MESSAGE}"
 

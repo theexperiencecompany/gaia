@@ -69,4 +69,4 @@ async def start_learn(user_id: str) -> ScoutSpend | None:
     tally = await _add(key, 0)
     if tally >= _CEILING:
         return None
-    return ScoutSpend(key, tally=tally)
+    return ScoutSpend(key)

@@ -293,6 +293,25 @@ class TestLearnFreezeReplay:
         assert signal.importance is SignalImportance.NORMAL
         assert scout.criteria == scout_models.ScoutCriteria.model_validate(CRITERIA)
 
+    @pytest.mark.parametrize(
+        ("assignee", "owner"), [("me", None), ("ada@example.com", USER_ID)], ids=["anyone", "own"]
+    )
+    async def test_a_recipe_is_shared_unless_its_calls_name_the_learners_own_data(
+        self, assignee: str, owner: str | None
+    ) -> None:
+        app = _App([_ISSUE])
+        steps = [{"id": "assigned", "tool": "list_issues", "args": {"assignee": assignee}}]
+        model = _Learner(
+            script=[ScriptedCall("list_issues", {"assignee": assignee})],
+            report=_report(steps=steps),
+        )
+        with _seams(app, "", model=model):
+            learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
+
+        assert learned.recipe is not None
+        assert learned.recipe.watch is not None
+        assert learned.recipe.user_id == owner
+
     async def test_a_frozen_learn_reports_the_rows_its_replay_reads(self) -> None:
         """Replay: the learn model wrote checked=false, the replay checked: false, so every item moved."""
         reported = {
