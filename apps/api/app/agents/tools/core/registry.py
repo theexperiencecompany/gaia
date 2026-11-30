@@ -7,7 +7,6 @@ from langchain_core.tools import BaseTool
 
 from app.config.oauth_config import all_integrations
 from app.config.settings import settings
-from app.constants.integrations import CONNECT_INTEGRATION_TOOL
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.models.oauth_models import OAuthIntegration
@@ -324,9 +323,9 @@ class ToolRegistry:
         HIL INVARIANT: every internal category passes an explicit
         ``destructive_tools`` set (empty when none are destructive) so no in-repo
         tool is ever left unclassified. The destructive built-ins are code-reviewed:
-        ``send_notification`` (external delivery), ``execute_workflow`` (autonomous
-        run-now), ``connect_integration`` (connects an external account). Everything
-        else is reversible / user-owned / read-only / sandbox-local and therefore safe.
+        ``send_notification`` (external delivery) and ``execute_workflow`` (autonomous
+        run-now). Everything else is reversible / user-owned / read-only /
+        sandbox-local and therefore safe.
         """
 
         # NOTE: Import tool modules lazily to avoid circular imports during app startup.
@@ -468,9 +467,9 @@ class ToolRegistry:
             tools=[*integration_tool.tools, *integration_account_tools.tools],
             risk=CategoryRisk(
                 # approve_device_pairing and disconnect_integration ask in every HIL mode
-                # (ALWAYS_ASK_TOOLS); connect_integration is destructive, and a server_url
-                # connect always asks (policy.py).
-                destructive_tools={CONNECT_INTEGRATION_TOOL},
+                # (ALWAYS_ASK_TOOLS). A catalog connect needs no approval, since the user's
+                # own sign-in is the consent; a server_url connect always asks (policy.py).
+                destructive_tools=set(),
             ),
         )
         self._add_category(

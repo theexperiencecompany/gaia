@@ -49,7 +49,10 @@ turn; do not call `find_integrations` just to re-read it.
     Composio apps they added), `public` (marketplace listing), `composio` (an
     app Composio offers).
   - `status`: `connected`, `created` (added, never authorized), `expired`
-    (needs reconnecting), `not_connected`, `not_added`.
+    (needs reconnecting), `not_connected`, `not_added`, `needs_setup`.
+- A `needs_setup` hit exists but cannot be added from chat: an instance admin
+  must first enter the app's own credentials in Settings > Integrations setup.
+  Tell the user exactly that; never say the app is unsupported or missing.
 - `public` and `composio` hits are NOT added yet: only `connect_integration`
   adds them. Only `connected` integrations can be used.
 - `public` hits are also rendered to the user as cards; do not list them again.

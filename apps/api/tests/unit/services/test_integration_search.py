@@ -5,7 +5,13 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
-from app.constants.integrations import MAX_SUGGESTED_FOR_LLM, IntegrationStatus
+from app.constants.integrations import (
+    MAX_INTEGRATION_SEARCH_RESULTS,
+    MAX_MY_INTEGRATIONS_RESULTS,
+    MAX_SUGGESTED_FOR_LLM,
+    IntegrationStatus,
+)
+from app.constants.providers import CredentialProviderName
 from app.schemas.integrations.composio_setup import ComposioToolkit
 from app.schemas.integrations.responses import (
     CommunityIntegrationItem,
@@ -41,14 +47,16 @@ def _mine(
     return MyIntegrationItem.model_validate(fields)
 
 
-def _public(integration_id: str) -> CommunityIntegrationItem:
-    return CommunityIntegrationItem(
-        integration_id=integration_id,
-        slug=integration_id,
-        name=integration_id,
-        description="",
-        category="productivity",
-    )
+def _public(integration_id: str, **overrides: str | None) -> CommunityIntegrationItem:
+    fields: dict[str, str | None] = {
+        "integration_id": integration_id,
+        "slug": integration_id,
+        "name": integration_id,
+        "description": "",
+        "category": "productivity",
+    }
+    fields.update(overrides)
+    return CommunityIntegrationItem.model_validate(fields)
 
 
 def _catalogue(*items: MyIntegrationItem) -> AsyncMock:
@@ -113,6 +121,7 @@ class _Seams:
         self.toolkits: list[ComposioToolkit] = []
         self.instance_slugs: set[str] = set()
         self.composio_key: object | None = object()
+        self.composio_key_lookup = AsyncMock(side_effect=lambda _name: self.composio_key)
         self.marketplace = AsyncMock(
             side_effect=lambda **_: CommunityListResponse(integrations=self.public)
         )
@@ -130,10 +139,7 @@ def seams():
         patch(f"{MODULE}.get_my_integrations", state.my_integrations),
         patch(f"{MODULE}.list_community_integrations", state.marketplace),
         patch(f"{MODULE}.cached_toolkits", state.catalogue),
-        patch(
-            f"{MODULE}.resolve_provider_config",
-            AsyncMock(side_effect=lambda _name: state.composio_key),
-        ),
+        patch(f"{MODULE}.resolve_provider_config", state.composio_key_lookup),
         patch(f"{catalog}.resolve_auth_configs", AsyncMock(return_value={})),
         patch(
             f"{catalog}.stored_toolkits",
@@ -149,6 +155,11 @@ class TestMatchIntegration:
 
         assert match_integration(items, " GMAIL ") is items[0]
         assert match_integration(items, "notion workspace") is items[1]
+
+    def test_matches_an_id_that_differs_from_the_name(self) -> None:
+        items = [_mine("crm-x", name="Other Name")]
+
+        assert match_integration(items, "CRM-X") is items[0]
 
     def test_matches_a_platform_short_name(self) -> None:
         platform = next(i for i in OAUTH_INTEGRATIONS if i.short_name)
@@ -177,6 +188,7 @@ class TestFindIntegrations:
 
         assert [hit["id"] for hit in result["integrations"]] == ["notion", "gmail"]
         assert result["truncated"] is False
+        assert result["query"] == "  "
         seams.marketplace.assert_not_awaited()
         seams.catalogue.assert_not_awaited()
 
@@ -192,6 +204,77 @@ class TestFindIntegrations:
             ("hubspot", "public", "not_added"),
             ("splitwise", "composio", "not_added"),
         ]
+
+    async def test_each_source_maps_every_field_of_its_hit(self, seams: _Seams) -> None:
+        seams.mine = [
+            _mine(
+                "gmail",
+                name="Gmail",
+                description="expense\n  email",
+                category="mail",
+                connected=True,
+                slug="gmail-slug",
+                icon_url="https://icons/gmail.png",
+            )
+        ]
+        seams.public = [
+            _public(
+                "hubspot",
+                name="HubSpot",
+                description="expense\n crm",
+                category="sales",
+                slug="hubspot-slug",
+                icon_url="https://icons/hubspot.png",
+            )
+        ]
+        seams.toolkits = [
+            _toolkit("splitwise", name="Splitwise", description="expense\n splitting").model_copy(
+                update={"logo": "https://logos/splitwise.png", "categories": ["finance", "other"]}
+            )
+        ]
+
+        result = await find_integrations(USER, "expense")
+
+        assert result == {
+            "integrations": [
+                {
+                    "id": "gmail",
+                    "name": "Gmail",
+                    "description": "expense email",
+                    "category": "mail",
+                    "source": "platform",
+                    "status": IntegrationStatus.CONNECTED,
+                    "slug": "gmail-slug",
+                    "icon_url": "https://icons/gmail.png",
+                },
+                {
+                    "id": "hubspot",
+                    "name": "HubSpot",
+                    "description": "expense crm",
+                    "category": "sales",
+                    "source": "public",
+                    "status": "not_added",
+                    "slug": "hubspot-slug",
+                    "icon_url": "https://icons/hubspot.png",
+                },
+                {
+                    "id": "splitwise",
+                    "name": "Splitwise",
+                    "description": "expense splitting",
+                    "category": "finance",
+                    "source": "composio",
+                    "status": "not_added",
+                    "slug": None,
+                    "icon_url": "https://logos/splitwise.png",
+                },
+            ],
+            "truncated": False,
+            "query": "expense",
+        }
+        seams.my_integrations.assert_awaited_once_with(USER)
+        seams.marketplace.assert_awaited_once_with(
+            search="expense", limit=MAX_INTEGRATION_SEARCH_RESULTS + 1 + 1
+        )
 
     async def test_connected_own_integrations_come_first(self, seams: _Seams) -> None:
         seams.mine = [
@@ -226,10 +309,10 @@ class TestFindIntegrations:
             "hubspot"
         ]
 
-    async def test_composio_hits_drop_built_ins_instance_toolkits_owned_and_credentialed(
+    async def test_composio_hits_drop_built_ins_instance_toolkits_owned_and_no_sign_in(
         self, seams: _Seams
     ) -> None:
-        seams.mine = [_mine("owned-id", name="Owned Name", description="expense")]
+        seams.mine = [_mine("owned-id", name="Owned Name")]
         seams.instance_slugs = {"instancekit"}
         seams.toolkits = [
             _toolkit(BUILT_IN_TOOLKIT),
@@ -243,8 +326,12 @@ class TestFindIntegrations:
 
         result = await find_integrations(USER, "expense")
 
-        composio = [hit["id"] for hit in result["integrations"] if hit["source"] == "composio"]
-        assert composio == ["splitwise"]
+        composio = [
+            (hit["id"], hit["status"])
+            for hit in result["integrations"]
+            if hit["source"] == "composio"
+        ]
+        assert composio == [("needs-keys", "needs_setup"), ("splitwise", "not_added")]
 
     async def test_composio_hits_skip_ids_the_marketplace_already_listed(
         self, seams: _Seams
@@ -264,6 +351,28 @@ class TestFindIntegrations:
         result = await find_integrations(USER, "expense")
 
         assert len(result["integrations"]) == MAX_SUGGESTED_FOR_LLM
+        assert result["truncated"] is True
+
+    async def test_a_capped_own_list_flags_truncation_with_or_without_a_query(
+        self, seams: _Seams
+    ) -> None:
+        seams.mine = [
+            _mine(f"crm-{i}", category="crm") for i in range(MAX_MY_INTEGRATIONS_RESULTS + 1)
+        ]
+
+        blank = await find_integrations(USER, "")
+        searched = await find_integrations(USER, "crm")
+
+        assert len(blank["integrations"]) == MAX_MY_INTEGRATIONS_RESULTS
+        assert blank["truncated"] is True
+        assert searched["truncated"] is True
+
+    async def test_public_hits_are_capped_and_flag_truncation(self, seams: _Seams) -> None:
+        seams.public = [_public(f"pub{i}") for i in range(MAX_INTEGRATION_SEARCH_RESULTS + 1)]
+
+        result = await find_integrations(USER, "expense")
+
+        assert len(result["integrations"]) == MAX_INTEGRATION_SEARCH_RESULTS
         assert result["truncated"] is True
 
     async def test_an_exact_fit_is_not_truncated(self, seams: _Seams) -> None:
@@ -296,6 +405,7 @@ class TestFindIntegrations:
 
         assert result["integrations"] == []
         seams.catalogue.assert_not_awaited()
+        seams.composio_key_lookup.assert_awaited_once_with(CredentialProviderName.COMPOSIO)
 
     async def test_descriptions_are_one_line_of_at_most_160_characters(self, seams: _Seams) -> None:
         seams.toolkits = [_toolkit("splitwise", description="x\n" * 200)]

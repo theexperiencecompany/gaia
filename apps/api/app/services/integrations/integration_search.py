@@ -103,16 +103,17 @@ def _composio_hit(toolkit: ComposioToolkit) -> FoundIntegration:
         description=one_line(toolkit.description),
         category=primary_category(toolkit),
         source="composio",
-        status="not_added",
+        # Without a Composio-managed sign-in, an admin must enter the app's own credentials first.
+        status="not_added" if addable_without_credentials(toolkit) else "needs_setup",
         slug=None,
         icon_url=toolkit.logo,
     )
 
 
-async def _addable_composio_toolkits(
+async def _composio_toolkits(
     query: str, *, exclude_ids: set[str], exclude_names: set[str]
 ) -> list[ComposioToolkit]:
-    """Catalogue toolkits matching query that a user could add from chat, best match first.
+    """Catalogue toolkits matching query that have a sign-in, best match first.
 
     Empty when this instance has no Composio key: there is no catalogue to offer.
     """
@@ -121,7 +122,7 @@ async def _addable_composio_toolkits(
     candidates = [
         toolkit
         for toolkit in search_toolkits(await cached_toolkits(), query, None)
-        if addable_without_credentials(toolkit)
+        if not toolkit.no_auth
         and toolkit.slug.lower() not in exclude_ids
         and toolkit.name.lower() not in exclude_names
     ]
@@ -160,13 +161,11 @@ async def find_integrations(user_id: str, query: str) -> FindIntegrationsResult:
         match_public_integrations(
             query, exclude_ids=owned_ids, limit=MAX_INTEGRATION_SEARCH_RESULTS + 1
         ),
-        _addable_composio_toolkits(query, exclude_ids=owned_ids, exclude_names=owned_names),
+        _composio_toolkits(query, exclude_ids=owned_ids, exclude_names=owned_names),
     )
     public_shown = public[:MAX_INTEGRATION_SEARCH_RESULTS]
     hits.extend(_public_hit(item) for item in public_shown)
-    listed_ids = {item.id.lower() for item in own_shown} | {
-        item.integration_id.lower() for item in public_shown
-    }
+    listed_ids = {item.integration_id.lower() for item in public_shown}
     new_toolkits = [toolkit for toolkit in toolkits if toolkit.slug.lower() not in listed_ids]
     toolkits_shown = new_toolkits[:MAX_SUGGESTED_FOR_LLM]
     hits.extend(_composio_hit(toolkit) for toolkit in toolkits_shown)

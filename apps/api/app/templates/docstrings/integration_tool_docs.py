@@ -20,7 +20,9 @@ RETURN VALUE:
   - `source`: "platform" (built into GAIA), "custom" (the user's own), "public" (a marketplace
     listing), or "composio" (an app Composio offers).
   - `status`: "connected", "created" (added but never authorized), "expired" (needs
-    reconnecting), "not_connected", or "not_added" (public and composio hits only).
+    reconnecting), "not_connected", "not_added" (public and composio hits only), or
+    "needs_setup" (a composio app an instance admin must set up with its own credentials
+    before anyone can add it; tell the user that, never that the app does not exist).
 - `truncated`: true when more matches exist than were returned; narrow the query.
 - `query`: the query you passed.
 

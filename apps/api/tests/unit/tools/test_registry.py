@@ -409,12 +409,11 @@ _EXPECTED_CATEGORY_METADATA: dict[str, tuple[str, bool, str | None, bool, bool]]
     "desktop": ("desktop", False, None, False, False),
 }
 
-# The three HIL-reviewed built-ins that must come out marked destructive,
+# The HIL-reviewed built-ins that must come out marked destructive,
 # per the docstring on _initialize_categories.
 _EXPECTED_DESTRUCTIVE_TOOL_NAMES = {
     "send_notification",
     "execute_workflow",
-    "connect_integration",
     "browser_task",
 }
 
@@ -1047,7 +1046,7 @@ class TestInitializedCategoryContract:
         }
 
     def test_the_destructive_built_ins_are_stamped_alone(self, registry: ToolRegistry) -> None:
-        """execute_workflow, connect_integration and disconnect_integration are the only irreversible built-ins here; a mangled curated-set member would downgrade a tool that must stop at HIL to safe."""
+        """execute_workflow is the only irreversible built-in here; a mangled curated-set member would downgrade a tool that must stop at HIL to safe."""
         workflows = {
             tool.name: tool.destructive for tool in registry._categories["workflows"].tools
         }
@@ -1067,7 +1066,8 @@ class TestInitializedCategoryContract:
         }
         assert integrations == {
             "find_integrations": False,
-            "connect_integration": True,
+            # The user's own sign-in is the consent; a custom server_url still asks (policy.py).
+            "connect_integration": False,
             # A label on the user's own account; reversible, so it runs without asking.
             "rename_integration_account": False,
             # Which account is the default; reversible, so it runs without asking.

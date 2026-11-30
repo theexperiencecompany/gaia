@@ -553,7 +553,7 @@ class ConnectIntegrationResponse(BaseModel):
 # TypedDicts for integration tool LLM responses
 
 IntegrationFindSource = Literal["platform", "custom", "public", "composio"]
-IntegrationFindStatus = IntegrationStatus | Literal["not_connected", "not_added"]
+IntegrationFindStatus = IntegrationStatus | Literal["not_connected", "not_added", "needs_setup"]
 
 
 class FoundIntegration(TypedDict):
