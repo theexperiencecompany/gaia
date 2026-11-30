@@ -15,11 +15,9 @@ import pytest
 from app.constants.briefing import (
     DAILY_BRIEFING_WORKFLOW_KEY,
     WEEKLY_DIGEST_WORKFLOW_KEY,
-    BriefingFrequency,
 )
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
-from app.models.brief_settings_models import BriefingSchedule
 from app.models.briefing_state_models import BriefingStateDocument
 from app.models.user_models import UserDocument
 from app.models.workflow_models import CreateWorkflowRequest, TriggerType
@@ -28,6 +26,7 @@ from app.services.system_workflows.definitions.briefing import (
     BRIEFING_SYSTEM_WORKFLOWS,
 )
 from app.workers.brief_slots import slot_minute
+from tests.briefing_helpers import WEEKDAYS
 from tests.factories import make_user_id
 
 
@@ -125,9 +124,7 @@ class TestBriefingSystemWorkflows:
 async def test_a_brief_runs_on_the_cron_its_users_schedule_gives_it(key: str, cron: str) -> None:
     cron_for = BRIEFING_BEHAVIOURS[key].cron_for
     user = UserDocument(id=make_user_id())
-    stored = BriefingStateDocument(
-        user_id=user.id, schedule=BriefingSchedule(frequency=BriefingFrequency.WEEKDAYS)
-    )
+    stored = BriefingStateDocument(user_id=user.id, schedule=WEEKDAYS)
 
     assert cron_for is not None
     with patch.object(

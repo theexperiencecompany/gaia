@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import time_machine
 
-from app.constants.briefing import BriefingFrequency
+from app.constants.briefing import DailyBriefDays
 from app.constants.chat import ConversationSource
 from app.constants.notifications import ProactiveMessageClass
 from app.db.repositories.briefing_state import briefing_state_repository
@@ -30,6 +30,7 @@ from app.workers.tasks import day_zero_hello_tasks as hello
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.briefings import BriefingDayZeroHelloSent
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
+from tests.briefing_helpers import NO_BRIEFS, WEEKLY_ONLY, make_schedule
 from tests.factories import make_user_id
 from tests.helpers import WideEventRecorder
 
@@ -195,13 +196,13 @@ class TestDelivery:
         ("schedule", "promised"),
         [
             # 09:00 UTC is 14:30 in Kolkata, past a 9 AM brief: the first lands tomorrow.
-            (BriefingSchedule(hour=9), "their first brief lands tomorrow at 9:{minute} AM."),
-            (BriefingSchedule(hour=18), "their first brief lands today at 6:{minute} PM."),
+            (make_schedule(hour=9), "their first brief lands tomorrow at 9:{minute} AM."),
+            (make_schedule(hour=18), "their first brief lands today at 6:{minute} PM."),
             # Noon is still ahead at 09:00 UTC but already past in Kolkata.
-            (BriefingSchedule(hour=12), "their first brief lands tomorrow at 12:{minute} PM."),
+            (make_schedule(hour=12), "their first brief lands tomorrow at 12:{minute} PM."),
             # 14 Oct 2026 is a Wednesday: the weekly digest is Sunday's.
             (
-                BriefingSchedule(frequency=BriefingFrequency.WEEKLY_ONLY),
+                WEEKLY_ONLY,
                 "their first brief lands Sunday at 5:{minute} PM.",
             ),
         ],
@@ -224,7 +225,7 @@ class TestDelivery:
         seams.get_user.return_value = _user(timezone="Asia/Kolkata")
         seams.state.return_value = BriefingStateDocument(
             user_id=_USER,
-            schedule=BriefingSchedule(frequency=BriefingFrequency.WEEKDAYS, hour=9),
+            schedule=make_schedule(days=DailyBriefDays.WEEKDAYS, hour=9),
         )
 
         # 17 Oct 2026 is a Saturday: the next brief is the digest, not Monday's daily.
@@ -235,9 +236,7 @@ class TestDelivery:
         assert f"their first brief lands tomorrow at 5:{_MINUTE} PM." in prompt
 
     async def test_a_user_with_briefs_off_is_promised_none(self, seams: Seams) -> None:
-        seams.state.return_value = BriefingStateDocument(
-            user_id=_USER, schedule=BriefingSchedule(frequency=BriefingFrequency.OFF)
-        )
+        seams.state.return_value = BriefingStateDocument(user_id=_USER, schedule=NO_BRIEFS)
 
         await seams.send()
 

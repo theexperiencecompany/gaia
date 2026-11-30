@@ -21,7 +21,6 @@ from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
-from app.models.brief_settings_models import BriefingSchedule
 from app.models.briefing_state_models import BriefingStateDocument
 from app.models.todo_models import (
     ExternalRef,
@@ -42,6 +41,7 @@ from app.services.todos.inbox_desk import (
 from app.services.tracked_todo_service import TrackedTodoService, starting_canvas
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosInboxDeskProvisioned
+from tests.briefing_helpers import make_schedule
 from tests.helpers import captured_wide_event, local_timezone
 
 MODULE = "app.services.todos.inbox_desk"
@@ -262,7 +262,7 @@ async def test_a_concurrent_create_uses_the_desk_that_won(seams: SimpleNamespace
 async def test_the_desk_sweeps_an_hour_ahead_of_the_users_own_brief(
     seams: SimpleNamespace,
 ) -> None:
-    seams.states[USER_ID].schedule = BriefingSchedule(hour=10)
+    seams.states[USER_ID].schedule = make_schedule(hour=10)
 
     await provision_inbox_desk(USER_ID)
 
@@ -274,7 +274,7 @@ async def test_the_desk_sweeps_an_hour_ahead_of_the_users_own_brief(
 async def test_a_desk_on_the_old_brief_hour_follows_the_brief(seams: SimpleNamespace) -> None:
     seams.stored[DESK_ID] = _desk(scheduled_at=TOMORROW_8, recurrence=DESK_RECURRENCE)
     seams.repo.find_latest_by_external_ref.return_value = seams.stored[DESK_ID]
-    seams.states[USER_ID].schedule = BriefingSchedule(hour=10)
+    seams.states[USER_ID].schedule = make_schedule(hour=10)
 
     await inbox_desk.follow_the_brief(USER_ID, DESK_RECURRENCE, "0 9 * * *")
 

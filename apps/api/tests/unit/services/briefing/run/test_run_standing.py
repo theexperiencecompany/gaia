@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
+from tests.briefing_helpers import make_schedule
 from tests.briefing_run_world import (
     DAY_START,
     DORMANT_SINCE,
@@ -31,12 +32,11 @@ from app.constants.briefing import (
     FIRST_WEEK_DAYS,
     IDLE_DORMANT_DAYS,
     BriefForm,
-    BriefingFrequency,
     BriefingKind,
+    DailyBriefDays,
     WindDown,
 )
 from app.models.brief_models import PendingBriefItemDocument
-from app.models.brief_settings_models import BriefingSchedule
 from app.models.briefing_state_models import (
     BriefingStateDocument,
     BriefingWindDown,
@@ -286,7 +286,7 @@ class TestTheLighterCadenceOffer:
         self, world: World
     ) -> None:
         world.user.last_active_at = IDLE_SINCE
-        world.state.schedule = BriefingSchedule(frequency=BriefingFrequency.WEEKDAYS, hour=9)
+        world.state.schedule = make_schedule(days=DailyBriefDays.WEEKDAYS, hour=9)
 
         await run_brief(USER, BriefingKind.DAILY)
 

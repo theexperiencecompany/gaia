@@ -728,7 +728,7 @@ export interface paths {
         };
         /**
          * Read Briefing Schedule
-         * @description How often the user's briefs come, the daily brief's hour on their clock, and whether they run.
+         * @description The user's daily brief and weekly digest settings, the daily brief's landing time, and whether they run.
          */
         get: operations["briefings_read_briefing_schedule"];
         /**
@@ -7669,6 +7669,12 @@ export interface components {
             stamp_city_name: string | null;
         };
         /**
+         * BriefChannel
+         * @description Where a brief goes beyond in-app, which every brief reaches.
+         * @enum {string}
+         */
+        BriefChannel: "email" | "chat";
+        /**
          * BriefDeliveryWorkflow
          * @description A workflow whose results wait for the brief.
          */
@@ -7823,12 +7829,6 @@ export interface components {
             title: string;
         };
         /**
-         * BriefingFrequency
-         * @description How often the user wants briefs: the one setting the briefing workflows follow.
-         * @enum {string}
-         */
-        BriefingFrequency: "daily" | "weekdays" | "weekly_only" | "off";
-        /**
          * BriefingItem
          * @description A single line inside a section, optionally bound to a todo.
          *
@@ -7980,23 +7980,17 @@ export interface components {
          * @description The stored schedule and whether it runs: briefs on a schedule are a Pro feature.
          */
         BriefingScheduleState: {
+            daily: components["schemas"]["DailyBriefSettings"];
             /**
              * Daily Brief Lands At
              * @description The local time the daily brief lands, past quiet hours; None without one.
              */
             daily_brief_lands_at: string | null;
-            /** @default daily */
-            frequency?: components["schemas"]["BriefingFrequency"];
             /**
              * Has Daily Brief
-             * @description The schedule's frequency runs a daily brief.
+             * @description The schedule runs a daily brief.
              */
             has_daily_brief: boolean;
-            /**
-             * Hour
-             * @default 8
-             */
-            hour?: number;
             /**
              * Next Daily Brief At
              * @description When the next daily brief runs (UTC); None while no daily brief runs.
@@ -8007,19 +8001,15 @@ export interface components {
              * @description The schedule sends briefs, but none run: the user is not on Pro.
              */
             paused_for_plan: boolean;
+            weekly: components["schemas"]["WeeklyBriefSettings"];
         };
         /**
          * BriefingScheduleUpdate
-         * @description A new briefing schedule; turning briefs off also says where brief-delivery workflows go.
+         * @description A new briefing schedule, both kinds whole; turning every brief off also says where brief-delivery workflows go.
          */
         BriefingScheduleUpdate: {
-            /** @default daily */
-            frequency?: components["schemas"]["BriefingFrequency"];
-            /**
-             * Hour
-             * @default 8
-             */
-            hour?: number;
+            daily: components["schemas"]["DailyBriefSettings"];
+            weekly: components["schemas"]["WeeklyBriefSettings"];
             /**
              * Workflow Deliveries
              * @description New delivery per workflow id, for workflows that deliver to the brief
@@ -10096,6 +10086,28 @@ export interface components {
             status: "created" | "connected" | "requires_oauth" | "failed";
             /** Toolscount */
             toolsCount?: number | null;
+        };
+        /**
+         * DailyBriefDays
+         * @description Which weekdays the daily brief lands on.
+         * @enum {string}
+         */
+        DailyBriefDays: "every_day" | "weekdays";
+        /**
+         * DailyBriefSettings
+         * @description The daily brief: whether it runs, on which weekdays, its local hour and its channels.
+         */
+        DailyBriefSettings: {
+            /**
+             * Channels
+             * @description Where the daily brief goes beyond in-app, which it always reaches
+             */
+            channels: components["schemas"]["BriefChannel"][];
+            days: components["schemas"]["DailyBriefDays"];
+            /** Enabled */
+            enabled: boolean;
+            /** Hour */
+            hour: number;
         };
         /**
          * DailyForecast
@@ -21253,6 +21265,19 @@ export interface components {
             web?: components["schemas"]["SearchResultItem"][];
         };
         /**
+         * WeeklyBriefSettings
+         * @description The Sunday weekly digest: whether it runs and its channels.
+         */
+        WeeklyBriefSettings: {
+            /**
+             * Channels
+             * @description Where the weekly digest goes beyond in-app, which it always reaches
+             */
+            channels: components["schemas"]["BriefChannel"][];
+            /** Enabled */
+            enabled: boolean;
+        };
+        /**
          * WorkCancelled
          * @description Everything one stop cancelled; all empty when the conversation was idle.
          */
@@ -22161,6 +22186,7 @@ export type BotSessionRequest = components['schemas']['BotSessionRequest'];
 export type BotSettingsResponse = components['schemas']['BotSettingsResponse'];
 export type BriefAction = components['schemas']['BriefAction'];
 export type BriefCard = components['schemas']['BriefCard'];
+export type BriefChannel = components['schemas']['BriefChannel'];
 export type BriefDeliveryWorkflow = components['schemas']['BriefDeliveryWorkflow'];
 export type BriefDeliveryWorkflowsConflict = components['schemas']['BriefDeliveryWorkflowsConflict'];
 export type BriefEditionNotification = components['schemas']['BriefEditionNotification'];
@@ -22170,7 +22196,6 @@ export type BriefingEdition = components['schemas']['BriefingEdition'];
 export type BriefingEditions = components['schemas']['BriefingEditions'];
 export type BriefingEditionsUpdate = components['schemas']['BriefingEditionsUpdate'];
 export type BriefingEvent = components['schemas']['BriefingEvent'];
-export type BriefingFrequency = components['schemas']['BriefingFrequency'];
 export type BriefingItem = components['schemas']['BriefingItem'];
 export type BriefingKind = components['schemas']['BriefingKind'];
 export type BriefingListResponse = components['schemas']['BriefingListResponse'];
@@ -22294,6 +22319,8 @@ export type CredentialProviderName = components['schemas']['CredentialProviderNa
 export type CredentialSource = components['schemas']['CredentialSource'];
 export type CronValidationResponse = components['schemas']['CronValidationResponse'];
 export type CustomIntegrationConnectionResult = components['schemas']['CustomIntegrationConnectionResult'];
+export type DailyBriefDays = components['schemas']['DailyBriefDays'];
+export type DailyBriefSettings = components['schemas']['DailyBriefSettings'];
 export type DailyForecast = components['schemas']['DailyForecast'];
 export type DataSeries = components['schemas']['DataSeries'];
 export type DeactivationReason = components['schemas']['DeactivationReason'];
@@ -22899,6 +22926,7 @@ export type WeatherDataCard = components['schemas']['WeatherDataCard'];
 export type WeatherLocation = components['schemas']['WeatherLocation'];
 export type WeatherReport = components['schemas']['WeatherReport'];
 export type WebSearchResult = components['schemas']['WebSearchResult'];
+export type WeeklyBriefSettings = components['schemas']['WeeklyBriefSettings'];
 export type WorkCancelled = components['schemas']['WorkCancelled'];
 export type WorkflowCompletedNotification = components['schemas']['WorkflowCompletedNotification'];
 export type WorkflowCreatedCard = components['schemas']['WorkflowCreatedCard'];

@@ -11,10 +11,11 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.agents.tools.core.mutations import define_mutation_tool
-from app.constants.briefing import BRIEFS_PAUSED_FOR_PLAN_NOTE, BriefingFrequency
+from app.constants.briefing import BRIEFS_PAUSED_FOR_PLAN_NOTE, BriefChannel, DailyBriefDays
 from app.constants.hil import ApprovalRule
+from app.db.repositories.briefing_state import briefing_state_repository
 from app.decorators import enforce_rate_limit
-from app.models.brief_settings_models import BriefFreeDelivery
+from app.models.brief_settings_models import BriefFreeDelivery, BriefingSchedule
 from app.services.account_fs import schedule_account_sync
 from app.services.account_settings import (
     select_voice,
@@ -80,9 +81,12 @@ class SetSelectedVoiceArgs(BaseModel):
 
 
 class SetBriefingScheduleArgs(BaseModel):
-    frequency: BriefingFrequency = Field(
-        description="daily: a brief every day plus the Sunday digest; weekdays: Monday to "
-        "Friday plus the digest; weekly_only: just the Sunday digest; off: no briefs"
+    daily_enabled: bool | None = Field(
+        default=None, description="Turn the daily brief on or off. Omit to keep it as is"
+    )
+    daily_days: DailyBriefDays | None = Field(
+        default=None,
+        description="every_day or weekdays (Monday to Friday). Omit to keep the current one",
     )
     hour: int | None = Field(
         default=None,
@@ -90,12 +94,42 @@ class SetBriefingScheduleArgs(BaseModel):
         le=23,
         description="The daily brief's hour on the user's clock (0-23). Omit to keep the current one",
     )
+    daily_channels: list[BriefChannel] | None = Field(
+        default=None,
+        description="Where the daily brief goes beyond in-app: email, chat (their linked chat "
+        "app). Omit to keep the current ones",
+    )
+    weekly_enabled: bool | None = Field(
+        default=None, description="Turn the Sunday weekly digest on or off. Omit to keep it"
+    )
+    weekly_channels: list[BriefChannel] | None = Field(
+        default=None,
+        description="Where the weekly digest goes beyond in-app: email, chat. Omit to keep them",
+    )
     brief_workflows_to: BriefFreeDelivery | None = Field(
         default=None,
-        description="Turning briefs off only: where the workflows that send their results to "
-        "the brief go instead, now (Tell me now) or silent (Don't notify me). Ask the user; "
-        "without it, off is refused while any such workflow exists",
+        description="Turning every brief off only: where the workflows that send their results "
+        "to the brief go instead, now (Tell me now) or silent (Don't notify me). Ask the user; "
+        "without it, turning both off is refused while any such workflow exists",
     )
+
+    def applied_to(self, schedule: BriefingSchedule) -> BriefingSchedule:
+        """Return schedule with every value this call names replaced."""
+        daily = {
+            "enabled": self.daily_enabled,
+            "days": self.daily_days,
+            "hour": self.hour,
+            "channels": self.daily_channels,
+        }
+        weekly = {"enabled": self.weekly_enabled, "channels": self.weekly_channels}
+        return BriefingSchedule(
+            daily=schedule.daily.model_copy(
+                update={k: v for k, v in daily.items() if v is not None}
+            ),
+            weekly=schedule.weekly.model_copy(
+                update={k: v for k, v in weekly.items() if v is not None}
+            ),
+        )
 
 
 class ManageLinkedAccountArgs(BaseModel):
@@ -159,15 +193,14 @@ set_selected_voice = define_mutation_tool(
 )
 
 
-async def _set_briefing_schedule(
-    user_id: str,
-    *,
-    frequency: BriefingFrequency,
-    hour: int | None = None,
-    brief_workflows_to: BriefFreeDelivery | None = None,
-) -> str:
+async def _set_briefing_schedule(user_id: str, **args: object) -> str:
+    request = SetBriefingScheduleArgs.model_validate(args)
+    stored = (await briefing_state_repository.state_for(user_id)).schedule
     schedule = await briefing_schedule.set_briefing_schedule(
-        user_id, frequency, "agent", hour=hour, brief_workflows_to=brief_workflows_to
+        user_id,
+        request.applied_to(stored),
+        "agent",
+        brief_workflows_to=request.brief_workflows_to,
     )
     user = await require_user(user_id)
     slots = user_brief_slots(user, schedule)
@@ -181,9 +214,10 @@ set_briefing_schedule = define_mutation_tool(
     name="set_briefing_schedule",
     area="briefing",
     description=(
-        "Change how often the user gets briefs (daily, weekdays, weekly_only, off) and the "
-        "hour the daily brief lands. Use it when they ask for fewer, more or no briefs, or "
-        "accept a lighter cadence a brief offered. " + HIL_CONFIRM_NOTE
+        "Change the daily brief (on or off, every day or weekdays, its hour, email and chat) "
+        "and the Sunday weekly digest (on or off, email and chat). Only the values you pass "
+        "change. Use it when they ask for fewer, more or no briefs, a different hour or "
+        "channel, or accept a lighter cadence a brief offered. " + HIL_CONFIRM_NOTE
     ),
     args_model=SetBriefingScheduleArgs,
     apply=_set_briefing_schedule,

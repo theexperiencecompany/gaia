@@ -8,9 +8,12 @@ import type {
 } from "../api/generated";
 
 export type {
-  BriefingFrequency,
+  BriefChannel,
   BriefingScheduleState,
   ChannelPreferences,
+  DailyBriefDays,
+  DailyBriefSettings,
+  WeeklyBriefSettings,
 } from "../api/generated";
 export enum NotificationStatus {
   PENDING = "pending",

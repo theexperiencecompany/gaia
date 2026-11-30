@@ -196,7 +196,7 @@ export {
 } from "./tool-utils";
 export type {
   ActivityDay,
-  BriefingFrequency,
+  BriefChannel,
   BriefingScheduleState,
   BudgetWindow,
   BulkMoveRequest,
@@ -208,6 +208,8 @@ export type {
   CommunityWorkflow,
   ContentCreator,
   CreateCustomIntegrationRequest,
+  DailyBriefDays,
+  DailyBriefSettings,
   FeatureUsage,
   InAppNotification,
   InAppNotificationContent,
@@ -251,6 +253,7 @@ export type {
   UsagePeriod,
   UsageSummary,
   UserIntegration,
+  WeeklyBriefSettings,
   Workflow,
   WorkflowListResponse,
   WorkflowMetadata,

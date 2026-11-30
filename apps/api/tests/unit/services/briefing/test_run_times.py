@@ -1,14 +1,15 @@
-"""When each brief lands: its weekdays by frequency, at its hour past quiet hours."""
+"""When each brief lands: each kind's weekdays, at its hour past quiet hours."""
 
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pytest
+from tests.briefing_helpers import NO_BRIEFS, WEEKDAYS, WEEKLY_ONLY, make_schedule
 
 from app.constants.briefing import (
     DAILY_BRIEFING_WORKFLOW_KEY,
     WEEKLY_DIGEST_WORKFLOW_KEY,
-    BriefingFrequency,
+    DailyBriefDays,
 )
 from app.models.brief_settings_models import BriefingSchedule
 from app.models.quiet_hours_models import DEFAULT_QUIET_HOURS, QuietHours
@@ -20,12 +21,12 @@ _KOLKATA = ZoneInfo("Asia/Kolkata")
 _MINUTE = 12
 
 
-def _slots(
-    frequency: BriefingFrequency = BriefingFrequency.DAILY, hour: int = 8
-) -> dict[str, run_times.BriefSlot]:
-    return run_times.brief_slots(
-        BriefingSchedule(frequency=frequency, hour=hour), DEFAULT_QUIET_HOURS, _MINUTE
-    )
+def _at(briefs: BriefingSchedule, hour: int) -> BriefingSchedule:
+    return briefs.model_copy(update={"daily": briefs.daily.model_copy(update={"hour": hour})})
+
+
+def _slots(briefs: BriefingSchedule | None = None, hour: int = 8) -> dict[str, run_times.BriefSlot]:
+    return run_times.brief_slots(_at(briefs or make_schedule(), hour), DEFAULT_QUIET_HOURS, _MINUTE)
 
 
 class TestTheDailyBriefsCron:
@@ -61,21 +62,29 @@ class TestTheDailyBriefsCron:
         )
 
     @pytest.mark.parametrize(
-        ("frequency", "hour", "cron"),
+        ("briefs", "hour", "cron"),
         [
-            (BriefingFrequency.WEEKDAYS, 8, "8 * * 1-5"),
-            (BriefingFrequency.DAILY, 6, "8 * * *"),
-            (BriefingFrequency.DAILY, 9, "9 * * *"),
-            (BriefingFrequency.WEEKDAYS, 23, "8 * * 1-5"),
-            (BriefingFrequency.OFF, 9, "9 * * *"),
+            (WEEKDAYS, 8, "8 * * 1-5"),
+            (make_schedule(), 6, "8 * * *"),
+            (make_schedule(), 9, "9 * * *"),
+            (WEEKDAYS, 23, "8 * * 1-5"),
+            (NO_BRIEFS, 9, "9 * * *"),
+            (make_schedule(daily=False, days=DailyBriefDays.WEEKDAYS), 9, "9 * * 1-5"),
         ],
-        ids=["weekdays", "inside-quiet-hours", "own-hour", "weekdays-late", "off-keeps-every-day"],
+        ids=[
+            "weekdays",
+            "inside-quiet-hours",
+            "own-hour",
+            "weekdays-late",
+            "off-keeps-every-day",
+            "off-keeps-its-weekdays",
+        ],
     )
     def test_the_brief_runs_on_the_users_days_and_hour(
-        self, frequency: BriefingFrequency, hour: int, cron: str
+        self, briefs: BriefingSchedule, hour: int, cron: str
     ) -> None:
         user = UserDocument()
-        schedule = BriefingSchedule(frequency=frequency, hour=hour)
+        schedule = _at(briefs, hour)
 
         assert (
             run_times.briefing_cron(DAILY_BRIEFING_WORKFLOW_KEY, user, schedule)
@@ -103,61 +112,59 @@ class TestTheWeeklyDigestsCron:
 
 class TestBriefSlots:
     @pytest.mark.parametrize(
-        ("frequency", "keys"),
+        ("briefs", "keys"),
         [
-            (BriefingFrequency.DAILY, [DAILY_BRIEFING_WORKFLOW_KEY, WEEKLY_DIGEST_WORKFLOW_KEY]),
-            (BriefingFrequency.WEEKDAYS, [DAILY_BRIEFING_WORKFLOW_KEY, WEEKLY_DIGEST_WORKFLOW_KEY]),
-            (BriefingFrequency.WEEKLY_ONLY, [WEEKLY_DIGEST_WORKFLOW_KEY]),
-            (BriefingFrequency.OFF, []),
+            (make_schedule(), [DAILY_BRIEFING_WORKFLOW_KEY, WEEKLY_DIGEST_WORKFLOW_KEY]),
+            (WEEKDAYS, [DAILY_BRIEFING_WORKFLOW_KEY, WEEKLY_DIGEST_WORKFLOW_KEY]),
+            (WEEKLY_ONLY, [WEEKLY_DIGEST_WORKFLOW_KEY]),
+            (NO_BRIEFS, []),
         ],
     )
-    def test_each_frequency_runs_its_briefs(
-        self, frequency: BriefingFrequency, keys: list[str]
-    ) -> None:
-        assert list(_slots(frequency)) == keys
+    def test_each_schedule_runs_its_briefs(self, briefs: BriefingSchedule, keys: list[str]) -> None:
+        assert list(_slots(briefs)) == keys
 
 
 class TestDescribeBriefingSchedule:
     @pytest.mark.parametrize(
-        ("frequency", "hour", "text"),
+        ("briefs", "hour", "text"),
         [
             (
-                BriefingFrequency.DAILY,
+                make_schedule(),
                 9,
                 "a daily brief every day at 9:12 AM, plus the weekly digest on Sunday at 5:12 PM",
             ),
             (
-                BriefingFrequency.WEEKDAYS,
+                WEEKDAYS,
                 6,
                 "a daily brief Monday to Friday at 8:12 AM, plus the weekly digest on Sunday at 5:12 PM",
             ),
             (
-                BriefingFrequency.WEEKLY_ONLY,
+                WEEKLY_ONLY,
                 9,
                 "only the weekly digest on Sunday at 5:12 PM, no daily brief",
             ),
-            (BriefingFrequency.OFF, 9, "no briefs at all"),
+            (NO_BRIEFS, 9, "no briefs at all"),
         ],
     )
     def test_it_names_the_briefs_and_the_hour_they_really_land(
-        self, frequency: BriefingFrequency, hour: int, text: str
+        self, briefs: BriefingSchedule, hour: int, text: str
     ) -> None:
-        assert run_times.describe_briefing_schedule(_slots(frequency, hour)) == text
+        assert run_times.describe_briefing_schedule(_slots(briefs, hour)) == text
 
 
 class TestNextBriefLands:
     @pytest.mark.parametrize(
-        ("frequency", "now", "lands"),
+        ("briefs", "now", "lands"),
         [
             # Wednesday 14 Oct, 07:00: today's daily is still ahead.
-            (BriefingFrequency.DAILY, datetime(2026, 10, 14, 7), "today at 9:12 AM"),
+            (make_schedule(), datetime(2026, 10, 14, 7), "today at 9:12 AM"),
             # Friday evening on weekdays: Sunday's digest comes before Monday's daily.
-            (BriefingFrequency.WEEKDAYS, datetime(2026, 10, 16, 20), "Sunday at 5:12 PM"),
-            (BriefingFrequency.WEEKDAYS, datetime(2026, 10, 18, 18), "tomorrow at 9:12 AM"),
-            (BriefingFrequency.WEEKLY_ONLY, datetime(2026, 10, 14, 7), "Sunday at 5:12 PM"),
+            (WEEKDAYS, datetime(2026, 10, 16, 20), "Sunday at 5:12 PM"),
+            (WEEKDAYS, datetime(2026, 10, 18, 18), "tomorrow at 9:12 AM"),
+            (WEEKLY_ONLY, datetime(2026, 10, 14, 7), "Sunday at 5:12 PM"),
             # 09:05: the hour has struck, but today's daily lands at its minute, still ahead.
-            (BriefingFrequency.DAILY, datetime(2026, 10, 14, 9, 5), "today at 9:12 AM"),
-            (BriefingFrequency.DAILY, datetime(2026, 10, 14, 9, 12), "tomorrow at 9:12 AM"),
+            (make_schedule(), datetime(2026, 10, 14, 9, 5), "today at 9:12 AM"),
+            (make_schedule(), datetime(2026, 10, 14, 9, 12), "tomorrow at 9:12 AM"),
         ],
         ids=[
             "daily-today",
@@ -169,40 +176,40 @@ class TestNextBriefLands:
         ],
     )
     def test_it_is_the_soonest_brief_of_any_kind(
-        self, frequency: BriefingFrequency, now: datetime, lands: str
+        self, briefs: BriefingSchedule, now: datetime, lands: str
     ) -> None:
         now_local = now.replace(tzinfo=_KOLKATA)
 
-        assert run_times.next_brief_lands(_slots(frequency, 9), now_local) == lands
+        assert run_times.next_brief_lands(_slots(briefs, 9), now_local) == lands
 
     def test_briefs_off_promise_none(self) -> None:
         now_local = datetime(2026, 10, 14, 7, tzinfo=_KOLKATA)
 
-        assert run_times.next_brief_lands(_slots(BriefingFrequency.OFF), now_local) is None
+        assert run_times.next_brief_lands(_slots(NO_BRIEFS), now_local) is None
 
 
 class TestTheInboxDesksRecurrence:
     @pytest.mark.parametrize(
-        ("frequency", "hour", "recurrence"),
+        ("briefs", "hour", "recurrence"),
         [
-            (BriefingFrequency.DAILY, 8, "0 7 * * *"),
-            (BriefingFrequency.DAILY, 10, "0 9 * * *"),
+            (make_schedule(), 8, "0 7 * * *"),
+            (make_schedule(), 10, "0 9 * * *"),
             # Quiet hours until 08:00 hold a 6 AM brief, and the desk with it.
-            (BriefingFrequency.DAILY, 6, "0 7 * * *"),
-            (BriefingFrequency.WEEKLY_ONLY, 10, "0 9 * * *"),
+            (make_schedule(), 6, "0 7 * * *"),
+            (WEEKLY_ONLY, 10, "0 9 * * *"),
         ],
     )
     def test_it_sweeps_an_hour_ahead_of_the_daily_brief(
-        self, frequency: BriefingFrequency, hour: int, recurrence: str
+        self, briefs: BriefingSchedule, hour: int, recurrence: str
     ) -> None:
-        schedule = BriefingSchedule(frequency=frequency, hour=hour)
+        schedule = _at(briefs, hour)
 
         assert run_times.inbox_desk_recurrence(schedule, DEFAULT_QUIET_HOURS) == recurrence
 
     def test_a_brief_at_midnight_sweeps_the_hour_before_it(self) -> None:
         quiet_off = QuietHours(enabled=False, start_hour=22, end_hour=8)
 
-        assert run_times.inbox_desk_recurrence(BriefingSchedule(hour=0), quiet_off) == "0 23 * * *"
+        assert run_times.inbox_desk_recurrence(make_schedule(hour=0), quiet_off) == "0 23 * * *"
 
 
 class TestWeekdaySpelling:

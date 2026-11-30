@@ -13,7 +13,6 @@ from zoneinfo import ZoneInfo
 from httpx import AsyncClient
 import pytest
 
-from app.constants.briefing import BriefingFrequency
 from app.constants.error_codes import BRIEFS_OFF
 from app.constants.general import MAX_PAGE_NUMBER
 from app.constants.todos import GAIA_TRACKED_LABEL
@@ -21,6 +20,7 @@ from app.constants.trigger_gates import GateAuthor
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.todos import todo_repository
+from app.models.brief_settings_models import BriefingSchedule
 from app.models.todo_models import (
     BulkOperationResponse,
     BulkUpdateRequest,
@@ -49,7 +49,7 @@ from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosChatOpened, TodosToggled
 from shared.py.analytics.catalog.triggers import TriggerGateEdited
-from tests.briefing_helpers import briefs_on
+from tests.briefing_helpers import NO_BRIEFS, WEEKLY_ONLY, briefs_on, make_schedule
 from tests.conftest import FAKE_USER
 
 TODOS_ENDPOINT = "app.api.v1.endpoints.todos"
@@ -640,18 +640,18 @@ class TestBriefDeliveryWithoutADailyBrief:
     """A todo may deliver to the brief only while the user gets a daily brief, as a workflow may."""
 
     @pytest.mark.parametrize(
-        ("frequency", "status"),
+        ("briefs", "status"),
         [
-            (BriefingFrequency.OFF, 409),
-            (BriefingFrequency.WEEKLY_ONLY, 409),
-            (BriefingFrequency.DAILY, 201),
+            (NO_BRIEFS, 409),
+            (WEEKLY_ONLY, 409),
+            (make_schedule(), 201),
         ],
     )
     async def test_creating_a_brief_todo(
-        self, client: AsyncClient, frequency: BriefingFrequency, status: int
+        self, client: AsyncClient, briefs: BriefingSchedule, status: int
     ) -> None:
         with (
-            patch.object(briefing_state_repository, "state_for", new=briefs_on(frequency)),
+            patch.object(briefing_state_repository, "state_for", new=briefs_on(briefs)),
             patch(
                 "app.services.todos.todo_service.TodoService.create_todo",
                 new=AsyncMock(return_value=_todo_response()),
@@ -668,9 +668,7 @@ class TestBriefDeliveryWithoutADailyBrief:
 
     async def test_moving_a_todo_onto_the_brief_writes_nothing(self, client: AsyncClient) -> None:
         with (
-            patch.object(
-                briefing_state_repository, "state_for", new=briefs_on(BriefingFrequency.OFF)
-            ),
+            patch.object(briefing_state_repository, "state_for", new=briefs_on(NO_BRIEFS)),
             patch.object(todo_repository, "update", new=AsyncMock()) as update,
         ):
             resp = await client.put("/api/v1/todos/todo-1", json={"delivery": "brief"})
@@ -683,9 +681,7 @@ class TestBriefDeliveryWithoutADailyBrief:
         self, client: AsyncClient
     ) -> None:
         with (
-            patch.object(
-                briefing_state_repository, "state_for", new=briefs_on(BriefingFrequency.OFF)
-            ),
+            patch.object(briefing_state_repository, "state_for", new=briefs_on(NO_BRIEFS)),
             patch.object(todo_repository, "bulk_update", new=AsyncMock()) as bulk_update,
         ):
             resp = await client.put(

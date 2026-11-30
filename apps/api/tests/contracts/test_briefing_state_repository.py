@@ -8,16 +8,16 @@ from motor.motor_asyncio import AsyncIOMotorCollection
 from pymongo.errors import DuplicateKeyError
 import pytest
 
-from app.constants.briefing import BriefingBag, BriefingFrequency, EditionChoice
+from app.constants.briefing import BriefingBag, DailyBriefDays, EditionChoice
 from app.db.mongodb import indexes
 from app.db.repositories.briefing_state import BriefingStateRepository
-from app.models.brief_settings_models import BriefingSchedule
 from app.models.briefing_state_models import (
     BriefingStateDocument,
     BriefingStateUpdate,
     BriefingWindDown,
     ShuffleBag,
 )
+from tests.briefing_helpers import NO_BRIEFS, make_schedule
 
 USER = "64f1c0ffee0000000000aaa1"
 OTHER = "64f1c0ffee0000000000aaa2"
@@ -61,7 +61,7 @@ class TestOneRowPerUser:
     async def test_every_write_lands_on_the_users_one_row(
         self, repo: BriefingStateRepository, raw_collection: AsyncIOMotorCollection
     ) -> None:
-        schedule = BriefingSchedule(frequency=BriefingFrequency.WEEKDAYS, hour=7)
+        schedule = make_schedule(days=DailyBriefDays.WEEKDAYS, hour=7)
         bag = ShuffleBag(order=["memo", "swiss"], index=1)
 
         await repo.upsert(USER, BriefingStateUpdate(schedule=schedule))
@@ -69,7 +69,7 @@ class TestOneRowPerUser:
         await repo.set_bag(USER, BriefingBag.EDITION_FAMILY, bag)
         await repo.set_idle_day(USER, idle_days=1, date_str="2026-11-18")
         await repo.mark_day_zero_hello_sent(USER, "telegram")
-        await repo.upsert(OTHER, BriefingStateUpdate(schedule=BriefingSchedule(hour=9)))
+        await repo.upsert(OTHER, BriefingStateUpdate(schedule=make_schedule(hour=9)))
 
         assert await raw_collection.count_documents({"user_id": USER}) == 1
         assert await raw_collection.count_documents({}) == 2
@@ -81,12 +81,12 @@ class TestOneRowPerUser:
         )
         assert stored.wind_down == BriefingWindDown(idle_days=1, date="2026-11-18")
         assert stored.day_zero_hello is not None
-        assert (await repo.state_for(OTHER)).schedule == BriefingSchedule(hour=9)
+        assert (await repo.state_for(OTHER)).schedule == make_schedule(hour=9)
 
     async def test_a_second_row_for_a_user_is_refused_by_the_index(
         self, repo: BriefingStateRepository, raw_collection: AsyncIOMotorCollection
     ) -> None:
-        await repo.upsert(USER, BriefingStateUpdate(schedule=BriefingSchedule()))
+        await repo.upsert(USER, BriefingStateUpdate(schedule=make_schedule()))
 
         with pytest.raises(DuplicateKeyError):
             await raw_collection.insert_one({"user_id": USER})
@@ -106,12 +106,10 @@ class TestSettings:
     ) -> None:
         await repo.upsert(USER, BriefingStateUpdate(editions={"menu": EditionChoice.OFF}))
 
-        await repo.upsert(
-            USER, BriefingStateUpdate(schedule=BriefingSchedule(frequency=BriefingFrequency.OFF))
-        )
+        await repo.upsert(USER, BriefingStateUpdate(schedule=NO_BRIEFS))
 
         stored = await repo.state_for(USER)
-        assert stored.schedule.frequency is BriefingFrequency.OFF
+        assert stored.schedule == NO_BRIEFS
         assert stored.editions == {"menu": EditionChoice.OFF}
 
 

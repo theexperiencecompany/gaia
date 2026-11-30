@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 
 from app.constants.briefing import BriefForm, BriefingKind
 from app.constants.notifications import NotificationKind
+from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.briefings import briefing_repository
 from app.models.brief_composition_models import ChartBlock
 from app.models.brief_document_models import BriefDelivery, BriefingModel, BriefSettlement
@@ -72,8 +73,10 @@ async def publish(
     a resumed delivery settles it exactly as this one does.
     """
     note = payload.form is BriefForm.QUIET_NOTE
+    schedule = (await briefing_state_repository.state_for(user.id)).schedule
     plan = BriefDelivery(
         push=sending.push,
+        channels=schedule.channels_for(spec.kind),
         notification_kind=NotificationKind.BRIEFING_NOTE if note else spec.notification_kind,
         held_ids=sending.held_ids,
         draws=sending.draws if sending.push else [],

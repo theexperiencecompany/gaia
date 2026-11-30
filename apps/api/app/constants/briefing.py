@@ -252,29 +252,26 @@ QUIET_NOTE_SIGNED_OUT_MANY: Final[str] = (
 QUIET_NOTE_WATCH: Final[str] = "I'll flag anything that comes in."
 
 
-class BriefingFrequency(StrEnum):
-    """How often the user wants briefs: the one setting the briefing workflows follow."""
+class DailyBriefDays(StrEnum):
+    """Which weekdays the daily brief lands on."""
 
-    DAILY = "daily"
+    EVERY_DAY = "every_day"
     WEEKDAYS = "weekdays"
-    WEEKLY_ONLY = "weekly_only"
-    OFF = "off"
 
 
-#: The briefing workflows each frequency runs, by key, and the weekdays each lands on;
-#: a workflow a frequency leaves out does not run.
-BRIEF_RUN_DAYS: Final[Mapping[BriefingFrequency, Mapping[str, frozenset[int]]]] = {
-    BriefingFrequency.DAILY: {
-        DAILY_BRIEFING_WORKFLOW_KEY: EVERY_DAY,
-        WEEKLY_DIGEST_WORKFLOW_KEY: SUNDAY,
-    },
-    BriefingFrequency.WEEKDAYS: {
-        DAILY_BRIEFING_WORKFLOW_KEY: MONDAY_TO_FRIDAY,
-        WEEKLY_DIGEST_WORKFLOW_KEY: SUNDAY,
-    },
-    BriefingFrequency.WEEKLY_ONLY: {WEEKLY_DIGEST_WORKFLOW_KEY: SUNDAY},
-    BriefingFrequency.OFF: {},
-}
+#: The weekdays (Monday 0) each daily-brief setting lands on.
+DAILY_BRIEF_RUN_DAYS: Final[Mapping[DailyBriefDays, frozenset[int]]] = MappingProxyType(
+    {DailyBriefDays.EVERY_DAY: EVERY_DAY, DailyBriefDays.WEEKDAYS: MONDAY_TO_FRIDAY}
+)
+
+
+class BriefChannel(StrEnum):
+    """Where a brief goes beyond in-app, which every brief reaches."""
+
+    EMAIL = "email"
+    #: The user's linked chat app (Telegram, WhatsApp, Discord, Slack, iMessage).
+    CHAT = "chat"
+
 
 # Idle wind-down: consecutive daily runs that found nothing to work on (no goal,
 # no tracked work) before the brief warns plainly, then pauses the whole loop

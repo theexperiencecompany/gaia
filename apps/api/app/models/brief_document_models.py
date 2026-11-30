@@ -6,7 +6,7 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.constants.briefing import BriefingKind, EditionFamily
+from app.constants.briefing import BriefChannel, BriefingKind, EditionFamily
 from app.constants.notifications import BriefNotificationKind
 from app.models.brief_item_models import ItemState
 from app.models.brief_payload_models import BriefingPayload
@@ -73,8 +73,11 @@ class BriefDelivery(BaseModel):
     carries, the bag draws it spent, the items it showed and the reader's state.
     """
 
-    #: Whether it goes beyond in-app: email when wanted, and the chat app.
+    #: Whether it goes beyond in-app, to the channels below.
     push: bool
+    #: The channels the user set for this kind when it was stored; a brief stored before the
+    #: setting existed went to both.
+    channels: list[BriefChannel] = Field(default_factory=lambda: list(BriefChannel))
     notification_kind: BriefNotificationKind
     #: The held results it carries, consumed in the step that completes its delivery.
     held_ids: list[str] = Field(default_factory=list)
