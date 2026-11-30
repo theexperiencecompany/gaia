@@ -69,9 +69,14 @@ async def test_the_forget_drops_the_scout_and_memory_only_while_still_disconnect
     monkeypatch.setattr(scouts_repository, "delete_for", drop_scout)
     monkeypatch.setattr(signal_memory_repository, "delete_for_integration", drop_memory)
     monkeypatch.setattr(
-        user_integration_repository, "is_connected", AsyncMock(return_value=connected)
+        user_integration_repository,
+        "is_connected",
+        AsyncMock(
+            side_effect=lambda user_id, app: connected and (user_id, app) == (USER_ID, "linear")
+        ),
     )
 
     assert await forget_integration(USER_ID, "linear") is dropped
 
-    assert drop_scout.await_count == drop_memory.await_count == int(dropped)
+    expected = [((USER_ID, "linear"),)] if dropped else []
+    assert drop_scout.await_args_list == drop_memory.await_args_list == expected

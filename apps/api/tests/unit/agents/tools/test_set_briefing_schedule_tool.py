@@ -89,6 +89,22 @@ class TestSetBriefingSchedule:
         )
         paid.assert_awaited_once_with(USER_ID)
 
+    async def test_the_weekly_digests_channels_are_set_apart_from_the_daily_briefs(self) -> None:
+        stored = BriefingSchedule(daily=daily_brief(channels=[BriefChannel.EMAIL]))
+        setter = _setter(stored)
+        with (
+            patch.object(briefing_state_repository, "state_for", new=briefs_on(stored)),
+            patch(f"{MODULE}.briefing_schedule.set_briefing_schedule", new=setter),
+        ):
+            await account_tools.set_briefing_schedule.ainvoke(
+                {"weekly_channels": ["chat"]}, config=CONFIG
+            )
+
+        assert setter.await_args.args[1] == BriefingSchedule(
+            daily=daily_brief(channels=[BriefChannel.EMAIL]),
+            weekly=weekly_brief(channels=[BriefChannel.CHAT]),
+        )
+
     async def test_only_the_values_named_change_and_the_rest_stay_as_stored(self) -> None:
         stored = BriefingSchedule(
             daily=daily_brief(hour=10, channels=[BriefChannel.EMAIL]),

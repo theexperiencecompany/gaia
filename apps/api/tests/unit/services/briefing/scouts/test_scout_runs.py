@@ -1077,6 +1077,52 @@ class TestSharedRecipes:
         assert result.outcome is ScoutOutcome.LEARNED
         assert scouts.stored["linear"] == _learned(LINEAR)
 
+    async def test_a_shared_recipe_with_nothing_to_watch_is_adopted_as_nothing_to_watch(
+        self, scouts: Scouts
+    ) -> None:
+        scouts.recipes["linear:fp-1:None"] = _recipe(LINEAR, owner=None, watch=None)
+
+        [result] = await service.run_scouts(USER)
+
+        assert result == ScoutResult(
+            integration_id="linear",
+            app="Linear",
+            outcome=ScoutOutcome.NOTHING_TO_WATCH,
+            can_write=True,
+        )
+        scouts.learn.assert_not_awaited()
+        scouts.watch.assert_not_awaited()
+
+    async def test_a_scout_whose_learn_failed_adopts_a_shared_recipe_instead_of_relearning(
+        self, scouts: Scouts
+    ) -> None:
+        scouts.recipes["linear:fp-1:None"] = _shared_recipe(LINEAR)
+        scouts.stored["linear"] = _failed(1, _NOW + timedelta(hours=1))
+
+        [result] = await service.run_scouts(USER)
+
+        assert (result.outcome, _ids(result)) == (ScoutOutcome.ADOPTED, ["replayed-1"])
+        scouts.learn.assert_not_awaited()
+        assert scouts.stored["linear"] == _learned(LINEAR, owner=None, at=_NOW)
+
+    @pytest.mark.parametrize(
+        "stored",
+        [None, _failed(1, _NOW - timedelta(hours=1))],
+        ids=["no_scout", "learn_failed"],
+    )
+    async def test_an_adopted_recipe_whose_shape_moved_relearns_on_the_briefs_one_learn(
+        self, scouts: Scouts, stored: ScoutDocument | None
+    ) -> None:
+        scouts.recipes["linear:fp-1:None"] = _shared_recipe(LINEAR)
+        if stored is not None:
+            scouts.stored["linear"] = stored
+        scouts.watch.side_effect = PlaceholderError(message="title is a dict")
+
+        [result] = await service.run_scouts(USER)
+
+        assert (result.outcome, _ids(result)) == (ScoutOutcome.LEARNED, ["learned-1"])
+        assert scouts.learn.await_count == 1
+
     async def test_a_learn_whose_calls_carry_none_of_the_users_data_is_shared(
         self, scouts: Scouts
     ) -> None:
@@ -1108,9 +1154,10 @@ class TestSharedRecipes:
         )
         [second] = await service.run_scouts(USER)
 
-        assert (first.outcome, first.skip_reason) == (
+        assert (first.outcome, first.skip_reason, first.error) == (
             ScoutOutcome.SKIPPED,
             ScoutSkipReason.SOURCE_FAILED,
+            "title is a dict",
         )
         assert second.outcome is ScoutOutcome.LEARNED
         assert scouts.learn.await_count == 1

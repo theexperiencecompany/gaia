@@ -1,5 +1,7 @@
 """A learned watch is shared only when its calls carry nothing read from the learner's own data."""
 
+import pytest
+
 from app.models.playbook_models import ToolStep
 from app.services.briefing.scouts.freeze import LearnCall
 from app.services.briefing.scouts.shared import is_shared, is_shared_stored
@@ -54,3 +56,29 @@ def test_a_stored_watch_naming_the_learners_own_name_is_theirs_alone() -> None:
     steps = [ToolStep(id="mine", tool="search", args={"query": "ada"})]
 
     assert is_shared_stored(steps, ADA) is False
+
+
+@pytest.mark.parametrize("slot", [{"$ask": "Ada"}, {"$time": "Ada"}], ids=["ask", "time"])
+def test_a_slots_own_text_is_never_read_as_the_learners_data(slot: dict[str, str]) -> None:
+    steps = [ToolStep(id="mine", tool="search", args={"query": slot})]
+
+    assert is_shared(steps, [], ADA) is True
+
+
+@pytest.mark.parametrize(
+    "arg", [{"project": 4417}, {"projects": ["team-7f3"]}], ids=["number", "list_item"]
+)
+def test_a_returned_id_inside_a_number_or_a_list_arg_is_the_learners_alone(
+    arg: dict[str, object],
+) -> None:
+    calls = [LearnCall(tool_name="list_projects", args={}, result={"data": [{"id": 4417}]}), _TEAMS]
+    steps = [ToolStep(id="team", tool="list_issues", args=arg)]
+
+    assert is_shared(steps, calls, ADA) is False
+
+
+def test_an_id_listed_under_an_id_key_is_one_the_app_returned() -> None:
+    calls = [LearnCall(tool_name="get_team", args={}, result={"member_id": ["u-91", "u-92"]})]
+    steps = [ToolStep(id="mine", tool="list_issues", args={"assignee": "u-92"})]
+
+    assert is_shared(steps, calls, ADA) is False
