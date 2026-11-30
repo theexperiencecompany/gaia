@@ -9,6 +9,7 @@ import fakeredis.aioredis
 from pydantic import BaseModel
 import pytest
 
+from app.constants.cache import ONE_YEAR_TTL
 from app.decorators.caching import Cacheable, CacheInvalidator, ServeStale, _pattern_to_key
 from app.utils.cache_utils import create_cache_key_hash
 
@@ -20,6 +21,14 @@ class _Recall(BaseModel):
 
     answer: str
     degraded: bool
+
+
+class _Base(BaseModel):
+    answer: str
+
+
+class _Extended(_Base):
+    detail: str
 
 
 class TestPatternToKeyErrors:
@@ -564,3 +573,45 @@ class TestServeStale:
         await recall()
         with pytest.raises(ValueError, match="bad payload"):
             await recall()
+
+    async def test_the_kept_result_is_stored_with_the_ttl_it_was_given(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall, ttl=1234)
+        async def recall() -> _Recall:
+            return _Recall(answer="first", degraded=False)
+
+        await recall()
+
+        assert 1200 < await fake_redis.ttl("recall:stale") <= 1234
+
+    async def test_the_kept_result_lasts_a_year_unless_told_otherwise(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall)
+        async def recall() -> _Recall:
+            return _Recall(answer="first", degraded=False)
+
+        await recall()
+
+        assert await fake_redis.ttl("recall:stale") > ONE_YEAR_TTL - 60
+
+    async def test_the_kept_result_is_stored_in_the_shape_of_its_model(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Base)
+        async def recall() -> _Base:
+            return _Extended(answer="first", detail="not part of the model")
+
+        await recall()
+
+        assert await fake_redis.get("recall:stale") == '{"answer":"first"}'
+
+    async def test_the_wrapped_function_gets_the_arguments_it_was_called_with(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall)
+        async def recall(answer: str, *, degraded: bool) -> _Recall:
+            return _Recall(answer=answer, degraded=degraded)
+
+        assert await recall("second", degraded=True) == _Recall(answer="second", degraded=True)

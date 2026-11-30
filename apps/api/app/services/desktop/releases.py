@@ -7,6 +7,7 @@ the right platform binary instead of dumping users on the raw GitHub releases li
 """
 
 import httpx
+from pydantic import BaseModel, TypeAdapter
 
 from app.agents.skills.utils import GITHUB_API_BASE, get_github_headers
 from app.constants.cache import (
@@ -29,6 +30,26 @@ from app.schemas.desktop_schemas import (
     LatestDesktopRelease,
 )
 from shared.py.wide_events import log
+
+
+class _GitHubAsset(BaseModel):
+    name: str
+    browser_download_url: str
+    size: int = 0
+    content_type: str | None = None
+
+
+class _GitHubRelease(BaseModel):
+    tag_name: str
+    html_url: str
+    name: str | None = None
+    published_at: str | None = None
+    draft: bool = False
+    prerelease: bool = False
+    assets: list[_GitHubAsset] = []
+
+
+_RELEASE_LIST = TypeAdapter(list[_GitHubRelease])
 
 
 class DesktopReleaseNotPublishedError(Exception):
@@ -69,15 +90,15 @@ async def _published_desktop_release() -> DesktopReleaseResponse:
             headers=get_github_headers(),
         )
         response.raise_for_status()
-        releases = response.json()
+        releases = _RELEASE_LIST.validate_python(response.json())
 
     latest = next(
         (
             release
             for release in releases
-            if release.get("tag_name", "").startswith(DESKTOP_RELEASE_TAG_PREFIX)
-            and not release.get("draft")
-            and not release.get("prerelease")
+            if release.tag_name.startswith(DESKTOP_RELEASE_TAG_PREFIX)
+            and not release.draft
+            and not release.prerelease
         ),
         None,
     )
@@ -86,18 +107,18 @@ async def _published_desktop_release() -> DesktopReleaseResponse:
 
     assets = [
         DesktopReleaseAsset(
-            name=asset["name"],
-            download_url=asset["browser_download_url"],
-            size=asset.get("size", 0),
-            content_type=asset.get("content_type"),
+            name=asset.name,
+            download_url=asset.browser_download_url,
+            size=asset.size,
+            content_type=asset.content_type,
         )
-        for asset in latest.get("assets", [])
+        for asset in latest.assets
     ]
-    log.set(desktop_release={"tag": latest["tag_name"], "asset_count": len(assets)})
+    log.set(desktop_release={"tag": latest.tag_name, "asset_count": len(assets)})
     return DesktopReleaseResponse(
-        tag=latest["tag_name"],
-        name=latest.get("name"),
-        html_url=latest["html_url"],
-        published_at=latest.get("published_at"),
+        tag=latest.tag_name,
+        name=latest.name,
+        html_url=latest.html_url,
+        published_at=latest.published_at,
         assets=assets,
     )

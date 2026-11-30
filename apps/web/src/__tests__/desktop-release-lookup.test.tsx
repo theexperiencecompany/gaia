@@ -6,6 +6,7 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ApiClient from "@/lib/api/client";
+import { httpFailure } from "./helpers/axiosResponses";
 
 const request = vi.fn();
 const toastError = vi.fn();
@@ -18,7 +19,6 @@ vi.mock("@/lib/api/client", async (importOriginal) => ({
 vi.mock("@/lib/toast", () => ({
   toast: { error: (...args: unknown[]) => toastError(...args) },
 }));
-vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 import { usePlatformDetection } from "@/hooks/ui/usePlatformDetection";
 
@@ -38,18 +38,18 @@ const RELEASE = {
 const respond = (status: number, data: unknown) =>
   request.mockImplementation(async () => {
     if (status < 400) return { status, data, headers: {} };
-    throw Object.assign(new Error(`Request failed with status ${status}`), {
-      isAxiosError: true,
-      response: {
-        status,
-        data,
-        headers: { "content-type": "application/json" },
-      },
-    });
+    throw httpFailure(status, data);
   });
 
-const macArm = (downloads: ReturnType<typeof usePlatformDetection>) =>
-  downloads.desktopDownloads.mac.find((variant) => variant.arch === "arm64");
+const macArmDownloadUrl = async () => {
+  const { result } = renderHook(() => usePlatformDetection());
+  await waitFor(() =>
+    expect(result.current.isDesktopReleaseLoading).toBe(false),
+  );
+  return result.current.desktopDownloads.mac.find(
+    (variant) => variant.arch === "arm64",
+  )?.downloadUrl;
+};
 
 describe("desktop release lookup on page load", () => {
   beforeEach(() => {
@@ -60,35 +60,23 @@ describe("desktop release lookup on page load", () => {
 
   it("links the download button straight to the release's binary", async () => {
     respond(200, RELEASE);
-    const { result } = renderHook(() => usePlatformDetection());
 
-    await waitFor(() =>
-      expect(result.current.isDesktopReleaseLoading).toBe(false),
-    );
-    expect(macArm(result.current)?.downloadUrl).toBe(
+    expect(await macArmDownloadUrl()).toBe(
       "https://example.test/GAIA-arm64.dmg",
     );
   });
 
   it("falls back quietly when no release is available", async () => {
     respond(200, { status: "unavailable", reason: "github_unreachable" });
-    const { result } = renderHook(() => usePlatformDetection());
 
-    await waitFor(() =>
-      expect(result.current.isDesktopReleaseLoading).toBe(false),
-    );
-    expect(macArm(result.current)?.downloadUrl).toBeNull();
+    expect(await macArmDownloadUrl()).toBeNull();
     expect(toastError).not.toHaveBeenCalled();
   });
 
   it("never toasts when the lookup itself fails", async () => {
     respond(502, { message: "Server error" });
-    const { result } = renderHook(() => usePlatformDetection());
 
-    await waitFor(() =>
-      expect(result.current.isDesktopReleaseLoading).toBe(false),
-    );
-    expect(macArm(result.current)?.downloadUrl).toBeNull();
+    expect(await macArmDownloadUrl()).toBeNull();
     expect(toastError).not.toHaveBeenCalled();
   });
 });

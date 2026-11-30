@@ -30,6 +30,7 @@ vi.mock("@/lib/toast", () => ({
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 import { BriefingScheduleSettings } from "@/features/settings/components/BriefingScheduleSettings";
+import { httpFailure } from "./helpers/axiosResponses";
 
 const SCHEDULE_PATH = "/briefings/schedule";
 const BRIEF_DELIVERY_WORKFLOWS_EXIST = "brief_delivery_workflows_exist";
@@ -60,16 +61,6 @@ let workflows: StoredWorkflow[] = [];
 const putBodies: Record<string, unknown>[] = [];
 
 const ok = (data: unknown) => ({ status: 200, data, headers: {} });
-
-const httpFailure = (status: number, data: unknown) =>
-  Object.assign(new Error(`Request failed with status code ${status}`), {
-    isAxiosError: true,
-    response: {
-      status,
-      data,
-      headers: { "content-type": "application/json" },
-    },
-  });
 
 /** Mirrors set_briefing_schedule: "off" is a 409 while a workflow is left on the brief. */
 const fakeApi = async (config: {
