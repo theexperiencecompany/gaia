@@ -568,8 +568,55 @@ class TestGetIntegrationTools:
             ("Read any of your data", ConnectorToolGroup.RUNS_FREELY, None),
             ("POST /emails", ConnectorToolGroup.ALWAYS_ALLOWED, mine),
         ]
+        assert response.count == 2
         read_prefs.assert_awaited_once_with(USER_ID)
         mock_deps.tools.assert_not_awaited()
+
+    async def test_a_script_connector_is_named_in_its_sidebar_row(
+        self, mock_deps: SimpleNamespace
+    ) -> None:
+        mock_deps.resolve.return_value = SimpleNamespace(
+            source="custom",
+            is_public=False,
+            created_by=USER_ID,
+            name="Algolia",
+            connector_config=make_connector_spec("sdk"),
+        )
+
+        with patch.object(
+            my_integrations, "get_hil_preferences", AsyncMock(return_value=HILPreferences())
+        ):
+            response = await get_integration_tools("conn-1", USER_ID)
+
+        assert [(t.name, t.group) for t in response.connector_tools] == [
+            ("Runs scripts with Algolia", ConnectorToolGroup.ASKS_FIRST)
+        ]
+
+    @pytest.mark.parametrize(
+        ("source", "created_by", "group"),
+        [
+            ("platform", "someone", ConnectorToolGroup.RUNS_FREELY),
+            ("custom", USER_ID, ConnectorToolGroup.RUNS_FREELY),
+            ("custom", "someone", ConnectorToolGroup.ASKS_FIRST),
+        ],
+    )
+    async def test_a_cli_read_list_runs_freely_only_when_the_user_or_gaia_wrote_it(
+        self, mock_deps: SimpleNamespace, source: str, created_by: str, group: ConnectorToolGroup
+    ) -> None:
+        mock_deps.resolve.return_value = SimpleNamespace(
+            source=source,
+            is_public=True,
+            created_by=created_by,
+            name="GitHub CLI",
+            connector_config=make_connector_spec("cli"),
+        )
+
+        with patch.object(
+            my_integrations, "get_hil_preferences", AsyncMock(return_value=HILPreferences())
+        ):
+            response = await get_integration_tools("conn-1", USER_ID)
+
+        assert {t.group for t in response.connector_tools} == {group}
 
     async def test_unresolved_returns_empty_response(self, mock_deps: SimpleNamespace) -> None:
         mock_deps.resolve.return_value = None
