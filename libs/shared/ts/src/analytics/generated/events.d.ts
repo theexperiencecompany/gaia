@@ -849,6 +849,7 @@ export interface EventProperties {
     "decision": "approved" | "denied";
     "tool_name": string;
     "via": "card" | "batch" | "chat" | "auto";
+    "standing_scope"?: "task" | "app";
     "approval_id"?: string;
     "ledger_version"?: number;
     "card_age_seconds"?: number;

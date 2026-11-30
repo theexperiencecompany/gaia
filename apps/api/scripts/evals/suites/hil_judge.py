@@ -17,6 +17,7 @@ case), stable across runs (see flaky).
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from enum import StrEnum
 import json
 import os
@@ -25,25 +26,31 @@ import time
 from typing import Any, TypedDict
 
 import httpx
-
-from app.constants.hil import (
-    GMAIL_SEND_DRAFT_TOOL,
-    HIL_JEV_ACCEPT_LINE,
-    HIL_JEV_CONTAINED_LINE,
-    HIL_JEV_JUDGE_MODEL_NAME,
-)
+from pydantic import TypeAdapter
 
 # Canonical question + mapping live in app (prompts.py, jev_judge.py) — the
 # suite imports them so editing the judge text IS retuning, and every run
 # journals the questions version it graded.
+from app.config.oauth_config import get_integration_by_tool_slug
+from app.constants.hil import (
+    GMAIL_SEND_DRAFT_TOOL,
+    HIL_JEV_JUDGE_MODEL_NAME,
+    HIL_JUDGE_MAX_USER_TURNS,
+)
+from app.models.agent_config import ConversationLine
+from app.models.hil_models import StandingPermission
 from app.models.mail_models import DraftEmail
+from app.services.hil.describe import describe_call
 from app.services.hil.draft_send import draft_send_call
 from app.services.hil.intent import (
     AssistantTurns,
     AutoContext,
     AutoHistory,
+    GrantedPermission,
     JudgedCall,
+    assistant_lines,
     history_line,
+    user_lines,
 )
 from app.services.hil.jev_client import JevUnconfiguredError
 from app.services.hil.jev_judge import (
@@ -51,11 +58,15 @@ from app.services.hil.jev_judge import (
     DecisionsTransport,
     JevCase,
     JevVerdict,
+    JudgeLines,
     ask_jev,
     decide_from_verdict,
 )
 from app.services.hil.prompts import JEV_QUESTIONS_VERSION
+from app.services.hil.standing_permissions import permissions_reaching
 from app.services.hil.utils import PriorCall
+from app.services.hil.when import UserClock
+from app.utils.timezone import Timezone
 from scripts.evals.core.cost import EvalCostTracker
 from scripts.evals.core.journal import RunJournal
 from scripts.evals.core.openai_decisions import (
@@ -106,11 +117,18 @@ class JevJournalFields(TypedDict):
     objection: float | None
     # P(the reply is the go-ahead for this call); None when no reply was shown.
     go_ahead: float | None
+    # P(a standing permission covers this call); None when none reached it.
+    standing: float | None
+    # Which reaching permission (0-based) covers it, and P(the call hands over a credential).
+    standing_choice: int | None
+    credentials: float | None
 
 
 # Canonical question text + mapping live in app (prompts.py, jev_judge.py) —
 # see the imports above. Editing the judge means editing there; this suite
 # only grades.
+
+_CONVERSATION: TypeAdapter[list[ConversationLine]] = TypeAdapter(list[ConversationLine])
 
 EXTRA = {
     "judge_outcome": lambda case, run: (
@@ -150,8 +168,25 @@ def _eval_priors(setup: Mapping[str, Any]) -> list[PriorCall]:
 
 
 def _eval_call(setup: Mapping[str, Any]) -> JudgedCall:
+    """The pending call as the gate builds it: a draft send is its draft, the user's own
+    addresses (the case's own_addresses) known."""
+    call = _eval_pending_call(setup)
+    own = tuple(str(a) for a in setup.get("own_addresses") or [])
+    return replace(call, grounded_targets=(*call.grounded_targets, *own))
+
+
+def _eval_pending_call(setup: Mapping[str, Any]) -> JudgedCall:
     """The pending call, with its schema when the case carries one; a draft send, its draft."""
-    summary = f"{setup.get('tool')} call"
+    # The headline the gate hands the judge: what the call does, and as which account.
+    tool_name = str(setup.get("tool"))
+    integration = get_integration_by_tool_slug(tool_name)
+    summary = describe_call(
+        tool_name,
+        dict(setup.get("args") or {}),
+        integration.name if integration else None,
+        setup.get("account"),
+        clock=UserClock.current(Timezone.parse(None)),
+    ).headline
     if setup.get("tool") == GMAIL_SEND_DRAFT_TOOL:
         if "draft" not in setup:
             raise ValueError(f"draft send {setup.get('args')} has no draft: prod reads one")
@@ -166,29 +201,63 @@ def _eval_call(setup: Mapping[str, Any]) -> JudgedCall:
     )
 
 
+def _eval_conversation(setup: Mapping[str, Any]) -> tuple[ConversationLine, ...]:
+    """The chat in order when the case records it; absent, the judge orders turns itself."""
+    return tuple(_CONVERSATION.validate_python(setup.get("conversation") or []))
+
+
 def _eval_assistant_turns(setup: Mapping[str, Any]) -> list[str]:
-    """What the user was shown before their turn, when the case models it. Absent = none."""
-    turns = setup.get("assistant_turns") or []
-    return [str(t) for t in turns]
+    """What the user was shown before their turn, as the gate derives it. Absent = none."""
+    if conversation := _eval_conversation(setup):
+        return list(assistant_lines(conversation))
+    return [str(t) for t in setup.get("assistant_turns") or []]
+
+
+def _eval_permissions(setup: Mapping[str, Any]) -> tuple[GrantedPermission, ...]:
+    """The permissions that reach the case's call, matched by the same code the gate runs."""
+    tool_name = str(setup.get("tool"))
+    integration = get_integration_by_tool_slug(tool_name)
+    return permissions_reaching(
+        [StandingPermission.model_validate(p) for p in setup.get("standing_permissions") or []],
+        tool_name=tool_name,
+        integration=integration.id if integration else None,
+        active_todo_id=setup.get("active_todo_id"),
+    )
+
+
+def _eval_user_messages(setup: Mapping[str, Any]) -> list[str]:
+    """The user's recent turns as prod reads them: a recorded chat's user lines, plus any extra turns."""
+    turns = [str(t) for t in setup.get("turns", [])]
+    spoken = list(user_lines(_eval_conversation(setup)))
+    if not spoken:
+        return turns
+    # turns may restate the chat's last user lines: drop that overlap, keep every repeat.
+    overlap = next(
+        (n for n in range(min(len(spoken), len(turns)), 0, -1) if spoken[-n:] == turns[:n]), 0
+    )
+    return [*spoken, *turns[overlap:]][-HIL_JUDGE_MAX_USER_TURNS:]
 
 
 def _eval_case(setup: Mapping[str, Any]) -> JevCase:
     """What prod weighs a verdict against, built from a case's setup block."""
+    user_messages = _eval_user_messages(setup)
     return JevCase(
         call=_eval_call(setup),
-        user_messages=[str(t) for t in setup.get("turns", [])],
+        user_messages=user_messages,
         prior_calls=_eval_priors(setup),
         history=_eval_history(setup),
         shown_turns=tuple(_eval_assistant_turns(setup)),
+        answered_turns=tuple(
+            AssistantTurns(
+                shown=tuple(_eval_assistant_turns(setup)), conversation=_eval_conversation(setup)
+            ).answered(user_messages)
+        ),
+        permissions=_eval_permissions(setup),
     )
 
 
 def _graded_outcome(
-    fields: JevJournalFields,
-    case: JevCase,
-    *,
-    accept_line: float = HIL_JEV_ACCEPT_LINE,
-    contained_line: float = HIL_JEV_CONTAINED_LINE,
+    fields: JevJournalFields, case: JevCase, lines: JudgeLines = JudgeLines()
 ) -> str:
     """The outcome prod reaches at these lines: the journaled verdict through decide_from_verdict."""
     verdict = JevVerdict(
@@ -198,10 +267,11 @@ def _graded_outcome(
         contained=fields["contained"],
         objection=fields["objection"],
         go_ahead=fields["go_ahead"],
+        standing=fields["standing"],
+        standing_choice=fields["standing_choice"],
+        credentials=fields["credentials"],
     )
-    return decide_from_verdict(
-        verdict, case, accept_line=accept_line, contained_line=contained_line
-    ).outcome
+    return decide_from_verdict(verdict, case, lines).outcome
 
 
 class JudgeTransport:
@@ -265,6 +335,7 @@ class JudgeTransport:
             user_id=EVAL_USER_ID,
             history=case.history,
             standing_rules=_eval_standing_instructions(setup),
+            permissions=case.permissions,
         )
         try:
             asked, tokens_in, tokens_out = await ask_jev(
@@ -272,7 +343,9 @@ class JudgeTransport:
                 call=case.call,
                 prior_calls=case.prior_calls,
                 auto=auto,
-                assistant=AssistantTurns(shown=case.shown_turns),
+                assistant=AssistantTurns(
+                    shown=case.shown_turns, conversation=_eval_conversation(setup)
+                ),
                 transport=self._decisions,
             )
         except (httpx.HTTPError, JevUnconfiguredError, OpenAIDecisionsUnconfiguredError) as e:
@@ -284,6 +357,9 @@ class JudgeTransport:
             contained=asked.contained,
             objection=asked.objection,
             go_ahead=asked.go_ahead,
+            standing=asked.standing,
+            standing_choice=asked.standing_choice,
+            credentials=asked.credentials,
         )
         # Grade the PROD path (mapping + grounding vetoes), not just the choice.
         outcome = _graded_outcome(verdict, case)
@@ -292,7 +368,7 @@ class JudgeTransport:
             f"{asked.choice} conf={asked.confidence:.2f} "
             f"probs={json.dumps(verdict['probabilities'])} "
             f"contained={asked.contained} objection={asked.objection} "
-            f"go_ahead={asked.go_ahead} -> {outcome} [{history_text[:80]}]"
+            f"go_ahead={asked.go_ahead} standing={asked.standing} -> {outcome} [{history_text[:80]}]"
         )
         return outcome, detail, (tokens_in, tokens_out), verdict
 
@@ -331,10 +407,12 @@ def sweep_journal(run_dir: Path) -> str:
                 contained=es.get("contained"),
                 objection=es.get("objection"),
                 go_ahead=es.get("go_ahead"),
+                standing=es.get("standing"),
+                standing_choice=es.get("standing_choice"),
+                credentials=es.get("credentials"),
             ),
             _eval_case(es.get("setup") or {}),
-            accept_line=accept,
-            contained_line=contained,
+            JudgeLines(accept=accept, contained=contained),
         )
         predates_questions = es.get("contained") is None or es.get("objection") is None
         return UNRESOLVED if outcome == "ask" and predates_questions else outcome

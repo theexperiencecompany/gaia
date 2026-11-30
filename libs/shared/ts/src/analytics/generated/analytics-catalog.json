@@ -3982,6 +3982,22 @@
             "title": "Via",
             "type": "string"
           },
+          "standing_scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "task",
+                  "app"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Standing Scope"
+          },
           "approval_id": {
             "anyOf": [
               {

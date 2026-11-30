@@ -433,6 +433,8 @@ _EXPECTED_ALWAYS_GATE_TOOL_NAMES = {
     "update_user_instructions",
     "update_integration_instructions",
     "set_approval_rule",
+    "grant_standing_permission",
+    "revoke_standing_permission",
 }
 
 
@@ -742,6 +744,8 @@ class TestCoreInitializationContract:
             "set_briefing_schedule",
             "manage_linked_account",
             "set_approval_rule",
+            "grant_standing_permission",
+            "revoke_standing_permission",
         ]
         assert {
             tool.name for tool in category.tools if tool.name in hil_constants.ALWAYS_ASK_TOOLS
@@ -751,6 +755,8 @@ class TestCoreInitializationContract:
             "set_selected_voice",
             "set_briefing_schedule",
             "set_approval_rule",
+            "grant_standing_permission",
+            "revoke_standing_permission",
         }
         assert all(tool.destructive is False for tool in category.tools)
 

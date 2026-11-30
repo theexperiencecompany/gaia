@@ -11,11 +11,12 @@ from pydantic import BaseModel
 import pytest
 import time_machine
 
+from app.constants import hil as hil_constants
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import AUTO_ASK_NOTE, HIL_APPROVAL_TIMEOUT_SECONDS, HIL_STATUS_KWARG
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
-from app.models import mail_models
+from app.models import agent_config, hil_models, mail_models
 from app.models.conversation_log_models import ApprovalRequested
 from app.models.hil_models import (
     ApprovalDetail,
@@ -38,6 +39,10 @@ from app.services.hil.when import UserClock
 from app.utils.general_utils import ELLIPSIS
 from app.utils.timezone import Timezone
 from shared.py.approvals import ApprovalOutcome
+from tests.integration_account_factories import (
+    make_integration_account,
+    make_integration_record,
+)
 
 from .conftest import (
     CONVERSATION_ID,
@@ -794,18 +799,31 @@ class TestLedgerAutoMode:
         gate_seams.policy.return_value = "auto"
         messages = [AIMessage(content="Fetched both drafts.")]
 
-        await gate.decide_tool_call(
-            gated_request(
-                messages=messages,
-                assistant_turns=["Drafted the reply to Simonne with the invoice attached."],
-            )
-        )
+        chat: list[agent_config.ConversationLine] = [
+            {
+                "speaker": "assistant",
+                "text": "Drafted the reply to Simonne with the invoice attached.",
+            },
+            {"speaker": "user", "text": "Send"},
+        ]
+
+        await gate.decide_tool_call(gated_request(messages=messages, recent_conversation=chat))
 
         # Kept apart: only what the user saw may ground a pick from a listed result.
         assert gate_seams.judge.await_args.kwargs["assistant"] == intent.AssistantTurns(
             shown=("Drafted the reply to Simonne with the invoice attached.",),
             run=("Fetched both drafts.",),
+            conversation=tuple(chat),
         )
+
+    async def test_a_malformed_conversation_reads_as_none(self, gate_seams: GateSeams) -> None:
+        gate_seams.policy.return_value = "auto"
+
+        await gate.decide_tool_call(
+            gated_request(recent_conversation=[{"speaker": "boss", "text": "send"}])
+        )
+
+        assert gate_seams.judge.await_args.kwargs["assistant"].conversation == ()
 
     async def test_the_judge_reads_the_users_global_and_this_integrations_instructions(
         self, gate_seams: GateSeams
@@ -948,6 +966,108 @@ class TestLedgerAutoMode:
         reader.assert_not_awaited()
         gate_seams.judge.assert_not_awaited()
         gate_seams.ledger.register.assert_awaited_once()
+
+    async def test_the_judge_gets_only_the_permissions_that_reach_this_runs_task(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        mine = hil_models.StandingPermission(
+            id="sp_1",
+            scope=hil_constants.PermissionScope.TASK,
+            todo_id="todo-outreach",
+            integration="gmail",
+            grant="for outreach you don't ask, just send",
+        )
+        elsewhere = mine.model_copy(update={"id": "sp_2", "todo_id": "todo-other"})
+        gate_seams.prefs.side_effect = None
+        gate_seams.prefs.return_value = hil_models.HILPreferences(
+            standing_permissions=[mine, elsewhere]
+        )
+
+        await gate.decide_tool_call(gated_request(active_todo_id="todo-outreach"))
+
+        (context,) = gate_seams.judge.await_args.args
+        assert context.permissions == (
+            intent.GrantedPermission(
+                scope=hil_constants.PermissionScope.TASK,
+                grant="for outreach you don't ask, just send",
+            ),
+        )
+
+    async def test_a_tool_permission_reaches_only_the_call_to_that_tool(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        gate_seams.prefs.side_effect = None
+        gate_seams.prefs.return_value = hil_models.HILPreferences(
+            standing_permissions=[
+                hil_models.StandingPermission(
+                    id=f"sp_{tool}",
+                    scope=hil_constants.PermissionScope.APP,
+                    tool=tool,
+                    grant=f"never ask me before {tool}",
+                )
+                for tool in (GATED_TOOL, "GMAIL_DELETE_THREAD")
+            ]
+        )
+
+        await gate.decide_tool_call(gated_request())
+
+        (context,) = gate_seams.judge.await_args.args
+        assert context.permissions == (
+            intent.GrantedPermission(
+                scope=hil_constants.PermissionScope.APP,
+                grant=f"never ask me before {GATED_TOOL}",
+            ),
+        )
+
+    async def test_a_run_outside_any_task_gets_no_task_permission(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        gate_seams.prefs.side_effect = None
+        gate_seams.prefs.return_value = hil_models.HILPreferences(
+            standing_permissions=[
+                hil_models.StandingPermission(
+                    id="sp_1",
+                    scope=hil_constants.PermissionScope.TASK,
+                    todo_id="todo-outreach",
+                    integration="gmail",
+                    grant="just send",
+                )
+            ]
+        )
+
+        await gate.decide_tool_call(gated_request())
+
+        (context,) = gate_seams.judge.await_args.args
+        assert context.permissions == ()
+
+    async def test_the_users_own_addresses_count_as_known_targets(
+        self, gate_seams: GateSeams
+    ) -> None:
+        """A send that copies the user's other account is to the user, not to a stranger."""
+        gate_seams.policy.return_value = "auto"
+        gate_seams.accounts.side_effect = lambda user_id, integration: (
+            make_integration_record(
+                make_integration_account("ca_1", label="aryan@heygaia.io"),
+                make_integration_account(
+                    "ca_2", label="Work", identity={"email": "dhruv@heygaia.io"}
+                ),
+                user_id=USER_ID,
+            )
+            if (user_id, integration) == (USER_ID, "gmail")
+            else None
+        )
+
+        await gate.decide_tool_call(gated_request(email="me@gaia.dev"))
+
+        call = gate_seams.judge.await_args.kwargs["call"]
+        assert set(call.grounded_targets) >= {
+            "aryan@heygaia.io",
+            "dhruv@heygaia.io",
+            "me@gaia.dev",
+        }
 
     async def test_unreadable_instructions_ask_instead_of_running_unchecked(
         self, gate_seams: GateSeams
