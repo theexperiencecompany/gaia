@@ -531,6 +531,70 @@ class _RateLimited(ScriptedModel):
         )
 
 
+class _CountingApp(_App):
+    """An app whose list call takes a typed count, as Slack's history call does."""
+
+    def tools(self) -> dict[str, BaseTool]:
+        @tool
+        async def list_issues(
+            assignee: Annotated[str, "Who"], count: Annotated[int, "How many"]
+        ) -> str:
+            """List open issues assigned to someone, at most count of them."""
+            self.calls.append({"assignee": assignee, "count": count})
+            return json.dumps({"data": {"issues": self.issues}})
+
+        return {"list_issues": list_issues.model_copy(update={"metadata": _READ_ONLY})}
+
+
+class TestArgsTheModelWroteAsText:
+    @pytest.mark.regression
+    async def test_a_number_the_model_wrote_as_a_string_freezes_as_the_number_its_tool_takes(
+        self,
+    ) -> None:
+        """Regression: Slack never froze, "steps[1].args.count: expected integer, got str"."""
+        app = _CountingApp([_ISSUE])
+        args = {"assignee": "me", "count": "5"}
+        model = _Learner(script=[ScriptedCall("list_issues", args)], report="")
+        report = _report(steps=[{"id": "assigned", "tool": "list_issues", "args": args}])
+        with _seams(app, report, model=model.model_copy(update={"report": report})):
+            learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
+
+        assert learned.freeze_problem is None
+        assert learned.scout is not None and learned.scout.playbook is not None
+        assert learned.scout.playbook.steps == [
+            ToolStep(id="assigned", tool="list_issues", args={"assignee": "me", "count": 5})
+        ]
+
+
+class _Reader(_Learner):
+    """A learner that keeps every tool result it was shown."""
+
+    shown: list[str] = Field(default_factory=list)
+
+    def turn_for(self, messages: Sequence[BaseMessage]) -> AIMessage:
+        self.shown[:] = [m.text for m in messages if isinstance(m, ToolMessage)]
+        return super().turn_for(messages)
+
+
+class TestWhatTheLearnRunReads:
+    @pytest.mark.regression
+    async def test_a_long_result_reaches_the_model_as_a_row_sample_and_still_replays_whole(
+        self,
+    ) -> None:
+        """Regression: one learn read 337k chars of a Linear list into its context."""
+        issues = [{**_ISSUE, "id": f"ENG-{n}", "body": "x" * 1000} for n in range(40)]
+        app = _App(issues)
+        model = _Reader(script=[ScriptedCall("list_issues", {"assignee": "me"})], report=_report())
+        with _seams(app, _report(), model=model):
+            learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
+
+        [shown] = model.shown
+        sample = json.loads(shown)["data"]["issues"]
+        assert len(sample) == scout_constants.SCOUT_LEARN_SAMPLE_ROWS
+        assert len(shown) < scout_constants.SCOUT_LEARN_SAMPLE_ROWS * 1000
+        assert len(learned.signals) == 40
+
+
 class TestTheLearnRun:
     async def test_a_rate_limited_helper_provider_is_finished_by_the_fallback_lane(
         self,

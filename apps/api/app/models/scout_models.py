@@ -279,6 +279,8 @@ class ScoutSkipReason(StrEnum):
 
     FAILED = "failed"
     BUDGET = "budget"
+    #: The brief already started its one learn; this scout learns on a later brief.
+    LEARN_DEFERRED = "learn_deferred"
     #: Learning failed recently; the scout waits out its backoff before learning again.
     BACKOFF = "backoff"
     #: The app did not answer the frozen calls; the scout keeps them for the next brief.
@@ -358,6 +360,8 @@ class RememberedSignal(BaseModel):
     memory: SignalMemoryDocument | None = None
     #: The state memory held before today's, when it moved.
     previous_state: str | None = None
+    #: Read by its scout's first replay after a learn: open before GAIA ever read the app.
+    baseline: bool = False
 
 
 class RefreshedScouts(BaseModel):

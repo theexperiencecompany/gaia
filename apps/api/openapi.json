@@ -24475,6 +24475,7 @@
         "enum": [
           "failed",
           "budget",
+          "learn_deferred",
           "backoff",
           "source_failed",
           "no_read_only_tools",

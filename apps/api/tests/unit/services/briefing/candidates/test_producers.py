@@ -590,6 +590,18 @@ class TestAppSignals:
         assert (found.moved, found.is_repeat) == (False, True)
 
 
+@pytest.mark.regression
+def test_a_row_from_an_apps_first_read_is_never_news() -> None:
+    signal = Signal(
+        integration_id="slack", app="Slack", external_id="C1-9", kind="alert", title="prod stuck"
+    )
+
+    [found] = app_signal_candidates([RememberedSignal(signal=signal, baseline=True)], CLOCK, SINCE)
+
+    assert found.is_news is False
+    assert "already open when GAIA first read Slack" in found.detail
+
+
 def _docs_row(
     external_id: str,
     *,

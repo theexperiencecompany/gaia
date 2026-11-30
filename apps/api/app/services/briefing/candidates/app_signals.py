@@ -75,6 +75,7 @@ def app_signal_candidates(
             ),
             memory=item.memory,
             moved=item.previous_state is not None,
+            baseline=item.baseline,
         )
         for item in sorted(remembered, key=_rank)
         if not _passed_over(item, last_brief)

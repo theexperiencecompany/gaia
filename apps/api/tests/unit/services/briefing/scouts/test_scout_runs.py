@@ -23,7 +23,6 @@ import time_machine
 from app.constants.integrations import IntegrationStatus
 from app.constants.scouts import (
     SCOUT_DAILY_COST_CEILING_USD,
-    SCOUT_LEARN_RESERVATION_USD,
     SCOUT_RELEARN_BACKOFF,
     SCOUT_REPLAY_FAILURES_BEFORE_RELEARN,
     SCOUT_SPEND_MICROS_PER_USD,
@@ -36,6 +35,7 @@ from app.db.repositories.scouts import scouts_repository
 from app.models.payment_models import PlanType
 from app.models.playbook_models import PlaybookBody, ToolStep
 from app.models.scout_models import (
+    RememberedSignal,
     ScoutCriteria,
     ScoutDocument,
     ScoutOutcome,
@@ -335,6 +335,39 @@ class TestScoutSignals:
         assert signals.criteria == {"Linear": line, "GitHub": line}
         assert signals.results == results
 
+    @pytest.mark.regression
+    async def test_the_rows_a_first_learn_reads_are_its_baseline_and_a_replays_are_not(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Regression: a first learn's 33h-old Slack alert led the brief as news."""
+        results = [
+            ScoutResult(
+                integration_id="slack",
+                app="Slack",
+                outcome=ScoutOutcome.LEARNED,
+                signals=[_signal(ScoutIntegration(integration_id="slack", name="Slack"), "old")],
+            ),
+            ScoutResult(
+                integration_id="linear",
+                app="Linear",
+                outcome=ScoutOutcome.REPLAYED,
+                signals=[_signal(LINEAR, "ENG-1")],
+            ),
+        ]
+        monkeypatch.setattr(service, "run_scouts", AsyncMock(return_value=results))
+        monkeypatch.setattr(
+            service,
+            "remember",
+            AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
+        )
+
+        signals = await service.scout_signals(USER, _NOW)
+
+        assert [(r.signal.external_id, r.baseline) for r in signals.remembered] == [
+            ("old", True),
+            ("ENG-1", False),
+        ]
+
 
 class TestRefreshedAheadOfTheBrief:
     async def test_the_brief_takes_the_refreshed_results_once_without_running_a_scout(
@@ -373,7 +406,7 @@ class TestRefreshedAheadOfTheBrief:
 
         [(user_id, sent, seen)] = [call.args for call in remember.await_args_list]
         assert (user_id, [s.external_id for s in sent]) == (USER_ID, ["replayed-1"])
-        assert signals.remembered is remembered
+        assert signals.remembered == remembered
         # Seen when the refresh read them, not when the brief took them: an edit between counts.
         assert before <= seen <= after
 
@@ -735,47 +768,34 @@ class TestAnAppThatDoesNotAnswer:
 
 
 class TestTheDailyCeiling:
-    """The ceiling was read before learns started, so apps connected together overran it."""
-
-    async def test_apps_connected_together_never_overrun_the_ceiling(
-        self, scouts: Scouts, fake_redis: fakeredis.aioredis.FakeRedis
+    async def test_a_brief_starts_one_learn_and_the_others_wait_for_a_later_brief(
+        self, scouts: Scouts
     ) -> None:
-        apps = [ScoutIntegration(f"app-{n}", f"App {n}") for n in range(6)]
-        scouts.integrations = apps
+        scouts.integrations = [ScoutIntegration(f"app-{n}", f"App {n}") for n in range(3)]
 
-        async def learn(
-            user: Any, user_id: str, integration: ScoutIntegration, tools: Any, spend: ScoutSpend
-        ) -> Learned:
-            await asyncio.sleep(0)
-            await spend.book(SCOUT_LEARN_RESERVATION_USD)
-            return Learned(signals=[], scout=_scout(integration))
+        results = await service.run_scouts(USER)
 
-        scouts.learn.side_effect = learn
+        assert sorted(r.skip_reason is ScoutSkipReason.LEARN_DEFERRED for r in results) == [
+            False,
+            True,
+            True,
+        ]
+        assert scouts.learn.await_count == 1
 
-        results = await asyncio.gather(
-            *(service.learn_connected_integration(USER, app.integration_id) for app in apps)
-        )
-
-        budget = SCOUT_DAILY_COST_CEILING_USD // SCOUT_LEARN_RESERVATION_USD
-        assert [r.skip_reason for r in results if r is not None] == [None] * int(budget) + [
-            ScoutSkipReason.BUDGET
-        ] * (len(apps) - int(budget))
-        assert await _tally(fake_redis) == pytest.approx(SCOUT_DAILY_COST_CEILING_USD)
-
-    async def test_a_learn_hands_back_what_it_did_not_spend_so_the_next_may_start(
+    async def test_a_learn_books_what_it_really_cost(
         self, scouts: Scouts, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
         async def learn(*args: Any) -> Learned:
-            await args[-1].book(0.001)
+            await args[-1].book(0.073)
             return Learned(signals=[], scout=_scout(LINEAR))
 
         scouts.learn.side_effect = learn
 
         await service.run_scouts(USER)
 
-        assert await _tally(fake_redis) == pytest.approx(0.001)
+        assert await _tally(fake_redis) == pytest.approx(0.073)
 
-    async def test_a_learn_that_raises_hands_back_its_slice_too(
+    async def test_a_learn_that_raises_books_nothing_it_did_not_spend(
         self, scouts: Scouts, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
         scouts.learn.side_effect = TimeoutError()

@@ -40,7 +40,7 @@ from app.services.briefing.scouts.learn import learn_scout
 from app.services.briefing.scouts.memory import remember
 from app.services.briefing.scouts.metrics import record_scout_turn
 from app.services.briefing.scouts.redis_client import scouts_redis
-from app.services.briefing.scouts.spend import reserve_learn
+from app.services.briefing.scouts.spend import start_learn
 from app.services.briefing.scouts.tools import (
     ScoutIntegration,
     ScoutTools,
@@ -53,6 +53,19 @@ from app.services.user_activity.status import activity_status_of
 from app.services.workflow.playbook.evaluator import PlaceholderError, PlaybookUser
 from app.utils.timezone import Timezone
 from shared.py.wide_events import log
+
+
+@dataclass(slots=True)
+class LearnSlot:
+    """The one learn a brief may start: the first scout that needs one takes it, the rest wait."""
+
+    taken: bool = False
+
+    def take(self) -> bool:
+        if self.taken:
+            return False
+        self.taken = True
+        return True
 
 
 def _playbook_user(user: UserDocument) -> PlaybookUser:
@@ -101,10 +114,16 @@ async def _learn(
     user: UserDocument,
     integration: ScoutIntegration,
     tools: ScoutTools,
+    slot: LearnSlot,
     stale: ScoutDocument | None = None,
 ) -> ScoutResult:
-    """Learn the scout once; a learn that freezes nothing, or raises, starts or extends a backoff."""
-    spend = await reserve_learn(user.id)
+    """Learn the scout once; a learn that freezes nothing, or raises, starts or extends a backoff.
+
+    A brief's second learn waits for a later brief, so one brief never pays for several.
+    """
+    if not slot.take():
+        return _skipped(integration, ScoutSkipReason.LEARN_DEFERRED)
+    spend = await start_learn(user.id)
     if spend is None:
         return _skipped(integration, ScoutSkipReason.BUDGET)
     now = datetime.now(UTC)
@@ -113,8 +132,6 @@ async def _learn(
     except Exception:
         await _record_failed_learn(user.id, tools, stale, now)
         raise
-    finally:
-        await spend.release()
     if learned.scout is None:
         await _record_failed_learn(user.id, tools, stale, now)
     else:
@@ -130,12 +147,16 @@ async def _learn(
 
 
 async def _relearn(
-    user: UserDocument, integration: ScoutIntegration, tools: ScoutTools, scout: ScoutDocument
+    user: UserDocument,
+    integration: ScoutIntegration,
+    tools: ScoutTools,
+    scout: ScoutDocument,
+    slot: LearnSlot,
 ) -> ScoutResult:
     """Learn a stored scout again, unless its last failed learn is still backing off."""
     if scout.next_learn_at is not None and datetime.now(UTC) < scout.next_learn_at:
         return _skipped(integration, ScoutSkipReason.BACKOFF)
-    return await _learn(user, integration, tools, scout)
+    return await _learn(user, integration, tools, slot, scout)
 
 
 async def _source_failed(
@@ -144,6 +165,7 @@ async def _source_failed(
     tools: ScoutTools,
     scout: ScoutDocument,
     exc: ScoutSourceFailed,
+    slot: LearnSlot,
 ) -> ScoutResult:
     """Keep the scout through an app that did not answer; relearn once it has failed for briefs."""
     scout = scout.model_copy(update={"failed_replays": scout.failed_replays + 1})
@@ -155,7 +177,7 @@ async def _source_failed(
         reason=exc.why,
     )
     if scout.failed_replays >= SCOUT_REPLAY_FAILURES_BEFORE_RELEARN:
-        return await _relearn(user, integration, tools, scout)
+        return await _relearn(user, integration, tools, scout, slot)
     return ScoutResult(
         integration_id=integration.integration_id,
         app=integration.name,
@@ -166,7 +188,11 @@ async def _source_failed(
 
 
 async def _replay(
-    user: UserDocument, integration: ScoutIntegration, tools: ScoutTools, scout: ScoutDocument
+    user: UserDocument,
+    integration: ScoutIntegration,
+    tools: ScoutTools,
+    scout: ScoutDocument,
+    slot: LearnSlot,
 ) -> ScoutResult:
     """Replay a watching scout; a moved result shape relearns it, an app that fails keeps it."""
     if scout.playbook is None:
@@ -179,7 +205,7 @@ async def _replay(
             tools.read_only,
         )
     except ScoutSourceFailed as exc:
-        return await _source_failed(user, integration, tools, scout, exc)
+        return await _source_failed(user, integration, tools, scout, exc, slot)
     except PlaceholderError as exc:
         log.warning(
             "briefing.scout_relearn",
@@ -187,7 +213,7 @@ async def _replay(
             reason=str(exc),
             error_type=type(exc).__name__,
         )
-        return await _relearn(user, integration, tools, scout)
+        return await _relearn(user, integration, tools, scout, slot)
     cleared = scout.model_copy(
         update={"failed_replays": 0, "failed_learns": 0, "next_learn_at": None}
     )
@@ -202,7 +228,9 @@ async def _replay(
     )
 
 
-async def _run_scout(user: UserDocument, integration: ScoutIntegration) -> ScoutResult:
+async def _run_scout(
+    user: UserDocument, integration: ScoutIntegration, slot: LearnSlot
+) -> ScoutResult:
     try:
         tools = await scout_tools(user.id, integration.integration_id)
     except MCPIntegrationNotFoundError:
@@ -211,17 +239,17 @@ async def _run_scout(user: UserDocument, integration: ScoutIntegration) -> Scout
         return _skipped(integration, ScoutSkipReason.UNKNOWN_INTEGRATION)
     if not tools.read_only:
         return _skipped(integration, ScoutSkipReason.NO_READ_ONLY_TOOLS)
-    result = await _scouted(user, integration, tools)
+    result = await _scouted(user, integration, tools, slot)
     return result.model_copy(update={"can_write": tools.total > len(tools.read_only)})
 
 
 async def _scouted(
-    user: UserDocument, integration: ScoutIntegration, tools: ScoutTools
+    user: UserDocument, integration: ScoutIntegration, tools: ScoutTools, slot: LearnSlot
 ) -> ScoutResult:
     """Learn, relearn or replay the integration's scout, by what it last froze."""
     scout = await scouts_repository.find_for(user.id, integration.integration_id)
     if scout is None or scout.tool_fingerprint != tools.fingerprint:
-        return await _learn(user, integration, tools)
+        return await _learn(user, integration, tools, slot)
     if scout.status is ScoutStatus.NOTHING_TO_WATCH:
         return ScoutResult(
             integration_id=integration.integration_id,
@@ -229,12 +257,12 @@ async def _scouted(
             outcome=ScoutOutcome.NOTHING_TO_WATCH,
         )
     if scout.status is ScoutStatus.LEARN_FAILED:
-        return await _relearn(user, integration, tools, scout)
-    return await _replay(user, integration, tools, scout)
+        return await _relearn(user, integration, tools, scout, slot)
+    return await _replay(user, integration, tools, scout, slot)
 
 
 async def _scout_turn(
-    user: UserDocument, integration: ScoutIntegration, cap_at: float
+    user: UserDocument, integration: ScoutIntegration, cap_at: float, slot: LearnSlot
 ) -> ScoutResult:
     """Run one scout until its own timeout or the brief's cap_at (loop time), whichever is first.
 
@@ -251,7 +279,7 @@ async def _scout_turn(
     deadline = asyncio.timeout_at(min(turn_ends, cap_at))
     try:
         async with deadline:
-            return await _run_scout(user, integration)
+            return await _run_scout(user, integration, slot)
     except MCP_SIGNED_OUT_ERRORS:
         return _skipped(integration, ScoutSkipReason.SIGNED_OUT)
     except Exception as exc:
@@ -292,12 +320,13 @@ async def run_scouts(user: UserDocument) -> list[ScoutResult]:
         log.set_ns("scouts", skipped=skipped.value)
         return []
     slots = asyncio.Semaphore(SCOUT_CONCURRENCY)
+    learn = LearnSlot()
     cap_at = asyncio.get_running_loop().time() + SCOUT_TIME_CAP.total_seconds()
 
     async def turn(integration: ScoutIntegration) -> ScoutResult:
         # The turn's own timeout starts once it holds a slot; the brief's cap runs throughout.
         async with slots:
-            return await _scout_turn(user, integration, cap_at)
+            return await _scout_turn(user, integration, cap_at, learn)
 
     results = list(await asyncio.gather(*(turn(i) for i in await scout_integrations(user.id))))
     for result in results:
@@ -354,6 +383,12 @@ async def scout_signals(user: UserDocument, now: datetime) -> ScoutSignals:
     results = refreshed.results if refreshed is not None else await run_scouts(user)
     seen = refreshed.fetched_at if refreshed is not None else now
     remembered = await remember(user.id, [s for r in results for s in r.signals], seen)
+    # A first read of an app finds its whole backlog: remembered as seen, never news.
+    first_reads = {r.integration_id for r in results if r.outcome is ScoutOutcome.LEARNED}
+    remembered = [
+        r.model_copy(update={"baseline": True}) if r.signal.integration_id in first_reads else r
+        for r in remembered
+    ]
     criteria = {r.app: r.criteria.line() for r in results if r.criteria is not None}
     return ScoutSignals(remembered=remembered, criteria=criteria, results=results)
 
@@ -370,4 +405,4 @@ async def learn_connected_integration(
     )
     if integration is None:
         return None
-    return await _run_scout(user, integration)
+    return await _run_scout(user, integration, LearnSlot())

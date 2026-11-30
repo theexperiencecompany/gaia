@@ -1,6 +1,6 @@
 """A scout's learn run: a cheap read-only agent finds what needs the user, then its calls freeze.
 
-The run is bounded by steps and wall clock, books its spend to its reserved slice of the
+The run is bounded by steps and wall clock, books its real spend into the day's
 scout tally, and runs read-only: the HIL gate refuses any tool not classified read-only, and
 any call that needs the user's approval, since nobody watches the run to give it. Its
 report names the calls that answered, where their results hold items, and the criteria
@@ -9,7 +9,8 @@ the run's own record, then replayed once with no model so a freeze is known to w
 """
 
 import asyncio
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -34,11 +35,12 @@ from app.models.playbook_models import PlaybookBody, ask_slots
 from app.models.scout_models import ScoutDocument, ScoutReport, ScoutStatus, Signal
 from app.services.briefing.scouts.extract import is_the_user, page_url
 from app.services.briefing.scouts.freeze import LearnCall, freeze_sources, learn_calls
+from app.services.briefing.scouts.sample import sampled_tools
 from app.services.briefing.scouts.spend import ScoutSpend
 from app.services.briefing.scouts.tools import ScoutIntegration, ScoutTools, bound_tools
 from app.services.briefing.scouts.watch import FrozenWatch, read_only_space, watch
 from app.services.workflow.playbook.evaluator import PlaybookUser
-from app.services.workflow.playbook.parser import validate_playbook
+from app.services.workflow.playbook.parser import typed_args, validate_playbook
 from app.services.workflow.playbook.tool_graph import run_tool_graph
 from app.utils.errors import AppError
 from app.utils.markdown_utils import model_from_reply
@@ -134,6 +136,18 @@ def _report_problem(freeze: _Freeze) -> str | None:
     return None
 
 
+def _typed(freeze: _Freeze) -> _Freeze:
+    """Read every call's and step's text args the way their tool reads them."""
+
+    def typed(tool_name: str, args: Mapping[str, object]) -> dict[str, object]:
+        tool = freeze.tools.get(tool_name)
+        return typed_args(args, tool) if tool is not None else dict(args)
+
+    steps = [s.model_copy(update={"args": typed(s.tool, s.args)}) for s in freeze.body.steps]
+    calls = [replace(c, args=typed(c.tool_name, c.args)) for c in freeze.calls]
+    return replace(freeze, body=freeze.body.model_copy(update={"steps": steps}), calls=calls)
+
+
 async def _frozen_replay(
     user: PlaybookUser, user_id: str, integration: ScoutIntegration, freeze: _Freeze
 ) -> list[Signal] | str:
@@ -178,7 +192,7 @@ async def learn_scout(
     tools: ScoutTools,
     spend: ScoutSpend,
 ) -> Learned:
-    """Run the learn agent for one integration on its reserved spend; raise when it could not report."""
+    """Run the learn agent for one integration on the day's scout spend; raise when it could not report."""
     bound = await bound_tools(tools)
     now = datetime.now(UTC)
     prompt = SCOUT_LEARN_PROMPT.format(
@@ -187,7 +201,7 @@ async def learn_scout(
         timezone=user.timezone,
         criterion_chars=SCOUT_CRITERION_MAX_CHARS,
     )
-    text, calls = await _run_agent(user_id, integration, bound, prompt, spend)
+    text, calls = await _run_agent(user_id, integration, sampled_tools(bound), prompt, spend)
     report = _parse_report(text, integration)
     signals = [
         Signal(
@@ -211,7 +225,8 @@ async def learn_scout(
     body = _body(report)
     if body is None:
         return _not_frozen(integration, signals, "the report froze no calls")
-    replayed = await _frozen_replay(user, user_id, integration, _Freeze(report, body, bound, calls))
+    freeze = _typed(_Freeze(report, body, bound, calls))
+    replayed = await _frozen_replay(user, user_id, integration, freeze)
     if isinstance(replayed, str):
         return _not_frozen(integration, signals, replayed)
     scout = ScoutDocument(
@@ -219,7 +234,7 @@ async def learn_scout(
         integration_id=integration.integration_id,
         status=ScoutStatus.WATCHING,
         tool_fingerprint=tools.fingerprint,
-        playbook=body,
+        playbook=freeze.body,
         sources=report.sources,
         criteria=report.criteria,
         learned_at=now,

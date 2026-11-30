@@ -2,6 +2,7 @@
 
 from app.db.repositories.users import user_repository
 from app.db.repositories.workflows import workflow_repository
+from app.services.briefing.scouts.lifecycle import forget_integration
 from app.services.briefing.scouts.service import learn_connected_integration, refresh_scouts
 from app.utils.occurrence import occurrence_stamp
 from app.workers.task_envelope import ArqJobContext
@@ -18,6 +19,14 @@ async def learn_scout_task(_ctx: ArqJobContext, user_id: str, integration_id: st
     outcome = result.outcome.value if result is not None else "not_scouted"
     log.set_ns("scouts", learn_outcome=outcome)
     return f"learn_scout {integration_id}: {outcome}"
+
+
+async def forget_scout_task(_ctx: ArqJobContext, user_id: str, integration_id: str) -> str:
+    """Drop a disconnected integration's scout and memory once its reconnect grace is over."""
+    log.set(user_id=user_id, integration_id=integration_id)
+    forgot = await forget_integration(user_id, integration_id)
+    log.set_ns("scouts", forgot=forgot)
+    return f"forget_scout {integration_id}: {'forgot' if forgot else 'reconnected'}"
 
 
 async def refresh_scouts_task(_ctx: ArqJobContext, workflow_id: str, scheduled_for: int) -> str:
