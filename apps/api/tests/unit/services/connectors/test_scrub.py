@@ -107,11 +107,12 @@ def test_a_long_run_is_redacted_only_when_it_has_a_digit_or_mixed_case(
 
 def test_kept_values_survive_while_the_rest_of_the_text_is_still_redacted() -> None:
     kept = "keepMeKeepMeKeepMeKeepMe1234"
+    also_kept = "alsoKeepMeAlsoKeepMe5678abc"
     secret = "gho_16C7e42F292c6912E7710c838347Ae178B4a"
 
-    out = redact_key_shaped(f"{kept} {secret} {kept}", keep=[kept])
+    out = redact_key_shaped(f"{kept} {secret} {also_kept}", keep=[kept, also_kept])
 
-    assert out == f"{kept} {CONNECTOR_REDACTION} {kept}"
+    assert out == f"{kept} {CONNECTOR_REDACTION} {also_kept}"
 
 
 def test_an_unknown_token_is_redacted_but_a_kept_link_and_plain_words_are_not() -> None:
