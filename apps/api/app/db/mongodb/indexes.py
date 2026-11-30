@@ -999,10 +999,15 @@ async def create_pending_brief_item_indexes() -> None:
 
 
 async def create_scout_indexes() -> None:
-    """Index scouts on their per-user business key, unique: one scout per user and integration."""
+    """Index scouts on their per-user business key, unique, and on the recipe each replays; recipes on theirs."""
+    scouts = get_async_collection("scouts")
     try:
-        await get_async_collection("scouts").create_index(
-            [("user_id", 1), ("integration_id", 1)], unique=True
+        await asyncio.gather(
+            scouts.create_index([("user_id", 1), ("integration_id", 1)], unique=True),
+            scouts.create_index("recipe_id", sparse=True),
+            get_async_collection("scout_recipes").create_index(
+                [("integration_id", 1), ("tool_fingerprint", 1), ("user_id", 1)], unique=True
+            ),
         )
     except Exception as e:
         log.error(

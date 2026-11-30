@@ -220,6 +220,7 @@ def _answers(**overrides: float) -> dict[Judgment, float]:
         Judgment.OFFICIAL: 0.05,
         Judgment.RELEVANT: 0.05,
         Judgment.BULK: 0.05,
+        Judgment.NAMES_DEADLINE_OR_PERSON: 0.05,
     }
     answers.update({Judgment(k): p for k, p in overrides.items()})
     return answers
@@ -241,3 +242,32 @@ def test_bulk_mail_from_a_person_on_another_topic_is_junk() -> None:
     verdict = _verdict(is_person=0.95, relevant=0.05, bulk=0.95)
 
     assert (verdict.bucket, verdict.skips) == (DeskBucket.JUNK, True)
+
+
+@pytest.mark.regression
+def test_an_automated_security_alert_that_names_no_deadline_or_person_is_fyi_not_a_todo() -> None:
+    """Regression: a WorkOS Radar alert became a todo on the user's list."""
+    verdict = _verdict(reports_issue=0.95, asks_user=0.9, relevant=0.6, deadline_or_person=0.05)
+
+    assert verdict.bucket is DeskBucket.FYI
+
+
+def test_an_automated_notice_that_asks_by_a_deadline_is_still_an_act() -> None:
+    verdict = _verdict(reports_issue=0.95, asks_user=0.9, deadline_or_person=0.9)
+
+    assert verdict.bucket is DeskBucket.ACT
+
+
+def test_a_person_reporting_an_issue_is_an_act_without_a_deadline() -> None:
+    verdict = _verdict(is_person=0.95, reports_issue=0.95, deadline_or_person=0.05)
+
+    assert verdict.bucket is DeskBucket.ACT
+
+
+@pytest.mark.regression
+async def test_gaias_own_mail_is_junk_without_asking_jev(seams: SimpleNamespace) -> None:
+    """Regression: GAIA's own "daily brief" email became a todo."""
+    verdict = await email_verdict(USER_ID, "m1", EMAIL, thread=None, from_gaia=True)
+
+    assert (verdict.bucket, verdict.skips) == (DeskBucket.JUNK, True)
+    assert seams.jev.call_count == 0

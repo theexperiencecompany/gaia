@@ -7,7 +7,6 @@ from langchain_core.exceptions import OutputParserException
 from pydantic import ValidationError
 import pytest
 
-from app.constants.briefing import BriefingFrequency
 from app.constants.error_codes import BRIEFS_OFF
 from app.constants.public_pages import PUBLIC_LIST_CACHE_PREFIXES, PublicPageDomain
 from app.constants.trigger_gates import GateAuthor
@@ -63,6 +62,7 @@ from app.utils.errors import AppError
 from app.utils.exceptions import TriggerRegistrationError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.triggers import TriggerGateEdited
+from tests.brief_schedule_helpers import NO_BRIEFS
 from tests.briefing_helpers import briefs_on
 from tests.helpers import UNKNOWN_USER_ID, users_get
 
@@ -656,9 +656,7 @@ class TestBriefDeliveryWhileBriefsOff:
     def _briefs_are_off(self):
         with (
             patch("app.utils.auth_utils.user_repository.get", new=users_get),
-            patch.object(
-                briefing_state_repository, "state_for", new=briefs_on(BriefingFrequency.OFF)
-            ),
+            patch.object(briefing_state_repository, "state_for", new=briefs_on(NO_BRIEFS)),
         ):
             yield
 

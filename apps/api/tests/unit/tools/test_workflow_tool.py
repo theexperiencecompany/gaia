@@ -6,7 +6,6 @@ from uuid import UUID
 
 import pytest
 
-from app.constants.briefing import BriefingFrequency
 from app.constants.error_codes import BRIEFS_OFF
 from app.constants.integrations import (
     MAX_INTEGRATION_SEARCH_RESULTS,
@@ -17,6 +16,7 @@ from app.constants.log_tags import LogTag
 from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
+from app.models.brief_settings_models import BriefingSchedule
 from app.models.trigger_config import TriggerSearchResult
 from app.models.workflow_card_models import WorkflowDraftData
 from app.models.workflow_models import TriggerType
@@ -31,6 +31,7 @@ from app.schemas.integrations.responses import (
 import app.services.workflow.service  # noqa: F401  # side-effect import breaks the documented circular-dependency chain
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.workflows import WorkflowCreated
+from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY
 from tests.briefing_helpers import briefs_on
 from tests.helpers import captured_wide_event
 
@@ -198,17 +199,15 @@ class TestCreateWorkflow:
         else:
             wait.assert_not_awaited()
 
-    @pytest.mark.parametrize(
-        "frequency", [BriefingFrequency.OFF, BriefingFrequency.WEEKLY_ONLY], ids=["off", "weekly"]
-    )
+    @pytest.mark.parametrize("briefs", [NO_BRIEFS, WEEKLY_ONLY], ids=["off", "weekly"])
     async def test_a_brief_workflow_with_no_daily_brief_is_refused_with_what_to_ask(
-        self, frequency: BriefingFrequency
+        self, briefs: BriefingSchedule
     ) -> None:
         """Regression: with no daily brief the agent saved a brief workflow whose results were lost."""
         from app.agents.tools.workflow_tool import create_workflow
 
         with (
-            patch.object(briefing_state_repository, "state_for", new=briefs_on(frequency)),
+            patch.object(briefing_state_repository, "state_for", new=briefs_on(briefs)),
             patch(f"{MODULE}.current_stream_writer", return_value=_writer_mock()),
             patch(f"{MODULE}.WorkflowSubagentRunner") as mock_runner,
         ):

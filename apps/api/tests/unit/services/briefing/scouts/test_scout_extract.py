@@ -60,6 +60,7 @@ class TestReadingItems:
             "author": None,
             "created_at": None,
             "updated_at": None,
+            "thread": None,
         }
         assert signal.due_at == datetime(2026, 10, 30, tzinfo=UTC)
 
@@ -465,3 +466,14 @@ class TestAMovedShape:
             "the app's result no longer has the shape the scout froze",
             "relearn the scout against the app's current results",
         )
+
+
+def test_an_item_carries_the_thread_its_learned_path_names() -> None:
+    source = SOURCE.model_copy(
+        update={"fields": SOURCE.fields.model_copy(update={"thread": "repo.id"})}
+    )
+    values = {"reviews": {"items": [_pr(7, repo={"id": 4410})]}}
+
+    [signal] = extract_signals(GITHUB, [source], values)
+
+    assert signal.thread == "4410"

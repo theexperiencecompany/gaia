@@ -24,8 +24,8 @@ from app.api.v1.endpoints.briefings import (
 from app.config.settings import settings
 from app.constants.briefing import (
     DAILY_BRIEFING_WORKFLOW_KEY,
-    BriefingFrequency,
     BriefingKind,
+    DailyBriefDays,
     EditionChoice,
     EditionFamily,
 )
@@ -40,7 +40,6 @@ from app.models.brief_payload_models import BriefingMood, BriefingPayload
 from app.models.brief_settings_models import (
     BriefingEditions,
     BriefingEditionsUpdate,
-    BriefingSchedule,
     BriefingScheduleUpdate,
 )
 from app.models.brief_view_models import BriefCard, Postmark, PostmarksResponse
@@ -51,12 +50,17 @@ from app.services.briefing.view import briefing_card
 from app.workers.brief_slots import slot_minute
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.briefings import BriefingOpened, BriefingPostmarksViewed
+from tests.brief_schedule_helpers import make_schedule
 from tests.conftest import FAKE_USER
 from tests.helpers import captured_wide_event
 
 BASE = "/api/v1/briefings"
 MODULE = "app.api.v1.endpoints.briefings"
 FAKE_USER_ID = FAKE_USER.user_id
+_DEFAULT_SCHEDULE_JSON = {
+    "daily": {"enabled": True, "days": "every_day", "hour": 8, "channels": ["email", "chat"]},
+    "weekly": {"enabled": True, "channels": ["email"]},
+}
 
 
 def _brief(*, opened: bool) -> BriefingModel:
@@ -323,7 +327,9 @@ def _state(**fields: object) -> BriefingStateDocument:
 
 
 class TestBriefingScheduleEndpoints:
-    async def test_an_unset_user_reads_daily_at_8(self, client: AsyncClient) -> None:
+    async def test_an_unset_user_reads_daily_at_8_with_the_weekly_digest(
+        self, client: AsyncClient
+    ) -> None:
         daily = MagicMock(system_workflow_key=DAILY_BRIEFING_WORKFLOW_KEY, activated=True)
         daily.trigger_config.next_run = datetime(2026, 10, 15, 2, 30, tzinfo=UTC)
         with (
@@ -341,8 +347,7 @@ class TestBriefingScheduleEndpoints:
         get.assert_awaited_once_with(FAKE_USER_ID)
         assert response.status_code == 200
         assert response.json() == {
-            "frequency": "daily",
-            "hour": 8,
+            **_DEFAULT_SCHEDULE_JSON,
             "paused_for_plan": False,
             "next_daily_brief_at": "2026-10-15T02:30:00Z",
             "has_daily_brief": True,
@@ -364,8 +369,7 @@ class TestBriefingScheduleEndpoints:
             response = await client.get(f"{BASE}/schedule")
 
         assert response.json() == {
-            "frequency": "daily",
-            "hour": 8,
+            **_DEFAULT_SCHEDULE_JSON,
             "paused_for_plan": True,
             "next_daily_brief_at": None,
             "has_daily_brief": True,
@@ -386,7 +390,7 @@ class TestBriefingScheduleEndpoints:
     async def test_an_update_goes_through_the_one_schedule_setter_and_echoes_it(
         self, client: AsyncClient
     ) -> None:
-        wanted = BriefingSchedule(frequency=BriefingFrequency.WEEKDAYS, hour=7)
+        wanted = make_schedule(days=DailyBriefDays.WEEKDAYS, hour=7)
         with (
             patch(PAID, new_callable=AsyncMock, return_value=False),
             patch(f"{MODULE}.set_briefing_schedule", new_callable=AsyncMock) as setter,
@@ -399,13 +403,12 @@ class TestBriefingScheduleEndpoints:
         ):
             response = await client.put(
                 f"{BASE}/schedule",
-                json={"frequency": "weekdays", "hour": 7},
+                json=wanted.model_dump(mode="json"),
             )
 
         assert response.status_code == 200
         assert response.json() == {
-            "frequency": "weekdays",
-            "hour": 7,
+            **wanted.model_dump(mode="json"),
             "paused_for_plan": True,
             "next_daily_brief_at": None,
             "has_daily_brief": True,
@@ -413,42 +416,61 @@ class TestBriefingScheduleEndpoints:
         }
         setter.assert_awaited_once_with(
             FAKE_USER_ID,
-            BriefingFrequency.WEEKDAYS,
+            wanted,
             "settings",
-            hour=7,
             workflow_deliveries={},
         )
         get_user.assert_awaited_once_with(FAKE_USER_ID)
 
-    async def test_new_deliveries_are_refused_unless_briefs_are_being_turned_off(
+    async def test_new_deliveries_are_refused_unless_every_brief_is_being_turned_off(
         self, client: AsyncClient
     ) -> None:
         with patch(f"{MODULE}.set_briefing_schedule", new_callable=AsyncMock) as setter:
             response = await client.put(
                 f"{BASE}/schedule",
-                json={"frequency": "daily", "hour": 7, "workflow_deliveries": {"wf-1": "now"}},
+                json={**_DEFAULT_SCHEDULE_JSON, "workflow_deliveries": {"wf-1": "now"}},
             )
 
         assert response.status_code == 422
-        assert "workflow_deliveries is only accepted when frequency is off" in response.text
+        assert (
+            "workflow_deliveries is only accepted when daily and weekly are both off"
+            in response.text
+        )
         setter.assert_not_awaited()
 
-    def test_the_refusal_names_exactly_why_deliveries_were_refused(self) -> None:
+    @pytest.mark.parametrize(("daily", "weekly"), [(True, True), (True, False), (False, True)])
+    def test_the_refusal_names_exactly_why_deliveries_were_refused(
+        self, daily: bool, weekly: bool
+    ) -> None:
+        schedule = make_schedule(daily=daily, weekly=weekly)
         with pytest.raises(ValidationError) as refused:
             BriefingScheduleUpdate(
-                frequency=BriefingFrequency.DAILY,
-                hour=7,
+                daily=schedule.daily,
+                weekly=schedule.weekly,
                 workflow_deliveries={"wf-1": WorkflowDelivery.NOW},
             )
 
         assert [error["msg"] for error in refused.value.errors()] == [
-            "Value error, workflow_deliveries is only accepted when frequency is off"
+            "Value error, workflow_deliveries is only accepted when daily and weekly are both off"
         ]
 
     @pytest.mark.parametrize(
-        "body", [{"frequency": "hourly", "hour": 7}, {"frequency": "daily", "hour": 24}]
+        "body",
+        [
+            {
+                **_DEFAULT_SCHEDULE_JSON,
+                "daily": {**_DEFAULT_SCHEDULE_JSON["daily"], "days": "hourly"},
+            },
+            {**_DEFAULT_SCHEDULE_JSON, "daily": {**_DEFAULT_SCHEDULE_JSON["daily"], "hour": 24}},
+            {
+                **_DEFAULT_SCHEDULE_JSON,
+                "daily": {**_DEFAULT_SCHEDULE_JSON["daily"], "channels": ["sms"]},
+            },
+            {"daily": _DEFAULT_SCHEDULE_JSON["daily"]},
+        ],
+        ids=["unknown-days", "hour-24", "unknown-channel", "weekly-missing"],
     )
-    async def test_an_unknown_frequency_or_hour_is_refused_before_anything_is_stored(
+    async def test_an_invalid_or_partial_schedule_is_refused_before_anything_is_stored(
         self, client: AsyncClient, body: dict[str, object]
     ) -> None:
         with patch(f"{MODULE}.set_briefing_schedule", new_callable=AsyncMock) as setter:
@@ -515,7 +537,8 @@ class TestBriefingEditionsEndpoints:
         (
             "update_briefing_schedule",
             lambda: update_briefing_schedule(
-                BriefingScheduleUpdate(frequency=BriefingFrequency.DAILY, hour=7), user=FAKE_USER
+                BriefingScheduleUpdate(daily=make_schedule().daily, weekly=make_schedule().weekly),
+                user=FAKE_USER,
             ),
         ),
         ("read_briefing_editions", lambda: read_briefing_editions(user=FAKE_USER)),
