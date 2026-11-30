@@ -27,6 +27,7 @@ from app.models.connector_login import (
     CliLoginWaiting,
 )
 from app.models.connector_models import CliConnectorSpec, ConnectorSpec
+from app.models.connector_terminal import ConnectorTerminal
 from app.models.integration_models import Integration
 from app.schemas.integrations.responses import ConnectIntegrationResponse
 from app.services.connectors import cli_login
@@ -347,7 +348,9 @@ async def test_a_follow_up_run_starts_once_the_first_exits_and_waits_for_approva
         await h.finished()
 
     assert session.started == [("gh", "login", "--complete-device")]
-    assert isinstance(await login_status(USER_ID, CONNECTOR_ID), CliLoginConnected)
+    ended = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(ended, CliLoginConnected) and ended.terminal is not None
+    assert ended.terminal.command == "gh login && gh login --complete-device"
 
 
 async def test_a_refused_code_is_shown_and_the_next_one_finishes_the_login(
@@ -533,6 +536,7 @@ async def test_a_login_that_crashes_fails_on_the_card_and_still_reports_why(
 
     state = await login_status(USER_ID, CONNECTOR_ID)
     assert isinstance(state, CliLoginFailed) and "broke on GAIA's side" in state.error
+    assert state.terminal is not None and state.terminal.stdout == _GH_OUTPUT
     assert (h.ended().outcome, h.ended().failure) == ("failed", "crashed")
 
 
@@ -1011,6 +1015,7 @@ async def test_the_terminal_shows_the_command_and_its_output_while_the_user_appr
     assert waiting.terminal.command == "gh auth login --web --hostname github.com"
     assert waiting.terminal.stdout == _GH_OUTPUT
     assert waiting.terminal.exit_code is None
+    assert waiting.terminal.stderr == ""
     ended = await login_status(USER_ID, CONNECTOR_ID)
     assert ended is not None and ended.terminal is not None
     assert (ended.terminal.stdout, ended.terminal.exit_code) == (_GH_OUTPUT, 0)
@@ -1092,3 +1097,76 @@ async def test_a_token_printed_before_the_cli_saves_it_is_never_in_a_polled_stat
     assert saved
     assert all(_TOKEN not in state for state in saved)
     assert "https://github.com/login/device" in saved[-1]
+
+
+_KEY_SHAPED_LINK = "https://login.example.com/device/Abc123Def456Ghi789Jkl012Mno"
+_KEY_SHAPED_CODE = "Zx9Zx9Zx9Zx9Zx9Zx9Zx9Zx9Zx9"
+
+
+async def test_the_link_and_code_the_card_shows_stay_readable_in_the_terminal(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    spec = _with_login(code_pattern=r"code: (\S+)")
+    output = f"Open {_KEY_SHAPED_LINK}\ncode: {_KEY_SHAPED_CODE}\n"
+    session = _Session([_Command([output], waits=True)])
+    async with _harness(spec, _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        waiting = await _until(_waiting)
+        session.approved.set()
+        await h.finished()
+
+    assert _stdout(waiting) == output
+
+
+async def test_a_token_the_cli_prints_beside_a_code_less_link_is_still_redacted(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    printed = "ghp1abcdefghijklmnXXXXopqrstuvwx"
+    session = _Session([_Command([f"Open {_KEY_SHAPED_LINK}\ntoken: {printed}\n"], waits=True)])
+    async with _harness(_with_login(), _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        state = await _until(lambda s: "token:" in _stdout(s))
+        session.approved.set()
+        await h.finished()
+
+    assert printed not in _stdout(state)
+    assert f"Open {_KEY_SHAPED_LINK}\ntoken: [REDACTED]\n" == _stdout(state)
+
+
+async def test_a_sign_in_that_lost_its_driver_keeps_what_the_terminal_showed(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    shown = ConnectorTerminal(
+        command="gh auth login", stdout="Open the link\n", stderr="", exit_code=None
+    )
+    past = CliLoginWaiting(
+        session_id="s-3",
+        expires_at=datetime.now(UTC) - timedelta(seconds=1),
+        verification_url="https://github.com/login/device",
+        terminal=shown,
+    )
+    await cli_login._save(USER_ID, CONNECTOR_ID, past)
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+
+    assert isinstance(state, CliLoginTimedOut) and state.terminal == shown
+
+
+async def test_a_cancelled_sign_in_keeps_what_the_terminal_showed(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    shown = ConnectorTerminal(
+        command="gh auth login", stdout="Open the link\n", stderr="", exit_code=None
+    )
+    live = CliLoginWaiting(
+        session_id="s-4",
+        expires_at=datetime.now(UTC) + timedelta(minutes=5),
+        verification_url="https://github.com/login/device",
+        terminal=shown,
+    )
+    await cli_login._save(USER_ID, CONNECTOR_ID, live)
+
+    await cancel_login(USER_ID, CONNECTOR_ID)
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(state, CliLoginCancelled) and state.terminal == shown
