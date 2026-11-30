@@ -22,7 +22,7 @@ def _sampled(value: object) -> object:
         return [_sampled(item) for item in value[:SCOUT_LEARN_SAMPLE_ROWS]]
     if isinstance(value, dict):
         return {key: _sampled(item) for key, item in value.items()}
-    if isinstance(value, str) and len(value) > SCOUT_LEARN_SAMPLE_TEXT_CHARS:
+    if isinstance(value, str):
         return value[:SCOUT_LEARN_SAMPLE_TEXT_CHARS]
     return value
 
@@ -34,7 +34,7 @@ def row_sample(result: object) -> str:
         parsed = json.loads(text)
     except json.JSONDecodeError:
         return text[:SCOUT_LEARN_SAMPLE_CHARS]
-    return json.dumps(_sampled(parsed), default=str)
+    return json.dumps(_sampled(parsed))
 
 
 class _SampledTool(BaseTool):

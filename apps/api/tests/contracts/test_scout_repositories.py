@@ -199,6 +199,14 @@ class TestScoutRecipes:
         assert await recipes.find_shared("linear", "fp-1") == shared
         assert await recipes.find_shared("linear", "fp-2") is None
 
+    async def test_a_recipe_is_stored_as_its_fields_under_mongos_own_id_only(
+        self, recipes, raw_collection
+    ):
+        await recipes.store(_recipe(user_id="owner"))
+
+        [stored] = await raw_collection.find({}).to_list(None)
+        assert set(stored) == {"_id"} | set(ScoutRecipeDocument.model_fields) - {"id"}
+
     async def test_a_relearn_replaces_the_recipe_in_place_and_clears_its_failures(
         self, recipes, raw_collection
     ):

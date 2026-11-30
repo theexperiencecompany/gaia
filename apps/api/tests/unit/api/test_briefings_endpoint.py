@@ -438,11 +438,15 @@ class TestBriefingScheduleEndpoints:
         )
         setter.assert_not_awaited()
 
-    def test_the_refusal_names_exactly_why_deliveries_were_refused(self) -> None:
+    @pytest.mark.parametrize(("daily", "weekly"), [(True, True), (True, False), (False, True)])
+    def test_the_refusal_names_exactly_why_deliveries_were_refused(
+        self, daily: bool, weekly: bool
+    ) -> None:
+        schedule = make_schedule(daily=daily, weekly=weekly)
         with pytest.raises(ValidationError) as refused:
             BriefingScheduleUpdate(
-                daily=make_schedule().daily,
-                weekly=make_schedule().weekly,
+                daily=schedule.daily,
+                weekly=schedule.weekly,
                 workflow_deliveries={"wf-1": WorkflowDelivery.NOW},
             )
 
