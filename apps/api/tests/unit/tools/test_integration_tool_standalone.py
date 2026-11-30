@@ -149,6 +149,29 @@ class TestListIntegrations:
     @patch(f"{MODULE}.user_integration_repository")
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.check_multiple_integrations_status", new_callable=AsyncMock)
+    @patch("app.config.oauth_config.OAUTH_INTEGRATIONS", [_make_integration("gmail", "Gmail")])
+    async def test_a_listing_that_does_not_ask_for_the_card_never_draws_it(
+        self,
+        mock_status: AsyncMock,
+        mock_gsw: MagicMock,
+        mock_repo: MagicMock,
+        mock_int_repo: MagicMock,
+    ) -> None:
+        writer = _writer()
+        mock_gsw.return_value = writer
+        mock_status.return_value = {"gmail": True}
+        mock_repo.list_for_user = AsyncMock(return_value=[])
+
+        await list_integrations.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool.coroutine exists only at runtime; stubs omit it
+            config=_cfg(), search_public_query=None
+        )
+
+        writer.assert_not_called()
+
+    @patch(f"{MODULE}.integration_repository")
+    @patch(f"{MODULE}.user_integration_repository")
+    @patch(f"{MODULE}.current_stream_writer")
+    @patch(f"{MODULE}.check_multiple_integrations_status", new_callable=AsyncMock)
     @patch("app.config.oauth_config.OAUTH_INTEGRATIONS", [])
     async def test_happy_path_empty_stamps_the_wide_event(
         self,
@@ -921,5 +944,7 @@ class TestSuggestIntegrations:
         # Check it passed search_public_query
         call_args = mock_list.ainvoke.call_args
         assert call_args[0][0]["search_public_query"] == "email tools"
+        # A search the user asked for is shown as a card.
+        assert call_args[0][0]["show_card"] is True
         # The user's run reaches the listing: it reads the user id from it.
         assert call_args.kwargs["config"]["configurable"]["user_id"] == FAKE_USER_ID
