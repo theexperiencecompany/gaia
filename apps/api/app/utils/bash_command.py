@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import re
+import shlex
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel
@@ -9,7 +10,8 @@ from pydantic import BaseModel
 BASH_TOOL_NAME = "bash"
 BASH_COMMAND_INPUT = "command"
 
-_COMMAND_OPERATORS = ("&&", "||", ";", "|", "&", "\n")
+_PUNCTUATION = ";<>|&\n"
+_REDIRECT_OPERATOR = re.compile(r"[<>]")
 _ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _DURATION = re.compile(r"^\d+(\.\d+)?[smhd]?$")
 _REDIRECT = re.compile(r"^\d*[<>]")
@@ -137,50 +139,30 @@ class BashCommandDescription(BaseModel):
 
 
 def _split_commands(line: str) -> list[list[str]]:
-    """Split a shell line into commands, each a list of raw words; quotes and escapes stay inside their word."""
+    """Split a shell line into commands, each a list of raw words; quotes stay inside their word."""
+    lexer = shlex.shlex(line, punctuation_chars=_PUNCTUATION)
+    lexer.whitespace = " \t\r"
+    lexer.whitespace_split = True
     commands: list[list[str]] = []
     words: list[str] = []
-    word = ""
-    quote: str | None = None
-
-    def end_word() -> None:
-        nonlocal word
-        if word:
-            words.append(word)
-        word = ""
-
-    def end_command() -> None:
-        nonlocal words
-        end_word()
-        if words:
-            commands.append(words)
-        words = []
-
-    i = 0
-    while i < len(line):
-        char = line[i]
-        if quote:
-            word += char
-            if char == "\\" and quote == '"' and i + 1 < len(line):
-                i += 1
-                word += line[i]
-            elif char == quote:
-                quote = None
-        elif char == "\\" and i + 1 < len(line):
-            i += 1
-            word += char + line[i]
-        elif char in "\"'`":
-            quote = char
-            word += char
-        elif operator := next((op for op in _COMMAND_OPERATORS if line.startswith(op, i)), None):
-            end_command()
-            i += len(operator) - 1
-        elif char.isspace():
-            end_word()
-        else:
-            word += char
-        i += 1
-    end_command()
+    try:
+        for token in lexer:
+            if _REDIRECT_OPERATOR.search(token):
+                if words and words[-1].isdigit():
+                    words[-1] += token
+                else:
+                    words.append(token)
+            elif all(char in _PUNCTUATION for char in token):
+                if words:
+                    commands.append(words)
+                words = []
+            else:
+                words.append(token)
+    except ValueError:
+        # A command still being typed ends inside a quote: its open word is what it has so far.
+        words.append(lexer.token)
+    if words:
+        commands.append(words)
     return commands
 
 
@@ -258,7 +240,7 @@ def _parse_url(value: str) -> tuple[str, str, str] | None:
     if not hostname:
         return None
     host = f"{hostname}:{port}" if port is not None else hostname
-    return host, hostname, "" if parts.path in ("", "/") else parts.path
+    return host, hostname, "" if parts.path == "/" else parts.path
 
 
 def _url_target(word: str) -> tuple[str | None, str]:
@@ -279,9 +261,9 @@ def _url_target(word: str) -> tuple[str | None, str]:
 def _split_flag(arg: str) -> tuple[str, str | None]:
     """Split a flag token into its name and the value written onto it (--data=x, -dx), if any."""
     if arg.startswith("--"):
-        equals = arg.find("=")
-        return (arg[:equals], arg[equals + 1 :]) if equals > 0 else (arg, None)
-    return arg[:2], arg[2:] if len(arg) > 2 else None
+        name, equals, value = arg.partition("=")
+        return (name, value) if equals else (arg, None)
+    return arg[:2], arg[2:] or None
 
 
 @dataclass(frozen=True)
@@ -293,8 +275,8 @@ class _HttpArgs:
 
 def _scan_http_args(spec: _HttpFlagSpec, args: list[str]) -> _HttpArgs:
     """Scan one HTTP client invocation for its method flag, whether a body flag was given, and its plain words."""
-    flag_method: str | None = None
-    body_flag = False
+    flag_method: str | None = None  # pragma: no mutate — an empty method reads as none
+    body_flag = False  # pragma: no mutate — None is as false as False
     words: list[str] = []
     i = 0
     while i < len(args):
@@ -327,7 +309,7 @@ def _describe_http_request(
     scanned = _scan_http_args(spec, args)
     words = list(scanned.words)
     httpie = program in _HTTPIE_CLIENTS
-    positional_method: str | None = None
+    positional_method: str | None = None  # pragma: no mutate — an empty method reads as none
     if httpie and len(words) > 1 and _HTTP_METHOD_WORD.match(words[0]):
         positional_method = words.pop(0)
     if httpie:

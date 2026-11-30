@@ -163,7 +163,7 @@ function LoginRow({
             <GlobalIcon className="size-4 shrink-0 text-zinc-500" />
           ) : (
             <Image
-              src={faviconUrl(encodeURIComponent(login.domain), 64)}
+              src={faviconUrl(login.domain, 64)}
               alt=""
               width={32}
               height={32}

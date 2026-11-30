@@ -225,7 +225,6 @@ score:Security=96
 /automate/zoom-drive	content/keyword-stuffing/keyword-stuffing	drive
 /automate/zoom-figma	content/keyword-stuffing/keyword-stuffing	figma
 /automate/zoom-figma	content/keyword-stuffing/keyword-stuffing	zoom
-/automate/zoom-notion	content/keyword-stuffing/keyword-stuffing	notion
 /automate/zoom-teams	content/keyword-stuffing/keyword-stuffing	microsoft
 /best-ai-email-assistant	content/keyword-stuffing/keyword-stuffing	email
 /blog	a11y/duplicate-id-aria/duplicate-id-aria	"react-aria-*" (not found)
@@ -555,7 +554,6 @@ score:Security=96
 /es/automate/google-calendar-clickup	content/keyword-stuffing/keyword-stuffing	calendar
 /es/automate/google-calendar-clickup	content/keyword-stuffing/keyword-stuffing	clickup
 /es/automate/google-calendar-clickup	content/keyword-stuffing/keyword-stuffing	google
-/es/automate/google-calendar-drive	content/keyword-stuffing/keyword-stuffing	drive
 /es/automate/google-calendar-drive	content/keyword-stuffing/keyword-stuffing	google
 /es/automate/google-calendar-figma	content/keyword-stuffing/keyword-stuffing	calendar
 /es/automate/google-calendar-figma	content/keyword-stuffing/keyword-stuffing	dise
@@ -989,7 +987,6 @@ score:Security=96
 /fr/automate/with/zoom	content/keyword-stuffing/keyword-stuffing	zoom
 /fr/automate/with/zoom	content/word-count/word-count
 /fr/automate/zoom-clickup	content/keyword-stuffing/keyword-stuffing	ches
-/fr/automate/zoom-drive	content/keyword-stuffing/keyword-stuffing	drive
 /fr/automate/zoom-teams	content/keyword-stuffing/keyword-stuffing	microsoft
 /fr/compare/airtable	content/keyword-stuffing/keyword-stuffing	airtable
 /fr/compare/category/email	content/keyword-stuffing/keyword-stuffing	email
