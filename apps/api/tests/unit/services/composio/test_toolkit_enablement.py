@@ -1,19 +1,29 @@
 """Enabling a Composio toolkit creates its auth config and makes it connectable on the instance."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import composio_client
 from composio_client.types.toolkit_list_response import Item as ToolkitListItem
+from composio_client.types.toolkit_retrieve_response import ToolkitRetrieveResponse
 import fakeredis.aioredis
 import httpx
 import pytest
 
-from app.config.oauth_config import get_integration_by_id, set_instance_integrations
+from app.config.oauth_config import (
+    get_integration_by_id,
+    set_instance_integrations,
+    set_user_toolkit_integrations,
+)
 from app.config.settings import settings
 from app.constants.cache import MY_INTEGRATIONS_SNAPSHOT_KEY
+from app.constants.integrations import MAX_USER_ADDED_TOOLKITS, IntegrationStatus
 from app.db.redis import redis_cache
+from app.models.composio_toolkit_models import ComposioToolkitDoc, ToolkitRecord
+from app.models.oauth_models import OAuthIntegration
 from app.models.runtime_models import InstanceSettingsDocument
 from app.schemas.integrations.composio_setup import ComposioToolkit
 from app.services.composio import (
@@ -21,12 +31,19 @@ from app.services.composio import (
     instance_toolkits,
     toolkit_catalog,
     toolkit_enablement,
+    user_toolkits,
 )
 from app.services.composio.auth_config_resolver import resolve_auth_configs
-from app.services.composio.instance_toolkits import InstanceToolkitRecord
-from app.services.composio.toolkit_catalog import catalog_page, search_toolkits
+from app.services.composio.instance_toolkits import build_toolkit_integration
+from app.services.composio.toolkit_catalog import (
+    addable_without_credentials,
+    catalog_page,
+    search_toolkits,
+)
 from app.services.composio.toolkit_enablement import (
+    AddedToolkit,
     AuthPlan,
+    add_toolkit_for_user,
     disable_toolkit,
     enable_toolkit,
     plan_auth,
@@ -34,7 +51,18 @@ from app.services.composio.toolkit_enablement import (
 )
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.utils.errors import AppError
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.integrations import (
+    IntegrationToolkitAdded,
+    IntegrationToolkitEnabled,
+)
+from tests.composio_toolkit_fakes import FakeToolkitsRepository
 from tests.helpers import captured_wide_event
+
+ADMIN = "a" * 24
+U0 = "0" * 24
+U1 = "1" * 24
+U2 = "2" * 24
 
 
 def _item(
@@ -63,23 +91,52 @@ def _item(
     )
 
 
-def _field(name: str, *, secret: bool = False) -> SimpleNamespace:
-    return SimpleNamespace(
-        name=name, display_name=name.replace("_", " ").title(), description=name, is_secret=secret
-    )
+def _field(name: str, *, secret: bool = False) -> dict[str, object]:
+    return {
+        "name": name,
+        "displayName": name.replace("_", " ").title(),
+        "description": name,
+        "required": False,
+        "type": "string",
+        "is_secret": secret,
+    }
 
 
 def _retrieved(
-    *, managed: list[str], mode: str, required: list[SimpleNamespace] | None = None
-) -> SimpleNamespace:
-    creation = SimpleNamespace(
-        required=required or [], optional=[_field("scopes")] if required else []
-    )
-    return SimpleNamespace(
-        composio_managed_auth_schemes=managed,
-        auth_config_details=[
-            SimpleNamespace(mode=mode, fields=SimpleNamespace(auth_config_creation=creation))
-        ],
+    *, managed: list[str], mode: str, required: list[dict[str, object]] | None = None
+) -> ToolkitRetrieveResponse:
+    no_fields: dict[str, list[dict[str, object]]] = {"required": [], "optional": []}
+    creation = {"required": required or [], "optional": [_field("scopes")] if required else []}
+    return ToolkitRetrieveResponse.model_validate(
+        {
+            "deprecated": {"rawProxyInfoByAuthSchemes": [], "toolkitId": "x"},
+            "enabled": True,
+            "is_local_toolkit": False,
+            "name": "x",
+            "slug": "x",
+            "meta": {
+                "available_versions": [],
+                "categories": [],
+                "created_at": "",
+                "description": "",
+                "logo": "",
+                "tools_count": 0,
+                "triggers_count": 0,
+                "updated_at": "",
+                "version": "1",
+            },
+            "composio_managed_auth_schemes": managed,
+            "auth_config_details": [
+                {
+                    "mode": mode,
+                    "name": mode,
+                    "fields": {
+                        "auth_config_creation": creation,
+                        "connected_account_initiation": no_fields,
+                    },
+                }
+            ],
+        }
     )
 
 
@@ -126,7 +183,7 @@ class FakeComposio:
     async def list_toolkits(self) -> list[ToolkitListItem]:
         return CATALOG
 
-    async def get_toolkit(self, slug: str) -> SimpleNamespace:
+    async def get_toolkit(self, slug: str) -> ToolkitRetrieveResponse:
         return RETRIEVED[slug]
 
     async def create_auth_config(self, slug: str, options: dict[str, object]) -> str:
@@ -210,7 +267,7 @@ async def test_enabling_a_toolkit_not_in_code_makes_it_a_connectable_integration
     composio: FakeComposio,
 ) -> None:
     async with captured_wide_event() as event:
-        result = await enable_toolkit("attio", {})
+        result = await enable_toolkit("attio", {}, admin_id=ADMIN)
 
     assert (result.integration_id, result.auth_config_id, result.origin) == (
         "attio",
@@ -224,7 +281,7 @@ async def test_enabling_a_toolkit_not_in_code_makes_it_a_connectable_integration
     assert integration is not None and integration.origin == "instance"
     assert (await resolve_auth_configs())["attio"].auth_config_id == "ac_attio"
     assert await instance_toolkits.stored_toolkits() == {
-        "attio": InstanceToolkitRecord(
+        "attio": ToolkitRecord(
             slug="attio",
             name="Attio",
             description="Attio description",
@@ -252,7 +309,7 @@ async def test_a_toolkit_composio_files_under_no_category_is_stored_uncategorise
     )
     monkeypatch.setattr(composio, "list_toolkits", AsyncMock(return_value=[uncategorised]))
 
-    await enable_toolkit("coda", {})
+    await enable_toolkit("coda", {}, admin_id=ADMIN)
 
     stored = await instance_toolkits.stored_toolkits()
     assert stored["coda"].category == "other"  # Composio's own name for its uncategorised toolkits
@@ -261,7 +318,7 @@ async def test_a_toolkit_composio_files_under_no_category_is_stored_uncategorise
 async def test_enabling_a_built_in_toolkit_sets_up_the_code_integration(
     composio: FakeComposio,
 ) -> None:
-    result = await enable_toolkit("github", {})
+    result = await enable_toolkit("github", {}, admin_id=ADMIN)
 
     assert (result.integration_id, result.origin) == ("github", "code")
     assert (await resolve_auth_configs())["github"].auth_config_id == "ac_github"
@@ -272,7 +329,9 @@ async def test_enabling_a_built_in_toolkit_sets_up_the_code_integration(
 async def test_an_unmanaged_oauth_toolkit_sends_the_supplied_credentials(
     composio: FakeComposio,
 ) -> None:
-    await enable_toolkit("affinity", {"client_id": "id-1", "client_secret": " s3 ", "other": "x"})
+    await enable_toolkit(
+        "affinity", {"client_id": "id-1", "client_secret": " s3 ", "other": "x"}, admin_id=ADMIN
+    )
 
     assert composio.created == [
         (
@@ -291,7 +350,7 @@ async def test_a_missing_required_field_is_refused_before_composio_is_called(
     composio: FakeComposio,
 ) -> None:
     with pytest.raises(AppError) as raised:
-        await enable_toolkit("affinity", {"client_id": " "})
+        await enable_toolkit("affinity", {"client_id": " "}, admin_id=ADMIN)
 
     assert raised.value == AppError(
         message="Affinity needs Client Id, Client Secret to create its auth config",
@@ -306,7 +365,7 @@ async def test_a_missing_required_field_is_refused_before_composio_is_called(
 
 async def test_a_no_auth_toolkit_is_refused(composio: FakeComposio) -> None:
     with pytest.raises(AppError) as raised:
-        await enable_toolkit("hackernews", {})
+        await enable_toolkit("hackernews", {}, admin_id=ADMIN)
 
     assert raised.value == AppError(
         message="Hacker News needs no sign-in, which GAIA cannot connect yet",
@@ -353,7 +412,7 @@ async def test_a_key_composio_rejects_while_creating_the_auth_config_names_the_k
     monkeypatch.setattr(composio, "create_auth_config", AsyncMock(side_effect=rejected))
 
     with pytest.raises(AppError) as raised:
-        await enable_toolkit("attio", {})
+        await enable_toolkit("attio", {}, admin_id=ADMIN)
 
     assert (raised.value.code, raised.value.why) == ("composio_key_rejected", "bad key")
     assert get_integration_by_id("attio") is None
@@ -366,7 +425,7 @@ async def test_an_auth_config_composio_refuses_is_a_422_with_its_reason(
     monkeypatch.setattr(composio, "create_auth_config", AsyncMock(side_effect=refused))
 
     with pytest.raises(AppError) as raised:
-        await enable_toolkit("attio", {})
+        await enable_toolkit("attio", {}, admin_id=ADMIN)
 
     assert raised.value == AppError(
         message="Composio refused to create an auth config for Attio",
@@ -380,7 +439,7 @@ async def test_an_auth_config_composio_refuses_is_a_422_with_its_reason(
 async def test_disabling_removes_the_integration_and_its_auth_config(
     composio: FakeComposio,
 ) -> None:
-    await enable_toolkit("coda", {})
+    await enable_toolkit("coda", {}, admin_id=ADMIN)
 
     await disable_toolkit("coda")
 
@@ -399,7 +458,7 @@ async def test_disabling_removes_the_integration_and_its_auth_config(
 async def test_the_catalog_marks_each_toolkits_state_on_the_instance(
     composio: FakeComposio,
 ) -> None:
-    await enable_toolkit("attio", {})
+    await enable_toolkit("attio", {}, admin_id=ADMIN)
 
     page = await catalog_page("", None, 0, 50)
 
@@ -529,6 +588,446 @@ async def test_a_page_cached_while_composio_creates_the_auth_config_is_dropped(
 
     monkeypatch.setattr(composio, "create_auth_config", create_while_a_page_loads)
 
-    await enable_toolkit("attio", {})
+    await enable_toolkit("attio", {}, admin_id=ADMIN)
 
     assert await redis_cache.get(snapshot_key) is None
+
+
+class FakeUserRows:
+    """The user_integrations rows plus the add that writes one."""
+
+    def __init__(self) -> None:
+        self.rows: set[tuple[str, str]] = set()
+        self.initial_statuses: dict[tuple[str, str], object] = {}
+
+    async def exists(self, user_id: str, integration_id: str) -> bool:
+        return (user_id, integration_id) in self.rows
+
+    async def list_for_user(self, user_id: str) -> list[SimpleNamespace]:
+        return [SimpleNamespace(integration_id=i) for u, i in sorted(self.rows) if u == user_id]
+
+    async def user_ids_with_integration(self, integration_id: str) -> list[str]:
+        return [u for u, i in sorted(self.rows) if i == integration_id]
+
+    async def add(self, user_id: str, integration_id: str, initial_status: object) -> None:
+        self.rows.add((user_id, integration_id))
+        self.initial_statuses[(user_id, integration_id)] = initial_status
+
+
+@dataclass
+class Users:
+    repository: FakeToolkitsRepository
+    rows: FakeUserRows
+    captured: list[tuple[object, object]]
+
+
+@pytest.fixture
+async def users(composio: FakeComposio, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Users]:
+    repository = FakeToolkitsRepository()
+    rows = FakeUserRows()
+    captured: list[tuple[object, object]] = []
+    monkeypatch.setattr(user_toolkits, "composio_toolkits_repository", repository)
+    monkeypatch.setattr(user_toolkits, "publish_config_update", AsyncMock())
+    monkeypatch.setattr(toolkit_enablement, "user_integration_repository", rows)
+    monkeypatch.setattr(toolkit_enablement, "add_user_integration", rows.add)
+    monkeypatch.setattr(
+        toolkit_enablement, "capture", lambda user, event: captured.append((user, event))
+    )
+    yield Users(repository, rows, captured)
+    set_user_toolkit_integrations([])
+
+
+async def test_the_first_user_to_add_a_managed_toolkit_creates_its_auth_config_and_definition(
+    composio: FakeComposio, users: Users
+) -> None:
+    added = await add_toolkit_for_user(U1, "attio")
+
+    assert (added.integration_id, added.name, added.created_definition, added.already_added) == (
+        "attio",
+        "Attio",
+        True,
+        False,
+    )
+    assert composio.created == [
+        ("attio", {"type": "use_composio_managed_auth", "name": "GAIA Attio"})
+    ]
+    assert users.repository.docs["attio"].auth_config_id == "ac_attio"
+    assert users.repository.docs["attio"].created_by == U1
+    integration = get_integration_by_id("attio")
+    assert integration is not None and integration.origin == "user"
+    assert users.rows.rows == {(U1, "attio")}
+    assert users.rows.initial_statuses == {(U1, "attio"): IntegrationStatus.CREATED}
+    composio.index_toolkit_tools.assert_called_once_with(integration)
+
+
+async def test_a_second_user_adds_the_same_toolkit_without_a_second_auth_config(
+    composio: FakeComposio, users: Users
+) -> None:
+    await add_toolkit_for_user(U1, "attio")
+    composio.index_toolkit_tools.reset_mock()
+
+    second = await add_toolkit_for_user(U2, "Attio")
+
+    assert (second.created_definition, second.already_added) == (False, False)
+    assert len(composio.created) == 1
+    assert users.rows.rows == {(U1, "attio"), (U2, "attio")}
+    composio.index_toolkit_tools.assert_not_called()
+    assert users.captured[-1] == (
+        UserId(U2),
+        IntegrationToolkitAdded(toolkit="attio", composio_managed=True, created_definition=False),
+    )
+
+
+async def test_adding_what_the_user_already_has_changes_and_captures_nothing(
+    composio: FakeComposio, users: Users
+) -> None:
+    await add_toolkit_for_user(U1, "attio")
+    users.captured.clear()
+
+    again = await add_toolkit_for_user(U1, "attio")
+
+    assert again == AddedToolkit("attio", "Attio", False, already_added=True)
+    assert len(composio.created) == 1
+    assert users.captured == []
+
+
+async def test_a_user_who_loses_the_definition_race_adopts_the_winners_and_leaves_an_orphan(
+    composio: FakeComposio, users: Users, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    winner = ComposioToolkitDoc(
+        **toolkit_enablement._toolkit_record(
+            (await toolkit_catalog.cached_toolkits())[0], "OAUTH2"
+        ).model_dump(),
+        auth_config_id="ac_winner",
+        created_by=U0,
+        created_at=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+    users.repository.docs["attio"] = winner
+    monkeypatch.setattr(
+        toolkit_enablement, "get_integration_by_id", _hide_until_defined(get_integration_by_id)
+    )
+
+    async with captured_wide_event() as event:
+        added = await add_toolkit_for_user(U1, "attio")
+
+    assert added.created_definition is False
+    assert users.repository.docs["attio"].auth_config_id == "ac_winner"
+    assert any("ac_attio" in str(w) for w in event["warnings"])
+    composio.index_toolkit_tools.assert_not_called()
+    assert users.captured[-1][1] == IntegrationToolkitAdded(
+        toolkit="attio", composio_managed=True, created_definition=False
+    )
+
+
+def _hide_until_defined(
+    real: Callable[[str], OAuthIntegration | None],
+) -> Callable[[str], OAuthIntegration | None]:
+    """Make the first lookup miss, as it does for a user whose pod has not seen the winner's save yet."""
+    misses = iter([True])
+
+    def lookup(integration_id: str) -> OAuthIntegration | None:
+        return None if next(misses, False) else real(integration_id)
+
+    return lookup
+
+
+@pytest.mark.parametrize("slug", ["coda", "affinity"])
+async def test_a_toolkit_needing_instance_credentials_is_refused_and_creates_nothing(
+    composio: FakeComposio, users: Users, slug: str
+) -> None:
+    with pytest.raises(AppError) as raised:
+        await add_toolkit_for_user(U1, slug)
+
+    assert raised.value == AppError(
+        message=f"{slug.title()} needs credentials that only an instance admin can provide",
+        fix="Ask an instance admin to enable it in Settings > Integrations setup",
+        status_code=422,
+        code="composio_toolkit_needs_credentials",
+    )
+    assert composio.created == []
+    assert users.rows.rows == set()
+    assert users.captured == []
+
+
+async def test_a_toolkit_with_no_sign_in_scheme_is_refused_as_needing_credentials(
+    composio: FakeComposio, users: Users, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(RETRIEVED, "coda", _retrieved(managed=[], mode="NO_AUTH"))
+
+    with pytest.raises(AppError) as raised:
+        await add_toolkit_for_user(U1, "coda")
+
+    assert raised.value.code == "composio_toolkit_needs_credentials"
+    assert composio.created == []
+
+
+async def test_a_built_in_toolkit_is_refused_with_its_built_in_id(
+    composio: FakeComposio, users: Users
+) -> None:
+    with pytest.raises(AppError) as raised:
+        await add_toolkit_for_user(U1, "GitHub")
+
+    assert raised.value == AppError(
+        message="GitHub is built into GAIA",
+        fix="Connect it with its built-in id 'github'",
+        status_code=422,
+        code="composio_toolkit_built_in",
+    )
+    assert composio.created == []
+    assert users.rows.rows == set()
+
+
+async def test_an_unknown_toolkit_is_a_404(composio: FakeComposio, users: Users) -> None:
+    with pytest.raises(AppError) as raised:
+        await add_toolkit_for_user(U1, "nope")
+
+    assert raised.value == AppError(
+        message="Composio has no toolkit 'nope'",
+        status_code=404,
+        code="composio_toolkit_not_found",
+    )
+
+
+async def test_a_user_at_the_cap_cannot_add_another_toolkit(
+    composio: FakeComposio, users: Users
+) -> None:
+    owned = [
+        ToolkitRecord(slug=f"tk{n}", name=f"Tk{n}", description="d", auth_scheme="OAUTH2")
+        for n in range(MAX_USER_ADDED_TOOLKITS)
+    ]
+    set_user_toolkit_integrations([build_toolkit_integration(r, origin="user") for r in owned])
+    users.rows.rows = {(U1, r.slug) for r in owned}
+
+    with pytest.raises(AppError) as raised:
+        await add_toolkit_for_user(U1, "attio")
+
+    assert raised.value == AppError(
+        message=f"You can add up to {MAX_USER_ADDED_TOOLKITS} toolkits of your own",
+        fix="Disconnect one you no longer use, then add this one again",
+        status_code=422,
+        code="composio_toolkit_limit_reached",
+    )
+    assert composio.created == []
+    assert (U1, "attio") not in users.rows.rows
+
+
+def _own_toolkits(count: int) -> list[ToolkitRecord]:
+    return [
+        ToolkitRecord(slug=f"tk{n}", name=f"Tk{n}", description="d", auth_scheme="OAUTH2")
+        for n in range(count)
+    ]
+
+
+async def test_a_user_one_below_the_cap_can_still_add_a_toolkit(
+    composio: FakeComposio, users: Users
+) -> None:
+    owned = _own_toolkits(MAX_USER_ADDED_TOOLKITS - 1)
+    set_user_toolkit_integrations([build_toolkit_integration(r, origin="user") for r in owned])
+    users.rows.rows = {(U1, r.slug) for r in owned}
+
+    added = await add_toolkit_for_user(U1, "attio")
+
+    assert added.created_definition is True
+    assert (U1, "attio") in users.rows.rows
+
+
+async def test_a_user_at_the_cap_cannot_join_a_toolkit_another_user_defined(
+    composio: FakeComposio, users: Users
+) -> None:
+    owned = _own_toolkits(MAX_USER_ADDED_TOOLKITS)
+    attio = ToolkitRecord(slug="attio", name="Attio", description="d", auth_scheme="OAUTH2")
+    set_user_toolkit_integrations(
+        [build_toolkit_integration(r, origin="user") for r in [*owned, attio]]
+    )
+    users.rows.rows = {(U1, r.slug) for r in owned}
+
+    with pytest.raises(AppError) as raised:
+        await add_toolkit_for_user(U1, "attio")
+
+    assert raised.value.code == "composio_toolkit_limit_reached"
+    assert (U1, "attio") not in users.rows.rows
+
+
+async def test_a_user_at_the_cap_can_still_add_a_toolkit_the_admin_enabled(
+    composio: FakeComposio, users: Users
+) -> None:
+    await enable_toolkit("attio", {}, admin_id=ADMIN)
+    owned = _own_toolkits(MAX_USER_ADDED_TOOLKITS)
+    set_user_toolkit_integrations([build_toolkit_integration(r, origin="user") for r in owned])
+    users.rows.rows = {(U1, r.slug) for r in owned}
+
+    added = await add_toolkit_for_user(U1, "attio")
+
+    assert (added.integration_id, added.already_added) == ("attio", False)
+    assert (U1, "attio") in users.rows.rows
+
+
+async def test_a_built_in_is_recognised_by_its_composio_toolkit_not_only_its_id(
+    composio: FakeComposio, users: Users, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cal = _item("cal", "Cal.com", managed=True, schemes=["OAUTH2"])
+    monkeypatch.setattr(composio, "list_toolkits", AsyncMock(return_value=[*CATALOG, cal]))
+
+    with pytest.raises(AppError) as raised:
+        await add_toolkit_for_user(U1, "cal")
+
+    assert raised.value.code == "composio_toolkit_built_in"
+    assert raised.value.fix == "Connect it with its built-in id 'calcom'"
+
+
+async def test_a_composio_refusal_while_a_user_adds_a_toolkit_names_the_toolkit(
+    composio: FakeComposio, users: Users, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refused = _composio_error(composio_client.BadRequestError, 400)
+    monkeypatch.setattr(composio, "create_auth_config", AsyncMock(side_effect=refused))
+
+    with pytest.raises(AppError) as raised:
+        await add_toolkit_for_user(U1, "attio")
+
+    assert raised.value.message == "Composio refused to create an auth config for Attio"
+    assert users.rows.rows == set()
+
+
+async def test_a_toolkit_that_does_not_load_after_it_was_saved_fails_loudly(
+    composio: FakeComposio, users: Users, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(toolkit_enablement, "get_integration_by_id", lambda _slug: None)
+
+    with pytest.raises(RuntimeError, match="Toolkit 'attio' was saved but did not load"):
+        await add_toolkit_for_user(U1, "attio")
+
+
+async def test_the_cap_counts_only_toolkits_the_user_added_themselves(
+    composio: FakeComposio, users: Users
+) -> None:
+    users.rows.rows = {(U1, "github")} | {(U1, f"mcp{n}") for n in range(30)}
+
+    added = await add_toolkit_for_user(U1, "attio")
+
+    assert added.created_definition is True
+
+
+async def test_an_instance_enabled_toolkit_gets_the_user_a_row_and_no_definition(
+    composio: FakeComposio, users: Users
+) -> None:
+    await enable_toolkit("attio", {}, admin_id=ADMIN)
+    composio.created.clear()
+    composio.index_toolkit_tools.reset_mock()
+
+    added = await add_toolkit_for_user(U1, "attio")
+
+    assert (added.created_definition, added.already_added) == (False, False)
+    assert composio.created == []
+    assert users.repository.docs == {}
+    assert users.rows.rows == {(U1, "attio")}
+    composio.index_toolkit_tools.assert_not_called()
+
+
+async def test_adding_is_captured_for_the_user_only_after_it_succeeded(
+    composio: FakeComposio, users: Users, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await add_toolkit_for_user(U1, "attio")
+
+    assert users.captured == [
+        (
+            UserId(U1),
+            IntegrationToolkitAdded(
+                toolkit="attio", composio_managed=True, created_definition=True
+            ),
+        )
+    ]
+    users.captured.clear()
+    monkeypatch.setattr(
+        toolkit_enablement, "add_user_integration", AsyncMock(side_effect=RuntimeError("db down"))
+    )
+
+    with pytest.raises(RuntimeError):
+        await add_toolkit_for_user(U2, "attio")
+
+    assert users.captured == []
+
+
+async def test_an_admin_enabling_a_user_added_toolkit_takes_it_over_and_keeps_its_auth_config(
+    composio: FakeComposio, users: Users
+) -> None:
+    await add_toolkit_for_user(U1, "attio")
+    composio.created.clear()
+
+    result = await enable_toolkit("attio", {}, admin_id=ADMIN)
+
+    assert (result.auth_config_id, result.origin) == ("ac_attio", "instance")
+    assert composio.created == []
+    assert users.repository.docs == {}
+    integration = get_integration_by_id("attio")
+    assert integration is not None and integration.origin == "instance"
+    assert (await resolve_auth_configs())["attio"].auth_config_id == "ac_attio"
+    assert users.rows.rows == {(U1, "attio")}
+
+
+async def test_an_admin_bringing_their_own_credentials_replaces_the_auth_config_and_logs_the_rows(
+    composio: FakeComposio, users: Users
+) -> None:
+    affinity = ToolkitRecord(
+        slug="affinity", name="Affinity", description="d", auth_scheme="OAUTH2"
+    )
+    users.repository.docs["affinity"] = ComposioToolkitDoc(
+        **affinity.model_dump(),
+        auth_config_id="ac_user_affinity",
+        created_by=U0,
+        created_at=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+    await user_toolkits.load_user_toolkits()
+    users.rows.rows = {(U1, "affinity"), (U2, "affinity")}
+
+    async with captured_wide_event() as event:
+        result = await enable_toolkit(
+            "affinity", {"client_id": "id", "client_secret": "s"}, admin_id=ADMIN
+        )
+
+    assert result.auth_config_id == "ac_affinity"
+    assert len(composio.created) == 1
+    assert users.repository.docs == {}
+    assert event["composio_toolkit_takeover"] == {
+        "slug": "affinity",
+        "user_rows": 2,
+        "reused_auth_config": False,
+    }
+
+
+async def test_enabling_a_toolkit_is_captured_by_the_service_for_the_admin(
+    composio: FakeComposio, users: Users
+) -> None:
+    await enable_toolkit("attio", {}, admin_id=ADMIN)
+    await enable_toolkit("github", {}, admin_id=ADMIN)
+
+    assert users.captured == [
+        (
+            UserId(ADMIN),
+            IntegrationToolkitEnabled(toolkit="attio", origin="instance", composio_managed=True),
+        ),
+        (
+            UserId(ADMIN),
+            IntegrationToolkitEnabled(toolkit="github", origin="code", composio_managed=True),
+        ),
+    ]
+
+
+async def test_a_refused_enable_captures_nothing(composio: FakeComposio, users: Users) -> None:
+    with pytest.raises(AppError):
+        await enable_toolkit("hackernews", {}, admin_id=ADMIN)
+
+    assert users.captured == []
+
+
+@pytest.mark.parametrize(
+    ("managed", "no_auth", "expected"),
+    [(True, False, True), (False, False, False), (True, True, False)],
+)
+def test_a_toolkit_is_addable_without_credentials_only_when_composio_manages_its_sign_in(
+    managed: bool, no_auth: bool, expected: bool
+) -> None:
+    toolkit = _toolkit("X", "x", "misc", "d").model_copy(
+        update={"composio_managed": managed, "no_auth": no_auth}
+    )
+
+    assert addable_without_credentials(toolkit) is expected

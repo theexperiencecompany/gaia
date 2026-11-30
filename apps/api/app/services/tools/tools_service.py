@@ -14,7 +14,7 @@ from app.agents.tools.core.registry import (
     get_tool_registry,
     integration_destructive_tools,
 )
-from app.config.oauth_config import all_integrations
+from app.config.oauth_config import get_integration_by_id
 from app.constants.cache import ONE_DAY_TTL
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
@@ -30,8 +30,8 @@ from shared.py.wide_events import log
 
 
 def get_integration_name(integration_id: str) -> str | None:
-    lowered = integration_id.lower()
-    return next((i.name for i in all_integrations() if i.id.lower() == lowered), None)
+    integration = get_integration_by_id(integration_id.lower())
+    return integration.name if integration is not None else None
 
 
 async def get_available_tools(user_id: str | None = None) -> ToolsListResponse:

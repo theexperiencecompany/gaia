@@ -3,7 +3,8 @@
 An auth config id belongs to one Composio project. Per integration the id an
 admin stored on this instance wins, then COMPOSIO_AUTH_CONFIG_OVERRIDES, then
 the catalog's id, which exists only in GAIA's own project and so counts only
-where the deployment says it does. An integration none of these cover is not
+where the deployment says it does. A toolkit a user added carries its own auth
+config id and resolves to it on every deployment. An integration none of these cover is not
 set up here. Every reader of an auth config id goes through this module.
 """
 
@@ -13,7 +14,7 @@ from time import monotonic
 from pydantic import TypeAdapter
 
 from app.config.composio_auth_configs import check_auth_config_ids
-from app.config.oauth_config import all_integrations
+from app.config.oauth_config import all_integrations, known_integrations
 from app.config.settings import settings
 from app.constants.integrations import ComposioAuthConfigSource
 from app.constants.log_tags import LogTag
@@ -45,8 +46,8 @@ _cache: tuple[float, dict[str, str]] | None = None
 
 
 def composio_integrations() -> list[OAuthIntegration]:
-    """Return every integration, code or instance-enabled, that connects through Composio."""
-    return [i for i in all_integrations() if i.composio_config]
+    """Return every known integration, user-added toolkits included, that connects through Composio."""
+    return [i for i in known_integrations() if i.composio_config]
 
 
 async def resolve_auth_configs() -> dict[str, ResolvedAuthConfig]:
@@ -56,7 +57,11 @@ async def resolve_auth_configs() -> dict[str, ResolvedAuthConfig]:
     use_catalog = settings.deployment.catalog_composio_auth_configs
     resolved: dict[str, ResolvedAuthConfig] = {}
     for integration in composio_integrations():
-        if integration.id in stored:
+        if integration.origin == "user" and integration.composio_config:
+            resolved[integration.id] = ResolvedAuthConfig(
+                integration.composio_config.auth_config_id, ComposioAuthConfigSource.TOOLKIT_RECORD
+            )
+        elif integration.id in stored:
             resolved[integration.id] = ResolvedAuthConfig(
                 stored[integration.id], ComposioAuthConfigSource.STORED
             )

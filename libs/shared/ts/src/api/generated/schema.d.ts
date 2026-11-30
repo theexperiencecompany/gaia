@@ -9101,7 +9101,7 @@ export interface components {
          * @description Where the auth config an integration connects through comes from.
          * @enum {string}
          */
-        ComposioAuthConfigSource: "stored" | "env" | "catalog";
+        ComposioAuthConfigSource: "stored" | "env" | "catalog" | "toolkit_record";
         /**
          * ComposioAuthField
          * @description A value the admin must supply to create the toolkit's auth config.
@@ -9212,10 +9212,10 @@ export interface components {
             name: string;
             /**
              * Origin
-             * @description instance: a toolkit the admin enabled from the catalog
+             * @description instance: a toolkit the admin enabled from the catalog; user: a toolkit a user added from chat
              * @enum {string}
              */
-            origin: "code" | "instance";
+            origin: "code" | "instance" | "user";
             /** @description Where the id in effect comes from */
             source: components["schemas"]["ComposioAuthConfigSource"] | null;
             /**
@@ -12392,7 +12392,7 @@ export interface components {
              * @default code
              * @enum {string}
              */
-            origin?: "code" | "instance";
+            origin?: "code" | "instance" | "user";
             /** Provider */
             provider: string;
             /**
@@ -14358,7 +14358,7 @@ export interface components {
              * @default code
              * @enum {string}
              */
-            origin?: "code" | "instance";
+            origin?: "code" | "instance" | "user";
             /** Publishedat */
             publishedAt?: string | null;
             /**

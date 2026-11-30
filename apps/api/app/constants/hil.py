@@ -345,7 +345,6 @@ ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
         "update_preferences",
         "set_selected_voice",
         "set_briefing_schedule",
-        "add_custom_mcp_server",
         "approve_device_pairing",
         DISCONNECT_INTEGRATION_TOOL,
         "update_user_instructions",

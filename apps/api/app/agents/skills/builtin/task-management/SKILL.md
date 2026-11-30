@@ -14,7 +14,7 @@ target: executor
 1. **Determine User Preference:**
    - First, run `search_memory` to check if the user has a preferred default task management app.
    - If the user specifies an app in their request (e.g. "add this to todoist"), use that app.
-   - If no app is specified and no preference is in memory, run `list_integrations` to check available/connected task integrations.
+   - If no app is specified and no preference is in memory, run `find_integrations` to check available/connected task integrations.
    - If there are multiple task integrations connected and it is still ambiguous, **ask the user for clarification** on which task app to use, and ask if they want to save it as their default in memory.
 2. **Supported Integrations:**
    Look for operations related to the following connected tool spaces (refer to oauth_config integrations):
@@ -30,7 +30,7 @@ target: executor
 
 ### Step 1: Identify Target Integration
 - Run `search_memory` for preferred task app.
-- Run `list_integrations` if needed to check active connections.
+- Run `find_integrations` if needed to check active connections.
 - Ask user for clarification if ambiguous.
 
 ### Step 2: Execute Task Operation

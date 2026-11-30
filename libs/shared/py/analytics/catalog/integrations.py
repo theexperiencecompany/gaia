@@ -18,6 +18,7 @@ __all__ = [
     "IntegrationDisconnected",
     "IntegrationError",
     "IntegrationInstanceSetupSaved",
+    "IntegrationToolkitAdded",
     "IntegrationToolkitDisabled",
     "IntegrationToolkitEnabled",
     "IntegrationPrimaryChanged",
@@ -132,6 +133,18 @@ class IntegrationToolkitEnabled(ServerEvent):
     toolkit: Identifier
     origin: Literal["code", "instance"]
     composio_managed: bool
+
+
+class IntegrationToolkitAdded(ServerEvent):
+    """A user added a Composio toolkit to their own account from chat."""
+
+    event: ClassVar[str] = "integration:toolkit_added"
+    budget_per_user_day: ClassVar[int] = 50
+
+    toolkit: Identifier
+    composio_managed: bool
+    # True when this add created the shared toolkit definition, false when it reused an existing one.
+    created_definition: bool
 
 
 class IntegrationToolkitDisabled(ServerEvent):

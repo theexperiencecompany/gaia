@@ -138,10 +138,8 @@ TOOL_DISPLAY_NAMES: dict[str, str] = {
     "resume_workflow": "Resuming the workflow",
     "search_triggers": "Finding triggers",
     # ── Native: integrations ───────────────────────────────────────────
-    "list_integrations": "Checking your integrations",
-    "suggest_integrations": "Finding integrations",
+    "find_integrations": "Finding integrations",
     "connect_integration": "Connecting the integration",
-    "check_integrations_status": "Checking integration status",
     "disconnect_integration": "Disconnecting the account",
     "set_primary_integration_account": "Changing the primary account",
     "rename_integration_account": "Naming the account",

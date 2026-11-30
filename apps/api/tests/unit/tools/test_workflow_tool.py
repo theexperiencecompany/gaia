@@ -1,17 +1,13 @@
 """Unit tests for app.agents.tools.workflow_tool."""
 
-from typing import Any, Literal, cast
+from typing import Any, cast
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 from uuid import UUID
 
 import pytest
 
 from app.constants.error_codes import BRIEFS_OFF
-from app.constants.integrations import (
-    MAX_INTEGRATION_SEARCH_RESULTS,
-    MAX_MY_INTEGRATIONS_RESULTS,
-    IntegrationStatus,
-)
+from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
@@ -21,7 +17,7 @@ from app.models.trigger_config import TriggerSearchResult
 from app.models.workflow_card_models import WorkflowDraftData
 from app.models.workflow_models import TriggerType
 from app.schemas.integrations.responses import (
-    CommunityIntegrationItem,
+    IntegrationTool,
     MyIntegrationItem,
     MyIntegrationsResponse,
 )
@@ -33,7 +29,6 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.workflows import WorkflowCreated
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY
 from tests.briefing_helpers import briefs_on
-from tests.helpers import captured_wide_event
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -691,180 +686,101 @@ class TestCreateWorkflowPins:
 
 
 # ---------------------------------------------------------------------------
-# Tests: get_my_integrations / search_integrations (shared discovery tools)
+# Tests: the workflow assistant's integration discovery tools
 # ---------------------------------------------------------------------------
 
 
-def _my_integration(
-    integration_id: str,
-    *,
-    connected: bool = False,
-    source: Literal["platform", "custom"] = "platform",
-) -> MyIntegrationItem:
-    """One of the user's integrations, as the shared matcher returns it."""
-    return MyIntegrationItem(
-        id=integration_id,
-        name=integration_id.title(),
-        description=f"{integration_id} description",
-        category="productivity",
-        source=source,
-        managed_by="composio",
-        status=IntegrationStatus.CONNECTED if connected else "not_connected",
-        available=True,
-    )
+class TestSubagentWorkflowTools:
+    """The workflow assistant reuses the executor's integration finder."""
 
+    def test_the_subagent_gets_exactly_the_expected_tools(self) -> None:
+        from app.agents.tools import workflow_shared_tools
 
-def _public_integration(integration_id: str) -> CommunityIntegrationItem:
-    """One marketplace integration, as the shared matcher returns it."""
-    return CommunityIntegrationItem(
-        integration_id=integration_id,
-        slug=integration_id,
-        name=integration_id.title(),
-        description=f"{integration_id} description",
-        category="crm",
-    )
+        names = {t.name for t in workflow_shared_tools.SUBAGENT_WORKFLOW_TOOLS}
 
-
-class TestGetMyIntegrations:
-    """Tests for the get_my_integrations shared tool."""
-
-    async def test_matches_are_looked_up_for_this_user_and_query(self) -> None:
-        from app.agents.tools.workflow_shared_tools import get_my_integrations
-
-        matcher = AsyncMock(
-            return_value=[_my_integration("gmail", connected=True), _my_integration("notion")]
-        )
-        with patch(f"{SHARED_MODULE}.match_my_integrations", matcher):
-            result = await cast(Any, get_my_integrations).coroutine(
-                config=_make_config(), query="email"
-            )
-
-        matcher.assert_awaited_once_with(FAKE_USER_ID, "email")
-        assert result["success"] is True
-        assert result["data"]["integrations"] == [
-            {
-                "id": "gmail",
-                "name": "Gmail",
-                "category": "productivity",
-                "description": "gmail description",
-                "connected": True,
-                "source": "platform",
-            },
-            {
-                "id": "notion",
-                "name": "Notion",
-                "category": "productivity",
-                "description": "notion description",
-                "connected": False,
-                "source": "platform",
-            },
-        ]
-        assert result["data"]["connected_count"] == 1
-        assert result["data"]["truncated"] is False
-        assert result["data"]["query"] == "email"
-
-    async def test_only_the_connected_integrations_are_counted(self) -> None:
-        from app.agents.tools.workflow_shared_tools import get_my_integrations
-
-        matched = [
-            _my_integration("gmail", connected=True),
-            _my_integration("notion"),
-            _my_integration("slack"),
-        ]
-        with patch(f"{SHARED_MODULE}.match_my_integrations", AsyncMock(return_value=matched)):
-            result = await cast(Any, get_my_integrations).coroutine(config=_make_config())
-
-        assert result["data"]["connected_count"] == 1
-
-    async def test_results_are_capped_and_flagged_truncated(self) -> None:
-        from app.agents.tools.workflow_shared_tools import get_my_integrations
-
-        matched = [_my_integration(f"app-{n}") for n in range(MAX_MY_INTEGRATIONS_RESULTS + 1)]
-        with patch(f"{SHARED_MODULE}.match_my_integrations", AsyncMock(return_value=matched)):
-            result = await cast(Any, get_my_integrations).coroutine(config=_make_config())
-
-        assert len(result["data"]["integrations"]) == MAX_MY_INTEGRATIONS_RESULTS
-        assert result["data"]["truncated"] is True
-        assert result["data"]["query"] is None
-
-    async def test_lookup_failure_returns_fetch_failed_and_is_observable(self) -> None:
-        from app.agents.tools.workflow_shared_tools import get_my_integrations
-
-        matcher = AsyncMock(side_effect=RuntimeError("composio down"))
-        with patch(f"{SHARED_MODULE}.match_my_integrations", matcher):
-            async with captured_wide_event() as event:
-                result = await cast(Any, get_my_integrations).coroutine(config=_make_config())
-
-        assert result["success"] is False
-        assert result["error"] == "fetch_failed"
-        assert event["errors"] == [
-            {
-                "msg": f"{LogTag.TOOL} Error listing the user's integrations",
-                "error_type": "RuntimeError",
-            }
-        ]
-
-
-class TestSearchIntegrations:
-    """Tests for the search_integrations shared tool."""
-
-    async def test_owned_integrations_are_excluded_from_the_marketplace_search(self) -> None:
-        from app.agents.tools.workflow_shared_tools import search_integrations
-
-        owned = AsyncMock(
-            return_value=MyIntegrationsResponse(
-                integrations=[_my_integration("Notion"), _my_integration("gmail")]
-            )
-        )
-        matcher = AsyncMock(return_value=[_public_integration("hubspot")])
-        with (
-            patch(f"{SHARED_MODULE}.fetch_my_integrations", owned),
-            patch(f"{SHARED_MODULE}.match_public_integrations", matcher),
-        ):
-            result = await cast(Any, search_integrations).coroutine(
-                config=_make_config(), query="crm"
-            )
-
-        owned.assert_awaited_once_with(FAKE_USER_ID)
-        matcher.assert_awaited_once_with(
-            "crm",
-            exclude_ids={"Notion", "gmail"},
-            limit=MAX_INTEGRATION_SEARCH_RESULTS,
-        )
-        assert result["success"] is True
-        assert result["data"] == {
-            "integrations": [
-                {
-                    "id": "hubspot",
-                    "name": "Hubspot",
-                    "category": "crm",
-                    "description": "hubspot description",
-                    "connected": False,
-                    "source": "public",
-                }
-            ],
-            "query": "crm",
+        assert names == {
+            "search_triggers",
+            "list_workflows",
+            "find_integrations",
+            "search_integration_tools",
         }
 
-    async def test_search_failure_returns_search_failed_and_is_observable(self) -> None:
-        from app.agents.tools.workflow_shared_tools import search_integrations
+    def test_find_integrations_is_the_executors_tool_object(self) -> None:
+        from app.agents.tools import integration_tool, workflow_shared_tools
 
-        owned = AsyncMock(return_value=MyIntegrationsResponse(integrations=[]))
-        matcher = AsyncMock(side_effect=RuntimeError("marketplace down"))
-        with (
-            patch(f"{SHARED_MODULE}.fetch_my_integrations", owned),
-            patch(f"{SHARED_MODULE}.match_public_integrations", matcher),
-        ):
-            async with captured_wide_event() as event:
-                result = await cast(Any, search_integrations).coroutine(
-                    config=_make_config(), query="crm"
+        assert integration_tool.find_integrations in workflow_shared_tools.SUBAGENT_WORKFLOW_TOOLS
+
+    @pytest.mark.parametrize("removed", ["get_my_integrations", "search_integrations"])
+    def test_the_replaced_discovery_tools_are_gone(self, removed: str) -> None:
+        from app.agents.tools import workflow_shared_tools
+
+        assert not hasattr(workflow_shared_tools, removed)
+        assert removed not in workflow_shared_tools.__all__
+
+
+class TestSearchIntegrationTools:
+    """Tests for the search_integration_tools shared tool."""
+
+    async def test_an_unknown_integration_points_to_find_integrations(self) -> None:
+        from app.agents.tools.workflow_shared_tools import search_integration_tools
+
+        mine = MyIntegrationsResponse(
+            integrations=[
+                MyIntegrationItem(
+                    id="gmail",
+                    name="Gmail",
+                    description="Email",
+                    category="productivity",
+                    source="platform",
+                    managed_by="composio",
+                    status="not_connected",
                 )
+            ]
+        )
+        with patch(f"{SHARED_MODULE}.fetch_my_integrations", AsyncMock(return_value=mine)):
+            result = await cast(Any, search_integration_tools).coroutine(
+                config=_make_config(), integration_id="splitwise"
+            )
 
         assert result["success"] is False
-        assert result["error"] == "search_failed"
-        assert event["errors"] == [
-            {
-                "msg": f"{LogTag.TOOL} Error searching public integrations",
-                "error_type": "RuntimeError",
-            }
-        ]
+        assert result["error"] == "not_found"
+        assert "Use find_integrations to find the right id." in result["message"]
+
+    async def test_a_matched_integration_lists_its_tools_filtered_by_query(self) -> None:
+        from app.agents.tools.workflow_shared_tools import search_integration_tools
+
+        mine = MyIntegrationsResponse(
+            integrations=[
+                MyIntegrationItem(
+                    id="gmail",
+                    name="Gmail",
+                    description="Email",
+                    category="productivity",
+                    source="platform",
+                    managed_by="composio",
+                    status=IntegrationStatus.CONNECTED,
+                )
+            ]
+        )
+        tool_list = AsyncMock(
+            return_value=[
+                IntegrationTool(name="GMAIL_SEND", description="Send an email"),
+                IntegrationTool(name="GMAIL_LABEL", description="Tag a thread"),
+            ]
+        )
+        with (
+            patch(f"{SHARED_MODULE}.fetch_my_integrations", AsyncMock(return_value=mine)),
+            patch(f"{SHARED_MODULE}.get_integration_tool_list", tool_list),
+        ):
+            result = await cast(Any, search_integration_tools).coroutine(
+                config=_make_config(), integration_id=" GMAIL ", query="send"
+            )
+
+        tool_list.assert_awaited_once_with("gmail")
+        assert result["data"] == {
+            "integration_id": "gmail",
+            "integration_name": "Gmail",
+            "connected": True,
+            "tools": [{"name": "GMAIL_SEND", "description": "Send an email"}],
+            "truncated": False,
+        }

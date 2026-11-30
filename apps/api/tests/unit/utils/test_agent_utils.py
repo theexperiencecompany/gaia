@@ -13,12 +13,10 @@ from app.config.oauth_config import set_instance_integrations
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.browser import BROWSER_TOOL_CATEGORY
 from app.constants.cache import CUSTOM_INT_METADATA_CACHE_PREFIX, CUSTOM_INT_METADATA_TTL
+from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.integration_models import Integration
 from app.services.browser.captions import describe_action
-from app.services.composio.instance_toolkits import (
-    InstanceToolkitRecord,
-    build_instance_integration,
-)
+from app.services.composio.instance_toolkits import build_toolkit_integration
 from app.services.mcp.mcp_client import McpToolOwner
 from app.utils.agent_utils import (
     IntegrationDisplayMetadata,
@@ -625,14 +623,15 @@ async def _format(registry: ToolRegistry, tool_name: str, **context: Any) -> Any
 def attio_enabled_from_catalog() -> Iterator[None]:
     set_instance_integrations(
         [
-            build_instance_integration(
-                InstanceToolkitRecord(
+            build_toolkit_integration(
+                ToolkitRecord(
                     slug="attio",
                     name="Attio",
                     description="CRM",
                     logo=ATTIO_LOGO,
                     auth_scheme="OAUTH2",
-                )
+                ),
+                origin="instance",
             )
         ]
     )

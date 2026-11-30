@@ -18,7 +18,7 @@ from redis.asyncio.client import PubSub
 from app.constants.log_tags import LogTag
 from app.core import runtime_config_subscriber as subscriber_module
 from app.db.redis import redis_cache
-from app.services.runtime.config_updates import RUNTIME_CONFIG_CHANNEL
+from app.services.runtime.config_updates import RUNTIME_CONFIG_CHANNEL, USER_TOOLKITS_SCOPE
 from tests.helpers import WideEventRecorder, captured_wide_event
 
 
@@ -163,6 +163,22 @@ async def test_a_composio_auth_config_save_on_another_pod_drops_this_pods_set(
     await subscriber_module._apply_update(json.dumps({"scope": "composio_auth_configs"}))
 
     assert dropped == [1]
+    assert applied == []
+
+
+async def test_a_user_toolkit_save_on_another_pod_reloads_this_pods_definitions(
+    applied: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reloads: list[int] = []
+
+    async def _reload() -> None:
+        reloads.append(1)
+
+    monkeypatch.setattr(subscriber_module, "load_user_toolkits", _reload)
+
+    await subscriber_module._apply_update(json.dumps({"scope": USER_TOOLKITS_SCOPE}))
+
+    assert reloads == [1]
     assert applied == []
 
 

@@ -46,9 +46,6 @@ apps/api/tests/integration/db/test_chroma_store.py	attr-defined
 apps/api/tests/integration/endpoints/conftest.py	arg-type
 apps/api/tests/integration/endpoints/conftest.py	misc
 apps/api/tests/integration/endpoints/test_members_api.py	attr-defined
-apps/api/tests/integration/endpoints/test_setup_composio_api.py	attr-defined
-apps/api/tests/integration/endpoints/test_setup_composio_toolkits_api.py	arg-type
-apps/api/tests/integration/endpoints/test_setup_composio_toolkits_api.py	attr-defined
 apps/api/tests/integration/real/memory/test_episodes.py	arg-type
 apps/api/tests/integration/real/test_local_sandbox_docker.py	attr-defined
 apps/api/tests/integration/real/test_local_sandbox_docker.py	misc
@@ -85,8 +82,6 @@ apps/api/tests/unit/agents/test_vision_describe.py	arg-type
 apps/api/tests/unit/agents/test_vision_describe.py	attr-defined
 apps/api/tests/unit/agents/tools/execute/test_schema_notation.py	dict-item
 apps/api/tests/unit/agents/tools/execute/test_schema_notation.py	list-item
-apps/api/tests/unit/agents/tools/test_integration_account_tools.py	arg-type
-apps/api/tests/unit/agents/tools/test_integration_account_tools.py	assignment
 apps/api/tests/unit/agents/tools/test_manage_linked_account_tool.py	arg-type
 apps/api/tests/unit/agents/tools/test_mutations_factory.py	arg-type
 apps/api/tests/unit/agents/tools/test_mutations_factory.py	assignment
@@ -110,7 +105,6 @@ apps/api/tests/unit/browser_host/test_proxy.py	index
 apps/api/tests/unit/browser_host/test_proxy.py	var-annotated
 apps/api/tests/unit/browser_host/test_storage.py	arg-type
 apps/api/tests/unit/config/test_deployment.py	unused-ignore
-apps/api/tests/unit/config/test_oauth_config.py	attr-defined
 apps/api/tests/unit/config/test_prod_isolation.py	arg-type
 apps/api/tests/unit/config/test_prod_isolation.py	attr-defined
 apps/api/tests/unit/config/test_prod_isolation.py	index
@@ -204,7 +198,6 @@ apps/api/tests/unit/services/browser/test_storage_persistence.py	arg-type
 apps/api/tests/unit/services/browser/test_storage_persistence.py	attr-defined
 apps/api/tests/unit/services/browser/test_storage_persistence.py	list-item
 apps/api/tests/unit/services/browser/test_storage_persistence.py	return-value
-apps/api/tests/unit/services/composio/test_toolkit_enablement.py	arg-type
 apps/api/tests/unit/services/composio/test_wrap_tool_output_schema.py	arg-type
 apps/api/tests/unit/services/delivery/test_chat_channel.py	arg-type
 apps/api/tests/unit/services/delivery/test_chat_channel.py	attr-defined
@@ -281,7 +274,6 @@ apps/api/tests/unit/tools/test_google_docs_tool.py	call-arg
 apps/api/tests/unit/tools/test_google_meet_tool.py	misc
 apps/api/tests/unit/tools/test_google_meet_tool.py	valid-type
 apps/api/tests/unit/tools/test_instructions_tools.py	attr-defined
-apps/api/tests/unit/tools/test_integration_tool_accounts.py	arg-type
 apps/api/tests/unit/tools/test_integration_tools_proxy.py	call-arg
 apps/api/tests/unit/tools/test_linkedin_tool.py	call-arg
 apps/api/tests/unit/tools/test_skill_tools.py	attr-defined

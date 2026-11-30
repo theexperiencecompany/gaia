@@ -60,6 +60,7 @@ from app.services.blob_store import ensure_blob_store_ready
 from app.services.composio.composio_service import init_composio_service
 from app.services.composio.custom_tools.fetched_mail_buckets import install_fetched_mail_bucketer
 from app.services.composio.instance_toolkits import load_instance_toolkits
+from app.services.composio.user_toolkits import load_user_toolkits
 from app.services.delivery_alerts.slack import init_delivery_alerts_slack
 from app.services.mcp.mcp_client_pool import init_mcp_client_pool
 from app.services.sandbox.pool import init_sandbox_pool
@@ -230,6 +231,8 @@ async def unified_startup(context: Literal["main_app", "arq_worker"]) -> None:
         StartupService(init_workflow_service, "workflow_service", required=True),
         # Composio toolkits the instance admin enabled join the integration catalog.
         StartupService(load_instance_toolkits, "instance_toolkits", required=True),
+        # Toolkits users added on this instance; after the instance ones, whose ids they may not shadow.
+        StartupService(load_user_toolkits, "user_toolkits", required=True),
         # JuiceFS mount — best-effort: the provider is a no-op when R2/JFS settings
         # are unconfigured, and a storage-backend fault (R2 read errors) must degrade
         # file features, not crash the worker.
