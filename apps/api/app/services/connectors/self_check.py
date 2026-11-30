@@ -1,7 +1,7 @@
 """Prove a drafted connector's verify call needs its key, by running it once with a made-up one."""
 
 from app.constants.log_tags import LogTag
-from app.models.connector_auth import FieldInput, KeyCredential
+from app.models.connector_auth import CredentialField, FieldInput, KeyAuth, KeyCredential
 from app.models.connector_models import ConnectorSpec
 from app.services.connectors.commands import InvalidConnectorCallError, plan_call
 from app.services.connectors.runner import ConnectorRunner
@@ -14,16 +14,27 @@ BAD_KEY = "gaia_conformance_bad_key_0123456789abcdef"
 _DETAIL_CHARS = 300
 
 
-def key_credential(spec: ConnectorSpec, key: str) -> KeyCredential:
-    """Fill the spec's key fields from one value: secret fields joined by ':', text fields their placeholder."""
+def _key_method(spec: ConnectorSpec) -> KeyAuth:
     if spec.key is None:
         raise ValueError("this connector takes no key")
-    secrets = [f for f in spec.key.fields if f.input is not FieldInput.TEXT]
+    return spec.key
+
+
+def _secret_fields(method: KeyAuth) -> list[CredentialField]:
+    return [f for f in method.fields if f.input is not FieldInput.TEXT]
+
+
+def key_credential(spec: ConnectorSpec, key: str) -> KeyCredential:
+    """Fill the spec's key fields from one value: secret fields joined by ':', text fields their placeholder."""
+    method = _key_method(spec)
+    secrets = _secret_fields(method)
     parts = key.split(":", len(secrets) - 1)
     if len(parts) != len(secrets):
         raise ValueError(f"the key needs {len(secrets)} parts joined by ':'")
-    values = dict(zip((f.name for f in secrets), parts, strict=True))
-    for text in (f for f in spec.key.fields if f.input is FieldInput.TEXT):
+    values = dict(
+        zip((f.name for f in secrets), parts, strict=True)  # pragma: no mutate — lengths match
+    )
+    for text in (f for f in method.fields if f.input is FieldInput.TEXT):
         values[text.name] = _example_value(text.placeholder) or key
     return KeyCredential(values=values)
 
@@ -37,7 +48,7 @@ def _example_value(placeholder: str | None) -> str | None:
 
 def bad_credential(spec: ConnectorSpec, bad_key: str) -> KeyCredential:
     """Repeat a never-issued key once per secret field, in key_credential's ':' form."""
-    count = sum(1 for f in spec.key.fields if f.input is not FieldInput.TEXT) if spec.key else 1
+    count = len(_secret_fields(_key_method(spec)))
     return key_credential(spec, ":".join([bad_key] * count))
 
 
@@ -63,8 +74,6 @@ def _verdict(result: ConnectorCallResult) -> str | None:
             "list call that needs the key)."
         )
     match result.failure:
-        case CallFailure.AUTH:
-            return None
         case CallFailure.INSTALL:
             return (
                 f"install failed: {_detail(result)}. Fix the package names, versions or urls; "
@@ -75,13 +84,13 @@ def _verdict(result: ConnectorCallResult) -> str | None:
             log.warning(
                 f"{LogTag.INTEGRATION} Connector self-check inconclusive", outcome=result.outcome
             )
-            return None
         case CallFailure.EXIT:
             return (
                 f"failed with a made-up key, but not as an auth refusal: {_detail(result)}. "
                 "Fix the verify args or the key bindings so a wrong key is refused as 401/403 "
                 "(a malformed config, a missing body or a bad path fail first, and so would a real key)."
             )
+    return None
 
 
 async def verify_problem(spec: ConnectorSpec) -> str | None:

@@ -56,9 +56,8 @@ async def _resolve_apps(
 ) -> dict[str, ResolvedIntegration | None]:
     """Resolve each distinct integration the rows name once, however many approvals name it."""
     ids = sorted({i for row in rows if (i := _scoped_integration_id(row)) is not None})
-    return dict(
-        zip(ids, await asyncio.gather(*(IntegrationResolver.resolve(i) for i in ids)), strict=True)
-    )
+    resolved = await asyncio.gather(*(IntegrationResolver.resolve(i) for i in ids))
+    return dict(zip(ids, resolved, strict=True))  # pragma: no mutate — gather returns one per id
 
 
 @dataclass(frozen=True)

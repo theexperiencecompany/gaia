@@ -114,6 +114,7 @@ async def _call(
     approved: ConnectorSpec | None = None,
     record_owner: str = USER_ID,
     unreadable: CredentialUnreadableError | None = None,
+    created_by: str = USER_ID,
 ) -> _Called:
     """Invoke the tool for the spec's own read call, its connection in the store, each run's answer given."""
     records = {
@@ -121,7 +122,7 @@ async def _call(
             user_id=record_owner,
             integration_id=CONNECTOR_ID,
             status=IntegrationStatus.CONNECTED,
-            approved_connector=approval_of(approved or spec, publisher_id=USER_ID),
+            approved_connector=approval_of(approved or spec, publisher_id=created_by),
         )
     }
     called = _Called(
@@ -143,7 +144,7 @@ async def _call(
         return held if mine and purpose in _READ_PURPOSES else None
 
     with (
-        stored_connectors(make_connector_doc(CONNECTOR_ID, USER_ID, spec, name="Resend")),
+        stored_connectors(make_connector_doc(CONNECTOR_ID, created_by, spec, name="Resend")),
         patch(
             f"{CREDENTIALS}.user_integration_repository.get_for_user",
             AsyncMock(side_effect=lambda user, connector: records.get((user, connector))),
@@ -189,6 +190,20 @@ async def test_the_call_args_reach_the_runner_through_the_tool_schema() -> None:
         ["GET", "/domains"],
         KeyCredential(values={"api_key": "re_key"}),
         publisher_chose_the_reads=False,
+    )
+
+
+@pytest.mark.usefixtures("fake_redis")
+@pytest.mark.parametrize(("created_by", "publisher_chose"), [(OTHER_USER, True), (USER_ID, False)])
+async def test_a_cli_spec_someone_else_wrote_runs_with_its_reads_marked_as_theirs(
+    created_by: str, publisher_chose: bool
+) -> None:
+    login = _gh_login("gho_storedAtConnect00000000000000000")
+
+    called = await _call(GH_LOGIN, login, _ran("{}"), created_by=created_by)
+
+    called.run.assert_awaited_once_with(
+        GH_LOGIN, GH_LOGIN.verify.args, login, publisher_chose_the_reads=publisher_chose
     )
 
 
@@ -366,10 +381,11 @@ async def test_an_answer_that_is_not_a_run_carries_no_terminal() -> None:
     assert called.artifact is None
 
 
-async def _define(problem: str | None) -> tuple[str, AsyncMock]:
+async def _define(problem: str | None) -> tuple[str, AsyncMock, AsyncMock]:
     save = AsyncMock(return_value=MagicMock(doc=make_connector_doc(CONNECTOR_ID, USER_ID, RESEND)))
+    verify = AsyncMock(return_value=problem)
     with (
-        patch(f"{MODULE}.verify_problem", AsyncMock(return_value=problem)),
+        patch(f"{MODULE}.verify_problem", verify),
         patch(f"{MODULE}.integrations_for_provider", return_value=[]),
         patch(f"{MODULE}.save_connector", save),
         patch(f"{MODULE}.connection_approves", AsyncMock(return_value=False)),
@@ -389,18 +405,19 @@ async def _define(problem: str | None) -> tuple[str, AsyncMock]:
             },
             config={"configurable": {"user_id": USER_ID}},
         )
-    return answer.content, save
+    return answer.content, save, verify
 
 
 async def test_a_draft_whose_verify_call_fails_its_self_check_is_not_saved() -> None:
-    out, save = await _define("The verify call succeeded with a made-up key.")
+    out, save, verify = await _define("The verify call succeeded with a made-up key.")
 
     assert out == "Not saved: The verify call succeeded with a made-up key."
+    verify.assert_awaited_once_with(RESEND)
     save.assert_not_awaited()
 
 
 async def test_a_draft_that_passes_its_self_check_is_saved_and_offered_to_the_user() -> None:
-    out, save = await _define(None)
+    out, save, verify = await _define(None)
 
     assert out == "card shown"
     save.assert_awaited_once()
