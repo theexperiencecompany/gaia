@@ -6,12 +6,14 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import call
 
 import pytest
+from tests.brief_schedule_helpers import make_schedule
 from tests.briefing_run_world import (
     DATE,
     DORMANT_SINCE,
     FRIDAY_PITCH,
     LOGIN,
     NOW,
+    ORCHESTRATED,
     TODAY_START,
     TZ,
     USER,
@@ -38,6 +40,7 @@ from app.agents.llm.client import metered_config
 from app.constants.briefing import (
     MAX_VOICE_ATTEMPTS,
     WEEKLY_KICKER,
+    BriefChannel,
     BriefForm,
     BriefingKind,
     BriefingRunOutcome,
@@ -59,7 +62,7 @@ from app.models.scout_models import (
 )
 from app.models.short_link_models import ShortLinkTargetType
 from app.services.briefing.facts import WEEK_AHEAD
-from app.services.briefing.message import email_subject
+from app.services.briefing.message import email_subject, notification_body
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.prose import reader_block
 from app.services.briefing.wind_down import ladder_state
@@ -69,9 +72,12 @@ pytestmark = pytest.mark.usefixtures("fake_redis")
 
 
 class TestAWeeklyDigest:
-    async def test_the_digest_is_stored_and_delivered_as_weekly_and_always_pushed(
+    async def test_the_digest_is_stored_and_delivered_as_weekly_and_pushed_to_its_channels(
         self, world: World
     ) -> None:
+        world.state.schedule = make_schedule(
+            weekly_channels=[BriefChannel.EMAIL, BriefChannel.CHAT]
+        )
         world.replies = [weekly_reply()]
 
         assert await run_brief(USER, BriefingKind.WEEKLY) is BriefingRunOutcome.SENT
@@ -91,11 +97,25 @@ class TestAWeeklyDigest:
         assert payload.headline == "A good week"
         request = world.notify.await_args.args[0]
         assert request.details.kind == NotificationKind.BRIEFING_WEEKLY
-        assert request.content.body == payload.message == "Gym"
+        assert payload.message == "Gym"
+        assert request.content.body == notification_body(payload)
         assert request.content.email_subject == email_subject(BriefingKind.WEEKLY, payload)
-        # The recap is always pushed: it reaches the chat app, not only the in-app page.
+        # The recap reaches the chat app when the user chose it, not only the in-app page.
         assert world.post.await_args.kwargs["message"].origin == "weekly brief"
         assert world.pending.consumed == []
+
+    async def test_a_digest_set_to_email_only_never_posts_to_the_chat_app(
+        self, world: World
+    ) -> None:
+        world.state.schedule = make_schedule(weekly_channels=[BriefChannel.EMAIL])
+        world.replies = [weekly_reply()]
+
+        await run_brief(USER, BriefingKind.WEEKLY)
+
+        world.render.assert_awaited_once()
+        world.post.assert_not_awaited()
+        assert [c.channel_type for c in world.notify.await_args.args[0].channels] == ORCHESTRATED
+        assert world.delivered_to(BriefingKind.WEEKLY) == ORCHESTRATED
 
     async def test_code_builds_the_sections_from_the_weeks_candidates(self, world: World) -> None:
         """Regression: the model wrote the whole weekly payload, its sections and items included."""

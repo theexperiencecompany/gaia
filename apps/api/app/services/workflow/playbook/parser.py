@@ -719,6 +719,36 @@ def _check_value_type(
     )
 
 
+def _scalar_from_text(text: str, accepted: tuple[type, ...]) -> object:
+    """Return text read as the one scalar type its schema takes, or text itself when it reads as none."""
+    if accepted == (bool,):
+        return {"true": True, "false": False}.get(text.strip().lower(), text)
+    if accepted in ((int,), (int, float)):
+        try:
+            number = float(text)
+        except ValueError:
+            return text
+        return int(number) if number.is_integer() else number
+    return text
+
+
+def typed_args(args: Mapping[str, object], tool: BaseTool) -> dict[str, object]:
+    """Return args with each plain string the tool takes as a number or boolean read as one.
+
+    A model often writes a count as "5"; the tool coerces it when called, but a frozen call
+    is checked against the schema as written, so it is read as the tool reads it.
+    """
+    typed = dict(args)
+    for key, value in args.items():
+        schema = tool.args.get(key)
+        if not isinstance(value, str) or not isinstance(schema, dict):
+            continue
+        typed[key] = _scalar_from_text(
+            value, _accepted_types(JsonSchemaNode.model_validate(schema))
+        )
+    return typed
+
+
 def _variants(node: JsonSchemaNode) -> list[JsonSchemaNode]:
     return node.anyOf or node.oneOf or []
 

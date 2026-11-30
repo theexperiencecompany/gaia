@@ -1,6 +1,7 @@
 """The composition contract: ids only and each once, charts that fit their series, the page budget, slots."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 from pydantic import ValidationError
@@ -16,7 +17,6 @@ from app.constants.briefing import (
     BRIEF_TAKEAWAY_MAX_CHARS,
     MAX_BAR_CATEGORIES,
     MAX_BRIEF_BLOCKS,
-    MAX_BRIEF_ITEMS,
     MAX_ITEMS_PER_BLOCK,
     MIN_TREND_POINTS,
     BriefAction,
@@ -331,21 +331,49 @@ class TestChartsFitTheirSeries:
 
 
 class TestThePageBudget:
-    def test_more_items_than_a_brief_holds_is_refused(self) -> None:
+    @pytest.mark.regression
+    def test_every_item_that_needs_the_user_holds_past_the_old_ten_item_budget(self) -> None:
         groups = [
             _items(1, 2, 3, 4, 5),
             _items(6, 7, 8, 9, 10, heading="Also"),
             _items(11, heading="And"),
         ]
 
-        assert _problems(*groups) == [
-            f"{MAX_BRIEF_ITEMS + 1} items in all; a brief holds at most {MAX_BRIEF_ITEMS}"
-        ]
+        assert _problems(*groups) == []
 
     def test_a_third_chart_is_refused(self) -> None:
         charts = [_chart("meetings"), _chart("emails"), _chart("threads_closed")]
 
         assert _problems(*charts) == ["3 charts; a brief holds at most 2"]
+
+
+class TestEveryAppThatNeedsTheUser:
+    _POOL = replace(
+        POOL,
+        items={
+            **{n: _item(f"Issue {n}", source="linear", app="Linear") for n in range(1, 6)},
+            6: _item("Prod alert", source="slack", app="Slack"),
+            7: _item("Spec comment", source="notion", app="Notion"),
+        },
+    )
+
+    @pytest.mark.regression
+    def test_a_brief_that_leaves_out_an_app_waiting_on_the_user_is_sent_back(self) -> None:
+        composition = BriefComposition.model_validate(
+            {"blocks": [_items(1, 2, 3, 4, 5), _items(6, heading="Slack")]}
+        )
+
+        problems = composition_problems(composition, self._POOL, pool_values(self._POOL))
+
+        assert any("Notion" in p for p in problems)
+        assert any("Linear" in p and "share" in p for p in problems)
+
+    def test_a_brief_that_covers_every_app_holds(self) -> None:
+        composition = BriefComposition.model_validate(
+            {"blocks": [_items(1, 2), _items(6, heading="Slack"), _items(7, heading="Notion")]}
+        )
+
+        assert composition_problems(composition, self._POOL, pool_values(self._POOL)) == []
 
 
 class TestAGroupHoldsWhatItsStateSays:
@@ -675,10 +703,6 @@ class TestEveryProblemOfABlockIsReported:
     def test_a_trend_on_exactly_the_minimum_days_holds(self) -> None:
         assert len(POOL.series_by_id["five_days"].points) == MIN_TREND_POINTS
         assert _problems(_chart("five_days")) == []
-
-    def test_a_brief_of_exactly_its_item_budget_holds(self) -> None:
-        assert MAX_BRIEF_ITEMS == 10
-        assert _problems(_items(1, 2, 3, 4, 5), _items(6, 7, 8, 9, 10, heading="Also")) == []
 
     def test_an_item_after_a_fitting_one_is_still_checked_against_its_group(self) -> None:
         group = {

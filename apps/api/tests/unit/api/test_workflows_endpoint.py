@@ -7,13 +7,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from httpx import AsyncClient
 import pytest
 
-from app.constants.briefing import BriefingFrequency
 from app.constants.error_codes import BRIEFS_OFF
 from app.constants.log_tags import LogTag
 from app.constants.public_pages import PublicPageDomain
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.errors import AlreadyExistsError
+from app.models.brief_settings_models import BriefingSchedule
 from app.models.payment_models import PlanType
 from app.models.user_models import AuthenticatedUser
 from app.models.workflow_execution_models import WorkflowExecutionsResponse
@@ -41,6 +41,7 @@ from shared.py.analytics.catalog.workflows import (
     WorkflowPublished,
 )
 from shared.py.wide_events import WorkflowContext, log
+from tests.brief_schedule_helpers import NO_BRIEFS, WEEKDAYS, WEEKLY_ONLY
 from tests.briefing_helpers import briefs_on
 from tests.conftest import FAKE_USER
 from tests.helpers import users_get
@@ -388,11 +389,9 @@ class TestCreateWorkflow:
 
         assert response.status_code == 400
 
-    @pytest.mark.parametrize(
-        "frequency", [BriefingFrequency.OFF, BriefingFrequency.WEEKLY_ONLY], ids=["off", "weekly"]
-    )
+    @pytest.mark.parametrize("briefs", [NO_BRIEFS, WEEKLY_ONLY], ids=["off", "weekly"])
     async def test_a_brief_workflow_with_no_daily_brief_is_a_409_naming_the_fix(
-        self, client: AsyncClient, frequency: BriefingFrequency
+        self, client: AsyncClient, briefs: BriefingSchedule
     ):
         """Regression: with no daily brief, POST saved a brief workflow (201) whose results were lost."""
         with (
@@ -402,7 +401,7 @@ class TestCreateWorkflow:
                 return_value={},
             ),
             patch("app.utils.auth_utils.user_repository.get", new=users_get),
-            patch.object(briefing_state_repository, "state_for", new=briefs_on(frequency)),
+            patch.object(briefing_state_repository, "state_for", new=briefs_on(briefs)),
             patch("app.services.workflow.service.workflow_repository.create") as mock_create,
         ):
             response = await client.post(BASE_URL, json=_create_workflow_payload(delivery="brief"))
@@ -418,19 +417,19 @@ class TestCreateWorkflow:
         mock_create.assert_not_called()
 
     @pytest.mark.parametrize(
-        ("frequency", "delivery", "refused"),
+        ("briefs", "delivery", "refused"),
         [
-            (BriefingFrequency.WEEKLY_ONLY, WorkflowDelivery.BRIEF, True),
-            (BriefingFrequency.OFF, WorkflowDelivery.BRIEF, True),
-            (BriefingFrequency.WEEKDAYS, WorkflowDelivery.BRIEF, False),
-            (BriefingFrequency.WEEKLY_ONLY, WorkflowDelivery.NOW, False),
-            (BriefingFrequency.OFF, WorkflowDelivery.SILENT, False),
+            (WEEKLY_ONLY, WorkflowDelivery.BRIEF, True),
+            (NO_BRIEFS, WorkflowDelivery.BRIEF, True),
+            (WEEKDAYS, WorkflowDelivery.BRIEF, False),
+            (WEEKLY_ONLY, WorkflowDelivery.NOW, False),
+            (NO_BRIEFS, WorkflowDelivery.SILENT, False),
         ],
     )
     async def test_only_a_brief_delivery_without_a_daily_brief_is_refused(
-        self, frequency: BriefingFrequency, delivery: WorkflowDelivery, refused: bool
+        self, briefs: BriefingSchedule, delivery: WorkflowDelivery, refused: bool
     ):
-        with patch.object(briefing_state_repository, "state_for", new=briefs_on(frequency)):
+        with patch.object(briefing_state_repository, "state_for", new=briefs_on(briefs)):
             if refused:
                 with pytest.raises(BriefsOffError):
                     await refuse_a_missing_brief(FAKE_USER.user_id, delivery)
@@ -1484,9 +1483,7 @@ class TestUpdateWorkflow:
                 new_callable=AsyncMock,
                 return_value=_make_workflow(),
             ),
-            patch.object(
-                briefing_state_repository, "state_for", new=briefs_on(BriefingFrequency.OFF)
-            ),
+            patch.object(briefing_state_repository, "state_for", new=briefs_on(NO_BRIEFS)),
             patch("app.services.workflow.service.workflow_repository.update_for_user") as update,
         ):
             response = await client.put(f"{BASE_URL}/wf_abc123", json={"delivery": "brief"})

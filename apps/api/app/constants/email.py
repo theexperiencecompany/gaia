@@ -109,8 +109,18 @@ GAIA_GITHUB_ISSUES_URL = "https://github.com/theexperiencecompany/gaia/issues"
 FOUNDER_SENDER = f"Aryan from GAIA <{CONTACT_EMAIL}>"
 SUPPORT_SENDER = f"GAIA Support <{SUPPORT_EMAIL}>"
 # Notification and brief email; a self-host sends it from this mailbox at its own web domain.
+BRIEF_SENDER_NAME = "GAIA"
 BRIEF_SENDER_MAILBOX = "brief"
-BRIEF_SENDER = f"{BRIEF_SENDER_MAILBOX}@heygaia.io"
+#: GAIA Cloud's own mail domain: mail from it is GAIA's, never the user's work.
+GAIA_MAIL_DOMAIN = "heygaia.io"
+
+
+def brief_sender(domain: str) -> str:
+    """Return the brief sender at domain, named so an inbox lists it as GAIA, not "brief"."""
+    return f"{BRIEF_SENDER_NAME} <{BRIEF_SENDER_MAILBOX}@{domain}>"
+
+
+BRIEF_SENDER = brief_sender(GAIA_MAIL_DOMAIN)
 DISCORD_URL = "https://discord.heygaia.io"
 WHATSAPP_URL = "https://whatsapp.heygaia.io"
 TWITTER_URL = "https://twitter.com/trygaia"

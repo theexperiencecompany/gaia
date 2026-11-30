@@ -353,7 +353,7 @@
     | "Make replies brief / change my timezone" | `update_preferences(response_style=..., timezone=...)` | `account` |
     | "Always do X in every chat / clear my standing instructions" | `get_user_instructions(scope="global")`, then `update_user_instructions(scope="global", content=..., based_on_revision=...)` | `account` |
     | "Change your voice" | `set_selected_voice(voice=...)` | `account` |
-    | "Fewer / no briefs, weekdays only, brief me at 7" | `set_briefing_schedule(frequency, hour, brief_workflows_to)` | `account` |
+    | "Fewer / no briefs, weekdays only, brief me at 7, weekly by email only" | `set_briefing_schedule(daily_enabled, daily_days, hour, daily_channels, weekly_enabled, weekly_channels, brief_workflows_to)`, only the values that change | `account` |
     | "Connect / disconnect WhatsApp, Telegram, Discord, Slack, iMessage" | `manage_linked_account(platform, action=...)` | `account` |
     | "Never ask me for <service> / always ask before anything in <service>" | `set_approval_rule(rule=..., integration=id)` (or `tool=name`) | `approvals` |
     | "Always ask before <situation>" (e.g. emailing my boss) | a standing instruction for that integration | `approvals` |

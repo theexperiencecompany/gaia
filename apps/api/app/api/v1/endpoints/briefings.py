@@ -82,7 +82,7 @@ async def get_postmarks(
 async def read_briefing_schedule(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> BriefingScheduleState:
-    """How often the user's briefs come, the daily brief's hour on their clock, and whether they run."""
+    """The user's daily brief and weekly digest settings, the daily brief's landing time, and whether they run."""
     log.set(user={"id": user.user_id}, operation="read_briefing_schedule")
     return await briefing_schedule_state(user.user_id)
 
@@ -104,9 +104,8 @@ async def update_briefing_schedule(
     log.set(user={"id": user.user_id}, operation="update_briefing_schedule")
     await set_briefing_schedule(
         user.user_id,
-        body.frequency,
+        body.schedule,
         "settings",
-        hour=body.hour,
         workflow_deliveries=body.workflow_deliveries,
     )
     return await briefing_schedule_state(user.user_id)

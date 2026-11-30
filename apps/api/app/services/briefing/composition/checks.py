@@ -17,7 +17,6 @@ from app.constants.briefing import (
     BRIEF_TAKEAWAY_MAX_CHARS,
     MAX_BAR_CATEGORIES,
     MAX_BRIEF_CHARTS,
-    MAX_BRIEF_ITEMS,
     MAX_LINE_SERIES,
     MIN_TREND_POINTS,
     BriefOutcome,
@@ -38,6 +37,7 @@ from app.models.brief_composition_models import (
 from app.models.brief_item_models import GroupState
 from app.models.brief_pool_models import DataSeries, SeriesShape
 from app.services.briefing.candidates.subjects import same_text_key
+from app.services.briefing.composition.spread import spread_problems
 from app.services.briefing.fact_pool.pool import FactPool
 from app.services.briefing.slots import SlotError, SlotValues, render_slots, slot_problems
 
@@ -277,9 +277,6 @@ def _placed_ids(composition: BriefComposition) -> Iterator[str]:
 def _budget_problems(composition: BriefComposition) -> list[str]:
     blocks = composition.blocks
     problems: list[str] = []
-    items = sum(len(placed_items(b)) for b in blocks)
-    if items > MAX_BRIEF_ITEMS:
-        problems.append(says.TOO_MANY_ITEMS.format(count=items, limit=MAX_BRIEF_ITEMS))
     charts = sum(1 for b in blocks if b.kind == "chart")
     if charts > MAX_BRIEF_CHARTS:
         problems.append(says.TOO_MANY_CHARTS.format(count=charts, limit=MAX_BRIEF_CHARTS))
@@ -340,4 +337,6 @@ def composition_problems(
     if repeated:
         problems.append(says.PLACED_TWICE.format(ids=", ".join(repeated)))
     problems += _shared_heading_problems(composition)
+    placed = (item.id for block in composition.blocks for item in placed_items(block))
+    problems += spread_problems(placed, pool)
     return problems + _budget_problems(composition) + _slot_problems(composition, values)

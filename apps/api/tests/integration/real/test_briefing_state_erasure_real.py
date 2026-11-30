@@ -11,9 +11,9 @@ from pymongo.database import Database
 import pytest
 
 from app.db.repositories.briefing_state import briefing_state_repository
-from app.models.brief_settings_models import BriefingSchedule
 from app.models.briefing_state_models import BriefingStateUpdate
 from app.scripts.delete_user_account import _delete_mongo_data, _Footprint, _mongo_inventory
+from tests.brief_schedule_helpers import make_schedule
 from tests.helpers import worker_mongo_db_name
 
 _EMAIL = "erased@example.com"
@@ -56,7 +56,7 @@ async def test_erasure_counts_and_deletes_the_users_briefing_state(
     uid, kept = str(ObjectId()), str(ObjectId())
     for user_id in (uid, kept):
         await briefing_state_repository.upsert(
-            user_id, BriefingStateUpdate(schedule=BriefingSchedule(hour=6))
+            user_id, BriefingStateUpdate(schedule=make_schedule(hour=6))
         )
     await briefing_state_repository.mark_day_zero_hello_sent(uid, "telegram")
 
