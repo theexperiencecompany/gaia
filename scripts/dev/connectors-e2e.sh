@@ -9,11 +9,12 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 select=()
-if [[ $# -gt 0 ]]; then
-  expr=""
-  for id in "$@"; do
-    expr="${expr:+$expr or }$id"
-  done
+expr=""
+for id in "$@"; do
+  [[ -n "$id" ]] || continue
+  expr="${expr:+$expr or }$id"
+done
+if [[ -n "$expr" ]]; then
   select=(-k "$expr")
 fi
 

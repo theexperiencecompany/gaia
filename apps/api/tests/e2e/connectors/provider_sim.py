@@ -10,16 +10,19 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 import ipaddress
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import parse_qs, urlsplit
 import uuid
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.x509.oid import NameOID
 
 from app.constants.sandbox import LOCAL_SANDBOX_NETWORK
@@ -31,9 +34,18 @@ _READY_TIMEOUT_SECONDS = 30
 _CERT_DAYS = 2
 
 sys.path.insert(0, str(SIM_DIR))
-from fixtures import KEYS, SERVICES, TWILIO_SID
+from fixtures import FLY_AUTH_CODE, KEYS, SERVICES, SUPABASE_VERIFICATION_CODE, TWILIO_SID
 
-__all__ = ["KEYS", "SERVICES", "TWILIO_SID", "ProviderSim", "running_sim"]
+__all__ = [
+    "FLY_AUTH_CODE",
+    "KEYS",
+    "SERVICES",
+    "SUPABASE_VERIFICATION_CODE",
+    "TWILIO_SID",
+    "ProviderSim",
+    "running_sim",
+    "supabase_login_grant",
+]
 
 
 def _name(common: str) -> x509.Name:
@@ -121,15 +133,43 @@ class ProviderSim:
         """Return the requests no fixture answered; the simulator replied 404 naming the route."""
         return [r for r in self.requests() if not r["matched"]]
 
-    def approve(self, service: str) -> None:
-        """Approve a provider's pending device sign-in, as the user would in their browser."""
-        (self.directory / f"approved-{service}").write_text("1")
+    def approve(self, service: str, grant: str = "1") -> None:
+        """Approve a provider's pending device sign-in, as the user would in their browser.
+
+        grant is what the provider's page then shows the user, for a sign-in that needs it typed back.
+        """
+        (self.directory / f"approved-{service}").write_text(grant)
 
     def forget(self) -> None:
         """Clear the request log and any approval between journeys."""
         (self.directory / "requests.jsonl").unlink(missing_ok=True)
         for approval in self.directory.glob("approved-*"):
             approval.unlink()
+
+
+def supabase_login_grant(login_url: str, access_token: str) -> str:
+    """Seal the token to the key in the CLI's login link, as the supabase dashboard does on approval."""
+    query = parse_qs(urlsplit(login_url).query)
+    cli_key = ec.EllipticCurvePublicKey.from_encoded_point(
+        ec.SECP256R1(), bytes.fromhex(query["public_key"][0])
+    )
+    server_key = ec.generate_private_key(ec.SECP256R1())
+    nonce = os.urandom(12)
+    sealed = AESGCM(server_key.exchange(ec.ECDH(), cli_key)).encrypt(
+        nonce, access_token.encode(), None
+    )
+    server_public = server_key.public_key().public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+    )
+    return json.dumps(
+        {
+            "id": query["session_id"][0],
+            "created_at": datetime.now(UTC).isoformat(),
+            "access_token": sealed.hex(),
+            "public_key": server_public.hex(),
+            "nonce": nonce.hex(),
+        }
+    )
 
 
 def _docker(*args: str) -> subprocess.CompletedProcess[str]:
