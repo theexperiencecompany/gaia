@@ -145,13 +145,13 @@ async def bump_entity_version(policy: CachePolicy, scope: str, doc_id: str) -> N
 
 async def publish_entity_if_unwritten(
     policy: CachePolicy, scope: str, doc_id: str, doc: object, version: int
-) -> bool:
+) -> None:
     """Cache doc only if no write bumped the entity past version; one atomic Redis step."""
     client = redis_cache.redis
     if client is None:
-        return False
+        return
     try:
-        published = await client.eval(
+        await client.eval(
             _PUBLISH_IF_VERSION_LUA,
             2,
             policy.entity_key(scope, doc_id),
@@ -167,5 +167,3 @@ async def publish_entity_if_unwritten(
             error=str(exc),
             error_type=type(exc).__name__,
         )
-        return False
-    return published == 1

@@ -187,6 +187,26 @@ async def test_an_undisturbed_read_publishes_even_after_earlier_writes(repo, red
     assert (await cached_entity(repo, "u1", created.id)).name == "new"
 
 
+async def test_an_entity_with_no_recorded_version_is_cached_on_its_first_read(repo, redis) -> None:
+    created = await repo.create(make_item(name="seeded"))
+    await redis.delete(repo.cache_policy.version_key("u1", created.id))
+    await _cold(redis, repo, created)
+
+    await repo.get(created.id, user_id="u1")
+
+    assert (await cached_entity(repo, "u1", created.id)).name == "seeded"
+
+
+async def test_a_write_records_the_entity_version_for_as_long_as_its_copy_lives(
+    repo, redis
+) -> None:
+    created = await repo.create(make_item())
+
+    ttl = await redis.ttl(repo.cache_policy.version_key("u1", created.id))
+
+    assert ENTITY_TTL - 60 < ttl <= ENTITY_TTL
+
+
 async def test_with_redis_unavailable_a_read_is_served_from_mongo(repo, monkeypatch) -> None:
     created = await repo.create(make_item(name="mongo"))
     monkeypatch.setattr(redis_cache, "redis", None)
