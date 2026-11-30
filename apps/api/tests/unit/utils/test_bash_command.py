@@ -22,6 +22,9 @@ from app.utils.bash_command import describe_bash_command, summarize_bash_failure
         ("cat log.txt | grep error | wc -l", "cat", "Running cat log.txt", "Ran cat log.txt"),
         ("curl -sS https://x.dev | jq .", "curl", "x.dev", "x.dev"),
         ('echo "a && b" && git push', "echo", 'Running echo "a && b"', 'Ran echo "a && b"'),
+        ("cd app\nnpm test", "npm", "Running npm test", "Ran npm test"),
+        ("cd app\n\nnpm test 2>&1 | tail", "npm", "Running npm test", "Ran npm test"),
+        ('git commit -m "wip', "git", "Running git commit", "Ran git commit"),
     ],
 )
 def test_reads_the_program_and_titles(command: str, program: str, running: str, ran: str) -> None:
