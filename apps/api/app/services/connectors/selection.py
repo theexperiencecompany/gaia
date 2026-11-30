@@ -1,5 +1,6 @@
 """Which runner a connector call uses: E2B where a key resolves, local docker on self-host without one."""
 
+from app.config.settings import settings
 from app.constants.connectors import CONNECTOR_NO_SANDBOX_MESSAGE
 from app.services.connectors.docker_runner import DockerConnectorRunner
 from app.services.connectors.e2b_runner import E2BConnectorRunner
@@ -16,7 +17,12 @@ class ConnectorRunnerUnavailableError(RuntimeError):
 
 
 async def get_connector_runner() -> ConnectorRunner:
-    """Return the runner for this instance, decided per call so a saved E2B key applies at once."""
+    """Return the runner for this instance, decided per call so a saved E2B key applies at once.
+
+    A dev stack that trusts the provider simulator's CA runs in docker: only that runner mounts it.
+    """
+    if settings.CONNECTOR_SIM_CA_PATH:
+        return DockerConnectorRunner()
     try:
         local = await use_local_sandbox()
     except CodeExecutionDisabledError as error:

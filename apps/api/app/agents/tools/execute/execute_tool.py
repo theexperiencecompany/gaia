@@ -41,7 +41,7 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
     decorative for every integration tool.
     """
 
-    @tool
+    @tool(response_format="content_and_artifact")
     async def execute(
         config: RunnableConfig,
         task_description: Annotated[
@@ -72,7 +72,7 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
             "Only when redoing a call the user approved with a change: that approval's id "
             "(e.g. 'ap_1a2b3c4d5e'), so the new approval shows what changed. Omit otherwise.",
         ] = None,
-    ) -> str:
+    ) -> tuple[str, object]:
         """Run an integration tool (Gmail, GitHub, Notion, MCP, ...) by name.
 
         Integration tools are not called directly: discover them and read their
@@ -92,7 +92,7 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
             space=ToolSpace(tool_names=None if scoped_tools is None else set(scoped_tools)),
         )
         if result.error is not None:
-            return json.dumps(
+            failure = json.dumps(
                 {
                     "ok": False,
                     "error": result.error.kind,
@@ -100,7 +100,8 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
                     "next": result.error.hint,
                 }
             )
-        return _for_model(result.output, result.account)
+            return failure, None
+        return _for_model(result.output, result.account), result.artifact
 
     return execute
 

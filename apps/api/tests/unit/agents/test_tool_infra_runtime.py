@@ -34,6 +34,7 @@ from app.agents.tools.core.tool_runtime_config import (
     build_executor_child_tool_runtime_config,
     build_provider_parent_tool_runtime_config,
 )
+from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.agents.tools.instructions_tools import (
     get_user_instructions,
     update_integration_instructions,
@@ -1086,7 +1087,7 @@ async def test_a_subagents_execute_proxy_is_confined_to_its_own_tool_dict():
     """A Gmail subagent's execute must refuse Slack's tools; the proxy sees exactly this dict."""
     scoped, _ = _scoped_provider_tools()
     dispatch = AsyncMock(
-        return_value=SimpleNamespace(ok=True, error=None, output="done", account=None)
+        return_value=ToolExecutionResult(ok=True, resolved_name="GMAIL_FETCH_EMAILS", output="done")
     )
 
     with patch("app.agents.tools.execute.execute_tool.dispatch_tool", dispatch):

@@ -13,11 +13,13 @@ model's mistake to correct.
 """
 
 import asyncio
-from collections.abc import Container
+from collections.abc import Container, Mapping
 from dataclasses import dataclass
 import json
 from typing import Any, TypedDict, cast
+import uuid
 
+from langchain_core.messages import ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from prometheus_client import Counter
@@ -25,7 +27,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.agents.tools.execute.account_choice import choose_account, tool_used, with_account
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
-from app.agents.tools.invocation import ViaExecute, invoke_tool
+from app.agents.tools.invocation import GRAPH_TOOL_CALL_TYPE, ViaExecute, invoke_tool
 from app.constants.execute import (
     TICKET_APPROVE_NAME,
     TICKET_NAMES,
@@ -67,6 +69,8 @@ class ToolExecutionResult(BaseModel):
     error: DispatchError | None = None
     # The account the call ran as, named only when the user has several on that integration.
     account: str | None = None
+    # What a tool attached to its result beside the text (a connector call's terminal view).
+    artifact: Any = None
 
 
 class _TicketData(TypedDict, total=False):
@@ -272,7 +276,7 @@ async def dispatch_tool(
         async with asyncio.timeout(bound):
             output = await invoke_tool(
                 tool,
-                validated,
+                _as_graph_call(tool, validated),
                 with_account(config, choice),
                 via=ViaExecute(choice.account_id if choice is not None else None),
             )
@@ -295,6 +299,10 @@ async def dispatch_tool(
             ),
         )
     log.set_ns("execute", outcome="ok")
+    artifact = None
+    if isinstance(output, ToolMessage):
+        artifact = output.artifact
+        output = output.content
 
     if resolved.is_integration:
         # Observed-shape learning rides every real response; fire-and-forget so
@@ -313,7 +321,21 @@ async def dispatch_tool(
         capture(UserId(user_id), tool_used(resolved_name, choice))
 
     account = choice.display_name if choice is not None and choice.account_count > 1 else None
-    return ToolExecutionResult(ok=True, resolved_name=resolved_name, output=output, account=account)
+    return ToolExecutionResult(
+        ok=True, resolved_name=resolved_name, output=output, account=account, artifact=artifact
+    )
+
+
+def _as_graph_call(tool: BaseTool, args: Mapping[str, object]) -> Mapping[str, object]:
+    """Return the input that makes tool answer with its artifact: only a graph call carries it back."""
+    if tool.response_format != "content_and_artifact":
+        return args
+    return {
+        "type": GRAPH_TOOL_CALL_TYPE,
+        "id": f"execute-{uuid.uuid4().hex}",
+        "name": tool.name,
+        "args": args,
+    }
 
 
 async def _dispatch_ticket(
@@ -349,6 +371,7 @@ async def _dispatch_ticket(
             resolved_name=tool_name,
             output=f'Name the ticket: {tool_name} needs data {{"id": "<approval_id>"}}.',
         )
+    artifact = None
     if tool_name == TICKET_APPROVE_NAME:
         result = await redeem_approved(
             approval_id,
@@ -362,6 +385,7 @@ async def _dispatch_ticket(
             if result.ok
             else f"Could not run '{approval_id}': {result.detail}"
         )
+        artifact = result.artifact
     elif tool_name == TICKET_REVOKE_NAME:
         text = await revoke_ticket(
             approval_id,
@@ -374,7 +398,7 @@ async def _dispatch_ticket(
         # that ever changes, so a new ticket name cannot fall through silent.
         raise ValueError(f"Unknown ticket operation '{tool_name}'.")
     _EXECUTE_DISPATCH_TOTAL.labels(outcome="ok").inc()
-    return ToolExecutionResult(ok=True, resolved_name=tool_name, output=text)
+    return ToolExecutionResult(ok=True, resolved_name=tool_name, output=text, artifact=artifact)
 
 
 def _failure(user_id: str | None, tool_name: str, error: DispatchError) -> ToolExecutionResult:

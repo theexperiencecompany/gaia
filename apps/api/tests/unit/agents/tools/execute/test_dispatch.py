@@ -1128,3 +1128,44 @@ class TestSandboxConnectorWrites:
 
         assert result.ok is True
         tool.ainvoke.assert_awaited_once()
+
+
+@tool(response_format="content_and_artifact")
+def _with_terminal(query: str) -> tuple[str, dict[str, object]]:
+    """Answer with text and the terminal view that goes with it."""
+    return f"ran {query}", {"command": query, "stdout": "out", "stderr": "", "exit_code": 0}
+
+
+@pytest.mark.unit
+class TestArtifactsSurviveTheProxy:
+    """A tool's artifact (a connector call's terminal view) is on the proxied call's ToolMessage."""
+
+    async def test_the_executor_sees_the_terminal_view_of_a_proxied_connector_call(self) -> None:
+        from app.agents.tools.execute.execute_tool import execute
+
+        resolved = ResolvedTool("_with_terminal", _with_terminal, is_integration=False)
+        with (
+            patch(f"{MODULE}.resolve_tool", new=AsyncMock(return_value=resolved)),
+            patch(f"{MODULE}.capture"),
+        ):
+            message = await execute.ainvoke(
+                {
+                    "type": "tool_call",
+                    "id": "call-1",
+                    "name": "execute",
+                    "args": {
+                        "task_description": "d",
+                        "tool_name": "_with_terminal",
+                        "data": {"query": "stripe get"},
+                    },
+                },
+                config=CONFIG,
+            )
+
+        assert message.content == "ran stripe get"
+        assert message.artifact == {
+            "command": "stripe get",
+            "stdout": "out",
+            "stderr": "",
+            "exit_code": 0,
+        }

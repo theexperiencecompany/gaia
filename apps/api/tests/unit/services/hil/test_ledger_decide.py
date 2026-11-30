@@ -1684,7 +1684,7 @@ class TestRedeemOutcomes:
 
     async def test_the_proposing_worker_may_redeem_its_own_ticket(self, seams: LedgerSeams) -> None:
         seams.rows["ap_1"] = _doc(outcome=ApprovalOutcome.APPROVED, action=None)
-        seams.dispatch.return_value = MagicMock(ok=True, output="sent", error=None)
+        seams.dispatch.return_value = MagicMock(ok=True, output="sent", error=None, artifact=None)
 
         result = await self._redeem(caller="gmail_conv-1")
 

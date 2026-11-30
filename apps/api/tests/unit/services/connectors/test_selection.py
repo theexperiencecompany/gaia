@@ -44,3 +44,12 @@ async def test_an_instance_without_any_sandbox_says_how_to_add_one(
     with pytest.raises(ConnectorRunnerUnavailableError) as raised:
         await get_connector_runner()
     assert str(raised.value) == CONNECTOR_NO_SANDBOX_MESSAGE
+
+
+async def test_a_dev_stack_with_the_simulator_ca_runs_connectors_in_docker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(selection, "use_local_sandbox", _local(False))
+    monkeypatch.setattr(selection.settings, "CONNECTOR_SIM_CA_PATH", "/tmp/provider-sim/ca.pem")
+
+    assert isinstance(await get_connector_runner(), DockerConnectorRunner)

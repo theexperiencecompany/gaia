@@ -92,6 +92,28 @@ class TestDispatchTicketNames:
         assert result.ok is True
         assert "Executed 'ap_1'" in str(result.output)
 
+    async def test_an_approved_call_keeps_the_artifact_of_the_tool_it_ran(self) -> None:
+        from app.agents.tools.execute.dispatch import dispatch_tool
+        from app.services.hil.ledger_decide import RedeemResult
+
+        terminal = {"command": "stripe post", "stdout": "{}", "stderr": "", "exit_code": 0}
+        redeemed = RedeemResult(
+            ok=True,
+            approval_id="ap_1",
+            action=ActionResult.EXECUTED,
+            detail="sent",
+            artifact=terminal,
+        )
+        with patch(
+            "app.services.hil.ledger_decide.redeem_approved",
+            new=AsyncMock(return_value=redeemed),
+        ):
+            result = await dispatch_tool(
+                user_id=USER_ID, tool_name="approve", data={"id": "ap_1"}, config=self._config()
+            )
+
+        assert result.artifact == terminal
+
     async def test_revoke_routes_to_revoke_ticket(self) -> None:
         from app.agents.tools.execute import dispatch as dispatch_module
         from app.agents.tools.execute.dispatch import dispatch_tool

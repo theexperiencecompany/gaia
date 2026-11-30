@@ -109,6 +109,8 @@ class RedeemResult:
     # reason when the ticket could not be honored (already redeemed, wrong
     # owner, stale row). Never None — the caller always has words.
     detail: str
+    # What the tool attached to its result beside the text (a connector call's terminal view).
+    artifact: object | None = None
 
 
 async def decide_ledger(
@@ -476,7 +478,13 @@ async def redeem_approved(
             detail=f"Already {actual}; report that instead of retrying.",
         )
     await _settle_terminal(row, action)
-    return RedeemResult(ok=result.ok, approval_id=approval_id, action=action, detail=detail)
+    return RedeemResult(
+        ok=result.ok,
+        approval_id=approval_id,
+        action=action,
+        detail=detail,
+        artifact=result.artifact,
+    )
 
 
 async def _settle_terminal(row: ApprovalLedgerDocument, action: ActionResult) -> None:
