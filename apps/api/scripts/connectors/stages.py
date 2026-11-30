@@ -84,8 +84,15 @@ def key_credential(spec: ConnectorSpec, key: str) -> KeyCredential:
         raise ValueError(f"the key needs {len(secrets)} parts joined by ':'")
     values = dict(zip((f.name for f in secrets), parts, strict=True))
     for text in (f for f in spec.key.fields if f.input is FieldInput.TEXT):
-        values[text.name] = text.placeholder or key
+        values[text.name] = _example_value(text.placeholder) or key
     return KeyCredential(values=values)
+
+
+def _example_value(placeholder: str | None) -> str | None:
+    """A text field's placeholder as a value: drop a leading "e.g." the drafter often writes."""
+    if not placeholder:
+        return None
+    return placeholder.removeprefix("e.g.").removeprefix("eg.").strip() or None
 
 
 def _bad_key(spec: ConnectorSpec, key: str) -> str:
