@@ -40,6 +40,7 @@ class _Script:
     stdout_chunks: list[str] = field(default_factory=list)
     stderr_chunks: list[str] = field(default_factory=list)
     hang: bool = False
+    hang_on: str | None = None
 
 
 class _Handle:
@@ -77,7 +78,9 @@ class _Sandbox:
         on_stderr: Callable[[str], None] = kwargs.pop("on_stderr")
         self.events.append(("run", {"cmd": cmd, **kwargs}))
         exit_code = self._script.exit_codes.pop(0)
-        hang = self._script.hang and not self._script.exit_codes
+        hang = (self._script.hang and not self._script.exit_codes) or (
+            self._script.hang_on is not None and self._script.hang_on in cmd
+        )
         for chunk in self._script.stdout_chunks:
             on_stdout(chunk)
         for chunk in self._script.stderr_chunks:
@@ -191,6 +194,29 @@ async def test_credential_files_are_made_owner_only_before_the_call(
     assert chmod["cmd"] == f"chmod 600 {SANDBOX_USER_HOME}/.config/gh/hosts.yml"
     assert chmod["user"] == "user"
     assert events[names.index("write_files") + 2][1]["cmd"] == "gh api user < /dev/null"
+
+
+async def test_a_chmod_that_never_finishes_is_killed_at_its_deadline(
+    monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
+) -> None:
+    monkeypatch.setattr(e2b_runner, "_CHMOD_TIMEOUT_SECONDS", 0.05)
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0], hang_on="chmod"))
+
+    result = await asyncio.wait_for(E2BConnectorRunner().run(_request()), timeout=5)
+
+    assert result.outcome is RunOutcome.RUNNER_UNAVAILABLE
+    assert ("kill_command", None) in events
+
+
+async def test_a_chmod_that_fails_names_why_the_credential_files_could_not_be_made_private(
+    monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
+) -> None:
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 1], stderr_chunks=["chmod: denied"]))
+
+    result = await E2BConnectorRunner().run(_request())
+
+    assert result.outcome is RunOutcome.RUNNER_UNAVAILABLE
+    assert "could not make the call's credential files private: chmod: denied" in result.stderr
 
 
 async def test_a_call_with_no_files_runs_no_chmod(

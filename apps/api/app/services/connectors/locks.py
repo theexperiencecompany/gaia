@@ -7,8 +7,8 @@ for its exact version (a connector the agent drafted) installs by its version al
 
 from dataclasses import dataclass
 from functools import cache
-import json
 from pathlib import Path
+import posixpath
 import re
 
 from pydantic import BaseModel
@@ -26,8 +26,12 @@ _PIP_NAME_RUNS = re.compile(r"[-_.]+")
 
 
 class _LockEntry(BaseModel):
-    version: str
+    version: str = ""
     bin: str | dict[str, str] = {}
+
+
+class _NpmLockfile(BaseModel):
+    packages: dict[str, _LockEntry]
 
 
 @dataclass(frozen=True)
@@ -51,14 +55,12 @@ def pip_pin_line(package: InstallPackage) -> str:
 
 def npm_lock_entry(package: InstallPackage, package_lock: str) -> _LockEntry:
     """Return the lock's own entry for the package: its version and executables."""
-    return _LockEntry.model_validate(
-        json.loads(package_lock)["packages"][f"node_modules/{package.name}"]
-    )
+    return _NpmLockfile.model_validate_json(package_lock).packages[f"node_modules/{package.name}"]
 
 
 def _npm_bins(package: InstallPackage, entry: _LockEntry) -> dict[str, str]:
     if isinstance(entry.bin, str):
-        return {package.name.rsplit("/", 1)[-1]: entry.bin}
+        return {posixpath.basename(package.name): entry.bin}
     return entry.bin
 
 

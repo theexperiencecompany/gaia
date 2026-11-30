@@ -54,6 +54,7 @@ async def test_a_verify_call_that_refuses_the_made_up_key_passes_and_ran_with_it
 
     assert problem is None
     assert run.await_args is not None
+    assert run.await_args.args[:2] == (RESEND, RESEND.verify.args)
     assert run.await_args.args[2].values == {"api_key": BAD_KEY}
 
 
