@@ -8,14 +8,15 @@ import { useCallback, useState } from "react";
 import type {
   AddIntegrationOutcome,
   ConnectIntegrationOutcome,
+  ConnectMethod,
   KeyCredentials,
 } from "../types";
 
 /** Either endpoint's answer: native `connect` or community `add`. */
 type BearerConnectResult = ConnectIntegrationOutcome | AddIntegrationOutcome;
 
-/** The integration the modal connects; a connector's card names its ways in and its hosts. */
-type BearerTarget = Pick<MyIntegrationItem, "id" | "name"> &
+/** The integration the modal connects: its ways in, and for a connector the hosts its credential can reach. */
+type BearerTarget = Pick<MyIntegrationItem, "id" | "name" | "connectMethods"> &
   Partial<Pick<MyIntegrationItem, "connector">>;
 
 /** What the modal's site learns once the integration connected, by a key or a CLI sign-in. */
@@ -55,11 +56,13 @@ export function useBearerTokenModal({
   const [isOpen, setIsOpen] = useState(false);
   const [integrationId, setIntegrationId] = useState("");
   const [integrationName, setIntegrationName] = useState("");
+  const [methods, setMethods] = useState<ConnectMethod[]>([]);
   const [connector, setConnector] = useState<ConnectorCardInfo | null>(null);
 
   const open = useCallback((target: BearerTarget) => {
     setIntegrationId(target.id);
     setIntegrationName(target.name);
+    setMethods(target.connectMethods);
     setConnector(target.connector ?? null);
     setIsOpen(true);
   }, []);
@@ -92,6 +95,7 @@ export function useBearerTokenModal({
     isOpen,
     integrationId,
     integrationName,
+    methods,
     connector,
     open,
     close,

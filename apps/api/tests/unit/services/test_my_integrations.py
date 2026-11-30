@@ -13,6 +13,7 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.integrations import IntegrationStatus
+from app.models.connector_models import ConnectorCardInfo
 from app.models.hil_models import HILPreferences
 from app.models.integration_models import (
     IntegrationResponse,
@@ -564,12 +565,40 @@ class TestGetIntegrationTools:
             response = await get_integration_tools("conn-1", USER_ID)
 
         assert response.tools == []
+        assert response.count == 2
         assert [(t.name, t.group, t.approval_key) for t in response.connector_tools] == [
             ("Read any of your data", ConnectorToolGroup.RUNS_FREELY, None),
-            ("POST /emails", ConnectorToolGroup.ALWAYS_ALLOWED, mine),
+            ("Create emails", ConnectorToolGroup.ALWAYS_ALLOWED, mine),
         ]
         read_prefs.assert_awaited_once_with(USER_ID)
         mock_deps.tools.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        ("source", "created_by", "trusted"),
+        [("platform", "someone", True), ("custom", USER_ID, True), ("custom", "someone", False)],
+    )
+    async def test_a_connector_list_is_built_for_its_name_and_whether_the_user_can_trust_its_spec(
+        self, mock_deps: SimpleNamespace, source: str, created_by: str, trusted: bool
+    ) -> None:
+        spec = make_connector_spec("rest")
+        mock_deps.resolve.return_value = SimpleNamespace(
+            source=source,
+            is_public=True,
+            created_by=created_by,
+            name="Resend",
+            connector_config=spec,
+        )
+
+        with (
+            patch.object(
+                my_integrations, "get_hil_preferences", AsyncMock(return_value=HILPreferences())
+            ),
+            patch.object(my_integrations, "build_connector_tool_list", return_value=[]) as build,
+        ):
+            response = await get_integration_tools("conn-1", USER_ID)
+
+        build.assert_called_once_with("conn-1", "Resend", spec, {}, trusted=trusted)
+        assert response.count == 0
 
     async def test_unresolved_returns_empty_response(self, mock_deps: SimpleNamespace) -> None:
         mock_deps.resolve.return_value = None
@@ -579,4 +608,38 @@ class TestGetIntegrationTools:
         assert response.integration_id == "ghost"
         assert response.tools == []
         assert response.count == 0
+        assert response.count == 0
         mock_deps.resolve.assert_awaited_once_with("ghost", USER_ID)
+
+
+def _item(**overrides: object) -> MyIntegrationItem:
+    data: dict[str, object] = {
+        "id": "x",
+        "name": "X",
+        "description": "d",
+        "category": "custom",
+        "source": "custom",
+        "managed_by": "mcp",
+        "status": "connected",
+    }
+    return MyIntegrationItem.model_validate(data | overrides)
+
+
+def test_a_bearer_mcp_server_offers_its_token_as_the_one_key_method() -> None:
+    [method] = _item(auth_type="bearer", requires_auth=True).connect_methods
+
+    assert method.kind == "key"
+    assert [(f.name, f.label) for f in method.fields] == [("bearer_token", "API token")]
+
+
+def test_an_oauth_or_open_mcp_server_offers_no_key_method() -> None:
+    assert _item(auth_type="oauth").connect_methods == []
+    assert _item(auth_type="none").connect_methods == []
+
+
+def test_a_connector_offers_its_own_methods_not_the_mcp_token() -> None:
+    connector = ConnectorCardInfo.from_spec(make_connector_spec(), from_catalog=False)
+
+    item = _item(managed_by="connector", auth_type="bearer", connector=connector)
+
+    assert item.connect_methods == connector.methods

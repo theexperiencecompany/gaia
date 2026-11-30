@@ -64,6 +64,13 @@ function bearerIntegration() {
     available: true,
     authType: "bearer",
     requiresAuth: true,
+    connectMethods: [
+      {
+        kind: "key",
+        fields: [{ name: "bearer_token", label: "API token", input: "secret" }],
+        tokenUrl: null,
+      },
+    ],
   };
 }
 
@@ -123,7 +130,7 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
 
     await waitFor(() =>
       expect(connectIntegration).toHaveBeenCalledWith("custom-bearer", {
-        bearer_token: "sk-test-123",
+        connector_fields: { bearer_token: "sk-test-123" },
       }),
     );
     // success surfaces inline, no navigation/modal
@@ -131,7 +138,7 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
     expect(screen.getByText("2 tools available")).toBeDefined();
   });
 
-  it("shows the error inline and keeps the token for a fix", async () => {
+  it("shows the error inline and clears the refused token for a new paste", async () => {
     connectIntegration.mockRejectedValueOnce(new Error("bad token"));
     integrations = [bearerIntegration()];
     renderCard("custom-bearer");
@@ -145,7 +152,7 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
     const input = screen.getByPlaceholderText(
       "Paste your API token",
     ) as HTMLInputElement;
-    expect(input.value).toBe("wrong");
+    expect(input.value).toBe("");
     expect(document.activeElement).toBe(input);
     expect(screen.getByRole("button", { name: "Connect" })).toBeDefined();
     expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
@@ -263,6 +270,13 @@ function connectorIntegration() {
     name: "Fly.io",
     description: "Generic description",
     managedBy: "connector",
+    connectMethods: [
+      {
+        kind: "key",
+        fields: [{ name: "token", label: "API token", input: "secret" }],
+        tokenUrl: "https://fly.io/user/personal_access_tokens",
+      },
+    ],
     connector: {
       capability: "Deploy and manage your Fly.io apps",
       allowedHosts: ["api.fly.io", "api.machines.dev"],

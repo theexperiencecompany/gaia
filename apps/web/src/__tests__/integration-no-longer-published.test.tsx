@@ -20,6 +20,7 @@ function connector(noLongerPublished: boolean): MyIntegrationItem {
     status: "connected",
     connectionState: "connected",
     disconnectRemoves: noLongerPublished,
+    connectMethods: [],
     managedBy: "connector",
     source: "custom",
     noLongerPublished,

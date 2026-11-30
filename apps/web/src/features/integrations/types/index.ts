@@ -59,10 +59,10 @@ export type IntegrationConnectOptions = Omit<
 /** What a key connect sends: an MCP server's one token, or a connector's fields by name. */
 export type KeyCredentials = Pick<
   ConnectIntegrationRequest,
-  "bearer_token" | "connector_fields"
+  "connector_fields"
 >;
 
-/** One way a connector connects, as its card lists them, best first. */
+/** One way to connect an integration, as the server lists them, best first. */
 export type ConnectMethod = ConnectorCardInfo["methods"][number];
 
 /** Where a connector's CLI sign-in is, one member per phase. */

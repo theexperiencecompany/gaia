@@ -6,6 +6,7 @@ from typing import Any, NotRequired, TypedDict, TypeVar, Unpack, cast
 
 from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorCollection
+from pydantic import BaseModel, ConfigDict, Field
 from pymongo.errors import OperationFailure
 
 from app.constants.auth import InstanceRole
@@ -98,16 +99,19 @@ class _DuplicateShapeGroup(TypedDict):
 SERVER_URL_BACKFILL_BATCH_SIZE = 500
 
 
-class _McpConfigProjection(TypedDict, total=False):
-    server_url: str | None
+class _McpConfigProjection(BaseModel):
+    server_url: str | None = None
 
 
-class _ServerUrlBackfillDoc(TypedDict):
+class _ServerUrlBackfillRow(BaseModel):
     """The projection _backfill_custom_server_url_keys reads."""
 
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+    id: object = Field(alias="_id")
     integration_id: str
-    created_by: NotRequired[str | None]
-    mcp_config: NotRequired[_McpConfigProjection | None]
+    created_by: str | None = None
+    mcp_config: _McpConfigProjection | None = None
 
 
 class _SlugBackfillDoc(TypedDict):
@@ -1551,7 +1555,7 @@ async def _backfill_custom_server_url_keys() -> None:
             }
             if last_id is not None:
                 query["_id"] = {"$gt": last_id}
-            batch = (
+            raw_batch = (
                 await integrations_collection.find(
                     query,
                     {
@@ -1563,19 +1567,19 @@ async def _backfill_custom_server_url_keys() -> None:
                 .sort("_id", 1)
                 .to_list(SERVER_URL_BACKFILL_BATCH_SIZE)
             )
-            if not batch:
+            if not raw_batch:
                 break
-            last_id = batch[-1]["_id"]
-            for raw_doc in batch:
-                doc: _ServerUrlBackfillDoc = cast(_ServerUrlBackfillDoc, raw_doc)
-                mcp_config: _McpConfigProjection = doc.get("mcp_config") or {}
-                key = dedup_server_url_key(mcp_config.get("server_url") or "")
+            batch = [_ServerUrlBackfillRow.model_validate(raw) for raw in raw_batch]
+            last_id = batch[-1].id
+            for doc in batch:
+                mcp_config = doc.mcp_config or _McpConfigProjection()
+                key = dedup_server_url_key(mcp_config.server_url or "")
                 if not key:
                     continue
                 claimed = await integrations_collection.find_one(
                     {
                         "source": "custom",
-                        "created_by": doc.get("created_by"),
+                        "created_by": doc.created_by,
                         "mcp_config.server_url_normalized": key,
                     },
                     {"_id": 1},
@@ -1583,7 +1587,7 @@ async def _backfill_custom_server_url_keys() -> None:
                 if claimed is not None:
                     continue
                 await integrations_collection.update_one(
-                    {"integration_id": doc["integration_id"]},
+                    {"integration_id": doc.integration_id},
                     {"$set": {"mcp_config.server_url_normalized": key}},
                 )
                 total_backfilled += 1

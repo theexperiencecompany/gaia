@@ -35,7 +35,14 @@ const CONNECTOR_DEFAULTS = {
   toolCount: 1,
 } as const satisfies Partial<MyIntegrationItem>;
 
-export const RESEND: MyIntegrationItem = {
+/** A connector as the server sends it: its ways to connect are its card's. */
+function connectorItem(
+  item: Omit<MyIntegrationItem, "connectMethods">,
+): MyIntegrationItem {
+  return { ...item, connectMethods: item.connector?.methods ?? [] };
+}
+
+export const RESEND: MyIntegrationItem = connectorItem({
   ...CONNECTOR_DEFAULTS,
   id: "resend",
   name: "Resend",
@@ -55,9 +62,9 @@ export const RESEND: MyIntegrationItem = {
       },
     ],
   },
-};
+});
 
-export const GITHUB_CLI: MyIntegrationItem = {
+export const GITHUB_CLI: MyIntegrationItem = connectorItem({
   ...CONNECTOR_DEFAULTS,
   id: "github-cli",
   name: "GitHub CLI",
@@ -82,9 +89,9 @@ export const GITHUB_CLI: MyIntegrationItem = {
       },
     ],
   },
-};
+});
 
-export const STRIPE_SDK: MyIntegrationItem = {
+export const STRIPE_SDK: MyIntegrationItem = connectorItem({
   ...CONNECTOR_DEFAULTS,
   id: "stripe-sdk",
   name: "Stripe Python SDK",
@@ -104,11 +111,11 @@ export const STRIPE_SDK: MyIntegrationItem = {
       },
     ],
   },
-};
+});
 
 /** A connector the agent drafted in chat: the user's own, not yet verified. */
 export function draftedConnector(ownerId: string | null): MyIntegrationItem {
-  return {
+  return connectorItem({
     ...CONNECTOR_DEFAULTS,
     id: "5b0f4c1e-9a7d-4c2e-8f31-2d6a9e0b7c44",
     name: "Plausible Analytics",
@@ -132,7 +139,7 @@ export function draftedConnector(ownerId: string | null): MyIntegrationItem {
       ],
       installs: [],
     },
-  };
+  });
 }
 
 /** A connector another user published and then withdrew: whoever connected keeps the copy they approved. */
@@ -152,7 +159,7 @@ export function withdrawnConnector(
 }
 
 /** A key method of several fields: two secrets and a plain region, as the AWS CLI reads them. */
-export const AWS_CLI: MyIntegrationItem = {
+export const AWS_CLI: MyIntegrationItem = connectorItem({
   ...CONNECTOR_DEFAULTS,
   id: "aws-cli",
   name: "AWS CLI",
@@ -201,10 +208,10 @@ export const AWS_CLI: MyIntegrationItem = {
       },
     ],
   },
-};
+});
 
 /** A plain value beside a secret: the Account SID shows as typed. */
-export const TWILIO: MyIntegrationItem = {
+export const TWILIO: MyIntegrationItem = connectorItem({
   ...CONNECTOR_DEFAULTS,
   id: "twilio",
   name: "Twilio",
@@ -231,11 +238,11 @@ export const TWILIO: MyIntegrationItem = {
       },
     ],
   },
-};
+});
 
 /** A drafted CLI connector whose key is a whole file, pasted or uploaded. */
 export function draftedKubectl(ownerId: string | null): MyIntegrationItem {
-  return {
+  return connectorItem({
     ...CONNECTOR_DEFAULTS,
     id: "9c3e7a52-1d4b-4f6a-b8e0-5a2f7c9d1e36",
     name: "kubectl",
@@ -260,7 +267,7 @@ export function draftedKubectl(ownerId: string | null): MyIntegrationItem {
       command: "kubectl ...",
       installs: ["kubectl 1.31.2"],
     },
-  };
+  });
 }
 
 /** The account each connector names once its key is verified. */

@@ -135,8 +135,16 @@ export default function IntegrationsPage() {
       // Open the sidebar for the freshly-connected integration; it settles when its tools land.
       markPending(integrationId);
     },
-    onBearerRequired: (integrationId, name) =>
-      bearer.open({ id: integrationId, name }),
+    onBearerRequired: (integrationId, name) => {
+      const integration = integrations.find((i) => i.id === integrationId);
+      if (!integration) {
+        toast.error(
+          `Couldn't open the connect form for ${name}. Refresh and try again.`,
+        );
+        return;
+      }
+      bearer.open(integration);
+    },
     onFailed: (error) =>
       toast.error(`Connection failed: ${error || "Unknown error"}`),
     onOpen: (integrationId, { refresh }) => {
@@ -257,6 +265,7 @@ export default function IntegrationsPage() {
         onClose={bearer.close}
         integrationId={bearer.integrationId}
         integrationName={bearer.integrationName}
+        methods={bearer.methods}
         onSubmit={bearer.submit}
         onSignedIn={bearer.signedIn}
       />

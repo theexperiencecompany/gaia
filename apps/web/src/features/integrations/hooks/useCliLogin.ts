@@ -11,6 +11,17 @@ import { isLiveLogin } from "../utils/connectMethods";
 
 type ConnectedLogin = Extract<CliLoginState, { phase: "connected" }>;
 
+/** Whether next is a sign-in that connected since previous: a first one, or a new session's. */
+function connectedSince(
+  previous: CliLoginState | null | undefined,
+  next: CliLoginState | null,
+): next is ConnectedLogin {
+  return (
+    next?.phase === "connected" &&
+    (previous?.phase !== "connected" || previous.sessionId !== next.sessionId)
+  );
+}
+
 const START_FAILED = "Couldn't start the sign-in. Try again.";
 const CODE_FAILED = "Couldn't send that code. Try again.";
 
@@ -27,12 +38,6 @@ export function useCliLogin(
   const queryClient = useQueryClient();
   const key = integrationKeys.cliLogin(integrationId);
   const cached = () => queryClient.getQueryData<CliLoginState | null>(key);
-  const connectedSince = (
-    previous: CliLoginState | null | undefined,
-    next: CliLoginState | null,
-  ): next is ConnectedLogin =>
-    next?.phase === "connected" &&
-    (previous?.phase !== "connected" || previous.sessionId !== next.sessionId);
   const announce = (connected: ConnectedLogin) => {
     // cached first: the invalidation below re-reads this key, and must see it already connected
     queryClient.setQueryData(key, connected);

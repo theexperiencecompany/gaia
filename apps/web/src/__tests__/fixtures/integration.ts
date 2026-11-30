@@ -13,6 +13,7 @@ export function makeMyIntegration(
     status: "not_connected",
     connectionState: "disconnected",
     disconnectRemoves: false,
+    connectMethods: [],
     managedBy: "composio",
     source: "platform",
     slug: id.toLowerCase(),

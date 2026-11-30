@@ -30,6 +30,7 @@ from app.constants.connectors import (
     MAX_AUTH_METHODS,
     MAX_CONNECTOR_HOSTS,
     MAX_CONNECTOR_PACKAGES,
+    MCP_TOKEN_FIELD,
 )
 from app.models.connector_auth import (
     AuthKind,
@@ -475,6 +476,18 @@ class ConnectorCardInfo(_CardModel):
             installs=[] if from_catalog else [_install_line(p) for p in spec.install],
             command=None if from_catalog else _command_shape(spec),
         )
+
+
+_MCP_TOKEN_METHOD = KeyMethodCard(
+    fields=[CredentialField(name=MCP_TOKEN_FIELD, label="API token", input=FieldInput.SECRET)]
+)
+
+
+def connect_methods(connector: ConnectorCardInfo | None, auth_type: str | None) -> list[MethodCard]:
+    """The ways to connect an integration, best first: a connector's own, or the one token of a bearer MCP server."""
+    if connector is not None:
+        return connector.methods
+    return [_MCP_TOKEN_METHOD] if auth_type == "bearer" else []
 
 
 def _method_card(spec: ConnectorSpec, method: AuthMethod) -> MethodCard:

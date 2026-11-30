@@ -165,7 +165,7 @@ async def connect_integration_endpoint(
         user_id,
         resolved,
         redirect_path=request.redirect_path,
-        bearer_token=request.bearer_token,
+        bearer_token=request.mcp_token,
         connector_fields=request.connector_fields,
         reconnect_account_id=request.account_id,
     )

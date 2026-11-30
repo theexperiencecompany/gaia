@@ -182,7 +182,7 @@ async def add_public_integration(
         given = (
             request.connector_fields
             if resolved.managed_by == MANAGED_BY_CONNECTOR
-            else request.bearer_token
+            else request.mcp_token
         )
         if resolved.auth_type == "bearer" and resolved.requires_auth and not given:
             return AddIntegrationResponse(
@@ -197,7 +197,7 @@ async def add_public_integration(
             user_id,
             resolved,
             redirect_path=request.redirect_path,
-            bearer_token=request.bearer_token,
+            bearer_token=request.mcp_token,
             connector_fields=request.connector_fields,
         )
 

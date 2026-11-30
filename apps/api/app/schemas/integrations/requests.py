@@ -9,7 +9,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.constants.connectors import MAX_CREDENTIAL_FIELDS
+from app.constants.connectors import MAX_CREDENTIAL_FIELDS, MCP_TOKEN_FIELD
 from app.helpers.mcp_helpers import dialable_mcp_server_url
 
 
@@ -88,6 +88,11 @@ class ConnectIntegrationRequest(BaseModel):
         None,
         description="An expired account to sign back in, in place, instead of adding one",
     )
+
+    @property
+    def mcp_token(self) -> str | None:
+        """An MCP server's bearer token: its key field, else the top-level one older clients send."""
+        return (self.connector_fields or {}).get(MCP_TOKEN_FIELD) or self.bearer_token
 
 
 class ConnectLinkPreviewRequest(BaseModel):

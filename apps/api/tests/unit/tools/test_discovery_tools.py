@@ -325,6 +325,17 @@ class TestOneMatchPerProvider:
         assert [m["id"] for m in result["integrations"]] == ["github-cli"]
         assert result["integrations"][0]["alternatives"] == ["github"]
 
+    async def test_a_surface_named_only_by_its_display_name_still_wins(self) -> None:
+        mine = [
+            _mine("github", "GitHub", "Repos and issues"),
+            _mine("github-cli", "gh cli", "The gh CLI"),
+        ]
+        with _catalogue(mine=mine):
+            result = await find_integration.ainvoke({"query": "gh cli"}, _CONFIG)
+
+        assert [m["id"] for m in result["integrations"]] == ["github-cli"]
+        assert result["integrations"][0]["alternatives"] == ["github"]
+
     async def test_a_catalogue_id_wins_over_the_connector_ranked_first(self) -> None:
         mine = [
             _mine("github-cli", "GitHub CLI", "The gh CLI"),
