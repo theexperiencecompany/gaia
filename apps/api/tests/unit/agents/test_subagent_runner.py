@@ -43,6 +43,7 @@ from app.constants.workflows import WorkflowDelivery
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentThread
 from app.models.agent_config import AgentConfigurable
 from app.models.mcp_config import MCPConfig, SubAgentConfig
+from app.models.stream_events import ToolRunOutcome
 from app.models.subagent_models import Subagent
 from app.override.langgraph_bigtool.utils import NUDGE_CONTINUE_NODE
 from tests._harness.context_chain import slots_of
@@ -987,7 +988,42 @@ class TestConsumeStreamEvent:
 
         assert mock_claim.call_args == call(claimed_under, "tc-1", "sub-1")
         assert writer.call_args == call(
-            {"tool_output": {"tool_call_id": "tc-1", "output": "3 unread", "subagent_id": "sub-1"}}
+            {
+                "tool_output": {
+                    "tool_call_id": "tc-1",
+                    "output": "3 unread",
+                    "subagent_id": "sub-1",
+                    "failed": False,
+                }
+            }
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_failed_command_tool_result_carries_its_outcome_to_the_client(self):
+        writer = MagicMock()
+        run = _make_run(stream_writer=writer, subagent_id="sub-1")
+        message = ToolMessage(
+            content="exit_code: 3",
+            tool_call_id="tc-1",
+            name="bash",
+            artifact=ToolRunOutcome(exit_code=3, failed=True),
+        )
+
+        with patch(
+            "app.agents.core.subagents.subagent_runner.claim_tool_output", return_value=True
+        ):
+            await _consume_stream_event(run, "messages", (message, {}))
+
+        assert writer.call_args == call(
+            {
+                "tool_output": {
+                    "tool_call_id": "tc-1",
+                    "output": "exit_code: 3",
+                    "subagent_id": "sub-1",
+                    "exit_code": 3,
+                    "failed": True,
+                }
+            }
         )
 
     @pytest.mark.regression

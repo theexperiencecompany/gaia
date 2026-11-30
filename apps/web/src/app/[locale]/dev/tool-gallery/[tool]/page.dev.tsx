@@ -4,6 +4,7 @@ import { TOOL_FIXTURES } from "@shared/chat";
 import { useParams } from "next/navigation";
 import type { JSX } from "react";
 import ErrorBoundary from "@/components/shared/ErrorBoundary";
+import { BashToolGallery } from "./BashToolGallery";
 import GalleryToolCard from "./GalleryToolCard";
 
 export default function ToolPage(): JSX.Element {
@@ -32,6 +33,7 @@ export default function ToolPage(): JSX.Element {
           {fixture.description}
         </p>
       </div>
+      {fixture.toolName === "tool_calls_data" && <BashToolGallery />}
       <ErrorBoundary>
         <GalleryToolCard fixture={fixture} />
       </ErrorBoundary>

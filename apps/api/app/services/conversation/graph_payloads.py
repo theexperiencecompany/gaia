@@ -19,7 +19,6 @@ from app.agents.llm.reasoning import extract_reasoning_delta
 from app.constants.chat import TOOL_CALLS_CARD
 from app.constants.comms import TURN_ENDING_TOOL_NAMES
 from app.models.agent_models import StreamChunkMetadata
-from app.models.connector_terminal import terminal_of
 from app.models.conversation_frame_models import (
     MessageBoundaryEvent,
     ReasoningEvent,
@@ -299,10 +298,8 @@ async def _tool_message_payloads(
     # With no stream there is no session to dedup in, and the claim is always granted.
     if stream_id is None or claim_tool_output(stream_id, chunk.tool_call_id):
         yield ToolOutputEvent(
-            tool_output=ToolOutputPayload(
-                tool_call_id=chunk.tool_call_id,
-                output=extract_text_content(chunk.content),
-                terminal=terminal_of(chunk.artifact),
+            tool_output=ToolOutputPayload.of_message(
+                chunk.tool_call_id, extract_text_content(chunk.content), chunk.artifact
             )
         )
     app_meta = pending_mcp_apps.pop(chunk.tool_call_id, None)

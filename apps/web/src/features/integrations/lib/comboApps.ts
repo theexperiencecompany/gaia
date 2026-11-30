@@ -1,4 +1,5 @@
 import type { IntegrationCombo } from "@/features/integrations/data/combosData";
+import { faviconUrl } from "@/lib/favicon";
 
 /** Tool slugs the combo data spells two ways, folded onto the one app page they share. */
 const TOOL_SLUG_ALIASES: Record<string, string> = {
@@ -49,9 +50,7 @@ function appSlugOf(toolSlug: string): string {
 /** The favicon URL for an app the icon catalog may not carry. */
 export function appIconUrl(appSlug: string): string | undefined {
   const domain = APP_DOMAINS[appSlug];
-  return domain
-    ? `https://www.google.com/s2/favicons?domain=${domain}&sz=128`
-    : undefined;
+  return domain ? faviconUrl(domain, 128) : undefined;
 }
 
 /** A combo's two apps, in the order the combo names them. */

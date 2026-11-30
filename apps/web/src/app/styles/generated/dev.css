@@ -69,6 +69,7 @@
 @source "../../../lib/analytics.ts";
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/clipboard.ts";
+@source "../../../lib/favicon.ts";
 @source "../../../lib/firstInteraction.ts";
 @source "../../../lib/hubPagination.ts";
 @source "../../../lib/idle.ts";
@@ -668,6 +669,8 @@
 @source "../../../features/workflows/triggers/hooks/useTriggerOptions.ts";
 @source "../../../features/workflows/triggers/hooks/useTriggerSchemas.ts";
 @source "../../../features/workflows/triggers/types/index.ts";
+@source "../../[locale]/dev/tool-gallery/[tool]/BashToolGallery.tsx";
+@source "../../[locale]/dev/tool-gallery/[tool]/GalleryToolCalls.tsx";
 @source "../../[locale]/dev/tool-gallery/[tool]/GalleryToolCard.tsx";
 @source "../../[locale]/dev/tool-gallery/[tool]/page.dev.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/ConnectedActions.tsx";
@@ -685,6 +688,8 @@
 @source "../../../features/chat/components/bubbles/bot/ApprovalRequestGroup.tsx";
 @source "../../../features/chat/components/bubbles/bot/ApprovalRequestSection.tsx";
 @source "../../../features/chat/components/bubbles/bot/ApprovalReviewSheet.tsx";
+@source "../../../features/chat/components/bubbles/bot/bashPrograms.ts";
+@source "../../../features/chat/components/bubbles/bot/BashProgramTile.tsx";
 @source "../../../features/chat/components/bubbles/bot/BriefMessageCard.tsx";
 @source "../../../features/chat/components/bubbles/bot/BrowserTaskSection.tsx";
 @source "../../../features/chat/components/bubbles/bot/CalendarDeleteSection.tsx";
@@ -708,6 +713,7 @@
 @source "../../../features/chat/components/bubbles/bot/FileArtifactSection.tsx";
 @source "../../../features/chat/components/bubbles/bot/GoogleDocsSection.tsx";
 @source "../../../features/chat/components/bubbles/bot/HandoffPrompt.tsx";
+@source "../../../features/chat/components/bubbles/bot/HttpRequestTile.tsx";
 @source "../../../features/chat/components/bubbles/bot/IntegrationConnectionPrompt.tsx";
 @source "../../../features/chat/components/bubbles/bot/LiveKeyboard.tsx";
 @source "../../../features/chat/components/bubbles/bot/LivePreview.tsx";

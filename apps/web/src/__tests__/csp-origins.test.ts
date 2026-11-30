@@ -79,11 +79,14 @@ function loadSites(origins: Record<string, string>): LoadSite[] {
     }
     for (const [, name, tag] of source.matchAll(CREATED_ELEMENT)) {
       const urlAssignment = new RegExp(
-        `\\b${name}\\.(?:href|src)\\s*=\\s*(["'\`])(https://[^"'\`]+)\\1`,
+        `\\b${name}\\.(?:href|src)\\s*=\\s*(?:(["'\`])(https://[^"'\`]+)\\1|([A-Za-z_]\\w*))`,
         "g",
       );
       for (const m of source.matchAll(urlAssignment)) {
-        sites.push({ file: rel, directive: CREATED_DIRECTIVE[tag], url: m[2] });
+        const urls = m[3] ? assignedUrls(source, m[3]) : [m[2]];
+        for (const url of urls) {
+          sites.push({ file: rel, directive: CREATED_DIRECTIVE[tag], url });
+        }
       }
     }
   }

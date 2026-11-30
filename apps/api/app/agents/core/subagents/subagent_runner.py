@@ -73,7 +73,6 @@ from app.models.agent_models import (
     agent_configurable,
     run_analytics_context,
 )
-from app.models.connector_terminal import terminal_of
 from app.models.ownership_models import ExecutorIntent
 from app.models.stream_events import ReasoningPayload, ToolOutputPayload
 from app.override.langgraph_bigtool.utils import NUDGE_CONTINUE_NODE
@@ -332,11 +331,8 @@ def _process_messages_payload(
         if run.stream_writer and claim_tool_output(
             run.ctx.stream_id or "", chunk.tool_call_id, run.subagent_id
         ):
-            tool_output_payload = ToolOutputPayload(
-                tool_call_id=chunk.tool_call_id,
-                output=content_str,
-                subagent_id=run.subagent_id,
-                terminal=terminal_of(chunk.artifact),
+            tool_output_payload = ToolOutputPayload.of_message(
+                chunk.tool_call_id, content_str, chunk.artifact, run.subagent_id
             )
             run.stream_writer({"tool_output": tool_output_payload.model_dump(exclude_none=True)})
 

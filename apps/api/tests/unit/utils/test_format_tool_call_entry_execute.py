@@ -159,3 +159,28 @@ class TestFinishedLabel:
             entry = await format_tool_call_entry(cast(ToolCall, call))
         assert entry is not None
         assert "finished_message" not in entry["data"]
+
+
+@pytest.mark.unit
+class TestBashCallDescription:
+    async def test_a_bash_card_carries_the_description_of_its_command(self) -> None:
+        call = {
+            "name": "bash",
+            "id": "tc-bash-1",
+            "args": {"command": "curl -X POST https://api.x.io/v1/a"},
+        }
+        with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry("coding")):
+            entry = await format_tool_call_entry(cast(ToolCall, call))
+        assert entry is not None
+        data = entry["data"]
+        assert (data["message"], data["finished_message"]) == ("api.x.io/v1/a", "api.x.io/v1/a")
+        assert (data["program"], data["icon_program"]) == ("curl", "curl")
+        assert data["http"] == {"method": "POST", "host": "api.x.io", "target": "api.x.io/v1/a"}
+
+    async def test_another_tool_carries_no_bash_description(self) -> None:
+        call = {"name": "read", "id": "tc-read-1", "args": {"command": "ls"}}
+        with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry("coding")):
+            entry = await format_tool_call_entry(cast(ToolCall, call))
+        assert entry is not None
+        assert "program" not in entry["data"]
+        assert "http" not in entry["data"]

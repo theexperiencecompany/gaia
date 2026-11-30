@@ -19,7 +19,12 @@ from app.models.conversation_frame_models import (
     ToolOutputEvent,
 )
 from app.models.short_link_models import RecordTarget, ShortLinkTargetType
-from app.models.stream_events import MessageBoundaryPayload, ReasoningPayload, ToolOutputPayload
+from app.models.stream_events import (
+    MessageBoundaryPayload,
+    ReasoningPayload,
+    ToolOutputPayload,
+    ToolRunOutcome,
+)
 from app.services.conversation.graph_payloads import (
     GraphStreamState,
     flush_held_payloads,
@@ -531,4 +536,23 @@ async def test_a_preamble_ending_on_a_link_placeholder_is_said_unresolved_at_the
     assert [p for p in payloads if isinstance(p, ResponseEvent)] == [
         ResponseEvent(response="Drafted "),
         ResponseEvent(response=placeholder),
+    ]
+
+
+async def test_a_command_tool_result_streams_the_outcome_its_run_recorded() -> None:
+    result = ToolMessage(
+        content="exit_code: 2",
+        tool_call_id="c1",
+        name="bash",
+        artifact=ToolRunOutcome(exit_code=2, failed=True),
+    )
+    event = ((), "messages", (result, _NODE_RUN))
+    state = GraphStreamState()
+    payloads = [p async for p in payloads_for_stream_event(event, state, True, None, None)]
+    assert payloads == [
+        ToolOutputEvent(
+            tool_output=ToolOutputPayload(
+                tool_call_id="c1", output="exit_code: 2", exit_code=2, failed=True
+            )
+        )
     ]

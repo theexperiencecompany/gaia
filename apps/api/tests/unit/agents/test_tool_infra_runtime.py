@@ -20,6 +20,7 @@ from app.agents.core.subagents.integration_activation import activate_integratio
 from app.agents.core.subagents.spawn_agent import _build_spawn_graph
 from app.agents.middleware.factory import SubagentStackOptions
 from app.agents.middleware.subagent import SubagentMiddleware, SubagentMiddlewareConfig
+from app.agents.tools.coding.bash_tool import _BashResult
 from app.agents.tools.core import retrieval as retrieval_module
 from app.agents.tools.core.registry import ToolRegistry
 from app.agents.tools.core.retrieval import (
@@ -43,6 +44,7 @@ from app.constants import agents as agents_constants
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME, EXECUTE_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME, SPAWN_AGENT_NAME
 from app.models.integration_models import UserToolNamespaces
+from app.models.stream_events import ToolRunOutcome
 from app.override.langgraph_bigtool.agent_config import AgentConfig, ToolRetrievalConfig
 from app.override.langgraph_bigtool.create_agent import create_agent
 from tests.helpers import BindableToolsFakeModel, PassthroughFakeLLM
@@ -1102,12 +1104,27 @@ async def test_a_subagents_execute_proxy_is_confined_to_its_own_tool_dict():
 @pytest.mark.asyncio
 async def test_a_subagents_bash_carries_the_same_confinement_into_code_mode():
     scoped, _ = _scoped_provider_tools()
-    run_bash = AsyncMock(return_value="ok")
+    run_bash = AsyncMock(return_value=_BashResult("ok"))
 
     with patch("app.agents.tools.coding.bash_tool._run_bash", run_bash):
         await scoped["bash"].ainvoke({"command": "ls"}, config={"configurable": {}})
 
     assert run_bash.await_args.kwargs["scoped_tools"] is scoped
+
+
+@pytest.mark.asyncio
+async def test_a_failed_bash_run_hands_its_exit_code_to_the_tool_message() -> None:
+    scoped, _ = _scoped_provider_tools()
+    run_bash = AsyncMock(return_value=_BashResult("exit_code: 3", exit_code=3, failed=True))
+
+    with patch("app.agents.tools.coding.bash_tool._run_bash", run_bash):
+        message = await scoped["bash"].ainvoke(
+            {"type": "tool_call", "name": "bash", "args": {"command": "false"}, "id": "c1"},
+            config={"configurable": {}},
+        )
+
+    assert message.content == "exit_code: 3"
+    assert message.artifact == ToolRunOutcome(exit_code=3, failed=True)
 
 
 # ---------------------------------------------------------------------------

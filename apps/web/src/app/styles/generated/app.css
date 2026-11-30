@@ -80,6 +80,7 @@
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/clipboard.ts";
 @source "../../../lib/environment.ts";
+@source "../../../lib/favicon.ts";
 @source "../../../lib/firstInteraction.ts";
 @source "../../../lib/hubPagination.ts";
 @source "../../../lib/idle.ts";
@@ -1261,6 +1262,8 @@
 @source "../../../features/chat/components/bubbles/bot/ApprovalRequestGroup.tsx";
 @source "../../../features/chat/components/bubbles/bot/ApprovalRequestSection.tsx";
 @source "../../../features/chat/components/bubbles/bot/ApprovalReviewSheet.tsx";
+@source "../../../features/chat/components/bubbles/bot/bashPrograms.ts";
+@source "../../../features/chat/components/bubbles/bot/BashProgramTile.tsx";
 @source "../../../features/chat/components/bubbles/bot/BotBubbleChrome.tsx";
 @source "../../../features/chat/components/bubbles/bot/botBubbleContent.ts";
 @source "../../../features/chat/components/bubbles/bot/BriefMessageCard.tsx";
@@ -1288,6 +1291,7 @@
 @source "../../../features/chat/components/bubbles/bot/FollowUpActions.tsx";
 @source "../../../features/chat/components/bubbles/bot/GoogleDocsSection.tsx";
 @source "../../../features/chat/components/bubbles/bot/HandoffPrompt.tsx";
+@source "../../../features/chat/components/bubbles/bot/HttpRequestTile.tsx";
 @source "../../../features/chat/components/bubbles/bot/ImageBubble.tsx";
 @source "../../../features/chat/components/bubbles/bot/IntegrationConnectionPrompt.tsx";
 @source "../../../features/chat/components/bubbles/bot/LiveKeyboard.tsx";
