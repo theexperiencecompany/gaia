@@ -34,4 +34,13 @@ describe("toast", () => {
 
     expect(screen.getByText(ERROR_MESSAGE)).toBeTruthy();
   });
+
+  it("shows a title exactly as written, never title-cased", () => {
+    act(() => {
+      toast.success("Connected as heygaia.io");
+    });
+
+    const title = screen.getByText("Connected as heygaia.io");
+    expect(getComputedStyle(title).textTransform).not.toBe("capitalize");
+  });
 });

@@ -867,7 +867,7 @@ import { AnimatePresence, m } from "motion/react";
 
 Library: **Sileo**. Already mounted globally — just call the toast function. Never add another `<Toaster>` or import from `sonner` / `react-hot-toast`.
 
-Toast style: dark fill (`#262626`), white title, white/75 description, top-right position.
+Toast style: dark fill (`#262626`), white title, white/75 description, top-right position. A title shows exactly as written: Sileo's own `text-transform: capitalize` is removed in `patches/sileo@0.1.4.patch`, so write titles in sentence case.
 
 Action button colors are applied automatically by type: error → red, warning → amber, success → green, info → blue.
 
