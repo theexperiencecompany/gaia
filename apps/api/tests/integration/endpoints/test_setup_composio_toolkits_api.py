@@ -11,6 +11,7 @@ import pytest
 
 from app.api.v1.endpoints import setup_composio_toolkits as endpoint_module
 from app.config.oauth_config import set_instance_integrations
+from app.config.settings import settings
 from app.constants.integrations import (
     COMPOSIO_CATALOG_DEFAULT_PAGE_SIZE,
     COMPOSIO_CATALOG_MAX_PAGE_SIZE,
@@ -88,7 +89,7 @@ async def composio(
     )
     monkeypatch.setattr(toolkit_enablement, "get_composio_service", lambda: fake)
     monkeypatch.setattr(toolkit_enablement, "_index_toolkit_tools", AsyncMock())
-    monkeypatch.setattr(auth_config_resolver.settings, "COMPOSIO_AUTH_CONFIG_OVERRIDES", {})
+    monkeypatch.setattr(settings, "COMPOSIO_AUTH_CONFIG_OVERRIDES", {})
     auth_config_resolver.invalidate_auth_config_cache()
     yield fake
     set_instance_integrations([])
@@ -220,7 +221,7 @@ async def test_the_handler_defaults_to_an_unfiltered_first_page(
     ],
 )
 async def test_listing_bounds_the_page_and_the_search_text(
-    client: AsyncClient, composio: SimpleNamespace, params: dict[str, object], status: int
+    client: AsyncClient, composio: SimpleNamespace, params: dict[str, str | int], status: int
 ) -> None:
     assert (await client.get(TOOLKITS, params=params)).status_code == status
 

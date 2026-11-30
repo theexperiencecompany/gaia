@@ -200,6 +200,16 @@ async def test_the_mode_and_account_reach_the_step_and_its_choice_reaches_the_ca
     assert outcome.account == expired
 
 
+async def test_an_added_account_is_named_in_the_message_the_agent_reads(
+    seams: SimpleNamespace,
+) -> None:
+    seams.step.return_value = ConnectStep(mode=ConnectMode.ADD_ACCOUNT)
+
+    outcome = await connect_by_name(USER_ID, "gmail", mode=ConnectMode.ADD_ACCOUNT)
+
+    assert outcome.message == "Gmail needs the user to add account."
+
+
 async def test_a_reconnect_through_the_real_connect_step_picks_the_one_expired_account() -> None:
     """The real connect_step, so the multi-account contract is proven end to end."""
     live = make_integration_account("ca_1")
@@ -260,6 +270,7 @@ async def test_a_custom_server_the_user_added_needs_a_sign_in_when_signed_out(
     assert outcome.integration_id == "int-dodo"
     assert outcome.integration_name == "Dodo Payments"
     assert outcome.mode is ConnectMode.CONNECT
+    seams.snapshot.assert_awaited_once_with(USER_ID)
     seams.user_repo.is_connected.assert_awaited_once_with(USER_ID, "int-dodo")
     seams.step.assert_not_awaited()
     _assert_nothing_written(seams)
@@ -302,6 +313,7 @@ async def test_a_custom_server_holds_one_account(seams: SimpleNamespace) -> None
     outcome = await connect_by_name(USER_ID, "Dodo Payments", mode=ConnectMode.ADD_ACCOUNT)
 
     assert outcome.kind is ConnectKind.NOT_STARTED
+    assert outcome.integration_id == "int-dodo"
     assert outcome.message == "Dodo Payments connects a single account; it cannot have several."
 
 
@@ -333,16 +345,33 @@ async def test_an_addable_toolkit_is_added_then_connected(seams: SimpleNamespace
     seams.find_toolkit.return_value = SPLITWISE
     seams.add_toolkit.return_value = _add_result()
     splitwise = GMAIL.model_copy(update={"id": "splitwise", "name": "Splitwise", "origin": "user"})
-    with patch(f"{MODULE}.get_integration_by_id", return_value=splitwise):
-        outcome = await connect_by_name(USER_ID, "Splitwise", URL)
+    with patch(f"{MODULE}.get_integration_by_id", return_value=splitwise) as by_id:
+        outcome = await connect_by_name(USER_ID, "Splitwise", URL, account="work@acme.com")
 
     assert outcome.kind is ConnectKind.NEEDS_CONNECTION
     assert outcome.integration_id == "splitwise"
+    seams.find_toolkit.assert_awaited_once_with("Splitwise")
     seams.add_toolkit.assert_awaited_once_with(USER_ID, "splitwise")
-    seams.step.assert_awaited_once_with(splitwise, USER_ID, ConnectMode.CONNECT, None)
+    by_id.assert_called_once_with("splitwise")
+    seams.step.assert_awaited_once_with(splitwise, USER_ID, ConnectMode.CONNECT, "work@acme.com")
     seams.mcp_client.probe_connection.assert_not_awaited()
     seams.create.assert_not_awaited()
     seams.create_connect.assert_not_awaited()
+
+
+async def test_a_toolkit_that_was_added_but_did_not_load_fails_loud(
+    seams: SimpleNamespace,
+) -> None:
+    seams.find_toolkit.return_value = SPLITWISE
+    seams.add_toolkit.return_value = _add_result("splitwise")
+    with (
+        patch(f"{MODULE}.get_integration_by_id", return_value=None),
+        pytest.raises(RuntimeError) as raised,
+    ):
+        await connect_by_name(USER_ID, "Splitwise")
+
+    assert str(raised.value) == "Toolkit 'splitwise' was added but did not load"
+    seams.step.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -429,6 +458,10 @@ async def test_no_match_and_no_url_needs_a_server_url(seams: SimpleNamespace) ->
     assert outcome.kind is ConnectKind.NEEDS_SERVER_URL
     assert outcome.integration_name == "Obscure App"
     assert outcome.integration_id is None
+    assert outcome.message == (
+        "No integration or Composio toolkit matched 'Obscure App', and no MCP server URL was given."
+    )
+    seams.find_toolkit.assert_awaited_once_with("Obscure App")
     seams.mcp_client.probe_connection.assert_not_awaited()
     _assert_nothing_written(seams)
 
@@ -452,11 +485,13 @@ async def test_an_unusable_server_url_is_rejected_before_any_write(
 async def test_a_built_ins_url_resolves_to_the_built_in_not_a_duplicate_custom_server(
     seams: SimpleNamespace,
 ) -> None:
-    outcome = await connect_by_name(USER_ID, "DeepWiki MCP server", "https://mcp.deepwiki.com/mcp/")
+    outcome = await connect_by_name(
+        USER_ID, "DeepWiki MCP server", "https://mcp.deepwiki.com/mcp/", account="work"
+    )
 
     assert outcome.kind is ConnectKind.NEEDS_CONNECTION
     assert outcome.integration_id == "deepwiki"
-    seams.step.assert_awaited_once_with(DEEPWIKI, USER_ID, ConnectMode.CONNECT, None)
+    seams.step.assert_awaited_once_with(DEEPWIKI, USER_ID, ConnectMode.CONNECT, "work")
     seams.repo.find_custom_by_server_url.assert_not_awaited()
     seams.mcp_client.probe_connection.assert_not_awaited()
     _assert_nothing_written(seams)
@@ -473,6 +508,7 @@ async def test_a_server_already_added_at_that_url_is_reused_not_duplicated(
     assert outcome.kind is ConnectKind.ALREADY_CONNECTED
     assert outcome.integration_id == "int-dup"
     seams.repo.find_custom_by_server_url.assert_awaited_once_with(URL, USER_ID)
+    seams.user_repo.is_connected.assert_awaited_once_with(USER_ID, "int-dup")
     seams.mcp_client.probe_connection.assert_not_awaited()
     _assert_nothing_written(seams)
 

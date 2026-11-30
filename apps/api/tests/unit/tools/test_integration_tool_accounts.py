@@ -3,11 +3,12 @@
 from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.runnables import RunnableConfig
 from pydantic import ValidationError
 import pytest
 
 from app.agents.tools.integration_tool import connect_integration
-from app.constants.integrations import MAX_ACCOUNTS_PER_INTEGRATION, ConnectMode
+from app.constants.integrations import MAX_ACCOUNTS_PER_INTEGRATION, ConnectMode, IntegrationStatus
 from app.models.integration_models import IntegrationAccountStatus
 from tests.helpers import captured_wide_event
 from tests.integration_account_factories import make_integration_account, make_integration_record
@@ -16,7 +17,7 @@ FAKE_USER_ID = "507f1f77bcf86cd799439011"
 MODULE = "app.agents.tools.integration_tool"
 
 
-def _cfg() -> dict[str, object]:
+def _cfg() -> RunnableConfig:
     return {"configurable": {"user_id": FAKE_USER_ID}}
 
 
@@ -127,7 +128,10 @@ class TestConnectModes:
     ) -> None:
         """An expired account counts: it comes back by reconnecting, not by adding."""
         _, record, request = seams
-        statuses = ["connected"] * (MAX_ACCOUNTS_PER_INTEGRATION - 1) + [last]
+        working: list[IntegrationAccountStatus] = [IntegrationStatus.CONNECTED] * (
+            MAX_ACCOUNTS_PER_INTEGRATION - 1
+        )
+        statuses = [*working, last]
         record.return_value = make_integration_record(
             *(make_integration_account(f"ca_{i}", st) for i, st in enumerate(statuses)),
             user_id=FAKE_USER_ID,
@@ -208,7 +212,7 @@ class TestReconnectMode:
         self, seams: tuple[AsyncMock, AsyncMock]
     ) -> None:
         record, request = seams
-        dead = make_integration_account("ca_2", "expired")
+        dead = make_integration_account("ca_2", IntegrationStatus.EXPIRED)
         record.return_value = make_integration_record(
             make_integration_account("ca_1"), dead, user_id=FAKE_USER_ID
         )
@@ -223,9 +227,9 @@ class TestReconnectMode:
         self, seams: tuple[AsyncMock, AsyncMock]
     ) -> None:
         record, request = seams
-        work = make_integration_account("ca_2", "expired", nickname="Work")
+        work = make_integration_account("ca_2", IntegrationStatus.EXPIRED, nickname="Work")
         record.return_value = make_integration_record(
-            make_integration_account("ca_1", "expired"), work, user_id=FAKE_USER_ID
+            make_integration_account("ca_1", IntegrationStatus.EXPIRED), work, user_id=FAKE_USER_ID
         )
 
         assert await self._reconnect("gmail", "work") == "card shown"

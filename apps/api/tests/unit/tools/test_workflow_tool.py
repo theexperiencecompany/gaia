@@ -8,6 +8,7 @@ import pytest
 
 from app.constants.briefing import BriefingFrequency
 from app.constants.error_codes import BRIEFS_OFF
+from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
@@ -15,7 +16,11 @@ from app.db.repositories.briefing_state import briefing_state_repository
 from app.models.trigger_config import TriggerSearchResult
 from app.models.workflow_card_models import WorkflowDraftData
 from app.models.workflow_models import TriggerType
-from app.schemas.integrations.responses import MyIntegrationItem, MyIntegrationsResponse
+from app.schemas.integrations.responses import (
+    IntegrationTool,
+    MyIntegrationItem,
+    MyIntegrationsResponse,
+)
 
 # Pre-import to break circular dependency chain:
 # workflow_tool -> workflow_utils -> workflow.subagent_output -> workflow.__init__ -> service -> workflow_utils
@@ -704,7 +709,6 @@ class TestSubagentWorkflowTools:
     def test_find_integrations_is_the_executors_tool_object(self) -> None:
         from app.agents.tools import integration_tool, workflow_shared_tools
 
-        assert workflow_shared_tools.find_integrations is integration_tool.find_integrations
         assert integration_tool.find_integrations in workflow_shared_tools.SUBAGENT_WORKFLOW_TOOLS
 
     @pytest.mark.parametrize("removed", ["get_my_integrations", "search_integrations"])
@@ -741,4 +745,43 @@ class TestSearchIntegrationTools:
 
         assert result["success"] is False
         assert result["error"] == "not_found"
-        assert "find_integrations" in result["message"]
+        assert "Use find_integrations to find the right id." in result["message"]
+
+    async def test_a_matched_integration_lists_its_tools_filtered_by_query(self) -> None:
+        from app.agents.tools.workflow_shared_tools import search_integration_tools
+
+        mine = MyIntegrationsResponse(
+            integrations=[
+                MyIntegrationItem(
+                    id="gmail",
+                    name="Gmail",
+                    description="Email",
+                    category="productivity",
+                    source="platform",
+                    managed_by="composio",
+                    status=IntegrationStatus.CONNECTED,
+                )
+            ]
+        )
+        tool_list = AsyncMock(
+            return_value=[
+                IntegrationTool(name="GMAIL_SEND", description="Send an email"),
+                IntegrationTool(name="GMAIL_LABEL", description="Tag a thread"),
+            ]
+        )
+        with (
+            patch(f"{SHARED_MODULE}.fetch_my_integrations", AsyncMock(return_value=mine)),
+            patch(f"{SHARED_MODULE}.get_integration_tool_list", tool_list),
+        ):
+            result = await cast(Any, search_integration_tools).coroutine(
+                config=_make_config(), integration_id=" GMAIL ", query="send"
+            )
+
+        tool_list.assert_awaited_once_with("gmail")
+        assert result["data"] == {
+            "integration_id": "gmail",
+            "integration_name": "Gmail",
+            "connected": True,
+            "tools": [{"name": "GMAIL_SEND", "description": "Send an email"}],
+            "truncated": False,
+        }

@@ -102,10 +102,17 @@ def plan_auth(toolkit: ToolkitRetrieveResponse) -> AuthPlan:
     return AuthPlan(scheme=detail.mode, composio_managed=False, fields=fields)
 
 
+def _auth_label(name: str) -> str:
+    return f"GAIA {name}"
+
+
+def _managed_auth_options(name: str) -> AuthConfig:
+    return AuthConfigUnionMember0(type="use_composio_managed_auth", name=_auth_label(name))
+
+
 def _auth_options(name: str, plan: AuthPlan, credentials: dict[str, str]) -> AuthConfig:
-    label = f"GAIA {name}"
     if plan.composio_managed:
-        return AuthConfigUnionMember0(type="use_composio_managed_auth", name=label)
+        return _managed_auth_options(name)
     missing = [
         f.display_name
         for f in plan.fields
@@ -124,7 +131,7 @@ def _auth_options(name: str, plan: AuthPlan, credentials: dict[str, str]) -> Aut
     options: dict[str, object] = {
         "type": "use_custom_auth",
         "auth_scheme": plan.scheme,
-        "name": label,
+        "name": _auth_label(name),
     }
     if supplied:
         options["credentials"] = supplied
@@ -310,7 +317,7 @@ async def _define_user_toolkit(
             code="composio_toolkit_needs_credentials",
         )
     auth_config_id = await _create_auth_config(
-        toolkit.slug, toolkit.name, _auth_options(toolkit.name, plan, {})
+        toolkit.slug, toolkit.name, _managed_auth_options(toolkit.name)
     )
     outcome = await save_user_toolkit(
         _toolkit_record(toolkit, plan.scheme), auth_config_id=auth_config_id, created_by=user_id

@@ -1,7 +1,7 @@
 """User-added Composio toolkits: stored definitions load into the catalog, saves reach every pod."""
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -118,6 +118,7 @@ async def test_saving_stores_applies_locally_and_publishes_the_scope(
 
     assert outcome.created is True
     assert fake.docs["attio"].created_by == "u1"
+    assert fake.docs["attio"].created_at.utcoffset() == timedelta(0)
     assert get_integration_by_id("attio") is not None
     assert published == [USER_TOOLKITS_SCOPE]
 

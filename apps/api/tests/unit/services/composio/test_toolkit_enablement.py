@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 
 import composio_client
 from composio_client.types.toolkit_list_response import Item as ToolkitListItem
+from composio_client.types.toolkit_retrieve_response import ToolkitRetrieveResponse
 import fakeredis.aioredis
 import httpx
 import pytest
@@ -19,9 +20,9 @@ from app.config.oauth_config import (
 )
 from app.config.settings import settings
 from app.constants.cache import MY_INTEGRATIONS_SNAPSHOT_KEY
-from app.constants.integrations import MAX_USER_ADDED_TOOLKITS
+from app.constants.integrations import MAX_USER_ADDED_TOOLKITS, IntegrationStatus
 from app.db.redis import redis_cache
-from app.models.composio_toolkit_models import ComposioToolkitDoc
+from app.models.composio_toolkit_models import ComposioToolkitDoc, ToolkitRecord
 from app.models.oauth_models import OAuthIntegration
 from app.models.runtime_models import InstanceSettingsDocument
 from app.schemas.integrations.composio_setup import ComposioToolkit
@@ -33,13 +34,14 @@ from app.services.composio import (
     user_toolkits,
 )
 from app.services.composio.auth_config_resolver import resolve_auth_configs
-from app.services.composio.instance_toolkits import ToolkitRecord, build_toolkit_integration
+from app.services.composio.instance_toolkits import build_toolkit_integration
 from app.services.composio.toolkit_catalog import (
     addable_without_credentials,
     catalog_page,
     search_toolkits,
 )
 from app.services.composio.toolkit_enablement import (
+    AddedToolkit,
     AuthPlan,
     add_toolkit_for_user,
     disable_toolkit,
@@ -89,23 +91,52 @@ def _item(
     )
 
 
-def _field(name: str, *, secret: bool = False) -> SimpleNamespace:
-    return SimpleNamespace(
-        name=name, display_name=name.replace("_", " ").title(), description=name, is_secret=secret
-    )
+def _field(name: str, *, secret: bool = False) -> dict[str, object]:
+    return {
+        "name": name,
+        "displayName": name.replace("_", " ").title(),
+        "description": name,
+        "required": False,
+        "type": "string",
+        "is_secret": secret,
+    }
 
 
 def _retrieved(
-    *, managed: list[str], mode: str, required: list[SimpleNamespace] | None = None
-) -> SimpleNamespace:
-    creation = SimpleNamespace(
-        required=required or [], optional=[_field("scopes")] if required else []
-    )
-    return SimpleNamespace(
-        composio_managed_auth_schemes=managed,
-        auth_config_details=[
-            SimpleNamespace(mode=mode, fields=SimpleNamespace(auth_config_creation=creation))
-        ],
+    *, managed: list[str], mode: str, required: list[dict[str, object]] | None = None
+) -> ToolkitRetrieveResponse:
+    no_fields: dict[str, list[dict[str, object]]] = {"required": [], "optional": []}
+    creation = {"required": required or [], "optional": [_field("scopes")] if required else []}
+    return ToolkitRetrieveResponse.model_validate(
+        {
+            "deprecated": {"rawProxyInfoByAuthSchemes": [], "toolkitId": "x"},
+            "enabled": True,
+            "is_local_toolkit": False,
+            "name": "x",
+            "slug": "x",
+            "meta": {
+                "available_versions": [],
+                "categories": [],
+                "created_at": "",
+                "description": "",
+                "logo": "",
+                "tools_count": 0,
+                "triggers_count": 0,
+                "updated_at": "",
+                "version": "1",
+            },
+            "composio_managed_auth_schemes": managed,
+            "auth_config_details": [
+                {
+                    "mode": mode,
+                    "name": mode,
+                    "fields": {
+                        "auth_config_creation": creation,
+                        "connected_account_initiation": no_fields,
+                    },
+                }
+            ],
+        }
     )
 
 
@@ -152,7 +183,7 @@ class FakeComposio:
     async def list_toolkits(self) -> list[ToolkitListItem]:
         return CATALOG
 
-    async def get_toolkit(self, slug: str) -> SimpleNamespace:
+    async def get_toolkit(self, slug: str) -> ToolkitRetrieveResponse:
         return RETRIEVED[slug]
 
     async def create_auth_config(self, slug: str, options: dict[str, object]) -> str:
@@ -567,6 +598,7 @@ class FakeUserRows:
 
     def __init__(self) -> None:
         self.rows: set[tuple[str, str]] = set()
+        self.initial_statuses: dict[tuple[str, str], object] = {}
 
     async def exists(self, user_id: str, integration_id: str) -> bool:
         return (user_id, integration_id) in self.rows
@@ -579,6 +611,7 @@ class FakeUserRows:
 
     async def add(self, user_id: str, integration_id: str, initial_status: object) -> None:
         self.rows.add((user_id, integration_id))
+        self.initial_statuses[(user_id, integration_id)] = initial_status
 
 
 @dataclass
@@ -623,6 +656,7 @@ async def test_the_first_user_to_add_a_managed_toolkit_creates_its_auth_config_a
     integration = get_integration_by_id("attio")
     assert integration is not None and integration.origin == "user"
     assert users.rows.rows == {(U1, "attio")}
+    assert users.rows.initial_statuses == {(U1, "attio"): IntegrationStatus.CREATED}
     composio.index_toolkit_tools.assert_called_once_with(integration)
 
 
@@ -652,7 +686,7 @@ async def test_adding_what_the_user_already_has_changes_and_captures_nothing(
 
     again = await add_toolkit_for_user(U1, "attio")
 
-    assert (again.created_definition, again.already_added) == (False, True)
+    assert again == AddedToolkit("attio", "Attio", False, already_added=True)
     assert len(composio.created) == 1
     assert users.captured == []
 
@@ -704,9 +738,12 @@ async def test_a_toolkit_needing_instance_credentials_is_refused_and_creates_not
     with pytest.raises(AppError) as raised:
         await add_toolkit_for_user(U1, slug)
 
-    assert raised.value.code == "composio_toolkit_needs_credentials"
-    assert raised.value.status_code == 422
-    assert "instance admin" in raised.value.message
+    assert raised.value == AppError(
+        message=f"{slug.title()} needs credentials that only an instance admin can provide",
+        fix="Ask an instance admin to enable it in Settings > Integrations setup",
+        status_code=422,
+        code="composio_toolkit_needs_credentials",
+    )
     assert composio.created == []
     assert users.rows.rows == set()
     assert users.captured == []
@@ -730,8 +767,12 @@ async def test_a_built_in_toolkit_is_refused_with_its_built_in_id(
     with pytest.raises(AppError) as raised:
         await add_toolkit_for_user(U1, "GitHub")
 
-    assert (raised.value.code, raised.value.status_code) == ("composio_toolkit_built_in", 422)
-    assert "'github'" in (raised.value.fix or "")
+    assert raised.value == AppError(
+        message="GitHub is built into GAIA",
+        fix="Connect it with its built-in id 'github'",
+        status_code=422,
+        code="composio_toolkit_built_in",
+    )
     assert composio.created == []
     assert users.rows.rows == set()
 
@@ -740,7 +781,11 @@ async def test_an_unknown_toolkit_is_a_404(composio: FakeComposio, users: Users)
     with pytest.raises(AppError) as raised:
         await add_toolkit_for_user(U1, "nope")
 
-    assert (raised.value.code, raised.value.status_code) == ("composio_toolkit_not_found", 404)
+    assert raised.value == AppError(
+        message="Composio has no toolkit 'nope'",
+        status_code=404,
+        code="composio_toolkit_not_found",
+    )
 
 
 async def test_a_user_at_the_cap_cannot_add_another_toolkit(
@@ -756,9 +801,100 @@ async def test_a_user_at_the_cap_cannot_add_another_toolkit(
     with pytest.raises(AppError) as raised:
         await add_toolkit_for_user(U1, "attio")
 
-    assert (raised.value.code, raised.value.status_code) == ("composio_toolkit_limit_reached", 422)
+    assert raised.value == AppError(
+        message=f"You can add up to {MAX_USER_ADDED_TOOLKITS} toolkits of your own",
+        fix="Disconnect one you no longer use, then add this one again",
+        status_code=422,
+        code="composio_toolkit_limit_reached",
+    )
     assert composio.created == []
     assert (U1, "attio") not in users.rows.rows
+
+
+def _own_toolkits(count: int) -> list[ToolkitRecord]:
+    return [
+        ToolkitRecord(slug=f"tk{n}", name=f"Tk{n}", description="d", auth_scheme="OAUTH2")
+        for n in range(count)
+    ]
+
+
+async def test_a_user_one_below_the_cap_can_still_add_a_toolkit(
+    composio: FakeComposio, users: Users
+) -> None:
+    owned = _own_toolkits(MAX_USER_ADDED_TOOLKITS - 1)
+    set_user_toolkit_integrations([build_toolkit_integration(r, origin="user") for r in owned])
+    users.rows.rows = {(U1, r.slug) for r in owned}
+
+    added = await add_toolkit_for_user(U1, "attio")
+
+    assert added.created_definition is True
+    assert (U1, "attio") in users.rows.rows
+
+
+async def test_a_user_at_the_cap_cannot_join_a_toolkit_another_user_defined(
+    composio: FakeComposio, users: Users
+) -> None:
+    owned = _own_toolkits(MAX_USER_ADDED_TOOLKITS)
+    attio = ToolkitRecord(slug="attio", name="Attio", description="d", auth_scheme="OAUTH2")
+    set_user_toolkit_integrations(
+        [build_toolkit_integration(r, origin="user") for r in [*owned, attio]]
+    )
+    users.rows.rows = {(U1, r.slug) for r in owned}
+
+    with pytest.raises(AppError) as raised:
+        await add_toolkit_for_user(U1, "attio")
+
+    assert raised.value.code == "composio_toolkit_limit_reached"
+    assert (U1, "attio") not in users.rows.rows
+
+
+async def test_a_user_at_the_cap_can_still_add_a_toolkit_the_admin_enabled(
+    composio: FakeComposio, users: Users
+) -> None:
+    await enable_toolkit("attio", {}, admin_id=ADMIN)
+    owned = _own_toolkits(MAX_USER_ADDED_TOOLKITS)
+    set_user_toolkit_integrations([build_toolkit_integration(r, origin="user") for r in owned])
+    users.rows.rows = {(U1, r.slug) for r in owned}
+
+    added = await add_toolkit_for_user(U1, "attio")
+
+    assert (added.integration_id, added.already_added) == ("attio", False)
+    assert (U1, "attio") in users.rows.rows
+
+
+async def test_a_built_in_is_recognised_by_its_composio_toolkit_not_only_its_id(
+    composio: FakeComposio, users: Users, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cal = _item("cal", "Cal.com", managed=True, schemes=["OAUTH2"])
+    monkeypatch.setattr(composio, "list_toolkits", AsyncMock(return_value=[*CATALOG, cal]))
+
+    with pytest.raises(AppError) as raised:
+        await add_toolkit_for_user(U1, "cal")
+
+    assert raised.value.code == "composio_toolkit_built_in"
+    assert raised.value.fix == "Connect it with its built-in id 'calcom'"
+
+
+async def test_a_composio_refusal_while_a_user_adds_a_toolkit_names_the_toolkit(
+    composio: FakeComposio, users: Users, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refused = _composio_error(composio_client.BadRequestError, 400)
+    monkeypatch.setattr(composio, "create_auth_config", AsyncMock(side_effect=refused))
+
+    with pytest.raises(AppError) as raised:
+        await add_toolkit_for_user(U1, "attio")
+
+    assert raised.value.message == "Composio refused to create an auth config for Attio"
+    assert users.rows.rows == set()
+
+
+async def test_a_toolkit_that_does_not_load_after_it_was_saved_fails_loudly(
+    composio: FakeComposio, users: Users, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(toolkit_enablement, "get_integration_by_id", lambda _slug: None)
+
+    with pytest.raises(RuntimeError, match="Toolkit 'attio' was saved but did not load"):
+        await add_toolkit_for_user(U1, "attio")
 
 
 async def test_the_cap_counts_only_toolkits_the_user_added_themselves(

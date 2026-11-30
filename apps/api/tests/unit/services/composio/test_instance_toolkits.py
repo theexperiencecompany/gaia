@@ -20,12 +20,12 @@ from app.config.oauth_config import (
     set_instance_integrations,
 )
 from app.config.settings import settings
+from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.runtime_models import InstanceSettingsDocument
 from app.services.composio import instance_toolkits
 from app.services.composio.auth_config_resolver import composio_integrations
 from app.services.composio.instance_toolkits import (
     TOOLKITS_SETTING_KEY,
-    ToolkitRecord,
     build_toolkit_integration,
     load_instance_toolkits,
     remove_toolkit,

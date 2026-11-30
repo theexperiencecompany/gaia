@@ -29,7 +29,7 @@ async def load_user_toolkits() -> None:
     docs = await composio_toolkits_repository.list_all()
     integrations = [
         build_toolkit_integration(
-            ToolkitRecord.model_validate(doc, from_attributes=True),
+            doc,
             origin="user",
             auth_config_id=doc.auth_config_id,
         )

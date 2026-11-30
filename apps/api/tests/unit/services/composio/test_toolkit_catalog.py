@@ -94,3 +94,19 @@ async def test_find_toolkit_ignores_case_and_separators(catalog: AsyncMock, name
 @pytest.mark.parametrize("name", ["calendar", "google", "", "  -_ "])
 async def test_find_toolkit_requires_an_exact_match(catalog: AsyncMock, name: str) -> None:
     assert await toolkit_catalog.find_toolkit(name) is None
+
+
+def test_a_plural_keyword_matches_the_singular_in_the_toolkits_text() -> None:
+    found = search_toolkits([SHARED_DRIVE, LEDGER], "shared expenses", None)
+
+    assert [t.slug for t in found] == ["ledger", "shared_drive"]
+
+
+def test_a_keyword_is_not_matched_by_the_text_between_categories() -> None:
+    two_categories = _toolkit("crmhub", "CRM Hub", categories=["sales", "marketing"])
+
+    assert search_toolkits([two_categories], "xx", None) == []
+
+
+def test_a_toolkit_name_normalizes_to_its_lowercase_alphanumerics() -> None:
+    assert toolkit_catalog._normalize_toolkit_name("Google_Calendar 2") == "googlecalendar2"

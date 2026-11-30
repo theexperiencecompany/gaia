@@ -13,13 +13,12 @@ import pytest
 
 from app.api.v1.endpoints import setup_composio as endpoint_module
 from app.config.oauth_config import set_instance_integrations
+from app.config.settings import settings
+from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.runtime_models import InstanceSettingsDocument
 import app.services.composio.auth_config_resolver as resolver
 import app.services.composio.auth_config_setup as setup_service
-from app.services.composio.instance_toolkits import (
-    ToolkitRecord,
-    build_toolkit_integration,
-)
+from app.services.composio.instance_toolkits import build_toolkit_integration
 from app.services.providers.provider_credentials_service import ProviderConfig
 from shared.py.analytics.catalog.integrations import IntegrationInstanceSetupSaved
 from shared.py.wide_events import log
@@ -81,7 +80,7 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleNamespace]:
     monkeypatch.setattr(resolver, "instance_settings_repository", store)
     monkeypatch.setattr(setup_service, "resolve_provider_config", resolve_key)
     monkeypatch.setattr(setup_service, "get_composio_service", lambda: composio)
-    monkeypatch.setattr(resolver.settings, "COMPOSIO_AUTH_CONFIG_OVERRIDES", {})
+    monkeypatch.setattr(settings, "COMPOSIO_AUTH_CONFIG_OVERRIDES", {})
     resolver.invalidate_auth_config_cache()
     yield SimpleNamespace(store=store, composio=composio, composio_key=composio_key)
     resolver.invalidate_auth_config_cache()

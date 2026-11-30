@@ -13,7 +13,7 @@ import pytest
 
 from app.config.oauth_config import set_user_toolkit_integrations
 from app.config.settings import settings
-from app.constants.integrations import IntegrationStatus
+from app.constants.integrations import IntegrationStatus, ToolsSetup
 from app.models.integration_models import (
     IntegrationResponse,
     StoredIntegrationTool,
@@ -37,6 +37,27 @@ from tests.factories import make_oauth_integration
 
 _MOD = "app.services.integrations.my_integrations"
 USER_ID = "507f1f77bcf86cd799439011"
+
+
+_PLATFORM_ITEM_FIELDS = {
+    "id",
+    "name",
+    "description",
+    "category",
+    "source",
+    "managed_by",
+    "status",
+    "tools_setup",
+    "requires_auth",
+    "auth_type",
+    "is_featured",
+    "display_priority",
+    "available",
+    "slug",
+    "origin",
+    "icon_url",
+    "tool_count",
+}
 
 
 def _config_item(**overrides: object) -> IntegrationConfigItem:
@@ -429,6 +450,56 @@ class TestGetMyIntegrations:
         assert item.source == "platform"
         assert item.status == "not_connected"
         assert item.tool_count == 4
+
+    async def test_platform_item_carries_every_catalog_and_user_row_field(
+        self, mock_deps: SimpleNamespace, mock_redis_cache: None
+    ) -> None:
+        mock_deps.config.return_value = IntegrationsConfigResponse(
+            integrations=[
+                _config_item(
+                    available=False,
+                    auth_type="bearer",
+                    is_featured=True,
+                    display_priority=7,
+                    icon_url="https://icons/github.png",
+                    origin="code",
+                )
+            ]
+        )
+        mock_deps.user.return_value = UserIntegrationsListResponse(
+            integrations=[
+                _user_integration(
+                    integration_id="github",
+                    status="connected",
+                    tools_setup=ToolsSetup.RUNNING,
+                    integration=_integration_response(
+                        integration_id="github", source="platform", managed_by="composio"
+                    ),
+                )
+            ]
+        )
+
+        item = (await get_my_integrations(USER_ID)).integrations[0]
+
+        assert item.model_dump(include=_PLATFORM_ITEM_FIELDS) == {
+            "id": "github",
+            "name": "GitHub",
+            "description": "Code hosting",
+            "category": "developer",
+            "source": "platform",
+            "managed_by": "composio",
+            "status": "connected",
+            "tools_setup": ToolsSetup.RUNNING,
+            "requires_auth": True,
+            "auth_type": "bearer",
+            "is_featured": True,
+            "display_priority": 7,
+            "available": False,
+            "slug": "github",
+            "origin": "code",
+            "icon_url": "https://icons/github.png",
+            "tool_count": 1,
+        }
 
     async def test_platform_integration_without_registry_match_has_zero_tools(
         self, mock_deps: SimpleNamespace, mock_redis_cache: None

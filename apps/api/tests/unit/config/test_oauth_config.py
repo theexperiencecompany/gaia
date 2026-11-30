@@ -1,6 +1,7 @@
 """The integration catalog's lookups: tool slug to integration, Composio providers, catalog cache."""
 
 from collections.abc import Iterator
+import inspect
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -20,12 +21,10 @@ from app.config.oauth_config import (
     set_instance_integrations,
     set_user_toolkit_integrations,
 )
+from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.mcp_config import ComposioConfig, SubAgentConfig
 from app.models.oauth_models import OAuthIntegration
-from app.services.composio.instance_toolkits import (
-    ToolkitRecord,
-    build_toolkit_integration,
-)
+from app.services.composio.instance_toolkits import build_toolkit_integration
 
 
 def _integration(integration_id: str, toolkit: str | None) -> SimpleNamespace:
@@ -108,9 +107,9 @@ class TestCatalogCached:
 
         cached = CatalogCached(all_widgets)
 
-        assert cached.__name__ == "all_widgets"
+        assert vars(cached)["__name__"] == "all_widgets"
         assert cached.__doc__ == "Return every widget."
-        assert cached.__wrapped__ is all_widgets
+        assert inspect.unwrap(cached) is all_widgets
 
 
 @pytest.mark.unit
