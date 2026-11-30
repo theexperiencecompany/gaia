@@ -15,7 +15,7 @@ import time
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.e2e.connectors.cases import CASES
+from tests.e2e.connectors.cases import CASES, DRAFTS
 from tests.e2e.connectors.provider_sim import (
     FLY_AUTH_CODE,
     KEYS,
@@ -131,6 +131,19 @@ LOGINS: dict[str, LoginCase] = {
             grant=lambda link: supabase_login_grant(link, KEYS["supabase"]),
         ),
         LoginCase(
+            DRAFTS["kapso"]["integration_id"],
+            "kapso",
+            "https://app.kapso.ai/oauth/device",
+            "SIMK-CODE",
+            "~/.kapso",
+            not_simulable=(
+                "REAL RUNNER BUG, not the simulator: after the token step kapso's axios client "
+                "dies behind the runner's proxy env with \"The property 'Host in options.headers' "
+                "must match the request authority\" (axios sets Host, Node 24's "
+                "NODE_USE_ENV_PROXY agent rejects it), so no kapso call that uses axios can finish"
+            ),
+        ),
+        LoginCase(
             "heroku-cli",
             "heroku",
             "https://cli-auth.heroku.com/auth/cli/browser/",
@@ -139,6 +152,11 @@ LOGINS: dict[str, LoginCase] = {
         ),
     )
 }
+
+
+def _seen(sim: ProviderSim) -> list[tuple[object, ...]]:
+    """List what the providers received, one short row each, for a failure message."""
+    return [(r["method"], r["host"], r["path"], r["status"]) for r in sim.requests()]
 
 
 async def _until(
@@ -151,13 +169,13 @@ async def _until(
             return state
         assert state is None or state.phase in ("starting", "waiting", "completing"), (
             state,
-            sim.requests(),
+            _seen(sim),
         )
         await asyncio.sleep(_POLL_SECONDS)
-    raise TimeoutError(f"{connector_id} sign-in never reached {phase.__name__}: {sim.requests()}")
+    raise TimeoutError(f"{connector_id} sign-in never reached {phase.__name__}: {_seen(sim)}")
 
 
-@pytest.mark.parametrize("connector_id", list(LOGINS))
+@pytest.mark.parametrize("connector_id", list(LOGINS), ids=lambda cid: CASES[cid].label)
 async def test_cli_sign_in(
     pg_engine: AsyncEngine, user_id: str, journey_sim: ProviderSim, connector_id: str
 ) -> None:

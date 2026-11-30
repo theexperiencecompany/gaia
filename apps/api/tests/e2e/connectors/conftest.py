@@ -9,9 +9,11 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from bson import ObjectId
+from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.e2e.connectors.cases import CASES, DRAFTS
 from tests.e2e.connectors.provider_sim import ProviderSim, running_sim
 from tests.integration.real.db_fixtures import pg_engine
 from tests.integration.real.ledger_fixtures import edges
@@ -42,9 +44,9 @@ def sim() -> Iterator[ProviderSim]:
         yield running
 
 
-async def _build_image(connector_id: str) -> None:
+async def _build_image(user_id: str, connector_id: str) -> None:
     """Build the connector's runner image before the simulator takes the provider names."""
-    _, spec = await load_connector("image-build", connector_id)
+    _, spec = await load_connector(user_id, connector_id)
     request = RunRequest(
         install=tuple(spec.install),
         install_hosts=install_hosts(spec.install),
@@ -58,13 +60,30 @@ async def _build_image(connector_id: str) -> None:
 
 @pytest.fixture
 async def journey_sim(
-    sim: ProviderSim, request: pytest.FixtureRequest
+    sim: ProviderSim, request: pytest.FixtureRequest, user_id: str, seeded_draft: None
 ) -> AsyncIterator[ProviderSim]:
     params = request.node.callspec.params if hasattr(request.node, "callspec") else {}
-    await _build_image(params.get("connector_id") or request.module.CONNECTOR_ID)
+    await _build_image(user_id, params.get("connector_id") or request.module.CONNECTOR_ID)
     sim.forget()
     with sim.impersonating():
         yield sim
+
+
+@pytest.fixture
+async def seeded_draft(
+    request: pytest.FixtureRequest, mongo_db: AsyncIOMotorDatabase, user_id: str
+) -> AsyncIterator[None]:
+    """Put the user's drafted connector in the database for the journey, and take it out after."""
+    params = request.node.callspec.params if hasattr(request.node, "callspec") else {}
+    case = CASES.get(params.get("connector_id", ""))
+    if case is None or case.draft is None:
+        yield
+        return
+    integration_id = DRAFTS[case.draft]["integration_id"]
+    await mongo_db["integrations"].delete_many({"integration_id": integration_id})
+    await mongo_db["integrations"].insert_one({**DRAFTS[case.draft], "created_by": user_id})
+    yield
+    await mongo_db["integrations"].delete_many({"created_by": user_id})
 
 
 @pytest.fixture

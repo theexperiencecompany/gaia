@@ -1,8 +1,16 @@
 """What each catalog connector is driven with: its key, the account it names, one read and one write."""
 
 from dataclasses import dataclass, field
+import json
+from pathlib import Path
+from typing import Any
 
 from tests.e2e.connectors.provider_sim import KEYS, TWILIO_SID
+
+# The connectors a user drafted, as the founder's dev database holds them (managed_by "connector").
+DRAFTS: dict[str, dict[str, Any]] = json.loads(
+    (Path(__file__).parent / "drafted_specs.json").read_text()
+)
 
 # A secret the providers never accept, shaped like none of the keys: every field is replaced by it.
 BAD_VALUE = "gaia_bad_key_0123456789abcdef"
@@ -30,6 +38,15 @@ class Case:
     reads_only: bool = False
     # Why the journey cannot run against the simulator, when it cannot; the test skips with it.
     not_simulable: str | None = None
+    # A connector with no key to enter: its journey is the CLI sign-in, in test_cli_login_journey.
+    login_only: bool = False
+    # A drafted connector: its key in DRAFTS. The journey seeds its document for the user first.
+    draft: str | None = None
+
+    @property
+    def label(self) -> str:
+        """Return the test id: the draft's name, since its connector id is a uuid."""
+        return self.draft or self.connector_id
 
     @property
     def bad_fields(self) -> dict[str, str]:
@@ -371,4 +388,66 @@ _CASES: list[Case] = [
     ),
 ]
 
-CASES: dict[str, Case] = {case.connector_id: case for case in _CASES}
+_DRAFTED: list[Case] = [
+    Case(
+        DRAFTS["dodo"]["integration_id"],
+        "dodo",
+        {"api_key": KEYS["dodo"], "environment": "test"},
+        secrets=(KEYS["dodo"],),
+        draft="dodo",
+        identity="Sim Brand",
+        read=["GET", "/products"],
+        read_expect="Sim Product",
+        write=["POST", "/customers", "--json", '{"email": "a@b.co", "name": "Sim"}'],
+        write_expect="cus_sim",
+        write_request=("POST", "/customers"),
+    ),
+    Case(
+        DRAFTS["firecrawl"]["integration_id"],
+        "firecrawl",
+        {"api_key": KEYS["firecrawl"]},
+        secrets=(KEYS["firecrawl"],),
+        draft="firecrawl",
+        identity="1000",
+        read=["GET", "/team/credit-usage"],
+        read_expect="remainingCredits",
+        write=[
+            "POST",
+            "/scrape",
+            "--json",
+            '{"url": "https://example.com", "formats": ["markdown"]}',
+        ],
+        write_expect="sim page",
+        write_request=("POST", "/v2/scrape"),
+    ),
+    Case(
+        DRAFTS["plausible"]["integration_id"],
+        "plausible",
+        {"api_key": KEYS["plausible"]},
+        secrets=(KEYS["plausible"],),
+        draft="plausible",
+        identity="Sim Team",
+        read=["GET", "/sites"],
+        read_expect="sim.example.com",
+        write=[],
+        write_expect="",
+        write_request=("", ""),
+        reads_only=True,
+    ),
+    Case(
+        DRAFTS["kapso"]["integration_id"],
+        "kapso",
+        {},
+        draft="kapso",
+        identity="sim@example.com",
+        read=["whatsapp", "numbers", "list", "--output", "json"],
+        read_expect="Sim Number",
+        write=[],
+        write_expect="",
+        write_request=("", ""),
+        reads_only=True,
+        login_only=True,
+    ),
+]
+
+CASES: dict[str, Case] = {case.connector_id: case for case in [*_CASES, *_DRAFTED]}

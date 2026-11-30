@@ -111,7 +111,9 @@ async def _approve_on_the_ledger(
     return approval_id
 
 
-@pytest.mark.parametrize("connector_id", sorted(CASES))
+@pytest.mark.parametrize(
+    "connector_id", sorted(CASES), ids=lambda connector_id: CASES[connector_id].label
+)
 async def test_key_journey(
     connector_id: str,
     pg_engine: AsyncEngine,
@@ -120,6 +122,8 @@ async def test_key_journey(
     edges: Edges,
 ) -> None:
     case = CASES[connector_id]
+    if case.login_only:
+        pytest.skip("signs in only from its CLI: see test_cli_login_journey")
     if case.not_simulable:
         pytest.skip(f"not simulable: {case.not_simulable}")
     sim = journey_sim

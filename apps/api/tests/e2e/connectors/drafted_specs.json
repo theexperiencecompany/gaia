@@ -1,0 +1,331 @@
+{
+  "dodo": {
+    "auth_type": "bearer",
+    "category": "developer",
+    "clone_count": 0,
+    "connector_config": {
+      "allowed_hosts": [
+        "account.dodopayments.com",
+        "live.dodopayments.com",
+        "test.dodopayments.com"
+      ],
+      "auth": [
+        {
+          "env": {},
+          "fields": [
+            {
+              "input": "secret",
+              "label": "Dodo Payments API key",
+              "name": "api_key",
+              "placeholder": "dodo_live_..."
+            },
+            {
+              "input": "text",
+              "label": "Environment (live or test)",
+              "name": "environment",
+              "placeholder": "live"
+            }
+          ],
+          "files": [],
+          "headers": {
+            "Authorization": "Bearer {api_key}"
+          },
+          "kind": "key",
+          "query": {},
+          "token_url": "https://app.dodopayments.com/developer/api-keys"
+        }
+      ],
+      "capability": "List and inspect your Dodo Payments products, payments, customers, discounts, licences and refunds.",
+      "install": [],
+      "kind": "rest",
+      "provider_domain": "dodopayments.com",
+      "rest": {
+        "base_url": "https://{environment}.dodopayments.com"
+      },
+      "risk": {
+        "read_commands": [],
+        "write_flags": []
+      },
+      "usage": {
+        "guidance": "GET /products lists products (query: page_size up to 100, page_number from 0, archived, recurring, brand_id). Each item has product_id, name, price (integer in minor units \u2014 divide by 100 for the major amount), price_detail.currency, price_detail.type, is_recurring, tax_category, created_at, updated_at. GET /products/{id} returns one product. GET /brands lists brands. GET /payments, /customers, /discounts, /refunds, /subscriptions, /addons, /license_keys list the other resources. Archived products are excluded unless archived=true is passed.",
+        "help_args": [
+          "--help"
+        ]
+      },
+      "verify": {
+        "args": [
+          "GET",
+          "/brands"
+        ],
+        "identity": {
+          "json_path": "items.0.name"
+        }
+      }
+    },
+    "description": "Dodo Payments is a merchant-of-record payments platform for SaaS, AI and digital products. GAIA can list and inspect your products, payments, customers, discounts, licences and refunds.",
+    "display_priority": 0,
+    "icon_url": "https://dodopayments.com/apple-touch-icon.png",
+    "integration_id": "861502e8-94f1-478f-a755-39f4101f08be",
+    "is_featured": false,
+    "is_public": false,
+    "managed_by": "connector",
+    "name": "Dodo Payments",
+    "requires_auth": true,
+    "source": "custom",
+    "tools": [
+      {
+        "description": "List and inspect your Dodo Payments products, payments, customers, discounts, licences and refunds.",
+        "name": "run_connector"
+      }
+    ]
+  },
+  "firecrawl": {
+    "auth_type": "bearer",
+    "category": "developer",
+    "clone_count": 0,
+    "connector_config": {
+      "allowed_hosts": [
+        "api.firecrawl.dev"
+      ],
+      "auth": [
+        {
+          "env": {},
+          "fields": [
+            {
+              "input": "secret",
+              "label": "Firecrawl API key",
+              "name": "api_key",
+              "placeholder": "fc-..."
+            }
+          ],
+          "files": [],
+          "headers": {
+            "Authorization": "Bearer {api_key}"
+          },
+          "kind": "key",
+          "query": {},
+          "token_url": "https://www.firecrawl.dev/app/api-keys"
+        }
+      ],
+      "capability": "Scrape, crawl, map and search the web, and check remaining Firecrawl credits",
+      "install": [],
+      "kind": "rest",
+      "provider_domain": "firecrawl.dev",
+      "rest": {
+        "base_url": "https://api.firecrawl.dev/v2"
+      },
+      "risk": {
+        "read_commands": [],
+        "write_flags": []
+      },
+      "usage": {
+        "guidance": "Base URL is https://api.firecrawl.dev/v2 and the key is sent as 'Authorization: Bearer <key>' automatically.\n\nEndpoints (argv is [METHOD, path, optional JSON body]):\n- Scrape one page: [\"POST\", \"/scrape\", \"{\\\"url\\\":\\\"https://example.com\\\",\\\"formats\\\":[\\\"markdown\\\"]}\"] -> data.markdown, data.metadata.\n- Crawl a site: [\"POST\", \"/crawl\", \"{\\\"url\\\":\\\"https://example.com\\\",\\\"limit\\\":10}\"] -> returns an id; poll [\"GET\", \"/crawl/{id}\"] for status/data.\n- Map a site's URLs: [\"POST\", \"/map\", \"{\\\"url\\\":\\\"https://example.com\\\"}\"] -> data.links.\n- Web search: [\"POST\", \"/search\", \"{\\\"query\\\":\\\"...\\\",\\\"limit\\\":5}\"] -> data.web results.\n- Extract structured data: [\"POST\", \"/extract\", \"{\\\"urls\\\":[...],\\\"prompt\\\":\\\"...\\\"}\"].\n- Remaining credits: [\"GET\", \"/team/credit-usage\"] -> data.remainingCredits, data.planCredits.\n\nNotes: responses are {success, data} on success and {success:false, error} on failure. 402 = out of credits, 429 = rate limited (back off), 408 = scrape timeout. Scrape costs 1 credit per page; search 2 credits per 10 results. Keep crawl 'limit' modest to avoid burning credits.",
+        "help_args": [
+          "--help"
+        ]
+      },
+      "verify": {
+        "args": [
+          "GET",
+          "/team/credit-usage"
+        ],
+        "identity": {
+          "json_path": "data.remainingCredits"
+        }
+      }
+    },
+    "description": "Firecrawl is a web data API that scrapes, crawls, maps and searches websites, returning clean markdown or structured JSON for AI use. GAIA can scrape pages, crawl sites, map URLs, run web searches and check the account's remaining credits through it.",
+    "display_priority": 0,
+    "icon_url": "https://firecrawl.dev/favicon.png",
+    "integration_id": "f3533d48-2811-495a-a3d0-bb6cdeb03d8f",
+    "is_featured": false,
+    "is_public": false,
+    "managed_by": "connector",
+    "name": "Firecrawl",
+    "requires_auth": true,
+    "source": "custom",
+    "tools": [
+      {
+        "description": "Scrape, crawl, map and search the web, and check remaining Firecrawl credits",
+        "name": "run_connector"
+      }
+    ]
+  },
+  "kapso": {
+    "auth_type": "bearer",
+    "category": "developer",
+    "clone_count": 0,
+    "connector_config": {
+      "allowed_hosts": [
+        "api.kapso.ai",
+        "app.kapso.ai"
+      ],
+      "auth": [
+        {
+          "args": [
+            "login",
+            "--device"
+          ],
+          "captures": [
+            "~/.kapso/cli"
+          ],
+          "code_pattern": "([A-Z]{4}-[A-Z]{4})",
+          "env": {
+            "DO_NOT_TRACK": "1",
+            "KAPSO_CREDENTIAL_STORE": "file",
+            "KAPSO_SKIP_BROWSER_OPEN": "true",
+            "KAPSO_SKIP_NEW_VERSION_CHECK": "1",
+            "KAPSO_TELEMETRY_DISABLED": "1"
+          },
+          "kind": "cli_login",
+          "timeout_seconds": 600,
+          "tty": false,
+          "url_pattern": "(https://app\\.kapso\\.ai/oauth/device)"
+        }
+      ],
+      "capability": "List your WhatsApp numbers and inspect messages, conversations, templates and webhooks in your Kapso project.",
+      "command": "kapso",
+      "install": [
+        {
+          "manager": "npm",
+          "name": "@kapso/cli",
+          "version": "0.21.2"
+        }
+      ],
+      "kind": "cli",
+      "provider_domain": "kapso.ai",
+      "risk": {
+        "read_commands": [
+          "status",
+          "projects list",
+          "projects current",
+          "whatsapp numbers list",
+          "whatsapp numbers get",
+          "whatsapp numbers health",
+          "whatsapp numbers resolve",
+          "whatsapp messages list",
+          "whatsapp messages get",
+          "whatsapp conversations list",
+          "whatsapp conversations get",
+          "whatsapp templates list",
+          "whatsapp templates get",
+          "whatsapp webhooks list",
+          "whatsapp webhooks get",
+          "whatsapp project-webhooks list",
+          "whatsapp project-webhooks get",
+          "whatsapp calls list",
+          "whatsapp calls get",
+          "customers list",
+          "customers get",
+          "logs search"
+        ],
+        "write_flags": []
+      },
+      "usage": {
+        "guidance": "Every command accepts --output json (default for lists) or --output human. The active project is remembered from login; pass --project <id> to target another. Numbers: `whatsapp numbers list --output json` returns data[] with phone_number_id, display_phone_number, display_name, verified_name, status, quality_rating, throughput_tier, business_account_id. `whatsapp numbers get --phone-number-id <id>` adds detail. `whatsapp numbers health --phone-number-id <id>` checks health. Messages: `whatsapp messages list --phone-number-id <id> --limit 20`. Conversations: `whatsapp conversations list --phone-number-id <id>`. Templates: `whatsapp templates list --status APPROVED`. Sending (`whatsapp messages send`) and any create/update/delete are writes.",
+        "help_args": [
+          "--help"
+        ],
+        "json_flag": "--output json"
+      },
+      "verify": {
+        "args": [
+          "status",
+          "--output",
+          "json"
+        ],
+        "identity": {
+          "json_path": "data.user.email"
+        }
+      }
+    },
+    "description": "Kapso is a WhatsApp Business API platform for developers. GAIA can list and inspect your WhatsApp numbers, messages, conversations, templates and webhooks through the Kapso CLI.",
+    "display_priority": 0,
+    "icon_url": "https://kapso.ai/favicon-32x32.png",
+    "integration_id": "b00a787d-cc4c-498f-95db-381fa0dfe84f",
+    "is_featured": false,
+    "is_public": false,
+    "managed_by": "connector",
+    "name": "Kapso",
+    "requires_auth": true,
+    "source": "custom",
+    "tools": [
+      {
+        "description": "List your WhatsApp numbers and inspect messages, conversations, templates and webhooks in your Kapso project.",
+        "name": "run_connector"
+      }
+    ]
+  },
+  "plausible": {
+    "auth_type": "bearer",
+    "category": "developer",
+    "clone_count": 0,
+    "connector_config": {
+      "allowed_hosts": [
+        "plausible.io"
+      ],
+      "auth": [
+        {
+          "env": {},
+          "fields": [
+            {
+              "input": "secret",
+              "label": "Plausible API key",
+              "name": "api_key",
+              "placeholder": "e.g. 1a2b3c4d5e6f7g8h9i0j..."
+            }
+          ],
+          "files": [],
+          "headers": {
+            "Authorization": "Bearer {api_key}"
+          },
+          "kind": "key",
+          "query": {},
+          "token_url": "https://plausible.io/settings/api-keys"
+        }
+      ],
+      "capability": "List Plausible sites and query traffic/analytics stats for them",
+      "install": [],
+      "kind": "rest",
+      "provider_domain": "plausible.io",
+      "rest": {
+        "base_url": "https://plausible.io/api/v1"
+      },
+      "risk": {
+        "read_commands": [],
+        "write_flags": []
+      },
+      "usage": {
+        "guidance": "Auth is a Bearer API key created under Settings -> API Keys (choose Stats API; it also allows the read-only Sites API endpoints). GET /sites lists sites (each has domain + timezone). GET /sites/teams lists teams. Stats queries are POST /api/v2/query with a JSON body like {\"site_id\":\"example.com\",\"metrics\":[\"visitors\",\"pageviews\",\"bounce_rate\"],\"date_range\":\"7d\"}; date_range accepts 7d, 28d, 30d, 91d, 6mo, 12mo, day, month, year, all, or [\"YYYY-MM-DD\",\"YYYY-MM-DD\"]. Optional dimensions (e.g. visit:source, event:page, time:day) and filters. Note the stats endpoint is /api/v2/query, not v1. List endpoints paginate with limit/after/before.",
+        "help_args": [
+          "--help"
+        ]
+      },
+      "verify": {
+        "args": [
+          "GET",
+          "/sites/teams"
+        ],
+        "identity": {
+          "json_path": "teams.0.name"
+        }
+      }
+    },
+    "description": "Plausible is a privacy-friendly web analytics platform. GAIA can list your sites and query visitors, pageviews, bounce rate and other stats for any site in your account.",
+    "display_priority": 0,
+    "icon_url": "https://plausible.io/assets/images/icon/apple-touch-icon.png",
+    "integration_id": "fd65ea80-1157-45d5-a0bf-c594c7287449",
+    "is_featured": false,
+    "is_public": false,
+    "managed_by": "connector",
+    "name": "Plausible Analytics",
+    "requires_auth": true,
+    "source": "custom",
+    "tools": [
+      {
+        "description": "List Plausible sites and query traffic/analytics stats for them",
+        "name": "run_connector"
+      }
+    ]
+  }
+}

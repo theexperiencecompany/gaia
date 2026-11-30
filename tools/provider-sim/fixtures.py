@@ -31,6 +31,10 @@ KEYS: dict[str, str] = {
     "sentry": "sntrys_simkey0123456789abcdefghij",
     "render": "rnd_simkey0123456789abcdefghij",
     "hetzner": "simhetznerkey0123456789abcdefghijklmnop",
+    "dodo": "dodo_sim_key0123456789abcdefghij",
+    "firecrawl": "fc-simkey0123456789abcdefghij",
+    "plausible": "simplausiblekey0123456789abcdefghij",
+    "kapso": "simkapsotoken0123456789abcdefghij",
 }
 TWILIO_SID = "ACsim0123456789abcdef0123456789ab"
 # How long a long-polling sign-in waits for the test's approval before giving up.
@@ -504,6 +508,124 @@ def _services_from_rest() -> tuple[Service, ...]:
     )
 
 
+# ---------------------------------------------------------------- Drafted connectors (user-made specs)
+_DODO_BRANDS = ok({"items": [{"brand_id": "brand_1", "name": "Sim Brand"}]})
+DODO = _bearer_rest(
+    "dodo",
+    ("live.dodopayments.com", "test.dodopayments.com", "account.dodopayments.com"),
+    Route("GET", "/brands", _DODO_BRANDS),
+    Route("GET", "/products", ok({"items": [{"product_id": "pdt_1", "name": "Sim Product"}]})),
+    Route("POST", "/customers", ok({"customer_id": "cus_sim", "email": "a@b.co"})),
+    refusal=_refusal(401, {"message": "Invalid API key"}),
+)
+FIRECRAWL = _bearer_rest(
+    "firecrawl",
+    ("api.firecrawl.dev",),
+    Route(
+        "GET",
+        "/v2/team/credit-usage",
+        ok({"success": True, "data": {"remainingCredits": 1000, "planCredits": 5000}}),
+    ),
+    Route("POST", "/v2/scrape", ok({"success": True, "data": {"markdown": "# sim page"}})),
+    refusal=_refusal(401, {"success": False, "error": "Unauthorized: Invalid token"}),
+)
+PLAUSIBLE = _bearer_rest(
+    "plausible",
+    ("plausible.io",),
+    Route("GET", "/api/v1/sites/teams", ok({"teams": [{"id": "team_1", "name": "Sim Team"}]})),
+    Route("GET", "/api/v1/sites", ok({"sites": [{"domain": "sim.example.com"}]})),
+    Route("POST", "/api/v2/query", ok({"results": [{"metrics": [42]}]})),
+    refusal=_refusal(401, {"error": "Invalid API key or site ID."}),
+)
+
+KAPSO_SCOPE = (
+    "cli:project projects:read customers:read customers:write functions:read functions:deploy "
+    "workflows:read workflows:write whatsapp:read whatsapp:write webhooks:read webhooks:write "
+    "logs:read notifications:read notifications:write"
+)
+
+
+def _kapso_token(_req: Request) -> Response:
+    if not approved("kapso"):
+        return Response(status=400, body={"error": "authorization_pending"})
+    return ok(
+        {
+            "access_token": KEYS["kapso"],
+            "refresh_token": "simkapsorefresh0123456789",
+            "expires_in": 3600,
+            "token_type": "Bearer",
+            "scope": KAPSO_SCOPE,
+        }
+    )
+
+
+KAPSO = Service(
+    name="kapso",
+    hosts=("app.kapso.ai", "api.kapso.ai"),
+    key=KEYS["kapso"],
+    authenticated=_bearer,
+    refusal=_refusal(401, {"error": "invalid_token"}),
+    routes=(
+        Route(
+            "POST",
+            "/oauth/device_authorization",
+            ok(
+                {
+                    "device_code": "simkapsodevicecode0123456789",
+                    "user_code": "SIMK-CODE",
+                    "verification_uri": "https://app.kapso.ai/oauth/device",
+                    "expires_in": 600,
+                    "interval": 1,
+                }
+            ),
+            public=True,
+        ),
+        Route("POST", "/oauth/token", _kapso_token, public=True),
+        Route(
+            "GET",
+            "/platform/v1/customers",
+            ok(
+                {"data": [], "meta": {"page": 1, "per_page": 1, "total_pages": 1, "total_count": 0}}
+            ),
+        ),
+        Route(
+            "GET",
+            "/platform/v1/whatsapp/phone_numbers",
+            ok(
+                {
+                    "data": [
+                        {
+                            "phone_number_id": "pn_sim",
+                            "display_phone_number": "+1 555 0100",
+                            "display_name": "Sim Number",
+                            "status": "CONNECTED",
+                        }
+                    ],
+                    "meta": {"page": 1, "per_page": 20, "total_pages": 1, "total_count": 1},
+                }
+            ),
+        ),
+        Route(
+            "GET",
+            "/api/cli/session",
+            ok(
+                {
+                    "data": {
+                        "client_id": "kapso-cli",
+                        "scope": KAPSO_SCOPE,
+                        "resource": "https://api.kapso.ai",
+                        "role": "admin",
+                        "grant_id": "grant_sim",
+                        "project": {"id": "proj_sim", "name": "Sim Project"},
+                        "user": {"id": "user_sim", "email": "sim@example.com"},
+                    }
+                }
+            ),
+        ),
+    ),
+)
+
+
 # ---------------------------------------------------------------- CLI-only providers
 # Vercel's own discovery document, as served: its CLI rejects one that leaves a member out.
 _VERCEL_DISCOVERY: dict[str, Json] = {
@@ -949,5 +1071,9 @@ SERVICES: tuple[Service, ...] = (
     FLY,
     RAILWAY,
     HEROKU,
+    DODO,
+    FIRECRAWL,
+    PLAUSIBLE,
+    KAPSO,
     *_services_from_rest(),
 )
