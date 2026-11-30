@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import time
+from urllib.parse import parse_qs
 
 from sim import Json, Request, Response, Route, Service, ok
 
@@ -733,6 +734,13 @@ def _vercel_token(_req: Request) -> Response:
     )
 
 
+def _vercel_introspect(req: Request) -> Response:
+    token = parse_qs(req.body.decode()).get("token", [""])[0]
+    if token != KEYS["vercel"]:
+        return ok({"active": False})
+    return ok({"active": True, "sub": "u_sim"})
+
+
 VERCEL = Service(
     name="vercel",
     hosts=("api.vercel.com", "vercel.com"),
@@ -779,6 +787,7 @@ VERCEL = Service(
             public=True,
         ),
         Route("POST", "/login/oauth/token", _vercel_token, public=True),
+        Route("POST", "/login/oauth/token/introspect", _vercel_introspect, public=True),
         Route("GET", "/v2/teams", ok({"teams": []})),
         Route("GET", "/v1/teams", ok({"teams": [], "pagination": {"count": 0}})),
         Route(
