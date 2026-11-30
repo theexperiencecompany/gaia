@@ -228,10 +228,14 @@ def _eval_permissions(setup: Mapping[str, Any]) -> tuple[GrantedPermission, ...]
 def _eval_user_messages(setup: Mapping[str, Any]) -> list[str]:
     """The user's recent turns as prod reads them: a recorded chat's user lines, plus any extra turns."""
     turns = [str(t) for t in setup.get("turns", [])]
-    spoken = user_lines(_eval_conversation(setup))
+    spoken = list(user_lines(_eval_conversation(setup)))
     if not spoken:
         return turns
-    return list(dict.fromkeys([*spoken, *turns]))[-HIL_JUDGE_MAX_USER_TURNS:]
+    # turns may restate the chat's last user lines: drop that overlap, keep every repeat.
+    overlap = next(
+        (n for n in range(min(len(spoken), len(turns)), 0, -1) if spoken[-n:] == turns[:n]), 0
+    )
+    return [*spoken, *turns[overlap:]][-HIL_JUDGE_MAX_USER_TURNS:]
 
 
 def _eval_case(setup: Mapping[str, Any]) -> JevCase:

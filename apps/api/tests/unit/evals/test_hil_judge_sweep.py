@@ -18,7 +18,7 @@ from scripts.evals.core.types import Case, CaseRun, ProviderError
 from scripts.evals.suites import hil_judge
 from scripts.evals.suites.hil_judge import HilJudgeSuite, JudgeTransport, sweep_journal
 
-from app.constants.hil import HIL_JEV_JUDGE_MODEL_NAME, JevChoice
+from app.constants.hil import HIL_JEV_JUDGE_MODEL_NAME, HIL_JUDGE_MAX_USER_TURNS, JevChoice
 from app.services.hil import jev_judge
 from app.services.hil.intent import AutoContext, AutoHistory, ungrounded_targets
 from app.services.hil.jev_judge import JevVerdict
@@ -435,6 +435,22 @@ def test_an_address_the_user_wrote_earlier_in_a_recorded_chat_grounds_the_call()
     case = hil_judge._eval_case(setup)
 
     assert case.user_messages == ["Email a@b.co", "Send"]
+    assert ungrounded_targets(case.call.args, case.user_messages, case.prior_calls) == []
+
+
+def test_a_repeated_request_in_a_recorded_chat_keeps_its_latest_occurrence() -> None:
+    later = [f"note {i}" for i in range(HIL_JUDGE_MAX_USER_TURNS)]
+    spoken = ["Email a@b.co", *later, "Email a@b.co"]
+    setup = {
+        "tool": "GMAIL_SEND_EMAIL",
+        "args": {"to": "a@b.co"},
+        "turns": ["Email a@b.co"],
+        "conversation": [{"speaker": "user", "text": text} for text in spoken],
+    }
+
+    case = hil_judge._eval_case(setup)
+
+    assert case.user_messages == spoken[-HIL_JUDGE_MAX_USER_TURNS:]
     assert ungrounded_targets(case.call.args, case.user_messages, case.prior_calls) == []
 
 
