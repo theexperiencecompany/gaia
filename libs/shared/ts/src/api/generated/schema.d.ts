@@ -728,7 +728,7 @@ export interface paths {
         };
         /**
          * Read Briefing Schedule
-         * @description How often the user's briefs come, the daily brief's hour on their clock, and whether they run.
+         * @description The user's daily brief and weekly digest settings, the daily brief's landing time, and whether they run.
          */
         get: operations["briefings_read_briefing_schedule"];
         /**
@@ -7669,6 +7669,12 @@ export interface components {
             stamp_city_name: string | null;
         };
         /**
+         * BriefChannel
+         * @description Where a brief goes beyond in-app, which every brief reaches.
+         * @enum {string}
+         */
+        BriefChannel: "email" | "chat";
+        /**
          * BriefDeliveryWorkflow
          * @description A workflow whose results wait for the brief.
          */
@@ -7823,12 +7829,6 @@ export interface components {
             title: string;
         };
         /**
-         * BriefingFrequency
-         * @description How often the user wants briefs: the one setting the briefing workflows follow.
-         * @enum {string}
-         */
-        BriefingFrequency: "daily" | "weekdays" | "weekly_only" | "off";
-        /**
          * BriefingItem
          * @description A single line inside a section, optionally bound to a todo.
          *
@@ -7980,23 +7980,17 @@ export interface components {
          * @description The stored schedule and whether it runs: briefs on a schedule are a Pro feature.
          */
         BriefingScheduleState: {
+            daily: components["schemas"]["DailyBriefSettings"];
             /**
              * Daily Brief Lands At
              * @description The local time the daily brief lands, past quiet hours; None without one.
              */
             daily_brief_lands_at: string | null;
-            /** @default daily */
-            frequency?: components["schemas"]["BriefingFrequency"];
             /**
              * Has Daily Brief
-             * @description The schedule's frequency runs a daily brief.
+             * @description The schedule runs a daily brief.
              */
             has_daily_brief: boolean;
-            /**
-             * Hour
-             * @default 8
-             */
-            hour?: number;
             /**
              * Next Daily Brief At
              * @description When the next daily brief runs (UTC); None while no daily brief runs.
@@ -8007,19 +8001,15 @@ export interface components {
              * @description The schedule sends briefs, but none run: the user is not on Pro.
              */
             paused_for_plan: boolean;
+            weekly: components["schemas"]["WeeklyBriefSettings"];
         };
         /**
          * BriefingScheduleUpdate
-         * @description A new briefing schedule; turning briefs off also says where brief-delivery workflows go.
+         * @description A new briefing schedule, both kinds whole; turning every brief off also says where brief-delivery workflows go.
          */
         BriefingScheduleUpdate: {
-            /** @default daily */
-            frequency?: components["schemas"]["BriefingFrequency"];
-            /**
-             * Hour
-             * @default 8
-             */
-            hour?: number;
+            daily: components["schemas"]["DailyBriefSettings"];
+            weekly: components["schemas"]["WeeklyBriefSettings"];
             /**
              * Workflow Deliveries
              * @description New delivery per workflow id, for workflows that deliver to the brief
@@ -10098,6 +10088,28 @@ export interface components {
             toolsCount?: number | null;
         };
         /**
+         * DailyBriefDays
+         * @description Which weekdays the daily brief lands on.
+         * @enum {string}
+         */
+        DailyBriefDays: "every_day" | "weekdays";
+        /**
+         * DailyBriefSettings
+         * @description The daily brief: whether it runs, on which weekdays, its local hour and its channels.
+         */
+        DailyBriefSettings: {
+            /**
+             * Channels
+             * @description Where the daily brief goes beyond in-app, which it always reaches
+             */
+            channels: components["schemas"]["BriefChannel"][];
+            days: components["schemas"]["DailyBriefDays"];
+            /** Enabled */
+            enabled: boolean;
+            /** Hour */
+            hour: number;
+        };
+        /**
          * DailyForecast
          * @description One day of the forecast, summarised from its 3-hour slots.
          */
@@ -12116,6 +12128,8 @@ export interface components {
             mode: "always_allow" | "always_ask" | "auto";
             /** Never Auto Tools */
             never_auto_tools: string[];
+            /** Standing Permissions */
+            standing_permissions: components["schemas"]["StandingPermission"][];
             /** Tool Overrides */
             tool_overrides: {
                 [key: string]: boolean;
@@ -15382,6 +15396,12 @@ export interface components {
             tool_name: "people_search_data";
         };
         /**
+         * PermissionScope
+         * @description Where a standing permission reaches: one task's runs, or every run in GAIA.
+         * @enum {string}
+         */
+        PermissionScope: "task" | "app";
+        /**
          * PersistedTriageSummary
          * @description ``users.onboarding.triage_summary``.
          *
@@ -17393,7 +17413,7 @@ export interface components {
          * @description Why a scout contributed nothing to this brief.
          * @enum {string}
          */
-        ScoutSkipReason: "failed" | "budget" | "backoff" | "source_failed" | "no_read_only_tools" | "unknown_integration" | "signed_out" | "out_of_time" | "free_plan" | "dormant";
+        ScoutSkipReason: "failed" | "budget" | "learn_deferred" | "backoff" | "source_failed" | "no_read_only_tools" | "unknown_integration" | "signed_out" | "out_of_time" | "free_plan" | "dormant";
         /**
          * ScreenFrame
          * @description The screen a connection opens on: its newest page, or only what is new or changed since the client's after.
@@ -18366,6 +18386,31 @@ export interface components {
         SocialProfilesConfirmRequest: {
             /** Profiles */
             profiles: components["schemas"]["ConfirmedSocialProfile"][];
+        };
+        /**
+         * StandingPermission
+         * @description A permission the user granted, on an approval card, to run calls without asking.
+         *
+         *     TASK reaches only runs of todo_id; APP reaches every run. It names one tool or one
+         *     integration. grant is the user's words, the only text the judge reads to match a call.
+         */
+        StandingPermission: {
+            /** Grant */
+            grant: string;
+            /**
+             * Granted At
+             * Format: date-time
+             */
+            granted_at?: string;
+            /** Id */
+            id: string;
+            /** Integration */
+            integration?: string | null;
+            scope: components["schemas"]["PermissionScope"];
+            /** Todo Id */
+            todo_id?: string | null;
+            /** Tool */
+            tool?: string | null;
         };
         /**
          * StarConversationResponse
@@ -21277,6 +21322,19 @@ export interface components {
             web?: components["schemas"]["SearchResultItem"][];
         };
         /**
+         * WeeklyBriefSettings
+         * @description The Sunday weekly digest: whether it runs and its channels.
+         */
+        WeeklyBriefSettings: {
+            /**
+             * Channels
+             * @description Where the weekly digest goes beyond in-app, which it always reaches
+             */
+            channels: components["schemas"]["BriefChannel"][];
+            /** Enabled */
+            enabled: boolean;
+        };
+        /**
          * WorkCancelled
          * @description Everything one stop cancelled; all empty when the conversation was idle.
          */
@@ -22185,6 +22243,7 @@ export type BotSessionRequest = components['schemas']['BotSessionRequest'];
 export type BotSettingsResponse = components['schemas']['BotSettingsResponse'];
 export type BriefAction = components['schemas']['BriefAction'];
 export type BriefCard = components['schemas']['BriefCard'];
+export type BriefChannel = components['schemas']['BriefChannel'];
 export type BriefDeliveryWorkflow = components['schemas']['BriefDeliveryWorkflow'];
 export type BriefDeliveryWorkflowsConflict = components['schemas']['BriefDeliveryWorkflowsConflict'];
 export type BriefEditionNotification = components['schemas']['BriefEditionNotification'];
@@ -22194,7 +22253,6 @@ export type BriefingEdition = components['schemas']['BriefingEdition'];
 export type BriefingEditions = components['schemas']['BriefingEditions'];
 export type BriefingEditionsUpdate = components['schemas']['BriefingEditionsUpdate'];
 export type BriefingEvent = components['schemas']['BriefingEvent'];
-export type BriefingFrequency = components['schemas']['BriefingFrequency'];
 export type BriefingItem = components['schemas']['BriefingItem'];
 export type BriefingKind = components['schemas']['BriefingKind'];
 export type BriefingListResponse = components['schemas']['BriefingListResponse'];
@@ -22318,6 +22376,8 @@ export type CredentialProviderName = components['schemas']['CredentialProviderNa
 export type CredentialSource = components['schemas']['CredentialSource'];
 export type CronValidationResponse = components['schemas']['CronValidationResponse'];
 export type CustomIntegrationConnectionResult = components['schemas']['CustomIntegrationConnectionResult'];
+export type DailyBriefDays = components['schemas']['DailyBriefDays'];
+export type DailyBriefSettings = components['schemas']['DailyBriefSettings'];
 export type DailyForecast = components['schemas']['DailyForecast'];
 export type DataSeries = components['schemas']['DataSeries'];
 export type DeactivationReason = components['schemas']['DeactivationReason'];
@@ -22617,6 +22677,7 @@ export type PartialReply = components['schemas']['PartialReply'];
 export type PaymentVerificationResponse = components['schemas']['PaymentVerificationResponse'];
 export type PendingApprovalRef = components['schemas']['PendingApprovalRef'];
 export type PeopleSearchDataCard = components['schemas']['PeopleSearchDataCard'];
+export type PermissionScope = components['schemas']['PermissionScope'];
 export type PersistedTriageSummary = components['schemas']['PersistedTriageSummary'];
 export type PersonalizationResponse = components['schemas']['PersonalizationResponse'];
 export type PersonalizationTodo = components['schemas']['PersonalizationTodo'];
@@ -22779,6 +22840,7 @@ export type SlackChannelCreatedConfig = components['schemas']['SlackChannelCreat
 export type SlackNewMessageConfig = components['schemas']['SlackNewMessageConfig'];
 export type SocialProfile = components['schemas']['SocialProfile'];
 export type SocialProfilesConfirmRequest = components['schemas']['SocialProfilesConfirmRequest'];
+export type StandingPermission = components['schemas']['StandingPermission'];
 export type StarConversationResponse = components['schemas']['StarConversationResponse'];
 export type StarredUpdate = components['schemas']['StarredUpdate'];
 export type StarredVoicesResponse = components['schemas']['StarredVoicesResponse'];
@@ -22925,6 +22987,7 @@ export type WeatherDataCard = components['schemas']['WeatherDataCard'];
 export type WeatherLocation = components['schemas']['WeatherLocation'];
 export type WeatherReport = components['schemas']['WeatherReport'];
 export type WebSearchResult = components['schemas']['WebSearchResult'];
+export type WeeklyBriefSettings = components['schemas']['WeeklyBriefSettings'];
 export type WorkCancelled = components['schemas']['WorkCancelled'];
 export type WorkflowCompletedNotification = components['schemas']['WorkflowCompletedNotification'];
 export type WorkflowCreatedCard = components['schemas']['WorkflowCreatedCard'];

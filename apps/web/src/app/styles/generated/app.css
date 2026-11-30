@@ -45,6 +45,8 @@
 @import "@heroui/styles/components/tabs.css" layer(components);
 @import "@heroui/styles/components/textarea.css" layer(components);
 @import "@heroui/styles/components/textfield.css" layer(components);
+@import "@heroui/styles/components/toggle-button.css" layer(components);
+@import "@heroui/styles/components/toggle-button-group.css" layer(components);
 @import "@heroui/styles/components/tooltip.css" layer(components);
 
 @source "../../layout.tsx";
@@ -781,6 +783,7 @@
 @source "../../../features/settings/api/usageApi.ts";
 @source "../../../features/settings/api/voiceApi.ts";
 @source "../../../features/settings/components/AccountSettings.tsx";
+@source "../../../features/settings/components/BriefChannelChips.tsx";
 @source "../../../features/settings/components/BriefingEditionsSettings.tsx";
 @source "../../../features/settings/components/BriefingScheduleSettings.tsx";
 @source "../../../features/settings/components/BriefingsSettings.tsx";

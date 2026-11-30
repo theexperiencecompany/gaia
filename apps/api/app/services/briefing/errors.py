@@ -1,6 +1,5 @@
 """The errors a briefing run fails with, and the guard on sending results to a brief the user lacks."""
 
-from app.constants.briefing import BRIEF_RUN_DAYS, DAILY_BRIEFING_WORKFLOW_KEY
 from app.constants.error_codes import BRIEFS_OFF
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
@@ -29,5 +28,5 @@ async def refuse_a_missing_brief(user_id: str, delivery: WorkflowDelivery | None
     if delivery is not WorkflowDelivery.BRIEF:
         return
     schedule = (await briefing_state_repository.state_for(user_id)).schedule
-    if DAILY_BRIEFING_WORKFLOW_KEY not in BRIEF_RUN_DAYS[schedule.frequency]:
+    if not schedule.daily.enabled:
         raise BriefsOffError()

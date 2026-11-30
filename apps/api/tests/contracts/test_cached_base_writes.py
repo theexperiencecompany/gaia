@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import cast
 
 from bson import ObjectId
@@ -9,7 +10,8 @@ from pymongo.errors import BulkWriteError
 import pytest
 from redis.asyncio import Redis
 
-from app.db.redis import set_cache
+from app.db.redis import redis_cache, set_cache
+from app.db.repositories.base import _BaseRepository
 from app.db.repositories.cache import CachePolicy
 from app.db.repositories.cached_base import CachedUserScopedRepository
 from app.utils.errors import RepositoryMisconfiguredError
@@ -126,6 +128,93 @@ async def test_a_read_miss_caches_what_mongo_returned(repo, redis) -> None:
 
     assert await cached_entity(repo, "u1", created.id) == created
     assert ENTITY_TTL - 60 < await entity_ttl(redis, repo, "u1", created.id) <= ENTITY_TTL
+
+
+def _write_between_mongo_read_and_publish(
+    monkeypatch: pytest.MonkeyPatch, write: Callable[[], Awaitable[object]]
+) -> None:
+    """Run write after the cache-miss read fetched from Mongo, before it publishes."""
+    fetch = _BaseRepository._fetch
+    pending = [write]
+
+    async def fetch_then_write(self, doc_id, extra_filter):
+        doc = await fetch(self, doc_id, extra_filter)
+        if pending:
+            await pending.pop()()
+        return doc
+
+    monkeypatch.setattr(_BaseRepository, "_fetch", fetch_then_write)
+
+
+async def test_a_read_that_fetched_before_an_update_does_not_publish_the_stale_copy(
+    repo, redis, monkeypatch
+) -> None:
+    created = await repo.create(make_item(name="old"))
+    await _cold(redis, repo, created)
+    _write_between_mongo_read_and_publish(
+        monkeypatch,
+        lambda: repo.update(created.id, user_id="u1", update=CacheItemUpdate(name="new")),
+    )
+
+    assert (await repo.get(created.id, user_id="u1")).name == "old"
+
+    served = await repo.get(created.id, user_id="u1")
+    assert served is not None
+    assert served.name == "new"
+
+
+async def test_a_read_that_fetched_before_a_delete_does_not_publish_the_deleted_copy(
+    repo, redis, monkeypatch
+) -> None:
+    created = await repo.create(make_item())
+    await _cold(redis, repo, created)
+    _write_between_mongo_read_and_publish(
+        monkeypatch, lambda: repo.delete(created.id, user_id="u1")
+    )
+
+    assert await repo.get(created.id, user_id="u1") == created
+
+    assert await repo.get(created.id, user_id="u1") is None
+
+
+async def test_an_undisturbed_read_publishes_even_after_earlier_writes(repo, redis) -> None:
+    created = await repo.create(make_item(name="old"))
+    await repo.update(created.id, user_id="u1", update=CacheItemUpdate(name="new"))
+    await _cold(redis, repo, created)
+
+    assert (await repo.get(created.id, user_id="u1")).name == "new"
+
+    assert (await cached_entity(repo, "u1", created.id)).name == "new"
+
+
+async def test_an_entity_with_no_recorded_version_is_cached_on_its_first_read(repo, redis) -> None:
+    created = await repo.create(make_item(name="seeded"))
+    await redis.delete(repo.cache_policy.version_key("u1", created.id))
+    await _cold(redis, repo, created)
+
+    await repo.get(created.id, user_id="u1")
+
+    assert (await cached_entity(repo, "u1", created.id)).name == "seeded"
+
+
+async def test_a_write_records_the_entity_version_for_as_long_as_its_copy_lives(
+    repo, redis
+) -> None:
+    created = await repo.create(make_item())
+
+    ttl = await redis.ttl(repo.cache_policy.version_key("u1", created.id))
+
+    assert ENTITY_TTL - 60 < ttl <= ENTITY_TTL
+
+
+async def test_with_redis_unavailable_a_read_is_served_from_mongo(repo, monkeypatch) -> None:
+    created = await repo.create(make_item(name="mongo"))
+    monkeypatch.setattr(redis_cache, "redis", None)
+
+    served = await repo.get(created.id, user_id="u1")
+
+    assert served is not None
+    assert served.name == "mongo"
 
 
 async def test_a_cached_read_is_served_without_asking_mongo(repo, raw_collection) -> None:

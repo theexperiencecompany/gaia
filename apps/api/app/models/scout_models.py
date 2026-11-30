@@ -8,7 +8,7 @@ with no model, and each frozen result is read into signals by the paths the lear
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Annotated, NamedTuple, Protocol, Self
+from typing import Annotated, NamedTuple, Protocol
 
 from pydantic import (
     BaseModel,
@@ -17,11 +17,10 @@ from pydantic import (
     Field,
     JsonValue,
     StringConstraints,
-    model_validator,
 )
 
 from app.constants.scouts import SCOUT_CRITERION_MAX_CHARS
-from app.models.document_models import UserScopedDocument
+from app.models.document_models import MongoDocument, UserScopedDocument
 from app.models.playbook_models import MAX_FOR_EACH_ITEMS, ForEachStep, PlaybookBody, ToolStep
 
 
@@ -74,6 +73,8 @@ class Signal(BaseModel):
     #: When the item was created and last changed in the app; None when the app does not say.
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    #: The conversation, channel or thread the item belongs to, when the app has one.
+    thread: str | None = None
 
 
 class SignalFields(BaseModel):
@@ -95,6 +96,8 @@ class SignalFields(BaseModel):
     author: str | None = None
     created_at: str | None = None
     updated_at: str | None = None
+    #: The path to the channel, conversation or thread the item belongs to.
+    thread: str | None = None
 
 
 class SignalSource(BaseModel):
@@ -229,34 +232,57 @@ class ScoutStatus(StrEnum):
     LEARN_FAILED = "learn_failed"
 
 
+class ScoutWatch(BaseModel):
+    """A learned watch: the calls a scout replays, where their results hold items, and how to judge them."""
+
+    playbook: PlaybookBody
+    sources: list[SignalSource] = Field(default_factory=list)
+    criteria: ScoutCriteria
+
+
+class ScoutRecipeDocument(MongoDocument):
+    """A learned watch for one integration's tool list, replayed by every user who adopts it.
+
+    Keyed by (integration_id, tool_fingerprint, user_id). user_id is None on a shared recipe,
+    one whose calls carry no value read from the learner's own data, so any user of the
+    integration replays it as is; a recipe that does carry one is that user's alone (and goes
+    with their account). watch is None when the app has nothing to watch. failed_user_ids
+    names the users whose replays failed it since it was learned.
+    """
+
+    integration_id: str
+    tool_fingerprint: str
+    user_id: str | None = None
+    watch: ScoutWatch | None = None
+    learned_at: datetime
+    failed_user_ids: list[str] = Field(default_factory=list)
+
+
+class ScoutRecipeUpdate(BaseModel):
+    """A recipe is replaced whole on every learn; failures are added by their own writer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class ScoutDocument(UserScopedDocument):
     """One user's scout for one integration, keyed by (user_id, integration_id).
 
-    tool_fingerprint is the integration's tool list when the scout learned; a different
-    list means the frozen calls may no longer exist, so the scout learns again. A failed
-    learn waits until next_learn_at, unless the tools change: a working scout keeps its
-    frozen calls meanwhile, any other is left LEARN_FAILED. failed_replays counts briefs in
-    a row its app did not answer.
+    tool_fingerprint is the integration's tool list when the scout learned or adopted; a
+    different list means the frozen calls may no longer exist, so the scout adopts or learns
+    again. A watching scout replays the recipe named by recipe_id; the recipe holds the watch.
+    A failed learn waits until next_learn_at, unless the tools change: a working scout keeps its
+    recipe meanwhile, any other is left LEARN_FAILED. failed_replays counts briefs in a row its
+    app did not answer.
     """
 
     integration_id: str
     status: ScoutStatus
     tool_fingerprint: str
-    playbook: PlaybookBody | None = None
-    sources: list[SignalSource] = Field(default_factory=list)
-    #: The learn run's criteria for which items matter; replayed items are judged by them.
-    criteria: ScoutCriteria | None = None
+    recipe_id: str | None = None
     learned_at: datetime
     failed_learns: int = 0
     next_learn_at: datetime | None = None
     failed_replays: int = 0
-
-    @model_validator(mode="after")
-    def _a_watch_is_complete(self) -> Self:
-        """A watching scout always holds the calls it replays and the criteria its rows are judged by."""
-        if self.status is ScoutStatus.WATCHING and (self.playbook is None or self.criteria is None):
-            raise ValueError("a watching scout needs its playbook and its criteria")
-        return self
 
 
 class ScoutUpdate(BaseModel):
@@ -270,6 +296,8 @@ class ScoutOutcome(StrEnum):
 
     REPLAYED = "replayed"
     LEARNED = "learned"
+    #: Took a recipe another user's learn made, with no model call; replayed as its baseline.
+    ADOPTED = "adopted"
     NOTHING_TO_WATCH = "nothing_to_watch"
     SKIPPED = "skipped"
 
@@ -279,6 +307,8 @@ class ScoutSkipReason(StrEnum):
 
     FAILED = "failed"
     BUDGET = "budget"
+    #: The brief already started its one learn; this scout learns on a later brief.
+    LEARN_DEFERRED = "learn_deferred"
     #: Learning failed recently; the scout waits out its backoff before learning again.
     BACKOFF = "backoff"
     #: The app did not answer the frozen calls; the scout keeps them for the next brief.
@@ -358,6 +388,8 @@ class RememberedSignal(BaseModel):
     memory: SignalMemoryDocument | None = None
     #: The state memory held before today's, when it moved.
     previous_state: str | None = None
+    #: Read by its scout's first replay after a learn: open before GAIA ever read the app.
+    baseline: bool = False
 
 
 class RefreshedScouts(BaseModel):

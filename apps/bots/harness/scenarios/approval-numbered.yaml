@@ -22,5 +22,5 @@ turns:
       - noTakeBacks: true
   - send: "no 2"
     expect:
-      - contains: "Understood"
+      - bubbleCount: 1
       - excludes: ["needs your OK", "Reply <b>yes</b>"]

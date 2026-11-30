@@ -20,7 +20,6 @@ from scripts.analytics_ops.e2e_journeys import (
 )
 
 from app.constants.analytics import POSTHOG_SESSION_HEADER
-from app.constants.briefing import BriefingFrequency
 from app.constants.workflows import WorkflowDelivery
 from app.models.brief_settings_models import BriefingSchedule, BriefingScheduleUpdate
 from app.models.conversation_screen_models import ScreenInsertFrame, UserItem
@@ -143,9 +142,9 @@ def test_the_briefing_journey_puts_a_non_default_schedule_from_the_browser() -> 
     assert stack.sent.method == "PUT"
     assert stack.sent.url.path == "/api/v1/briefings/schedule"
     assert stack.sent.headers[POSTHOG_SESSION_HEADER] == stack.session_id
-    sent = BriefingSchedule.model_validate_json(stack.sent.content)
+    sent = BriefingScheduleUpdate.model_validate_json(stack.sent.content)
     assert sent == BRIEFING_SCHEDULE
-    assert sent != BriefingSchedule()
+    assert sent.schedule != BriefingSchedule()
 
 
 @dataclass
@@ -177,7 +176,8 @@ def test_the_briefs_off_journey_is_refused_then_moves_the_workflow_to_now() -> N
     assert stack.created is not None
     assert CreateWorkflowRequest.model_validate(stack.created).delivery is WorkflowDelivery.BRIEF
     refused, moved = (BriefingScheduleUpdate.model_validate_json(r.content) for r in stack.puts)
-    assert refused.frequency is moved.frequency is BriefingFrequency.OFF
+    assert not refused.schedule.any_enabled
+    assert not moved.schedule.any_enabled
     assert refused.workflow_deliveries == {}
     assert moved.workflow_deliveries == {WORKFLOW: WorkflowDelivery.NOW}
     assert all(r.headers[POSTHOG_SESSION_HEADER] == stack.session_id for r in stack.puts)

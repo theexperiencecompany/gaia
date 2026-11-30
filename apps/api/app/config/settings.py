@@ -33,7 +33,7 @@ from app.constants.bot import (
     GAIA_CLOUD_WHATSAPP_NUMBER,
 )
 from app.constants.browser import BrowserAgentEffort
-from app.constants.email import BRIEF_SENDER, BRIEF_SENDER_MAILBOX
+from app.constants.email import BRIEF_SENDER, brief_sender
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.files import S3AddressingStyle
 from app.constants.llm import DevLLMApi
@@ -470,7 +470,7 @@ class Settings(BrowserHostSettings):
     OPENAI_API_KEY: str | None = None
     GOOGLE_API_KEY: str | None = None
     OPENROUTER_API_KEY: str | None = None
-    # Cloudflare Workers AI; set together, they put every LLM role on it (see OVERRIDE_PROVIDER).
+    # Cloudflare Workers AI; set together, they configure it (routing: see OVERRIDE_PROVIDERS).
     CLOUDFLARE_AI_ACCOUNT_ID: str | None = None
     CLOUDFLARE_AI_API_TOKEN: str | None = None
 
@@ -679,7 +679,12 @@ class Settings(BrowserHostSettings):
     def _email_from_the_instances_domain(self) -> Self:
         """Send from the instance's own web domain unless it is GAIA Cloud's or EMAIL_FROM is set."""
         if not self.deployment.gaia_mail_domain and "EMAIL_FROM" not in self.model_fields_set:
-            self.EMAIL_FROM = f"{BRIEF_SENDER_MAILBOX}@{urlsplit(self.FRONTEND_URL).hostname}"
+            host = urlsplit(self.FRONTEND_URL).hostname
+            if not host:
+                raise ValueError(
+                    f"FRONTEND_URL {self.FRONTEND_URL!r} names no host to send email from"
+                )
+            self.EMAIL_FROM = brief_sender(host)
         return self
 
     @field_validator(

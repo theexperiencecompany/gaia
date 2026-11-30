@@ -69,8 +69,8 @@ class TestReaderBlock:
         )
 
         assert reader_block(user).splitlines() == [
-            "You're writing to Ada. Use their name at most once, only where a friend naturally "
-            "would, never as a greeting.",
+            "You're writing to Ada. The greeting above your text already uses their name, so "
+            "do not use it again.",
             "Their timezone: Asia/Kolkata.",
             "User Profession: Founder",
         ]

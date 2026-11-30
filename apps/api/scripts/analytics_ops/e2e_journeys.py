@@ -23,9 +23,13 @@ import httpx
 from standardwebhooks.webhooks import Webhook
 
 from app.constants.analytics import POSTHOG_SESSION_HEADER
-from app.constants.briefing import BriefingFrequency
+from app.constants.briefing import BriefChannel, DailyBriefDays
 from app.constants.workflows import WorkflowDelivery
-from app.models.brief_settings_models import BriefingSchedule, BriefingScheduleUpdate
+from app.models.brief_settings_models import (
+    BriefingScheduleUpdate,
+    DailyBriefSettings,
+    WeeklyBriefSettings,
+)
 from app.models.conversation_send_models import (
     ConversationEvent,
     MessageAccepted,
@@ -78,7 +82,15 @@ WORKFLOW_POLL_INTERVAL_S = 1.0
 EXECUTION_RUNNING = "running"
 EXECUTION_SUCCEEDED = "success"
 # A schedule other than the default, so the PUT is a real change.
-BRIEFING_SCHEDULE = BriefingSchedule(frequency=BriefingFrequency.WEEKDAYS, hour=7)
+BRIEFING_SCHEDULE = BriefingScheduleUpdate(
+    daily=DailyBriefSettings(
+        enabled=True,
+        days=DailyBriefDays.WEEKDAYS,
+        hour=7,
+        channels=[BriefChannel.EMAIL, BriefChannel.CHAT],
+    ),
+    weekly=WeeklyBriefSettings(enabled=True, channels=[BriefChannel.EMAIL]),
+)
 BRIEFING_SCHEDULE_PATH = "/briefings/schedule"
 
 
@@ -463,7 +475,10 @@ def briefs_off_guard(stack: Stack) -> None:
         generate_immediately=False,
         delivery=WorkflowDelivery.BRIEF,
     )
-    off = BriefingScheduleUpdate(frequency=BriefingFrequency.OFF)
+    off = BriefingScheduleUpdate(
+        daily=BRIEFING_SCHEDULE.daily.model_copy(update={"enabled": False}),
+        weekly=BRIEFING_SCHEDULE.weekly.model_copy(update={"enabled": False}),
+    )
     with stack.client() as api:
         created = _expect(
             api.post("/workflows", json=request.model_dump(mode="json"), headers=stack.browser()),

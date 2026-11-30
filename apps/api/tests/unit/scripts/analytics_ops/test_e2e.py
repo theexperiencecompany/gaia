@@ -170,7 +170,16 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ("agent:run_completed", {**AGENT_WEB, **WORKFLOW_RUN}),
     (
         "settings:briefing_schedule_updated",
-        {**WEB, "frequency": "weekdays", "hour": 7, "via": "settings"},
+        {
+            **WEB,
+            "daily_enabled": True,
+            "daily_days": "weekdays",
+            "hour": 7,
+            "daily_channels": ["chat", "email"],
+            "weekly_enabled": True,
+            "weekly_channels": ["email"],
+            "via": "settings",
+        },
     ),
     (
         "workflow:created",
@@ -190,7 +199,16 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ),
     (
         "settings:briefing_schedule_updated",
-        {**WEB, "frequency": "off", "hour": 8, "via": "settings"},
+        {
+            **WEB,
+            "daily_enabled": False,
+            "daily_days": "weekdays",
+            "hour": 7,
+            "daily_channels": ["chat", "email"],
+            "weekly_enabled": False,
+            "weekly_channels": ["email"],
+            "via": "settings",
+        },
     ),
     (
         "chat:message_submitted",

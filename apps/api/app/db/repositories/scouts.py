@@ -22,6 +22,10 @@ class ScoutsRepository(UserScopedRepository[ScoutDocument, ScoutUpdate]):
         update: dict[str, Mapping[str, object]] = {"$set": scout.model_dump(exclude={"id"})}
         await self._apply_raw_update_unfetched(key, update, upsert=True)
 
+    async def count_on_recipe(self, recipe_id: str) -> int:
+        """Count the users whose scout replays the recipe, across every user."""
+        return await self._raw_collection().count_documents({"recipe_id": recipe_id})
+
     async def delete_for(self, user_id: str, integration_id: str) -> int:
         key = {"user_id": user_id, "integration_id": integration_id}
         return await self._delete_many(key)

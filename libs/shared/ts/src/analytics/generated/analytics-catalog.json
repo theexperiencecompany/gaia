@@ -3982,6 +3982,22 @@
             "title": "Via",
             "type": "string"
           },
+          "standing_scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "task",
+                  "app"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Standing Scope"
+          },
           "approval_id": {
             "anyOf": [
               {
@@ -6894,28 +6910,56 @@
       "class": "SettingsBriefingScheduleUpdated",
       "owner": "server",
       "domain": "settings",
-      "description": "A user changed how often briefs come and the daily brief's hour, in settings or by asking GAIA.",
+      "description": "A user changed their daily brief or weekly digest settings, in settings or by asking GAIA.",
       "previous_names": [],
       "budget_per_user_day": 20,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A user changed how often briefs come and the daily brief's hour, in settings or by asking GAIA.",
+        "description": "A user changed their daily brief or weekly digest settings, in settings or by asking GAIA.",
         "properties": {
-          "frequency": {
+          "daily_enabled": {
+            "title": "Daily Enabled",
+            "type": "boolean"
+          },
+          "daily_days": {
             "enum": [
-              "daily",
-              "weekdays",
-              "weekly_only",
-              "off"
+              "every_day",
+              "weekdays"
             ],
-            "title": "Frequency",
+            "title": "Daily Days",
             "type": "string"
           },
           "hour": {
             "title": "Hour",
             "type": "integer"
+          },
+          "daily_channels": {
+            "items": {
+              "enum": [
+                "email",
+                "chat"
+              ],
+              "type": "string"
+            },
+            "title": "Daily Channels",
+            "type": "array"
+          },
+          "weekly_enabled": {
+            "title": "Weekly Enabled",
+            "type": "boolean"
+          },
+          "weekly_channels": {
+            "items": {
+              "enum": [
+                "email",
+                "chat"
+              ],
+              "type": "string"
+            },
+            "title": "Weekly Channels",
+            "type": "array"
           },
           "via": {
             "enum": [
@@ -6927,8 +6971,12 @@
           }
         },
         "required": [
-          "frequency",
+          "daily_enabled",
+          "daily_days",
           "hour",
+          "daily_channels",
+          "weekly_enabled",
+          "weekly_channels",
           "via"
         ],
         "title": "SettingsBriefingScheduleUpdated",

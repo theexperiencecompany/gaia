@@ -11,6 +11,7 @@ from email.utils import parseaddr
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.constants.todos import INBOX_DESK_AUTOMATED_SENDERS
 from app.constants.trigger_gates import TRIGGER_GATE_FIELD_MAX_CHARS
@@ -62,6 +63,11 @@ class _Signals:
     bulk_or_auto_submitted: bool | None
 
 
+def _domain(address: str) -> str:
+    """Return an address's mail domain, casefolded; empty when it names none."""
+    return parseaddr(address)[1].rpartition("@")[2].casefold()
+
+
 class GmailGateView(BaseModel):
     """A new message as a trigger gate's JEV request reads it: the eval's V4 event, field for field.
 
@@ -92,6 +98,11 @@ class GmailGateView(BaseModel):
     def as_event(self) -> dict[str, object]:
         """Return the event JEV reads, keyed and ordered as the eval sent it."""
         return self.model_dump(by_alias=True)
+
+    @property
+    def from_gaia(self) -> bool:
+        """Whether GAIA itself sent the message: a brief or a notice from its own mail domain."""
+        return _domain(self.sender) == _domain(settings.EMAIL_FROM)
 
     @property
     def latest_from_other(self) -> bool:

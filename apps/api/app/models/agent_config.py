@@ -57,6 +57,17 @@ class StepTurnRef(TypedDict):
     asked: bool
 
 
+#: Who said a line of the conversation: only the user's lines ever authorize.
+Speaker = Literal["user", "assistant"]
+
+
+class ConversationLine(TypedDict):
+    """One line of the chat as the user lived it, in order: who said it, and what."""
+
+    speaker: Speaker
+    text: str
+
+
 class AgentConfigurable(TypedDict, total=False):
     """Every key GAIA puts in a run's ``config["configurable"]`` — the whole agreement.
 
@@ -102,9 +113,10 @@ class AgentConfigurable(TypedDict, total=False):
     #: judge grounds gated calls against these, so they are never an agent's
     #: paraphrase of the request.
     user_messages: list[str] | None
-    #: The assistant's replies the user saw before the live turn, oldest first.
-    #: Context for the HIL judge, never authorization; inherited like user_messages.
-    assistant_turns: list[str] | None
+    #: The chat before and including the live turn, in order, each line tagged with who
+    #: said it: what the user saw and answered. Context for the HIL judge, where only the
+    #: user's lines authorize; inherited like user_messages.
+    recent_conversation: list[ConversationLine] | None
     #: The live turn's request, exactly as typed and NOT clipped (unlike
     #: ``user_messages``, which is capped per turn). Established once by comms
     #: and inherited parent-overrides. Absent for non-chat roots.
@@ -237,7 +249,7 @@ class AgentConfigurableView(BaseModel):
     user_name: str | None = None
     user_timezone: str | None = None
     user_messages: list[str] | None = None
-    assistant_turns: list[str] | None = None
+    recent_conversation: list[ConversationLine] | None = None
     user_request: str | None = None
     user_preferences: dict[str, object] | None = None
     writing_style: dict[str, object] | None = None

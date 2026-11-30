@@ -16,7 +16,7 @@ from langchain_openrouter import ChatOpenRouter
 from pydantic import SecretStr
 import pytest
 
-from app.agents.llm import client as client_module
+from app.agents.llm import client as client_module, lane as lane_module
 from app.agents.llm.client import (
     _build_default_llm,
     _build_gemini_one_shot,
@@ -49,7 +49,11 @@ from app.constants.llm import (
     ModelUse,
     ReasoningLevel,
 )
-from app.constants.providers import LLM_MODEL_PROFILES, CredentialProviderName
+from app.constants.providers import (
+    LLM_MODEL_PROFILES,
+    LLM_PROVIDER_PRIORITY,
+    CredentialProviderName,
+)
 from app.core.lazy_loader import LazyLoader
 from app.models.payment_models import PlanType
 from app.services.payments.payment_service import payment_service
@@ -135,21 +139,36 @@ class TestProductionRoutingIsPinned:
 
         assert (lane.provider, lane.model, lane.reasoning) == ("openai", "gpt-5.6-luna", None)
 
-    async def test_executor_runs_openrouter_gpt_6_luna_at_medium_reasoning(self) -> None:
-        lane, _ = await resolve_lane(None, AgentRole.EXECUTOR)
+    @pytest.mark.parametrize("role", [AgentRole.EXECUTOR, AgentRole.SUBAGENT])
+    async def test_work_tiers_run_openai_gpt_6_luna_at_medium_reasoning(
+        self, role: AgentRole
+    ) -> None:
+        lane, _ = await resolve_lane(None, role)
 
         assert (lane.provider, lane.model, lane.reasoning) == (
-            "openrouter",
-            "openai/gpt-6-luna",
+            "openai",
+            "gpt-6-luna",
             {"effort": "medium"},
         )
 
-    async def test_executor_falls_back_to_gemini_flash_lite(self) -> None:
+    async def test_a_paying_executor_runs_openai_gpt_6_luna(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def _plan(_user_id: str) -> PlanType:
+            return PlanType.PRO
+
+        monkeypatch.setattr(payment_service, "get_cached_plan_type", _plan)
+
+        lane, _ = await resolve_lane("u1", AgentRole.EXECUTOR)
+
+        assert (lane.provider, lane.model) == ("openai", "gpt-6-luna")
+
+    async def test_executor_falls_back_to_openrouter(self) -> None:
         lane, _ = await resolve_lane(None, AgentRole.EXECUTOR)
         fallback = lane.fallback()
 
         assert fallback is not None
-        assert (fallback.provider, fallback.model) == ("gemini", "gemini-3.1-flash-lite")
+        assert (fallback.provider, fallback.model) == ("openrouter", "openai/gpt-6-luna")
 
     async def test_comms_falls_back_to_openrouter(self) -> None:
         lane, _ = await resolve_lane(None, AgentRole.COMMS)
@@ -182,26 +201,30 @@ class TestProductionRoutingIsPinned:
             "openai/gpt-6-luna",
         ]
 
-    async def test_without_gemini_openai_is_never_the_executors_fallback(
+    async def test_without_openai_the_executor_runs_openrouter(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(settings, "GOOGLE_API_KEY", None)
-        lane, _ = await resolve_lane(None, AgentRole.EXECUTOR)
-
-        assert lane.fallback() is None
-
-    async def test_without_openrouter_or_gemini_the_default_lane_stays_openrouter(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """OpenAI is comms-only in production; a missing OpenRouter key fails loud at load time."""
-        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", None)
-        monkeypatch.setattr(settings, "GOOGLE_API_KEY", None)
+        monkeypatch.setattr(settings, "OPENAI_API_KEY", None)
 
         lane, _ = await resolve_lane(None, AgentRole.EXECUTOR)
 
         assert (lane.provider, lane.model) == ("openrouter", "openai/gpt-6-luna")
 
-    def test_openai_is_registered_last_as_a_by_name_alternative(self) -> None:
+    async def test_a_paying_executor_without_an_openai_key_runs_a_configured_provider(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def _plan(_user_id: str) -> PlanType:
+            return PlanType.PRO
+
+        monkeypatch.setattr(payment_service, "get_cached_plan_type", _plan)
+        monkeypatch.setattr(settings, "OPENAI_API_KEY", None)
+
+        lane, plan = await resolve_lane("u1", AgentRole.EXECUTOR)
+
+        assert (lane.provider, lane.model) == ("openrouter", "openai/gpt-6-luna")
+        assert plan == PlanType.PRO
+
+    def test_openai_is_registered_as_the_primary(self) -> None:
         available = {
             LLMProviderName(name): cast(ProviderLLM, object())
             for name in ("openai", "gemini", "openrouter")
@@ -209,7 +232,7 @@ class TestProductionRoutingIsPinned:
 
         ordered = _get_ordered_providers(available, None, True)
 
-        assert [p.name for p in ordered] == ["openrouter", "gemini", "openai"]
+        assert [p.name for p in ordered] == ["openai", "openrouter", "gemini"]
 
     async def test_comms_ignores_a_stored_openai_model(self) -> None:
         resolved_configs[CredentialProviderName.OPENAI] = _config(
@@ -220,8 +243,8 @@ class TestProductionRoutingIsPinned:
         chat = _default_client(client_module.init_openai_llm(), ChatOpenAI)
 
         assert lane.model == "gpt-5.6-luna"
-        assert chat.model_name == "gpt-5.6-luna"
-        assert chat_model(LLMProviderName.OPENAI) == "gpt-5.6-luna"
+        assert chat.model_name == "gpt-6-luna"
+        assert chat_model(LLMProviderName.OPENAI) == "gpt-6-luna"
 
     def test_a_missing_hosted_key_is_never_routed_around(
         self, monkeypatch: pytest.MonkeyPatch
@@ -233,23 +256,66 @@ class TestProductionRoutingIsPinned:
             resolve_model(ModelUse.MEMORY)
 
 
+# Vision stays on the model the catalog vetted for it; text roles take the chat model.
+_OPENAI_ONE_SHOT_MODELS = {
+    ModelUse.HELPER: "gpt-6-luna",
+    ModelUse.JUDGE: "gpt-6-luna",
+    ModelUse.MEMORY: "gpt-6-luna",
+    ModelUse.VISION: "gpt-5.6-luna",
+}
+
 _CLOUDFLARE_MODEL = "@cf/deepseek-ai/deepseek-v4.1-flash-1017"
 _CLOUDFLARE_URL = "https://api.cloudflare.com/client/v4/accounts/acct-1/ai/v1"
 
 
-class TestCloudflareOverridesProduction:
-    """Workers AI configured: every role on DeepSeek, every chat failover to direct OpenAI."""
+@pytest.fixture
+def hosted_with_cloudflare(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Production with every hosted provider keyed, Workers AI credentials included."""
+    monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "AUTH_MODE", "workos")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-or")
+    monkeypatch.setattr(settings, "OPENROUTER_BASE_URL", None)
+    monkeypatch.setattr(settings, "GOOGLE_API_KEY", "g-key")
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-openai")
+    monkeypatch.setattr(settings, "CLOUDFLARE_AI_ACCOUNT_ID", "acct-1")
+    monkeypatch.setattr(settings, "CLOUDFLARE_AI_API_TOKEN", "cf-token")
 
-    @pytest.fixture(autouse=True)
-    def _hosted_with_cloudflare(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(settings, "ENV", "production")
-        monkeypatch.setattr(settings, "AUTH_MODE", "workos")
-        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-or")
-        monkeypatch.setattr(settings, "OPENROUTER_BASE_URL", None)
-        monkeypatch.setattr(settings, "GOOGLE_API_KEY", "g-key")
-        monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-openai")
-        monkeypatch.setattr(settings, "CLOUDFLARE_AI_ACCOUNT_ID", "acct-1")
-        monkeypatch.setattr(settings, "CLOUDFLARE_AI_API_TOKEN", "cf-token")
+
+@pytest.mark.usefixtures("hosted_with_cloudflare")
+class TestCloudflareConfiguredButNotOverriding:
+    """Workers AI credentials alone change nothing: it serves only once listed as an override."""
+
+    async def test_agent_tiers_keep_their_usual_providers(self) -> None:
+        comms, _ = await resolve_lane(None, AgentRole.COMMS)
+        executor, _ = await resolve_lane(None, AgentRole.EXECUTOR)
+
+        assert provider_configured(LLMProviderName.CLOUDFLARE)
+        assert (comms.model, executor.provider) == ("gpt-5.6-luna", "openai")
+
+    @pytest.mark.parametrize("use", list(ModelUse))
+    def test_one_shot_roles_keep_their_hosted_provider(self, use: ModelUse) -> None:
+        route = one_shot_route(use)
+
+        assert route is not None
+        assert route[0] != LLMProviderName.CLOUDFLARE
+
+
+@pytest.fixture
+def cloudflare_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    """List Workers AI as the override, exactly as the one-line constant change would."""
+    overrides = (LLMProviderName.CLOUDFLARE,)
+    priority = (
+        *overrides,
+        *(p for p in LLM_PROVIDER_PRIORITY if p not in overrides),
+    )
+    monkeypatch.setattr(client_module, "OVERRIDE_PROVIDERS", overrides)
+    monkeypatch.setattr(lane_module, "OVERRIDE_PROVIDERS", overrides)
+    monkeypatch.setattr(client_module, "LLM_PROVIDER_PRIORITY", priority)
+
+
+@pytest.mark.usefixtures("hosted_with_cloudflare", "cloudflare_override")
+class TestCloudflareOverridesProduction:
+    """Workers AI listed as the override: every role on DeepSeek, every chat failover to direct OpenAI."""
 
     @pytest.mark.parametrize("role", [AgentRole.COMMS, AgentRole.EXECUTOR, AgentRole.SUBAGENT])
     async def test_every_agent_tier_runs_on_cloudflare(self, role: AgentRole) -> None:
@@ -277,6 +343,7 @@ class TestCloudflareOverridesProduction:
 
     @pytest.mark.parametrize("role", [AgentRole.COMMS, AgentRole.EXECUTOR])
     async def test_a_failed_cloudflare_lane_falls_back_to_openai(self, role: AgentRole) -> None:
+        """Every role shares comms' lane under an override, so each falls back to the comms model."""
         lane, _ = await resolve_lane(None, role)
         fallback = lane.fallback()
 
@@ -301,7 +368,7 @@ class TestCloudflareOverridesProduction:
 
         ordered = _get_ordered_providers(available, None, True)
 
-        assert [p.name for p in ordered] == ["cloudflare", "openrouter", "gemini", "openai"]
+        assert [p.name for p in ordered] == ["cloudflare", "openai", "openrouter", "gemini"]
 
     @pytest.mark.parametrize("use", list(ModelUse))
     def test_every_one_shot_role_runs_on_cloudflare(self, use: ModelUse) -> None:
@@ -309,7 +376,10 @@ class TestCloudflareOverridesProduction:
 
     @pytest.mark.parametrize("use", list(ModelUse))
     def test_a_one_shot_that_failed_on_cloudflare_goes_to_openai(self, use: ModelUse) -> None:
-        assert one_shot_route(use, LLMProviderName.CLOUDFLARE) == ("openai", "gpt-5.6-luna")
+        assert one_shot_route(use, LLMProviderName.CLOUDFLARE) == (
+            "openai",
+            _OPENAI_ONE_SHOT_MODELS[use],
+        )
 
     def test_without_openai_a_failed_one_shot_goes_to_its_hosted_provider(
         self, monkeypatch: pytest.MonkeyPatch
@@ -340,7 +410,7 @@ class TestCloudflareOverridesProduction:
 
         assert not isinstance(model, ChatWorkersAI)
         assert isinstance(model, ChatOpenAI)
-        assert model.model_name == "gpt-5.6-luna"
+        assert model.model_name == "gpt-6-luna"
 
     def test_a_one_shot_talks_to_the_account_endpoint_with_reasoning_off(self) -> None:
         model = resolve_model(ModelUse.HELPER)
@@ -394,7 +464,7 @@ class TestCloudflareOverridesProduction:
         comms, _ = await resolve_lane(None, AgentRole.COMMS)
         executor, _ = await resolve_lane(None, AgentRole.EXECUTOR)
 
-        assert (comms.provider, executor.provider) == ("openai", "openrouter")
+        assert (comms.model, executor.model) == ("gpt-5.6-luna", "gpt-6-luna")
         assert one_shot_route(ModelUse.MEMORY) == ("gemini", "gemini-3.1-flash-lite")
 
     async def test_sim_mode_does_not_switch_the_override_on(
@@ -414,18 +484,27 @@ class TestOpenAIOnly:
         monkeypatch.setattr(settings, "OPENAI_API_KEY", None)
         _configure("selfhost", monkeypatch, openai=_OPENAI)
 
-    @pytest.mark.parametrize("role", [AgentRole.COMMS, AgentRole.EXECUTOR, AgentRole.SUBAGENT])
-    async def test_every_agent_tier_runs_on_openai(self, role: AgentRole) -> None:
+    @pytest.mark.parametrize(
+        ("role", "model", "reasoning"),
+        [
+            (AgentRole.COMMS, "gpt-5.6-luna", None),
+            (AgentRole.EXECUTOR, "gpt-6-luna", {"effort": "medium"}),
+            (AgentRole.SUBAGENT, "gpt-6-luna", {"effort": "medium"}),
+        ],
+    )
+    async def test_every_agent_tier_runs_on_openai(
+        self, role: AgentRole, model: str, reasoning: dict[str, str] | None
+    ) -> None:
         lane, _ = await resolve_lane(None, role)
 
-        assert (lane.provider, lane.model) == ("openai", "gpt-5.6-luna")
+        assert (lane.provider, lane.model, lane.reasoning) == ("openai", model, reasoning)
 
     @pytest.mark.parametrize("use", list(ModelUse))
     def test_every_one_shot_role_runs_on_openai(self, use: ModelUse) -> None:
         model = resolve_model(use)
 
         assert isinstance(model, ChatOpenAI)
-        assert model.model_name == "gpt-5.6-luna"
+        assert model.model_name == _OPENAI_ONE_SHOT_MODELS[use]
         assert model.openai_api_base is None
 
     async def test_a_configured_model_is_honoured(self, monkeypatch: pytest.MonkeyPatch) -> None:
