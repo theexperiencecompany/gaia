@@ -54,6 +54,8 @@ from shared.py.wide_events import log
 _ROOT_USER = "root"
 # The sandbox's unprivileged user, who owns its home and runs the call.
 _CALL_USER = "user"
+_PRIVATE_FILE_MODE = "600"
+_CHMOD_TIMEOUT_SECONDS = 10
 # E2B's own command timeout is off: the runner kills at its deadline itself.
 _NO_SDK_TIMEOUT = 0
 # How deep a captured dir is read: a CLI's config dir is shallow.
@@ -130,6 +132,7 @@ async def _prepared(
             [WriteEntry(path=runner_path(f.path), data=f.content) for f in files],
             user=_CALL_USER,
         )
+        await _make_private(sandbox, request.files)
         yield sandbox
     except (SandboxException, AuthenticationException) as error:
         # The sandbox died or refused mid-run: the command never finished, so it is the runner's failure.
@@ -141,6 +144,25 @@ async def _prepared(
         ) from error
     finally:
         await sandbox.kill()
+
+
+async def _make_private(sandbox: AsyncSandbox, files: tuple[RunnerFile, ...]) -> None:
+    """Leave the call's credential files owner-only, the way the CLI wrote them."""
+    if not files:
+        return
+    # E2B writes 0644; a CLI that checks its store's mode (kapso wants 0600) refuses the file.
+    paths = shlex.join(runner_path(f.path) for f in files)
+    done = await _run_command(
+        sandbox,
+        f"chmod {_PRIVATE_FILE_MODE} {paths}",
+        user=_CALL_USER,
+        envs={},
+        deadline_seconds=_CHMOD_TIMEOUT_SECONDS,
+    )
+    if done.exit_code != 0:
+        raise SandboxException(
+            f"could not make the call's credential files private: {done.stderr.text}"
+        )
 
 
 async def _install(sandbox: AsyncSandbox, request: RunRequest, started: float) -> None:

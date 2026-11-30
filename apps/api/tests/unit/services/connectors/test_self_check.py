@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.models.connector_auth import CredentialField, FieldInput
+from app.models.connector_auth import CliLoginCredential, CredentialField, FieldInput
 from app.models.connector_models import ConnectorSpec
 from app.services.connectors.runner import RunOutcome
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
@@ -94,14 +94,25 @@ async def test_no_sandbox_skips_the_check() -> None:
     assert problem is None
 
 
-async def test_a_login_only_connector_has_no_key_to_make_up() -> None:
+async def test_a_login_only_verify_that_refuses_a_signed_out_call_passes() -> None:
     cli = make_connector_spec("cli_login")
     login_only = cli.model_copy(update={"auth": [cli.cli_login]})
 
-    problem, run = await _check(login_only, _result(None))
+    problem, run = await _check(login_only, _result(CallFailure.AUTH, stderr="not logged in"))
 
     assert problem is None
-    run.assert_not_awaited()
+    assert run.await_args is not None
+    assert run.await_args.args[2] == CliLoginCredential(files={})
+
+
+async def test_a_login_only_verify_that_succeeds_signed_out_is_rejected() -> None:
+    cli = make_connector_spec("cli_login")
+    login_only = cli.model_copy(update={"auth": [cli.cli_login]})
+
+    problem, _ = await _check(login_only, _result(None, stdout='{"authenticated": false}'))
+
+    assert problem is not None
+    assert "succeeded with no sign-in" in problem
 
 
 async def test_a_verify_call_that_is_not_a_call_is_named_before_any_run() -> None:

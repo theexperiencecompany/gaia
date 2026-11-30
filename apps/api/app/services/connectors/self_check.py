@@ -1,7 +1,14 @@
 """Prove a drafted connector's verify call needs its key, by running it once with a made-up one."""
 
 from app.constants.log_tags import LogTag
-from app.models.connector_auth import CredentialField, FieldInput, KeyAuth, KeyCredential
+from app.models.connector_auth import (
+    CliLoginCredential,
+    ConnectorCredential,
+    CredentialField,
+    FieldInput,
+    KeyAuth,
+    KeyCredential,
+)
 from app.models.connector_models import ConnectorSpec
 from app.services.connectors.commands import InvalidConnectorCallError, plan_call
 from app.services.connectors.runner import ConnectorRunner
@@ -12,6 +19,8 @@ from shared.py.wide_events import log
 # Never a real key: the provider must refuse it, and GAIA must read the refusal as an auth failure.
 BAD_KEY = "gaia_conformance_bad_key_0123456789abcdef"
 _DETAIL_CHARS = 300
+_MADE_UP_KEY = "a made-up key"
+_NO_SIGN_IN = "no sign-in"
 
 
 def _key_method(spec: ConnectorSpec) -> KeyAuth:
@@ -65,11 +74,11 @@ def _detail(result: ConnectorCallResult) -> str:
     return " ".join((result.stderr or result.stdout).split())[-_DETAIL_CHARS:]
 
 
-def _verdict(result: ConnectorCallResult) -> str | None:
+def _verdict(result: ConnectorCallResult, tried: str) -> str | None:
     """Name what is wrong with a verify call that was not refused as auth; None when it was."""
     if result.failure is None:
         return (
-            "succeeded with a made-up key, so it never uses the credential. Verify with "
+            f"succeeded with {tried}, so it never uses the credential. Verify with "
             "an endpoint or command that reads the user's own account (a /me, whoami or "
             "list call that needs the key)."
         )
@@ -86,7 +95,7 @@ def _verdict(result: ConnectorCallResult) -> str | None:
             )
         case CallFailure.EXIT:
             return (
-                f"failed with a made-up key, but not as an auth refusal: {_detail(result)}. "
+                f"failed with {tried}, but not as an auth refusal: {_detail(result)}. "
                 "Fix the verify args or the key bindings so a wrong key is refused as 401/403 "
                 "(a malformed config, a missing body or a bad path fail first, and so would a real key)."
             )
@@ -94,23 +103,25 @@ def _verdict(result: ConnectorCallResult) -> str | None:
 
 
 async def verify_problem(spec: ConnectorSpec) -> str | None:
-    """Run the verify call once with a made-up key; return what the drafter must fix, or None.
+    """Run the verify call once with a made-up key (or no sign-in); return what the drafter must fix, or None.
 
-    None also when the check could not run (no key method, no sandbox, a runner that never started).
+    None also when the check could not run (no sandbox, a runner that never started).
     """
-    if spec.key is None:
-        log.set_ns("connector", self_check="skipped_no_key_method")
-        return None
     try:
         plan_call(spec, spec.verify.args)
     except InvalidConnectorCallError as error:
         return f"verify.args is not a valid call: {error}."
+    credential: ConnectorCredential
+    if spec.key is not None:
+        credential, tried = bad_credential(spec, BAD_KEY), _MADE_UP_KEY
+    else:
+        credential, tried = CliLoginCredential(files={}), _NO_SIGN_IN
     try:
-        result = await probe_bad_key(spec)
+        result = await run_with_credential(spec, spec.verify.args, credential)
     except ConnectorRunnerUnavailableError:
         log.warning(f"{LogTag.INTEGRATION} Connector self-check skipped: no sandbox to run it in")
         log.set_ns("connector", self_check="skipped_no_runner")
         return None
     log.set_ns("connector", self_check=result.failure or "accepted")
-    problem = _verdict(result)
+    problem = _verdict(result, tried)
     return None if problem is None else f"The verify call {problem}"
