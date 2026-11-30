@@ -3,16 +3,16 @@
 When a user cancels a stream, the graph run stops between supersteps and the
 checkpoint is left as if the turn simply ended: any tool calls the model had
 emitted sit unanswered, and nothing tells the model — on the next turn — that
-it was cut off. filter_messages_node then strips the unanswered calls, so
-the evidence of the interruption is erased entirely.
+it was cut off.
 
 record_interruption closes that gap after the run has stopped:
 
-1. Every dangling tool call in the latest checkpoint gets a synthetic
-   ToolMessage marking it as interrupted (which also keeps the transcript
-   well-formed for providers that reject unanswered tool calls).
+1. Every dangling tool call in the latest checkpoint gets a ToolMessage saying
+   the user stopped it, so the model reads why it has no real result.
 2. A [Request interrupted by user] human message is appended so the model
    sees the turn boundary for what it was.
+
+Provider validity is app.agents.llm.transcript's job, not this module's.
 """
 
 from typing import TypedDict, cast
@@ -87,10 +87,21 @@ def build_interruption_messages(messages: list[AnyMessage]) -> list[AnyMessage]:
     return [*backfill, marker]
 
 
+def _calls_any(message: AIMessage, call_ids: set[str | None]) -> bool:
+    tool_calls: list[ToolCall] = message.tool_calls
+    return any(tc["id"] in call_ids for tc in tool_calls)
+
+
 class _GraphValues(TypedDict, total=False):
     """The checkpoint values read back here; only the messages channel matters."""
 
     messages: list[AnyMessage]
+
+
+async def _thread(graph: CompiledStateGraph, config: RunnableConfig) -> list[AnyMessage]:
+    state = await graph.aget_state(config)
+    values: _GraphValues = cast("_GraphValues", state.values or {}) if state else {}
+    return values.get("messages", [])
 
 
 async def record_interruption(graph: CompiledStateGraph, config: RunnableConfig) -> None:
@@ -99,15 +110,23 @@ async def record_interruption(graph: CompiledStateGraph, config: RunnableConfig)
     Must be called after the cancelled run has actually stopped (the astream
     generator closed), so the checkpoint read here is the run's final state.
     """
-    state = await graph.aget_state(config)
-    values: _GraphValues = cast("_GraphValues", state.values or {}) if state else {}
-    updates = build_interruption_messages(values.get("messages", []))
+    messages = await _thread(graph, config)
+    updates = build_interruption_messages(messages)
     if not updates:
         return
-
+    # A call the cut run had not committed yet lives only in pending writes, which the
+    # write below discards; re-writing its message (an upsert) keeps each backfill answered.
+    backfilled = {update.tool_call_id for update in updates if isinstance(update, ToolMessage)}
+    calls = [
+        message
+        for message in messages
+        if isinstance(message, AIMessage) and _calls_any(message, backfilled)
+    ]
     # as_node="tools": the reducer only appends, but attributing the write to
     # the tool node keeps the checkpoint's node history coherent.
-    await graph.aupdate_state(config, {"messages": with_message_ids(updates)}, as_node="tools")
+    await graph.aupdate_state(
+        config, {"messages": with_message_ids([*calls, *updates])}, as_node="tools"
+    )
     configurable: AgentConfigurable = agent_configurable(config)
     log.info(
         f"{LogTag.AGENT} Recorded user interruption in checkpoint",

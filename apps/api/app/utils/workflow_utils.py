@@ -2,21 +2,29 @@
 
 import asyncio
 from collections.abc import Mapping
-from typing import TypedDict
 
 from langchain_core.runnables.config import RunnableConfig
 from langgraph.types import StreamWriter
 
 from app.constants.log_tags import LogTag
 from app.constants.waits import WaitCondition
+from app.constants.workflows import WorkflowDelivery
 from app.models.agent_models import AgentConfigurableView, read_agent_configurable
+from app.models.tool_card_registry import tool_card
 from app.models.trigger_gate_models import GateEdit
+from app.models.workflow_card_models import WorkflowCreatedData, WorkflowCreatedTriggerConfig
 from app.models.workflow_models import (
     CreateWorkflowRequest,
     TriggerConfig,
     TriggerType,
     UpdateWorkflowRequest,
     Workflow,
+)
+from app.models.workflow_tool_models import (
+    DataT,
+    WorkflowStatusData,
+    WorkflowToolError,
+    WorkflowToolSuccess,
 )
 from app.services.wait_service import wait_for_user
 from app.services.workflow.subagent_output import FinalizedOutput
@@ -25,30 +33,6 @@ from shared.py.wide_events import log
 
 class WorkflowConfigError(Exception):
     pass
-
-
-class WorkflowCreatedTriggerConfig(TypedDict):
-    """The trigger_config block of the workflow_created stream frame."""
-
-    type: TriggerType
-    cron_expression: str | None
-    trigger_name: str | None
-    enabled: bool
-    timezone: str | None
-
-
-class WorkflowCreatedPayload(TypedDict):
-    """The workflow_created frame streamed when a workflow is created without a confirmation card.
-
-    The frontend renders it as a created-workflow tool card.
-    """
-
-    id: str | None
-    title: str
-    description: str
-    trigger_config: WorkflowCreatedTriggerConfig
-    integration_ids: list[str]
-    activated: bool
 
 
 async def handle_workflow_error(
@@ -94,17 +78,14 @@ def ensure_trigger_config_object(
     return TriggerConfig.model_validate(trigger_config)
 
 
-# The two envelopes below stay plain dicts: every workflow tool returns them
-# straight out of a `-> dict[str, Any]` handler, and mypy rejects a model where
-# a plain `dict` is declared (Type Safety item 14).
-def error_response(error_code: str, message: str) -> dict[str, object]:
+def error_response(error_code: str, message: str) -> WorkflowToolError:
     """Return a standardized error response."""
     return {"success": False, "error": error_code, "message": message}
 
 
-def success_response(data: object, message: str | None = None) -> dict[str, object]:
+def success_response(data: DataT, message: str | None = None) -> WorkflowToolSuccess[DataT]:
     """Return a standardized success response."""
-    response: dict[str, object] = {"success": True, "data": data}
+    response: WorkflowToolSuccess[DataT] = {"success": True, "data": data}
     if message:
         response["message"] = message
     return response
@@ -199,8 +180,9 @@ async def create_workflow_directly(
     draft: FinalizedOutput,
     user_id: str,
     writer: StreamWriter,
+    delivery: WorkflowDelivery,
     user_timezone: str = "UTC",
-) -> dict[str, object] | None:
+) -> WorkflowToolSuccess[WorkflowStatusData] | None:
     """
     Create a workflow directly from a finalized draft.
 
@@ -236,6 +218,7 @@ async def create_workflow_directly(
             steps=None,
             generate_immediately=True,
             integration_ids=draft.integration_ids,
+            delivery=delivery,
         )
 
         workflow = await WorkflowService.create_workflow(
@@ -244,22 +227,21 @@ async def create_workflow_directly(
             user_timezone=user_timezone,
         )
 
-        workflow_data: WorkflowCreatedPayload = {
-            "id": workflow.id,
-            "title": workflow.title,
-            "description": workflow.description,
-            "trigger_config": {
-                "type": workflow.trigger_config.type,
-                "cron_expression": workflow.trigger_config.cron_expression,
-                "trigger_name": workflow.trigger_config.trigger_name,
-                "enabled": workflow.trigger_config.enabled,
-                "timezone": workflow.trigger_config.timezone,
-            },
-            "integration_ids": workflow.integration_ids,
-            "activated": workflow.activated,
-        }
-
-        writer({"workflow_created": workflow_data})
+        created = WorkflowCreatedData(
+            id=workflow.id,
+            title=workflow.title,
+            description=workflow.description,
+            trigger_config=WorkflowCreatedTriggerConfig(
+                type=workflow.trigger_config.type,
+                cron_expression=workflow.trigger_config.cron_expression,
+                trigger_name=workflow.trigger_config.trigger_name,
+                enabled=workflow.trigger_config.enabled,
+                timezone=workflow.trigger_config.timezone,
+            ),
+            integration_ids=workflow.integration_ids,
+            activated=workflow.activated,
+        )
+        writer(tool_card("workflow_created", created))
 
         log.info(f"{LogTag.WORKFLOW} Created workflow directly", id=workflow.id)
 
@@ -451,7 +433,7 @@ async def apply_workflow_edit(
     writer: StreamWriter,
     run: AgentConfigurableView,
     user_timezone: str = "UTC",
-) -> dict[str, object]:
+) -> WorkflowToolSuccess[WorkflowStatusData] | WorkflowToolError:
     """Apply a finalized edit draft to an existing workflow via WorkflowService.update_workflow.
 
     Applies title/description/prompt and manual/scheduled trigger changes directly.

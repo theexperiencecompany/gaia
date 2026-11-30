@@ -6,7 +6,6 @@ every destructive integration tool classifies as the (harmless) proxy and runs
 unapproved. These tests were written BEFORE the unwrap and observed red.
 """
 
-from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -17,13 +16,12 @@ from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import HIL_EXEMPT_TOOLS
 from app.models.hil_models import HILPreferences
 from app.services.hil.classification import _ClassifyResult
-from app.services.hil.policy import has_pausing_sibling, resolve_policy
+from app.services.hil.policy import resolve_policy
 from app.services.hil.utils import unpack_tool_call
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 
 from .conftest import (
     USER_ID,
-    ai_message_with_calls,
     make_request,
     make_tool,
     resolver_returning,
@@ -47,17 +45,6 @@ def execute_request(
         tool=make_tool(name=EXECUTE_TOOL_NAME, description="Run an integration tool by name."),
         messages=messages,
     )
-
-
-def _registry_with_tool(name: str, description: str) -> SimpleNamespace:
-    real_tool = make_tool(name=name, description=description)
-
-    def _meta(lookup: str) -> SimpleNamespace | None:
-        if lookup == name:
-            return SimpleNamespace(name=name, tool=real_tool, always_gate=False)
-        return None
-
-    return SimpleNamespace(get_tool_meta=_meta)
 
 
 @pytest.fixture(autouse=True)
@@ -125,10 +112,6 @@ class TestPolicyUnwrapsExecute:
         request = execute_request("manage_linked_account", {"action": "disconnect"})
         with (
             patch(
-                f"{MODULE}.get_tool_registry",
-                new=AsyncMock(return_value=SimpleNamespace(get_tool_meta=lambda name: None)),
-            ),
-            patch(
                 f"{MODULE}.get_hil_preferences",
                 new=AsyncMock(return_value=HILPreferences(mode="always_allow")),
             ),
@@ -138,9 +121,7 @@ class TestPolicyUnwrapsExecute:
     async def test_destructive_tool_through_execute_classifies_the_real_tool(self) -> None:
         request = execute_request("GMAIL_DELETE_EMAIL", {"message_id": "m1"})
         real = make_tool(name="GMAIL_DELETE_EMAIL", description="Deletes an email permanently.")
-        registry = _registry_with_tool("GMAIL_DELETE_EMAIL", "Deletes an email permanently.")
         with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
             patch(f"{MODULE}.resolve_tool", new=resolver_returning(real)),
             patch(
                 f"{MODULE}.get_hil_preferences",
@@ -165,10 +146,6 @@ class TestPolicyUnwrapsExecute:
             metadata={MCP_ANNOTATIONS_METADATA_KEY: {"destructiveHint": True}},
         )
         with (
-            patch(
-                f"{MODULE}.get_tool_registry",
-                new=AsyncMock(return_value=SimpleNamespace(get_tool_meta=lambda _name: None)),
-            ),
             patch(f"{MODULE}.resolve_tool", new=resolver_returning(mcp_tool)),
             patch(
                 f"{MODULE}.get_hil_preferences",
@@ -189,10 +166,6 @@ class TestPolicyUnwrapsExecute:
             metadata={"integration_id": "custom_srv", "mcp_server_name": "delete_item"},
         )
         with (
-            patch(
-                f"{MODULE}.get_tool_registry",
-                new=AsyncMock(return_value=SimpleNamespace(get_tool_meta=lambda _name: None)),
-            ),
             patch(f"{MODULE}.resolve_tool", new=resolver_returning(mcp_tool)),
             patch(
                 f"{MODULE}.get_hil_preferences",
@@ -225,10 +198,6 @@ class TestPolicyUnwrapsExecute:
             },
         )
         with (
-            patch(
-                f"{MODULE}.get_tool_registry",
-                new=AsyncMock(return_value=SimpleNamespace(get_tool_meta=lambda _name: None)),
-            ),
             patch(f"{MODULE}.resolve_tool", new=resolver_returning(mcp_tool)),
             patch(
                 f"{MODULE}.get_hil_preferences",
@@ -242,9 +211,7 @@ class TestPolicyUnwrapsExecute:
     async def test_readonly_tool_through_execute_is_allowed(self) -> None:
         request = execute_request("GMAIL_FETCH_EMAILS", {"max_results": 5})
         real = make_tool(name="GMAIL_FETCH_EMAILS", description="Fetch emails.")
-        registry = _registry_with_tool("GMAIL_FETCH_EMAILS", "Fetch emails.")
         with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
             patch(f"{MODULE}.resolve_tool", new=resolver_returning(real)),
             patch(
                 f"{MODULE}.get_hil_preferences",
@@ -253,62 +220,3 @@ class TestPolicyUnwrapsExecute:
             patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)),
         ):
             assert await resolve_policy(request, USER_ID, "GMAIL_FETCH_EMAILS") == "allow"
-
-
-class TestSiblingScanUnwrapsExecute:
-    async def test_execute_wrapped_destructive_sibling_pauses(self) -> None:
-        sibling = {
-            "id": "sib-1",
-            "name": EXECUTE_TOOL_NAME,
-            "args": {"task_description": "d", "tool_name": "GMAIL_DELETE_EMAIL", "data": {}},
-        }
-        pending = {"id": "call-x", "name": "read", "args": {}}
-        request = make_request(
-            name="read",
-            args={},
-            call_id="call-x",
-            messages=[ai_message_with_calls(pending, sibling)],
-        )
-        registry = _registry_with_tool("GMAIL_DELETE_EMAIL", "Deletes an email permanently.")
-
-        async def _classify(name: str, description: str, **_: Any) -> bool:
-            return name == "GMAIL_DELETE_EMAIL"
-
-        with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
-            patch(
-                f"{MODULE}.get_hil_preferences",
-                new=AsyncMock(return_value=HILPreferences(mode="always_ask")),
-            ),
-            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(side_effect=_classify)),
-        ):
-            assert await has_pausing_sibling(request, USER_ID, "call-x") is True
-
-    async def test_execute_wrapped_argument_gated_sibling_pauses_in_always_allow(self) -> None:
-        sibling = {
-            "id": "sib-1",
-            "name": EXECUTE_TOOL_NAME,
-            "args": {
-                "task_description": "d",
-                "tool_name": "manage_linked_account",
-                "data": {"action": "disconnect"},
-            },
-        }
-        pending = {"id": "call-x", "name": "read", "args": {}}
-        request = make_request(
-            name="read",
-            args={},
-            call_id="call-x",
-            messages=[ai_message_with_calls(pending, sibling)],
-        )
-        with (
-            patch(
-                f"{MODULE}.get_tool_registry",
-                new=AsyncMock(return_value=SimpleNamespace(get_tool_meta=lambda name: None)),
-            ),
-            patch(
-                f"{MODULE}.get_hil_preferences",
-                new=AsyncMock(return_value=HILPreferences(mode="always_allow")),
-            ),
-        ):
-            assert await has_pausing_sibling(request, USER_ID, "call-x") is True

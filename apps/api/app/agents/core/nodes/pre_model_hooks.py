@@ -13,14 +13,17 @@ from typing import cast
 from app.agents.core.background.executor_channel import drain_inbox_hook
 from app.agents.core.background.subagent_channel import drain_subagent_inbox_hook
 from app.agents.core.nodes.adapt_media import adapt_media_node
-from app.agents.core.nodes.filter_messages import filter_messages_node
+from app.agents.core.nodes.drain_conversation_log import drain_conversation_log_hook
 from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_node
 from app.override.langgraph_bigtool.hooks import HookType
 
 
 def comms_pre_model_hooks() -> list[HookType]:
-    """Comms: no media adaptation; its live-work status rides the turn context."""
-    return [cast(HookType, filter_messages_node), manage_system_prompts_node]
+    """Comms: no media adaptation; its live-work status rides the turn context; later inputs join a committed attempt."""
+    return [
+        drain_conversation_log_hook,
+        manage_system_prompts_node,
+    ]
 
 
 def worker_pre_model_hooks(
@@ -35,7 +38,6 @@ def worker_pre_model_hooks(
     model node, so the next request still begins with this one.
     """
     return [
-        cast(HookType, filter_messages_node),
         cast(HookType, adapt_media_node),
         *([cast(HookType, drain_inbox_hook)] if drains_inbox else []),
         *([cast(HookType, drain_subagent_inbox_hook)] if drains_subagent_inbox else []),

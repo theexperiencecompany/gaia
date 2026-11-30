@@ -1,3 +1,4 @@
+import "../../../../../styles/directory.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -20,8 +21,6 @@ import {
   generateWebPageSchema,
   siteConfig,
 } from "@/lib/seo";
-
-export const revalidate = 3600;
 
 interface PageProps {
   readonly params: Promise<{ readonly page: string }>;
@@ -61,7 +60,6 @@ export async function generateMetadata({
     title: pageTitle(page, total),
     description: pageDescription(page, total),
     path: hubPagePath(MARKETPLACE_PATH, page),
-    image: "/api/og/integrations",
   });
 }
 

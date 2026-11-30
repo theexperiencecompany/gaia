@@ -1,7 +1,7 @@
 import {
   APPROVAL_REQUEST_TOOL_NAME,
+  type ApprovalEnd,
   type ApprovalRequestData,
-  type ApprovalStatus,
   SUBAGENT_GROUP_TOOL_NAME,
   type SubagentGroupData,
   TOOL_CALLS_DATA_TOOL_NAME,
@@ -170,7 +170,7 @@ export function formatDetailText(content: unknown): string {
  * can render the full TOOL_RENDERERS card instead of raw text.
  */
 export function matchRichRenderer(
-  output: string | undefined,
+  output: string | null | undefined,
 ): { key: string; data: unknown } | null {
   if (!output) return null;
   const parsed = safeJsonParse(output);
@@ -218,7 +218,8 @@ function coalesceReasoning<T extends ActivityToolCall>(calls: T[]): T[] {
  * drop that call from the child rows — the group header IS the spawn row.
  */
 function enrichGroup(group: EnrichedSubagentGroup): EnrichedSubagentGroup {
-  const originCall = group.tool_calls.find(isOriginCall);
+  const originCall: ActivityToolCall | undefined =
+    group.tool_calls.find(isOriginCall);
   return {
     ...group,
     tool_calls: coalesceReasoning(
@@ -326,7 +327,7 @@ function collectGroupedToolCallIds(toolData: ToolDataEntry[]): Set<string> {
   const ids = new Set<string>();
   const visit = (group: SubagentGroupData): void => {
     for (const tc of group.tool_calls) {
-      if (tc.tool_call_id) ids.add(tc.tool_call_id);
+      if (!("reasoning" in tc) && tc.tool_call_id) ids.add(tc.tool_call_id);
     }
     for (const nested of group.nested_subagents) visit(nested);
   };
@@ -373,16 +374,20 @@ export function buildApprovalLookup(
   toolData: ToolDataEntry[] | undefined,
 ): ApprovalLookup {
   const pendingToolCallIds = new Set<string>();
-  const statusByToolCallId = new Map<string, ApprovalStatus>();
+  const statusByToolCallId = new Map<string, ApprovalEnd>();
 
   for (const entry of toolData ?? []) {
     if (entry.tool_name !== APPROVAL_REQUEST_TOOL_NAME) continue;
     const data = entry.data as Partial<ApprovalRequestData> | null;
-    if (!data?.tool_call_id || !data.status) continue;
-    if (data.status === "pending") {
+    if (!data?.tool_call_id) continue;
+    if (data.outcome == null) {
       pendingToolCallIds.add(data.tool_call_id);
     } else {
-      statusByToolCallId.set(data.tool_call_id, data.status);
+      statusByToolCallId.set(data.tool_call_id, {
+        status: data.status ?? data.outcome,
+        decider: data.decider ?? null,
+        action: data.action ?? null,
+      });
     }
   }
 
@@ -392,7 +397,7 @@ export function buildApprovalLookup(
 /** Total real tool calls shown by a timeline (thinking rows excluded). */
 export function countTimelineTools(items: TimelineItem[]): number {
   const countGroup = (group: SubagentGroupData): number => {
-    let total = group.tool_calls.filter((tc) => tc.reasoning == null).length;
+    let total = group.tool_calls.filter((tc) => !("reasoning" in tc)).length;
     for (const nested of group.nested_subagents) total += countGroup(nested);
     return total;
   };

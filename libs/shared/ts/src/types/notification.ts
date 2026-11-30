@@ -1,6 +1,17 @@
-import type { NotificationActionView } from "../api/generated";
+import type {
+  ActionConfig,
+  ChannelPreferences,
+  GetPlatformLinksResponse,
+  NotificationActionView,
+  NotificationContentView,
+  PlatformLinkEntry,
+} from "../api/generated";
 
-export type { ChannelPreferences } from "../api/generated";
+export type {
+  BriefingFrequency,
+  BriefingScheduleState,
+  ChannelPreferences,
+} from "../api/generated";
 export enum NotificationStatus {
   PENDING = "pending",
   DELIVERED = "delivered",
@@ -21,35 +32,14 @@ export enum NotificationActionStyle {
   DANGER = "danger",
 }
 
-export interface NotificationActionConfig {
-  redirect?: {
-    url: string;
-    open_in_new_tab?: boolean;
-    close_notification?: boolean;
-  };
-  api_call?: {
-    endpoint: string;
-    method?: "GET" | "POST" | "PUT" | "DELETE";
-    payload?: Record<string, unknown>;
-  };
-  workflow?: {
-    workflow_id: string;
-    parameters?: Record<string, unknown>;
-  };
-  modal?: {
-    component: string;
-    props?: Record<string, unknown>;
-  };
-}
+export type NotificationActionConfig = ActionConfig;
 
 export type NotificationAction = NotificationActionView;
 
-export interface InAppNotificationContent {
-  title: string;
-  body: string;
-  actions?: NotificationAction[];
-}
+export type InAppNotificationContent = NotificationContentView;
 
+// Only mobile reads this: its notification normaliser fills the fields the
+// API's NotificationView types as enums with free strings.
 export interface InAppNotification {
   id: string;
   status: NotificationStatus;
@@ -60,16 +50,33 @@ export interface InAppNotification {
   content: InAppNotificationContent;
 }
 
-export interface PlatformLink {
-  platform: string;
-  platformUserId: string;
-  username?: string;
-  displayName?: string;
-  connectedAt?: string;
-}
+export type PlatformLink = PlatformLinkEntry;
 
-export interface PlatformLinksResponse {
-  platform_links: Record<string, PlatformLink>;
-}
+export type PlatformLinksResponse = GetPlatformLinksResponse;
 
-export type ChannelPlatform = "telegram" | "discord" | "whatsapp" | "slack";
+/**
+ * Every channel the user can switch on or off: the API's ChannelPreferences
+ * keys. `inapp` is absent on purpose; it is always delivered, so it has no
+ * preference to store.
+ */
+export type ChannelPlatform = keyof ChannelPreferences;
+
+// Keyed by ChannelPlatform, so a channel the API adds fails to compile until it is placed here.
+const CHANNEL_DISPLAY_ORDER: Record<ChannelPlatform, true> = {
+  telegram: true,
+  discord: true,
+  whatsapp: true,
+  slack: true,
+  imessage: true,
+  email: true,
+};
+
+/** The switchable channels in the order settings list them. */
+export const NOTIFICATION_CHANNELS = Object.keys(
+  CHANNEL_DISPLAY_ORDER,
+) as ChannelPlatform[];
+
+// What the email switch controls: GAIA's own emails to the user (the brief, tips,
+// check-ins), not a copy of every notification.
+export const EMAIL_CHANNEL_DESCRIPTION =
+  "Your brief, tips and check-ins by email";

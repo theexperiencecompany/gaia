@@ -19,14 +19,16 @@ describe("UnifiedToolThread with a catalog-enabled Composio toolkit", () => {
     tool_call_id: id,
     icon_url: ATTIO_LOGO,
     integration_name: "Attio",
+    inputs: {},
+    show_category: true,
   });
 
   it("shows the logo the tool call carries", () => {
     const { container } = render(
       <UnifiedToolThread
         timeline={[
-          { kind: "tool", data: call("a") },
-          { kind: "tool", data: call("b") },
+          { kind: "tool", key: "tc-a", data: call("a") },
+          { kind: "tool", key: "tc-b", data: call("b") },
         ]}
         isStreaming={false}
         pendingApprovalToolCallIds={new Set()}

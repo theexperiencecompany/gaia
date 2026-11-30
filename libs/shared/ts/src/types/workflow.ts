@@ -1,5 +1,6 @@
 import type {
-  TriggerConfig,
+  PublicWorkflowCard,
+  WorkflowCreator,
   WorkflowStepOutput,
   WorkflowWithIntegrations,
 } from "../api/generated";
@@ -9,15 +10,6 @@ export type {
   WorkflowListResponse,
   WorkflowResponse,
 } from "../api/generated";
-
-export interface ExecutionConfig {
-  method: "chat" | "background" | "hybrid";
-  timeout_seconds: number;
-  max_retries: number;
-  retry_delay_seconds: number;
-  notify_on_completion: boolean;
-  notify_on_failure: boolean;
-}
 
 export interface WorkflowMetadata {
   created_from: "chat" | "modal" | "todo" | "template" | "api";
@@ -32,35 +24,10 @@ export interface WorkflowMetadata {
   average_execution_time?: number;
 }
 
-export interface ContentCreator {
-  id: string;
-  name: string;
-  avatar?: string;
-}
+export type ContentCreator = WorkflowCreator;
 
 export type WorkflowStep = WorkflowStepOutput;
 
 export type Workflow = WorkflowWithIntegrations;
 
-export interface CommunityWorkflow {
-  id: string;
-  title: string;
-  description: string;
-  prompt?: string;
-  steps: Omit<WorkflowStep, "id">[];
-  created_at: string;
-  creator: ContentCreator;
-  categories?: string[];
-  total_executions?: number;
-}
-
-export interface CreateWorkflowPayload {
-  title: string;
-  description?: string;
-  prompt: string;
-  trigger_config?: Partial<TriggerConfig>;
-  steps?: Omit<WorkflowStep, "id">[];
-  execution_config?: Partial<ExecutionConfig>;
-  metadata?: Partial<WorkflowMetadata>;
-  generate_immediately?: boolean;
-}
+export type CommunityWorkflow = PublicWorkflowCard;

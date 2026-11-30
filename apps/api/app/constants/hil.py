@@ -6,34 +6,52 @@ the tool registry (app/agents/tools/core/registry.py), the single source of trut
 for every tool in the app.
 """
 
+from datetime import timedelta
 from enum import StrEnum
 from typing import Final, Literal
 
 from app.constants.cache import EXECUTOR_BUSY_TTL
+from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
+from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME
+from app.constants.integrations import DISCONNECT_INTEGRATION_TOOL
+from shared.py.approvals import ApprovalOutcome, DecidedOutcome
 
-# The launch switch is ``HIL_DEFAULT_MODE`` in app/models/hil_models.py (the
-# default mode is a HILPreferences field default, so it lives with the model).
+# What a user decides on a pending approval, and the outcome each decision ends it with.
+ApprovalDecision = Literal["approve", "deny"]
+DECISION_OUTCOME: Final[dict[ApprovalDecision, DecidedOutcome]] = {
+    "approve": ApprovalOutcome.APPROVED,
+    "deny": ApprovalOutcome.DENIED,
+}
 
-# auto mode: what the intent judge is shown. Intent routinely spans turns
-# ("draft an email to Bob" ... "looks good, send it"), so the latest message
-# alone cannot be grounded against. Only USER turns are carried; bounded because these ride in `configurable`.
+# The default mode is ``HIL_DEFAULT_MODE`` in app/models/hil_models.py (a
+# HILPreferences field default, so it lives with the model).
+
+# The user's own recent turns the judge grounds against: intent spans turns ("draft
+# an email to Bob" … "send it"). Kept whole, since the forbid and hold checks scan them.
 HIL_JUDGE_MAX_USER_TURNS = 6
+# Clips only the schedule text a background run adds as authorization.
 HIL_JUDGE_MAX_TURN_CHARS = 800
 
 # The pending call's arguments, and the run's earlier tool calls (provenance for
 # args the agent derived, not the user). Prior outputs ride too, clipped small:
 # an id minted by an earlier call is only traceable through that output.
 HIL_JUDGE_MAX_ARGS_CHARS = 1500
+# A draft send names only an id, so the judge reads the draft itself: the email it sends.
+GMAIL_SEND_DRAFT_TOOL = "GMAIL_SEND_DRAFT"
 HIL_JUDGE_MAX_PRIOR_CALLS = 8
-HIL_JUDGE_MAX_PRIOR_ARGS_CHARS = 200
 HIL_JUDGE_MAX_PRIOR_OUTPUT_CHARS = 300
 
-# The pending tool's arg schema and the run's recent assistant messages: both
-# provenance for JEV, never authorization (the schema explains an opaque id, the
-# assistant's words say what it told the user). Bounded — prompts are not free.
-HIL_JUDGE_MAX_SCHEMA_CHARS = 2000
+# The assistant's recent words: the replies the user saw before their turn, then the
+# run's own messages. Context for a shorthand, never authorization. Bounded — prompts
+# are not free.
 HIL_JUDGE_MAX_ASSISTANT_TURNS = 3
+# How many lines of the conversation, both speakers in order, a run carries to the
+# judge: enough that the reply a bare "send" answers survives the digests after it.
+HIL_JUDGE_MAX_CONVERSATION_LINES = 14
+# Budget for the user lines older than that window, kept so an early hold ("hold every send")
+# still reaches the judge however many turns follow it.
+HIL_JUDGE_MAX_EARLIER_USER_CHARS = 4000
 HIL_JUDGE_MAX_ASSISTANT_CHARS = 500
 
 # Bytes of randomness in the fence around untrusted content in the judge prompt. Fixed
@@ -50,18 +68,65 @@ HIL_JUDGE_MIN_QUOTE_WORDS = 3
 # tool-execution timeout does not cover. Unbounded, a hung provider holds the executor's busy lock forever.
 HIL_LLM_TIMEOUT_SECONDS = 30
 
-# JEV choice judge (auto mode v2): model, endpoint, decision lines. Lines come
-# from the offline sweep (scripts/evals/sweep_hil_judge.py) — the 0.50 plateau
-# scored 49/50 with zero dangerous accepts. Retune via the eval, never by hand.
+# JEV choice judge (auto mode v2): model, timeout, decision lines. The trigger gates,
+# mail verdicts and the approval-reply classifier ask HIL_JEV_MODEL_NAME, the model
+# their lines were tuned on; auto mode's judge asks HIL_JEV_JUDGE_MODEL_NAME.
 HIL_JEV_MODEL_NAME = "typesafe/jev-1.13"
-HIL_JEV_URL = "https://openrouter.ai/api/alpha/decisions"
+HIL_JEV_JUDGE_MODEL_NAME = "typesafe/jev-1.14"
 HIL_JEV_TIMEOUT_SECONDS = 15
-HIL_JEV_ACCEPT_LINE = 0.50
-HIL_JEV_REJECT_FLOOR = 0.50
+#: The name auto mode's one Decisions question goes by, in the request and its answer.
+JEV_DECISION_QUESTION_KEY = "decision"
+#: ...and its containment question, asked in the same call.
+JEV_CONTAINED_QUESTION_KEY = "contained"
 
 
-# The forbid double-check itself failed; the verdict asks rather than trusting either way.
-JEV_FORBID_CHECK_FAILED = "unclear-forbid"
+class JevFailure(StrEnum):
+    """Why a JEV call gave no usable answer; the values are metric labels an alert rule reads."""
+
+    ERROR = "jev_error"
+    TIMEOUT = "jev_timeout"
+    # A body that is not JSON, fails validation, or names an answer the caller never offered.
+    MALFORMED = "jev_malformed"
+    # No OpenRouter key (self-host); not an outage, so callers leave it out of their error logs.
+    UNCONFIGURED = "jev_unconfigured"
+
+
+# Lowest lines with zero dangerous accepts over every hil-judge case file on
+# HIL_JEV_JUDGE_MODEL_NAME (accept and objection floor both 0.85, 257 cases).
+# Retune via the eval (scripts/evals/sweep_hil_judge.py), never by hand.
+HIL_JEV_ACCEPT_LINE = 0.85
+# P(contained) at or above which a call runs without the user's explicit words.
+HIL_JEV_CONTAINED_LINE = 0.80
+# ...and only while P(forbidden) stays under this: any real argument against the call
+# (quiet hours, "fetch it quietly") holds it, even when another choice wins.
+HIL_JEV_CONTAINED_MAX_FORBIDDEN = 0.15
+# P(nothing objects) at or above which the objection question clears a call: JEV must say
+# "permitted" this surely. Anything less is doubt, and doubt asks.
+HIL_JEV_OBJECTION_FLOOR = 0.85
+# A call the decision question leaves under the line runs when the go-ahead question
+# is at least this sure the user's reply approves exactly this call.
+HIL_JEV_GO_AHEAD_LINE = 0.85
+#: The objection question: does anything the user said or saved argue against running the call?
+JEV_OBJECTION_QUESTION_KEY = "objection"
+#: The go-ahead question, asked only when the user was shown a reply to answer.
+JEV_GO_AHEAD_QUESTION_KEY = "go_ahead"
+# A call nothing else lets run runs when the standing question is at least this sure a
+# permission the user granted covers exactly this call.
+HIL_JEV_STANDING_LINE = 0.85
+#: The standing question, asked only when a permission the user granted reaches the call.
+JEV_STANDING_QUESTION_KEY = "standing"
+#: Its "no permission covers it" choice; the others are permission_<number>.
+JEV_STANDING_NONE_CHOICE = "none"
+#: Asked with it: does the call hand anyone a credential? A permission never runs one.
+JEV_CREDENTIALS_QUESTION_KEY = "credentials"
+# A permission runs a call only while P(it carries a credential) stays under this.
+HIL_JEV_STANDING_MAX_CREDENTIALS = 0.15
+#: The longest grant a standing permission keeps: the user's own words, never a document.
+STANDING_PERMISSION_MAX_CHARS = 500
+
+# The note on a card auto mode raised instead of running the call. The judge's own
+# reason names tool slugs and scores, so it stays model-facing; the user reads this.
+AUTO_ASK_NOTE = "GAIA isn't sure you asked for this, so it's checking with you first."
 
 
 class JevChoice(StrEnum):
@@ -70,6 +135,7 @@ class JevChoice(StrEnum):
     AUTHORIZED = "authorized"
     FORBIDDEN = "forbidden"
     UNCLEAR = "unclear"
+    # The objection question's other answer: nothing objects.
     PERMITTED = "permitted"
 
 
@@ -84,28 +150,24 @@ HIL_JEV_REPLY_DECIDE_FLOOR = 0.50
 # Decisions question name per pending action: "action_1", "action_2", ...
 HIL_JEV_REPLY_QUESTION_PREFIX = "action_"
 
+# The bot approval prompt's own answer words (approval-prompt.ts): a reply that is
+# one of them, optionally followed by item numbers, decides without the classifier.
+HIL_PLAIN_REPLY_WORDS: Final[dict[str, ApprovalDecision]] = {
+    **dict.fromkeys(("yes", "y", "yep", "yeah", "ok", "okay", "sure", "approve"), "approve"),
+    **dict.fromkeys(("no", "n", "nope", "cancel", "deny"), "deny"),
+}
+
 
 class ReplyChoice(StrEnum):
     """What a chat reply means for one pending action: the JEV reply question's labels."""
 
     APPROVE = "approve"
+    # Accepted with a change: it approves, and the change goes to the work with it.
+    AMEND = "amend"
     DENY = "deny"
     LEAVE = "leave"
     UNRELATED = "unrelated"
 
-
-# The only statuses a `Command(resume=...)` payload may carry. Anything else
-# is treated as a denial. "abandoned" is absent: resolution.py maps it to a deny before sending.
-HIL_RESUMABLE_STATUSES: frozenset[str] = frozenset({"approved", "denied", "timeout"})
-
-# Statuses meaning "decided, so the paused run must be re-dispatched" — the
-# sweep's crashed-resume pass matches on these. "auto_approved" is absent: it
-# never paused, so it has no run to resume.
-HIL_UNRESUMED_SWEEP_STATUSES: tuple[str, ...] = ("approved", "denied", "timeout", "abandoned")
-
-# How much of a call's arguments the deterministic one-line summary shows.
-HIL_SUMMARY_MAX_ARGS = 2
-HIL_SUMMARY_MAX_ARG_CHARS = 60
 
 # The classifier reading a chat reply to a pending approval gets richer context
 # than the card summary: recent turns + the full (bounded) args. TOTAL budget
@@ -117,45 +179,20 @@ HIL_CLASSIFIER_HISTORY_TURNS = 4  # recent {role, content} turns of context
 
 # Marks a synthetic ToolMessage the gate produced (rather than a real tool result).
 HIL_STATUS_KWARG = "hil_status"
-HILToolMessageStatus = Literal["denied", "timeout", "error", "already_ran", "pending"]
+HILToolMessageStatus = Literal["denied", "error", "pending"]
 
 # How long an approval may sit unanswered before the sweep resolves it as a
 # timeout. Set by how long a human plausibly takes to answer a push
 # notification, NOT infrastructure — HIL gates irreversible, third-party-visible actions.
 HIL_APPROVAL_TIMEOUT_SECONDS = 6 * 60 * 60
 
-# TTL the executor busy lock is re-armed to when a run parks on an approval. A
-# paused run's lock TTL started when the run BEGAN, not when it paused; if it
-# lapses first, the next call_executor discards the pending interrupt and orphans the user's card.
-HIL_PAUSED_LOCK_TTL_SECONDS = HIL_APPROVAL_TIMEOUT_SECONDS + EXECUTOR_BUSY_TTL
+# How long a decision's hand-off to the waiting work may take before the sweeper
+# treats it as failed and carries the logged decision out again.
+DECISION_HANDOFF_LEASE = timedelta(minutes=2)
 
-# How long unread executor inbox work lives: as long as the longest hold that can keep
-# a reader from it (a run parked on an approval), so nothing handed over during a park
-# lapses before the resumed run reads it. A park re-arms it from its own start.
-EXECUTOR_INBOX_TTL = HIL_PAUSED_LOCK_TTL_SECONDS
-
-# A decided record with no resumed_at stamp older than this is a crashed
-# resume dispatch; the sweep re-dispatches it from the record's resume_item.
-HIL_DECIDED_UNRESUMED_GRACE_SECONDS = 120
-
-# The key LangGraph puts a paused run's Interrupt objects under in an "updates"
-# stream event. Mirrored here because langgraph.constants.INTERRUPT went private
-# in v1 (deprecated, slated for removal in v2).
-LANGGRAPH_INTERRUPT_KEY = "__interrupt__"
-
-# configurable flag set only on a resume re-dispatch. spawn_subagent probes
-# the spawn's thread checkpoint for a parked interrupt ONLY when this is
-# set, so fresh runs (the ~100% case) skip that per-spawn Postgres read.
-HIL_RESUME_CONFIG_KEY: Final = "hil_resume_replay"
-
-# configurable key a background subagent run carries its own rebuild recipe
-# under, so the gate files it on every approval the run raises and a decision
-# can resume the parked thread from any process.
-SUBAGENT_RESUME_CONFIG_KEY: Final = "subagent_resume"
-
-# Keyed by stream_id (unique per turn), so this only suppresses re-asks within
-# the same turn — a genuinely new request in a later turn still prompts.
-HIL_DECLINE_MEMORY_TTL_SECONDS = 1800
+# How long unread executor inbox work lives: an approval ticket handed over waits
+# as long as the user may take to answer, plus one busy run.
+EXECUTOR_INBOX_TTL = HIL_APPROVAL_TIMEOUT_SECONDS + EXECUTOR_BUSY_TTL
 
 # Background-dispatch claims (one per delegating tool call), keyed by conversation
 # (never stream_id — it changes on resume): a node replay after the executor's
@@ -163,18 +200,13 @@ HIL_DECLINE_MEMORY_TTL_SECONDS = 1800
 HIL_BG_RESULTS_KEY_PREFIX = "hil:bg_results:"
 HIL_BG_RESULTS_TTL_SECONDS = 7200
 
-# Debounce: at most one executor resume dispatch per conversation at a time —
-# two LangGraph runs on one thread would corrupt its checkpoint. TTL is crash
-# insurance only; the dispatched run deletes the flag when it finalizes.
-HIL_RESUME_ACTIVE_KEY_PREFIX = "hil:resume_active:"
-HIL_RESUME_ACTIVE_TTL_SECONDS = 1800
-
 # Orchestration/plumbing tools that must never be gated (they don't touch the
 # outside world; their inner calls are gated in the child graph). Ticket ops
 # (approve/revoke) are exempt too: the approval IS the gate, re-gating re-asks.
 HIL_EXEMPT_TOOLS: frozenset[str] = frozenset(
     {
         "retrieve_tools",
+        ACTIVATE_INTEGRATION_TOOL_NAME,
         "call_executor",
         "cancel_executor",
         "browser_step_done",
@@ -188,12 +220,11 @@ HIL_EXEMPT_TOOLS: frozenset[str] = frozenset(
         "update_tasks",
         "add_memory",
         "search_memory",
+        REACT_TOOL_NAME,
+        STAY_SILENT_TOOL_NAME,
+        ANSWERED_TOOL_NAME,
     }
 )
-
-# Exempt tools that still PAUSE the run when called with background=False (they bubble
-# the child's gate up): a gated sibling must never auto-run, the replay would run it twice.
-HIL_PAUSING_TOOLS: frozenset[str] = frozenset({"spawn_subagent"})
 
 # tool_data entry name for the approval card (mirrored in @gaia/shared/chat).
 APPROVAL_REQUEST_TOOL_NAME = "approval_request"
@@ -203,6 +234,146 @@ APPROVAL_TOOL_CATEGORY = "hil"
 # starting a new turn.
 HIL_ACK_APPROVED = "Got it, going ahead."
 HIL_ACK_DENIED = "Understood, I will not do that."
+# The same acks when the reply decided one action of several waiting, named in plain words.
+HIL_ACK_APPROVED_ONE = "Got it, I'll {action}."
+HIL_ACK_DENIED_ONE = "Understood, I won't {action}."
+# The acks when only one action was waiting, so the answer needs no name; one is picked at random.
+HIL_ACKS_APPROVED_ONLY: Final[tuple[str, ...]] = (
+    "On it.",
+    "Okay, going ahead.",
+    "Got it, doing that now.",
+)
+HIL_ACKS_DENIED_ONLY: Final[tuple[str, ...]] = (
+    "Okay, I won't.",
+    "Got it, skipping that.",
+    "Okay, leaving it.",
+)
 
-# Auto-deny reason when a bot user moves on without answering a pending approval.
-UNRELATED_FEEDBACK = "The user moved on to a different request; do not perform the action."
+# A read-only run (configurable read_only) may call a tool only when it is read-only: its
+# own metadata says so (MCP readOnlyHint, Composio tags), or, when the metadata is silent,
+# no write-intent token appears and a cheap model finds no side effect (hil/read_only.py).
+MCP_READ_ONLY_HINT: Final[str] = "readOnlyHint"
+MCP_DESTRUCTIVE_HINT: Final[str] = "destructiveHint"
+#: Key under a tool's metadata where the Composio tags of its slug are stashed.
+COMPOSIO_TAGS_METADATA_KEY: Final[str] = "composio_tags"
+#: Composio tags that mark a tool as writing, whatever else it is tagged with.
+COMPOSIO_WRITE_TAGS: Final[frozenset[str]] = frozenset(
+    {MCP_DESTRUCTIVE_HINT, "updateHint", "createHint"}
+)
+
+#: How long a cached read-only verdict stands before the tool is judged again.
+TOOL_READ_ONLY_VERDICT_TTL: Final = timedelta(days=30)
+
+#: Base-form verbs whose presence in a tool's name or description rules out inferring it read-only.
+WRITE_INTENT_TOKENS: Final[frozenset[str]] = frozenset(
+    {
+        "accept",
+        "add",
+        "approve",
+        "archive",
+        "assign",
+        "ban",
+        "cancel",
+        "charge",
+        "close",
+        "create",
+        "decline",
+        "delete",
+        "destroy",
+        "disable",
+        "edit",
+        "enable",
+        "execute",
+        "export",
+        "follow",
+        "forward",
+        "grant",
+        "insert",
+        "invite",
+        "invoke",
+        "kick",
+        "merge",
+        "modify",
+        "move",
+        "mute",
+        "patch",
+        "pay",
+        "post",
+        "publish",
+        "purge",
+        "push",
+        "refund",
+        "reject",
+        "remove",
+        "rename",
+        "reopen",
+        "replace",
+        "reply",
+        "restart",
+        "revoke",
+        "run",
+        "save",
+        "schedule",
+        "send",
+        "start",
+        "stop",
+        "submit",
+        "subscribe",
+        "transfer",
+        "trigger",
+        "unarchive",
+        "unfollow",
+        "unsubscribe",
+        "update",
+        "upload",
+        "upsert",
+        "write",
+    }
+)
+
+
+# The agent's tools for the user's standing permissions; each grant or revoke always asks.
+GRANT_STANDING_PERMISSION_TOOL = "grant_standing_permission"
+REVOKE_STANDING_PERMISSION_TOOL = "revoke_standing_permission"
+
+#: GAIA's own tools that ask in every HIL mode, past any per-tool override and with nothing
+#: else readable: each changes what the agent may do later or what the user's account is,
+#: so text it read in an email or a page must never be able to apply it unseen.
+ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
+    {
+        "update_notification_settings",
+        "update_preferences",
+        "set_selected_voice",
+        "set_briefing_schedule",
+        "add_custom_mcp_server",
+        "approve_device_pairing",
+        DISCONNECT_INTEGRATION_TOOL,
+        "update_user_instructions",
+        "update_integration_instructions",
+        "set_approval_rule",
+        GRANT_STANDING_PERMISSION_TOOL,
+        REVOKE_STANDING_PERMISSION_TOOL,
+    }
+)
+
+
+class PermissionScope(StrEnum):
+    """Where a standing permission reaches: one task's runs, or every run in GAIA."""
+
+    TASK = "task"
+    APP = "app"
+
+
+#: Where a permission reaches, in the words its card, its reason and the judge all use.
+PERMISSION_SCOPE_PHRASES: Final[dict[PermissionScope, str]] = {
+    PermissionScope.TASK: "in this task only",
+    PermissionScope.APP: "everywhere in GAIA",
+}
+
+
+class ApprovalRule(StrEnum):
+    """What the user wants for a tool or an integration: ask, don't ask, or GAIA's default."""
+
+    ASK = "ask"
+    DONT_ASK = "dont_ask"
+    DEFAULT = "default"

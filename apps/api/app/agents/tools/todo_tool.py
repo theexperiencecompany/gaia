@@ -1,5 +1,5 @@
 import asyncio
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, NotRequired, TypeAlias, TypedDict
 import uuid
 
@@ -7,19 +7,40 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 from app.constants.log_tags import LogTag
-from app.constants.todos import MAX_MISCOPIED_ID_CHARS
+from app.constants.todos import (
+    MAX_MISCOPIED_ID_CHARS,
+    TODO_STATS_LABEL_LIMIT,
+    TODO_SUMMARY_PREVIEW_LIMIT,
+    TODO_UPCOMING_DAYS,
+)
+from app.db.repositories.todos import todo_repository
 from app.decorators import with_doc, with_rate_limiting
 from app.models.agent_models import current_stream_writer, get_user_id
+from app.models.todo_card_models import (
+    ProjectCounts,
+    RecentlyCompletedBucket,
+    SummaryStats,
+    TodoBucket,
+    TodoCardAction,
+    TodoCardData,
+    TodosSummary,
+)
 from app.models.todo_models import (
     Priority,
     ProjectCreate,
     ProjectResponse,
+    SearchMode,
     SubTask,
+    TodoDayWindow,
+    TodoListResponse,
     TodoModel,
     TodoResponse,
+    TodoSearchParams,
+    TodoStats,
     TodoUpdateRequest,
     UpdateProjectRequest,
 )
+from app.models.tool_card_registry import tool_card
 from app.services.todos.errors import TodoNotFoundError
 from app.services.todos.todo_bulk_service import (
     bulk_complete_todos as bulk_complete_service,
@@ -31,17 +52,18 @@ from app.services.todos.todo_service import (
     create_project as create_project_service,
     delete_project as delete_project_service,
     delete_todo as delete_todo_service,
-    get_all_labels as get_all_labels_service,
     get_all_projects as get_all_projects_service,
     get_all_todos as get_all_todos_service,
     get_todo as get_todo_service,
-    get_todo_stats as get_todo_stats_service,
     get_todos_by_date_range,
     get_todos_by_label as get_todos_by_label_service,
+    project_completion,
     search_todos as search_todos_service,
     semantic_search_todos as semantic_search_todos_service,
+    todo_responses,
     update_project as update_project_service,
     update_todo as update_todo_service,
+    user_todo_counts,
 )
 from app.templates.docstrings.todo_tool_docs import (
     ADD_CHECKLIST_ITEM,
@@ -68,6 +90,7 @@ from app.templates.docstrings.todo_tool_docs import (
     UPDATE_TODO,
 )
 from app.utils.log_identifiers import user_text_shape
+from app.utils.timezone import home_timezone_from_config
 from shared.py.wide_events import log
 
 # A TodoResponse / ProjectResponse / TodoStats serialized with
@@ -76,52 +99,9 @@ from shared.py.wide_events import log
 SerializedModel: TypeAlias = dict[str, Any]
 
 
-class _TodoBucket(TypedDict):
-    """One count + capped-preview bucket of the todos summary payload."""
-
-    count: int
-    todos: list[SerializedModel]
-    has_more: bool
-
-
-class _SummaryStats(TypedDict):
-    """Productivity counters of the todos summary payload."""
-
-    total: int
-    completed: int
-    pending: int
-    completed_today: int
-    overdue: int
-    completion_rate: float
-
-
-class _RecentlyCompletedBucket(TypedDict):
-    """The recently-completed bucket — capped like ``_TodoBucket`` but with no
-    ``has_more`` flag (the summary card never offers to expand it)."""
-
-    count: int
-    todos: list[SerializedModel]
-
-
-class _ProjectCounts(TypedDict):
-    """Per-project task tallies of the todos summary payload."""
-
-    total: int
-    completed: int
-    pending: int
-
-
-class TodosSummary(TypedDict):
-    """The ``get_todos_summary`` payload — streamed as ``todo_data.summary``."""
-
-    today: _TodoBucket
-    overdue: _TodoBucket
-    upcoming_week: _TodoBucket
-    high_priority: _TodoBucket
-    recently_completed: _RecentlyCompletedBucket
-    next_deadline: SerializedModel | None
-    stats: _SummaryStats
-    by_project: dict[str, _ProjectCounts]
+def _show(card: TodoCardData) -> None:
+    """Stream the todo_data card to the chat."""
+    current_stream_writer()(tool_card("todo_data", card))
 
 
 # Tool return shapes are plain TypedDicts, not models: LangChain stringifies
@@ -189,8 +169,15 @@ class LabelListResult(TypedDict):
 class TodosSummaryResult(TypedDict):
     """``get_todos_summary`` — the whole snapshot in one call."""
 
-    summary: TodosSummary | None
+    summary: SerializedModel | None
     error: str | None
+
+
+def _day_window(config: RunnableConfig, upcoming_days: int = TODO_UPCOMING_DAYS) -> TodoDayWindow:
+    """The run user's todo day, on their home timezone."""
+    return TodoDayWindow.for_timezone(
+        home_timezone_from_config(config), datetime.now(UTC), upcoming_days
+    )
 
 
 @tool
@@ -229,16 +216,11 @@ async def create_todo(
         result = await TodoService.create_todo(todo_data, user_id)
         todo_dict = result.model_dump(mode="json")
 
-        # Prepare response data
-        response_data = {
-            "todos": [todo_dict],
-            "action": "create",
-            "message": f"Created task: {title}",
-        }
-
-        # Stream the created todo to the frontend
-        writer = current_stream_writer()
-        writer({"todo_data": response_data})
+        _show(
+            TodoCardData(
+                todos=[result], action=TodoCardAction.CREATE, message=f"Created task: {title}"
+            )
+        )
 
         return {"todo": todo_dict, "error": None}
 
@@ -281,6 +263,7 @@ async def list_todos(
             priority=priority,
             has_due_date=has_due_date,
             overdue=overdue,
+            day_window=_day_window(config),
             skip=skip,
             limit=limit,
         )
@@ -288,15 +271,12 @@ async def list_todos(
         todos_data = [todo.model_dump(mode="json") for todo in results]
 
         # Stream the todo data to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "todos": todos_data,
-                    "action": "list",
-                    "message": f"Found {len(results)} task{'s' if len(results) != 1 else ''}",
-                }
-            }
+        _show(
+            TodoCardData(
+                todos=results,
+                action=TodoCardAction.LIST,
+                message=f"Found {len(results)} task{'s' if len(results) != 1 else ''}",
+            )
         )
 
         return {"todos": todos_data, "count": len(results), "error": None}
@@ -379,15 +359,12 @@ async def update_todo(
         todo_dict = result.model_dump(mode="json")
 
         # Stream the updated todo to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "todos": [todo_dict],
-                    "action": "update",
-                    "message": f"Updated task: {result.title}",
-                }
-            }
+        _show(
+            TodoCardData(
+                todos=[result],
+                action=TodoCardAction.UPDATE,
+                message=f"Updated task: {result.title}",
+            )
         )
 
         return {"todo": todo_dict, "error": None}
@@ -425,15 +402,7 @@ async def delete_todo(
         await delete_todo_service(todo_id, user_id)
 
         # Stream the deletion confirmation to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "action": "delete",
-                    "message": f"Deleted task: {todo_title}",
-                }
-            }
-        )
+        _show(TodoCardData(action=TodoCardAction.DELETE, message=f"Deleted task: {todo_title}"))
 
         return {"success": True, "error": None}
 
@@ -467,15 +436,12 @@ async def search_todos(
         todos_data = [todo.model_dump(mode="json") for todo in results]
 
         # Stream the search results to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "todos": todos_data,
-                    "action": "search",
-                    "message": f"Found {len(results)} task{'s' if len(results) != 1 else ''} matching '{query}'",
-                }
-            }
+        _show(
+            TodoCardData(
+                todos=results,
+                action=TodoCardAction.SEARCH,
+                message=f"Found {len(results)} task{'s' if len(results) != 1 else ''} matching '{query}'",
+            )
         )
 
         return {"todos": todos_data, "count": len(results), "error": None}
@@ -521,15 +487,12 @@ async def semantic_search_todos(
         todos_data = [todo.model_dump(mode="json") for todo in results]
 
         # Stream the semantic search results to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "todos": todos_data,
-                    "action": "search",
-                    "message": f"Found {len(results)} task{'s' if len(results) != 1 else ''} using AI search for '{query}'",
-                }
-            }
+        _show(
+            TodoCardData(
+                todos=results,
+                action=TodoCardAction.SEARCH,
+                message=f"Found {len(results)} task{'s' if len(results) != 1 else ''} using AI search for '{query}'",
+            )
         )
 
         return {
@@ -558,21 +521,21 @@ async def get_todo_statistics(config: RunnableConfig) -> TodoStatsResult:
         log.set(tool={"name": "get_todo_statistics", "action": "stats"})
         log.info(f"{LogTag.TOOL} Todo Tool: Getting todo statistics")
 
-        stats = (await get_todo_stats_service(user_id)).model_dump(mode="json")
-
-        # Stream the stats to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "stats": stats,
-                    "action": "stats",
-                    "message": "Here's your task overview",
-                }
-            }
+        window = _day_window(config)
+        stats, counts = await asyncio.gather(
+            todo_repository.compute_stats(user_id=user_id, window=window),
+            user_todo_counts(user_id, window),
+        )
+        _show(
+            TodoCardData(
+                stats=stats,
+                counts=counts,
+                action=TodoCardAction.STATS,
+                message="Here's your task overview",
+            )
         )
 
-        return {"stats": stats, "error": None}
+        return {"stats": stats.model_dump(mode="json"), "error": None}
 
     except Exception as e:
         error_msg = f"Error getting todo statistics: {e!s}"
@@ -593,23 +556,16 @@ async def get_today_todos(config: RunnableConfig) -> TodoListResult:
         log.set(tool={"name": "get_today_todos", "action": "get"})
         log.info(f"{LogTag.TOOL} Todo Tool: Getting today's todos")
 
-        now = datetime.now(UTC)
-        today_start = datetime.combine(now, time.min)
-        today_end = datetime.combine(now, time.max)
-
-        results = await get_todos_by_date_range(user_id, today_start, today_end)
+        results = await get_todos_by_date_range(user_id, *_day_window(config).today)
         todos_data = [todo.model_dump(mode="json") for todo in results]
 
         # Stream today's todos to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "todos": todos_data,
-                    "action": "list",
-                    "message": f"Found {len(results)} task{'s' if len(results) != 1 else ''} due today",
-                }
-            }
+        _show(
+            TodoCardData(
+                todos=results,
+                action=TodoCardAction.LIST,
+                message=f"Found {len(results)} task{'s' if len(results) != 1 else ''} due today",
+            )
         )
 
         return {
@@ -640,22 +596,16 @@ async def get_upcoming_todos(
         log.set(tool={"name": "get_upcoming_todos", "action": "get"})
         log.info(f"{LogTag.TOOL} Todo Tool: Getting upcoming todos", days=days)
 
-        start_date = datetime.now(UTC)
-        end_date = start_date + timedelta(days=days)
-
-        results = await get_todos_by_date_range(user_id, start_date, end_date)
+        results = await get_todos_by_date_range(user_id, *_day_window(config, days).upcoming)
         todos_data = [todo.model_dump(mode="json") for todo in results]
 
         # Stream upcoming todos to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "todos": todos_data,
-                    "action": "list",
-                    "message": f"Found {len(results)} upcoming task{'s' if len(results) != 1 else ''} in the next {days} days",
-                }
-            }
+        _show(
+            TodoCardData(
+                todos=results,
+                action=TodoCardAction.LIST,
+                message=f"Found {len(results)} upcoming task{'s' if len(results) != 1 else ''} in the next {days} days",
+            )
         )
 
         return {
@@ -699,15 +649,10 @@ async def create_project(
         project_dict = result.model_dump(mode="json")
 
         # Stream the created project to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "projects": [project_dict],
-                    "action": "create",
-                    "message": f"Created project: {name}",
-                }
-            }
+        _show(
+            TodoCardData(
+                projects=[result], action=TodoCardAction.CREATE, message=f"Created project: {name}"
+            )
         )
 
         return {"project": project_dict, "error": None}
@@ -731,19 +676,19 @@ async def list_projects(config: RunnableConfig) -> ProjectListResult:
         log.set(tool={"name": "list_projects", "action": "list"})
         log.info(f"{LogTag.TOOL} Todo Tool: Listing all projects")
 
-        results = await get_all_projects_service(user_id)
+        results, stats = await asyncio.gather(
+            get_all_projects_service(user_id),
+            todo_repository.compute_stats(user_id=user_id, window=_day_window(config)),
+        )
         projects_data = [project.model_dump(mode="json") for project in results]
 
-        # Stream the projects to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "projects": projects_data,
-                    "action": "list",
-                    "message": f"You have {len(results)} project{'s' if len(results) != 1 else ''}",
-                }
-            }
+        _show(
+            TodoCardData(
+                projects=results,
+                project_completion=project_completion(stats),
+                action=TodoCardAction.LIST,
+                message=f"You have {len(results)} project{'s' if len(results) != 1 else ''}",
+            )
         )
 
         return {"projects": projects_data, "count": len(results), "error": None}
@@ -778,15 +723,12 @@ async def update_project(
         project_dict = result.model_dump(mode="json")
 
         # Stream the updated project to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "projects": [project_dict],
-                    "action": "update",
-                    "message": f"Updated project: {result.name}",
-                }
-            }
+        _show(
+            TodoCardData(
+                projects=[result],
+                action=TodoCardAction.UPDATE,
+                message=f"Updated project: {result.name}",
+            )
         )
 
         return {"project": project_dict, "error": None}
@@ -822,14 +764,8 @@ async def delete_project(
         await delete_project_service(project_id, user_id)
 
         # Stream the deletion confirmation to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "action": "delete",
-                    "message": f"Deleted project: {project_name}",
-                }
-            }
+        _show(
+            TodoCardData(action=TodoCardAction.DELETE, message=f"Deleted project: {project_name}")
         )
 
         return {"success": True, "error": None}
@@ -861,15 +797,12 @@ async def get_todos_by_label(
         todos_data = [todo.model_dump(mode="json") for todo in results]
 
         # Stream the labeled todos to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "todos": todos_data,
-                    "action": "list",
-                    "message": f"Found {len(results)} task{'s' if len(results) != 1 else ''} with label '{label}'",
-                }
-            }
+        _show(
+            TodoCardData(
+                todos=results,
+                action=TodoCardAction.LIST,
+                message=f"Found {len(results)} task{'s' if len(results) != 1 else ''} with label '{label}'",
+            )
         )
 
         return {
@@ -898,7 +831,7 @@ async def get_all_labels(config: RunnableConfig) -> LabelListResult:
         log.set(tool={"name": "get_all_labels", "action": "get"})
         log.info(f"{LogTag.TOOL} Todo Tool: Getting all labels")
 
-        results = await get_all_labels_service(user_id)
+        results = await todo_repository.top_labels(user_id=user_id, limit=TODO_STATS_LABEL_LIMIT)
         return {"labels": [label.model_dump() for label in results], "error": None}
 
     except Exception as e:
@@ -928,15 +861,12 @@ async def bulk_complete_todos(
         todos_data = [todo.model_dump(mode="json") for todo in results]
 
         # Stream the bulk completed todos to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "todos": todos_data,
-                    "action": "update",
-                    "message": f"Completed {len(results)} task{'s' if len(results) != 1 else ''}",
-                }
-            }
+        _show(
+            TodoCardData(
+                todos=results,
+                action=TodoCardAction.UPDATE,
+                message=f"Completed {len(results)} task{'s' if len(results) != 1 else ''}",
+            )
         )
 
         return {
@@ -981,15 +911,12 @@ async def bulk_move_todos(
         todos_data = [todo.model_dump(mode="json") for todo in results]
 
         # Stream the bulk moved todos to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "todos": todos_data,
-                    "action": "update",
-                    "message": f"Moved {len(results)} task{'s' if len(results) != 1 else ''} to project",
-                }
-            }
+        _show(
+            TodoCardData(
+                todos=results,
+                action=TodoCardAction.UPDATE,
+                message=f"Moved {len(results)} task{'s' if len(results) != 1 else ''} to project",
+            )
         )
 
         return {
@@ -1026,14 +953,11 @@ async def bulk_delete_todos(
         deleted = len(result.success)
 
         # Stream the bulk deletion confirmation to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "action": "delete",
-                    "message": f"Deleted {deleted} task{'s' if deleted != 1 else ''}",
-                }
-            }
+        _show(
+            TodoCardData(
+                action=TodoCardAction.DELETE,
+                message=f"Deleted {deleted} task{'s' if deleted != 1 else ''}",
+            )
         )
 
         if result.failed:
@@ -1080,15 +1004,12 @@ async def add_checklist_item(
         todo_dict = result.model_dump(mode="json")
 
         # Stream the updated todo with its new checklist item to the frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "todos": [todo_dict],
-                    "action": "update",
-                    "message": f"Added checklist item '{title}' to {result.title}",
-                }
-            }
+        _show(
+            TodoCardData(
+                todos=[result],
+                action=TodoCardAction.UPDATE,
+                message=f"Added checklist item '{title}' to {result.title}",
+            )
         )
 
         return {"todo": todo_dict, "error": None}
@@ -1145,15 +1066,12 @@ async def update_checklist_item(
         todo_dict = result.model_dump(mode="json")
 
         # Stream the updated todo with its edited checklist item to the frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "todos": [todo_dict],
-                    "action": "update",
-                    "message": f"Updated checklist item in {result.title}",
-                }
-            }
+        _show(
+            TodoCardData(
+                todos=[result],
+                action=TodoCardAction.UPDATE,
+                message=f"Updated checklist item in {result.title}",
+            )
         )
 
         return {"todo": todo_dict, "error": None}
@@ -1200,15 +1118,12 @@ async def delete_checklist_item(
         todo_dict = result.model_dump(mode="json")
 
         # Stream the updated todo without the removed checklist item to the frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "todos": [todo_dict],
-                    "action": "update",
-                    "message": f"Removed checklist item from {result.title}",
-                }
-            }
+        _show(
+            TodoCardData(
+                todos=[result],
+                action=TodoCardAction.UPDATE,
+                message=f"Removed checklist item from {result.title}",
+            )
         )
 
         return {"todo": todo_dict, "error": None}
@@ -1225,6 +1140,37 @@ async def delete_checklist_item(
         return {"error": error_msg, "todo": None}
 
 
+def _preview(window: TodoDayWindow, *, completed: bool) -> TodoSearchParams:
+    """A summary preview page of the user's open or completed todos, before its bucket filter."""
+    return TodoSearchParams(
+        mode=SearchMode.TEXT,
+        per_page=TODO_SUMMARY_PREVIEW_LIMIT,
+        completed=completed,
+        day_window=window,
+    )
+
+
+def _bucket(page: TodoListResponse) -> TodoBucket:
+    """A preview of one bucket, with the count over all of its todos."""
+    return TodoBucket(
+        count=page.meta.total, todos=page.data, has_more=page.meta.total > len(page.data)
+    )
+
+
+def _project_breakdown(
+    stats: TodoStats, projects: list[ProjectResponse]
+) -> dict[str, ProjectCounts]:
+    """Per-project totals from the stats over every todo, keyed by project name."""
+    breakdown: dict[str, ProjectCounts] = {}
+    for project in projects:
+        total = stats.by_project.get(project.id, 0)
+        pending = stats.pending_by_project.get(project.id, 0)
+        breakdown[project.name] = ProjectCounts(
+            total=total, completed=total - pending, pending=pending
+        )
+    return breakdown
+
+
 @tool
 @with_doc(GET_TODOS_SUMMARY)
 async def get_todos_summary(config: RunnableConfig) -> TodosSummaryResult:
@@ -1236,119 +1182,71 @@ async def get_todos_summary(config: RunnableConfig) -> TodosSummaryResult:
         log.set(tool={"name": "get_todos_summary", "action": "summary"})
         log.info(f"{LogTag.TOOL} Todo Tool: Getting comprehensive todos summary")
 
-        def get_date_ranges() -> tuple[datetime, datetime, datetime, datetime, datetime]:
-            """Calculate all needed date ranges."""
-            now = datetime.now(UTC)
-            today_start = datetime.combine(now, time.min)
-            today_end = datetime.combine(now, time.max)
-            week_end = now + timedelta(days=7)
-            yesterday = now - timedelta(days=1)
-            return now, today_start, today_end, week_end, yesterday
-
-        def filter_todos(
-            all_todos: list[TodoResponse], now: datetime, yesterday: datetime
-        ) -> tuple[list[TodoResponse], list[TodoResponse], list[TodoResponse], TodoResponse | None]:
-            """Filter todos into categories."""
-            overdue = [t for t in all_todos if t.due_date and not t.completed and t.due_date < now]
-            high_priority = [
-                t for t in all_todos if t.priority == Priority.HIGH and not t.completed
-            ]
-            recently_completed = [
-                t
-                for t in all_todos
-                if t.completed and t.completed_at and t.completed_at > yesterday
-            ]
-
-            future_deadlines = [
-                t for t in all_todos if t.due_date and not t.completed and t.due_date > now
-            ]
-            future_deadlines.sort(key=lambda x: x.due_date)
-            next_deadline = future_deadlines[0] if future_deadlines else None
-
-            return overdue, high_priority, recently_completed, next_deadline
-
-        def calculate_stats(
-            all_todos: list[TodoResponse],
-            recently_completed: list[TodoResponse],
-            overdue: list[TodoResponse],
-        ) -> _SummaryStats:
-            """Calculate productivity statistics."""
-            total = len(all_todos)
-            completed = len([t for t in all_todos if t.completed])
-            rate = round((completed / total * 100), 1) if total > 0 else 0
-            return {
-                "total": total,
-                "completed": completed,
-                "pending": total - completed,
-                "completed_today": len(recently_completed),
-                "overdue": len(overdue),
-                "completion_rate": rate,
-            }
-
-        def build_project_breakdown(
-            all_todos: list[TodoResponse], projects: list[ProjectResponse]
-        ) -> dict[str, _ProjectCounts]:
-            """Build per-project task counts."""
-            breakdown: dict[str, _ProjectCounts] = {}
-            for project in projects:
-                project_todos = [t for t in all_todos if t.project_id == project.id]
-                breakdown[project.name] = {
-                    "total": len(project_todos),
-                    "completed": len([t for t in project_todos if t.completed]),
-                    "pending": len([t for t in project_todos if not t.completed]),
-                }
-            return breakdown
-
-        def serialize_todos(todos: list[TodoResponse], limit: int = 5) -> _TodoBucket:
-            """Serialize todos with optional limit."""
-            return {
-                "count": len(todos),
-                "todos": [t.model_dump(mode="json") for t in todos[:limit]],
-                "has_more": len(todos) > limit,
-            }
-
-        now, today_start, today_end, week_end, yesterday = get_date_ranges()
-
-        today_todos, upcoming_todos, all_todos, all_projects = await asyncio.gather(
-            get_todos_by_date_range(user_id, today_start, today_end),
-            get_todos_by_date_range(user_id, now, week_end),
-            get_all_todos_service(user_id, limit=100),
-            get_all_projects_service(user_id),
-        )
-
-        overdue, high_priority, recently_completed, next_deadline = filter_todos(
-            all_todos, now, yesterday
-        )
-        stats: _SummaryStats = calculate_stats(all_todos, recently_completed, overdue)
-        project_breakdown = build_project_breakdown(all_todos, all_projects)
-
-        summary: TodosSummary = {
-            "today": serialize_todos(today_todos),
-            "overdue": serialize_todos(overdue),
-            "upcoming_week": serialize_todos(upcoming_todos),
-            "high_priority": serialize_todos(high_priority),
-            "recently_completed": _RecentlyCompletedBucket(
-                count=len(recently_completed),
-                todos=[t.model_dump(mode="json") for t in recently_completed[:3]],
+        window = _day_window(config)
+        open_todos = _preview(window, completed=False)
+        today, overdue, upcoming, high_priority, completed_today = await asyncio.gather(
+            TodoService.list_todos(
+                user_id,
+                open_todos.model_copy(
+                    update={"due_date_start": window.today.start, "due_date_end": window.today.end}
+                ),
             ),
-            "next_deadline": next_deadline.model_dump(mode="json") if next_deadline else None,
-            "stats": stats,
-            "by_project": project_breakdown,
-        }
+            TodoService.list_todos(user_id, open_todos.model_copy(update={"overdue": True})),
+            TodoService.list_todos(
+                user_id,
+                open_todos.model_copy(
+                    update={
+                        "due_date_start": window.upcoming.start,
+                        "due_date_end": window.upcoming.end,
+                    }
+                ),
+            ),
+            TodoService.list_todos(
+                user_id, open_todos.model_copy(update={"priority": Priority.HIGH})
+            ),
+            TodoService.list_todos(
+                user_id,
+                _preview(window, completed=True).model_copy(
+                    update={"completed_after": window.today_start}
+                ),
+            ),
+        )
+        stats, projects, next_due = await asyncio.gather(
+            todo_repository.compute_stats(user_id=user_id, window=window),
+            get_all_projects_service(user_id),
+            todo_repository.next_due(user_id, after=datetime.now(UTC)),
+        )
+        next_deadline = (await todo_responses(user_id, [next_due]))[0] if next_due else None
 
-        # Stream to frontend
-        writer = current_stream_writer()
-        writer(
-            {
-                "todo_data": {
-                    "summary": summary,
-                    "action": "summary",
-                    "message": f"Here's your productivity snapshot: {len(today_todos)} tasks today, {len(overdue)} overdue, {stats['completion_rate']}% completion rate",
-                }
-            }
+        summary = TodosSummary(
+            today=_bucket(today),
+            overdue=_bucket(overdue),
+            upcoming_week=_bucket(upcoming),
+            high_priority=_bucket(high_priority),
+            recently_completed=RecentlyCompletedBucket(
+                count=completed_today.meta.total, todos=completed_today.data
+            ),
+            next_deadline=next_deadline,
+            stats=SummaryStats(
+                total=stats.total,
+                completed=stats.completed,
+                pending=stats.pending,
+                completed_today=completed_today.meta.total,
+                overdue=stats.overdue,
+                completion_rate=stats.completion_rate,
+            ),
+            by_project=_project_breakdown(stats, projects),
         )
 
-        return {"summary": summary, "error": None}
+        _show(
+            TodoCardData(
+                summary=summary,
+                action=TodoCardAction.SUMMARY,
+                message=f"Here's your productivity snapshot: {today.meta.total} tasks today, {stats.overdue} overdue, {stats.completion_rate}% completion rate",
+            )
+        )
+
+        return {"summary": summary.model_dump(mode="json"), "error": None}
 
     except Exception as e:
         error_msg = f"Error getting todos summary: {e!s}"

@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from composio.types import Tool, ToolExecuteParams, ToolExecutionResponse
 import pytest
 
+from app.constants.integrations import IntegrationStatus
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from app.models.integrations.reddit_hooks import RedditCommentThing, RedditPostThing
 from app.services.composio.custom_tools.context_tool import (
@@ -470,7 +471,7 @@ class TestGmailBeforeHooks:
         assert payload["email_compose_data"][0]["subject"] == "Draft subject"
         # This draft has no attachments, so the card stays editable: carrying the
         # id would make Send ignore the user's edits and post the stored draft.
-        assert "draft_id" not in payload["email_compose_data"][0]
+        assert payload["email_compose_data"][0]["draft_id"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -521,7 +522,7 @@ class TestUserIdExtractionHook:
         record = UserIntegrationDocument(
             user_id="user_abc123",
             integration_id="gmail",
-            status="connected",
+            status=IntegrationStatus.CONNECTED,
             accounts=[
                 IntegrationAccount(
                     id="ca_work", connected_account_id="ca_work", label="work@acme.com"

@@ -1,11 +1,13 @@
 """Comprehensive tests for app/agents/templates/mail_templates.py."""
 
 import base64
+from collections.abc import Mapping
 import email.message
 from unittest.mock import patch
 
 import pytest
 
+from app.agents.templates import mail_templates
 from app.agents.templates.mail_templates import (
     GmailMessageParser,
     _copy_headers,
@@ -21,6 +23,7 @@ from app.agents.templates.mail_templates import (
 )
 from app.constants.desk_buckets import DeskBucket
 from app.constants.email import MessageFieldLiteral
+from app.models import mail_models
 from app.models.composio_schemas.gmail import (
     BodyProcessingLiteral,
     GmailMessagePart,
@@ -1166,3 +1169,78 @@ class TestNormalizeStripsTheBoilerplate:
 
         assert "Unsubscribe" in (build_message_view(message, "raw").body or "")
         assert "Unsubscribe" not in (build_message_view(message, "normalize").body or "")
+
+
+def _mime_message(headers: dict[str, str], *parts: Mapping[str, object]) -> RelayedGmailMessage:
+    return RelayedGmailMessage.model_validate(
+        {
+            "id": "m1",
+            "payload": {
+                "mimeType": "multipart/mixed",
+                "headers": [{"name": k, "value": v} for k, v in headers.items()],
+                "parts": list(parts),
+            },
+        }
+    )
+
+
+_TEXT_PART = {
+    "mimeType": "text/plain",
+    "body": {"data": base64.urlsafe_b64encode(b"  Hi Vee, the deck is attached.\n").decode()},
+}
+
+
+class TestDraftEmail:
+    """A draft read as the email it sends: bare addresses, attachment names, the text body."""
+
+    def test_the_draft_reads_as_who_it_reaches_and_what_it_says(self) -> None:
+        nested_pdf = {
+            "mimeType": "multipart/related",
+            "parts": [{"mimeType": "application/pdf", "filename": "deck.pdf", "body": {"size": 9}}],
+        }
+        message = _mime_message(
+            {
+                "From": "Dhruv <dhruv@acme.com>",
+                "To": "Vee Fakhr <vee@fund.com>, ops@fund.com",
+                "Cc": "Aryan <aryan@acme.com>",
+                "Bcc": "board@acme.com",
+                "Subject": "Re: deck",
+            },
+            _TEXT_PART,
+            nested_pdf,
+        )
+
+        draft = mail_templates.draft_email(message, ["vee@fund.com"])
+
+        assert draft == mail_models.DraftEmail(
+            sender="Dhruv <dhruv@acme.com>",
+            to=["vee@fund.com", "ops@fund.com"],
+            cc=["aryan@acme.com"],
+            bcc=["board@acme.com"],
+            subject="Re: deck",
+            attachments=["deck.pdf"],
+            body="Hi Vee, the deck is attached.",
+            thread_participants=["vee@fund.com"],
+        )
+
+    def test_a_draft_with_no_recipients_yet_names_none(self) -> None:
+        draft = mail_templates.draft_email(_mime_message({"Subject": "idea"}, _TEXT_PART), [])
+
+        assert (draft.to, draft.cc, draft.bcc, draft.attachments) == ([], [], [], [])
+
+    def test_a_message_is_between_its_sender_recipients_and_copies(self) -> None:
+        message = _mime_message(
+            {
+                "From": "Vee <vee@fund.com>",
+                "To": "dhruv@acme.com",
+                "Cc": "ops@fund.com, Board <board@fund.com>",
+                "Bcc": "hidden@fund.com",
+            }
+        )
+
+        assert mail_templates.message_parties(message) == [
+            "vee@fund.com",
+            "dhruv@acme.com",
+            "ops@fund.com",
+            "board@fund.com",
+        ]

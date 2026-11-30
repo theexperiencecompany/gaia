@@ -6,13 +6,15 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
-from app.models.integration_models import UserIntegrationStatus
-from app.models.oauth_models import IntegrationContent
+from app.constants.integrations import IntegrationStatus, ToolsSetup
+from app.models.oauth_models import IntegrationContent, ManagedBy
 from app.schemas.common import ResponseModel, SuccessResponse
 
 
 # Base model that auto-converts snake_case to camelCase for JSON serialization
 class CamelModel(BaseModel):
+    """Base that serializes snake_case fields as camelCase."""
+
     model_config = ConfigDict(
         populate_by_name=True,
         alias_generator=to_camel,
@@ -30,6 +32,8 @@ class CloneCountMixin(BaseModel):
 
 
 class IntegrationConfigItem(CamelModel):
+    """One integration in the platform's integration catalog."""
+
     id: str
     name: str
     description: str
@@ -40,7 +44,7 @@ class IntegrationConfigItem(CamelModel):
     display_priority: int
     included_integrations: list[str]
     is_featured: bool
-    managed_by: Literal["self", "composio", "mcp", "internal"]
+    managed_by: ManagedBy
     auth_type: Literal["none", "oauth", "bearer"] | None = None
     requires_auth: bool = False
     source: Literal["platform"] = "platform"
@@ -51,32 +55,46 @@ class IntegrationConfigItem(CamelModel):
 
 
 class IntegrationsConfigResponse(BaseModel):
+    """The platform's integration catalog."""
+
     integrations: list[IntegrationConfigItem]
 
 
 class IntegrationSuccessResponse(SuccessResponse, CamelModel):
+    """A successful action on one integration."""
+
     integration_id: str
 
 
 class AddUserIntegrationResponse(SuccessResponse, CamelModel):
+    """An integration added to the user's workspace, and its connection state."""
+
     integration_id: str
-    connection_status: UserIntegrationStatus
+    connection_status: IntegrationStatus
 
 
 class CustomIntegrationConnectionResult(CamelModel):
-    status: Literal["created", "connected", "requires_oauth", "failed"]
+    """How connecting a newly created custom integration went."""
+
+    status: Literal[
+        IntegrationStatus.CREATED, IntegrationStatus.CONNECTED, "requires_oauth", "failed"
+    ]
     tools_count: int | None = None
     oauth_url: str | None = None
     error: str | None = None
 
 
 class CreateCustomIntegrationResponse(SuccessResponse, CamelModel):
+    """A created custom integration and its first connection attempt."""
+
     integration_id: str
     name: str
     connection: CustomIntegrationConnectionResult
 
 
 class IntegrationTool(BaseModel):
+    """One tool an integration exposes."""
+
     name: str
     description: str | None = None
     # HIL default: this tool is gated (irreversible) unless the user overrides it.
@@ -86,6 +104,8 @@ class IntegrationTool(BaseModel):
 
 
 class IntegrationToolApproval(IntegrationTool):
+    """A tool with the key its per-tool approval override is stored under."""
+
     approval_key: str = Field(
         description="Key the user's per-tool approval override is stored under; send it back unchanged."
     )
@@ -98,7 +118,7 @@ class IntegrationResponse(CamelModel, CloneCountMixin):
     name: str
     description: str
     category: str
-    managed_by: Literal["self", "composio", "mcp", "internal"]
+    managed_by: ManagedBy
     source: Literal["platform", "custom"]
     is_featured: bool
     display_priority: int
@@ -118,9 +138,15 @@ class IntegrationResponse(CamelModel, CloneCountMixin):
 
 
 class MarketplaceResponse(BaseModel):
+    """The integration marketplace: featured and all listed integrations."""
+
     featured: list[IntegrationResponse] = []
     integrations: list[IntegrationResponse] = []
     total: int = 0
+
+
+# A catalog integration the user never added has no record, so no IntegrationStatus.
+MyIntegrationStatus = IntegrationStatus | Literal["not_connected"]
 
 
 class MyIntegrationItem(CamelModel, CloneCountMixin):
@@ -134,8 +160,8 @@ class MyIntegrationItem(CamelModel, CloneCountMixin):
     description: str
     category: str
     source: Literal["platform", "custom"]
-    managed_by: Literal["self", "composio", "mcp", "internal"]
-    status: Literal["connected", "created", "expired", "not_connected"]
+    managed_by: ManagedBy
+    status: MyIntegrationStatus
     # When the upstream grant died, so the UI can say how long it has been broken.
     expired_at: datetime | None = None
     requires_auth: bool = False
@@ -149,6 +175,8 @@ class MyIntegrationItem(CamelModel, CloneCountMixin):
     slug: str | None = None
     origin: Literal["code", "instance"] = "code"
     tool_count: int = 0
+    # Where the post-connect tool discovery stands; the UI waits only while it is running.
+    tools_setup: ToolsSetup | None = None
     # Custom-integration fields (None/0 for platform entries).
     is_public: bool | None = None
     created_by: str | None = None
@@ -158,18 +186,10 @@ class MyIntegrationItem(CamelModel, CloneCountMixin):
 
 
 class MyIntegrationsResponse(ResponseModel):
-    """The full integration catalog personalized for one user (platform + their
-    own custom integrations), each carrying connection status. Replaces the
-    client-side merge of /config + /status + /users/me/integrations."""
+    """The full integration catalog personalized for one user (platform + their own custom), each with its connection status."""
 
     integrations: list[MyIntegrationItem] = Field(default_factory=list)
     total: int = 0
-
-
-class IntegrationStatusesResponse(ResponseModel):
-    """Current connection status map, fetched independently of the catalog."""
-
-    statuses: dict[str, bool] = Field(description="Connection state keyed by integration id")
 
 
 class IntegrationToolsResponse(CamelModel, ResponseModel):
@@ -181,6 +201,8 @@ class IntegrationToolsResponse(CamelModel, ResponseModel):
 
 
 class ConnectIntegrationResponse(ResponseModel, CamelModel):
+    """The outcome of starting an integration's connect flow."""
+
     status: Literal["connected", "redirect", "error"]
     integration_id: str
     name: str
@@ -191,11 +213,15 @@ class ConnectIntegrationResponse(ResponseModel, CamelModel):
 
 
 class PublishIntegrationResponse(SuccessResponse, CamelModel):
+    """A custom integration published to the marketplace."""
+
     integration_id: str
     public_url: str
 
 
 class UnpublishIntegrationResponse(SuccessResponse, CamelModel):
+    """A custom integration removed from the marketplace."""
+
     integration_id: str
 
 
@@ -300,3 +326,12 @@ class SearchIntegrationsResponse(BaseModel):
 
     integrations: list[SearchIntegrationItem] = []
     query: str
+
+
+class ConnectLinkPreviewResponse(ResponseModel):
+    """What a connect link will connect, shown before the user spends it."""
+
+    integration_id: str
+    integration_name: str
+    icon_url: str | None = None
+    account_email: str | None = Field(description="The GAIA account's email, masked")

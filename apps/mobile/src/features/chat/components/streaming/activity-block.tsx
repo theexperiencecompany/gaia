@@ -1,4 +1,5 @@
-import type { ApprovalStatus, ToolDataEntry } from "@gaia/shared/chat";
+import type { ApprovalEnd, ToolDataEntry } from "@gaia/shared/chat";
+import { approvalLabel } from "@gaia/shared/chat";
 import * as Clipboard from "expo-clipboard";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -221,15 +222,9 @@ function WaitingForApprovalPill() {
   );
 }
 
-const APPROVAL_CHIP: Partial<
-  Record<ApprovalStatus, { label: string; color: string }>
-> = {
-  ...APPROVAL_CHIP_META,
-};
-
 /** A settled HIL decision rides its tool's own row as a small chip. */
-function ApprovalOutcomeChip({ status }: { status: ApprovalStatus }) {
-  const chip = APPROVAL_CHIP[status];
+function ApprovalOutcomeChip({ end }: { end: ApprovalEnd }) {
+  const chip = approvalLabel(end, APPROVAL_CHIP_META);
   if (!chip) return null;
   return (
     <View
@@ -413,7 +408,7 @@ function RowDetail({ call }: { call: ActivityToolCall }) {
           content={formatDetailText(call.output)}
         />
       ) : null}
-      <RawJsonToggle inputs={call.inputs} output={call.output} />
+      <RawJsonToggle inputs={call.inputs} output={call.output ?? undefined} />
     </ScrollView>
   );
 }
@@ -514,7 +509,7 @@ function ActivityRow({
             <View style={{ height: ROW_HEIGHT, justifyContent: "center" }}>
               <CategoryIcon
                 category={call.tool_category || "general"}
-                iconUrl={call.icon_url}
+                iconUrl={call.icon_url ?? undefined}
                 size={16}
               />
             </View>
@@ -544,7 +539,7 @@ function ActivityRow({
               </Text>
               {awaitingApproval ? <WaitingForApprovalPill /> : null}
               {settledStatus ? (
-                <ApprovalOutcomeChip status={settledStatus} />
+                <ApprovalOutcomeChip end={settledStatus} />
               ) : null}
             </View>
             {preview ? (
@@ -660,7 +655,7 @@ function ThinkingRow({
 }
 
 function countGroupTools(group: EnrichedSubagentGroup): number {
-  let total = group.tool_calls.filter((tc) => tc.reasoning == null).length;
+  let total = group.tool_calls.filter((tc) => !("reasoning" in tc)).length;
   for (const nested of group.nested_subagents) {
     total += countGroupTools(nested as EnrichedSubagentGroup);
   }
@@ -701,7 +696,7 @@ function SubagentBlock({
   }, [running]);
 
   const toolCount = countGroupTools(group);
-  const childRows = group.tool_calls;
+  const childRows: ActivityToolCall[] = group.tool_calls;
   const nested = group.nested_subagents;
   const indent = Math.min(depth + 1, MAX_INDENT_DEPTH) * SUBAGENT_INDENT;
   const flattenNested = depth + 1 >= MAX_INDENT_DEPTH;
@@ -921,7 +916,7 @@ export function ActivityBlock({
         iconUrl:
           item.kind === "subagent"
             ? (item.group.icon_url ?? undefined)
-            : item.call.icon_url,
+            : (item.call.icon_url ?? undefined),
       });
       if (unique.length >= MAX_SUMMARY_ICONS) break;
     }

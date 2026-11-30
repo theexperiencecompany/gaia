@@ -2,9 +2,11 @@
 
 import re
 
+from mcp_use.client.exceptions import OAuthAuthenticationError
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from app.constants.log_tags import LogTag
+from app.utils.multimodal import ContentBlock, extract_text_content
 from shared.py.wide_events import log
 
 
@@ -18,6 +20,13 @@ class _OAuthErrorBody(BaseModel):
 
 class DCRNotSupportedError(Exception):
     """Raised when Dynamic Client Registration is not supported by the server."""
+
+
+class OAuthGrantLockUnavailableError(Exception):
+    """Raised when a refresh cannot take its grant's lock: transient, never proof the grant is dead."""
+
+    def __init__(self, integration_id: str) -> None:
+        super().__init__(f"OAuth grant lock for {integration_id} could not be taken")
 
 
 class DCRRegistrationError(ValueError):
@@ -41,6 +50,17 @@ class StepUpAuthRequiredError(Exception):
         super().__init__(f"Step-up authorization required for {integration_id}: {required_scopes}")
 
 
+class MCPIntegrationNotFoundError(ValueError):
+    """Raised when an integration id resolves to no MCP integration (a stale connection record).
+
+    Subclasses ValueError to keep the existing caller contract.
+    """
+
+    def __init__(self, integration_id: str) -> None:
+        self.integration_id = integration_id
+        super().__init__(f"MCP integration {integration_id} not found")
+
+
 class MCPAuthorizationRequiredError(ValueError):
     """Raised when an authenticated MCP has no usable access token."""
 
@@ -51,10 +71,32 @@ class MCPAuthorizationRequiredError(ValueError):
         )
 
 
+#: The server refused GAIA's credential: the integration is signed out until the user signs in again.
+MCP_SIGNED_OUT_ERRORS: tuple[type[Exception], ...] = (
+    MCPAuthorizationRequiredError,
+    StepUpAuthRequiredError,
+    OAuthAuthenticationError,
+)
+
+
 # OAuth 2.0 error codes (RFC 6749 §5.2) that mean the grant is permanently dead.
 _TERMINAL_OAUTH_ERROR_CODES: frozenset[str] = frozenset(
     {"invalid_grant", "invalid_token", "revoked_token", "expired_token"}
 )
+
+
+class McpToolResultError(Exception):
+    """An MCP server answered a tool call with isError; content is still what the model reads."""
+
+    def __init__(self, content: str | list[ContentBlock]) -> None:
+        self.content = content
+        super().__init__(extract_text_content(content))
+
+
+def response_status(exception: Exception) -> int | None:
+    """Return the HTTP status of the response an exception carries, or None when it carries none."""
+    status = getattr(getattr(exception, "response", None), "status_code", None)
+    return status if isinstance(status, int) else None
 
 
 def _extract_response_signal(exception: Exception) -> tuple[int | None, str | None]:
@@ -66,7 +108,7 @@ def _extract_response_signal(exception: Exception) -> tuple[int | None, str | No
     if response is None:
         return None, None
 
-    status = getattr(response, "status_code", None)
+    status = response_status(exception)
     error_code: str | None = None
     try:
         body = response.json() if callable(getattr(response, "json", None)) else None

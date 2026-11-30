@@ -1,4 +1,5 @@
 import { toErrorEnvelope } from "@shared/api";
+import type { RateLimitCardData } from "@shared/api/generated";
 import type { SubscriptionRequiredDetail } from "@shared/types/subscription";
 import { getSubscriptionRequiredDetail } from "@shared/types/subscription";
 import type { AxiosError } from "axios";
@@ -114,11 +115,9 @@ const handleForbiddenError = (
 
 /**
  * Maps the `subscription_required` 402 payload onto the paywall store's
- * offer shape. Shared by the axios interceptor (below) and the chat-stream
- * client (`chatApi.ts`, whose 402s never pass through axios) so both open
- * the paywall with the same fields.
+ * offer shape the axios interceptor (below) opens the paywall with.
  */
-export const subscriptionRequiredOfferFromDetail = (
+const subscriptionRequiredOfferFromDetail = (
   detail: SubscriptionRequiredDetail,
 ): UpgradeOffer => ({
   discountCode: detail.discount_code,
@@ -148,20 +147,13 @@ const handleSubscriptionRequiredError = (errorData: unknown): boolean => {
  * Renders the rate-limit upsell UI (feature-restricted / rate-limit toast)
  * for a 429 response body. Returns false when the body is not the backend's
  * rate_limit_exceeded shape so callers can fall back to a generic toast.
- * Shared by the axios interceptor and the chat-stream client.
  */
 export const handleRateLimitError = (errorData: unknown): boolean => {
   if (toErrorEnvelope(errorData)?.code !== "rate_limit_exceeded") {
     return false;
   }
 
-  const rateLimit = errorData as {
-    feature?: string;
-    plan_required?: string;
-    reset_time?: string;
-    message?: string;
-    current_plan?: string;
-  };
+  const rateLimit = errorData as Partial<RateLimitCardData>;
 
   const { feature, plan_required, reset_time, message, current_plan } =
     rateLimit;
@@ -175,8 +167,8 @@ export const handleRateLimitError = (errorData: unknown): boolean => {
     if (message) {
       showRateLimitToast({
         message,
-        planRequired: plan_required,
-        resetTime: reset_time,
+        plan_required,
+        reset_time,
         feature,
         showUpgradeButton: true,
       });
@@ -187,12 +179,12 @@ export const handleRateLimitError = (errorData: unknown): boolean => {
       );
     }
   } else if (feature?.includes("token")) {
-    showTokenLimitToast(feature, plan_required);
+    showTokenLimitToast(feature, plan_required ?? undefined);
   } else {
     showRateLimitToast({
       title: "Usage limit reached",
       message: message || undefined,
-      resetTime: reset_time,
+      reset_time,
       feature,
       showUpgradeButton: !isPro,
     });

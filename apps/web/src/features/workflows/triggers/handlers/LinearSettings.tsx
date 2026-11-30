@@ -6,10 +6,11 @@
 
 "use client";
 
-import { Input } from "@heroui/input";
-import { Select, SelectItem } from "@heroui/select";
+import { Input, ListBox, Select } from "@heroui/react";
 import { useState } from "react";
-
+import { fieldVariants } from "@/components/shared/fieldVariants";
+import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
+import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { TriggerConnectionPrompt } from "../components/TriggerConnectionPrompt";
 import {
@@ -39,13 +40,13 @@ export function LinearSettings({
   triggerConfig,
   onConfigChange,
 }: TriggerSettingsProps) {
-  const { integrations, connectIntegration } = useIntegrations();
+  const { integrations } = useIntegrations();
   const config = triggerConfig as LinearConfig;
   const triggerData = config.trigger_data;
   const integrationId = "linear";
 
-  const isConnected =
-    integrations.find((i) => i.id === integrationId)?.status === "connected";
+  const integration = integrations.find((i) => i.id === integrationId);
+  const isConnected = integration?.status === "connected";
 
   const [useManualInput, setUseManualInput] = useState(false);
   const triggerSlug = config.trigger_name || "";
@@ -74,14 +75,7 @@ export function LinearSettings({
   };
 
   if (!isConnected) {
-    return (
-      <TriggerConnectionPrompt
-        integrationName="Linear"
-        integrationId={integrationId}
-        iconUrl={integrations.find((i) => i.id === integrationId)?.iconUrl}
-        onConnect={() => connectIntegration(integrationId)}
-      />
-    );
+    return <TriggerConnectionPrompt integrationId={integrationId} />;
   }
 
   return (
@@ -90,64 +84,90 @@ export function LinearSettings({
         {isLoading ? (
           <Select
             aria-label="Team"
-            placeholder="Loading teams..."
-            className="w-full"
+            className={fieldVariants({
+              labelPlacement: "inside",
+              className: "w-full",
+            })}
             isDisabled
-            isLoading
-            selectedKeys={[]}
+            selectedKey={null}
           >
-            <SelectItem key="loading" textValue="Loading...">
-              Loading...
-            </SelectItem>
+            <Select.Trigger>
+              <GaiaSelectValue>Loading teams...</GaiaSelectValue>
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                <GaiaListBoxItem
+                  key="loading"
+                  id="loading"
+                  textValue="Loading..."
+                />
+              </ListBox>
+            </Select.Popover>
           </Select>
         ) : teamOptions.length > 0 && !useManualInput ? (
-          <Select
-            aria-label="Team"
-            placeholder="Select a team"
-            selectedKeys={triggerData?.team_id ? [triggerData.team_id] : []}
-            onSelectionChange={(keys) => {
-              const key = Array.from(keys)[0];
-              if (key) {
-                updateTriggerData({ team_id: String(key) });
-              }
-            }}
-            isLoading={isLoading}
-            description={
+          <div className="flex w-full flex-col gap-1.5">
+            <Select
+              aria-label="Team"
+              selectedKey={triggerData?.team_id ?? null}
+              onSelectionChange={(key) => {
+                if (key != null) {
+                  updateTriggerData({ team_id: String(key) });
+                }
+              }}
+              className={fieldVariants({
+                labelPlacement: "inside",
+                className: "w-full",
+              })}
+            >
+              <Select.Trigger>
+                <GaiaSelectValue>
+                  {triggerData?.team_id
+                    ? (teamOptions.find((o) => o.value === triggerData.team_id)
+                        ?.label ?? triggerData.team_id)
+                    : "Select a team"}
+                </GaiaSelectValue>
+                <Select.Indicator />
+              </Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  {teamOptions.map((option) => (
+                    <GaiaListBoxItem
+                      key={option.value}
+                      id={option.value}
+                      textValue={option.label}
+                    />
+                  ))}
+                </ListBox>
+              </Select.Popover>
+            </Select>
+            <button
+              type="button"
+              onClick={() => setUseManualInput(true)}
+              className="text-xs text-accent hover:underline"
+            >
+              Or enter manually
+            </button>
+          </div>
+        ) : (
+          <div className="flex w-full flex-col gap-1.5">
+            <Input
+              aria-label="Team ID"
+              placeholder="Available in Linear URL"
+              value={triggerData?.team_id || ""}
+              onChange={(e) => updateTriggerData({ team_id: e.target.value })}
+              className="w-full"
+            />
+            {teamOptions.length > 0 ? (
               <button
                 type="button"
-                onClick={() => setUseManualInput(true)}
-                className="text-xs text-primary hover:underline"
+                onClick={() => setUseManualInput(false)}
+                className="text-xs text-accent hover:underline"
               >
-                Or enter manually
+                Or select from list
               </button>
-            }
-            className="w-full"
-          >
-            {teamOptions.map((option) => (
-              <SelectItem key={option.value} textValue={option.label}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </Select>
-        ) : (
-          <Input
-            aria-label="Team ID"
-            placeholder="Available in Linear URL"
-            value={triggerData?.team_id || ""}
-            onValueChange={(val) => updateTriggerData({ team_id: val })}
-            className="w-full"
-            description={
-              teamOptions.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setUseManualInput(false)}
-                  className="text-xs text-primary hover:underline"
-                >
-                  Or select from list
-                </button>
-              ) : undefined
-            }
-          />
+            ) : null}
+          </div>
         )}
       </TriggerSettingRow>
     </TriggerSettingsCard>

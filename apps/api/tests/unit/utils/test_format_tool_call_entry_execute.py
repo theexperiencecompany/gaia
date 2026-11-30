@@ -4,9 +4,11 @@ Without the unwrap every proxied card in the "Used N tools" thread collapses to
 a generic "Execute" row: wrong name, wrong category/icon, envelope as inputs.
 """
 
-from typing import Any
+from datetime import UTC, datetime
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.messages import ToolCall
 import pytest
 
 from app.utils.agent_utils import format_tool_call_entry
@@ -46,6 +48,18 @@ class TestExecuteProxyRendering:
         assert (data["tool_category"], data["integration_name"]) == ("gmail", "Gmail")
         assert data["inputs"] == {"recipient_email": "bob@example.com", "subject": "Re: deck"}
 
+    async def test_the_account_a_call_acted_as_is_on_its_card(self) -> None:
+        call = _execute_call()
+        call["args"]["account"] = "work@example.com"
+        with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry()):
+            entry = await format_tool_call_entry(cast(ToolCall, call))
+        assert entry is not None
+        assert entry["data"]["inputs"] == {
+            "recipient_email": "bob@example.com",
+            "subject": "Re: deck",
+            "account": "work@example.com",
+        }
+
     async def test_task_description_is_the_display_label(self) -> None:
         with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry()):
             entry = await format_tool_call_entry(_execute_call())  # type: ignore[arg-type]  # hand-built dict stands in for a ToolCall
@@ -76,3 +90,51 @@ class TestExecuteProxyRendering:
         assert entry is not None
         assert entry["data"]["tool_name"] == "get_weather"
         assert entry["data"]["inputs"] == {"city": "Berlin"}
+
+
+@pytest.mark.unit
+class TestTicketCards:
+    @pytest.mark.parametrize(
+        ("ticket", "label"),
+        [("approve", "Going ahead with what you approved"), ("revoke", "Withdrawing an approval")],
+    )
+    async def test_a_ticket_call_renders_as_an_approvals_card_with_its_own_label(
+        self, ticket: str, label: str
+    ) -> None:
+        call = _execute_call()
+        call["args"] = {
+            "task_description": "Running the approved creation of run3 pair-A",
+            "tool_name": ticket,
+            "data": {"id": "t1"},
+        }
+        with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry("unknown")):
+            entry = await format_tool_call_entry(cast(ToolCall, call))
+        assert entry is not None
+        data = entry["data"]
+        assert (data["tool_name"], data["tool_category"], data["message"]) == (
+            ticket,
+            "approvals",
+            label,
+        )
+        assert data["show_category"] is False
+
+
+@pytest.mark.unit
+class TestTheEntryEnvelope:
+    async def test_the_entry_is_stamped_with_the_calls_category_and_when_it_rendered(self) -> None:
+        call = {"name": "get_weather", "args": {"city": "Berlin"}, "id": "tc5"}
+        before = datetime.now(UTC)
+        with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=_registry("weather")):
+            entry = await format_tool_call_entry(cast(ToolCall, call))
+        assert entry is not None
+        assert entry["tool_category"] == entry["data"]["tool_category"] == "weather"
+        assert before <= datetime.fromisoformat(entry["timestamp"]) <= datetime.now(UTC)
+
+    async def test_a_call_with_no_known_category_is_stamped_with_an_empty_one(self) -> None:
+        call = {"name": "get_weather", "args": {"city": "Berlin"}, "id": "tc5"}
+        registry = _registry()
+        registry.get_category_of_tool.return_value = None
+        with patch(REGISTRY_PATCH, new_callable=AsyncMock, return_value=registry):
+            entry = await format_tool_call_entry(cast(ToolCall, call))
+        assert entry is not None
+        assert entry["tool_category"] == entry["data"]["tool_category"] == ""

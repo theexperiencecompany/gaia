@@ -1,20 +1,12 @@
-import type { Author } from "@/types/api/aboutApiTypes";
-import { formatRelativeDate } from "@/utils/date/dateUtils";
+import { FIXED_LOCALE, formatDate } from "@shared/utils";
+import { parseISO } from "date-fns";
+import type { Author } from "@/lib/blog.types";
 
 import { AuthorTooltip } from "./AuthorTooltip";
 import CopyLinkButton from "./CopyLinkButton";
 
-interface TeamMember {
-  id?: string;
-  name: string;
-  role: string;
-  avatar?: string;
-  linkedin?: string;
-  twitter?: string;
-}
-
 interface BlogMetadataProps {
-  authors?: TeamMember[];
+  authors?: Author[];
   date: string;
   /** Revision date — renders a visible "Updated" label when set. */
   updated?: string;
@@ -42,7 +34,7 @@ export default function BlogMetadata({
           };
           return (
             <AuthorTooltip
-              key={author.id || author.name}
+              key={author.name}
               author={authorData}
               avatarSize="md"
               avatarClassName="h-10 w-10 cursor-help border-2 border-background"
@@ -52,13 +44,14 @@ export default function BlogMetadata({
       </div>
       <div>·</div>
       <div>
-        <div className="text-muted-foreground flex items-center text-sm">
-          <span className="text-foreground-500">
-            {formatRelativeDate(date)}
+        <div className="text-zinc-400 flex items-center text-sm">
+          <span className="text-zinc-400">
+            {formatDate(parseISO(date), "long", { locale: FIXED_LOCALE })}
           </span>
           {showUpdated && (
-            <span className="text-foreground-500">
-              &nbsp;(Updated {formatRelativeDate(updated)})
+            <span className="text-zinc-400">
+              &nbsp;(Updated{" "}
+              {formatDate(parseISO(updated), "long", { locale: FIXED_LOCALE })})
             </span>
           )}
         </div>

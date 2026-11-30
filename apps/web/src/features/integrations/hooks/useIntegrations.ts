@@ -1,6 +1,6 @@
 import type { EventProperties } from "@gaia/shared/analytics/events";
 import { ApiError } from "@shared/api";
-import { reconcileIntegrationStatus } from "@shared/utils";
+import type { MyIntegrationItem } from "@shared/api/generated";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
@@ -9,15 +9,15 @@ import { apiErrorMessage } from "@/lib/api/errorMessage";
 import { toast } from "@/lib/toast";
 import { integrationsApi } from "../api/integrationsApi";
 import { integrationQueries } from "../api/queries";
-import { integrationKeys, toolKeys } from "../api/queryKeys";
+import { integrationKeys, invalidateIntegrationCaches } from "../api/queryKeys";
 import type {
+  ConnectIntegrationOutcome,
   CreateCustomIntegrationRequest,
   CreateCustomIntegrationResponse,
-  Integration,
   IntegrationConnectOptions,
   IntegrationStatus,
 } from "../types";
-import { byConnectionStateThenName, toIntegration } from "../utils/catalog";
+import { byConnectionStateThenName } from "../utils/catalog";
 
 /** The failure's status and machine code for integration:error; never its message, which can echo user input. */
 function integrationFailure(
@@ -40,7 +40,7 @@ function connectFailureMessage(
 
 export interface UseIntegrationsReturn {
   // Data
-  integrations: Integration[];
+  integrations: MyIntegrationItem[];
   isLoading: boolean;
   /** No catalogue yet (first paint, or the fetch has not started): show placeholders. */
   isPending: boolean;
@@ -55,7 +55,7 @@ export interface UseIntegrationsReturn {
   connectIntegration: (
     integrationId: string,
     options?: IntegrationConnectOptions,
-  ) => Promise<{ status: string; toolsCount?: number }>;
+  ) => Promise<ConnectIntegrationOutcome>;
   disconnectIntegration: (integrationId: string) => Promise<void>;
   createCustomIntegration: (
     request: CreateCustomIntegrationRequest,
@@ -63,19 +63,15 @@ export interface UseIntegrationsReturn {
   deleteCustomIntegration: (integrationId: string) => Promise<void>;
   publishIntegration: (integrationId: string) => Promise<void>;
   unpublishIntegration: (integrationId: string) => Promise<void>;
-
-  // Refresh
-  refetch: () => Promise<void>;
 }
 
 /**
- * Single hook for managing all integrations (platform + custom).
- * Loads the catalog immediately and overlays connection statuses from a
- * separate refresh request so provider checks never block the initial list.
+ * Single hook for managing all integrations (platform + custom). Each
+ * integration's status is the server's; this hook only sorts for display.
  */
 export const useIntegrations = (): UseIntegrationsReturn => {
   const queryClient = useQueryClient();
-  // Both endpoints are personalized and require auth, so gate them on
+  // The catalog is personalized and requires auth, so gate it on
   // isAuthenticated — public pages (marketplace, use-cases) must not fire 401s
   // for anonymous visitors.
   const { isAuthenticated } = useAuth();
@@ -86,35 +82,18 @@ export const useIntegrations = (): UseIntegrationsReturn => {
     isPending,
     error,
   } = useQuery({
-    ...integrationQueries.snapshot(),
-    staleTime: 0, // Always refetch - status changes externally (OAuth callbacks)
-    enabled: isAuthenticated,
-  });
-  const { data: integrationStatuses } = useQuery({
-    ...integrationQueries.statuses(),
-    staleTime: 30_000,
+    ...integrationQueries.mine(),
     enabled: isAuthenticated,
   });
 
-  // Map the personalized catalog into the Integration shape the app consumes,
-  // sorted by state (expired → created → connected → not_connected) then name.
-  const integrations = useMemo((): Integration[] => {
-    const items = myIntegrationsData?.integrations ?? [];
-    const statuses = integrationStatuses?.statuses;
-    return items
-      .map((item) =>
-        toIntegration({
-          ...item,
-          status: reconcileIntegrationStatus(
-            item.status,
-            statuses?.[item.id],
-            item.managedBy,
-            item.requiresAuth,
-          ),
-        }),
-      )
-      .toSorted(byConnectionStateThenName);
-  }, [myIntegrationsData, integrationStatuses]);
+  // Sorted by state (expired → created → connected → not_connected) then name.
+  const integrations = useMemo(
+    (): MyIntegrationItem[] =>
+      (myIntegrationsData?.integrations ?? []).toSorted(
+        byConnectionStateThenName,
+      ),
+    [myIntegrationsData],
+  );
 
   // Read the latest integrations inside callbacks without making the callbacks
   // depend on the array — otherwise every refetch changes their identity and
@@ -124,19 +103,17 @@ export const useIntegrations = (): UseIntegrationsReturn => {
     integrationsRef.current = integrations;
   });
 
-  // Get the merged snapshot + live status for a specific integration.
+  // One integration's status, as the server reported it.
   const getIntegrationStatus = useCallback(
     (integrationId: string): IntegrationStatus | undefined => {
       const integration = integrationsRef.current.find(
         (item) => item.id.toLowerCase() === integrationId.toLowerCase(),
       );
       if (!integration) return undefined;
-      const status =
-        integration.status === "error" ? "created" : integration.status;
       return {
         integrationId: integration.id,
-        connected: status === "connected",
-        status,
+        connected: integration.status === "connected",
+        status: integration.status,
       };
     },
     [],
@@ -147,7 +124,7 @@ export const useIntegrations = (): UseIntegrationsReturn => {
     async (
       integrationId: string,
       options?: IntegrationConnectOptions,
-    ): Promise<{ status: string; name?: string; toolsCount?: number }> => {
+    ): Promise<ConnectIntegrationOutcome> => {
       const integration = integrationsRef.current.find(
         (i) => i.id.toLowerCase() === integrationId.toLowerCase(),
       );
@@ -163,10 +140,7 @@ export const useIntegrations = (): UseIntegrationsReturn => {
 
         if (result.status === "connected") {
           toast.success(`Connected to ${result.name}`, { id: toastId });
-          // Invalidate (not awaited refetch) so the button/sidebar update in the
-          // background instead of blocking on the catalog + tools GETs.
-          queryClient.invalidateQueries({ queryKey: integrationKeys.all });
-          queryClient.invalidateQueries({ queryKey: toolKeys.all });
+          invalidateIntegrationCaches(queryClient);
         } else if (result.status === "redirecting") {
           // OAuth redirect in progress - dismiss toast, browser will navigate
           toast.dismiss(toastId);
@@ -195,8 +169,7 @@ export const useIntegrations = (): UseIntegrationsReturn => {
         toast.success("Integration disconnected");
         // Invalidate (not refetch) so the UI updates in the background while
         // the modal closes immediately.
-        queryClient.invalidateQueries({ queryKey: integrationKeys.all });
-        queryClient.invalidateQueries({ queryKey: toolKeys.all });
+        invalidateIntegrationCaches(queryClient);
       } catch (error) {
         toast.error(
           `Failed to disconnect: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -212,11 +185,7 @@ export const useIntegrations = (): UseIntegrationsReturn => {
   // Backend now auto-connects, so we need to refetch both integrations AND tools
   const createMutation = useMutation({
     mutationFn: integrationsApi.createCustomIntegration,
-    onSuccess: () => {
-      // Backend auto-connects and discovers tools, so refresh both caches.
-      queryClient.invalidateQueries({ queryKey: integrationKeys.all });
-      queryClient.invalidateQueries({ queryKey: toolKeys.all });
-    },
+    onSuccess: () => invalidateIntegrationCaches(queryClient),
   });
 
   const createCustomIntegration = useCallback(
@@ -229,10 +198,7 @@ export const useIntegrations = (): UseIntegrationsReturn => {
   // Delete custom integration mutation
   const deleteMutation = useMutation({
     mutationFn: integrationsApi.deleteCustomIntegration,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: integrationKeys.all });
-      queryClient.invalidateQueries({ queryKey: toolKeys.all });
-    },
+    onSuccess: () => invalidateIntegrationCaches(queryClient),
   });
 
   const deleteCustomIntegration = useCallback(
@@ -300,11 +266,6 @@ export const useIntegrations = (): UseIntegrationsReturn => {
     [queryClient],
   );
 
-  // Simple refetch all
-  const refetch = useCallback(async () => {
-    await queryClient.refetchQueries({ queryKey: integrationKeys.all });
-  }, [queryClient]);
-
   return {
     integrations,
     isLoading,
@@ -317,6 +278,5 @@ export const useIntegrations = (): UseIntegrationsReturn => {
     deleteCustomIntegration,
     publishIntegration,
     unpublishIntegration,
-    refetch,
   };
 };

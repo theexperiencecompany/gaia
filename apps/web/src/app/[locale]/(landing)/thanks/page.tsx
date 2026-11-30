@@ -1,8 +1,11 @@
+import "../../../styles/marketing.css";
+import type { MultiURLResponse, URLResponse } from "@shared/api/generated";
 import type { Metadata } from "next";
 
 import JsonLd from "@/components/seo/JsonLd";
 import { tools } from "@/data/tools";
 import Thanks from "@/features/thanks/components/Thanks";
+import { internalApiHeaders } from "@/lib/internalApiHeaders";
 import {
   generateBreadcrumbSchema,
   generatePageMetadata,
@@ -10,15 +13,6 @@ import {
   siteConfig,
 } from "@/lib/seo";
 import { getServerApiBaseUrl } from "@/lib/serverApiBaseUrl";
-
-interface ToolMetadata {
-  title: string | null;
-  description: string | null;
-  favicon: string | null;
-  website_name: string | null;
-  website_image: string | null;
-  url: string;
-}
 
 export const metadata: Metadata = generatePageMetadata({
   title: "Tools We Love: The Open-Source Projects Behind GAIA",
@@ -37,7 +31,7 @@ export const metadata: Metadata = generatePageMetadata({
   ],
 });
 
-async function fetchToolsMetadata(): Promise<Record<string, ToolMetadata>> {
+async function fetchToolsMetadata(): Promise<Record<string, URLResponse>> {
   const logPrefix = "[Thanks Page]";
 
   try {
@@ -56,7 +50,7 @@ async function fetchToolsMetadata(): Promise<Record<string, ToolMetadata>> {
     const urls = tools.map((tool) => tool.url);
     const response = await fetch(`${apiUrl}/fetch-url-metadata`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...internalApiHeaders() },
       body: JSON.stringify({ urls }),
       next: { revalidate: 2592000 }, // Revalidate once per month (30 days)
     });
@@ -73,11 +67,8 @@ async function fetchToolsMetadata(): Promise<Record<string, ToolMetadata>> {
       return {};
     }
 
-    const data = (await response.json()) as {
-      results?: Record<string, ToolMetadata>;
-    };
-    const _resultCount = Object.keys(data.results ?? {}).length;
-    return data.results ?? {};
+    const data = (await response.json()) as MultiURLResponse;
+    return data.results;
   } catch (error) {
     console.error(`
 ╔════════════════════════════════════════════════════════════════╗

@@ -2,9 +2,10 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable, Collection, Iterable
+import functools
 import re
 import time
-from typing import TypedDict
+from typing import NamedTuple, TypedDict
 
 from langchain_core.tools import BaseTool
 from mcp_use import MCPClient as BaseMCPClient
@@ -13,8 +14,13 @@ from mcp_use.client.session import MCPSession
 from app.config.settings import settings
 from app.constants.cache import OAUTH_DISCOVERY_PREFIX
 from app.constants.device_bridge import DEVICE_TRANSPORT
+from app.constants.integrations import IntegrationStatus, ToolsSetup
 from app.constants.log_tags import LogTag
-from app.constants.mcp import COMPOSIO_MCP_HOST, MCP_UNLISTED_CONNECT_MAX
+from app.constants.mcp import (
+    COMPOSIO_MCP_HOST,
+    MCP_TOOLS_SETUP_TIMEOUT_SECONDS,
+    MCP_UNLISTED_CONNECT_MAX,
+)
 from app.constants.providers import CredentialProviderName
 from app.core.lazy_loader import providers
 from app.db.chroma.chroma_tools_store import index_tools_to_store
@@ -31,6 +37,8 @@ from app.models.mcp_config import (
 )
 from app.services.integrations.integration_resolver import IntegrationResolver, ResolvedIntegration
 from app.services.integrations.user_integration_status import (
+    announce_integration_changed,
+    publish_tools_setup,
     update_user_integration_status,
 )
 from app.services.integrations.user_integrations import (
@@ -46,6 +54,8 @@ from app.services.mcp.device_connector import DeviceConnector
 from app.services.mcp.mcp_client_pool import get_mcp_client_pool
 from app.services.mcp.mcp_errors import (
     MCPAuthorizationRequiredError,
+    MCPIntegrationNotFoundError,
+    OAuthGrantLockUnavailableError,
     StepUpAuthRequiredError,
     is_terminal_auth_failure,
 )
@@ -55,6 +65,7 @@ from app.services.mcp.mcp_tools_service import (
     store_mcp_tools,
 )
 from app.services.mcp.oauth_discovery import discover_oauth_config, probe_mcp_connection
+from app.services.mcp.oauth_session_auth import StoredOAuthTokenAuth
 from app.services.mcp.resilient_adapter import ResilientLangChainAdapter
 from app.services.mcp.token_management import (
     revoke_integration_tokens,
@@ -76,7 +87,7 @@ from app.services.providers.provider_credentials_service import (
 )
 from app.utils.background_tasks import spawn_background_task
 from app.utils.mcp_utils import wrap_tools_with_null_filter
-from app.utils.url_safety import assert_endpoint_url_allowed
+from app.utils.url_safety import assert_endpoint_url_allowed, assert_may_carry_credentials
 from shared.py.wide_events import log, log_context, spawn_logged_task
 
 
@@ -215,63 +226,7 @@ class MCPClient:
         else:
             server_config["transport"] = "streamable-http"
 
-        # Check for stored tokens: bearer first (user-provided), then OAuth
-        # Bearer tokens can be stored even when requires_auth=False
-        stored_token = await self.token_store.get_bearer_token(integration_id)
-        token_source = "bearer"  # nosec B105
-
-        # If no bearer token, try OAuth token (only if auth is required)
-        if not stored_token and mcp_config.requires_auth:
-            # Check if OAuth token is expiring soon and try to refresh
-            if await self.token_store.is_token_expiring_soon(integration_id):
-                log.info(
-                    f"{LogTag.MCP} Token expiring soon, attempting refresh",
-                    integration_id=integration_id,
-                )
-                await self._try_refresh_token(integration_id, mcp_config)
-
-            stored_token = await self.token_store.get_oauth_token(integration_id)
-            token_source = "oauth"  # nosec B105
-
-        if stored_token:
-            log.set_ns(
-                "mcp",
-                operation="connect",
-                server_id=integration_id,
-                transport=server_config.get("transport"),
-            )
-            log.info(
-                f"{LogTag.MCP} Retrieved stored token",
-                integration_id=integration_id,
-                token_source=token_source,
-                token_length=len(stored_token),
-            )
-            # Strip Bearer prefix if present - mcp-use adds it automatically
-            raw_token = stored_token
-            if stored_token.lower().startswith("bearer "):
-                raw_token = stored_token[7:]
-
-            # Primary: Pass token via auth config
-            server_config["auth"] = raw_token
-
-            # Fallback: Also pass via headers for servers where mcp-use OAuth
-            # discovery fails (e.g., Smithery servers that don't expose
-            # .well-known/oauth-authorization-server endpoints)
-            server_config["headers"] = {"Authorization": f"Bearer {raw_token}"}
-        elif mcp_config.requires_auth:
-            log.warning(
-                f"{LogTag.MCP} _build_config: no stored token, but requires_auth=True for user — raising 'OAuth authorization required'",
-                integration_id=integration_id,
-                user_id=self.user_id,
-            )
-            raise MCPAuthorizationRequiredError(integration_id)
-        else:
-            # No auth required and no bearer token - set auth to None
-            log.info(
-                f"{LogTag.MCP} _build_config: no auth required, connecting unauthenticated",
-                integration_id=integration_id,
-            )
-            server_config["auth"] = None
+        await self._apply_auth(server_config, integration_id, mcp_config)
 
         # Composio gateway auth is a platform x-api-key header, not per-user
         # OAuth; requires_auth stays False because there is no user credential.
@@ -286,6 +241,53 @@ class MCPClient:
                 server_config.setdefault("headers", {})["x-api-key"] = composio_api_key
 
         return {"mcpServers": {integration_id: server_config}}
+
+    async def _apply_auth(
+        self, server_config: MCPUseServerConfig, integration_id: str, mcp_config: MCPConfig
+    ) -> None:
+        """Set the session's auth: a user's bearer token, else OAuth read per request, else none."""
+        bearer_token = await self.token_store.get_bearer_token(integration_id)
+        if bearer_token:
+            # Strip Bearer prefix if present - mcp-use adds it automatically
+            raw_token = (
+                bearer_token[7:] if bearer_token.lower().startswith("bearer ") else bearer_token
+            )
+            server_config["auth"] = raw_token
+            # Also sent as a header for servers where mcp-use's OAuth discovery
+            # fails (e.g. Smithery servers with no .well-known endpoints).
+            server_config["headers"] = {"Authorization": f"Bearer {raw_token}"}
+        elif not mcp_config.requires_auth:
+            log.info(
+                f"{LogTag.MCP} _build_config: no auth required, connecting unauthenticated",
+                integration_id=integration_id,
+            )
+            server_config["auth"] = None
+            return
+        elif await self.oauth_access_token(integration_id, mcp_config):
+            # The session outlives its access token, so it reads the current one per request.
+            server_config["auth"] = StoredOAuthTokenAuth(
+                functools.partial(self.oauth_access_token, integration_id, mcp_config)
+            )
+        else:
+            log.warning(
+                f"{LogTag.MCP} _build_config: no stored token, but requires_auth=True for user — raising 'OAuth authorization required'",
+                integration_id=integration_id,
+                user_id=self.user_id,
+            )
+            raise MCPAuthorizationRequiredError(integration_id)
+
+        await assert_may_carry_credentials(mcp_config.server_url)
+        log.set_ns(
+            "mcp",
+            operation="connect",
+            server_id=integration_id,
+            transport=server_config.get("transport"),
+        )
+        log.info(
+            f"{LogTag.MCP} Retrieved stored token",
+            integration_id=integration_id,
+            token_source="bearer" if bearer_token else "oauth",
+        )
 
     async def connect(self, integration_id: str) -> list[BaseTool]:
         """Connect to an MCP server and return LangChain tools, deduplicating concurrent connects.
@@ -438,7 +440,15 @@ class MCPClient:
         )
         return result
 
-    async def _reset_to_disconnected(self, integration_id: str) -> None:
+    async def _signed_out_status(self, integration_id: str) -> IntegrationStatus:
+        """Say how a credential that no longer works reads: expired once it ever connected, else never set up."""
+        if await user_integration_repository.has_connected_before(self.user_id, integration_id):
+            return IntegrationStatus.EXPIRED
+        return IntegrationStatus.CREATED
+
+    async def _reset_to_disconnected(
+        self, integration_id: str, *, status: IntegrationStatus = IntegrationStatus.CREATED
+    ) -> None:
         """Tear down a dead integration: Mongo status, PG creds, DCR client, Redis cache.
 
         Each step is swallowed so one failure doesn't block the rest.
@@ -457,7 +467,7 @@ class MCPClient:
                 )
 
         await _swallow(
-            update_user_integration_status(self.user_id, integration_id, "created"),
+            update_user_integration_status(self.user_id, integration_id, status),
             "mongo status reset",
         )
         await _swallow(
@@ -685,7 +695,9 @@ class MCPClient:
         labelled.append(
             (
                 "update_status_connected",
-                update_user_integration_status(self.user_id, integration_id, "connected"),
+                update_user_integration_status(
+                    self.user_id, integration_id, IntegrationStatus.CONNECTED
+                ),
             )
         )
         await self._await_logged(integration_id, labelled)
@@ -739,6 +751,11 @@ class MCPClient:
         # store_tools; bust once more now that tools are persisted so a concurrent
         # read can't cache an empty-but-connected catalog for the TTL.
         await invalidate_user_integration_caches(self.user_id)
+        # A connect after OAuth ends its "Setting up tools" here; any other connect re-announces the tools.
+        if not await publish_tools_setup(
+            self.user_id, integration_id, ToolsSetup.READY, only_from=ToolsSetup.RUNNING
+        ):
+            await announce_integration_changed(self.user_id, integration_id)
 
     async def _handle_connect_failure(
         self,
@@ -771,7 +788,9 @@ class MCPClient:
                     user_id=self.user_id,
                 )
                 return None
-            await update_user_integration_status(self.user_id, integration_id, "created")
+            await update_user_integration_status(
+                self.user_id, integration_id, await self._signed_out_status(integration_id)
+            )
             log.warning(
                 f"{LogTag.MCP} OAuth authorization required for",
                 integration_id=integration_id,
@@ -859,15 +878,17 @@ class MCPClient:
                     error=str(e),
                     error_type=type(e).__name__,
                 )
-            await self._reset_to_disconnected(integration_id)
-        else:
-            log.warning(
-                f"{LogTag.MCP} Transient connection failure — keeping "
-                f"connected status so next attempt retries with current tokens",
-                integration_id=integration_id,
-                error=str(e),
-                error_type=type(e).__name__,
+            await self._reset_to_disconnected(
+                integration_id, status=await self._signed_out_status(integration_id)
             )
+            raise MCPAuthorizationRequiredError(integration_id) from e
+        log.warning(
+            f"{LogTag.MCP} Transient connection failure — keeping "
+            f"connected status so next attempt retries with current tokens",
+            integration_id=integration_id,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
         return None
 
     async def _do_connect(self, integration_id: str) -> list[BaseTool]:
@@ -875,7 +896,7 @@ class MCPClient:
         # Resolve integration from platform config or MongoDB
         resolved = await IntegrationResolver.resolve(integration_id)
         if not resolved or not resolved.mcp_config:
-            raise ValueError(f"MCP integration {integration_id} not found")
+            raise MCPIntegrationNotFoundError(integration_id)
 
         mcp_config = resolved.mcp_config
         is_custom = resolved.source == "custom"
@@ -1070,16 +1091,17 @@ class MCPClient:
 
         Handshake, tools/list, schema conversion and indexing can take 5-15s for
         servers like posthog (339 tools), and the already-authenticated user
-        shouldn't wait on it.
+        shouldn't wait on it. The integration's tools_setup says when it ends, so
+        the page waiting on its tools stops waiting on a failure or timeout too.
         """
+        await publish_tools_setup(self.user_id, integration_id, ToolsSetup.RUNNING)
 
         async def _bg_connect_after_oauth() -> None:
+            # Tools already in memory are returned without a discovery to report them ready.
+            warm = integration_id in self._tools
             try:
-                await self.connect(integration_id)
-                log.info(
-                    f"{LogTag.MCP} background connect after OAuth succeeded",
-                    integration_id=integration_id,
-                )
+                async with asyncio.timeout(MCP_TOOLS_SETUP_TIMEOUT_SECONDS):
+                    await self.connect(integration_id)
             except Exception as e:
                 is_auth_error = "401" in str(e) or "authentication" in str(e).lower()
                 terminal = is_terminal_auth_failure(e) or is_auth_error
@@ -1091,6 +1113,16 @@ class MCPClient:
                 )
                 if terminal:
                     await self._reset_to_disconnected(integration_id)
+                await publish_tools_setup(self.user_id, integration_id, ToolsSetup.FAILED)
+                return
+            log.info(
+                f"{LogTag.MCP} background connect after OAuth succeeded",
+                integration_id=integration_id,
+            )
+            if warm:
+                await publish_tools_setup(
+                    self.user_id, integration_id, ToolsSetup.READY, only_from=ToolsSetup.RUNNING
+                )
 
         bg_task = _spawn_background(_bg_connect_after_oauth(), f"oauth_bg_connect_{integration_id}")
         if bg_task is None:
@@ -1098,10 +1130,48 @@ class MCPClient:
             # we don't silently lose the connect.
             await _bg_connect_after_oauth()
 
-    async def _try_refresh_token(self, integration_id: str, mcp_config: MCPConfig) -> bool:
-        """Attempt to refresh OAuth token using stored refresh_token."""
+    async def _try_refresh_token(
+        self, integration_id: str, mcp_config: MCPConfig, rejected: str | None = None
+    ) -> bool:
+        """Refresh the grant under its cross-replica lock; True when a new access token is stored.
+
+        rejected is the token that failed (None: the one stored now). A holder that
+        replaced it while this waited for the lock already spent the rotating refresh
+        token, so its token is reused instead of refreshing again.
+        """
+        failed = rejected or await self.token_store.get_oauth_token(integration_id)
+        # Discovery runs before the lease so the critical section is the 30s token POST alone.
         oauth_config = await discover_oauth_config(self.token_store, integration_id, mcp_config)
-        return await try_refresh_token(self.token_store, integration_id, mcp_config, oauth_config)
+        async with self.token_store.grant_lock(integration_id).hold() as held:
+            if not held:
+                raise OAuthGrantLockUnavailableError(integration_id)
+            current = await self.token_store.get_oauth_token(integration_id)
+            if current is not None and current != failed:
+                return True
+            return await try_refresh_token(
+                self.token_store, integration_id, mcp_config, oauth_config
+            )
+
+    async def oauth_access_token(
+        self, integration_id: str, mcp_config: MCPConfig, rejected: str | None = None
+    ) -> str | None:
+        """Return the integration's usable OAuth access token, refreshing it once it expired or was rejected.
+
+        rejected is a token the server just answered 401 to; any other stored token is
+        returned as is.
+        """
+        current = await self.token_store.get_oauth_token(integration_id)
+        if current is not None and current != rejected:
+            return current
+        if await self.token_store.get_refresh_token(integration_id) is None:
+            return None
+        log.info(
+            f"{LogTag.MCP} Access token expired or rejected, refreshing",
+            integration_id=integration_id,
+            rejected=rejected is not None,
+        )
+        await self._try_refresh_token(integration_id, mcp_config, current)
+        return await self.token_store.get_oauth_token(integration_id)
 
     async def drop_local(self, integration_id: str) -> None:
         """Close this process's session for an integration and rename the peers it forced a prefix on.
@@ -1343,6 +1413,31 @@ async def get_mcp_client(user_id: str) -> MCPClient:
     """Get MCP client for a user from the pool."""
     pool = await get_mcp_client_pool()
     return await pool.get(user_id)
+
+
+class McpToolOwner(NamedTuple):
+    client: MCPClient
+    integration_id: str
+
+
+async def mcp_tool_owner(user_id: str, tool_name: str) -> McpToolOwner | None:
+    """Return the user's connected MCP integration exposing tool_name; execute and tool cards both resolve through this.
+
+    None when no connected MCP exposes it, or when the user's MCP client is
+    unavailable: an MCP outage must not take down registry or Composio tools.
+    """
+    try:
+        client = await get_mcp_client(user_id=user_id)
+    except Exception as e:
+        log.warning(
+            f"{LogTag.MCP} MCP client unavailable for a tool owner lookup",
+            user_id=user_id,
+            tool_name=tool_name,
+            error_type=type(e).__name__,
+        )
+        return None
+    integration_id = await client.resolve_tool_owner(tool_name)
+    return None if integration_id is None else McpToolOwner(client, integration_id)
 
 
 async def drop_local_sessions(integration_id: str, user_ids: Iterable[str]) -> None:

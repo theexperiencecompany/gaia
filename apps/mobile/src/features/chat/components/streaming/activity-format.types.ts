@@ -1,22 +1,16 @@
-import type { ApprovalStatus, SubagentGroupData } from "@gaia/shared/chat";
-
-/** A single tool call inside a turn's chronological activity feed. */
-export interface ActivityToolCall {
-  tool_call_id?: string;
-  tool_name?: string;
-  tool_category?: string;
-  message?: string;
-  inputs?: Record<string, unknown>;
-  output?: string;
-  integration_name?: string;
-  icon_url?: string;
-  show_category?: boolean;
-  /** Model thinking for this step — renders as a Thinking row, not a tool. */
-  reasoning?: string;
-  status?: "running" | "done" | "error";
-}
+import type {
+  ToolCallReasoningStep,
+  ToolCallsDataEntryData,
+} from "@gaia/shared/api/generated";
+import type { ApprovalEnd, SubagentGroupData } from "@gaia/shared/chat";
 
 export type ActivityStatus = "running" | "done" | "error";
+
+/** A tool call or thinking step in a turn's activity feed; streamed partials merge by id, so any field may be missing yet. */
+export type ActivityToolCall = Partial<ToolCallsDataEntryData> &
+  Partial<Pick<ToolCallReasoningStep, "reasoning">> & {
+    status?: ActivityStatus;
+  };
 
 /**
  * SubagentGroupData plus task/result lifted off the originating handoff/spawn
@@ -38,5 +32,5 @@ export interface ApprovalLookup {
   /** tool_call_ids currently blocked on a pending approval. */
   pendingToolCallIds: Set<string>;
   /** Settled decisions keyed by tool_call_id — rendered as outcome chips. */
-  statusByToolCallId: Map<string, ApprovalStatus>;
+  statusByToolCallId: Map<string, ApprovalEnd>;
 }

@@ -1,30 +1,7 @@
 import type {
   IntegrationConnectionData,
-  IntegrationManagedBy,
   IntegrationStatusValue,
 } from "../types";
-
-/** Overlay a separately-fetched server status on the catalog's last-known status. */
-export function reconcileIntegrationStatus(
-  snapshotStatus: IntegrationStatusValue,
-  connected: boolean | undefined,
-  managedBy: IntegrationManagedBy | undefined,
-  requiresAuth: boolean | undefined,
-): IntegrationStatusValue {
-  if (connected === undefined) return snapshotStatus;
-  if (connected && snapshotStatus !== "connected") {
-    return "connected";
-  }
-  if (
-    !connected &&
-    snapshotStatus === "connected" &&
-    managedBy === "mcp" &&
-    requiresAuth
-  ) {
-    return "created";
-  }
-  return snapshotStatus;
-}
 
 /**
  * How the integrations UI presents one integration's connection state.
@@ -74,7 +51,7 @@ export type ConnectionPromptState = IntegrationConnectionState | "add_account";
  * Messages streamed before either flag existed fall back to the list.
  */
 export function connectionPromptState(
-  prompt: Pick<IntegrationConnectionData, "expired" | "add_account">,
+  prompt: Partial<Pick<IntegrationConnectionData, "expired" | "add_account">>,
   status: IntegrationStatusValue | string | undefined,
 ): ConnectionPromptState {
   if (prompt.expired) return "expired";

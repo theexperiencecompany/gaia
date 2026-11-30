@@ -35,6 +35,7 @@ from app.constants.llm import (
     BUDGET_STOP_METADATA_KEY,
     BUDGET_WRAPUP_REMAINING_FRACTION,
     DEFAULT_MAX_TOKENS,
+    LEDGER_WRAPUP_NOTICE,
     PRO_MONTHLY_BUDGET_HEADS_UP_FRACTION,
     PRO_MONTHLY_COST_BUDGET_USD,
     PROVIDER_NAME_METADATA_KEY,
@@ -57,6 +58,7 @@ from app.services.limit_upsell import LimitHitOrigin
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import LimitWindow
 from shared.py.wide_events import log
+from tests.helpers import emitted_log_records
 
 #: A stored lane, whole: to_configurable writes every key, so a fixture must too.
 _LANE: dict[str, object] = {
@@ -315,6 +317,17 @@ async def test_the_provider_calls_wall_time_reaches_the_ledger_in_milliseconds()
         await mw.aafter_model(_state(_ai()), None)
 
     assert record.await_args.kwargs["context"].duration_ms == 50.12
+
+
+async def test_the_llm_call_log_line_carries_the_provider_calls_wall_time() -> None:
+    mw = LLMAccountingMiddleware(agent_name="comms_agent")
+
+    with _metered_env([100.0, 100.0501234]), emitted_log_records() as records:
+        await mw.awrap_model_call(_model_request(), _answering_handler)
+        await mw.aafter_model(_state(_ai()), None)
+
+    (line,) = [record for record in records if record["message"] == "llm_call"]
+    assert line["extra"]["duration_ms"] == 50.12
 
 
 async def test_the_dev_unlimited_flag_lets_the_model_call_through(
@@ -882,6 +895,99 @@ async def test_a_budget_check_failure_fails_open_and_still_runs_the_model() -> N
     )
 
 
+class _RecordingLedger:
+    """A spend ledger that remembers what each call booked, at its cap once it holds winds_down_at."""
+
+    def __init__(self, winds_down_at: float = 0.8) -> None:
+        self.booked: list[float] = []
+        self.winds_down_at = winds_down_at
+
+    async def book(self, cost_usd: float) -> None:
+        self.booked.append(cost_usd)
+
+    def winding_down(self) -> bool:
+        return sum(self.booked) >= self.winds_down_at
+
+
+async def test_a_ledger_run_at_its_cap_is_sent_with_no_tools_so_it_must_answer() -> None:
+    """A scout learn told to wrap up kept calling tools, hit the stop and never wrote its report."""
+    ledger = _RecordingLedger(winds_down_at=0.08)
+    ledger.booked.append(0.085)
+    mw = LLMAccountingMiddleware(agent_name="brief_scout", ledger=ledger)
+    captured, handler = _recording_handler()
+    request = ModelRequest(
+        model=cast(Any, None),
+        messages=[HumanMessage(content="hi")],
+        tools=[{"name": "list_issues"}],
+    )
+    with patch.object(accounting, "current_run_config", lambda: CONFIG):
+        response = await mw.awrap_model_call(request, handler)
+
+    [sent] = captured
+    assert (sent.tools, sent.messages[-1].content) == ([], LEDGER_WRAPUP_NOTICE)
+    assert response.result == [AIMessage(content="ok")]
+
+
+async def test_a_ledger_run_with_headroom_is_sent_as_asked() -> None:
+    ledger = _RecordingLedger(winds_down_at=0.08)
+    ledger.booked.append(0.05)
+    mw = LLMAccountingMiddleware(agent_name="brief_scout", ledger=ledger)
+    captured, handler = _recording_handler()
+    with patch.object(accounting, "current_run_config", lambda: CONFIG):
+        await mw.awrap_model_call(_model_request(), handler)
+
+    [sent] = captured
+    assert [m.content for m in sent.messages] == ["hi"]
+
+
+async def test_a_ledger_run_books_its_spend_there_and_never_into_the_users_allowance() -> None:
+    """Scouts charged the user's day window and starved the free brief writer that ran after them."""
+    ledger = _RecordingLedger()
+    mw = LLMAccountingMiddleware(agent_name="brief_scout", ledger=ledger)
+    config_patch, cost_patch, _ = _accounting_env(_LEDGER_CONFIG)
+    with (
+        config_patch,
+        cost_patch,
+        patch.object(llm_metering, "record_model_call_usage", AsyncMock()) as usage,
+    ):
+        await mw.abefore_model({"messages": []}, None)
+        await mw.aafter_model(_state(_ai(input_tokens=100, output_tokens=20)), None)
+
+    assert ledger.booked == [pytest.approx(0.12)]
+    assert usage.await_args.kwargs["charge_to_budget"] is False
+
+
+async def test_a_ledger_run_is_recorded_as_background_cost() -> None:
+    config_patch, cost_patch, usage_patch = _accounting_env(_LEDGER_CONFIG)
+    mw = LLMAccountingMiddleware(agent_name="brief_scout", ledger=_RecordingLedger())
+    with (
+        config_patch,
+        cost_patch,
+        usage_patch,
+        patch.object(accounting, "record_llm_call", AsyncMock(return_value=0.5)) as record,
+    ):
+        await mw.abefore_model({"messages": []}, None)
+        await mw.aafter_model(_state(_ai()), None)
+
+    context = record.await_args.kwargs["context"]
+    assert (context.background, context.charge_to_budget) == (True, False)
+
+
+async def test_a_ledger_run_is_not_stopped_by_the_users_budget_wall() -> None:
+    wall = AsyncMock(return_value=BudgetCheck(cost_budget.BudgetWall.DAILY_USAGE, 9.0, None))
+    mw = LLMAccountingMiddleware(agent_name="brief_scout", ledger=_RecordingLedger())
+    captured, handler = _recording_handler()
+    with (
+        patch.object(accounting, "current_run_config", lambda: CONFIG),
+        patch.object(accounting, "get_budget_stop_reason", wall),
+    ):
+        response = await mw.awrap_model_call(_model_request(), handler)
+
+    assert response.result == [AIMessage(content="ok")]
+    assert len(captured) == 1
+    wall.assert_not_awaited()
+
+
 async def _run_stopped_call(check: BudgetCheck) -> list[Any]:
     """Drive one stopped call; return the streamed frames."""
     frames: list[Any] = []
@@ -1143,6 +1249,8 @@ async def test_the_llm_call_event_carries_the_per_step_attribution() -> None:
         "cached_tokens": 40,
         "output_tokens": 20,
         "reasoning_tokens": 0,
+        # No awrap_model_call ran, so no provider call was timed.
+        "duration_ms": None,
         "cost_usd": pytest.approx(0.14),
         "cost_source": "table",
         "step_index": 1,

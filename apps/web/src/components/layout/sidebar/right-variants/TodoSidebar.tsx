@@ -1,11 +1,11 @@
 "use client";
 
-import { Button } from "@heroui/button";
 import { Delete02Icon } from "@icons";
 import { isTrackedTodo } from "@shared/todos";
 import { formatDistanceToNow } from "date-fns";
 import Link from "next/link";
 import type React from "react";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { PanelRowGroup } from "@/components/shared/PanelRowGroup";
 import { SidebarContent, SidebarFooter } from "@/components/ui/sidebar";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
@@ -51,7 +51,7 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
     handleFieldChange,
     handleWorkflowLinked,
   } = useTodoSidebar({ todo, onUpdate, onDelete });
-  const userTimezone = user?.timezone;
+  const userTimezone = user?.timezone ?? undefined;
 
   if (!todo) return null;
 
@@ -116,12 +116,8 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
           {/* Editable Fields */}
           <div className="py-2">
             <TodoFieldsRow
-              priority={todo.priority}
-              projectId={todo.project_id ?? undefined}
+              todo={todo}
               projects={projects}
-              dueDate={todo.due_date ?? undefined}
-              dueDateTimezone={todo.due_date_timezone ?? undefined}
-              labels={todo.labels}
               onPriorityChange={(priority: Priority) =>
                 handleFieldChange("priority", priority)
               }
@@ -173,17 +169,16 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
 
           <div className="flex items-center gap-2">
             {isTrackedTodo(todo) && <OpenTodoChatButton todoId={todo.id} />}
-            <Button
+            <GaiaButton
+              variant="danger-soft"
               type="button"
               isIconOnly
-              color="danger"
               size="sm"
-              variant="flat"
               onPress={handleDelete}
               aria-label="Delete todo"
             >
               <Delete02Icon className="size-5" />
-            </Button>
+            </GaiaButton>
           </div>
         </div>
       </SidebarFooter>

@@ -1,5 +1,10 @@
-import { Chip } from "@heroui/chip";
+import { Chip } from "@heroui/react";
 import { CheckmarkCircle02Icon } from "@icons";
+import {
+  FIXED_LOCALE,
+  formatRelativeDate,
+  formatTime as formatTimeOfDay,
+} from "@shared/utils";
 import { Gmail } from "@/components/shared/icons";
 import type { EmailSentData } from "@/types/features/mailTypes";
 
@@ -7,23 +12,23 @@ interface EmailSentCardProps {
   emailSentData: EmailSentData;
 }
 
-const formatTime = (timestamp?: string) => {
+const SECONDS_PER_HOUR = 3600;
+
+const formatClockOf = (timestamp: string) =>
+  formatTimeOfDay(timestamp, { locale: FIXED_LOCALE });
+
+const formatTime = (timestamp: string | null | undefined) => {
   if (!timestamp) return "Just now";
-
-  const date = new Date(timestamp);
-  const now = new Date();
-  const diffInSeconds = (now.getTime() - date.getTime()) / 1000;
-
-  if (diffInSeconds < 60) return "Just now";
-  if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)}m ago`;
-  return date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
+  const secondsAgo = (Date.now() - new Date(timestamp).getTime()) / 1000;
+  return secondsAgo < SECONDS_PER_HOUR
+    ? formatRelativeDate(timestamp, { locale: FIXED_LOCALE })
+    : formatClockOf(timestamp);
 };
 
 export default function EmailSentCard({ emailSentData }: EmailSentCardProps) {
+  // Only a sent stored draft carries the send receipt; a sent compose card has just its fields.
+  const receipt = "message" in emailSentData ? emailSentData : undefined;
+  const recipients = receipt?.recipients;
   return (
     <div className="w-full min-w-fit max-w-xs rounded-2xl bg-green-900/20 p-4 text-white">
       {/* Header */}
@@ -33,8 +38,8 @@ export default function EmailSentCard({ emailSentData }: EmailSentCardProps) {
           <CheckmarkCircle02Icon className="h-5 w-5 text-green-400" />
           <span className="text-sm font-medium text-green-400">Email Sent</span>
         </div>
-        <Chip size="sm" variant="flat" color="success" className="text-xs">
-          {formatTime(emailSentData.timestamp)}
+        <Chip size="sm" variant="soft" color="success" className="text-xs">
+          {formatTime(receipt?.timestamp)}
         </Chip>
       </div>
 
@@ -47,17 +52,19 @@ export default function EmailSentCard({ emailSentData }: EmailSentCardProps) {
           </div>
         )}
 
-        {emailSentData.recipients && emailSentData.recipients.length > 0 && (
+        {recipients && recipients.length > 0 && (
           <div className="text-sm">
             <span className="text-gray-400">To: </span>
             <span className="text-gray-200">
-              {emailSentData.recipients.join(", ")}
+              {typeof recipients === "string"
+                ? recipients
+                : recipients.join(", ")}
             </span>
           </div>
         )}
 
         <div className="text-sm font-medium text-green-400">
-          {emailSentData.message}
+          {receipt?.message}
         </div>
       </div>
     </div>

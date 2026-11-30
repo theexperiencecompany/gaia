@@ -1,19 +1,21 @@
 "use client";
 
-import { Button } from "@heroui/button";
-import { Tooltip } from "@heroui/tooltip";
+import { Tooltip } from "@heroui/react";
 import { PlayIcon } from "@icons";
+import type { ImageProps } from "next/image";
 import { SiteLink } from "@/components/seo/SiteLink";
+import { overlayVariants } from "@/components/shared/controlVariants";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
+import type { SelectedWorkflowData } from "@/stores/composerStore.types";
 import type {
   CommunityWorkflow,
   IntegrationRef,
-  PublicWorkflowStep,
-  TriggerConfigDraft,
+  UseCase,
   Workflow,
 } from "@/types/features/workflowTypes";
-import type { ContentCreator } from "@/types/shared/contentTypes";
 import { formatRunCount } from "@/utils/formatters";
+import { WORKFLOW_CARD_ICON_SIZE } from "../../constants/workflowIconStyle";
 import { getTriggerDisplayInfo } from "../../triggers/utils";
 import { isSystemCreator } from "../../utils/creator";
 import { useWorkflowCardActions } from "./useWorkflowCardActions";
@@ -36,27 +38,12 @@ type WorkflowCardAction =
   | "none";
 
 interface UnifiedWorkflowCardProps {
-  // Core data - accepts either full Workflow or simplified data
+  // Core data: one of a user workflow, a community workflow, a use case or a
+  // workflow attached to the composer
   workflow?: Workflow;
   communityWorkflow?: CommunityWorkflow;
-  // Simplified props for direct use (alternative to workflow objects)
-  title?: string;
-  description?: string;
-  steps?: PublicWorkflowStep[];
-  /** User-chosen icon slug (gaia-icons component name) */
-  icon?: string | null;
-  /** Hex color for the user-chosen icon */
-  iconColor?: string | null;
-  /** Built-in workflow key — keeps "add" idempotent with the provisioner */
-  systemWorkflowKey?: string | null;
-  /** The trigger this card advertises, reproduced on add */
-  triggerConfig?: TriggerConfigDraft;
-  /** Author, for cards built from flat props rather than a workflow object */
-  creator?: ContentCreator;
-  totalExecutions?: number;
-  slug?: string;
-  prompt?: string;
-  actionType?: "prompt" | "workflow";
+  useCase?: UseCase;
+  selectedWorkflow?: SelectedWorkflowData;
 
   // Display configuration
   variant?: WorkflowVariant;
@@ -66,6 +53,8 @@ interface UnifiedWorkflowCardProps {
   showCreator?: boolean;
   useBlurEffect?: boolean;
   showDescriptionAsTooltip?: boolean;
+  /** Eager for a card in the first viewport: its icons and avatar load with the page. */
+  imageLoading?: ImageProps["loading"];
 
   // Action configuration
   primaryAction?: WorkflowCardAction;
@@ -88,14 +77,13 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
   const {
     workflow,
     communityWorkflow,
-    description: propDescription,
-    slug,
-    prompt,
-    actionType: propActionType,
+    useCase,
+    selectedWorkflow,
     variant = "explore",
     showExecutions = true,
     useBlurEffect = false,
     showDescriptionAsTooltip = false,
+    imageLoading,
     onCardClick,
     onActionComplete,
     actionButtonLabel,
@@ -137,10 +125,10 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
       communityWorkflow,
       title,
       displayDescription,
-      description: propDescription,
+      description: selectedWorkflow?.description ?? useCase?.description,
       steps,
-      slug,
-      prompt,
+      slug: useCase?.slug,
+      prompt: useCase?.prompt,
       variant,
       sourceTriggerConfig,
       systemWorkflowKey,
@@ -153,7 +141,7 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
   const buttonConfig = getButtonConfig(
     resolvedAction,
     actionButtonLabel,
-    propActionType,
+    useCase?.action_type,
   );
 
   // Render tool icons using the shared component
@@ -162,8 +150,9 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
       steps={steps}
       icon={customIcon}
       iconColor={customIconColor}
-      iconSize={25}
+      iconSize={WORKFLOW_CARD_ICON_SIZE}
       maxIcons={3}
+      loading={imageLoading}
     />
   );
 
@@ -220,7 +209,11 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
         <div className="mt-1 flex items-center justify-between gap-2">
           <div className="min-w-0 space-y-1">
             {shouldShowCreator && creator && (
-              <CreatorAvatar creator={creator} showName />
+              <CreatorAvatar
+                creator={creator}
+                showName
+                loading={imageLoading}
+              />
             )}
 
             {shouldShowTrigger && triggerDisplay && (
@@ -266,7 +259,7 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
               >
                 <WorkflowActionButton
                   label={buttonConfig.label}
-                  isLoading={isLoading}
+                  isPending={isLoading}
                   onPress={handlePrimaryAction}
                   variant={buttonConfig.variant}
                 />
@@ -279,18 +272,18 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
   );
 
   return showDescriptionAsTooltip ? (
-    <Tooltip
-      content={workflow?.prompt || displayDescription}
-      placement="top"
-      className="max-w-xs"
-      showArrow
-      classNames={{
-        content: "bg-zinc-800 p-4 rounded-3xl",
-      }}
-      delay={200}
-      closeDelay={0}
-    >
-      {cardContent}
+    <Tooltip delay={200} closeDelay={0}>
+      <Tooltip.Trigger className="block w-full">{cardContent}</Tooltip.Trigger>
+      <Tooltip.Content
+        placement="top"
+        showArrow
+        className={overlayVariants({
+          surface: "raised",
+          className: "max-w-xs rounded-3xl",
+        })}
+      >
+        <div className="p-2">{workflow?.prompt || displayDescription}</div>
+      </Tooltip.Content>
     </Tooltip>
   ) : (
     cardContent
@@ -298,20 +291,13 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
 }
 
 // Resolve the card's display data and settings from the various supported prop
-// shapes (full Workflow, CommunityWorkflow, or simplified direct props).
+// shapes (full Workflow, CommunityWorkflow, UseCase or a composer-attached workflow).
 function deriveWorkflowCardConfig(props: UnifiedWorkflowCardProps) {
   const {
     workflow,
     communityWorkflow,
-    title: propTitle,
-    description: propDescription,
-    steps: propSteps,
-    icon: propIcon,
-    iconColor: propIconColor,
-    systemWorkflowKey: propSystemWorkflowKey,
-    triggerConfig: propTriggerConfig,
-    creator: propCreator,
-    totalExecutions: propTotalExecutions,
+    useCase,
+    selectedWorkflow,
     variant = "explore",
     showTrigger,
     showActivationStatus = false,
@@ -322,23 +308,36 @@ function deriveWorkflowCardConfig(props: UnifiedWorkflowCardProps) {
     missingIntegrations: propMissingIntegrations,
   } = props;
 
-  const title = propTitle || workflow?.title || communityWorkflow?.title || "";
+  const title =
+    selectedWorkflow?.title ||
+    useCase?.title ||
+    workflow?.title ||
+    communityWorkflow?.title ||
+    "";
   const displayDescription =
-    propDescription ||
+    selectedWorkflow?.description ||
+    useCase?.description ||
     workflow?.description ||
     communityWorkflow?.description ||
     "";
-  const steps = propSteps || workflow?.steps || communityWorkflow?.steps || [];
-  const customIcon = propIcon ?? workflow?.icon ?? communityWorkflow?.icon;
+  const steps =
+    selectedWorkflow?.steps ||
+    useCase?.steps ||
+    workflow?.steps ||
+    communityWorkflow?.steps ||
+    [];
+  const customIcon = useCase?.icon ?? workflow?.icon ?? communityWorkflow?.icon;
   const customIconColor =
-    propIconColor ?? workflow?.icon_color ?? communityWorkflow?.icon_color;
+    useCase?.icon_color ??
+    workflow?.icon_color ??
+    communityWorkflow?.icon_color;
   const totalExecutions =
-    propTotalExecutions ??
+    useCase?.total_executions ??
     workflow?.total_executions ??
     communityWorkflow?.total_executions ??
     0;
   const creator =
-    propCreator || communityWorkflow?.creator || workflow?.creator;
+    useCase?.creator || communityWorkflow?.creator || workflow?.creator;
 
   const shouldShowTrigger = showTrigger ?? (variant === "user" && !!workflow);
   // A byline credits a community author; our own workflows don't need one.
@@ -354,11 +353,11 @@ function deriveWorkflowCardConfig(props: UnifiedWorkflowCardProps) {
     propMissingIntegrations ?? workflow?.missing_integrations;
   const isClickable = !!href || onCardClick || resolvedAction !== "none";
   const systemWorkflowKey =
-    propSystemWorkflowKey ??
+    useCase?.system_workflow_key ??
     communityWorkflow?.system_workflow_key ??
     undefined;
   const sourceTriggerConfig =
-    propTriggerConfig ?? communityWorkflow?.trigger_config ?? undefined;
+    useCase?.trigger_config ?? communityWorkflow?.trigger_config ?? undefined;
 
   return {
     title,
@@ -399,7 +398,7 @@ function getButtonConfig(
   action: WorkflowCardAction,
   customLabel?: string,
   propActionType?: "prompt" | "workflow",
-): { label: string; variant: "primary" | "flat" } {
+): { label: string; variant: "primary" | "accent-soft" } {
   if (customLabel) {
     return { label: customLabel, variant: "primary" };
   }
@@ -411,13 +410,13 @@ function getButtonConfig(
 
   switch (action) {
     case "run":
-      return { label: "Run", variant: "flat" };
+      return { label: "Run", variant: "accent-soft" };
     case "create":
       return { label: "Create", variant: "primary" };
     case "insert-prompt":
       return { label: "Insert Prompt", variant: "primary" };
     case "navigate":
-      return { label: "View", variant: "flat" };
+      return { label: "View", variant: "accent-soft" };
     default:
       return { label: "Try", variant: "primary" };
   }
@@ -426,31 +425,29 @@ function getButtonConfig(
 // Unified action button component
 interface WorkflowActionButtonProps {
   label: string;
-  isLoading: boolean;
+  isPending: boolean;
   onPress: (e: React.MouseEvent) => void;
-  variant?: "primary" | "flat";
+  variant?: "primary" | "accent-soft";
   size?: "sm" | "md";
 }
 
 function WorkflowActionButton({
   label,
-  isLoading,
+  isPending,
   onPress,
   variant = "primary",
   size = "sm",
 }: WorkflowActionButtonProps) {
-  const buttonVariant = variant === "flat" ? "flat" : "solid";
-
   return (
-    <Button
-      color="primary"
+    <GaiaButton
       size={size}
-      variant={buttonVariant}
-      className={`font-medium rounded-xl ${variant === "flat" ? "text-primary" : ""}`}
-      isLoading={isLoading}
+      shape="md"
+      variant={variant}
+      className="font-medium"
+      isPending={isPending}
       onPress={(e) => onPress(e as unknown as React.MouseEvent)}
     >
       {label}
-    </Button>
+    </GaiaButton>
   );
 }

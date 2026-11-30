@@ -13,17 +13,61 @@ never the per-call row uuid.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 import contextlib
+from enum import StrEnum
 import time
 from typing import Final
 
 from prometheus_client import Counter, Histogram
 
-from app.services.storage.metrics import _register_once
+from app.constants.chat import ConversationSource
+from app.services.turn_timings import StepReport, Store, StoreTally, TurnPhase, TurnStep
+from app.utils.prometheus_registry import register_once
 from shared.py.wide_events import log
 
-_TTFT_BUCKETS: Final[tuple[float, ...]] = (0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30)
+#: Sub-second steps where the overhead work moves things, edges at the 5s and
+#: 10s alert thresholds, and a 60s top so the p99 is not clamped at 30s.
+_TTFT_BUCKETS: Final[tuple[float, ...]] = (
+    0.1,
+    0.25,
+    0.5,
+    0.75,
+    1,
+    1.5,
+    2,
+    3,
+    4,
+    5,
+    6,
+    8,
+    10,
+    15,
+    20,
+    30,
+    60,
+)
+
+#: Overhead is budgeted at 120ms p50 / 200ms p90, so resolution sits there.
+#: Round trips per turn phase: a handful when cached, dozens when a step fans out.
+_STORE_CALL_BUCKETS: Final[tuple[float, ...]] = (0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89)
+
+_OVERHEAD_BUCKETS: Final[tuple[float, ...]] = (
+    0.01,
+    0.02,
+    0.04,
+    0.06,
+    0.08,
+    0.1,
+    0.12,
+    0.15,
+    0.2,
+    0.3,
+    0.5,
+    1,
+    2,
+    5,
+)
 
 _TURN_BUCKETS: Final[tuple[float, ...]] = (
     0.05,
@@ -41,37 +85,60 @@ _TURN_BUCKETS: Final[tuple[float, ...]] = (
     600,
 )
 
-_CHAT_TTFT_SECONDS = _register_once(
+_CHAT_TTFT_SECONDS = register_once(
     "chat_ttft_seconds",
     lambda: Histogram(
         name="chat_ttft_seconds",
         documentation="Time to first comms response text per chat turn in seconds",
-        labelnames=("source", "voice_mode", "status"),
+        labelnames=("source", "status"),
         buckets=_TTFT_BUCKETS,
     ),
 )
 
-_CHAT_E2E_ACK_SECONDS = _register_once(
-    "chat_e2e_ack_seconds",
-    lambda: Histogram(
-        name="chat_e2e_ack_seconds",
-        documentation="Request accepted to comms ack complete per chat turn in seconds",
-        labelnames=("source", "voice_mode", "delegated", "status"),
-        buckets=_TURN_BUCKETS,
-    ),
-)
-
-_CHAT_E2E_FULL_SECONDS = _register_once(
+_CHAT_E2E_FULL_SECONDS = register_once(
     "chat_e2e_full_seconds",
     lambda: Histogram(
         name="chat_e2e_full_seconds",
-        documentation="Request accepted to stream DONE per chat turn in seconds",
-        labelnames=("source", "voice_mode", "delegated", "status"),
+        documentation="User message to its settled reply per chat turn in seconds",
+        labelnames=("source", "status"),
         buckets=_TURN_BUCKETS,
     ),
 )
 
-_LLM_TTFT_SECONDS = _register_once(
+_TURN_STEP_SECONDS = register_once(
+    "turn_step_seconds",
+    lambda: Histogram(
+        name="turn_step_seconds",
+        documentation=(
+            "Chat turn ingress/prep time by named step; step=other is the phase's "
+            "time no named step covers, so a phase's steps sum to it"
+        ),
+        labelnames=("source", "phase", "step"),
+        buckets=_OVERHEAD_BUCKETS,
+    ),
+)
+
+_TURN_STORE_CALLS = register_once(
+    "turn_store_calls",
+    lambda: Histogram(
+        name="turn_store_calls",
+        documentation="Store round trips one chat turn made in a phase, by store",
+        labelnames=("source", "phase", "store"),
+        buckets=_STORE_CALL_BUCKETS,
+    ),
+)
+
+_TURN_STORE_SECONDS = register_once(
+    "turn_store_seconds",
+    lambda: Histogram(
+        name="turn_store_seconds",
+        documentation="Wall time one chat turn spent on store round trips in a phase, by store",
+        labelnames=("source", "phase", "store"),
+        buckets=_OVERHEAD_BUCKETS,
+    ),
+)
+
+_LLM_TTFT_SECONDS = register_once(
     "llm_ttft_seconds",
     lambda: Histogram(
         name="llm_ttft_seconds",
@@ -81,17 +148,7 @@ _LLM_TTFT_SECONDS = _register_once(
     ),
 )
 
-_COMMS_GRAPH_SECONDS = _register_once(
-    "comms_graph_seconds",
-    lambda: Histogram(
-        name="comms_graph_seconds",
-        documentation="Comms graph streaming run duration in seconds",
-        labelnames=("status",),
-        buckets=_TURN_BUCKETS,
-    ),
-)
-
-_CONTEXT_ASSEMBLE_SECONDS = _register_once(
+_CONTEXT_ASSEMBLE_SECONDS = register_once(
     "context_assemble_seconds",
     lambda: Histogram(
         name="context_assemble_seconds",
@@ -101,7 +158,7 @@ _CONTEXT_ASSEMBLE_SECONDS = _register_once(
     ),
 )
 
-_EXECUTOR_QUEUE_WAIT_SECONDS = _register_once(
+_EXECUTOR_QUEUE_WAIT_SECONDS = register_once(
     "executor_queue_wait_seconds",
     lambda: Histogram(
         name="executor_queue_wait_seconds",
@@ -111,7 +168,7 @@ _EXECUTOR_QUEUE_WAIT_SECONDS = _register_once(
     ),
 )
 
-_EXECUTOR_TTFT_SECONDS = _register_once(
+_EXECUTOR_TTFT_SECONDS = register_once(
     "executor_ttft_seconds",
     lambda: Histogram(
         name="executor_ttft_seconds",
@@ -121,7 +178,7 @@ _EXECUTOR_TTFT_SECONDS = _register_once(
     ),
 )
 
-_EXECUTOR_ACTIVE_SECONDS = _register_once(
+_EXECUTOR_ACTIVE_SECONDS = register_once(
     "executor_active_seconds",
     lambda: Histogram(
         name="executor_active_seconds",
@@ -131,7 +188,7 @@ _EXECUTOR_ACTIVE_SECONDS = _register_once(
     ),
 )
 
-_EXECUTOR_E2E_SECONDS = _register_once(
+_EXECUTOR_E2E_SECONDS = register_once(
     "executor_e2e_seconds",
     lambda: Histogram(
         name="executor_e2e_seconds",
@@ -141,7 +198,7 @@ _EXECUTOR_E2E_SECONDS = _register_once(
     ),
 )
 
-_TOOL_CALL_SECONDS = _register_once(
+_TOOL_CALL_SECONDS = register_once(
     "tool_call_seconds",
     lambda: Histogram(
         name="tool_call_seconds",
@@ -151,7 +208,7 @@ _TOOL_CALL_SECONDS = _register_once(
     ),
 )
 
-_SUBAGENT_RUN_SECONDS = _register_once(
+_SUBAGENT_RUN_SECONDS = register_once(
     "subagent_run_seconds",
     lambda: Histogram(
         name="subagent_run_seconds",
@@ -161,67 +218,7 @@ _SUBAGENT_RUN_SECONDS = _register_once(
     ),
 )
 
-_HIL_USER_WAIT_SECONDS = _register_once(
-    "hil_user_wait_seconds",
-    lambda: Histogram(
-        name="hil_user_wait_seconds",
-        documentation="HIL approval decided_at minus created_at in seconds",
-        labelnames=(),
-        buckets=_TURN_BUCKETS,
-    ),
-)
-
-_HIL_DISPATCH_LAG_SECONDS = _register_once(
-    "hil_dispatch_lag_seconds",
-    lambda: Histogram(
-        name="hil_dispatch_lag_seconds",
-        documentation="HIL approval resumed_at minus decided_at in seconds",
-        labelnames=(),
-        buckets=_TTFT_BUCKETS,
-    ),
-)
-
-_DELIVERY_NARRATION_SECONDS = _register_once(
-    "delivery_narration_seconds",
-    lambda: Histogram(
-        name="delivery_narration_seconds",
-        documentation="Executor result narration duration in seconds",
-        labelnames=("status",),
-        buckets=_TURN_BUCKETS,
-    ),
-)
-
-_DELIVERY_PERSIST_SECONDS = _register_once(
-    "delivery_persist_seconds",
-    lambda: Histogram(
-        name="delivery_persist_seconds",
-        documentation="Result persistence write duration in seconds",
-        labelnames=("op",),
-        buckets=_TTFT_BUCKETS,
-    ),
-)
-
-_TRANSPORT_REDIS_PUBLISH_SECONDS = _register_once(
-    "transport_redis_publish_seconds",
-    lambda: Histogram(
-        name="transport_redis_publish_seconds",
-        documentation="Redis stream publish duration in seconds",
-        labelnames=(),
-        buckets=_TTFT_BUCKETS,
-    ),
-)
-
-_SSE_DELIVERY_SECONDS = _register_once(
-    "sse_delivery_seconds",
-    lambda: Histogram(
-        name="sse_delivery_seconds",
-        documentation="SSE subscribe to close delivery duration in seconds",
-        labelnames=("status",),
-        buckets=_TURN_BUCKETS,
-    ),
-)
-
-_LLM_CALL_SECONDS = _register_once(
+_LLM_CALL_SECONDS = register_once(
     "llm_call_seconds",
     lambda: Histogram(
         name="llm_call_seconds",
@@ -231,7 +228,7 @@ _LLM_CALL_SECONDS = _register_once(
     ),
 )
 
-_GRAPH_NODE_SECONDS = _register_once(
+_GRAPH_NODE_SECONDS = register_once(
     "graph_node_seconds",
     lambda: Histogram(
         name="graph_node_seconds",
@@ -241,16 +238,33 @@ _GRAPH_NODE_SECONDS = _register_once(
     ),
 )
 
-_CHAT_TURN_TOTAL = _register_once(
+_CHAT_TURN_TOTAL = register_once(
     "chat_turn_total",
     lambda: Counter(
         name="chat_turn_total",
-        documentation="Lifetime chat turn observations",
-        labelnames=("source", "delegated", "status"),
+        documentation="Chat turns by the surface that sent them and how they ended",
+        labelnames=("source", "status"),
     ),
 )
 
-_EXECUTOR_RUN_TOTAL = _register_once(
+_CONTEXT_SECTION_BUDGET_EXCEEDED = register_once(
+    "context_section_budget_exceeded",
+    lambda: Counter(
+        name="context_section_budget_exceeded",
+        documentation="Context sections that ran past their budget and rendered empty, by section",
+        labelnames=("section",),
+    ),
+)
+
+_MEMORY_FAST_RECALL_SEMANTIC_MISSED = register_once(
+    "memory_fast_recall_semantic_missed",
+    lambda: Counter(
+        name="memory_fast_recall_semantic_missed",
+        documentation="Comms fast-lane turns answered without semantic hits: the embedding was late",
+    ),
+)
+
+_EXECUTOR_RUN_TOTAL = register_once(
     "executor_run_total",
     lambda: Counter(
         name="executor_run_total",
@@ -259,7 +273,7 @@ _EXECUTOR_RUN_TOTAL = _register_once(
     ),
 )
 
-_TOOL_CALL_TOTAL = _register_once(
+_TOOL_CALL_TOTAL = register_once(
     "tool_call_total",
     lambda: Counter(
         name="tool_call_total",
@@ -268,7 +282,7 @@ _TOOL_CALL_TOTAL = _register_once(
     ),
 )
 
-_TRIGGER_GATE_DECISION_TOTAL = _register_once(
+_TRIGGER_GATE_DECISION_TOTAL = register_once(
     "trigger_gate_decision_total",
     lambda: Counter(
         name="trigger_gate_decision_total",
@@ -280,13 +294,25 @@ _TRIGGER_GATE_DECISION_TOTAL = _register_once(
     ),
 )
 
-_HIL_PAUSE_TOTAL = _register_once(
-    "hil_pause_total",
+_REACTION_ACK_DECISION_TOTAL = register_once(
+    "reaction_ack_decision_total",
     lambda: Counter(
-        name="hil_pause_total",
-        documentation="Lifetime HIL pause observations",
+        name="reaction_ack_decision_total",
+        documentation=(
+            "Lifetime instant reaction decisions; jev_error, jev_timeout and jev_malformed over every "
+            "reason that asked JEV is the instant reaction's JEV error rate"
+        ),
+        labelnames=("outcome", "reason"),
     ),
 )
+
+
+class ChatTurnStatus(StrEnum):
+    """How a chat turn ended."""
+
+    OK = "ok"
+    ERROR = "error"
+    CANCELLED = "cancelled"
 
 
 def _bool_label(value: bool | str) -> str:
@@ -298,39 +324,30 @@ def _bool_label(value: bool | str) -> str:
 # executor runs) are served rather than landing on an unscraped default registry.
 ALL_COLLECTORS: Final[tuple[Histogram | Counter, ...]] = (
     _CHAT_TTFT_SECONDS,
-    _CHAT_E2E_ACK_SECONDS,
     _CHAT_E2E_FULL_SECONDS,
     _LLM_TTFT_SECONDS,
-    _COMMS_GRAPH_SECONDS,
     _CONTEXT_ASSEMBLE_SECONDS,
+    _CONTEXT_SECTION_BUDGET_EXCEEDED,
+    _MEMORY_FAST_RECALL_SEMANTIC_MISSED,
     _EXECUTOR_QUEUE_WAIT_SECONDS,
     _EXECUTOR_TTFT_SECONDS,
     _EXECUTOR_ACTIVE_SECONDS,
     _EXECUTOR_E2E_SECONDS,
     _TOOL_CALL_SECONDS,
     _SUBAGENT_RUN_SECONDS,
-    _HIL_USER_WAIT_SECONDS,
-    _HIL_DISPATCH_LAG_SECONDS,
-    _DELIVERY_NARRATION_SECONDS,
-    _DELIVERY_PERSIST_SECONDS,
-    _TRANSPORT_REDIS_PUBLISH_SECONDS,
-    _SSE_DELIVERY_SECONDS,
     _LLM_CALL_SECONDS,
     _GRAPH_NODE_SECONDS,
     _CHAT_TURN_TOTAL,
     _EXECUTOR_RUN_TOTAL,
     _TOOL_CALL_TOTAL,
     _TRIGGER_GATE_DECISION_TOTAL,
-    _HIL_PAUSE_TOTAL,
+    _REACTION_ACK_DECISION_TOTAL,
 )
 
 
 def _observe(histogram: Histogram, amount: float, **labels: str) -> None:
     try:
-        if labels:
-            histogram.labels(**labels).observe(amount)
-        else:
-            histogram.observe(amount)  # .labels() raises on a labelless collector
+        histogram.labels(**labels).observe(amount)
     except Exception as e:  # metrics must never break the turn they measure
         log.warning(
             "[metrics] latency observe failed",
@@ -355,6 +372,13 @@ def _inc(counter: Counter, **labels: str) -> None:
         )
 
 
+def create_chat_turn_series() -> None:
+    """Create every chat-turn series at zero, so the first failed turn is an increase."""
+    for source in ConversationSource:
+        for status in ChatTurnStatus:
+            _CHAT_TURN_TOTAL.labels(source.value, status.value)
+
+
 @contextlib.contextmanager
 def span() -> Iterator[Callable[[], float]]:
     """Time one span, yielding an elapsed() reader in seconds."""
@@ -362,63 +386,68 @@ def span() -> Iterator[Callable[[], float]]:
     yield lambda: time.perf_counter() - start
 
 
-def observe_chat_ttft(seconds: float, *, source: str, voice_mode: bool, status: str) -> None:
-    """Record time to first comms response text for a chat turn."""
-    _observe(
-        _CHAT_TTFT_SECONDS,
-        seconds,
-        source=source,
-        voice_mode=_bool_label(voice_mode),
-        status=status,
-    )
-
-
-def observe_chat_e2e_ack(
-    seconds: float, *, source: str, voice_mode: bool, delegated: bool, status: str
+def observe_chat_ttft(
+    seconds: float, *, source: ConversationSource, status: ChatTurnStatus
 ) -> None:
-    """Record request-accepted to comms-ack-complete for a chat turn."""
-    _observe(
-        _CHAT_E2E_ACK_SECONDS,
-        seconds,
-        source=source,
-        voice_mode=_bool_label(voice_mode),
-        delegated=_bool_label(delegated),
-        status=status,
-    )
+    """Record user message to the first text of the reply that settled it."""
+    _observe(_CHAT_TTFT_SECONDS, seconds, source=source.value, status=status.value)
 
 
 def observe_chat_e2e_full(
-    seconds: float, *, source: str, voice_mode: bool, delegated: bool, status: str
+    seconds: float, *, source: ConversationSource, status: ChatTurnStatus
 ) -> None:
-    """Record request-accepted to stream-DONE for a chat turn."""
-    _observe(
-        _CHAT_E2E_FULL_SECONDS,
-        seconds,
-        source=source,
-        voice_mode=_bool_label(voice_mode),
-        delegated=_bool_label(delegated),
-        status=status,
-    )
+    """Record user message to the settle of the reply that answered it."""
+    _observe(_CHAT_E2E_FULL_SECONDS, seconds, source=source.value, status=status.value)
 
 
-def observe_chat_turn_total(*, source: str, delegated: bool, status: str) -> None:
-    """Increment the lifetime chat-turn counter."""
-    _inc(
-        _CHAT_TURN_TOTAL,
-        source=source,
-        delegated=_bool_label(delegated),
-        status=status,
-    )
+def observe_chat_turn_total(*, source: ConversationSource, status: ChatTurnStatus) -> None:
+    """Count one chat turn by the surface that sent it and how it ended."""
+    _inc(_CHAT_TURN_TOTAL, source=source.value, status=status.value)
+
+
+def observe_context_section_budget_exceeded(*, section: str) -> None:
+    """Count a context section that rendered empty because it ran past its budget."""
+    _inc(_CONTEXT_SECTION_BUDGET_EXCEEDED, section=section)
+
+
+def observe_fast_recall_semantic_missed() -> None:
+    """Count a fast-lane turn that answered without semantic hits because the embedding was late."""
+    _inc(_MEMORY_FAST_RECALL_SEMANTIC_MISSED)
+
+
+def observe_turn_steps(
+    reports: Mapping[TurnPhase, Mapping[TurnStep, StepReport]], *, source: str
+) -> None:
+    """Record each phase's step times, and its round trips and time per store (zero included)."""
+    for phase, steps in reports.items():
+        totals = {store: StoreTally() for store in Store}
+        for step, report in steps.items():
+            _observe(
+                _TURN_STEP_SECONDS,
+                report.seconds,
+                source=source,
+                phase=phase.value,
+                step=step.value,
+            )
+            for store, tally in report.stores.items():
+                totals[store].calls += tally.calls
+                totals[store].seconds += tally.seconds
+        for store, tally in totals.items():
+            _observe(
+                _TURN_STORE_CALLS, tally.calls, source=source, phase=phase.value, store=store.value
+            )
+            _observe(
+                _TURN_STORE_SECONDS,
+                tally.seconds,
+                source=source,
+                phase=phase.value,
+                store=store.value,
+            )
 
 
 def observe_llm_ttft(seconds: float, *, model: str, lane: str, agent: str) -> None:
     """Record true provider time to first token for a streaming LLM call."""
     _observe(_LLM_TTFT_SECONDS, seconds, model=model, lane=lane, agent=agent)
-
-
-def observe_comms_graph(seconds: float, *, status: str) -> None:
-    """Record the comms graph streaming run duration."""
-    _observe(_COMMS_GRAPH_SECONDS, seconds, status=status)
 
 
 def observe_context_assemble(seconds: float, *, stage: str) -> None:
@@ -472,39 +501,9 @@ def observe_trigger_gate_decision(*, owner: str, outcome: str, reason: str) -> N
     _inc(_TRIGGER_GATE_DECISION_TOTAL, owner=owner, outcome=outcome, reason=reason)
 
 
-def observe_hil_pause() -> None:
-    """Increment the lifetime HIL-pause counter."""
-    _inc(_HIL_PAUSE_TOTAL)
-
-
-def observe_hil_user_wait(seconds: float) -> None:
-    """Record HIL approval decided_at minus created_at."""
-    _observe(_HIL_USER_WAIT_SECONDS, seconds)
-
-
-def observe_hil_dispatch_lag(seconds: float) -> None:
-    """Record HIL approval resumed_at minus decided_at."""
-    _observe(_HIL_DISPATCH_LAG_SECONDS, seconds)
-
-
-def observe_delivery_narration(seconds: float, *, status: str) -> None:
-    """Record executor result narration duration."""
-    _observe(_DELIVERY_NARRATION_SECONDS, seconds, status=status)
-
-
-def observe_delivery_persist(seconds: float, *, op: str) -> None:
-    """Record result persistence write duration for one op."""
-    _observe(_DELIVERY_PERSIST_SECONDS, seconds, op=op)
-
-
-def observe_transport_redis_publish(seconds: float) -> None:
-    """Record Redis stream publish duration."""
-    _observe(_TRANSPORT_REDIS_PUBLISH_SECONDS, seconds)
-
-
-def observe_sse_delivery(seconds: float, *, status: str) -> None:
-    """Record SSE subscribe-to-close delivery duration."""
-    _observe(_SSE_DELIVERY_SECONDS, seconds, status=status)
+def observe_reaction_ack_decision(*, outcome: str, reason: str) -> None:
+    """Count one instant reaction decision."""
+    _inc(_REACTION_ACK_DECISION_TOTAL, outcome=outcome, reason=reason)
 
 
 def observe_llm_call(seconds: float, *, model: str, agent: str) -> None:
@@ -519,29 +518,26 @@ def observe_graph_node(seconds: float, *, node: str, agent: str) -> None:
 
 __all__ = [
     "ALL_COLLECTORS",
-    "observe_chat_e2e_ack",
+    "ChatTurnStatus",
+    "create_chat_turn_series",
     "observe_chat_e2e_full",
     "observe_chat_ttft",
     "observe_chat_turn_total",
-    "observe_comms_graph",
     "observe_context_assemble",
-    "observe_delivery_narration",
-    "observe_delivery_persist",
+    "observe_context_section_budget_exceeded",
+    "observe_fast_recall_semantic_missed",
     "observe_executor_active",
     "observe_executor_e2e",
     "observe_executor_queue_wait",
     "observe_executor_run_total",
     "observe_executor_ttft",
     "observe_graph_node",
-    "observe_hil_dispatch_lag",
-    "observe_hil_pause",
-    "observe_hil_user_wait",
     "observe_llm_call",
     "observe_llm_ttft",
-    "observe_sse_delivery",
+    "observe_reaction_ack_decision",
     "observe_subagent_run",
     "observe_tool_call",
+    "observe_turn_steps",
     "observe_trigger_gate_decision",
-    "observe_transport_redis_publish",
     "span",
 ]

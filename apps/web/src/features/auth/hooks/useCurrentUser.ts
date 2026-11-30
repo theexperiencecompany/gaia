@@ -10,14 +10,11 @@
  * comes from the query cache persister (see `layouts/QueryProvider.tsx`).
  */
 
-import { type QueryClient, useQuery } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
+import { type Query, type QueryClient, useQuery } from "@tanstack/react-query";
+import { createContext, useContext, useSyncExternalStore } from "react";
 
 import { authApi, type UserInfo } from "@/features/auth/api/authApi";
-import {
-  type CurrentUser,
-  toCurrentUser,
-} from "@/features/auth/utils/toCurrentUser";
+import { hasSessionHint } from "@/features/auth/utils/sessionHint";
 
 /** Identity of the current-user cache entry. Import it; never re-type it. */
 export const CURRENT_USER_QUERY_KEY = ["current-user"] as const;
@@ -31,27 +28,36 @@ export const currentUserQueryOptions = {
   retry: false, // auth failures shouldn't be retried
 } as const;
 
+type CurrentUserQuery = Query<
+  UserInfo,
+  Error,
+  UserInfo,
+  typeof CURRENT_USER_QUERY_KEY
+>;
+
 /**
- * Shape returned before the query has answered. Frozen module constant so the
- * reference is stable across renders — `useCurrentUser()` must not return a
- * fresh object every render or every consumer re-renders on every render.
- *
- * An empty `userId` is the "not known yet" signal, exactly as the pre-hydration
- * user store was: see `useIsSubscriptionStatusUnknown`.
+ * True inside the marketing tree, where most visitors never signed in: there every
+ * reader of the current user asks /me only when the browser may have a session.
  */
-const UNKNOWN_USER: CurrentUser = Object.freeze({
-  userId: "",
-  name: "",
-  email: "",
-  profilePicture: "",
-  timezone: undefined,
-  onboarding: undefined,
-  role: undefined,
-});
+const SessionHintGateContext = createContext(false);
+export const SessionHintGateProvider = SessionHintGateContext.Provider;
+
+/**
+ * Whether /me is worth asking: always in the app; on marketing pages only with the
+ * API's signed-in hint, or a user cached before the API issued the hint.
+ */
+export const useMayHaveSession = (): ((query: CurrentUserQuery) => boolean) => {
+  const gated = useContext(SessionHintGateContext);
+  return (query) =>
+    !gated || hasSessionHint() || query.state.data !== undefined;
+};
 
 /** The raw query, for the few callers that need status/error, not just data. */
 const useCurrentUserQuery = () =>
-  useQuery({ ...currentUserQueryOptions, select: toCurrentUser });
+  useQuery({
+    ...currentUserQueryOptions,
+    enabled: useMayHaveSession(),
+  });
 
 const noSubscription = () => () => {
   // Hydration state never changes after the first client render.
@@ -71,13 +77,13 @@ const useIsHydrated = (): boolean =>
   useSyncExternalStore(noSubscription, clientSnapshot, serverSnapshot);
 
 /**
- * The current user, or an all-empty record while the answer is unknown
- * (server render, hydration, cold cache, in-flight fetch, or signed out).
+ * The current user, or undefined while the answer is unknown (server render,
+ * hydration, cold cache, in-flight fetch, or signed out).
  */
-export const useCurrentUser = (): CurrentUser => {
+export const useCurrentUser = (): UserInfo | undefined => {
   const hydrated = useIsHydrated();
   const { data } = useCurrentUserQuery();
-  return hydrated && data ? data : UNKNOWN_USER;
+  return hydrated ? data : undefined;
 };
 
 /**

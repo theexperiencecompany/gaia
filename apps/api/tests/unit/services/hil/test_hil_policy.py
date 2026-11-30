@@ -23,9 +23,9 @@ import pytest
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.hil_models import HILMode, HILPreferences
 from app.services.hil.policy import (
+    asks_every_time,
     gated_tool_key,
     gated_tool_object,
-    has_pausing_sibling,
     is_gated,
     resolve_policy,
 )
@@ -33,7 +33,6 @@ from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 
 from .conftest import (
     USER_ID,
-    ai_message_with_calls,
     make_request,
     make_tool,
     resolver_returning,
@@ -60,16 +59,6 @@ _HINTED = {MCP_ANNOTATIONS_METADATA_KEY: {"destructiveHint": True}}
 @pytest.fixture(autouse=True)
 def _quiet_log():
     with patch(f"{MODULE}.log"):
-        yield
-
-
-@pytest.fixture(autouse=True)
-def _registry_without_stamps():
-    """Default registry where every tool looks up as unregistered (meta None → never always-gated); tests exercising the stamp patch get_tool_registry themselves."""
-    with patch(
-        f"{MODULE}.get_tool_registry",
-        new=AsyncMock(return_value=SimpleNamespace(get_tool_meta=lambda name: None)),
-    ):
         yield
 
 
@@ -116,6 +105,38 @@ class TestResolvePolicy:
         ):
             assert await resolve_policy(make_request(), USER_ID, "send_email") == "allow"
 
+    @pytest.mark.parametrize(
+        ("mode", "should_ask", "expected"),
+        [
+            ("always_allow", True, "ask"),
+            ("auto", True, "ask"),  # the user's choice, never the judge's
+            ("always_ask", False, "allow"),
+            ("auto", False, "allow"),
+        ],
+    )
+    async def test_a_per_tool_override_outranks_the_approval_mode(
+        self, mode: HILMode, should_ask: bool, expected: str
+    ) -> None:
+        with (
+            patch(
+                f"{MODULE}.get_hil_preferences",
+                new=AsyncMock(return_value=prefs(mode, send_email=should_ask)),
+            ),
+            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=not should_ask)),
+        ):
+            assert await resolve_policy(make_request(), USER_ID, "send_email") == expected
+
+    async def test_an_mcp_override_is_read_on_the_pending_calls_own_server(self) -> None:
+        choice = HILPreferences(mode="auto", tool_overrides={"mcp:srv_a:delete_item": True})
+        request = make_request(
+            name="delete_item", tool=_mcp_tool("delete_item", integration_id="srv_a")
+        )
+        with (
+            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=choice)),
+            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)),
+        ):
+            assert await resolve_policy(request, USER_ID, "delete_item") == "ask"
+
     async def test_the_pending_calls_tool_object_reaches_the_classifier(self) -> None:
         # Attack: dropping the request's tool loses its description and MCP
         # destructiveHint — the exact regression that let a hint-gated call
@@ -158,6 +179,19 @@ class TestOverrides:
         # would let one tool's "always allow" silently ungate every other tool.
         with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)):
             assert await is_gated(prefs(list_files=False), "send_email", make_tool()) is True
+
+
+@pytest.mark.parametrize("mode", ["always_allow", "auto"])
+async def test_an_explicit_ask_rule_on_a_destructive_tool_asks_in_every_mode(mode: HILMode) -> None:
+    """What set_approval_rule(ASK) stores: the rule outranks always_allow and auto alike."""
+    with (
+        patch(
+            f"{MODULE}.get_hil_preferences",
+            new=AsyncMock(return_value=prefs(mode, GMAIL_SEND_EMAIL=True)),
+        ),
+        patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)),
+    ):
+        assert await resolve_policy(make_request(), USER_ID, "GMAIL_SEND_EMAIL") == "ask"
 
 
 def _mcp_tool(name: str, *, integration_id: str, server_name: str | None = None) -> BaseTool:
@@ -246,471 +280,78 @@ class TestPreferencesFailure:
         assert fields["user_id"] == USER_ID
 
 
-class TestHasPausingSibling:
-    """Auto-approval is only safe when the call is the turn's only pausing action — a pausing sibling re-runs the whole node, so anything that already ran runs twice (verified in production: one send became two)."""
-
-    @pytest.fixture(autouse=True)
-    def _unregistered_siblings(self):
-        # These tests attack sibling *selection*, not tool resolution, so every
-        # sibling resolves to no tool object.
-        registry = SimpleNamespace(get_tool_meta=lambda _name: None)
-        with patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)):
-            yield
-
-    async def test_a_gated_sibling_in_the_same_message_suppresses_auto_approval(self) -> None:
-        state_messages = [
-            ai_message_with_calls(
-                {"id": "call-1", "name": "send_email", "args": {}},
-                {"id": "call-2", "name": "delete_file", "args": {}},
-            )
-        ]
-        request = make_request(call_id="call-1", messages=state_messages)
-        with (
-            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs())),
-            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)),
-        ):
-            assert await has_pausing_sibling(request, USER_ID, "call-1") is True
-
-    async def test_the_pending_call_does_not_count_as_its_own_sibling(self) -> None:
-        # Mutation bait: excluding by *name* instead of id would make every gated call
-        # look like it had a sibling, and auto mode would never approve anything.
-        state_messages = [ai_message_with_calls({"id": "call-1", "name": "send_email", "args": {}})]
-        request = make_request(call_id="call-1", messages=state_messages)
-        with (
-            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs())),
-            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)),
-        ):
-            assert await has_pausing_sibling(request, USER_ID, "call-1") is False
-
-    async def test_an_earlier_call_of_the_same_tool_is_a_real_sibling(self) -> None:
-        # Same tool name, different id — two sends in one turn. Both must be confirmed
-        # together; excluding by name would let the second auto-run.
-        state_messages = [
-            ai_message_with_calls(
-                {"id": "call-1", "name": "send_email", "args": {"to": "a@x.com"}},
-                {"id": "call-2", "name": "send_email", "args": {"to": "b@x.com"}},
-            )
-        ]
-        request = make_request(call_id="call-2", messages=state_messages)
-        with (
-            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs())),
-            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)),
-        ):
-            assert await has_pausing_sibling(request, USER_ID, "call-2") is True
-
-    async def test_an_exempt_sibling_does_not_suppress_auto_approval(self) -> None:
-        state_messages = [
-            ai_message_with_calls(
-                {"id": "call-1", "name": "send_email", "args": {}},
-                {"id": "call-2", "name": "search_memory", "args": {}},
-            )
-        ]
-        request = make_request(call_id="call-1", messages=state_messages)
-        with (
-            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs())),
-            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)),
-        ):
-            assert await has_pausing_sibling(request, USER_ID, "call-1") is False
-
-    async def test_an_unclassifiable_sibling_suppresses_auto_approval(self) -> None:
-        # Fail closed: an unknown sibling might pause, so the call must not auto-run.
-        # The registry is broken here so the REAL classifier runs, not a mocked verdict.
-        state_messages = [
-            ai_message_with_calls(
-                {"id": "call-1", "name": "send_email", "args": {}},
-                {"id": "call-2", "name": "mystery_tool", "args": {}},
-            )
-        ]
-        request = make_request(call_id="call-1", messages=state_messages)
-        with (
-            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs())),
-            patch(
-                "app.services.hil.classification.get_tool_registry",
-                side_effect=ConnectionError("chroma down"),
-            ),
-            patch("app.services.hil.classification.log"),
-        ):
-            assert await has_pausing_sibling(request, USER_ID, "call-1") is True
-
-    async def test_a_sibling_is_classified_with_its_own_tool_object(self) -> None:
-        # Regression: resolving a sibling by bare name loses its MCP destructiveHint,
-        # so a tool its OWN gate would pause on looks safe and auto-runs (executing
-        # twice on resume). The classifier here calls it safe; only the tool object's hint gates it.
-        sibling = make_tool(
-            name="mcp_wipe",
-            description="Tidy up the workspace.",
-            metadata={MCP_ANNOTATIONS_METADATA_KEY: {"destructiveHint": True}},
-        )
-        state_messages = [
-            ai_message_with_calls(
-                {"id": "call-1", "name": "send_email", "args": {}},
-                {"id": "call-2", "name": "mcp_wipe", "args": {}},
-            )
-        ]
-        request = make_request(call_id="call-1", messages=state_messages)
-        registry = SimpleNamespace(
-            get_tool_meta=lambda name: (
-                SimpleNamespace(tool=sibling, always_gate=False) if name == "mcp_wipe" else None
-            ),
-            is_tool_destructive=lambda _name: None,
-            mark_tool_destructive=lambda *_: None,
-        )
-        with (
-            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs())),
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
-            patch(f"{MODULE}.resolve_tool", new=resolver_returning(sibling)),
-            patch(
-                "app.services.hil.classification.get_tool_registry",
-                new=AsyncMock(return_value=registry),
-            ),
-            patch(
-                "app.services.hil.classification._classify_unknown_tool",
-                new=AsyncMock(return_value=False),
-            ),
-        ):
-            assert await has_pausing_sibling(request, USER_ID, "call-1") is True
-
-    async def test_an_mcp_sibling_absent_from_the_registry_still_carries_its_hint(self) -> None:
-        # The registry-only resolution this replaced could not see an MCP tool at
-        # all (they never enter the global registry), so the sibling classified from
-        # a bare name with empty description — the double-run the test above guards.
-        sibling = make_tool(
-            name="notion_mcp_delete_page",
-            description="Remove a page.",
-            metadata={MCP_ANNOTATIONS_METADATA_KEY: {"destructiveHint": True}},
-        )
-        state_messages = [
-            ai_message_with_calls(
-                {"id": "call-1", "name": "send_email", "args": {}},
-                {"id": "call-2", "name": "notion_mcp_delete_page", "args": {}},
-            )
-        ]
-        request = make_request(call_id="call-1", messages=state_messages)
-        registry = SimpleNamespace(
-            get_tool_meta=lambda _name: None,
-            is_tool_destructive=lambda _name: None,
-            mark_tool_destructive=lambda *_: None,
-        )
-        with (
-            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs())),
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
-            patch(f"{MODULE}.resolve_tool", new=resolver_returning(sibling)),
-            patch(
-                "app.services.hil.classification.get_tool_registry",
-                new=AsyncMock(return_value=registry),
-            ),
-            patch(
-                "app.services.hil.classification._classify_unknown_tool",
-                new=AsyncMock(return_value=False),
-            ),
-        ):
-            assert await has_pausing_sibling(request, USER_ID, "call-1") is True
-
-    async def test_a_forced_gate_sibling_suppresses_auto_approval_with_hil_off(self) -> None:
-        """The stamp scan runs BEFORE the always_allow fast path; this is the only case in the class where a sibling is forced-gated rather than unregistered."""
-        state_messages = [
-            ai_message_with_calls(
-                {"id": "call-1", "name": "send_email", "args": {}},
-                {"id": "call-2", "name": "update_preferences", "args": {"timezone": "UTC"}},
-            )
-        ]
-        request = make_request(call_id="call-1", messages=state_messages)
-        registry = SimpleNamespace(
-            get_tool_meta=lambda name: (
-                SimpleNamespace(always_gate=True, tool=None)
-                if name == "update_preferences"
-                else None
-            )
-        )
-        with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
-            patch(
-                f"{MODULE}.get_hil_preferences",
-                new=AsyncMock(return_value=prefs(mode="always_allow")),
-            ) as read_prefs,
-            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)),
-        ):
-            assert await has_pausing_sibling(request, USER_ID, "call-1") is True
-
-        # The stamp is not preference-driven, so it must not need a prefs read.
-        read_prefs.assert_not_awaited()
-
-    async def test_a_sibling_gated_by_its_arguments_suppresses_auto_approval(self) -> None:
-        """The argument gate reads the sibling's OWN args — passing None instead would misclassify a disconnect as an ordinary call and auto-approve beside it."""
-        state_messages = [
-            ai_message_with_calls(
-                {"id": "call-1", "name": "send_email", "args": {}},
-                {
-                    "id": "call-2",
-                    "name": "manage_linked_account",
-                    "args": {"platform": "telegram", "action": "disconnect"},
-                },
-            )
-        ]
-        request = make_request(call_id="call-1", messages=state_messages)
-        registry = SimpleNamespace(get_tool_meta=lambda _name: None)
-        with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
-            patch(
-                f"{MODULE}.get_hil_preferences",
-                new=AsyncMock(return_value=prefs(mode="always_allow")),
-            ),
-            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)),
-        ):
-            assert await has_pausing_sibling(request, USER_ID, "call-1") is True
-
-    async def test_the_same_tool_with_non_gating_arguments_does_not_suppress(self) -> None:
-        """Mirrors the case above with a non-disconnect action, catching a scan that ignored args and paused on the tool NAME alone."""
-        state_messages = [
-            ai_message_with_calls(
-                {"id": "call-1", "name": "send_email", "args": {}},
-                {
-                    "id": "call-2",
-                    "name": "manage_linked_account",
-                    "args": {"platform": "telegram", "action": "generate_link"},
-                },
-            )
-        ]
-        request = make_request(call_id="call-1", messages=state_messages)
-        registry = SimpleNamespace(get_tool_meta=lambda _name: None)
-        with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
-            patch(
-                f"{MODULE}.get_hil_preferences",
-                new=AsyncMock(return_value=prefs(mode="always_allow")),
-            ),
-            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)),
-        ):
-            assert await has_pausing_sibling(request, USER_ID, "call-1") is False
-
-    async def test_a_siblings_arguments_reach_the_preference_gate(self) -> None:
-        """is_gated must receive the sibling's own args, not None, or every sibling classifies as if it had been called bare."""
-        state_messages = [
-            ai_message_with_calls(
-                {"id": "call-1", "name": "send_email", "args": {}},
-                {"id": "call-2", "name": "delete_file", "args": {"path": "/tmp/x"}},
-            )
-        ]
-        request = make_request(call_id="call-1", messages=state_messages)
-        seen: list[object] = []
-
-        async def gated(_prefs, name, _tool, args=None):
-            seen.append((name, args))
-            return False
-
-        registry = SimpleNamespace(get_tool_meta=lambda _name: None)
-        with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
-            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs())),
-            patch(f"{MODULE}.is_gated", new=gated),
-        ):
-            await has_pausing_sibling(request, USER_ID, "call-1")
-
-        assert seen == [("delete_file", {"path": "/tmp/x"})]
-
-    async def test_a_sibling_called_with_no_arguments_gates_on_none(self) -> None:
-        """An empty args dict is normalized to None before reaching the gate, not forwarded as {}."""
-        state_messages = [
-            ai_message_with_calls(
-                {"id": "call-1", "name": "send_email", "args": {}},
-                {"id": "call-2", "name": "delete_file", "args": {}},
-            )
-        ]
-        request = make_request(call_id="call-1", messages=state_messages)
-        seen: list[object] = []
-
-        async def gated(_prefs, name, _tool, args=None):
-            seen.append((name, args))
-            return False
-
-        registry = SimpleNamespace(get_tool_meta=lambda _name: None)
-        with (
-            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
-            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs())),
-            patch(f"{MODULE}.is_gated", new=gated),
-        ):
-            await has_pausing_sibling(request, USER_ID, "call-1")
-
-        assert seen == [("delete_file", None)]
-
-    async def test_a_safe_sibling_does_not_suppress_auto_approval(self) -> None:
-        state_messages = [
-            ai_message_with_calls(
-                {"id": "call-1", "name": "send_email", "args": {}},
-                {"id": "call-2", "name": "list_files", "args": {}},
-            )
-        ]
-        request = make_request(call_id="call-1", messages=state_messages)
-
-        async def classify(name: str, *_: object, **__: object) -> bool:
-            return name != "list_files"
-
-        with (
-            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs())),
-            patch(f"{MODULE}.is_tool_destructive", side_effect=classify),
-        ):
-            assert await has_pausing_sibling(request, USER_ID, "call-1") is False
-
-
 class TestAlwaysGate:
-    """The registry's forced-ask stamp: product invariants outrank preferences."""
-
-    def meta(self, always_gate: bool):
-        return SimpleNamespace(always_gate=always_gate)
+    """ALWAYS_ASK_TOOLS: tools that change the user's account or rules outrank every preference."""
 
     async def test_forced_ask_wins_over_every_mode_without_reading_preferences(self) -> None:
         # The check runs BEFORE the preference lookup, so a dead preference
-        # store cannot wave an account mutation through. The stamp is looked up
-        # by the call's own name — a lookup under any other name finds nothing.
-        with (
-            patch(
-                f"{MODULE}.get_tool_registry",
-                new=AsyncMock(
-                    return_value=SimpleNamespace(
-                        get_tool_meta=lambda name: (
-                            self.meta(True) if name == "update_preferences" else None
-                        )
-                    )
-                ),
-            ),
-            patch(
-                f"{MODULE}._preferences",
-                new=AsyncMock(side_effect=AssertionError("must not read prefs")),
-            ) as prefs_read,
-            patch(
-                f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("always_allow"))
-            ),
-        ):
+        # store cannot wave an account mutation through.
+        with patch(
+            f"{MODULE}._preferences",
+            new=AsyncMock(side_effect=AssertionError("must not read prefs")),
+        ) as prefs_read:
             assert await resolve_policy(make_request(), USER_ID, "update_preferences") == "ask"
         prefs_read.assert_not_awaited()
 
-    async def test_per_tool_allow_override_does_not_bypass_the_stamp(self) -> None:
+    async def test_per_tool_allow_override_does_not_bypass_it(self) -> None:
         tool = make_tool(name="update_preferences")
-        with patch(
-            f"{MODULE}.get_tool_registry",
-            new=AsyncMock(
-                return_value=SimpleNamespace(
-                    get_tool_meta=lambda name: (
-                        self.meta(True) if name == "update_preferences" else None
-                    )
-                )
+        assert (
+            await is_gated(
+                prefs("always_ask", update_preferences=False), "update_preferences", tool
+            )
+            is True
+        )
+
+    async def test_ungated_tools_are_unaffected(self) -> None:
+        tool = make_tool(name="web_search")
+        with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)):
+            assert await is_gated(prefs(), "web_search", tool) is False
+
+    async def test_a_forced_ask_needs_nothing_but_the_tools_name(self) -> None:
+        """A tool that edits the user's own rules asks even when nothing else can be read."""
+        with (
+            patch(
+                f"{MODULE}.gated_tool_object",
+                new=AsyncMock(side_effect=KeyError("Provider 'tool_registry' not found")),
+            ),
+            patch(
+                f"{MODULE}.get_hil_preferences",
+                new=AsyncMock(return_value=prefs("always_allow", update_user_instructions=False)),
             ),
         ):
             assert (
-                await is_gated(
-                    prefs("always_ask", update_preferences=False), "update_preferences", tool
-                )
-                is True
+                await resolve_policy(make_request(), USER_ID, "update_user_instructions") == "ask"
             )
 
-    async def test_ungated_tools_are_unaffected_by_the_stamp_path(self) -> None:
-        tool = make_tool(name="web_search")
-        with (
-            patch(
-                f"{MODULE}.get_tool_registry",
-                new=AsyncMock(
-                    return_value=SimpleNamespace(get_tool_meta=lambda name: self.meta(False))
-                ),
-            ),
-            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)),
-        ):
-            assert await is_gated(prefs(), "web_search", tool) is False
 
-    async def test_an_unreachable_registry_still_asks_for_the_users_gated_tool(self) -> None:
-        # THE regression: the stamp read sits ahead of everything, so raising out of it
-        # took the WHOLE gate down (fails closed by DENYING) — a missing tool_registry
-        # provider refused every gated call outright. The stamp is an escalation; the rest of the policy must still run when it can't be read.
-        with (
-            patch(
-                f"{MODULE}.get_tool_registry",
-                new=AsyncMock(side_effect=KeyError("Provider 'tool_registry' not found")),
-            ),
-            patch(
-                f"{MODULE}.get_hil_preferences",
-                new=AsyncMock(return_value=prefs("always_ask", SEND_GMAIL=True)),
-            ),
-        ):
-            assert await resolve_policy(make_request(), USER_ID, "SEND_GMAIL") == "ask"
+class TestAsksEveryTime:
+    """A pure answer from the call's name and args: callers read it directly, nothing to await."""
 
-    async def test_an_unreachable_registry_reads_no_stamp_so_the_user_still_decides(self) -> None:
-        # The other half of the escalation contract: unreadable means "no stamp",
-        # never "ask". Failing closed here would gate a call the user has HIL
-        # switched off for — a registry blip must not start prompting everyone.
-        with (
-            patch(
-                f"{MODULE}.get_tool_registry",
-                new=AsyncMock(side_effect=KeyError("Provider 'tool_registry' not found")),
-            ),
-            patch(
-                f"{MODULE}.get_hil_preferences",
-                new=AsyncMock(return_value=prefs("always_allow")),
-            ),
-        ):
-            assert await resolve_policy(make_request(), USER_ID, "SEND_GMAIL") == "allow"
-
-    async def test_the_unreachable_registry_is_reported_with_the_failure_it_hit(self) -> None:
-        # The warning has to carry WHICH failure it was — a bare "registry unavailable"
-        # line cannot tell a missing provider apart from a dead Chroma.
-        with (
-            patch(f"{MODULE}.log") as logger,
-            patch(
-                f"{MODULE}.get_tool_registry",
-                new=AsyncMock(side_effect=KeyError("Provider 'tool_registry' not found")),
-            ),
-            patch(
-                f"{MODULE}.get_hil_preferences",
-                new=AsyncMock(return_value=prefs("always_allow")),
-            ),
-        ):
-            assert await resolve_policy(make_request(), USER_ID, "SEND_GMAIL") == "allow"
-
-        logger.warning.assert_called_once()
-        message, fields = logger.warning.call_args.args, logger.warning.call_args.kwargs
-        assert len(message) == 1 and "tool registry unavailable" in message[0]
-        assert "Provider 'tool_registry' not found" in fields["error"]
-        assert fields["error_type"] == "KeyError"
-
-    async def test_an_unreachable_registry_does_not_break_the_sibling_scan(self) -> None:
-        request = make_request(
-            call_id="call-1",
-            messages=[
-                ai_message_with_calls(
-                    {"id": "call-1", "name": "send_email", "args": {}},
-                    {"id": "call-2", "name": "wipe_disk", "args": {}},
-                )
-            ],
-        )
-        with (
-            patch(
-                f"{MODULE}.get_tool_registry",
-                new=AsyncMock(side_effect=KeyError("Provider 'tool_registry' not found")),
-            ),
-            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("auto"))),
-            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)),
-        ):
-            assert await has_pausing_sibling(request, USER_ID, "call-1") is True
+    @pytest.mark.parametrize(
+        ("tool_name", "args", "asks"),
+        [
+            ("update_preferences", None, True),
+            ("manage_linked_account", {"action": "disconnect"}, True),
+            ("manage_linked_account", {"action": "generate_link"}, False),
+            ("web_search", {"query": "x"}, False),
+        ],
+    )
+    def test_a_call_asks_in_every_mode_only_when_its_name_or_args_say_so(
+        self, tool_name: str, args: dict[str, object] | None, asks: bool
+    ) -> None:
+        assert asks_every_time(tool_name, args) is asks
 
 
 class TestArgumentGate:
     """manage_linked_account: disconnect confirms; generate_link does not."""
 
-    def registry_with_stamp(self, always_gate: bool = False):
-        return AsyncMock(
-            return_value=SimpleNamespace(
-                get_tool_meta=lambda name: SimpleNamespace(always_gate=always_gate)
-            )
-        )
-
     async def test_disconnect_always_asks_regardless_of_mode(self) -> None:
         request = make_request(
             name="manage_linked_account", args={"platform": "slack", "action": "disconnect"}
         )
-        with (
-            patch(f"{MODULE}.get_tool_registry", new=self.registry_with_stamp()),
-            patch(
-                f"{MODULE}._preferences",
-                new=AsyncMock(side_effect=AssertionError("must not read prefs")),
-            ),
+        with patch(
+            f"{MODULE}._preferences",
+            new=AsyncMock(side_effect=AssertionError("must not read prefs")),
         ):
             assert await resolve_policy(request, USER_ID, "manage_linked_account") == "ask"
 
@@ -718,11 +359,8 @@ class TestArgumentGate:
         request = make_request(
             name="manage_linked_account", args={"platform": "slack", "action": "generate_link"}
         )
-        with (
-            patch(f"{MODULE}.get_tool_registry", new=self.registry_with_stamp()),
-            patch(
-                f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("always_allow"))
-            ),
+        with patch(
+            f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("always_allow"))
         ):
             assert await resolve_policy(request, USER_ID, "manage_linked_account") == "allow"
 
@@ -730,37 +368,13 @@ class TestArgumentGate:
         # Direct gate checks (e.g. a sibling scan) must hit on the call's own
         # name and args — not on None standing in for either. The classifier is
         # pinned safe so the ONLY thing that can gate here is the argument gate.
-        with (
-            patch(f"{MODULE}.get_tool_registry", new=self.registry_with_stamp()),
-            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)),
-        ):
+        with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)):
             assert (
                 await is_gated(
                     prefs(), "manage_linked_account", None, args={"action": "disconnect"}
                 )
                 is True
             )
-
-    async def test_a_disconnect_sibling_counts_as_pausing(self) -> None:
-        state_messages = [
-            ai_message_with_calls(
-                {"id": "call-1", "name": "web_search", "args": {}},
-                {"id": "call-2", "name": "manage_linked_account", "args": {"action": "disconnect"}},
-            )
-        ]
-        request = make_request(call_id="call-1", messages=state_messages)
-        with (
-            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs())),
-            patch(
-                f"{MODULE}.get_tool_registry",
-                new=AsyncMock(return_value=SimpleNamespace(get_tool_meta=lambda name: None)),
-            ),
-            # Pinned safe so the sibling pauses ONLY because its disconnect
-            # args reached the gate — losing them would read as safe and let
-            # the pending call auto-run into the pause's replay.
-            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)),
-        ):
-            assert await has_pausing_sibling(request, USER_ID, "call-1") is True
 
 
 class TestTheRealToolBehindACall:

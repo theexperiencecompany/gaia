@@ -7,12 +7,14 @@ Follows same patterns as Composio for parity.
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
+import hashlib
+import hmac
 import json
 import secrets
 from typing import cast
 
 from cryptography.fernet import Fernet
-from pydantic import TypeAdapter, ValidationError
+from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.config.settings import settings
@@ -24,14 +26,96 @@ from app.constants.cache import (
     OAUTH_STATE_TTL,
 )
 from app.constants.log_tags import LogTag
+from app.constants.mcp import (
+    MCP_OAUTH_BROWSER_COOKIE,
+    MCP_OAUTH_GRANT_LOCK_ACQUIRE_TIMEOUT_SECONDS,
+    MCP_OAUTH_GRANT_LOCK_LEASE_SECONDS,
+    MCP_OAUTH_GRANT_LOCK_MAX_HOLD_SECONDS,
+    MCP_OAUTH_GRANT_LOCK_PREFIX,
+    MCP_OAUTH_GRANT_LOCK_RENEW_SECONDS,
+    OAUTH_BROWSER_NONCE_BYTES,
+)
 from app.db.postgresql import get_db_session
-from app.db.redis import get_and_delete_cache, get_cache, set_cache
+from app.db.redis import delete_cache, get_and_delete_cache, get_cache, set_cache
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
-from app.models.mcp_config import DCRClientRegistration, OAuthDiscovery, OAuthPendingState
+from app.models.mcp_config import (
+    DCRClientRegistration,
+    OAuthDiscovery,
+    OAuthPendingState,
+    OAuthStateOwner,
+)
 from app.utils.mcp_oauth_utils import TokenIntrospectionResponse, introspect_token as do_introspect
+from app.utils.redis_lock import DistributedLock
 from shared.py.wide_events import log
 
-_DCR_CLIENT_REGISTRATION: TypeAdapter[DCRClientRegistration] = TypeAdapter(DCRClientRegistration)
+
+class OAuthStateStoreError(RuntimeError):
+    """The OAuth state could not be stored, so its callback could never complete."""
+
+    def __init__(self, what: str) -> None:
+        super().__init__(f"could not store the OAuth state ({what}) in Redis")
+
+
+def _oauth_owner_key(state: str) -> str:
+    return f"{OAUTH_STATE_PREFIX}:owner:{state}"
+
+
+def _pending_state(stored: object) -> OAuthPendingState | None:
+    """Read a pending state as create_oauth_state wrote it; None when nothing is pending."""
+    if not stored:
+        return None
+    try:
+        # set_cache may hand it back already deserialized or still as JSON text
+        return (
+            OAuthPendingState.model_validate(stored)
+            if isinstance(stored, dict)
+            else OAuthPendingState.model_validate_json(str(stored))
+        )
+    except ValidationError:
+        # legacy format: the state string alone
+        return OAuthPendingState(state=str(stored))
+
+
+def _oauth_browser_key(state: str) -> str:
+    return f"{OAUTH_STATE_PREFIX}:browser:{state}"
+
+
+def _digest(nonce: str) -> str:
+    return hashlib.sha256(nonce.encode()).hexdigest()
+
+
+async def _forget_state(state: str) -> None:
+    await delete_cache(_oauth_owner_key(state))
+    await delete_cache(_oauth_browser_key(state))
+
+
+def oauth_browser_cookie(integration_id: str) -> str:
+    """Name the cookie that binds one integration's pending flow to its browser, so two flows never share one."""
+    return f"{MCP_OAUTH_BROWSER_COOKIE}_{hashlib.sha256(integration_id.encode()).hexdigest()[:16]}"
+
+
+async def bind_oauth_state_to_browser(state: str) -> str:
+    """Bind a state to the browser that is about to open it; return the nonce that browser keeps as a cookie."""
+    nonce = secrets.token_urlsafe(
+        OAUTH_BROWSER_NONCE_BYTES
+    )  # pragma: no mutate — None is the same 32-byte default
+    if not await set_cache(_oauth_browser_key(state), _digest(nonce), ttl=OAUTH_STATE_TTL):
+        raise OAuthStateStoreError("browser binding")
+    return nonce
+
+
+async def oauth_state_bound_to_browser(state: str, nonce: str | None) -> bool:
+    """Whether nonce is the one the state was bound to when its browser opened it."""
+    if not nonce:
+        return False
+    stored = await get_cache(_oauth_browser_key(state))
+    return isinstance(stored, str) and hmac.compare_digest(stored, _digest(nonce))
+
+
+async def resolve_oauth_state_owner(state: str, integration_id: str) -> str | None:
+    """Return the user a state token was minted for, when it was minted for this integration; None otherwise."""
+    owner = await get_cache(_oauth_owner_key(state), OAuthStateOwner)
+    return owner.user_id if owner is not None and owner.integration_id == integration_id else None
 
 
 def _is_credential_usable(cred: MCPCredential | None) -> bool:
@@ -140,37 +224,6 @@ class MCPTokenStore:
         if cred and cred.refresh_token:
             return self._decrypt(cred.refresh_token)
         return None
-
-    async def is_token_expiring_soon(
-        self, integration_id: str, threshold_seconds: int = 300
-    ) -> bool:
-        """Check if token expires within threshold (default 5 minutes).
-
-        Also returns True when token_expires_at is not set but the token
-        was issued more than max_age_seconds ago — servers can revoke
-        tokens at any time, so proactively refreshing stale tokens avoids
-        connection failures from expired-but-unknown-expiry tokens.
-        """
-        cred = await self.get_credential(integration_id)
-        if not cred:
-            return False
-
-        if cred.token_expires_at:
-            # Deferred import: stdlib import kept local to this expiry branch
-            from datetime import timedelta  # noqa: PLC0415 -- stdlib import kept local
-
-            return cred.token_expires_at < datetime.now(UTC) + timedelta(seconds=threshold_seconds)
-
-        # No expires_at stored — treat tokens older than 1 hour as stale
-        # so we proactively refresh them rather than discovering they're
-        # expired only when mcp-use fails to connect.
-        max_age_seconds = 3600
-        if cred.connected_at:
-            from datetime import timedelta  # noqa: PLC0415 -- stdlib import kept local
-
-            return cred.connected_at < datetime.now(UTC) - timedelta(seconds=max_age_seconds)
-
-        return False
 
     async def store_bearer_token(self, integration_id: str, token: str) -> None:
         """Store encrypted bearer token."""
@@ -295,8 +348,19 @@ class MCPTokenStore:
         # Pre-serializing with json.dumps() causes double-encoding, breaking code_verifier retrieval.
         cache_key = f"{OAUTH_STATE_PREFIX}:{self.user_id}:{integration_id}"
         state_data: dict[str, str] = {"state": state, "code_verifier": code_verifier}
-        await set_cache(cache_key, state_data, ttl=OAUTH_STATE_TTL)
-
+        # A new flow replaces the pending one, so the replaced state must stop resolving too.
+        if (replaced := _pending_state(await get_cache(cache_key))) is not None:
+            await _forget_state(replaced.state)
+        # The callback arrives from a browser with no GAIA session (a link opened from a
+        # chat app), so the state token itself has to say whose flow it belongs to.
+        stored = await set_cache(cache_key, state_data, ttl=OAUTH_STATE_TTL) and await set_cache(
+            _oauth_owner_key(state),
+            OAuthStateOwner(user_id=self.user_id, integration_id=integration_id),
+            ttl=OAUTH_STATE_TTL,
+            model=OAuthStateOwner,
+        )
+        if not stored:
+            raise OAuthStateStoreError(integration_id)
         return state
 
     async def verify_oauth_state(self, integration_id: str, state: str) -> tuple[bool, str | None]:
@@ -310,29 +374,30 @@ class MCPTokenStore:
         # Atomic get-and-delete prevents race condition where two callbacks
         # could both validate before either deletes the state
         stored_data = await get_and_delete_cache(cache_key)
+        await _forget_state(state)
 
-        if not stored_data:
+        pending = _pending_state(stored_data)
+        if pending is None:
             return False, None
-
-        try:
-            # Written by create_oauth_state as {"state": ..., "code_verifier": ...};
-            # set_cache may hand it back already deserialized or still as JSON text.
-            pending = (
-                OAuthPendingState.model_validate(stored_data)
-                if isinstance(stored_data, dict)
-                else OAuthPendingState.model_validate_json(str(stored_data))
-            )
-        except ValidationError:
-            # Legacy format - just state string (backwards compat)
-            pending = OAuthPendingState(state=str(stored_data))
 
         if pending.state and pending.state == state:
             return True, pending.code_verifier
         return False, None
 
+    def grant_lock(self, integration_id: str) -> DistributedLock:
+        """Return the cross-replica lock a refresh and a delete of this OAuth grant both hold."""
+        return DistributedLock(
+            f"{MCP_OAUTH_GRANT_LOCK_PREFIX}{self.user_id}:{integration_id}",
+            lease_seconds=MCP_OAUTH_GRANT_LOCK_LEASE_SECONDS,
+            acquire_timeout_seconds=MCP_OAUTH_GRANT_LOCK_ACQUIRE_TIMEOUT_SECONDS,
+            renew_seconds=MCP_OAUTH_GRANT_LOCK_RENEW_SECONDS,
+            max_hold_seconds=MCP_OAUTH_GRANT_LOCK_MAX_HOLD_SECONDS,
+        )
+
     async def delete_credentials(self, integration_id: str) -> None:
-        """Delete credentials for integration (disconnect)."""
-        async with get_db_session() as session:
+        """Delete credentials for integration (disconnect), after any refresh in flight has stored."""
+        # A disconnect must win even when the lease cannot be taken; hold() logs that case.
+        async with self.grant_lock(integration_id).hold(), get_db_session() as session:
             result = await session.execute(
                 select(MCPCredential).where(
                     MCPCredential.user_id == self.user_id,
@@ -345,29 +410,43 @@ class MCPTokenStore:
                 await session.commit()
                 log.info(f"{LogTag.MCP} Deleted MCP credentials for", integration_id=integration_id)
 
-    async def clear_refresh_token(self, integration_id: str) -> None:
-        """Drop a proven-dead refresh token while keeping the credential row.
+    async def forget_rejected_grant(
+        self, integration_id: str, refresh_token: str, client_id: str | None = None
+    ) -> None:
+        """Drop a grant its refresh had rejected, and the registered client when client_id names it.
 
-        A refresh rejected with invalid_grant will never succeed again; keeping
-        the token makes every later liveness check report recoverable and the
-        status overlay keep showing connected with no re-auth prompt.
+        A refresh runs only once the access token expired or was rejected, so the access
+        token goes with the refresh token. Each is cleared only if it is still what the
+        refresh sent, so a reconnect that stored new credentials meanwhile keeps them.
         """
         async with get_db_session() as session:
             result = await session.execute(
-                select(MCPCredential).where(
+                select(MCPCredential)
+                .where(
                     MCPCredential.user_id == self.user_id,
                     MCPCredential.integration_id == integration_id,
                 )
+                .with_for_update()
             )
             cred = result.scalar_one_or_none()
-            if cred and cred.refresh_token:
-                cred.refresh_token = None
-                session.add(cred)
-                await session.commit()
-                log.info(
-                    f"{LogTag.MCP} Cleared dead refresh token for",
-                    integration_id=integration_id,
-                )
+            if not cred or not cred.refresh_token:
+                return
+            if self._decrypt(cred.refresh_token) != refresh_token:
+                return
+            cred.access_token = None
+            cred.refresh_token = None
+            cred.token_expires_at = None
+            if client_id is not None and cred.client_registration:
+                stored = DCRClientRegistration.model_validate_json(cred.client_registration)
+                if stored.client_id == client_id:
+                    cred.client_registration = None
+            session.add(cred)
+            await session.commit()
+            log.info(
+                f"{LogTag.MCP} Forgot rejected OAuth grant",
+                integration_id=integration_id,
+                client_forgotten=cred.client_registration is None,
+            )
 
     async def is_connected(self, integration_id: str) -> bool:
         """Check whether a connected credential can be used or refreshed."""
@@ -405,7 +484,7 @@ class MCPTokenStore:
             try:
                 # Written by store_dcr_client from an RFC 7591 registration
                 # response; only the credential fields are ever read back.
-                return _DCR_CLIENT_REGISTRATION.validate_json(cred.client_registration)
+                return DCRClientRegistration.model_validate_json(cred.client_registration)
             except ValidationError:
                 return None
         return None

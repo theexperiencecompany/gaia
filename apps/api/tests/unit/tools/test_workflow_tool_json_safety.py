@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from langchain_core.runnables.config import RunnableConfig
 import pytest
 
+from app.constants.workflows import WorkflowDelivery
 from app.models.agent_config import AgentConfigurableView
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowWithIntegrations
 
@@ -42,6 +43,7 @@ def _make_config() -> RunnableConfig:
 def _make_real_workflow() -> WorkflowWithIntegrations:
     """Build a real model instance carrying every datetime the tools serialize."""
     return WorkflowWithIntegrations(
+        delivery=WorkflowDelivery.NOW,
         user_id=FAKE_USER_ID,
         title="Daily digest",
         description="Send the digest",
@@ -193,9 +195,54 @@ class TestWorkflowToolPayloadsAreJsonSafe:
             mock_service.create_workflow = AsyncMock(return_value=workflow)
 
             result = await create_workflow_directly(
-                draft=draft, user_id=FAKE_USER_ID, writer=MagicMock()
+                draft=draft,
+                user_id=FAKE_USER_ID,
+                writer=MagicMock(),
+                delivery=WorkflowDelivery.NOW,
             )
 
         assert result is not None
         request = mock_service.create_workflow.await_args.kwargs["request"]
         assert request.prompt == "The detailed execution instructions."
+
+    async def test_a_workflow_created_directly_streams_its_created_card(self) -> None:
+        from app.services.workflow.subagent_output import FinalizedOutput
+        from app.utils.workflow_utils import create_workflow_directly
+
+        workflow = _make_real_workflow()
+        workflow.trigger_config.trigger_name = "daily_digest"
+        workflow.integration_ids = ["gmail"]
+        writer = MagicMock()
+        draft = FinalizedOutput(
+            type="finalized",
+            title="Daily digest",
+            description="Send the digest",
+            prompt="Send the digest",
+            trigger_type="scheduled",
+            direct_create=True,
+        )
+
+        with patch("app.services.workflow.service.WorkflowService") as mock_service:
+            mock_service.create_workflow = AsyncMock(return_value=workflow)
+            await create_workflow_directly(
+                draft=draft, user_id=FAKE_USER_ID, writer=writer, delivery=WorkflowDelivery.NOW
+            )
+
+        writer.assert_called_once_with(
+            {
+                "workflow_created": {
+                    "id": workflow.id,
+                    "title": "Daily digest",
+                    "description": "Send the digest",
+                    "trigger_config": {
+                        "type": "schedule",
+                        "cron_expression": "0 16 * * *",
+                        "trigger_name": "daily_digest",
+                        "enabled": True,
+                        "timezone": "Asia/Kolkata",
+                    },
+                    "integration_ids": ["gmail"],
+                    "activated": workflow.activated,
+                }
+            }
+        )

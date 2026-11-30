@@ -1,22 +1,30 @@
 /**
- * The user's side of the two onboarding questions: a right-aligned row of
- * tinted icon chips where their reply bubble will land, plus Continue. Two
+ * The user's side of the onboarding questions: a right-aligned row of
+ * tinted icon chips where their reply bubble will land, plus Continue. Three
  * modes via a discriminated union:
  * - `profession`: Q1's single-select (picking one replaces the current pick).
  * - `needs`: Q2's multi-select.
- * Either way the answer is only committed when Continue is pressed. Both
- * questions end in a catch-all chip that opens a small text field, so an
- * answer the list does not have is still their own words.
+ * - `heardFrom`: Q3's single-select, no free text.
+ * Either way the answer is only committed when Continue is pressed. Q1 and
+ * Q2 end in a catch-all chip that opens a small text field, so an answer the
+ * list does not have is still their own words.
  */
 
-import { Chip } from "@heroui/chip";
-import { Input } from "@heroui/input";
-import { Tooltip } from "@heroui/tooltip";
+import {
+  Chip,
+  Description,
+  FieldError,
+  Input,
+  TextField,
+  Tooltip,
+} from "@heroui/react";
 import { SparklesIcon } from "@icons";
 import * as m from "motion/react-m";
 import { memo } from "react";
-
+import { inputVariants } from "@/components/shared/controlVariants";
+import { shapeVariants } from "@/components/shared/shape";
 import {
+  heardFromOptions,
   isListedProfession,
   isRoleNeed,
   NEEDS_MAX_SELECTION,
@@ -38,7 +46,7 @@ import { OnboardingCTAButton } from "./OnboardingCTAButton";
 
 interface ProfessionModeProps {
   mode: "profession";
-  draftProfession: string | null;
+  draftChoice: string | null;
   onSelectProfession: (value: string) => void;
   onContinue: () => void;
 }
@@ -60,10 +68,21 @@ interface NeedsModeProps {
   onContinue: () => void;
 }
 
-export type OnboardingInputProps = ProfessionModeProps | NeedsModeProps;
+interface HeardFromModeProps {
+  mode: "heardFrom";
+  draftChoice: string | null;
+  onSelect: (value: string) => void;
+  onContinue: () => void;
+}
+
+export type OnboardingInputProps =
+  | ProfessionModeProps
+  | NeedsModeProps
+  | HeardFromModeProps;
 
 function OnboardingInputImpl(props: OnboardingInputProps) {
   if (props.mode === "needs") return <NeedsInput {...props} />;
+  if (props.mode === "heardFrom") return <HeardFromInput {...props} />;
   return <ProfessionInput {...props} />;
 }
 
@@ -73,17 +92,16 @@ const REPLY_WRAPPER_CLASS =
   "ml-auto flex w-full max-w-xl flex-col items-end gap-3 pt-3";
 
 function ProfessionInput({
-  draftProfession,
+  draftChoice,
   onSelectProfession,
   onContinue,
 }: ProfessionModeProps) {
   // "Other" is a chip and a text field: the chip opens the field, and whatever
   // is typed becomes the draft, so a job the list does not have is still
   // their own words rather than a compromise chip.
-  const isOther =
-    draftProfession !== null && !isListedProfession(draftProfession);
+  const isOther = draftChoice !== null && !isListedProfession(draftChoice);
   const customText =
-    isOther && draftProfession !== OTHER_PROFESSION ? draftProfession : "";
+    isOther && draftChoice !== OTHER_PROFESSION ? draftChoice : "";
 
   return (
     <div className={REPLY_WRAPPER_CLASS}>
@@ -91,7 +109,7 @@ function ProfessionInput({
         label="What do you do for work?"
         options={professionOptions}
         isSelected={(value) =>
-          value === OTHER_PROFESSION ? isOther : value === draftProfession
+          value === OTHER_PROFESSION ? isOther : value === draftChoice
         }
         onSelect={onSelectProfession}
       />
@@ -101,15 +119,35 @@ function ProfessionInput({
           placeholder="What do you do?"
           maxLength={PROFESSION_MAX_LENGTH}
           value={customText}
-          onValueChange={(text) =>
+          onValueChange={(text: string) =>
             onSelectProfession(text.trim() ? text : OTHER_PROFESSION)
           }
           onSubmit={() => {
-            if (draftProfession) onContinue();
+            if (draftChoice) onContinue();
           }}
         />
       )}
-      <OnboardingCTAButton disabled={!draftProfession} onClick={onContinue}>
+      <OnboardingCTAButton disabled={!draftChoice} onClick={onContinue}>
+        Continue
+      </OnboardingCTAButton>
+    </div>
+  );
+}
+
+function HeardFromInput({
+  draftChoice,
+  onSelect,
+  onContinue,
+}: HeardFromModeProps) {
+  return (
+    <div className={REPLY_WRAPPER_CLASS}>
+      <OptionChips
+        label="Where did you hear about GAIA?"
+        options={heardFromOptions}
+        isSelected={(value) => value === draftChoice}
+        onSelect={onSelect}
+      />
+      <OnboardingCTAButton disabled={!draftChoice} onClick={onContinue}>
         Continue
       </OnboardingCTAButton>
     </div>
@@ -207,34 +245,38 @@ function OwnWordsInput({
   const showsCounter = remaining <= COUNTER_REVEAL_WINDOW;
 
   return (
-    <Input
+    <TextField
       aria-label={label}
-      placeholder={placeholder}
-      maxLength={maxLength}
-      value={value}
-      onValueChange={onValueChange}
       isInvalid={isAtLimit}
-      description={
-        showsCounter && !isAtLimit ? `${value.length}/${maxLength}` : undefined
-      }
-      errorMessage={
-        isAtLimit ? `Keep it under ${maxLength} characters` : undefined
-      }
       // The counter and message sit under the field, so the row can grow taller
       // but never wider — `max-w-56` above stays the field's whole width.
-      classNames={{ description: "text-tiny", errorMessage: "text-tiny" }}
-      onKeyDown={(event) => {
-        // Enter also confirms a candidate in CJK input methods; submitting
-        // then would send half a word.
-        if (event.nativeEvent.isComposing) return;
-        if (event.key === "Enter") onSubmit();
-      }}
-      variant="flat"
-      size="sm"
-      radius="lg"
-      className="max-w-56"
-      autoFocus
-    />
+      className={inputVariants({ size: "sm", className: "max-w-56" })}
+    >
+      <Input
+        placeholder={placeholder}
+        maxLength={maxLength}
+        value={value}
+        onChange={(event) => onValueChange(event.target.value)}
+        onKeyDown={(event) => {
+          // Enter also confirms a candidate in CJK input methods; submitting
+          // then would send half a word.
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Enter") onSubmit();
+        }}
+        variant="secondary"
+        autoFocus
+      />
+      {showsCounter && !isAtLimit && (
+        <Description className="text-xs">
+          {`${value.length}/${maxLength}`}
+        </Description>
+      )}
+      {isAtLimit && (
+        <FieldError className="text-xs">
+          {`Keep it under ${maxLength} characters`}
+        </FieldError>
+      )}
+    </TextField>
   );
 }
 
@@ -272,27 +314,25 @@ function OptionChips({
         const note = personalisedNote?.(option.value) ?? null;
         const { icon: Icon, tint } = OPTION_STYLE[option.value];
         const chip = (
-          <Chip
-            as="button"
-            type="button"
+          <Chip<"button">
             size="lg"
-            radius="full"
-            variant="flat"
+            variant="tertiary"
             aria-pressed={selected}
-            isDisabled={disabled}
-            onClick={() => onSelect(option.value)}
+            aria-disabled={disabled}
+            render={(props) => <button type="button" {...props} />}
+            onClick={() => {
+              if (!disabled) onSelect(option.value);
+            }}
             // One pastel per option, on the fill, the text and the icon; the
             // fill goes solid when picked. Founder's call, not a theme override.
-            classNames={{
-              base: `cursor-pointer ${selected ? tint.active : tint.idle}`,
-              content: "font-medium",
-            }}
-            startContent={<Icon className="size-4 shrink-0" />}
-            endContent={
-              note ? <SparklesIcon className="size-3.5 shrink-0" /> : undefined
-            }
+            className={shapeVariants({
+              shape: "pill",
+              className: `cursor-pointer ${selected ? tint.active : tint.idle} ${disabled ? "pointer-events-none opacity-50" : ""}`,
+            })}
           >
-            {option.label}
+            <Icon className="size-4 shrink-0" />
+            <Chip.Label className="font-medium">{option.label}</Chip.Label>
+            {note ? <SparklesIcon className="size-3.5 shrink-0" /> : null}
           </Chip>
         );
         return (
@@ -319,8 +359,9 @@ function OptionChips({
               transition={{ type: "spring", stiffness: 500, damping: 28 }}
             >
               {note ? (
-                <Tooltip content={note} placement="top" delay={200}>
-                  {chip}
+                <Tooltip delay={200}>
+                  <Tooltip.Trigger>{chip}</Tooltip.Trigger>
+                  <Tooltip.Content placement="top">{note}</Tooltip.Content>
                 </Tooltip>
               ) : (
                 chip

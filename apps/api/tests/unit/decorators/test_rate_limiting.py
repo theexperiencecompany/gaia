@@ -30,9 +30,11 @@ from app.constants.llm import (
 from app.constants.log_tags import LogTag
 from app.decorators import rate_limiting as rl
 from app.models.payment_models import PlanType
+from app.models.rate_limit_card_models import RateLimitCardData
 from app.models.usage_models import UsageInfo
 from app.models.user_models import AuthenticatedUser
 from app.services.limit_upsell import LimitHitOrigin
+from app.services.turn_timings import TurnPhase, TurnStep, begin_turn_timings
 from shared.py.analytics import UserId
 
 RESET_AT = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
@@ -44,10 +46,12 @@ class TestBuildRateLimitCard:
 
     def test_the_card_is_a_system_rate_limit_tool_payload(self) -> None:
         card = rl.build_rate_limit_card(
-            feature="generate_image",
-            plan_required="pro",
-            reset_time="2026-03-01T12:00:00+00:00",
-            current_plan="free",
+            RateLimitCardData(
+                feature="generate_image",
+                plan_required="pro",
+                reset_time="2026-03-01T12:00:00+00:00",
+                current_plan="free",
+            )
         )
 
         assert card["tool_data"]["tool_name"] == "rate_limit_data"
@@ -57,14 +61,17 @@ class TestBuildRateLimitCard:
             "plan_required": "pro",
             "reset_time": "2026-03-01T12:00:00+00:00",
             "current_plan": "free",
+            "message": None,
         }
 
     def test_the_card_is_stamped_with_a_utc_timestamp(self) -> None:
         card = rl.build_rate_limit_card(
-            feature="generate_image",
-            plan_required=None,
-            reset_time=None,
-            current_plan="free",
+            RateLimitCardData(
+                feature="generate_image",
+                plan_required=None,
+                reset_time=None,
+                current_plan="free",
+            )
         )
 
         stamped = datetime.fromisoformat(card["tool_data"]["timestamp"])
@@ -73,25 +80,29 @@ class TestBuildRateLimitCard:
 
     def test_an_explicit_message_travels_with_the_card(self) -> None:
         card = rl.build_rate_limit_card(
-            feature="memory",
-            plan_required="pro",
-            reset_time=None,
-            current_plan="free",
-            message="You have reached the free memory cap.",
+            RateLimitCardData(
+                feature="memory",
+                plan_required="pro",
+                reset_time=None,
+                current_plan="free",
+                message="You have reached the free memory cap.",
+            )
         )
 
         assert card["tool_data"]["data"]["message"] == "You have reached the free memory cap."
 
-    def test_no_message_means_no_message_key(self) -> None:
+    def test_no_message_means_a_null_message(self) -> None:
         """The frontend renders its own default copy; an empty string would override it with a blank line."""
         card = rl.build_rate_limit_card(
-            feature="memory",
-            plan_required=None,
-            reset_time=None,
-            current_plan="free",
+            RateLimitCardData(
+                feature="memory",
+                plan_required=None,
+                reset_time=None,
+                current_plan="free",
+            )
         )
 
-        assert "message" not in card["tool_data"]["data"]
+        assert card["tool_data"]["data"]["message"] is None
 
 
 async def _limited_tool(config: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -150,6 +161,7 @@ class TestBlockedToolStreamsItsCard:
             "plan_required": "pro",
             "reset_time": RESET_AT.isoformat(),
             "current_plan": "pro",
+            "message": None,
         }
 
     async def test_a_plain_count_limit_offers_no_upgrade(self) -> None:
@@ -474,9 +486,9 @@ class TestTieredRateLimitMetersUnderItsOrigin:
                 return_value=AuthenticatedUser(user_id=USER_ID),
             ),
             patch(
-                "app.decorators.rate_limiting.payment_service.get_user_subscription_status",
+                "app.decorators.rate_limiting.payment_service.get_cached_plan_type",
                 new_callable=AsyncMock,
-                return_value=MagicMock(plan_type=PlanType.FREE),
+                return_value=PlanType.FREE,
             ),
             patch(
                 "app.decorators.rate_limiting.tiered_limiter.check_and_increment",
@@ -1053,3 +1065,19 @@ class TestLimitHitExceptionDetailFallbacks:
         assert result.reset_time == RESET_AT.isoformat()
         card = writer.call_args.args[0]
         assert card["tool_data"]["data"]["plan_required"] is None
+
+
+class TestTieredRateLimitStepTiming:
+    async def test_the_limit_check_is_timed_as_the_turns_rate_limit_step(self) -> None:
+        decorated = rl.tiered_rate_limit("chat_messages")(_endpoint)
+        timings = begin_turn_timings()
+        with (
+            patch(
+                "app.core.request_context.get_authenticated_user",
+                return_value=AuthenticatedUser(user_id="u1", email="x@example.com"),
+            ),
+            patch("app.decorators.rate_limiting.enforce_tiered_limit", new_callable=AsyncMock),
+        ):
+            await decorated()
+
+        assert list(timings.steps) == [(TurnPhase.INGRESS, TurnStep.RATE_LIMIT)]

@@ -1,7 +1,9 @@
+import type { PublicIntegrationDetailResponse } from "@shared/api/generated";
 import { ImageResponse } from "next/og";
 import { getIconPaths } from "@/config/iconPaths.generated";
 import { getOgIconPath, getToolIconConfig } from "@/config/toolIconConfig";
 import { wallpapers } from "@/config/wallpapers";
+import { internalApiHeaders } from "@/lib/internalApiHeaders";
 import {
   colors,
   createErrorResponse,
@@ -18,25 +20,14 @@ import {
 } from "../lib";
 import { CategoryBadge } from "../shared";
 
-interface OgIntegration {
-  name?: string;
-  description?: string;
-  category?: string;
-  creator?: { name?: string; picture?: string };
-  cloneCount?: number;
-  toolCount?: number;
-  integrationId?: string;
-  iconUrl?: string;
-}
-
 async function fetchIntegration(
   apiBaseUrl: string,
   identifier: string,
-): Promise<OgIntegration | null> {
+): Promise<PublicIntegrationDetailResponse | null> {
   try {
     const response = await fetch(
       `${apiBaseUrl}/integrations/public/${identifier}`,
-      { cache: "no-store" },
+      { cache: "no-store", headers: internalApiHeaders() },
     );
     if (response.ok) {
       return await response.json();

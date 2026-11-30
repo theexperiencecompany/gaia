@@ -66,6 +66,8 @@
 set -euo pipefail
 # shellcheck source=scripts/ci/lib/log.sh
 source "$(dirname "$0")/lib/log.sh"
+# shellcheck source=scripts/ci/lib/pinned-release.sh
+source "$(dirname "$0")/lib/pinned-release.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 
@@ -124,10 +126,6 @@ squirrel_platform() {
   echo "$os-$arch"
 }
 
-sha256_of() {
-  if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
-}
-
 # Print the path of the pinned squirrel binary, downloading it once per cache.
 install_squirrel() {
   local platform want dir bin
@@ -135,12 +133,11 @@ install_squirrel() {
   want="$(squirrel_sha256 "$platform")"
   dir="${SQUIRREL_CACHE:-${RUNNER_TOOL_CACHE:-$HOME/.cache}/squirrel}/$SQUIRREL_VERSION"
   bin="$dir/squirrel-$platform"
-  if [ ! -x "$bin" ] || [ "$(sha256_of "$bin")" != "$want" ]; then
+  if [ ! -x "$bin" ] || ! digest_matches sha256 "$want" "$bin"; then
     mkdir -p "$dir"
-    curl -fsSL --retry 3 --retry-all-errors -o "$bin.part" \
-      "https://github.com/squirrelscan/squirrelscan/releases/download/v$SQUIRREL_VERSION/squirrel-$SQUIRREL_VERSION-$platform"
-    [ "$(sha256_of "$bin.part")" = "$want" ] \
-      || ci_die "smoke-web: squirrel $SQUIRREL_VERSION ($platform) does not match its pinned sha256"
+    fetch_verified "smoke-web: squirrel $SQUIRREL_VERSION ($platform)" \
+      "https://github.com/squirrelscan/squirrelscan/releases/download/v$SQUIRREL_VERSION/squirrel-$SQUIRREL_VERSION-$platform" \
+      sha256 "$want" "$bin.part"
     chmod +x "$bin.part"
     mv -f "$bin.part" "$bin"
   fi
@@ -209,13 +206,16 @@ cmd_squirrel() {
   fi
 
   local -a run_env=(HOME="$SQUIRREL_WORK/home" SQUIRREL_NO_UPDATE=1 NO_TELEMETRY=1)
-  audit_args+=(--no-publish --format json -o "$SQUIRREL_WORK/report.json")
+  # A response time is the machine's, not the page's: three crawls of one 40-page sample
+  # scored Performance 75, 77, 77 on 8, 3 and 2 slow-TTFB pages, and the full crawl flagged
+  # 1,008 and then 1,336 pages an hour apart. Every other perf rule reads the page's bytes.
+  audit_args+=(--rule-exclude perf/ttfb --no-publish --format json -o "$SQUIRREL_WORK/report.json")
   if [ "$base" != "$site" ]; then
     start_origin_proxy "$site" "$base" ${proxy_args[@]+"${proxy_args[@]}"}
     run_env+=(HTTPS_PROXY="$PROXY_URL" HTTP_PROXY="$PROXY_URL" NODE_EXTRA_CA_CERTS="$SQUIRREL_WORK/certs/ca.pem")
     # The proxy refuses every other host, so links to other sites cannot be checked
-    # through it, and a local server's response time measures the machine, not the site.
-    audit_args+=(--offline --rule-exclude perf/ttfb)
+    # through it.
+    audit_args+=(--offline)
   else
     audit_args+=(--external-links)
   fi

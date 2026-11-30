@@ -540,6 +540,22 @@ export const tools: Tool[] = [
   },
 ];
 
+/**
+ * Favicon URL for a tool's site, from the favicon service the rest of the marketing site uses.
+ *
+ * The thanks page never hotlinks the favicon the metadata API reports: that URL
+ * is on the tool's own site, so every visitor's browser would call it.
+ */
+export function toolFaviconUrl(url: string): string {
+  let host = url;
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    // Not an absolute URL — Google accepts bare hosts too.
+  }
+  return `https://www.google.com/s2/favicons?domain=${host}&sz=128`;
+}
+
 export const toolCategories: ToolCategory[] = [
   "Build & Development",
   "AI & Machine Learning",

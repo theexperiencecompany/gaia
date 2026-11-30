@@ -1,34 +1,11 @@
-// Define the structure for each message in the conversation
-// This type represents an individual message, including details about whether it's from the user or bot,
+// Tool payload types the chat's cards render, re-exported for their consumers.
 
-import type {
-  ConversationMessage,
-  DeepResearchResults,
-  EmailComposeData,
-  ImageData,
-  SearchResults,
-  WeatherData,
-} from "./baseMessageTypes";
-import type {
-  EnhancedWebResult,
-  ImageResult,
-  NewsResult,
-  WebResult,
-} from "./searchTypes";
-
-// Re-export types for external consumption
 export type {
-  ConversationMessage,
   DeepResearchResults,
-  EmailComposeData,
   EnhancedWebResult,
-  ImageData,
   ImageResult,
   NewsResult,
-  SearchResults,
-  WeatherData,
   WebResult,
-};
-
-// Message type using the base conversation message structure
-export type MessageType = ConversationMessage;
+} from "@shared/chat";
+export type { EmailComposeData } from "./mailTypes";
+export type { ImageData } from "./toolDataTypes";

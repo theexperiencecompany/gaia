@@ -5,11 +5,10 @@ Redis is unavailable.
 """
 
 from collections.abc import AsyncIterator, Mapping, Set as AbstractSet
-from typing import Any, Literal, Protocol, TypeVar, cast, overload
+from typing import Any, Literal, Protocol, TypedDict, TypeVar, cast, overload
 
 from pydantic import JsonValue, TypeAdapter
 from pydantic.type_adapter import TypeAdapter as TypeAdapterType
-import redis.asyncio as redis
 from redis.asyncio.client import Pipeline, PubSub
 from redis.asyncio.lock import Lock
 
@@ -19,6 +18,7 @@ from app.constants.cache import (
     ONE_YEAR_TTL,
 )
 from app.constants.log_tags import LogTag
+from app.db.store_timing import TimedRedis
 from shared.py.wide_events import log
 
 # Re-export for backwards compatibility
@@ -51,6 +51,13 @@ def deserialize_any(json_str: str, model: type[T] | None = None) -> T | JsonValu
     """Deserialize a JSON string, validating against model if provided."""
     adapter: TypeAdapterType[T | JsonValue] = TypeAdapter(model or Any)
     return adapter.validate_json(json_str)
+
+
+class PubSubMessage(TypedDict):
+    """A redis-py pub/sub message; data is the published payload when type is "message"."""
+
+    type: str
+    data: str | bytes
 
 
 class AsyncRedisCommands(Protocol):
@@ -208,6 +215,16 @@ class AsyncRedisCommands(Protocol):
         """XADD — returns the new entry's stream id."""
         ...
 
+    async def xrange(self, name: str, start: str, end: str, /) -> list[tuple[str, dict[str, str]]]:
+        """XRANGE — [(entry_id, fields)] oldest first, from start to end inclusive."""
+        ...
+
+    async def xrevrange(
+        self, name: str, *, count: int | None = None
+    ) -> list[tuple[str, dict[str, str]]]:
+        """XREVRANGE — [(entry_id, fields)] newest first."""
+        ...
+
     async def xread(
         self,
         streams: Mapping[str, str],
@@ -251,7 +268,12 @@ def _new_client(redis_url: str) -> AsyncRedisCommands:
     traded for the async-accurate ones in AsyncRedisCommands; see that
     protocol for why they differ. from_url is lazy — this does not connect.
     """
-    return cast(AsyncRedisCommands, redis.from_url(redis_url, decode_responses=True))
+    return cast(AsyncRedisCommands, TimedRedis.from_url(redis_url, decode_responses=True))
+
+
+def key_namespace(key: str) -> str:
+    """Return the part of a key before its first ':', safe to log; what follows can be a credential."""
+    return key.partition(":")[0]
 
 
 class RedisCache:
@@ -335,7 +357,7 @@ class RedisCache:
             log.error(
                 "redis_op_failed",
                 op="get",
-                key=key,
+                key_namespace=key_namespace(key),
                 error_type=type(e).__name__,
                 error=str(e),
             )
@@ -363,7 +385,7 @@ class RedisCache:
             log.error(
                 "redis_op_failed",
                 op="set",
-                key=key,
+                key_namespace=key_namespace(key),
                 ttl=ttl,
                 error_type=type(e).__name__,
                 error=str(e),
@@ -391,7 +413,7 @@ class RedisCache:
             log.error(
                 "redis_op_failed",
                 op="get_and_delete",
-                key=key,
+                key_namespace=key_namespace(key),
                 error_type=type(e).__name__,
                 error=str(e),
             )
@@ -417,7 +439,7 @@ class RedisCache:
             log.error(
                 "redis_op_failed",
                 op="set_if_absent",
-                key=key,
+                key_namespace=key_namespace(key),
                 ttl=ttl,
                 error_type=type(e).__name__,
                 error=str(e),
@@ -436,7 +458,7 @@ class RedisCache:
             log.error(
                 "redis_op_failed",
                 op="ttl",
-                key=key,
+                key_namespace=key_namespace(key),
                 error_type=type(e).__name__,
                 error=str(e),
             )
@@ -451,12 +473,12 @@ class RedisCache:
 
         try:
             await self.redis.delete(key)
-            log.info(f"{LogTag.STORAGE} Cache deleted for key", key=key)
+            log.info(f"{LogTag.STORAGE} Cache deleted for key", key_namespace=key_namespace(key))
         except Exception as e:
             log.error(
                 "redis_op_failed",
                 op="delete",
-                key=key,
+                key_namespace=key_namespace(key),
                 error_type=type(e).__name__,
                 error=str(e),
             )
@@ -535,7 +557,7 @@ async def delete_cache_by_pattern(pattern: str) -> None:
             return
         for key in keys:
             await redis_cache.delete(key)
-            log.info(f"{LogTag.STORAGE} Cache deleted for key", key=key)
+            log.info(f"{LogTag.STORAGE} Cache deleted for key", key_namespace=key_namespace(key))
     except Exception as e:
         log.error(
             f"{LogTag.STORAGE} Error deleting Redis keys by pattern",

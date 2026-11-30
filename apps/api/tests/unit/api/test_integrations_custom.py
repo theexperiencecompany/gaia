@@ -6,12 +6,15 @@ from httpx import AsyncClient
 import pytest
 
 from app.config.settings import settings
+from app.constants.integrations import IntegrationStatus
 from app.models.integration_models import (
     CreateCustomIntegrationRequest,
     Integration,
     UpdateCustomIntegrationRequest,
 )
+from app.schemas.integrations.responses import CustomIntegrationConnectionResult
 from app.services.integrations.publish_service import PublishError
+from app.utils.url_safety import CredentialsNeedHttpsError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
 
@@ -66,7 +69,9 @@ class TestCreateCustomIntegration:
             mock_mcp.return_value = MagicMock()
             mock_create.return_value = (
                 _integration(),
-                {"status": "connected", "tools_count": 3},
+                CustomIntegrationConnectionResult(
+                    status=IntegrationStatus.CONNECTED, tools_count=3
+                ),
             )
             resp = await client.post(BASE, json=_create_payload())
 
@@ -98,7 +103,9 @@ class TestCreateCustomIntegration:
             mock_mcp.return_value = MagicMock()
             mock_create.return_value = (
                 _integration(),
-                {"status": "connected", "tools_count": 3},
+                CustomIntegrationConnectionResult(
+                    status=IntegrationStatus.CONNECTED, tools_count=3
+                ),
             )
             resp = await client.post(BASE, json=_create_payload(bearer_token="tok-123"))
 
@@ -128,7 +135,9 @@ class TestCreateCustomIntegration:
         ):
             mock_create.return_value = (
                 _integration(),
-                {"status": "requires_oauth", "oauth_url": "https://auth.example.com/start"},
+                CustomIntegrationConnectionResult(
+                    status="requires_oauth", oauth_url="https://auth.example.com/start"
+                ),
             )
             resp = await client.post(BASE, json=_create_payload())
 
@@ -150,7 +159,7 @@ class TestCreateCustomIntegration:
         ):
             mock_create.return_value = (
                 _integration(),
-                {"status": "failed", "error": "connection refused"},
+                CustomIntegrationConnectionResult(status="failed", error="connection refused"),
             )
             resp = await client.post(BASE, json=_create_payload())
 
@@ -266,6 +275,32 @@ class TestUpdateCustomIntegration:
 
         assert resp.status_code == 500
         assert resp.json()["message"] == "Failed to update integration"
+
+    @pytest.mark.asyncio
+    async def test_a_sign_in_over_public_plain_http_returns_400_with_the_https_message(
+        self, client: AsyncClient
+    ) -> None:
+        with patch(
+            f"{_CUSTOM}.update_custom_integration",
+            new_callable=AsyncMock,
+            side_effect=CredentialsNeedHttpsError(),
+        ):
+            resp = await client.patch(f"{BASE}/i1", json={"server_url": "http://93.184.216.34"})
+
+        assert resp.status_code == 400
+        assert resp.json()["message"] == str(CredentialsNeedHttpsError())
+
+    @pytest.mark.asyncio
+    async def test_an_unresolvable_url_returns_400_not_500(self, client: AsyncClient) -> None:
+        with patch(
+            f"{_CUSTOM}.update_custom_integration",
+            new_callable=AsyncMock,
+            side_effect=ValueError("DNS resolution failed: no such host"),
+        ):
+            resp = await client.patch(f"{BASE}/i1", json={"server_url": "http://nowhere.example"})
+
+        assert resp.status_code == 400
+        assert resp.json()["message"] == "DNS resolution failed: no such host"
 
     @pytest.mark.asyncio
     async def test_private_ip_server_url_returns_422_on_gaia_cloud(

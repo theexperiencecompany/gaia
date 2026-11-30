@@ -18,8 +18,9 @@ from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
 from pydantic import ValidationError
 import pytest
 
+from app.constants.integrations import ToolsSetup
 from app.models.integration_models import StoredIntegrationTool
-from app.models.mcp_config import MCPConfig, OAuthDiscovery
+from app.models.mcp_config import DCRClientRegistration, MCPConfig, OAuthDiscovery
 from app.services.mcp.mcp_client import MCPClient
 from app.services.mcp.mcp_client_pool import MCPClientPool, PooledClient
 from app.services.mcp.mcp_oauth import build_oauth_auth_url, handle_oauth_callback
@@ -29,9 +30,9 @@ from app.services.mcp.mcp_tools_service import (
     get_integration_tools,
     store_mcp_tools,
 )
+from app.services.mcp.oauth_client import resolve_client_credentials
 from app.services.mcp.oauth_discovery import discover_oauth_config
 from app.services.mcp.token_management import (
-    resolve_client_credentials,
     revoke_tokens,
     try_refresh_token,
 )
@@ -487,7 +488,9 @@ class TestTokenExchange:
         client.token_store.verify_oauth_state = AsyncMock(return_value=(True, "test-code-verifier"))
         client.token_store.store_oauth_tokens = AsyncMock()
         client.token_store.get_and_delete_oauth_nonce = AsyncMock(return_value=None)
-        client.token_store.get_dcr_client = AsyncMock(return_value={"client_id": "dcr-cid"})
+        client.token_store.get_dcr_client = AsyncMock(
+            return_value=DCRClientRegistration(client_id="dcr-cid")
+        )
         client.token_store.delete_credentials = AsyncMock()
         client.token_store.delete_dcr_client = AsyncMock()
 
@@ -525,6 +528,9 @@ class TestTokenExchange:
             ),
             patch("app.services.mcp.mcp_oauth.mcp_http_client") as mock_http_cls,
             patch.object(client, "connect", new=connect_mock),
+            patch(
+                "app.services.mcp.mcp_client.publish_tools_setup", new=AsyncMock(return_value=True)
+            ) as tools_setup,
         ):
             mock_http_instance = AsyncMock()
             mock_http_instance.post = AsyncMock(return_value=mock_http_response)
@@ -545,6 +551,12 @@ class TestTokenExchange:
 
         # The actual MCP connect runs in the background after the exchange returns.
         connect_mock.assert_awaited_once_with("exchange-int")
+        # The page is told tool discovery started before the connect is dispatched.
+        assert tools_setup.await_args_list[0].args == (
+            "test-user",
+            "exchange-int",
+            ToolsSetup.RUNNING,
+        )
         # Verify tokens were stored with correct values
         client.token_store.store_oauth_tokens.assert_awaited_once()
         call_kwargs = client.token_store.store_oauth_tokens.call_args[1]
@@ -574,7 +586,9 @@ class TestTokenExchange:
         client = MCPClient(user_id="test-user")
         client.token_store = _make_token_store()
         client.token_store.verify_oauth_state = AsyncMock(return_value=(True, "verifier"))
-        client.token_store.get_dcr_client = AsyncMock(return_value={"client_id": "cid"})
+        client.token_store.get_dcr_client = AsyncMock(
+            return_value=DCRClientRegistration(client_id="cid")
+        )
         client.token_store.get_and_delete_oauth_nonce = AsyncMock(return_value=None)
 
         resolved = MagicMock()
@@ -620,7 +634,9 @@ class TestTokenExchange:
         client = MCPClient(user_id="test-user")
         client.token_store = _make_token_store()
         client.token_store.verify_oauth_state = AsyncMock(return_value=(True, "verifier"))
-        client.token_store.get_dcr_client = AsyncMock(return_value={"client_id": "cid"})
+        client.token_store.get_dcr_client = AsyncMock(
+            return_value=DCRClientRegistration(client_id="cid")
+        )
         client.token_store.get_and_delete_oauth_nonce = AsyncMock(return_value=None)
 
         resolved = MagicMock()
@@ -678,7 +694,7 @@ class TestTokenRefresh:
         token_store = _make_token_store()
         token_store.get_refresh_token = AsyncMock(return_value="old-refresh-token")
         token_store.get_dcr_client = AsyncMock(
-            return_value={"client_id": "dcr-cid", "client_secret": None}
+            return_value=DCRClientRegistration(client_id="dcr-cid", client_secret=None)
         )
         token_store.store_oauth_tokens = AsyncMock()
 
@@ -727,7 +743,7 @@ class TestTokenRefresh:
         """When token endpoint returns non-200, refresh returns False."""
         token_store = _make_token_store()
         token_store.get_refresh_token = AsyncMock(return_value="valid-refresh")
-        token_store.get_dcr_client = AsyncMock(return_value={"client_id": "cid"})
+        token_store.get_dcr_client = AsyncMock(return_value=DCRClientRegistration(client_id="cid"))
 
         mcp_config = _make_mcp_config()
         oauth_config = _make_oauth_discovery()
@@ -749,10 +765,11 @@ class TestTokenRefresh:
         assert result is False
 
     async def test_refresh_fails_without_client_id(self):
-        """When no client_id can be resolved, refresh returns False."""
+        """When no client_id can be resolved, refresh fails and keeps the grant: a config gap is fixable."""
         token_store = _make_token_store()
         token_store.get_refresh_token = AsyncMock(return_value="valid-refresh")
         token_store.get_dcr_client = AsyncMock(return_value=None)
+        token_store.forget_rejected_grant = AsyncMock()
 
         # No client_id anywhere
         mcp_config = _make_mcp_config(client_id=None)
@@ -761,6 +778,7 @@ class TestTokenRefresh:
         result = await try_refresh_token(token_store, "no-cid-int", mcp_config, oauth_config)
 
         assert result is False
+        token_store.forget_rejected_grant.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------
@@ -777,7 +795,7 @@ class TestTokenRevocation:
         token_store = _make_token_store()
         token_store.get_refresh_token = AsyncMock(return_value="refresh-to-revoke")
         token_store.get_oauth_token = AsyncMock(return_value="access-to-revoke")
-        token_store.get_dcr_client = AsyncMock(return_value={"client_id": "cid"})
+        token_store.get_dcr_client = AsyncMock(return_value=DCRClientRegistration(client_id="cid"))
 
         mcp_config = _make_mcp_config()
         oauth_config = _make_oauth_discovery()
@@ -933,6 +951,10 @@ class TestToolDiscovery:
                 "app.services.mcp.mcp_tools_service.integration_repository.store_tools",
                 mock_store,
             ),
+            patch(
+                "app.services.mcp.mcp_tools_service.integration_repository.get_public",
+                new=AsyncMock(return_value=None),
+            ),
             patch("app.services.mcp.mcp_tools_service.delete_cache", new=AsyncMock()),
             patch("app.services.mcp.mcp_tools_service._schedule_refresh", new=MagicMock()),
         ):
@@ -1068,7 +1090,6 @@ class TestErrorHandling:
         client.token_store = MagicMock()
         client.token_store.get_bearer_token = AsyncMock(return_value=None)
         client.token_store.get_oauth_token = AsyncMock(return_value=None)
-        client.token_store.is_token_expiring_soon = AsyncMock(return_value=False)
         client.token_store.get_refresh_token = AsyncMock(return_value=None)
 
         resolved = MagicMock()
@@ -1084,6 +1105,10 @@ class TestErrorHandling:
             patch(
                 "app.services.mcp.mcp_client.update_user_integration_status",
                 new=AsyncMock(),
+            ),
+            patch(
+                "app.services.mcp.mcp_client.user_integration_repository.has_connected_before",
+                new=AsyncMock(return_value=False),
             ),
         ):
             with pytest.raises(ValueError, match="OAuth authorization required"):
@@ -1114,7 +1139,6 @@ class TestConcurrentConnectionIsolation:
         client.token_store = MagicMock()
         client.token_store.get_bearer_token = AsyncMock(return_value=None)
         client.token_store.get_oauth_token = AsyncMock(return_value=None)
-        client.token_store.is_token_expiring_soon = AsyncMock(return_value=False)
         client.token_store.store_unauthenticated = AsyncMock()
         client.token_store.get_oauth_discovery = AsyncMock(return_value=None)
 

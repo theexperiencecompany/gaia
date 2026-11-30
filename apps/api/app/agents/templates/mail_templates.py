@@ -1,11 +1,11 @@
 """Templates for mail-related tool responses."""
 
 import base64
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 import email.message
 import email.parser
 import email.policy
-from email.utils import parseaddr
+from email.utils import getaddresses, parseaddr
 from html import unescape
 from typing import cast
 
@@ -29,6 +29,7 @@ from app.models.integrations.gmail import (
     GmailThreadView,
 )
 from app.models.integrations.gmail_messages import RelayedGmailMessage
+from app.models.mail_models import DraftEmail
 from app.utils.email_body_normalizer import normalize_email_body
 from shared.py.wide_events import log
 
@@ -222,6 +223,11 @@ class GmailMessageParser:
         return self._header("Cc")
 
     @property
+    def bcc(self) -> str:
+        """Get BCC recipients, which only a draft or a sent copy still carries."""
+        return self._header("Bcc")
+
+    @property
     def date(self) -> str:
         """Get email date."""
         return self._header("Date")
@@ -318,24 +324,23 @@ def _attachment_metadata(payload: GmailMessagePart | None) -> list[GmailAttachme
     small attachment's bytes sit inline in body.data, so its attachmentId is None.
     Returns [] for a metadata-format message (no parts).
     """
-    out: list[GmailAttachmentMetadata] = []
+    return [
+        {
+            "filename": part.filename,
+            "mimeType": part.mime_type,
+            "size": part.body.size if part.body else None,
+            "attachmentId": part.body.attachment_id if part.body else None,
+        }
+        for part in _attachment_parts(payload or GmailMessagePart())
+    ]
 
-    def walk(part: GmailMessagePart) -> None:
-        body = part.body
-        if part.filename:
-            out.append(
-                {
-                    "filename": part.filename,
-                    "mimeType": part.mime_type,
-                    "size": body.size if body else None,
-                    "attachmentId": body.attachment_id if body else None,
-                }
-            )
-        for sub in part.parts:
-            walk(sub)
 
-    walk(payload or GmailMessagePart())
-    return out
+def _attachment_parts(part: GmailMessagePart) -> Iterator[GmailMessagePart]:
+    """Yield every part of the MIME tree that carries a filename, depth first."""
+    if part.filename:
+        yield part
+    for sub in part.parts:
+        yield from _attachment_parts(sub)
 
 
 # Template for minimal message representation
@@ -416,6 +421,37 @@ def thread_template(thread: GmailThreadData) -> GmailThreadView:
             for msg in thread.messages
         ],
         message_count=len(thread.messages),
+    )
+
+
+def _addresses(header: str) -> list[str]:
+    return [address for _name, address in getaddresses([header]) if address]
+
+
+def message_parties(message: RelayedGmailMessage) -> list[str]:
+    """Return the bare addresses a message is from, to and copied to."""
+    parser = GmailMessageParser(message)
+    parser.parse()
+    return [*_addresses(parser.sender), *_addresses(parser.to), *_addresses(parser.cc)]
+
+
+def draft_email(message: RelayedGmailMessage, thread_participants: list[str]) -> DraftEmail:
+    """Read a draft's message as the email it would send, recipients as bare addresses."""
+    parser = GmailMessageParser(message)
+    parser.parse()
+    return DraftEmail(
+        sender=parser.sender,
+        to=_addresses(parser.to),
+        cc=_addresses(parser.cc),
+        bcc=_addresses(parser.bcc),
+        subject=parser.subject,
+        attachments=[
+            part.filename
+            for part in _attachment_parts(message.payload or GmailMessagePart())
+            if part.filename
+        ],
+        body=parser.text_content.strip(),
+        thread_participants=thread_participants,
     )
 
 

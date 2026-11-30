@@ -2,12 +2,14 @@
 
 from typing import Any, Literal, TypedDict
 
+import httpx
 from mcp.shared.auth import OAuthMetadata, OAuthToken, ProtectedResourceMetadata
 from pydantic import BaseModel, ConfigDict
 
 # Auth kinds a probe can report. The extra ``unknown`` (vs MCPConfig.auth_type)
 # is what probing reports when the server could not be reached at all.
 ProbedAuthType = Literal["none", "oauth", "bearer", "unknown"]
+AuthType = Literal["none", "oauth", "bearer"]
 
 
 class McpAuthChallenge(TypedDict, total=False):
@@ -63,17 +65,17 @@ class OAuthErrorResponse(TypedDict):
     status_code: int
 
 
-class DCRClientRegistration(TypedDict, total=False):
-    """The two RFC 7591 registration fields GAIA reads back from storage.
+class DCRClientRegistration(BaseModel):
+    """The RFC 7591 registration credentials GAIA reads back from storage.
 
-    The full registration response is persisted verbatim as JSON, but only the
-    credentials are ever consumed. Naming them keeps ``.get("client_id")``
-    typed ``str | None`` instead of ``Any``; ``total=False`` because a server
-    that issues a public client returns no ``client_secret``.
+    The full registration response is persisted verbatim as JSON; only the
+    credentials are consumed. A public client has no client_secret.
     """
 
+    model_config = ConfigDict(extra="ignore")
+
     client_id: str
-    client_secret: str
+    client_secret: str | None = None
 
 
 class OAuthPendingState(BaseModel):
@@ -83,17 +85,25 @@ class OAuthPendingState(BaseModel):
     code_verifier: str | None = None
 
 
+class OAuthStateOwner(BaseModel):
+    """Who an MCP OAuth state token was minted for; the callback's only credential."""
+
+    user_id: str
+    integration_id: str
+
+
 class MCPUseServerConfig(TypedDict, total=False):
     """One entry under ``mcpServers`` in the config handed to ``mcp_use``.
 
-    ``total=False`` mirrors how the config is assembled key by key: ``auth`` is
-    ``None`` for unauthenticated servers, and ``headers`` only appears when a
-    bearer token or the Composio platform key has to be injected.
+    ``total=False`` mirrors how the config is assembled key by key: ``auth`` is a
+    bearer token string, an httpx.Auth for OAuth (read per request), or ``None``
+    for unauthenticated servers; ``headers`` only appears when a bearer token or
+    the Composio platform key has to be injected.
     """
 
     url: str
     transport: str
-    auth: str | None
+    auth: str | httpx.Auth | None
     headers: dict[str, str]
 
 
@@ -159,7 +169,7 @@ class MCPConfig(BaseModel):
     # on /mcp vs /mcp/). Unique per creator (partial index, custom source only); absent on legacy docs until backfilled.
     server_url_normalized: str | None = None
     requires_auth: bool = False
-    auth_type: Literal["none", "oauth", "bearer"] | None = None
+    auth_type: AuthType | None = None
     transport: str | None = None
     client_id: str | None = None
     client_secret: str | None = None

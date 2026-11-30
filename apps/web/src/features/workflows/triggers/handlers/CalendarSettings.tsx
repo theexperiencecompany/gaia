@@ -8,11 +8,16 @@
 
 "use client";
 
-import { Select, SelectItem } from "@heroui/select";
+import { ListBox, Select, Spinner } from "@heroui/react";
+import type {
+  CalendarEventCreatedConfig,
+  CalendarEventStartingSoonConfig,
+} from "@shared/api/generated";
 import { useMemo } from "react";
-
+import { fieldVariants } from "@/components/shared/fieldVariants";
+import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
+import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
 import { useCalendarsQuery } from "@/features/calendar/hooks/useCalendarsQuery";
-
 import { IntervalPicker } from "../components/IntervalPicker";
 import {
   TriggerSettingRow,
@@ -22,12 +27,14 @@ import { TriggerToggleRow } from "../components/TriggerToggleRow";
 import type { TriggerSettingsProps } from "../registry";
 import type { TriggerConfigDraft } from "../types";
 
-export type CalendarTriggerData = {
-  trigger_name: string;
-  calendar_ids: string[];
-  minutes_before_start?: number;
-  include_all_day?: boolean;
-};
+// The draft holds whichever slug the picker set, so trigger_name is any string.
+export type CalendarTriggerData = Omit<
+  CalendarEventCreatedConfig,
+  "trigger_name"
+> &
+  Omit<CalendarEventStartingSoonConfig, "trigger_name"> & {
+    trigger_name: string;
+  };
 
 export interface CalendarConfig extends TriggerConfigDraft {
   trigger_name?: string;
@@ -127,7 +134,7 @@ export function CalendarSettings({
     { id: "all", name: "Select All" },
     ...calendars.map((cal) => ({
       id: cal.id,
-      name: `${cal.summary} ${cal.primary ? "(Primary)" : ""}`,
+      name: `${cal.summary ?? ""} ${cal.primary ? "(Primary)" : ""}`,
     })),
   ];
 
@@ -144,18 +151,28 @@ export function CalendarSettings({
           aria-label="Select calendars"
           placeholder="Select calendars to monitor"
           selectionMode="multiple"
-          className="w-full"
-          isLoading={calendarsLoading}
-          selectedKeys={selectedCalendars}
-          onSelectionChange={(keys) =>
-            handleSelectionChange(keys as Set<string>)
-          }
+          className={fieldVariants({
+            labelPlacement: "inside",
+            className: "w-full",
+          })}
+          value={Array.from(selectedCalendars)}
+          onChange={(keys) => handleSelectionChange(new Set(keys as string[]))}
         >
-          {calendarItems.map((item) => (
-            <SelectItem key={item.id} textValue={item.name}>
-              {item.name}
-            </SelectItem>
-          ))}
+          <Select.Trigger>
+            {calendarsLoading ? <Spinner size="sm" /> : <GaiaSelectValue />}
+            <Select.Indicator />
+          </Select.Trigger>
+          <Select.Popover>
+            <ListBox>
+              {calendarItems.map((item) => (
+                <GaiaListBoxItem
+                  key={item.id}
+                  id={item.id}
+                  textValue={item.name}
+                />
+              ))}
+            </ListBox>
+          </Select.Popover>
         </Select>
       </TriggerSettingRow>
 

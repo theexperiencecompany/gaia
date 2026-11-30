@@ -1,4 +1,4 @@
-import { ScrollShadow } from "@heroui/scroll-shadow";
+import { ScrollShadow } from "@heroui/react";
 import { Call02Icon, Mail01Icon } from "@icons";
 import CollapsibleListWrapper from "@/components/shared/CollapsibleListWrapper";
 import { Gmail } from "@/components/shared/icons";
@@ -21,7 +21,7 @@ export default function PeopleSearchCard({ people }: PeopleSearchCardProps) {
         <ScrollShadow className="max-h-[400px] divide-y divide-zinc-700">
           {people.map((person) => (
             <div
-              key={person.email + person.phone}
+              key={`${person.email ?? ""}${person.phone ?? ""}`}
               className="group flex cursor-default items-start gap-4 p-3 transition-colors hover:bg-zinc-700"
             >
               {/* Name Column */}
