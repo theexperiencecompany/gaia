@@ -50,6 +50,7 @@ SECURITY_CRITICAL_COLLECTIONS = frozenset(
     {
         "auth_credentials",
         "auth_invites",
+        "composio_toolkits",
         "conversations",
         "instance_settings",
         "provider_credentials",
@@ -155,6 +156,7 @@ async def create_all_indexes() -> None:
             create_local_credential_indexes(),
             create_local_invite_indexes(),
             create_instance_settings_indexes(),
+            create_composio_toolkit_indexes(),
             create_provider_credential_indexes(),
             create_workflow_execution_indexes(),
             create_briefing_indexes(),
@@ -205,6 +207,7 @@ async def create_all_indexes() -> None:
             "auth_credentials",
             "auth_invites",
             "instance_settings",
+            "composio_toolkits",
             "provider_credentials",
             "workflow_executions",
             "briefings",
@@ -1430,6 +1433,21 @@ async def create_instance_settings_indexes() -> None:
     except Exception as e:
         log.error(
             f"{LogTag.MONGO} Error creating instance settings indexes",
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        raise
+
+
+async def create_composio_toolkit_indexes() -> None:
+    """Create indexes for composio_toolkits collection."""
+    collection = get_async_collection("composio_toolkits")
+    try:
+        # One definition per slug; the insert race between two adders resolves on this.
+        await _create_index_safe(collection, "slug", unique=True)
+    except Exception as e:
+        log.error(
+            f"{LogTag.MONGO} Error creating composio toolkit indexes",
             error=str(e),
             error_type=type(e).__name__,
         )

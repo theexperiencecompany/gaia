@@ -28,6 +28,7 @@ from app.models.integration_models import (
 )
 from app.models.mcp_config import MCPConfig, McpProbeResult
 from app.schemas.integrations.responses import CustomIntegrationConnectionResult
+from app.services.analytics_service import capture
 from app.services.device.device_service import (
     deregister_device_server_for_integration,
 )
@@ -49,6 +50,8 @@ from app.services.public_pages import invalidate_public_pages
 from app.utils.favicon_utils import fetch_favicon_from_url
 from app.utils.mcp_oauth_utils import OAuthDiscoveryError, OAuthSecurityError
 from app.utils.url_safety import CredentialsNeedHttpsError, assert_may_carry_credentials
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.integrations import IntegrationConnected
 from shared.py.wide_events import log
 
 #: OAuth discovery/DCR failures that are the remote server's policy, not a GAIA
@@ -363,7 +366,7 @@ async def create_and_connect_custom_integration(
     request: CreateCustomIntegrationRequest,
     mcp_client: MCPClient,
 ) -> tuple[Integration, CustomIntegrationConnectionResult]:
-    """Create a custom integration and attempt connection."""
+    """Create a custom integration and attempt connection; a finished connect is captured once."""
     log.set(
         integration={
             "provider": request.name,
@@ -374,6 +377,25 @@ async def create_and_connect_custom_integration(
         await assert_may_carry_credentials(request.server_url)
     icon_url = await _fetch_icon_safely(request.server_url)
     integration = await create_custom_integration(user_id, request, icon_url)
+    connected, result = await _connect_created(user_id, request, integration, mcp_client)
+    if result.status == IntegrationStatus.CONNECTED:
+        capture(
+            UserId(user_id),
+            IntegrationConnected(
+                integration_id=integration.integration_id,
+                auth_type="bearer" if request.bearer_token else "none",
+            ),
+        )
+    return connected, result
+
+
+async def _connect_created(
+    user_id: str,
+    request: CreateCustomIntegrationRequest,
+    integration: Integration,
+    mcp_client: MCPClient,
+) -> tuple[Integration | None, CustomIntegrationConnectionResult]:
+    """Connect a freshly created custom integration by bearer token, OAuth or no auth."""
     integration_id = integration.integration_id
 
     # Bearer token flow - store and connect
@@ -425,13 +447,13 @@ async def _connect_with_bearer_token(
     try:
         tools = await mcp_client.connect(integration_id)
         await update_user_integration_status(user_id, integration_id, IntegrationStatus.CONNECTED)
-        return await _get_integration(integration_id), CustomIntegrationConnectionResult(
-            status=IntegrationStatus.CONNECTED, tools_count=len(tools) if tools else 0
-        )
     except Exception as e:
         return await _get_integration(integration_id), _connect_failed(
             integration_id, str(e), type(e).__name__
         )
+    return await _get_integration(integration_id), CustomIntegrationConnectionResult(
+        status=IntegrationStatus.CONNECTED, tools_count=len(tools) if tools else 0
+    )
 
 
 async def _connect_without_auth(
@@ -440,9 +462,6 @@ async def _connect_without_auth(
     """Attempt connection without authentication."""
     try:
         tools = await mcp_client.connect(integration.integration_id)
-        return integration, CustomIntegrationConnectionResult(
-            status=IntegrationStatus.CONNECTED, tools_count=len(tools) if tools else 0
-        )
     except OAuthAuthenticationError:
         await mcp_client.update_integration_auth_status(
             integration.integration_id, requires_auth=True, auth_type="oauth"
@@ -450,6 +469,9 @@ async def _connect_without_auth(
         return integration, await _build_oauth_result(mcp_client, integration.integration_id)
     except Exception as e:
         return integration, _connect_failed(integration.integration_id, str(e), type(e).__name__)
+    return integration, CustomIntegrationConnectionResult(
+        status=IntegrationStatus.CONNECTED, tools_count=len(tools) if tools else 0
+    )
 
 
 def _connect_failed(

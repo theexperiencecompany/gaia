@@ -10,7 +10,8 @@ This module answers two questions and nothing else, so the gate can stay about a
 """
 
 from collections.abc import Mapping
-from typing import Literal
+import enum
+from typing import Final, Literal
 
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.tools import BaseTool
@@ -31,19 +32,34 @@ from shared.py.wide_events import log
 # (let the intent judge choose between the two).
 GatingPolicy = Literal["allow", "ask", "auto"]
 
-# Tools whose gate depends on an argument value, not just the name: a hit on
-# every listed (arg → value) pair forces the ask. ``manage_linked_account``
-# mints link URLs freely but disconnecting an account always confirms.
+
+class _AnyValue(enum.Enum):
+    SENTINEL = enum.auto()
+
+
+# Expected value meaning "the argument is present and truthy", whatever it is.
+ANY_VALUE: Final = _AnyValue.SENTINEL
+
+# Gate depends on an argument value, not just the name: a hit on every listed
+# (arg -> value) pair forces the ask. Disconnects always confirm; a custom
+# server_url points the account at an arbitrary MCP server.
 ARGUMENT_GATED_TOOLS: dict[str, dict[str, object]] = {
     "manage_linked_account": {"action": "disconnect"},
+    "connect_integration": {"server_url": ANY_VALUE},
 }
+
+
+def _argument_matches(actual: object, expected: object) -> bool:
+    if expected is ANY_VALUE:
+        return bool(actual)
+    return actual == expected
 
 
 def _argument_gate_hit(tool_name: str, args: Mapping[str, object] | None) -> bool:
     required = ARGUMENT_GATED_TOOLS.get(tool_name)
     if not required or not args:
         return False
-    return all(args.get(key) == value for key, value in required.items())
+    return all(_argument_matches(args.get(key), value) for key, value in required.items())
 
 
 def _forced_ask(tool_name: str, args: Mapping[str, object] | None) -> bool:

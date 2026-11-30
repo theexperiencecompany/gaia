@@ -324,10 +324,9 @@ class ToolRegistry:
         HIL INVARIANT: every internal category passes an explicit
         ``destructive_tools`` set (empty when none are destructive) so no in-repo
         tool is ever left unclassified. The destructive built-ins are code-reviewed:
-        ``send_notification`` (external delivery), ``execute_workflow`` (autonomous
+        ``send_notification`` (external delivery) and ``execute_workflow`` (autonomous
         run-now). Everything else is reversible / user-owned / read-only /
-        sandbox-local and therefore safe. A connect only shows the card, and the card
-        is the user's consent.
+        sandbox-local and therefore safe.
         """
 
         # NOTE: Import tool modules lazily to avoid circular imports during app startup.
@@ -338,7 +337,6 @@ class ToolRegistry:
             connector_tools,
             context_tool,
             desktop_tools,
-            discovery_tools,
             download_tool,
             file_tools,
             finish_task_tool,
@@ -481,12 +479,11 @@ class ToolRegistry:
                 *integration_tool.tools,
                 *integration_account_tools.tools,
                 connector_tools.define_connector,
-                discovery_tools.find_integration,
             ],
             risk=CategoryRisk(
-                # connect_integration and define_connector only show the connect card (the consent);
-                # a define that replaces a connector asks (hil/policy). add_custom_mcp_server,
-                # approve_device_pairing and disconnect_integration are ALWAYS_ASK_TOOLS.
+                # approve_device_pairing and disconnect_integration are ALWAYS_ASK_TOOLS; a catalog
+                # connect needs no approval, a server_url connect asks (policy.py), and a define
+                # that replaces a connector asks (hil/policy).
                 destructive_tools=set(),
             ),
         )

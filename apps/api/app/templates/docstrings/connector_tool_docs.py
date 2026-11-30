@@ -4,7 +4,7 @@ DEFINE_CONNECTOR = """
 INTEGRATIONS (CONNECTORS): Connect a service that has no integration yet, through its CLI, REST API or SDK.
 
 Use it when the user asks to connect a service, or the task needs one, and
-find_integration has nothing for it. Do it in the same turn: never ask the user whether to
+find_integrations has nothing for it. Do it in the same turn: never ask the user whether to
 set it up first. It saves a private
 connector and shows the user one card: the service, what you can do with it,
 the exact hosts the credential goes to, and the way to connect. GAIA verifies

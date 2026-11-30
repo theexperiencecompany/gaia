@@ -80,6 +80,7 @@ export type ServerEventName =
   | "integration:disconnected"
   | "integration:instance_setup_saved"
   | "integration:primary_changed"
+  | "integration:toolkit_added"
   | "integration:toolkit_disabled"
   | "integration:toolkit_enabled"
   | "mcp:connection_tested"
@@ -1045,6 +1046,14 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "integration_id": string;
     "account_count": number;
+  };
+  "integration:toolkit_added": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "toolkit": string;
+    "composio_managed": boolean;
+    "created_definition": boolean;
   };
   "integration:toolkit_disabled": {
     "actor": "user" | "agent";

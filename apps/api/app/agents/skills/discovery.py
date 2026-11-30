@@ -5,8 +5,10 @@ name/description/location injected into the prompt, full SKILL.md and
 referenced files read on-demand via read/bash. Two sources merge into one
 "Available Skills:" listing: built-in skills (shipped in the repo, loaded
 into process memory, NOT in Mongo) and user/system skills (installed per
-user, MongoDB via get_skills_for_agent()). Cached in Redis (12h TTL);
-invalidated by @CacheInvalidator decorators in registry.py.
+user, MongoDB via get_skills_for_agent()).
+
+Not cached here: builtins must reflect each deploy immediately, and user skills
+are already cached (and invalidated on write) inside get_skills_for_agent.
 """
 
 from app.agents.skills.models import Skill
@@ -14,13 +16,8 @@ from app.agents.skills.registry import get_skills_for_agent
 from app.agents.workspace.paths import WORKSPACE_ROOT
 from app.agents.workspace.skill_loader import load_builtin_skills
 from app.agents.workspace.system_files import builtin_skill_rel_path
-from app.constants.cache import (
-    SKILLS_TEXT_CACHE_KEY,
-    SKILLS_TEXT_CACHE_TTL,
-)
 from app.constants.log_tags import LogTag
 from app.constants.skills import EXECUTOR_SUBAGENT_ID
-from app.decorators.caching import Cacheable
 from shared.py.wide_events import SkillContext, log
 
 
@@ -42,7 +39,6 @@ def _builtin_entries(agent_name: str) -> list[tuple[str, str, str]]:
     return entries
 
 
-@Cacheable(key_pattern=SKILLS_TEXT_CACHE_KEY, ttl=SKILLS_TEXT_CACHE_TTL)
 async def get_available_skills_text(
     user_id: str,
     agent_name: str,

@@ -76,27 +76,6 @@ class TriggerSearchPage(TypedDict):
     not_connected_count: int
 
 
-class IntegrationSummary(TypedDict):
-    id: str
-    name: str
-    category: str
-    description: str
-    connected: bool
-    source: Literal["platform", "custom", "public"]
-
-
-class MyIntegrationsPage(TypedDict):
-    integrations: list[IntegrationSummary]
-    connected_count: int
-    truncated: bool
-    query: str | None
-
-
-class PublicIntegrationsPage(TypedDict):
-    integrations: list[IntegrationSummary]
-    query: str
-
-
 class IntegrationToolSummary(TypedDict):
     name: str
     description: str | None

@@ -129,17 +129,14 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         "add it",
         (DetailField("Text", ("markdown",), DetailRole.CONTENT),),
     ),
-    "add_custom_mcp_server": ToolDescription(
-        "Add an MCP server",
-        ("add", " {title}", " as an MCP server"),
-        "add it",
+    "connect_integration": ToolDescription(
+        "Connect an integration",
+        ("connect", " {title}"),
+        "connect it",
         (
-            DetailField("Name", ("name",), DetailRole.TITLE),
+            DetailField("Name", ("integration_ids",), DetailRole.TITLE),
             DetailField("Server URL", ("server_url",)),
         ),
-    ),
-    "connect_integration": ToolDescription(
-        "Connect an integration", ("connect an integration",), "connect it"
     ),
     "disconnect_integration": ToolDescription(
         "Disconnect an integration", ("disconnect an integration",), "disconnect it"

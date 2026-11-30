@@ -10,14 +10,16 @@ from __future__ import annotations
 import argparse
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import patch
 
 from fakeredis.aioredis import FakeRedis
 import pytest
 
-from app.config.oauth_config import OAUTH_INTEGRATIONS
+from app.config.oauth_config import OAUTH_INTEGRATIONS, set_user_toolkit_integrations
 from app.db.repositories.integrations import integration_repository
+from app.models.composio_toolkit_models import ComposioToolkitDoc
 from app.scripts import purge_retired_integrations as script
 
 RETIRED = "browserbase"
@@ -53,9 +55,23 @@ class _Result:
         self.deleted_count = deleted_count
 
 
+class _Cursor:
+    def __init__(self, documents: list[dict[str, Any]]) -> None:
+        self.documents = documents
+
+    def sort(self, keys: list[tuple[str, int]]) -> _Cursor:
+        return self
+
+    async def to_list(self, length: int | None) -> list[dict[str, Any]]:
+        return list(self.documents)
+
+
 class _Collection:
     def __init__(self, documents: list[dict[str, Any]]) -> None:
         self.documents = documents
+
+    def find(self, filter_: dict[str, Any]) -> _Cursor:
+        return _Cursor([d for d in self.documents if _matches(d, filter_)])
 
     async def distinct(self, field: str, filter_: dict[str, Any] | None = None) -> list[Any]:
         found = [d[field] for d in self.documents if _matches(d, filter_ or {})]
@@ -71,16 +87,25 @@ class _Collection:
 
 @contextmanager
 def _mongo(
-    integrations: list[dict[str, Any]], user_rows: list[dict[str, Any]]
+    integrations: list[dict[str, Any]],
+    user_rows: list[dict[str, Any]],
+    user_toolkits: list[dict[str, Any]] | None = None,
 ) -> Iterator[dict[str, _Collection]]:
     collections = {
         "integrations": _Collection(integrations),
         "user_integrations": _Collection(user_rows),
+        "composio_toolkits": _Collection(user_toolkits or []),
     }
     with patch(
         "app.db.repositories.base.get_async_collection", side_effect=collections.__getitem__
     ):
         yield collections
+
+
+@pytest.fixture(autouse=True)
+def _clear_user_toolkits() -> Iterator[None]:
+    yield
+    set_user_toolkit_integrations([])
 
 
 def _rows(integration_id: str, *user_ids: str) -> list[dict[str, Any]]:
@@ -195,6 +220,24 @@ class TestPurgeRetiredIntegrations:
         assert str(refused.value) == (
             f"still in OAUTH_INTEGRATIONS, not retired: {first}, {second}"
         )
+
+    async def test_a_toolkit_a_user_added_is_live_and_refused(self, fake_redis: FakeRedis) -> None:
+        added = ComposioToolkitDoc(
+            slug="splitwise",
+            name="Splitwise",
+            description="Split expenses",
+            category="finance",
+            auth_scheme="OAUTH2",
+            auth_config_id="ac_1",
+            created_by="u1",
+            created_at=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+        rows = _rows("splitwise", "u1")
+        with _mongo([], rows, [added.model_dump()]) as db:
+            with pytest.raises(ValueError, match="not retired: splitwise"):
+                await script._run(_args(retired_ids=["splitwise"], apply=True))
+
+        assert db["user_integrations"].documents == rows
 
     async def test_an_id_still_in_the_catalog_is_refused_before_anything_is_read(self) -> None:
         with _mongo([], []) as db:

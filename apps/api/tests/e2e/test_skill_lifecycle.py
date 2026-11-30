@@ -2,10 +2,9 @@
 
 Four things must agree — JuiceFS body, Mongo metadata, invalidated Redis
 caches, and the agent's listing — each in a different module, unchecked
-elsewhere. Invalidation broke once: _SKILLS_INVALIDATION_PATTERNS's glob must
-track SKILLS_TEXT_CACHE_KEY's v2: prefix or it matches nothing — the write
-"succeeds", DEL matches zero keys, and a disabled skill fires for the full
-12h TTL with no error. Real: installer, registry, parser/validator, discovery,
+elsewhere. Invalidation broke once: the listing sat behind its own cache whose
+glob drifted from the key, so the write "succeeded", DEL matched zero keys, and a
+disabled skill fired for the full 12h TTL with no error. Real: installer, registry, parser/validator, discovery,
 filesystem (real tmp_path mount). Doubled: Mongo (in-memory, mirrors
 SkillsRepository, pinned in test_skills_repository.py), Redis (in-memory,
 real delete_cache_by_pattern globbing), GitHub (respx). Assertions always
@@ -41,7 +40,7 @@ from app.agents.skills.registry import (
 )
 from app.agents.skills.utils import GITHUB_API_BASE
 from app.config.settings import settings
-from app.constants.cache import SKILLS_TEXT_CACHE_KEY, USER_SKILLS_CACHE_KEY
+from app.constants.cache import USER_SKILLS_CACHE_KEY
 from app.constants.vfs import SYSTEM_USER_ID
 from app.services.storage import JuiceFSUnavailable
 from app.utils.errors import AppError
@@ -368,9 +367,10 @@ class TestInstall:
 
 class TestInvalidationReachesTheAgent:
     async def test_disabling_a_skill_removes_it_from_the_agents_listing(self, stack):
-        """The listing is cached for 12h; warming it first is what makes this test able to catch a broken invalidation glob."""
+        """THE bug: a glob that matches nothing leaves the agent firing a skill the user turned off."""
         skill = await _install()
 
+        # Warm read first: the listing is cached for 12h, so only a cached entry can go stale.
         assert "quarterly-report" in await _listing()
 
         await disable_skill(USER, skill.id)
@@ -378,19 +378,16 @@ class TestInvalidationReachesTheAgent:
         assert "quarterly-report" not in await _listing()
 
     async def test_a_write_deletes_the_exact_keys_the_listing_is_cached_under(self, stack):
-        """Pins both invalidation patterns against the real key constants, catching a per-agent glob that drifted even while the text one still works."""
+        """Names the exact cache key a write must delete, beyond the behavioural test above."""
         _, _, cache = stack
         skill = await _install()
-        text_key = SKILLS_TEXT_CACHE_KEY.format(user_id=USER, agent_name=EXECUTOR)
         agent_key = USER_SKILLS_CACHE_KEY.format(user_id=USER, agent_name=EXECUTOR)
 
         await _listing()
-        assert text_key in cache.store
         assert agent_key in cache.store
 
         await disable_skill(USER, skill.id)
 
-        assert text_key not in cache.store
         assert agent_key not in cache.store
 
     async def test_invalidation_covers_every_agent_the_user_has_skills_for(self, stack):
@@ -399,7 +396,7 @@ class TestInvalidationReachesTheAgent:
         gmail_skill = await _install(name="beta", target=GMAIL)
 
         await _listing(EXECUTOR)
-        executor_key = SKILLS_TEXT_CACHE_KEY.format(user_id=USER, agent_name=EXECUTOR)
+        executor_key = USER_SKILLS_CACHE_KEY.format(user_id=USER, agent_name=EXECUTOR)
         _, _, cache = stack
         assert executor_key in cache.store
 
@@ -408,11 +405,11 @@ class TestInvalidationReachesTheAgent:
         assert executor_key not in cache.store
 
     async def test_one_users_write_does_not_flush_another_users_listing(self, stack):
-        """A glob like skills:text:v2:* would also pass the disable test while stampeding every user's cache on every install."""
+        """Guards the per-user scope: a broader pattern would flush every user's listing."""
         _, _, cache = stack
         skill = await _install()
         await _listing(EXECUTOR, user_id=OTHER_USER)
-        other_key = SKILLS_TEXT_CACHE_KEY.format(user_id=OTHER_USER, agent_name=EXECUTOR)
+        other_key = USER_SKILLS_CACHE_KEY.format(user_id=OTHER_USER, agent_name=EXECUTOR)
         assert other_key in cache.store
 
         await disable_skill(USER, skill.id)

@@ -144,6 +144,7 @@ UNCOVERED: dict[str, Gap] = {
     "integration:custom_updated": Gap.EXTERNAL_PROVIDER,
     "integration:disconnected": Gap.EXTERNAL_PROVIDER,
     "integration:primary_changed": Gap.EXTERNAL_PROVIDER,
+    "integration:toolkit_added": Gap.EXTERNAL_PROVIDER,
     "mcp:connection_tested": Gap.EXTERNAL_PROVIDER,
     "payment:checkout_started": Gap.EXTERNAL_PROVIDER,
     "subscription:cancellation_requested": Gap.EXTERNAL_PROVIDER,

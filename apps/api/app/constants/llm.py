@@ -22,7 +22,7 @@ class LLMProviderName(StrEnum):
     # OLLAMA_BASE_URL picks the endpoint at load time; nothing keys off the name
     # beyond registration.
     OLLAMA = "ollama"
-    # Workers AI's OpenAI-compatible API. Configured, it serves every role ahead of the rest.
+    # Workers AI's OpenAI-compatible API. Takes every role only when listed in OVERRIDE_PROVIDERS.
     CLOUDFLARE = "cloudflare"
 
 
@@ -139,6 +139,7 @@ LANE_FIELD_ID = "lane"
 
 GEMINI_PROVIDER = "gemini"
 OPENROUTER_PROVIDER = "openrouter"
+OPENAI_PROVIDER = "openai"
 
 DEFAULT_LLM_PROVIDER = OPENROUTER_PROVIDER
 
@@ -372,6 +373,11 @@ COMMS_MODEL_NAME = "gpt-5.6-luna"
 # Chat completions reject function tools with any other effort, and comms always binds tools.
 COMMS_REASONING_EFFORT = "none"
 OPENAI_MAX_OUTPUT_TOKENS = 16_000
+# The executor's and subagents' model, direct on OpenAI; OpenRouter's DEFAULT_MODEL_NAME is
+# the same model, so their fallback behaves alike.
+OPENAI_AGENT_MODEL_NAME: Final = "gpt-6-luna"
+# Reasoning tokens count against this cap; matches the OpenRouter agent cap.
+OPENAI_AGENT_MAX_OUTPUT_TOKENS = 64_000
 # create_artifact's own lane, direct to OpenAI: no reasoning keeps the first component on
 # screen in about 2.6 s (prototype bench, .agents/plans/artifacts-openui.md).
 ARTIFACT_MODEL_NAME: Final = "gpt-6-luna"
@@ -382,8 +388,8 @@ OPENAI_PROMPT_CACHE_KEY_MAX_CHARS = 64
 # Per-plan model policy (hardcoded; not user-selectable). Both tiers run the SAME
 # model today, so the pro monthly-budget degrade in resolve_lane has nothing to
 # degrade to — kept so re-pointing PAID_MODEL_NAME makes that guard bite again.
-PAID_MODEL_PROVIDER = OPENROUTER_PROVIDER
-PAID_MODEL_NAME = DEFAULT_MODEL_NAME
+PAID_MODEL_PROVIDER = OPENAI_PROVIDER
+PAID_MODEL_NAME = OPENAI_AGENT_MODEL_NAME
 
 #: Cloudflare Workers AI. The 1M-token window equals DEFAULT_MAX_TOKENS; the model takes
 #: images, tools and reasoning_effort none|low|high|max (developers.cloudflare.com/workers-ai).
@@ -417,9 +423,9 @@ OPENROUTER_MAX_OUTPUT_TOKENS = 64_000
 # reservation; 8k is ~10x the largest observed helper output.
 HELPER_MAX_OUTPUT_TOKENS = 8_000
 
-# Default reasoning effort for OpenRouter thinking models (executor + subagents),
-# passed to ChatOpenRouter's native `reasoning` field.
-OPENROUTER_REASONING: OpenRouterReasoning = {"effort": "medium"}
+# Default reasoning effort for the executor and subagents, passed to the native
+# `reasoning` field of ChatOpenAIDirect and ChatOpenRouter.
+AGENT_REASONING: OpenRouterReasoning = {"effort": "medium"}
 # Its own constant so raising it doesn't move the executor's default. It sat at
 # "low" while free comms inherited "medium" — a paying user's agent thought LESS
 # than a free user's; paid comms must never be thinner than free.

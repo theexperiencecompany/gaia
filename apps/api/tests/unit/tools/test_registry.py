@@ -423,7 +423,6 @@ _EXPECTED_DESTRUCTIVE_TOOL_NAMES = {
 #: Standing-instruction writes are here because what the agent saves rides in every
 #: later conversation: text planted in an email must never persist without a yes.
 _EXPECTED_ALWAYS_GATE_TOOL_NAMES = {
-    "add_custom_mcp_server",
     "approve_device_pairing",
     "disconnect_integration",
     "set_briefing_schedule",
@@ -457,7 +456,6 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         connector_tools,
         context_tool,
         desktop_tools,
-        discovery_tools,
         download_tool,
         file_tools,
         finish_task_tool,
@@ -511,7 +509,6 @@ def expected_category_tool_names() -> dict[str, set[str]]:
                 *integration_tool.tools,
                 *integration_account_tools.tools,
                 connector_tools.define_connector,
-                discovery_tools.find_integration,
             ]
         },
         "instructions": {t.name for t in instructions_tools.tools},
@@ -1083,23 +1080,17 @@ class TestInitializedCategoryContract:
             "edit_workflow": False,
         }
         assert integrations == {
-            "list_integrations": False,
-            "suggest_integrations": False,
-            # Only shows the connect card; the card is the user's consent.
+            "find_integrations": False,
+            # The user's own sign-in is the consent; a custom server_url still asks (policy.py).
             "connect_integration": False,
-            "check_integrations_status": False,
             # A label on the user's own account; reversible, so it runs without asking.
             "rename_integration_account": False,
             # Which account is the default; reversible, so it runs without asking.
             "set_primary_integration_account": False,
             # Always asks: revoking the grant is undone only by signing in again.
             "disconnect_integration": False,
-            # Always asks, not destructive — see the ALWAYS_ASK_TOOLS test.
-            "add_custom_mcp_server": False,
             # Saves a private connector and shows its card, the consent; the key is never handled here.
             "define_connector": False,
-            # Read-only catalogue lookup: unlike list_integrations it draws no card.
-            "find_integration": False,
             # Read-only device catalog lookup.
             "list_devices": False,
             # Emits the onboarding card; no mutation.
@@ -1122,7 +1113,6 @@ class TestInitializedCategoryContract:
             if tool.name in hil_constants.ALWAYS_ASK_TOOLS
         }
         assert gated == {
-            "add_custom_mcp_server",
             "approve_device_pairing",
             "disconnect_integration",
         }

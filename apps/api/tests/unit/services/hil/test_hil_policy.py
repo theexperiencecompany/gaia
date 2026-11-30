@@ -382,6 +382,47 @@ class TestArgumentGate:
             )
 
 
+class TestPresenceArgumentGate:
+    """connect_integration: a custom server_url confirms; a named catalog connect does not."""
+
+    @pytest.mark.parametrize("mode", ["always_allow", "always_ask", "auto"])
+    async def test_server_url_asks_in_every_mode(self, mode: HILMode) -> None:
+        request = make_request(
+            name="connect_integration", args={"name": "Acme", "server_url": "https://x"}
+        )
+        with patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs(mode))):
+            assert await resolve_policy(request, USER_ID, "connect_integration", None) == "ask"
+
+    @pytest.mark.parametrize("args", [{"name": "Acme"}, {"name": "Acme", "server_url": ""}])
+    async def test_missing_or_empty_server_url_follows_the_normal_path(
+        self, args: dict[str, str]
+    ) -> None:
+        request = make_request(name="connect_integration", args=args)
+        with patch(
+            f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("always_allow"))
+        ):
+            assert await resolve_policy(request, USER_ID, "connect_integration", None) == "allow"
+
+    async def test_is_gated_honors_a_server_url_on_its_own(self) -> None:
+        with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)):
+            assert (
+                await is_gated(
+                    prefs(),
+                    "connect_integration",
+                    None,
+                    args={"name": "Acme", "server_url": "https://x"},
+                )
+                is True
+            )
+            assert (
+                await is_gated(prefs(), "connect_integration", None, args={"name": "Acme"}) is False
+            )
+
+    def test_value_gated_tools_are_unaffected_by_the_presence_sentinel(self) -> None:
+        assert asks_every_time("manage_linked_account", {"action": "disconnect"}, None) is True
+        assert asks_every_time("manage_linked_account", {"action": "generate_link"}, None) is False
+
+
 class TestTheRealToolBehindACall:
     """Classification reads the tool that will actually run, resolved for the caller."""
 

@@ -41,6 +41,7 @@ from dataclasses import dataclass
 from app.config.oauth_config import get_integration_by_id
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.services.composio.user_toolkits import load_user_toolkits
 from app.services.integrations.user_integrations import invalidate_user_integration_caches
 from app.services.mcp.mcp_tools_service import invalidate_mcp_tools_cache
 
@@ -112,6 +113,7 @@ async def purge(plan: RetiredIntegration) -> tuple[int, bool]:
 
 
 async def _run(args: argparse.Namespace) -> None:
+    await load_user_toolkits()
     await require_retired(args.retired_ids)
 
     for integration_id in args.retired_ids:

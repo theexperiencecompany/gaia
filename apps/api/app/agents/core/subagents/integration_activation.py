@@ -47,6 +47,7 @@ from app.agents.skills.discovery import get_available_skills_text
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.core.retrieval import render_preload_block, split_startup_tools
 from app.agents.workspace.system_docs import integration_skills_block
+from app.config.oauth_config import get_integration_by_id
 from app.constants.connectors import RUN_CONNECTOR_TOOL
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.integrations import ConnectMode
@@ -411,6 +412,33 @@ async def _activate_connector(target: ConnectorTarget, user_id: str | None) -> A
     return ActivatedTools(total=len(preload), bind=[], preload=preload, docs=docs)
 
 
+async def _not_added_by(target: Subagent, user_id: str) -> bool:
+    integration = get_integration_by_id(target.id)
+    if integration is None or integration.origin != "user":
+        return False
+    return not await check_user_has_integration(user_id, target.id)
+
+
+async def _connect_and_activate_per_user_mcp(
+    target: Subagent | CustomMcpSubagent, user_id: str | None
+) -> ActivatedTools | str:
+    """Activate a server that issues its tools per user; they run via execute, not the registry."""
+    if not user_id:
+        return f"'{target.id}' needs a signed-in user, so it cannot be activated in this run."
+    # A custom MCP is private to whoever added it: anyone else gets the same
+    # answer as for an id that does not exist, so ids cannot be probed.
+    if isinstance(target, CustomMcpSubagent) and not await check_user_has_integration(
+        user_id, target.id
+    ):
+        return f"Unknown integration '{target.id}'."
+    if connect_prompt := await check_mcp_connection(target.id, user_id):
+        return connect_prompt
+    try:
+        return await _activate_mcp_tools(user_id, target)
+    except _MCP_ACTIVATION_ERRORS as e:
+        return await _mcp_failure_text(target, user_id, e)
+
+
 async def _connect_and_activate(
     target: IntegrationTarget, user_id: str | None
 ) -> ActivatedTools | str:
@@ -419,22 +447,15 @@ async def _connect_and_activate(
         return await _activate_connector(target, user_id)
     registry_target = _registry_backed(target)
     if registry_target is None:
-        # The server issues these tools per user: they never enter the global
-        # registry, so they are connected in the user's MCP client and run via execute.
-        if not user_id:
-            return f"'{target.id}' needs a signed-in user, so it cannot be activated in this run."
-        # A custom MCP is private to whoever added it: anyone else gets the same
-        # answer as for an id that does not exist, so ids cannot be probed.
-        if isinstance(target, CustomMcpSubagent) and not await check_user_has_integration(
-            user_id, target.id
-        ):
-            return f"Unknown integration '{target.id}'."
-        if connect_prompt := await check_mcp_connection(target.id, user_id):
-            return connect_prompt
-        try:
-            return await _activate_mcp_tools(user_id, target)
-        except _MCP_ACTIVATION_ERRORS as e:
-            return await _mcp_failure_text(target, user_id, e)
+        return await _connect_and_activate_per_user_mcp(target, user_id)
+    # A toolkit another user added is instance-wide, but only an add (connect_integration)
+    # puts it on this user's account, with the cap and the row that go with it.
+    if user_id and await _not_added_by(registry_target, user_id):
+        return (
+            f"{registry_target.name} is not in this user's integrations yet. Add it with "
+            f"connect_integration(integration_ids=['{registry_target.id}']), which also shows "
+            "its connect card."
+        )
     # Registering an unconnected integration's tools would bind tools that fail at
     # call time with an auth error, and the check is what renders the connect card.
     if registry_target.managed_by not in ("mcp", "internal") and user_id:

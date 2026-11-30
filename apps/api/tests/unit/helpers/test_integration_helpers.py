@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 import pytest
 
 from app.helpers.integration_helpers import (
+    build_search_patterns,
     dedup_server_url_key,
     format_public_integration_response,
     normalize_server_url,
@@ -193,3 +194,27 @@ def test_default_cap_is_60_chars() -> None:
 
     assert len(slug) == 65
     assert slug == "n" * 40 + "-mcp-" + "c" * 20
+
+
+class TestBuildSearchPatterns:
+    def test_basic_split(self) -> None:
+        result = build_search_patterns("Render deployment")
+        assert "render" in result
+        assert "deployment" in result
+
+    def test_stopwords_removed(self) -> None:
+        result = build_search_patterns("a tool for the web")
+        assert "a" not in result
+        assert "the" not in result
+        assert "for" not in result
+        assert "tool" in result
+        assert "web" in result
+
+    def test_short_words_removed(self) -> None:
+        result = build_search_patterns("I go to school")
+        # "I" (len 1) should be removed
+        assert "i" not in result
+
+    def test_empty_query(self) -> None:
+        result = build_search_patterns("")
+        assert result == []

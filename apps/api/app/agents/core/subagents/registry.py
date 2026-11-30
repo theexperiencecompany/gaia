@@ -7,13 +7,13 @@ and BUILTIN_SUBAGENTS (registered directly, no OAuth).
 Integrations activate in-context via activate_integration (only per-user MCP
 integrations still run as subagent graphs); the manifest backs activation,
 tool-space mapping, connect cards, and skill targets, all through all_subagents()
-and get_subagent_by_id(). OAuth integration code iterates all_integrations()
+and get_subagent_by_id(). OAuth integration code iterates known_integrations()
 directly and never sees builtins.
 """
 
 import re
 
-from app.config.oauth_config import CatalogCached, all_integrations
+from app.config.oauth_config import CatalogCached, known_integrations
 from app.models.oauth_models import OAuthIntegration
 from app.models.subagent_models import Subagent
 
@@ -43,7 +43,7 @@ def all_subagents() -> tuple[Subagent, ...]:
     """
     oauth_subagents = tuple(
         _from_oauth(i)
-        for i in all_integrations()
+        for i in known_integrations()
         if i.subagent_config and i.subagent_config.has_subagent
     )
     return oauth_subagents + BUILTIN_SUBAGENTS

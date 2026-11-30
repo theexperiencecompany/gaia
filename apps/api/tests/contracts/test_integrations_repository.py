@@ -275,15 +275,6 @@ class TestIntegrationsRepository:
         assert got.requires_auth is True
         assert got.auth_type == "oauth"
 
-    async def test_find_custom_by_ids_filters_source(self, repo):
-        custom_id = f"c-{uuid.uuid4().hex}"
-        platform_id = f"p-{uuid.uuid4().hex}"
-        await repo.create(_integration(custom_id, "Custom", source="custom"))
-        await repo.create(_integration(platform_id, "Platform", source="platform"))
-
-        found = await repo.find_custom_by_ids([custom_id, platform_id])
-        assert [i.integration_id for i in found] == [custom_id]
-
     async def test_list_public_custom_newest_first_and_category(self, repo):
         await repo.create(
             _integration(
@@ -314,35 +305,6 @@ class TestIntegrationsRepository:
 
         all_public = await repo.list_public_custom()
         assert {i.name for i in all_public} == {"New", "Old", "Other"}
-
-    async def test_search_public_matches_and_excludes(self, repo):
-        hit = f"hit-{uuid.uuid4().hex}"
-        excluded = f"exc-{uuid.uuid4().hex}"
-        private = f"prv-{uuid.uuid4().hex}"
-        await repo.create(
-            _integration(hit, "Weather Radar", is_public=True, description="forecast")
-        )
-        await repo.create(
-            _integration(excluded, "Weather Station", is_public=True, description="forecast")
-        )
-        await repo.create(_integration(private, "Weather Private", is_public=False))
-
-        results = await repo.search_public(
-            words=["weather"], query="weather", exclude_ids=[excluded], limit=10
-        )
-        ids = {i.integration_id for i in results}
-        assert hit in ids
-        assert excluded not in ids  # $nin
-        assert private not in ids  # is_public gate
-
-    async def test_search_public_respects_limit(self, repo):
-        token = uuid.uuid4().hex
-        for n in range(5):
-            await repo.create(
-                _integration(f"lim-{n}-{token}", f"Limitcase {token}", is_public=True)
-            )
-        results = await repo.search_public(words=[token], query=token, exclude_ids=[], limit=3)
-        assert len(results) == 3
 
     async def test_find_public_by_ids(self, repo):
         pub = f"pub-{uuid.uuid4().hex}"

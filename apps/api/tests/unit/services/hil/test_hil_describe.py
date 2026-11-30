@@ -420,10 +420,11 @@ class TestAmendedCall:
 class TestCuratedPhrases:
     def test_adding_an_mcp_server_names_the_server_in_the_question(self) -> None:
         described = describe(
-            "add_custom_mcp_server", {"name": "Manufact", "server_url": "https://mcp.manufact.com"}
+            "connect_integration",
+            {"integration_ids": ["Manufact"], "server_url": "https://mcp.manufact.com"},
         )
 
-        assert described.question == f"OK to add {quoted('Manufact')} as an MCP server?"
+        assert described.question == f"OK to connect {quoted('Manufact')}?"
         assert [(d.label, d.value) for d in described.details] == [
             ("Server URL", "https://mcp.manufact.com")
         ]

@@ -1,13 +1,12 @@
 """Discovery tools the comms agent runs itself, without the executor.
 
-Two questions used to cost a round trip through ``call_executor``: "is there a
-Notion integration?" and "is there a ready-made workflow for X?". Both are
-read-only catalogue lookups with no side effects.
-
-Neither does work on the user's data, so putting them on the front door does
-not breach the "delegate every real ask" rule: they read catalogues. Connecting
-an integration is not one of them -- that goes to the executor, whose
-``connect_integration`` tool and integration checker are the one card source.
+"Is there a ready-made workflow for X?" used to cost a round trip through
+``call_executor``. It is a read-only catalogue lookup with no side effects, so
+putting it on the front door does not breach the "delegate every real ask"
+rule. The integration catalogue lookup, ``find_integrations``, is likewise
+bound to comms (see ``integration_tool``); connecting an integration is not a
+lookup -- that goes to the executor, whose ``connect_integration`` tool and
+integration checker are the one card source.
 """
 
 from typing import Annotated, NotRequired, TypedDict
@@ -15,21 +14,12 @@ from typing import Annotated, NotRequired, TypedDict
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
-from app.config.oauth_config import get_integration_by_id
 from app.config.settings import settings
-from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.db.repositories.workflows import workflow_repository
 from app.decorators import with_doc
-from app.helpers.integration_helpers import build_search_patterns
-from app.models.agent_models import read_agent_configurable
-from app.services.integrations.integration_search import (
-    match_my_integrations,
-    match_public_integrations,
-)
-from app.services.integrations.surface_choice import request_words, surface_rank
+from app.helpers.integration_helpers import build_search_patterns, one_line
 from app.templates.docstrings.discovery_tool_docs import (
-    FIND_INTEGRATION,
     SEARCH_PUBLIC_WORKFLOWS,
 )
 from shared.py.wide_events import log
@@ -37,18 +27,6 @@ from shared.py.wide_events import log
 # Five is what a chat reply can carry without turning into a catalogue dump; the
 # model picks one rather than listing everything it found.
 MAX_DISCOVERY_RESULTS = 5
-
-
-class IntegrationMatch(TypedDict):
-    """One integration the user could use, and whether they already can."""
-
-    id: str
-    name: str
-    description: str
-    connected: bool
-    source: str
-    # Other integrations for the same provider; the match above is the one to connect.
-    alternatives: NotRequired[list[str]]
 
 
 class PublicWorkflowMatch(TypedDict):
@@ -60,14 +38,6 @@ class PublicWorkflowMatch(TypedDict):
     slug: str | None
 
 
-class IntegrationSearch(TypedDict):
-    """What find_integration hands the model: the matches, or why there are none."""
-
-    query: str
-    integrations: NotRequired[list[IntegrationMatch]]
-    error: NotRequired[str]
-
-
 class PublicWorkflowSearch(TypedDict):
     """What search_public_workflows hands the model; the explore page is always linked."""
 
@@ -75,85 +45,6 @@ class PublicWorkflowSearch(TypedDict):
     explore_url: str
     workflows: NotRequired[list[PublicWorkflowMatch]]
     error: NotRequired[str]
-
-
-def _one_per_provider(matches: list[IntegrationMatch], query: str) -> list[IntegrationMatch]:
-    """Keep the best match per provider for query, naming the others it stands for as alternatives."""
-    query_words = request_words(query)
-
-    def rank(match: IntegrationMatch) -> tuple[int, int]:
-        return surface_rank(match["id"], match["name"], query_words)
-
-    ranked: list[IntegrationMatch] = sorted(matches, key=rank)
-    leads: dict[str, IntegrationMatch] = {}
-    for match in ranked:
-        integration = get_integration_by_id(match["id"])
-        provider = integration.provider_key if integration else match["id"]
-        lead = leads.setdefault(provider, match)
-        if lead is not match:
-            lead.setdefault("alternatives", []).append(match["id"])
-    return list(leads.values())
-
-
-def _one_line(text: str | None) -> str:
-    """First sentence-ish line of a catalogue description, never a paragraph."""
-    collapsed = " ".join((text or "").split())
-    return collapsed[:160]
-
-
-@tool
-@with_doc(FIND_INTEGRATION)
-async def find_integration(
-    config: RunnableConfig,
-    query: Annotated[
-        str,
-        "What the user is looking for: a product name ('notion', 'slack') or a "
-        "capability ('email', 'crm', 'project management').",
-    ],
-) -> IntegrationSearch:
-    """Search GAIA's built-in integrations and the public marketplace."""
-    try:
-        log.set(tool={"name": "find_integration", "action": "search"})
-        user_id = read_agent_configurable(config).user_id
-        if not user_id:
-            return {"error": "User ID not found in configuration.", "query": query}
-
-        # The user's own catalogue first: those are the ones that can actually
-        # be connected, so a hit there beats a marketplace one.
-        matches: list[IntegrationMatch] = [
-            {
-                "id": item.id,
-                "name": item.name,
-                "description": _one_line(item.description),
-                "connected": item.status == IntegrationStatus.CONNECTED,
-                "source": item.source,
-            }
-            for item in await match_my_integrations(user_id, query)
-        ]
-        matches = _one_per_provider(matches, query)[:MAX_DISCOVERY_RESULTS]
-
-        if len(matches) < MAX_DISCOVERY_RESULTS:
-            matches.extend(
-                {
-                    "id": item.integration_id,
-                    "name": item.name,
-                    "description": _one_line(item.description),
-                    "connected": False,
-                    "source": "community",
-                }
-                for item in await match_public_integrations(
-                    query,
-                    exclude_ids={m["id"] for m in matches},
-                    limit=MAX_DISCOVERY_RESULTS - len(matches),
-                )
-            )
-
-        log.set_ns("tool", result_count=len(matches))
-        return {"integrations": matches, "query": query}
-
-    except Exception as e:
-        log.error(f"{LogTag.TOOL} Error finding integrations", error_type=type(e).__name__)
-        return {"error": f"Could not search integrations: {e!s}", "query": query}
 
 
 @tool
@@ -176,7 +67,7 @@ async def search_public_workflows(
         matches: list[PublicWorkflowMatch] = [
             {
                 "title": row.title,
-                "description": _one_line(row.description),
+                "description": one_line(row.description),
                 "source_integration": row.source_integration,
                 "slug": row.slug,
             }

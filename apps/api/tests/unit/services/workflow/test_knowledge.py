@@ -50,3 +50,11 @@ async def test_a_user_with_nothing_connected_reads_none_yet() -> None:
     hint = await _hint_for(_item("notion", "Notion", IntegrationStatus.CREATED))
 
     assert hint.splitlines()[1] == "(none yet)"
+
+
+async def test_the_hint_tells_the_model_which_tools_to_ask_for_ids_capabilities_and_triggers() -> (
+    None
+):
+    hint = await _hint_for(_item("gmail", "Gmail", IntegrationStatus.CONNECTED))
+
+    assert "call find_integrations, search_integration_tools, and search_triggers" in hint

@@ -3,7 +3,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
-from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.models.integration_models import (
     CreateCustomIntegrationRequest as RequestModel,
@@ -33,7 +32,6 @@ from app.services.integrations.publish_service import (
 from app.services.mcp.mcp_client import get_mcp_client
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
-    IntegrationConnected,
     IntegrationCustomDeleted,
     IntegrationCustomPublished,
     IntegrationCustomUnpublished,
@@ -73,16 +71,6 @@ async def create_custom_mcp_integration(
 
         log.set(integration_id=integration.integration_id)
         log.set(outcome="success")
-        # OAuth-managed connects complete at the MCP OAuth callback; only a
-        # direct (no-auth / bearer) connect finishes here.
-        if connection.status == IntegrationStatus.CONNECTED:
-            capture(
-                UserId(user_id),
-                IntegrationConnected(
-                    integration_id=integration.integration_id,
-                    auth_type="bearer" if request.bearer_token else "none",
-                ),
-            )
         return CreateCustomIntegrationResponse(
             message="Custom integration created",
             integration_id=integration.integration_id,

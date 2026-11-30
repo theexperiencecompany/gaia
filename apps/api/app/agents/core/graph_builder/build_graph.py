@@ -40,9 +40,10 @@ from app.agents.tools.core.store import get_tools_store
 from app.agents.tools.core.tool_runtime_config import (
     build_executor_child_tool_runtime_config,
 )
-from app.agents.tools.discovery_tools import find_integration, search_public_workflows
+from app.agents.tools.discovery_tools import search_public_workflows
 from app.agents.tools.executor_tool import call_executor, cancel_executor
 from app.agents.tools.finish_task_tool import finish_task
+from app.agents.tools.integration_tool import find_integrations
 from app.agents.tools.subagent_control_tool import (
     cancel_subagent,
     list_running_subagents,
@@ -81,6 +82,11 @@ EXECUTOR_INITIAL_TOOL_IDS = [
     "message_subagent",
     "cancel_subagent",
     "read_manual",
+    # Bound, not retrieved: the integrations playbook names these three directly, so a
+    # run whose semantic retrieval misses them would read the instruction and never act.
+    "find_integrations",
+    "connect_integration",
+    "disconnect_integration",
     "create_tracked_todo",
     "update_tracked_todo",
     "complete_tracked_todo",
@@ -297,7 +303,7 @@ async def build_comms_graph(
 def comms_tools() -> dict[str, BaseTool]:
     """Return the comms agent's whole tool set, by name; all bound from the start.
 
-    The discovery pair are read-only catalogue lookups, so they do not breach
+    The discovery pair (find_integrations, search_public_workflows) are read-only catalogue lookups, so they do not breach
     "delegate every real ask". Connecting an integration is a real ask and
     goes to the executor. The browser trio acts on a task already running.
     """
@@ -307,7 +313,7 @@ def comms_tools() -> dict[str, BaseTool]:
         browser_step_done.name: browser_step_done,
         stop_browser_task.name: stop_browser_task,
         tell_browser_task.name: tell_browser_task,
-        "find_integration": find_integration,
+        "find_integrations": find_integrations,
         "search_public_workflows": search_public_workflows,
         **{lookup.name: lookup for lookup in COMMS_LOOKUPS},
         answered.name: answered,

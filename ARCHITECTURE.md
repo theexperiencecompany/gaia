@@ -263,7 +263,7 @@ Follows the open **Agent Skills spec** (agentskills.io). Skills are folders of `
 - `apps/api/app/agents/skills/__init__.py` — module docstring.
 - `apps/api/app/agents/skills/models.py` — `Skill`, `SkillMetadata`, `SkillSource` (github, inline, builtin, system).
 - `apps/api/app/agents/skills/parser.py` — `parse_skill_md(content) -> (SkillMetadata, body)`. Parses YAML frontmatter; maps `allowed-tools` → `allowed_tools`; maps `subagent_id` → `target` (GAIA extension).
-- `apps/api/app/agents/skills/registry.py` — MongoDB-backed CRUD in the `skills` collection. Redis-cached (`USER_SKILLS_CACHE_KEY`, TTL 12h). `_SKILLS_INVALIDATION_PATTERNS = ["skills:user:{user_id}:agent:*", "skills:text:v2:{user_id}:*"]`.
+- `apps/api/app/agents/skills/registry.py` — MongoDB-backed CRUD in the `skills` collection. Redis-cached (`USER_SKILLS_CACHE_KEY`, TTL 12h). `_SKILLS_INVALIDATION_PATTERNS = ["skills:user:{user_id}:agent:*"]`.
 - `apps/api/app/agents/skills/installer.py` — `install_from_github`, `install_from_inline`, `uninstall_skill_full`.
 - `apps/api/app/agents/skills/github_discovery.py` — clones GitHub repos and extracts skill folders.
 - `apps/api/app/agents/skills/discovery.py` — generates the `<available_skills>` XML for system prompts.

@@ -20,13 +20,13 @@ from app.config.oauth_config import (
     set_instance_integrations,
 )
 from app.config.settings import settings
+from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.runtime_models import InstanceSettingsDocument
 from app.services.composio import instance_toolkits
 from app.services.composio.auth_config_resolver import composio_integrations
 from app.services.composio.instance_toolkits import (
     TOOLKITS_SETTING_KEY,
-    InstanceToolkitRecord,
-    build_instance_integration,
+    build_toolkit_integration,
     load_instance_toolkits,
     remove_toolkit,
     save_toolkit,
@@ -35,7 +35,7 @@ from app.services.integrations.integration_connection_service import build_integ
 from app.services.runtime.config_updates import INSTANCE_TOOLKITS_SCOPE
 from tests.helpers import captured_wide_event
 
-ATTIO = InstanceToolkitRecord(
+ATTIO = ToolkitRecord(
     slug="attio",
     name="Attio",
     description="CRM for fast-moving teams",
@@ -145,7 +145,7 @@ async def test_a_stored_toolkit_now_defined_in_code_yields_to_the_code_entry(
 # calcom's code toolkit is CAL: "calcom" shadows only the id, "cal" only the toolkit.
 @pytest.mark.parametrize("slug", ["github", "calcom", "cal"])
 def test_installing_an_integration_that_shadows_a_code_one_is_refused(slug: str) -> None:
-    shadow = build_instance_integration(ATTIO.model_copy(update={"slug": slug}))
+    shadow = build_toolkit_integration(ATTIO.model_copy(update={"slug": slug}), origin="instance")
 
     with pytest.raises(ValueError, match=re.escape(f"['{slug}']")):
         set_instance_integrations([shadow])
@@ -196,7 +196,7 @@ async def test_a_saved_toolkit_that_does_not_load_fails_loud(
 
 
 def test_an_instance_toolkit_matches_the_code_catalog_s_upper_case_toolkit_convention() -> None:
-    integration = build_instance_integration(ATTIO)
+    integration = build_toolkit_integration(ATTIO, origin="instance")
 
     assert integration.composio_config is not None
     assert integration.composio_config.toolkit == "ATTIO"
@@ -204,6 +204,13 @@ def test_an_instance_toolkit_matches_the_code_catalog_s_upper_case_toolkit_conve
     prompt = integration.subagent_config.system_prompt
     assert "using Attio through its Composio tools" in prompt
     assert ATTIO.description in prompt
+
+
+def test_a_toolkit_built_with_an_auth_config_id_carries_it_into_composio_config() -> None:
+    integration = build_toolkit_integration(ATTIO, origin="instance", auth_config_id="ac_attio")
+
+    assert integration.composio_config is not None
+    assert integration.composio_config.auth_config_id == "ac_attio"
 
 
 def test_catalog_version_changes_on_every_install() -> None:
