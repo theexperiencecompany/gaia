@@ -37,3 +37,23 @@ def test_a_reasoning_request_goes_to_responses_without_the_chat_settings() -> No
     assert payload["max_output_tokens"] == 64_000
     assert "temperature" not in payload
     assert "reasoning_effort" not in payload
+
+
+def test_stop_words_and_call_arguments_reach_the_request() -> None:
+    payload = _client(None)._get_request_payload(
+        [HumanMessage("hi")], stop=["END"], prompt_cache_key="thread-1"
+    )
+
+    assert payload["stop"] == ["END"]
+    assert payload["prompt_cache_key"] == "thread-1"
+
+
+def test_a_reasoning_client_with_no_chat_settings_still_builds_its_request() -> None:
+    client = ChatOpenAIDirect(
+        model="gpt-6-luna", reasoning={"effort": "medium"}, api_key=SecretStr("sk-test")
+    )
+
+    payload = _payload(client)
+
+    assert payload["reasoning"] == {"effort": "medium"}
+    assert payload["max_output_tokens"] == 64_000
