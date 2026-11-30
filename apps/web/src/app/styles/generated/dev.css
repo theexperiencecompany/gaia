@@ -132,6 +132,7 @@
 @source "../../../components/shared/shape.ts";
 @source "../../../components/shared/surfaceVariants.ts";
 @source "../../../components/shared/tabsVariants.ts";
+@source "../../../components/shared/terminalVariants.ts";
 @source "../../../components/shared/tone.ts";
 @source "../../../components/shared/TruncatedText.tsx";
 @source "../../../components/ui/avatar.tsx";

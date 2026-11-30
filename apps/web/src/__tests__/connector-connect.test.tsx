@@ -233,9 +233,7 @@ describe("a CLI sign-in", () => {
     expect(open.getAttribute("target")).toBe("_blank");
     expect(screen.getByText("8F2C-41DA")).toBeDefined();
     expect(
-      screen.getByText(
-        "Enter this code, then approve. GAIA finishes the rest.",
-      ),
+      screen.getByText("Enter this code there, then approve."),
     ).toBeDefined();
 
     fireEvent.click(screen.getByRole("button", { name: "Copy code" }));

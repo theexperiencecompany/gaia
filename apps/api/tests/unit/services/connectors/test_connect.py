@@ -322,12 +322,12 @@ def test_a_refusal_of_several_fields_says_credentials_not_key() -> None:
         (
             CallFailure.EXIT,
             AuthKind.KEY,
-            "GAIA couldn't sign in to Fly with this key, so check it can read.",
+            "Fly didn't let GAIA check this key. Make sure it can read.",
         ),
         (
             CallFailure.EXIT,
             AuthKind.CLI_LOGIN,
-            "GAIA couldn't sign in to Fly with this sign-in, so check it can read.",
+            "Signed in, but GAIA couldn't check the account. View terminal for details.",
         ),
     ],
 )

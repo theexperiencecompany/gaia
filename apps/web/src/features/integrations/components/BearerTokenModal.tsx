@@ -91,7 +91,7 @@ export const BearerTokenModal: React.FC<BearerTokenModalProps> = ({
               <p className="text-sm font-normal text-zinc-400">
                 {connector
                   ? connector.capability
-                  : "Enter your API key / Bearer Token to connect"}
+                  : "Paste the API key this server gave you."}
               </p>
             </Modal.Header>
 

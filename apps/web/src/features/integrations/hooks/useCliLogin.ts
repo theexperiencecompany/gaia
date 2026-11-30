@@ -1,6 +1,11 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { apiErrorMessage } from "@/lib/api/errorMessage";
 
 import { integrationsApi } from "../api/integrationsApi";
@@ -21,6 +26,11 @@ function connectedSince(
     (previous?.phase !== "connected" || previous.sessionId !== next.sessionId)
   );
 }
+
+const startKey = (integrationId: string) => [
+  ...integrationKeys.cliLogin(integrationId),
+  "start",
+];
 
 const START_FAILED = "Couldn't start the sign-in. Try again.";
 const CODE_FAILED = "Couldn't send that code. Try again.";
@@ -69,6 +79,7 @@ export function useCliLogin(
   });
 
   const start = useMutation({
+    mutationKey: startKey(integrationId),
     mutationFn: () => integrationsApi.startCliLogin(integrationId),
     onSuccess: keep,
   });
@@ -99,4 +110,14 @@ export function useCliLogin(
     cancel: () => cancel.mutate(),
     isCancelling: cancel.isPending,
   };
+}
+
+/** Whether a CLI sign-in is starting or under way, read from what the flow already holds, for the card status chip. */
+export function useIsSigningIn(integrationId: string): boolean {
+  const starting = useIsMutating({ mutationKey: startKey(integrationId) }) > 0;
+  const { data: login } = useQuery<CliLoginState | null>({
+    queryKey: integrationKeys.cliLogin(integrationId),
+    enabled: false,
+  });
+  return starting || isLiveLogin(login);
 }

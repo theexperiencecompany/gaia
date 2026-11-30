@@ -73,14 +73,15 @@ describe("ToolCallRow terminal", () => {
     exit_code: 1,
   };
 
-  it("opens the command, its error output and its exit code from the row", () => {
+  it("opens the command and its error output, and says in words that it failed", () => {
     renderRow(call({ output: "{}", terminal }));
 
     fireEvent.click(screen.getByRole("button", { name: "View terminal" }));
 
     expect(screen.getByText("$ gh pr view 9999")).toBeDefined();
     expect(screen.getByText("no pull request found")).toBeDefined();
-    expect(screen.getByText("Exit 1")).toBeDefined();
+    expect(screen.getByText(/The command failed/)).toBeDefined();
+    expect(screen.getByText("(Exit 1)")).toBeDefined();
   });
 
   it("offers no terminal for a call that carries none", () => {

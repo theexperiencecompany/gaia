@@ -15,6 +15,8 @@ interface IntegrationStatusChipProps {
   state: IntegrationConnectionState;
   /** A connect that just failed in place, before the list knows. */
   failed?: boolean;
+  /** A sign-in under way: the chip says so rather than "Not Connected". */
+  connecting?: boolean;
   className?: string;
 }
 
@@ -22,6 +24,7 @@ interface IntegrationStatusChipProps {
 export function IntegrationStatusChip({
   state,
   failed = false,
+  connecting = false,
   className,
 }: IntegrationStatusChipProps) {
   return (
@@ -31,7 +34,11 @@ export function IntegrationStatusChip({
       color={failed ? "danger" : STATE_COLOR[state]}
       className={className}
     >
-      {failed ? "Failed" : CONNECTION_STATE_LABEL[state]}
+      {failed
+        ? "Failed"
+        : connecting
+          ? "Connecting…"
+          : CONNECTION_STATE_LABEL[state]}
     </Chip>
   );
 }

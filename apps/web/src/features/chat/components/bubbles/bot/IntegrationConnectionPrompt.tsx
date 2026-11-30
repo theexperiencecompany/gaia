@@ -13,6 +13,7 @@ import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKe
 import { ConnectorConnect } from "@/features/integrations/components/ConnectorConnect";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { IntegrationStatusChip } from "@/features/integrations/components/IntegrationStatusChip";
+import { useIsSigningIn } from "@/features/integrations/hooks/useCliLogin";
 import { useInlineIntegrationConnect } from "@/features/integrations/hooks/useInlineIntegrationConnect";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { usePrimaryAccountName } from "@/features/integrations/hooks/usePrimaryAccountName";
@@ -59,7 +60,7 @@ function StoredAccountSubtitle({
 }) {
   const { name } = usePrimaryAccountName(integrationId);
   return (
-    <TruncatedText className={SUBTITLE_CLASS_NAME}>
+    <TruncatedText lines={2} className={SUBTITLE_CLASS_NAME}>
       {name ? connectedAsLabel(name) : fallback}
     </TruncatedText>
   );
@@ -129,6 +130,7 @@ function IntegrationConnectCard({
   connectedAccounts,
   reconnectAccountId,
 }: IntegrationConnectCardProps) {
+  const signingIn = useIsSigningIn(integration.id);
   const { phase, toolsCount, accountLabel, error, connect, signedIn } =
     useInlineIntegrationConnect(integration.id, reconnectAccountId);
 
@@ -162,7 +164,7 @@ function IntegrationConnectCard({
       : null;
 
   return (
-    <div className="w-full max-w-md rounded-3xl bg-zinc-800/50 p-4 text-white">
+    <div className="w-full max-w-md rounded-2xl bg-zinc-800 p-4 text-white">
       <div className="flex flex-col gap-3">
         <div className="flex items-start gap-3">
           <div className="shrink-0 pt-0.5">
@@ -184,6 +186,7 @@ function IntegrationConnectCard({
                   isConnected || state === "add_account" ? "connected" : state
                 }
                 failed={failed && !isConnected}
+                connecting={signingIn && !isConnected}
               />
             </div>
             {connector && isConnected && !accountLabel ? (
@@ -192,7 +195,7 @@ function IntegrationConnectCard({
                 fallback={subtitle}
               />
             ) : (
-              <TruncatedText className={SUBTITLE_CLASS_NAME}>
+              <TruncatedText lines={2} className={SUBTITLE_CLASS_NAME}>
                 {subtitle}
               </TruncatedText>
             )}
@@ -263,7 +266,7 @@ export default function IntegrationConnectionPrompt({
   ) : (
     // Catalog still loading: the streamed name + spinner, rather than flashing
     // empty until the integrations snapshot resolves.
-    <div className="flex w-full max-w-md items-center gap-3 rounded-3xl bg-zinc-800/50 p-4 text-white">
+    <div className="flex w-full max-w-md items-center gap-3 rounded-2xl bg-zinc-800 p-4 text-white">
       <Spinner size="sm" />
       <TruncatedText className="text-sm font-medium">
         {integration_name ?? "Integration"}

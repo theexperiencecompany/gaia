@@ -49,16 +49,19 @@ const IntegrationRow: React.FC<{
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="font-medium">{integration.name}</div>
           <div className="flex min-w-0 items-center gap-2">
-            <TruncatedText className="text-sm font-light text-zinc-400">
-              {integration.description}
-            </TruncatedText>
+            {integration.noLongerPublished ? (
+              <NoLongerPublishedNote integration={integration} />
+            ) : (
+              <TruncatedText className="text-sm font-light text-zinc-400">
+                {integration.description}
+              </TruncatedText>
+            )}
             {disconnectedAgo && (
               <span className="shrink-0 text-xs text-zinc-500">
                 Disconnected {disconnectedAgo}
               </span>
             )}
           </div>
-          <NoLongerPublishedNote integration={integration} />
         </div>
       </button>
 
