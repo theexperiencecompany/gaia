@@ -1131,6 +1131,21 @@ class TestProviderProbe:
             "models": [],
         }
 
+    async def test_a_config_missing_two_fields_names_both_by_their_card_labels(
+        self, client: AsyncClient
+    ) -> None:
+        resp = await client.post(f"{API}/providers/cloudflare/test", json={})
+        assert resp.json()["detail"] == (
+            "No API token and Account ID configured for Cloudflare Workers AI"
+        )
+
+    async def test_a_missing_second_key_is_named_by_its_card_label(self) -> None:
+        result = await provider_probe_service.probe_provider(
+            CredentialProviderName.CLOUDINARY,
+            ProviderConfig(account_id="cloud", api_key="key"),
+        )
+        assert result.detail == "No API secret configured for Cloudinary"
+
     async def test_a_canonical_provider_without_a_key_is_not_ok(self, client: AsyncClient) -> None:
         resp = await client.post(f"{API}/providers/openai/test", json={})
         assert resp.json() == {
