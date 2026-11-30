@@ -15,7 +15,6 @@ from app.constants.integrations import IntegrationStatus
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
-from app.models.brief_settings_models import BriefingSchedule
 from app.models.briefing_state_models import BriefingStateUpdate
 from app.scripts.delete_user_account import (
     _delete_mongo_data,
@@ -23,6 +22,7 @@ from app.scripts.delete_user_account import (
     _Footprint,
     _mongo_inventory,
 )
+from tests.brief_schedule_helpers import make_schedule
 from tests.connector_factories import approval_of, make_connector_doc, make_connector_spec
 from tests.helpers import worker_mongo_db_name
 
@@ -69,7 +69,7 @@ async def test_erasure_counts_and_deletes_the_users_briefing_state(
     uid, kept = str(ObjectId()), str(ObjectId())
     for user_id in (uid, kept):
         await briefing_state_repository.upsert(
-            user_id, BriefingStateUpdate(schedule=BriefingSchedule(hour=6))
+            user_id, BriefingStateUpdate(schedule=make_schedule(hour=6))
         )
     await briefing_state_repository.mark_day_zero_hello_sent(uid, "telegram")
 

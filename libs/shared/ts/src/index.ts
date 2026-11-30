@@ -196,8 +196,6 @@ export {
 } from "./tool-utils";
 export type {
   ActivityDay,
-  BriefingFrequency,
-  BriefingScheduleState,
   BudgetWindow,
   BulkMoveRequest,
   ChannelPlatform,

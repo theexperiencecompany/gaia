@@ -1,10 +1,10 @@
 """Deliver a stored brief step by step, recording each step on the brief the moment it succeeds.
 
-The steps are the notification (in-app, plus email when wanted), GAIA's message in the Briefings
-conversation, and, when pushed, the edition in the user's chat app. A run that dies mid-delivery
-leaves the done steps recorded, so the retry sends only what is left; the step that completes the
-delivery settles what the run owes, fresh or resumed: the held results, the draws, the items shown
-and the reader's briefing state.
+The steps are the notification (in-app, plus email when the user set it for this kind), GAIA's
+message in the Briefings conversation, and, when pushed to chat, the edition in the user's chat
+app. A run that dies mid-delivery leaves the done steps recorded, so the retry sends only what is
+left; the step that completes the delivery settles what the run owes, fresh or resumed: the held
+results, the draws, the items shown and the reader's briefing state.
 """
 
 from datetime import UTC, datetime
@@ -13,6 +13,7 @@ from app.agents.core.background.platform_chat import ProactiveMessage, post_to_p
 from app.constants.briefing import (
     BRIEF_NOTIFICATION_ACTION_LABEL,
     BRIEF_NOTIFICATION_PRIORITY,
+    BriefChannel,
     EditionVariant,
 )
 from app.constants.notifications import (
@@ -50,9 +51,11 @@ from app.services.briefing.edition_image import edition_url
 from app.services.briefing.lifecycle import settle_brief
 from app.services.briefing.message import (
     brief_path,
+    brief_title,
     chat_text,
     delivered_message,
     email_subject,
+    notification_body,
 )
 from app.services.briefing.view import briefing_card
 from app.services.delivery.chat_channel import ChatChannel, resolve_proactive_target
@@ -83,11 +86,10 @@ def _notification_metadata(
 async def _notify(
     user: UserDocument, brief: BriefingModel, plan: BriefDelivery, card: BriefCard | None
 ) -> list[str]:
-    """Notify in-app and, when pushed and wanted, by email; return the channels it reached."""
+    """Notify in-app and, when pushed to email and wanted, by email; return the channels it reached."""
     payload = brief.payload
-    channels = [NotificationChannel.INAPP] + (
-        [NotificationChannel.EMAIL] if plan.push and _wants_email(user) else []
-    )
+    by_email = plan.push and BriefChannel.EMAIL in plan.channels and _wants_email(user)
+    channels = [NotificationChannel.INAPP] + ([NotificationChannel.EMAIL] if by_email else [])
     notified = await notification_service.notify(
         NotificationRequest(
             id=notification_id(user.id, "brief", brief.id),
@@ -96,9 +98,9 @@ async def _notify(
             priority=BRIEF_NOTIFICATION_PRIORITY,
             channels=[ChannelConfig(channel_type=c) for c in channels],
             content=NotificationContent(
-                title=payload.headline,
+                title=brief_title(brief.kind, payload),
                 email_subject=email_subject(brief.kind, payload),
-                body=delivered_message(payload),
+                body=notification_body(payload),
                 actions=[
                     NotificationAction(
                         type=ActionType.REDIRECT,
@@ -128,9 +130,9 @@ async def _notify(
 
 
 async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: BriefingModel) -> bool:
-    """Post the edition captioned with the headline, then the message, into the user's DM.
+    """Post the edition captioned with the title and headline, then the message, into the user's DM.
 
-    A note has no edition and posts as text. A reply there lands with the brief in context.
+    A note has no edition or link and posts as text. A reply there lands with the brief in context.
     """
     payload, edition = brief.payload, brief.edition
     result = await post_to_platform_chat(
@@ -138,9 +140,7 @@ async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: Briefin
         channel=channel,
         message=ProactiveMessage(
             notice_id=f"brief:{brief.id}:{channel.source.value}",
-            text=chat_text(payload, brief.link)
-            if brief.link is not None
-            else delivered_message(payload),
+            text=chat_text(brief.kind, payload, brief.link),
             origin=f"{brief.kind} brief",
             message_class=ProactiveMessageClass.ROUTINE,
             image_url=await edition_url(
@@ -175,7 +175,7 @@ async def deliver_brief(user: UserDocument, brief: BriefingModel) -> list[str]:
     if DeliveryStep.CONVERSATION not in plan.done:
         await post_brief_message(user.id, brief.id, delivered_message(brief.payload), card)
         await briefing_repository.record_step(user.id, brief.id, DeliveryStep.CONVERSATION, [])
-    if plan.push and DeliveryStep.CHAT not in plan.done:
+    if plan.push and BriefChannel.CHAT in plan.channels and DeliveryStep.CHAT not in plan.done:
         target = await resolve_proactive_target(user.id)
         posted = isinstance(target, ChatChannel) and await _post_to_chat(user, target, brief)
         platform = [target.source.value] if isinstance(target, ChatChannel) and posted else []

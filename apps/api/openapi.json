@@ -3153,6 +3153,15 @@
         "title": "BriefCard",
         "type": "object"
       },
+      "BriefChannel": {
+        "description": "Where a brief goes beyond in-app, which every brief reaches.",
+        "enum": [
+          "email",
+          "chat"
+        ],
+        "title": "BriefChannel",
+        "type": "string"
+      },
       "BriefDeliveryWorkflow": {
         "description": "A workflow whose results wait for the brief.",
         "properties": {
@@ -3597,17 +3606,6 @@
         ],
         "title": "BriefingEvent",
         "type": "object"
-      },
-      "BriefingFrequency": {
-        "description": "How often the user wants briefs: the one setting the briefing workflows follow.",
-        "enum": [
-          "daily",
-          "weekdays",
-          "weekly_only",
-          "off"
-        ],
-        "title": "BriefingFrequency",
-        "type": "string"
       },
       "BriefingItem": {
         "description": "A single line inside a section, optionally bound to a todo.\n\nIt either asks something of the reader (action) or reports where a thing got to\n(outcome), never both, under a short title and at most one detail line.",
@@ -4092,6 +4090,9 @@
       "BriefingScheduleState": {
         "description": "The stored schedule and whether it runs: briefs on a schedule are a Pro feature.",
         "properties": {
+          "daily": {
+            "$ref": "#/components/schemas/DailyBriefSettings"
+          },
           "daily_brief_lands_at": {
             "anyOf": [
               {
@@ -4105,21 +4106,10 @@
             "description": "The local time the daily brief lands, past quiet hours; None without one.",
             "title": "Daily Brief Lands At"
           },
-          "frequency": {
-            "$ref": "#/components/schemas/BriefingFrequency",
-            "default": "daily"
-          },
           "has_daily_brief": {
-            "description": "The schedule's frequency runs a daily brief.",
+            "description": "The schedule runs a daily brief.",
             "title": "Has Daily Brief",
             "type": "boolean"
-          },
-          "hour": {
-            "default": 8,
-            "maximum": 23.0,
-            "minimum": 0.0,
-            "title": "Hour",
-            "type": "integer"
           },
           "next_daily_brief_at": {
             "anyOf": [
@@ -4138,9 +4128,14 @@
             "description": "The schedule sends briefs, but none run: the user is not on Pro.",
             "title": "Paused For Plan",
             "type": "boolean"
+          },
+          "weekly": {
+            "$ref": "#/components/schemas/WeeklyBriefSettings"
           }
         },
         "required": [
+          "daily",
+          "weekly",
           "paused_for_plan",
           "next_daily_brief_at",
           "has_daily_brief",
@@ -4150,18 +4145,13 @@
         "type": "object"
       },
       "BriefingScheduleUpdate": {
-        "description": "A new briefing schedule; turning briefs off also says where brief-delivery workflows go.",
+        "description": "A new briefing schedule, both kinds whole; turning every brief off also says where brief-delivery workflows go.",
         "properties": {
-          "frequency": {
-            "$ref": "#/components/schemas/BriefingFrequency",
-            "default": "daily"
+          "daily": {
+            "$ref": "#/components/schemas/DailyBriefSettings"
           },
-          "hour": {
-            "default": 8,
-            "maximum": 23.0,
-            "minimum": 0.0,
-            "title": "Hour",
-            "type": "integer"
+          "weekly": {
+            "$ref": "#/components/schemas/WeeklyBriefSettings"
           },
           "workflow_deliveries": {
             "additionalProperties": {
@@ -4176,6 +4166,10 @@
             "type": "object"
           }
         },
+        "required": [
+          "daily",
+          "weekly"
+        ],
         "title": "BriefingScheduleUpdate",
         "type": "object"
       },
@@ -9313,6 +9307,49 @@
           "status"
         ],
         "title": "CustomIntegrationConnectionResult",
+        "type": "object"
+      },
+      "DailyBriefDays": {
+        "description": "Which weekdays the daily brief lands on.",
+        "enum": [
+          "every_day",
+          "weekdays"
+        ],
+        "title": "DailyBriefDays",
+        "type": "string"
+      },
+      "DailyBriefSettings": {
+        "description": "The daily brief: whether it runs, on which weekdays, its local hour and its channels.",
+        "properties": {
+          "channels": {
+            "description": "Where the daily brief goes beyond in-app, which it always reaches",
+            "items": {
+              "$ref": "#/components/schemas/BriefChannel"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "days": {
+            "$ref": "#/components/schemas/DailyBriefDays"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "hour": {
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Hour",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "days",
+          "hour",
+          "channels"
+        ],
+        "title": "DailyBriefSettings",
         "type": "object"
       },
       "DailyForecast": {
@@ -25196,6 +25233,7 @@
         "enum": [
           "failed",
           "budget",
+          "learn_deferred",
           "backoff",
           "source_failed",
           "no_read_only_tools",
@@ -34321,6 +34359,29 @@
         "title": "WebSearchResult",
         "type": "object"
       },
+      "WeeklyBriefSettings": {
+        "description": "The Sunday weekly digest: whether it runs and its channels.",
+        "properties": {
+          "channels": {
+            "description": "Where the weekly digest goes beyond in-app, which it always reaches",
+            "items": {
+              "$ref": "#/components/schemas/BriefChannel"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "channels"
+        ],
+        "title": "WeeklyBriefSettings",
+        "type": "object"
+      },
       "WorkCancelled": {
         "description": "Everything one stop cancelled; all empty when the conversation was idle.",
         "properties": {
@@ -38212,7 +38273,7 @@
     },
     "/api/v1/briefings/schedule": {
       "get": {
-        "description": "How often the user's briefs come, the daily brief's hour on their clock, and whether they run.",
+        "description": "The user's daily brief and weekly digest settings, the daily brief's landing time, and whether they run.",
         "operationId": "briefings_read_briefing_schedule",
         "responses": {
           "200": {

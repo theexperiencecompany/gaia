@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 import inspect
 from types import SimpleNamespace
 from typing import Any, TypeVar, cast
-from unittest.mock import AsyncMock, MagicMock, call, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch, sentinel
 import uuid
 
 import pytest
@@ -38,6 +38,7 @@ from app.constants.integrations import (
     IntegrationStatus,
 )
 from app.constants.public_pages import PublicPageDomain
+from app.constants.scouts import FORGET_SCOUT_TASK, SCOUT_FORGET_GRACE
 from app.core.websocket_manager import websocket_manager
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.scouts import scouts_repository
@@ -68,6 +69,7 @@ from app.schemas.integrations.responses import (
     ConnectIntegrationResponse,
     IntegrationSuccessResponse,
 )
+from app.services.briefing.scouts import lifecycle as scout_lifecycle
 from app.services.composio import auth_config_resolver
 from app.services.integrations.custom_crud import (
     create_and_connect_custom_integration,
@@ -106,6 +108,7 @@ from app.services.integrations.user_integrations import (
     get_user_integrations,
     remove_user_integration,
 )
+from app.utils.redis_utils import RedisPoolManager
 from tests.connector_factories import approval_of, make_connector_spec
 from tests.factories import make_oauth_integration
 from tests.helpers import captured_wide_event
@@ -3106,13 +3109,15 @@ def _composio_slack() -> ResolvedIntegration:
 class TestDisconnectIntegration:
     @pytest.fixture(autouse=True)
     def forget(self) -> Iterator[MagicMock]:
-        """Stub the scout's store; the disconnect hooks run for real against it."""
-        drops = MagicMock(scout=AsyncMock(), memory=AsyncMock())
+        """Stub the scout's store and the worker queue; the disconnect hooks run for real against them."""
+        seams = MagicMock(scout=AsyncMock(), memory=AsyncMock(), enqueue=AsyncMock())
         with (
-            patch.object(scouts_repository, "delete_for", drops.scout),
-            patch.object(signal_memory_repository, "delete_for_integration", drops.memory),
+            patch.object(scouts_repository, "delete_for", seams.scout),
+            patch.object(signal_memory_repository, "delete_for_integration", seams.memory),
+            patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=sentinel.pool)),
+            patch.object(scout_lifecycle, "enqueue_worker_job", seams.enqueue),
         ):
-            yield drops
+            yield seams
 
     @patch(
         "app.services.integrations.integration_connection_service._invalidate_caches",
@@ -3125,7 +3130,7 @@ class TestDisconnectIntegration:
         "app.services.integrations.integration_connection_service.IntegrationResolver.resolve",
         new_callable=AsyncMock,
     )
-    async def test_a_disconnect_drops_the_brief_scout_and_its_signal_memory(
+    async def test_a_disconnect_keeps_the_brief_scout_and_queues_its_forget(
         self, mock_resolve, mock_get_composio, mock_invalidate, forget
     ):
         mock_resolve.return_value = _composio_slack()
@@ -3133,8 +3138,16 @@ class TestDisconnectIntegration:
 
         await disconnect_integration(USER_ID, "slack")
 
-        forget.scout.assert_awaited_once_with(USER_ID, "slack")
-        forget.memory.assert_awaited_once_with(USER_ID, "slack")
+        forget.scout.assert_not_awaited()
+        forget.memory.assert_not_awaited()
+        forget.enqueue.assert_awaited_once_with(
+            sentinel.pool,
+            FORGET_SCOUT_TASK,
+            USER_ID,
+            "slack",
+            _job_id=f"{FORGET_SCOUT_TASK}:{USER_ID}:slack",
+            _defer_by=SCOUT_FORGET_GRACE,
+        )
 
     @patch(
         "app.services.integrations.integration_connection_service._invalidate_caches",
@@ -3147,17 +3160,15 @@ class TestDisconnectIntegration:
         "app.services.integrations.integration_connection_service.IntegrationResolver.resolve",
         new_callable=AsyncMock,
     )
-    async def test_a_scout_that_cannot_be_dropped_fails_the_disconnect(
+    async def test_a_scout_forget_that_cannot_be_queued_fails_the_disconnect(
         self, mock_resolve, mock_get_composio, mock_invalidate, forget
     ):
         mock_resolve.return_value = _composio_slack()
         mock_get_composio.return_value = AsyncMock()
-        forget.scout.side_effect = RepositoryError("down")
+        forget.enqueue.side_effect = RedisError("down")
 
-        with pytest.raises(RepositoryError, match="down"):
+        with pytest.raises(RedisError, match="down"):
             await disconnect_integration(USER_ID, "slack")
-
-        forget.memory.assert_not_awaited()
 
     @patch(
         "app.services.integrations.integration_connection_service._invalidate_caches",

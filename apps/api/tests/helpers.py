@@ -324,14 +324,16 @@ _BUCKET_ANSWERS: Mapping[str, Mapping[str, float]] = {
         "official": 0.05,
         "relevant": 0.8,
         "bulk": 0.05,
+        "deadline_or_person": 0.05,
     },
     "act": {
         "is_person": 0.05,
-        "asks_user": 0.6,
+        "asks_user": 0.9,
         "reports_issue": 0.95,
         "official": 0.05,
         "relevant": 0.6,
         "bulk": 0.1,
+        "deadline_or_person": 0.9,
     },
     "fyi": {
         "is_person": 0.05,
@@ -340,6 +342,7 @@ _BUCKET_ANSWERS: Mapping[str, Mapping[str, float]] = {
         "official": 0.05,
         "relevant": 0.9,
         "bulk": 0.05,
+        "deadline_or_person": 0.05,
     },
     "junk": {
         "is_person": 0.05,
@@ -348,6 +351,7 @@ _BUCKET_ANSWERS: Mapping[str, Mapping[str, float]] = {
         "official": 0.05,
         "relevant": 0.05,
         "bulk": 0.05,
+        "deadline_or_person": 0.05,
     },
     "unsure": {
         "is_person": 0.05,
@@ -356,6 +360,7 @@ _BUCKET_ANSWERS: Mapping[str, Mapping[str, float]] = {
         "official": 0.05,
         "relevant": 0.5,
         "bulk": 0.5,
+        "deadline_or_person": 0.05,
     },
 }
 

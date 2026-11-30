@@ -11,6 +11,7 @@ import pytest
 from tests.factories import make_user_id
 from tests.helpers import captured_wide_event
 
+from app.constants import briefing as briefing_constants
 from app.constants.briefing import BRIEF_POOL_PER_SOURCE, BriefAction, BriefItemSource
 from app.constants.todos import GAIA_TRACKED_LABEL, NEEDS_REPLY_LABEL, WaitingOn
 from app.db.repositories.approval_ledger import approval_ledger_repository
@@ -524,18 +525,18 @@ class TestEachSourceIsCappedByRank:
     async def test_a_flooded_source_keeps_its_most_important_finds_and_others_keep_theirs(
         self,
     ) -> None:
-        normal = [_app_signal(n) for n in range(BRIEF_POOL_PER_SOURCE)]
+        normal = [_app_signal(n) for n in range(briefing_constants.BRIEF_POOL_PER_APP)]
         high = [_app_signal(n, SignalImportance.HIGH) for n in range(100, 102)]
         linear = [_app_signal(n, app="Linear") for n in range(200, 202)]
 
         async with captured_wide_event() as event:
             gathered = await _gathered_signals(*normal, *high, *linear)
 
-        assert list(gathered.pool) == list(range(1, BRIEF_POOL_PER_SOURCE + 4))
+        assert list(gathered.pool) == list(range(1, briefing_constants.BRIEF_POOL_PER_APP + 4))
         assert _titles(gathered, "gmail") == [
             "Gmail 100",
             "Gmail 101",
-            *(f"Gmail {n}" for n in range(BRIEF_POOL_PER_SOURCE - 2)),
+            *(f"Gmail {n}" for n in range(briefing_constants.BRIEF_POOL_PER_APP - 2)),
         ]
         assert _titles(gathered, "linear") == ["Linear 200", "Linear 201"]
         assert [c.title for c in gathered.pool.values() if c.is_event] == ["Board call"]
@@ -558,17 +559,27 @@ class TestEachSourceIsCappedByRank:
             f"Done {BRIEF_POOL_PER_SOURCE - 2}",
         )
 
-    async def test_news_outranks_what_an_earlier_brief_already_showed(self) -> None:
-        shown = [_app_signal(n, shown=True) for n in range(BRIEF_POOL_PER_SOURCE)]
+    @pytest.mark.regression
+    async def test_a_row_an_earlier_brief_already_showed_unchanged_is_not_weighed_again(
+        self,
+    ) -> None:
+        shown = [_app_signal(n, shown=True) for n in range(3)]
         news = [_app_signal(n) for n in range(100, 102)]
 
         gathered = await _gathered_signals(*shown, *news)
 
-        assert _titles(gathered, "gmail")[-3:] == [
-            f"Gmail {BRIEF_POOL_PER_SOURCE - 3}",
-            "Gmail 100",
-            "Gmail 101",
-        ]
+        assert _titles(gathered, "gmail") == ["Gmail 100", "Gmail 101"]
+
+    @pytest.mark.regression
+    async def test_one_busy_app_brings_a_handful_of_rows_not_its_whole_backlog(self) -> None:
+        """Regression: Linear brought 28 rows and Docs 40, crowding every other app out."""
+        linear = [_app_signal(n, app="Linear") for n in range(28)]
+        slack = [_app_signal(n, app="Slack") for n in range(100, 102)]
+
+        gathered = await _gathered_signals(*linear, *slack)
+
+        assert len(_titles(gathered, "linear")) == briefing_constants.BRIEF_POOL_PER_APP <= 8
+        assert _titles(gathered, "slack") == ["Slack 100", "Slack 101"]
 
     async def test_a_pool_within_its_caps_drops_nothing_and_says_nothing(self) -> None:
         async with captured_wide_event() as event:
@@ -596,6 +607,45 @@ class TestEachSourceIsCappedByRank:
         gathered = await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
 
         assert [c.title for c in gathered.pool.values()] == [e.title for e in events]
+
+
+def _shown_row(**changes: object) -> RememberedSignal:
+    """Return a row an earlier brief showed unchanged, with the signal changes applied."""
+    row = _app_signal(1, shown=True)
+    return row.model_copy(update={"signal": row.signal.model_copy(update=changes)})
+
+
+#: Where the brief's span ends for _gathered_signals: the end of the user's day.
+_DUE_BEFORE = CLOCK.day_start(days_ago=-1)
+
+
+class TestAnAppRowAlreadyShown:
+    @pytest.mark.parametrize(
+        ("row", "weighed"),
+        [
+            (_shown_row(), False),
+            (_shown_row(importance=SignalImportance.HIGH), True),
+            (_shown_row(due_at=_DUE_BEFORE - timedelta(hours=1)), True),
+            (_shown_row(due_at=_DUE_BEFORE), True),
+            (_shown_row(due_at=_DUE_BEFORE + timedelta(minutes=1)), False),
+        ],
+        ids=["unchanged", "important", "due_inside", "due_at_the_end", "due_after"],
+    )
+    async def test_it_is_weighed_again_only_when_important_or_due_inside_the_span(
+        self, row: RememberedSignal, weighed: bool
+    ) -> None:
+        gathered = await _gathered_signals(row)
+
+        assert _titles(gathered, "gmail") == (["Gmail 1"] if weighed else [])
+
+    async def test_one_whose_state_moved_since_is_weighed_even_on_its_apps_first_read(
+        self,
+    ) -> None:
+        row = _shown_row().model_copy(update={"previous_state": "Open", "baseline": True})
+
+        gathered = await _gathered_signals(row)
+
+        assert _titles(gathered, "gmail") == ["Gmail 1"]
 
 
 class TestAHeldResultSayingWhatAnotherSaysIsFolded:

@@ -40,6 +40,14 @@ SCOUT_TOOL_QUERY: Final[str] = (
     "mentions, messages waiting on my reply, open tasks due soon or overdue, pending approvals"
 )
 
+#: Rows of each list a learn run's model sees of a tool result: enough to read its shape and
+#: judge its items, never a whole backlog (one Linear list once read 337k chars into context).
+SCOUT_LEARN_SAMPLE_ROWS: Final[int] = 5
+#: Longest text value a learn run's model sees inside a sampled result.
+SCOUT_LEARN_SAMPLE_TEXT_CHARS: Final[int] = 300
+#: Longest result a learn run's model sees when it is not JSON.
+SCOUT_LEARN_SAMPLE_CHARS: Final[int] = 8000
+
 #: Longest one criterion a scout keeps; a learn run's longer text is cut, never stored whole.
 SCOUT_CRITERION_MAX_CHARS: Final[int] = 200
 
@@ -53,9 +61,6 @@ SIGNAL_NEW_WITHIN: Final = timedelta(days=1)
 #: What one user's scouts may spend in a UTC day before the rest are skipped. Scouts book
 #: here, never into the user's own allowance, so the brief writer is never starved by them.
 SCOUT_DAILY_COST_CEILING_USD: Final[float] = 0.05
-#: The slice of that ceiling one learn reserves before it starts: a brief's worth of
-#: concurrent learns fits the day, and each later connection waits its turn in order.
-SCOUT_LEARN_RESERVATION_USD: Final[float] = SCOUT_DAILY_COST_CEILING_USD / SCOUT_CONCURRENCY
 #: The tally counts whole micro-dollars, so concurrent increments add up exactly.
 SCOUT_SPEND_MICROS_PER_USD: Final[int] = 1_000_000
 #: Redis tally of that spend, in micro-dollars, per user per UTC day.
@@ -75,6 +80,11 @@ SCOUT_REPLAY_FAILURES_BEFORE_RELEARN: Final[int] = 3
 
 #: The ARQ task a newly connected integration enqueues so the next brief already scouts it.
 LEARN_SCOUT_TASK: Final[str] = "learn_scout"
+#: The ARQ task a disconnect defers, dropping the scout and its memory unless the app came back.
+FORGET_SCOUT_TASK: Final[str] = "forget_scout"
+#: How long a disconnected app's scout and memory wait for a reconnect before they are dropped:
+#: a reconnect inside it keeps both, so items the brief already showed are never news again.
+SCOUT_FORGET_GRACE: Final = timedelta(days=7)
 
 #: Keys an app names a person object by, in the order the first present one is read.
 PERSON_NAME_KEYS: Final[tuple[str, ...]] = (

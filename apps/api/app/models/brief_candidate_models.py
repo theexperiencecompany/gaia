@@ -118,6 +118,9 @@ class BriefCandidate(BaseModel):
     memory: SignalMemoryDocument | None = None
     #: Whether its state changed since an earlier brief saw it.
     moved: bool = False
+    #: Already open before the last brief, untouched since, or found by its app's first read:
+    #: never news.
+    seen_before: bool = False
 
     @property
     def is_event(self) -> bool:
@@ -141,5 +144,5 @@ class BriefCandidate(BaseModel):
 
     @property
     def is_news(self) -> bool:
-        """Whether it is something the user has not been told: no event, backlog or repeat."""
-        return not (self.is_event or self.backlog or self.is_repeat)
+        """Whether it is something the user has not been told: no event, backlog, repeat or first-read row."""
+        return not (self.is_event or self.backlog or self.is_repeat or self.seen_before)

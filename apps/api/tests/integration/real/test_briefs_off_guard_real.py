@@ -31,7 +31,19 @@ pytestmark = pytest.mark.service
 SCHEDULE_URL = "/api/v1/briefings/schedule"
 USER_OID = ObjectId(FAKE_USER.user_id)
 OTHER_USER_ID = "507f1f77bcf86cd799439099"
-DAILY = {"frequency": "daily", "hour": 9}
+
+
+def _schedule(*, daily: bool = True, weekly: bool = True) -> dict[str, object]:
+    """Return the schedule document with the daily and weekly briefs on or off, daily at 9."""
+    return {
+        "daily": {"enabled": daily, "days": "every_day", "hour": 9, "channels": ["email", "chat"]},
+        "weekly": {"enabled": weekly, "channels": ["email"]},
+    }
+
+
+DAILY = _schedule()
+OFF = _schedule(daily=False, weekly=False)
+WEEKLY_ONLY = _schedule(daily=False)
 
 
 @pytest.fixture(autouse=True)
@@ -98,7 +110,7 @@ class TestBriefsOffGuard:
         prs = await _seed(mongo_db, "Open PRs", WorkflowDelivery.BRIEF)
         await _seed(mongo_db, "Pinged now", WorkflowDelivery.NOW)
 
-        response = await client.put(SCHEDULE_URL, json={"frequency": "off", "hour": 9})
+        response = await client.put(SCHEDULE_URL, json=OFF)
 
         assert response.status_code == 409
         body = response.json()
@@ -121,7 +133,7 @@ class TestBriefsOffGuard:
 
         response = await client.put(
             SCHEDULE_URL,
-            json={"frequency": "off", "hour": 9, "workflow_deliveries": {chosen: "now"}},
+            json={**OFF, "workflow_deliveries": {chosen: "now"}},
         )
 
         assert response.status_code == 409
@@ -135,18 +147,17 @@ class TestBriefsOffGuard:
         await _seed(mongo_db, "Pinged now", WorkflowDelivery.NOW)
         await _seed(mongo_db, "Someone else's", WorkflowDelivery.BRIEF, user_id=OTHER_USER_ID)
 
-        response = await client.put(SCHEDULE_URL, json={"frequency": "off", "hour": 9})
+        response = await client.put(SCHEDULE_URL, json=OFF)
 
         assert response.status_code == 200
         assert response.json() == {
-            "frequency": "off",
-            "hour": 9,
+            **OFF,
             "paused_for_plan": False,
             "next_daily_brief_at": None,
             "has_daily_brief": False,
             "daily_brief_lands_at": None,
         }
-        assert await _stored_schedule(mongo_db) == {"frequency": "off", "hour": 9}
+        assert await _stored_schedule(mongo_db) == OFF
         assert not any(
             isinstance(call.args[1], SettingsBriefsOffBlocked | SettingsBriefsOffResolved)
             for call in captured.call_args_list
@@ -161,11 +172,7 @@ class TestBriefsOffGuard:
 
         response = await client.put(
             SCHEDULE_URL,
-            json={
-                "frequency": "off",
-                "hour": 9,
-                "workflow_deliveries": {news: "now", prs: "now", digest: "silent"},
-            },
+            json={**OFF, "workflow_deliveries": {news: "now", prs: "now", digest: "silent"}},
         )
 
         assert response.status_code == 200
@@ -174,13 +181,13 @@ class TestBriefsOffGuard:
             "now",
             "silent",
         ]
-        assert await _stored_schedule(mongo_db) == {"frequency": "off", "hour": 9}
+        assert await _stored_schedule(mongo_db) == OFF
         captured.assert_any_call(
             UserId(FAKE_USER.user_id),
             SettingsBriefsOffResolved(moved_to_now=2, moved_to_silent=1, via="settings"),
         )
 
-    async def test_weekly_only_moves_brief_workflows_to_tell_me_now(
+    async def test_daily_off_with_weekly_on_moves_brief_workflows_to_tell_me_now(
         self, client: AsyncClient, mongo_db, captured: MagicMock
     ) -> None:
         """With no daily brief to hold them, their results go out at once, so the setting says so."""
@@ -188,10 +195,10 @@ class TestBriefsOffGuard:
         quiet = await _seed(mongo_db, "Quiet log", WorkflowDelivery.SILENT)
         theirs = await _seed(mongo_db, "Someone else's", WorkflowDelivery.BRIEF, OTHER_USER_ID)
 
-        response = await client.put(SCHEDULE_URL, json={"frequency": "weekly_only", "hour": 9})
+        response = await client.put(SCHEDULE_URL, json=WEEKLY_ONLY)
 
         assert response.status_code == 200
-        assert await _stored_schedule(mongo_db) == {"frequency": "weekly_only", "hour": 9}
+        assert await _stored_schedule(mongo_db) == WEEKLY_ONLY
         assert [await _delivery(mongo_db, w) for w in (news, quiet, theirs)] == [
             "now",
             "silent",
@@ -203,11 +210,11 @@ class TestBriefsOffGuard:
         self, client: AsyncClient, mongo_db, captured: MagicMock, delivery: str
     ) -> None:
         news = await _seed(mongo_db, "Morning news", WorkflowDelivery.BRIEF)
-        frequency = "off" if delivery == "brief" else "daily"
+        schedule = OFF if delivery == "brief" else DAILY
 
         response = await client.put(
             SCHEDULE_URL,
-            json={"frequency": frequency, "hour": 9, "workflow_deliveries": {news: delivery}},
+            json={**schedule, "workflow_deliveries": {news: delivery}},
         )
 
         assert response.status_code == 422
