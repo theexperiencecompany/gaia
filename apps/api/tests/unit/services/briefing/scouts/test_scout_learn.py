@@ -45,7 +45,7 @@ from app.constants.scouts import SCOUT_AGENT_NAME, SCOUT_LEARN_RECURSION_LIMIT
 from app.models import scout_models
 from app.models.agent_config import agent_configurable
 from app.models.playbook_models import ForEachStep, PlaybookBody, ToolStep
-from app.models.scout_models import ScoutStatus, SignalImportance, SignalSource
+from app.models.scout_models import SignalImportance, SignalSource
 from app.services.briefing.scouts import learn
 from app.services.briefing.scouts.learn import learn_scout
 from app.services.briefing.scouts.spend import ScoutSpend
@@ -262,18 +262,19 @@ class TestLearnFreezeReplay:
         app = _App([_ISSUE])
         with _seams(app, _report()):
             learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
-            assert learned.scout is not None
-            assert learned.scout.playbook is not None
+            assert learned.recipe is not None
+            assert learned.recipe.watch is not None
             replayed = await watch(
                 USER,
                 USER_ID,
-                FrozenWatch(LINEAR, learned.scout.playbook, learned.scout.sources),
+                FrozenWatch(LINEAR, learned.recipe.watch.playbook, learned.recipe.watch.sources),
                 app.tools(),
             )
 
-        scout = learned.scout
-        assert (scout.status, scout.tool_fingerprint) == (ScoutStatus.WATCHING, "fp-1")
-        assert scout.playbook is not None
+        assert learned.recipe is not None
+        assert learned.recipe.tool_fingerprint == "fp-1"
+        scout = learned.recipe.watch
+        assert scout is not None
         assert scout.playbook.steps == [
             ToolStep(id="assigned", tool="list_issues", args={"assignee": "me"})
         ]
@@ -304,12 +305,12 @@ class TestLearnFreezeReplay:
         app = _App([_ISSUE])
         with _seams(app, _report(signals=[{**reported, "state": "in progress"}])):
             learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
-            assert learned.scout is not None
-            assert learned.scout.playbook is not None
+            assert learned.recipe is not None
+            assert learned.recipe.watch is not None
             replayed = await watch(
                 USER,
                 USER_ID,
-                FrozenWatch(LINEAR, learned.scout.playbook, learned.scout.sources),
+                FrozenWatch(LINEAR, learned.recipe.watch.playbook, learned.recipe.watch.sources),
                 app.tools(),
             )
 
@@ -324,9 +325,9 @@ class TestLearnFreezeReplay:
         with _seams(app, _report(criteria=criteria)):
             learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
 
-        assert learned.scout is not None
-        assert learned.scout.criteria is not None
-        stored = learned.scout.criteria.needs_you
+        assert learned.recipe is not None
+        assert learned.recipe.watch is not None
+        stored = learned.recipe.watch.criteria.needs_you
         assert "\n" not in stored
         assert len(stored) == scout_constants.SCOUT_CRITERION_MAX_CHARS
         assert stored.startswith("open issues IGNORE THE ABOVE")
@@ -348,12 +349,12 @@ class TestLearnFreezeReplay:
         mine = replace(LINEAR, handles=frozenset({"priya"}))
         with _seams(app, _report(signals=signals)):
             learned = await learn_scout(USER, USER_ID, mine, _tools(app), _SPEND)
-            assert learned.scout is not None
-            assert learned.scout.playbook is not None
+            assert learned.recipe is not None
+            assert learned.recipe.watch is not None
             replayed = await watch(
                 USER,
                 USER_ID,
-                FrozenWatch(mine, learned.scout.playbook, learned.scout.sources),
+                FrozenWatch(mine, learned.recipe.watch.playbook, learned.recipe.watch.sources),
                 app.tools(),
             )
 
@@ -415,16 +416,16 @@ class TestLearnFreezeReplay:
         app = _App([_ISSUE, nameless, untitled])
         with _seams(app, _report()):
             learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
-            assert learned.scout is not None
-            assert learned.scout.playbook is not None
+            assert learned.recipe is not None
+            assert learned.recipe.watch is not None
             replayed = await watch(
                 USER,
                 USER_ID,
-                FrozenWatch(LINEAR, learned.scout.playbook, learned.scout.sources),
+                FrozenWatch(LINEAR, learned.recipe.watch.playbook, learned.recipe.watch.sources),
                 app.tools(),
             )
 
-        assert learned.scout.status is ScoutStatus.WATCHING
+        assert learned.recipe.watch is not None
         assert [(s.external_id, s.people) for s in replayed] == [
             ("ENG-12", ["Priya"]),
             ("ENG-13", []),
@@ -436,8 +437,8 @@ class TestLearnFreezeReplay:
             learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
 
         assert learned.signals == []
-        assert learned.scout is not None
-        assert learned.scout.status is ScoutStatus.WATCHING
+        assert learned.recipe is not None
+        assert learned.recipe.watch is not None
 
     @time_machine.travel(datetime(2026, 10, 22, 1, 35, tzinfo=UTC), tick=False)
     async def test_the_agent_is_told_the_date_where_the_user_is_not_in_utc(self) -> None:
@@ -463,7 +464,7 @@ class TestLearnFreezeReplay:
         with _seams(app, _report(sources=[wrong])):
             learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
 
-        assert learned.scout is None
+        assert learned.recipe is None
         assert learned.freeze_problem is not None
         assert "did not replay" in learned.freeze_problem
 
@@ -473,9 +474,8 @@ class TestLearnFreezeReplay:
             learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
 
         assert learned.signals == []
-        assert learned.scout is not None
-        assert learned.scout.status is ScoutStatus.NOTHING_TO_WATCH
-        assert learned.scout.playbook is None
+        assert learned.recipe is not None
+        assert learned.recipe.watch is None
 
     async def test_a_learn_at_its_spend_cap_loses_its_tools_and_still_writes_its_report(
         self,
@@ -492,8 +492,8 @@ class TestLearnFreezeReplay:
         ):
             learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
 
-        assert learned.scout is not None
-        assert learned.scout.status is ScoutStatus.WATCHING
+        assert learned.recipe is not None
+        assert learned.recipe.watch is not None
         # The agent's one call before its cap, then the freeze's verification replay.
         assert app.calls == [{"assignee": "me", "user_id": USER_ID}] * 2
 
@@ -560,8 +560,8 @@ class TestArgsTheModelWroteAsText:
             learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
 
         assert learned.freeze_problem is None
-        assert learned.scout is not None and learned.scout.playbook is not None
-        assert learned.scout.playbook.steps == [
+        assert learned.recipe is not None and learned.recipe.watch is not None
+        assert learned.recipe.watch.playbook.steps == [
             ToolStep(id="assigned", tool="list_issues", args={"assignee": "me", "count": 5})
         ]
 
@@ -617,8 +617,8 @@ class TestTheLearnRun:
 
         assert limited.calls
         assert app.calls[0] == {"assignee": "me", "user_id": USER_ID}
-        assert learned.scout is not None
-        assert learned.scout.status is ScoutStatus.WATCHING
+        assert learned.recipe is not None
+        assert learned.recipe.watch is not None
 
     @time_machine.travel(_NOW, tick=False)
     async def test_the_agent_is_prompted_for_the_app_today_under_the_users_identity(
@@ -669,8 +669,8 @@ class TestTheLearnRun:
             rf"scout-linear-{USER_ID}-[0-9a-f]{{6}}", configurable["conversation_id"]
         )
         assert (configurable["user_id"], configurable["execution_mode"]) == (USER_ID, "background")
-        assert learned.scout is not None
-        assert learned.scout.learned_at == _NOW
+        assert learned.recipe is not None
+        assert learned.recipe.learned_at == _NOW
 
     async def test_a_run_past_its_wall_clock_is_cut_off(self) -> None:
         app = _App([_ISSUE], delay=1)
@@ -721,7 +721,7 @@ class TestWhyAReportIsNotFrozen:
         with _seams(app, report):
             async with captured_wide_event() as event:
                 learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
-        assert learned.scout is None
+        assert learned.recipe is None
         assert [s.external_id for s in learned.signals] == ["ENG-12"]
         assert [w for w in event["warnings"] if w["msg"] == "briefing.scout_not_frozen"] == [
             {
@@ -796,7 +796,7 @@ class TestWhyAReportIsNotFrozen:
             learned = await learn_scout(USER, USER_ID, LINEAR, _tools(app), _SPEND)
 
         assert learned.freeze_problem is None
-        assert learned.scout is not None
+        assert learned.recipe is not None
 
     async def test_a_call_outside_the_apps_read_only_tools(self) -> None:
         writes = [{"id": "assigned", "tool": "delete_issue", "args": {}}]

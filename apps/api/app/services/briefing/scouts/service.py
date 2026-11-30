@@ -138,17 +138,19 @@ async def _learn(
     except Exception:
         await _record_failed_learn(user.id, tools, stale, now)
         raise
-    if learned.scout is None:
+    if learned.recipe is None:
         await _record_failed_learn(user.id, tools, stale, now)
+        watch = None
     else:
-        await store_learned(learned.scout, shared=learned.shared)
-    nothing = learned.scout is not None and learned.scout.status is ScoutStatus.NOTHING_TO_WATCH
+        await store_learned(user.id, learned.recipe)
+        watch = learned.recipe.watch
+    nothing = learned.recipe is not None and watch is None
     return ScoutResult(
         integration_id=integration.integration_id,
         app=integration.name,
         outcome=ScoutOutcome.NOTHING_TO_WATCH if nothing else ScoutOutcome.LEARNED,
         signals=learned.signals,
-        criteria=learned.scout.criteria if learned.scout is not None else None,
+        criteria=watch.criteria if watch is not None else None,
     )
 
 
@@ -283,7 +285,9 @@ async def _scouted(
 ) -> ScoutResult:
     """Learn, relearn or replay the integration's scout, by what it last froze."""
     scout = await scouts_repository.find_for(user.id, integration.integration_id)
-    if scout is None or scout.tool_fingerprint != tools.fingerprint:
+    # A scout the release before recipes learned during this one's release step names none yet.
+    unadopted = scout is not None and scout.status is ScoutStatus.WATCHING and not scout.recipe_id
+    if scout is None or scout.tool_fingerprint != tools.fingerprint or unadopted:
         recipe = await scout_recipes_repository.find_shared(
             integration.integration_id, tools.fingerprint
         )

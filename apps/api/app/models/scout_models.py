@@ -8,7 +8,7 @@ with no model, and each frozen result is read into signals by the paths the lear
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Annotated, NamedTuple, Protocol, Self
+from typing import Annotated, NamedTuple, Protocol
 
 from pydantic import (
     BaseModel,
@@ -17,7 +17,6 @@ from pydantic import (
     Field,
     JsonValue,
     StringConstraints,
-    model_validator,
 )
 
 from app.constants.scouts import SCOUT_CRITERION_MAX_CHARS
@@ -270,39 +269,20 @@ class ScoutDocument(UserScopedDocument):
 
     tool_fingerprint is the integration's tool list when the scout learned or adopted; a
     different list means the frozen calls may no longer exist, so the scout adopts or learns
-    again. A watching scout replays the recipe named by recipe_id (a scout stored before
-    recipes carries its own playbook, sources and criteria instead). A failed learn waits
-    until next_learn_at, unless the tools change: a working scout keeps its watch meanwhile,
-    any other is left LEARN_FAILED. failed_replays counts briefs in a row its app did not answer.
+    again. A watching scout replays the recipe named by recipe_id; the recipe holds the watch.
+    A failed learn waits until next_learn_at, unless the tools change: a working scout keeps its
+    recipe meanwhile, any other is left LEARN_FAILED. failed_replays counts briefs in a row its
+    app did not answer.
     """
 
     integration_id: str
     status: ScoutStatus
     tool_fingerprint: str
     recipe_id: str | None = None
-    playbook: PlaybookBody | None = None
-    sources: list[SignalSource] = Field(default_factory=list)
-    #: The learn run's criteria for which items matter; replayed items are judged by them.
-    criteria: ScoutCriteria | None = None
     learned_at: datetime
     failed_learns: int = 0
     next_learn_at: datetime | None = None
     failed_replays: int = 0
-
-    @model_validator(mode="after")
-    def _a_watch_is_complete(self) -> Self:
-        """A watching scout always names its recipe or holds its own calls and criteria."""
-        own = self.playbook is not None and self.criteria is not None
-        if self.status is ScoutStatus.WATCHING and self.recipe_id is None and not own:
-            raise ValueError("a watching scout needs its recipe, or its playbook and criteria")
-        return self
-
-    @property
-    def own_watch(self) -> ScoutWatch | None:
-        """Return the watch a scout stored before recipes holds itself; None for one on a recipe."""
-        if self.playbook is None or self.criteria is None:
-            return None
-        return ScoutWatch(playbook=self.playbook, sources=self.sources, criteria=self.criteria)
 
 
 class ScoutUpdate(BaseModel):
