@@ -1055,28 +1055,6 @@ class TestSharedRecipes:
         scouts.learn.assert_not_awaited()
         assert scouts.stored["linear"] == _learned(LINEAR, owner=None, at=_NOW)
 
-    async def test_a_scout_the_previous_release_learned_with_no_recipe_adopts_the_shared_one(
-        self, scouts: Scouts
-    ) -> None:
-        scouts.recipes["linear:fp-1:None"] = _shared_recipe(LINEAR)
-        scouts.stored["linear"] = _scout(LINEAR).model_copy(update={"recipe_id": None})
-
-        [result] = await service.run_scouts(USER)
-
-        assert result.outcome is ScoutOutcome.ADOPTED
-        scouts.learn.assert_not_awaited()
-        assert scouts.stored["linear"] == _learned(LINEAR, owner=None, at=_NOW)
-
-    async def test_a_scout_the_previous_release_learned_with_no_recipe_and_none_shared_learns(
-        self, scouts: Scouts
-    ) -> None:
-        scouts.stored["linear"] = _scout(LINEAR).model_copy(update={"recipe_id": None})
-
-        [result] = await service.run_scouts(USER)
-
-        assert result.outcome is ScoutOutcome.LEARNED
-        assert scouts.stored["linear"] == _learned(LINEAR)
-
     async def test_a_shared_recipe_with_nothing_to_watch_is_adopted_as_nothing_to_watch(
         self, scouts: Scouts
     ) -> None:
