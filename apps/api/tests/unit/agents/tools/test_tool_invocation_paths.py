@@ -78,6 +78,10 @@ NOT_A_TOOL: dict[tuple[str, str], str] = {
         "a playbook replay or scout learn graph; its tools run in its DynamicToolNode, which "
         "records them"
     ),
+    ("services/briefing/scouts/sample.py", "self.inner"): (
+        "the real tool behind a scout learn's row-sampled tool; the learn graph's DynamicToolNode "
+        "already runs and records the sampled call through invoke_tool, so this would record it twice"
+    ),
 }
 
 STREAM_ID = "stream-paths"
