@@ -36,7 +36,7 @@ DEFAULT_PRICING = ModelPricing(
 )
 
 # Per-1k USD rates by model id: the price only where the provider reports no
-# per-call cost (direct OpenAI comms, direct Gemini); elsewhere the provider's
+# per-call cost (direct OpenAI, direct Gemini); elsewhere the provider's
 # figure is booked. Rows track list prices by hand; re-check when an id moves.
 MODEL_PRICING: dict[str, ModelPricing] = {
     # DEFAULT_MODEL_NAME / PAID_MODEL_NAME. UNUSED AS A PRICE: OpenRouter reports
@@ -106,8 +106,8 @@ MODEL_PRICING: dict[str, ModelPricing] = {
         output_cost_per_1k=0.0012,
         cached_input_cost_per_1k=0.00002,
     ),
-    # ARTIFACT_MODEL_NAME, create_artifact's lane direct on OpenAI, at the rate OpenRouter
-    # lists for openai/gpt-6-luna (2026-11-03), which passes OpenAI's price through.
+    # OPENAI_AGENT_MODEL_NAME (executor, subagents) and ARTIFACT_MODEL_NAME, direct on OpenAI,
+    # at the rate OpenRouter lists for openai/gpt-6-luna (2026-11-03), a pass-through price.
     "gpt-6-luna": ModelPricing(
         input_cost_per_1k=0.0001,
         output_cost_per_1k=0.0005,
