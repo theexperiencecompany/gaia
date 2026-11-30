@@ -117,6 +117,7 @@
 @source "../../../components/shared/RouteError.tsx";
 @source "../../../components/shared/shape.ts";
 @source "../../../components/shared/tabsVariants.ts";
+@source "../../../components/shared/terminalVariants.ts";
 @source "../../../components/shared/tone.ts";
 @source "../../../components/shared/TruncatedText.tsx";
 @source "../../../components/ui/blur-stack.tsx";

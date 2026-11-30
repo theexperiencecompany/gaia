@@ -31,6 +31,10 @@ vi.mock("@/features/integrations/hooks/useIntegrations", () => ({
   }),
 }));
 
+vi.mock("@/features/integrations/hooks/useCliLogin", () => ({
+  useIsSigningIn: () => false,
+}));
+
 vi.mock("@/features/integrations/api/queryKeys", () => ({
   invalidateIntegrationCaches: () => invalidateIntegrationCaches(),
 }));
@@ -345,7 +349,7 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
     );
   });
 
-  it("names the command a drafted connector runs and what it installs, before the key is pasted", () => {
+  it("keeps a drafted connector's command and installer out of the card", () => {
     const drafted = connectorIntegration();
     integrations = [
       {
@@ -360,12 +364,8 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
 
     renderCard("fly");
 
-    expect(
-      screen.getByText("Installs flyctl 0.3.40 when it runs.", {
-        exact: false,
-      }),
-    ).toBeDefined();
-    expect(screen.getByText("flyctl ...")).toBeDefined();
+    expect(screen.queryByText(/flyctl/)).toBeNull();
+    expect(screen.queryByText(/Installs/)).toBeNull();
   });
 
   it("names no command for a connector GAIA ships", () => {

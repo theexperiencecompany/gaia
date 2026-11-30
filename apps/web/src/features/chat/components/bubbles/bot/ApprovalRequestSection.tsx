@@ -256,14 +256,6 @@ export default function ApprovalRequestSection({
       )}
 
       <div className="mt-3 flex items-center gap-2">
-        <TextField
-          className={inputVariants({ size: "sm", className: "flex-1" })}
-          value={feedback}
-          onChange={setFeedback}
-          isDisabled={locked}
-        >
-          <Input placeholder={APPROVAL_COPY.feedbackPlaceholder} />
-        </TextField>
         <GaiaButton
           size="sm"
           isDisabled={locked}
@@ -306,6 +298,14 @@ export default function ApprovalRequestSection({
           </Dropdown>
         )}
       </div>
+      <TextField
+        className={inputVariants({ size: "sm", className: "mt-2 w-full" })}
+        value={feedback}
+        onChange={setFeedback}
+        isDisabled={locked}
+      >
+        <Input placeholder={APPROVAL_COPY.feedbackPlaceholder} />
+      </TextField>
     </div>
   );
 }

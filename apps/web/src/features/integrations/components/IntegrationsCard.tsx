@@ -71,10 +71,13 @@ const IntegrationItem: React.FC<{
             <TruncatedText className="text-sm font-medium">
               {integration.name}
             </TruncatedText>
-            <TruncatedText className="text-xs font-light text-zinc-400">
-              {integration.description}
-            </TruncatedText>
-            <NoLongerPublishedNote integration={integration} />
+            {integration.noLongerPublished ? (
+              <NoLongerPublishedNote integration={integration} />
+            ) : (
+              <TruncatedText className="text-xs font-light text-zinc-400">
+                {integration.description}
+              </TruncatedText>
+            )}
           </div>
         ) : (
           <TruncatedText className="flex-1 text-left text-sm font-medium">

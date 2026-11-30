@@ -8,7 +8,7 @@ import {
 } from "@heroui/react";
 import { SquareArrowUpRight02Icon } from "@icons";
 import type { CliLoginWaiting } from "@shared/api/generated";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import CopyButton from "@/components/ui/CopyButton";
@@ -71,9 +71,11 @@ interface CliLoginApprovalProps {
   codeError: string | null;
   onCancel: () => void;
   isCancelling: boolean;
+  /** The terminal entry point, grouped with Cancel as the step's quiet actions. */
+  terminalButton?: ReactNode;
 }
 
-/** The sign-in waiting on the user: where to approve it, the code to enter there, and any code to bring back. */
+/** The sign-in waiting on the user: one primary way to approve, the code for that page, then status beside the quiet actions. */
 export function CliLoginApproval({
   integrationName,
   login,
@@ -82,6 +84,7 @@ export function CliLoginApproval({
   codeError,
   onCancel,
   isCancelling,
+  terminalButton,
 }: CliLoginApprovalProps) {
   return (
     <div className="flex w-full flex-col gap-3">
@@ -90,14 +93,13 @@ export function CliLoginApproval({
         target="_blank"
         rel="noreferrer"
         variant="primary"
-        size="lg"
         fullWidth
       >
         Open the sign-in page
         <SquareArrowUpRight02Icon className="size-4" />
       </LinkButton>
       {login.userCode && (
-        <div className="flex flex-col gap-2 rounded-2xl bg-zinc-900 p-3">
+        <div className="flex flex-col gap-1.5 rounded-2xl bg-zinc-900 p-3">
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-2xl font-semibold tracking-widest text-zinc-100">
               {login.userCode}
@@ -109,40 +111,40 @@ export function CliLoginApproval({
             />
           </div>
           <p className="text-xs text-zinc-400">
-            Enter this code, then approve. GAIA finishes the rest.
+            Enter this code there, then approve.
           </p>
         </div>
       )}
-      {login.needsCode ? (
+      {login.needsCode && (
         <CodeBackForm
           integrationName={integrationName}
           error={codeError ?? login.codeError ?? null}
           isPending={isSubmittingCode}
           onSubmit={onSubmitCode}
         />
-      ) : (
-        <>
-          {!login.userCode && (
-            <p className="text-xs text-zinc-400">
-              Approve the sign-in there. GAIA finishes the rest.
-            </p>
-          )}
+      )}
+      <div className="flex items-center justify-between gap-2">
+        {login.needsCode ? (
+          <span />
+        ) : (
           <span className="flex items-center gap-2 text-xs text-zinc-400">
             <Spinner size="sm" />
             Waiting for you to approve
           </span>
-        </>
-      )}
-      <GaiaButton
-        variant="text"
-        size="sm"
-        tone="muted"
-        className="self-start"
-        isPending={isCancelling}
-        onPress={onCancel}
-      >
-        Cancel
-      </GaiaButton>
+        )}
+        <div className="flex items-center">
+          <GaiaButton
+            variant="text"
+            size="sm"
+            tone="muted"
+            isPending={isCancelling}
+            onPress={onCancel}
+          >
+            Cancel
+          </GaiaButton>
+          {terminalButton}
+        </div>
+      </div>
     </div>
   );
 }

@@ -224,19 +224,18 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
                   value={formData.bearer_token || ""}
                   onChange={(value) => updateField("bearer_token", value)}
                 >
-                  <Label>API Key / Bearer Token (optional)</Label>
+                  <Label>API key (optional)</Label>
                   <InputGroup>
                     <InputGroup.Prefix>
                       <KeyIcon width={16} height={16} />
                     </InputGroup.Prefix>
                     <InputGroup.Input
                       type="password"
-                      placeholder="sk-... or your API token"
+                      placeholder="Paste the key the server gave you"
                     />
                   </InputGroup>
                   <Description>
-                    If provided, API key auth will be used. Leave empty for
-                    OAuth.
+                    Leave it empty to sign in with your account instead.
                   </Description>
                 </TextField>
 

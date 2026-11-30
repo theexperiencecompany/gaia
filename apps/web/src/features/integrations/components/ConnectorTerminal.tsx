@@ -1,41 +1,20 @@
 "use client";
 
-import { Chip, Modal } from "@heroui/react";
+import { Modal } from "@heroui/react";
 import { ComputerTerminal01Icon } from "@icons";
 import type { ConnectorTerminal } from "@shared/api/generated";
 import { useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import {
+  terminalLineVariants,
+  terminalVariants,
+} from "@/components/shared/terminalVariants";
 import CopyButton from "@/components/ui/CopyButton";
 
 /** What a terminal copies: the command line, then what it printed. */
 function terminalText({ command, stdout, stderr }: ConnectorTerminal): string {
   return [`$ ${command}`, stdout, stderr].filter(Boolean).join("\n");
-}
-
-function ExitStatus({
-  exitCode,
-  running,
-}: {
-  exitCode: number | null;
-  running: boolean;
-}) {
-  if (exitCode === null) {
-    return running ? (
-      <Chip size="sm" variant="soft">
-        Running
-      </Chip>
-    ) : null;
-  }
-  return (
-    <Chip
-      size="sm"
-      variant="soft"
-      color={exitCode === 0 ? "success" : "danger"}
-    >
-      Exit {exitCode}
-    </Chip>
-  );
 }
 
 interface TerminalOutputProps {
@@ -44,40 +23,43 @@ interface TerminalOutputProps {
   running?: boolean;
 }
 
-/** A command and what it printed, in a terminal-style pane. */
+/** A command and what it printed, in a terminal-style pane; a failure is said in words above it. */
 function TerminalOutput({ terminal, running = false }: TerminalOutputProps) {
   // Runs on every render, so the pane follows output as it grows.
   const followOutput = (pane: HTMLDivElement | null) => {
     if (running && pane) pane.scrollTop = pane.scrollHeight;
   };
+  const failed = terminal.exit_code !== null && terminal.exit_code !== 0;
 
   return (
-    <div className="flex min-w-0 flex-col gap-2 rounded-2xl bg-zinc-900 p-3">
-      <div className="flex items-center justify-between gap-2">
-        <ExitStatus exitCode={terminal.exit_code} running={running} />
-        <CopyButton
-          textToCopy={terminalText(terminal)}
-          label="Copy output"
-          variant="ghost"
-        />
-      </div>
-      <div
-        ref={followOutput}
-        className="max-h-[60vh] overflow-auto font-mono text-xs leading-relaxed"
-      >
-        <p className="break-all whitespace-pre-wrap text-zinc-400">
-          $ {terminal.command}
+    <div className="flex min-w-0 flex-col gap-2">
+      {failed && (
+        <p className="text-xs text-danger">
+          The command failed.{" "}
+          <span className="text-zinc-500">(Exit {terminal.exit_code})</span>
         </p>
-        {terminal.stdout && (
-          <pre className="break-all whitespace-pre-wrap text-zinc-200">
-            {terminal.stdout}
-          </pre>
-        )}
-        {terminal.stderr && (
-          <pre className="break-all whitespace-pre-wrap text-danger">
-            {terminal.stderr}
-          </pre>
-        )}
+      )}
+      <div className="relative">
+        <div ref={followOutput} className={terminalVariants()}>
+          <p className={terminalLineVariants({ kind: "command" })}>
+            $ {terminal.command}
+          </p>
+          {terminal.stdout && (
+            <pre className={terminalLineVariants()}>{terminal.stdout}</pre>
+          )}
+          {terminal.stderr && (
+            <pre className={terminalLineVariants({ kind: "error" })}>
+              {terminal.stderr}
+            </pre>
+          )}
+        </div>
+        <div className="absolute top-2 right-2">
+          <CopyButton
+            textToCopy={terminalText(terminal)}
+            label="Copy output"
+            variant="ghost"
+          />
+        </div>
       </div>
     </div>
   );
@@ -103,7 +85,6 @@ export function ViewTerminalButton({
         variant="text"
         size="sm"
         tone="muted"
-        className="self-start"
         onPress={() => setIsOpen(true)}
       >
         <ComputerTerminal01Icon className="size-4" />

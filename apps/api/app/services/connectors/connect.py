@@ -97,7 +97,9 @@ def failure_copy(name: str, failure: CallFailure, kind: AuthKind, secret_fields:
         case CallFailure.RUNNER:
             return "GAIA has no sandbox to run this connector in right now. Try again shortly."
         case CallFailure.EXIT:
-            return f"GAIA couldn't sign in to {name} with this {noun}, so check it can read."
+            if kind is AuthKind.CLI_LOGIN:
+                return "Signed in, but GAIA couldn't check the account. View terminal for details."
+            return f"{name} didn't let GAIA check this {noun}. Make sure it can read."
 
 
 def connect_error(connector_id: str, name: str, message: str) -> ConnectIntegrationResponse:

@@ -173,6 +173,7 @@
 @source "../../../components/shared/surfaceVariants.ts";
 @source "../../../components/shared/SuspenseLoader.tsx";
 @source "../../../components/shared/tabsVariants.ts";
+@source "../../../components/shared/terminalVariants.ts";
 @source "../../../components/shared/tone.ts";
 @source "../../../components/shared/TruncatedText.tsx";
 @source "../../../components/shared/WaveSpinnerSquare.tsx";

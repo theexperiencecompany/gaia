@@ -100,7 +100,8 @@ export function NotConnectedActions({
         }
         isPending={removePending}
         isDisabled={removePending}
-        variant="danger-soft"
+        variant="ghost"
+        tone="muted"
       >
         <RemoveCircleIcon width={18} height={18} className="outline-0!" />
         {remove.kind === "delete" ? remove.deleteText : remove.labelText}
