@@ -135,13 +135,11 @@ def _asks(block: ComposedBlock) -> bool:
 
 
 def _room_for_asks(blocks: list[ComposedBlock]) -> list[ComposedBlock]:
-    """Drop the last blocks that ask nothing of the user until the page holds MAX_BRIEF_BLOCKS."""
+    """Drop the last blocks that ask nothing of the user until the page holds MAX_BRIEF_BLOCKS; then the last asks."""
     kept = list(blocks)
     while len(kept) > MAX_BRIEF_BLOCKS:
         spare = [i for i, block in enumerate(kept) if not _asks(block)]
-        if not spare:
-            break
-        del kept[spare[-1]]
+        del kept[spare[-1] if spare else -1]
     return kept
 
 

@@ -468,6 +468,33 @@ class TestThePoolsOwnBrief:
         states = [b.state for b in composed.blocks if isinstance(b, ComposedItems)]
         assert states == [GroupState.NEEDS_YOU] * 6 + [GroupState.DONE]
 
+    def test_past_the_block_cap_the_last_blocks_that_ask_nothing_give_way_first(self) -> None:
+        asks = [_candidate(f"Ask {n}") for n in range(1, 26)]
+        done = [_candidate(f"Done {n}", state=ItemState.LOOKBACK) for n in range(1, 16)]
+        pool = _pool(*asks, *done)
+
+        composed = pool_composition(pool, pool_values(pool))
+
+        done_titles = [
+            [i.title for i in placed_items(b)]
+            for b in composed.blocks
+            if isinstance(b, ComposedItems) and b.state is GroupState.DONE
+        ]
+        assert done_titles == [
+            [f"Done {n}" for n in range(1, 6)],
+            [f"Done {n}" for n in range(6, 11)],
+        ]
+
+    def test_asks_past_what_the_page_renders_lose_their_lowest_ranked_not_the_brief(
+        self,
+    ) -> None:
+        pool = _pool(*(_candidate(f"Ask {n}") for n in range(1, 41)))
+
+        composed = pool_composition(pool, pool_values(pool))
+
+        placed = [i.title for b in composed.blocks for i in placed_items(b)]
+        assert placed == [f"Ask {n}" for n in range(1, 36)]
+
     def test_its_news_is_grouped_by_state_with_each_items_own_side(self) -> None:
         pool = _pool(
             _candidate("Reply to Maya"),
