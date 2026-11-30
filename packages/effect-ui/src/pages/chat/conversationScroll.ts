@@ -39,8 +39,21 @@ export const ScrollToEnd = Mount.makeStream(
               characterData: true,
             });
 
+            // Images and webfonts settle after the first mutation batch and
+            // grow the content, so height changes re-pin the bottom too.
+            const resize =
+              typeof ResizeObserver === "undefined"
+                ? null
+                : new ResizeObserver(scroll);
+            if (resize !== null) {
+              resize.observe(node);
+              const content = node.firstElementChild;
+              if (content !== null) resize.observe(content);
+            }
+
             return () => {
               observer.disconnect();
+              resize?.disconnect();
               node.removeEventListener("scroll", onScroll);
             };
           }),

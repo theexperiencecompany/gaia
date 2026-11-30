@@ -4,6 +4,7 @@ import type {
   HomeUseCase,
 } from "@heygaia/effect-ui/pages/marketing/HomePage";
 import type { Metadata } from "next";
+import { getImageProps } from "next/image";
 import LandingPageClient from "@/app/[locale]/(landing)/client";
 import { EffectMarketingHomeBranch } from "@/components/effect/EffectMarketingBranch";
 import JsonLd from "@/components/seo/JsonLd";
@@ -218,9 +219,44 @@ const buildHomeContent = async (
   const plans = await getPlansServer().catch(() => []);
   const useCases = await buildUseCases();
   const contributors = await buildContributors();
+  // The React hero paints `next/image`'s optimized wallpaper, so the Effect
+  // hero takes the same loader output instead of the raw asset and its
+  // different resampling.
+  const { props: wallpaper } = getImageProps({
+    src: "/images/wallpapers/ethereal_alpine_valley.webp",
+    width: 1920,
+    height: 1080,
+    alt: "Hero wallpaper",
+    sizes: "100vw",
+    priority: true,
+  });
+  const heroBotIcons = [
+    "/images/icons/macos/whatsapp.webp",
+    "/images/icons/macos/slack.webp",
+    "/images/icons/macos/discord.webp",
+    "/images/icons/macos/telegram.webp",
+  ].map((src) => {
+    const { props: icon } = getImageProps({
+      src,
+      width: 28,
+      height: 28,
+      alt: "",
+    });
+    return {
+      src: icon.src,
+      srcSet: icon.srcSet ?? null,
+      sizes: icon.sizes ?? null,
+    };
+  });
 
   return {
     latestRelease,
+    heroWallpaper: {
+      src: wallpaper.src,
+      srcSet: wallpaper.srcSet ?? null,
+      sizes: wallpaper.sizes ?? null,
+    },
+    heroBotIcons,
     plans,
     faqs: homepageFAQs,
     useCases,

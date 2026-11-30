@@ -7,6 +7,7 @@ import {
   pickStarterPrompts,
   type StarterPrompt,
 } from "@/features/chat/components/interface/sections/starterPrompts";
+import { getChatFixtureRandom } from "@/features/chat/utils/chatFixture";
 import { useAppendToInput } from "@/stores/composerStore";
 
 export const ChatSuggestions: React.FC = () => {
@@ -17,7 +18,7 @@ export const ChatSuggestions: React.FC = () => {
   const [prompts, setPrompts] = useState<StarterPrompt[]>([]);
 
   useEffect(() => {
-    setPrompts(pickStarterPrompts(profession));
+    setPrompts(pickStarterPrompts(profession, getChatFixtureRandom()));
   }, [profession]);
 
   if (prompts.length === 0) return null;

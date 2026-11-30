@@ -1,6 +1,6 @@
 # effect-ui-migration
 
-Outcome: One draft PR moves GAIA's web UI to Effect UI with a repeatable visual + Playwright + Story/Scene gate. 64 routes are pixel-verified; 77 routes have an Effect branch.
+Outcome: One draft PR moves GAIA's web UI to Effect UI with a repeatable visual + Playwright + Story/Scene gate. 79 routes are pixel-verified; the other 8 are non-page contracts (redirects, 404s, Electron-only).
 Status: in-progress (branch-complete, verification blocked on fixtures for the rest)
 Branch: feat/effect-ui-migration
 Worktree: /Users/aryan/Projects/worktrees.noindex/gaia/feat-effect-ui-migration
@@ -8,18 +8,19 @@ Ports: web=3740 api=8740
 PR: https://github.com/theexperiencecompany/gaia/pull/2002
 
 Proof: .context/proofs/effect-ui-visual/*-{react,effect,diff}.png
-- Full visual gate passed 2026-11-29: 64 routes, desktop 1440x900 + mobile 390x844.
+- Main visual gate: 79 routes, desktop 1440x900 + mobile 390x844.
+- Auth/onboarding fixture: 10/10; mail/payment/profile/settings fixtures: 22/22; chat: 10/10; SSR: 13/13.
 - E2E: 65/65 passed (`apps/web/e2e/effect-ui`, 4 workers).
 - Story/Scene: 374/374 across 38 files.
 - Typecheck: package + full web app.
-- Score: 64/87 verified (73.6%), 77 Effect branches, zero React imports under packages/effect-ui/src.
+- Score: 79/87 verified (90.8%), 80 Effect branches, zero React imports under packages/effect-ui/src; 8 non-page contracts documented.
 - Dependency gate: manypkg + syncpack pass.
 - Host: apps/web-effect builds (Vite 7 client-only); Next SSR cutover is parked.
 
 ## Done and proven
 - Effect UI package + Next bridge; lazy route chunks; dev-only `?effect=1` gate.
-- 64 routes verified at 0.000-0.696% desktop/mobile diff, all under each route's threshold.
-- Verified: todos (+today/upcoming/priority/label), notifications, pins, settings
+- 79 routes verified, all real browser pages; the remaining 8 are N/A contracts.
+- Verified: todos (+today/upcoming/priority/label/completed/project), notifications, pins, settings
   (account/preferences/usage/linked accounts), integrations, workflows, about,
   features, blog, privacy, terms, faq, manifesto, thanks, compare/alternatives/
   personas/marketplace/use-cases hubs and details, learn/automate pages, long-tail
@@ -30,14 +31,14 @@ Proof: .context/proofs/effect-ui-visual/*-{react,effect,diff}.png
 - CI: typecheck, tests, host build, manifest freshness, score; manual e2e + visual.
 
 ## Doing
-- 13 preview branches are not yet pixel-verified: `/` (home motion), `/dashboard`
-  (mobile composer), `/download` (GitHub-release failure toast), `/blog/create`,
-  `/login`, `/signup`, `/desktop-login`, `/c`, `/c/[id]`, `/mail`, `/onboarding`,
-  `/todos/completed` (shell count 4px), `/todos/project/[projectId]`, `/workflows/[id]`.
-- `/payment/success` and `/profile/[id]` branches exist but are not detected by the
-  score; payment needs a frozen spinner, profile needs a real public card.
+- Non-page contracts: `/desktop-popup`, `/desktop-popup/feed`, `/wake-listener`,
+  `/calendar` (404), `/setup` (404), `/settings` (redirect), `/redirect` (redirect),
+  `/workflows/[id]` (redirect to list modal). Covered by `na.spec.ts`.
+- The main visual gate covers static/marketing/app pages; auth, mail/payment/profile/
+  settings fixtures and chat have their own measured harnesses.
 - Host cutover: replace the Next bridge with Vite SSR (`HtmlServerVite`) and port the
-  shell/auth/i18n. `HtmlServerVite` requires Vite 8; the repo pins Vite 7.
+  shell/auth/i18n. `HtmlServerVite` requires Vite 8; the repo pins Vite 7. SSR inside
+  Next is proven for `/todos` and is the recommended next host step.
 
 ## Blocked
 - Effect UI is public preview / not npm; snapshot pinned at 82a1750.

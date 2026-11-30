@@ -17,8 +17,9 @@ export const getSimpleTimeGreeting = (): string => {
 const getTimeBasedGreeting = (
   userName?: string,
   includeName: boolean = true,
+  options?: { hour?: number; random?: () => number },
 ): string => {
-  const currentHour = new Date().getHours();
+  const currentHour = options?.hour ?? new Date().getHours();
 
   const morningGreetings = [
     "What's brewing today{name}?",
@@ -103,7 +104,8 @@ const getTimeBasedGreeting = (
   }
 
   // picks a cosmetic greeting; nothing security-relevant
-  const randomIndex = Math.floor(Math.random() * greetings.length); // NOSONAR typescript:S2245
+  const random = options?.random ?? Math.random;
+  const randomIndex = Math.floor(random() * greetings.length); // NOSONAR typescript:S2245
   const template = greetings[randomIndex];
 
   if (!includeName || !userName || userName.trim() === "") {
@@ -114,6 +116,9 @@ const getTimeBasedGreeting = (
   return template.replace("{name}", `, ${firstName}`);
 };
 
-export const getCompleteTimeBasedGreeting = (userName?: string): string => {
-  return getTimeBasedGreeting(userName);
+export const getCompleteTimeBasedGreeting = (
+  userName?: string,
+  options?: { hour?: number; random?: () => number },
+): string => {
+  return getTimeBasedGreeting(userName, true, options);
 };

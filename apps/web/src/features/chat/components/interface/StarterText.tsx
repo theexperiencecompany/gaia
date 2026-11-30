@@ -2,12 +2,19 @@ import { getCompleteTimeBasedGreeting } from "@shared/utils";
 import Image from "next/image";
 import { useMemo } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import {
+  getChatFixtureHour,
+  getChatFixtureRandom,
+} from "@/features/chat/utils/chatFixture";
 
 export default function StarterText() {
   const user = useCurrentUser();
 
   const greeting = useMemo(() => {
-    return getCompleteTimeBasedGreeting(user?.name);
+    return getCompleteTimeBasedGreeting(user?.name, {
+      hour: getChatFixtureHour(),
+      random: getChatFixtureRandom(),
+    });
   }, [user?.name]);
 
   return (

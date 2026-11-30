@@ -133,7 +133,9 @@ export const ComparisonGrid = <Msg>(
 ) =>
   h.div
     .class("grid gap-6 md:grid-cols-2 lg:grid-cols-3")
-    .children(comparisons.map((comparison) => ComparisonCardView(h, comparison)));
+    .children(
+      comparisons.map((comparison) => ComparisonCardView(h, comparison)),
+    );
 
 const Pagination = (h: CompareH, page: number, totalPages: number) => {
   if (totalPages <= 1) return null;

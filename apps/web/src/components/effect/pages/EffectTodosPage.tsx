@@ -3,19 +3,22 @@
 import type { TodosFilters } from "@heygaia/effect-ui/pages/todos/TodosPage";
 import { TodosPage } from "@heygaia/effect-ui/pages/todos/TodosPage";
 import { useMemo } from "react";
-import { EffectRoot } from "@/components/effect/EffectRoot";
+import { EffectHydrateRoot } from "@/components/effect/EffectHydrateRoot";
 
-/** Client adapter: the page component is a function, so it must be imported
- * inside the client bundle rather than passed from a Server Component. */
+/** Client boundary for the server-rendered Todos page. */
 export function EffectTodosPage({
   apiBaseUrl,
   filters,
+  html,
+  state,
 }: {
   apiBaseUrl: string;
   filters: TodosFilters;
+  html: string;
+  state: string;
 }) {
-  // EffectRoot remounts the root when `props` changes identity, which would
-  // refetch the list. One props object per distinct filter set.
+  // Hydration requires the same props the server rendered with; a new object
+  // identity would remount the root and refetch the list.
   const filtersKey = JSON.stringify(filters);
   const props = useMemo(
     () => JSON.parse(filtersKey) as TodosFilters,
@@ -23,6 +26,12 @@ export function EffectTodosPage({
   );
 
   return (
-    <EffectRoot component={TodosPage} props={props} apiBaseUrl={apiBaseUrl} />
+    <EffectHydrateRoot
+      component={TodosPage}
+      props={props}
+      apiBaseUrl={apiBaseUrl}
+      html={html}
+      state={state}
+    />
   );
 }

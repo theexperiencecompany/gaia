@@ -212,24 +212,22 @@ export const AboutPageNoDeps = AboutPageDef.make({
           ),
         h.div.class("relative max-w-(--breakpoint-lg) space-y-8").children(
           h.h1.class("sr-only").children("About GAIA"),
-          h.div
-            .class("flex w-full justify-center gap-10")
-            .children(
-              h.img
-                .attr("src", "/images/logos/logo.webp")
-                .attr("alt", "GAIA Logo")
-                .attr("width", "80")
-                .attr("height", "80")
-                // Next's optimized image settles 0.28px shorter than the
-                // source webp; pin the rendered box so the prose below aligns.
-                .style({ height: "78.328125px" }),
-              h.img
-                .attr("src", "/images/logos/experience_logo.svg")
-                .attr("alt", "The Experience Company Logo")
-                .attr("width", "80")
-                .attr("height", "80")
-                .style({ height: "78.328125px" }),
-            ),
+          h.div.class("flex w-full justify-center gap-10").children(
+            h.img
+              .attr("src", "/images/logos/logo.webp")
+              .attr("alt", "GAIA Logo")
+              .attr("width", "80")
+              .attr("height", "80")
+              // Next's optimized image settles 0.28px shorter than the
+              // source webp; pin the rendered box so the prose below aligns.
+              .style({ height: "78.328125px" }),
+            h.img
+              .attr("src", "/images/logos/experience_logo.svg")
+              .attr("alt", "The Experience Company Logo")
+              .attr("width", "80")
+              .attr("height", "80")
+              .style({ height: "78.328125px" }),
+          ),
           h.div.class("prose prose-zinc dark:prose-invert max-w-2xl").children(
             Markdown.viewBlocks(h, ABOUT_DOCUMENT, {
               views: markdownViews<typeof AboutMessage.Type>(),

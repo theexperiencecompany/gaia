@@ -48,7 +48,13 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
     const { invite, effect } = await searchParams;
     const mode = resolveSignupMode(status, invite);
     if (effect === "1" && EFFECT_UI_ENABLED) {
-      return <EffectAuthSignupBranch apiBaseUrl={API_BASE_URL} mode={mode} />;
+      return (
+        <EffectAuthSignupBranch
+          apiBaseUrl={API_BASE_URL}
+          invite={invite ?? null}
+          mode={mode}
+        />
+      );
     }
     return (
       <AuthShell

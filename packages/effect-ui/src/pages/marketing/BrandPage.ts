@@ -1,8 +1,9 @@
 import type { View } from "@effect/ui";
-import { UiSchema } from "@effect/ui";
+import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import type { H } from "@effect/ui/html/Html";
-import { Schema } from "effect";
+import { Effect, Schema, Stream } from "effect";
+import { dispatchToast } from "../../services/Toast";
 import { UtilityIcon } from "./utilityIcons";
 
 /**
@@ -14,24 +15,40 @@ import { UtilityIcon } from "./utilityIcons";
  * The page reads no server data, so it has no queries: the asset list and the
  * colour list are module constants, as they are in React.
  *
- * Two behaviours do not travel with the resting render, and the route report
- * lists both: every download button is a painted control with no handler (the
- * React buttons mint an `<a download>` and click it), and `DownloadAsset`'s
- * format buttons are hover-only, so they keep their `opacity-0` resting box.
- * `ColorCard`'s copy-on-click is likewise painted only.
+ * Every control is wired. Both download buttons are `<a download>` at the same
+ * URL and file name the React handlers minted an anchor for, so the browser
+ * saves the file without a script. `DownloadAsset`'s format buttons keep their
+ * hover-only resting box and reveal on hover or keyboard focus, where React
+ * tracked hover in state. `ColorCard` copies the hex through a Command, shows
+ * the same tick for two seconds, and raises React's clipboard error toast when
+ * the browser refuses.
  *
  * `next/image` is replaced by plain `<img>` at the same `src`, `width`,
  * `height` and class, and `next/link` by the `<a href>` it renders.
  */
 
-const BrandModel = Schema.Struct({});
+/** `COPY_FAILED_MESSAGE` from apps/web/src/lib/clipboard.ts. */
+const COPY_FAILED_MESSAGE =
+  "Couldn't copy to the clipboard. Select the text and copy it manually.";
+
+/** How long `ColorCard` shows the tick, as React's `setTimeout` does. */
+const COPIED_TICK_MS = 2_000;
+
+const BrandModel = Schema.Struct({
+  /** The hex copied last; its card shows the tick until the timer lapses. */
+  copiedHex: Schema.String,
+});
 
 export type BrandModel = typeof BrandModel.Type;
 
-/** The page has no controls; the branch exists so `update` stays total. */
 export const BrandMessage = UiSchema.TaggedEnum({
-  NothingChanged: {},
+  PressedColor: { hex: Schema.String },
+  CopiedColor: { hex: Schema.String },
+  FailedCopy: {},
+  CopyLapsed: {},
 });
+
+type BrandH = H<typeof BrandMessage.Type>;
 
 // ---------------------------------------------------------------------------
 // HeroUI classes
@@ -206,27 +223,65 @@ const DONT_LIST = [
 ];
 
 // ---------------------------------------------------------------------------
+// Copy (ColorCard's onClick)
+// ---------------------------------------------------------------------------
+
+/**
+ * `copyWithFeedback` from apps/web/src/lib/clipboard.ts, minus the selection
+ * fallback the Chat code toolbar also leaves out: a refused copy raises the
+ * same toast React raises, and the card shows no tick.
+ */
+export class CopyColor extends Command.Service<CopyColor>()(
+  "Marketing/CopyColor",
+  {
+    args: { hex: Schema.String },
+    success: BrandMessage,
+  },
+) {
+  static readonly layer = this.toLayer(({ hex }) =>
+    Effect.tryPromise({
+      try: () => navigator.clipboard.writeText(hex),
+      catch: (cause) => cause,
+    }).pipe(
+      Effect.tapError(() =>
+        dispatchToast({ kind: "error", message: COPY_FAILED_MESSAGE }),
+      ),
+      Effect.match({
+        onSuccess: () => BrandMessage.CopiedColor({ hex }),
+        onFailure: () => BrandMessage.FailedCopy(),
+      }),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Pieces
 // ---------------------------------------------------------------------------
 
-/** `DownloadAll`: a primary button with the download glyph before its label. */
+/** `downloadAsset`'s `download` name: the last segment of the asset path. */
+const fileNameOf = (path: string): string =>
+  path.split("/").pop() || "download";
+
+/** `DownloadAll`: `downloadAllAssets`' anchor, rendered instead of clicked. */
 const DownloadAll = <M>(h: H<M>): View.Content<M, never> =>
-  h.button
+  h.a
+    .attr("href", "/brand/brand-assets.zip")
+    .attr("download", "the-experience-company-brand-assets.zip")
     .class(BUTTON_PRIMARY)
-    .attr("type", "button")
-    .attr("tabindex", "0")
-    .attr("data-hover", "false")
-    .attr("data-focus", "false")
-    .attr("data-focus-visible", "false")
-    .attr("data-disabled", "false")
-    .attr("data-pressed", "false")
     .children(
       UtilityIcon(h, "Download01Icon", 24, "h-5 w-5"),
       "Download All Assets",
     );
 
-/** `DownloadAsset`: one preview box with its hover-only format buttons. */
-const DownloadAsset = <M>(h: H<M>, asset: BrandAsset): View.Content<M, never> => {
+/**
+ * `DownloadAsset`: one preview box with its hover-only format controls. React
+ * tracks hover in state; the same box reveals on hover or focus-within, and
+ * each control is the `<a download>` React's handler minted and clicked.
+ */
+const DownloadAsset = <M>(
+  h: H<M>,
+  asset: BrandAsset,
+): View.Content<M, never> => {
   const box = asset.dark
     ? "bg-foreground-950 outline-1 outline-zinc-700"
     : "bg-white";
@@ -236,9 +291,7 @@ const DownloadAsset = <M>(h: H<M>, asset: BrandAsset): View.Content<M, never> =>
     .key(asset.name)
     .children(
       h.div
-        .class(
-          `relative aspect-[4/3] overflow-hidden rounded-3xl ${box}`,
-        )
+        .class(`relative aspect-[4/3] overflow-hidden rounded-3xl ${box}`)
         .children(
           h.div
             .class("flex h-full items-center justify-center p-12")
@@ -253,20 +306,15 @@ const DownloadAsset = <M>(h: H<M>, asset: BrandAsset): View.Content<M, never> =>
             ),
           h.div
             .class(
-              "absolute bottom-4 right-4 flex gap-2 transition-opacity duration-300 opacity-0",
+              "absolute bottom-4 right-4 flex gap-2 transition-opacity duration-300 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
             )
             .children(
               asset.options.map((option) =>
-                h.button
+                h.a
                   .class(BUTTON_SM)
                   .key(option.format)
-                  .attr("type", "button")
-                  .attr("tabindex", "0")
-                  .attr("data-hover", "false")
-                  .attr("data-focus", "false")
-                  .attr("data-focus-visible", "false")
-                  .attr("data-disabled", "false")
-                  .attr("data-pressed", "false")
+                  .attr("href", option.path)
+                  .attr("download", fileNameOf(option.path))
                   .children(
                     UtilityIcon(h, "Download01Icon", 15),
                     option.format,
@@ -319,7 +367,7 @@ const BrandGuidelines = <M>(h: H<M>): View.Content<M, never> =>
         .children(
           h.p.children(
             h.strong.children("The Experience Company"),
-            " is our parent company name, building products that create exceptional user experiences. Always use proper capitalization and the full name \"The Experience Company\".",
+            ' is our parent company name, building products that create exceptional user experiences. Always use proper capitalization and the full name "The Experience Company".',
           ),
           h.p.children(
             h.strong.children("GAIA"),
@@ -334,11 +382,12 @@ const BrandAssets = <M>(h: H<M>): View.Content<M, never> =>
     .class("space-y-24")
     .children(ASSET_SECTIONS.map((section) => AssetSection(h, section)));
 
-/** `ColorCard`: the swatch and its hex, copying on click in React. */
-const ColorCard = <M>(
-  h: H<M>,
+/** `ColorCard`: the swatch and its hex, copying on click. */
+const ColorCard = (
+  h: BrandH,
   color: { readonly name: string; readonly hex: string },
-): View.Content<M, never> => {
+  copied: boolean,
+): View.Content<typeof BrandMessage.Type, never> => {
   const black = color.hex === "#000000";
 
   return h.button
@@ -348,6 +397,7 @@ const ColorCard = <M>(
     .key(color.name)
     .attr("type", "button")
     .style({ backgroundColor: color.hex })
+    .on("click", BrandMessage.PressedColor({ hex: color.hex }))
     .children(
       h.div
         .class("space-y-2 p-4")
@@ -362,16 +412,21 @@ const ColorCard = <M>(
                 )
                 .children(
                   h.span.children(color.hex),
-                  h.span
-                    .class("text-xs opacity-0 group-hover:opacity-100")
-                    .children("Copy"),
+                  copied
+                    ? UtilityIcon(h, "Tick01Icon", 24, "h-4 w-4 text-success")
+                    : h.span
+                        .class("text-xs opacity-0 group-hover:opacity-100")
+                        .children("Copy"),
                 ),
             ),
         ),
     );
 };
 
-const BrandColors = <M>(h: H<M>): View.Content<M, never> =>
+const BrandColors = (
+  h: BrandH,
+  copiedHex: string,
+): View.Content<typeof BrandMessage.Type, never> =>
   h.div.children(
     h.div
       .class("mb-8")
@@ -385,7 +440,11 @@ const BrandColors = <M>(h: H<M>): View.Content<M, never> =>
       ),
     h.div
       .class("grid gap-6 sm:grid-cols-2 lg:grid-cols-3")
-      .children(BRAND_COLORS.map((color) => ColorCard(h, color))),
+      .children(
+        BRAND_COLORS.map((color) =>
+          ColorCard(h, color, copiedHex === color.hex),
+        ),
+      ),
   );
 
 const UsageGuidelines = <M>(h: H<M>): View.Content<M, never> =>
@@ -449,9 +508,7 @@ const UsageGuidelines = <M>(h: H<M>): View.Content<M, never> =>
               h.p
                 .class("mb-3")
                 .children(
-                  h.strong
-                    .class("text-zinc-300")
-                    .children("Important:"),
+                  h.strong.class("text-zinc-300").children("Important:"),
                   " The provided graphics are proprietary and protected under intellectual property laws. Please do not alter these files in any way, display these graphics in a way that implies a relationship, affiliation, or endorsement by The Experience Company of your product, service, or business, or use these graphics as part of your own product, business, or service's name.",
                 ),
               h.p
@@ -460,7 +517,9 @@ const UsageGuidelines = <M>(h: H<M>): View.Content<M, never> =>
                   "For questions or special requests, please ",
                   h.a
                     .attr("href", "/contact")
-                    .class("text-primary underline decoration-transparent hover:decoration-current")
+                    .class(
+                      "text-primary underline decoration-transparent hover:decoration-current",
+                    )
                     .children("contact us"),
                   ".",
                 ),
@@ -479,13 +538,29 @@ const BrandPageDef = Html.component({
 });
 
 export const BrandPageNoDeps = BrandPageDef.make({
-  init: () => ({}),
+  init: () => ({ copiedHex: "" }),
 
   update: {
-    NothingChanged: ($) => $.model,
+    PressedColor: ($, { hex }) => $.run(CopyColor.make({ hex })),
+    CopiedColor: ($, { hex }) => $.evolve({ copiedHex: hex }),
+    // The toast is the whole outcome; the card keeps its resting box.
+    FailedCopy: ($) => $.model,
+    CopyLapsed: ($) => $.evolve({ copiedHex: "" }),
   },
 
-  view: (h) =>
+  // React's `setTimeout(() => setCopied(false), 2000)`, as a keyed timer.
+  subscriptions: ({ model }) => [
+    model.copiedHex === ""
+      ? undefined
+      : Subscription.make(
+          "copied-tick",
+          Stream.fromEffect(Effect.sleep(`${COPIED_TICK_MS} millis`)).pipe(
+            Stream.as(BrandMessage.CopyLapsed()),
+          ),
+        ),
+  ],
+
+  view: (h, model) =>
     h.div
       .class(PAGE)
       .children(
@@ -496,9 +571,7 @@ export const BrandPageNoDeps = BrandPageDef.make({
               h.div
                 .class(SECTION_HEADER)
                 .children(
-                  h.h1
-                    .class(HEADING)
-                    .children("GAIA Logo and Brand Assets"),
+                  h.h1.class(HEADING).children("GAIA Logo and Brand Assets"),
                   h.p
                     .class(LEDE)
                     .children(
@@ -514,11 +587,12 @@ export const BrandPageNoDeps = BrandPageDef.make({
             ),
             h.section.children(BrandGuidelines(h)),
             h.section.children(BrandAssets(h)),
-            h.section.children(BrandColors(h)),
+            h.section.children(BrandColors(h, model.copiedHex)),
             h.section.children(UsageGuidelines(h)),
           ),
       ),
 });
 
-/** Nothing to provide: the page reads its assets from module constants. */
-export const BrandPage = BrandPageNoDeps;
+export const BrandPage = BrandPageNoDeps.pipe(
+  Component.provide([CopyColor.layer]),
+);

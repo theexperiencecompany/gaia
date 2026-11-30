@@ -57,12 +57,13 @@ test.describe("Effect UI todos", () => {
     const headerCount = async (url: string): Promise<string> => {
       await page.goto(url);
       await expect(page.locator("[data-index]").first()).toBeVisible();
-      return await page
-        .locator(HEADER)
-        .first()
-        .locator(TASK_COUNT)
-        .first()
-        .textContent();
+      const count = page.locator(HEADER).first().locator(TASK_COUNT).first();
+      // The React header reads the shared counts query; wait for it to settle
+      // instead of racing the first "0 tasks" paint.
+      await expect(count).toHaveText(/^[1-9]\d* tasks?$/, {
+        timeout: 15_000,
+      });
+      return (await count.textContent()) ?? "";
     };
 
     const react = await headerCount("/todos/completed");

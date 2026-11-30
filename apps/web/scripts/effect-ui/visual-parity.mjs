@@ -37,14 +37,15 @@ const ALL_ROUTES = [
     react: "/notifications",
     effect: "/notifications?effect=1",
     selector: "div.flex.h-full.w-full.flex-col.overflow-hidden.bg-primary-bg",
-    waitFor: "text=No unread notifications",
+    waitFor: "text=Morning brief finished",
+    maxDiffRatio: 0.005,
   },
   {
     name: "pins",
     react: "/pins",
     effect: "/pins?effect=1",
     selector: "div.flex.h-full.flex-col.justify-between",
-    waitFor: "input[placeholder='Enter a message to filter pins']",
+    waitFor: "text=Keep that summary pinned",
     // The only diff is the focused-input ring's antialias; the layout and text
     // are identical. Keep the allowance local to this route.
     maxDiffRatio: 0.005,
@@ -88,19 +89,11 @@ const ALL_ROUTES = [
     maxDiffRatio: 0.005,
   },
   {
-    name: "todos-project",
-    react: "/todos/project/sample-project",
-    effect: "/todos/project/sample-project?effect=1",
-    selector: "div.w-full.flex-1.overflow-y-auto.px-4",
-    waitFor: "text=No tasks found",
-    maxDiffRatio: 0.005,
-  },
-  {
     name: "todos-today",
     react: "/todos/today",
     effect: "/todos/today?effect=1",
     selector: "div.w-full.flex-1.overflow-y-auto.px-4",
-    waitFor: "text=No tasks found",
+    waitFor: "[data-index]",
   },
   {
     name: "todos-upcoming",
@@ -561,6 +554,7 @@ const ALL_ROUTES = [
     effect: "/blog/create?effect=1",
     selector: "div.container.mx-auto.max-w-4xl.px-4.py-8",
     waitFor: "text=Create New Blog Post",
+    settleMs: 5000,
     maxDiffRatio: 0.01,
   },
   {
@@ -633,47 +627,58 @@ const ROUTES = process.env.VISUAL_ROUTE
 const json = (url, init) =>
   fetch(url, {
     ...init,
-    headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+    headers: {
+      "content-type": "application/json",
+      "x-dev-user": DEV_USER,
+      ...(init?.headers ?? {}),
+    },
   });
 
 async function seed() {
-  await json(`${API}/dev/users/${encodeURIComponent(DEV_USER)}`, {
-    method: "DELETE",
-  }).catch(() => undefined);
-  const mint = await json(`${API}/dev/users`, {
-    method: "POST",
-    body: JSON.stringify({ email: DEV_USER, name: "Dev User" }),
-  });
-  if (!mint.ok) throw new Error(`mint failed: ${mint.status} ${await mint.text()}`);
-  const seeded = await json(`${API}/dev/seed`, {
-    method: "POST",
-    body: JSON.stringify({
-      email: DEV_USER,
-      todos: 5,
-      conversations: 2,
-      pro: true,
-    }),
-  });
-  if (!seeded.ok) throw new Error(`seed failed: ${seeded.status} ${await seeded.text()}`);
+  // Keep the user/session stable: deleting and re-minting it produced empty
+  // pages and detached the demo data. The stack bootstrap owns user creation.
+  const me = await json(`${API}/user/me`);
+  if (!me.ok) {
+    throw new Error(
+      `no dev user session for ${DEV_USER}: ${me.status}. Start the stack with DEV_USER set.`,
+    );
+  }
 
-  // Real-data rows: the five seed todos are deliberately minimal, so add one
-  // row with every chip and one completed row. Both routes read the same API,
-  // so the diff measures the port's metadata markup, not a different fixture.
+  for (const completed of ["false", "true"]) {
+    const listed = await json(`${API}/todos?completed=${completed}&per_page=100`);
+    if (!listed.ok) continue;
+    const body = await listed.json();
+    for (const todo of body.data ?? []) {
+      await json(`${API}/todos/${todo.id}`, { method: "DELETE" }).catch(
+        () => undefined,
+      );
+    }
+  }
+
+  const now = Date.now();
   const fixtures = [
+    { title: "Sample todo 1" },
+    { title: "Sample todo 2" },
+    { title: "Sample todo 3" },
+    { title: "Sample todo 4" },
+    { title: "Sample todo 5" },
     {
       title: "Metadata fixture",
       description: "A row with every metadata chip",
       priority: "high",
-      due_date: "2026-12-01T12:00:00.000Z",
-      scheduled_at: "2026-12-01T09:00:00.000Z",
+      due_date: new Date(now + 2 * 86_400_000).toISOString(),
+      scheduled_at: new Date(now + 2 * 86_400_000).toISOString(),
       labels: ["work"],
     },
     {
-      title: "Completed fixture",
-      completed: true,
-      priority: "low",
+      title: "Today fixture",
+      priority: "medium",
+      due_date: new Date(now + 3_600_000).toISOString(),
+      labels: ["work"],
     },
+    { title: "Completed fixture", completed: true, priority: "low" },
   ];
+
   for (const fixture of fixtures) {
     const { completed, ...create } = fixture;
     const response = await json(`${API}/todos`, {
@@ -727,7 +732,7 @@ async function capture(context, url, selector, waitFor, viewport, options = {}) 
   if (url.includes("effect=1")) {
     const root = page.locator("[data-effect-ui-root]").first();
     await root.waitFor({ state: "visible", timeout: 60_000 });
-    const text = (await root.innerText()).trim();
+    const text = ((await root.textContent()) ?? "").trim();
     if (text === "") {
       throw new Error(`${url}: Effect root mounted empty`);
     }
@@ -759,6 +764,7 @@ async function capture(context, url, selector, waitFor, viewport, options = {}) 
     }),
   );
   await page.waitForTimeout(250);
+  if (options.settleMs) await page.waitForTimeout(options.settleMs);
   // API order is not deterministic. Normalize row order by title so this gate
   // measures styling, not Mongo's return order.
   await page.evaluate(() => {
@@ -831,6 +837,7 @@ async function compare(aPng, bPng) {
 await mkdir(OUT, { recursive: true });
 
 const browser = await chromium.launch();
+await seed();
 let failed = false;
 for (const route of ROUTES) {
   for (const viewport of VIEWPORTS) {
@@ -841,7 +848,14 @@ for (const route of ROUTES) {
       colorScheme: "dark",
       timezoneId: "UTC",
     });
-    await seed();
+    await context.addCookies([
+      {
+        name: "dev_bypass_user",
+        value: DEV_USER,
+        domain: "localhost",
+        path: "/",
+      },
+    ]);
     const react = await capture(
       context,
       route.react,

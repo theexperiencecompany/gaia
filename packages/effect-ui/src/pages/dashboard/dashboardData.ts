@@ -238,7 +238,10 @@ export class ListInboxTodos extends Query.Service<ListInboxTodos>()(
       const api = yield* Api;
       return () =>
         api
-          .request("/todos?completed=false", { method: "GET" }, TodoList)
+          // React's Inbox Todos reads the shared TodoStore, which the shell
+          // refreshAll() also fills unfiltered; the widget renders that whole
+          // list (completed rows included) and slices the first five.
+          .request("/todos", { method: "GET" }, TodoList)
           .pipe(Effect.map((response) => response.data));
     }),
   );

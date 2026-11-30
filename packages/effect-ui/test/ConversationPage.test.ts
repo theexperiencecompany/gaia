@@ -1,4 +1,4 @@
-import { Component, Query } from "@effect/ui";
+import { Query } from "@effect/ui";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Locator, Story } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
@@ -11,7 +11,6 @@ import {
   type ConversationModel,
   GetConversation,
   messagesFromApi,
-  RefreshConversation,
   SendTurn,
   splitMessageByBreaks,
 } from "../src/pages/chat/conversationData";
@@ -49,10 +48,31 @@ const conversation = {
   ],
 };
 
+const landingUser = {
+  name: "Ada",
+  onboarding: { preferences: { profession: "engineering" } },
+};
+
+const emptyIntegrations = { integrations: [] };
+
+const landingQueries = {
+  user: landingUser,
+  integrations: emptyIntegrations,
+};
+
 const emptyModel: ConversationModel = {
   input: "",
   pending: [],
   loadingText: "",
+  name: "",
+  profession: "",
+  greeting: "What's brewing today?",
+  suggestions: [
+    { prompt: "Help me plan my day", icon: "TaskAdd" },
+    { prompt: "What can you actually do for me?", icon: "Sparkles" },
+  ],
+  integrations: [],
+  visibleIcons: 0,
 };
 
 /** The turn id of the oldest pending command; the test needs it to address a stream. */
@@ -354,7 +374,7 @@ it.effect("GetConversation requests /conversations/{id}", () =>
 it.effect("the loaded conversation renders both bubbles and the composer", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ConversationPageNoDeps, props);
-    scene.given(emptyModel, { conversation });
+    scene.given(emptyModel, { ...landingQueries, conversation });
     scene.expectMount(FocusComposer());
     scene.expectMount(ScrollToEnd());
 
@@ -372,16 +392,97 @@ it.effect("the loaded conversation renders both bubbles and the composer", () =>
   }),
 );
 
-it.effect("while the conversation loads the transcript is busy", () =>
+it("messagesFromApi keeps the tool names a message carries", () => {
+  const turns = messagesFromApi({
+    conversation_id: "c1",
+    messages: [
+      {
+        type: "bot",
+        response: "Checked your inbox.",
+        message_id: "m1",
+        tool_data: [
+          { tool_name: "search_gmail", tool_category: "mail" },
+          { tool_name: "notify_user", tool_category: "notification" },
+        ],
+      },
+      {
+        type: "user",
+        response: "Thanks",
+        message_id: "m2",
+        tool_data: [{ tool_name: null, tool_category: null }],
+      },
+    ],
+  });
+
+  assert.deepStrictEqual(turns[0]?.tools, ["search_gmail", "notify_user"]);
+  assert.deepStrictEqual(turns[1]?.tools, []);
+});
+
+it.effect("an OpenUI block renders a labelled gap instead of the fence", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ConversationPageNoDeps, props);
-    scene.given(emptyModel, {});
+    scene.given(emptyModel, {
+      ...landingQueries,
+      conversation: {
+        conversation_id: "c1",
+        messages: [
+          {
+            type: "bot",
+            response: 'Before.\n:::openui\nCard({ title: "Hi" })\n:::\nAfter.',
+            message_id: "m1",
+          },
+        ],
+      },
+    });
     scene.expectMount(FocusComposer());
     scene.expectMount(ScrollToEnd());
 
-    scene
-      .expect(Locator.attr("data-slot", "message-scroller"))
-      .toHaveAttribute("aria-busy", "true");
+    scene.expect(Locator.attr("data-card-fallback", "openui")).toExist();
+    scene.expect(Locator.text("Generative UI card")).toExist();
+    scene.expect(Locator.text('Card({ title: "Hi" })')).toExist();
+    scene.expect(Locator.text("Before.")).toExist();
+    scene.expect(Locator.text("After.")).toExist();
+    scene.expect(Locator.text(":::openui")).toHaveCount(0);
+  }),
+);
+
+it.effect(
+  "stored tool results render as a labelled name list, not a card",
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(ConversationPageNoDeps, props);
+      scene.given(emptyModel, {
+        ...landingQueries,
+        conversation: {
+          conversation_id: "c1",
+          messages: [
+            {
+              type: "bot",
+              response: "Checked your inbox.",
+              message_id: "m1",
+              tool_data: [{ tool_name: "search_gmail", tool_category: "mail" }],
+            },
+          ],
+        },
+      });
+      scene.expectMount(FocusComposer());
+      scene.expectMount(ScrollToEnd());
+
+      scene.expect(Locator.attr("data-card-fallback", "tool")).toExist();
+      scene.expect(Locator.text("1 tool result")).toExist();
+      scene.expect(Locator.text("search_gmail")).toExist();
+    }),
+);
+
+it.effect("while the conversation loads it paints the new-chat landing", () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ConversationPageNoDeps, props);
+    scene.given(emptyModel, { ...landingQueries });
+    scene.expectMount(FocusComposer());
+
+    // A loading transcript is the landing, as React's hasMessages-only layout.
+    scene.expect(Locator.text("Help me plan my day")).toExist();
+    scene.expect(Locator.attr("data-slot", "message-scroller")).toHaveCount(0);
     scene.keepPending("conversation");
   }),
 );
@@ -389,7 +490,7 @@ it.effect("while the conversation loads the transcript is busy", () =>
 it.effect("sending a message posts the turn and appends the deltas", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ConversationPageNoDeps, props);
-    scene.given(emptyModel, { conversation });
+    scene.given(emptyModel, { ...landingQueries, conversation });
     scene.expectMount(FocusComposer());
     scene.expectMount(ScrollToEnd());
 
@@ -447,7 +548,7 @@ it.effect("sending a message posts the turn and appends the deltas", () =>
 it.effect("a discarded boundary retracts the handoff preamble", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ConversationPageNoDeps, props);
-    story.given(emptyModel, { conversation });
+    story.given(emptyModel, { ...landingQueries, conversation });
 
     story.send(ConversationMessage.UpdatedInput({ text: "Run it" }));
     story.send(ConversationMessage.PressedSubmit());
@@ -477,7 +578,7 @@ it.effect("a discarded boundary retracts the handoff preamble", () =>
 it.effect("stop interrupts the stream and keeps the partial answer", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ConversationPageNoDeps, props);
-    story.given(emptyModel, { conversation });
+    story.given(emptyModel, { ...landingQueries, conversation });
 
     story.send(ConversationMessage.UpdatedInput({ text: "Write a long one" }));
     story.send(ConversationMessage.PressedSubmit());
@@ -501,7 +602,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const story = yield* Story.make(ConversationPageNoDeps, props);
-      story.given(emptyModel, { conversation });
+      story.given(emptyModel, { ...landingQueries, conversation });
 
       story.send(ConversationMessage.UpdatedInput({ text: "Try this" }));
       story.send(ConversationMessage.PressedSubmit());
@@ -519,7 +620,7 @@ it.effect(
       assert.strictEqual(story.model.input, "Try this");
 
       const scene = yield* HtmlScene.make(ConversationPageNoDeps, props);
-      scene.given(story.model, { conversation });
+      scene.given(story.model, { ...landingQueries, conversation });
       scene.expectMount(FocusComposer());
       scene.expectMount(ScrollToEnd());
       scene.expect(Locator.text("This response failed")).toExist();
@@ -535,7 +636,7 @@ it.effect("the stop button appears only while an empty turn streams", () =>
         ...emptyModel,
         pending: [pendingTurn("t1")],
       },
-      { conversation },
+      { ...landingQueries, conversation },
     );
     scene.expectMount(FocusComposer());
     scene.expectMount(ScrollToEnd());
@@ -555,43 +656,39 @@ it.effect("the stop button appears only while an empty turn streams", () =>
   }),
 );
 
-it.effect("a load failure offers Try Again and refetches", () =>
+it.effect("a load failure falls back to the landing, as React does", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ConversationPageNoDeps, props);
-    scene.given(emptyModel, {});
+    scene.given(emptyModel, { ...landingQueries });
     scene.expectMount(FocusComposer());
-    scene.expectMount(ScrollToEnd());
     scene.loadFailed("conversation", {
       _tag: "ApiError",
       status: 500,
       message: "boom",
     } as ApiError);
 
-    scene.expect(Locator.text("Failed to load conversation")).toExist();
-    scene.click(HtmlLocator.role("button", { name: "Try Again" }));
-    scene.expectExact(RefreshConversation.make());
-    scene.resolve(RefreshConversation, Component.noop);
+    scene.expect(Locator.text("Help me plan my day")).toExist();
+    scene.expect(Locator.text("Failed to load conversation")).toHaveCount(0);
+    scene.expect(HtmlLocator.placeholder(PLACEHOLDER)).toHaveValue("");
   }),
 );
 
-it.effect("a 404 renders the not-found state without a retry", () =>
+it.effect("a 404 falls back to the landing, as React does", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ConversationPageNoDeps, props);
-    scene.given(emptyModel, {});
+    scene.given(emptyModel, { ...landingQueries });
     scene.expectMount(FocusComposer());
-    scene.expectMount(ScrollToEnd());
     scene.loadFailed("conversation", {
       _tag: "ApiError",
       status: 404,
       message: "missing",
     } as ApiError);
 
-    scene.expect(Locator.text("Conversation not found")).toExist();
+    // React's sync deletes a missing conversation and paints the new chat.
+    scene.expect(Locator.text("Help me plan my day")).toExist();
+    scene.expect(Locator.text("Conversation not found")).toHaveCount(0);
     scene
       .expect(HtmlLocator.role("button", { name: "Start a new chat" }))
-      .toHaveAttribute("href", "/c");
-    scene
-      .expect(HtmlLocator.role("button", { name: "Try Again" }))
-      .toBeAbsent();
+      .toHaveCount(0);
   }),
 );

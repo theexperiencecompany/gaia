@@ -65,12 +65,16 @@ export function EffectAuthLoginBranch({ apiBaseUrl }: { apiBaseUrl: string }) {
 /** The local-auth signup form, or the invite-only notice, inside `AuthShell`. */
 export function EffectAuthSignupBranch({
   apiBaseUrl,
+  invite,
   mode,
 }: {
   apiBaseUrl: string;
+  invite: string | null;
   mode: SignupProps["mode"];
 }) {
-  return <EffectAuthSignupPage apiBaseUrl={apiBaseUrl} mode={mode} />;
+  return (
+    <EffectAuthSignupPage apiBaseUrl={apiBaseUrl} invite={invite} mode={mode} />
+  );
 }
 
 /**

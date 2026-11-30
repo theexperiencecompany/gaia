@@ -29,6 +29,16 @@ export const ConversationApiMessage = Schema.Struct({
   date: Schema.optional(Schema.NullOr(Schema.String)),
   error: Schema.optional(Schema.NullOr(Schema.String)),
   kind: Schema.optional(Schema.NullOr(Schema.String)),
+  tool_data: Schema.optional(
+    Schema.NullOr(
+      Schema.Array(
+        Schema.Struct({
+          tool_name: Schema.optional(Schema.NullOr(Schema.String)),
+          tool_category: Schema.optional(Schema.NullOr(Schema.String)),
+        }),
+      ),
+    ),
+  ),
 });
 
 /** GET /conversations/{id}. */
@@ -68,16 +78,6 @@ export class GetConversation extends Query.Service<GetConversation>()(
   );
 }
 
-/** The error state's Try Again. */
-export class RefreshConversation extends Command.Service<RefreshConversation>()(
-  "Chat/RefreshConversation",
-  {
-    invalidates: () => [GetConversation],
-  },
-) {
-  static readonly layer = this.toLayer(Effect.succeed(() => Effect.void));
-}
-
 /** One rendered bubble: a stored row or a local optimistic turn. */
 export const ChatTurn = Schema.Struct({
   id: Schema.String,
@@ -92,27 +92,54 @@ export const ChatTurn = Schema.Struct({
   /** Where the current bubble starts: a discarded boundary cuts back to it. */
   streamStart: Schema.Number,
   breakPending: Schema.Boolean,
+  /** Stored tool results: shown as a labelled plain-text gap, not a card. */
+  tools: Schema.optional(Schema.Array(Schema.String)),
 });
 
 export type ChatTurn = typeof ChatTurn.Type;
+
+/** One starter-prompt chip; the empty-transcript landing renders these. */
+export const LandingSuggestion = Schema.Struct({
+  prompt: Schema.String,
+  icon: Schema.String,
+});
+
+export const LandingIntegration = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+});
 
 export const ConversationModel = Schema.Struct({
   input: Schema.String,
   /** Optimistic turns for this session; the server rows stay in the query. */
   pending: Schema.Array(ChatTurn),
   loadingText: Schema.String,
+  /** The empty-transcript landing, identical to `/c` (React swaps layouts). */
+  name: Schema.String,
+  profession: Schema.String,
+  greeting: Schema.String,
+  suggestions: Schema.Array(LandingSuggestion),
+  integrations: Schema.Array(LandingIntegration),
+  visibleIcons: Schema.Number,
 });
 
 export type ConversationModel = typeof ConversationModel.Type;
 
 export const ConversationMessage = UiSchema.TaggedEnum({
+  NothingChanged: {},
+  SyncedUser: { name: Schema.String, profession: Schema.String },
+  SyncedIntegrations: {
+    integrations: Schema.Array(LandingIntegration),
+  },
+  FittedIcons: { count: Schema.Number },
   UpdatedInput: { text: Schema.String },
   PressedSubmit: {},
   PressedStop: {},
+  PressedSuggestion: { prompt: Schema.String },
+  PressedExploreUseCases: {},
   PressedAddContext: {},
   PressedTools: {},
   PressedVoiceMode: {},
-  PressedTryAgain: {},
   StreamDelta: { turnId: Schema.String, text: Schema.String },
   StreamBoundary: { turnId: Schema.String, discarded: Schema.Boolean },
   StreamProgress: { turnId: Schema.String, text: Schema.String },
@@ -258,6 +285,9 @@ export const messagesFromApi = (
       error: message.error ?? null,
       streamStart: text.length,
       breakPending: false,
+      tools: (message.tool_data ?? [])
+        .map((entry) => entry.tool_name ?? "")
+        .filter((name) => name.length > 0),
     });
   });
 

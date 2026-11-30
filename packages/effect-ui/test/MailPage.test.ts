@@ -357,7 +357,9 @@ it.effect("a thread renders each message in time order", () =>
     scene.expect(Locator.text("Grace Hopper")).toExist();
     scene.expect(Locator.text("Katherine Johnson")).toExist();
     scene.expect(Locator.text("Loading conversation...")).toHaveCount(0);
-    scene.expect(HtmlLocator.role("button", { name: "Reply" })).toHaveCount(0);
+    // The Reply buttons are painted for parity; the TipTap composer they open
+    // is still React-only, so no editable content follows them.
+    scene.expect(Locator.attr("contenteditable", "true")).toHaveCount(0);
   }),
 );
 

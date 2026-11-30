@@ -1,15 +1,32 @@
-import shuffle from "lodash/shuffle";
 import type React from "react";
 import { useMemo } from "react";
 
 import { ChevronRight } from "@/components/shared/icons";
 import { useFittingIconCount } from "@/features/chat/hooks/useFittingIconCount";
+import { getChatFixtureRandom } from "@/features/chat/utils/chatFixture";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 interface Integration {
   id: string;
   name: string;
 }
+
+/**
+ * The pill's order, shared with the Effect UI port: a Fisher-Yates from the
+ * end, so the visual fixture's pinned random yields the same order in both
+ * renderers (`lodash/shuffle` would consume the same draws differently).
+ */
+const shuffleIntegrations = <T,>(items: readonly T[]): T[] => {
+  const random = getChatFixtureRandom();
+  const shuffled = [...items];
+  for (let index = shuffled.length - 1; index > 0; index--) {
+    const swap = Math.floor(random() * (index + 1));
+    const current = shuffled[index] as T;
+    shuffled[index] = shuffled[swap] as T;
+    shuffled[swap] = current;
+  }
+  return shuffled;
+};
 
 interface IntegrationsBannerProps {
   integrations: Integration[];
@@ -25,7 +42,7 @@ const IntegrationsBanner: React.FC<IntegrationsBannerProps> = ({
   onToggleSlashCommand,
 }) => {
   const shuffledIntegrations = useMemo(
-    () => shuffle(integrations),
+    () => shuffleIntegrations(integrations),
     [integrations],
   );
 

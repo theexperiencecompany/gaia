@@ -149,6 +149,12 @@ it.effect(
       scene
         .expect(HtmlLocator.role("button", { name: "Founder / CEO" }))
         .toHaveAttribute("aria-pressed", "false");
+      // HeroUI pads a chipped label 4px further left when the chip carries a
+      // start icon; without it every chip is 4px narrower and the right-aligned
+      // rows shift left of React's.
+      scene
+        .expect(Locator.text("Founder / CEO"))
+        .toHaveAttribute("class", "flex-1 text-inherit px-2 pl-1 font-medium");
     }),
 );
 

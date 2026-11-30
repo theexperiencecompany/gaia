@@ -1,3 +1,4 @@
+import { Component } from "@effect/ui";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Locator } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
@@ -9,7 +10,9 @@ import {
   WatchLiveBrowser,
 } from "../src/pages/live/LiveViewPage";
 import {
+  BlogCreateMessage,
   BlogCreatePageNoDeps,
+  ListTeamMembers,
   slugFromTitle,
 } from "../src/pages/marketing/BlogCreatePage";
 import {
@@ -20,6 +23,7 @@ import {
   MarketplaceDirectoryPageNoDeps,
   type MarketplaceDirectoryPageProps,
 } from "../src/pages/marketing/MarketplaceDirectoryPage";
+import { NotifyToast } from "../src/services/Toast";
 
 /**
  * The listing routes ported after the hubs: a comparison category, a later
@@ -192,6 +196,10 @@ const CONTENT = HtmlLocator.placeholder(
 it.effect("blog create: the resting form and its sample preview render", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(BlogCreatePageNoDeps, {});
+    // The author roster load fails in the fixture-free scene, as it does on
+    // the route (there is no /team endpoint yet).
+    scene.resolve(ListTeamMembers, BlogCreateMessage.FailedLoadTeamMembers());
+    scene.resolve(NotifyToast, Component.noop);
 
     scene
       .expect(
@@ -268,6 +276,8 @@ it.effect("blog create: the resting form and its sample preview render", () =>
 it.effect("blog create: a title writes the slug and the preview follows", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(BlogCreatePageNoDeps, {});
+    scene.resolve(ListTeamMembers, BlogCreateMessage.FailedLoadTeamMembers());
+    scene.resolve(NotifyToast, Component.noop);
 
     scene.type(TITLE, "Hello, World!");
     scene.expect(SLUG).toHaveValue("hello-world");

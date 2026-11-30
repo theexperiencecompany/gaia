@@ -235,12 +235,12 @@ const STARTER_PROMPTS: StarterPrompt[] = [
   },
 ];
 
-const shuffleArray = <T>(array: T[]): T[] => {
+const shuffleArray = <T>(array: T[], random: () => number): T[] => {
   const shuffled = [...array];
   for (let i = shuffled.length - 1; i > 0; i--) {
     // False positive: cosmetic shuffle of starter-prompt suggestions — no
     // security property depends on this randomness.
-    const j = Math.floor(Math.random() * (i + 1)); // NOSONAR typescript:S2245
+    const j = Math.floor(random() * (i + 1)); // NOSONAR typescript:S2245
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   return shuffled;
@@ -248,14 +248,21 @@ const shuffleArray = <T>(array: T[]): T[] => {
 
 export function pickStarterPrompts(
   profession: string | null | undefined,
+  random: () => number = Math.random,
 ): StarterPrompt[] {
   const archetype = getArchetype(profession ?? undefined);
   const eligible = STARTER_PROMPTS.filter(
     (p) => !p.archetypes || p.archetypes.includes(archetype),
   );
 
-  const personaPool = shuffleArray(eligible.filter((p) => p.archetypes));
-  const universalPool = shuffleArray(eligible.filter((p) => !p.archetypes));
+  const personaPool = shuffleArray(
+    eligible.filter((p) => p.archetypes),
+    random,
+  );
+  const universalPool = shuffleArray(
+    eligible.filter((p) => !p.archetypes),
+    random,
+  );
 
   // One persona-specific prompt when the archetype has any, rest universal.
   const picked = [
@@ -269,9 +276,10 @@ export function pickStarterPrompts(
     const alreadyPicked = new Set(picked);
     const anchor = shuffleArray(
       eligible.filter((p) => p.zeroSetup && !alreadyPicked.has(p)),
+      random,
     )[0];
     if (anchor) picked[picked.length - 1] = anchor;
   }
 
-  return shuffleArray(picked);
+  return shuffleArray(picked, random);
 }

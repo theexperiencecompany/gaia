@@ -14,20 +14,23 @@ import {
 
 /**
  * Client adapter for the local-auth `/signup` preview. `mode` is the route's
- * `resolveSignupMode` answer; the wallpaper's time of day is the visitor's
- * clock, read once as `AuthShell` reads it.
+ * `resolveSignupMode` answer and `invite` is its `?invite=` token; the
+ * wallpaper's time of day is the visitor's clock, read once as `AuthShell`
+ * reads it.
  */
 export function EffectAuthSignupPage({
   apiBaseUrl,
+  invite,
   mode,
 }: {
   apiBaseUrl: string;
+  invite: string | null;
   mode: SignupMode;
 }) {
   const [timeOfDay] = useState<TimeOfDay>(() => getTimeOfDay());
   const props = useMemo<Component.Props<typeof SignupPage>>(
-    () => ({ mode, timeOfDay }),
-    [mode, timeOfDay],
+    () => ({ invite, mode, timeOfDay }),
+    [invite, mode, timeOfDay],
   );
 
   return (

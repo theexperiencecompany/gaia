@@ -5,6 +5,7 @@ import { Effect } from "effect";
 import {
   ContactMessage,
   ContactPageNoDeps,
+  MountTurnstile,
   SubmitContactRequest,
   SubmitSignedInContactRequest,
 } from "../src/pages/marketing/ContactPage";
@@ -14,6 +15,10 @@ import {
   CONTACT_SOCIAL_LINKS,
   TOAST_MESSAGES,
 } from "../src/pages/marketing/contactContent";
+import {
+  resetTurnstile,
+  turnstileToken,
+} from "../src/pages/marketing/turnstile";
 
 /**
  * `/contact`'s resting tree is what the pixel gate compares, so the first
@@ -195,6 +200,10 @@ it.effect(
       // The React `Turnstile` renders this container even before the
       // challenge paints; its zero-height box keeps the form's gap.
       scene.expect(Locator.attr("id", "cf-turnstile")).toExist();
+      // The widget is the real one, mounted into that box.
+      scene.expectMount(
+        MountTurnstile({ siteKey: "1x00000000000000000000AA" }),
+      );
       scene
         .expect(Locator.text(CONTACT_FORM_MESSAGES.NOT_CONFIGURED))
         .toHaveCount(0);
@@ -330,7 +339,6 @@ it.effect("submitting issues the public request and clears on success", () =>
       description,
       email: "ada@heygaia.io",
       name: "Ada",
-      turnstileToken: "",
     });
     assert.isTrue(story.model.submitting);
     assert.strictEqual(story.model.notice, "");
@@ -357,6 +365,7 @@ it.effect("the form's submit button sends the filled request", () =>
       turnstileSiteKey: "1x00000000000000000000AA",
     });
     scene.keepPending("user");
+    scene.expectMount(MountTurnstile({ siteKey: "1x00000000000000000000AA" }));
     const title = "Printer jams on duplex";
     const description =
       "The office printer jams every time I print double-sided.";
@@ -377,7 +386,6 @@ it.effect("the form's submit button sends the filled request", () =>
       description,
       email: "ada@heygaia.io",
       name: "",
-      turnstileToken: "",
     });
 
     // React's `isSubmitting` swaps the label and disables the button.
@@ -457,7 +465,6 @@ it.effect(
         description: "The office printer jams every time I print double-sided.",
         email: "ada@heygaia.io",
         name: "Ada",
-        turnstileToken: "",
       });
 
       story.resolve(
@@ -561,3 +568,59 @@ it.effect(
       assert.strictEqual(story.model.noticeKind, "success");
     }),
 );
+
+// ---------------------------------------------------------------------------
+// Turnstile
+// ---------------------------------------------------------------------------
+
+interface StubApi {
+  readonly getResponse: () => string | undefined;
+  readonly reset: () => void;
+  readonly render: () => string;
+}
+
+/** Points the page's Turnstile adapter at a stub, or at nothing. */
+const useTurnstile = (stub: StubApi | undefined): void => {
+  Object.assign(globalThis, { turnstile: stub });
+};
+
+it("the token is read when the form submits", async () => {
+  const resets: string[] = [];
+  useTurnstile({
+    getResponse: () => "tok-1",
+    reset: () => resets.push("reset"),
+    render: () => "widget-1",
+  });
+
+  assert.strictEqual(await turnstileToken(), "tok-1");
+
+  // Tokens are single-use: the widget is cleared for the next submit.
+  resetTurnstile();
+  assert.deepStrictEqual(resets, ["reset"]);
+  useTurnstile(undefined);
+});
+
+it("waits out a challenge that is still solving", async () => {
+  let reads = 0;
+  useTurnstile({
+    getResponse: () => (reads++ < 2 ? undefined : "tok-late"),
+    reset: () => undefined,
+    render: () => "widget-1",
+  });
+
+  assert.strictEqual(await turnstileToken(2_000), "tok-late");
+  assert.isAtLeast(reads, 3);
+  useTurnstile(undefined);
+});
+
+it("no widget means no token instead of a request without proof", async () => {
+  useTurnstile(undefined);
+
+  let refused = false;
+  try {
+    await turnstileToken();
+  } catch {
+    refused = true;
+  }
+  assert.isTrue(refused);
+});

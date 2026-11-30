@@ -27,6 +27,15 @@ export const LOGIN_COPY = {
   forgot: "Forgot password?",
   submit: "Sign in",
   signup: "Need an account? Sign up",
+  invalidCredentials: "Invalid email or password.",
+  genericError: "Could not sign you in right now. Please try again.",
+  resetTitle: "Reset admin password",
+  resetBody:
+    "If you are the admin and forgot your password, run this on the host that runs GAIA:",
+  resetCommand:
+    "docker compose -p gaia-selfhost exec gaia-backend python -m app.scripts.reset_admin_password",
+  resetFootnote:
+    "It prints a new password for the admin account and signs out every admin session. Sign in with it, then change it in Settings. Your account and data stay as they are.",
 } as const;
 
 export const SIGNUP_COPY = {
@@ -190,6 +199,9 @@ export const SECRET_TOGGLE =
 export const PRIMARY_BUTTON =
   "z-0 group relative inline-flex items-center justify-center box-border appearance-none select-none whitespace-nowrap font-normal subpixel-antialiased overflow-hidden tap-highlight-transparent transform-gpu data-[pressed=true]:scale-[0.97] cursor-pointer outline-solid outline-transparent data-[focus-visible=true]:z-10 data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-focus data-[focus-visible=true]:outline-offset-2 px-4 min-w-20 h-10 text-small gap-2 rounded-medium [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-primary text-primary-foreground data-[hover=true]:opacity-hover w-full";
 
+/** HeroUI's `isDisabled`/`isLoading` variant utilities on a Button or Input. */
+export const BUTTON_DISABLED = "opacity-disabled pointer-events-none";
+
 /** `link({ size: "sm", color: "primary" })`, merged with the call site's class. */
 export const PRIMARY_LINK =
   "relative inline-flex items-center tap-highlight-transparent outline-solid outline-transparent data-[focus-visible=true]:z-10 data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-focus data-[focus-visible=true]:outline-offset-2 text-small text-primary no-underline hover:opacity-hover active:opacity-disabled transition-opacity";
@@ -247,6 +259,29 @@ export const SPINNER_CIRCLE1 =
   "absolute w-full h-full rounded-full border-3 border-b-primary animate-spinner-ease-spin border-solid border-t-transparent border-l-transparent border-r-transparent";
 export const SPINNER_CIRCLE2 =
   "absolute w-full h-full rounded-full border-3 border-b-primary opacity-75 animate-spinner-linear-spin border-dotted border-t-transparent border-l-transparent border-r-transparent";
+
+// ---------------------------------------------------------------------------
+// Reset-help modal classes
+// ---------------------------------------------------------------------------
+
+export const MODAL_BACKDROP =
+  "z-50 bg-overlay/50 backdrop-opacity-disabled w-screen h-screen fixed inset-0";
+export const MODAL_WRAPPER =
+  "flex w-screen fixed inset-0 z-50 overflow-x-auto justify-center h-(--visual-viewport-height) items-end sm:items-center pointer-events-none [--scale-enter:100%] [--scale-exit:100%] [--slide-enter:0px] [--slide-exit:80px] sm:[--scale-enter:100%] sm:[--scale-exit:103%] sm:[--slide-enter:0px] sm:[--slide-exit:0px]";
+export const MODAL_BASE =
+  "flex flex-col relative z-50 w-full box-border bg-content1 outline-solid outline-transparent mx-1 my-1 sm:mx-6 sm:my-16 max-w-md rounded-large shadow-small overflow-y-hidden pointer-events-auto";
+export const MODAL_CLOSE =
+  "absolute appearance-none select-none top-1 end-1 p-2 text-foreground-500 rounded-full hover:bg-default-100 active:bg-default-200 tap-highlight-transparent outline-solid outline-transparent data-[focus-visible=true]:z-10 data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-focus data-[focus-visible=true]:outline-offset-2";
+export const MODAL_HEADER =
+  "flex py-4 px-6 flex-initial text-large font-semibold";
+export const MODAL_BODY = "flex flex-1 flex-col px-6 py-2 gap-3 pb-6";
+export const RESET_BODY = "text-sm text-zinc-600 dark:text-zinc-300";
+export const RESET_CODE_ROW = "relative";
+export const RESET_CODE =
+  "overflow-x-auto rounded-xl bg-zinc-900 p-3 pr-11 text-xs text-zinc-100";
+export const RESET_COPY_BUTTON =
+  "z-0 group inline-flex items-center justify-center box-border appearance-none select-none whitespace-nowrap font-normal subpixel-antialiased overflow-hidden tap-highlight-transparent transform-gpu data-[pressed=true]:scale-[0.97] cursor-pointer outline-solid outline-transparent data-[focus-visible=true]:z-10 data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-focus data-[focus-visible=true]:outline-offset-2 text-tiny gap-2 rounded-small px-0 !gap-0 transition-transform-colors-opacity motion-reduce:transition-none bg-transparent data-[hover=true]:bg-default/40 min-w-8 w-8 h-8 absolute top-2 right-2 text-zinc-400";
+export const RESET_FOOTNOTE = "text-xs text-zinc-500";
 
 // ---------------------------------------------------------------------------
 // Redirect loader classes

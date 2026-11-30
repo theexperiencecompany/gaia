@@ -60,3 +60,44 @@ WEB_PORT=3740 API_PORT=8740 DEV_USER=effect-ui@gaia.local \
 
 Proofs land in `.context/proofs/effect-ui-todos/`. The header must match pixel
 for pixel; the content region allows 0.2% for font antialiasing and scrollbars.
+
+## Auth / onboarding fixture
+
+The normal dev stack bypasses auth, so the signed-out and unseeded states need
+a separate fixture pair. It does not change product code.
+
+```bash
+bash scripts/effect-ui/fixture-stack.sh          # web :4740, API :9740
+node scripts/effect-ui/verify-auth-fixture.mjs   # screenshots + ratios
+bash scripts/effect-ui/fixture-stack.sh --stop
+```
+
+`FIXTURE.md` lists the identity, selectors and thresholds. Proofs land in
+`.context/proofs/effect-ui-auth/`.
+
+## Screenshots
+
+```bash
+cd apps/web
+SEED_DEMO=1 DEV_USER=effect-ui@gaia.local WEB_PORT=3740 API_PORT=8740 \
+  node scripts/effect-ui/screenshot-gallery.mjs
+```
+
+This captures React and Effect at desktop and mobile for every runnable route
+and writes `.context/screenshots/index.html` plus `contact-sheet.jpg`. Use
+`SCREENSHOT_ROUTES=/todos,/dashboard` for a subset.
+
+## SSR proof
+
+`ssr-proof.mjs` renders `/todos` with the real server bridge, checks the first
+response contains the rows and request cookie, hydrates with zero warnings, and
+proves the list is not fetched twice. See `SSR.md`.
+
+## Gate
+
+```bash
+pnpm --filter gaia verify:effect-ui
+```
+
+Runs package typecheck/tests, web typecheck, manifest freshness, score, desktop +
+mobile parity, and Playwright/axe. Auth runs through the fixture command above.

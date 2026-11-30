@@ -3,6 +3,7 @@
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import { EffectNotificationsBranch } from "@/components/effect/EffectNotificationsBranch";
 import NotificationsHeader from "@/components/layout/headers/NotificationsHeader";
+import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 import { EmailPreviewModal } from "@/features/mail/components/EmailPreviewModal";
 import { NotificationConnectBanner } from "@/features/notification/components/NotificationConnectBanner";
 import { NotificationsList } from "@/features/notification/components/NotificationsList";
@@ -13,12 +14,10 @@ import {
   type ModalProps,
   NotificationStatus,
 } from "@/types/features/notificationTypes";
-import { EFFECT_UI_ENABLED } from "@/config/effectUi";
 
 const INAPP_CHANNEL = "inapp";
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1/";
 
 interface NotificationsPageProps {
   searchParams: Promise<{ effect?: string }>;

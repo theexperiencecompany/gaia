@@ -21,6 +21,7 @@ export default function TodosHeader() {
   const todos = useTodoStore((state) => state.todos);
   const projects = useTodoStore((state) => state.projects);
   const loadCounts = useTodoStore((state) => state.loadCounts);
+  const counts = useTodoStore((state) => state.counts);
 
   // Get filter parameters
   const projectId = searchParams.get("project");
@@ -39,6 +40,7 @@ export default function TodosHeader() {
         priority,
         projects,
         todos,
+        counts,
         effectSummary,
         effectRoute,
       }),
@@ -48,6 +50,7 @@ export default function TodosHeader() {
       projectId,
       projects,
       todos,
+      counts,
       effectSummary,
       effectRoute,
     ],

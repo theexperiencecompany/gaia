@@ -21,6 +21,11 @@ export interface TodosHeaderInput {
   readonly priority: string | null;
   readonly projects: readonly TodosHeaderProject[];
   readonly todos: readonly TodosHeaderTodo[];
+  readonly counts?: {
+    readonly completed: number;
+    readonly today: number;
+    readonly upcoming: number;
+  };
   readonly effectSummary: TodosShellSummary | null;
   readonly effectRoute: boolean;
 }
@@ -39,6 +44,7 @@ export function todosHeaderSummary({
   priority,
   projects,
   todos,
+  counts,
   effectSummary,
   effectRoute,
 }: TodosHeaderInput): TodosHeaderResult {
@@ -69,8 +75,13 @@ export function todosHeaderSummary({
     effectRoute && effectSummary !== null
       ? effectSummary.count
       : pathname === "/todos/completed"
-        ? todos.length
-        : todos.filter((todo) => !todo.completed).length;
+        ? (counts?.completed ?? todos.length)
+        : pathname === "/todos/today"
+          ? (counts?.today ?? todos.filter((todo) => !todo.completed).length)
+          : pathname === "/todos/upcoming"
+            ? (counts?.upcoming ??
+              todos.filter((todo) => !todo.completed).length)
+            : todos.filter((todo) => !todo.completed).length;
 
   return { pageTitle: title, taskCount };
 }

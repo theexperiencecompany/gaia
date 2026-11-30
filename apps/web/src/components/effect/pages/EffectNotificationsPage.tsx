@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
 import { NotificationsPage } from "@heygaia/effect-ui/pages/notifications/NotificationsPage";
+import { useMemo } from "react";
 import { EffectRoot } from "@/components/effect/EffectRoot";
 
 /** Client adapter: the page component is a function, so it must be imported

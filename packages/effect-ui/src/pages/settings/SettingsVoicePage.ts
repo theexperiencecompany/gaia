@@ -1,4 +1,4 @@
-import { Command, Component, Query, UiSchema } from "@effect/ui";
+import { Command, Component, Query, UiSchema, type View } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import type { H } from "@effect/ui/html/Html";
 import { Effect, Schema } from "effect";
@@ -12,7 +12,6 @@ import {
   INPUT_INNER_WRAPPER_CLASS,
   INPUT_MAIN_WRAPPER_CLASS,
   INPUT_WRAPPER_CLASS,
-  SettingsSelect,
 } from "./SettingsControls";
 import { SettingsShell } from "./SettingsLayout";
 
@@ -32,9 +31,10 @@ import { SettingsShell } from "./SettingsLayout";
  *   bg-content1 rounded-large p-4` wrapper, header, row, and cell slots. The
  *   only rewrite is the row-hover selector HeroUI drives from JavaScript:
  *   `group-data-[hover=true]/tr:` → `group-hover/tr:`.
- * - The country filter is HeroUI's `Autocomplete` trigger with a transparent
- *   native `<select>` over it, the same technique `SettingsSelect` uses. The
- *   closed trigger is identical; the browser's picker replaces the popover.
+ * - The gender and country filters are HeroUI's `Autocomplete` trigger with a
+ *   transparent native `<select>` over it, the same technique the settings
+ *   inputs use. The closed trigger is identical; the browser's picker replaces
+ *   the popover.
  * - Select and star are optimistic in React. The Model keeps the chosen voice
  *   and the flipped stars, so both paint before the PUT answers; the view
  *   sorts on the effective star value, as React re-sorts the patched row.
@@ -334,7 +334,7 @@ const flagAvatar = (
 ) =>
   h.span
     .class(
-      `flex relative justify-center items-center box-border overflow-hidden align-middle text-white z-0 ${size} shrink-0 rounded-full`,
+      `flex relative justify-center items-center box-border overflow-hidden align-middle text-white z-0 bg-default ${size} shrink-0 rounded-full`,
     )
     .children(
       h.img
@@ -377,6 +377,87 @@ const searchInput = (h: SettingsVoiceH, model: SettingsVoiceModel) =>
       ),
     );
 
+const filterSelect = (
+  h: SettingsVoiceH,
+  options: {
+    readonly ariaLabel: string;
+    readonly buttonLabel: string;
+    readonly placeholder: string;
+    readonly shown: string;
+    readonly selected: string;
+    readonly start:
+      | View.Input<typeof SettingsVoiceMessage.Type, never>
+      | undefined;
+    readonly items: readonly {
+      readonly value: string;
+      readonly label: string;
+    }[];
+    readonly maxWidth: string;
+    readonly onChange: (value: string) => typeof SettingsVoiceMessage.Type;
+  },
+): View.Input<typeof SettingsVoiceMessage.Type, never> =>
+  h.div
+    .attr("data-invalid", "false")
+    .attr("data-open", "false")
+    .class(`group inline-flex flex-column w-full ${options.maxWidth}`)
+    .children(
+      h.div
+        .attr("data-has-label", "false")
+        .attr("data-has-value", "true")
+        .class(INPUT_BASE_CLASS)
+        .children(
+          h.div.class(INPUT_MAIN_WRAPPER_CLASS).children(
+            h.div.class(INPUT_WRAPPER_CLASS).children(
+              h.div.class(INPUT_INNER_WRAPPER_CLASS).children(
+                options.start,
+                h.input
+                  .attr("type", "text")
+                  // The native select over it is the accessible combobox.
+                  .attr("aria-hidden", "true")
+                  .attr("tabindex", "-1")
+                  .attr("placeholder", options.placeholder)
+                  .attr("readonly", "")
+                  .attr(
+                    "data-has-start-content",
+                    options.start === undefined ? "false" : "true",
+                  )
+                  .attr("data-has-end-content", "true")
+                  .value(options.shown)
+                  .class(INPUT_CLASS),
+                h.div.class("relative flex h-full items-center -mr-2").children(
+                  h.button
+                    .attr("type", "button")
+                    .attr("aria-label", options.buttonLabel)
+                    .attr("tabindex", "-1")
+                    .class(
+                      `${BUTTON_ICON_SM.replace(
+                        "text-tiny",
+                        "text-medium",
+                      )} bg-transparent text-default-foreground hover:bg-default/40 transition-transform duration-150 ease motion-reduce:transition-none`,
+                    )
+                    .children(ChevronDown(h)),
+                ),
+              ),
+              h.select
+                .attr("aria-label", options.ariaLabel)
+                .value(options.selected)
+                .class(
+                  "absolute inset-0 z-20 h-full w-full cursor-pointer appearance-none border-0 bg-transparent p-0 opacity-0 outline-none",
+                )
+                .on("change", ({ value }) => options.onChange(value))
+                .children(
+                  options.items.map((item) =>
+                    h.option
+                      .key(item.value)
+                      .attr("value", item.value)
+                      .children(item.label),
+                  ),
+                ),
+            ),
+          ),
+        ),
+    );
+
 const countrySelect = (
   h: SettingsVoiceH,
   model: SettingsVoiceModel,
@@ -396,70 +477,45 @@ const countrySelect = (
         ? flagAvatar(h, selected.countryCode, selected.accent, "h-4 w-4")
         : globe(h, "h-4 w-4 shrink-0 text-zinc-500");
 
-  return h.div
-    .attr("data-invalid", "false")
-    .attr("data-open", "false")
-    .class("group inline-flex flex-column w-full sm:max-w-44")
-    .children(
-      h.div
-        .attr("data-has-label", "false")
-        .attr("data-has-value", "true")
-        .class(INPUT_BASE_CLASS)
-        .children(
-          h.div.class(INPUT_MAIN_WRAPPER_CLASS).children(
-            h.div.class(INPUT_WRAPPER_CLASS).children(
-              h.div.class(INPUT_INNER_WRAPPER_CLASS).children(
-                start,
-                h.input
-                  .attr("type", "text")
-                  // The native select over it is the accessible combobox.
-                  .attr("aria-hidden", "true")
-                  .attr("tabindex", "-1")
-                  .attr("placeholder", "Country")
-                  .attr("readonly", "")
-                  .attr(
-                    "data-has-start-content",
-                    start === undefined ? "false" : "true",
-                  )
-                  .attr("data-has-end-content", "true")
-                  .value(shown)
-                  .class(INPUT_CLASS),
-                h.div.class("relative flex h-full items-center -mr-2").children(
-                  h.button
-                    .attr("type", "button")
-                    .attr("aria-label", "Show countries")
-                    .attr("tabindex", "-1")
-                    .class(
-                      `${BUTTON_ICON_SM.replace(
-                        "text-tiny",
-                        "text-medium",
-                      )} bg-transparent text-default-foreground hover:bg-default/40 transition-transform duration-150 ease motion-reduce:transition-none`,
-                    )
-                    .children(ChevronDown(h)),
-                ),
-              ),
-              h.select
-                .attr("aria-label", "Filter by country")
-                .value(model.countryFilter)
-                .class(
-                  "absolute inset-0 z-20 h-full w-full cursor-pointer appearance-none border-0 bg-transparent p-0 opacity-0 outline-none",
-                )
-                .on("change", ({ value }) =>
-                  SettingsVoiceMessage.ChangedCountry({ country: value }),
-                )
-                .children(
-                  options.map((option) =>
-                    h.option
-                      .key(option.accent)
-                      .attr("value", option.accent)
-                      .children(option.accent),
-                  ),
-                ),
-            ),
-          ),
-        ),
-    );
+  return filterSelect(h, {
+    ariaLabel: "Filter by country",
+    buttonLabel: "Show countries",
+    placeholder: "Country",
+    shown,
+    selected: model.countryFilter,
+    start,
+    maxWidth: "sm:max-w-44",
+    items: options.map((option) => ({
+      value: option.accent,
+      label: option.accent,
+    })),
+    onChange: (country) => SettingsVoiceMessage.ChangedCountry({ country }),
+  });
 };
+
+const genderSelect = (
+  h: SettingsVoiceH,
+  model: SettingsVoiceModel,
+  genders: readonly string[],
+) =>
+  filterSelect(h, {
+    ariaLabel: "Filter by gender",
+    buttonLabel: "Show genders",
+    placeholder: "Gender",
+    shown:
+      model.genderFilter === ALL_FILTER ? "All genders" : model.genderFilter,
+    selected: model.genderFilter,
+    start:
+      model.genderFilter === ALL_FILTER
+        ? undefined
+        : GenderIcon(h, model.genderFilter),
+    maxWidth: "sm:max-w-40",
+    items: [
+      { value: ALL_FILTER, label: "All genders" },
+      ...genders.map((gender) => ({ value: gender, label: gender })),
+    ],
+    onChange: (gender) => SettingsVoiceMessage.ChangedGender({ gender }),
+  });
 
 const Filters = (
   h: SettingsVoiceH,
@@ -483,21 +539,7 @@ const Filters = (
     .class("flex flex-col gap-3 sm:flex-row sm:items-center")
     .children(
       searchInput(h, model),
-      SettingsSelect(h, {
-        ariaLabel: "Filter by gender",
-        placeholder: "Gender",
-        value: model.genderFilter,
-        items: [
-          { value: ALL_FILTER, label: "All genders" },
-          ...genders.map((gender) => ({ value: gender, label: gender })),
-        ],
-        className: "sm:max-w-40",
-        startContent:
-          model.genderFilter === ALL_FILTER
-            ? undefined
-            : GenderIcon(h, model.genderFilter),
-        onSelect: (gender) => SettingsVoiceMessage.ChangedGender({ gender }),
-      }),
+      genderSelect(h, model, genders),
       countrySelect(h, model, countries),
     );
 };

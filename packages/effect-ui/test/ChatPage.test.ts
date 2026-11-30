@@ -13,10 +13,16 @@ import {
   SubmitPrompt,
 } from "../src/pages/chat/ChatPage";
 import { timeBasedGreeting } from "../src/pages/chat/greeting";
+import {
+  MeasureIntegrationIcons,
+  visibleIconCount,
+} from "../src/pages/chat/integrations";
 import { pickStarterPrompts } from "../src/pages/chat/starterPrompts";
 import { Api, type ApiError } from "../src/services/Api";
 
 const PLACEHOLDER = "What can I do for you today? (Type '/' for tools)";
+
+const EMPTY_INTEGRATIONS = { integrations: [] };
 
 const model: ChatModel = {
   name: "Ada",
@@ -26,6 +32,8 @@ const model: ChatModel = {
     { prompt: "Help me plan my day", icon: "TaskAdd" },
     { prompt: "What can you actually do for me?", icon: "Sparkles" },
   ],
+  integrations: [],
+  visibleIcons: 0,
   input: "",
 };
 
@@ -105,7 +113,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const scene = yield* HtmlScene.make(ChatPageNoDeps, {});
-      scene.given(model, { user });
+      scene.given(model, { user, integrations: EMPTY_INTEGRATIONS });
       scene.expectMount(FocusComposer());
 
       scene.expect(Locator.text("What's brewing today, Ada?")).toExist();
@@ -117,10 +125,60 @@ it.effect(
     }),
 );
 
+it("the icon strip reserves room for the overflow badge", () => {
+  assert.strictEqual(visibleIconCount(648, 36), 36, "every icon fits");
+  assert.strictEqual(
+    visibleIconCount(600, 36),
+    31,
+    "the badge costs two icons",
+  );
+  assert.strictEqual(
+    visibleIconCount(243, 36),
+    11,
+    "11 icons and a +25 badge fit in the measured strip",
+  );
+  assert.strictEqual(
+    visibleIconCount(48, 36),
+    1,
+    "one icon plus the badge is the floor",
+  );
+  assert.strictEqual(visibleIconCount(20, 36), 0, "no lonely badge");
+});
+
+it.effect(
+  "the integrations pill renders icons, the overflow count and the chevron",
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(ChatPageNoDeps, {});
+      scene.given(
+        {
+          ...model,
+          integrations: [
+            { id: "gmail", name: "Gmail" },
+            { id: "slack", name: "Slack" },
+            { id: "notion", name: "Notion" },
+          ],
+          visibleIcons: 2,
+        },
+        { user, integrations: EMPTY_INTEGRATIONS },
+      );
+      scene.expectMount(FocusComposer());
+      scene.expectMount(MeasureIntegrationIcons({ total: 3 }));
+
+      scene.expect(Locator.text("Connect your tools to GAIA")).toExist();
+      scene.expect(Locator.attr("src", "/images/icons/gmail.webp")).toExist();
+      scene.expect(Locator.attr("src", "/images/icons/slack.svg")).toExist();
+      scene
+        .expect(Locator.attr("src", "/images/icons/notion.webp"))
+        .toHaveCount(0);
+      scene.expect(Locator.text("+1")).toExist();
+    }),
+);
+
 it.effect("a suggestion appends to the draft", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ChatPageNoDeps, {});
-    scene.given(model, { user });
+    scene.given(model, { user, integrations: EMPTY_INTEGRATIONS });
     scene.expectMount(FocusComposer());
 
     scene.type(HtmlLocator.placeholder(PLACEHOLDER), "Draft");
@@ -137,7 +195,7 @@ it.effect("a suggestion appends to the draft", () =>
 it.effect("submitting the composer issues SubmitPrompt with the draft", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ChatPageNoDeps, {});
-    scene.given(model, { user });
+    scene.given(model, { user, integrations: EMPTY_INTEGRATIONS });
     scene.expectMount(FocusComposer());
 
     scene.type(HtmlLocator.placeholder(PLACEHOLDER), "Plan my day");
@@ -153,7 +211,7 @@ it.effect("submitting the composer issues SubmitPrompt with the draft", () =>
 it.effect("Enter submits, Shift+Enter does not", () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ChatPageNoDeps, {});
-    scene.given(model, { user });
+    scene.given(model, { user, integrations: EMPTY_INTEGRATIONS });
     scene.expectMount(FocusComposer());
 
     scene.type(HtmlLocator.placeholder(PLACEHOLDER), "Plan my day");
@@ -174,7 +232,7 @@ it.effect("Enter submits, Shift+Enter does not", () =>
 it.effect("an empty draft never submits", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ChatPageNoDeps, {});
-    story.given(model, { user });
+    story.given(model, { user, integrations: EMPTY_INTEGRATIONS });
 
     story.send(ChatMessage.PressedSubmit());
 
@@ -185,7 +243,7 @@ it.effect("an empty draft never submits", () =>
 it.effect("a typed draft submits through SubmitPrompt", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ChatPageNoDeps, {});
-    story.given(model, { user });
+    story.given(model, { user, integrations: EMPTY_INTEGRATIONS });
 
     story.send(ChatMessage.UpdatedInput({ text: "Plan my day" }));
     story.send(ChatMessage.PressedSubmit());

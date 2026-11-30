@@ -425,77 +425,77 @@ export const NotificationsPageNoDeps = NotificationsPageDef.make({
     const tab = h.props.tab ?? "unread";
 
     const body = AsyncResult.match(h.queries.notifications, {
-            onInitial: () =>
+      onInitial: () =>
+        h.div
+          .class(
+            "mx-auto flex h-full w-full max-w-4xl items-center justify-center",
+          )
+          .children(
+            h.div
+              .class("flex flex-col items-center space-y-3")
+              .children(
+                Spinner(h),
+                h.p
+                  .class("text-sm text-zinc-500")
+                  .children("Loading notifications..."),
+              ),
+          ),
+      onFailure: () =>
+        EmptyState(
+          h,
+          "No unread notifications",
+          "All caught up! You're up to date with everything.",
+        ),
+      onSuccess: ({ value }) => {
+        const unread = value
+          .filter(
+            (notification) =>
+              notification.status === "delivered" &&
+              notification.channels?.some(
+                (channel) => channel.channel_type === INAPP_CHANNEL,
+              ) === true,
+          )
+          .slice(0, NOTIFICATION_PAGE_SIZE);
+
+        const visible = tab === "all" ? value : unread;
+
+        if (visible.length === 0) {
+          return EmptyState(
+            h,
+            tab === "all" ? "No notifications yet" : "No unread notifications",
+            tab === "all"
+              ? "Notifications will appear here when you receive them."
+              : "All caught up! You're up to date with everything.",
+          );
+        }
+
+        const groups = groupByTime(visible);
+
+        return h.div
+          .class("mx-auto w-full max-w-4xl space-y-8 px-6 py-6")
+          .children(
+            groups.map((group) =>
               h.div
-                .class(
-                  "mx-auto flex h-full w-full max-w-4xl items-center justify-center",
-                )
+                .key(group.name)
+                .class("space-y-3")
                 .children(
+                  h.h3
+                    .class(
+                      "px-0.5 text-xs font-semibold tracking-wider text-zinc-500 uppercase",
+                    )
+                    .children(group.name),
                   h.div
-                    .class("flex flex-col items-center space-y-3")
+                    .class("space-y-2.5")
                     .children(
-                      Spinner(h),
-                      h.p
-                        .class("text-sm text-zinc-500")
-                        .children("Loading notifications..."),
+                      group.items.map((notification) =>
+                        NotificationCard(h, notification),
+                      ),
                     ),
                 ),
-            onFailure: () =>
-              EmptyState(
-                h,
-                "No unread notifications",
-                "All caught up! You're up to date with everything.",
-              ),
-            onSuccess: ({ value }) => {
-              const unread = value
-                .filter(
-                  (notification) =>
-                    notification.status === "delivered" &&
-                    notification.channels?.some(
-                      (channel) => channel.channel_type === INAPP_CHANNEL,
-                    ) === true,
-                )
-                .slice(0, NOTIFICATION_PAGE_SIZE);
-
-              const visible = tab === "all" ? value : unread;
-
-              if (visible.length === 0) {
-                return EmptyState(
-                  h,
-                  tab === "all" ? "No notifications yet" : "No unread notifications",
-                  tab === "all"
-                    ? "Notifications will appear here when you receive them."
-                    : "All caught up! You're up to date with everything.",
-                );
-              }
-
-              const groups = groupByTime(visible);
-
-              return h.div
-                .class("mx-auto w-full max-w-4xl space-y-8 px-6 py-6")
-                .children(
-                  groups.map((group) =>
-                    h.div
-                      .key(group.name)
-                      .class("space-y-3")
-                      .children(
-                        h.h3
-                          .class(
-                            "px-0.5 text-xs font-semibold tracking-wider text-zinc-500 uppercase",
-                          )
-                          .children(group.name),
-                        h.div
-                          .class("space-y-2.5")
-                          .children(
-                            group.items.map((notification) =>
-                              NotificationCard(h, notification),
-                            ),
-                          ),
-                      ),
-                  ),
-                );
-            },
-          });
+            ),
+          );
+      },
+    });
 
     if (embedded) return body;
 

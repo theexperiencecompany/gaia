@@ -1,9 +1,10 @@
-import { Command, Component, UiSchema } from "@effect/ui";
+import { Command, Component, Mount, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import type { H } from "@effect/ui/html/Html";
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Api, type ApiError } from "../../services/Api";
+import { envelopeMessage } from "./apiErrorMessage";
 import {
   CONTACT_EMAIL_LINKS,
   CONTACT_FORM_MESSAGES,
@@ -20,6 +21,7 @@ import {
   GetMarketingCurrentUser,
   type MarketingCurrentUser,
 } from "./currentUser";
+import { renderTurnstile, resetTurnstile, turnstileToken } from "./turnstile";
 
 /**
  * `/contact`, ported 1:1 from
@@ -47,13 +49,12 @@ import {
  *   as React Aria shows it after a commit. Only the visitor form has the field.
  * - React's `toast` calls are an inline notice in the same slot, so the
  *   submission's validation, success and failure are visible in the preview.
- * - `Turnstile` is not mounted on the visitor form. Without a site key the page
- *   paints React's own fallback — the "not configured" alert and a disabled
- *   submit. With a key it keeps the widget's zero-height container and leaves
- *   the submit enabled, as React does; the POST then carries an empty token, so
- *   the public endpoint's bot-check message is what the sender sees. The token
- *   itself is the gap: minting one needs Turnstile's script, which is
- *   React-only surface here.
+ *
+ * The visitor form mounts Cloudflare Turnstile when a site key is configured:
+ * the widget renders into the `#cf-turnstile` box React gives the React
+ * component, and the token is read at submit time and reset after every
+ * attempt, as `useVisitorContact` does. Without a key the page paints React's
+ * own fallback: the "not configured" alert and a disabled submit.
  */
 
 // ---------------------------------------------------------------------------
@@ -183,19 +184,6 @@ const SubmissionResponse = Schema.Struct({
   ticket_id: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
-/** The error envelope's `message`, as `apiErrorMessage` reads it. */
-const envelopeMessage = (error: ApiError): string => {
-  try {
-    const parsed = JSON.parse(error.message) as { message?: unknown };
-    if (typeof parsed.message === "string" && parsed.message !== "") {
-      return parsed.message;
-    }
-  } catch {
-    // A transport error has no envelope; fall through to the page's copy.
-  }
-  return TOAST_MESSAGES.GENERIC_ERROR;
-};
-
 const submitted = (response: {
   readonly success: boolean;
   readonly message: string;
@@ -215,9 +203,12 @@ const submitted = (response: {
 };
 
 /**
- * `supportApi.submitPublicRequest`: the visitor route, behind Turnstile.
- * `turnstileToken` is empty here — the page cannot mint one — so the API's
- * own bot-check message is what the sender sees, through `FailedRequest`.
+ * `useVisitorContact().verify` then `supportApi.submitPublicRequest`: the
+ * visitor route, behind Turnstile. The token is minted here rather than in the
+ * Model because it is single-use state the widget owns; a widget that never
+ * produces one earns React's own "could not verify" message, and no request is
+ * sent without it. The widget is reset once the attempt settles, so the next
+ * submit carries a fresh token.
  */
 export class SubmitContactRequest extends Command.Service<SubmitContactRequest>()(
   "Marketing/SubmitContactRequest",
@@ -231,7 +222,6 @@ export class SubmitContactRequest extends Command.Service<SubmitContactRequest>(
       description: Schema.String,
       email: Schema.String,
       name: Schema.String,
-      turnstileToken: Schema.String,
     },
     success: ContactMessage,
   },
@@ -239,32 +229,54 @@ export class SubmitContactRequest extends Command.Service<SubmitContactRequest>(
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const api = yield* Api;
-      return ({ type, title, description, email, name, turnstileToken }) =>
-        api
-          .request(
-            "/support/requests/public",
-            {
-              method: "POST",
-              body: JSON.stringify({
-                type,
-                title,
-                description,
-                email,
-                name: name === "" ? null : name,
-                turnstile_token: turnstileToken,
-              }),
-            },
-            SubmissionResponse,
-          )
-          .pipe(
+      return ({ type, title, description, email, name }) =>
+        Effect.gen(function* () {
+          const token = yield* Effect.tryPromise({
+            try: () => turnstileToken(),
+            catch: (cause) => cause,
+          }).pipe(
             Effect.match({
-              onSuccess: submitted,
-              onFailure: (error) =>
-                ContactMessage.FailedRequest({
-                  message: envelopeMessage(error),
-                }),
+              onSuccess: (value) => ({ verified: true as const, value }),
+              onFailure: () => ({ verified: false as const }),
             }),
           );
+
+          if (!token.verified) {
+            return ContactMessage.FailedRequest({
+              message: CONTACT_FORM_MESSAGES.VERIFICATION_FAILED,
+            });
+          }
+
+          return yield* api
+            .request(
+              "/support/requests/public",
+              {
+                method: "POST",
+                body: JSON.stringify({
+                  type,
+                  title,
+                  description,
+                  email,
+                  name: name === "" ? null : name,
+                  turnstile_token: token.value,
+                }),
+              },
+              SubmissionResponse,
+            )
+            .pipe(
+              Effect.match({
+                onSuccess: submitted,
+                onFailure: (error) =>
+                  ContactMessage.FailedRequest({
+                    message: envelopeMessage(
+                      error,
+                      TOAST_MESSAGES.GENERIC_ERROR,
+                    ),
+                  }),
+              }),
+              Effect.ensuring(Effect.sync(resetTurnstile)),
+            );
+        });
     }),
   );
 }
@@ -624,6 +636,25 @@ const sidebar = (h: ContactH) =>
 // Form
 // ---------------------------------------------------------------------------
 
+/**
+ * `Turnstile` from `@marsidev/react-turnstile`: the same explicit-render
+ * widget in the `#cf-turnstile` box React renders for it. A script that cannot
+ * load leaves the box empty; the submit then reports the verification failure
+ * instead of posting without proof.
+ */
+export const MountTurnstile = Mount.make(
+  "Marketing/MountTurnstile",
+  { args: Schema.Struct({ siteKey: Schema.String }) },
+  (node: HTMLElement, { siteKey }) =>
+    Effect.tryPromise({
+      try: () => renderTurnstile(node, siteKey),
+      catch: (cause) => cause,
+    }).pipe(
+      Effect.orElseSucceed(() => undefined),
+      Effect.as(Component.noop),
+    ),
+);
+
 const notice = (h: ContactH, model: ContactModel) =>
   model.notice === ""
     ? null
@@ -635,11 +666,12 @@ const notice = (h: ContactH, model: ContactModel) =>
 const contactForm = (
   h: ContactH,
   model: ContactModel,
-  siteKeyConfigured: boolean,
+  turnstileSiteKey: string,
   isVisitor: boolean,
 ) => {
   const emailError = model.emailTouched ? validateEmail(model.email) : null;
   const submitting = model.submitting;
+  const siteKeyConfigured = turnstileSiteKey !== "";
 
   return h.form
     .attr("aria-labelledby", "inquiries-heading")
@@ -684,7 +716,9 @@ const contactForm = (
       descriptionField(h, model.description),
       isVisitor
         ? siteKeyConfigured
-          ? h.div.attr("id", "cf-turnstile")
+          ? h.div
+              .attr("id", "cf-turnstile")
+              .onMount(MountTurnstile({ siteKey: turnstileSiteKey }))
           : h.p
               .attr("role", "alert")
               .class(ALERT)
@@ -787,7 +821,6 @@ export const ContactPageNoDeps = ContactPageDef.make({
               description: description.trim(),
               email: $.model.email.trim(),
               name: $.model.name.trim(),
-              turnstileToken: "",
             }),
           );
     },
@@ -836,7 +869,7 @@ export const ContactPageNoDeps = ContactPageDef.make({
               contactForm(
                 h,
                 model,
-                h.props.turnstileSiteKey !== "",
+                h.props.turnstileSiteKey,
                 !isSignedIn(currentUserOf(h.queries.user)),
               ),
             ),

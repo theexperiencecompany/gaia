@@ -1,8 +1,14 @@
 import { Command, Component, type View } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Html, HtmlCommand } from "@effect/ui/html";
 import type { H } from "@effect/ui/html/Html";
 import { AsyncResult } from "effect/reactivity";
-import { ChatComposer } from "./ChatPage";
+import {
+  ChatComposer,
+  ComposerTextarea,
+  GetChatUser,
+  NewChatBody,
+  suggestionsFor,
+} from "./ChatPage";
 import {
   BotBubble,
   hasBotInDirection,
@@ -27,11 +33,12 @@ import {
   isStreaming,
   messagesFromApi,
   newTurnId,
-  RefreshConversation,
   SendTurn,
   stopAll,
 } from "./conversationData";
 import { ScrollToEnd } from "./conversationScroll";
+import { greetingNow } from "./greeting";
+import { GetChatIntegrations, integrationsFromResult } from "./integrations";
 
 /**
  * `/c/[id]`, ported from
@@ -47,20 +54,17 @@ import { ScrollToEnd } from "./conversationScroll";
  * the SSE text frames into a local optimistic turn. The data layer is in
  * conversationData.ts and the bubble markup in conversationBubbles.ts.
  *
- * Not ported, each an explicit gap: OpenUI generative cards, tool cards and
- * the unified tool thread, attachments and file previews, image bubbles,
- * memory/thinking/todo sections, follow-up actions, message actions
- * (copy/reply/pin/feedback/retry), emoji reaction acks, voice mode, artifacts,
- * the per-message hover choreography, stream resume after reload, steering
- * queueing across turns, and the tool/executor SSE frames.
+ * Not ported, each an explicit gap: the OpenUI generative-card renderer, the
+ * tool-card registry and unified tool thread, attachments and file previews,
+ * image bubbles, memory/thinking/todo sections, follow-up actions, message
+ * actions (copy/reply/pin/feedback/retry), emoji reaction acks, voice mode,
+ * artifacts, the per-message hover choreography, stream resume after reload,
+ * steering queueing across turns, and the tool/executor SSE frames. OpenUI
+ * blocks and stored tool results render as labelled plain-text gaps in
+ * conversationBubbles.ts, never as fake cards.
  */
 
 type ConversationH = H<typeof ConversationMessage.Type>;
-
-// The failed-response Retry is HeroUI Button size="sm" variant="flat"; the
-// transcript's Try Again uses the same theme string as WorkflowDetailPage.
-const BUTTON_FLAT_SMALL =
-  "z-0 group relative inline-flex items-center justify-center box-border appearance-none select-none whitespace-nowrap font-normal subpixel-antialiased overflow-hidden tap-highlight-transparent transform-gpu data-[pressed=true]:scale-[0.97] cursor-pointer outline-solid outline-transparent data-[focus-visible=true]:z-10 data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-focus data-[focus-visible=true]:outline-offset-2 gap-2 [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none data-[hover=true]:hover:opacity-hover px-3 min-w-16 h-8 text-tiny rounded-small bg-default/40 text-default-700";
 
 type ConversationChild = View.Input<typeof ConversationMessage.Type, never>;
 type ConversationContent = View.Content<typeof ConversationMessage.Type, never>;
@@ -183,38 +187,6 @@ const PageFrame = (
     ),
   );
 
-const TryAgainButton = (h: ConversationH) =>
-  h.button
-    .attr("type", "button")
-    .attr("tabindex", "0")
-    .attr("data-react-aria-pressable", "true")
-    .class(BUTTON_FLAT_SMALL)
-    .on("click", ConversationMessage.PressedTryAgain())
-    .children("Try Again");
-
-const LoadError = (h: ConversationH) =>
-  h.div
-    .class("flex flex-col items-center justify-center space-y-4 py-1")
-    .children(
-      h.p.class("text-foreground-400").children("Failed to load conversation"),
-      TryAgainButton(h),
-    );
-
-const NotFound = (h: ConversationH) =>
-  h.div
-    .class("flex flex-col items-center justify-center space-y-4 py-1")
-    .children(
-      h.p.class("text-foreground-400").children("Conversation not found"),
-      h.a
-        .attr("role", "button")
-        .attr("tabindex", "0")
-        .attr("data-react-aria-pressable", "true")
-        .attr("href", "/c")
-        .attr("aria-label", "Start a new chat")
-        .class(BUTTON_FLAT_SMALL)
-        .children("Start a new chat"),
-    );
-
 const ConversationPageDef = Html.component({
   name: "ConversationPage",
   props: ConversationPageProps,
@@ -225,18 +197,110 @@ const ConversationPageDef = Html.component({
       query: GetConversation,
       args: ($) => ({ id: $.props.id }),
     },
+    user: {
+      query: GetChatUser,
+      args: () => ({}),
+      onChange: (result) =>
+        AsyncResult.match(result, {
+          onInitial: () => ConversationMessage.NothingChanged(),
+          onFailure: () => ConversationMessage.NothingChanged(),
+          onSuccess: ({ value }) =>
+            ConversationMessage.SyncedUser({
+              name: value.name ?? "",
+              profession: value.onboarding?.preferences?.profession ?? "",
+            }),
+        }),
+    },
+    integrations: {
+      query: GetChatIntegrations,
+      args: () => ({}),
+      onChange: (result) => {
+        const integrations = integrationsFromResult(result);
+        return integrations.length === 0
+          ? ConversationMessage.NothingChanged()
+          : ConversationMessage.SyncedIntegrations({ integrations });
+      },
+    },
   },
 });
+
+/**
+ * React's conversation route is the empty-chat layout until the stored
+ * transcript has a message, so a loading, empty, or missing conversation
+ * paints the same greeting/suggestions/pill as `/c`.
+ */
+const Landing = (h: ConversationH, model: ConversationModel) =>
+  h.div.class(PAGE_ROOT).children(
+    NewChatBody(
+      h,
+      {
+        greeting: model.greeting,
+        suggestions: model.suggestions,
+        integrations: model.integrations,
+        visibleIcons: model.visibleIcons,
+        input: model.input,
+      },
+      {
+        onUpdate: (text) => ConversationMessage.UpdatedInput({ text }),
+        onSubmit: () => ConversationMessage.PressedSubmit(),
+        onStop: () => ConversationMessage.PressedStop(),
+        onAddContext: () => ConversationMessage.PressedAddContext(),
+        onTools: () => ConversationMessage.PressedTools(),
+        onVoice: () => ConversationMessage.PressedVoiceMode(),
+        onPickSuggestion: (prompt) =>
+          ConversationMessage.PressedSuggestion({ prompt }),
+        onExplore: () => ConversationMessage.PressedExploreUseCases(),
+        onFitIcons: (count) => ConversationMessage.FittedIcons({ count }),
+      },
+    ),
+  );
 
 export const ConversationPageNoDeps = ConversationPageDef.make({
   init: (): ConversationModel => ({
     input: "",
     pending: [],
     loadingText: "",
+    name: "",
+    profession: "",
+    greeting: greetingNow(),
+    suggestions: suggestionsFor(""),
+    integrations: [],
+    visibleIcons: 0,
   }),
 
   update: {
+    NothingChanged: ($) => $.model,
+
+    SyncedUser: ($, { name, profession }) =>
+      name === $.model.name && profession === $.model.profession
+        ? $.model
+        : $.evolve({
+            name,
+            profession,
+            greeting: greetingNow(name === "" ? undefined : name),
+            suggestions:
+              profession === $.model.profession
+                ? $.model.suggestions
+                : suggestionsFor(profession),
+          }),
+
+    SyncedIntegrations: ($, { integrations }) =>
+      $.evolve({ integrations, visibleIcons: integrations.length }),
+
+    FittedIcons: ($, { count }) =>
+      count === $.model.visibleIcons
+        ? $.model
+        : $.evolve({ visibleIcons: count }),
+
     UpdatedInput: ($, { text }) => $.evolve({ input: text }),
+
+    // Appends the prompt to the draft and hands focus back, as `/c` does.
+    PressedSuggestion: ($, { prompt }) =>
+      $.evolve({
+        input: $.model.input === "" ? prompt : `${$.model.input} ${prompt}`,
+      }).run(HtmlCommand.focus(ComposerTextarea, () => Component.noop)),
+
+    PressedExploreUseCases: ($) => $.model,
 
     PressedSubmit: ($) => {
       const text = $.model.input.trim();
@@ -293,7 +357,6 @@ export const ConversationPageNoDeps = ConversationPageDef.make({
     PressedAddContext: ($) => $.model,
     PressedTools: ($) => $.model,
     PressedVoiceMode: ($) => $.model,
-    PressedTryAgain: ($) => $.run(RefreshConversation.make()),
 
     StreamDelta: ($, { turnId, text }) =>
       $.evolve(applyDelta($.model, turnId, text)),
@@ -314,33 +377,33 @@ export const ConversationPageNoDeps = ConversationPageDef.make({
       $.evolve(applyFailed($.model, turnId, message)),
   },
 
-  view: (h, model) =>
-    AsyncResult.matchWithError(h.queries.conversation, {
-      onInitial: () => PageFrame(h, model, [], true),
-      onError: (error) =>
-        PageFrame(
-          h,
-          model,
-          error._tag === "ApiError" && error.status === 404
-            ? NotFound(h)
-            : LoadError(h),
-          false,
-        ),
-      onDefect: () => PageFrame(h, model, LoadError(h), false),
-      onSuccess: ({ value }) =>
-        PageFrame(
-          h,
-          model,
-          Transcript(h, model, messagesFromApi(value)),
-          isStreaming(model),
-        ),
-    }),
+  view: (h, model) => {
+    const landing = () => Landing(h, model);
+
+    return AsyncResult.matchWithError(h.queries.conversation, {
+      onInitial: landing,
+      onError: landing,
+      onDefect: landing,
+      onSuccess: ({ value }) => {
+        const stored = messagesFromApi(value);
+        return stored.length === 0 && model.pending.length === 0
+          ? landing()
+          : PageFrame(
+              h,
+              model,
+              Transcript(h, model, stored),
+              isStreaming(model),
+            );
+      },
+    });
+  },
 });
 
 export const ConversationPage = ConversationPageNoDeps.pipe(
   Component.provide([
     GetConversation.layer,
-    RefreshConversation.layer,
+    GetChatUser.layer,
+    GetChatIntegrations.layer,
     SendTurn.layer,
   ]),
 );

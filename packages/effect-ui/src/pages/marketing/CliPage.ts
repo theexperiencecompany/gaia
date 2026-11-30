@@ -90,15 +90,11 @@ type CliContent = View.Content<typeof CliMessage.Type, never>;
 
 const BUTTON_BASE =
   "z-0 group relative inline-flex items-center justify-center box-border appearance-none select-none whitespace-nowrap font-normal subpixel-antialiased overflow-hidden tap-highlight-transparent transform-gpu data-[pressed=true]:scale-[0.97] cursor-pointer outline-solid outline-transparent data-[focus-visible=true]:z-10 data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-focus data-[focus-visible=true]:outline-offset-2";
-const BUTTON_PRIMARY =
-  `${BUTTON_BASE} px-4 min-w-20 h-10 text-small gap-2 rounded-medium [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-primary text-primary-foreground data-[hover=true]:opacity-hover`;
-const BUTTON_BORDERED =
-  `${BUTTON_BASE} border-medium px-4 min-w-20 h-10 text-small gap-2 rounded-medium [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-transparent border-default text-foreground data-[hover=true]:opacity-hover`;
-const BUTTON_LIGHT =
-  `${BUTTON_BASE} px-4 min-w-20 h-10 text-small gap-2 rounded-medium [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-transparent text-default-foreground data-[hover=true]:bg-default/40`;
+const BUTTON_PRIMARY = `${BUTTON_BASE} px-4 min-w-20 h-10 text-small gap-2 rounded-medium [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-primary text-primary-foreground data-[hover=true]:opacity-hover`;
+const BUTTON_BORDERED = `${BUTTON_BASE} border-medium px-4 min-w-20 h-10 text-small gap-2 rounded-medium [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-transparent border-default text-foreground data-[hover=true]:opacity-hover`;
+const BUTTON_LIGHT = `${BUTTON_BASE} px-4 min-w-20 h-10 text-small gap-2 rounded-medium [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-transparent text-default-foreground data-[hover=true]:bg-default/40`;
 // `CopyButton`: `isIconOnly variant="flat" size="sm"`.
-const BUTTON_ICON_SM =
-  `${BUTTON_BASE} text-tiny gap-2 rounded-small px-0 !gap-0 transition-transform-colors-opacity motion-reduce:transition-none bg-default/40 text-default-700 min-w-8 w-8 h-8 data-[hover=true]:opacity-hover`;
+const BUTTON_ICON_SM = `${BUTTON_BASE} text-tiny gap-2 rounded-small px-0 !gap-0 transition-transform-colors-opacity motion-reduce:transition-none bg-default/40 text-default-700 min-w-8 w-8 h-8 data-[hover=true]:opacity-hover`;
 
 // `tabs({ variant: "underlined", color: "primary", classNames: { base: "pb-0 mb-0", panel: "pt-3" } })`.
 const TABS_BASE = "inline-flex pb-0 mb-0";
@@ -175,8 +171,9 @@ export const PositionTabCursor = Mount.make(
           const selected = node.querySelector<HTMLElement>(
             `[data-key="${tab}"]`,
           );
-          const cursor =
-            node.querySelector<HTMLElement>('[data-slot="cursor"]');
+          const cursor = node.querySelector<HTMLElement>(
+            '[data-slot="cursor"]',
+          );
           if (selected === null || cursor === null) return;
           cursor.style.left = `${selected.offsetLeft + selected.offsetWidth * 0.1}px`;
           cursor.style.top = `${selected.offsetTop + selected.offsetHeight - 2}px`;
@@ -193,25 +190,23 @@ const InlineCode = (h: CliH, text: string) =>
 
 /** `CodeBlock`: the command, and the copy button React keeps at rest. */
 const CodeBlock = (h: CliH, code: string): CliContent =>
-  h.div
-    .class(CODE_BLOCK)
-    .children(
-      h.button
-        .class("flex-1 cursor-pointer text-left")
-        .attr("type", "button")
-        .children(h.code.class("text-sm text-primary").children(code)),
-      h.button
-        .class(BUTTON_ICON_SM)
-        .attr("type", "button")
-        .attr("tabindex", "0")
-        .attr("aria-label", "Copy to clipboard")
-        .attr("data-hover", "false")
-        .attr("data-focus", "false")
-        .attr("data-focus-visible", "false")
-        .attr("data-disabled", "false")
-        .attr("data-pressed", "false")
-        .children(UtilityIcon(h, "Copy01Icon", 24, "h-4 w-4")),
-    );
+  h.div.class(CODE_BLOCK).children(
+    h.button
+      .class("flex-1 cursor-pointer text-left")
+      .attr("type", "button")
+      .children(h.code.class("text-sm text-primary").children(code)),
+    h.button
+      .class(BUTTON_ICON_SM)
+      .attr("type", "button")
+      .attr("tabindex", "0")
+      .attr("aria-label", "Copy to clipboard")
+      .attr("data-hover", "false")
+      .attr("data-focus", "false")
+      .attr("data-focus-visible", "false")
+      .attr("data-disabled", "false")
+      .attr("data-pressed", "false")
+      .children(UtilityIcon(h, "Copy01Icon", 24, "h-4 w-4")),
+  );
 
 const TabHint = (h: CliH, tab: InstallTabKey): CliContent => {
   if (tab === "installer") {
@@ -310,10 +305,7 @@ const InstallTabs = (h: CliH, model: CliModel, props: CliProps): CliContent =>
           .children(
             h.div
               .class("flex flex-col space-y-3 py-1")
-              .children(
-                CodeBlock(h, tabCode(tab, props)),
-                TabHint(h, tab),
-              ),
+              .children(CodeBlock(h, tabCode(tab, props)), TabHint(h, tab)),
           ),
       ),
     );
@@ -323,20 +315,14 @@ const SectionHeader = (h: CliH): CliContent =>
     .class(SECTION_HEADER)
     .children(
       h.span.class(SECTION_LABEL).children("Self-hosting"),
-      h.h2
-        .class(SECTION_HEADLINE)
-        .children("Three steps to a running GAIA"),
+      h.h2.class(SECTION_HEADLINE).children("Three steps to a running GAIA"),
       h.p
         .class(SECTION_DESCRIPTION)
         .children("From a fresh machine to your assistant in the browser."),
       h.div.class("mb-10"),
     );
 
-const NumberedSteps = (
-  h: CliH,
-  model: CliModel,
-  props: CliProps,
-): CliContent =>
+const NumberedSteps = (h: CliH, model: CliModel, props: CliProps): CliContent =>
   h.ol
     .class(STEPS_LIST)
     .children(
@@ -583,16 +569,11 @@ export const CliPageNoDeps = CliPageDef.make({
           ),
         h.section
           .class(STEPS_SECTION)
-          .children(
-            SectionHeader(h),
-            NumberedSteps(h, model, h.props),
-          ),
+          .children(SectionHeader(h), NumberedSteps(h, model, h.props)),
         h.section
           .class(STEPS_SECTION)
           .children(
-            h.h2
-              .class(QUESTIONS_TITLE)
-              .children("Questions, answered"),
+            h.h2.class(QUESTIONS_TITLE).children("Questions, answered"),
             FaqAccordion(h, h.props),
           ),
         h.div

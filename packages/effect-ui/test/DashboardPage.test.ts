@@ -317,7 +317,7 @@ it.effect("every widget asks for its React endpoint", () =>
         "/user/me",
         "/user/first-steps",
         "/todos/counts",
-        "/todos?completed=false",
+        "/todos",
         "/projects",
         "/workflows",
         `/calendar/events?max_results=${window.maxResults}&start_date=${window.startDate}&end_date=${window.endDate}`,

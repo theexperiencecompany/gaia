@@ -17,6 +17,17 @@ import {
 
 const props: HomeProps = {
   latestRelease: { headline: "Memory that spans every conversation" },
+  heroWallpaper: {
+    src: "/images/wallpapers/ethereal_alpine_valley.webp",
+    srcSet: null,
+    sizes: null,
+  },
+  heroBotIcons: [
+    { src: "/images/icons/macos/whatsapp.webp", srcSet: null, sizes: null },
+    { src: "/images/icons/macos/slack.webp", srcSet: null, sizes: null },
+    { src: "/images/icons/macos/discord.webp", srcSet: null, sizes: null },
+    { src: "/images/icons/macos/telegram.webp", srcSet: null, sizes: null },
+  ],
   plans: [
     {
       name: "Pro",

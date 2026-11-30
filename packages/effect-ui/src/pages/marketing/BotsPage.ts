@@ -89,11 +89,9 @@ type BotsContent = View.Content<typeof BotsMessage.Type, never>;
 const BUTTON_BASE =
   "z-0 group relative inline-flex items-center justify-center box-border appearance-none select-none whitespace-nowrap font-normal subpixel-antialiased overflow-hidden tap-highlight-transparent transform-gpu data-[pressed=true]:scale-[0.97] cursor-pointer outline-solid outline-transparent data-[focus-visible=true]:z-10 data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-focus data-[focus-visible=true]:outline-offset-2 px-4 min-w-20 h-10 text-small gap-2 rounded-medium [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none";
 // `button({ color: "primary" })` and the card's `w-full @min-[22rem]:w-auto`.
-const BUTTON_PRIMARY =
-  `${BUTTON_BASE} bg-primary text-primary-foreground data-[hover=true]:opacity-hover w-full @min-[22rem]:w-auto`;
+const BUTTON_PRIMARY = `${BUTTON_BASE} bg-primary text-primary-foreground data-[hover=true]:opacity-hover w-full @min-[22rem]:w-auto`;
 // `button({ variant: "flat" })`, the same call-site width classes.
-const BUTTON_FLAT =
-  `${BUTTON_BASE} bg-default/40 text-default-700 data-[hover=true]:opacity-hover w-full @min-[22rem]:w-auto`;
+const BUTTON_FLAT = `${BUTTON_BASE} bg-default/40 text-default-700 data-[hover=true]:opacity-hover w-full @min-[22rem]:w-auto`;
 
 // `snippet({ variant: "flat", size: "sm", className: "w-full bg-zinc-800 text-zinc-200" })`
 // with `hideSymbol`: the pre, its content, the copy button and its two icons.
@@ -142,8 +140,7 @@ const GUIDE_SECTION = "rounded-3xl bg-zinc-900/50 p-6 sm:p-8";
 const GUIDE_TITLE = "mb-5 font-serif text-3xl font-medium text-white";
 const GUIDE_COPY = "leading-relaxed text-zinc-400";
 const COMMANDS = "divide-y divide-zinc-800";
-const COMMAND_ROW =
-  "grid gap-2 py-3 sm:grid-cols-[180px_1fr] sm:gap-6";
+const COMMAND_ROW = "grid gap-2 py-3 sm:grid-cols-[180px_1fr] sm:gap-6";
 const COMMAND_KEYS = "flex flex-wrap gap-2";
 const COMMAND_TEXT = "text-zinc-300";
 const INLINE_CODE = "rounded bg-zinc-800 px-2 py-1 text-sm text-primary";
@@ -243,11 +240,7 @@ const SetupSnippet = (h: BotsH, command: string): BotsContent =>
       h.pre
         .class(SNIPPET_PRE)
         .attr("data-slot", "pre")
-        .children(
-          h.span
-            .class("truncate font-mono text-xs")
-            .children(command),
-        ),
+        .children(h.span.class("truncate font-mono text-xs").children(command)),
       h.button
         .class(SNIPPET_COPY_BUTTON)
         .attr("type", "button")
@@ -389,7 +382,10 @@ const FaqAccordion = (
                 .attr("data-hover", "false")
                 .attr("data-pressed", "false")
                 .attr("data-slot", "trigger")
-                .on("click", BotsMessage.PressedQuestion({ question: faq.question }))
+                .on(
+                  "click",
+                  BotsMessage.PressedQuestion({ question: faq.question }),
+                )
                 .children(
                   h.div
                     .class("flex-1 flex flex-col text-start")
@@ -449,62 +445,51 @@ const GuideSection = (
 ): BotsContent =>
   h.section
     .class(GUIDE_SECTION)
-    .children(
-      h.h2.class(GUIDE_TITLE).children(title),
-      children,
-    );
+    .children(h.h2.class(GUIDE_TITLE).children(title), children);
 
-const BotsGuide = (
-  h: BotsH,
-  props: BotsProps,
-  model: BotsModel,
-): BotsContent =>
-  h.div
-    .class(GUIDE)
-    .children(
-      GuideSection(
-        h,
-        "Link your account",
-        h.p
-          .class(GUIDE_COPY)
-          .children(
-            "Send ",
-            InlineCode(h, "/auth"),
-            " in a chat with GAIA. It replies with a one-time link that expires in 10 minutes. Open it, sign in, and that chat is connected to your GAIA account. Send ",
-            InlineCode(h, "/unlink"),
-            " to disconnect.",
-            props.hosted ? " Chatting through the bots needs GAIA Pro." : "",
-          ),
-      ),
-      GuideSection(
-        h,
-        "Commands",
-        h.dl
-          .class(COMMANDS)
-          .children(
-            props.commandGroups.map((group) =>
-              h.div
-                .key(group.description)
-                .class(COMMAND_ROW)
+const BotsGuide = (h: BotsH, props: BotsProps, model: BotsModel): BotsContent =>
+  h.div.class(GUIDE).children(
+    GuideSection(
+      h,
+      "Link your account",
+      h.p
+        .class(GUIDE_COPY)
+        .children(
+          "Send ",
+          InlineCode(h, "/auth"),
+          " in a chat with GAIA. It replies with a one-time link that expires in 10 minutes. Open it, sign in, and that chat is connected to your GAIA account. Send ",
+          InlineCode(h, "/unlink"),
+          " to disconnect.",
+          props.hosted ? " Chatting through the bots needs GAIA Pro." : "",
+        ),
+    ),
+    GuideSection(
+      h,
+      "Commands",
+      h.dl.class(COMMANDS).children(
+        props.commandGroups.map((group) =>
+          h.div
+            .key(group.description)
+            .class(COMMAND_ROW)
+            .children(
+              h.dt
+                .class(COMMAND_KEYS)
                 .children(
-                  h.dt
-                    .class(COMMAND_KEYS)
-                    .children(
-                      group.commands.map((command) =>
-                        InlineCode(h, command).key(command),
-                      ),
-                    ),
-                  h.dd.class(COMMAND_TEXT).children(group.description),
+                  group.commands.map((command) =>
+                    InlineCode(h, command).key(command),
+                  ),
                 ),
+              h.dd.class(COMMAND_TEXT).children(group.description),
             ),
-          ),
+        ),
       ),
-      GuideSection(
-        h,
-        "Questions",
-        FaqAccordion(h, props.faqs, model.openQuestion),
-      ),
-    );
+    ),
+    GuideSection(
+      h,
+      "Questions",
+      FaqAccordion(h, props.faqs, model.openQuestion),
+    ),
+  );
 
 // ---------------------------------------------------------------------------
 // Component
@@ -563,10 +548,7 @@ export const BotsPageNoDeps = BotsPageDef.make({
                     "Chat, delegate tasks, and get answers, right inside Discord, Telegram, Slack, WhatsApp, or iMessage.",
                   ),
                 h.a
-                  .attr(
-                    "href",
-                    "/ai-assistant-whatsapp-telegram-imessage",
-                  )
+                  .attr("href", "/ai-assistant-whatsapp-telegram-imessage")
                   .class(HERO_LINK)
                   .children(
                     "What GAIA can do on WhatsApp, Telegram and iMessage",

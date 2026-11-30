@@ -1,27 +1,45 @@
-import { Command, Component, Mount, Query, UiSchema } from "@effect/ui";
+import {
+  Command,
+  Component,
+  Mount,
+  Query,
+  UiSchema,
+  type View,
+} from "@effect/ui";
 import { Html, HtmlCommand } from "@effect/ui/html";
 import type { H } from "@effect/ui/html/Html";
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Api, ApiError } from "../../services/Api";
+import { fixtureRandom } from "./fixture";
 import { greetingNow } from "./greeting";
 import { GLYPHS } from "./icons";
+import {
+  GetChatIntegrations,
+  IntegrationsBanner,
+  integrationsFromResult,
+} from "./integrations";
 import { pickStarterPrompts, type StarterPrompt } from "./starterPrompts";
 
 /**
  * The `/c` chat landing, ported 1:1 from
  * apps/web/src/features/chat/components/interface/ChatPage.tsx,
  * layouts/NewChatLayout.tsx, sections/NewChatSection.tsx,
- * sections/ChatSuggestions.tsx, StarterText.tsx and the composer
+ * sections/ChatSuggestions.tsx, StarterText.tsx, the composer
  * (Composer.tsx, ComposerInput.tsx, ComposerToolbar.tsx, ComposerLeft.tsx,
- * ComposerRight.tsx, SendStopButton.tsx).
+ * ComposerRight.tsx, SendStopButton.tsx) and composer/IntegrationsBanner.tsx.
  *
  * `/c` renders no conversation (`useActiveConversation("")` clears the active
- * id), so the landing is the empty state. The transcript, OpenUI renderer,
- * streamed messages and tool cards belong to `/c/[id]` and are not ported;
- * neither are attachments, the slash command dropdown, the integrations pill,
+ * id), so the landing is the empty state. The transcript, streamed messages
+ * and tool cards belong to `/c/[id]`. Attachments, the slash command dropdown,
  * the paywall notice, the setup checklist banner, the use-case grid, voice
- * mode, or the founder letter. The route report lists what each gap costs.
+ * mode, and the founder letter are not ported; the route report lists what
+ * each gap costs.
+ *
+ * The greeting and starter prompts are cosmetic randomness. `fixture.ts` pins
+ * both through `sessionStorage`, which is how the visual harness makes React
+ * and this port pick the same values; normal renders use the browser clock and
+ * `Math.random`.
  */
 
 /** `/user/me`, narrowed to the two fields the landing renders. */
@@ -68,6 +86,12 @@ const ChatModel = Schema.Struct({
   profession: Schema.String,
   greeting: Schema.String,
   suggestions: Schema.Array(ChatSuggestion),
+  /** The catalog shown in the integrations pill; empty hides the pill. */
+  integrations: Schema.Array(
+    Schema.Struct({ id: Schema.String, name: Schema.String }),
+  ),
+  /** How many of them fit the strip; measured after paint. */
+  visibleIcons: Schema.Number,
   input: Schema.String,
 });
 
@@ -76,6 +100,12 @@ export type ChatModel = typeof ChatModel.Type;
 export const ChatMessage = UiSchema.TaggedEnum({
   NothingChanged: {},
   SyncedUser: { name: Schema.String, profession: Schema.String },
+  SyncedIntegrations: {
+    integrations: Schema.Array(
+      Schema.Struct({ id: Schema.String, name: Schema.String }),
+    ),
+  },
+  FittedIcons: { count: Schema.Number },
   UpdatedInput: { text: Schema.String },
   PressedSuggestion: { prompt: Schema.String },
   PressedSubmit: {},
@@ -86,13 +116,11 @@ export const ChatMessage = UiSchema.TaggedEnum({
   PressedExploreUseCases: {},
 });
 
-type ChatH = H<typeof ChatMessage.Type>;
-
 /**
- * The composer's submit seam. Sending a turn needs the conversation stream and
- * the OpenUI renderer, neither of which is ported, so the Command reports the
- * text and does nothing else. It exists so the submit interaction is testable
- * and so the streaming port has one place to hang the send.
+ * The landing's submit seam. React navigates to `/c/{newConversationId}` and
+ * sends there; this page has no conversation id to send to, so the Command
+ * reports the text and nothing else. The conversation page owns the real
+ * `SendTurn`.
  */
 export class SubmitPrompt extends Command.Service<SubmitPrompt>()(
   "Chat/SubmitPrompt",
@@ -111,8 +139,8 @@ const suggestionOf = (prompt: StarterPrompt): ChatSuggestion => ({
   icon: prompt.icon,
 });
 
-const suggestionsFor = (profession: string): readonly ChatSuggestion[] =>
-  pickStarterPrompts(profession).map(suggestionOf);
+export const suggestionsFor = (profession: string): readonly ChatSuggestion[] =>
+  pickStarterPrompts(profession, fixtureRandom()).map(suggestionOf);
 
 /** HeroUI's `autoFocus` on the composer textarea. */
 export const FocusComposer = Mount.make(
@@ -122,7 +150,7 @@ export const FocusComposer = Mount.make(
     Effect.sync(() => node.focus()).pipe(Effect.as(Component.noop)),
 );
 
-const ComposerTextarea = Html.ref("Chat.ComposerTextarea", "textarea");
+export const ComposerTextarea = Html.ref("Chat.ComposerTextarea", "textarea");
 
 /** `HtmlCommand.focus`'s result is unused; it must still send nothing. */
 const silent = () => Component.noop;
@@ -204,7 +232,7 @@ const icon = <Msg>(h: H<Msg>, name: string, size: number, className?: string) =>
     );
 
 /** apps/web/src/components/shared/icons.tsx: the flat Explore chevron. */
-const ChevronUp = (h: ChatH) =>
+const ChevronUp = <Msg>(h: H<Msg>) =>
   h.svg
     .attr("xmlns", "http://www.w3.org/2000/svg")
     .attr("width", "24")
@@ -229,6 +257,7 @@ const ChevronUp = (h: ChatH) =>
 interface ChatComposerOptions<Msg> {
   readonly input: string;
   readonly streaming: boolean;
+  readonly banner?: View.Content<Msg, never> | null;
   readonly onUpdate: (text: string) => Msg;
   readonly onSubmit: () => Msg;
   readonly onStop: () => Msg;
@@ -364,6 +393,9 @@ export const ChatComposer = <Msg>(
           "searchbar relative transition-[height] z-2 rounded-3xl bg-zinc-800 px-1 pt-1 pb-2",
         )
         .children(
+          // Integrations pill, only on the landing and only once the catalog
+          // lands. It is absolute against the searchbar, as React renders it.
+          options.banner ?? null,
           // The integrations pill, indicators and FilePreview render nothing
           // when the composer is empty.
           h.div.class("relative z-10"),
@@ -377,16 +409,55 @@ export const ChatComposer = <Msg>(
         .class("hidden"),
     );
 
-const Composer = (h: ChatH, model: ChatModel) =>
+/**
+ * The empty-chat landing: greeting, composer with the integrations pill,
+ * suggestions and the use-case button. `/c` and `/c/[id]` both render it:
+ * React switches the conversation route to this layout whenever the stored
+ * transcript is empty, still loading, or missing.
+ */
+export interface ChatLandingModel {
+  readonly greeting: string;
+  readonly suggestions: readonly ChatSuggestion[];
+  readonly integrations: readonly {
+    readonly id: string;
+    readonly name: string;
+  }[];
+  readonly visibleIcons: number;
+  readonly input: string;
+}
+
+export interface ChatLandingHandlers<Msg> {
+  readonly onUpdate: (text: string) => Msg;
+  readonly onSubmit: () => Msg;
+  readonly onStop: () => Msg;
+  readonly onAddContext: () => Msg;
+  readonly onTools: () => Msg;
+  readonly onVoice: () => Msg;
+  readonly onPickSuggestion: (prompt: string) => Msg;
+  readonly onExplore: () => Msg;
+  readonly onFitIcons: (count: number) => Msg;
+}
+
+const Composer = <Msg>(
+  h: H<Msg>,
+  model: ChatLandingModel,
+  handlers: ChatLandingHandlers<Msg>,
+) =>
   ChatComposer(h, {
     input: model.input,
     streaming: false,
-    onUpdate: (text) => ChatMessage.UpdatedInput({ text }),
-    onSubmit: () => ChatMessage.PressedSubmit(),
-    onStop: () => ChatMessage.NothingChanged(),
-    onAddContext: () => ChatMessage.PressedAddContext(),
-    onTools: () => ChatMessage.PressedTools(),
-    onVoice: () => ChatMessage.PressedVoiceMode(),
+    banner: IntegrationsBanner(
+      h,
+      model.integrations,
+      model.visibleIcons,
+      handlers.onFitIcons,
+    ),
+    onUpdate: handlers.onUpdate,
+    onSubmit: handlers.onSubmit,
+    onStop: handlers.onStop,
+    onAddContext: handlers.onAddContext,
+    onTools: handlers.onTools,
+    onVoice: handlers.onVoice,
   });
 
 /**
@@ -419,7 +490,7 @@ const ALLOWED_FILE_TYPES = [
 // New chat
 // ---------------------------------------------------------------------------
 
-const StarterText = (h: ChatH, greeting: string) =>
+const StarterText = <Msg>(h: H<Msg>, greeting: string) =>
   h.div
     .class(
       "inline-flex flex-wrap items-center justify-center text-center font-medium",
@@ -441,7 +512,11 @@ const StarterText = (h: ChatH, greeting: string) =>
       ),
     );
 
-const ChatSuggestions = (h: ChatH, suggestions: readonly ChatSuggestion[]) =>
+const ChatSuggestions = <Msg>(
+  h: H<Msg>,
+  suggestions: readonly ChatSuggestion[],
+  onPick: (prompt: string) => Msg,
+) =>
   h.section
     .attr("aria-label", "Suggested tasks")
     .class("mt-8 w-full max-w-lg")
@@ -452,12 +527,7 @@ const ChatSuggestions = (h: ChatH, suggestions: readonly ChatSuggestion[]) =>
             h.button
               .attr("type", "button")
               .class(SUGGESTION_BUTTON)
-              .on(
-                "click",
-                ChatMessage.PressedSuggestion({
-                  prompt: suggestion.prompt,
-                }),
-              )
+              .on("click", onPick(suggestion.prompt))
               .children(
                 icon(h, suggestion.icon, 18, "shrink-0 text-zinc-500"),
                 suggestion.prompt,
@@ -467,12 +537,51 @@ const ChatSuggestions = (h: ChatH, suggestions: readonly ChatSuggestion[]) =>
       ),
     );
 
-const ExploreUseCases = (h: ChatH) =>
+const ExploreUseCases = <Msg>(h: H<Msg>, onPress: () => Msg) =>
   h.button
     .attr("type", "button")
     .class(EXPLORE_BUTTON)
-    .on("click", ChatMessage.PressedExploreUseCases())
+    .on("click", onPress())
     .children("Explore Use Cases", ChevronUp(h));
+
+export const NewChatBody = <Msg>(
+  h: H<Msg>,
+  model: ChatLandingModel,
+  handlers: ChatLandingHandlers<Msg>,
+) =>
+  h.div.class("h-full space-y-20 overflow-y-auto").children(
+    h.div.class("flex w-full flex-col items-center gap-10 px-4 pb-10").children(
+      // NewChatSection. SetupChecklistBanner (admin + unfinished setup) and
+      // PaywallNotice (non-paid subscriber) render nothing in the resting
+      // page this port matches.
+      h.div
+        .class(
+          "relative flex w-full snap-start flex-col items-center px-4 scrollbar-default",
+        )
+        .children(
+          h.div
+            .class(
+              "flex w-full max-w-7xl flex-col items-center justify-center pt-[12vh] sm:pt-[25vh]",
+            )
+            .children(
+              h.div
+                .class("flex flex-col items-center gap-2")
+                .children(StarterText(h, model.greeting)),
+              h.div
+                .class("mt-12 w-full max-w-7xl")
+                .children(Composer(h, model, handlers)),
+              model.suggestions.length > 0
+                ? ChatSuggestions(
+                    h,
+                    model.suggestions,
+                    handlers.onPickSuggestion,
+                  )
+                : null,
+            ),
+        ),
+      ExploreUseCases(h, handlers.onExplore),
+    ),
+  );
 
 const ChatPageDef = Html.component({
   name: "ChatPage",
@@ -493,6 +602,16 @@ const ChatPageDef = Html.component({
             }),
         }),
     },
+    integrations: {
+      query: GetChatIntegrations,
+      args: () => ({}),
+      onChange: (result) => {
+        const integrations = integrationsFromResult(result);
+        return integrations.length === 0
+          ? ChatMessage.NothingChanged()
+          : ChatMessage.SyncedIntegrations({ integrations });
+      },
+    },
   },
 });
 
@@ -502,6 +621,8 @@ export const ChatPageNoDeps = ChatPageDef.make({
     profession: "",
     greeting: greetingNow(),
     suggestions: suggestionsFor(""),
+    integrations: [],
+    visibleIcons: 0,
     input: "",
   }),
 
@@ -523,6 +644,16 @@ export const ChatPageNoDeps = ChatPageDef.make({
                 ? $.model.suggestions
                 : suggestionsFor(profession),
           }),
+
+    // The icon strip starts with every icon visible, as React's useState(total)
+    // does, and the mount's first measurement corrects it.
+    SyncedIntegrations: ($, { integrations }) =>
+      $.evolve({ integrations, visibleIcons: integrations.length }),
+
+    FittedIcons: ($, { count }) =>
+      count === $.model.visibleIcons
+        ? $.model
+        : $.evolve({ visibleIcons: count }),
 
     UpdatedInput: ($, { text }) => $.evolve({ input: text }),
 
@@ -551,40 +682,24 @@ export const ChatPageNoDeps = ChatPageDef.make({
 
   view: (h, model) =>
     h.div.class("flex h-full min-h-0 flex-col").children(
-      h.div.class("h-full space-y-20 overflow-y-auto").children(
-        h.div
-          .class("flex w-full flex-col items-center gap-10 px-4 pb-10")
-          .children(
-            // NewChatSection. SetupChecklistBanner (admin + unfinished
-            // setup) and PaywallNotice (non-paid subscriber) render
-            // nothing in the resting page this port matches.
-            h.div
-              .class(
-                "relative flex w-full snap-start flex-col items-center px-4 scrollbar-default",
-              )
-              .children(
-                h.div
-                  .class(
-                    "flex w-full max-w-7xl flex-col items-center justify-center pt-[12vh] sm:pt-[25vh]",
-                  )
-                  .children(
-                    h.div
-                      .class("flex flex-col items-center gap-2")
-                      .children(StarterText(h, model.greeting)),
-                    h.div
-                      .class("mt-12 w-full max-w-7xl")
-                      .children(Composer(h, model)),
-                    model.suggestions.length > 0
-                      ? ChatSuggestions(h, model.suggestions)
-                      : null,
-                  ),
-              ),
-            ExploreUseCases(h),
-          ),
-      ),
+      NewChatBody(h, model, {
+        onUpdate: (text) => ChatMessage.UpdatedInput({ text }),
+        onSubmit: () => ChatMessage.PressedSubmit(),
+        onStop: () => ChatMessage.NothingChanged(),
+        onAddContext: () => ChatMessage.PressedAddContext(),
+        onTools: () => ChatMessage.PressedTools(),
+        onVoice: () => ChatMessage.PressedVoiceMode(),
+        onPickSuggestion: (prompt) => ChatMessage.PressedSuggestion({ prompt }),
+        onExplore: () => ChatMessage.PressedExploreUseCases(),
+        onFitIcons: (count) => ChatMessage.FittedIcons({ count }),
+      }),
     ),
 });
 
 export const ChatPage = ChatPageNoDeps.pipe(
-  Component.provide([GetChatUser.layer, SubmitPrompt.layer]),
+  Component.provide([
+    GetChatUser.layer,
+    GetChatIntegrations.layer,
+    SubmitPrompt.layer,
+  ]),
 );

@@ -451,50 +451,44 @@ export const UseCasesPageNoDeps = UseCasesPageDef.make({
     const showExplore =
       filtered.length > 0 && selected !== null && selected !== "workflows";
 
-    return h.div
-      .class("contents")
-      .children(
+    return h.div.class("contents").children(
+      h.div.class("relative z-1 container mx-auto pb-8 px-4 sm:px-6").children(
         h.div
-          .class("relative z-1 container mx-auto pb-8 px-4 sm:px-6")
+          .class("mb-8 text-center")
           .children(
-            h.div
-              .class("mb-8 text-center")
-              .children(
-                h.h1
-                  .class(
-                    "mb-1 font-serif text-4xl sm:text-6xl md:text-8xl font-normal",
-                  )
-                  .children(h.props.heading),
-                h.p
-                  .class("mx-auto max-w-3xl text-lg text-zinc-300/80")
-                  .children(h.props.paragraph),
-              ),
-            h.div
-              .class("w-full")
-              .children(
-                h.h2.class("sr-only").children("Use cases"),
-                h.div
-                  .class(CHIP_ROW)
-                  .attr("tabindex", "0")
-                  .attr("aria-label", "Use case categories")
-                  .children(
-                    h.props.categories.map((category) =>
-                      CategoryChip(h, category, selected === category),
-                    ),
-                  ),
-                showExplore
-                  ? ExploreGrid(h, filtered)
-                  : filtered.length === 0 &&
-                      selected !== null &&
-                      selected !== "workflows"
-                    ? h.div.class("flex h-48 items-center justify-center")
-                    : null,
-                selected === "workflows" ? YourWorkflowsEmpty(h) : null,
-              ),
-            CommunitySection(h, h.props.community),
+            h.h1
+              .class(
+                "mb-1 font-serif text-4xl sm:text-6xl md:text-8xl font-normal",
+              )
+              .children(h.props.heading),
+            h.p
+              .class("mx-auto max-w-3xl text-lg text-zinc-300/80")
+              .children(h.props.paragraph),
           ),
-        PublishCta(h, h.props.cta),
-      );
+        h.div.class("w-full").children(
+          h.h2.class("sr-only").children("Use cases"),
+          h.div
+            .class(CHIP_ROW)
+            .attr("tabindex", "0")
+            .attr("aria-label", "Use case categories")
+            .children(
+              h.props.categories.map((category) =>
+                CategoryChip(h, category, selected === category),
+              ),
+            ),
+          showExplore
+            ? ExploreGrid(h, filtered)
+            : filtered.length === 0 &&
+                selected !== null &&
+                selected !== "workflows"
+              ? h.div.class("flex h-48 items-center justify-center")
+              : null,
+          selected === "workflows" ? YourWorkflowsEmpty(h) : null,
+        ),
+        CommunitySection(h, h.props.community),
+      ),
+      PublishCta(h, h.props.cta),
+    );
   },
 });
 

@@ -1,13 +1,18 @@
+import { Component } from "@effect/ui";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Locator, Story } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { CHECKOUT_EVENT } from "../src/pages/marketing/dodoCheckout";
 import {
+  ConfirmCheckout,
   PricingMessage,
   PricingPageNoDeps,
   type PricingProps,
+  StartProCheckout,
   WatchComparison,
 } from "../src/pages/marketing/PricingPage";
+import { NotifyToast } from "../src/services/Toast";
 
 /**
  * /pricing's contract: the resting catalogue at the monthly price, the same
@@ -141,15 +146,20 @@ it.effect("pricing: the hero, the tabs and both cards render at rest", () =>
       .expect(Locator.attr("src", "/images/icons/macos/slack.webp"))
       .toHaveCount(2);
 
+    // A visitor's CTA is the login link React's router pushes to, not a
+    // button with no handler.
     const subscribe = scene.expect(
-      HtmlLocator.role("button", { name: "Subscribe" }),
+      HtmlLocator.role("link", { name: "Subscribe" }),
     );
-    subscribe.toBeDisabled(false);
+    subscribe.toHaveAttribute("href", "/login?return_url=%2Fpricing");
     subscribe.toHaveStyle({ backgroundColor: "#00bbff", color: "#000000" });
     subscribe.toHaveAttribute("class", /hover:bg-\[color:var\(--hover-bg\)\]/);
     scene
-      .expect(HtmlLocator.role("button", { name: "Talk to the team" }))
-      .toExist();
+      .expect(HtmlLocator.role("link", { name: "Talk to the team" }))
+      .toHaveAttribute(
+        "href",
+        /^\/contact\?type=support&title=Enterprise%20inquiry&description=/,
+      );
 
     // The yearly saving is derived from the two Pro rows.
     scene.expect(Locator.text("2 months free", { exact: true })).toHaveCount(1);
@@ -189,7 +199,7 @@ it.effect("pricing: Yearly reprices the Pro card and keeps the layout", () =>
       .toExist()
       .expect(Locator.text("Billed monthly", { exact: true }))
       .toExist()
-      .expect(HtmlLocator.role("button", { name: "Subscribe" }))
+      .expect(HtmlLocator.role("link", { name: "Subscribe" }))
       .toExist();
   }),
 );
@@ -342,9 +352,10 @@ it.effect(
       );
       cta.toBeDisabled();
       cta.toHaveStyle({ backgroundColor: "#00bbff", color: "#000000" });
+      // Enterprise is a link to the prefilled contact form, never disabled.
       scene
-        .expect(HtmlLocator.role("button", { name: "Talk to the team" }))
-        .toBeDisabled(false);
+        .expect(HtmlLocator.role("link", { name: "Talk to the team" }))
+        .toHaveAttribute("href", /^\/contact\?/);
       scene.expect(Locator.text("Subscribe", { exact: true })).toHaveCount(0);
     }),
 );
@@ -386,4 +397,215 @@ it.effect(
         .expect(Locator.text("Current Plan", { exact: true }))
         .toHaveCount(0);
     }),
+);
+
+// ---------------------------------------------------------------------------
+// Checkout
+// ---------------------------------------------------------------------------
+
+const SIGNED_IN = { user_id: "user-1", email: "ada@heygaia.io" };
+const FREE_PLAN = {
+  is_subscribed: false,
+  plan_type: "free",
+  current_plan: null,
+  subscription: null,
+};
+
+const subscribeButton = () => HtmlLocator.role("button", { name: "Subscribe" });
+
+it.effect(
+  "pricing: a signed-in Subscribe mints the checkout the overlay opens",
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(PricingPageNoDeps, props);
+      scene.expectMount(WatchComparison());
+      scene.loaded("user", SIGNED_IN);
+      scene.loaded("subscription", FREE_PLAN);
+      scene.expect(subscribeButton()).toBeDisabled(false);
+
+      scene.click(subscribeButton());
+
+      scene.expectExact(StartProCheckout);
+      assert.deepStrictEqual(scene.pending[0]?.command.args, {
+        billingCycle: "monthly",
+      });
+
+      // getButtonText's "creating" copy, and the lock isCtaDisabled applies.
+      scene
+        .expect(
+          HtmlLocator.role("button", { name: "Creating subscription..." }),
+        )
+        .toBeDisabled();
+
+      scene.resolve(StartProCheckout, PricingMessage.StartedCheckout());
+      scene
+        .expect(HtmlLocator.role("button", { name: "Checkout open" }))
+        .toBeDisabled();
+    }),
+);
+
+it.effect("pricing: Yearly carries the yearly billing cycle to checkout", () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(PricingPageNoDeps, props);
+    scene.expectMount(WatchComparison());
+    scene.loaded("user", SIGNED_IN);
+    scene.loaded("subscription", FREE_PLAN);
+
+    scene.click(HtmlLocator.role("tab", { name: /Yearly/ }));
+    scene.click(subscribeButton());
+
+    scene.expectExact(StartProCheckout);
+    assert.deepStrictEqual(scene.pending[0]?.command.args, {
+      billingCycle: "yearly",
+    });
+    scene.resolve(StartProCheckout, PricingMessage.StartedCheckout());
+  }),
+);
+
+it.effect("pricing: backing out of the overlay hands the plans back", () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(PricingPageNoDeps, props);
+    scene.expectMount(WatchComparison());
+    scene.loaded("user", SIGNED_IN);
+    scene.loaded("subscription", FREE_PLAN);
+
+    scene.click(subscribeButton());
+    scene.expectExact(StartProCheckout);
+    scene.resolve(StartProCheckout, PricingMessage.StartedCheckout());
+    // A close before pay was pressed is just a close.
+    scene.fireCustomEvent(CHECKOUT_EVENT, {
+      detail: { event_type: "checkout.closed" },
+    });
+
+    scene.expect(subscribeButton()).toBeDisabled(false);
+    scene
+      .expect(Locator.text("Confirming your payment…", { exact: true }))
+      .toHaveCount(0);
+  }),
+);
+
+it.effect(
+  "pricing: a close after the pay button goes to Confirming, then settles",
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(PricingPageNoDeps, props);
+      scene.expectMount(WatchComparison());
+      scene.loaded("user", SIGNED_IN);
+      scene.loaded("subscription", FREE_PLAN);
+
+      scene.click(subscribeButton());
+      scene.resolve(StartProCheckout, PricingMessage.StartedCheckout());
+      scene.fireCustomEvent(CHECKOUT_EVENT, {
+        detail: { event_type: "checkout.pay_button_clicked" },
+      });
+      scene.fireCustomEvent(CHECKOUT_EVENT, {
+        detail: { event_type: "checkout.closed" },
+      });
+
+      // CheckoutConfirming replaces the button while the webhook lands.
+      scene
+        .expect(Locator.text("Confirming your payment…", { exact: true }))
+        .toExist();
+      scene.expect(subscribeButton()).toHaveCount(0);
+      scene.expectExact(ConfirmCheckout);
+      assert.deepStrictEqual(scene.pending[0]?.command.args, {
+        dismissed: true,
+      });
+
+      scene.resolve(ConfirmCheckout, PricingMessage.CheckoutConfirmed());
+      scene.expect(subscribeButton()).toBeDisabled(false);
+    }),
+);
+
+it.effect("pricing: a redirect confirms the charge with the long budget", () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(PricingPageNoDeps, props);
+    scene.expectMount(WatchComparison());
+    scene.loaded("user", SIGNED_IN);
+    scene.loaded("subscription", FREE_PLAN);
+
+    scene.click(subscribeButton());
+    scene.resolve(StartProCheckout, PricingMessage.StartedCheckout());
+    scene.fireCustomEvent(CHECKOUT_EVENT, {
+      detail: { event_type: "checkout.redirect" },
+    });
+
+    scene.expectExact(ConfirmCheckout);
+    assert.deepStrictEqual(scene.pending[0]?.command.args, {
+      dismissed: false,
+    });
+
+    // Past the budget with nothing landed: React hands the plans back.
+    scene.resolve(ConfirmCheckout, PricingMessage.CheckoutUnconfirmed());
+    scene.expect(subscribeButton()).toBeDisabled(false);
+  }),
+);
+
+it.effect("pricing: an overlay error paints React's inline message", () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(PricingPageNoDeps, props);
+    scene.expectMount(WatchComparison());
+    scene.loaded("user", SIGNED_IN);
+    scene.loaded("subscription", FREE_PLAN);
+
+    scene.click(subscribeButton());
+    scene.resolve(StartProCheckout, PricingMessage.StartedCheckout());
+    scene.fireCustomEvent(CHECKOUT_EVENT, {
+      detail: { event_type: "checkout.link_expired" },
+    });
+
+    scene
+      .expect(Locator.text("That checkout link expired. Please try again."))
+      .toExist();
+    scene.expect(subscribeButton()).toBeDisabled(false);
+  }),
+);
+
+it.effect("pricing: a failed session start shows its message and unlocks", () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(PricingPageNoDeps, props);
+    scene.expectMount(WatchComparison());
+    scene.loaded("user", SIGNED_IN);
+    scene.loaded("subscription", FREE_PLAN);
+
+    scene.click(subscribeButton());
+    scene.resolve(
+      StartProCheckout,
+      PricingMessage.CheckoutFailed({
+        message: "Payments are not configured",
+      }),
+    );
+
+    scene.expect(Locator.text("Payments are not configured")).toExist();
+    scene.expect(subscribeButton()).toBeDisabled(false);
+  }),
+);
+
+it.effect("pricing: Switch Plan explains itself instead of checking out", () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(PricingPageNoDeps, props);
+    story.loaded("user", SIGNED_IN);
+    story.loaded("subscription", {
+      is_subscribed: true,
+      plan_type: "free",
+      current_plan: { name: "Enterprise" },
+      subscription: { status: "active" },
+    });
+
+    story.send(
+      PricingMessage.PressedSubscribe({
+        billingCycle: "monthly",
+        viewerState: "subscribedElsewhere",
+      }),
+    );
+
+    story.expectExact(NotifyToast);
+    assert.deepStrictEqual(story.pending[0]?.command.args, {
+      kind: "info",
+      message:
+        "Please cancel your current subscription before subscribing to a different plan",
+    });
+    assert.strictEqual(story.model.checkoutPhase, "idle");
+    story.resolve(NotifyToast, Component.noop);
+  }),
 );

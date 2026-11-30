@@ -3,11 +3,14 @@ import { Locator, Story } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect } from "effect";
 import {
-  BotsMessage,
   BotsPageNoDeps,
   type BotsProps,
 } from "../src/pages/marketing/BotsPage";
-import { BrandPageNoDeps } from "../src/pages/marketing/BrandPage";
+import {
+  BrandMessage,
+  BrandPageNoDeps,
+  CopyColor,
+} from "../src/pages/marketing/BrandPage";
 import {
   CliMessage,
   CliPageNoDeps,
@@ -15,12 +18,13 @@ import {
   PositionTabCursor,
 } from "../src/pages/marketing/CliPage";
 import {
-  DownloadPageNoDeps,
   type DesktopRelease,
+  DownloadPageNoDeps,
 } from "../src/pages/marketing/DownloadPage";
 import {
   PaymentMessage,
   PaymentSuccessPageNoDeps,
+  receiptDetails,
   retryDelays,
   VerifyOnMount,
 } from "../src/pages/marketing/PaymentSuccessPage";
@@ -31,6 +35,43 @@ import {
  * and a representative paragraph, not every sentence: a wording change that
  * moves layout fails the pixel gate.
  */
+
+it("receipt details read the verified subscription rows", () => {
+  assert.deepStrictEqual(
+    receiptDetails({
+      current_plan: null,
+      is_subscribed: true,
+      subscription: {
+        dodo_subscription_id: "sub_fixture_0001",
+        recurring_pre_tax_amount: 3000,
+        currency: "USD",
+        next_billing_date: "2027-12-01T00:00:00.000Z",
+        previous_billing_date: "2026-12-01T00:00:00.000Z",
+        quantity: 1,
+      },
+    }),
+    {
+      planName: undefined,
+      amount: 3000,
+      currency: "USD",
+      billingPeriod: undefined,
+      nextBillingDate: "2027-12-01T00:00:00.000Z",
+      subscriptionRef: "sub_fixture_0001",
+      purchasedAt: "2026-12-01T00:00:00.000Z",
+      quantity: 1,
+    },
+  );
+  assert.deepStrictEqual(receiptDetails({ is_subscribed: false }), {
+    planName: undefined,
+    amount: null,
+    currency: undefined,
+    billingPeriod: undefined,
+    nextBillingDate: null,
+    subscriptionRef: null,
+    purchasedAt: null,
+    quantity: undefined,
+  });
+});
 
 const RELEASE: DesktopRelease = {
   tag: "desktop-v0.3.0",
@@ -84,7 +125,10 @@ const CLI_PROPS: CliProps = {
     { label: "One AI provider", detail: "A key from OpenAI." },
   ],
   faqs: [
-    { question: "Is self-hosting GAIA free?", answer: "For personal use, yes." },
+    {
+      question: "Is self-hosting GAIA free?",
+      answer: "For personal use, yes.",
+    },
     { question: "Do I need an API key?", answer: "You need one AI provider." },
   ],
   selfHostDocsUrl: "https://docs.heygaia.io/self-hosting/walkthrough",
@@ -162,7 +206,10 @@ const BOTS_PROPS: BotsProps = {
     },
   ],
   commandGroups: [
-    { commands: ["/gaia"], description: "Ask GAIA anything as a slash command" },
+    {
+      commands: ["/gaia"],
+      description: "Ask GAIA anything as a slash command",
+    },
     { commands: ["/status"], description: "Check whether this chat is linked" },
   ],
   faqs: [
@@ -179,17 +226,25 @@ const BOTS_PROPS: BotsProps = {
 
 const PAYMENT_USER = { user_id: "u1", email: "ada@heygaia.io" };
 
+const NO_SUBSCRIPTION = {
+  current_plan: null,
+  is_subscribed: false,
+  subscription: null,
+};
+
 // ---------------------------------------------------------------------------
 // /brand
 // ---------------------------------------------------------------------------
 
-it.effect("brand: the page starts on its empty Model and asks for nothing", () =>
-  Effect.gen(function* () {
-    const story = yield* Story.make(BrandPageNoDeps, {});
+it.effect(
+  "brand: the page starts on its empty Model and asks for nothing",
+  () =>
+    Effect.gen(function* () {
+      const story = yield* Story.make(BrandPageNoDeps, {});
 
-    assert.deepStrictEqual(story.model, {});
-    assert.deepStrictEqual(story.queryInfo, []);
-  }),
+      assert.deepStrictEqual(story.model, { copiedHex: "" });
+      assert.deepStrictEqual(story.queryInfo, []);
+    }),
 );
 
 it.effect("brand: the hero, the download control and every asset group", () =>
@@ -210,13 +265,20 @@ it.effect("brand: the hero, the download control and every asset group", () =>
       )
       .toHaveText("GAIA Logo and Brand Assets");
 
-    // The one control above the fold: a HeroUI primary button with its glyph.
-    scene
-      .expect(HtmlLocator.role("button", { name: "Download All Assets" }))
-      .toHaveAttribute(
-        "class",
-        /bg-primary text-primary-foreground data-\[hover=true\]:opacity-hover/,
-      );
+    // The one control above the fold: the same HeroUI primary button as an
+    // anchor that downloads the archive React's handler pointed at.
+    const downloadAll = scene.expect(
+      HtmlLocator.role("link", { name: "Download All Assets" }),
+    );
+    downloadAll.toHaveAttribute("href", "/brand/brand-assets.zip");
+    downloadAll.toHaveAttribute(
+      "download",
+      "the-experience-company-brand-assets.zip",
+    );
+    downloadAll.toHaveAttribute(
+      "class",
+      /bg-primary text-primary-foreground data-\[hover=true\]:opacity-hover/,
+    );
 
     for (const heading of [
       "GAIA Logo",
@@ -233,10 +295,7 @@ it.effect("brand: the hero, the download control and every asset group", () =>
     // Nine previews: one logo, two wordmarks, two company logos and four more.
     scene
       .expect(
-        Locator.inside(
-          Locator.attr("class", "space-y-24"),
-          Locator.tag("img"),
-        ),
+        Locator.inside(Locator.attr("class", "space-y-24"), Locator.tag("img")),
       )
       .toHaveCount(9);
     scene.expect(Locator.attr("src", "/brand/gaia_logo.svg")).toHaveCount(1);
@@ -252,18 +311,32 @@ it.effect("brand: the hero, the download control and every asset group", () =>
       )
       .toExist();
 
-    // Every format button keeps its hover-only box.
+    // Every format button keeps its hover-only box, and each is the
+    // `<a download>` React's handler minted.
     scene
       .expect(
         Locator.attr(
           "class",
-          "absolute bottom-4 right-4 flex gap-2 transition-opacity duration-300 opacity-0",
+          "absolute bottom-4 right-4 flex gap-2 transition-opacity duration-300 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
         ),
       )
       .toHaveCount(9);
+    const svg = scene.expect(Locator.attr("href", "/brand/gaia_logo.svg"));
+    svg.toHaveAttribute("download", "gaia_logo.svg");
+    svg.toHaveAttribute("class", /bg-default text-default-foreground/);
     scene
-      .expect(HtmlLocator.role("button", { name: ".svg" }))
-      .toExist();
+      .expect(Locator.attr("href", "/brand/experience_logo_black.svg"))
+      .toHaveAttribute("download", "experience_logo_black.svg");
+    scene
+      .expect(Locator.attr("href", "/brand/experience_logo_white.svg"))
+      .toHaveAttribute("download", "experience_logo_white.svg");
+    // One PNG link per raster asset, each named after its file.
+    scene
+      .expect(Locator.attr("download", "gaia_logo.png"))
+      .toHaveAttribute("href", "/brand/gaia_logo.png");
+    scene
+      .expect(Locator.attr("download", "experience_full_wordmark_white.png"))
+      .toHaveAttribute("href", "/brand/experience_full_wordmark_white.png");
 
     // Colour swatches are painted cards, not HeroUI buttons.
     scene
@@ -276,6 +349,43 @@ it.effect("brand: the hero, the download control and every asset group", () =>
     scene
       .expect(HtmlLocator.role("link", { name: "contact us" }))
       .toHaveAttribute("href", "/contact");
+  }),
+);
+
+it.effect("brand: a colour card copies its hex and ticks for two seconds", () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(BrandPageNoDeps, {});
+    const primary = HtmlLocator.role("button", { name: /Primary Blue/ });
+
+    scene.click(primary);
+
+    scene.expectExact(CopyColor);
+    assert.deepStrictEqual(scene.pending[0]?.command.args, { hex: "#00BBFF" });
+
+    scene.resolve(CopyColor, BrandMessage.CopiedColor({ hex: "#00BBFF" }));
+
+    // The vanished "Copy" is the tick, as React's `copied` state swaps them.
+    scene.expect(Locator.attr("class", "h-4 w-4 text-success")).toHaveCount(1);
+    scene.expect(Locator.text("Copy", { exact: true })).toHaveCount(2);
+  }),
+);
+
+it.effect("brand: the copy tick lapses back to the resting copy", () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(BrandPageNoDeps, {});
+    story.send(BrandMessage.CopiedColor({ hex: "#00BBFF" }));
+    assert.strictEqual(story.model.copiedHex, "#00BBFF");
+
+    story.send(BrandMessage.CopyLapsed());
+    assert.strictEqual(story.model.copiedHex, "");
+  }),
+);
+
+it.effect("brand: a refused copy leaves the card alone for the toast", () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(BrandPageNoDeps, {});
+    story.send(BrandMessage.FailedCopy());
+    assert.strictEqual(story.model.copiedHex, "");
   }),
 );
 
@@ -295,72 +405,75 @@ it.effect("download: the loading frame before the release resolves", () =>
     // Node has no window, so the platform is unknown and macOS leads.
     scene.expect(Locator.attr("data-loading", "true")).toHaveCount(3);
     scene
-      .expect(
-        HtmlLocator.role("button", { name: /Download for macOS/ }),
-      )
+      .expect(HtmlLocator.role("button", { name: /Download for macOS/ }))
       .toHaveAttribute("class", /opacity-disabled pointer-events-none/);
-    scene
-      .expect(Locator.text("Download for macOS", { exact: true }))
-      .toExist();
+    scene.expect(Locator.text("Download for macOS", { exact: true })).toExist();
   }),
 );
 
-it.effect("download: the released binaries, arch labels and releases links", () =>
-  Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(DownloadPageNoDeps, {});
-    scene.loaded("release", RELEASE);
+it.effect(
+  "download: the released binaries, arch labels and releases links",
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(DownloadPageNoDeps, {});
+      scene.loaded("release", RELEASE);
 
-    // macOS is primary, so its two binaries get the arch chooser.
-    scene
-      .expect(HtmlLocator.role("link", { name: "Download for macOS (Intel)" }))
-      .toHaveAttribute("href", "https://example.test/GAIA-x64.dmg");
-    scene
-      .expect(Locator.attr("aria-label", "macOS architecture options"))
-      .toExist();
-    scene
-      .expect(
-        Locator.attr(
-          "class",
-          "inline-flex items-center justify-center h-auto",
-        ),
-      )
-      .toExist();
-
-    // Windows ships both binaries; Linux publishes only x64 in this release.
-    scene
-      .expect(HtmlLocator.role("link", { name: "Windows (x64)" }))
-      .toHaveAttribute("href", "https://example.test/GAIA-x64.exe");
-    scene
-      .expect(HtmlLocator.role("link", { name: "Linux" }))
-      .toHaveAttribute("href", "https://example.test/GAIA-x86_64.AppImage");
-
-    for (const heading of [
-      "Download for Desktop",
-      "Mobile Apps",
-      "Get Started on the Web",
-    ]) {
+      // macOS is primary, so its two binaries get the arch chooser.
       scene
-        .expect(HtmlLocator.role("heading", { name: heading, level: 2 }))
+        .expect(
+          HtmlLocator.role("link", { name: "Download for macOS (Intel)" }),
+        )
+        .toHaveAttribute("href", "https://example.test/GAIA-x64.dmg");
+      scene
+        .expect(Locator.attr("aria-label", "macOS architecture options"))
         .toExist();
-    }
-    scene
-      .expect(Locator.attr("src", "/images/screenshots/desktop_dock.webp"))
-      .toExist();
-    scene.expect(Locator.attr("alt", "GAIA Desktop App png")).toExist();
+      scene
+        .expect(
+          Locator.attr(
+            "class",
+            "inline-flex items-center justify-center h-auto",
+          ),
+        )
+        .toExist();
 
-    scene
-      .expect(HtmlLocator.role("link", { name: /All releases/ }))
-      .toHaveAttribute("href", "https://github.com/theexperiencecompany/gaia/releases");
-    scene
-      .expect(HtmlLocator.role("link", { name: /Release Notes/ }))
-      .toHaveCount(3);
-    scene
-      .expect(HtmlLocator.role("link", { name: "Get Started" }))
-      .toHaveAttribute("href", "/signup");
+      // Windows ships both binaries; Linux publishes only x64 in this release.
+      scene
+        .expect(HtmlLocator.role("link", { name: "Windows (x64)" }))
+        .toHaveAttribute("href", "https://example.test/GAIA-x64.exe");
+      scene
+        .expect(HtmlLocator.role("link", { name: "Linux" }))
+        .toHaveAttribute("href", "https://example.test/GAIA-x86_64.AppImage");
 
-    // The mobile app buttons stay disabled with their store glyphs.
-    scene.expect(Locator.attr("aria-disabled", "true")).toHaveCount(2);
-  }),
+      for (const heading of [
+        "Download for Desktop",
+        "Mobile Apps",
+        "Get Started on the Web",
+      ]) {
+        scene
+          .expect(HtmlLocator.role("heading", { name: heading, level: 2 }))
+          .toExist();
+      }
+      scene
+        .expect(Locator.attr("src", "/images/screenshots/desktop_dock.webp"))
+        .toExist();
+      scene.expect(Locator.attr("alt", "GAIA Desktop App png")).toExist();
+
+      scene
+        .expect(HtmlLocator.role("link", { name: /All releases/ }))
+        .toHaveAttribute(
+          "href",
+          "https://github.com/theexperiencecompany/gaia/releases",
+        );
+      scene
+        .expect(HtmlLocator.role("link", { name: /Release Notes/ }))
+        .toHaveCount(3);
+      scene
+        .expect(HtmlLocator.role("link", { name: "Get Started" }))
+        .toHaveAttribute("href", "/signup");
+
+      // The mobile app buttons stay disabled with their store glyphs.
+      scene.expect(Locator.attr("aria-disabled", "true")).toHaveCount(2);
+    }),
 );
 
 // ---------------------------------------------------------------------------
@@ -431,9 +544,7 @@ it.effect("cli: the hero, the three steps and the install command", () =>
       "Run one command",
       "Open GAIA and finish setup",
     ]) {
-      scene
-        .expect(HtmlLocator.role("heading", { name, level: 3 }))
-        .toExist();
+      scene.expect(HtmlLocator.role("heading", { name, level: 3 })).toExist();
     }
 
     scene
@@ -457,9 +568,7 @@ it.effect("cli: the tabs and the first answer open", () =>
     scene
       .expect(Locator.attr("aria-selected", "true"))
       .toHaveAttribute("data-key", "installer");
-    scene
-      .expect(Locator.text("Installer", { exact: true }))
-      .toExist();
+    scene.expect(Locator.text("Installer", { exact: true })).toExist();
     scene.expect(Locator.attr("class", "inline-flex pb-0 mb-0")).toExist();
 
     // Four panels, three of them collapsed by the theme's inert rule.
@@ -542,10 +651,14 @@ it.effect("bots: the stacked icons, every card and the guide", () =>
       .expect(Locator.attr("src", "/images/icons/macos/discord.webp"))
       .toExist();
 
-    for (const name of ["Discord", "Telegram", "Slack", "WhatsApp", "iMessage"]) {
-      scene
-        .expect(HtmlLocator.role("heading", { name, level: 2 }))
-        .toExist();
+    for (const name of [
+      "Discord",
+      "Telegram",
+      "Slack",
+      "WhatsApp",
+      "iMessage",
+    ]) {
+      scene.expect(HtmlLocator.role("heading", { name, level: 2 })).toExist();
     }
 
     // Hosted cards link to the bots; the internal one stays in the app.
@@ -561,9 +674,7 @@ it.effect("bots: the stacked icons, every card and the guide", () =>
 
     // No setup command on a hosted deployment.
     scene
-      .expect(
-        Locator.text("Not set up on this instance. On the server, run:"),
-      )
+      .expect(Locator.text("Not set up on this instance. On the server, run:"))
       .toHaveCount(0);
 
     for (const title of ["Link your account", "Commands", "Questions"]) {
@@ -610,15 +721,11 @@ it.effect("bots: a self-hosted card offers the command that adds its bot", () =>
     });
 
     scene
-      .expect(
-        Locator.text("Not set up on this instance. On the server, run:"),
-      )
+      .expect(Locator.text("Not set up on this instance. On the server, run:"))
       .toExist();
     scene.expect(Locator.text("gaia bots add telegram")).toExist();
     scene
-      .expect(
-        Locator.text("Chatting through the bots needs GAIA Pro."),
-      )
+      .expect(Locator.text("Chatting through the bots needs GAIA Pro."))
       .toHaveCount(0);
   }),
 );
@@ -643,9 +750,13 @@ it.effect("payment: the verifying card while Dodo is checked", () =>
     const scene = yield* HtmlScene.make(PaymentSuccessPageNoDeps, {
       subscriptionId: null,
     });
-    scene.given({ status: "verifying", errorMessage: null }, {
-      user: PAYMENT_USER,
-    });
+    scene.given(
+      { status: "verifying", errorMessage: null },
+      {
+        subscription: NO_SUBSCRIPTION,
+        user: PAYMENT_USER,
+      },
+    );
     scene.expectMount(VerifyOnMount());
 
     scene
@@ -693,6 +804,7 @@ it.effect("payment: a confirmed payment offers the chat link", () =>
     const story = yield* Story.make(PaymentSuccessPageNoDeps, {
       subscriptionId: null,
     });
+    story.keepPending("subscription");
     story.keepPending("user");
 
     story.send(PaymentMessage.Verified());
@@ -702,17 +814,64 @@ it.effect("payment: a confirmed payment offers the chat link", () =>
     const scene = yield* HtmlScene.make(PaymentSuccessPageNoDeps, {
       subscriptionId: null,
     });
-    scene.given({ status: "success", errorMessage: null }, {
-      user: PAYMENT_USER,
-    });
+    scene.given(
+      { status: "success", errorMessage: null },
+      {
+        subscription: NO_SUBSCRIPTION,
+        user: PAYMENT_USER,
+      },
+    );
     scene.expectMount(VerifyOnMount());
 
     scene
-      .expect(HtmlLocator.role("heading", { name: "Welcome to GAIA", level: 1 }))
+      .expect(
+        HtmlLocator.role("heading", { name: "Welcome to GAIA", level: 1 }),
+      )
       .toExist();
     scene
       .expect(HtmlLocator.role("link", { name: /Continue to chat/ }))
       .toHaveAttribute("href", "/c");
+  }),
+);
+
+it.effect("payment: a confirmed subscription prints the receipt", () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(PaymentSuccessPageNoDeps, {
+      subscriptionId: "sub_1",
+    });
+    scene.given(
+      { status: "success", errorMessage: null },
+      {
+        subscription: {
+          current_plan: null,
+          is_subscribed: true,
+          subscription: {
+            dodo_subscription_id: "sub_fixture_0001",
+            recurring_pre_tax_amount: 3000,
+            currency: "USD",
+            next_billing_date: "2027-12-01T00:00:00.000Z",
+            previous_billing_date: "2026-12-01T00:00:00.000Z",
+            quantity: 1,
+          },
+        },
+        user: PAYMENT_USER,
+      },
+    );
+    scene.expectMount(VerifyOnMount());
+
+    scene
+      .expect(
+        HtmlLocator.role("heading", { name: "Welcome to GAIA", level: 1 }),
+      )
+      .toExist();
+    scene
+      .expect(Locator.attr("aria-label", "Receipt printer"))
+      .toHaveAttribute("data-stage", "complete");
+    scene.expect(Locator.text("Order complete")).toExist();
+    scene.expect(Locator.text("$30.00")).toExist();
+    scene.expect(Locator.text("sub_fixture_0001")).toExist();
+    scene.expect(Locator.text("Dec 1, 2026")).toExist();
+    scene.expect(Locator.text("Dec 1, 2027")).toExist();
   }),
 );
 
@@ -723,7 +882,10 @@ it.effect("payment: an unfinished onboarding sends the buyer to it", () =>
     });
     scene.given(
       { status: "success", errorMessage: null },
-      { user: { ...PAYMENT_USER, onboarding: { completed: false } } },
+      {
+        subscription: NO_SUBSCRIPTION,
+        user: { ...PAYMENT_USER, onboarding: { completed: false } },
+      },
     );
     scene.expectMount(VerifyOnMount());
 
@@ -733,49 +895,51 @@ it.effect("payment: an unfinished onboarding sends the buyer to it", () =>
   }),
 );
 
-it.effect("payment: a failed verification names the reason and offers a retry", () =>
-  Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(PaymentSuccessPageNoDeps, {
-      subscriptionId: "sub_1",
-    });
-    scene.given(
-      {
-        status: "error",
-        errorMessage:
-          "We couldn't verify your payment. Please try checking out again.",
-      },
-      { user: PAYMENT_USER },
-    );
-    scene.expectMount(VerifyOnMount());
+it.effect(
+  "payment: a failed verification names the reason and offers a retry",
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(PaymentSuccessPageNoDeps, {
+        subscriptionId: "sub_1",
+      });
+      scene.given(
+        {
+          status: "error",
+          errorMessage:
+            "We couldn't verify your payment. Please try checking out again.",
+        },
+        { subscription: NO_SUBSCRIPTION, user: PAYMENT_USER },
+      );
+      scene.expectMount(VerifyOnMount());
 
-    scene
-      .expect(
-        HtmlLocator.role("heading", {
-          name: "Payment not completed",
-          level: 1,
-        }),
-      )
-      .toExist();
-    scene
-      .expect(
-        Locator.text(
-          "We couldn't verify your payment. Please try checking out again.",
-        ),
-      )
-      .toExist();
-    scene
-      .expect(
-        Locator.attr(
-          "class",
-          "mx-auto mb-5 flex size-16 items-center justify-center rounded-full bg-red-500/15",
-        ),
-      )
-      .toExist();
-    scene
-      .expect(HtmlLocator.role("link", { name: /Try again/ }))
-      .toHaveAttribute("href", "/pricing");
-    scene
-      .expect(HtmlLocator.role("link", { name: "Back to pricing" }))
-      .toHaveAttribute("href", "/pricing");
-  }),
+      scene
+        .expect(
+          HtmlLocator.role("heading", {
+            name: "Payment not completed",
+            level: 1,
+          }),
+        )
+        .toExist();
+      scene
+        .expect(
+          Locator.text(
+            "We couldn't verify your payment. Please try checking out again.",
+          ),
+        )
+        .toExist();
+      scene
+        .expect(
+          Locator.attr(
+            "class",
+            "mx-auto mb-5 flex size-16 items-center justify-center rounded-full bg-red-500/15",
+          ),
+        )
+        .toExist();
+      scene
+        .expect(HtmlLocator.role("link", { name: /Try again/ }))
+        .toHaveAttribute("href", "/pricing");
+      scene
+        .expect(HtmlLocator.role("link", { name: "Back to pricing" }))
+        .toHaveAttribute("href", "/pricing");
+    }),
 );

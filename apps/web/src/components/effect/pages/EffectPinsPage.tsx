@@ -9,10 +9,12 @@ const PINS_PROPS = {};
  * inside the client bundle rather than passed from a Server Component. */
 export function EffectPinsPage({ apiBaseUrl }: { apiBaseUrl: string }) {
   return (
-    <EffectRoot
-      component={PinsPage}
-      props={PINS_PROPS}
-      apiBaseUrl={apiBaseUrl}
-    />
+    <div className="h-full">
+      <EffectRoot
+        component={PinsPage}
+        props={PINS_PROPS}
+        apiBaseUrl={apiBaseUrl}
+      />
+    </div>
   );
 }

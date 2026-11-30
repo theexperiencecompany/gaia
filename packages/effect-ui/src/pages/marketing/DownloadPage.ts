@@ -5,6 +5,7 @@ import type { H } from "@effect/ui/html/Html";
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Api, ApiError } from "../../services/Api";
+import { dispatchToast } from "../../services/Toast";
 import { UtilityIcon } from "./utilityIcons";
 
 /**
@@ -56,6 +57,22 @@ const DesktopRelease = Schema.Struct({
 
 export type DesktopRelease = typeof DesktopRelease.Type;
 
+/**
+ * The toast React's typed client fires for this GET: the error envelope's
+ * `message` when the API sent one, else its generic GET copy.
+ */
+const releaseErrorMessage = (error: ApiError): string => {
+  try {
+    const parsed = JSON.parse(error.message) as { message?: unknown };
+    if (typeof parsed.message === "string" && parsed.message !== "") {
+      return parsed.message;
+    }
+  } catch {
+    // A transport error has no envelope.
+  }
+  return "Failed to fetch data";
+};
+
 class GetLatestDesktopRelease extends Query.Service<GetLatestDesktopRelease>()(
   "Marketing/GetLatestDesktopRelease",
   {
@@ -69,11 +86,20 @@ class GetLatestDesktopRelease extends Query.Service<GetLatestDesktopRelease>()(
     Effect.gen(function* () {
       const api = yield* Api;
       return () =>
-        api.request(
-          "/desktop/releases/latest",
-          { method: "GET" },
-          DesktopRelease,
-        );
+        api
+          .request(
+            "/desktop/releases/latest",
+            { method: "GET" },
+            DesktopRelease,
+          )
+          .pipe(
+            Effect.tapError((error) =>
+              dispatchToast({
+                kind: "error",
+                message: releaseErrorMessage(error),
+              }),
+            ),
+          );
     }),
   );
 }
@@ -259,18 +285,15 @@ const BUTTON_BASE =
   "z-0 group relative inline-flex items-center justify-center box-border appearance-none select-none whitespace-nowrap font-normal subpixel-antialiased overflow-hidden tap-highlight-transparent transform-gpu data-[pressed=true]:scale-[0.97] cursor-pointer outline-solid outline-transparent data-[focus-visible=true]:z-10 data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-focus data-[focus-visible=true]:outline-offset-2";
 
 // `button({ size: "md" })`: the desktop buttons' default variant and colour.
-const BUTTON_SOLID =
-  `${BUTTON_BASE} px-4 min-w-20 h-10 text-small gap-2 rounded-medium [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-default text-default-foreground data-[hover=true]:opacity-hover`;
-const BUTTON_FLAT =
-  `${BUTTON_BASE} px-4 min-w-20 h-10 text-small gap-2 rounded-medium [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-default/40 text-default-700 data-[hover=true]:opacity-hover`;
-const BUTTON_FLAT_DISABLED =
-  `${BUTTON_BASE} px-4 min-w-20 h-10 text-small gap-2 rounded-medium opacity-disabled pointer-events-none [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-default/40 text-default-700 data-[hover=true]:opacity-hover`;
-const BUTTON_SOLID_ICON =
-  `${BUTTON_BASE} text-small gap-2 rounded-medium px-0 !gap-0 transition-transform-colors-opacity motion-reduce:transition-none bg-default text-default-foreground min-w-10 w-10 h-10 data-[hover=true]:opacity-hover`;
-const BUTTON_FLAT_ICON =
-  `${BUTTON_BASE} text-small gap-2 rounded-medium px-0 !gap-0 transition-transform-colors-opacity motion-reduce:transition-none bg-default/40 text-default-700 min-w-10 w-10 h-10 data-[hover=true]:opacity-hover`;
-// A `ButtonGroup` child carries HeroUI's in-group radius neutraliser.
-const BUTTON_IN_GROUP = "[&:not(:first-child):not(:last-child)]:rounded-none";
+const BUTTON_SOLID = `${BUTTON_BASE} px-4 min-w-20 h-10 text-small gap-2 rounded-medium [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-default text-default-foreground data-[hover=true]:opacity-hover`;
+const BUTTON_FLAT = `${BUTTON_BASE} px-4 min-w-20 h-10 text-small gap-2 rounded-medium [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-default/40 text-default-700 data-[hover=true]:opacity-hover`;
+const BUTTON_FLAT_DISABLED = `${BUTTON_BASE} px-4 min-w-20 h-10 text-small gap-2 rounded-medium opacity-disabled pointer-events-none [&>svg]:max-w-[theme(spacing.8)] transition-transform-colors-opacity motion-reduce:transition-none bg-default/40 text-default-700 data-[hover=true]:opacity-hover`;
+const BUTTON_SOLID_ICON = `${BUTTON_BASE} text-small gap-2 rounded-medium px-0 !gap-0 transition-transform-colors-opacity motion-reduce:transition-none bg-default text-default-foreground min-w-10 w-10 h-10 data-[hover=true]:opacity-hover`;
+const BUTTON_FLAT_ICON = `${BUTTON_BASE} text-small gap-2 rounded-medium px-0 !gap-0 transition-transform-colors-opacity motion-reduce:transition-none bg-default/40 text-default-700 min-w-10 w-10 h-10 data-[hover=true]:opacity-hover`;
+// HeroUI's `ButtonGroup` neutralises each child's own radius and rounds only
+// the group's outer corners.
+const BUTTON_IN_GROUP =
+  "rounded-none first:rounded-s-medium last:rounded-e-medium";
 
 // `chip({ variant: "flat", color: "success" | "warning" })`, size md.
 const CHIP_SUCCESS =
@@ -297,7 +320,8 @@ const CTA_STYLE = {
 
 // The Spinner HeroUI paints inside a loading button of size md: size sm,
 // `color="current"`.
-const SPINNER_BASE = "relative inline-flex flex-col gap-2 items-center justify-center";
+const SPINNER_BASE =
+  "relative inline-flex flex-col gap-2 items-center justify-center";
 const SPINNER_WRAPPER = "relative flex w-5 h-5";
 const SPINNER_CIRCLE_1 =
   "absolute w-full h-full rounded-full border-2 border-b-current animate-spinner-ease-spin border-solid border-t-transparent border-l-transparent border-r-transparent";
@@ -314,13 +338,11 @@ const SECTION = "relative z-10 w-full max-w-5xl px-4 sm:px-6 py-16";
 const SECTION_GRID = "grid grid-cols-1 items-center gap-8 md:grid-cols-2";
 const IMAGE_BOX =
   "relative aspect-video w-full overflow-hidden rounded-4xl bg-zinc-900";
-const SECTION_CONTENT =
-  "flex flex-col items-center gap-6 text-center";
+const SECTION_CONTENT = "flex flex-col items-center gap-6 text-center";
 const SECTION_TITLE = "text-5xl font-medium text-white font-serif";
 const SECTION_COPY = "text-sm text-zinc-400";
 const SECTION_LINKS = "flex items-center gap-4 text-sm text-zinc-500";
-const SECTION_LINK =
-  "flex items-center gap-1 transition hover:text-zinc-300";
+const SECTION_LINK = "flex items-center gap-1 transition hover:text-zinc-300";
 
 const CONTENT_ALIGNMENT = {
   left: "md:items-start md:text-left",
@@ -339,10 +361,7 @@ const Spinner = (h: DownloadH): DownloadContent =>
     .children(
       h.div
         .class(SPINNER_WRAPPER)
-        .children(
-          h.i.class(SPINNER_CIRCLE_1),
-          h.i.class(SPINNER_CIRCLE_2),
-        ),
+        .children(h.i.class(SPINNER_CIRCLE_1), h.i.class(SPINNER_CIRCLE_2)),
     );
 
 /** `ProgressiveImage`'s settled frame: the webp layer, then the png layer. */
@@ -353,36 +372,34 @@ const SectionImage = (
   alt: string,
   imageClassName: string,
 ): DownloadContent =>
-  h.div
-    .class("relative h-full w-full")
-    .children(
-      h.img
-        .attr("src", webpSrc)
-        .attr("alt", `${alt} webp`)
-        .attr("width", "1920")
-        .attr("height", "1080")
-        .attr("sizes", "100vw")
-        .attr("loading", "lazy")
-        .style({ width: "100%", height: "100%", objectFit: "cover" })
-        .class(`${imageClassName} transition duration-200 opacity-100`),
-      h.img
-        .attr("src", pngSrc)
-        .attr("alt", `${alt} png`)
-        .attr("width", "1920")
-        .attr("height", "1080")
-        .attr("sizes", "100vw")
-        .attr("loading", "lazy")
-        .attr("fetchpriority", "low")
-        .style({
-          width: "100%",
-          height: "100%",
-          objectFit: "cover",
-          position: "absolute",
-          top: "0",
-          left: "0",
-        })
-        .class(`${imageClassName} transition-opacity opacity-100`),
-    );
+  h.div.class("relative h-full w-full").children(
+    h.img
+      .attr("src", webpSrc)
+      .attr("alt", `${alt} webp`)
+      .attr("width", "1920")
+      .attr("height", "1080")
+      .attr("sizes", "100vw")
+      .attr("loading", "lazy")
+      .style({ width: "100%", height: "100%", objectFit: "cover" })
+      .class(`${imageClassName} transition duration-200 opacity-100`),
+    h.img
+      .attr("src", pngSrc)
+      .attr("alt", `${alt} png`)
+      .attr("width", "1920")
+      .attr("height", "1080")
+      .attr("sizes", "100vw")
+      .attr("loading", "lazy")
+      .attr("fetchpriority", "low")
+      .style({
+        width: "100%",
+        height: "100%",
+        objectFit: "cover",
+        position: "absolute",
+        top: "0",
+        left: "0",
+      })
+      .class(`${imageClassName} transition-opacity opacity-100`),
+  );
 
 /** HeroUI's `Chip`: a `div` box with the label in its content span. */
 const Chip = (
@@ -390,9 +407,7 @@ const Chip = (
   className: string,
   label: string,
 ): DownloadContent =>
-  h.div
-    .class(className)
-    .children(h.span.class(CHIP_CONTENT).children(label));
+  h.div.class(className).children(h.span.class(CHIP_CONTENT).children(label));
 
 const ChevronDown = (h: DownloadH): DownloadContent =>
   h.svg
@@ -426,22 +441,19 @@ const OsIcon = (
   os: DesktopOS,
   invert: boolean,
 ): DownloadContent =>
-  h.div
-    .class("relative h-4 w-4")
-    .children(
-      h.img
-        .attr("src", OS_META[os].icon)
-        .attr("alt", "")
-        .attr("width", String(OS_ICON_SIZE[os].width))
-        .attr("height", String(OS_ICON_SIZE[os].height))
-        .attr("sizes", "16px")
-        .class(
-          invert
-            ? "absolute inset-0 h-full w-full object-contain filter invert"
-            : "absolute inset-0 h-full w-full object-contain",
-        ),
-    );
-
+  h.div.class("relative h-4 w-4").children(
+    h.img
+      .attr("src", OS_META[os].icon)
+      .attr("alt", "")
+      .attr("width", String(OS_ICON_SIZE[os].width))
+      .attr("height", String(OS_ICON_SIZE[os].height))
+      .attr("sizes", "16px")
+      .class(
+        invert
+          ? "absolute inset-0 h-full w-full object-contain filter invert"
+          : "absolute inset-0 h-full w-full object-contain",
+      ),
+  );
 
 /**
  * One desktop control: loading while the release query settles, a releases
@@ -594,7 +606,11 @@ const Section = (h: DownloadH, props: SectionProps): DownloadContent =>
         ),
     );
 
-const ReleaseLink = (h: DownloadH, href: string, label: string): DownloadContent =>
+const ReleaseLink = (
+  h: DownloadH,
+  href: string,
+  label: string,
+): DownloadContent =>
   h.a
     .attr("href", href)
     .attr("target", "_blank")
@@ -658,172 +674,161 @@ export const DownloadPageNoDeps = DownloadPageDef.make({
     const primaryOs: DesktopOS = detected?.os ?? "mac";
     const secondaryOses = DESKTOP_OSES.filter((os) => os !== primaryOs);
 
-    return h.div
-      .class(PAGE)
-      .children(
-        h.section
-          .class(HERO)
-          .children(
-            h.h1.class(HERO_TITLE).children("Download GAIA"),
-            h.p
-              .class(HERO_COPY)
-              .children(
-                "GAIA is available as a native desktop app in beta for macOS, Windows, and Linux, with mobile apps for iOS and Android in development. Choose the installer for your platform below: macOS has separate Apple Silicon and Intel builds, while Windows and Linux each use a single download. The page detects your platform and puts the matching download first, so you can start there if you are unsure which build to pick. The desktop app is the native option; the web app runs in your browser without an install. Use All releases for previous versions, and the release notes to see what changed in each update. The beta ships frequently, so check those notes after an update.",
-              ),
-          ),
-        Section(h, {
-          webpSrc: "/images/screenshots/desktop_dock.webp",
-          pngSrc: "/images/screenshots/desktop_dock.png",
-          imageAlt: "GAIA Desktop App",
-          imagePosition: "left",
-          imageClassName: "object-cover object-bottom",
-          contentAlignment: "right",
-          chip: { className: CHIP_SUCCESS, label: "Beta" },
-          title: "Download for Desktop",
-          description:
-            "Get the native desktop experience with enhanced performance.",
-          actions: h.div
-            .class("flex flex-col gap-3 justify-center items-center")
+    return h.div.class(PAGE).children(
+      h.section
+        .class(HERO)
+        .children(
+          h.h1.class(HERO_TITLE).children("Download GAIA"),
+          h.p
+            .class(HERO_COPY)
             .children(
-              DesktopDownloadButton(
-                h,
-                downloads,
-                detected,
-                model.archOverride,
-                primaryOs,
-                true,
-                primaryOs,
-              ),
-              h.div
-                .class("flex flex-wrap justify-center gap-2 md:justify-end")
-                .children(
-                  secondaryOses.map((os) =>
-                    DesktopDownloadButton(
-                      h,
-                      downloads,
-                      detected,
-                      model.archOverride,
-                      os,
-                      false,
-                      os,
-                    ),
+              "GAIA is available as a native desktop app in beta for macOS, Windows, and Linux, with mobile apps for iOS and Android in development. Choose the installer for your platform below: macOS has separate Apple Silicon and Intel builds, while Windows and Linux each use a single download. The page detects your platform and puts the matching download first, so you can start there if you are unsure which build to pick. The desktop app is the native option; the web app runs in your browser without an install. Use All releases for previous versions, and the release notes to see what changed in each update. The beta ships frequently, so check those notes after an update.",
+            ),
+        ),
+      Section(h, {
+        webpSrc: "/images/screenshots/desktop_dock.webp",
+        pngSrc: "/images/screenshots/desktop_dock.png",
+        imageAlt: "GAIA Desktop App",
+        imagePosition: "left",
+        imageClassName: "object-cover object-bottom",
+        contentAlignment: "right",
+        chip: { className: CHIP_SUCCESS, label: "Beta" },
+        title: "Download for Desktop",
+        description:
+          "Get the native desktop experience with enhanced performance.",
+        actions: h.div
+          .class("flex flex-col gap-3 justify-center items-center")
+          .children(
+            DesktopDownloadButton(
+              h,
+              downloads,
+              detected,
+              model.archOverride,
+              primaryOs,
+              true,
+              primaryOs,
+            ),
+            h.div
+              .class("flex flex-wrap justify-center gap-2 md:justify-end")
+              .children(
+                secondaryOses.map((os) =>
+                  DesktopDownloadButton(
+                    h,
+                    downloads,
+                    detected,
+                    model.archOverride,
+                    os,
+                    false,
+                    os,
                   ),
                 ),
-            ),
-          extra: h.div
-            .class(SECTION_LINKS)
-            .children(
-              ReleaseLink(h, GITHUB_RELEASES_BASE, "All releases"),
-              ReleaseLink(
-                h,
-                "https://docs.heygaia.io/release-notes",
-                "Release Notes",
               ),
+          ),
+        extra: h.div
+          .class(SECTION_LINKS)
+          .children(
+            ReleaseLink(h, GITHUB_RELEASES_BASE, "All releases"),
+            ReleaseLink(
+              h,
+              "https://docs.heygaia.io/release-notes",
+              "Release Notes",
             ),
-        }),
-        Section(h, {
-          webpSrc: "/images/screenshots/phone_dock.webp",
-          pngSrc: "/images/screenshots/phone_dock.webp",
-          imageAlt: "GAIA Mobile App",
-          imagePosition: "right",
-          imageClassName: "object-cover object-center",
-          contentAlignment: "left",
-          chip: { className: CHIP_WARNING, label: "Waitlist" },
-          title: "Mobile Apps",
-          description:
-            "GAIA for iOS and Android is currently in development.",
-          actions: h.div
-            .class("flex flex-col gap-3")
-            .children(
-              h.a
-                .attr("href", "https://heygaia.io/mobile-waitlist")
-                .attr("target", "_blank")
-                .attr("rel", "noopener noreferrer")
-                .class(BUTTON_SOLID)
-                .children("Sign up for waitlist", ChevronRight(h)),
-              h.div
-                .class("flex flex-wrap gap-2")
-                .children(
-                  h.button
-                    .class(BUTTON_FLAT_DISABLED)
-                    .attr("type", "button")
-                    .attr("disabled", "true")
-                    .attr("data-disabled", "true")
-                    .attr("tabindex", "-1")
-                    .attr("aria-disabled", "true")
-                    .children(
-                      h.div
-                        .class("relative h-4 w-4")
-                        .children(
-                          h.img
-                            .attr("src", "/images/icons/apple.svg")
-                            .attr("alt", "")
-                            .attr("width", String(APPLE_ICON.width))
-                            .attr("height", String(APPLE_ICON.height))
-                            .attr("sizes", "16px")
-                            .class(
-                              "absolute inset-0 h-full w-full object-contain",
-                            ),
-                        ),
-                      "App Store",
-                    ),
-                  h.button
-                    .class(BUTTON_FLAT_DISABLED)
-                    .attr("type", "button")
-                    .attr("disabled", "true")
-                    .attr("data-disabled", "true")
-                    .attr("tabindex", "-1")
-                    .attr("aria-disabled", "true")
-                    .children(
-                      h.div
-                        .class("relative h-4 w-4")
-                        .children(
-                          h.img
-                            .attr("src", "/images/icons/google_play.svg")
-                            .attr("alt", "")
-                            .attr("width", String(GOOGLE_PLAY_ICON.width))
-                            .attr("height", String(GOOGLE_PLAY_ICON.height))
-                            .attr("sizes", "16px")
-                            .class(
-                              "absolute inset-0 h-full w-full object-contain",
-                            ),
-                        ),
-                      "Google Play",
-                    ),
-                ),
-            ),
-          extra: h.div
-            .class(SECTION_LINKS)
-            .children(
-              ReleaseLink(
-                h,
-                "https://docs.heygaia.io/release-notes",
-                "Release Notes",
+          ),
+      }),
+      Section(h, {
+        webpSrc: "/images/screenshots/phone_dock.webp",
+        pngSrc: "/images/screenshots/phone_dock.webp",
+        imageAlt: "GAIA Mobile App",
+        imagePosition: "right",
+        imageClassName: "object-cover object-center",
+        contentAlignment: "left",
+        chip: { className: CHIP_WARNING, label: "Waitlist" },
+        title: "Mobile Apps",
+        description: "GAIA for iOS and Android is currently in development.",
+        actions: h.div.class("flex flex-col gap-3").children(
+          h.a
+            .attr("href", "https://heygaia.io/mobile-waitlist")
+            .attr("target", "_blank")
+            .attr("rel", "noopener noreferrer")
+            .class(BUTTON_SOLID)
+            .children("Sign up for waitlist", ChevronRight(h)),
+          h.div.class("flex flex-wrap gap-2").children(
+            h.button
+              .class(BUTTON_FLAT_DISABLED)
+              .attr("type", "button")
+              .attr("disabled", "true")
+              .attr("data-disabled", "true")
+              .attr("tabindex", "-1")
+              .attr("aria-disabled", "true")
+              .children(
+                h.div
+                  .class("relative h-4 w-4")
+                  .children(
+                    h.img
+                      .attr("src", "/images/icons/apple.svg")
+                      .attr("alt", "")
+                      .attr("width", String(APPLE_ICON.width))
+                      .attr("height", String(APPLE_ICON.height))
+                      .attr("sizes", "16px")
+                      .class("absolute inset-0 h-full w-full object-contain"),
+                  ),
+                "App Store",
               ),
-            ),
-        }),
-        Section(h, {
-          webpSrc: "/images/screenshots/website_tab.webp",
-          pngSrc: "/images/screenshots/website_tab.png",
-          imageAlt: "GAIA Web App",
-          imagePosition: "left",
-          imageClassName: "object-cover object-top",
-          contentAlignment: "right",
-          title: "Get Started on the Web",
-          description:
-            "No download required. Access GAIA directly from your browser.",
-          actions: GetStartedButton(h),
-          extra: h.div
-            .class(SECTION_LINKS)
-            .children(
-              ReleaseLink(
-                h,
-                "https://docs.heygaia.io/release-notes",
-                "Release Notes",
+            h.button
+              .class(BUTTON_FLAT_DISABLED)
+              .attr("type", "button")
+              .attr("disabled", "true")
+              .attr("data-disabled", "true")
+              .attr("tabindex", "-1")
+              .attr("aria-disabled", "true")
+              .children(
+                h.div
+                  .class("relative h-4 w-4")
+                  .children(
+                    h.img
+                      .attr("src", "/images/icons/google_play.svg")
+                      .attr("alt", "")
+                      .attr("width", String(GOOGLE_PLAY_ICON.width))
+                      .attr("height", String(GOOGLE_PLAY_ICON.height))
+                      .attr("sizes", "16px")
+                      .class("absolute inset-0 h-full w-full object-contain"),
+                  ),
+                "Google Play",
               ),
+          ),
+        ),
+        extra: h.div
+          .class(SECTION_LINKS)
+          .children(
+            ReleaseLink(
+              h,
+              "https://docs.heygaia.io/release-notes",
+              "Release Notes",
             ),
-        }),
-      );
+          ),
+      }),
+      Section(h, {
+        webpSrc: "/images/screenshots/website_tab.webp",
+        pngSrc: "/images/screenshots/website_tab.png",
+        imageAlt: "GAIA Web App",
+        imagePosition: "left",
+        imageClassName: "object-cover object-top",
+        contentAlignment: "right",
+        title: "Get Started on the Web",
+        description:
+          "No download required. Access GAIA directly from your browser.",
+        actions: GetStartedButton(h),
+        extra: h.div
+          .class(SECTION_LINKS)
+          .children(
+            ReleaseLink(
+              h,
+              "https://docs.heygaia.io/release-notes",
+              "Release Notes",
+            ),
+          ),
+      }),
+    );
   },
 });
 

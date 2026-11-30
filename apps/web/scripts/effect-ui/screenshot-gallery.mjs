@@ -45,15 +45,33 @@ const screenshot = async (page, url, file) => {
     waitUntil: "domcontentloaded",
     timeout: 60_000,
   });
-  await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
-  await page.waitForTimeout(1200);
+  await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
+  if (url.includes("effect=1")) {
+    const root = page.locator("[data-effect-ui-root]").first();
+    await root.waitFor({ state: "visible", timeout: 30_000 }).catch(() => {});
+    await page
+      .waitForFunction(
+        () =>
+          (
+            document.querySelector("[data-effect-ui-root]")?.textContent ?? ""
+          ).trim().length > 0,
+        { timeout: 30_000 },
+      )
+      .catch(() => {});
+  }
+  await page.waitForTimeout(1_500);
   // Next's dev overlay (including the issue badge) lives in a shadow root.
   await page
     .evaluate(() =>
       document.querySelectorAll("nextjs-portal").forEach((node) => node.remove()),
     )
     .catch(() => undefined);
-  await page.screenshot({ path: file, fullPage: false });
+  await page.screenshot({
+    path: file,
+    fullPage: false,
+    animations: "disabled",
+    caret: "hide",
+  });
 };
 
 const main = async () => {

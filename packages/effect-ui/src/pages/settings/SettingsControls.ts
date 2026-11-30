@@ -251,13 +251,13 @@ export const SettingsSwitch = <M>(
   const disabled = options.disabled === true;
 
   return h.label
-    .attr("data-disabled", disabled ? "true" : "false")
-    .attr("data-selected", options.selected ? "true" : "false")
-    .attr("data-readonly", "false")
-    .attr("data-focus", "false")
-    .attr("data-focus-visible", "false")
-    .attr("data-hover", "false")
-    .attr("data-pressed", "false")
+    .attr("data-disabled", disabled ? "true" : undefined)
+    .attr("data-selected", options.selected ? "true" : undefined)
+    .attr("data-readonly", undefined)
+    .attr("data-focus", undefined)
+    .attr("data-focus-visible", undefined)
+    .attr("data-hover", undefined)
+    .attr("data-pressed", undefined)
     .class(
       `group relative max-w-fit inline-flex items-center justify-start cursor-pointer touch-none tap-highlight-transparent select-none${
         disabled ? ` ${BUTTON_DISABLED}` : ""
@@ -277,7 +277,7 @@ export const SettingsSwitch = <M>(
       h.span
         .attr("aria-hidden", "true")
         .class(
-          "px-1 relative inline-flex items-center justify-start shrink-0 overflow-hidden bg-default-200 rounded-full group-data-[selected=true]:bg-default-400 group-data-[selected=true]:text-default-foreground w-10 h-6 transition-background outline-solid outline-transparent peer-focus-visible:z-10 peer-focus-visible:ring-2 peer-focus-visible:ring-focus peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background",
+          "px-1 relative inline-flex items-center justify-start shrink-0 overflow-hidden bg-default-200 rounded-full group-data-[selected=true]:bg-primary group-data-[selected=true]:text-primary-foreground w-10 h-6 transition-background outline-solid outline-transparent peer-focus-visible:z-10 peer-focus-visible:ring-2 peer-focus-visible:ring-focus peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background",
         )
         .children(
           h.span.class(

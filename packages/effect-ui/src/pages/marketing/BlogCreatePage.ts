@@ -1,8 +1,10 @@
 import type { View } from "@effect/ui";
-import { UiSchema } from "@effect/ui";
+import { Command, Component, UiSchema } from "@effect/ui";
 import { Html, type Markdown, MarkdownParser } from "@effect/ui/html";
 import type { H } from "@effect/ui/html/Html";
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
+import { Api } from "../../services/Api";
+import { NotifyToast } from "../../services/Toast";
 import { highlightedCode } from "./blogCodeHighlight";
 import { formGlyph } from "./blogFormIcons";
 
@@ -86,6 +88,11 @@ const DESCRIPTION = "text-tiny text-foreground-400";
 
 const TEXTAREA_WRAPPER =
   "relative w-full inline-flex tap-highlight-transparent flex-row items-center shadow-xs px-3 gap-3 bg-default-100 data-[hover=true]:bg-default-200 group-data-[focus=true]:bg-default-100 h-10 min-h-10 rounded-medium transition-background motion-reduce:transition-none !duration-150 outline-solid outline-transparent group-data-[focus-visible=true]:z-10 group-data-[focus-visible=true]:ring-2 group-data-[focus-visible=true]:ring-focus group-data-[focus-visible=true]:ring-offset-2 group-data-[focus-visible=true]:ring-offset-background";
+
+// The HeroUI textarea HeroUI renders for the content field adds `!h-auto py-2`
+// so the 12-row textarea sets the box height; the autocomplete above uses the
+// one-line wrapper unchanged.
+const CONTENT_TEXTAREA_WRAPPER = `${TEXTAREA_WRAPPER} !h-auto py-2`;
 const TEXTAREA_INNER =
   "inline-flex w-full h-full box-border items-start group-data-[has-label=true]:items-start";
 const TEXTAREA_FIELD =
@@ -149,9 +156,39 @@ export const BlogCreateMessage = UiSchema.TaggedEnum({
   UpdatedDate: { value: Schema.String },
   UpdatedContent: { value: Schema.String },
   PressedSubmit: {},
+  LoadedTeamMembers: {},
+  FailedLoadTeamMembers: {},
 });
 
 type BlogCreateH = H<typeof BlogCreateMessage.Type>;
+
+const TeamMember = Schema.Struct({ id: Schema.String });
+
+/**
+ * The author picker's roster, as React's `teamApi.getTeamMembers()` reads it.
+ * The route has no `/team` endpoint yet, so this request fails and React
+ * reports the failure toast; the same failure keeps both branches identical
+ * until the endpoint lands.
+ */
+export class ListTeamMembers extends Command.Service<ListTeamMembers>()(
+  "Blog/ListTeamMembers",
+  {
+    success: BlogCreateMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* Api;
+      return () =>
+        api.request("/team", { method: "GET" }, Schema.Array(TeamMember)).pipe(
+          Effect.match({
+            onSuccess: () => BlogCreateMessage.LoadedTeamMembers(),
+            onFailure: () => BlogCreateMessage.FailedLoadTeamMembers(),
+          }),
+        );
+    }),
+  );
+}
 
 /** `title.toLowerCase().replace(...).trim()`, the route's auto-slug. */
 export const slugFromTitle = (title: string): string =>
@@ -289,7 +326,7 @@ const contentField = (h: BlogCreateH, value: string) =>
       h.div
         .attr("data-slot", "input-wrapper")
         .attr("data-has-multiple-rows", "true")
-        .class(TEXTAREA_WRAPPER)
+        .class(CONTENT_TEXTAREA_WRAPPER)
         .style({ cursor: "text" })
         .children(
           h.div
@@ -654,13 +691,14 @@ const BlogCreateDef = Html.component({
 });
 
 export const BlogCreatePageNoDeps = BlogCreateDef.make({
-  init: () => ({
-    title: "",
-    slug: "",
-    category: "",
-    date: today(),
-    content: DEFAULT_CONTENT,
-  }),
+  init: ($) =>
+    $.set({
+      title: "",
+      slug: "",
+      category: "",
+      date: today(),
+      content: DEFAULT_CONTENT,
+    }).run(ListTeamMembers.make()),
 
   update: {
     UpdatedTitle: ($, { value }) =>
@@ -672,6 +710,14 @@ export const BlogCreatePageNoDeps = BlogCreateDef.make({
     // The preview does not post: the create endpoint needs the author ids and
     // the multipart image the React form collects.
     PressedSubmit: ($) => $.model,
+    LoadedTeamMembers: ($) => $.model,
+    FailedLoadTeamMembers: ($) =>
+      $.run(
+        NotifyToast.make({
+          kind: "error",
+          message: "Failed to load team members",
+        }),
+      ),
   },
 
   view: (h, model) =>
@@ -794,5 +840,6 @@ export const BlogCreatePageNoDeps = BlogCreateDef.make({
     ),
 });
 
-/** Nothing to provide: the form is self-contained. */
-export const BlogCreatePage = BlogCreatePageNoDeps;
+export const BlogCreatePage = BlogCreatePageNoDeps.pipe(
+  Component.provide([ListTeamMembers.layer, NotifyToast.layer]),
+);

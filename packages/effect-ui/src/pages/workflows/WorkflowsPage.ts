@@ -389,9 +389,13 @@ const categoryLabel = (category: string): string => {
 const CategoryChip = (h: WorkflowsH, category: string, selected: boolean) => {
   const startContent =
     category === "featured"
-      ? iconSvg(h, "StarAward01Icon", { width: 18, height: 18 })?.class("max-h-[80%]") ?? null
+      ? (iconSvg(h, "StarAward01Icon", { width: 18, height: 18 })?.class(
+          "max-h-[80%]",
+        ) ?? null)
       : category === "workflows"
-        ? iconSvg(h, "WorkflowCircle03Icon", { width: 18, height: 18 })?.class("max-h-[80%]") ?? null
+        ? (iconSvg(h, "WorkflowCircle03Icon", { width: 18, height: 18 })?.class(
+            "max-h-[80%]",
+          ) ?? null)
         : null;
 
   return h.div
@@ -403,7 +407,13 @@ const CategoryChip = (h: WorkflowsH, category: string, selected: boolean) => {
         .on("click", WorkflowsMessage.SelectedCategory({ category }))
         .children(
           startContent ?? null,
-          h.span.class(startContent === null ? CATEGORY_CHIP_CONTENT : `${CATEGORY_CHIP_CONTENT} pl-1`).children(categoryLabel(category)),
+          h.span
+            .class(
+              startContent === null
+                ? CATEGORY_CHIP_CONTENT
+                : `${CATEGORY_CHIP_CONTENT} pl-1`,
+            )
+            .children(categoryLabel(category)),
         ),
     );
 };
@@ -416,41 +426,39 @@ const ExploreSection = (
   const selected = model.category;
   const filtered = filterExploreWorkflows(explore, selected);
 
-  return h.div
-    .class("w-full")
-    .children(
-      h.div
-        .class(
-          "mb-6 flex flex-nowrap overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-2",
-        )
-        .attr("tabindex", "0")
-        .attr("aria-label", "Workflow categories")
-        .children(
-          exploreCategories(explore).map((category) =>
-            CategoryChip(h, category, selected === category),
-          ),
+  return h.div.class("w-full").children(
+    h.div
+      .class(
+        "mb-6 flex flex-nowrap overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-2",
+      )
+      .attr("tabindex", "0")
+      .attr("aria-label", "Workflow categories")
+      .children(
+        exploreCategories(explore).map((category) =>
+          CategoryChip(h, category, selected === category),
         ),
-      filtered.length > 0 && selected !== null && selected !== "workflows"
-        ? h.div
-            .class(EXPLORE_GRID_CLASS)
-            .children(
-              filtered.map((workflow) =>
-                h.div
-                  .key(workflow.id)
-                  .children(
-                    WorkflowCard(
-                      h,
-                      publicCardData(workflow),
-                      "explore",
-                      `/use-cases/${workflow.slug}`,
-                    ),
+      ),
+    filtered.length > 0 && selected !== null && selected !== "workflows"
+      ? h.div
+          .class(EXPLORE_GRID_CLASS)
+          .children(
+            filtered.map((workflow) =>
+              h.div
+                .key(workflow.id)
+                .children(
+                  WorkflowCard(
+                    h,
+                    publicCardData(workflow),
+                    "explore",
+                    `/use-cases/${workflow.slug}`,
                   ),
-              ),
-            )
-        : filtered.length === 0 && selected !== null && selected !== "workflows"
-          ? h.div.class("flex h-48 items-center justify-center")
-          : null,
-    );
+                ),
+            ),
+          )
+      : filtered.length === 0 && selected !== null && selected !== "workflows"
+        ? h.div.class("flex h-48 items-center justify-center")
+        : null,
+  );
 };
 
 const UserWorkflowGrid = (h: WorkflowsH, workflows: readonly Workflow[]) =>

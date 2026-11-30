@@ -4,6 +4,8 @@
  * template per mount; `random` is injectable so a test can pin the choice.
  */
 
+import { fixtureHour, fixtureRandom } from "./fixture";
+
 const morningGreetings = [
   "What's brewing today{name}?",
   "Rise and conquer{name}!",
@@ -106,4 +108,4 @@ export const timeBasedGreeting = (
 
 /** The React call site: the current user's name and the browser clock. */
 export const greetingNow = (userName?: string): string =>
-  timeBasedGreeting(userName, new Date().getHours());
+  timeBasedGreeting(userName, fixtureHour(), fixtureRandom());

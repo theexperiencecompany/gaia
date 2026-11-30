@@ -33,7 +33,8 @@ import type { TimeOfDay } from "./timeOfDay";
  * settled paint, so neither ships here.
  *
  * `next/image` becomes a plain `<img>` at the same `src`, `width`, `height`
- * and inline size. The optimizer's URL and `srcset` are not reproduced.
+ * and inline size. The optimizer's URL and `srcset` are not reproduced; the
+ * wordmark's 1x box is pinned instead (see `WORDMARK_STYLE`).
  */
 
 const wallpaperImage = <M>(h: H<M>, timeOfDay: TimeOfDay) => {
@@ -93,6 +94,15 @@ export interface AuthShellOptions<M> {
 }
 
 /**
+ * The wordmark's rendered box. `width={120} height={36}` is what `AuthShell`
+ * asks `next/image` for, but Tailwind's `height: auto` wins over the attribute
+ * and the browser uses the ratio of the optimizer's 128x37 output, not the
+ * source's 2968x866. Pinning that 1x box is what makes the card's height, and
+ * every row under the logo, land on the same subpixel as React.
+ */
+const WORDMARK_STYLE = "width:120px;height:calc(120px * 37 / 128)";
+
+/**
  * The full-screen backdrop and centered glass card the local-mode login and
  * signup pages render. `title` and `subtitle` are the route's own copy.
  */
@@ -118,6 +128,7 @@ export const authShell = <M>(
                     .attr("alt", "GAIA")
                     .attr("width", "120")
                     .attr("height", "36")
+                    .attr("style", WORDMARK_STYLE)
                     .attr("loading", "eager")
                     .attr("fetchpriority", "high"),
                 ),

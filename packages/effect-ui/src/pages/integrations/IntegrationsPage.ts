@@ -973,7 +973,9 @@ const categoryFilter = (
             : undefined,
         )
         .children(
-          h.span.class(CATEGORY_CHIP_CONTENT).children(getCategoryLabel(category)),
+          h.span
+            .class(CATEGORY_CHIP_CONTENT)
+            .children(getCategoryLabel(category)),
         );
     }),
   );
