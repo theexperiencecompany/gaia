@@ -339,6 +339,15 @@ class TestAnApprovalNoBriefHasShown:
 
         assert placed == [*range(1, _FULL + 1), _FULL + 1]
 
+    def test_on_a_full_page_it_takes_the_place_of_a_block_that_asks_nothing(self) -> None:
+        pool = _pool(*(_candidate(f"Ask {n}") for n in range(1, 7)), APPROVAL)
+        asks = [_group(_item(n), heading=f"Ask {n}") for n in range(1, 7)]
+
+        blocks = repaired(_of(NOTE, *asks), pool).blocks
+
+        assert [i.id for b in blocks for i in placed_items(b)] == [*range(1, 8)]
+        assert NOTE not in blocks
+
 
 class TestThePageBudget:
     @pytest.mark.regression

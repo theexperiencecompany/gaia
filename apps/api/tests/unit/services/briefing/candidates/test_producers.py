@@ -644,6 +644,68 @@ def test_only_the_newest_row_of_a_thread_is_offered() -> None:
     assert sorted(c.signal.external_id for c in found if c.signal is not None) == ["p2", "p3"]
 
 
+def _first_seen_at(
+    first_seen: datetime, *, updated: datetime | None = None, moved: bool = False
+) -> RememberedSignal:
+    """Return a dated Slack row the memory first saw at first_seen, so it is never passed over."""
+    signal = _slack("p1", created=SINCE - timedelta(hours=30), thread=None).model_copy(
+        update={"due_at": NOW + timedelta(days=1), "updated_at": updated}
+    )
+    memory = SignalMemoryDocument(
+        user_id=USER_ID, integration_id="slack", external_id="p1", first_seen=first_seen
+    )
+    return RememberedSignal(signal=signal, memory=memory, previous_state="Open" if moved else None)
+
+
+@pytest.mark.parametrize(
+    ("row", "seen_before"),
+    [
+        (_first_seen_at(SINCE - timedelta(hours=1)), True),
+        (_first_seen_at(SINCE - timedelta(hours=1), updated=SINCE), True),
+        (_first_seen_at(SINCE - timedelta(hours=1), updated=SINCE + timedelta(minutes=1)), False),
+        (_first_seen_at(SINCE - timedelta(hours=1), moved=True), False),
+        (_first_seen_at(SINCE), False),
+        (_first_seen_at(SINCE + timedelta(hours=1)), False),
+    ],
+    ids=[
+        "read_before",
+        "edited_at_the_brief",
+        "edited_after",
+        "moved",
+        "read_at_the_brief",
+        "read_after",
+    ],
+)
+def test_a_row_is_seen_before_only_when_read_before_the_last_brief_and_untouched_since(
+    row: RememberedSignal, seen_before: bool
+) -> None:
+    [found] = app_signal_candidates([row], CLOCK, SINCE)
+
+    assert (found.seen_before, found.is_news) == (seen_before, not seen_before)
+
+
+def test_a_row_outside_any_thread_never_hides_the_newest_of_a_thread_after_it() -> None:
+    loose = _slack("p0", created=NOW - timedelta(hours=2), thread=None)
+    older = _slack("p1", created=NOW - timedelta(hours=5))
+    newer = _slack("p2", created=NOW - timedelta(hours=1))
+
+    found = app_signal_candidates(
+        [RememberedSignal(signal=s) for s in (loose, older, newer)], CLOCK, SINCE
+    )
+
+    assert sorted(c.signal.external_id for c in found if c.signal is not None) == ["p0", "p2"]
+
+
+def test_of_two_rows_of_a_thread_touched_at_one_moment_the_first_read_stays() -> None:
+    at = NOW - timedelta(hours=1)
+
+    found = app_signal_candidates(
+        [RememberedSignal(signal=_slack(n, created=at)) for n in ("p1", "p2")], CLOCK, SINCE
+    )
+
+    assert [c.signal.external_id for c in found if c.signal is not None] == ["p1"]
+
+
 def _docs_row(
     external_id: str,
     *,

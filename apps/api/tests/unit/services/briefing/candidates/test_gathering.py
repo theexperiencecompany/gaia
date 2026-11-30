@@ -609,6 +609,45 @@ class TestEachSourceIsCappedByRank:
         assert [c.title for c in gathered.pool.values()] == [e.title for e in events]
 
 
+def _shown_row(**changes: object) -> RememberedSignal:
+    """Return a row an earlier brief showed unchanged, with the signal changes applied."""
+    row = _app_signal(1, shown=True)
+    return row.model_copy(update={"signal": row.signal.model_copy(update=changes)})
+
+
+#: Where the brief's span ends for _gathered_signals: the end of the user's day.
+_DUE_BEFORE = CLOCK.day_start(days_ago=-1)
+
+
+class TestAnAppRowAlreadyShown:
+    @pytest.mark.parametrize(
+        ("row", "weighed"),
+        [
+            (_shown_row(), False),
+            (_shown_row(importance=SignalImportance.HIGH), True),
+            (_shown_row(due_at=_DUE_BEFORE - timedelta(hours=1)), True),
+            (_shown_row(due_at=_DUE_BEFORE), True),
+            (_shown_row(due_at=_DUE_BEFORE + timedelta(minutes=1)), False),
+        ],
+        ids=["unchanged", "important", "due_inside", "due_at_the_end", "due_after"],
+    )
+    async def test_it_is_weighed_again_only_when_important_or_due_inside_the_span(
+        self, row: RememberedSignal, weighed: bool
+    ) -> None:
+        gathered = await _gathered_signals(row)
+
+        assert _titles(gathered, "gmail") == (["Gmail 1"] if weighed else [])
+
+    async def test_one_whose_state_moved_since_is_weighed_even_on_its_apps_first_read(
+        self,
+    ) -> None:
+        row = _shown_row().model_copy(update={"previous_state": "Open", "baseline": True})
+
+        gathered = await _gathered_signals(row)
+
+        assert _titles(gathered, "gmail") == ["Gmail 1"]
+
+
 class TestAHeldResultSayingWhatAnotherSaysIsFolded:
     @staticmethod
     def _held(held_id: str, title: str, text: str) -> PendingBriefItemDocument:
