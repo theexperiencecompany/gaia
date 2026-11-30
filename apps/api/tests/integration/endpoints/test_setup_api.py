@@ -468,9 +468,9 @@ class TestProviderCatalog:
     async def test_llm_keys_mirror_the_needs_setup_rule(self, anon_client: AsyncClient) -> None:
         body = (await anon_client.get(f"{API}/catalog")).json()
         assert body["llm_provider_keys"] == [
+            "openai",
             "openrouter",
             "gemini",
-            "openai",
             "ollama",
             "custom",
             "cloudflare",

@@ -320,7 +320,7 @@ class TestBuildAgentConfig:
 
     @patch("app.helpers.agent_helpers.resolve_lane")
     async def test_an_executor_dispatched_by_comms_resolves_its_own_lane(self, mock_resolve):
-        """Comms' OpenAI lane is comms-only: inherited whole, the executor would run on the comms model."""
+        """Inherited whole, comms' lane would run the executor on the comms model with no reasoning."""
         executor_lane = ModelLane(
             provider=LLMProviderName.OPENROUTER,
             model="work-model",
@@ -331,17 +331,23 @@ class TestBuildAgentConfig:
         mock_resolve.return_value = (executor_lane, PlanType.PRO)
         comms_lane = ModelLane(
             provider=LLMProviderName.OPENAI,
-            model="comms-model",
+            model="gpt-5.6-luna",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=128_000,
+            max_input_tokens=1_000_000,
         )
 
-        config = await build_agent_config(
-            identity=AgentIdentity(conversation_id=CONV_ID, user=FAKE_USER, agent_name="executor"),
-            thread=AgentThread(base_configurable={"lane": comms_lane.to_configurable()}),
-            lane=AgentLane(role=AgentRole.EXECUTOR),
-        )
+        with patch(
+            "app.agents.llm.lane.provider_configured",
+            lambda provider: provider is LLMProviderName.OPENAI,
+        ):
+            config = await build_agent_config(
+                identity=AgentIdentity(
+                    conversation_id=CONV_ID, user=FAKE_USER, agent_name="executor"
+                ),
+                thread=AgentThread(base_configurable={"lane": comms_lane.to_configurable()}),
+                lane=AgentLane(role=AgentRole.EXECUTOR),
+            )
 
         configurable = config["configurable"]
         assert ModelLane.from_configurable(configurable["lane"]) == executor_lane

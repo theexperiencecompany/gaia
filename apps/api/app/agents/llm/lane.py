@@ -19,11 +19,18 @@ from enum import StrEnum
 
 from pydantic import TypeAdapter
 
-from app.agents.llm.client import chat_model, chat_route, one_shot_route, provider_configured
+from app.agents.llm.client import (
+    chat_model,
+    chat_route,
+    comms_model,
+    one_shot_route,
+    provider_configured,
+)
 from app.agents.llm.dev_lane import custom_lane_forced, dev_default_model_id, dev_default_option
 from app.agents.llm.exceptions import LLMNotConfiguredError
 from app.config.settings import settings
 from app.constants.llm import (
+    AGENT_REASONING,
     DEFAULT_LLM_PROVIDER,
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL_NAME,
@@ -31,7 +38,6 @@ from app.constants.llm import (
     MODEL_FIELD_ID,
     MODEL_KWARGS_FIELD_ID,
     OPENROUTER_PROVIDER_ROUTING,
-    OPENROUTER_REASONING,
     PAID_COMMS_REASONING,
     PAID_MODEL_NAME,
     PAID_MODEL_PROVIDER,
@@ -50,6 +56,11 @@ from app.models.agent_models import AgentConfigurable
 from app.models.payment_models import PlanType
 from app.services.payments.payment_service import payment_service
 from shared.py.wide_events import log
+
+#: The providers whose clients take a lane's reasoning key.
+_REASONING_PROVIDERS: frozenset[LLMProviderName] = frozenset(
+    {LLMProviderName.OPENAI, LLMProviderName.OPENROUTER}
+)
 
 #: Every configurable key a lane owns. These must be REPLACED wholesale on a lane
 #: change, never merged into — a leftover key is the previous lane still steering
@@ -166,6 +177,8 @@ class ModelLane:
         if nxt is None:
             return None
         provider, model = nxt
+        if self == _comms_lane():
+            model = comms_model(provider)
         return replace(
             self,
             provider=provider,
@@ -191,33 +204,30 @@ def _reasoning_for(role: AgentRole) -> OpenRouterReasoning:
     """
     if role is AgentRole.COMMS:
         return PAID_COMMS_REASONING
-    return OPENROUTER_REASONING
+    return AGENT_REASONING
 
 
 def _default_lane() -> ModelLane:
     """Return the lane for a default (free or unresolved-plan) turn.
 
-    Hosted instances run OpenRouter's default model exactly as always. Without
-    OpenRouter the highest-priority usable chat provider serves, so LangChain is
-    never asked for a lane that has no config; with none at all, the OpenRouter
-    lane fails loud at load time naming the fix.
+    The highest-priority usable chat provider serves, so LangChain is never asked
+    for a lane that has no config; with none at all, the OpenRouter lane fails
+    loud at load time naming the fix.
     """
     route = chat_route()
     if route is not None:
         provider, model = route
-        is_openrouter = provider is LLMProviderName.OPENROUTER
         return ModelLane(
             provider=provider,
             model=model,
-            # A reasoning pin is OpenRouter-wire only.
-            reasoning=OPENROUTER_REASONING if is_openrouter else None,
+            reasoning=AGENT_REASONING if provider in _REASONING_PROVIDERS else None,
             provider_pin=_provider_pin(provider, model),
             max_input_tokens=DEFAULT_MAX_TOKENS,
         )
     return ModelLane(
         provider=LLMProviderName(DEFAULT_LLM_PROVIDER),
         model=DEFAULT_MODEL_NAME,
-        reasoning=OPENROUTER_REASONING,
+        reasoning=AGENT_REASONING,
         provider_pin=_provider_pin(LLMProviderName(DEFAULT_LLM_PROVIDER), DEFAULT_MODEL_NAME),
         max_input_tokens=DEFAULT_MAX_TOKENS,
     )
@@ -255,8 +265,8 @@ def _comms_lane() -> ModelLane | None:
         return None
     return ModelLane(
         provider=provider,
-        model=chat_model(provider),
-        # Both fix the effort on the client; a reasoning key would only be ignored.
+        model=comms_model(provider),
+        # The client fixes comms' effort; a reasoning key would move OpenAI to Responses.
         reasoning=None,
         provider_pin=None,
         max_input_tokens=DEFAULT_MAX_TOKENS,
@@ -264,8 +274,8 @@ def _comms_lane() -> ModelLane | None:
 
 
 def inherits_lane(parent_lane: ModelLane, role: AgentRole) -> bool:
-    """Whether a child run in role takes its parent's lane; comms' OpenAI lane never passes down."""
-    return role is AgentRole.COMMS or parent_lane.provider is not LLMProviderName.OPENAI
+    """Whether a child run in role takes its parent's lane; comms' own lane never passes down."""
+    return role is AgentRole.COMMS or parent_lane != _comms_lane()
 
 
 def _dev_lane(option: DevModelOption, role: AgentRole) -> ModelLane:

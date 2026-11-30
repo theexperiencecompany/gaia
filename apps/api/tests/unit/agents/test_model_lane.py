@@ -25,13 +25,13 @@ from app.agents.llm.lane import (
 )
 from app.config.settings import settings
 from app.constants.llm import (
+    AGENT_REASONING,
     COMMS_MODEL_NAME,
     DEFAULT_LLM_PROVIDER,
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL_NAME,
     DEV_MODEL_OPTIONS,
     OPENROUTER_PROVIDER_ROUTING,
-    OPENROUTER_REASONING,
     PAID_COMMS_REASONING,
     PAID_MODEL_NAME,
     PAID_MODEL_PROVIDER,
@@ -73,12 +73,12 @@ def _plan(plan: PlanType) -> Any:
 def _distinct_reasoning_knobs() -> Iterator[None]:
     """Give the two reasoning knobs different values so which one a role is routed to is observable.
 
-    PAID_COMMS_REASONING and OPENROUTER_REASONING are both {"effort": "medium"}
+    PAID_COMMS_REASONING and AGENT_REASONING are both {"effort": "medium"}
     right now, so an assertion on their real values would pass either way.
     """
     with (
         patch.object(lane_module, "PAID_COMMS_REASONING", {"effort": "comms-only"}),
-        patch.object(lane_module, "OPENROUTER_REASONING", {"effort": "everyone-else"}),
+        patch.object(lane_module, "AGENT_REASONING", {"effort": "everyone-else"}),
     ):
         yield
 
@@ -111,6 +111,7 @@ class TestPlanRouting:
     ) -> None:
         routing: OpenRouterModelKwargs = {"provider": {"only": ["vendor"]}}
         monkeypatch.setitem(OPENROUTER_PROVIDER_ROUTING, PAID_MODEL_NAME, routing)
+        monkeypatch.setattr(lane_module, "PAID_MODEL_PROVIDER", "openrouter")
 
         resolved = await _resolve(PlanType.PRO)
 
@@ -274,13 +275,13 @@ class TestReasoningPerRole:
         assert free.reasoning == {"effort": "medium"}
 
     async def test_paid_executor_keeps_the_client_default_effort(self) -> None:
-        assert (await _resolve(PlanType.PRO, AgentRole.EXECUTOR)).reasoning == OPENROUTER_REASONING
+        assert (await _resolve(PlanType.PRO, AgentRole.EXECUTOR)).reasoning == AGENT_REASONING
 
     @pytest.mark.parametrize("role", list(AgentRole))
     async def test_free_keeps_the_client_default_effort_on_every_role(
         self, role: AgentRole
     ) -> None:
-        assert (await _resolve(PlanType.FREE, role)).reasoning == OPENROUTER_REASONING
+        assert (await _resolve(PlanType.FREE, role)).reasoning == AGENT_REASONING
 
 
 class TestDevOverride:
@@ -614,7 +615,16 @@ class TestCommsLane:
 
     @pytest.mark.parametrize("role", [AgentRole.EXECUTOR, AgentRole.SUBAGENT])
     def test_the_comms_lane_is_never_inherited_by_a_work_tier(self, role: AgentRole) -> None:
-        assert not inherits_lane(_lane(LLMProviderName.OPENAI, COMMS_MODEL_NAME), role)
+        with _openai_configured():
+            assert not inherits_lane(_lane(LLMProviderName.OPENAI, COMMS_MODEL_NAME), role)
+
+    @pytest.mark.parametrize("role", [AgentRole.EXECUTOR, AgentRole.SUBAGENT])
+    async def test_an_openai_work_lane_is_inherited(self, role: AgentRole) -> None:
+        with _openai_configured():
+            parent = await _resolve(PlanType.PRO, AgentRole.EXECUTOR)
+
+            assert parent.provider == LLMProviderName.OPENAI
+            assert inherits_lane(parent, role)
 
     def test_an_openrouter_parent_lane_is_still_inherited(self) -> None:
         parent = _lane(LLMProviderName.OPENROUTER, PAID_MODEL_NAME)

@@ -20,6 +20,7 @@ from app.config.settings import MIN_LINK_CONTENT_SIGNING_KEY_LENGTH, Settings, g
 from app.config.settings_validator import settings_validator
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.llm import (
+    AGENT_REASONING,
     DEFAULT_LLM_TEMPERATURE,
     DEFAULT_MAX_TOKENS,
     DEV_LLM_MAX_OUTPUT_TOKENS,
@@ -27,7 +28,6 @@ from app.constants.llm import (
     OPENROUTER_DEV_APP_TITLE,
     OPENROUTER_DEV_APP_URL,
     OPENROUTER_MAX_OUTPUT_TOKENS,
-    OPENROUTER_REASONING,
     DevLLMApi,
     LLMProviderName,
 )
@@ -404,7 +404,7 @@ def test_init_openrouter_llm_pins_context_window_profile(monkeypatch):
     assert captured["app_url"] == OPENROUTER_DEV_APP_URL
     assert captured["app_title"] == OPENROUTER_DEV_APP_TITLE
     assert captured["app_categories"] == OPENROUTER_APP_CATEGORIES
-    assert captured["reasoning"] == OPENROUTER_REASONING
+    assert captured["reasoning"] == AGENT_REASONING
     assert captured["streaming"] is True
     assert captured["stream_usage"] is True
     assert llm.profile == {"max_input_tokens": DEFAULT_MAX_TOKENS}

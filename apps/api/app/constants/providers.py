@@ -21,6 +21,7 @@ from app.constants.llm import (
     HIL_JUDGE_MODEL_NAME,
     MEMORY_MODEL_NAME,
     OLLAMA_DEFAULT_MODEL_NAME,
+    OPENAI_AGENT_MODEL_NAME,
     OPENROUTER_VISION_MODEL_NAME,
     VISION_MODEL_NAME,
     LLMProviderName,
@@ -34,7 +35,7 @@ class LLMModelProfile:
 
     None on a one-shot text role means the provider's chat model serves it;
     None on chat means only an operator-configured model can; None on vision
-    means the provider cannot see.
+    means the provider cannot see; None on comms means chat serves comms.
     """
 
     chat: str | None
@@ -42,6 +43,7 @@ class LLMModelProfile:
     judge: str | None
     memory: str | None
     vision: str | None
+    comms: str | None = None
 
     def for_use(self, use: ModelUse) -> str | None:
         """Return the catalog model for a one-shot use; None defers to the chat model (or, for vision, to nobody)."""
@@ -72,7 +74,8 @@ LLM_MODEL_PROFILES: dict[LLMProviderName, LLMModelProfile] = {
         vision=VISION_MODEL_NAME,
     ),
     LLMProviderName.OPENAI: LLMModelProfile(
-        chat=COMMS_MODEL_NAME,
+        chat=OPENAI_AGENT_MODEL_NAME,
+        comms=COMMS_MODEL_NAME,
         helper=None,
         judge=None,
         memory=None,
@@ -113,9 +116,9 @@ LLM_PROVIDER_PRIORITY: tuple[LLMProviderName, ...] = (
     *(
         provider
         for provider in (
+            LLMProviderName.OPENAI,
             LLMProviderName.OPENROUTER,
             LLMProviderName.GEMINI,
-            LLMProviderName.OPENAI,
             LLMProviderName.OLLAMA,
             LLMProviderName.CUSTOM,
             LLMProviderName.CLOUDFLARE,
@@ -124,12 +127,7 @@ LLM_PROVIDER_PRIORITY: tuple[LLMProviderName, ...] = (
     ),
 )
 
-# Production runs these on comms' own lane only, selected by name and on the
-# catalog model: never a default lane, a fallback, or a stored model choice.
-HOSTED_COMMS_ONLY_PROVIDERS: frozenset[LLMProviderName] = frozenset({LLMProviderName.OPENAI})
-
 # Where a failing lane on a provider goes instead of the next one in priority order.
-# The target serves the fallback even where HOSTED_COMMS_ONLY_PROVIDERS holds it back.
 PINNED_FALLBACKS: dict[LLMProviderName, LLMProviderName] = {
     LLMProviderName.CLOUDFLARE: LLMProviderName.OPENAI,
 }
@@ -453,7 +451,6 @@ __all__ = [
     "BuiltInOption",
     "CredentialProviderName",
     "FeatureSpec",
-    "HOSTED_COMMS_ONLY_PROVIDERS",
     "HOSTED_ONE_SHOT_PROVIDERS",
     "OVERRIDE_PROVIDERS",
     "PINNED_FALLBACKS",
