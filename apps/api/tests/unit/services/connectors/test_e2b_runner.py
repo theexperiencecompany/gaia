@@ -147,22 +147,55 @@ def _request(**overrides: Any) -> RunRequest:
 async def test_the_secret_arrives_only_after_egress_narrows_to_the_call_hosts(
     monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
 ) -> None:
-    _patch(monkeypatch, events, _Script(exit_codes=[0, 0], stdout_chunks=["ok"]))
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0, 0], stdout_chunks=["ok"]))
 
     result = await E2BConnectorRunner().run(_request())
 
     assert result.outcome is RunOutcome.OK
     names = [name for name, _ in events]
-    assert names == ["create", "make_dir", "run", "update_network", "write_files", "run", "kill"]
+    assert names == [
+        "create",
+        "make_dir",
+        "run",
+        "update_network",
+        "write_files",
+        "run",
+        "run",
+        "kill",
+    ]
     create, install = events[0][1], events[2][1]
     assert create["network"]["allow_out"] == ["api.github.com", "pypi.org"]
     assert (install["user"], install["envs"]) == ("root", {})
     assert _SECRET not in repr(events[:4])
     assert events[3][1] == {"allow_out": ["api.github.com"], "deny_out": ["0.0.0.0/0"]}
     assert REST_HELPER_PATH in events[4][1]["paths"]
-    call = events[5][1]
+    call = events[6][1]
     assert call["cmd"] == "gh api user < /dev/null"
     assert (call["user"], call["envs"]) == ("user", {"GH_TOKEN": _SECRET})
+
+
+async def test_credential_files_are_made_owner_only_before_the_call(
+    monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
+) -> None:
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0, 0]))
+
+    await E2BConnectorRunner().run(_request())
+
+    names = [name for name, _ in events]
+    chmod = events[names.index("write_files") + 1][1]
+    assert chmod["cmd"] == f"chmod 600 {SANDBOX_USER_HOME}/.config/gh/hosts.yml"
+    assert chmod["user"] == "user"
+    assert events[names.index("write_files") + 2][1]["cmd"] == "gh api user < /dev/null"
+
+
+async def test_a_call_with_no_files_runs_no_chmod(
+    monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
+) -> None:
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0]))
+
+    await E2BConnectorRunner().run(_request(files=()))
+
+    assert [name for name, _ in events].count("run") == 2
 
 
 async def test_a_failed_install_never_writes_the_secret_or_runs_the_call(
@@ -180,7 +213,7 @@ async def test_a_failed_install_never_writes_the_secret_or_runs_the_call(
 async def test_the_sandbox_is_created_against_the_resolved_e2b_domain(
     monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
 ) -> None:
-    _patch(monkeypatch, events, _Script(exit_codes=[0, 0]))
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0, 0]))
 
     await E2BConnectorRunner().run(_request())
 
@@ -214,7 +247,7 @@ async def test_output_past_the_cap_kills_the_command_and_flags_it(
     monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
 ) -> None:
     chunk = "y" * (CONNECTOR_RAW_OUTPUT_MAX_BYTES // 2)
-    _patch(monkeypatch, events, _Script(exit_codes=[0], stdout_chunks=[chunk] * 3, hang=True))
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0], stdout_chunks=[chunk] * 3, hang=True))
 
     result = await E2BConnectorRunner().run(_request(install=()))
 
@@ -227,7 +260,7 @@ async def test_output_past_the_cap_kills_the_command_and_flags_it(
 async def test_a_call_past_its_deadline_is_killed_and_times_out(
     monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
 ) -> None:
-    _patch(monkeypatch, events, _Script(exit_codes=[0], hang=True))
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0], hang=True))
 
     result = await E2BConnectorRunner().run(_request(install=(), timeout_seconds=0))
 
@@ -255,7 +288,7 @@ async def test_a_sandbox_that_fails_mid_call_is_runner_unavailable_and_still_kil
 async def test_e2b_receives_exactly_the_sandbox_commands_and_files_of_a_call(
     monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
 ) -> None:
-    _patch(monkeypatch, events, _Script(exit_codes=[0, 0], stderr_chunks=["warn"]))
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0, 0], stderr_chunks=["warn"]))
 
     result = await E2BConnectorRunner().run(_request())
 
@@ -270,7 +303,7 @@ async def test_e2b_receives_exactly_the_sandbox_commands_and_files_of_a_call(
             "network": {"allow_out": ["api.github.com", "pypi.org"], "deny_out": ["0.0.0.0/0"]},
         },
     )
-    install, call = events[2][1], events[5][1]
+    install, call = events[2][1], events[6][1]
     assert install == {
         "cmd": install_script((_PIP,)),
         "envs": {},
@@ -316,7 +349,7 @@ async def test_an_install_past_its_deadline_is_killed_and_never_runs_the_call(
 async def test_a_timed_out_call_says_so_after_its_own_stderr(
     monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
 ) -> None:
-    _patch(monkeypatch, events, _Script(exit_codes=[0], stderr_chunks=["partial"], hang=True))
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0], stderr_chunks=["partial"], hang=True))
 
     result = await E2BConnectorRunner().run(_request(install=(), timeout_seconds=0))
 
@@ -327,7 +360,7 @@ async def test_stderr_past_the_cap_kills_the_command_too(
     monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
 ) -> None:
     chunk = "e" * (CONNECTOR_RAW_OUTPUT_MAX_BYTES // 2)
-    _patch(monkeypatch, events, _Script(exit_codes=[0], stderr_chunks=[chunk] * 3, hang=True))
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0], stderr_chunks=[chunk] * 3, hang=True))
 
     result = await E2BConnectorRunner().run(_request(install=()))
 
@@ -347,7 +380,7 @@ async def test_a_call_reads_back_only_the_capture_paths_it_asked_for(
     capture_paths: tuple[str, ...],
     captured: dict[str, bytes] | None,
 ) -> None:
-    _patch(monkeypatch, events, _Script(exit_codes=[0, 0]))
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0, 0]))
     read_back: list[tuple[object, tuple[str, ...]]] = []
 
     async def capture(sandbox: object, paths: tuple[str, ...]) -> dict[str, bytes]:
@@ -366,7 +399,7 @@ async def test_a_call_reads_back_only_the_capture_paths_it_asked_for(
 async def test_a_capture_the_sandbox_refuses_leaves_the_completed_call_result_standing(
     monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]]
 ) -> None:
-    _patch(monkeypatch, events, _Script(exit_codes=[0, 0]))
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0, 0]))
 
     async def capture(sandbox: object, paths: tuple[str, ...]) -> dict[str, bytes]:
         raise SandboxException("sandbox went away")
