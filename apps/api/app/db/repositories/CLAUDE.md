@@ -64,10 +64,11 @@ base it picks is its scope rule. `CachedMongoRepository` caches under the litera
 `"global"`; `CachedUserScopedRepository` under the `user_id` of the document, or of
 the write's filter, which every cached user-scoped write must pin. The plain
 `MongoRepository` / `UserScopedRepository` have no cache, and their write primitives
-take no scope. Three key families per scope:
+take no scope. Four key families per scope:
 
 ```
 {prefix}:{scope}:{id}            entity cache  — read-through on get, write-through on create/update, evicted on delete
+{prefix}:{scope}:ver:{id}        entity version; every write bumps it, a read publishes only if unchanged
 {prefix}:{scope}:gen             generation counter (Redis INCR)
 {prefix}:{scope}:q:{gen}:{hash}  query cache — any @cached_query finder, keyed under the current generation
 ```

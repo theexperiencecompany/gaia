@@ -15,6 +15,7 @@ Fails toward asking on: no user turns, judge error, malformed output, an
 ungrounded quote, instruction-like arguments, or shipping secrets outward.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 import json
@@ -22,8 +23,12 @@ import math
 import re
 from typing import Literal, Protocol
 
-from app.constants.hil import HIL_JUDGE_MAX_ASSISTANT_TURNS
+from app.constants.hil import (
+    HIL_JUDGE_MAX_ASSISTANT_TURNS,
+    PermissionScope,
+)
 from app.constants.log_tags import LogTag
+from app.models.agent_config import ConversationLine
 from app.models.hil_models import ApprovalLedgerDocument
 from app.services.hil.utils import (
     PriorCall,
@@ -37,6 +42,7 @@ _JUDGE_FAILED_REASON = "The approval check could not run."
 #: Shown when a call ran on containment rather than on the user's explicit words.
 CONTAINED_RUN_REASON = "Auto mode ran this: it stays in your account and can be undone"
 GO_AHEAD_RUN_REASON = "Auto mode ran this: your reply was the go-ahead for it"
+STANDING_RUN_REASON = "Auto mode ran this under your standing permission"
 
 
 @dataclass(frozen=True)
@@ -85,10 +91,14 @@ class AutoHistory:
 
 @dataclass(frozen=True)
 class IntentDecision:
-    """The judge's call, plus the model-facing why: accept runs the call, ask raises a card."""
+    """The judge's call, plus the model-facing why: accept runs the call, ask raises a card.
+
+    standing_scope is set only on a call a standing permission ran, naming where it reaches.
+    """
 
     outcome: AutoOutcome
     reason: str
+    standing_scope: PermissionScope | None = None
 
 
 # An approved action that then failed or vanished is not counted as a vote to let it run.
@@ -157,6 +167,52 @@ class AssistantTurns:
 
     shown: tuple[str, ...] = ()
     run: tuple[str, ...] = ()
+    # The chat in order, both speakers: what JEV reads. shown stays the code's grounding input.
+    conversation: tuple[ConversationLine, ...] = ()
+
+    def transcript(self, user_messages: list[str]) -> list[ConversationLine]:
+        """Return the chat JEV reads, oldest first; only its user lines ever authorize.
+
+        The chat already leads with the user's older lines (a hold), so only turns it lacks
+        (a background run's schedule text) are put in front, compared by text. With no
+        recorded chat (a scheduled run, an older caller), the user's turns stand alone, the
+        replies they were shown placed before their latest turn.
+        """
+        if self.conversation:
+            in_window = set(user_lines(self.conversation))
+            older = [
+                ConversationLine(speaker="user", text=t)
+                for t in user_messages
+                if t not in in_window
+            ]
+            return [*older, *self.conversation]
+        earlier = [ConversationLine(speaker="user", text=t) for t in user_messages[:-1]]
+        shown = [ConversationLine(speaker="assistant", text=t) for t in self.recent_shown()]
+        latest = [ConversationLine(speaker="user", text=t) for t in user_messages[-1:]]
+        return [*earlier, *shown, *latest]
+
+    def answered(self, user_messages: list[str]) -> list[str]:
+        """Return the assistant lines the user's latest line answers: those since their previous one.
+
+        Nothing is answered until the user has replied: a chat ending on the assistant's own
+        line (a background continuation) answers nothing. With no recorded chat the order is
+        unknown, so only the last reply shown counts, and only once the user said something.
+        """
+        if not self.conversation:
+            return list(self.shown[-1:]) if user_messages else []
+        answered: list[str] = []
+        replied = False
+        line: ConversationLine
+        for line in reversed(self.transcript(user_messages)):
+            if line["speaker"] == "user":
+                if replied:
+                    break
+                replied = True
+            elif not replied:
+                return []
+            else:
+                answered.insert(0, line["text"])
+        return answered
 
     def recent_shown(self) -> list[str]:
         """Return the latest replies the user saw, oldest first."""
@@ -165,6 +221,14 @@ class AssistantTurns:
     def recent_run(self) -> list[str]:
         """Return the run's latest own messages, oldest first."""
         return list(self.run[-HIL_JUDGE_MAX_ASSISTANT_TURNS:])
+
+
+@dataclass(frozen=True)
+class GrantedPermission:
+    """A standing permission the user granted on a card, as the judge reads it."""
+
+    scope: PermissionScope
+    grant: str
 
 
 @dataclass(frozen=True)
@@ -178,6 +242,9 @@ class AutoContext:
     # Saved instructions that reach this call (global and its integration's): they can
     # only make it ask, never authorize it.
     standing_rules: tuple[str, ...] = ()
+    # Standing permissions that reach this call, matched in code by scope and target: the
+    # only standing words that can let it run unasked.
+    permissions: tuple[GrantedPermission, ...] = ()
 
 
 class IntentJudge(Protocol):
@@ -286,12 +353,14 @@ def ungrounded_targets(
     known: frozenset[str] | None = None,
     *,
     shown_turns: list[str] | None = None,
+    answered_turns: list[str] | None = None,
 ) -> list[str]:
     """Return target-like arg values with no provenance in user words or priors.
 
     Backstop for JEV: an email, id or amount from nowhere blocks auto-accept. A prior
     output grounds when it identifies (one result), or when the listed entry holding
-    the target names an address the user wrote or was shown: not a blind pick.
+    the target names an address the user wrote or was shown: not a blind pick. An
+    address in the reply the user's latest line answers is one they agreed to.
     """
     provenance = [f"{call.name} {args_preview(call.args)}" for call in prior_calls]
     provenance += [
@@ -301,6 +370,7 @@ def ungrounded_targets(
     ]
     # Matched per source: a target straddling two turns or two priors came from neither.
     sources = [_normalize(text) for text in [*user_turns, *provenance]]
+    answered = [_normalize(text) for text in answered_turns or []]
     normalized_known = {_normalize(target) for target in known or frozenset()}
     user_tokens = {token for turn in user_turns for token in _normalize(turn).split()}
     pointed_at = [*user_turns, *(shown_turns or [])]
@@ -308,6 +378,7 @@ def ungrounded_targets(
         target
         for target in _target_values(args)
         if not any(_mentions(source, _normalize(target)) for source in sources)
+        and not ("@" in target and any(_mentions(reply, _normalize(target)) for reply in answered))
         and _normalize(target) not in normalized_known
         and _local_part(target) not in user_tokens
         and not _listed_entry_pointed_at(target, prior_calls, pointed_at)
@@ -470,3 +541,23 @@ def _mentions(source: str, phrase: str) -> bool:
     "ann x com" is not in "joann x com": an address the user named never grounds one it ends.
     """
     return f" {phrase} " in f" {source} "
+
+
+def assistant_lines(conversation: Sequence[ConversationLine]) -> tuple[str, ...]:
+    """Return the assistant's lines of a conversation, in order: what the user was shown."""
+    shown: list[str] = []
+    line: ConversationLine
+    for line in conversation:
+        if line["speaker"] == "assistant":
+            shown.append(line["text"])
+    return tuple(shown)
+
+
+def user_lines(conversation: Sequence[ConversationLine]) -> tuple[str, ...]:
+    """Return the user's lines of a conversation, in order: what they said."""
+    said: list[str] = []
+    line: ConversationLine
+    for line in conversation:
+        if line["speaker"] == "user":
+            said.append(line["text"])
+    return tuple(said)

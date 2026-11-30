@@ -163,6 +163,7 @@ class GateSeams:
     judge: AsyncMock
     log: MagicMock
     instructions: AsyncMock
+    accounts: AsyncMock
 
 
 def _fake_registry() -> MagicMock:
@@ -212,6 +213,9 @@ def gate_seams(logged_work: AsyncMock) -> Iterator[GateSeams]:
         patch(
             f"{GATE_MODULE}.get_all_instructions", new=AsyncMock(return_value={}), create=True
         ) as instructions,
+        patch(
+            f"{GATE_MODULE}.get_account_record", new=AsyncMock(return_value=None), create=True
+        ) as accounts,
     ):
         yield GateSeams(
             policy=policy,
@@ -224,6 +228,7 @@ def gate_seams(logged_work: AsyncMock) -> Iterator[GateSeams]:
             judge=judge,
             log=log,
             instructions=instructions,
+            accounts=accounts,
         )
 
 

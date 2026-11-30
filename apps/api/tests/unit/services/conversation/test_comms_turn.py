@@ -159,7 +159,11 @@ async def test_the_judge_reads_the_batch_in_the_turns_and_replies_before_it(
     seams.log.read_after.assert_awaited_once_with(CONVERSATION, USER, 0)
     agent_turn = seams.agent_config.await_args.kwargs["turn"]
     assert agent_turn.user_messages == ["text u0", "text u1"]
-    assert agent_turn.assistant_turns == ["Drafted the reply to Simonne."]
+    assert agent_turn.recent_conversation == [
+        {"speaker": "user", "text": "text u0"},
+        {"speaker": "assistant", "text": "Drafted the reply to Simonne."},
+        {"speaker": "user", "text": "text u1"},
+    ]
 
 
 async def test_a_workflow_fire_never_borrows_the_chats_words_or_replies(seams: Seams) -> None:
@@ -174,7 +178,7 @@ async def test_a_workflow_fire_never_borrows_the_chats_words_or_replies(seams: S
 
     agent_turn = seams.agent_config.await_args.kwargs["turn"]
     assert "text u0" not in agent_turn.user_messages
-    assert agent_turn.assistant_turns == []
+    assert agent_turn.recent_conversation == []
     seams.log.read_after.assert_not_awaited()
 
 

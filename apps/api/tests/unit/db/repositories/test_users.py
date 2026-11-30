@@ -22,6 +22,7 @@ from pymongo import ReturnDocument
 import pytest
 import time_machine
 
+from app.constants import hil as hil_constants
 from app.constants.cache import REPO_GLOBAL_SCOPE
 from app.constants.first_steps import (
     FIRST_STEPS_COLLAPSED_AT_FIELD,
@@ -29,6 +30,7 @@ from app.constants.first_steps import (
 )
 from app.constants.user_activity import DORMANT_AFTER, IDLE_AFTER, ActivityStatus
 from app.db.repositories.users import UserRepository
+from app.models import hil_models
 from app.models.quiet_hours_models import QuietHours
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import OnboardingPreferences, StartingJobs, UserDocument
@@ -453,3 +455,55 @@ class TestEmailLookupsAreCanonical:
 
     def test_a_user_document_stores_its_address_lowercase(self) -> None:
         assert UserDocument(email="New.User@Example.com").email == "new.user@example.com"
+
+
+class TestStandingPermissions:
+    async def test_adding_pushes_one_permission_without_touching_the_others(self) -> None:
+        repo = UserRepository()
+        permission = hil_models.StandingPermission(
+            id="sp_1",
+            scope=hil_constants.PermissionScope.APP,
+            integration="gmail",
+            grant="never ask me for gmail",
+        )
+        with patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=None)) as raw:
+            await repo.add_standing_permission(USER_ID, permission)
+
+        raw.assert_awaited_once_with(
+            {"_id": ObjectId(USER_ID)},
+            {"$push": {"hil_preferences.standing_permissions": permission.model_dump(mode="json")}},
+            return_document=False,
+        )
+
+    async def test_removing_pulls_by_id_and_returns_the_permission_it_removed(self) -> None:
+        held = hil_models.StandingPermission(
+            id="sp_1",
+            scope=hil_constants.PermissionScope.APP,
+            integration="gmail",
+            grant="never ask me for gmail",
+        )
+        other = held.model_copy(update={"id": "sp_2"})
+        before = UserDocument(
+            id=USER_ID,
+            hil_preferences={
+                "standing_permissions": [
+                    other.model_dump(mode="json"),
+                    held.model_dump(mode="json"),
+                ]
+            },
+        )
+        repo = UserRepository()
+        with patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=before)) as raw:
+            assert await repo.remove_standing_permission(USER_ID, "sp_1") == held
+
+        raw.assert_awaited_once_with(
+            {"_id": ObjectId(USER_ID)},
+            {"$pull": {"hil_preferences.standing_permissions": {"id": "sp_1"}}},
+            extra_filter={"hil_preferences.standing_permissions.id": "sp_1"},
+            return_document=False,
+        )
+
+    async def test_removing_one_the_user_never_had_returns_none(self) -> None:
+        repo = UserRepository()
+        with patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=None)):
+            assert await repo.remove_standing_permission(USER_ID, "sp_9") is None

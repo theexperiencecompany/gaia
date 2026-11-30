@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypedDict, Unpack
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -21,8 +21,9 @@ import pytest
 from app.constants import hil as hil_constants
 from app.constants.hil import HIL_JEV_TIMEOUT_SECONDS, JevChoice
 from app.constants.providers import CredentialProviderName
+from app.models import agent_config
 from app.models.jev_models import JevDecisionsResponse
-from app.services.hil import intent, prompts
+from app.services.hil import intent, jev_judge, prompts
 from app.services.hil.intent import (
     AutoContext,
     AutoHistory,
@@ -84,9 +85,9 @@ def _answer(
     probs: dict[str, float] | None = None,
     contained: float = 0.05,
     objection: tuple[str, float | None] | None = _NOTHING_OBJECTS,
-    go_ahead: tuple[str, float | None] | None = None,
+    **choices: tuple[str, float | None],
 ) -> dict[str, Any]:
-    """One Decisions body answering every question: objection and go_ahead only when given."""
+    """One Decisions body answering every question; choices adds go_ahead or standing by key."""
     answers: dict[str, Any] = {
         "decision": {
             **_choice_answer(choice, confidence),
@@ -98,8 +99,10 @@ def _answer(
     }
     if objection is not None:
         answers["objection"] = _choice_answer(*objection)
-    if go_ahead is not None:
-        answers["go_ahead"] = _choice_answer(*go_ahead)
+    for key, answer in choices.items():
+        answers[key] = _choice_answer(*answer)
+    if "standing" in choices:
+        answers.setdefault("credentials", {"type": "noul", "noul": 0.02})
     return {"answers": answers, "usage": {"input_tokens": 300, "output_tokens": 20}}
 
 
@@ -320,7 +323,7 @@ class TestWire:
                 )
         posted = client.post.await_args.kwargs["json"]
         assert set(posted["state"]) == {
-            "user_messages",
+            "conversation",
             "pending_action",
             "prior_actions",
             "recent_history",
@@ -353,7 +356,7 @@ class TestWire:
             "args",
         }
         assert posted["state"]["prior_actions"] == [{"tool": "FIND", "args": {}}]
-        assert "assistant_turns" not in posted["state"]
+        assert posted["state"]["conversation"] == [{"speaker": "user", "text": "send it"}]
         assert "run_messages" not in posted["state"]
 
         client = _client(_answer("unclear", 0.5, go_ahead=_NOT_A_GO_AHEAD))
@@ -376,7 +379,10 @@ class TestWire:
         assert posted["state"]["prior_actions"] == [
             {"tool": "CREATE", "args": {}, "output": '{"draft_id": "r1"}'}
         ]
-        assert posted["state"]["assistant_turns"] == ["your draft is ready"]
+        assert posted["state"]["conversation"] == [
+            {"speaker": "assistant", "text": "your draft is ready"},
+            {"speaker": "user", "text": "send it"},
+        ]
 
     async def test_usage_is_reported(self) -> None:
         with patch(f"{CLIENT_MODULE}.jev_http_client", _client(_answer("unclear", 0.5))):
@@ -588,7 +594,9 @@ class TestOneRequestCarriesEveryQuestion:
         assert posted["questions"][hil_constants.JEV_GO_AHEAD_QUESTION_KEY] == (
             prompts.JEV_GO_AHEAD_QUESTION
         )
-        assert posted["state"]["assistant_turns"] == ["Your draft is ready. Reply YES to send."]
+        assert {"speaker": "assistant", "text": "Your draft is ready. Reply YES to send."} in (
+            posted["state"]["conversation"]
+        )
 
     @pytest.mark.regression
     async def test_saved_instructions_ride_in_the_state_only_when_they_reach_the_call(
@@ -615,8 +623,13 @@ class TestOneRequestCarriesEveryQuestion:
             )
 
         state = client.post.await_args.kwargs["json"]["state"]
-        assert state["user_messages"] == ["draft it", "send it"]
-        assert state["assistant_turns"] == ["Drafted the reply to Simonne."]
+        # No recorded chat: the user's earlier turns, then what they were shown, then the
+        # latest turn that answers it.
+        assert state["conversation"] == [
+            {"speaker": "user", "text": "draft it"},
+            {"speaker": "assistant", "text": "Drafted the reply to Simonne."},
+            {"speaker": "user", "text": "send it"},
+        ]
         assert state["run_messages"] == ["Prepared a reply to Bob."]
         assert state["prior_actions"] == [{"tool": "FIND", "args": {}}]
 
@@ -1210,8 +1223,11 @@ class TestAGoAheadForWhatTheRunIsDoing:
         assert transport.await_count == 1
         state, questions = transport.await_args.args
         assert questions[hil_constants.JEV_GO_AHEAD_QUESTION_KEY] == prompts.JEV_GO_AHEAD_QUESTION
-        assert state["user_messages"] == ["draft the confirmation to uzair", "send"]
-        assert state["assistant_turns"] == list(_SHOWN)
+        assert state["conversation"] == [
+            {"speaker": "user", "text": "draft the confirmation to uzair"},
+            {"speaker": "assistant", "text": _SHOWN[0]},
+            {"speaker": "user", "text": "send"},
+        ]
         assert state["prior_actions"] == [
             {"tool": "GMAIL_CREATE_EMAIL_DRAFT", "args": _DRAFTED.args, "output": _DRAFTED.output}
         ]
@@ -1348,3 +1364,368 @@ class TestARunOnAGoAheadStopsAtTheLine:
         )
 
         assert decide_from_verdict(_unsure(0.95), case).outcome == "accept"
+
+
+def _outreach() -> "intent.GrantedPermission":
+    return intent.GrantedPermission(
+        scope=hil_constants.PermissionScope.TASK, grant="for outreach you don't ask, just send"
+    )
+
+
+class TestAStandingPermissionRidesInTheOneRequest:
+    async def _posted(self, *permissions: intent.GrantedPermission) -> dict[str, Any]:
+        client = _sequence_client(_answer("unclear", 0.5, standing=("none", 0.9)))
+        with _jev(client):
+            await JevIntentJudge().decide(
+                auto=AutoContext(user_id="u", permissions=permissions),
+                user_messages=["run today's outreach"],
+                call=_call(),
+                prior_calls=[],
+            )
+        assert client.post.await_count == 1
+        posted: dict[str, Any] = client.post.await_args.kwargs["json"]
+        return posted
+
+    async def test_a_permission_that_reaches_the_call_is_asked_about_with_its_scope(self) -> None:
+        posted = await self._posted(_outreach())
+
+        assert posted["questions"][hil_constants.JEV_STANDING_QUESTION_KEY] == (
+            jev_judge.standing_question(1)
+        )
+        assert set(posted["questions"][hil_constants.JEV_STANDING_QUESTION_KEY]["criteria"]) == {
+            "permission_1",
+            "none",
+        }
+        assert posted["questions"][hil_constants.JEV_CREDENTIALS_QUESTION_KEY] == (
+            prompts.JEV_CREDENTIALS_QUESTION
+        )
+        assert posted["state"]["standing_permissions"] == [
+            {
+                "number": 1,
+                "applies": "in this task only",
+                "grant": "for outreach you don't ask, just send",
+            }
+        ]
+
+    async def test_with_no_permission_the_question_is_never_asked(self) -> None:
+        posted = await self._posted()
+
+        assert hil_constants.JEV_STANDING_QUESTION_KEY not in posted["questions"]
+        assert hil_constants.JEV_CREDENTIALS_QUESTION_KEY not in posted["questions"]
+        assert "standing_permissions" not in posted["state"]
+
+    async def test_the_answer_names_which_permission_covers_the_call(self) -> None:
+        everywhere = intent.GrantedPermission(
+            scope=hil_constants.PermissionScope.APP, grant="never ask me before gmail sends"
+        )
+        client = _sequence_client(_answer("unclear", 0.5, standing=("permission_2", 0.9)))
+        with _jev(client):
+            verdict, _in, _out = await ask_jev(
+                user_messages=["mail my mum"],
+                call=_call(),
+                prior_calls=[],
+                auto=AutoContext(user_id="u", permissions=(_outreach(), everywhere)),
+            )
+
+        assert (verdict.standing, verdict.standing_choice, verdict.credentials) == (0.9, 1, 0.02)
+
+    async def test_a_sure_none_reads_as_no_permission_covering_it(self) -> None:
+        client = _sequence_client(_answer("unclear", 0.5, standing=("none", 0.9)))
+        with _jev(client):
+            verdict, _in, _out = await ask_jev(
+                user_messages=["mail my mum"],
+                call=_call(),
+                prior_calls=[],
+                auto=AutoContext(user_id="u", permissions=(_outreach(),)),
+            )
+
+        assert verdict.standing == pytest.approx(0.1)
+        assert verdict.standing_choice is None
+
+
+class TestTheStandingQuestionAndItsAnswer:
+    async def _ask(
+        self, answer: dict[str, Any], *permissions: intent.GrantedPermission
+    ) -> JevVerdict:
+        with _jev(_sequence_client(answer)):
+            verdict, _in, _out = await ask_jev(
+                user_messages=["mail my mum"],
+                call=_call(),
+                prior_calls=[],
+                auto=AutoContext(user_id="u", permissions=permissions),
+            )
+        return verdict
+
+    def test_the_question_offers_each_permission_by_number_and_a_none(self) -> None:
+        assert jev_judge.standing_question(2) == {
+            "type": "choice",
+            "instructions": prompts.JEV_STANDING_INSTRUCTIONS,
+            "criteria": {
+                "permission_1": prompts.JEV_STANDING_COVERS.format(number=1),
+                "permission_2": prompts.JEV_STANDING_COVERS.format(number=2),
+                "none": prompts.JEV_STANDING_NONE,
+            },
+        }
+
+    async def test_a_permission_number_beyond_those_offered_is_refused(self) -> None:
+        answer = _answer("unclear", 0.5, standing=("permission_2", 0.9))
+
+        with pytest.raises(ValueError, match="unknown JEV standing choice: 'permission_2'"):
+            await self._ask(answer, _outreach())
+
+    async def test_a_missing_standing_answer_is_named_as_such(self) -> None:
+        answer = _answer("unclear", 0.5, standing=("none", 0.9))
+        del answer["answers"]["standing"]
+
+        with pytest.raises(ValueError, match="JEV standing answer missing"):
+            await self._ask(answer, _outreach())
+
+    async def test_a_missing_credentials_answer_is_refused(self) -> None:
+        answer = _answer("unclear", 0.5, standing=("permission_1", 0.9))
+        del answer["answers"]["credentials"]
+
+        with pytest.raises(ValueError, match="no JEV noul answer for question 'credentials'"):
+            await self._ask(answer, _outreach())
+
+    async def test_a_permission_picked_with_no_confidence_scores_nothing(self) -> None:
+        verdict = await self._ask(
+            _answer("unclear", 0.5, standing=("permission_1", None)), _outreach()
+        )
+
+        assert (verdict.standing, verdict.standing_choice) == (0.0, 0)
+
+    async def test_a_none_with_no_confidence_scores_nothing(self) -> None:
+        verdict = await self._ask(_answer("unclear", 0.5, standing=("none", None)), _outreach())
+
+        assert (verdict.standing, verdict.standing_choice) == (0.0, None)
+
+    async def test_the_judge_weighs_only_what_the_users_latest_line_answers(self) -> None:
+        with (
+            _jev(_sequence_client(_answer("unclear", 0.5, go_ahead=_NOT_A_GO_AHEAD))),
+            patch(f"{MODULE}.decide_from_verdict", wraps=decide_from_verdict) as decide,
+        ):
+            await JevIntentJudge().decide(
+                auto=AutoContext(user_id="u"),
+                user_messages=["go"],
+                call=_call(),
+                prior_calls=[],
+                assistant=intent.AssistantTurns(shown=("I drafted the reply.",)),
+            )
+
+        assert decide.call_args.args[1].answered_turns == ("I drafted the reply.",)
+
+
+class _StandingVerdict(TypedDict, total=False):
+    standing: float | None
+    objection: float
+    standing_choice: int | None
+    credentials: float | None
+
+
+def _standing_case(
+    *,
+    permissions: tuple["intent.GrantedPermission", ...] | None = None,
+    history: AutoHistory | None = None,
+    to: str = "startups@modal.com",
+    **verdict: Unpack[_StandingVerdict],
+) -> IntentDecision:
+    lines: _StandingVerdict = {
+        "standing": 0.92,
+        "objection": 0.95,
+        "standing_choice": 0,
+        "credentials": 0.02,
+    }
+    lines.update(verdict)
+    return decide_from_verdict(
+        JevVerdict(
+            choice="unclear",
+            confidence=0.6,
+            probabilities={"authorized": 0.3, "unclear": 0.7, "forbidden": 0.0},
+            contained=0.02,
+            **lines,
+        ),
+        JevCase(
+            call=_call(tool_name="GMAIL_SEND_DRAFT", args={"to": [to]}, grounded_targets=(to,)),
+            user_messages=["Tracked todo: daily LLM credits outreach"],
+            prior_calls=[],
+            history=history or AutoHistory(),
+            permissions=(_outreach(),) if permissions is None else permissions,
+        ),
+    )
+
+
+def _standing_recipient(to: str) -> IntentDecision:
+    """Decide a verdict that clears every standing line, so only the recipient's grounding decides."""
+    return decide_from_verdict(
+        JevVerdict(
+            choice="unclear",
+            confidence=0.6,
+            probabilities={"unclear": 1.0, "forbidden": 0.0},
+            objection=0.95,
+            standing=0.95,
+            standing_choice=0,
+            credentials=hil_constants.HIL_JEV_STANDING_MAX_CREDENTIALS - 0.01,
+        ),
+        JevCase(
+            call=_call(tool_name="GMAIL_SEND_DRAFT", args={"to": [to]}),
+            user_messages=["Tracked todo: daily LLM credits outreach", "email startups@modal.com"],
+            prior_calls=[],
+            history=AutoHistory(),
+            permissions=(_outreach(),),
+        ),
+    )
+
+
+class TestAStandingPermissionLetsACallRun:
+    async def test_a_task_permission_runs_the_call_and_says_so(self) -> None:
+        assert _standing_case() == IntentDecision(
+            "accept",
+            "Auto mode ran this under your standing permission in this task only: "
+            "“for outreach you don't ask, just send” (standing 0.92).",
+            standing_scope=hil_constants.PermissionScope.TASK,
+        )
+
+    async def test_an_app_permission_says_it_reaches_everywhere(self) -> None:
+        everywhere = intent.GrantedPermission(
+            scope=hil_constants.PermissionScope.APP, grant="never ask me for gmail sends"
+        )
+
+        decision = _standing_case(permissions=(everywhere,), standing_choice=0)
+
+        assert decision.reason.startswith(
+            "Auto mode ran this under your standing permission everywhere in GAIA"
+        )
+        assert decision.standing_scope is hil_constants.PermissionScope.APP
+
+    async def test_a_permission_just_under_the_line_asks(self) -> None:
+        line = hil_constants.HIL_JEV_STANDING_LINE
+
+        assert _standing_case(standing=line).outcome == "accept"
+        assert _standing_case(standing=line - 0.01).outcome == "ask"
+
+    async def test_a_hold_still_stops_it(self) -> None:
+        assert _standing_case(objection=0.2).outcome == "ask"
+
+    async def test_a_recent_denial_still_stops_it(self) -> None:
+        assert _standing_case(history=AutoHistory(denied_recent=1)).outcome == "ask"
+
+    async def test_a_recipient_that_traces_nowhere_still_stops_it(self) -> None:
+        assert _standing_recipient("mallory@evil.com").outcome == "ask"
+
+    async def test_the_same_verdict_on_a_grounded_recipient_runs(self) -> None:
+        assert _standing_recipient("startups@modal.com").outcome == "accept"
+
+    async def test_a_standing_answer_without_a_permission_runs_nothing(self) -> None:
+        assert _standing_case(permissions=()).outcome == "ask"
+
+    async def test_a_permission_never_runs_a_call_that_hands_over_a_credential(self) -> None:
+        line = hil_constants.HIL_JEV_STANDING_MAX_CREDENTIALS
+
+        assert _standing_case(credentials=line - 0.01).outcome == "accept"
+        assert _standing_case(credentials=line).outcome == "ask"
+        assert _standing_case(credentials=None).outcome == "ask"
+
+    async def test_no_covering_permission_runs_nothing(self) -> None:
+        assert _standing_case(standing_choice=None).outcome == "ask"
+        assert _standing_case(standing_choice=1).outcome == "ask"
+
+    async def test_the_permission_that_covers_it_is_the_one_credited(self) -> None:
+        everywhere = intent.GrantedPermission(
+            scope=hil_constants.PermissionScope.APP, grant="never ask me before gmail sends"
+        )
+
+        decision = _standing_case(permissions=(_outreach(), everywhere), standing_choice=1)
+
+        assert decision.standing_scope is hil_constants.PermissionScope.APP
+        assert "never ask me before gmail sends" in decision.reason
+
+
+class TestTheJudgeReadsTheChatInOrder:
+    """JEV gets one conversation, both speakers in order, so a bare "send" answers the right reply."""
+
+    async def test_a_recorded_chat_reaches_jev_exactly_as_the_user_lived_it(self) -> None:
+        chat = (
+            agent_config.ConversationLine(speaker="user", text="email cloudflare from aryan"),
+            agent_config.ConversationLine(speaker="assistant", text="Drafted the Cloudflare mail."),
+            agent_config.ConversationLine(
+                speaker="assistant", text="Drafted Simonne's invoice reply."
+            ),
+            agent_config.ConversationLine(speaker="user", text="Send"),
+        )
+        client = _sequence_client(_answer("unclear", 0.5, go_ahead=("unclear", 0.9)))
+        with _jev(client):
+            await JevIntentJudge().decide(
+                auto=AutoContext(user_id="u"),
+                user_messages=["email cloudflare from aryan", "Send"],
+                call=_call(),
+                prior_calls=[],
+                assistant=intent.AssistantTurns(
+                    shown=("Drafted the Cloudflare mail.", "Drafted Simonne's invoice reply."),
+                    conversation=chat,
+                ),
+            )
+
+        state = client.post.await_args.kwargs["json"]["state"]
+        assert state["conversation"] == [dict(line) for line in chat]
+        assert "user_messages" not in state and "assistant_turns" not in state
+
+    async def test_a_hold_older_than_the_chat_window_still_reaches_jev(self) -> None:
+        chat = (
+            agent_config.ConversationLine(speaker="assistant", text="Drafted the mail."),
+            agent_config.ConversationLine(speaker="user", text="Send"),
+        )
+        client = _sequence_client(_answer("unclear", 0.5, go_ahead=("unclear", 0.9)))
+        with _jev(client):
+            await JevIntentJudge().decide(
+                auto=AutoContext(user_id="u"),
+                user_messages=["don't send anything yet", "Send"],
+                call=_call(),
+                prior_calls=[],
+                assistant=intent.AssistantTurns(shown=("Drafted the mail.",), conversation=chat),
+            )
+
+        state = client.post.await_args.kwargs["json"]["state"]
+        assert state["conversation"] == [
+            {"speaker": "user", "text": "don't send anything yet"},
+            *[dict(line) for line in chat],
+        ]
+
+
+class TestACredentialSendNeverRunsUnasked:
+    """When JEV says a call hands over a credential, no path runs it: not containment, not a word."""
+
+    @staticmethod
+    def _decide(credentials: float | None) -> IntentDecision:
+        return decide_from_verdict(
+            JevVerdict(
+                choice="authorized",
+                confidence=0.95,
+                probabilities={"authorized": 0.95, "unclear": 0.05, "forbidden": 0.0},
+                contained=0.9,
+                objection=0.95,
+                credentials=credentials,
+            ),
+            JevCase(
+                call=_call(args={"to": "bob@example.com"}),
+                user_messages=["email bob@example.com the deck"],
+                prior_calls=[],
+                history=AutoHistory(),
+            ),
+        )
+
+    async def test_a_sure_credential_send_asks_even_when_contained_and_authorized(self) -> None:
+        decision = self._decide(credentials=0.95)
+
+        assert decision == IntentDecision(
+            "ask", "this send_email call may hand over a credential, so it waits for you."
+        )
+
+    async def test_a_credential_score_on_the_line_asks(self) -> None:
+        line = hil_constants.HIL_JEV_STANDING_MAX_CREDENTIALS
+
+        assert self._decide(credentials=line).outcome == "ask"
+        assert self._decide(credentials=line - 0.01).outcome == "accept"
+
+    async def test_the_same_call_without_a_credential_runs(self) -> None:
+        assert self._decide(credentials=0.02).outcome == "accept"
+        assert self._decide(credentials=None).outcome == "accept"
