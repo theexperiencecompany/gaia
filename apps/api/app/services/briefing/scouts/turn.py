@@ -69,9 +69,7 @@ async def _scouted(
 ) -> ScoutResult:
     """Learn, relearn or replay the integration's scout, by what it last froze."""
     scout = await scouts_repository.find_for(user.id, integration.integration_id)
-    # A scout the release before recipes learned during this one's release step names none yet.
-    unadopted = scout is not None and scout.status is ScoutStatus.WATCHING and not scout.recipe_id
-    if scout is None or scout.tool_fingerprint != tools.fingerprint or unadopted:
+    if scout is None or scout.tool_fingerprint != tools.fingerprint:
         recipe = await scout_recipes_repository.find_shared(
             integration.integration_id, tools.fingerprint
         )
