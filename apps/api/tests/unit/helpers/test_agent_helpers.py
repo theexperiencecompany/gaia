@@ -1350,3 +1350,43 @@ class TestRecentConversation:
         }
         # A hold can end a long message, so the user's own words are never clipped.
         assert lines[-1] == {"speaker": "user", "text": long_user}
+
+    def test_a_hold_older_than_the_window_is_kept_ahead_of_it(self):
+        history: list[MessageDict] = [{"role": "user", "content": "hold every send until I say so"}]
+        for i in range(7):
+            history += [
+                {"role": "assistant", "content": f"reply {i}"},
+                {"role": "user", "content": f"turn {i}"},
+            ]
+        history += [{"role": "assistant", "content": "reply 7"}]
+
+        lines = agent_helpers.recent_conversation(history, ["send"])
+
+        window = lines[-hil_constants.HIL_JUDGE_MAX_CONVERSATION_LINES :]
+        assert lines[0] == {"speaker": "user", "text": "hold every send until I say so"}
+        assert {"speaker": "user", "text": "hold every send until I say so"} not in window
+        assert lines[-1] == {"speaker": "user", "text": "send"}
+
+    def test_earlier_user_lines_over_the_budget_drop_oldest_first_and_are_never_clipped(self):
+        budget = hil_constants.HIL_JUDGE_MAX_EARLIER_USER_CHARS
+        long_turn = "z" * (budget - 20) + " do not send"
+        history: list[MessageDict] = [
+            {"role": "user", "content": "oldest line"},
+            {"role": "user", "content": long_turn},
+            *({"role": "assistant", "content": f"reply {i}"} for i in range(20)),
+        ]
+
+        lines = agent_helpers.recent_conversation(history, ["send"])
+
+        user_texts = [line["text"] for line in lines if line["speaker"] == "user"]
+        assert "oldest line" not in user_texts
+        assert long_turn in user_texts
+
+    def test_assistant_lines_before_the_window_are_not_kept(self):
+        history: list[MessageDict] = [
+            {"role": "assistant", "content": f"reply {i}"} for i in range(30)
+        ]
+
+        lines = agent_helpers.recent_conversation(history, ["send"])
+
+        assert len(lines) == hil_constants.HIL_JUDGE_MAX_CONVERSATION_LINES

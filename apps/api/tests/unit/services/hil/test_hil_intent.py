@@ -454,3 +454,26 @@ class TestTheTranscriptKeepsEveryRecentUserTurn:
         turns = self._chat(("user", "draft it"), ("assistant", "Drafted."), ("user", "send"))
 
         assert turns.transcript(["draft it", "send"]) == list(turns.conversation)
+
+    def test_a_hold_kept_ahead_of_the_window_is_not_prepended_twice(self) -> None:
+        turns = self._chat(
+            ("user", "hold every send until I say so"),
+            ("assistant", "Understood."),
+            ("user", "send"),
+        )
+
+        transcript = turns.transcript(["hold every send until I say so", "send"])
+
+        assert transcript == list(turns.conversation)
+
+    def test_a_chat_that_opens_on_user_only_lines_still_answers_the_latest_reply(self) -> None:
+        turns = self._chat(
+            ("user", "hold every send until I say so"),
+            ("user", "also this"),
+            ("assistant", "Want me to send?"),
+            ("user", "send"),
+        )
+
+        assert turns.answered(["hold every send until I say so", "also this", "send"]) == [
+            "Want me to send?"
+        ]

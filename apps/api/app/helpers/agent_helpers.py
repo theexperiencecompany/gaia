@@ -13,6 +13,7 @@ from app.config.langfuse import build_langfuse_callback
 from app.constants.hil import (
     HIL_JUDGE_MAX_ASSISTANT_CHARS,
     HIL_JUDGE_MAX_CONVERSATION_LINES,
+    HIL_JUDGE_MAX_EARLIER_USER_CHARS,
     HIL_JUDGE_MAX_TURN_CHARS,
     HIL_JUDGE_MAX_USER_TURNS,
 )
@@ -170,7 +171,8 @@ def recent_conversation(history: list[MessageDict], current: list[str]) -> list[
     """Return the chat before and including the live turn, in order, each line with its speaker.
 
     The judge reads it to see what a bare "send" answers; only the user's lines authorize.
-    The user's lines stay whole (a hold can end a long message); the assistant's are clipped.
+    The last lines of both speakers form the window; ahead of it stay the user's earlier lines
+    (a hold said long ago), newest within a character budget. User lines are never clipped.
     """
     lines: list[ConversationLine] = [
         {"speaker": "user", "text": text}
@@ -180,7 +182,18 @@ def recent_conversation(history: list[MessageDict], current: list[str]) -> list[
         if turn["role"] in ("user", "assistant") and (text := turn["content"].strip())
     ]
     lines += [{"speaker": "user", "text": text} for t in current if (text := t.strip())]
-    return lines[-HIL_JUDGE_MAX_CONVERSATION_LINES:]
+    window = lines[-HIL_JUDGE_MAX_CONVERSATION_LINES:]
+    kept: list[ConversationLine] = []
+    budget = HIL_JUDGE_MAX_EARLIER_USER_CHARS
+    line: ConversationLine
+    for line in reversed(lines[: len(lines) - len(window)]):
+        if line["speaker"] != "user":
+            continue
+        budget -= len(line["text"])
+        if budget < 0:
+            break
+        kept.append(line)
+    return [*reversed(kept), *window]
 
 
 def background_authorization(

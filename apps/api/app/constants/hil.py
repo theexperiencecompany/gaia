@@ -49,6 +49,9 @@ HIL_JUDGE_MAX_ASSISTANT_TURNS = 3
 # How many lines of the conversation, both speakers in order, a run carries to the
 # judge: enough that the reply a bare "send" answers survives the digests after it.
 HIL_JUDGE_MAX_CONVERSATION_LINES = 14
+# Budget for the user lines older than that window, kept so an early hold ("hold every send")
+# still reaches the judge however many turns follow it.
+HIL_JUDGE_MAX_EARLIER_USER_CHARS = 4000
 HIL_JUDGE_MAX_ASSISTANT_CHARS = 500
 
 # Bytes of randomness in the fence around untrusted content in the judge prompt. Fixed

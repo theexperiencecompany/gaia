@@ -173,8 +173,8 @@ class AssistantTurns:
     def transcript(self, user_messages: list[str]) -> list[ConversationLine]:
         """Return the chat JEV reads, oldest first; only its user lines ever authorize.
 
-        The chat window holds the last lines of both speakers, so it can start after an older
-        user turn (a hold) that the user still said: those turns lead the transcript. With no
+        The chat already leads with the user's older lines (a hold), so only turns it lacks
+        (a background run's schedule text) are put in front, compared by text. With no
         recorded chat (a scheduled run, an older caller), the user's turns stand alone, the
         replies they were shown placed before their latest turn.
         """
