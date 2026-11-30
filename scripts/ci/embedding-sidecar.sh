@@ -98,6 +98,18 @@ kill_pid() {
   kill -9 "$pid" 2>/dev/null || true
 }
 
+# Block until nothing listens on PORT. The listener's pid vanishing is not the
+# port freeing: the kernel releases the socket after the process is reaped, and
+# a worker that inherited it keeps it past its parent.
+wait_port_free() {
+  local port="$1" _
+  for _ in $(seq 1 100); do
+    port_in_use "$port" || return 0
+    sleep 0.1
+  done
+  return 1
+}
+
 # Make PORT ours, or fail loud naming whoever holds it.
 claim_port() {
   local port="$1" pid cmd
@@ -116,9 +128,7 @@ claim_port() {
       ci_die "port ${port} is held by pid ${pid} (${cmd:-unknown command}), which is not an embedding sidecar. Refusing to start; free the port or set SIDECAR_PORT_BASE."
       ;;
   esac
-  if port_in_use "$port"; then
-    ci_die "port ${port} is still held after stopping pid ${pid}"
-  fi
+  wait_port_free "$port" || ci_die "port ${port} is still held 10s after stopping pid ${pid}"
 }
 
 # ── start ─────────────────────────────────────────────────────────────────

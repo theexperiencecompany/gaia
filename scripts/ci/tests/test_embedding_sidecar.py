@@ -18,6 +18,7 @@ import os
 from pathlib import Path
 import socket
 import subprocess
+import threading
 import time
 
 import pytest
@@ -50,6 +51,27 @@ s = socket.socket()
 s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind(("127.0.0.1", int(sys.argv[1])))
 s.listen(8)
+sys.stderr.write("listening\\n")
+sys.stderr.flush()
+time.sleep(300)
+"""
+
+
+# On SIGTERM the holder hands the socket to a child and exits at once, the way
+# a uvicorn worker outlives its parent: the pid is gone while the port is not.
+LINGERING_LISTENER_SRC = """\
+import os, signal, socket, sys, time
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("127.0.0.1", int(sys.argv[1])))
+s.listen(8)
+
+def hand_over(*_):
+    if os.fork() == 0:
+        time.sleep(2)
+    os._exit(0)
+
+signal.signal(signal.SIGTERM, hand_over)
 sys.stderr.write("listening\\n")
 sys.stderr.flush()
 time.sleep(300)
@@ -106,11 +128,13 @@ def run(
     )
 
 
-def start_listener(tmp_path: Path, port: int, *, ours: bool) -> subprocess.Popen:
+def start_listener(
+    tmp_path: Path, port: int, *, ours: bool, source: str = LISTENER_SRC
+) -> subprocess.Popen:
     """Hold `port` with a process whose argv does (or does not) look like ours."""
     name = "app_services_embedding_sidecar_server.py" if ours else "some_other_daemon.py"
     src = tmp_path / name
-    src.write_text(LISTENER_SRC)
+    src.write_text(source)
     proc = subprocess.Popen(
         ["python3", str(src), str(port)],
         stdout=subprocess.DEVNULL,
@@ -144,6 +168,20 @@ def test_orphaned_sidecar_on_the_port_is_killed(tmp_path: Path, port: int) -> No
         assert f"port {port} is held by an orphaned embedding sidecar" in proc.stderr
         assert not still_alive(holder), "the orphaned sidecar was left holding the port"
         # Having reclaimed the port, it goes on to launch.
+        assert (tmp_path / "uv.log").exists()
+    finally:
+        cleanup(holder)
+
+
+def test_reclaim_waits_for_the_port_to_free_after_the_holder_exits(
+    tmp_path: Path, port: int
+) -> None:
+    """The holder's pid is gone at once but a child keeps the port for 2s."""
+    holder = start_listener(tmp_path, port, ours=True, source=LINGERING_LISTENER_SRC)
+    threading.Thread(target=holder.wait, daemon=True).start()
+    try:
+        proc = run(tmp_path, port, "start")
+        assert "is still held" not in proc.stderr
         assert (tmp_path / "uv.log").exists()
     finally:
         cleanup(holder)
