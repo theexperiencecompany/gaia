@@ -10,12 +10,13 @@ from app.config.oauth_config import integrations_for_provider
 from app.constants.connectors import (
     CONNECTOR_CALL_TIMEOUT_SECONDS,
     CONNECTOR_CALLS_FEATURE,
+    CONNECTOR_RUNNER_SECONDS_FEATURE,
     DEFINE_CONNECTOR_FEATURE,
     DEFINE_CONNECTOR_TOOL,
     RUN_CONNECTOR_TOOL,
 )
 from app.constants.integrations import CONNECT_INTEGRATION_TOOL, ConnectMode, IntegrationStatus
-from app.decorators import with_doc, with_rate_limiting
+from app.decorators import enforce_tool_limit, with_doc, with_rate_limiting
 from app.models.agent_models import get_user_id
 from app.models.connector_auth import ConnectorCredential, InvalidConnectorKeyError
 from app.models.connector_models import ConnectorSpec
@@ -27,7 +28,7 @@ from app.services.connectors.credentials import (
     keep_login_current,
 )
 from app.services.connectors.crud import define_connector as save_connector
-from app.services.connectors.limits import ConnectorLimitError
+from app.services.connectors.limits import ConnectorLimitError, ConnectorRuntimeSpentError
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.self_check import verify_problem
 from app.services.connectors.service import (
@@ -156,6 +157,10 @@ async def run_connector(
             timeout_seconds=timeout_seconds,
             publisher_chose_the_reads=publisher_chose_the_reads(spec, doc, user_id),
         )
+    except ConnectorRuntimeSpentError as e:
+        # The limit card is the one way a plan limit reaches the user; it raises while the window stays spent.
+        await enforce_tool_limit(user_id, CONNECTOR_RUNNER_SECONDS_FEATURE, amount=0)
+        return _never_ran(e), None
     except _NEVER_RAN as e:
         return _never_ran(e), None
     if result.refreshed is not None:

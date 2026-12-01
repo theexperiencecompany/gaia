@@ -2,6 +2,7 @@
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 import json
 import re
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -9,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.agents.tools.connector_tools import define_connector, run_connector
+from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.constants.connectors import CONNECTOR_NO_SANDBOX_MESSAGE
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.decorators import LangChainRateLimitError
@@ -20,6 +22,7 @@ from app.models.connector_auth import (
 )
 from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import UserIntegrationDocument
+from app.models.payment_models import PlanType
 from app.services.connectors.commands import InvalidConnectorCallError
 from app.services.connectors.limits import ConnectorBusyError, ConnectorRuntimeSpentError
 from app.services.connectors.runner import RunnerKind, RunOutcome
@@ -507,9 +510,43 @@ async def test_a_call_is_counted_against_the_plans_calls() -> None:
     counted.assert_awaited_once_with(USER_ID, "connector_calls")
 
 
-async def test_a_call_refused_for_spent_runner_time_tells_the_model_to_tell_the_user() -> None:
-    called = await _call(RESEND, RESEND_KEY, ConnectorRuntimeSpentError(None))
+async def test_a_call_refused_for_spent_runner_time_streams_the_plan_limit_card() -> None:
+    reset = datetime(2026, 12, 2, tzinfo=UTC)
+    writer = MagicMock()
 
+    async def window(**kwargs: object) -> dict[str, object]:
+        if kwargs["feature_key"] == "connector_runner_seconds":
+            raise RateLimitExceededException("connector_runner_seconds", reset_time=reset)
+        return {}
+
+    with (
+        patch("app.decorators.rate_limiting.tiered_limiter.check_and_increment", window),
+        patch(
+            "app.decorators.rate_limiting.payment_service.get_cached_plan_type",
+            AsyncMock(return_value=PlanType.FREE),
+        ),
+        patch("app.decorators.rate_limiting.current_stream_writer", return_value=writer),
+        pytest.raises(LangChainRateLimitError) as refused,
+    ):
+        await _call(RESEND, RESEND_KEY, ConnectorRuntimeSpentError(reset))
+
+    assert refused.value.feature == "connector_runner_seconds"
+    [(chunk,)] = [call.args for call in writer.call_args_list]
+    card = chunk["tool_data"]
+    assert card["tool_name"] == "rate_limit_data"
+    assert card["data"]["feature"] == "connector_runner_seconds"
+    assert card["data"]["reset_time"] == reset.isoformat()
+    assert card["data"]["current_plan"] == "free"
+
+
+async def test_a_window_that_reopened_before_the_card_check_still_says_the_call_did_not_run() -> (
+    None
+):
+    checked = AsyncMock()
+    with patch(f"{MODULE}.enforce_tool_limit", checked):
+        called = await _call(RESEND, RESEND_KEY, ConnectorRuntimeSpentError(None))
+
+    checked.assert_awaited_once_with(USER_ID, "connector_runner_seconds", amount=0)
     assert called.out == (
         "Not run: This plan's connector sandbox time is used up for now. Tell the user."
     )
