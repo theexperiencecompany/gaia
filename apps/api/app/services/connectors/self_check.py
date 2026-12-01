@@ -1,4 +1,9 @@
-"""Prove a drafted connector's verify call needs its key, by running it once with a made-up one."""
+"""Check a drafted connector's verify call: it names an account, and it needs its key.
+
+The key is proven by running the call once with a made-up one.
+"""
+
+import re
 
 from app.constants.log_tags import LogTag
 from app.models.connector_auth import (
@@ -12,7 +17,7 @@ from app.models.connector_credentials import (
     ConnectorCredential,
     KeyCredential,
 )
-from app.models.connector_models import ConnectorSpec
+from app.models.connector_models import ConnectorSpec, IdentityExtractor
 from app.services.connectors.commands import InvalidConnectorCallError, plan_call
 from app.services.connectors.runner import ConnectorRunner
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
@@ -24,6 +29,10 @@ BAD_KEY = "gaia_conformance_bad_key_0123456789abcdef"
 _DETAIL_CHARS = 300
 _MADE_UP_KEY = "a made-up key"
 _NO_SIGN_IN = "no sign-in"
+# Words a JSON key uses for an amount, never for whose account it is.
+_NUMBER_KEY_WORDS = ("credit", "balance", "count", "total", "remaining", "usage", "quota", "limit")
+# A capture group of digits alone: (\d+), ([0-9]+).
+_DIGITS_GROUP = re.compile(r"\((?:\\d|\[0-9\])[+*]\)")
 
 
 def _key_method(spec: ConnectorSpec) -> KeyAuth:
@@ -80,6 +89,24 @@ async def probe_bad_key(
     )
 
 
+def _identity_problem(identity: IdentityExtractor) -> str | None:
+    """Name an identity that reads a number (a balance, credits, a count) instead of the account."""
+    if identity.json_path is not None:
+        named = identity.json_path.rsplit(".", 1)[-1]
+        if not any(word in named.casefold() for word in _NUMBER_KEY_WORDS):
+            return None
+        read = f'json_path "{identity.json_path}"'
+    elif identity.regex is not None and _DIGITS_GROUP.search(identity.regex):
+        read = f'regex "{identity.regex}"'
+    else:
+        return None
+    return (
+        f"verify.identity {read} reads a number, not the account. Point it at an account "
+        "label the verify output carries: an email, login, org or team name, or domain. If the "
+        "output names no account, leave identity out."
+    )
+
+
 def _detail(result: ConnectorCallResult) -> str:
     return " ".join((result.stderr or result.stdout).split())[-_DETAIL_CHARS:]
 
@@ -122,6 +149,8 @@ async def verify_problem(spec: ConnectorSpec, user_id: str | None = None) -> str
         plan_call(spec, spec.verify.args)
     except InvalidConnectorCallError as error:
         return f"verify.args is not a valid call: {error}."
+    if (problem := _identity_problem(spec.verify.identity)) is not None:
+        return problem
     credential: ConnectorCredential
     if spec.key is not None:
         credential, tried = bad_credential(spec, BAD_KEY), _MADE_UP_KEY

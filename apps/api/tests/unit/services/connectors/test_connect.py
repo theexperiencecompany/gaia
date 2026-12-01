@@ -77,6 +77,20 @@ def test_identity_reads_a_json_path_or_a_regex_group() -> None:
     assert extract_identity(IdentityExtractor(json_path="login"), "not json") is None
 
 
+@pytest.mark.parametrize(
+    ("extractor", "stdout"),
+    [
+        (IdentityExtractor(json_path="data.remainingCredits"), '{"data":{"remainingCredits":677}}'),
+        (IdentityExtractor(json_path="balance"), '{"balance":"677.50"}'),
+        (IdentityExtractor(regex=r"credits: (\S+)"), "credits: 677"),
+    ],
+)
+def test_a_number_is_never_the_account_a_connection_is_named_for(
+    extractor: IdentityExtractor, stdout: str
+) -> None:
+    assert extract_identity(extractor, stdout) is None
+
+
 class _Runner:
     kind = RunnerKind.E2B
 

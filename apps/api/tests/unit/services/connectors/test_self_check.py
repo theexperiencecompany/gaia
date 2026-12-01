@@ -12,7 +12,7 @@ from app.models.connector_auth import (
 from app.models.connector_credentials import (
     CliLoginCredential,
 )
-from app.models.connector_models import ConnectorSpec
+from app.models.connector_models import ConnectorSpec, IdentityExtractor
 from app.services.connectors.runner import RunnerKind, RunOutcome
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.self_check import (
@@ -132,6 +132,40 @@ async def test_a_verify_call_that_is_not_a_call_is_named_before_any_run() -> Non
     assert problem is not None
     assert "not a valid call" in problem
     run.assert_not_awaited()
+
+
+def _identified_by(**identity: str) -> ConnectorSpec:
+    verify = RESEND.verify.model_copy(update={"identity": IdentityExtractor(**identity)})
+    return RESEND.model_copy(update={"verify": verify})
+
+
+@pytest.mark.parametrize(
+    "identity",
+    [
+        {"json_path": "data.remainingCredits"},
+        {"json_path": "team.balance"},
+        {"json_path": "usage.0.count"},
+        {"regex": r"Credits left: (\d+)"},
+        {"regex": r"Projects: ([0-9]+)"},
+    ],
+)
+async def test_an_identity_that_names_a_number_is_sent_back_before_any_run(
+    identity: dict[str, str],
+) -> None:
+    problem, run = await _check(_identified_by(**identity), _result(CallFailure.AUTH))
+
+    assert problem is not None
+    assert "account label" in problem and "email" in problem
+    run.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "identity", [{"json_path": "data.0.email"}, {"json_path": "team.name"}, {"regex": r"as (\S+)"}]
+)
+async def test_an_identity_that_names_the_account_passes(identity: dict[str, str]) -> None:
+    problem, _ = await _check(_identified_by(**identity), _result(CallFailure.AUTH))
+
+    assert problem is None
 
 
 def _two_secret_spec(*extra: CredentialField) -> ConnectorSpec:
