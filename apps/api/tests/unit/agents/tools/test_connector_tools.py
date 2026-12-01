@@ -11,7 +11,11 @@ import pytest
 
 from app.agents.tools.connector_tools import define_connector, run_connector
 from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
-from app.constants.connectors import CONNECTOR_NO_SANDBOX_MESSAGE
+from app.constants.connectors import (
+    CONNECTOR_CALL_MAX_TIMEOUT_SECONDS,
+    CONNECTOR_CALL_TIMEOUT_SECONDS,
+    CONNECTOR_NO_SANDBOX_MESSAGE,
+)
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.decorators import LangChainRateLimitError
 from app.models.connector_auth import (
@@ -435,7 +439,7 @@ async def _define(problem: str | None) -> _Defined:
     request = AsyncMock(return_value="card shown")
     with (
         patch(f"{MODULE}.verify_problem", verify),
-        patch(f"{MODULE}.integrations_for_provider", return_value=[]),
+        patch(f"{MODULE}.catalog_connectors_for_provider", return_value=[]),
         patch(f"{MODULE}.save_connector", save),
         patch(f"{MODULE}.connection_approves", approves),
         patch(f"{MODULE}.request_integration_connection", request),
@@ -577,7 +581,7 @@ async def test_a_draft_checked_while_the_users_runners_are_busy_is_not_saved_and
     with (
         patch(f"{MODULE}.verify_problem", busy),
         patch(f"{MODULE}.save_connector", save),
-        patch(f"{MODULE}.integrations_for_provider", MagicMock(return_value=[])),
+        patch(f"{MODULE}.catalog_connectors_for_provider", MagicMock(return_value=[])),
         patch(f"{MODULE}.log"),
     ):
         answer = await define_connector.ainvoke(
@@ -616,3 +620,13 @@ async def test_a_spent_definition_limit_refuses_the_draft() -> None:
         await _define(None)
 
     assert "Rate limit exceeded for define_connector" in str(refused.value)
+
+
+def test_run_connector_states_the_enforced_default_and_longest_timeout() -> None:
+    default = f"{CONNECTOR_CALL_TIMEOUT_SECONDS} seconds"
+    longest = f"up to {CONNECTOR_CALL_MAX_TIMEOUT_SECONDS}"
+    timeout_doc = run_connector.args["timeout_seconds"]["description"]
+
+    assert default in timeout_doc and longest in timeout_doc
+    assert f"gets {default}" in run_connector.description
+    assert f"{longest}" in " ".join(run_connector.description.split())

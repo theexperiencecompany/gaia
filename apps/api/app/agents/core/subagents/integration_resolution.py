@@ -7,9 +7,9 @@ from app.agents.core.subagents.integration_target import (
     get_integration_target,
 )
 from app.agents.core.subagents.registry import get_subagent_by_id
+from app.services.integrations.connect_request import request_integration_connection
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.oauth.oauth_service import check_integration_status
-from app.utils.integration_checker import request_integration_connection
 
 
 def _requires_auth(target: IntegrationTarget) -> bool:
@@ -33,8 +33,8 @@ async def check_integration_connection(
 ) -> str | None:
     """Return the connect prompt when a registry integration isn't connected, else None.
 
-    Lives here rather than in integration_checker: it needs check_integration_status
-    from oauth_service, which reaches integration_checker through composio.
+    Lives here rather than in connect_request: it needs check_integration_status
+    from oauth_service, which reaches connect_request through composio.
     """
     subagent = get_subagent_by_id(integration_id)
     if not subagent:
