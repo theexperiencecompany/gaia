@@ -10,7 +10,7 @@ import pytest
 from app.agents.core.comms_ledger import Closing
 from app.constants.chat import TOOL_CALLS_CARD, ConversationSource
 from app.constants.general import CALL_EXECUTOR_NAME
-from app.constants.hil import HIL_ACK_APPROVED
+from app.constants.hil import HIL_ACK_APPROVED, HIL_ACK_NO_LONGER_OPEN
 from app.models.chat_models import ReactionBy
 from app.models.conversation_frame_models import (
     EntryFrame,
@@ -53,6 +53,7 @@ from app.services.conversation.ports import (
 )
 from app.services.conversation.screen import project_screen
 from app.services.conversation.step import advance
+from shared.py.approvals import ApprovalDecider, ApprovalOutcome
 from shared.py.conversation_wire import (
     NEW_MESSAGE_BREAKER,
     BubbleTextDelta,
@@ -1057,6 +1058,42 @@ class StepScenarios:
         await run(rt)
         assert rt.approvals.asked == []
         assert [type(call) for call in rt.runner.calls] == [Started]
+
+    @pytest.mark.parametrize(
+        ("outcome", "decider"),
+        [(ApprovalOutcome.WITHDRAWN, None), (ApprovalOutcome.APPROVED, ApprovalDecider.USER)],
+    )
+    async def test_a_late_yes_to_an_approval_closed_elsewhere_says_it_is_no_longer_open(
+        self, rt: Runtime, outcome: ApprovalOutcome, decider: ApprovalDecider | None
+    ) -> None:
+        """Acceptance run: a withdrawn (or web-approved) card got "Not sure what the yes is for"."""
+        await start_work(rt)
+        closed = ApprovalDecided(id="closed", approval_id="ap1", outcome=outcome, decider=decider)
+        await send(rt, asked("ask", "t1", "ap1"), closed)
+        rt.runner.script([Finished(Replied("Not sure what the yes is for"))])
+        await send(rt, UserMessage(id="u6", text="Yes!", surface=ConversationSource.TELEGRAM))
+        await run(rt)
+        assert rt.runner.calls == []
+        assert rt.approvals.asked == []
+        assert (await replies(rt))[-1].text == HIL_ACK_NO_LONGER_OPEN
+        assert (await answered(rt))[-1] == (ReplyOutcome.ANSWERED, ("u6",))
+        await assert_quiet(rt)
+
+    async def test_a_yes_after_the_user_already_spoke_past_a_closed_approval_runs(
+        self, rt: Runtime
+    ) -> None:
+        await start_work(rt)
+        withdrawn = ApprovalDecided(
+            id="closed", approval_id="ap1", outcome=ApprovalOutcome.WITHDRAWN
+        )
+        await send(rt, asked("ask", "t1", "ap1"), withdrawn)
+        rt.runner.script([Finished(Replied("want the 9am one?"))], [Finished(Replied("booked"))])
+        await send(rt, UserMessage(id="u5", text="flights?", surface=ConversationSource.TELEGRAM))
+        await run(rt)
+        await send(rt, UserMessage(id="u6", text="yes", surface=ConversationSource.TELEGRAM))
+        await run(rt)
+        assert [type(call) for call in rt.runner.calls] == [Started, Started]
+        assert (await replies(rt))[-1].text == "booked"
 
     async def test_a_work_result_before_commit_restarts_into_one_reply(self, rt: Runtime) -> None:
         await start_work(rt)

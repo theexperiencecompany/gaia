@@ -12,6 +12,7 @@ from app.constants.conversation import (
     RUNNER_ALIVE_BEATS_PER_TTL,
     RUNNER_ALIVE_TTL_SECONDS,
 )
+from app.constants.hil import HIL_ACK_NO_LONGER_OPEN
 from app.models.conversation_frame_models import (
     EntryFrame,
 )
@@ -27,6 +28,7 @@ from app.models.conversation_log_models import (
     UserMessage,
     WorkflowFired,
 )
+from app.services.conversation.closed_approvals import answers_closed_approvals
 from app.services.conversation.placement import watermark
 from app.services.conversation.ports import (
     ClaimLost,
@@ -217,7 +219,10 @@ async def _serve(
     if not pending:
         return False, None
     typed = _typed_decision(state, pending[0])
-    batch = _batch(pending[:1] if typed else pending)
+    late = not state.asking and await answers_closed_approvals(
+        ports.log, conversation_id, claim.user_id, pending[0]
+    )
+    batch = _batch(pending[:1] if typed or late else pending)
     attempt = Attempt(
         claim=claim,
         run_id=attempt_id,
@@ -229,7 +234,7 @@ async def _serve(
         view=view,
         hint_head=state.head,
     )
-    if await _answered_without_run(ports, attempt, typed):
+    if await _answered_without_run(ports, attempt, typed, late=late):
         return True, attempt.settled_view()
     if typed is not None:
         # Read alone: a typed decision arriving behind it never joins a run that cannot decide it.
@@ -284,9 +289,9 @@ def _typed_decision(state: ConversationState, first: LoggedEntry) -> UserMessage
 
 
 async def _answered_without_run(
-    ports: RuntimePorts, attempt: Attempt, typed: UserMessage | None
+    ports: RuntimePorts, attempt: Attempt, typed: UserMessage | None, *, late: bool
 ) -> bool:
-    """Settle the batch with no run: a typed answer to waiting approvals, or a todo run with nothing to report.
+    """Settle the batch with no run: a typed answer to waiting or just-closed approvals, or a quiet todo run.
 
     The resolver logs each approval's own decision; an answer with no ack (a yes with a change)
     settles silent, since the work's re-ask is the reply. A todo run that said so itself shows
@@ -294,7 +299,10 @@ async def _answered_without_run(
     """
     claim, batch = attempt.claim, attempt.batch
     reply, outcome = empty_reply(attempt), ReplyOutcome.SILENT
-    if typed is not None:
+    if late:
+        reply = reply.model_copy(update={"text": HIL_ACK_NO_LONGER_OPEN})
+        outcome = ReplyOutcome.ANSWERED
+    elif typed is not None:
         history = await turns_before(ports.log, claim.conversation_id, claim.user_id, batch.start)
         answer = await ports.approvals.resolve(
             claim.conversation_id, claim.user_id, typed.text, history

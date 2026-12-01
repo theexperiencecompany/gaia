@@ -19,6 +19,7 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   approvalAsked,
+  approvalCard,
   founderConversationFrames,
   groupedTimeline,
   insertFrame,
@@ -325,6 +326,8 @@ const SAM_EMAIL = {
   ],
 };
 const SAM_HEADLINE = "Email sam@x.com about \u201cQ3 numbers\u201d";
+const SAM_FACTS_TELEGRAM =
+  "<b>OK to email sam@x.com about \u201cQ3 numbers\u201d?</b>\nMessage: \u201cHi Sam, the Q3 numbers are attached.\u201d";
 const SAM_PROMPT =
   "*OK to email sam@x.com about \u201cQ3 numbers\u201d?*\nMessage: \u201cHi Sam, the Q3 numbers are attached.\u201d\n\nReply *yes* or *no*.";
 
@@ -380,12 +383,17 @@ describe("an approval the work waits on", () => {
       { ...flight, number: 2 },
       { ...invoice, number: 3 },
     ];
+    const decidedFirst = (...open: (typeof first)[]) =>
+      updateFrame({
+        ...workItem("t1", 2, "awaiting_approval", open),
+        approvals: [approvalCard(first, "approved")],
+      });
     await feed(follower, [
       screenFrame([inbound("u1", 1, "11"), workItem("t1", 2, "running")]),
       asking(first),
       asking(first, second),
-      asking(second),
-      asking(second, third),
+      decidedFirst(second),
+      decidedFirst(second, third),
     ]);
 
     expect(sent(calls).map(({ text }) => text)).toEqual([
@@ -491,6 +499,110 @@ describe("an approval the work waits on", () => {
     ]);
 
     expect(sent(calls)).toEqual([]);
+  });
+});
+
+describe("an approval prompt whose approvals close", () => {
+  const sam = approvalAsked("t1", "ap1", SAM_HEADLINE, null, SAM_EMAIL);
+  const flight = {
+    ...approvalAsked("t1", "ap2", "Book the 9am flight"),
+    number: 1,
+  };
+  const invoice = {
+    ...approvalAsked("t1", "ap3", "Pay the invoice"),
+    number: 2,
+  };
+  type Asked = typeof sam;
+  type Status = Parameters<typeof approvalCard>[1];
+  /** The work as the screen shows it: what it still asks, and every approval's card. */
+  const work = (asking: Asked[], ended: [Asked, Status][] = []) =>
+    updateFrame({
+      ...workItem("t1", 2, "awaiting_approval", asking),
+      approvals: [
+        ...asking.map((request) => approvalCard(request, "waiting")),
+        ...ended.map(([request, status]) => approvalCard(request, status)),
+      ],
+    });
+  const follow = async (
+    options: typeof EDITING,
+    frames: ConversationFrame[],
+  ) => {
+    const { surface, calls } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      options,
+      surface,
+      "c1",
+    );
+    await feed(follower, [
+      screenFrame([inbound("u1", 1, "11"), workItem("t1", 2, "running")]),
+      ...frames,
+    ]);
+    return calls.filter((call) => call.op === "edit");
+  };
+
+  it("edits a withdrawn prompt to say it is no longer open (acceptance run, Telegram)", async () => {
+    const edits = await follow(EDITING, [
+      work([sam]),
+      work([], [[sam, "withdrawn"]]),
+    ]);
+
+    expect(edits).toEqual([
+      {
+        op: "edit",
+        id: "m1",
+        text: `${SAM_FACTS_TELEGRAM}\n\nWithdrawn: this request is no longer open.`,
+      },
+    ]);
+  });
+
+  it("edits a prompt approved on the web to say so, once", async () => {
+    const edits = await follow(EDITING, [
+      work([sam]),
+      work([], [[sam, "approved"]]),
+      work([], [[sam, "approved"]]),
+    ]);
+
+    expect(edits.map(({ text }) => text)).toEqual([
+      `${SAM_FACTS_TELEGRAM}\n\nApproved.`,
+    ]);
+  });
+
+  it("leaves a list prompt open until every approval in it closes, then names each ending", async () => {
+    const edits = await follow(EDITING, [
+      work([flight, invoice]),
+      work([invoice], [[flight, "approved"]]),
+      work(
+        [],
+        [
+          [flight, "approved"],
+          [invoice, "withdrawn"],
+        ],
+      ),
+    ]);
+
+    expect(edits.map(({ text }) => text)).toEqual([
+      "<b>No longer waiting on your OK:</b>\n1. Book the 9am flight (approved)\n2. Pay the invoice (withdrawn)",
+    ]);
+  });
+
+  it("tells a withdrawn approval where an edit is a new message, but not one the user decided", async () => {
+    const withdrawn = await follow(NON_EDITING, [
+      work([sam]),
+      work([], [[sam, "withdrawn"]]),
+    ]);
+    const decided = await follow(NON_EDITING, [
+      work([sam]),
+      work([], [[sam, "approved"]]),
+    ]);
+
+    expect(withdrawn.map(({ text }) => text)).toEqual([
+      SAM_PROMPT.replace(
+        "Reply *yes* or *no*.",
+        "Withdrawn: this request is no longer open.",
+      ),
+    ]);
+    expect(decided).toEqual([]);
   });
 });
 

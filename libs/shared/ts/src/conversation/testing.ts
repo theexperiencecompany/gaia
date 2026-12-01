@@ -262,6 +262,28 @@ export const approvalAsked = (
   number: null,
 });
 
+/** The card the screen shows for an approval, as it stands now. */
+export const approvalCard = (
+  request: Work["asking"][number],
+  status: Work["approvals"][number]["data"]["status"],
+): Work["approvals"][number] => ({
+  tool_name: "approval_request",
+  tool_category: "hil",
+  timestamp: AT,
+  data: {
+    approval_id: request.approval_id,
+    tool_call_id: request.tool_call_id,
+    gated_tool_name: request.gated_tool_name,
+    integration_name: request.integration_name,
+    description: request.description,
+    args_preview: request.args_preview,
+    status,
+    outcome: null,
+    feedback: null,
+    auto_reason: null,
+  },
+});
+
 export const workItem = (
   taskId: string,
   seq: number,
