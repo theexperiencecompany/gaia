@@ -679,3 +679,20 @@ def test_a_host_or_proxy_that_never_answers_times_out_as_no_response(
 
     assert ran.returncode == 1
     assert ran.stderr.startswith("request failed: ")
+
+
+@pytest.mark.parametrize(
+    ("proxy_url", "dialled"),
+    [(None, ("api.resend.com", 8443)), ("http://proxy.internal:3128", ("proxy.internal", 3128))],
+)
+def test_a_connection_dials_the_host_or_tunnels_through_the_proxy_with_the_timeout(
+    proxy_url: str | None, dialled: tuple[str, int]
+) -> None:
+    request = gaia_rest.PreparedRequest("GET", "api.resend.com", 8443, "/emails", {}, None)
+
+    connection = gaia_rest._connection(request, proxy_url)
+
+    assert (connection.host, connection.port, connection.timeout) == (
+        *dialled,
+        gaia_rest.REQUEST_TIMEOUT_SECONDS,
+    )

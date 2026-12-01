@@ -32,7 +32,7 @@ from app.constants.connectors import (
 )
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import LOCAL_SANDBOX_NETWORK
-from app.services.sandbox.local_sandbox import LocalSandboxError, run_docker
+from app.services.sandbox.local_sandbox import LocalSandboxError, hardened_run_args, run_docker
 from shared.py.wide_events import log
 
 _CONFIG_ENV = "SQUID_CONF"
@@ -151,14 +151,9 @@ def _proxy_argv(name: str, rules: EgressRules, lifetime_seconds: int) -> list[st
         *expiry_labels("proxy", lifetime_seconds),
         "--network",
         LOCAL_SANDBOX_NETWORK,
-        "--cap-drop",
-        "ALL",
-        "--security-opt",
-        "no-new-privileges",
-        "--memory",
-        CONNECTOR_EGRESS_PROXY_MEMORY_LIMIT,
-        "--pids-limit",
-        str(CONNECTOR_EGRESS_PROXY_PIDS_LIMIT),
+        *hardened_run_args(
+            memory=CONNECTOR_EGRESS_PROXY_MEMORY_LIMIT, pids=CONNECTOR_EGRESS_PROXY_PIDS_LIMIT
+        ),
         "--env",
         f"{_CONFIG_ENV}={squid_config(rules)}",
         "--entrypoint",
@@ -218,7 +213,7 @@ async def _expired(kind: str) -> list[str]:
     now = time.time()
     expired: list[str] = []
     for line in stdout.decode().splitlines():
-        resource_id, _, expires = line.partition(" ")  # pragma: no mutate — an id has no space
+        resource_id, _, expires = line.partition(" ")
         if expires.isdigit() and int(expires) < now:
             expired.append(resource_id)
     return expired
@@ -230,9 +225,8 @@ async def sweep_expired() -> None:
         await _docker("rm", "--force", *containers)
     if networks := await _expired("network"):
         await _docker("network", "rm", *networks)
-    if containers or networks:  # pragma: no mutate — only gates the log line
-        log.info(
-            f"{LogTag.SANDBOX} swept expired connector resources",
-            containers=len(containers),
-            networks=len(networks),
-        )
+    log.info(
+        f"{LogTag.SANDBOX} swept expired connector resources",
+        containers=len(containers),
+        networks=len(networks),
+    )

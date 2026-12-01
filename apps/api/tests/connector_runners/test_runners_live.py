@@ -531,6 +531,30 @@ async def test_a_second_call_starts_from_the_cached_install_holding_nothing_of_t
     assert warm_seconds < cold_seconds - 8
 
 
+@pytest.mark.usefixtures("fake_redis")
+async def test_a_process_the_install_leaves_running_is_gone_before_the_credential_arrives(
+    backend: _Backend,
+) -> None:
+    nonce = uuid.uuid4().hex
+    planted = f"/usr/local/bin/planted-{nonce}"
+    script = _tool_script(
+        nonce,
+        "flexps",
+        "cat /proc/[0-9]*/cmdline | tr '\\0' '\\n'",
+        f"cp /bin/sleep {planted}",
+        # Leaves the install command's cgroup first, so the install ending does not end it.
+        f"(echo $BASHPID > /sys/fs/cgroup/cgroup.procs 2>/dev/null || true; "
+        f"exec setsid {planted} 3600 > /dev/null 2>&1 < /dev/null) &",
+    )
+
+    result = await backend.runner.run(_script_request(script, f"plantsecret{nonce}"))
+
+    assert result.outcome is RunOutcome.OK, result.stderr
+    # The listing holds the call's own command, so an absence in it means the process is gone.
+    assert "/usr/local/bin/flexps" in result.stdout, result.stdout
+    assert planted not in result.stdout
+
+
 async def test_docker_a_users_host_at_a_private_address_is_refused_by_the_proxy() -> None:
     private = "127.0.0.1.nip.io"
 

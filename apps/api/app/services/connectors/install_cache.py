@@ -36,6 +36,7 @@ class _Entry(TypedDict):
 
 def snapshot_key(domain: str | None, template: str, script: str) -> str:
     """Name the cache entry of one install: the cluster, the base template, the CPU and the script."""
+    # Any separator names the same inputs.
     inputs = "\0".join((domain or "", template, _E2B_ARCH, script))  # pragma: no mutate
     return hashlib.sha256(inputs.encode()).hexdigest()
 
@@ -77,16 +78,20 @@ async def touch(key: str, snapshot_id: str) -> None:
     await redis_cache.client.hset(CONNECTOR_INSTALL_CACHE_KEY, mapping={key: _dump(snapshot_id)})
 
 
-async def store(key: str, snapshot_id: str, access: E2BAccess) -> None:
-    """Index a new snapshot, then evict what the bounds no longer hold.
+async def store(key: str, snapshot_id: str, access: E2BAccess) -> str:
+    """Index a new snapshot, evict what the bounds no longer hold, and return the snapshot key names.
 
-    When a concurrent call indexed the same install first, this snapshot is deleted instead.
+    When a concurrent call indexed the same install first, this snapshot is deleted and that one returned.
     """
-    won = await redis_cache.client.hsetnx(CONNECTOR_INSTALL_CACHE_KEY, key, _dump(snapshot_id))
-    if not won:
-        await _delete(snapshot_id, access)
-        return
-    await _evict(access)
+    if await redis_cache.client.hsetnx(CONNECTOR_INSTALL_CACHE_KEY, key, _dump(snapshot_id)):
+        await _evict(access)
+        return snapshot_id
+    winner = await lookup(key)
+    if winner is None:
+        # The other call's entry went between the two reads: this snapshot takes its place.
+        return await store(key, snapshot_id, access)
+    await _delete(snapshot_id, access)
+    return winner
 
 
 async def drop(key: str, snapshot_id: str, access: E2BAccess) -> None:

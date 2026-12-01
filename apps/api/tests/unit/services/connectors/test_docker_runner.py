@@ -41,7 +41,8 @@ _SECRET = "ghp_docker_runner_secret"  # pragma: allowlist secret
 _PIP = InstallPackage(manager=PackageManager.PIP, name="httpie", version="3.2.4")
 # A call lives its timeout, an install its own, each plus the sweep slack.
 _TODAY = FROZEN_NOW // 86_400
-_CALL_EXPIRES = f"gaia.connector.expires={FROZEN_NOW + 30 + 60}"
+# A call holds its slot, and its containers, for the install, its timeout and the runner slack.
+_CALL_EXPIRES = f"gaia.connector.expires={FROZEN_NOW + 240 + 30 + 60 + 60}"
 _INSTALL_EXPIRES = f"gaia.connector.expires={FROZEN_NOW + 240 + 60}"
 _ENTRYPOINT = "/usr/local/lib/gaia-connector/entrypoint.py"
 _FOREVER = "import time; time.sleep(60)"
@@ -118,12 +119,12 @@ async def test_a_call_runs_in_a_locked_down_container_that_only_its_proxy_lets_o
         "ALL",
         "--security-opt",
         "no-new-privileges",
-        "--pids-limit",
-        "256",
         "--memory",
         "1g",
         "--memory-swap",
         "1g",
+        "--pids-limit",
+        "256",
         "--cpus",
         "1",
         "--user",
@@ -468,6 +469,20 @@ async def test_a_container_docker_cannot_remove_makes_the_runner_unavailable(
     )
 
 
+async def test_a_timed_out_call_whose_container_is_already_gone_still_times_out(
+    fake_docker: FakeDocker,
+) -> None:
+    fake_docker.call_body = "import time; time.sleep(0.5)"
+    fake_docker.answer("rm", "-f", rc=1, stderr="Error response from daemon: No such container\n")
+
+    result = await DockerConnectorRunner().run(_request(timeout_seconds=0))
+
+    assert (result.outcome, result.stderr) == (
+        RunOutcome.TIMEOUT,
+        "\nthe call did not finish within 0s",
+    )
+
+
 def test_an_image_tag_names_the_hash_of_what_is_baked_in() -> None:
     tag = connector_image((_PIP,))
 
@@ -594,9 +609,9 @@ async def test_a_login_runs_its_commands_in_one_held_container_and_reads_back_it
     assert read_back == [(login_name, ("~/.config/gh",))]
     held = _only(fake_docker.ran("run", "--detach", "--name", login_name))
     assert held.args[held.args.index("--network") + 1] == f"{login_name}-net"
-    assert held.args[-3:] == [connector_image((_PIP,)), "sleep", "120"]
-    # The login's containers live the install window plus its own timeout, plus the sweep slack.
-    login_expires = f"gaia.connector.expires={FROZEN_NOW + 240 + 60 + 60}"
+    assert held.args[-3:] == [connector_image((_PIP,)), "sleep", "360"]
+    # The login's containers live as long as its slot (install, timeout, runner slack), plus the sweep slack.
+    login_expires = f"gaia.connector.expires={FROZEN_NOW + 240 + 60 + 60 + 60}"
     proxy_name = f"{login_name}-proxy"
     assert login_expires in held.args
     assert login_expires in _only(fake_docker.ran("run", "--detach", "--name", proxy_name)).args
@@ -974,7 +989,7 @@ async def test_a_long_call_keeps_its_container_and_proxy_for_the_time_it_asked(
 ) -> None:
     await DockerConnectorRunner().run(_request(timeout_seconds=900))
 
-    expires = f"gaia.connector.expires={FROZEN_NOW + 900 + 60}"
+    expires = f"gaia.connector.expires={FROZEN_NOW + 240 + 900 + 60 + 60}"
     call = _only(fake_docker.containers("call"))
     proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{_name_after(call)}-proxy"))
     assert expires in call.args and expires in proxy.args
