@@ -21,7 +21,7 @@ from app.models.connector_auth import (
 from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import UserIntegrationDocument
 from app.services.connectors.commands import InvalidConnectorCallError
-from app.services.connectors.limits import ConnectorBusyError
+from app.services.connectors.limits import ConnectorBusyError, ConnectorRuntimeSpentError
 from app.services.connectors.runner import RunnerKind, RunOutcome
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import CallFailure, ConnectorCallResult
@@ -499,28 +499,21 @@ async def test_a_call_past_the_users_concurrent_runs_says_so_and_counts_no_run()
     called.capture.assert_not_called()
 
 
-async def test_a_call_is_counted_against_the_plan_and_checked_for_spent_runner_time() -> None:
+async def test_a_call_is_counted_against_the_plans_calls() -> None:
     counted = AsyncMock()
-    checked = AsyncMock()
-    with (
-        patch("app.decorators.rate_limiting.enforce_tool_limit", counted),
-        patch(f"{MODULE}.enforce_tool_limit", checked),
-    ):
+    with patch("app.decorators.rate_limiting.enforce_tool_limit", counted):
         await _call(RESEND, RESEND_KEY, _ran("{}"))
 
     counted.assert_awaited_once_with(USER_ID, "connector_calls")
-    checked.assert_awaited_once_with(USER_ID, "connector_runner_seconds", amount=0)
 
 
-async def test_a_spent_window_refuses_the_call_before_any_runner_starts() -> None:
-    spent = LangChainRateLimitError(feature="connector_runner_seconds")
-    with (
-        patch(f"{MODULE}.enforce_tool_limit", AsyncMock(side_effect=spent)),
-        pytest.raises(LangChainRateLimitError) as refused,
-    ):
-        await _call(RESEND, RESEND_KEY, _ran("{}"))
+async def test_a_call_refused_for_spent_runner_time_tells_the_model_to_tell_the_user() -> None:
+    called = await _call(RESEND, RESEND_KEY, ConnectorRuntimeSpentError(None))
 
-    assert "Rate limit exceeded for connector_runner_seconds" in str(refused.value)
+    assert called.out == (
+        "Not run: This plan's connector sandbox time is used up for now. Tell the user."
+    )
+    assert called.artifact is None
 
 
 async def test_a_long_calls_event_says_it_ran_long_and_on_which_runner() -> None:

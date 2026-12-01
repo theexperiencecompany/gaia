@@ -50,7 +50,7 @@ from app.models.connector_terminal import ConnectorTerminal
 from app.services.analytics_service import capture
 from app.services.connectors.binding import Binding, secrets_in_file
 from app.services.connectors.connect import failure_copy, verify_and_store
-from app.services.connectors.limits import ConnectorBusyError, metered_login
+from app.services.connectors.limits import ConnectorLimitError, metered_login
 from app.services.connectors.runner import (
     CaptureLimitError,
     LoginSession,
@@ -305,6 +305,24 @@ class _LoginDriver:
             session_id=self._session_id, expires_at=self._deadline, error=error, failure=failure
         )
 
+    def _not_started(
+        self, error: ConnectorRunnerUnavailableError | ConnectorLimitError | RunnerNotReadyError
+    ) -> CliLoginFailed:
+        """Say on the card why no runner came up: a plan limit, no sandbox, or a runner that never started."""
+        if isinstance(error, ConnectorLimitError):
+            return self._failed(str(error), CliLoginFailure.LIMIT)
+        if isinstance(error, ConnectorRunnerUnavailableError):
+            return self._failed(str(error), CliLoginFailure.RUNNER)
+        installing = error.result.outcome is RunOutcome.INSTALL_FAILED
+        return self._failed(
+            failure_copy(
+                self._doc.name,
+                CallFailure.INSTALL if installing else CallFailure.RUNNER,
+                AuthKind.CLI_LOGIN,
+            ),
+            CliLoginFailure.INSTALL if installing else CliLoginFailure.RUNNER,
+        )
+
     async def _run(self) -> CliLoginEnded:
         command, method = self._spec.command, self._method
         # A login's run request never reads the binding's secrets, the one value left unpinned.
@@ -346,18 +364,8 @@ class _LoginDriver:
                 self._secrets.extend(
                     secret for content in files.values() for secret in secrets_in_file(content)
                 )
-        except (ConnectorRunnerUnavailableError, ConnectorBusyError) as error:
-            return self._failed(str(error), CliLoginFailure.RUNNER)
-        except RunnerNotReadyError as error:
-            installing = error.result.outcome is RunOutcome.INSTALL_FAILED
-            return self._failed(
-                failure_copy(
-                    self._doc.name,
-                    CallFailure.INSTALL if installing else CallFailure.RUNNER,
-                    AuthKind.CLI_LOGIN,
-                ),
-                CliLoginFailure.INSTALL if installing else CliLoginFailure.RUNNER,
-            )
+        except (ConnectorRunnerUnavailableError, ConnectorLimitError, RunnerNotReadyError) as error:
+            return self._not_started(error)
         except CaptureLimitError as error:
             return self._failed(
                 f"GAIA can't keep this sign-in: {error}", CliLoginFailure.CAPTURE_LIMIT

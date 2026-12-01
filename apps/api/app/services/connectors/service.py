@@ -192,7 +192,7 @@ async def run_with_credential(
     """Run one call in a fresh runner (this deployment's, unless one is named) with the credential scrubbed out.
 
     With a user_id the run takes one of that user's runner slots and its seconds are charged
-    to them; raises ConnectorBusyError when their slots are full. Without one (the catalog's
+    to them; raises ConnectorLimitError when their slots are full or their runner time is spent. Without one (the catalog's
     own conformance runs) nothing is counted.
     """
     plan = plan_call(spec, args, **options)

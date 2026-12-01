@@ -8,13 +8,14 @@ must have ended by, so a crashed process frees its slots on its own.
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime
 import math
 import time
 import uuid
 
 from prometheus_client import Counter
 
-from app.api.v1.middleware.tiered_rate_limiter import tiered_limiter
+from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException, tiered_limiter
 from app.config.rate_limits import connector_concurrent_runners
 from app.config.settings import settings
 from app.constants.connectors import (
@@ -60,7 +61,19 @@ def create_connector_runner_series() -> None:
             CONNECTOR_RUNNER_SECONDS_TOTAL.labels(runner.value, kind.value)
 
 
-class ConnectorBusyError(RuntimeError):
+class ConnectorLimitError(RuntimeError):
+    """Raised when a plan's limit refuses a connector run before its runner starts."""
+
+
+class ConnectorRuntimeSpentError(ConnectorLimitError):
+    """Raised when the plan's runner time for the current window is already used up."""
+
+    def __init__(self, reset_time: datetime | None) -> None:
+        resets = f" It resets at {reset_time.isoformat()}." if reset_time else ""
+        super().__init__(f"This plan's connector sandbox time is used up for now.{resets}")
+
+
+class ConnectorBusyError(ConnectorLimitError):
     """Raised when a user already runs as many connector calls as their plan runs at once."""
 
     def __init__(self, limit: int) -> None:
@@ -120,6 +133,17 @@ async def _charge(
     log.set_ns("connector", runner=runner, runner_seconds=seconds)
 
 
+async def _ensure_runner_time_left(user_id: str, plan: PlanType) -> None:
+    """Refuse a run once the plan's runner-seconds window is spent; time is charged after each run."""
+    try:
+        await tiered_limiter.check_and_increment(
+            user_id=user_id, feature_key=CONNECTOR_RUNNER_SECONDS_FEATURE, user_plan=plan, amount=0
+        )
+    except RateLimitExceededException as error:
+        capture_limit_hit(UserId(user_id), CONNECTOR_RUNNER_SECONDS_FEATURE, plan)
+        raise ConnectorRuntimeSpentError(error.reset_time) from error
+
+
 def _lifetime(request: RunRequest) -> int:
     return (
         CONNECTOR_INSTALL_TIMEOUT_SECONDS + request.timeout_seconds + CONNECTOR_RUNNER_SLACK_SECONDS
@@ -131,6 +155,7 @@ async def metered_run(
 ) -> RunResult:
     """Run one request in one of the user's runner slots, then charge them the seconds it took."""
     plan = await payment_service.get_cached_plan_type(user_id)
+    await _ensure_runner_time_left(user_id, plan)
     async with runner_slot(user_id, plan, _lifetime(request)):
         result = await runner.run(request)
     await _charge(user_id, plan, runner.kind, kind, math.ceil(result.duration_ms / _MS_PER_SECOND))
@@ -143,9 +168,10 @@ async def metered_login(
 ) -> AsyncIterator[LoginSession]:
     """Hold one of the user's runner slots for a CLI login, then charge the seconds it ran.
 
-    Raises ConnectorBusyError before the runner starts when the plan's slots are all held.
+    Raises ConnectorLimitError before the runner starts when the plan's slots or runner time are spent.
     """
     plan = await payment_service.get_cached_plan_type(user_id)
+    await _ensure_runner_time_left(user_id, plan)
     async with runner_slot(user_id, plan, _lifetime(request)):
         started = time.monotonic()
         try:

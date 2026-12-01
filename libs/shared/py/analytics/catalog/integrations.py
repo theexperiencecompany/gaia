@@ -323,7 +323,14 @@ class IntegrationConnectorLoginEnded(ServerEvent):
     # Why a failed sign-in failed; None for every other outcome.
     failure: (
         Literal[
-            "exited", "install", "runner", "capture_limit", "nothing_captured", "refused", "crashed"
+            "exited",
+            "install",
+            "runner",
+            "limit",
+            "capture_limit",
+            "nothing_captured",
+            "refused",
+            "crashed",
         ]
         | None
     ) = None

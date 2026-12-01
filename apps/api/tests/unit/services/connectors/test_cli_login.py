@@ -14,6 +14,7 @@ import fakeredis.aioredis
 import pytest
 import time_machine
 
+from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.constants.connectors import (
     CLI_LOGIN_RESULT_TTL_SECONDS,
     CONNECTOR_NO_SANDBOX_MESSAGE,
@@ -26,6 +27,7 @@ from app.models.connector_login import (
     CliLoginCompleting,
     CliLoginConnected,
     CliLoginFailed,
+    CliLoginFailure,
     CliLoginStarting,
     CliLoginState,
     CliLoginTimedOut,
@@ -1247,5 +1249,24 @@ async def test_a_login_started_while_the_plans_runners_are_all_busy_fails_on_the
     state = await login_status(USER_ID, CONNECTOR_ID)
     assert isinstance(state, CliLoginFailed)
     assert state.error.startswith("1 connector call already running")
+    assert state.failure is CliLoginFailure.LIMIT
     assert runner.requests == []
     h.record_usage.assert_not_awaited()
+
+
+async def test_a_login_started_after_the_runner_time_is_spent_fails_on_the_card_with_the_limit(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    runner = _Runner(_Session([_Command([_GH_OUTPUT])]))
+    async with _harness(_gh(), runner) as h:
+        spent = RateLimitExceededException("connector_runner_seconds")
+        with patch(f"{LIMITS}.tiered_limiter.check_and_increment", AsyncMock(side_effect=spent)):
+            await start_login(USER_ID, CONNECTOR_ID)
+            await h.finished()
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(state, CliLoginFailed)
+    assert state.failure is CliLoginFailure.LIMIT
+    assert state.error == "This plan's connector sandbox time is used up for now."
+    assert runner.requests == []
+    assert h.ended().failure == "limit"

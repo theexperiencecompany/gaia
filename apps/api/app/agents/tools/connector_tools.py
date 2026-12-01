@@ -10,13 +10,12 @@ from app.config.oauth_config import integrations_for_provider
 from app.constants.connectors import (
     CONNECTOR_CALL_TIMEOUT_SECONDS,
     CONNECTOR_CALLS_FEATURE,
-    CONNECTOR_RUNNER_SECONDS_FEATURE,
     DEFINE_CONNECTOR_FEATURE,
     DEFINE_CONNECTOR_TOOL,
     RUN_CONNECTOR_TOOL,
 )
 from app.constants.integrations import CONNECT_INTEGRATION_TOOL, ConnectMode, IntegrationStatus
-from app.decorators import enforce_tool_limit, with_doc, with_rate_limiting
+from app.decorators import with_doc, with_rate_limiting
 from app.models.agent_models import get_user_id
 from app.models.connector_auth import ConnectorCredential, InvalidConnectorKeyError
 from app.models.connector_models import ConnectorSpec
@@ -28,7 +27,7 @@ from app.services.connectors.credentials import (
     keep_login_current,
 )
 from app.services.connectors.crud import define_connector as save_connector
-from app.services.connectors.limits import ConnectorBusyError
+from app.services.connectors.limits import ConnectorLimitError
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.self_check import verify_problem
 from app.services.connectors.service import (
@@ -57,7 +56,7 @@ _NEVER_RAN = (
     InvalidConnectorCallError,
     InvalidConnectorKeyError,
     ConnectorRunnerUnavailableError,
-    ConnectorBusyError,
+    ConnectorLimitError,
 )
 
 
@@ -66,7 +65,7 @@ def _never_ran(error: Exception) -> str:
     match error:
         case InvalidConnectorCallError():
             return f"Invalid call: {error}"
-        case ConnectorBusyError():
+        case ConnectorLimitError():
             return f"Not run: {error} Tell the user."
         case InvalidConnectorKeyError():
             # The user's own host no longer resolves to a public address.
@@ -99,7 +98,7 @@ async def _expire_if_revoked(
     """Re-run the verify call after an auth failure; when it fails too, ask the user to reconnect."""
     try:
         check = await run_with_credential(spec, spec.verify.args, credential, user_id=user_id)
-    except ConnectorBusyError:
+    except ConnectorLimitError:
         # No slot to re-check in: the failed call's own answer stands.
         return None
     if check.failure is not CallFailure.AUTH:
@@ -148,8 +147,6 @@ async def run_connector(
         )
     if credential is None:
         return await request_integration_connection(connector_id, doc.name, user_id), None
-    # Runner time is charged after each run: a window already spent refuses the next one.
-    await enforce_tool_limit(user_id, CONNECTOR_RUNNER_SECONDS_FEATURE, amount=0)
     try:
         result = await run_with_credential(
             spec,
@@ -217,7 +214,7 @@ async def define_connector(
         )
     try:
         problem = await verify_problem(spec, user_id)
-    except ConnectorBusyError as e:
+    except ConnectorLimitError as e:
         return f"Not saved: {e} Tell the user."
     if problem:
         log.set_ns("connector", self_check="refused")

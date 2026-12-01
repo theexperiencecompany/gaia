@@ -3,12 +3,14 @@
 import asyncio
 from collections.abc import AsyncIterator, Iterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from datetime import UTC, datetime
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
 
+from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.config.settings import settings
 from app.constants.connectors import CONNECTOR_RUNNING_KEY_PREFIX
 from app.db.redis import redis_cache
@@ -17,6 +19,7 @@ from app.models.payment_models import PlanType
 from app.services.connectors.limits import (
     CONNECTOR_RUNNER_SECONDS_TOTAL,
     ConnectorBusyError,
+    ConnectorRuntimeSpentError,
     create_connector_runner_series,
     metered_login,
     metered_run,
@@ -395,3 +398,49 @@ async def test_a_login_runs_on_the_named_users_own_plan_so_a_paid_user_runs_two_
             assert len(await _held()) == 2
 
     plan_of.assert_awaited_with(USER_ID)
+
+
+def _spent_window(reset: datetime | None) -> AsyncMock:
+    return AsyncMock(
+        side_effect=RateLimitExceededException("connector_runner_seconds", reset_time=reset)
+    )
+
+
+async def _start(path: str, runner: _LoginRunner) -> None:
+    if path == "call":
+        await metered_run(USER_ID, runner, ConnectorKind.CLI, _request())
+        return
+    async with metered_login(USER_ID, runner, ConnectorKind.CLI, _request()):
+        pytest.fail("a spent window starts no login")
+
+
+@pytest.mark.parametrize("path", ["call", "login"])
+async def test_a_spent_runner_time_window_refuses_both_calls_and_logins_before_a_runner_starts(
+    path: str, seams: MagicMock
+) -> None:
+    reset = datetime(2026, 12, 2, tzinfo=UTC)
+    runner = _LoginRunner()
+    with (
+        patch(
+            f"{MODULE}.payment_service.get_cached_plan_type", AsyncMock(return_value=PlanType.FREE)
+        ),
+        patch(f"{MODULE}.tiered_limiter.check_and_increment", _spent_window(reset)) as checked,
+        patch(f"{MODULE}.tiered_limiter.record_usage", AsyncMock()) as record,
+        pytest.raises(ConnectorRuntimeSpentError) as refused,
+    ):
+        await _start(path, runner)
+
+    assert str(refused.value) == (
+        "This plan's connector sandbox time is used up for now. "
+        "It resets at 2026-12-02T00:00:00+00:00."
+    )
+    checked.assert_awaited_once_with(
+        user_id=USER_ID,
+        feature_key="connector_runner_seconds",
+        user_plan=PlanType.FREE,
+        amount=0,
+    )
+    seams.assert_called_once_with(UserId(USER_ID), "connector_runner_seconds", PlanType.FREE)
+    assert runner.started is False and runner.held_during_run is None
+    assert await _held() == {}
+    record.assert_not_awaited()

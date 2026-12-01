@@ -30,6 +30,7 @@ class CliLoginFailure(StrEnum):
     EXITED = "exited"
     INSTALL = "install"
     RUNNER = "runner"
+    LIMIT = "limit"
     CAPTURE_LIMIT = "capture_limit"
     NOTHING_CAPTURED = "nothing_captured"
     REFUSED = "refused"

@@ -6420,6 +6420,7 @@
           "exited",
           "install",
           "runner",
+          "limit",
           "capture_limit",
           "nothing_captured",
           "refused",

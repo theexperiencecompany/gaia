@@ -981,7 +981,7 @@ export interface EventProperties {
     "integration_id": string;
     "outcome": "connected" | "failed" | "timed_out" | "cancelled";
     "duration_ms": number;
-    "failure"?: "exited" | "install" | "runner" | "capture_limit" | "nothing_captured" | "refused" | "crashed";
+    "failure"?: "exited" | "install" | "runner" | "limit" | "capture_limit" | "nothing_captured" | "refused" | "crashed";
   };
   "integration:connector_login_started": {
     "actor": "user" | "agent";
