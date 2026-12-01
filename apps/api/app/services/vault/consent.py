@@ -226,5 +226,6 @@ async def revoke_grant(user_id: str, grant_id: int) -> VaultItemKind | None:
             .returning(VaultGrant.item_id)
         )
         item = await session.get(VaultItem, item_id) if item_id is not None else None
+        kind = item.kind if item is not None else None
         await session.commit()
-    return item.kind if item is not None else None
+    return kind

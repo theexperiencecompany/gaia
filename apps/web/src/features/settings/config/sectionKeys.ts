@@ -24,6 +24,7 @@ export const VALID_SECTIONS = [
   "postmarks",
   "devices",
   "browser",
+  "vault",
   "experimental",
   "desktop",
 ] as const;

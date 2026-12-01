@@ -174,6 +174,11 @@ export type ServerEventName =
   | "user:logged_in"
   | "user:logged_out"
   | "user:signed_up"
+  | "vault:grant_revoked"
+  | "vault:item_deleted"
+  | "vault:item_saved"
+  | "vault:secret_requested"
+  | "vault:secret_used"
   | "workflow:activated"
   | "workflow:created"
   | "workflow:deactivated"
@@ -1840,6 +1845,40 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "signup_method"?: string;
     "backfilled"?: boolean;
+  };
+  "vault:grant_revoked": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "kind": "login" | "api_key" | "note";
+  };
+  "vault:item_deleted": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "kind": "login" | "api_key" | "note";
+  };
+  "vault:item_saved": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "kind": "login" | "api_key" | "note";
+    "via": "settings" | "secret_request";
+    "replaced": boolean;
+  };
+  "vault:secret_requested": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "kind": "vault_item" | "connector_key" | "mcp_token";
+    "by_link": boolean;
+  };
+  "vault:secret_used": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "kind": "login" | "api_key" | "note";
+    "use": "browser" | "sandbox";
   };
   "voice:mode_started": {
     "conversation_id"?: string;

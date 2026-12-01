@@ -1,10 +1,13 @@
 """A run's credentials: each typed only on its own site, never read back by a model or a person."""
 
+import re
+
+import pyotp
 import pytest
 
 from app.constants.browser import JEV_SECRET_MASK
-from app.schemas.browser import BrowserTaskSecret
-from app.services.browser.jev.secrets import RunSecrets, SecretWithheld
+from app.schemas.browser import BrowserSecretUse
+from app.services.browser.jev.secrets import RunSecrets, SecretWithheld, TypedSecret
 
 pytestmark = pytest.mark.unit
 
@@ -13,19 +16,16 @@ PASSWORD = "p@ss word+1"
 
 def _secrets(**values: str) -> RunSecrets:
     return RunSecrets(
-        {
-            name: BrowserTaskSecret(value=value, site="example.test")
-            for name, value in values.items()
-        }
+        {name: TypedSecret(value=value, site="example.test") for name, value in values.items()}
     )
 
 
 def test_each_placeholder_opens_its_value_only_on_its_own_site() -> None:
     secrets = RunSecrets(
         {
-            "password": BrowserTaskSecret(value=PASSWORD, site="https://www.Example.test/login"),
-            "pin": BrowserTaskSecret(value="1234", site="bank.test"),
-            "empty": BrowserTaskSecret(value="", site="example.test"),
+            "password": TypedSecret(value=PASSWORD, site="example.test"),
+            "pin": TypedSecret(value="1234", site="bank.test"),
+            "empty": TypedSecret(value="", site="example.test"),
         }
     )
 
@@ -46,17 +46,42 @@ def test_each_placeholder_opens_its_value_only_on_its_own_site() -> None:
     assert secrets.names == ["password", "pin"]
 
 
-def test_a_site_that_names_no_host_is_refused() -> None:
+def test_a_use_keeps_the_sites_host_alone_and_one_naming_no_host_is_refused() -> None:
+    assert BrowserSecretUse(item="github", site="https://www.Example.test/login").site == (
+        "example.test"
+    )
     with pytest.raises(ValueError, match="names no site"):
-        BrowserTaskSecret(value=PASSWORD, site="https://")
+        BrowserSecretUse(item="github", site="https://")
+
+
+def test_a_secret_with_no_site_is_typed_on_any_https_page_but_not_http() -> None:
+    secrets = RunSecrets({"note": TypedSecret(value="n0te", site=None)})
+
+    assert secrets.value_for("<secret>note</secret>", "https://anywhere.test/") == "n0te"
+    assert secrets.value_for("<secret>note</secret>", "https://other.test/x") == "n0te"
+    with pytest.raises(SecretWithheld, match="an https page"):
+        secrets.value_for("<secret>note</secret>", "http://anywhere.test/")
+    assert secrets.sites == []
+    assert secrets.sensitive_data() == {"https://*": {"note": "n0te"}}
+
+
+def test_a_totp_seed_placeholder_types_the_code_it_makes_never_the_seed() -> None:
+    seed = pyotp.random_base32()
+    secrets = RunSecrets({"bank_bu_2fa_code": TypedSecret(seed, "bank.test", is_totp_seed=True)})
+
+    typed = secrets.value_for("<secret>bank_bu_2fa_code</secret>", "https://bank.test/")
+
+    assert typed == pyotp.TOTP(seed).now()
+    assert typed != seed
+    assert re.fullmatch(r"\d{6}", typed)
 
 
 def test_the_agent_fills_each_placeholder_only_on_its_own_site() -> None:
     secrets = RunSecrets(
         {
-            "password": BrowserTaskSecret(value=PASSWORD, site="example.test"),
-            "user": BrowserTaskSecret(value="ada", site="example.test"),
-            "pin": BrowserTaskSecret(value="1234", site="bank.test"),
+            "password": TypedSecret(value=PASSWORD, site="example.test"),
+            "user": TypedSecret(value="ada", site="example.test"),
+            "pin": TypedSecret(value="1234", site="bank.test"),
         }
     )
 

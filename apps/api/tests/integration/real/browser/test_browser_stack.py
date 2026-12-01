@@ -146,9 +146,9 @@ async def test_a_form_is_filled_with_a_secret_and_the_answer_reaches_the_user_on
         ],
     )
 
+    login = await stack.save_login(user, "localhost", _PASSWORD)
     reply = await stack.say(
-        user,
-        _browser_message(task, form, {"password": {"value": _PASSWORD, "site": "localhost"}}),
+        user, _browser_message(task, form, {"password": {"item": login, "site": "localhost"}})
     )
     assert reply.conversation_id, reply
     job_id = await stack.job_for(reply.conversation_id)
@@ -347,7 +347,12 @@ async def test_a_secret_is_never_typed_on_a_site_it_was_not_given_for(stack: Bro
         user,
         f"Open {page}, continue to the partner and sign in with <secret>password</secret>. {marker}",
         page,
-        secrets={"password": {"value": _PASSWORD, "site": "localhost"}},
+        secrets={
+            "password": {
+                "item": await stack.save_login(user, "localhost", _PASSWORD),
+                "site": "localhost",
+            }
+        },
     )
     result = await stack.finished(job_id)
     await stack.settled(conversation_id)

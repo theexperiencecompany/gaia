@@ -10113,6 +10113,189 @@
       }
     },
     {
+      "event": "vault:grant_revoked",
+      "class": "VaultGrantRevoked",
+      "owner": "server",
+      "domain": "vault",
+      "description": "The user took back a place a vault item may be used without asking.",
+      "previous_names": [],
+      "budget_per_user_day": 100,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "The user took back a place a vault item may be used without asking.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "login",
+              "api_key",
+              "note"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "VaultGrantRevoked",
+        "type": "object"
+      }
+    },
+    {
+      "event": "vault:item_deleted",
+      "class": "VaultItemDeleted",
+      "owner": "server",
+      "domain": "vault",
+      "description": "The user deleted a vault item.",
+      "previous_names": [],
+      "budget_per_user_day": 100,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "The user deleted a vault item.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "login",
+              "api_key",
+              "note"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "VaultItemDeleted",
+        "type": "object"
+      }
+    },
+    {
+      "event": "vault:item_saved",
+      "class": "VaultItemSaved",
+      "owner": "server",
+      "domain": "vault",
+      "description": "The user saved a vault item: a new one, or new values for one they had.",
+      "previous_names": [],
+      "budget_per_user_day": 100,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "The user saved a vault item: a new one, or new values for one they had.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "login",
+              "api_key",
+              "note"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "via": {
+            "enum": [
+              "settings",
+              "secret_request"
+            ],
+            "title": "Via",
+            "type": "string"
+          },
+          "replaced": {
+            "title": "Replaced",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "via",
+          "replaced"
+        ],
+        "title": "VaultItemSaved",
+        "type": "object"
+      }
+    },
+    {
+      "event": "vault:secret_requested",
+      "class": "VaultSecretRequested",
+      "owner": "server",
+      "domain": "vault",
+      "description": "GAIA asked the user to enter a secret, on a card or through a link.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "GAIA asked the user to enter a secret, on a card or through a link.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "vault_item",
+              "connector_key",
+              "mcp_token"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "by_link": {
+            "title": "By Link",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "by_link"
+        ],
+        "title": "VaultSecretRequested",
+        "type": "object"
+      }
+    },
+    {
+      "event": "vault:secret_used",
+      "class": "VaultSecretUsed",
+      "owner": "server",
+      "domain": "vault",
+      "description": "A vault item was opened at its point of use: typed into a page, or set in the sandbox.",
+      "previous_names": [],
+      "budget_per_user_day": 500,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A vault item was opened at its point of use: typed into a page, or set in the sandbox.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "login",
+              "api_key",
+              "note"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "use": {
+            "enum": [
+              "browser",
+              "sandbox"
+            ],
+            "title": "Use",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "use"
+        ],
+        "title": "VaultSecretUsed",
+        "type": "object"
+      }
+    },
+    {
       "event": "voice:mode_started",
       "class": "VoiceModeStarted",
       "owner": "web",

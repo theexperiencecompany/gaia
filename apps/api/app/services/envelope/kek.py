@@ -133,6 +133,7 @@ class InfisicalKek:
                 if e.status_code != _UNAUTHORIZED or attempt:
                     raise KekError(f"Infisical KMS refused the call ({e.status_code})") from None
                 self._logged_in = False
+                continue
             except InfisicalError as e:
                 raise KekError(f"Infisical KMS is unreachable: {type(e).__name__}") from None
             if not isinstance(answer, str):

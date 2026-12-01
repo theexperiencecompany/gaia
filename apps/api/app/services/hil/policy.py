@@ -140,10 +140,8 @@ async def resolve_policy(
     "always ask" asks even in always_allow or auto, "never ask" runs in every mode.
     """
     call = unpack_tool_call(request)
-    if _forced_ask(tool_name, call.args):
-        return "ask"
     # A vault item's first use in a place is the user's call alone, in every mode.
-    if await missing_consents(user_id, tool_name, call.args):
+    if _forced_ask(tool_name, call.args) or await missing_consents(user_id, tool_name, call.args):
         return "ask"
     if connector is not None:
         return await _connector_policy(user_id, connector)

@@ -13,6 +13,7 @@ VAULT_ITEM_ID_CHARS: Final = 32
 
 #: The grant scope of an item used as an env var in the code sandbox, rather than typed on a host.
 SANDBOX_SCOPE: Final = "sandbox"
+SANDBOX_PLACE: Final = "Code sandbox"
 #: A note's per-use consent: "once:<approval id>", spent by the use and gone after the TTL.
 ONCE_SCOPE_PREFIX: Final = "once:"
 ONCE_GRANT_TTL_SECONDS: Final = 15 * 60

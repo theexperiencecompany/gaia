@@ -1978,10 +1978,10 @@ _REGISTRATION = '{"client_id": "dcr_123", "client_secret": "sec-0123456789"}'
 AUTHORIZE = CredentialPurpose.AUTHORIZE
 # Each way a stored value fails to open: the value itself is damaged, a key it names is not
 # configured, or the key opens it and refuses it (another cell's value, a rollback).
-MALFORMED_SEALED = "v2.1." + base64.urlsafe_b64encode(b"short").decode()
+MALFORMED_SEALED = "v3.1." + base64.urlsafe_b64encode(b"short").decode()
 UNKNOWN_KEY_SEALED = sealed_credential(
     USER_ID, INTEGRATION_ID, CredentialColumn.ACCESS_TOKEN, "x"
-).replace("v2.1.", "v2.9.", 1)
+).replace("v3.1.", "v3.9.", 1)
 REJECTED_SEALED = sealed_credential(
     "someone-else", INTEGRATION_ID, CredentialColumn.ACCESS_TOKEN, "x"
 )
@@ -2001,7 +2001,7 @@ class TestDCRRegistrationStore:
                 INTEGRATION_ID, {"client_id": "c1", "client_secret": "sec-0123456789"}
             )
         added = mock_session.add.call_args[0][0]
-        assert added.client_registration.startswith("v2.1.")
+        assert added.client_registration.startswith("v3.1.")
         assert "sec-0123456789" not in added.client_registration
         assert added.status == MCPCredentialStatus.PENDING
         read_session, _ = _fake_db_session(added)
@@ -2105,7 +2105,7 @@ class TestDCRRegistrationStore:
         ctx_fn, _ = _fake_db_session(existing)
         with _credential_rows_served_by(ctx_fn):
             await MCPTokenStore(user_id=USER_ID).store_oauth_tokens(INTEGRATION_ID, "at", "rt")
-            assert existing.client_registration.startswith("v2.1.")
+            assert existing.client_registration.startswith("v3.1.")
             assert (await DCRRegistrationStore(USER_ID).get(INTEGRATION_ID, AUTHORIZE)) == (
                 DCRClientRegistration.model_validate_json(_REGISTRATION)
             )
@@ -2119,7 +2119,7 @@ class TestDCRRegistrationStore:
 
     async def test_get_invalid_json(self):
         store = DCRRegistrationStore(USER_ID)
-        ctx_fn, _ = _fake_db_session(_make_credential(client_registration="not_json"))
+        ctx_fn, _ = _fake_db_session(_make_credential(client_registration="{not json"))
         with _credential_rows_served_by(ctx_fn):
             result = await store.get(INTEGRATION_ID, AUTHORIZE)
         assert result is None

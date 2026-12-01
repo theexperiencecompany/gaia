@@ -16,8 +16,9 @@ from app.services.mcp.credential_cipher import (
     CredentialPurpose,
     CredentialUnreadableError,
 )
-from app.services.mcp.credential_vault import CredentialVault, _key_ring
+from app.services.mcp.credential_vault import CredentialVault
 from app.services.mcp.dcr_registration import DCRRegistrationStore
+from tests.credential_helpers import opened
 
 USER = "507f1f77bcf86cd799439011"
 OTHER_USER = "507f1f77bcf86cd799439012"
@@ -69,7 +70,7 @@ def _rows_in_memory() -> Iterator[Rows]:
 
 def _opens_for(user_id: str, column: CredentialColumn, sealed: str) -> str:
     cell = CredentialCell(user_id=user_id, integration_id=INTEGRATION, column=column)
-    return _key_ring().open(cell, sealed).plaintext
+    return opened(cell, sealed)
 
 
 async def test_a_connector_credential_is_sealed_for_the_user_who_stored_it(
@@ -137,7 +138,9 @@ async def test_the_vault_opens_a_sealed_client_registration_column(
     row = MCPCredential(
         user_id=USER,
         integration_id=INTEGRATION,
-        client_registration=vault.seal(INTEGRATION, CredentialColumn.CLIENT_REGISTRATION, "reg"),
+        client_registration=await vault.seal(
+            INTEGRATION, CredentialColumn.CLIENT_REGISTRATION, "reg"
+        ),
     )
 
     opened = await vault.read(row, CredentialColumn.CLIENT_REGISTRATION, CredentialPurpose.RUN)

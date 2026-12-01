@@ -23,6 +23,7 @@ import SkillsSettings from "@/features/settings/components/SkillsSettings";
 import { SubscriptionSettings } from "@/features/settings/components/SubscriptionSettings";
 import UsageSettings from "@/features/settings/components/UsageSettings";
 import VoiceSettings from "@/features/settings/components/VoiceSettings";
+import { VaultSettings } from "@/features/vault/components/VaultSettings";
 import type { SettingsSection } from "./sectionKeys";
 
 type SetModalAction = React.Dispatch<React.SetStateAction<ModalAction | null>>;
@@ -59,6 +60,7 @@ const SECTION_PANELS: Record<
   postmarks: () => <PostmarksSettings />,
   devices: () => <DevicesSettings />,
   browser: () => <BrowserSettings />,
+  vault: () => <VaultSettings />,
   experimental: () => <ExperimentalFeaturesSettings />,
   desktop: () => <DesktopSettings />,
 };

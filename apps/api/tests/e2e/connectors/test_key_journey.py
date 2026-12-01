@@ -1,7 +1,7 @@
 """Every catalog connector, connected with a key and used: only the provider is a stand-in.
 
 Per connector: a bad key is refused and stores nothing; the good key connects ("Connected as"),
-sealed v2 in Postgres; a read runs and asks nothing; a write is gated, approved on the real
+sealed v3 in Postgres; a read runs and asks nothing; a write is gated, approved on the real
 ledger, then runs and reaches the provider authenticated; no secret appears in any output, the
 terminal view, the log, or the stored row; disconnect forgets the credential.
 """
@@ -40,7 +40,7 @@ pytestmark = [
     pytest.mark.timeout(1800),
 ]
 
-_SEALED_PREFIX = "v2."
+_SEALED_PREFIX = "v3."
 _CONVERSATION = "conv-connector-e2e"
 
 

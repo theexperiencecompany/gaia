@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 import json
-from typing import Any
+from typing import Annotated, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis
 from langchain_core.messages import ToolMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import BaseTool, tool
+from langchain_core.tools import BaseTool, InjectedToolCallId, tool
 from langgraph.errors import GraphInterrupt
 from langgraph.types import Command
 import pytest
@@ -384,3 +384,26 @@ def test_a_sync_chat_run_records_nothing(sync_redis: fakeredis.FakeRedis) -> Non
     invoke_tool_sync(answers_sync, {"query": "q"}, {"configurable": {"stream_id": STREAM_ID}})
 
     assert sync_redis.keys(f"{RUN_RECORD_PREFIX}*") == []
+
+
+@tool
+async def needs_call_id(query: str, tool_call_id: Annotated[str, InjectedToolCallId]) -> str:
+    """Answer with the call id LangChain injected."""
+    return f"{query}:{tool_call_id}"
+
+
+async def test_plain_args_reach_a_tool_that_needs_its_call_id_and_get_its_content_back() -> None:
+    """Regression: an approved browser_task redeemed with plain args raised LangChain's ToolCall ValueError."""
+    output = await invoke_tool(needs_call_id, {"query": "q"})
+
+    assert isinstance(output, str)
+    assert output.startswith("q:dispatch_")
+
+
+async def test_a_graph_tool_call_keeps_its_own_id_and_gets_a_tool_message() -> None:
+    call = {"args": {"query": "q"}, "name": "needs_call_id", "type": "tool_call", "id": "call-7"}
+
+    output = await invoke_tool(needs_call_id, call)
+
+    assert isinstance(output, ToolMessage)
+    assert (output.content, output.tool_call_id) == ("q:call-7", "call-7")

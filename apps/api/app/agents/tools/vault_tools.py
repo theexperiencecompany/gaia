@@ -20,7 +20,7 @@ from app.services.vault.items import list_items
 from app.services.vault.request_links import link_for, open_request
 from app.services.vault.requests import preview
 from app.services.wait_service import wait_for_user
-from app.templates.docstrings.vault_tool_docs import LIST_VAULT_ITEMS, REQUEST_SECRET
+from app.templates.docstrings.vault_tool_docs import ASK_TO_SAVE, LIST_VAULT_ITEMS
 from shared.py.wide_events import log
 
 _WAIT_NOTE = (
@@ -51,7 +51,7 @@ async def list_vault_items(config: RunnableConfig) -> str:
 
 
 @tool(REQUEST_SECRET_TOOL)
-@with_doc(REQUEST_SECRET)
+@with_doc(ASK_TO_SAVE)
 async def request_secret(
     kind: Annotated[VaultItemKind, "login, api_key or note"],
     name: Annotated[str, "What the item is called in the vault"],

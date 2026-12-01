@@ -32,7 +32,9 @@ from app.constants.browser import (
     SensitiveCategory,
 )
 from app.constants.log_tags import LogTag
+from app.constants.vault import VaultUseKind
 from app.models.chat_models import ConversationSource
+from app.models.vault_db_models import VaultItemKind
 from app.schemas.browser import (
     BrowserAction,
     BrowserActionOutput,
@@ -63,6 +65,8 @@ from app.services.browser.jobs import done_state, put_job_state
 from app.services.browser.ledger import CallComponent, ExecutedAction, RunLedger
 from app.services.browser.runner import BrowserRunConfig, BrowserRunnerCallbacks
 from app.services.browser.tasks import BrowserTaskRecord
+from app.services.vault.consent import VaultUse, VaultUseRefusedError
+from app.services.vault.resolve import ResolvedItem
 from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
@@ -2300,26 +2304,52 @@ async def test_jev_operates_the_run_only_by_the_users_own_choice(
     assert event["browser"]["jev"] is opted_in
 
 
-async def test_a_credential_is_typed_only_on_the_site_named_for_it(
+async def test_a_vault_item_is_typed_only_on_the_site_named_for_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     h = _install(monkeypatch)
+    opened: list[VaultUse] = []
 
+    async def _resolve(user_id: str, use: VaultUse, run_id: str) -> ResolvedItem:
+        opened.append(use)
+        return ResolvedItem(
+            item_id="i1", name="Shop", kind=VaultItemKind.LOGIN, site="shop.test", secret="hunter2"
+        )
+
+    monkeypatch.setattr(jr, "resolve_use", _resolve)
     await _run(
         h,
         _request(
             task="log in with <secret>password</secret>, then open https://mail.test/inbox",
             start_url="https://mail.test/login",
-            secrets={"password": {"value": "hunter2", "site": "shop.test"}},
+            secrets={"password": {"item": "Shop", "site": "shop.test"}},
         ),
     )
 
+    assert opened == [VaultUse("Shop", VaultUseKind.BROWSER, "shop.test")]
     secrets: RunSecrets = h.runner_kwargs["secrets"]
     placeholder = "<secret>password</secret>"
     assert secrets.value_for(placeholder, "https://shop.test/login") == "hunter2"
     # Neither the start page nor a page the task names opens it.
     with pytest.raises(SecretWithheld):
         secrets.value_for(placeholder, "https://mail.test/login")
+
+
+async def test_a_vault_item_refused_at_its_use_ends_the_run_saying_why(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    h = _install(monkeypatch)
+
+    async def _refuse(user_id: str, use: VaultUse, run_id: str) -> ResolvedItem:
+        raise VaultUseRefusedError("The user has not approved 'Shop' on shop.test")
+
+    monkeypatch.setattr(jr, "resolve_use", _refuse)
+    told = await _run(
+        h, _request(task="log in", secrets={"password": {"item": "Shop", "site": "shop.test"}})
+    )
+
+    assert "has not approved 'Shop'" in told
+    assert h.runner_kwargs == {}
 
 
 async def test_the_run_hears_this_jobs_messages(monkeypatch: pytest.MonkeyPatch) -> None:

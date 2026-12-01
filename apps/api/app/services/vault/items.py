@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.log_tags import LogTag
-from app.constants.vault import VAULT_MAX_ITEMS_PER_USER
+from app.constants.vault import SANDBOX_PLACE, SANDBOX_SCOPE, VAULT_MAX_ITEMS_PER_USER
 from app.db.postgresql import get_db_session
 from app.models.vault_db_models import VaultGrant, VaultItem, VaultItemKind
 from app.schemas.vault import (
@@ -61,7 +61,12 @@ def to_response(item: VaultItem, grants: Sequence[VaultGrant]) -> VaultItemRespo
         secret_updated_at=item.secret_updated_at,
         last_used_at=item.last_used_at,
         grants=[
-            VaultGrantResponse(id=grant.id, scope=grant.scope, granted_at=grant.granted_at)
+            VaultGrantResponse(
+                id=grant.id,
+                scope=grant.scope,
+                place=SANDBOX_PLACE if grant.scope == SANDBOX_SCOPE else grant.scope,
+                granted_at=grant.granted_at,
+            )
             for grant in grants
             if grant.expires_at is None
         ],

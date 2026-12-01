@@ -28,6 +28,7 @@ from app.core.lazy_loader import providers
 from app.core.provider_registration import unified_shutdown, unified_startup
 from app.db.redis import redis_cache
 from app.helpers.lifespan_helpers import StartupService
+from app.services.envelope.kek import KekError
 from app.services.todos.desk_mail_buckets import desk_bucketed_views
 from app.utils.concurrency import reset_captured_loop
 from app.utils.errors import UnmigratedConversationError
@@ -47,6 +48,7 @@ _EAGER_ENTRYPOINTS = (
     "declare_outbound_topology_on_startup",
     "warmup_tools_cache",
     "refuse_unmigrated_conversations",
+    "probe_kek",
 )
 
 
@@ -176,6 +178,20 @@ class TestBootRefusesAnUnusableBlobStore:
 
         with pytest.raises(RuntimeError) as raised:
             await unified_startup("arq_worker")
+
+        assert raised.value is refused
+        auto_init_spy.assert_not_awaited()
+
+
+class TestBootRefusesAKekThatCannotWrap:
+    async def test_a_kek_probe_failing_aborts_before_any_service(
+        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        refused = KekError("Infisical KMS refused the call (403)")
+        monkeypatch.setattr(provider_registration, "probe_kek", AsyncMock(side_effect=refused))
+
+        with pytest.raises(KekError) as raised:
+            await unified_startup("main_app")
 
         assert raised.value is refused
         auto_init_spy.assert_not_awaited()

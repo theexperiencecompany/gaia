@@ -16,6 +16,7 @@ from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
 from app.models.connector_auth import AuthKind, CliLoginAuth, CredentialField, KeyAuth
 from app.models.connector_models import CliConnectorSpec
 from app.models.mcp_config import MCPConfig
+from app.schemas.vault import ConnectorKeyTarget, McpTokenTarget
 from app.services.integrations.integration_resolver import ResolvedIntegration
 from app.utils.integration_checker import (
     _connector_card_offer,
@@ -102,9 +103,25 @@ def _resolved_connector(integration_id: str) -> ResolvedIntegration:
 CHAT_RUN = {"conversation_id": "conv-1", "stream_id": "stream-1"}
 
 
+SECRET_LINK = "https://gaia.example/s/code123"
+
+
 @contextmanager
-def _bot_connector(integration_id: str) -> Iterator[tuple[AsyncMock, AsyncMock]]:
-    """Run a bot chat's ask for a catalog connector, yielding its sign-in job enqueue and key-link send."""
+def _secret_links() -> Iterator[tuple[AsyncMock, AsyncMock]]:
+    """Double the secret request a chat is sent a link to, yielding its open_request and the send."""
+    with (
+        patch(
+            "app.utils.integration_checker.open_request", AsyncMock(return_value="request")
+        ) as open_request,
+        patch("app.utils.integration_checker.link_for", AsyncMock(return_value=SECRET_LINK)),
+        patch("app.utils.integration_checker.tell_secret_link", AsyncMock()) as tell_link,
+    ):
+        yield open_request, tell_link
+
+
+@contextmanager
+def _bot_connector(integration_id: str) -> Iterator[tuple[AsyncMock, AsyncMock, AsyncMock]]:
+    """Run a bot chat's ask for a catalog connector, yielding its sign-in enqueue, secret request and link send."""
     with (
         _graph_run("bot", run_ids=CHAT_RUN),
         patch(
@@ -115,9 +132,9 @@ def _bot_connector(integration_id: str) -> Iterator[tuple[AsyncMock, AsyncMock]]
             "app.utils.integration_checker.RedisPoolManager.get_pool", AsyncMock(return_value=ANY)
         ),
         patch("app.utils.integration_checker.enqueue_worker_job", AsyncMock()) as enqueue,
-        patch("app.utils.integration_checker.tell_key_connect", AsyncMock()) as tell_key,
+        _secret_links() as (open_request, tell_link),
     ):
-        yield enqueue, tell_key
+        yield enqueue, open_request, tell_link
 
 
 @contextmanager
@@ -614,9 +631,18 @@ class TestExactCopyPerBranch:
     async def test_bot_key_connector_has_its_link_sent_in_the_chat_not_an_ask_to_paste_the_key(
         self,
     ) -> None:
-        with _bot_connector("resend") as (enqueue, tell_key):
+        with _bot_connector("resend") as (enqueue, open_request, tell_link):
             msg = await request_integration_connection("resend", "Resend", "user1")
-        tell_key.assert_awaited_once_with("conv-1", "user1", "Resend", "stream-1:resend")
+        open_request.assert_awaited_once_with(
+            "user1",
+            ConnectorKeyTarget(integration_id="resend"),
+            "to connect Resend to GAIA",
+            "conv-1",
+            by_link=True,
+        )
+        tell_link.assert_awaited_once_with(
+            "conv-1", "user1", "Connect Resend", "stream-1:resend", SECRET_LINK
+        )
         enqueue.assert_not_awaited()
         assert msg == (
             "Resend needs to be connected. The link where they add their key is being sent to "
@@ -628,12 +654,13 @@ class TestExactCopyPerBranch:
         )
 
     async def test_bot_signing_in_connector_has_its_sign_in_link_sent_in_the_chat(self) -> None:
-        with _bot_connector("flyctl") as (enqueue, tell_key):
+        with _bot_connector("flyctl") as (enqueue, open_request, tell_link):
             msg = await request_integration_connection("flyctl", "Fly.io CLI", "user1")
         enqueue.assert_awaited_once_with(
             ANY, CONNECTOR_CHAT_CONNECT_TASK, "user1", "conv-1", "flyctl"
         )
-        tell_key.assert_not_awaited()
+        open_request.assert_not_awaited()
+        tell_link.assert_not_awaited()
         assert msg.startswith("Fly.io CLI needs to be connected. The sign-in link is being sent")
 
     async def test_connector_asked_for_with_no_conversation_to_tell_points_at_the_integrations_page(
@@ -772,6 +799,32 @@ class TestExactCopyPerBranch:
             f"ask them to open {_FAKE_FRONTEND}/integrations and enter the API key to connect "
             "PostHog there."
         )
+
+    async def test_bot_token_only_in_a_chat_is_sent_a_link_to_enter_the_token(self) -> None:
+        with (
+            _graph_run("bot", run_ids=CHAT_RUN),
+            patch(
+                "app.utils.integration_checker.IntegrationResolver.resolve",
+                AsyncMock(return_value=_resolved_mcp("bearer")),
+            ),
+            _secret_links() as (open_request, tell_link),
+        ):
+            msg = await request_integration_connection(
+                "posthog", "PostHog", "user1", mode=ConnectMode.RECONNECT
+            )
+
+        open_request.assert_awaited_once_with(
+            "user1",
+            McpTokenTarget(integration_id="posthog"),
+            "to connect PostHog to GAIA",
+            "conv-1",
+            by_link=True,
+        )
+        tell_link.assert_awaited_once_with(
+            "conv-1", "user1", "Connect PostHog", "stream-1:posthog", SECRET_LINK
+        )
+        assert "The link where they add the API token is being sent to the user" in msg
+        assert SECRET_LINK not in msg
 
     async def test_bot_gets_the_connect_link_for_an_oauth_integration(self) -> None:
         with _graph_run("bot"), _mcp_oauth(AsyncMock(return_value=None)):

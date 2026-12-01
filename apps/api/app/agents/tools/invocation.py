@@ -14,11 +14,12 @@ through here, and that real call (name, args, result) is the record.
 from collections.abc import Mapping
 from dataclasses import dataclass
 import json
-from typing import cast
+from typing import cast, get_args, get_type_hints
+import uuid
 
 from langchain_core.messages import ToolCall, ToolMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import BaseTool
+from langchain_core.tools import BaseTool, InjectedToolCallId
 from langgraph.errors import GraphBubbleUp
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field
@@ -44,6 +45,8 @@ from shared.py.wide_events import log
 
 #: How a graph tool node marks its input as a ToolCall rather than plain args.
 GRAPH_TOOL_CALL_TYPE = "tool_call"
+#: The id a plain-args call gets when its tool needs one.
+_DISPATCH_CALL_PREFIX = "dispatch_"
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,7 +75,9 @@ async def invoke_tool(
         blocked = _blocked_run(tool, config)
         if blocked is not None and await is_integration_blocked(*blocked):
             raise IntegrationBlockedError(blocked[1])
-        output = await tool.ainvoke(dict(tool_input), config=config)
+        output = _plain_output(
+            await tool.ainvoke(_invocable(tool, tool_input), config=config), tool, tool_input
+        )
     except GraphBubbleUp:
         # A pause for approval, not a finished call: recorded when it resumes and runs.
         raise
@@ -102,7 +107,9 @@ def invoke_tool_sync(
         blocked = _blocked_run(tool, config)
         if blocked is not None and is_integration_blocked_sync(*blocked):
             raise IntegrationBlockedError(blocked[1])
-        output = tool.invoke(dict(tool_input), config=config)
+        output = _plain_output(
+            tool.invoke(_invocable(tool, tool_input), config=config), tool, tool_input
+        )
     except GraphBubbleUp:
         raise
     except Exception as exc:
@@ -151,6 +158,48 @@ async def _connect_prompt(exc: IntegrationNotConnectedError, config: RunnableCon
         user_id,
         mode=ConnectMode.RECONNECT if exc.grant_died else ConnectMode.CONNECT,
     )
+
+
+def _takes_call_id(tool: BaseTool) -> bool:
+    """Whether the tool reads its own tool call id, which LangChain injects only from a ToolCall."""
+    schema = tool.args_schema
+    if not isinstance(schema, type) or not issubclass(schema, BaseModel):
+        return False
+    hints = get_type_hints(schema, include_extras=True)
+    return any(
+        isinstance(meta, InjectedToolCallId)
+        or (isinstance(meta, type) and issubclass(meta, InjectedToolCallId))
+        for hint in hints.values()
+        for meta in get_args(hint)[1:]
+    )
+
+
+def _wraps(tool: BaseTool, tool_input: Mapping[str, object]) -> bool:
+    """Whether plain args must be wrapped as a ToolCall for this tool to run at all."""
+    is_graph_call = _GraphToolCall.model_validate(dict(tool_input)).type == GRAPH_TOOL_CALL_TYPE
+    return not is_graph_call and _takes_call_id(tool)
+
+
+def _invocable(tool: BaseTool, tool_input: Mapping[str, object]) -> dict[str, object]:
+    """Return the input as the tool can take it: plain args become a ToolCall for a tool that needs its id.
+
+    An approved action and an execute dispatch pass plain args; a call id minted here names that one run.
+    """
+    if not _wraps(tool, tool_input):
+        return dict(tool_input)
+    return {
+        "args": dict(tool_input),
+        "name": tool.name,
+        "type": GRAPH_TOOL_CALL_TYPE,
+        "id": f"{_DISPATCH_CALL_PREFIX}{uuid.uuid4().hex}",
+    }
+
+
+def _plain_output(output: object, tool: BaseTool, tool_input: Mapping[str, object]) -> object:
+    """Answer a wrapped plain-args call with the tool's content, as every other tool answers it."""
+    if not _wraps(tool, tool_input) or not isinstance(output, ToolMessage):
+        return output
+    return output.content
 
 
 def _as_tool_output(tool: BaseTool, tool_input: Mapping[str, object], text: str) -> object:

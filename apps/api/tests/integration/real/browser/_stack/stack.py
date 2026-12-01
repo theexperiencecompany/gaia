@@ -35,9 +35,12 @@ from bson import ObjectId
 from cryptography.fernet import Fernet
 import httpx
 import psutil
+from pydantic import SecretStr
 import pytest
 from redis.asyncio import Redis
 from scripts.evals.core.live_chat import TurnReader, follow
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.agents.core.background.executor_queue import get_lock_holder
 from app.config.feature_flags import FeatureFlag
@@ -45,23 +48,33 @@ from app.config.settings import settings
 from app.constants.browser import BrowserEngine, JobEnding
 from app.constants.cache import SUBSCRIPTION_PLAN_CACHE_PREFIX, SUBSCRIPTION_PLAN_CACHE_TTL
 from app.constants.llm import LLMProviderName
+from app.db import postgresql as postgresql_module
 from app.db.mongodb import collections
 from app.db.mongodb.mongodb import MongoDB
 from app.db.redis import AsyncRedisCommands, redis_cache
 from app.db.repositories.subscriptions import subscription_repository
 from app.models.conversation_send_models import ActiveBotConversation, BotMessageAccepted
 from app.models.payment_models import PlanType, SubscriptionDocument
+from app.models.vault_db_models import VaultItemKind
 from app.schemas.browser import BrowserResultSnapshot
 from app.schemas.dev_schemas import SeedDevDataRequest
+from app.schemas.vault import CreateVaultItemRequest
 from app.services.browser.handoff import get_handoff, get_pending_handoff_for_reply
 from app.services.browser.job_events import JOB_TERMINAL_FRAME, read_job_events
 from app.services.browser.jobs import done_state, get_latest_job
 from app.services.dev_service import mint_dev_user, seed_dev_data
 from app.services.feature_flags import set_user_flag
+from app.services.vault.consent import record_consents
+from app.services.vault.items import create_item
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.tasks.conversation_sweep_tasks import conversation_sweep_cron
 from shared.py.conversation_wire import ReplyOutcome
-from tests.helpers import pick_free_port, worker_mongo_db_name, worker_redis_url
+from tests.helpers import (
+    TEST_CREDENTIAL_KEY,
+    pick_free_port,
+    worker_mongo_db_name,
+    worker_redis_url,
+)
 from tests.integration.real.browser._stack.fake_models import FakeModels
 from tests.integration.real.browser._stack.fixture_site import FixtureSite
 from tests.integration.real.browser._stack.live_viewer import LiveViewer
@@ -151,6 +164,7 @@ class BrowserStack:
         self.proxy: StackProcess | None = None
         self.redis: Redis | None = None
         self.mongo: MongoDB | None = None
+        self.pg: AsyncEngine | None = None
         self.arq: ArqRedis | None = None
         self._patches: pytest.MonkeyPatch = pytest.MonkeyPatch()
         self._claim: asyncio.Task[None] | None = None
@@ -264,6 +278,8 @@ class BrowserStack:
         self._patches.undo()
         if self.mongo is not None:
             self.mongo.client.close()
+        if self.pg is not None:
+            await self.pg.dispose()
         if self.arq is not None:
             await self.arq.aclose()
         if self.redis is not None:
@@ -307,6 +323,9 @@ class BrowserStack:
             "GAIA_BOT_API_KEY": _BOT_KEY,
             "BOT_SESSION_TOKEN_SECRET": _BOT_SESSION_SECRET,
             "BROWSER_STATE_ENCRYPTION_KEY": self.state_key,
+            # The env KEK this process seals vault items under, so the worker opens them.
+            "MCP_ENCRYPTION_KEY": TEST_CREDENTIAL_KEY,
+            "VAULT_KMS_KEY_ID": "",
         }
 
     async def _lend_the_app_this_loops_clients(self) -> None:
@@ -323,6 +342,18 @@ class BrowserStack:
         self._patches.setattr(redis_cache, "redis", cast(AsyncRedisCommands, self.redis))
         self.arq = await create_pool(RedisSettings.from_dsn(self.redis_url))
         self._patches.setattr(RedisPoolManager, "_pool", self.arq)
+        self._patches.setattr(settings, "MCP_ENCRYPTION_KEY", TEST_CREDENTIAL_KEY)
+        self._patches.setattr(settings, "VAULT_KMS_KEY_ID", None)
+        url, connect_args = postgresql_module._adapt_url_for_asyncpg(settings.POSTGRES_URL)
+        self.pg = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
+        async with self.pg.begin() as conn:
+            await postgresql_module.bootstrap_schema(conn)
+        engine = self.pg
+
+        async def _engine() -> AsyncEngine:
+            return engine
+
+        self._patches.setattr(postgresql_module, "get_postgresql_engine", _engine)
 
     # --- users and chats ------------------------------------------------------
 
@@ -408,6 +439,21 @@ class BrowserStack:
     async def set_obscura(self, user: BotUser) -> None:
         """Opt the user into the fast engine through the settings toggle's own path."""
         await set_user_flag(user.user_id, FeatureFlag.BROWSER_OBSCURA.value, True)
+
+    async def save_login(self, user: BotUser, site: str, password: str) -> str:
+        """Save a login in the user's vault, approved on site as after their first yes; return its id."""
+        item = await create_item(
+            user.user_id,
+            CreateVaultItemRequest(
+                name=f"login-{uuid.uuid4().hex[:8]}",
+                kind=VaultItemKind.LOGIN,
+                hosts=[site],
+                secret=SecretStr(password),
+            ),
+        )
+        uses = {"secrets": {"login": {"item": item.id, "site": site}}}
+        await record_consents(user.user_id, "browser_task", uses, f"stack-{item.id}")
+        return item.id
 
     async def set_jev(self, user: BotUser) -> None:
         """Opt the user into Jev through the settings toggle's own path; off, the agent runs alone."""

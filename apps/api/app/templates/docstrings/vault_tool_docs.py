@@ -12,7 +12,7 @@ Returns:
     str: One line per item, or that the vault is empty.
 """
 
-REQUEST_SECRET = """
+ASK_TO_SAVE = """
 VAULT: Ask the user to save a secret GAIA needs: a login for a site, an API key, or a note.
 
 Use it when a task needs a password or key the vault does not hold (check list_vault_items

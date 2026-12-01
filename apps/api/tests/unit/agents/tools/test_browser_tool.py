@@ -20,8 +20,9 @@ from app.constants.browser import (
     BrowserSessionStatus,
 )
 from app.constants.log_tags import LogTag
+from app.constants.vault import VaultUseKind
 from app.models.chat_models import ConversationSource
-from app.schemas.browser import BrowserResultSnapshot, BrowserTaskSecret
+from app.schemas.browser import BrowserResultSnapshot, BrowserSecretUse
 from app.schemas.browser_job import (
     BrowserJobFinished,
     BrowserJobRequest,
@@ -32,6 +33,7 @@ from app.services.browser import job_relay, jobs
 from app.services.browser.job_events import JOB_TERMINAL_FRAME, publish_job_event
 from app.services.browser.job_stop import stop_browser_job
 from app.services.browser.job_teller import end_job
+from app.services.vault.consent import VaultUse
 from app.utils.redis_utils import RedisPoolManager
 from tests.helpers import captured_wide_event
 
@@ -285,29 +287,45 @@ async def test_the_job_carries_the_turns_identity_and_provenance(
     }
 
 
-async def test_a_credential_reaches_the_job_and_never_the_task_anyone_reads(
+async def test_a_vault_reference_reaches_the_job_and_the_task_is_left_as_written(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     recorder = _install(monkeypatch)
+    refusal = AsyncMock(return_value=None)
+    monkeypatch.setattr(tool_mod, "first_refusal", refusal)
 
     await _start(
         {
-            "task": "log in with hunter2-secret",
-            "secrets": {
-                "password": {"value": "hunter2-secret", "site": "https://www.Shop.test/login"},
-                "otp": {"value": "", "site": "shop.test"},
-            },
+            "task": "sign in with <secret>shop</secret>",
+            "secrets": {"shop": {"item": "Shop login", "site": "https://www.Shop.test/login"}},
         },
         config=UI_CONFIG,
     )
 
-    assert recorder.request.secrets == {
-        "password": BrowserTaskSecret(value="hunter2-secret", site="shop.test")
-    }
-    assert "hunter2-secret" not in recorder.request.task
-    assert "hunter2-secret" not in recorder.states[0].task
-    # The state a stop and the reaper read never holds the credential itself.
-    assert recorder.states[0].request.secrets == {}
+    reference = BrowserSecretUse(item="Shop login", site="shop.test")
+    assert recorder.request.secrets == {"shop": reference}
+    assert recorder.request.task == "sign in with <secret>shop</secret>"
+    assert recorder.states[0].request.secrets == {"shop": reference}
+    [(user_id, uses)] = [call.args for call in refusal.await_args_list]
+    assert user_id == "u1"
+    assert uses == [VaultUse("Shop login", VaultUseKind.BROWSER, "shop.test")]
+
+
+async def test_a_vault_use_that_can_never_go_ahead_is_refused_before_a_slot_is_claimed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorder = _install(monkeypatch)
+    monkeypatch.setattr(
+        tool_mod, "first_refusal", AsyncMock(return_value="no vault item is named 'Shop login'.")
+    )
+
+    reply = await _start(
+        {"task": "sign in", "secrets": {"shop": {"item": "Shop login", "site": "shop.test"}}},
+        config=UI_CONFIG,
+    )
+
+    assert reply == "Not started: no vault item is named 'Shop login'."
+    assert (recorder.claims, recorder.enqueued, recorder.states) == ([], [], [])
 
 
 async def test_the_claimed_slot_the_queued_state_and_the_job_all_name_one_job(

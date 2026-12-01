@@ -193,7 +193,7 @@ async def test_cli_sign_in(
                 text("SELECT credential FROM mcp_credentials WHERE user_id = :u"), {"u": user_id}
             )
         ).scalar_one()
-    assert raw.startswith("v2.") and KEYS[login.service] not in raw
+    assert raw.startswith("v3.") and KEYS[login.service] not in raw
 
     read = await _run(user_id, connector_id, case.read)
     assert _answer(read)["ok"] is True, (read.content, journey_sim.unmatched())

@@ -26,7 +26,6 @@ from app.constants.browser import (
     JevOperation,
     JevStop,
 )
-from app.schemas.browser import BrowserTaskSecret
 from app.services.browser.jev import loop as loop_mod
 from app.services.browser.jev.decision import (
     GENERATE,
@@ -56,7 +55,7 @@ from app.services.browser.jev.page import (
     StalePage,
     TabUnavailable,
 )
-from app.services.browser.jev.secrets import RunSecrets
+from app.services.browser.jev.secrets import RunSecrets, TypedSecret
 from app.services.browser.ledger import (
     BurstRecord,
     CallComponent,
@@ -83,7 +82,7 @@ SCROLL = PageAction(id="scroll_down", kind="scroll", label="Scroll down", delta=
 
 
 def _secrets(site: str = "site.test") -> RunSecrets:
-    return RunSecrets({"password": BrowserTaskSecret(value=SECRET, site=site)})
+    return RunSecrets({"password": TypedSecret(value=SECRET, site=site)})
 
 
 class _Stalls:

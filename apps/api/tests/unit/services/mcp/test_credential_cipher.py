@@ -1,6 +1,4 @@
-"""A sealed credential opens only in the cell it was sealed for, under a key the ring still holds."""
-
-from base64 import b64encode
+"""A sealed value opens only in the cell it was sealed for, under its owner's data key."""
 
 from cryptography.fernet import Fernet
 import pytest
@@ -10,133 +8,111 @@ from app.services.mcp.credential_cipher import (
     CredentialColumn,
     CredentialKeyConfigError,
     CredentialUnreadableError,
+    DataKey,
     KeyRing,
     SealFormat,
     UnreadableReason,
+    VaultCell,
+    VaultField,
+    is_sealed,
 )
 
 KEY_1 = Fernet.generate_key().decode()
 KEY_2 = Fernet.generate_key().decode()
 SECRET = "ghp_live-token-0123456789abcdef"
 CELL = CredentialCell("user-a", "github", CredentialColumn.ACCESS_TOKEN)
+DATA_KEY = DataKey("user-a", 1, bytes(range(32)))
 
 
-def _ring(current_id: int = 1, others: dict[int, str] | None = None) -> KeyRing:
-    return KeyRing.from_settings(KEY_1, others or {}, current_id)
-
-
-def _unreadable(ring: KeyRing, cell: CredentialCell, stored: str) -> UnreadableReason:
+def _unreadable(key: DataKey, cell: CredentialCell | VaultCell, stored: str) -> UnreadableReason:
     with pytest.raises(CredentialUnreadableError) as caught:
-        ring.open(cell, stored)
+        key.open(cell, stored)
     return caught.value.reason
 
 
 def test_a_sealed_value_opens_in_its_own_cell_and_holds_no_plaintext() -> None:
-    ring = _ring()
-    sealed = ring.seal(CELL, SECRET)
+    sealed = DATA_KEY.seal(CELL, SECRET)
 
-    assert sealed.startswith("v2.1.")
+    assert sealed.startswith("v3.1.")
+    assert is_sealed(sealed)
     assert SECRET not in sealed
-    opened = ring.open(CELL, sealed)
+    opened = DATA_KEY.open(CELL, sealed)
     assert (opened.plaintext, opened.format, opened.key_id) == (SECRET, SealFormat.SEALED, 1)
 
 
-def test_a_key_in_standard_base64_as_coolify_and_render_generate_it_seals_and_opens() -> None:
-    standard = b64encode(bytes([0xFB, 0xFF] * 16)).decode()
-    assert {"+", "/"} <= set(standard)
-    ring = KeyRing.from_settings(standard, {}, 1)
+def test_a_vault_field_seals_and_opens_in_its_own_cell() -> None:
+    cell = VaultCell("user-a", "item-1", VaultField.SECRET)
 
-    assert ring.open(CELL, ring.seal(CELL, SECRET)).plaintext == SECRET
-
-
-def test_a_value_sealed_by_an_earlier_release_still_opens() -> None:
-    # Sealed once under this fixed key; a change to the key derivation strands every stored row.
-    key = "q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq80="  # pragma: allowlist secret
-    stored = "v2.1.AF50QJ39pma_9w68ALDUL9zwrHPa_t4v0D57ZBknkmL6OskdUJTkOSCgGvCkC4fahbo_r-X9XmwDW0E="
-
-    assert KeyRing.from_settings(key, {}, 1).open(CELL, stored).plaintext == SECRET
+    assert DATA_KEY.open(cell, DATA_KEY.seal(cell, SECRET)).plaintext == SECRET
 
 
 def test_two_seals_of_one_value_differ() -> None:
-    ring = _ring()
-
-    assert ring.seal(CELL, SECRET) != ring.seal(CELL, SECRET)
+    assert DATA_KEY.seal(CELL, SECRET) != DATA_KEY.seal(CELL, SECRET)
 
 
 @pytest.mark.parametrize(
     "elsewhere",
     [
-        CredentialCell("user-b", "github", CredentialColumn.ACCESS_TOKEN),
         CredentialCell("user-a", "gitlab", CredentialColumn.ACCESS_TOKEN),
         CredentialCell("user-a", "github", CredentialColumn.REFRESH_TOKEN),
         CredentialCell("user-a", "github", CredentialColumn.CREDENTIAL),
+        VaultCell("user-a", "github", VaultField.SECRET),
     ],
-    ids=["another user", "another integration", "another column", "the connector column"],
+    ids=["another integration", "another column", "the connector column", "a vault item"],
 )
-def test_a_value_copied_to_another_cell_does_not_open(elsewhere: CredentialCell) -> None:
-    ring = _ring()
+def test_a_value_copied_to_another_cell_does_not_open(
+    elsewhere: CredentialCell | VaultCell,
+) -> None:
+    sealed = DATA_KEY.seal(CELL, SECRET)
 
-    assert _unreadable(ring, elsewhere, ring.seal(CELL, SECRET)) is UnreadableReason.REJECTED
+    assert _unreadable(DATA_KEY, elsewhere, sealed) is UnreadableReason.REJECTED
+
+
+def test_a_value_copied_to_another_user_does_not_open_with_their_key() -> None:
+    other = DataKey("user-b", 1, bytes(range(1, 33)))
+    elsewhere = CredentialCell("user-b", "github", CredentialColumn.ACCESS_TOKEN)
+
+    assert _unreadable(other, elsewhere, DATA_KEY.seal(CELL, SECRET)) is UnreadableReason.REJECTED
+
+
+def test_a_key_does_not_open_another_users_cell() -> None:
+    elsewhere = CredentialCell("user-b", "github", CredentialColumn.ACCESS_TOKEN)
+
+    sealed = DATA_KEY.seal(CELL, SECRET)
+
+    assert _unreadable(DATA_KEY, elsewhere, sealed) is UnreadableReason.UNKNOWN_KEY
+
+
+def test_a_value_sealed_under_another_data_key_version_does_not_open() -> None:
+    sealed = DataKey("user-a", 2, bytes(range(32))).seal(CELL, SECRET)
+
+    assert _unreadable(DATA_KEY, CELL, sealed) is UnreadableReason.UNKNOWN_KEY
+
+
+def test_a_value_sealed_under_other_key_bytes_does_not_open() -> None:
+    sealed = DataKey("user-a", 1, bytes(range(1, 33))).seal(CELL, SECRET)
+
+    assert _unreadable(DATA_KEY, CELL, sealed) is UnreadableReason.REJECTED
 
 
 def test_a_tampered_value_does_not_open() -> None:
-    ring = _ring()
-    sealed = ring.seal(CELL, SECRET)
+    sealed = DATA_KEY.seal(CELL, SECRET)
     flipped = sealed[:-6] + ("A" if sealed[-6] != "A" else "B") + sealed[-5:]
 
-    assert _unreadable(ring, CELL, flipped) is UnreadableReason.REJECTED
-
-
-def test_a_value_whose_key_id_was_rewritten_does_not_open() -> None:
-    ring = _ring(current_id=2, others={2: KEY_2})
-    sealed = ring.seal(CELL, SECRET)
-
-    assert _unreadable(ring, CELL, sealed.replace("v2.2.", "v2.1.", 1)) is UnreadableReason.REJECTED
+    assert _unreadable(DATA_KEY, CELL, flipped) is UnreadableReason.REJECTED
 
 
 @pytest.mark.parametrize(
     "stored",
-    ["v2.", "v2.1", "v2.1.", "v2.0.AAAA", "v2.x.AAAA", "v2.1.AAAA", "v2.1.not base64!", "v2.1.A"],
+    ["v3.", "v3.1", "v3.1.", "v3.0.AAAA", "v3.x.AAAA", "v3.1.AAAA", "v3.1.not base64!", "v3.1.A"],
 )
 def test_a_malformed_value_does_not_open(stored: str) -> None:
-    assert _unreadable(_ring(), CELL, stored) is UnreadableReason.MALFORMED
+    assert _unreadable(DATA_KEY, CELL, stored) is UnreadableReason.MALFORMED
 
 
-def test_after_rotation_new_values_seal_under_the_new_key_and_old_ones_still_open() -> None:
-    old = _ring().seal(CELL, SECRET)
-    rotated = _ring(current_id=2, others={2: KEY_2})
-
-    assert rotated.open(CELL, old).key_id == 1
-    fresh = rotated.seal(CELL, SECRET)
-    assert fresh.startswith("v2.2.")
-    assert rotated.open(CELL, fresh).plaintext == SECRET
-
-
-def test_a_value_sealed_under_a_key_the_ring_dropped_does_not_open() -> None:
-    sealed = _ring(current_id=2, others={2: KEY_2}).seal(CELL, SECRET)
-
-    assert _unreadable(_ring(), CELL, sealed) is UnreadableReason.UNKNOWN_KEY
-
-
-def test_a_legacy_fernet_value_opens_under_key_one_unbound() -> None:
-    legacy = Fernet(KEY_1.encode()).encrypt(SECRET.encode()).decode()
-
-    opened = _ring(current_id=2, others={2: KEY_2}).open(CELL, legacy)
-
-    assert (opened.plaintext, opened.format, opened.key_id) == (SECRET, SealFormat.FERNET, 1)
-
-
-def test_a_legacy_value_under_another_fernet_key_does_not_open() -> None:
-    legacy = Fernet(KEY_2.encode()).encrypt(SECRET.encode()).decode()
-
-    assert _unreadable(_ring(), CELL, legacy) is UnreadableReason.REJECTED
-
-
-def test_a_legacy_value_does_not_open_without_key_one() -> None:
-    legacy = Fernet(KEY_1.encode()).encrypt(SECRET.encode()).decode()
-    ring = KeyRing.from_settings(None, {2: KEY_2}, 2)
-
-    assert _unreadable(ring, CELL, legacy) is UnreadableReason.UNKNOWN_KEY
+def test_a_pre_envelope_value_is_not_opened_by_a_data_key() -> None:
+    assert not is_sealed("v2.1.AAAA")
+    assert _unreadable(DATA_KEY, CELL, "v2.1.AAAA") is UnreadableReason.MALFORMED
 
 
 # Named by the message: ids built from the random keys would differ between xdist workers.
@@ -166,12 +142,16 @@ def test_bad_key_settings_fail_naming_the_setting_never_its_value(
         assert value is None or value not in str(caught.value)
 
 
+def test_a_valid_ring_holds_every_key_by_id() -> None:
+    ring = KeyRing.from_settings(KEY_1, {2: KEY_2}, 2)
+
+    assert (ring.current_id, sorted(ring.secrets)) == (2, [1, 2])
+
+
 def test_an_unreadable_error_names_the_cell_never_the_value() -> None:
-    ring = _ring()
-    sealed = ring.seal(CELL, SECRET)
-    elsewhere = CredentialCell("user-b", "github", CredentialColumn.ACCESS_TOKEN)
+    elsewhere = CredentialCell("user-a", "github", CredentialColumn.REFRESH_TOKEN)
 
     with pytest.raises(CredentialUnreadableError) as caught:
-        ring.open(elsewhere, sealed)
+        DATA_KEY.open(elsewhere, DATA_KEY.seal(CELL, SECRET))
 
-    assert str(caught.value) == "the stored access_token of github did not open: rejected"
+    assert str(caught.value) == "the stored refresh_token of github did not open: rejected"

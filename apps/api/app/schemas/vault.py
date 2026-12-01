@@ -21,7 +21,7 @@ from app.utils.sites import site_of
 def _site(written: str) -> str:
     """Keep a site's host alone, lowercased and without www.; a site naming no host is refused."""
     named = site_of(written.strip())
-    if named is None or "." not in named:
+    if named is None:
         raise ValueError(f"{written!r} names no site")
     return named
 
@@ -59,6 +59,7 @@ class UpdateVaultItemRequest(VaultItemValues):
 class VaultGrantResponse(ResponseModel):
     id: int
     scope: str = Field(description="A host the item is typed on, or 'sandbox'")
+    place: str = Field(description="The scope as the user reads it: the host, or Code sandbox")
     granted_at: datetime
 
 

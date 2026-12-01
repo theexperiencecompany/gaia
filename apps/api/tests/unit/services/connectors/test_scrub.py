@@ -6,7 +6,12 @@ import textwrap
 from urllib.parse import quote
 
 from app.constants.connectors import CONNECTOR_REDACTION
-from app.services.connectors.scrub import redact_key_shaped, scrub, secret_pattern
+from app.services.connectors.scrub import (
+    StreamScrubber,
+    redact_key_shaped,
+    scrub,
+    secret_pattern,
+)
 
 SECRET = "ghp_R3alS3cr3t/Token+With=Odd&Chars_0123456789"
 
@@ -125,3 +130,31 @@ def test_every_kept_string_survives_while_the_text_between_them_is_redacted() ->
     out = redact_key_shaped(f"{first} {leaked} {second}", keep=[first, second])
 
     assert out == f"{first} {CONNECTOR_REDACTION} {second}"
+
+
+def _streamed(chunks: list[str]) -> list[str]:
+    scrubber = StreamScrubber([SECRET])
+    return [*(scrubber.feed(chunk) for chunk in chunks), scrubber.flush()]
+
+
+def test_a_secret_split_across_chunks_never_reaches_any_chunk() -> None:
+    text = f"token: {SECRET} done"
+    for cut in range(1, len(text)):
+        out = _streamed([text[:cut], text[cut:]])
+        joined = "".join(out)
+        assert SECRET not in joined
+        assert all(SECRET[:12] not in chunk for chunk in out)
+        assert joined == f"token: {CONNECTOR_REDACTION} done"
+
+
+def test_streamed_output_without_the_secret_arrives_whole_and_in_order() -> None:
+    chunks = ["building\n", "step 2\n", "ok"]
+
+    assert "".join(_streamed(chunks)) == "building\nstep 2\nok"
+
+
+def test_a_scrubber_with_no_secret_holds_nothing_back() -> None:
+    scrubber = StreamScrubber([])
+
+    assert scrubber.feed("abc") == "abc"
+    assert scrubber.flush() == ""

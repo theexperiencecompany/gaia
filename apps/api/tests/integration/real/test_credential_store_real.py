@@ -18,6 +18,8 @@ from app.config.settings import settings
 from app.db.postgresql import bootstrap_schema
 from app.models.connector_auth import CliLoginCredential, KeyCredential
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
+from app.services.envelope.data_keys import forget_cached, rewrap_all
+from app.services.envelope.kek import KekError, current_kek
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.credential_cipher import (
     CredentialColumn,
@@ -92,7 +94,7 @@ async def test_a_bearer_token_is_sealed_at_rest_and_each_open_is_audited(
             assert await store.get_bearer_token("github", RUN) == TOKEN
 
     stored = (await _raw(pg_engine, user_id, "github"))["access_token"]
-    assert stored.startswith("v2.1.")
+    assert stored.startswith("v3.1.")
     assert TOKEN not in stored
     [audit] = _audits(event)
     assert audit == {
@@ -102,7 +104,7 @@ async def test_a_bearer_token_is_sealed_at_rest_and_each_open_is_audited(
         "column": CredentialColumn.ACCESS_TOKEN,
         "purpose": RUN,
         "outcome": "ok",
-        "format": "v2",
+        "format": "v3",
         "key_id": 1,
     }
     assert all(TOKEN not in str(record) for record in records)
@@ -135,7 +137,7 @@ async def test_a_malformed_value_raises_and_takes_the_row_out_of_use(
 ) -> None:
     store = MCPTokenStore(user_id)
     await store.store_bearer_token("github", TOKEN)
-    await _set(pg_engine, user_id, "github", CredentialColumn.ACCESS_TOKEN, "v2.1.c2hvcnQ=")
+    await _set(pg_engine, user_id, "github", CredentialColumn.ACCESS_TOKEN, "v3.1.c2hvcnQ=")
 
     with pytest.raises(CredentialUnreadableError) as caught:
         await store.get_bearer_token("github", RUN)
@@ -177,26 +179,39 @@ async def test_an_access_token_copied_into_the_refresh_column_does_not_open(
         await store.get_refresh_token("notion", CredentialPurpose.REFRESH)
 
 
-async def test_after_rotation_old_rows_read_and_their_next_save_seals_under_the_new_key(
+async def test_after_a_kek_rotation_a_rewrap_keeps_every_sealed_value_readable(
     pg_engine: AsyncEngine, user_id: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = MCPTokenStore(user_id)
     await store.store_bearer_token("github", TOKEN)
+    sealed = (await _raw(pg_engine, user_id, "github"))["access_token"]
     monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEYS", {2: KEY_2})
     monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY_ID", 2)
+    forget_cached()
 
     async with captured_wide_event() as event:
         assert await store.get_bearer_token("github", RUN) == TOKEN
-    await store.store_bearer_token("github", TOKEN)
+    assert await rewrap_all(current_kek(), apply=True) >= 1
+    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", None)
+    forget_cached()
 
     assert [a["key_id"] for a in _audits(event)] == [1]
-    assert (await _raw(pg_engine, user_id, "github"))["access_token"].startswith("v2.2.")
     assert await store.get_bearer_token("github", RUN) == TOKEN
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEYS", {})
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY_ID", 1)
-    with pytest.raises(CredentialUnreadableError) as caught:
+    assert (await _raw(pg_engine, user_id, "github"))["access_token"] == sealed
+
+
+async def test_a_dropped_kek_key_before_a_rewrap_leaves_the_data_key_unopenable(
+    user_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = MCPTokenStore(user_id)
+    await store.store_bearer_token("github", TOKEN)
+    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", None)
+    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEYS", {2: KEY_2})
+    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY_ID", 2)
+    forget_cached()
+
+    with pytest.raises(KekError, match="no longer has"):
         await store.get_bearer_token("github", RUN)
-    assert caught.value.reason is UnreadableReason.UNKNOWN_KEY
 
 
 async def test_a_legacy_fernet_row_reads_and_its_next_save_upgrades_it(
@@ -223,8 +238,8 @@ async def test_a_legacy_fernet_row_reads_and_its_next_save_upgrades_it(
 
     assert [a["format"] for a in _audits(event)] == ["fernet", "fernet"]
     row = await _raw(pg_engine, user_id, "notion")
-    assert row["access_token"].startswith("v2.1.")
-    assert row["refresh_token"].startswith("v2.1.")
+    assert row["access_token"].startswith("v3.1.")
+    assert row["refresh_token"].startswith("v3.1.")
     assert await store.get_refresh_token("notion", CredentialPurpose.REFRESH) == REFRESH
 
 
@@ -242,7 +257,7 @@ async def test_a_connector_login_is_sealed_in_its_own_column_and_reads_back_whol
 
     row = await _raw(pg_engine, user_id, "gh-cli")
     assert (row["auth_type"], row["access_token"]) == ("connector", None)
-    assert row["credential"].startswith("v2.1.")
+    assert row["credential"].startswith("v3.1.")
     assert "gho_abc" not in row["credential"]
     assert await credentials.get("gh-cli", RUN) == login
     assert await store.is_connected("gh-cli")
@@ -271,7 +286,7 @@ async def test_a_dcr_client_secret_is_sealed_at_rest_and_opens_only_in_its_own_r
     await store.store("linear", {"client_id": "linear-own"})
 
     notion = (await _raw(pg_engine, user_id, "notion"))["client_registration"]
-    assert notion.startswith("v2.1.")
+    assert notion.startswith("v3.1.")
     assert CLIENT_SECRET not in notion
     registration = await store.get("notion", AUTHORIZE)
     assert registration is not None
@@ -300,7 +315,7 @@ async def test_a_plaintext_registration_from_before_reads_and_the_next_token_sav
     await MCPTokenStore(user_id).store_oauth_tokens("notion", TOKEN, REFRESH)
 
     sealed = (await _raw(pg_engine, user_id, "notion"))["client_registration"]
-    assert sealed.startswith("v2.1.")
+    assert sealed.startswith("v3.1.")
     assert CLIENT_SECRET not in sealed
     assert await store.get("notion", AUTHORIZE) == legacy
 
