@@ -79,7 +79,7 @@ async def test_a_login_asks_for_a_username_and_a_password_and_names_its_site() -
         NOW,
     )
     assert _fields(shown) == [
-        ("username", "Username or email", FieldInput.TEXT, None),
+        ("username", "Username or email", FieldInput.TEXT, "you@example.com"),
         ("secret", "Password", FieldInput.SECRET, None),
     ]
 

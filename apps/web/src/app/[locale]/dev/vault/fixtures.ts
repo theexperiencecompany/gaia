@@ -23,7 +23,7 @@ export const LOGIN_REQUEST: SecretRequestPreview = {
       name: "username",
       label: "Username or email",
       input: "text",
-      placeholder: null,
+      placeholder: "you@example.com",
     },
     { name: "secret", label: "Password", input: "secret", placeholder: null },
     {
@@ -35,6 +35,16 @@ export const LOGIN_REQUEST: SecretRequestPreview = {
   ],
   new_hosts: [],
   expires_at: EXPIRES_AT,
+};
+
+/** A login for a long hyphenated host, the title a phone-width page must not break inside. */
+export const LONG_HOST_REQUEST: SecretRequestPreview = {
+  ...LOGIN_REQUEST,
+  request_id: "req-long-host",
+  title: "Add my-company-portal.example.com to your vault",
+  purpose:
+    "To sign in to your company portal and download this month's invoice",
+  site: "my-company-portal.example.com",
 };
 
 export const API_KEY_REQUEST: SecretRequestPreview = {

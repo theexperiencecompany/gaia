@@ -80,7 +80,10 @@ def value_fields(kind: VaultItemKind, *, with_totp: bool) -> list[VaultFormField
         fields.append(
             VaultFormField(
                 field=CredentialField(
-                    name=VaultField.USERNAME, label="Username or email", input=FieldInput.TEXT
+                    name=VaultField.USERNAME,
+                    label="Username or email",
+                    input=FieldInput.TEXT,
+                    placeholder="you@example.com",
                 ),
                 required=False,
                 holds_value=True,

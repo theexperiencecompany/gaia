@@ -1,4 +1,5 @@
 import { LINK_LOGO_SIZE, LinkLogoPair } from "@/components/shared/LinkLogoPair";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 
 import type { SecretRequestState } from "../hooks/useSecretRequest";
 import { SecretRequestFields } from "./SecretRequestFields";
@@ -25,8 +26,10 @@ export function SecretLinkView({ state, returnPath }: SecretLinkViewProps) {
           size={LINK_LOGO_SIZE}
         />
       </LinkLogoPair>
-      <h1 className="mb-2 text-xl font-semibold text-white">
-        {preview?.title ?? "Add a secret to GAIA"}
+      <h1 className="mb-2 w-full text-xl font-semibold text-white">
+        <TruncatedText>
+          {preview?.title ?? "Add a secret to GAIA"}
+        </TruncatedText>
       </h1>
       {preview && (
         <p className="mb-6 text-sm text-zinc-400">{preview.purpose}</p>

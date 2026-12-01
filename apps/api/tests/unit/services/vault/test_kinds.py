@@ -37,7 +37,7 @@ _TOTP: _Field = (
             [
                 _NAME,
                 ("site", "Site", FieldInput.TEXT, "github.com", True, False),
-                ("username", "Username or email", FieldInput.TEXT, None, False, True),
+                ("username", "Username or email", FieldInput.TEXT, "you@example.com", False, True),
                 ("secret", "Password", FieldInput.SECRET, None, True, True),
                 _TOTP,
             ],

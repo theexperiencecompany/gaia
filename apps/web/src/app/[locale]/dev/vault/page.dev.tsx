@@ -16,6 +16,7 @@ import {
   ITEMS,
   KIND_LABELS,
   LOGIN_REQUEST,
+  LONG_HOST_REQUEST,
 } from "./fixtures";
 
 const REFUSED = "Resend refused this key, so check you copied all of it.";
@@ -29,6 +30,11 @@ const STATES: Array<{
     name: "login / ready",
     preview: LOGIN_REQUEST,
     state: frozen({ kind: "ready", preview: LOGIN_REQUEST }),
+  },
+  {
+    name: "login / long host",
+    preview: LONG_HOST_REQUEST,
+    state: frozen({ kind: "ready", preview: LONG_HOST_REQUEST }),
   },
   {
     name: "api key / ready",
