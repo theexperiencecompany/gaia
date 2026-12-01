@@ -17,8 +17,10 @@ Returns:
 ASK_TO_SAVE = """
 VAULT: Ask the user to save a secret GAIA needs: a login for a site, an API key, or a note.
 
-Use it when a task needs a password or key the vault does not hold (check list_vault_items
-first). The user gets a card in the app, or a short link in a chat app, and types the value
+Use it when a task needs the user's own password or key and the vault does not hold one
+(check list_vault_items first): "log into X for me" with no login saved for X is this case,
+and it comes before the browser's live handoff, which is for a user who says they will type
+it themselves. The user gets a card in the app, or a short link in a chat app, and types the value
 on a GAIA page; it never passes through the chat or you. The task resumes by itself once
 they save it, so never ask them to paste a secret into chat, and do not retry the task this
 run.

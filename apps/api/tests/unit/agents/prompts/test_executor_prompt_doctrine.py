@@ -13,6 +13,11 @@ def _lines_containing(needle: str) -> list[str]:
 
 @pytest.mark.unit
 class TestExecutorPromptDoctrine:
+    def test_a_sign_in_for_the_user_with_no_saved_login_asks_them_to_save_one(self) -> None:
+        [line] = _lines_containing("log into x for me")
+        assert "list_vault_items" in line and "request_secret" in line
+        assert {"list_vault_items", "request_secret"} <= set(EXECUTOR_INITIAL_TOOL_IDS)
+
     def test_no_handoff_is_taught(self) -> None:
         assert _lines_containing("handoff") == []
 
