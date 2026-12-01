@@ -18,7 +18,6 @@ import regex
 from app.constants.connectors import (
     CLI_LOGIN_CACHE_PREFIX,
     CLI_LOGIN_RESULT_TTL_SECONDS,
-    CONNECTOR_INSTALL_TIMEOUT_SECONDS,
     LOGIN_CODE_PLACEHOLDER,
     LOGIN_TERMINAL_MAX_CHARS,
     LOGIN_TTY_COLUMNS,
@@ -56,6 +55,7 @@ from app.services.connectors.runner import (
     LoginSession,
     RunnerNotReadyError,
     RunOutcome,
+    run_lifetime_seconds,
 )
 from app.services.connectors.scrub import redact_key_shaped, scrub, secret_pattern
 from app.services.connectors.selection import (
@@ -185,7 +185,7 @@ async def start_login(user_id: str, connector_id: str) -> CliLoginState:
     started = CliLoginStarting(
         session_id=uuid.uuid4().hex,
         expires_at=datetime.now(UTC)
-        + timedelta(seconds=CONNECTOR_INSTALL_TIMEOUT_SECONDS + method.timeout_seconds),
+        + timedelta(seconds=run_lifetime_seconds(method.timeout_seconds)),
     )
     await _save(user_id, connector_id, started)
     driver = _LoginDriver(user_id, doc, spec, method, started)

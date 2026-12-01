@@ -20,9 +20,7 @@ from app.config.rate_limits import connector_concurrent_runners
 from app.config.settings import settings
 from app.constants.connectors import (
     CONNECTOR_CONCURRENT_RUNNERS_FEATURE,
-    CONNECTOR_INSTALL_TIMEOUT_SECONDS,
     CONNECTOR_RUNNER_SECONDS_FEATURE,
-    CONNECTOR_RUNNER_SLACK_SECONDS,
     CONNECTOR_RUNNING_KEY_PREFIX,
 )
 from app.constants.log_tags import LogTag
@@ -144,19 +142,13 @@ async def _ensure_runner_time_left(user_id: str, plan: PlanType) -> None:
         raise ConnectorRuntimeSpentError(error.reset_time) from error
 
 
-def _lifetime(request: RunRequest) -> int:
-    return (
-        CONNECTOR_INSTALL_TIMEOUT_SECONDS + request.timeout_seconds + CONNECTOR_RUNNER_SLACK_SECONDS
-    )
-
-
 async def metered_run(
     user_id: str, runner: ConnectorRunner, kind: ConnectorKind, request: RunRequest
 ) -> RunResult:
     """Run one request in one of the user's runner slots, then charge them the seconds it took."""
     plan = await payment_service.get_cached_plan_type(user_id)
     await _ensure_runner_time_left(user_id, plan)
-    async with runner_slot(user_id, plan, _lifetime(request)):
+    async with runner_slot(user_id, plan, request.lifetime_seconds):
         result = await runner.run(request)
     await _charge(user_id, plan, runner.kind, kind, math.ceil(result.duration_ms / _MS_PER_SECOND))
     return result
@@ -172,7 +164,7 @@ async def metered_login(
     """
     plan = await payment_service.get_cached_plan_type(user_id)
     await _ensure_runner_time_left(user_id, plan)
-    async with runner_slot(user_id, plan, _lifetime(request)):
+    async with runner_slot(user_id, plan, request.lifetime_seconds):
         started = time.monotonic()
         try:
             async with runner.login(request) as session:

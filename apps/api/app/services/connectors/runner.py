@@ -15,7 +15,9 @@ import time
 from typing import Final, Protocol
 
 from app.constants.connectors import (
+    CONNECTOR_INSTALL_TIMEOUT_SECONDS,
     CONNECTOR_RAW_OUTPUT_MAX_BYTES,
+    CONNECTOR_RUNNER_SLACK_SECONDS,
     MAX_CAPTURE_BYTES,
     MAX_CAPTURE_FILES,
 )
@@ -28,6 +30,11 @@ CONNECTOR_CALL_WORKDIR: Final = f"{SANDBOX_USER_HOME}/work"
 
 # Files read back from a runner, by the ~/ path the spec names them with.
 CapturedFiles = dict[str, bytes]
+
+
+def run_lifetime_seconds(timeout_seconds: int) -> int:
+    """Return how long a run holds its runner and slot: the install, the call or login, and slack."""
+    return CONNECTOR_INSTALL_TIMEOUT_SECONDS + timeout_seconds + CONNECTOR_RUNNER_SLACK_SECONDS
 
 
 @dataclass(frozen=True)
@@ -58,6 +65,10 @@ class RunRequest:
     files: tuple[RunnerFile, ...] = field(default=(), repr=False)
     # ~/ files or dirs read back after the call: a CLI keeps its login current in them.
     capture_paths: tuple[str, ...] = ()
+
+    @property
+    def lifetime_seconds(self) -> int:
+        return run_lifetime_seconds(self.timeout_seconds)
 
 
 class RunnerKind(StrEnum):
