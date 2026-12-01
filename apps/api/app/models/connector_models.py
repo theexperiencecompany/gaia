@@ -2,10 +2,10 @@
 
 CLI, REST and SDK are the three shapes of one spec, told apart by kind. Each call runs in a fresh runner that
 holds the credential for that one call (see app/services/connectors/). How the user connects is the spec's
-auth methods (see app/models/connector_auth.py).
+auth methods (see app/models/connector_auth.py); what the card shows is app/models/connector_cards.py.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from enum import StrEnum
 import hashlib
 import re
@@ -21,7 +21,6 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from pydantic.alias_generators import to_camel
 from pydantic.main import IncEx
 import regex
 
@@ -30,35 +29,25 @@ from app.constants.connectors import (
     MAX_AUTH_METHODS,
     MAX_CONNECTOR_HOSTS,
     MAX_CONNECTOR_PACKAGES,
-    MAX_INSTALL_COMMAND_CHARS,
-    MAX_INSTALL_COMMANDS,
-    MCP_TOKEN_FIELD,
 )
 from app.models.connector_auth import (
     HOSTNAME_PATTERN,
-    AuthKind,
     AuthMethod,
     CliLoginAuth,
-    ConnectorCredential,
-    CredentialField,
     FieldInput,
     InvalidConnectorKeyError,
     KeyAuth,
-    KeyCredential,
-    template_values,
+    bare_host,
 )
+from app.models.connector_credentials import ConnectorCredential, KeyCredential
+from app.models.connector_packages import CpuArch, InstallPackage
+from app.models.connector_rest_config import RestConfig, host_allowed
+from app.models.connector_sdk import SdkRuntime
 
 _HOST_RE = re.compile(rf"^(\*\.)?{HOSTNAME_PATTERN}$")
-_PINNED_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$")
 _COMMAND_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-_DNS_LABEL_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", re.IGNORECASE)
 # Stands in for an account's value when a host template is checked against allowed_hosts.
 _SAMPLE_ACCOUNT = "account"
-_WILDCARD = "*."
-_HTTPS = "https://"
-# A base_url host that is one {field} and nothing else: the user's own host.
-_WHOLE_HOST_RE = re.compile(r"^\{([a-z][a-z0-9_]{0,31})\}$")
 # Fields only the connect card reads. Capability and usage steer the model on every later run,
 # so changing them needs the user's yes on the card, as a change of reach does.
 _CARD_ONLY_FIELD_KEYS: IncEx = {"label", "placeholder"}
@@ -69,100 +58,10 @@ _CARD_ONLY_METHOD_KEYS: dict[str, IncEx | bool] = {
 _COSMETIC_FIELDS: IncEx = {"auth": {"__all__": _CARD_ONLY_METHOD_KEYS}}
 
 
-def host_allowed(host: str, allowed_hosts: list[str]) -> bool:
-    """Say whether a host is listed; "*.x.com" covers subdomains only, as E2B's allowlist does."""
-    return any(
-        host.endswith(pattern.removeprefix("*"))
-        if pattern.startswith(_WILDCARD)
-        else host == pattern
-        for pattern in allowed_hosts
-    )
-
-
 class ConnectorKind(StrEnum):
     CLI = "cli"
     REST = "rest"
     SDK = "sdk"
-
-
-class PackageManager(StrEnum):
-    NPM = "npm"
-    PIP = "pip"
-    BINARY = "binary"
-    APT = "apt"
-    # Shell commands of a drafted connector's own; a catalog connector never installs this way.
-    SCRIPT = "script"
-
-
-class CpuArch(StrEnum):
-    AMD64 = "amd64"
-    ARM64 = "arm64"
-
-
-class SdkRuntime(StrEnum):
-    PYTHON = "python"
-    NODE = "node"
-
-
-class InstallPackage(BaseModel):
-    """One pinned package the runner installs before the call; a binary is checksummed.
-
-    A catalog npm or pip package also installs from a hashed lock of its transitive dependencies.
-    A drafted connector's package has no lock: only its top-level version is pinned. A script
-    is a drafted connector's own shell commands, for a tool no package manager installs.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    manager: PackageManager
-    name: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9@/._-]+$")
-    version: str = Field(
-        description="Exact version; ranges are refused. Script: the version its commands install"
-    )
-    url: str | None = Field(default=None, description="Binary: https URL of the archive or file")
-    sha256: str | None = Field(default=None, description="Binary: SHA-256 of the downloaded file")
-    archive_member: str | None = Field(
-        default=None,
-        description="Binary inside a .tar.gz/.zip: path of the executable within it",
-        pattern=r"^[A-Za-z0-9._/-]+$",
-    )
-    arch: CpuArch | None = Field(
-        default=None,
-        description="Binary: the CPU it is built for; list one package per arch (cloud is amd64)",
-    )
-    commands: list[Annotated[str, Field(min_length=1, max_length=MAX_INSTALL_COMMAND_CHARS)]] = (
-        Field(
-            default_factory=list,
-            max_length=MAX_INSTALL_COMMANDS,
-            description=(
-                "Script: bash lines run in order as root, with the network open and no "
-                "credential present; they must leave the tool on PATH for every user"
-            ),
-        )
-    )
-
-    @field_validator("version")
-    @classmethod
-    def _pinned(cls, value: str) -> str:
-        if not _PINNED_VERSION_RE.fullmatch(value) or value.lower() == "latest":
-            raise ValueError(f"version must be one exact version, got {value!r}")
-        return value
-
-    @model_validator(mode="after")
-    def _binary_is_verifiable(self) -> Self:
-        if self.manager is PackageManager.BINARY:
-            if not self.url or not self.url.startswith("https://"):
-                raise ValueError("a binary package needs an https url")
-            if not self.sha256 or not _SHA256_RE.fullmatch(self.sha256):
-                raise ValueError("a binary package needs its lowercase hex sha256")
-        elif self.url or self.sha256 or self.archive_member or self.arch:
-            raise ValueError("url, sha256 and archive_member apply to binary packages only")
-        if self.manager is PackageManager.SCRIPT:
-            if not self.commands or any("\0" in command for command in self.commands):
-                raise ValueError("a script package needs its commands, free of NUL bytes")
-        elif self.commands:
-            raise ValueError("commands apply to script packages only")
-        return self
 
 
 class UsageDocs(BaseModel):
@@ -216,74 +115,6 @@ class VerifySpec(BaseModel):
 
     args: list[str] = Field(min_length=1, max_length=20)
     identity: IdentityExtractor = Field(default_factory=IdentityExtractor)
-
-
-class RestConfig(BaseModel):
-    """REST preset: GAIA's request helper fixes the base URL, so the credential only reaches its host."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    base_url: str = Field(
-        min_length=9,
-        max_length=200,
-        description=(
-            "May start its host with one text field of the key method, e.g. "
-            "https://{app_id}-dsn.algolia.net or https://{subdomain}.zendesk.com, or take its "
-            "whole host from the key's host_field, e.g. https://{host}/api/v4"
-        ),
-    )
-
-    @field_validator("base_url")
-    @classmethod
-    def _https_base(cls, value: str) -> str:
-        if not value.startswith(_HTTPS):
-            raise ValueError("base_url must be https")
-        host, _, path = value.removeprefix(_HTTPS).partition("/")
-        if _WHOLE_HOST_RE.fullmatch(host):
-            if "{" in path:
-                raise ValueError("base_url takes its {field} once, as its whole host")
-            return value.rstrip("/")
-        # The scheme holds no "." or "{", so it rides along in the first label harmlessly.
-        first_label, _, rest = value.partition(".")
-        names = template_values(first_label)
-        stripped = first_label
-        for name in names:
-            # Any brace-free stand-in passes the same urls.
-            stripped = stripped.replace(f"{{{name}}}", "", 1)  # pragma: no mutate
-        if "{" in rest or "{" in stripped or len(names) > 1:
-            raise ValueError("base_url takes one {field}, once, in its host's first label")
-        return value.rstrip("/")
-
-    @property
-    def _host(self) -> str:
-        return self.base_url.removeprefix(_HTTPS).partition("/")[0]
-
-    @property
-    def host_value(self) -> str | None:
-        """Name the field the whole host comes from: the user's own host."""
-        match = _WHOLE_HOST_RE.fullmatch(self._host)
-        return None if match is None else match.group(1)
-
-    @property
-    def account_value(self) -> str | None:
-        """Name the field the host's first label is templated on, if any."""
-        if self.host_value is not None:
-            return None
-        return next(iter(template_values(self._host.partition(".")[0])), None)
-
-    def base_url_for(self, values: Mapping[str, str]) -> str:
-        """Fill the host template: a whole host as the key method checked it, else one DNS label."""
-        if (host := self.host_value) is not None:
-            return self.base_url.replace(f"{{{host}}}", values[host])
-        name = self.account_value
-        if name is None:
-            return self.base_url
-        account = values[name]
-        if not _DNS_LABEL_RE.fullmatch(account):
-            raise InvalidConnectorKeyError(
-                f"{account!r} can't name a host: use letters, digits and inner hyphens only"
-            )
-        return self.base_url.replace(f"{{{name}}}", account.lower())
 
 
 class _ConnectorSpecBase(BaseModel):
@@ -450,13 +281,12 @@ class RestConnectorSpec(_ConnectorSpecBase):
 
     def base_url(self, values: Mapping[str, str]) -> str:
         """Return the base URL a call goes to with these values: the user's own host, else one in allowed_hosts."""
-        if (name := self.rest.host_value) is not None and self.key is not None:
-            # A whole-host spec always names its host_field, so the host is never None.
-            host = self.key.user_host(values) or ""  # pragma: no mutate
-            return self.rest.base_url_for({name: host})
+        if (name := self.rest.host_value) is not None:
+            # Define time made this the key method's host_field, so its value is the user's host.
+            return self.rest.base_url_for({name: bare_host(values[name])})
         url = self.rest.base_url_for(values)
-        host = urlsplit(url).hostname or ""  # pragma: no mutate — define time proved a host exists
-        if not host_allowed(host, self.allowed_hosts):
+        host = urlsplit(url).hostname
+        if host is None or not host_allowed(host, self.allowed_hosts):
             raise InvalidConnectorKeyError(f"that makes a host, {host!r}, outside allowed_hosts")
         return url
 
@@ -495,116 +325,3 @@ def _read_stored_spec(value: object) -> object:
 
 # A spec as read back from the integrations collection.
 StoredConnectorSpec = Annotated[ConnectorSpec, BeforeValidator(_read_stored_spec)]
-
-
-class _CardModel(BaseModel):
-    model_config = ConfigDict(populate_by_name=True, alias_generator=to_camel)
-
-
-class KeyMethodCard(_CardModel):
-    """A key method as the card draws it: one input per field, and where the user gets the key."""
-
-    kind: Literal[AuthKind.KEY] = AuthKind.KEY
-    fields: list[CredentialField]
-    token_url: str | None = None
-    # The field whose value is the user's own host: the credential is sent there too.
-    host_field: str | None = None
-
-
-class CliLoginMethodCard(_CardModel):
-    """A CLI login as the card names it: the command GAIA runs for the user."""
-
-    kind: Literal[AuthKind.CLI_LOGIN] = AuthKind.CLI_LOGIN
-    command: str
-
-
-MethodCard = Annotated[KeyMethodCard | CliLoginMethodCard, Field(discriminator="kind")]
-
-
-class ConnectorCardInfo(_CardModel):
-    """What a connector's connect card shows before the user hands over a credential."""
-
-    capability: str
-    # Every host the credential can reach; the card lists them verbatim.
-    allowed_hosts: list[str]
-    # Best first: the card offers the first and a chooser when there are more.
-    methods: list[MethodCard]
-    # An agent-drafted or published spec only: GAIA vouches for a catalog one's install and command.
-    # A REST connector runs no command, so it has none: its hosts are the card's reach line.
-    installs: list[str] = Field(default_factory=list)
-    command: str | None = None
-
-    @classmethod
-    def from_spec(cls, spec: ConnectorSpec, *, from_catalog: bool) -> "ConnectorCardInfo":
-        return cls(
-            capability=spec.capability,
-            allowed_hosts=spec.allowed_hosts,
-            methods=[_method_card(spec, method) for method in spec.auth],
-            installs=[]
-            if from_catalog
-            else [line for package in spec.install for line in _install_lines(package)],
-            command=None if from_catalog else _command_shape(spec),
-        )
-
-
-_MCP_TOKEN_METHOD = KeyMethodCard(
-    fields=[CredentialField(name=MCP_TOKEN_FIELD, label="API token", input=FieldInput.SECRET)]
-)
-
-
-def connect_methods(connector: ConnectorCardInfo | None, auth_type: str | None) -> list[MethodCard]:
-    """The ways to connect an integration, best first: a connector's own, or the one token of a bearer MCP server."""
-    if connector is not None:
-        return connector.methods
-    return [_MCP_TOKEN_METHOD] if auth_type == "bearer" else []
-
-
-def _method_card(spec: ConnectorSpec, method: AuthMethod) -> MethodCard:
-    match method:
-        case KeyAuth():
-            return KeyMethodCard(
-                fields=method.fields, token_url=method.token_url, host_field=method.host_field
-            )
-        case CliLoginAuth():
-            # Only a CLI spec may offer a cli_login, so the else never runs.
-            command = (
-                spec.command if isinstance(spec, CliConnectorSpec) else ""  # pragma: no mutate
-            )
-            return CliLoginMethodCard(command=" ".join([command, *method.args]))
-
-
-_SDK_INTERPRETERS = {SdkRuntime.PYTHON: "python3", SdkRuntime.NODE: "node"}
-_SDK_SCRIPT_FLAGS = {SdkRuntime.PYTHON: "-c", SdkRuntime.NODE: "-e"}
-_SDK_INTERPRETER_NAMES = frozenset({"python", "python3", "node", "nodejs"})
-
-
-def sdk_interpreter(runtime: SdkRuntime) -> str:
-    """Return the executable an SDK connector's script runs under."""
-    return _SDK_INTERPRETERS[runtime]
-
-
-def sdk_argv(runtime: SdkRuntime, args: Sequence[str]) -> tuple[str, ...]:
-    """Return the interpreter's argv for an SDK call, however the drafter wrote the script's args.
-
-    A leading interpreter name is dropped and a bare script gets the runtime's inline flag.
-    """
-    rest = list(args)
-    if rest and rest[0] in _SDK_INTERPRETER_NAMES:
-        rest = rest[1:]
-    if rest and not rest[0].startswith("-"):
-        rest = [_SDK_SCRIPT_FLAGS[runtime], *rest]
-    return (sdk_interpreter(runtime), *rest)
-
-
-def _install_lines(package: InstallPackage) -> list[str]:
-    """Name the package as the card lists it; a script also shows every command it runs."""
-    return [f"{package.name} {package.version}", *package.commands]
-
-
-def _command_shape(spec: ConnectorSpec) -> str | None:
-    if isinstance(spec, CliConnectorSpec):
-        return f"{spec.command} ..."
-    if isinstance(spec, SdkConnectorSpec):
-        runtime = spec.sdk_runtime
-        return f"{sdk_interpreter(runtime)} {_SDK_SCRIPT_FLAGS[runtime]} <script>"
-    return None

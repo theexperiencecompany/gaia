@@ -23,7 +23,13 @@ from app.constants.integrations import (
     ToolsSetup,
 )
 from app.helpers.slug_helpers import generate_integration_slug
-from app.models.connector_models import ConnectorCardInfo, ConnectorSpec, StoredConnectorSpec
+from app.models.connector_cards import (
+    ConnectorCardInfo,
+)
+from app.models.connector_models import (
+    ConnectorSpec,
+    StoredConnectorSpec,
+)
 from app.models.document_models import MongoDocument, UserScopedDocument
 from app.models.mcp_config import AuthType, MCPConfig
 from app.models.oauth_models import IntegrationContent, ManagedBy, OAuthIntegration

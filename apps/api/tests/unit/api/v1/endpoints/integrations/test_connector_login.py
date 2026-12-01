@@ -8,7 +8,9 @@ from httpx import AsyncClient
 import pytest
 
 from app.models.connector_login import CliLoginCancelled, CliLoginWaiting
-from app.services.connectors.cli_login import LoginUnavailableError
+from app.services.connectors.cli_login_state import (
+    LoginUnavailableError,
+)
 from app.services.connectors.service import ConnectorNotFoundError
 
 BASE = "/api/v1/integrations"

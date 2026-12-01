@@ -14,8 +14,10 @@ from app.constants.connectors import (
     CONNECTOR_STDOUT_TAIL_BYTES,
 )
 from app.models.connector_auth import (
-    CliLoginCredential,
     InvalidConnectorKeyError,
+)
+from app.models.connector_credentials import (
+    CliLoginCredential,
     KeyCredential,
 )
 from app.models.connector_models import ConnectorSpec

@@ -5,10 +5,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.models.connector_auth import (
-    CliLoginCredential,
     CredentialField,
     FieldInput,
     InvalidConnectorKeyError,
+)
+from app.models.connector_credentials import (
+    CliLoginCredential,
 )
 from app.models.connector_models import ConnectorSpec
 from app.services.connectors.runner import RunnerKind, RunOutcome

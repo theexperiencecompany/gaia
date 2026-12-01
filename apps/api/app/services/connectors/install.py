@@ -25,7 +25,11 @@ from app.constants.connectors import (
     NPM_REGISTRY_HOSTS,
     PIP_REGISTRY_HOSTS,
 )
-from app.models.connector_models import CpuArch, InstallPackage, PackageManager
+from app.models.connector_packages import (
+    CpuArch,
+    InstallPackage,
+    PackageManager,
+)
 from app.services.connectors.locks import (
     NPM_PACKAGE_JSON,
     NPM_PACKAGE_LOCK,

@@ -9,6 +9,8 @@ CONNECTOR_CATEGORY: Final = "developer"
 RUN_CONNECTOR_TOOL: Final = "run_connector"
 DEFINE_CONNECTOR_TOOL: Final = "define_connector"
 
+# The only scheme a connector URL may use: a binary's download, a token page, a REST base, a login link.
+HTTPS_PREFIX: Final = "https://"
 MAX_AUTH_METHODS: Final = 3
 MAX_CREDENTIAL_FIELDS: Final = 6
 # The one key field of an MCP server's bearer token, sent in connector_fields like a connector's own.

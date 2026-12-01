@@ -39,7 +39,9 @@ from app.constants.connectors import (
 )
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import SANDBOX_USER_HOME
-from app.models.connector_models import InstallPackage
+from app.models.connector_packages import (
+    InstallPackage,
+)
 from app.services.connectors import scripts
 from app.services.connectors.docker_egress import (
     EgressProxy,

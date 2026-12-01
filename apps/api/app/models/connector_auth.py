@@ -1,55 +1,42 @@
-"""How a connector authenticates: the methods a spec offers, and the credential a connect stores.
+"""How a connector authenticates: the methods a spec offers, best first, at most one of each kind.
 
-A spec lists its methods best first, at most one of each kind. A key method asks for named
-fields; a cli_login method runs the CLI's own login in a runner and keeps the files it wrote.
-A template names a key method's values as {name}.
+A key method asks for named fields and binds them through templates (connector_auth_templates);
+a cli_login method runs the CLI's own login in a runner and keeps the files it wrote. What a
+connect stores is in connector_credentials.
 """
 
-import base64
 from collections.abc import Mapping
 from enum import StrEnum
 import re
 from typing import Annotated, Literal, Self
 
-from pydantic import (
-    AfterValidator,
-    BaseModel,
-    BeforeValidator,
-    ConfigDict,
-    Field,
-    PlainSerializer,
-    TypeAdapter,
-    field_validator,
-    model_validator,
-)
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 import regex
 
 from app.constants.connectors import (
     CLI_LOGIN_DEFAULT_TIMEOUT_SECONDS,
     CLI_LOGIN_MAX_TIMEOUT_SECONDS,
     CLI_LOGIN_MIN_TIMEOUT_SECONDS,
-    CREDENTIAL_DENIED_DIRS,
-    CREDENTIAL_HOME_FILES,
-    CREDENTIAL_LOCAL_DATA_DIRS,
+    HTTPS_PREFIX,
     LOGIN_CODE_PLACEHOLDER,
     MAX_CREDENTIAL_FIELDS,
     MAX_FIELD_VALUE_CHARS,
     MAX_FILE_FIELD_CHARS,
 )
+from app.models.connector_auth_templates import (
+    FIELD_NAME_PATTERN,
+    ConfigPath,
+    check_env_names,
+    template_values,
+)
 
-_FIELD_NAME = r"[a-z][a-z0-9_]{0,31}"
-# Only {field_name} is a placeholder: other braces (a JSON template's) are literal text.
-_PLACEHOLDER_RE = re.compile(rf"\{{({_FIELD_NAME})\}}")
-_ENV_NAME_RE = re.compile(r"^[A-Z_][A-Z0-9_]{0,63}$")
 _HEADER_NAME_RE = re.compile(r"^[A-Za-z0-9-]{1,60}$")
 _QUERY_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,60}$")
 _TEMPLATE_MAX_CHARS = 4000
-_LOCAL_DIR = ".local"
 # A DNS name ending in an alphabetic TLD, so never an IP literal.
 HOSTNAME_PATTERN = r"([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
 _HOSTNAME_RE = re.compile(rf"^{HOSTNAME_PATTERN}$")
 _HOSTNAME_MAX_CHARS = 253
-_HTTPS_PREFIX = "https://"
 
 
 class InvalidConnectorKeyError(ValueError):
@@ -70,55 +57,15 @@ class FieldInput(StrEnum):
     FILE = "file"
 
 
-def template_values(template: str) -> set[str]:
-    """Return the value names a template takes as {name}."""
-    return set(_PLACEHOLDER_RE.findall(template))
-
-
-def render_template(template: str, values: Mapping[str, str]) -> str:
-    """Fill each {name} with its value; the spec's validation guarantees every name is there."""
-    return _PLACEHOLDER_RE.sub(lambda match: values[match.group(1)], template)
-
-
-def _bare_host(entered: str) -> str:
+def bare_host(entered: str) -> str:
     """Return the host name a user entered, lowercased, without its https:// or trailing slash."""
-    # Already lowercased, so only "/" can be stripped.
-    host = entered.strip().lower().removeprefix(_HTTPS_PREFIX).rstrip("/")  # pragma: no mutate
+    host = entered.strip().lower().removeprefix(HTTPS_PREFIX).rstrip("/")
     if len(host) > _HOSTNAME_MAX_CHARS or not _HOSTNAME_RE.fullmatch(host):
         raise InvalidConnectorKeyError(
             f"{entered.strip()!r} isn't a host GAIA can use: enter its name alone, "
             "like gitlab.mycompany.com (https only, no IP address, port or path)"
         )
     return host
-
-
-def _config_location(value: str) -> str:
-    """Refuse a home path a shell or an interpreter would read as code."""
-    parts = value.removeprefix("~/").split("/")
-    if any(part in ("", ".", "..") for part in parts):
-        raise ValueError("path may not contain empty, . or .. segments")
-    if len(parts) == 1:
-        if parts[0] not in CREDENTIAL_HOME_FILES:
-            raise ValueError(
-                f"a home file must be one of {sorted(CREDENTIAL_HOME_FILES)}; "
-                "put other config in its tool's dot-directory, e.g. ~/.config/<tool>/"
-            )
-    elif parts[0] == _LOCAL_DIR:
-        if len(parts) < 3 or parts[1] not in CREDENTIAL_LOCAL_DATA_DIRS:
-            raise ValueError("under ~/.local only a tool's dir in share/ or state/ may hold config")
-    elif not parts[0].startswith(".") or parts[0] in CREDENTIAL_DENIED_DIRS:
-        raise ValueError(
-            f"path must be in a tool's dot-directory other than {sorted(CREDENTIAL_DENIED_DIRS)}"
-        )
-    return value
-
-
-# A file or dir under the runner's home where a tool keeps its config.
-ConfigPath = Annotated[
-    str,
-    Field(min_length=3, max_length=200, pattern=r"^~/[A-Za-z0-9._/-]+$"),
-    AfterValidator(_config_location),
-]
 
 
 def _compiled(pattern: str, groups: int) -> str:
@@ -132,7 +79,9 @@ class CredentialField(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(pattern=rf"^{_FIELD_NAME}$", description="How templates name it: {name}")
+    name: str = Field(
+        pattern=rf"^{FIELD_NAME_PATTERN}$", description="How templates name it: {name}"
+    )
     label: str = Field(
         min_length=1, max_length=60, description="The provider's own name, e.g. 'Access key ID'"
     )
@@ -199,7 +148,7 @@ class KeyAuth(BaseModel):
     basic: BasicAuth | None = Field(default=None, description="REST: HTTP Basic")
     host_field: str | None = Field(
         default=None,
-        pattern=rf"^{_FIELD_NAME}$",
+        pattern=rf"^{FIELD_NAME_PATTERN}$",
         description=(
             "Name of the text field that takes the user's own host, for a service they host "
             "themselves (gitlab.mycompany.com); their calls may then reach that host too"
@@ -209,9 +158,7 @@ class KeyAuth(BaseModel):
     @field_validator("env")
     @classmethod
     def _env_names(cls, value: dict[str, str]) -> dict[str, str]:
-        for name in value:
-            if not _ENV_NAME_RE.fullmatch(name):
-                raise ValueError(f"invalid environment variable name {name!r}")
+        check_env_names(value)
         return value
 
     @field_validator("headers")
@@ -254,7 +201,7 @@ class KeyAuth(BaseModel):
     @field_validator("token_url")
     @classmethod
     def _https(cls, value: str | None) -> str | None:
-        if value is not None and not value.startswith("https://"):
+        if value is not None and not value.startswith(HTTPS_PREFIX):
             raise ValueError("token_url must be https")
         return value
 
@@ -286,12 +233,12 @@ class KeyAuth(BaseModel):
             raise InvalidConnectorKeyError(f"Unexpected field {sorted(unknown)[0]!r}")
         values = {f.name: f.check(entered.get(f.name, "")) for f in self.fields}
         if self.host_field is not None:
-            values[self.host_field] = _bare_host(values[self.host_field])
+            values[self.host_field] = bare_host(values[self.host_field])
         return values
 
     def user_host(self, values: Mapping[str, str]) -> str | None:
         """Return the user's own host from their values; None when the method takes none."""
-        return None if self.host_field is None else _bare_host(values[self.host_field])
+        return None if self.host_field is None else bare_host(values[self.host_field])
 
 
 def _login_args(value: list[str]) -> list[str]:
@@ -377,9 +324,7 @@ class CliLoginAuth(BaseModel):
     @field_validator("env")
     @classmethod
     def _env_names(cls, value: dict[str, str]) -> dict[str, str]:
-        for name in value:
-            if not _ENV_NAME_RE.fullmatch(name):
-                raise ValueError(f"invalid environment variable name {name!r}")
+        check_env_names(value)
         return value
 
     @field_validator("url_pattern")
@@ -395,53 +340,3 @@ class CliLoginAuth(BaseModel):
 
 # One way to connect, as the spec offers it.
 AuthMethod = Annotated[KeyAuth | CliLoginAuth, Field(discriminator="kind")]
-
-# A credential's values never reach a repr or a validation error's text.
-_CREDENTIAL_CONFIG = ConfigDict(extra="forbid", hide_input_in_errors=True)
-
-
-class KeyCredential(BaseModel):
-    """What the user entered into a key method's fields, by field name."""
-
-    model_config = _CREDENTIAL_CONFIG
-
-    kind: Literal[AuthKind.KEY] = AuthKind.KEY
-    values: dict[str, str] = Field(max_length=MAX_CREDENTIAL_FIELDS, repr=False)
-
-
-def _from_base64(value: object) -> object:
-    return base64.b64decode(value, validate=True) if isinstance(value, str) else value
-
-
-# A file's raw bytes, base64 on the JSON boundary only: a CLI's token store may be binary (sqlite).
-FileBytes = Annotated[
-    bytes,
-    BeforeValidator(_from_base64),
-    PlainSerializer(lambda value: base64.b64encode(value).decode(), when_used="json"),
-]
-
-
-class CliLoginCredential(BaseModel):
-    """The files a CLI's own login wrote, by ~/ path, restored before each call and kept current."""
-
-    model_config = _CREDENTIAL_CONFIG
-
-    kind: Literal[AuthKind.CLI_LOGIN] = AuthKind.CLI_LOGIN
-    files: dict[str, FileBytes] = Field(repr=False)
-
-
-# What a user's connect stores, encrypted, for one connector.
-ConnectorCredential = Annotated[KeyCredential | CliLoginCredential, Field(discriminator="kind")]
-_CREDENTIAL: TypeAdapter[ConnectorCredential] = TypeAdapter(
-    ConnectorCredential, config=_CREDENTIAL_CONFIG
-)
-
-
-def dump_credential(credential: ConnectorCredential) -> str:
-    """Serialize a credential for the encrypted store."""
-    return _CREDENTIAL.dump_json(credential).decode()
-
-
-def load_credential(stored: str) -> ConnectorCredential:
-    """Parse a credential the encrypted store returned."""
-    return _CREDENTIAL.validate_json(stored)

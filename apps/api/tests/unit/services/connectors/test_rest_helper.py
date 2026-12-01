@@ -22,7 +22,9 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 import pytest
 
-from app.models.connector_auth import KeyCredential
+from app.models.connector_credentials import (
+    KeyCredential,
+)
 from app.models.connector_models import ConnectorSpec
 from app.services.connectors.binding import bind
 from app.services.connectors.rest_helper import REST_HELPER_SOURCE

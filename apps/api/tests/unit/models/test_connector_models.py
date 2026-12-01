@@ -16,24 +16,30 @@ from app.constants.connectors import (
     MAX_INSTALL_COMMANDS,
 )
 from app.models.connector_auth import (
-    CliLoginCredential,
     CredentialField,
     FieldInput,
     InvalidConnectorKeyError,
+)
+from app.models.connector_cards import (
+    CliLoginMethodCard,
+    ConnectorCardInfo,
+    KeyMethodCard,
+)
+from app.models.connector_credentials import (
+    CliLoginCredential,
     KeyCredential,
     dump_credential,
     load_credential,
 )
 from app.models.connector_models import (
     CliConnectorSpec,
-    CliLoginMethodCard,
-    ConnectorCardInfo,
-    CpuArch,
-    InstallPackage,
-    KeyMethodCard,
-    PackageManager,
     RestConnectorSpec,
     SdkConnectorSpec,
+)
+from app.models.connector_packages import (
+    CpuArch,
+    InstallPackage,
+    PackageManager,
 )
 from app.models.integration_models import Integration, IntegrationResponse, withdrawn_for
 from tests.connector_factories import ConnectorPreset, make_connector_doc, make_connector_spec

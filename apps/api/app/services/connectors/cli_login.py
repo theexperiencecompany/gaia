@@ -1,37 +1,23 @@
 """Run a connector's CLI login for the user: show its link and code, keep what it writes.
 
-The login runs in a fresh runner held by a task on the replica that started it. Its
-state lives in Redis, so any replica answers the card's poll, takes a code the user
-types back, or cancels it. A login whose driver died reads as timed out past its deadline.
+The login runs in a fresh runner held by a task on the replica that started it, and records
+each step through cli_login_state, where any replica reads it.
 """
 
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-import re
 import shlex
 import time
 from typing import Literal
 import uuid
 
-import regex
-
 from app.constants.connectors import (
-    CLI_LOGIN_CACHE_PREFIX,
-    CLI_LOGIN_RESULT_TTL_SECONDS,
     LOGIN_CODE_PLACEHOLDER,
     LOGIN_TERMINAL_MAX_CHARS,
     LOGIN_TTY_COLUMNS,
 )
-from app.constants.log_tags import LogTag
-from app.db.redis import redis_cache
-from app.models.connector_auth import (
-    AuthKind,
-    CliLoginAuth,
-    CliLoginCredential,
-    CodeViaArgs,
-)
+from app.models.connector_auth import AuthKind, CliLoginAuth, CodeViaArgs
+from app.models.connector_credentials import CliLoginCredential
 from app.models.connector_login import (
-    CLI_LOGIN_STATE,
     CliLoginCancelled,
     CliLoginCompleting,
     CliLoginConnected,
@@ -48,6 +34,13 @@ from app.models.connector_models import CliConnectorSpec
 from app.models.connector_terminal import ConnectorTerminal
 from app.services.analytics_service import capture
 from app.services.connectors.binding import Binding, secrets_in_file
+from app.services.connectors.cli_login_prompt import LoginPrompt, last_line, plain_text, read_prompt
+from app.services.connectors.cli_login_state import (
+    LoginUnavailableError,
+    load_login,
+    save_login,
+    take_code,
+)
 from app.services.connectors.connect import failure_copy, verify_and_store
 from app.services.connectors.limits import ConnectorLimitError, metered_login
 from app.services.connectors.runner import (
@@ -74,49 +67,7 @@ from shared.py.wide_events import log, spawn_logged_task
 # How often the driver looks for a typed-back code or a cancel while the CLI is quiet.
 _POLL_SECONDS = 1.0
 _TRANSCRIPT_MAX_CHARS = 64 * 1024
-_PATTERN_TIMEOUT_SECONDS = 0.1
-_ERROR_LINE_MAX_CHARS = 200
-_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\r")
-_HTTPS = "https://"
 _TTY_ROWS = 50
-
-
-class LoginUnavailableError(ValueError):
-    """Raised when there is no sign-in to start or answer; the message is for the user."""
-
-
-@dataclass(frozen=True)
-class LoginPrompt:
-    """What the CLI asked the user to do, read from its output."""
-
-    verification_url: str
-    user_code: str | None
-    needs_code: bool
-
-
-def _search(pattern: str, text: str) -> regex.Match[str] | None:
-    # A drafted spec's pattern must not hold the worker on a backtracking blow-up.
-    try:
-        return regex.search(pattern, text, timeout=_PATTERN_TIMEOUT_SECONDS)
-    except TimeoutError:
-        log.warning(f"{LogTag.INTEGRATION} CLI login pattern timed out", pattern=pattern)
-        return None
-
-
-def read_prompt(method: CliLoginAuth, output: str) -> LoginPrompt | None:
-    """Read the link (and code) the CLI printed; None until every part the spec names is there."""
-    found = _search(method.url_pattern, output)
-    url = found.group(1) if found else None
-    if url is None or not url.startswith(_HTTPS):
-        return None
-    code = None
-    if method.code_pattern is not None:
-        found_code = _search(method.code_pattern, output)
-        if found_code is None:
-            return None
-        code = found_code.group(1)
-    needs_code = method.code_from_browser is not None
-    return LoginPrompt(verification_url=url, user_code=code, needs_code=needs_code)
 
 
 def login_argv(spec: CliConnectorSpec, method: CliLoginAuth, args: list[str]) -> tuple[str, ...]:
@@ -129,57 +80,13 @@ def login_argv(spec: CliConnectorSpec, method: CliLoginAuth, args: list[str]) ->
     return ("script", "-qfec", shell, "/dev/null")
 
 
-def plain_text(chunk: str) -> str:
-    """Drop the terminal colour codes and carriage returns a CLI prints around its link."""
-    return _ANSI_RE.sub("", chunk)
-
-
-def last_line(transcript: str) -> str | None:
-    """Return the CLI's last words, which name why it stopped."""
-    lines = [line.strip() for line in transcript.splitlines() if line.strip()]
-    return lines[-1][:_ERROR_LINE_MAX_CHARS] if lines else None
-
-
-def _state_key(user_id: str, connector_id: str) -> str:
-    return f"{CLI_LOGIN_CACHE_PREFIX}:{user_id}:{connector_id}"
-
-
-def _code_key(session_id: str) -> str:
-    return f"{CLI_LOGIN_CACHE_PREFIX}:code:{session_id}"
-
-
-async def _load(user_id: str, connector_id: str) -> CliLoginState | None:
-    raw = await redis_cache.get(_state_key(user_id, connector_id))
-    return None if raw is None else CLI_LOGIN_STATE.validate_python(raw)
-
-
-async def _save(user_id: str, connector_id: str, state: CliLoginState) -> None:
-    ttl = CLI_LOGIN_RESULT_TTL_SECONDS
-    if login_is_live(state):
-        ttl += int((state.expires_at - datetime.now(UTC)).total_seconds())
-    if not await redis_cache.set(_state_key(user_id, connector_id), state, ttl=ttl):
-        raise RuntimeError("Redis refused the CLI login state")
-
-
-async def login_status(user_id: str, connector_id: str) -> CliLoginState | None:
-    """Return where the user's sign-in is; one still live past its deadline lost its driver."""
-    state = await _load(user_id, connector_id)
-    if isinstance(state, CliLoginStarting | CliLoginWaiting | CliLoginCompleting) and not (
-        login_is_live(state)
-    ):
-        return CliLoginTimedOut(
-            session_id=state.session_id, expires_at=state.expires_at, terminal=state.terminal
-        )
-    return state
-
-
 async def start_login(user_id: str, connector_id: str) -> CliLoginState:
     """Start the connector's CLI login, or return the one already under way."""
     doc, spec = await load_connector(user_id, connector_id)
     method = spec.cli_login
     if method is None or not isinstance(spec, CliConnectorSpec):
         raise LoginUnavailableError(f"{doc.name} doesn't sign in from its CLI")
-    current = await _load(user_id, connector_id)
+    current = await load_login(user_id, connector_id)
     if current is not None and login_is_live(current):
         return current
     started = CliLoginStarting(
@@ -187,35 +94,10 @@ async def start_login(user_id: str, connector_id: str) -> CliLoginState:
         expires_at=datetime.now(UTC)
         + timedelta(seconds=run_lifetime_seconds(method.timeout_seconds)),
     )
-    await _save(user_id, connector_id, started)
+    await save_login(user_id, connector_id, started)
     driver = _LoginDriver(user_id, doc, spec, method, started)
     spawn_logged_task("connector_cli_login", driver.drive(), connector={"id": connector_id})
     return started
-
-
-async def submit_code(user_id: str, connector_id: str, session_id: str, code: str) -> None:
-    """Hand the driver the code the provider showed, for it to type into the CLI."""
-    current = await _load(user_id, connector_id)
-    if not isinstance(current, CliLoginWaiting) or current.session_id != session_id:
-        raise LoginUnavailableError("That sign-in isn't waiting for a code any more")
-    ttl = int((current.expires_at - datetime.now(UTC)).total_seconds())
-    if not await redis_cache.set(_code_key(session_id), code.strip(), ttl=max(ttl, 1)):
-        raise RuntimeError("Redis refused the CLI login code")
-
-
-async def cancel_login(user_id: str, connector_id: str) -> None:
-    """End the user's sign-in; the driver sees it on its next poll and closes the runner."""
-    current = await _load(user_id, connector_id)
-    if current is not None and login_is_live(current):
-        await _save(
-            user_id,
-            connector_id,
-            CliLoginCancelled(
-                session_id=current.session_id,
-                expires_at=current.expires_at,
-                terminal=current.terminal,
-            ),
-        )
 
 
 class _SupersededError(Exception):
@@ -283,7 +165,7 @@ class _LoginDriver:
                 f"Signing in to {self._doc.name} broke on GAIA's side. Try again.",
                 CliLoginFailure.CRASHED,
             ).model_copy(update={"terminal": self._terminal()})
-            await _save(self._user_id, self._connector_id, crashed)
+            await save_login(self._user_id, self._connector_id, crashed)
             self._report(crashed, clock)
             raise
         self._report(final, clock)
@@ -326,7 +208,7 @@ class _LoginDriver:
     async def _run(self) -> CliLoginEnded:
         command, method = self._spec.command, self._method
         # A login's run request never reads the binding's secrets, the one value left unpinned.
-        binding = Binding(  # pragma: no mutate
+        binding = Binding(
             env=dict(method.env), files=(), capture_paths=tuple(method.captures), secrets=()
         )
         request = build_run_request(
@@ -432,8 +314,8 @@ class _LoginDriver:
 
     async def _take_code(self, session: LoginSession, prompt: LoginPrompt) -> None:
         """Hand a code the user typed back to the CLI, the way the spec says it takes one."""
-        code = await redis_cache.get_and_delete(_code_key(self._session_id))
-        if not isinstance(code, str) or not code:
+        code = await take_code(self._session_id)
+        if code is None:
             return
         self._secrets.append(code)
         entry = self._method.code_from_browser
@@ -461,7 +343,7 @@ class _LoginDriver:
         return redact_key_shaped(scrub(line, secret_pattern(self._secrets)))
 
     async def _check_current(self) -> None:
-        current = await _load(self._user_id, self._connector_id)
+        current = await load_login(self._user_id, self._connector_id)
         if (
             current is None
             or current.session_id != self._session_id
@@ -484,4 +366,4 @@ class _LoginDriver:
         """Record a step of this sign-in with the terminal so far, unless the user cancelled it or began another."""
         await self._check_current()
         self._state = state.model_copy(update={"terminal": self._terminal()})
-        await _save(self._user_id, self._connector_id, self._state)
+        await save_login(self._user_id, self._connector_id, self._state)

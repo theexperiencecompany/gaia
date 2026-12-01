@@ -2,12 +2,14 @@
 
 from app.constants.log_tags import LogTag
 from app.models.connector_auth import (
-    CliLoginCredential,
-    ConnectorCredential,
     CredentialField,
     FieldInput,
     InvalidConnectorKeyError,
     KeyAuth,
+)
+from app.models.connector_credentials import (
+    CliLoginCredential,
+    ConnectorCredential,
     KeyCredential,
 )
 from app.models.connector_models import ConnectorSpec

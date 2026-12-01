@@ -22,7 +22,9 @@ from app.constants.connectors import (
     MAX_CAPTURE_FILES,
 )
 from app.constants.sandbox import SANDBOX_USER_HOME
-from app.models.connector_models import InstallPackage
+from app.models.connector_packages import (
+    InstallPackage,
+)
 
 # A call runs in an empty directory, never in the home that holds its login: wrangler's account
 # calls fail with a connection error when its working directory is its home.

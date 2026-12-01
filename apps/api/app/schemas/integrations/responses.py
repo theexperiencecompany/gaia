@@ -9,7 +9,11 @@ from pydantic.alias_generators import to_camel
 
 from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import IntegrationConnectionState, IntegrationStatus, ToolsSetup
-from app.models.connector_models import ConnectorCardInfo, MethodCard, connect_methods
+from app.models.connector_cards import (
+    ConnectorCardInfo,
+    MethodCard,
+    connect_methods,
+)
 from app.models.oauth_models import IntegrationContent, IntegrationOrigin, ManagedBy
 from app.schemas.common import ResponseModel, SuccessResponse
 
