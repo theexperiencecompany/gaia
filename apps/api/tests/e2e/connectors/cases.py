@@ -410,7 +410,8 @@ _DRAFTED: list[Case] = [
         {"api_key": KEYS["firecrawl"]},
         secrets=(KEYS["firecrawl"],),
         draft="firecrawl",
-        identity="1000",
+        # The draft names remainingCredits, a number, which never names the account.
+        identity="your account",
         read=["GET", "/team/credit-usage"],
         read_expect="remainingCredits",
         write=[
