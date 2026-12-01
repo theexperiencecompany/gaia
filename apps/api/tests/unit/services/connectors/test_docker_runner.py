@@ -12,8 +12,13 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from app.config.deployment import DeploymentKind
 from app.config.settings import settings
-from app.constants.connectors import CONNECTOR_DOCKER_USER, CONNECTOR_RAW_OUTPUT_MAX_BYTES
+from app.constants.connectors import (
+    CONNECTOR_DOCKER_USER,
+    CONNECTOR_NON_PUBLIC_RANGES,
+    CONNECTOR_RAW_OUTPUT_MAX_BYTES,
+)
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.models.connector_packages import (
     InstallPackage,
@@ -38,6 +43,7 @@ from app.services.connectors.runner import (
 )
 from app.services.sandbox import local_sandbox
 from app.services.sandbox.local_sandbox import LOCAL_SANDBOX_IMAGE, LocalSandboxError
+from app.utils.url_safety import NEVER_DIALED_RANGES
 from tests.unit.services.connectors.conftest import FROZEN_NOW, FakeDocker, Spawned
 
 _SECRET = "ghp_docker_runner_secret"  # pragma: allowlist secret
@@ -182,7 +188,10 @@ async def test_a_run_prepares_docker_sweeps_and_wraps_the_call_in_its_egress(
     assert commands[6] == ["image", "inspect", "--format", "{{.Id}}", image]
     assert commands[7] == ["tag", image, f"gaia-connector-used:{image.split(':')[1]}-{_TODAY}"]
     assert commands[9][:4] == ["run", "--detach", "--name", f"{name}-proxy"]
-    assert f"SQUID_CONF={squid_config(EgressRules(('api.github.com',)))}" in commands[9]
+    assert (
+        f"SQUID_CONF={squid_config(EgressRules(('api.github.com',), denied_ranges=NEVER_DIALED_RANGES))}"
+        in commands[9]
+    )
     assert [args[:2] for args in commands] == [
         ["image", "inspect"],
         ["network", "create"],
@@ -625,7 +634,10 @@ async def test_a_login_runs_its_commands_in_one_held_container_and_reads_back_it
     assert payload.stdin is not None
     assert json.loads(payload.stdin) == {"env": {"NO_BROWSER": "1"}, "files": []}
     proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{login_name}-proxy"))
-    assert f"SQUID_CONF={squid_config(EgressRules(('github.com',)))}" in proxy.args
+    assert (
+        f"SQUID_CONF={squid_config(EgressRules(('github.com',), denied_ranges=NEVER_DIALED_RANGES))}"
+        in proxy.args
+    )
     command = _only(fake_docker.ran("exec", "--interactive", "--env"))
     assert fake_docker.spawned.index(held) < fake_docker.spawned.index(payload)
     assert fake_docker.spawned.index(payload) < fake_docker.spawned.index(command)
@@ -943,7 +955,7 @@ async def test_a_script_install_builds_behind_a_proxy_open_to_public_hosts_with_
     proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{_name_after(install)}-proxy"))
     assert result.outcome is RunOutcome.OK
     assert _proxy_config(proxy) == squid_config(
-        EgressRules((), plain_http=True, any_public_host=True)
+        EgressRules((), plain_http=True, any_host=True, denied_ranges=CONNECTOR_NON_PUBLIC_RANGES)
     )
     assert install.stdin is not None and b"bash get-glab.sh" in install.stdin
     assert _SECRET.encode() not in install.stdin and _SECRET not in repr(install.args)
@@ -956,35 +968,27 @@ async def test_a_script_changes_the_image_a_call_runs_in() -> None:
     assert connector_image((_GLAB,)) == connector_image((_GLAB.model_copy(),))
 
 
-async def test_a_call_reaches_the_users_own_host_only_at_a_public_address(
+@pytest.mark.parametrize(
+    ("env", "denied"),
+    [
+        (DeploymentKind.PRODUCTION, CONNECTOR_NON_PUBLIC_RANGES),
+        (DeploymentKind.SELFHOST, NEVER_DIALED_RANGES),
+    ],
+)
+async def test_a_calls_hosts_catalog_and_users_alike_are_dialled_only_at_the_deployments_addresses(
     fake_docker: FakeDocker,
+    monkeypatch: pytest.MonkeyPatch,
+    env: DeploymentKind,
+    denied: tuple[str, ...],
 ) -> None:
+    monkeypatch.setattr(settings, "ENV", env.value)
     hosts = ("gitlab.com", "gitlab.mycompany.com")
 
-    await DockerConnectorRunner().run(
-        _request(call_hosts=hosts, user_hosts=("gitlab.mycompany.com",))
-    )
+    await DockerConnectorRunner().run(_request(call_hosts=hosts))
 
     call = _only(fake_docker.containers("call"))
     proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{_name_after(call)}-proxy"))
-    assert _proxy_config(proxy) == squid_config(
-        EgressRules(hosts, public_only=("gitlab.mycompany.com",))
-    )
-
-
-async def test_the_provider_simulator_answers_a_users_host_at_its_private_address(
-    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(settings, "CONNECTOR_SIM_CA_PATH", "/tmp/sim-ca.pem")
-    hosts = ("gitlab.com", "gitlab.mycompany.com")
-
-    await DockerConnectorRunner().run(
-        _request(call_hosts=hosts, user_hosts=("gitlab.mycompany.com",))
-    )
-
-    call = _only(fake_docker.containers("call"))
-    proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{_name_after(call)}-proxy"))
-    assert _proxy_config(proxy) == squid_config(EgressRules(hosts))
+    assert _proxy_config(proxy) == squid_config(EgressRules(hosts, denied_ranges=denied))
 
 
 async def test_a_long_call_keeps_its_container_and_proxy_for_the_time_it_asked(

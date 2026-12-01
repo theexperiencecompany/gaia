@@ -1279,7 +1279,7 @@ async def test_a_login_started_while_the_plans_runners_are_all_busy_fails_on_the
     runner = _Runner(session)
     async with _harness(_gh(), runner, plan=PlanType.FREE) as h:
         await redis_cache.client.hset(
-            f"{CONNECTOR_RUNNING_KEY_PREFIX}:{USER_ID}", "0", str(time.time() + 300)
+            f"{CONNECTOR_RUNNING_KEY_PREFIX}:{USER_ID}", mapping={"0": str(time.time() + 300)}
         )
         await start_login(USER_ID, CONNECTOR_ID)
         await h.finished()

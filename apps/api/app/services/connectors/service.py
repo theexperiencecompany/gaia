@@ -6,11 +6,13 @@ import re
 import shlex
 from typing import Unpack
 
+from app.config.settings import settings
 from app.constants.connectors import (
     CONNECTOR_STDERR_HEAD_BYTES,
     CONNECTOR_STDERR_TAIL_BYTES,
     CONNECTOR_STDOUT_HEAD_BYTES,
     CONNECTOR_STDOUT_TAIL_BYTES,
+    HTTPS_PREFIX,
 )
 from app.constants.log_tags import LogTag
 from app.models.connector_auth import (
@@ -40,7 +42,7 @@ from app.services.integrations.integration_resolver import (
     ResolvedIntegration,
 )
 from app.utils.output_limiter import truncate_head_tail
-from app.utils.url_safety import assert_public_http_url
+from app.utils.url_safety import assert_endpoint_url_allowed
 from shared.py.wide_events import log
 
 # What a CLI or API prints when the key itself is refused, as opposed to a missing permission.
@@ -141,7 +143,6 @@ def build_run_request(
         argv=argv,
         timeout_seconds=timeout_seconds,
         install_open=install_is_open(spec.install),
-        user_hosts=binding.user_hosts,
         env=binding.env,
         files=binding.files,
         capture_paths=binding.capture_paths,
@@ -167,18 +168,21 @@ def classify_failure(result: RunResult) -> CallFailure | None:
             return CallFailure.EXIT
 
 
-async def assert_public_hosts(hosts: tuple[str, ...]) -> None:
-    """Refuse a user's own host unless it resolves to public addresses only.
+async def assert_reachable_hosts(hosts: tuple[str, ...]) -> None:
+    """Refuse a user's own host unless every address it resolves to is one this deployment dials.
 
+    GAIA Cloud dials public addresses only; a self-host also its LAN, never metadata or link-local.
     Checked before every run, the connect's verify included, so a name re-pointed since is caught.
     """
+    allow_private = settings.deployment.private_network_endpoints
+    rule = "an https host this server can reach" if allow_private else "a public https host"
     for host in hosts:
         try:
-            await assert_public_http_url(f"https://{host}")
+            await assert_endpoint_url_allowed(f"{HTTPS_PREFIX}{host}", allow_private=allow_private)
         except ValueError as error:
             log.warning(f"{LogTag.INTEGRATION} Connector host refused", reason=str(error))
             raise InvalidConnectorKeyError(
-                f"GAIA can't reach {host}: it must be a public https host ({error})"
+                f"GAIA can't reach {host}: it must be {rule} ({error})"
             ) from error
 
 
@@ -199,7 +203,7 @@ async def run_with_credential(
     """
     plan = plan_call(spec, args, **options)
     binding = bind(spec, credential)
-    await assert_public_hosts(binding.user_hosts)
+    await assert_reachable_hosts(binding.user_hosts)
     chosen = runner or await get_connector_runner()
     request = build_run_request(spec, plan.argv, binding, plan.timeout_seconds)
     if user_id is None:

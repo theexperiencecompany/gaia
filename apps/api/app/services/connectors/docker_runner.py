@@ -33,6 +33,7 @@ from app.constants.connectors import (
     CONNECTOR_DOCKER_USER,
     CONNECTOR_INSTALL_CACHE_RETENTION_DAYS,
     CONNECTOR_INSTALL_TIMEOUT_SECONDS,
+    CONNECTOR_NON_PUBLIC_RANGES,
     CONNECTOR_SIM_CA_ENV,
     CONNECTOR_SIM_CA_MOUNT,
 )
@@ -84,6 +85,7 @@ from app.services.sandbox.local_sandbox import (
     run_docker,
     spawn_process,
 )
+from app.utils.url_safety import NEVER_DIALED_RANGES
 from shared.py.wide_events import log
 
 _IMAGE_LIB_DIR = "/usr/local/lib/gaia-connector"
@@ -330,11 +332,7 @@ async def _ensure_image(image: str, request: RunRequest, started: float) -> RunR
         try:
             async with egress_proxy(
                 name,
-                EgressRules(
-                    request.install_hosts,
-                    plain_http=True,
-                    any_public_host=install_is_open(request.install),
-                ),
+                _install_rules(request),
                 lifetime_seconds=CONNECTOR_INSTALL_TIMEOUT_SECONDS,
             ) as egress:
                 failed = await _install(name, request.install, egress, started)
@@ -455,13 +453,26 @@ def _run_argv(
     ]
 
 
-def _call_rules(request: RunRequest) -> EgressRules:
-    """Return what a call or login may reach: its hosts, the user's own only at public addresses.
+def _install_rules(request: RunRequest) -> EgressRules:
+    """Return what an install may reach: its registries, or any public host for a script's downloads."""
+    if install_is_open(request.install):
+        return EgressRules(
+            (), plain_http=True, any_host=True, denied_ranges=CONNECTOR_NON_PUBLIC_RANGES
+        )
+    return EgressRules(request.install_hosts, plain_http=True)
 
-    The provider simulator (dev or test only) answers at a private address, so its runs skip that guard.
+
+def _call_rules(request: RunRequest) -> EgressRules:
+    """Return what a call or login may reach: its hosts, catalog and user's own alike.
+
+    GAIA Cloud dials public addresses only; a self-host also its LAN, never metadata or link-local.
     """
-    guarded = () if settings.CONNECTOR_SIM_CA_PATH else request.user_hosts
-    return EgressRules(request.call_hosts, public_only=guarded)
+    denied = (
+        NEVER_DIALED_RANGES
+        if settings.deployment.private_network_endpoints
+        else CONNECTOR_NON_PUBLIC_RANGES
+    )
+    return EgressRules(request.call_hosts, denied_ranges=denied)
 
 
 def _sim_ca_args() -> list[str]:

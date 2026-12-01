@@ -11,6 +11,8 @@ import uuid
 
 import pytest
 
+from app.config.deployment import DeploymentKind
+from app.config.settings import settings
 from app.constants.connectors import CONNECTOR_RAW_OUTPUT_MAX_BYTES
 from app.models.connector_packages import (
     InstallPackage,
@@ -558,26 +560,31 @@ async def test_a_process_the_install_leaves_running_is_gone_before_the_credentia
     assert planted not in result.stdout
 
 
-async def test_docker_a_users_host_at_a_private_address_is_refused_by_the_proxy() -> None:
-    private = "127.0.0.1.nip.io"
+def _curl(host: str) -> RunRequest:
+    return RunRequest(
+        install=(),
+        install_hosts=(),
+        call_hosts=(host,),
+        argv=("curl", "-sS", "-o", "/dev/null", "--max-time", "20", f"https://{host}"),
+        timeout_seconds=60,
+    )
 
-    def request(host: str, user_hosts: tuple[str, ...]) -> RunRequest:
-        return RunRequest(
-            install=(),
-            install_hosts=(),
-            call_hosts=(host,),
-            user_hosts=user_hosts,
-            argv=("curl", "-sS", "-o", "/dev/null", "--max-time", "20", f"https://{host}"),
-            timeout_seconds=60,
-        )
 
+async def test_docker_cloud_refuses_a_private_address_a_self_host_dials_it_neither_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    private, metadata = "127.0.0.1.nip.io", "169.254.169.254.nip.io"
     runner = DockerConnectorRunner()
-    guarded = await runner.run(request(private, (private,)))
-    unguarded = await runner.run(request(private, ()))
-    public = await runner.run(request("example.com", ("example.com",)))
 
-    assert guarded.outcome is RunOutcome.EXIT_NONZERO
-    assert "403" in guarded.stderr, guarded.stderr
-    # Without the guard squid dials the private address itself: the refusal above is the guard's.
-    assert "403" not in unguarded.stderr, unguarded.stderr
-    assert public.outcome is RunOutcome.OK, public.stderr
+    monkeypatch.setattr(settings, "ENV", DeploymentKind.PRODUCTION.value)
+    cloud_private = await runner.run(_curl(private))
+    cloud_public = await runner.run(_curl("example.com"))
+    monkeypatch.setattr(settings, "ENV", DeploymentKind.SELFHOST.value)
+    selfhost_private = await runner.run(_curl(private))
+    selfhost_metadata = await runner.run(_curl(metadata))
+
+    assert "403" in cloud_private.stderr, cloud_private.stderr
+    assert cloud_public.outcome is RunOutcome.OK, cloud_public.stderr
+    # Squid dials the LAN address itself (nothing answers on 443 there): no refusal of its own.
+    assert "403" not in selfhost_private.stderr, selfhost_private.stderr
+    assert "403" in selfhost_metadata.stderr, selfhost_metadata.stderr

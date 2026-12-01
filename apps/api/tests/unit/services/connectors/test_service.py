@@ -5,6 +5,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.config.deployment import DeploymentKind
+from app.config.settings import settings
 from app.constants.connectors import (
     CONNECTOR_CALL_TIMEOUT_SECONDS,
     CONNECTOR_REDACTION,
@@ -514,7 +516,6 @@ async def test_a_users_own_host_joins_the_hosts_of_their_calls_alone(
         )
 
     assert mine.requests[0].call_hosts == ("gitlab.com", "gitlab.mycompany.com")
-    assert mine.requests[0].user_hosts == ("gitlab.mycompany.com",)
     assert theirs.requests[0].call_hosts == ("git.other.org", "gitlab.com")
     assert spec.allowed_hosts == ["gitlab.com"]
 
@@ -537,30 +538,68 @@ async def test_a_cli_call_is_pointed_at_the_users_host_through_its_env() -> None
     assert runner.requests[0].env == {"GITLAB_HOST": "gitlab.mycompany.com", "GITLAB_TOKEN": SECRET}
 
 
+@pytest.fixture
+def cloud(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "ENV", DeploymentKind.PRODUCTION.value)
+
+
+@pytest.fixture
+def selfhost(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "ENV", DeploymentKind.SELFHOST.value)
+
+
+async def _run_on_host(*addresses: str) -> None:
+    with _resolves_to(*addresses):
+        await _run("rest_hosted", ["GET", "/user"], _ok("{}"), KeyCredential(values=_HOSTED))
+
+
+@pytest.mark.usefixtures("cloud")
 @pytest.mark.parametrize(
     "addresses",
     [
         ("10.0.0.5",),
         ("127.0.0.1",),
-        ("169.254.169.254",),
         ("fd00::1",),
         ("::1",),
         ("100.64.0.9",),
         ("203.0.114.7", "192.168.1.10"),
     ],
 )
-async def test_a_host_that_resolves_to_a_non_public_address_never_runs(
+async def test_on_gaia_cloud_a_host_at_a_non_public_address_never_runs(
     addresses: tuple[str, ...],
 ) -> None:
-    with _resolves_to(*addresses), pytest.raises(InvalidConnectorKeyError) as refused:
-        runner, _ = await _run(
-            "rest_hosted", ["GET", "/user"], _ok("{}"), KeyCredential(values=_HOSTED)
-        )
+    with pytest.raises(InvalidConnectorKeyError) as refused:
+        await _run_on_host(*addresses)
 
     assert str(refused.value).startswith(
         "GAIA can't reach gitlab.mycompany.com: it must be a public https host "
         "(refusing to connect to non-public address"
     )
+
+
+@pytest.mark.usefixtures("selfhost")
+@pytest.mark.parametrize(
+    "addresses", [("10.0.0.5",), ("127.0.0.1",), ("fd00::1",), ("100.64.0.9",), ("192.168.1.10",)]
+)
+async def test_on_a_self_host_a_host_on_its_lan_runs(addresses: tuple[str, ...]) -> None:
+    await _run_on_host(*addresses)
+
+
+@pytest.mark.parametrize("deployment", ["cloud", "selfhost"])
+@pytest.mark.parametrize(
+    "addresses",
+    [("169.254.169.254",), ("fd00:ec2::254",), ("192.168.1.10", "169.254.169.254"), ("fe80::1",)],
+)
+async def test_a_host_at_a_metadata_or_link_local_address_never_runs_on_any_deployment(
+    addresses: tuple[str, ...], deployment: str, request: pytest.FixtureRequest
+) -> None:
+    request.getfixturevalue(deployment)
+
+    with pytest.raises(InvalidConnectorKeyError) as refused:
+        await _run_on_host(*addresses)
+
+    assert str(refused.value).startswith("GAIA can't reach gitlab.mycompany.com: it must be ")
+    assert "refusing to connect to" in str(refused.value)
 
 
 async def test_a_host_that_does_not_resolve_never_runs() -> None:
@@ -576,6 +615,7 @@ async def test_a_host_that_does_not_resolve_never_runs() -> None:
     assert "DNS resolution failed" in str(refused.value)
 
 
+@pytest.mark.usefixtures("cloud")
 async def test_a_host_re_pointed_at_a_private_address_after_connect_is_refused_at_the_call() -> (
     None
 ):
@@ -602,7 +642,7 @@ async def test_a_connector_with_no_user_host_resolves_nothing() -> None:
     with patch("app.utils.url_safety._resolve", never):
         runner, _ = await _run("cli", ["api", "user"], _ok("{}"))
 
-    assert runner.requests[0].user_hosts == ()
+    assert set(runner.requests[0].call_hosts) == set(make_connector_spec("cli").allowed_hosts)
 
 
 async def test_a_call_runs_for_the_time_it_asked_for() -> None:

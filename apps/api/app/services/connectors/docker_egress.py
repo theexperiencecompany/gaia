@@ -28,7 +28,6 @@ from app.constants.connectors import (
     CONNECTOR_EGRESS_PROXY_MEMORY_LIMIT,
     CONNECTOR_EGRESS_PROXY_PIDS_LIMIT,
     CONNECTOR_EGRESS_PROXY_PORT,
-    CONNECTOR_NON_PUBLIC_RANGES,
 )
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import LOCAL_SANDBOX_NETWORK
@@ -67,10 +66,10 @@ class EgressRules:
     hosts: tuple[str, ...]
     # Also a GET or HEAD to the hosts on port 80, for apt's registries.
     plain_http: bool = False
-    # A script install: any host, at a public address.
-    any_public_host: bool = False
-    # The hosts among hosts a user supplied: let through only at a public address.
-    public_only: tuple[str, ...] = ()
+    # A script install: any host, not only the named ones.
+    any_host: bool = False
+    # Addresses refused at dial time, whichever host name resolved to them.
+    denied_ranges: tuple[str, ...] = ()
 
 
 def _host_acl(name: str, hosts: tuple[str, ...]) -> str:
@@ -81,19 +80,15 @@ def _host_acl(name: str, hosts: tuple[str, ...]) -> str:
 def _access_lines(rules: EgressRules) -> list[str]:
     """Return the http_access rules, most specific refusal first."""
     lines: list[str] = []
-    target = "" if rules.any_public_host else " allowed_hosts"
-    if rules.any_public_host or rules.public_only:
-        lines.append(f"acl non_public dst {' '.join(CONNECTOR_NON_PUBLIC_RANGES)}")
-    if rules.any_public_host:
-        lines.append("http_access deny non_public")
-    elif rules.public_only:
+    target = "" if rules.any_host else " allowed_hosts"
+    if rules.denied_ranges:
         lines += [
-            _host_acl("user_hosts", rules.public_only),
-            "http_access deny user_hosts non_public",
+            f"acl denied_addresses dst {' '.join(rules.denied_ranges)}",
+            "http_access deny denied_addresses",
         ]
-    if rules.hosts and not rules.any_public_host:
+    if rules.hosts and not rules.any_host:
         lines.append(_host_acl("allowed_hosts", rules.hosts))
-    if rules.hosts or rules.any_public_host:
+    if rules.hosts or rules.any_host:
         lines.append(f"http_access allow connect_method https_port{target}")
         if rules.plain_http:
             lines += [
