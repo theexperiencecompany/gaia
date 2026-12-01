@@ -207,8 +207,8 @@ class _LoginDriver:
 
     async def _run(self) -> CliLoginEnded:
         command, method = self._spec.command, self._method
-        # A login's run request never reads the binding's secrets, the one value left unpinned.
-        binding = Binding(
+        # build_run_request never reads a binding's secrets, so secrets=None is an equivalent mutant.
+        binding = Binding(  # pragma: no mutate
             env=dict(method.env), files=(), capture_paths=tuple(method.captures), secrets=()
         )
         request = build_run_request(

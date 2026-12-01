@@ -823,11 +823,28 @@ def test_a_rest_key_method_refusal_names_what_is_wrong(
             {"code_from_browser": {"via": "args", "args": ["auth", "--code"]}},
             "exactly one arg holds {code}",
         ),
+        (
+            {"code_from_browser": {"via": "args", "args": ["--code", "{code}", "{code}"]}},
+            "exactly one arg holds {code}",
+        ),
+        ({"code_pattern": r"code: \S+"}, "pattern needs 1 capture group naming what it reads"),
         ({"env": {"no-browser": "1"}}, "invalid environment variable name 'no-browser'"),
     ],
 )
 def test_a_cli_login_refusal_names_what_is_wrong(login: dict[str, object], message: str) -> None:
     assert _spec_refusals("cli", auth=[_login(**login)]) == [f"Value error, {message}"]
+
+
+def test_a_login_that_takes_the_code_in_one_arg_and_reads_it_by_pattern_is_kept() -> None:
+    code_from_browser = {"via": "args", "args": ["auth", "login", "--code", "{code}"]}
+    spec = make_connector_spec(
+        "cli",
+        auth=[_login(code_pattern=r"code: (\S+)", code_from_browser=code_from_browser)],
+    )
+
+    assert spec.cli_login is not None
+    assert spec.cli_login.code_pattern == r"code: (\S+)"
+    assert spec.cli_login.code_from_browser is not None
 
 
 def test_a_login_arg_of_exactly_200_characters_is_kept() -> None:

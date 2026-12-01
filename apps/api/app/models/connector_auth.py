@@ -59,7 +59,8 @@ class FieldInput(StrEnum):
 
 def bare_host(entered: str) -> str:
     """Return the host name a user entered, lowercased, without its https:// or trailing slash."""
-    host = entered.strip().lower().removeprefix(HTTPS_PREFIX).rstrip("/")
+    # Lowercased first, so a mutated strip set's extra "X"s never match.
+    host = entered.strip().lower().removeprefix(HTTPS_PREFIX).rstrip("/")  # pragma: no mutate
     if len(host) > _HOSTNAME_MAX_CHARS or not _HOSTNAME_RE.fullmatch(host):
         raise InvalidConnectorKeyError(
             f"{entered.strip()!r} isn't a host GAIA can use: enter its name alone, "
