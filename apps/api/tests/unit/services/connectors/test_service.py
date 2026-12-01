@@ -23,7 +23,6 @@ from app.models.connector_credentials import (
 from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import Integration
 from app.services.connectors.binding import bind
-from app.services.connectors.catalog_guess import catalog_connectors_named
 from app.services.connectors.runner import RunnerFile, RunnerKind, RunOutcome, RunRequest, RunResult
 from app.services.connectors.scripts.gaia_rest import AUTH_ENV, BASE_URL_ENV
 from app.services.connectors.service import (
@@ -445,23 +444,6 @@ async def test_anyone_loads_a_published_connector() -> None:
         _, spec = await load_connector(OTHER_USER, CONNECTOR_ID)
 
     assert spec == doc.connector_config
-
-
-@pytest.mark.parametrize(
-    ("word", "ids"),
-    [
-        ("AWS", ["aws-cli"]),
-        ("amazonaws", ["aws-cli", "boto3"]),
-        ("vercel", ["vercel-cli"]),
-        ("flyio", ["flyctl"]),
-        ("Fly.io", ["flyctl"]),
-        ("com", []),
-    ],
-)
-def test_a_guessed_name_finds_the_catalog_connectors_by_id_or_provider(
-    word: str, ids: list[str]
-) -> None:
-    assert [i.id for i in catalog_connectors_named(word)] == ids
 
 
 async def test_a_catalog_spec_is_trusted_for_every_user_and_a_published_one_only_by_its_author() -> (

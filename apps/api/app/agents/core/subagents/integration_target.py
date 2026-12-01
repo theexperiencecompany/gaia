@@ -8,7 +8,7 @@ from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.db.repositories.integrations import integration_repository
 from app.models.mcp_config import MCPConfig
 from app.models.subagent_models import Subagent
-from app.services.connectors.catalog_guess import resolve_catalog_connector
+from app.services.integrations.catalog_lookup import resolve_catalog_connector
 
 
 class CustomMcpSubagent(BaseModel):

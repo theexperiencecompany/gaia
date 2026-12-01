@@ -56,16 +56,16 @@ from app.constants.mcp import CUSTOM_MCP_AGENT_NAME_PREFIX, MCP_PRELOAD_ALL_MAX
 from app.db.repositories.integrations import integration_repository
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.subagent_models import Subagent
-from app.services.connectors.catalog_guess import catalog_connectors_named
 from app.services.connectors.credentials import connection_approves
 from app.services.connectors.service import ConnectorNotFoundError, load_connector
 from app.services.connectors.usage import render_connector_usage
+from app.services.integrations.catalog_lookup import catalog_connectors_named
+from app.services.integrations.connect_request import request_integration_connection
 from app.services.integrations.integration_accounts import get_account_record
 from app.services.integrations.user_integrations import check_user_has_integration
 from app.services.mcp.mcp_client import get_mcp_client
 from app.services.mcp.mcp_errors import MCP_SIGNED_OUT_ERRORS
 from app.services.user_instructions_service import get_instructions
-from app.utils.integration_checker import request_integration_connection
 from shared.py.wide_events import log
 
 #: Tool call id prefix of the activations a spawn is started with (see preload_integrations).
@@ -191,8 +191,7 @@ async def _activate_mcp_tools(user_id: str, target: Subagent | CustomMcpSubagent
     tools = await (await get_mcp_client(user_id)).ensure_connected(target.id)
     preload = _mcp_preload_names(target, tools)
     docs = await _render_preload(target.id, user_id, preload)
-    # `>=` is equivalent: at len == MAX every tool is preloaded, so `not preload` is False.
-    over_cap = len(tools) > MCP_PRELOAD_ALL_MAX  # pragma: no mutate
+    over_cap = len(tools) > MCP_PRELOAD_ALL_MAX  # pragma: no mutate — `>=` too: at MAX all preload
     return ActivatedTools(
         total=len(tools),
         bind=[],
@@ -321,8 +320,7 @@ async def _stamp_activation(
     # Later retrieve_tools discovery searches this namespace too, so the tools
     # beyond the preloaded subset stay reachable from this run.
     if not (activated.bind or activated.preload or activated.total):
-        # The header reads stamped only when one of these is non-empty.
-        return False  # pragma: no mutate
+        return False  # pragma: no mutate — the header reads stamped only past this guard
     conversation_id = configurable.get("conversation_id")
     if not conversation_id:
         log.warning(

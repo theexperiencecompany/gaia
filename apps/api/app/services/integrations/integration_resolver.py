@@ -81,7 +81,10 @@ class IntegrationResolver:
 
         # Custom only: a tools-only stub (store_tools upserts one per platform id) is not an Integration.
         integration = await integration_repository.get_custom(integration_id)
-        return await _from_custom(integration) if integration else None
+        if integration is None:
+            return None
+        await _heal_top_level_auth(integration)
+        return _from_custom(integration)
 
     @staticmethod
     async def resolve_for_user(integration_id: str, user_id: str) -> ResolvedIntegration | None:
@@ -95,7 +98,7 @@ class IntegrationResolver:
                 published=False,
             )
         ):
-            approved = await _from_custom(frozen.as_integration(integration_id))
+            approved = _from_custom(frozen.as_integration(integration_id))
             return replace(approved, no_longer_published=True, frozen=True)
         if resolved is None:
             return None
@@ -114,52 +117,49 @@ class IntegrationResolver:
         return mcp_config.server_url if mcp_config else None
 
 
-async def _from_custom(integration: Integration) -> ResolvedIntegration:
-    """Resolve a stored custom integration; mcp_config wins over the legacy top-level auth mirror."""
-    integration_id = integration.integration_id
+def _mcp_auth_type(mcp_config: MCPConfig) -> str:
+    return mcp_config.auth_type or ("oauth" if mcp_config.requires_auth else "none")
+
+
+async def _heal_top_level_auth(integration: Integration) -> None:
+    """Rewrite a stored integration's legacy top-level auth when it disagrees with its mcp_config."""
     mcp_config = integration.mcp_config
-    requires_auth = integration.requires_auth
-    auth_type = integration.auth_type or "none"
-
-    if mcp_config:
-        # mcp_config is authoritative, but log if document-level values conflict
-        doc_requires_auth = integration.requires_auth
-        mcp_requires_auth = mcp_config.requires_auth
-        mcp_auth_type = mcp_config.auth_type or ("oauth" if mcp_requires_auth else "none")
-
-        # Warn about inconsistencies and fix them
-        if doc_requires_auth != mcp_requires_auth:
-            log.info(
-                f"{LogTag.INTEGRATION} Integration : syncing requires_auth from to (mcp_config is authoritative)",
-                integration_id=integration_id,
-                doc_requires_auth=doc_requires_auth,
-                mcp_requires_auth=mcp_requires_auth,
-            )
-            # Sync MongoDB document to match authoritative mcp_config
-            try:
-                await integration_repository.heal_top_level_auth(
-                    integration_id, mcp_requires_auth, mcp_auth_type
-                )
-            except Exception as sync_err:
-                log.warning(
-                    f"{LogTag.INTEGRATION} Failed to sync requires_auth for",
-                    integration_id=integration_id,
-                    error=str(sync_err),
-                    error_type=type(sync_err).__name__,
-                )
-
-        requires_auth = mcp_requires_auth
-        auth_type = mcp_auth_type
-
-    return ResolvedIntegration(
+    if mcp_config is None or integration.requires_auth == mcp_config.requires_auth:
+        return
+    integration_id = integration.integration_id
+    auth_type = _mcp_auth_type(mcp_config)
+    log.warning(
+        f"{LogTag.INTEGRATION} Top-level requires_auth drifted from mcp_config; healing it",
         integration_id=integration_id,
-        name=integration.name or integration_id,
+        doc_requires_auth=integration.requires_auth,
+        mcp_requires_auth=mcp_config.requires_auth,
+        auth_type=auth_type,
+    )
+    try:
+        await integration_repository.heal_top_level_auth(
+            integration_id, mcp_config.requires_auth, auth_type
+        )
+    except Exception as sync_err:
+        log.warning(
+            f"{LogTag.INTEGRATION} Top-level requires_auth heal failed",
+            integration_id=integration_id,
+            error=str(sync_err),
+            error_type=type(sync_err).__name__,
+        )
+
+
+def _from_custom(integration: Integration) -> ResolvedIntegration:
+    """Read a custom integration as resolved; mcp_config wins over the legacy top-level auth mirror."""
+    mcp_config = integration.mcp_config
+    return ResolvedIntegration(
+        integration_id=integration.integration_id,
+        name=integration.name or integration.integration_id,
         description=integration.description,
         category=integration.category,
         managed_by=integration.managed_by,
         source="custom",
-        requires_auth=requires_auth,
-        auth_type=auth_type,
+        requires_auth=mcp_config.requires_auth if mcp_config else integration.requires_auth,
+        auth_type=_mcp_auth_type(mcp_config) if mcp_config else integration.auth_type or "none",
         mcp_config=mcp_config,
         platform_integration=None,
         custom_doc=integration.model_dump(),

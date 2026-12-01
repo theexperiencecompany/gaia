@@ -32,7 +32,7 @@ from app.models.oauth_models import OAuthIntegration
 from app.schemas.integrations.responses import MyIntegrationItem
 from app.services.composio.toolkit_catalog import find_toolkit
 from app.services.composio.toolkit_enablement import add_toolkit_for_user
-from app.services.connectors.catalog_guess import resolve_catalog_connector
+from app.services.integrations.catalog_lookup import resolve_catalog_connector
 from app.services.integrations.connect_steps import connect_step
 from app.services.integrations.custom_crud import (
     create_and_connect_custom_integration,

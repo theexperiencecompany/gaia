@@ -6,8 +6,8 @@ from typing import Annotated
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
-from app.config.oauth_config import integrations_for_provider
 from app.constants.connectors import (
+    CONNECTOR_CALL_MAX_TIMEOUT_SECONDS,
     CONNECTOR_CALL_TIMEOUT_SECONDS,
     CONNECTOR_CALLS_FEATURE,
     CONNECTOR_RUNNER_SECONDS_FEATURE,
@@ -45,11 +45,12 @@ from app.services.connectors.service import (
     run_with_credential,
 )
 from app.services.hil.utils import untrusted_fence
+from app.services.integrations.catalog_lookup import catalog_connectors_for_provider
+from app.services.integrations.connect_request import request_integration_connection
 from app.services.integrations.user_integration_status import update_user_integration_status
 from app.services.mcp.credential_cipher import CredentialUnreadableError
 from app.services.mcp.credential_vault import UNREADABLE_CREDENTIAL_MESSAGE
 from app.templates.docstrings.connector_tool_docs import DEFINE_CONNECTOR, RUN_CONNECTOR
-from app.utils.integration_checker import request_integration_connection
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnectorCallRan
 from shared.py.wide_events import log
@@ -134,8 +135,9 @@ async def run_connector(
     config: RunnableConfig,
     timeout_seconds: Annotated[
         int | None,
-        "Only for a call that needs longer than the default 90 seconds, up to 900; the user "
-        "is asked to approve a longer call every time.",
+        f"Only for a call that needs longer than the default {CONNECTOR_CALL_TIMEOUT_SECONDS} "
+        f"seconds, up to {CONNECTOR_CALL_MAX_TIMEOUT_SECONDS}; the user is asked to approve a "
+        "longer call every time.",
     ] = None,
 ) -> tuple[str, dict[str, object] | None]:
     user_id = get_user_id(config)
@@ -213,9 +215,7 @@ async def define_connector(
             f"Not saved: {named}. List one binary package per arch (GAIA Cloud runs amd64, a "
             "self-host box may be arm64), or install it with npm or pip."
         )
-    if shipped := [
-        i for i in integrations_for_provider(spec.provider_domain) if i.connector_config
-    ]:
+    if shipped := catalog_connectors_for_provider(spec.provider_domain):
         options = ", ".join(f"'{i.id}' ({i.name})" for i in shipped)
         log.set_ns("connector", catalog_hit=True)
         return (

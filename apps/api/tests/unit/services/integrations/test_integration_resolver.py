@@ -3,14 +3,14 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import ANY, AsyncMock, patch
 
 import pytest
 from tests.connector_factories import approval_of, make_connector_doc, make_connector_spec
 
 from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR
 from app.constants.integrations import IntegrationStatus
-from app.models.integration_models import Integration, UserIntegrationDocument
+from app.models.integration_models import ApprovedConnector, Integration, UserIntegrationDocument
 from app.models.mcp_config import AuthType, MCPConfig
 from app.services.integrations.integration_resolver import IntegrationResolver, ResolvedIntegration
 
@@ -149,6 +149,33 @@ async def test_a_failed_heal_still_resolves_with_the_mcp_config_auth() -> None:
         resolved = await IntegrationResolver.resolve(OTHER_ID)
 
     assert resolved == _resolved_from(doc, requires_auth=True, auth_type="oauth")
+
+
+async def test_a_drifted_top_level_auth_is_warned_on_the_event_with_both_values() -> None:
+    doc = _mcp_doc(doc_requires_auth=False, mcp_requires_auth=True, mcp_auth="bearer")
+    with _stored([doc]), patch(f"{_RESOLVER}.log") as log:
+        await IntegrationResolver.resolve(OTHER_ID)
+
+    log.warning.assert_called_once_with(
+        ANY,
+        integration_id=OTHER_ID,
+        doc_requires_auth=False,
+        mcp_requires_auth=True,
+        auth_type="bearer",
+    )
+
+
+async def test_resolving_a_frozen_copy_never_writes_to_the_live_document() -> None:
+    drifted = _mcp_doc(doc_requires_auth=False, mcp_requires_auth=True, mcp_auth="oauth")
+    with (
+        _stored([], [_adopter_row()]) as heal,
+        patch.object(ApprovedConnector, "as_integration", return_value=drifted),
+    ):
+        resolved = await IntegrationResolver.resolve_for_user(CONNECTOR_ID, ADOPTER)
+
+    assert resolved is not None and resolved.frozen
+    assert (resolved.requires_auth, resolved.auth_type) == (True, "oauth")
+    heal.assert_not_awaited()
 
 
 async def test_a_published_connector_resolves_for_another_user_as_it_is() -> None:

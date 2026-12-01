@@ -25,15 +25,16 @@ from app.constants import cache
 from app.constants.integrations import ConnectMode
 from app.db.repositories.user_integrations import user_integration_repository
 from app.services.integrations import integration_accounts
+from app.services.integrations.connect_request import request_integration_connection
 from app.utils import errors
-from app.utils.integration_checker import request_integration_connection
 
 STREAM_ID = "stream-block"
 USER_ID = "user-block"
 CONFIG: RunnableConfig = {
     "configurable": {"stream_id": STREAM_ID, "user_id": USER_ID, "source_category": "ui"}
 }
-CHECKER = "app.utils.integration_checker"
+REQUEST = "app.services.integrations.connect_request"
+COPY = "app.services.integrations.connect_copy"
 ACTIVATION = "app.agents.core.subagents.integration_activation"
 RESOLUTION = "app.agents.core.subagents.integration_resolution"
 INVOCATION = "app.agents.tools.invocation"
@@ -55,8 +56,8 @@ def _ui_run(*, expired: bool = False) -> Iterator[MagicMock]:
         return expired
 
     with (
-        patch(f"{CHECKER}.get_config", return_value=CONFIG),
-        patch(f"{CHECKER}.current_stream_writer", return_value=writer),
+        patch(f"{REQUEST}.get_config", return_value=CONFIG),
+        patch(f"{REQUEST}.current_stream_writer", return_value=writer),
         patch.object(user_integration_repository, "is_expired", AsyncMock(side_effect=_is_expired)),
     ):
         yield writer
@@ -166,7 +167,7 @@ async def test_an_mcp_server_rejecting_its_token_asks_for_a_reconnect(fake_redis
             f"{INVOCATION}.IntegrationResolver.resolve", AsyncMock(return_value=resolved)
         ) as lookup,
         patch(
-            f"{CHECKER}._standalone_mcp_auth",
+            f"{REQUEST}.standalone_mcp_auth",
             AsyncMock(return_value=MagicMock(kind="unavailable", url=None)),
         ),
     ):
@@ -232,7 +233,7 @@ async def test_adding_an_account_does_not_block_the_integration(fake_redis: Any)
 
     with (
         _ui_run(),
-        patch(f"{CHECKER}._connected_account_names", AsyncMock(return_value=["me@x.com"])),
+        patch(f"{REQUEST}._connected_account_names", AsyncMock(return_value=["me@x.com"])),
     ):
         from_mode = await request_integration_connection(
             "gmail",
@@ -265,9 +266,9 @@ async def test_bot_and_workflow_runs_stop_calling_the_integration_too(
     }
 
     with (
-        patch(f"{CHECKER}.get_config", return_value=config),
-        patch(f"{CHECKER}.current_stream_writer", return_value=MagicMock()),
-        patch(f"{CHECKER}.build_connect_link_url", AsyncMock(return_value=None)),
+        patch(f"{REQUEST}.get_config", return_value=config),
+        patch(f"{REQUEST}.current_stream_writer", return_value=MagicMock()),
+        patch(f"{COPY}.build_connect_link_url", AsyncMock(return_value=None)),
         patch.object(user_integration_repository, "is_expired", AsyncMock(return_value=False)),
     ):
         await invoke_tool(gmail, {"query": "one"}, config)
@@ -283,9 +284,9 @@ async def test_a_workflow_run_records_both_blocked_calls_as_failed(fake_redis: A
     }
 
     with (
-        patch(f"{CHECKER}.get_config", return_value=config),
-        patch(f"{CHECKER}.current_stream_writer", return_value=MagicMock()),
-        patch(f"{CHECKER}.build_connect_link_url", AsyncMock(return_value=None)),
+        patch(f"{REQUEST}.get_config", return_value=config),
+        patch(f"{REQUEST}.current_stream_writer", return_value=MagicMock()),
+        patch(f"{COPY}.build_connect_link_url", AsyncMock(return_value=None)),
         patch.object(user_integration_repository, "is_expired", AsyncMock(return_value=False)),
     ):
         first = await invoke_tool(_gmail_tool([]), {"query": "one"}, config)

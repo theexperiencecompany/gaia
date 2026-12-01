@@ -1,11 +1,19 @@
-"""A connect request is ranked onto the surface of a provider that its words name."""
+"""Catalog lookups: a guessed name, a provider's connectors, and the surface a request names."""
 
 from types import SimpleNamespace
 
 import pytest
 
-from app.services.integrations import surface_choice
-from app.services.integrations.surface_choice import preferred_surface, request_words, surface_rank
+from app.config.oauth_config import get_integration_by_id
+from app.services.integrations import catalog_lookup
+from app.services.integrations.catalog_lookup import (
+    catalog_connectors_for_provider,
+    catalog_connectors_named,
+    preferred_surface,
+    request_words,
+    sibling_surfaces,
+    surface_rank,
+)
 
 
 def _surface(integration_id: str, name: str, *, available: bool = True) -> SimpleNamespace:
@@ -23,11 +31,11 @@ def siblings(monkeypatch: pytest.MonkeyPatch) -> list[SimpleNamespace]:
     """Serve the provider's surfaces, the first being what the agent asked for."""
     surfaces: list[SimpleNamespace] = []
     monkeypatch.setattr(
-        surface_choice,
+        catalog_lookup,
         "get_integration_by_id",
         lambda integration_id: next((s for s in surfaces if s.id == integration_id), None),
     )
-    monkeypatch.setattr(surface_choice, "integrations_for_provider", lambda _: surfaces)
+    monkeypatch.setattr(catalog_lookup, "integrations_for_provider", lambda _: surfaces)
     return surfaces
 
 
@@ -118,3 +126,40 @@ def test_a_surface_that_is_not_available_is_never_preferred(
     siblings.extend([_surface("acme", "Acme"), _surface("acme-cli", "Acme CLI", available=False)])
 
     assert preferred_surface("acme", "the acme cli") is None
+
+
+@pytest.mark.parametrize(
+    ("word", "ids"),
+    [
+        ("AWS", ["aws-cli"]),
+        ("amazonaws", ["aws-cli", "boto3"]),
+        ("vercel", ["vercel-cli"]),
+        ("flyio", ["flyctl"]),
+        ("Fly.io", ["flyctl"]),
+        ("com", []),
+    ],
+)
+def test_a_guessed_name_finds_the_catalog_connectors_by_id_or_provider(
+    word: str, ids: list[str]
+) -> None:
+    assert [i.id for i in catalog_connectors_named(word)] == ids
+
+
+def test_a_providers_catalog_connectors_leave_out_its_other_surfaces() -> None:
+    github = get_integration_by_id("github")
+    assert github is not None
+
+    assert [i.id for i in catalog_connectors_for_provider(github.provider_key)] == ["github-cli"]
+
+
+def test_a_provider_with_no_catalog_connector_has_none() -> None:
+    assert catalog_connectors_for_provider("no-such-provider.test") == []
+
+
+def test_the_sibling_surfaces_of_an_integration_are_its_providers_others() -> None:
+    assert [i.id for i in sibling_surfaces("github-cli")] == ["github"]
+    assert [i.id for i in sibling_surfaces("github")] == ["github-cli"]
+
+
+def test_an_unknown_integration_has_no_sibling_surfaces() -> None:
+    assert sibling_surfaces("no-such-integration") == []
