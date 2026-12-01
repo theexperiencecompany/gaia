@@ -1,16 +1,9 @@
 import type { ReactNode } from "react";
 
+import { LinkPagePanel } from "./LinkPagePanel";
+
 interface LinkPageCardProps {
   children: ReactNode;
-}
-
-/** The card itself, also drawn on its own by the dev gallery. */
-export function LinkPagePanel({ children }: LinkPageCardProps) {
-  return (
-    <div className="w-full max-w-md rounded-3xl bg-zinc-900 p-8 text-center">
-      {children}
-    </div>
-  );
 }
 
 /** The centred card a page opened from a chat-app link sits in: connect links and secret requests. */

@@ -3,7 +3,7 @@
 import type { SecretRequestPreview } from "@shared/api/generated";
 import type { JSX, ReactNode } from "react";
 
-import { LinkPagePanel } from "@/components/shared/LinkPageCard";
+import { LinkPagePanel } from "@/components/shared/LinkPagePanel";
 import { SecretLinkView } from "@/features/vault/components/SecretLinkView";
 import { SecretRequestCardView } from "@/features/vault/components/SecretRequestCardView";
 import { VaultItemRow } from "@/features/vault/components/VaultItemRow";

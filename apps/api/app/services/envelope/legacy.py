@@ -101,8 +101,3 @@ def browser_fernet(cell: BrowserStateCell, key: str | None) -> Fernet:
             "BROWSER_STATE_ENCRYPTION_KEY is not a valid Fernet key "
             "(must be 32 url-safe base64-encoded bytes)"
         ) from None
-
-
-def sealed_or_fernet(stored: str) -> SealFormat:
-    """Return the format of a provider or browser value: sealed, else the Fernet it was."""
-    return SealFormat.SEALED if is_sealed(stored) else SealFormat.FERNET
