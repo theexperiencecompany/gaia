@@ -12,6 +12,7 @@ from app.services.connectors.scrub import (
     scrub,
     secret_pattern,
 )
+from app.utils.secret_forms import secret_variants
 
 SECRET = "ghp_R3alS3cr3t/Token+With=Odd&Chars_0123456789"
 
@@ -157,4 +158,29 @@ def test_a_scrubber_with_no_secret_holds_nothing_back() -> None:
     scrubber = StreamScrubber([])
 
     assert scrubber.feed("abc") == "abc"
+    assert scrubber.flush() == ""
+
+
+def test_a_secret_arriving_one_character_at_a_time_never_reaches_any_chunk() -> None:
+    text = f"token: {SECRET} done"
+
+    out = _streamed(list(text))
+
+    assert SECRET[:6] not in "".join(out)
+    assert "".join(out) == f"token: {CONNECTOR_REDACTION} done"
+
+
+def test_a_secret_that_ends_where_the_held_tail_begins_is_scrubbed_at_once() -> None:
+    hold = max(len(variant) for variant in secret_variants(SECRET))
+    scrubber = StreamScrubber([SECRET])
+
+    assert scrubber.feed(SECRET + "x" * hold) == CONNECTOR_REDACTION
+    assert scrubber.flush() == "x" * hold
+
+
+def test_flushing_twice_hands_back_the_held_tail_only_once() -> None:
+    scrubber = StreamScrubber([SECRET])
+    scrubber.feed("short")
+
+    assert scrubber.flush() == "short"
     assert scrubber.flush() == ""

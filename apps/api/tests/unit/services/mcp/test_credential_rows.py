@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from unittest.mock import patch
 
+from cryptography.fernet import Fernet
 import pytest
 
 from app.models.connector_auth import KeyCredential
@@ -15,10 +16,14 @@ from app.services.mcp.credential_cipher import (
     CredentialColumn,
     CredentialPurpose,
     CredentialUnreadableError,
+    UnreadableReason,
+    VaultCell,
+    VaultField,
 )
-from app.services.mcp.credential_vault import CredentialVault
+from app.services.mcp.credential_vault import CredentialVault, audited_open
 from app.services.mcp.dcr_registration import DCRRegistrationStore
 from tests.credential_helpers import opened
+from tests.helpers import TEST_CREDENTIAL_KEY
 
 USER = "507f1f77bcf86cd799439011"
 OTHER_USER = "507f1f77bcf86cd799439012"
@@ -146,3 +151,43 @@ async def test_the_vault_opens_a_sealed_client_registration_column(
     opened = await vault.read(row, CredentialColumn.CLIENT_REGISTRATION, CredentialPurpose.RUN)
 
     assert opened == "reg"
+
+
+async def test_the_vault_still_opens_a_credential_stored_before_envelope_encryption(
+    credential_key: None,
+) -> None:
+    legacy = Fernet(TEST_CREDENTIAL_KEY.encode()).encrypt(b"old-token").decode()
+    row = MCPCredential(user_id=USER, integration_id=INTEGRATION, access_token=legacy)
+
+    opened_value = await CredentialVault(USER).read(
+        row, CredentialColumn.ACCESS_TOKEN, CredentialPurpose.RUN
+    )
+
+    assert opened_value == "old-token"
+
+
+async def test_a_vault_item_never_opens_from_a_pre_envelope_value(credential_key: None) -> None:
+    cell = VaultCell(USER, "item-1", VaultField.SECRET)
+    legacy = Fernet(TEST_CREDENTIAL_KEY.encode()).encrypt(b"old").decode()
+
+    with pytest.raises(CredentialUnreadableError) as caught:
+        await audited_open(cell, legacy, CredentialPurpose.RUN)
+
+    assert caught.value.reason is UnreadableReason.MALFORMED
+    assert str(caught.value) == (
+        f"the {VaultField.SECRET} of vault item item-1 did not open: {UnreadableReason.MALFORMED}"
+    )
+
+
+async def test_a_pre_envelope_value_that_does_not_open_names_its_cell_and_why(
+    credential_key: None,
+) -> None:
+    cell = CredentialCell(USER, INTEGRATION, CredentialColumn.ACCESS_TOKEN)
+
+    with pytest.raises(CredentialUnreadableError) as caught:
+        await audited_open(cell, "not-a-fernet-token", CredentialPurpose.RUN)
+
+    assert str(caught.value) == (
+        f"the stored {CredentialColumn.ACCESS_TOKEN} of {INTEGRATION} did not open: "
+        f"{UnreadableReason.REJECTED}"
+    )

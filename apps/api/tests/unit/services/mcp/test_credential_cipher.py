@@ -1,6 +1,9 @@
 """A sealed value opens only in the cell it was sealed for, under its owner's data key."""
 
+from base64 import urlsafe_b64decode, urlsafe_b64encode
+
 from cryptography.fernet import Fernet
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import pytest
 
 from app.services.mcp.credential_cipher import (
@@ -155,3 +158,24 @@ def test_an_unreadable_error_names_the_cell_never_the_value() -> None:
         DATA_KEY.open(elsewhere, DATA_KEY.seal(CELL, SECRET))
 
     assert str(caught.value) == "the stored refresh_token of github did not open: rejected"
+
+
+def test_a_value_with_an_empty_plaintext_seals_and_opens() -> None:
+    assert DATA_KEY.open(CELL, DATA_KEY.seal(CELL, "")).plaintext == ""
+
+
+def test_a_sealed_value_is_bound_to_its_cell_by_a_fixed_compact_associated_data() -> None:
+    aad = b'["v3",1,"user-a","mcp","github","access_token"]'
+    nonce = bytes(12)
+    token = (
+        "v3.1."
+        + urlsafe_b64encode(
+            nonce + AESGCM(DATA_KEY.secret).encrypt(nonce, SECRET.encode(), aad)
+        ).decode()
+    )
+
+    assert DATA_KEY.open(CELL, token).plaintext == SECRET
+
+    sealed = DATA_KEY.seal(CELL, SECRET)
+    blob = urlsafe_b64decode(sealed.rsplit(".", 1)[1])
+    assert AESGCM(DATA_KEY.secret).decrypt(blob[:12], blob[12:], aad) == SECRET.encode()

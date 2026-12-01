@@ -6,8 +6,15 @@ import pyotp
 import pytest
 
 from app.constants.browser import JEV_SECRET_MASK
+from app.models.vault_db_models import VaultItemKind
 from app.schemas.browser import BrowserSecretUse
-from app.services.browser.jev.secrets import RunSecrets, SecretWithheld, TypedSecret
+from app.services.browser.jev.secrets import (
+    RunSecrets,
+    SecretWithheld,
+    TypedSecret,
+    typed_secrets,
+)
+from app.services.vault.resolve import ResolvedItem
 
 pytestmark = pytest.mark.unit
 
@@ -162,3 +169,28 @@ def test_a_secret_that_starts_a_longer_one_never_cuts_it_short() -> None:
 
     assert secrets.mask("hunter2-long") == "<secret>password</secret>"
     assert secrets.redact("hunter2-long and hunter2") == f"{JEV_SECRET_MASK} and {JEV_SECRET_MASK}"
+
+
+def test_a_login_spreads_over_its_password_username_and_2fa_placeholders_on_its_site() -> None:
+    login = ResolvedItem(
+        "i1", "GitHub", VaultItemKind.LOGIN, "github.com", "pw", username="me", totp_seed="SEED"
+    )
+    bare = ResolvedItem("i2", "Notes", VaultItemKind.NOTE, None, "text")
+
+    assert typed_secrets({"gh": login, "note": bare}) == {
+        "gh": TypedSecret("pw", "github.com"),
+        "gh_username": TypedSecret("me", "github.com"),
+        "gh_bu_2fa_code": TypedSecret("SEED", "github.com", is_totp_seed=True),
+        "note": TypedSecret("text", None),
+    }
+
+
+def test_a_note_refused_on_http_says_it_is_typed_only_on_an_https_page() -> None:
+    secrets = RunSecrets({"note": TypedSecret(value="n0te", site=None)})
+
+    with pytest.raises(SecretWithheld) as withheld:
+        secrets.value_for("<secret>note</secret>", "http://anywhere.test/")
+
+    assert str(withheld.value) == (
+        "<secret>note</secret> is typed only on an https page; this page is not on it."
+    )

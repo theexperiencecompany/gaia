@@ -5,10 +5,12 @@ import pytest
 from app.constants.vault import ONCE_SCOPE_PREFIX, SANDBOX_SCOPE, VaultUseKind
 from app.models.hil_models import ApprovalDescription
 from app.models.vault_db_models import VaultItem, VaultItemKind
+from app.services.vault import consent as consent_module
 from app.services.vault.consent import (
     Consent,
     VaultUse,
     VaultUseRefusedError,
+    first_refusal,
     scope_for,
     vault_uses,
     with_consents,
@@ -99,5 +101,73 @@ def test_the_approval_card_names_each_item_and_where_it_goes() -> None:
         "GitHub on github.com",
         "OpenAI in GAIA's code sandbox",
         "Codes for this task",
+    ]
+    assert shown.covers_call is False
+
+
+def test_a_browser_use_that_names_no_item_reads_as_an_empty_reference() -> None:
+    uses = vault_uses("browser_task", {"secrets": {"gh": {"site": "github.com"}}})
+
+    assert uses == [VaultUse("", VaultUseKind.BROWSER, "github.com")]
+
+
+def test_a_refusal_lists_every_host_the_item_is_bound_to() -> None:
+    item = _item(VaultItemKind.API_KEY, ["a.com", "b.com"])
+
+    with pytest.raises(VaultUseRefusedError) as in_sandbox:
+        scope_for(item, SANDBOX)
+    with pytest.raises(VaultUseRefusedError) as on_other_site:
+        scope_for(item, _browser("c.com"))
+    with pytest.raises(VaultUseRefusedError) as on_no_site:
+        scope_for(item, _browser(None))
+
+    assert str(in_sandbox.value) == (
+        "'GitHub' is bound to a.com, b.com, so it is only typed on those "
+        "sites; the sandbox cannot be held to a host."
+    )
+    assert str(on_other_site.value) == "'GitHub' is used only on a.com, b.com, not c.com."
+    assert str(on_no_site.value) == "'GitHub' is used only on a.com, b.com, not no site."
+
+
+async def test_the_first_use_that_can_never_go_ahead_is_named_and_none_means_all_can(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    items = {"GitHub": _item(VaultItemKind.LOGIN, ["github.com"])}
+    asked: list[tuple[str, str]] = []
+
+    async def fake_find(user_id: str, ref: str) -> VaultItem | None:
+        asked.append((user_id, ref))
+        return items.get(ref)
+
+    monkeypatch.setattr(consent_module, "find_item", fake_find)
+
+    assert await first_refusal("u1", [_browser("github.com")]) is None
+    assert await first_refusal("u1", [VaultUse("Nope", VaultUseKind.BROWSER, "github.com")]) == (
+        "no vault item is named 'Nope'. Check list_vault_items, or ask the "
+        "user to save it with request_secret."
+    )
+    assert await first_refusal("u1", [_browser("github.com"), _browser("evil.io")]) == (
+        "'GitHub' is used only on github.com, not evil.io."
+    )
+    assert await first_refusal("u1", [SANDBOX]) == (
+        "'GitHub' is a login: it is only typed into its own site, never set in the sandbox."
+    )
+    assert {user_id for user_id, _ in asked} == {"u1"}
+    assert {ref for _, ref in asked} == {"GitHub", "Nope"}
+
+
+def test_the_consent_detail_is_labelled_and_the_card_no_longer_stands_for_the_whole_call() -> None:
+    card = ApprovalDescription(
+        action="Start a browser task",
+        headline="Sign in",
+        confirm="start it",
+        details=[],
+        covers_call=True,
+    )
+
+    shown = with_consents(card, [Consent("i1", "GitHub", VaultItemKind.LOGIN, "github.com")])
+
+    assert [(d.label, d.value) for d in shown.details] == [
+        ("Uses your saved", "GitHub on github.com")
     ]
     assert shown.covers_call is False

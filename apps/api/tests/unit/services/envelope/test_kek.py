@@ -2,6 +2,7 @@
 
 from base64 import b64decode, b64encode
 import json
+import re
 
 from cryptography.fernet import Fernet
 from infisical_sdk.infisical_requests import APIError, InfisicalError
@@ -14,6 +15,7 @@ from app.services.envelope.kek import (
     EnvKek,
     InfisicalKek,
     KekError,
+    current_kek,
     kek_for_wrapped,
     probe_kek,
 )
@@ -184,3 +186,239 @@ async def test_the_boot_probe_passes_with_a_working_kek_and_raises_without_a_gra
     monkeypatch.setattr(kek_module, "_infisical_kek", lambda _key_id: refused)
     with pytest.raises(KekError, match="403"):
         await probe_kek()
+
+
+def _exact(message: str) -> str:
+    return f"^{re.escape(message)}$"
+
+
+async def test_an_env_kek_refusals_say_exactly_what_went_wrong() -> None:
+    kek = _env()
+    wrapped_by_ring_two = await _env(current=2, others={2: KEY_2}).wrap(ALICE, DATA_KEY)
+    wrapped = await kek.wrap(ALICE, DATA_KEY)
+
+    with pytest.raises(KekError, match=_exact("the wrapped data key is not an env-KEK wrap")):
+        await kek.unwrap(ALICE, "infisical.key.Y2lwaGVy")
+    with pytest.raises(
+        KekError,
+        match=_exact(
+            "the data key was wrapped under MCP_ENCRYPTION_KEYS id 2, "
+            "which this instance no longer has"
+        ),
+    ):
+        await kek.unwrap(ALICE, wrapped_by_ring_two)
+    with pytest.raises(
+        KekError, match=_exact("the wrapped data key did not open under the env KEK")
+    ):
+        await kek.unwrap(BOB, wrapped)
+
+
+class _RecordingKms:
+    """A KMS that records what it was asked to decrypt and answers with a fixed value."""
+
+    def __init__(self, answer: object) -> None:
+        self.answer = answer
+        self.decrypted: list[str] = []
+
+    def encrypt_data(self, key_id: str, plaintext: str) -> object:
+        return self.answer
+
+    def decrypt_data(self, key_id: str, ciphertext: str) -> object:
+        self.decrypted.append(ciphertext)
+        return self.answer
+
+
+async def test_an_infisical_kek_refusals_say_exactly_what_went_wrong(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kek, _ = _infisical(monkeypatch, _FakeKms())
+    wrapped = await kek.wrap(ALICE, DATA_KEY)
+    not_a_wrap = "the wrapped data key is not an Infisical KMS wrap"
+
+    with pytest.raises(KekError, match=_exact(not_a_wrap)):
+        await kek.unwrap(ALICE, "env.kms-key-1.abc")
+    with pytest.raises(KekError, match=_exact(not_a_wrap)):
+        await kek.unwrap(ALICE, "infisical.kms-key-1.")
+    with pytest.raises(
+        KekError,
+        match=_exact("the data key was wrapped under KMS key other, not the current one"),
+    ):
+        await kek.unwrap(ALICE, "infisical.other.abc")
+    with pytest.raises(KekError, match=_exact("the wrapped data key belongs to another user")):
+        await kek.unwrap(BOB, wrapped)
+
+
+async def test_the_ciphertext_after_the_key_id_goes_to_the_kms_whole(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kek, _ = _infisical(monkeypatch, _FakeKms())
+    payload = json.dumps({"owner": ALICE.binding().decode(), "key": b64encode(DATA_KEY).decode()})
+    kms = _RecordingKms(b64encode(payload.encode()).decode())
+    monkeypatch.setattr(kek._client, "kms", kms)
+
+    assert await kek.unwrap(ALICE, "infisical.kms-key-1.part-a.part-b") == DATA_KEY
+    assert kms.decrypted == ["part-a.part-b"]
+
+
+async def test_an_outage_names_the_error_class_and_a_valueless_answer_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kek, _ = _infisical(monkeypatch, _FakeKms([InfisicalError("down")]))
+    with pytest.raises(KekError, match=_exact("Infisical KMS is unreachable: InfisicalError")):
+        await kek.wrap(ALICE, DATA_KEY)
+
+    monkeypatch.setattr(kek._client, "kms", _RecordingKms(None))
+    with pytest.raises(KekError, match=_exact("Infisical KMS answered without a value")):
+        await kek.wrap(ALICE, DATA_KEY)
+
+
+async def test_one_login_serves_every_later_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    kek, auth = _infisical(monkeypatch, _FakeKms())
+
+    await kek.wrap(ALICE, DATA_KEY)
+    await kek.wrap(ALICE, DATA_KEY)
+
+    assert auth.logins == 1
+
+
+async def test_a_second_refused_session_is_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    kms = _FakeKms([APIError("expired", 401, {}), APIError("expired", 401, {})])
+    kek, auth = _infisical(monkeypatch, kms)
+
+    with pytest.raises(KekError, match=_exact("Infisical KMS refused the call (401)")):
+        await kek.wrap(ALICE, DATA_KEY)
+
+    assert (kms.calls, auth.logins) == (2, 2)
+
+
+def test_the_kek_for_an_infisical_wrap_is_the_one_for_the_key_id_it_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[str] = []
+    sentinel = object()
+
+    def fake(key_id: str) -> object:
+        asked.append(key_id)
+        return sentinel
+
+    monkeypatch.setattr(kek_module, "_infisical_kek", fake)
+
+    assert kek_for_wrapped("infisical.kms-key-1.cipher.text") is sentinel
+    assert asked == ["kms-key-1"]
+
+
+def _kms_settings(monkeypatch: pytest.MonkeyPatch, **overrides: str | None) -> None:
+    values: dict[str, str | None] = {
+        "VAULT_KMS_KEY_ID": "kms-key-1",
+        "INFISICAL_MACHINE_IDENTITY_CLIENT_ID": "id",
+        "INFISICAL_MACHINE_IDENTITY_CLIENT_SECRET": "secret",
+        "INFISICAL_HOST": "https://infisical.test",
+        "MCP_ENCRYPTION_KEY": None,
+    }
+    for name, value in {**values, **overrides}.items():
+        monkeypatch.setattr(settings, name, value)
+    monkeypatch.setattr(kek_module, "_infisical_keks", {})
+
+
+def test_the_current_kek_is_the_kms_key_when_set_and_one_client_serves_every_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _kms_settings(monkeypatch)
+
+    first = current_kek()
+
+    assert isinstance(first, InfisicalKek)
+    assert first.key_id == "kms-key-1"
+    assert current_kek() is first
+    assert kek_for_wrapped("infisical.kms-key-1.abc") is first
+
+
+def test_a_kms_key_without_its_machine_identity_fails_naming_both_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _kms_settings(monkeypatch, INFISICAL_MACHINE_IDENTITY_CLIENT_SECRET=None)
+
+    with pytest.raises(
+        KekError,
+        match=_exact(
+            "VAULT_KMS_KEY_ID is set but INFISICAL_MACHINE_IDENTITY_CLIENT_ID or "
+            "INFISICAL_MACHINE_IDENTITY_CLIENT_SECRET is not"
+        ),
+    ):
+        current_kek()
+
+
+class _RecordingKek:
+    """A KEK that records whose key it wrapped; the stored value is the key itself."""
+
+    name = "recording"
+    key_id = "recording"
+
+    def __init__(self, unwraps_to: bytes | None = None) -> None:
+        self.owners: list[DataKeyOwner] = []
+        self.unwraps_to = unwraps_to
+
+    async def wrap(self, owner: DataKeyOwner, data_key: bytes) -> str:
+        self.owners.append(owner)
+        self.stored = data_key
+        return "wrapped"
+
+    async def unwrap(self, owner: DataKeyOwner, wrapped: str) -> bytes:
+        self.owners.append(owner)
+        return self.unwraps_to or self.stored
+
+
+async def test_the_probe_wraps_a_throwaway_key_for_a_reserved_owner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    probe_kek_double = _RecordingKek()
+    monkeypatch.setattr(kek_module, "current_kek", lambda: probe_kek_double)
+    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", KEY_1)
+
+    await probe_kek()
+
+    assert probe_kek_double.owners == [DataKeyOwner("kek-probe", 1)] * 2
+    assert len(probe_kek_double.stored) == 32
+
+
+async def test_the_probe_fails_when_the_kek_hands_back_another_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(kek_module, "current_kek", lambda: _RecordingKek(unwraps_to=b"other"))
+    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", KEY_1)
+
+    with pytest.raises(
+        KekError, match=_exact("the recording KEK returned another key than it wrapped")
+    ):
+        await probe_kek()
+
+
+async def test_the_probe_runs_with_a_kms_key_and_no_env_key_and_skips_with_neither(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kek, _ = _infisical(monkeypatch, _FakeKms())
+    _kms_settings(monkeypatch)
+    monkeypatch.setattr(kek_module, "_infisical_kek", lambda _key_id: kek)
+    await probe_kek()
+    assert kek._logged_in
+
+    unused = _RecordingKek()
+    monkeypatch.setattr(kek_module, "current_kek", lambda: unused)
+    _kms_settings(monkeypatch, VAULT_KMS_KEY_ID=None)
+    await probe_kek()
+    assert unused.owners == []
+
+
+async def test_the_cached_kms_kek_logs_in_with_the_machine_identity_from_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _kms_settings(monkeypatch)
+    kek = current_kek()
+    assert isinstance(kek, InfisicalKek)
+    auth = _FakeAuth()
+    monkeypatch.setattr(kek._client, "kms", _FakeKms())
+    monkeypatch.setattr(kek._client, "auth", auth)
+
+    await kek.wrap(ALICE, DATA_KEY)
+
+    assert auth.logins == 1
