@@ -29,7 +29,8 @@ from app.models.connector_sdk import (
 )
 from app.services.connectors.rest_helper import REST_HELPER_ARGV
 
-_SUBCOMMAND_RE = re.compile(r"^[a-z][a-z0-9-]*$")
+# A word, or a TOPIC:COMMAND pair as heroku spells its subcommands (apps:info).
+_SUBCOMMAND_RE = re.compile(r"^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)?$")
 _WRITE_TYPE_WORDS = 2
 _HELP_FLAGS = frozenset({"--help", "-h", "--version"})
 _HELP_SUBCOMMAND = "help"

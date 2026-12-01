@@ -22,8 +22,10 @@ from app.models.connector_cards import (
 )
 from app.models.connector_models import (
     ConnectorSpec,
+    parse_connector_spec,
 )
 from app.models.integration_models import UserIntegrationDocument
+from app.services.connectors.commands import plan_call
 from app.services.connectors.connect import connect_connector
 from app.services.connectors.runner import RunnerKind, RunOutcome
 from app.services.connectors.service import (
@@ -284,3 +286,32 @@ def test_no_command_that_prints_secret_values_is_a_free_read(
 ) -> None:
     row = next(row for row in CLI_CONNECTORS if row.id == connector_id)
     assert not printing & set(row.spec["risk"]["read_commands"])
+
+
+# Who am I and what state is it in: each catalog CLI answers these without asking first.
+_IDENTITY_AND_STATUS = [
+    ("github-cli", ["auth", "status"]),
+    ("stripe-cli", ["whoami"]),
+    ("stripe-cli", ["version"]),
+    ("vercel-cli", ["whoami"]),
+    ("wrangler", ["whoami"]),
+    ("flyctl", ["auth", "whoami"]),
+    ("flyctl", ["version"]),
+    ("supabase-cli", ["whoami"]),
+    ("supabase-cli", ["status"]),
+    ("supabase-cli", ["services"]),
+    ("aws-cli", ["sts", "get-caller-identity"]),
+    ("aws-cli", ["configure", "list"]),
+    ("doppler-cli", ["me"]),
+    ("railway-cli", ["whoami"]),
+    ("heroku-cli", ["auth:whoami"]),
+]
+
+
+@pytest.mark.parametrize(("connector_id", "argv"), _IDENTITY_AND_STATUS)
+def test_an_identity_or_status_command_is_a_read_that_asks_nothing(
+    connector_id: str, argv: list[str]
+) -> None:
+    row = next(row for row in CLI_CONNECTORS if row.id == connector_id)
+
+    assert not plan_call(parse_connector_spec(row.spec), argv).writes
