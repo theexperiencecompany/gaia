@@ -110,10 +110,11 @@ def _verdict(result: ConnectorCallResult, tried: str) -> str | None:
     return None
 
 
-async def verify_problem(spec: ConnectorSpec) -> str | None:
+async def verify_problem(spec: ConnectorSpec, user_id: str | None = None) -> str | None:
     """Run the verify call once with a made-up key (or no sign-in); return what the drafter must fix, or None.
 
     None also when the check could not run (no sandbox, a runner that never started).
+    The run is the drafting user's: it takes one of their runner slots and its seconds.
     """
     try:
         plan_call(spec, spec.verify.args)
@@ -125,7 +126,7 @@ async def verify_problem(spec: ConnectorSpec) -> str | None:
     else:
         credential, tried = CliLoginCredential(files={}), _NO_SIGN_IN
     try:
-        result = await run_with_credential(spec, spec.verify.args, credential)
+        result = await run_with_credential(spec, spec.verify.args, credential, user_id=user_id)
     except InvalidConnectorKeyError as error:
         return (
             f"The verify call has no host to run against: {error}. With host_field, list the "

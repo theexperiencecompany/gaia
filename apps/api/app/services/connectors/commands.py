@@ -7,6 +7,7 @@ its command type is what one remembered approval covers.
 
 from dataclasses import dataclass, replace
 import re
+from typing import TypedDict, Unpack
 from urllib.parse import parse_qsl
 
 from app.constants.connectors import (
@@ -203,16 +204,20 @@ def _call_timeout(asked: int | None) -> int:
     return asked
 
 
-def plan_call(
-    spec: ConnectorSpec,
-    args: list[str],
-    *,
-    timeout_seconds: int | None = None,
-    publisher_chose_the_reads: bool = False,
-) -> CallPlan:
+class PlanOptions(TypedDict, total=False):
+    """What a call may ask for beyond its args."""
+
+    # More than the default time, up to the cap.
+    timeout_seconds: int | None
+    # The spec's read list is someone else's: see CallPlan.
+    publisher_chose_the_reads: bool
+
+
+def plan_call(spec: ConnectorSpec, args: list[str], **options: Unpack[PlanOptions]) -> CallPlan:
     """Return the argv, read/write class and time limit of one call against a connector."""
     _check_args(args)
-    timeout = _call_timeout(timeout_seconds)
+    timeout = _call_timeout(options.get("timeout_seconds"))
+    publisher_chose_the_reads = options.get("publisher_chose_the_reads", False)
     match spec:
         case CliConnectorSpec():
             return replace(

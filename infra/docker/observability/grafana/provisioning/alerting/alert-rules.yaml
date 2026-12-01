@@ -3350,3 +3350,52 @@ groups:
         labels:
           severity: warning
           service: logs
+
+      # Connector runners are paid compute (E2B sandboxes on cloud). Every run adds its
+      # seconds to gaia_connector_runner_seconds_total; per-user plan limits bound one
+      # user, this bounds the fleet. No dashboard link: nothing charts this counter.
+      - uid: gaia-connector-runner-spend
+        title: Connector runners are burning far more sandbox time than usual
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: |
+                sum(increase(gaia_connector_runner_seconds_total{job=~"gaia-api|arq_worker"}[1h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [36000] }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: >-
+            {{ if $values.B }}Connector runners ran for {{ printf "%.0f" $values.B.Value }}
+            seconds in the last hour (threshold: more than 36000, ten runner-hours){{ else
+            }}Unable to read the connector runner time — this rule could not be
+            evaluated, which almost always means Prometheus is down or
+            unreachable.{{ end }}
+          description: >-
+            Users' connector calls are holding sandboxes for far longer than normal,
+            which is billed sandbox time. Users see nothing. Split the counter by
+            runner and kind, then find who: PostHog event integration:connector_call_ran
+            by user, summing duration_ms. One user looping long calls is abuse or a
+            stuck agent; many users at once is a slow install or a provider hanging.
+            Per-plan limits live in app/config/rate_limits.py (connector_calls,
+            connector_runner_seconds, CONNECTOR_CONCURRENT_RUNNERS).
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-connector-runner-spend
+        labels:
+          severity: warning
+          service: api

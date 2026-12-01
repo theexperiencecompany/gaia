@@ -42,6 +42,7 @@ from app.services.connectors.runner import (
     CaptureLimitError,
     LoginOutput,
     RunnerFile,
+    RunnerKind,
     RunnerNotReadyError,
     RunOutcome,
     RunRequest,
@@ -67,6 +68,8 @@ _CAPTURE_DEPTH = 8
 
 class E2BConnectorRunner:
     """Run each connector call, or one login, in its own throwaway E2B sandbox."""
+
+    kind = RunnerKind.E2B
 
     async def run(self, request: RunRequest) -> RunResult:
         started = time.monotonic()

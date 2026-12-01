@@ -60,6 +60,13 @@ class RunRequest:
     capture_paths: tuple[str, ...] = ()
 
 
+class RunnerKind(StrEnum):
+    """Which backend ran a call: what its runner time is charged and charted by."""
+
+    E2B = "e2b"
+    DOCKER = "docker"
+
+
 class RunOutcome(StrEnum):
     OK = "ok"
     EXIT_NONZERO = "exit_nonzero"
@@ -119,6 +126,8 @@ class LoginSession(Protocol):
 
 
 class ConnectorRunner(Protocol):
+    kind: RunnerKind
+
     async def run(self, request: RunRequest) -> RunResult: ...
 
     def login(self, request: RunRequest) -> AbstractAsyncContextManager[LoginSession]:

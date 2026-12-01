@@ -906,11 +906,11 @@ class TestEnforceFeatureLimit:
             ) as check,
             patch("app.decorators.rate_limiting.log") as log,
         ):
-            await rl._enforce_feature_limit(USER_ID, "generate_image")
+            await rl.enforce_tool_limit(USER_ID, "generate_image")
 
         get_plan.assert_awaited_once_with(USER_ID)
         check.assert_awaited_once_with(
-            user_id=USER_ID, feature_key="generate_image", user_plan=PlanType.PRO
+            user_id=USER_ID, feature_key="generate_image", user_plan=PlanType.PRO, amount=1
         )
         stored = rl.rate_limit_context.get()
         assert stored == {
@@ -937,7 +937,7 @@ class TestEnforceFeatureLimit:
             patch("app.decorators.rate_limiting.log") as log,
             pytest.raises(RuntimeError, match="redis down"),
         ):
-            await rl._enforce_feature_limit(USER_ID, "generate_image")
+            await rl.enforce_tool_limit(USER_ID, "generate_image")
 
         log.error.assert_called_once_with(
             f"{LogTag.API} Rate limiting failed",

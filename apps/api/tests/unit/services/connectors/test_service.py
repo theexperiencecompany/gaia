@@ -22,7 +22,7 @@ from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import Integration
 from app.services.connectors.binding import bind
 from app.services.connectors.catalog_guess import catalog_connectors_named
-from app.services.connectors.runner import RunnerFile, RunOutcome, RunRequest, RunResult
+from app.services.connectors.runner import RunnerFile, RunnerKind, RunOutcome, RunRequest, RunResult
 from app.services.connectors.scripts.gaia_rest import AUTH_ENV, BASE_URL_ENV
 from app.services.connectors.service import (
     CallFailure,
@@ -51,6 +51,8 @@ CONNECTOR_ID = "c0ffee00-0000-4000-8000-000000000009"
 
 
 class _RecordingRunner:
+    kind = RunnerKind.E2B
+
     def __init__(self, result: RunResult) -> None:
         self.result = result
         self.requests: list[RunRequest] = []
@@ -362,6 +364,7 @@ async def test_a_failed_call_reports_its_outcome_exit_code_and_cost() -> None:
         output_capped=True,
         duration_ms=1234,
         command="gh issue create",
+        runner=RunnerKind.E2B,
     )
 
 
@@ -640,3 +643,22 @@ def test_a_script_install_opens_the_install_phase_of_its_run_request() -> None:
 
     assert (request(scripted).install_open, request(plain).install_open) == (True, False)
     assert request(scripted).install_hosts == ()
+
+
+async def test_a_users_run_is_metered_and_a_run_with_no_user_is_not() -> None:
+    spec = make_connector_spec("cli")
+    runner = _RecordingRunner(_ok("{}"))
+    metered = AsyncMock(return_value=_ok("{}"))
+    with (
+        patch(f"{MODULE}.get_connector_runner", AsyncMock(return_value=runner)),
+        patch(f"{MODULE}.metered_run", metered),
+        patch(f"{MODULE}.log"),
+    ):
+        mine = await run_with_credential(spec, ["api", "user"], key_of(spec, SECRET), user_id=OWNER)
+        await run_with_credential(spec, ["api", "user"], key_of(spec, SECRET))
+
+    user_id, used_runner, kind, request = metered.await_args.args
+    assert (user_id, used_runner, kind) == (OWNER, runner, spec.kind)
+    assert request.argv == ("gh", "api", "user")
+    assert metered.await_count == 1 and len(runner.requests) == 1
+    assert mine.runner is RunnerKind.E2B

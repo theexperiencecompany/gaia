@@ -2,9 +2,11 @@
 
 A script install runs before any key exists and is built once; a user's own host joins their
 calls alone and is refused the moment it stops resolving to a public address; a call that asks
-for more than the default time asks first and then outlives the default.
+for more than the default time asks first and then outlives the default; a free user runs one
+call at a time and every run is charged its runner seconds.
 """
 
+import asyncio
 import json
 import subprocess
 import time
@@ -16,7 +18,14 @@ from tests.e2e.connectors.provider_sim import GITLAB_OWN_HOST, KEYS, ProviderSim
 from tests.unit.services.hil.conftest import make_request
 
 from app.agents.tools.connector_tools import run_connector
-from app.constants.connectors import CONNECTOR_CALL_TIMEOUT_SECONDS, RUN_CONNECTOR_TOOL
+from app.api.v1.middleware.tiered_rate_limiter import tiered_limiter
+from app.config.rate_limits import RateLimitPeriod
+from app.constants.connectors import (
+    CONNECTOR_CALL_TIMEOUT_SECONDS,
+    CONNECTOR_RUNNER_SECONDS_FEATURE,
+    RUN_CONNECTOR_TOOL,
+)
+from app.db.redis import redis_cache
 from app.services.connectors.connect import connect_connector
 from app.services.connectors.docker_runner import connector_image
 from app.services.connectors.service import load_connector
@@ -164,3 +173,32 @@ async def test_a_call_asking_for_more_time_asks_first_then_outlives_the_default(
 
     assert f"waited {seconds}" in waited
     assert elapsed > CONNECTOR_CALL_TIMEOUT_SECONDS
+
+
+@pytest.mark.parametrize("connector_id", [SCRIPTED], ids=["plausible-script"])
+async def test_a_free_user_runs_one_call_at_a_time_and_is_charged_the_seconds_each_took(
+    connector_id: str, user_id: str, journey_sim: ProviderSim
+) -> None:
+    case = CASES[connector_id]
+    connected = await connect_connector(user_id, connector_id, case.fields)
+    assert connected.status == "connected", connected.error
+    day = tiered_limiter._get_redis_key(
+        user_id, CONNECTOR_RUNNER_SECONDS_FEATURE, RateLimitPeriod.DAY
+    )
+    after_connect = int(await redis_cache.get(day, int) or 0)
+
+    first, second = await asyncio.gather(
+        _run(user_id, connector_id, ["wait", "6"]),
+        _run(user_id, connector_id, ["wait", "6"]),
+    )
+
+    answers = sorted(str(message.content) for message in (first, second))
+    assert answers[0].startswith(
+        "Not run: 1 connector call already running, the most this plan runs at once."
+    )
+    assert "waited 6" in answers[1]
+    # The verify call of the connect was charged, then the one call that ran: at least its 6 s.
+    assert after_connect >= 1
+    assert int(await redis_cache.get(day, int) or 0) >= after_connect + 6
+    # The slot is free again once the run ended.
+    assert "waited 1" in _stdout(await _run(user_id, connector_id, ["wait", "1"]))

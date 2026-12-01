@@ -340,5 +340,9 @@ class IntegrationConnectorCallRan(ServerEvent):
     is_write: bool
     ok: bool
     failure: Literal["auth", "install", "timeout", "runner", "exit"] | None = None
+    #: The runner's whole time: the install or its cache restore, then the call.
     duration_ms: int
     output_capped: bool
+    runner: Literal["e2b", "docker"]
+    #: The call asked for more than the default time, which the user approved.
+    ran_long: bool

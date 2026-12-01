@@ -108,4 +108,8 @@ to print or reveal the credential.
 A call gets 90 seconds. For one that truly needs longer (a deploy, a build, a
 large export), pass timeout_seconds, up to 900: the user is asked to approve it
 every time, so say why it needs the time. Nothing persists between calls.
+
+Calls and runner time are counted against the user's plan. When a call is refused
+for a limit ("Not run: ..." or a rate limit), tell the user plainly what was hit
+and when it resets; do not retry it.
 """

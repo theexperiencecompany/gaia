@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
+import json
 from typing import Any
 
 from e2b import AsyncSandbox, CommandExitException, CommandResult, SandboxException
@@ -10,14 +11,16 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.connectors import (
+    CONNECTOR_INSTALL_CACHE_KEY,
     CONNECTOR_INSTALL_SCRIPT_PATH,
     CONNECTOR_INSTALL_TIMEOUT_SECONDS,
     CONNECTOR_RAW_OUTPUT_MAX_BYTES,
     CONNECTOR_RUNNER_SLACK_SECONDS,
 )
 from app.constants.sandbox import SANDBOX_USER_HOME
+from app.db.redis import redis_cache
 from app.models.connector_models import InstallPackage, PackageManager
-from app.services.connectors import e2b_runner
+from app.services.connectors import e2b_runner, install_cache
 from app.services.connectors.e2b_runner import E2BConnectorRunner
 from app.services.connectors.install import install_script
 from app.services.connectors.rest_helper import REST_HELPER_PATH, REST_HELPER_SOURCE
@@ -649,3 +652,53 @@ async def test_a_failed_install_is_never_snapshotted(
     assert result.outcome is RunOutcome.INSTALL_FAILED
     assert "create_snapshot" not in _names(events)
     assert events[-1] == ("kill", None)
+
+
+async def _cache_index() -> dict[str, dict[str, Any]]:
+    raw = await redis_cache.client.hgetall(CONNECTOR_INSTALL_CACHE_KEY)
+    return {key: json.loads(value) for key, value in raw.items()}
+
+
+async def test_the_snapshot_is_indexed_under_the_cluster_template_and_script_and_stays_after_use(
+    monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]], snapshots: list[str]
+) -> None:
+    _patch(monkeypatch, events, _Script(exit_codes=[0] * 9, stdout_chunks=[_RAN]))
+    key = install_cache.snapshot_key(
+        _DOMAIN, settings.E2B_CONNECTOR_TEMPLATE, install_script((_PIP,))
+    )
+
+    await E2BConnectorRunner().run(_request())
+    assert {k: v["snapshot_id"] for k, v in (await _cache_index()).items()} == {key: "snap-1"}
+
+    await E2BConnectorRunner().run(_request())
+    assert {k: v["snapshot_id"] for k, v in (await _cache_index()).items()} == {key: "snap-1"}
+    events.clear()
+    await E2BConnectorRunner().run(_request())
+    assert events[0][1]["template"] == "snap-1"
+
+
+async def test_the_loser_of_two_concurrent_first_calls_deletes_its_snapshot_on_its_own_cluster(
+    monkeypatch: pytest.MonkeyPatch, events: list[tuple[str, Any]], snapshots: list[str]
+) -> None:
+    _patch(monkeypatch, events, _Script(exit_codes=[0] * 3, stdout_chunks=[_RAN]))
+    key = install_cache.snapshot_key(
+        _DOMAIN, settings.E2B_CONNECTOR_TEMPLATE, install_script((_PIP,))
+    )
+    deleted: list[dict[str, Any]] = []
+
+    async def other_call_wins(self: _Sandbox) -> _Snapshot:
+        await install_cache.store(key, "snap-winner", E2BAccess("e2b_test", _DOMAIN))
+        return _Snapshot("snap-loser")
+
+    async def delete_snapshot(snapshot_id: str, **opts: Any) -> bool:
+        deleted.append({"snapshot_id": snapshot_id, **opts})
+        return True
+
+    monkeypatch.setattr(_Sandbox, "create_snapshot", other_call_wins, raising=False)
+    monkeypatch.setattr(AsyncSandbox, "delete_snapshot", delete_snapshot)
+
+    result = await E2BConnectorRunner().run(_request())
+
+    assert result.outcome is RunOutcome.OK
+    assert deleted == [{"snapshot_id": "snap-loser", "api_key": "e2b_test", "domain": _DOMAIN}]
+    assert (await _cache_index())[key]["snapshot_id"] == "snap-winner"

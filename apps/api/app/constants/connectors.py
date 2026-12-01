@@ -188,6 +188,14 @@ CONNECTOR_NO_SANDBOX_MESSAGE: Final = (
     "Connectors need a code sandbox: add an E2B key or run `gaia up --code-sandbox`"
 )
 
+# The usage features a connector run is counted and charged under (limits: app/config/rate_limits.py).
+CONNECTOR_CALLS_FEATURE: Final = "connector_calls"
+CONNECTOR_RUNNER_SECONDS_FEATURE: Final = "connector_runner_seconds"
+# What a refusal for too many runners at once is recorded as.
+CONNECTOR_CONCURRENT_RUNNERS_FEATURE: Final = "connector_concurrent_runners"
+# One hash per user of their live runs and when each must have ended.
+CONNECTOR_RUNNING_KEY_PREFIX: Final = "connector:running"
+
 # How the HIL gate keys a connector call's remembered approval.
 CONNECTOR_HIL_KEY_PREFIX: Final = "connector:"
 # The command type every SDK script call shares: a script cannot be classified.

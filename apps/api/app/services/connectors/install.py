@@ -59,7 +59,10 @@ _ARCHIVE_SUFFIXES = (
 
 
 def install_hosts(packages: Sequence[InstallPackage]) -> tuple[str, ...]:
-    """Return every host the install script may reach, sorted and without repeats."""
+    """Return every host the install script may reach, sorted and without repeats.
+
+    A script package names none: its downloads are its own (see install_is_open).
+    """
     hosts: set[str] = set()
     for package in packages:
         match package.manager:
@@ -72,9 +75,6 @@ def install_hosts(packages: Sequence[InstallPackage]) -> tuple[str, ...]:
             case PackageManager.BINARY:
                 host = _binary_url_host(package)
                 hosts.update((host, *BINARY_REDIRECT_HOSTS.get(host, ())))
-            case PackageManager.SCRIPT:
-                # Its commands download from wherever they name: see install_is_open.
-                pass
     return tuple(sorted(hosts))
 
 

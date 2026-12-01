@@ -21,12 +21,14 @@ from unittest.mock import patch
 import pytest
 
 from app.config.rate_limits import (
+    CONNECTOR_CONCURRENT_RUNNERS,
     FEATURE_LIMITS,
     FeatureInfo,
     RateLimitConfig,
     RateLimitPeriod,
     TieredRateLimits,
     billing_month_window,
+    connector_concurrent_runners,
     derive_pro_benefits,
     get_feature_info,
     get_feature_limits,
@@ -178,6 +180,8 @@ class TestFeatureLimits:
         "memory",
         "sandbox_creation",
         "bash_execution",
+        "connector_calls",
+        "connector_runner_seconds",
         "workspace_read",
         "workspace_write",
         "workspace_edit",
@@ -690,3 +694,20 @@ class TestBillingMonthWindow:
 
     def test_no_billing_day_falls_back_to_the_calendar_month(self) -> None:
         assert billing_month_window(None, _utc(2026, 11, 20)) == ("202611", _utc(2026, 12, 1))
+
+
+def test_connector_limits_are_the_conservative_defaults_each_plan_starts_with() -> None:
+    calls = FEATURE_LIMITS["connector_calls"]
+    seconds = FEATURE_LIMITS["connector_runner_seconds"]
+
+    assert (calls.free.day, calls.free.month) == (20, 200)
+    assert (calls.pro.day, calls.pro.month) == (1000, 20000)
+    assert (seconds.free.day, seconds.free.month) == (900, 9000)
+    assert (seconds.pro.day, seconds.pro.month) == (14400, 216000)
+    assert seconds.counts_as_activity is False and calls.counts_as_activity is True
+
+
+def test_a_plan_runs_a_fixed_number_of_connector_runners_at_once() -> None:
+    assert connector_concurrent_runners(PlanType.FREE) == 1
+    assert connector_concurrent_runners(PlanType.PRO) == 4
+    assert CONNECTOR_CONCURRENT_RUNNERS == {PlanType.FREE: 1, PlanType.PRO: 4}

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 import re
 import shlex
+from typing import Unpack
 
 from app.constants.connectors import (
     CONNECTOR_STDERR_HEAD_BYTES,
@@ -20,10 +21,12 @@ from app.models.connector_auth import (
 from app.models.connector_models import CliConnectorSpec, ConnectorSpec
 from app.models.connector_terminal import ConnectorTerminal
 from app.services.connectors.binding import Binding, bind, refreshed_login, secrets_in_file
-from app.services.connectors.commands import plan_call
+from app.services.connectors.commands import PlanOptions, plan_call
 from app.services.connectors.install import install_hosts, install_is_open
+from app.services.connectors.limits import metered_run
 from app.services.connectors.runner import (
     ConnectorRunner,
+    RunnerKind,
     RunOutcome,
     RunRequest,
     RunResult,
@@ -80,6 +83,8 @@ class ConnectorCallResult:
     duration_ms: int
     # What the user may read of the call, scrubbed like the output.
     command: str
+    # Which backend ran it.
+    runner: RunnerKind
     # The login as the CLI rewrote it during the call, for the caller to store.
     refreshed: CliLoginCredential | None = None
 
@@ -180,21 +185,25 @@ async def run_with_credential(
     args: list[str],
     credential: ConnectorCredential,
     *,
-    timeout_seconds: int | None = None,
-    publisher_chose_the_reads: bool = False,
+    user_id: str | None = None,
     runner: ConnectorRunner | None = None,
+    **options: Unpack[PlanOptions],
 ) -> ConnectorCallResult:
-    """Run one call in a fresh runner (this deployment's, unless one is named) with the credential scrubbed out."""
-    plan = plan_call(
-        spec,
-        args,
-        timeout_seconds=timeout_seconds,
-        publisher_chose_the_reads=publisher_chose_the_reads,
-    )
+    """Run one call in a fresh runner (this deployment's, unless one is named) with the credential scrubbed out.
+
+    With a user_id the run takes one of that user's runner slots and its seconds are charged
+    to them; raises ConnectorBusyError when their slots are full. Without one (the catalog's
+    own conformance runs) nothing is counted.
+    """
+    plan = plan_call(spec, args, **options)
     binding = bind(spec, credential)
     await assert_public_hosts(binding.user_hosts)
     chosen = runner or await get_connector_runner()
-    result = await chosen.run(build_run_request(spec, plan.argv, binding, plan.timeout_seconds))
+    request = build_run_request(spec, plan.argv, binding, plan.timeout_seconds)
+    if user_id is None:
+        result = await chosen.run(request)
+    else:
+        result = await metered_run(user_id, chosen, spec.kind, request)
     refreshed = refreshed_login(credential, result.captured)
     # A token the CLI wrote during this call is as secret as the one it started with.
     rewritten = [
@@ -229,5 +238,6 @@ async def run_with_credential(
         output_capped=result.output_capped,
         duration_ms=result.duration_ms,
         command=command,
+        runner=chosen.kind,
         refreshed=refreshed,
     )

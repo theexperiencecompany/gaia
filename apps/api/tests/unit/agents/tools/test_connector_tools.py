@@ -11,6 +11,7 @@ import pytest
 from app.agents.tools.connector_tools import define_connector, run_connector
 from app.constants.connectors import CONNECTOR_NO_SANDBOX_MESSAGE
 from app.constants.integrations import ConnectMode, IntegrationStatus
+from app.decorators import LangChainRateLimitError
 from app.models.connector_auth import (
     CliLoginCredential,
     ConnectorCredential,
@@ -19,7 +20,8 @@ from app.models.connector_auth import (
 )
 from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import UserIntegrationDocument
-from app.services.connectors.runner import RunOutcome
+from app.services.connectors.limits import ConnectorBusyError
+from app.services.connectors.runner import RunnerKind, RunOutcome
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import CallFailure, ConnectorCallResult
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
@@ -71,6 +73,7 @@ def _ran(stdout: str, refreshed: CliLoginCredential | None = None) -> ConnectorC
         output_capped=False,
         duration_ms=5,
         command="curl /domains",
+        runner=RunnerKind.E2B,
         refreshed=refreshed,
     )
 
@@ -86,6 +89,7 @@ def _failed(failure: CallFailure, *, capped: bool = False) -> ConnectorCallResul
         output_capped=capped,
         duration_ms=40,
         command="curl /domains",
+        runner=RunnerKind.E2B,
     )
 
 
@@ -181,7 +185,8 @@ async def _call(
                     **_EXTRA_ARGS,
                 },
             },
-            config={"configurable": {"user_id": USER_ID}},
+            # As a real run carries it: the configurable for the tool, the metadata for its limit.
+            config={"configurable": {"user_id": USER_ID}, "metadata": {"user_id": USER_ID}},
         )
     return _Called(**{**called.__dict__, "out": answer.content, "artifact": answer.artifact})
 
@@ -200,6 +205,7 @@ async def test_the_call_args_reach_the_runner_through_the_tool_schema() -> None:
         RESEND,
         ["GET", "/domains"],
         KeyCredential(values={"api_key": "re_key"}),
+        user_id=USER_ID,
         timeout_seconds=None,
         publisher_chose_the_reads=False,
     )
@@ -218,6 +224,7 @@ async def test_a_cli_spec_someone_else_wrote_runs_with_its_reads_marked_as_their
         GH_LOGIN,
         GH_LOGIN.verify.args,
         login,
+        user_id=USER_ID,
         timeout_seconds=None,
         publisher_chose_the_reads=publisher_chose,
     )
@@ -263,6 +270,7 @@ async def test_a_connection_that_approved_this_exact_spec_runs_without_asking() 
         RESEND,
         ["GET", "/domains"],
         RESEND_KEY,
+        user_id=USER_ID,
         timeout_seconds=None,
         publisher_chose_the_reads=False,
     )
@@ -336,6 +344,8 @@ async def test_a_failed_capped_call_tells_the_model_why_and_how_to_narrow_it() -
             failure="exit",
             duration_ms=40,
             output_capped=True,
+            runner="e2b",
+            ran_long=False,
         ),
     )
 
@@ -357,6 +367,8 @@ async def test_a_succeeded_call_carries_no_failure_and_keeps_its_text_unescaped(
             failure=None,
             duration_ms=5,
             output_capped=False,
+            runner="e2b",
+            ran_long=False,
         ),
     )
 
@@ -373,6 +385,7 @@ async def test_a_key_refused_again_by_the_verify_call_expires_and_asks_to_reconn
 
     assert called.out == "connect card shown"
     assert called.run.await_args_list[1].args == (RESEND, RESEND.verify.args, RESEND_KEY)
+    assert called.run.await_args_list[1].kwargs == {"user_id": USER_ID}
     called.expire.assert_awaited_once_with(
         USER_ID,
         CONNECTOR_ID,
@@ -444,7 +457,7 @@ async def test_a_draft_whose_verify_call_fails_its_self_check_is_not_saved() -> 
     defined = await _define("The verify call succeeded with a made-up key.")
 
     assert defined.answer == "Not saved: The verify call succeeded with a made-up key."
-    defined.verify.assert_awaited_once_with(RESEND)
+    defined.verify.assert_awaited_once_with(RESEND, USER_ID)
     defined.save.assert_not_awaited()
 
 
@@ -472,3 +485,77 @@ async def test_a_call_whose_own_host_is_no_longer_public_says_why_and_counts_no_
     assert called.out == "Not run: GAIA can't reach gitlab.mycompany.com: it must be public"
     assert called.artifact is None
     called.capture.assert_not_called()
+
+
+async def test_a_call_past_the_users_concurrent_runs_says_so_and_counts_no_run() -> None:
+    called = await _call(RESEND, RESEND_KEY, ConnectorBusyError(1))
+
+    assert called.out == (
+        "Not run: 1 connector call already running, the most this plan runs at once. "
+        "Wait for one to finish, then try again. Tell the user."
+    )
+    assert called.artifact is None
+    called.capture.assert_not_called()
+
+
+async def test_a_call_is_counted_against_the_plan_and_checked_for_spent_runner_time() -> None:
+    counted = AsyncMock()
+    checked = AsyncMock()
+    with (
+        patch("app.decorators.rate_limiting.enforce_tool_limit", counted),
+        patch(f"{MODULE}.enforce_tool_limit", checked),
+    ):
+        await _call(RESEND, RESEND_KEY, _ran("{}"))
+
+    counted.assert_awaited_once_with(USER_ID, "connector_calls")
+    checked.assert_awaited_once_with(USER_ID, "connector_runner_seconds", amount=0)
+
+
+async def test_a_spent_window_refuses_the_call_before_any_runner_starts() -> None:
+    spent = LangChainRateLimitError(feature="connector_runner_seconds")
+    with (
+        patch(f"{MODULE}.enforce_tool_limit", AsyncMock(side_effect=spent)),
+        pytest.raises(LangChainRateLimitError) as refused,
+    ):
+        await _call(RESEND, RESEND_KEY, _ran("{}"))
+
+    assert "Rate limit exceeded for connector_runner_seconds" in str(refused.value)
+
+
+async def test_a_long_calls_event_says_it_ran_long_and_on_which_runner() -> None:
+    with patch.dict(_EXTRA_ARGS, {"timeout_seconds": 91}):
+        long = await _call(RESEND, RESEND_KEY, _ran("{}"))
+    with patch.dict(_EXTRA_ARGS, {"timeout_seconds": 90}):
+        at_default = await _call(RESEND, RESEND_KEY, _ran("{}"))
+
+    event = long.capture.call_args.args[1]
+    assert (event.ran_long, event.runner) == (True, "e2b")
+    assert at_default.capture.call_args.args[1].ran_long is False
+
+
+async def test_a_revoked_key_recheck_with_no_free_slot_leaves_the_failed_answer_standing() -> None:
+    called = await _call(RESEND, RESEND_KEY, _failed(CallFailure.AUTH), ConnectorBusyError(1))
+
+    assert json.loads(called.out)["failure"] == "auth"
+    called.expire.assert_not_awaited()
+
+
+async def test_a_draft_checked_while_the_users_runners_are_busy_is_not_saved_and_says_why() -> None:
+    busy = AsyncMock(side_effect=ConnectorBusyError(4))
+    save = AsyncMock()
+    with (
+        patch(f"{MODULE}.verify_problem", busy),
+        patch(f"{MODULE}.save_connector", save),
+        patch(f"{MODULE}.integrations_for_provider", MagicMock(return_value=[])),
+        patch(f"{MODULE}.log"),
+    ):
+        answer = await define_connector.ainvoke(
+            {"name": "Resend", "description": "Email. Send mail.", "spec": RESEND.model_dump()},
+            config={"configurable": {"user_id": USER_ID}},
+        )
+
+    assert answer == (
+        "Not saved: 4 connector calls already running, the most this plan runs at once. "
+        "Wait for one to finish, then try again. Tell the user."
+    )
+    save.assert_not_awaited()

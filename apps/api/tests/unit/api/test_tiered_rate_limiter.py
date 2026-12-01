@@ -755,7 +755,9 @@ class TestUpsellOnExceed:
         self.redis = AsyncMock()
         self.limiter.redis = self.redis
 
-    async def _exceed(self, **kwargs: LimitHitOrigin) -> tuple[MagicMock, AsyncMock, AsyncMock]:
+    async def _exceed(
+        self, origin: LimitHitOrigin | None = None
+    ) -> tuple[MagicMock, AsyncMock, AsyncMock]:
         """Trip the plan gate for a FREE user, run the spawned upsell inline."""
         from app.config.rate_limits import RateLimitConfig
 
@@ -775,7 +777,7 @@ class TestUpsellOnExceed:
         ):
             with pytest.raises(RateLimitExceededException):
                 await self.limiter.check_and_increment(
-                    USER_ID, "chat_messages", PlanType.FREE, **kwargs
+                    USER_ID, "chat_messages", PlanType.FREE, origin=origin
                 )
             for coro in spawned:
                 await coro
@@ -799,3 +801,90 @@ class TestUpsellOnExceed:
         )
         paused_email.assert_awaited_once_with(USER_ID)
         upsell_email.assert_not_awaited()
+
+
+_SECONDS = "connector_runner_seconds"
+
+
+def _noop_logged_task(name: str, coro: Coroutine[object, object, object], **_: object) -> None:
+    coro.close()
+
+
+@pytest.mark.usefixtures("fake_redis")
+class TestChargedByAmount:
+    """A feature charged after the fact: checked with amount 0, charged with record_usage."""
+
+    def setup_method(self) -> None:
+        self.limiter = TieredRateLimiter()
+
+    async def _used(self, period: RateLimitPeriod) -> int:
+        key = self.limiter._get_redis_key(USER_ID, _SECONDS, period)
+        return int(await self.limiter.redis.get(key, int) or 0)
+
+    async def test_record_usage_adds_the_amount_to_the_day_and_the_month_and_never_refuses(
+        self,
+    ) -> None:
+        with patch(f"{MODULE}.spawn_logged_task", side_effect=_noop_logged_task) as synced:
+            await self.limiter.record_usage(USER_ID, _SECONDS, PlanType.FREE, 600)
+            await self.limiter.record_usage(USER_ID, _SECONDS, PlanType.FREE, 600)
+
+        assert await self._used(RateLimitPeriod.DAY) == 1200
+        assert await self._used(RateLimitPeriod.MONTH) == 1200
+        assert synced.call_count == 2
+        assert synced.call_args.args[0] == "usage_sync"
+        assert synced.call_args.kwargs["feature_key"] == _SECONDS
+
+    @pytest.mark.parametrize("amount", [0, -3])
+    async def test_recording_nothing_touches_no_counter(self, amount: int) -> None:
+        with patch(f"{MODULE}.spawn_logged_task", side_effect=_noop_logged_task) as synced:
+            await self.limiter.record_usage(USER_ID, _SECONDS, PlanType.FREE, amount)
+
+        assert await self._used(RateLimitPeriod.DAY) == 0
+        synced.assert_not_called()
+
+    async def test_a_recorded_counter_expires_with_its_window(self) -> None:
+        with patch(f"{MODULE}.spawn_logged_task", side_effect=_noop_logged_task):
+            await self.limiter.record_usage(USER_ID, _SECONDS, PlanType.FREE, 5)
+
+        assert self.limiter.redis.redis is not None
+        day = self.limiter._get_redis_key(USER_ID, _SECONDS, RateLimitPeriod.DAY)
+        month = self.limiter._get_redis_key(USER_ID, _SECONDS, RateLimitPeriod.MONTH)
+        assert 0 < await self.limiter.redis.redis.ttl(day) <= 86_400
+        assert await self.limiter.redis.redis.ttl(month) > 0
+
+    async def test_a_check_of_amount_zero_counts_nothing_and_refuses_once_the_day_is_spent(
+        self,
+    ) -> None:
+        with (
+            patch(f"{MODULE}.spawn_logged_task", side_effect=_noop_logged_task),
+            patch(f"{MODULE}.spawn_background_task", side_effect=_noop_create_task),
+            patch(f"{MODULE}.capture_limit_hit"),
+            patch(f"{MODULE}.schedule_limit_upsell"),
+        ):
+            before = await self.limiter.check_and_increment(
+                USER_ID, _SECONDS, PlanType.FREE, amount=0
+            )
+            await self.limiter.record_usage(USER_ID, _SECONDS, PlanType.FREE, 899)
+            await self.limiter.check_and_increment(USER_ID, _SECONDS, PlanType.FREE, amount=0)
+            assert await self._used(RateLimitPeriod.DAY) == 899
+            await self.limiter.record_usage(USER_ID, _SECONDS, PlanType.FREE, 1)
+            with pytest.raises(RateLimitExceededException):
+                await self.limiter.check_and_increment(USER_ID, _SECONDS, PlanType.FREE, amount=0)
+            # The paid plan's day is far from spent at the same count.
+            await self.limiter.check_and_increment(USER_ID, _SECONDS, PlanType.PRO, amount=0)
+
+        assert before["day"].used == 0 and before["day"].limit == 900
+        assert await self._used(RateLimitPeriod.DAY) == 900
+
+    async def test_a_use_counts_its_amount_in_both_windows(self) -> None:
+        with (
+            patch(f"{MODULE}.spawn_logged_task", side_effect=_noop_logged_task),
+            patch(f"{MODULE}.spawn_background_task", side_effect=_noop_create_task),
+        ):
+            await self.limiter.check_and_increment(USER_ID, _SECONDS, PlanType.FREE, amount=7)
+            await self.limiter.check_and_increment(USER_ID, "connector_calls", PlanType.FREE)
+
+        assert await self._used(RateLimitPeriod.DAY) == 7
+        assert await self._used(RateLimitPeriod.MONTH) == 7
+        calls = self.limiter._get_redis_key(USER_ID, "connector_calls", RateLimitPeriod.DAY)
+        assert int(await self.limiter.redis.get(calls, int) or 0) == 1

@@ -20,7 +20,8 @@ from app.services.connectors.connect import (
     extract_identity,
     failure_copy,
 )
-from app.services.connectors.runner import RunOutcome, RunRequest, RunResult
+from app.services.connectors.limits import ConnectorBusyError
+from app.services.connectors.runner import RunnerKind, RunOutcome, RunRequest, RunResult
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import CallFailure
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
@@ -71,6 +72,8 @@ def test_identity_reads_a_json_path_or_a_regex_group() -> None:
 
 
 class _Runner:
+    kind = RunnerKind.E2B
+
     def __init__(self, result: RunResult) -> None:
         self.result = result
         self.requests: list[RunRequest] = []
@@ -457,3 +460,15 @@ async def test_a_connect_that_fails_after_storing_the_credential_deletes_it(fail
     deleted_for, deleted_connector = deleted.call_args.args
     assert (deleted_for.user_id, deleted_connector) == (USER_ID, CONNECTOR_ID)
     patched.publish_connected.assert_not_awaited()
+
+
+async def test_connecting_while_the_users_runners_are_all_busy_says_so_on_the_card() -> None:
+    with _Patched(_verified()) as patched:
+        patched.get_runner.side_effect = ConnectorBusyError(1)
+        response = await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
+
+    assert response.status == "error"
+    assert response.error == (
+        "1 connector call already running, the most this plan runs at once. "
+        "Wait for one to finish, then try again."
+    )

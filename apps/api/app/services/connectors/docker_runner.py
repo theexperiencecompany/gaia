@@ -56,6 +56,7 @@ from app.services.connectors.runner import (
     CapturedFiles,
     CaptureLimitError,
     LoginOutput,
+    RunnerKind,
     RunnerNotReadyError,
     RunOutcome,
     RunRequest,
@@ -117,6 +118,8 @@ class DockerConnectorRunner:
 
     The container's only way out is its own egress proxy (see docker_egress).
     """
+
+    kind = RunnerKind.DOCKER
 
     async def run(self, request: RunRequest) -> RunResult:
         started = time.monotonic()
