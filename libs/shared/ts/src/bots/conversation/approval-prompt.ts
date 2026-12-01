@@ -5,15 +5,21 @@
  * they were asked, and one already asked is never asked again: a later prompt names
  * only the new ones, under their numbers. Every word of what is asked comes from
  * the server's description: its question for one approval (which leads with the
- * change on an ask after a yes with a change), its headline in a list.
+ * change on an ask after a yes with a change), its headline in a list. A prompt
+ * whose approvals all closed is edited to say how each ended.
  */
 
+import type { ApprovalStatus } from "../../api/generated";
 import type { ScreenItem } from "../../conversation/types";
 
-type ApprovalRequestedEntry = Extract<
+/** An approval as the screen asks it. */
+export type ApprovalRequestedEntry = Extract<
   ScreenItem,
   { kind: "work" }
 >["asking"][number];
+
+/** How an approval ended, as a closed prompt says it. */
+export type ClosedStatus = Exclude<ApprovalStatus, "waiting">;
 
 /** Every fixed string of the bot approval prompt, in one place. */
 const APPROVAL_PROMPT_COPY = {
@@ -29,6 +35,28 @@ const APPROVAL_PROMPT_COPY = {
       : `**${count} more need your OK:**`,
   moreReply: (number: number) =>
     `Reply by number: "yes ${number}" or "no ${number}".`,
+  closedSeveral: "**No longer waiting on your OK:**",
+  // How an approval ended: alone under its question, and after its headline in a list.
+  closed: {
+    approved: { alone: "Approved.", listed: "approved" },
+    approved_with_change: {
+      alone: "Approved with your change.",
+      listed: "approved with your change",
+    },
+    denied: { alone: "Declined.", listed: "declined" },
+    expired: {
+      alone: "Expired: this request is no longer open.",
+      listed: "expired",
+    },
+    cancelled: {
+      alone: "Stopped: this request is no longer open.",
+      listed: "stopped",
+    },
+    withdrawn: {
+      alone: "Withdrawn: this request is no longer open.",
+      listed: "withdrawn",
+    },
+  } satisfies Record<ClosedStatus, { alone: string; listed: string }>,
 } as const;
 
 /** Lower-case the first letter so a note reads inside a sentence ("updated priority"). */
@@ -36,16 +64,19 @@ function inSentence(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
-function singlePrompt(approval: ApprovalRequestedEntry): string {
+function singleFacts(approval: ApprovalRequestedEntry): string {
   const { headline, question, details, change_note } = approval.description;
   // A re-ask's question already says the change; the rest was asked before.
   const shown = change_note ? [] : details;
   // Entries logged before the server phrased questions carry only a headline.
-  const facts = [
+  return [
     APPROVAL_PROMPT_COPY.question(question ?? headline),
     ...shown.map(({ label, value }) => `${label}: ${value}`),
-  ];
-  return [facts.join("\n"), APPROVAL_PROMPT_COPY.singleReply].join("\n\n");
+  ].join("\n");
+}
+
+function singlePrompt(approval: ApprovalRequestedEntry): string {
+  return [singleFacts(approval), APPROVAL_PROMPT_COPY.singleReply].join("\n\n");
 }
 
 /**
@@ -102,4 +133,25 @@ export function formatApprovalPrompt(
 ): string {
   if (fresh.length < open.length) return morePrompt(open, fresh);
   return open.length === 1 ? singlePrompt(open[0]) : severalPrompt(open);
+}
+
+/**
+ * The prompt formatApprovalPrompt(open, fresh) sent, once every approval it asked has
+ * closed: what it asked, each under its number, with how it ended in place of the reply line.
+ */
+export function formatClosedPrompt(
+  open: readonly ApprovalRequestedEntry[],
+  fresh: readonly ApprovalRequestedEntry[],
+  statusOf: (approval: ApprovalRequestedEntry) => ClosedStatus,
+): string {
+  if (open.length === 1)
+    return [
+      singleFacts(open[0]),
+      APPROVAL_PROMPT_COPY.closed[statusOf(open[0])].alone,
+    ].join("\n\n");
+  const lines = fresh.map((approval) => {
+    const { listed } = APPROVAL_PROMPT_COPY.closed[statusOf(approval)];
+    return `${numberOf(open, approval)}. ${approval.description.headline} (${listed})`;
+  });
+  return [APPROVAL_PROMPT_COPY.closedSeveral, ...lines].join("\n");
 }

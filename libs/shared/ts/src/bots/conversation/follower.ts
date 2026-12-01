@@ -11,6 +11,7 @@
  *   its first message a native reply to that user message's platform message;
  * - a user item's reaction becomes a native reaction on it, or text where the platform refuses it;
  * - a work item's open approvals are asked in chat once each, numbered among every open one,
+ *   and the prompt is edited to how they ended once all of them close (sent-approval-prompts.ts),
  *   and its browser run's cards are shown to the requester as they arrive (browser-progress.ts);
  * - a usage limit the run hit is one line with the upgrade link (rate-limit-notice.ts);
  * - notices, and replies the platform's message window has closed on, go through sendNotice;
@@ -69,6 +70,7 @@ import type {
 import { OwedReactions } from "./owed-reactions";
 import { RATE_LIMIT_TOOL, rateLimitNotices } from "./rate-limit-notice";
 import { ReplyDelivery } from "./reply-delivery";
+import { SentApprovalPrompts } from "./sent-approval-prompts";
 
 const logger = createBotLogger("shared", "conversation-follower");
 
@@ -114,6 +116,8 @@ export class ConversationFollower {
   private opened = false;
   /** Approvals already asked on the platform. */
   private readonly asked = new Set<string>();
+  /** The approval prompts sent here, edited to how they ended once they close. */
+  private readonly prompts: SentApprovalPrompts;
   /** Notices already sent on the platform. */
   private readonly noticed = new Set<string>();
   /** Whether a state frame arrived: until one does, idle is only the empty view's default. */
@@ -167,6 +171,7 @@ export class ConversationFollower {
       partial_reply: start.partialReply,
     };
     this.owedReactions = new OwedReactions(start.owedReactions);
+    this.prompts = new SentApprovalPrompts(options.platform);
     for (const { message_id, emoji } of start.placedReactions)
       this.placed.set(message_id, emoji);
   }
@@ -383,6 +388,7 @@ export class ConversationFollower {
             item.asking.some(({ approval_id }) => !this.asked.has(approval_id))
           )
             await this.askApproval();
+          await this.prompts.closeSettled(this.view.items);
           await this.browserRun(item.id).render(browserCards(item.timeline));
           await this.tellLimit(item.id, item.timeline);
           break;
@@ -510,10 +516,11 @@ export class ConversationFollower {
     );
     for (const request of fresh) this.asked.add(request.approval_id);
     const { platform } = this.options;
-    await this.surface.send(
+    const message = await this.surface.send(
       PLATFORM_MARKDOWN[platform](formatApprovalPrompt(open, fresh)),
       null,
     );
+    this.prompts.sent(message, open, fresh);
   }
 
   /** The open reply an attempt streams into, once its item is past the floor; null for history. */
