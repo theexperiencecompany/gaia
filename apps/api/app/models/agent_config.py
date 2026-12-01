@@ -166,6 +166,8 @@ class AgentConfigurable(TypedDict, total=False):
     #: to a tool whose own metadata does not declare it read-only.
     read_only: bool
     subagent_id: str | None
+    #: The approved ledger row a redeemed call runs under; a vault per-call consent opens for it alone.
+    approval_id: str
     #: Shared VFS session, held constant across the executor and the
     #: subagents it spawns so all resolve paths against one workspace.
     vfs_session_id: str | None
@@ -262,6 +264,7 @@ class AgentConfigurableView(BaseModel):
     selected_tool: str | None = None
     tool_category: str | None = None
     subagent_id: str | None = None
+    approval_id: str | None = None
     vfs_session_id: str | None = None
     stream_id: str | None = None
     active_todo_id: str | None = None

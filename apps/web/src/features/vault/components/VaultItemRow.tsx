@@ -9,13 +9,14 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { TruncatedText } from "@/components/shared/TruncatedText";
 import { toneVariants } from "@/components/shared/tone";
 
-import { VAULT_KIND_LABELS } from "../constants";
 import { VaultMark } from "./VaultMark";
 
 const MARK_SIZE = 20;
 
 interface VaultItemRowProps {
   item: VaultItemResponse;
+  /** The kind's name, as the API's kind specs say it. */
+  kindLabel: string;
   onEdit: (item: VaultItemResponse) => void;
   onDelete: (item: VaultItemResponse) => void;
   onRevoke: (grantId: number) => void;
@@ -25,12 +26,18 @@ interface VaultItemRowProps {
 /** One item: what it is, where it is used, when GAIA last used it, and the places it may go unasked. */
 export function VaultItemRow({
   item,
+  kindLabel,
   onEdit,
   onDelete,
   onRevoke,
   revokingId,
 }: VaultItemRowProps) {
-  const where = item.hosts.length ? item.hosts.join(", ") : "No site";
+  const sites = item.hosts.join(", ");
+  const where = !item.hosts.length
+    ? "No site"
+    : item.include_subdomains
+      ? `${sites} and subdomains`
+      : sites;
   const used = item.last_used_at
     ? `used ${formatRelativeDate(item.last_used_at)}`
     : "not used yet";
@@ -53,7 +60,7 @@ export function VaultItemRow({
             variant="secondary"
             className={toneVariants({ tone: "dim" })}
           >
-            <Chip.Label>{VAULT_KIND_LABELS[item.kind]}</Chip.Label>
+            <Chip.Label>{kindLabel}</Chip.Label>
           </Chip>
         </div>
         <TruncatedText className="text-xs text-zinc-500">{`${where}, ${used}`}</TruncatedText>
@@ -64,9 +71,9 @@ export function VaultItemRow({
             </span>
             {item.grants.map((grant) => (
               <Chip key={grant.id} size="sm" variant="soft">
-                <Chip.Label>{grant.place}</Chip.Label>
+                <Chip.Label>{grant.host}</Chip.Label>
                 <CloseButton
-                  aria-label={`Ask again before using ${item.name} on ${grant.place}`}
+                  aria-label={`Ask again before using ${item.name} on ${grant.host}`}
                   isDisabled={revokingId === grant.id}
                   onPress={() => onRevoke(grant.id)}
                 />

@@ -91,6 +91,7 @@ class _RunParams:
     #: The message this turn renders into, which a background run's cards fold into.
     message_id: str | None
     in_background: bool
+    approval_id: str | None
 
 
 class _RunConfigurable(BaseModel):
@@ -106,6 +107,7 @@ class _RunConfigurable(BaseModel):
     source_category: str | None = None
     conversation_source: str | None = None
     bot_message_id: str | None = None
+    approval_id: str | None = None
 
 
 def _run_params(config: RunnableConfig) -> _RunParams:
@@ -123,6 +125,7 @@ def _run_params(config: RunnableConfig) -> _RunParams:
         conversation_source=conv_source,
         message_id=configurable.bot_message_id,
         in_background=runs_in_background(True, agent_configurable(config)),
+        approval_id=configurable.approval_id,
     )
 
 
@@ -148,6 +151,7 @@ def _job_request(
         root_request_id=params.root_request_id,
         source_category=params.source_category,
         conversation_source=params.conversation_source,
+        approval_id=params.approval_id,
     )
 
 

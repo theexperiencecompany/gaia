@@ -12,7 +12,7 @@ export const CONNECT_LINK_ERROR_MESSAGES = {
 /**
  * Carries a bot connect link's code from /connect/<code> to the /connect page,
  * so the live code never sits in a page URL that analytics and replay record.
- * Lives as long as the code itself (CONNECT_LINK_TTL_MINUTES in the API).
+ * Lives as long as the code itself (CONNECT_LINK_TTL_SECONDS in the API).
  */
 export const CONNECT_LINK_COOKIE = "gaia_connect_code";
 export const CONNECT_LINK_COOKIE_MAX_AGE_SECONDS = 60 * 60;

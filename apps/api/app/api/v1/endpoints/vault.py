@@ -27,10 +27,11 @@ from app.services.vault.items import (
     list_items,
     update_item,
 )
+from app.services.vault.kinds import VAULT_KIND_SPECS
 from app.services.vault.request_links import (
     SecretRequestNotFoundError,
+    open_link,
     owned_request,
-    request_by_code,
 )
 from app.services.vault.requests import preview, submit
 from shared.py.analytics import UserId
@@ -50,7 +51,7 @@ async def list_vault_items(
     log.set(user={"id": user.user_id}, vault={"operation": "list"})
     items = await list_items(user.user_id)
     log.set_ns("vault", count=len(items))
-    return VaultItemsResponse(items=items)
+    return VaultItemsResponse(items=items, kinds=VAULT_KIND_SPECS)
 
 
 @router.post("/vault/items", status_code=status.HTTP_201_CREATED)
@@ -142,10 +143,10 @@ async def open_secret_link(
     code: str,
     user: AuthenticatedUser = Depends(get_current_user),
 ) -> SecretRequestPreview:
-    """Open a short link's request; it opens only for the user it was sent to, whoever else holds it."""
+    """Open a one-time link's request and spend the link; it opens only for the user it was sent to."""
     log.set(user={"id": user.user_id}, vault={"operation": "link_open"})
     try:
-        shown = await preview(await request_by_code(user.user_id, code))
+        shown = await preview(await open_link(user.user_id, code))
     except SecretRequestNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_REQUEST_GONE) from e
     log.set_ns("vault", request_kind=shown.kind)
@@ -165,6 +166,6 @@ async def submit_secret_request(
         pending = await owned_request(user.user_id, request_id)
     except SecretRequestNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_REQUEST_GONE) from e
-    saved = await submit(pending, payload.values)
+    saved = await submit(pending, payload.values, add_hosts=payload.add_hosts)
     log.set_ns("vault", request_kind=pending.target.kind, outcome=saved.status)
     return saved

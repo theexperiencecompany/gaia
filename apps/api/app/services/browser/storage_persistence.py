@@ -179,7 +179,7 @@ def _cookie_applies_to_host(cookie_domain: str, host: str) -> bool:
     cookie_domain = cookie_domain.lower()
     host = host.lower()
     if cookie_domain.startswith("."):
-        return on_site(host, cookie_domain[1:])
+        return on_site(host, cookie_domain[1:], subdomains=True)
     return cookie_domain == host
 
 

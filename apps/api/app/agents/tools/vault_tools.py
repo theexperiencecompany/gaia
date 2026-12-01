@@ -32,7 +32,7 @@ _WAIT_NOTE = (
 
 def _line(item: VaultItemResponse) -> str:
     where = ", ".join(item.hosts) if item.hosts else "no site"
-    approved = ", ".join(grant.scope for grant in item.grants) or "nowhere yet"
+    approved = ", ".join(grant.host for grant in item.grants) or "nowhere yet"
     totp = "; has a 2FA key" if item.has_totp else ""
     return (
         f"- {item.name} (id {item.id}): {item.kind.value} for {where}{totp}; approved: {approved}"

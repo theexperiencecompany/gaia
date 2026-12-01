@@ -57,7 +57,7 @@ from app.services.connectors.runner import (
     RunnerNotReadyError,
     RunOutcome,
 )
-from app.services.connectors.scrub import redact_key_shaped, scrub, secret_pattern
+from app.services.connectors.scrub import SecretMask, redact_key_shaped
 from app.services.connectors.selection import (
     ConnectorRunnerUnavailableError,
     get_connector_runner,
@@ -458,7 +458,7 @@ class _LoginDriver:
         line = last_line(plain_text(output))
         if not line:
             return "the code wasn't accepted"
-        return redact_key_shaped(scrub(line, secret_pattern(self._secrets)))
+        return redact_key_shaped(SecretMask.marking(self._secrets)(line))
 
     async def _check_current(self) -> None:
         current = await _load(self._user_id, self._connector_id)
@@ -473,7 +473,7 @@ class _LoginDriver:
         shown = self._shown
         keep = (shown.verification_url, shown.user_code or "") if shown else ()
         output = redact_key_shaped(
-            scrub(self._transcript[-LOGIN_TERMINAL_MAX_CHARS:], secret_pattern(self._secrets)),
+            SecretMask.marking(self._secrets)(self._transcript[-LOGIN_TERMINAL_MAX_CHARS:]),
             keep,
         )
         return ConnectorTerminal(

@@ -37,6 +37,8 @@ class BrowserJobRequest(BaseModel):
     #: Vault items the task signs in with, by the alias its <secret>alias</secret> uses: names
     #: only, resolved by the worker when the run starts.
     secrets: dict[str, BrowserSecretUse] = Field(default_factory=dict)
+    #: The approval the starting call ran under; a note's per-call consent opens for it alone.
+    approval_id: str | None = None
 
 
 class BrowserJobStatus(StrEnum):

@@ -192,6 +192,8 @@ class PageAction(TypedDict):
     options: NotRequired[list[SelectOption]]
     #: A code typed one character per box: every box, in order; the action's node is the first.
     segments: NotRequired[list[int]]
+    #: The URL of the frame a control sits in, when that is not the top page.
+    frame_url: NotRequired[str]
 
 
 class Frame(TypedDict):

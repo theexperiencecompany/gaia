@@ -1,23 +1,20 @@
-"""Open a secret request, mint its short link, and find it again for its owner.
+"""Open a secret request, mint its one-time link, and find it again for its owner.
 
 Kept apart from saving (vault/requests.py) so the integration checker can send a link
 without importing the connect paths that themselves import the checker.
 """
 
 from datetime import UTC, datetime, timedelta
-import secrets
 import uuid
 
-from app.config.settings import settings
-from app.constants.vault import (
-    SECRET_REQUEST_CODE_BYTES,
-    SECRET_REQUEST_PATH,
-    SECRET_REQUEST_TTL_SECONDS,
-)
+from app.constants.one_time_links import OneTimeLinkKind
+from app.constants.vault import SECRET_REQUEST_TTL_SECONDS
+from app.db.repositories.one_time_links import one_time_link_repository
 from app.db.repositories.secret_requests import secret_request_repository
-from app.models.secret_request_models import SecretRequest
+from app.models.secret_request_models import SecretLinkBinding, SecretRequest
 from app.schemas.vault import SecretRequestTarget
 from app.services.analytics_service import capture
+from app.services.one_time_links import mint_link
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.vault import VaultSecretRequested
 
@@ -51,12 +48,13 @@ async def open_request(
 
 
 async def link_for(request: SecretRequest) -> str:
-    """Mint the short link to a request's page: a code that names it and dies with it."""
-    code = secrets.token_urlsafe(SECRET_REQUEST_CODE_BYTES)
+    """Mint the one-time link to a request's page: spent when its owner opens it, and dead with the request."""
     remaining = int((request.expires_at - datetime.now(UTC)).total_seconds())
-    if remaining <= 0 or not await secret_request_repository.save_code(code, request.id, remaining):
+    binding = SecretLinkBinding(user_id=request.user_id, request_id=request.id)
+    url = await mint_link(OneTimeLinkKind.SECRET_REQUEST, binding, remaining)
+    if url is None:
         raise SecretRequestNotFoundError("the link could not be stored")
-    return f"{settings.FRONTEND_URL.rstrip('/')}{SECRET_REQUEST_PATH}/{code}"
+    return url
 
 
 async def owned_request(user_id: str, request_id: str) -> SecretRequest:
@@ -67,8 +65,23 @@ async def owned_request(user_id: str, request_id: str) -> SecretRequest:
     return request
 
 
-async def request_by_code(user_id: str, code: str) -> SecretRequest:
-    request_id = await secret_request_repository.request_id_for(code)
-    if request_id is None:
+async def open_link(user_id: str, code: str) -> SecretRequest:
+    """Spend a link its owner opened and return its request; anyone else's open spends nothing.
+
+    The page then holds the request id, which opens only under the owner's session and dies
+    with the request, so a reload still shows the form while the link itself is gone.
+    """
+    binding = await one_time_link_repository.peek(
+        OneTimeLinkKind.SECRET_REQUEST, code, SecretLinkBinding
+    )
+    if binding is None or binding.user_id != user_id:
         raise SecretRequestNotFoundError(code)
-    return await owned_request(user_id, request_id)
+    request = await owned_request(user_id, binding.request_id)
+    if (
+        await one_time_link_repository.spend(
+            OneTimeLinkKind.SECRET_REQUEST, code, SecretLinkBinding
+        )
+        is None
+    ):
+        raise SecretRequestNotFoundError(code)
+    return request

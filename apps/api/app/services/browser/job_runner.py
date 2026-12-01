@@ -661,7 +661,10 @@ async def _run_secrets(request: BrowserJobRequest) -> RunSecrets:
     """Open the task's vault items for this run, each checked again for its site and consent."""
     resolved = {
         alias: await resolve_use(
-            request.user_id, VaultUse(use.item, VaultUseKind.BROWSER, use.site), request.job_id
+            request.user_id,
+            VaultUse(use.item, VaultUseKind.BROWSER, use.site),
+            request.job_id,
+            request.approval_id,
         )
         for alias, use in request.secrets.items()
     }

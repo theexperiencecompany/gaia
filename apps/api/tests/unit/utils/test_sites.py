@@ -35,11 +35,13 @@ def test_a_written_www_names_the_whole_site() -> None:
     assert site_of("https://") is None
 
 
-def test_a_site_covers_itself_and_its_subdomains_never_a_lookalike() -> None:
-    assert on_site("github.com", "github.com")
-    assert on_site("gist.github.com", "github.com")
-    assert not on_site("notgithub.com", "github.com")
-    assert not on_site("github.com.evil.test", "github.com")
+def test_a_site_covers_itself_its_subdomains_only_when_asked_and_never_a_lookalike() -> None:
+    for subdomains in (True, False):
+        assert on_site("github.com", "github.com", subdomains=subdomains)
+        assert not on_site("notgithub.com", "github.com", subdomains=subdomains)
+        assert not on_site("github.com.evil.test", "github.com", subdomains=subdomains)
+    assert on_site("gist.github.com", "github.com", subdomains=True)
+    assert not on_site("gist.github.com", "github.com", subdomains=False)
 
 
 def test_a_placeholder_is_read_as_browser_use_reads_it_and_never_spans_two() -> None:

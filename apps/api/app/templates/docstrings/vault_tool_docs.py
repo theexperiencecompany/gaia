@@ -4,9 +4,11 @@ LIST_VAULT_ITEMS = """
 VAULT: List the secrets the user keeps in their vault: logins, API keys and notes.
 
 Each item shows its id, name, kind, the sites it is used on, whether it has a 2FA key, and
-the places the user already approved. Values are never shown, to you or anyone: use an
+the sites the user already approved. Values are never shown, to you or anyone: use an
 item by its name in browser_task's or bash's secrets, and GAIA puts the value in at the
-point of use.
+point of use. A login is typed only on its exact site (and its subdomains only if the user
+chose that). Setting a key or note in bash asks the user every time, showing the exact
+command; once approved, that command can read the value, so only set it where it is needed.
 
 Returns:
     str: One line per item, or that the vault is empty.

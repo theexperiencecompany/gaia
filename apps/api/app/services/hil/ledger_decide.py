@@ -430,7 +430,7 @@ async def redeem_approved(
             account=row.account,
             # The row's identity on the redeeming run: wrappers resolve per-user
             # auth from it, and the tool's cards stream on that run.
-            config=dispatch_config_for(row.user_id, run_config),
+            config=dispatch_config_for(row.user_id, run_config, approval_id=approval_id),
         )
     except Exception as e:
         await approval_ledger_repository.finish_action(approval_id, ActionResult.UNKNOWN)

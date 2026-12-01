@@ -31,7 +31,7 @@ from app.services.connectors.runner import (
     RunRequest,
     RunResult,
 )
-from app.services.connectors.scrub import scrub, secret_pattern
+from app.services.connectors.scrub import SecretMask
 from app.services.connectors.selection import get_connector_runner
 from app.services.integrations.integration_resolver import (
     IntegrationResolver,
@@ -209,12 +209,12 @@ async def run_with_credential(
     rewritten = [
         s for f in (refreshed.files.values() if refreshed else ()) for s in secrets_in_file(f)
     ]
-    pattern = secret_pattern([*binding.secrets, *rewritten])
-    stdout = scrub(result.stdout, pattern)
-    stderr = scrub(result.stderr, pattern)
+    mask = SecretMask.marking([*binding.secrets, *rewritten])
+    stdout = mask(result.stdout)
+    stderr = mask(result.stderr)
     # A CLI shows its whole command line; a REST or SDK call shows the arguments GAIA's helper takes.
     shown = plan.argv if isinstance(spec, CliConnectorSpec) else plan.args
-    command = scrub(shlex.join(shown), pattern)
+    command = mask(shlex.join(shown))
     failure = classify_failure(result)
     log.set_ns(
         "connector",

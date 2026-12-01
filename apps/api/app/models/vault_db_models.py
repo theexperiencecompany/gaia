@@ -5,6 +5,7 @@ from enum import StrEnum
 
 from sqlalchemy import (
     ARRAY,
+    Boolean,
     DateTime,
     Enum as SQLEnum,
     ForeignKey,
@@ -54,10 +55,11 @@ class VaultItem(Base):
         SQLEnum(VaultItemKind, values_callable=lambda x: [e.value for e in x]), nullable=False
     )
     hosts: Mapped[list[str]] = mapped_column(ARRAY(String(253)), nullable=False, default=list)
+    #: The user's opt-in to typing it on its hosts' subdomains too; off, it is typed on the host alone.
+    include_subdomains: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     username: Mapped[str | None] = mapped_column(Text, nullable=True)
     secret: Mapped[str] = mapped_column(Text, nullable=False)
     totp_seed: Mapped[str | None] = mapped_column(Text, nullable=True)
-    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
     )
@@ -73,9 +75,9 @@ class VaultItem(Base):
 
 
 class VaultGrant(Base):
-    """The user's consent for one item in one place: a host it is typed on, or the code sandbox.
+    """The user's consent for one item: a standing one for a host it is typed on, or a one-shot one.
 
-    A one-shot grant (a note's per-use consent) expires and is spent by the use it was given for.
+    A one-shot grant (a sandbox command, a note) names its approval, expires, and is spent by that call.
     """
 
     __tablename__ = "vault_grants"

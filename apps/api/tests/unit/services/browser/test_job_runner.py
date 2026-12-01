@@ -2308,12 +2308,19 @@ async def test_a_vault_item_is_typed_only_on_the_site_named_for_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     h = _install(monkeypatch)
-    opened: list[VaultUse] = []
+    opened: list[tuple[VaultUse, str | None]] = []
 
-    async def _resolve(user_id: str, use: VaultUse, run_id: str) -> ResolvedItem:
-        opened.append(use)
+    async def _resolve(
+        user_id: str, use: VaultUse, run_id: str, approval_id: str | None
+    ) -> ResolvedItem:
+        opened.append((use, approval_id))
         return ResolvedItem(
-            item_id="i1", name="Shop", kind=VaultItemKind.LOGIN, site="shop.test", secret="hunter2"
+            item_id="i1",
+            name="Shop",
+            kind=VaultItemKind.LOGIN,
+            site="shop.test",
+            include_subdomains=False,
+            secret="hunter2",
         )
 
     monkeypatch.setattr(jr, "resolve_use", _resolve)
@@ -2323,16 +2330,19 @@ async def test_a_vault_item_is_typed_only_on_the_site_named_for_it(
             task="log in with <secret>password</secret>, then open https://mail.test/inbox",
             start_url="https://mail.test/login",
             secrets={"password": {"item": "Shop", "site": "shop.test"}},
+            approval_id="ap-7",
         ),
     )
 
-    assert opened == [VaultUse("Shop", VaultUseKind.BROWSER, "shop.test")]
+    # The approval the starting call ran under travels with the job to its one use.
+    assert opened == [(VaultUse("Shop", VaultUseKind.BROWSER, "shop.test"), "ap-7")]
     secrets: RunSecrets = h.runner_kwargs["secrets"]
     placeholder = "<secret>password</secret>"
-    assert secrets.value_for(placeholder, "https://shop.test/login") == "hunter2"
+    login = "https://shop.test/login"
+    assert secrets.value_for(placeholder, login, login) == "hunter2"
     # Neither the start page nor a page the task names opens it.
     with pytest.raises(SecretWithheld):
-        secrets.value_for(placeholder, "https://mail.test/login")
+        secrets.value_for(placeholder, "https://mail.test/login", "https://mail.test/login")
 
 
 async def test_a_vault_item_refused_at_its_use_ends_the_run_saying_why(
@@ -2340,7 +2350,9 @@ async def test_a_vault_item_refused_at_its_use_ends_the_run_saying_why(
 ) -> None:
     h = _install(monkeypatch)
 
-    async def _refuse(user_id: str, use: VaultUse, run_id: str) -> ResolvedItem:
+    async def _refuse(
+        user_id: str, use: VaultUse, run_id: str, approval_id: str | None
+    ) -> ResolvedItem:
         raise VaultUseRefusedError("The user has not approved 'Shop' on shop.test")
 
     monkeypatch.setattr(jr, "resolve_use", _refuse)

@@ -49,7 +49,6 @@ class VaultField(StrEnum):
     USERNAME = "username"
     SECRET = "secret"  # nosec B105 -- a field name, not a value
     TOTP_SEED = "totp_seed"
-    NOTES = "notes"
 
 
 class CredentialPurpose(StrEnum):

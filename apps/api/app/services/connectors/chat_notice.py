@@ -30,5 +30,5 @@ async def tell_secret_link(
         user_id,
         f"secret-request:{ask_id}",
         f"[{label}]({url}) to carry on.\nIt opens a GAIA page, signed in as you; enter it "
-        f"there, never in this chat. The link works once, for {minutes} minutes.",
+        f"there, never in this chat. The link opens once, within {minutes} minutes.",
     )

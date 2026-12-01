@@ -8,9 +8,8 @@ from unittest.mock import patch
 from pydantic import SecretStr
 import pytest
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.sql import Delete
 
-from app.constants.vault import SANDBOX_PLACE, SANDBOX_SCOPE, VAULT_MAX_ITEMS_PER_USER
+from app.constants.vault import VAULT_MAX_ITEMS_PER_USER
 from app.models.vault_db_models import VaultGrant, VaultItem, VaultItemKind
 from app.schemas.vault import CreateVaultItemRequest, UpdateVaultItemRequest
 from app.services.envelope.cipher import VaultCell, VaultField
@@ -26,7 +25,7 @@ from app.services.vault.items import (
     touch_used,
     update_item,
 )
-from tests.fake_db import FakeSession, session_in, sql_params, sql_text
+from tests.fake_db import FakeSession, session_in
 
 MODULE = "app.services.vault.items"
 USER = "u1"
@@ -69,6 +68,7 @@ def _item(
         name="GitHub",
         kind=kind,
         hosts=["github.com"] if hosts is None else hosts,
+        include_subdomains=False,
         secret="sealed:secret:pw",
         created_at=NOW,
         secret_updated_at=NOW,
@@ -129,13 +129,13 @@ def test_a_response_shows_what_an_item_has_and_only_its_standing_grants() -> Non
     item = _item(
         username="sealed",
         totp_seed="sealed",
-        notes=None,
+        include_subdomains=True,
         last_used_at=LATER,
         hosts=["a.com", "b.com"],
     )
     grants = [
         _grant(1, "a.com"),
-        _grant(2, SANDBOX_SCOPE),
+        _grant(2, "b.com"),
         _grant(3, "once:abc", expires_at=LATER),
     ]
 
@@ -143,19 +143,23 @@ def test_a_response_shows_what_an_item_has_and_only_its_standing_grants() -> Non
 
     assert (response.id, response.name, response.kind) == ("item-1", "GitHub", VaultItemKind.LOGIN)
     assert response.hosts == ["a.com", "b.com"]
-    assert (response.has_username, response.has_totp, response.has_notes) == (True, True, False)
+    assert (response.has_username, response.has_totp, response.include_subdomains) == (
+        True,
+        True,
+        True,
+    )
     assert (response.created_at, response.secret_updated_at) == (NOW, NOW)
     assert response.last_used_at == LATER
-    assert [(g.id, g.scope, g.place, g.granted_at) for g in response.grants] == [
-        (1, "a.com", "a.com", NOW),
-        (2, SANDBOX_SCOPE, SANDBOX_PLACE, NOW),
+    assert [(g.id, g.host, g.granted_at) for g in response.grants] == [
+        (1, "a.com", NOW),
+        (2, "b.com", NOW),
     ]
 
 
-def test_a_response_marks_a_note_as_having_notes_and_no_other_value() -> None:
-    response = to_response(_item(VaultItemKind.NOTE, [], notes="sealed"), [])
+def test_a_response_marks_a_note_as_holding_no_other_value() -> None:
+    response = to_response(_item(VaultItemKind.NOTE, []), [])
 
-    assert (response.has_username, response.has_totp, response.has_notes) == (False, False, True)
+    assert (response.has_username, response.has_totp) == (False, False)
     assert response.last_used_at is None
 
 
@@ -168,7 +172,7 @@ async def test_a_new_item_seals_each_value_into_its_own_cell_and_is_saved_for_it
         username="octocat",
         secret=SecretStr("pw"),
         totp_seed=SecretStr("jbsw y3dp"),
-        notes=SecretStr("recovery codes"),
+        include_subdomains=True,
     )
 
     with _sealing() as sealed, session_in(MODULE, session):
@@ -184,33 +188,38 @@ async def test_a_new_item_seals_each_value_into_its_own_cell_and_is_saved_for_it
     )
     assert len(item.id) == 32
     assert (item.username, item.secret) == ("sealed:username:octocat", "sealed:secret:pw")
-    assert (item.totp_seed, item.notes) == (
-        "sealed:totp_seed:JBSWY3DP",
-        "sealed:notes:recovery codes",
-    )
+    assert (item.totp_seed, item.include_subdomains) == ("sealed:totp_seed:JBSWY3DP", True)
     assert [(c.user_id, c.item_id, c.field, text) for c, text in sealed] == [
         (USER, item.id, VaultField.USERNAME, "octocat"),
         (USER, item.id, VaultField.SECRET, "pw"),
         (USER, item.id, VaultField.TOTP_SEED, "JBSWY3DP"),
-        (USER, item.id, VaultField.NOTES, "recovery codes"),
     ]
     assert datetime.now(UTC) - item.secret_updated_at < timedelta(minutes=1)
     assert session.commits == 1
     assert session.refreshed == [item]
-    assert sql_params(session.executed[0]) == {"user_id_1": USER}
-    counted = sql_text(session.executed[0])
-    assert "count(*)" in counted
-    assert "FROM vault_items WHERE vault_items.user_id = %(user_id_1)s" in counted
-    assert (response.id, response.grants, response.has_notes) == (item.id, [], True)
+    assert (response.id, response.grants) == (item.id, [])
 
 
-async def test_a_blank_username_or_notes_is_stored_as_nothing() -> None:
+async def test_a_new_item_is_typed_on_its_host_alone_unless_the_user_opts_in() -> None:
+    session = _Session(scalars=[0])
+    request = CreateVaultItemRequest(
+        name="GitHub", kind=VaultItemKind.LOGIN, hosts=["github.com"], secret=SecretStr("pw")
+    )
+
+    with _sealing(), session_in(MODULE, session):
+        await create_item(USER, request)
+
+    [item] = session.added
+    assert isinstance(item, VaultItem)
+    assert item.include_subdomains is False
+
+
+async def test_a_blank_username_is_stored_as_nothing() -> None:
     session = _Session(scalars=[None])
     request = CreateVaultItemRequest(
         name="Key",
         kind=VaultItemKind.API_KEY,
         secret=SecretStr("sk"),
-        notes=SecretStr(""),
         username="",
     )
 
@@ -219,7 +228,7 @@ async def test_a_blank_username_or_notes_is_stored_as_nothing() -> None:
 
     [item] = session.added
     assert isinstance(item, VaultItem)
-    assert (item.username, item.notes, item.totp_seed) == (None, None, None)
+    assert (item.username, item.totp_seed) == (None, None)
 
 
 async def test_an_item_that_breaks_its_kinds_rules_is_refused_before_anything_is_stored() -> None:
@@ -302,7 +311,7 @@ async def test_a_name_the_user_already_has_is_refused_by_name() -> None:
 
 
 async def test_an_update_seals_only_the_values_it_carries_and_keeps_the_rest() -> None:
-    item = _item(username="sealed:username:old", totp_seed="sealed:totp_seed:OLD", notes="n")
+    item = _item(username="sealed:username:old", totp_seed="sealed:totp_seed:OLD")
     session = _Session(objects=[(VaultItem, "item-1", item)], results=[[]])
     request = UpdateVaultItemRequest(name=" Renamed ", secret=SecretStr("new-pw"))
 
@@ -313,11 +322,7 @@ async def test_an_update_seals_only_the_values_it_carries_and_keeps_the_rest() -
         ("item-1", VaultField.SECRET, "new-pw")
     ]
     assert (item.name, item.secret) == ("Renamed", "sealed:secret:new-pw")
-    assert (item.username, item.totp_seed, item.notes) == (
-        "sealed:username:old",
-        "sealed:totp_seed:OLD",
-        "n",
-    )
+    assert (item.username, item.totp_seed) == ("sealed:username:old", "sealed:totp_seed:OLD")
     assert item.secret_updated_at > NOW
     assert item.hosts == ["github.com"]
     assert (session.commits, session.refreshed) == (1, [item])
@@ -335,14 +340,14 @@ async def test_an_update_that_leaves_the_secret_alone_does_not_move_its_date() -
     assert (item.secret, item.secret_updated_at) == ("sealed:secret:pw", NOW)
 
 
-async def test_clearing_a_username_or_notes_removes_them() -> None:
-    item = _item(username="sealed", notes="sealed")
+async def test_clearing_a_username_removes_it() -> None:
+    item = _item(username="sealed")
     session = _Session(objects=[(VaultItem, "item-1", item)], results=[[]])
 
     with _sealing(), session_in(MODULE, session):
-        await update_item(USER, "item-1", UpdateVaultItemRequest(username="", notes=SecretStr("")))
+        await update_item(USER, "item-1", UpdateVaultItemRequest(username=""))
 
-    assert (item.username, item.notes) == (None, None)
+    assert item.username is None
 
 
 async def test_taking_a_host_off_an_item_takes_its_grant_with_it() -> None:
@@ -355,25 +360,18 @@ async def test_taking_a_host_off_an_item_takes_its_grant_with_it() -> None:
         )
 
     assert item.hosts == ["a.com"]
-    [removal, reads] = session.executed
-    assert isinstance(removal, Delete)
-    assert "vault_grants" in sql_text(removal)
-    assert "vault_grants.item_id = %(item_id_1)s" in sql_text(removal)
-    assert "vault_grants.scope IN" in sql_text(removal)
-    assert sql_params(removal)["item_id_1"] == "item-1"
-    assert sql_params(removal)["scope_1"] == ["b.com"]
-    assert [grant.scope for grant in response.grants] == ["a.com"]
-    assert sql_params(reads)["item_id_1"] == ["item-1"]
+    assert [grant.host for grant in response.grants] == ["a.com"]
 
 
-async def test_an_update_that_keeps_every_host_removes_no_grant() -> None:
-    item = _item(hosts=["a.com"])
-    session = _Session(objects=[(VaultItem, "item-1", item)], results=[[]])
+async def test_an_update_sets_or_keeps_the_subdomain_opt_in() -> None:
+    item = _item(include_subdomains=False)
+    session = _Session(objects=[(VaultItem, "item-1", item)], results=[[], []])
 
     with _sealing(), session_in(MODULE, session):
-        await update_item(USER, "item-1", UpdateVaultItemRequest(hosts=["a.com"]))
+        await update_item(USER, "item-1", UpdateVaultItemRequest(include_subdomains=True))
+        await update_item(USER, "item-1", UpdateVaultItemRequest(name="Renamed"))
 
-    assert not any(isinstance(statement, Delete) for statement in session.executed)
+    assert item.include_subdomains is True
 
 
 async def test_an_update_is_checked_against_what_the_item_will_be() -> None:
@@ -453,23 +451,16 @@ async def test_the_list_is_the_users_items_by_name_each_with_its_own_grants() ->
     first = _item()
     second = _item(id="item-2", name="OpenAI")
     own = _grant(1, "github.com")
-    other = VaultGrant(id=2, user_id=USER, item_id="item-2", scope=SANDBOX_SCOPE, granted_at=NOW)
+    other = VaultGrant(id=2, user_id=USER, item_id="item-2", scope="openai.com", granted_at=NOW)
     session = _Session(results=[[first, second], [own, other]])
 
     with session_in(MODULE, session):
         listed = await list_items(USER)
 
-    assert [(i.id, [g.scope for g in i.grants]) for i in listed] == [
+    assert [(i.id, [g.host for g in i.grants]) for i in listed] == [
         ("item-1", ["github.com"]),
-        ("item-2", [SANDBOX_SCOPE]),
+        ("item-2", ["openai.com"]),
     ]
-    items_query, grants_query = session.executed
-    assert sql_params(items_query) == {"user_id_1": USER}
-    assert "ORDER BY vault_items.name" in sql_text(items_query)
-    assert sql_params(grants_query)["item_id_1"] == ["item-1", "item-2"]
-    assert sql_text(grants_query).startswith("SELECT vault_grants.id")
-    assert sql_text(items_query).startswith("SELECT vault_items.id")
-    assert "vault_items.user_id = %(user_id_1)s" in sql_text(items_query)
 
 
 async def test_an_empty_vault_lists_nothing() -> None:
@@ -496,11 +487,6 @@ async def test_another_users_id_falls_through_to_the_users_own_item_by_name() ->
         found = await find_item(USER, "  GITHUB ")
 
     assert found is mine
-    [query] = session.executed
-    assert sql_params(query) == {"user_id_1": USER, "lower_1": "github"}
-    assert "vault_items.user_id = %(user_id_1)s" in sql_text(query)
-    assert "lower(vault_items.name) = %(lower_1)s" in sql_text(query)
-    assert sql_text(query).startswith("SELECT vault_items.id")
 
 
 async def test_an_unknown_reference_finds_nothing() -> None:

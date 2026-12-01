@@ -114,8 +114,6 @@ FILES_CACHE_PATTERN = "files:{user_id}:*"
 # A run's stop mark, keyed by the run's stream id: run_stop.py.
 RUN_STOP_PREFIX = "run:stop:"
 STATE_KEY_PREFIX = "oauth_state"
-# Single-use login-free integration-connect codes: code -> {user_id, integration_id}.
-CONNECT_LINK_PREFIX = "connect_link"
 PLATFORM_LINK_TOKEN_PREFIX = "platform_link_token"  # nosec B105
 PLATFORM_LINK_TOKEN_TTL = TEN_MINUTES_TTL
 # Opposite direction to the token above: the WEB mints this at the

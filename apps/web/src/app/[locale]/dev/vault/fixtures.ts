@@ -1,5 +1,6 @@
 import type {
   SecretRequestPreview,
+  VaultItemKind,
   VaultItemResponse,
 } from "@shared/api/generated";
 
@@ -32,6 +33,7 @@ export const LOGIN_REQUEST: SecretRequestPreview = {
       placeholder: "JBSW Y3DP EHPK 3PXP",
     },
   ],
+  new_hosts: [],
   expires_at: EXPIRES_AT,
 };
 
@@ -45,6 +47,7 @@ export const API_KEY_REQUEST: SecretRequestPreview = {
   fields: [
     { name: "secret", label: "API key", input: "secret", placeholder: null },
   ],
+  new_hosts: ["api.openai.com"],
   expires_at: EXPIRES_AT,
 };
 
@@ -58,6 +61,7 @@ export const CONNECTOR_REQUEST: SecretRequestPreview = {
   fields: [
     { name: "token", label: "API key", input: "secret", placeholder: "re_..." },
   ],
+  new_hosts: [],
   expires_at: EXPIRES_AT,
 };
 
@@ -82,18 +86,11 @@ export const ITEMS: VaultItemResponse[] = [
     hosts: ["github.com"],
     has_username: true,
     has_totp: true,
-    has_notes: false,
+    include_subdomains: false,
     created_at: "2026-11-20T10:00:00Z",
     secret_updated_at: "2026-11-20T10:00:00Z",
     last_used_at: "2026-11-30T18:00:00Z",
-    grants: [
-      {
-        id: 1,
-        scope: "github.com",
-        place: "github.com",
-        granted_at: "2026-11-21T09:00:00Z",
-      },
-    ],
+    grants: [{ id: 1, host: "github.com", granted_at: "2026-11-21T09:00:00Z" }],
   },
   {
     id: "item-openai",
@@ -102,18 +99,11 @@ export const ITEMS: VaultItemResponse[] = [
     hosts: [],
     has_username: false,
     has_totp: false,
-    has_notes: false,
+    include_subdomains: false,
     created_at: "2026-11-25T10:00:00Z",
     secret_updated_at: "2026-11-25T10:00:00Z",
     last_used_at: null,
-    grants: [
-      {
-        id: 2,
-        scope: "sandbox",
-        place: "Code sandbox",
-        granted_at: "2026-11-26T09:00:00Z",
-      },
-    ],
+    grants: [],
   },
   {
     id: "item-note",
@@ -122,10 +112,17 @@ export const ITEMS: VaultItemResponse[] = [
     hosts: [],
     has_username: false,
     has_totp: false,
-    has_notes: false,
+    include_subdomains: false,
     created_at: "2026-11-28T10:00:00Z",
     secret_updated_at: "2026-11-28T10:00:00Z",
     last_used_at: null,
     grants: [],
   },
 ];
+
+/** The kinds' names as the API's kind specs give them, for rows shown without a fetch. */
+export const KIND_LABELS: Record<VaultItemKind, string> = {
+  login: "Login",
+  api_key: "API key",
+  note: "Note",
+};

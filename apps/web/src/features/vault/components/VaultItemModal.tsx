@@ -1,26 +1,28 @@
 "use client";
 
 import { Form, Modal, Tabs } from "@heroui/react";
-import type { VaultItemKind, VaultItemResponse } from "@shared/api/generated";
+import type {
+  VaultItemKind,
+  VaultItemResponse,
+  VaultKindSpec,
+} from "@shared/api/generated";
 
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { CredentialInput } from "@/features/integrations/components/CredentialInput";
 
-import {
-  VAULT_KIND_LABELS,
-  VAULT_KINDS,
-  VAULT_VALUE_FIELDS,
-} from "../constants";
 import { useVaultItemForm } from "../hooks/useVaultItemForm";
 import { SECRET_STORAGE_NOTE } from "./SecretRequestFields";
+import { VaultCheckbox } from "./VaultCheckbox";
 
 const kindTabs = tabsVariants({ variant: "solid", size: "sm", panel: "flush" });
 
 interface VaultItemModalProps {
   /** The item to rename or replace; null adds a new one. */
   item: VaultItemResponse | null;
+  /** Every kind and its form, from the API. */
+  kinds: VaultKindSpec[];
   isOpen: boolean;
   isSaving: boolean;
   onClose: () => void;
@@ -30,6 +32,7 @@ interface VaultItemModalProps {
 /** Add an item, or rename one and replace its values; nothing stored is ever filled back in. */
 export function VaultItemModal({
   item,
+  kinds,
   isOpen,
   isSaving,
   onClose,
@@ -44,6 +47,7 @@ export function VaultItemModal({
             {isOpen && (
               <VaultItemFormBody
                 item={item}
+                kinds={kinds}
                 isSaving={isSaving}
                 onSave={onSave}
               />
@@ -57,10 +61,11 @@ export function VaultItemModal({
 
 function VaultItemFormBody({
   item,
+  kinds,
   isSaving,
   onSave,
-}: Pick<VaultItemModalProps, "item" | "isSaving" | "onSave">) {
-  const form = useVaultItemForm(item);
+}: Pick<VaultItemModalProps, "item" | "kinds" | "isSaving" | "onSave">) {
+  const form = useVaultItemForm(item, kinds);
   return (
     <Form
       className="flex flex-col gap-4"
@@ -84,9 +89,9 @@ function VaultItemFormBody({
           >
             <Tabs.ListContainer>
               <Tabs.List className={kindTabs.tabList()}>
-                {VAULT_KINDS.map((kind) => (
+                {form.kinds.map(({ kind, label }) => (
                   <Tabs.Tab key={kind} id={kind} className={kindTabs.tab()}>
-                    {VAULT_KIND_LABELS[kind]}
+                    {label}
                     <Tabs.Indicator className={kindTabs.tabIndicator()} />
                   </Tabs.Tab>
                 ))}
@@ -94,11 +99,11 @@ function VaultItemFormBody({
             </Tabs.ListContainer>
           </Tabs>
         )}
-        {form.fields.map(({ field }, index) => (
+        {form.fields.map(({ field, holds_value }, index) => (
           <CredentialInput
             key={`${form.kind}-${field.name}`}
             field={
-              item && VAULT_VALUE_FIELDS.has(field.name)
+              item && holds_value
                 ? { ...field, placeholder: "Leave empty to keep the saved one" }
                 : field
             }
@@ -111,6 +116,15 @@ function VaultItemFormBody({
             autoFocus={index === 0}
           />
         ))}
+        {form.canIncludeSubdomains && (
+          <VaultCheckbox
+            isSelected={form.includeSubdomains}
+            onChange={form.setIncludeSubdomains}
+            isDisabled={isSaving}
+          >
+            Also use it on its subdomains (off: only on {form.values.site})
+          </VaultCheckbox>
+        )}
         <p className="text-xs text-zinc-500">{SECRET_STORAGE_NOTE}</p>
       </Modal.Body>
       <Modal.Footer>

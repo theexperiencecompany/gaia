@@ -1,7 +1,8 @@
-"""Where a tool call would use vault items, and the user's consent for each: asked once per place, notes every time.
+"""Where a tool call would use vault items, and the user's consent for each.
 
-The one reading of a call's vault uses, shared by the approval gate (ask when consent is
-missing, record it when approved) and the resolver (refuse a use without it).
+A login or site-bound key typed on its site asks once per site. Anything set in the code
+sandbox, and any note, asks on every call: the approval covers that one call, so code the
+model writes later never reuses it. Read by the gate (ask, record) and the resolver (refuse).
 """
 
 from collections.abc import Mapping
@@ -11,12 +12,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
-from app.constants.vault import (
-    ONCE_GRANT_TTL_SECONDS,
-    ONCE_SCOPE_PREFIX,
-    SANDBOX_SCOPE,
-    VaultUseKind,
-)
+from app.constants.vault import ONCE_GRANT_TTL_SECONDS, ONCE_SCOPE_PREFIX, VaultUseKind
 from app.db.postgresql import get_db_session
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.models.vault_db_models import VaultGrant, VaultItem, VaultItemKind
@@ -46,6 +42,7 @@ class Consent:
     item_name: str
     kind: VaultItemKind
     scope: str
+    use: VaultUseKind
 
     @property
     def is_once(self) -> bool:
@@ -53,9 +50,9 @@ class Consent:
 
     def place(self) -> str:
         """Say where the item will be used, for an approval card."""
-        if self.is_once:
-            return "for this task"
-        return "in GAIA's code sandbox" if self.scope == SANDBOX_SCOPE else f"on {self.scope}"
+        if self.use is VaultUseKind.SANDBOX:
+            return "in this command only"
+        return "for this task only" if self.is_once else f"on {self.scope}"
 
 
 class VaultUseRefusedError(ValueError):
@@ -85,8 +82,6 @@ def _site(use: Mapping[str, object]) -> str | None:
 
 def scope_for(item: VaultItem, use: VaultUse) -> str:
     """Return the grant scope a use needs; raise VaultUseRefusedError for a use never allowed."""
-    if item.kind is VaultItemKind.NOTE:
-        return ONCE_SCOPE_PREFIX
     if use.use is VaultUseKind.SANDBOX:
         if item.kind is VaultItemKind.LOGIN:
             raise VaultUseRefusedError(
@@ -97,12 +92,21 @@ def scope_for(item: VaultItem, use: VaultUse) -> str:
                 f"'{item.name}' is bound to {', '.join(item.hosts)}, so it is only typed on those "
                 "sites; the sandbox cannot be held to a host."
             )
-        return SANDBOX_SCOPE
+        return ONCE_SCOPE_PREFIX
+    if item.kind is VaultItemKind.NOTE:
+        return ONCE_SCOPE_PREFIX
     if not item.hosts:
         raise VaultUseRefusedError(
             f"'{item.name}' has no site, so it is never typed into a page; use it in bash instead."
         )
-    host = next((h for h in item.hosts if use.site and on_site(use.site, h)), None)
+    host = next(
+        (
+            h
+            for h in item.hosts
+            if use.site and on_site(use.site, h, subdomains=item.include_subdomains)
+        ),
+        None,
+    )
     if host is None:
         raise VaultUseRefusedError(
             f"'{item.name}' is used only on {', '.join(item.hosts)}, not {use.site or 'no site'}."
@@ -155,7 +159,7 @@ async def missing_consents(
         except VaultUseRefusedError:
             continue
         if scope == ONCE_SCOPE_PREFIX or not await _has_grant(item.id, scope):
-            missing.append(Consent(item.id, item.name, item.kind, scope))
+            missing.append(Consent(item.id, item.name, item.kind, scope, use.use))
     return missing
 
 
@@ -173,7 +177,7 @@ def with_consents(description: ApprovalDescription, consents: list[Consent]) -> 
 async def record_consents(
     user_id: str, tool_name: str, args: Mapping[str, object], approval_id: str
 ) -> None:
-    """Grant what an approved call needed: a standing grant per place, a one-shot one for a note."""
+    """Grant what an approved call needed: a standing grant per site, else one spent only by this approval."""
     expires = datetime.now(UTC) + timedelta(seconds=ONCE_GRANT_TTL_SECONDS)
     for consent in await missing_consents(user_id, tool_name, args):
         once = consent.scope == ONCE_SCOPE_PREFIX
@@ -191,28 +195,22 @@ async def record_consents(
             await session.commit()
 
 
-async def has_consent(item: VaultItem, scope: str) -> bool:
-    """Whether a use may go ahead now: a standing grant, or a one-shot one, which it spends."""
+async def has_consent(item: VaultItem, scope: str, approval_id: str | None) -> bool:
+    """Whether a use may go ahead now: a standing grant, or the one-shot grant of the approval it runs under, spent here."""
     if scope != ONCE_SCOPE_PREFIX:
         return await _has_grant(item.id, scope)
+    if approval_id is None:
+        return False
     async with get_db_session() as session:
-        spent = (
-            await session.execute(
-                delete(VaultGrant)
-                .where(
-                    VaultGrant.id
-                    == select(VaultGrant.id)
-                    .where(
-                        VaultGrant.item_id == item.id,
-                        VaultGrant.scope.startswith(ONCE_SCOPE_PREFIX),
-                        VaultGrant.expires_at > datetime.now(UTC),
-                    )
-                    .limit(1)
-                    .scalar_subquery()
-                )
-                .returning(VaultGrant.id)
+        spent = await session.scalar(
+            delete(VaultGrant)
+            .where(
+                VaultGrant.item_id == item.id,
+                VaultGrant.scope == f"{ONCE_SCOPE_PREFIX}{approval_id}",
+                VaultGrant.expires_at > datetime.now(UTC),
             )
-        ).first()
+            .returning(VaultGrant.id)
+        )
         await session.commit()
     return spent is not None
 

@@ -28,7 +28,7 @@ export function VaultSettings() {
     if (item) {
       await vault.updateItem({
         itemId: item.id,
-        body: form.updateRequest(item),
+        body: form.updateRequest(),
       });
     } else {
       await vault.createItem(form.createRequest());
@@ -102,6 +102,10 @@ export function VaultSettings() {
               <VaultItemRow
                 key={item.id}
                 item={item}
+                kindLabel={
+                  vault.kinds.find((spec) => spec.kind === item.kind)?.label ??
+                  item.kind
+                }
                 onEdit={(target) => setEditing({ item: target })}
                 onDelete={(target) => void remove(target)}
                 onRevoke={vault.revokeGrant}
@@ -114,6 +118,7 @@ export function VaultSettings() {
 
       <VaultItemModal
         item={editing?.item ?? null}
+        kinds={vault.kinds}
         isOpen={editing !== null}
         isSaving={vault.isSaving}
         onClose={() => setEditing(null)}

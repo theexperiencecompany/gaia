@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from pydantic import SecretStr
 import pytest
 
-from app.constants.vault import SecretRequestKind
+from app.constants.vault import SecretRequestKind, SecretRequestOutcome
 from app.constants.waits import WaitCondition
 from app.models.connector_auth import CredentialField, FieldInput
 from app.models.secret_request_models import SecretRequest
@@ -53,6 +53,13 @@ def _request(
     )
 
 
+@pytest.fixture(autouse=True)
+def _no_saved_item() -> Iterator[None]:
+    """No item to replace unless a case puts one in: preview reads it to name the hosts it would add."""
+    with patch(f"{MODULE}.find_item", AsyncMock(return_value=None)):
+        yield
+
+
 def _fields(shown: Any) -> list[tuple[str, str, FieldInput, str | None]]:
     return [(f.name, f.label, f.input, f.placeholder) for f in shown.fields]
 
@@ -82,7 +89,7 @@ async def test_a_login_with_a_2fa_key_also_asks_for_the_setup_key() -> None:
 
     assert _fields(shown)[-1] == (
         "totp_seed",
-        "2FA setup key",
+        "2FA setup key (optional)",
         FieldInput.SECRET,
         "JBSW Y3DP EHPK 3PXP",
     )
@@ -175,7 +182,7 @@ def _saved_item() -> VaultItemResponse:
         hosts=["github.com"],
         has_username=True,
         has_totp=False,
-        has_notes=False,
+        include_subdomains=False,
         created_at=NOW,
         secret_updated_at=NOW,
     )
@@ -212,9 +219,15 @@ async def test_a_new_login_is_created_from_what_was_entered_and_the_request_is_s
     request = _request(LOGIN.model_copy(update={"with_totp": True}))
 
     with _paths() as fakes:
-        saved = await submit(request, _values(username="octocat", secret="pw", totp_seed="JBSW"))
+        saved = await submit(
+            request, _values(username="octocat", secret="pw", totp_seed="JBSW"), add_hosts=False
+        )
 
-    assert (saved.status, saved.item_id, saved.error) == ("saved", "item-9", None)
+    assert (saved.status, saved.item_id, saved.error) == (
+        SecretRequestOutcome.SAVED,
+        "item-9",
+        None,
+    )
     fakes.find.assert_awaited_once_with(USER, "GitHub")
     [call] = fakes.create.await_args_list
     created = call.args[1]
@@ -237,30 +250,33 @@ async def test_a_new_login_is_created_from_what_was_entered_and_the_request_is_s
 
 async def test_a_login_with_no_2fa_key_entered_creates_none() -> None:
     with _paths() as fakes:
-        await submit(_request(LOGIN), _values(secret="pw"))
+        await submit(_request(LOGIN), _values(secret="pw"), add_hosts=False)
 
     assert fakes.create.await_args.args[1].totp_seed is None
     assert fakes.create.await_args.args[1].username is None
 
 
-async def test_an_item_the_user_already_has_gets_the_new_values_and_the_union_of_sites() -> None:
-    existing = VaultItem(
-        id="item-1", user_id=USER, name="GitHub", kind=VaultItemKind.LOGIN, hosts=["a.com"]
+def _github(hosts: list[str]) -> VaultItem:
+    return VaultItem(
+        id="item-1", user_id=USER, name="GitHub", kind=VaultItemKind.LOGIN, hosts=hosts
     )
+
+
+async def test_replacing_an_items_value_never_moves_where_it_is_used() -> None:
     target = LOGIN.model_copy(update={"hosts": ["z.com", "a.com"]})
 
-    with _paths(existing) as fakes:
+    with _paths(_github(["a.com"])) as fakes:
         saved = await submit(
-            _request(target), _values(username="me", secret="pw", totp_seed="JBSW")
+            _request(target), _values(username="me", secret="pw", totp_seed="JBSW"), add_hosts=False
         )
 
-    assert saved.status == "saved"
+    assert saved.status is SecretRequestOutcome.SAVED
     fakes.create.assert_not_awaited()
     [call] = fakes.update.await_args_list
     assert call.args[:2] == (USER, "item-1")
     changed = call.args[2]
     assert isinstance(changed, UpdateVaultItemRequest)
-    assert (changed.username, changed.hosts) == ("me", ["a.com", "z.com"])
+    assert (changed.username, changed.hosts) == ("me", None)
     assert changed.secret is not None
     assert changed.secret.get_secret_value() == "pw"
     assert changed.totp_seed is not None
@@ -270,11 +286,31 @@ async def test_an_item_the_user_already_has_gets_the_new_values_and_the_union_of
     )
 
 
+async def test_the_page_shows_every_host_a_replace_would_add_and_adds_them_only_when_confirmed() -> (
+    None
+):
+    target = LOGIN.model_copy(update={"hosts": ["z.com", "a.com", "b.com"]})
+
+    with _paths(_github(["a.com"])) as fakes:
+        shown = await preview(_request(target))
+        await submit(_request(target), _values(secret="pw"), add_hosts=True)
+
+    assert shown.title == "Replace GitHub in your vault"
+    assert shown.new_hosts == ["b.com", "z.com"]
+    assert fakes.update.await_args.args[2].hosts == ["a.com", "b.com", "z.com"]
+
+
+async def test_a_new_item_has_no_hosts_to_confirm() -> None:
+    shown = await preview(_request(LOGIN))
+
+    assert shown.new_hosts == []
+
+
 async def test_an_item_to_replace_is_looked_up_by_its_id_before_its_name() -> None:
     target = LOGIN.model_copy(update={"replaces_item_id": "item-7"})
 
     with _paths() as fakes:
-        await submit(_request(target), _values(secret="pw"))
+        await submit(_request(target), _values(secret="pw"), add_hosts=False)
 
     fakes.find.assert_awaited_once_with(USER, "item-7")
 
@@ -285,11 +321,11 @@ async def test_an_item_of_another_kind_is_created_not_overwritten() -> None:
     )
 
     with _paths(existing) as fakes:
-        await submit(_request(LOGIN), _values(secret="pw"))
+        await submit(_request(LOGIN), _values(secret="pw"), add_hosts=False)
 
     fakes.update.assert_not_awaited()
     fakes.create.assert_awaited_once()
-    assert fakes.captured.call_args.args[1].replaced is True
+    assert fakes.captured.call_args.args[1].replaced is False
 
 
 @pytest.mark.parametrize(
@@ -308,9 +344,9 @@ async def test_a_request_with_no_value_is_refused_and_nothing_is_saved(
     target = VaultItemTarget(item_kind=kind, name="Thing", hosts=hosts)
 
     with _paths() as fakes:
-        saved = await submit(_request(target), _values(**entered))
+        saved = await submit(_request(target), _values(**entered), add_hosts=False)
 
-    assert (saved.status, saved.error) == ("error", says)
+    assert (saved.status, saved.error) == (SecretRequestOutcome.ERROR, says)
     fakes.find.assert_not_awaited()
     fakes.create.assert_not_awaited()
     fakes.delete.assert_not_awaited()
@@ -324,9 +360,13 @@ async def test_a_request_with_no_value_is_refused_and_nothing_is_saved(
 async def test_a_vault_refusal_is_the_users_copy_and_keeps_the_request(failure: Exception) -> None:
     with _paths() as fakes:
         fakes.create.side_effect = failure
-        saved = await submit(_request(LOGIN), _values(secret="pw"))
+        saved = await submit(_request(LOGIN), _values(secret="pw"), add_hosts=False)
 
-    assert (saved.status, saved.error, saved.item_id) == ("error", str(failure), None)
+    assert (saved.status, saved.error, saved.item_id) == (
+        SecretRequestOutcome.ERROR,
+        str(failure),
+        None,
+    )
     fakes.delete.assert_not_awaited()
     fakes.wait_met.assert_not_awaited()
     fakes.captured.assert_not_called()
@@ -337,7 +377,7 @@ async def test_a_refusal_on_a_link_tells_the_chat_to_try_the_same_link_again() -
 
     with _paths() as fakes:
         fakes.create.side_effect = VaultItemInvalidError("Bad item.")
-        await submit(request, _values(secret="pw"))
+        await submit(request, _values(secret="pw"), add_hosts=False)
 
     [call] = fakes.notice.await_args_list
     conversation_id, user_id, notice_id, text = call.args
@@ -358,14 +398,18 @@ async def test_a_refusal_with_no_chat_to_tell_says_nothing_to_one(
 
     with _paths() as fakes:
         fakes.create.side_effect = VaultItemInvalidError("Bad item.")
-        await submit(request, _values(secret="pw"))
+        await submit(request, _values(secret="pw"), add_hosts=False)
 
     fakes.notice.assert_not_awaited()
 
 
 async def test_a_save_on_a_link_does_not_notice_the_chat() -> None:
     with _paths() as fakes:
-        await submit(_request(LOGIN, by_link=True, conversation_id="conv-1"), _values(secret="pw"))
+        await submit(
+            _request(LOGIN, by_link=True, conversation_id="conv-1"),
+            _values(secret="pw"),
+            add_hosts=False,
+        )
 
     fakes.notice.assert_not_awaited()
 
@@ -395,9 +439,9 @@ async def test_a_connector_key_is_connected_with_every_field_entered() -> None:
         initiate,
         delete,
     ):
-        saved = await submit(_request(target), _values(token="t", region="eu"))
+        saved = await submit(_request(target), _values(token="t", region="eu"), add_hosts=False)
 
-    assert (saved.status, saved.error) == ("saved", None)
+    assert (saved.status, saved.error) == (SecretRequestOutcome.SAVED, None)
     initiate.assert_awaited_once_with(
         USER, resolved, bearer_token=None, connector_fields={"token": "t", "region": "eu"}
     )
@@ -409,7 +453,7 @@ async def test_an_mcp_token_is_connected_as_the_servers_bearer_token() -> None:
     target = McpTokenTarget(integration_id="notion")
 
     with _connector(resolved, SimpleNamespace(status="connected", error=None)) as (initiate, _):
-        await submit(_request(target), _values(token="secret-token"))
+        await submit(_request(target), _values(token="secret-token"), add_hosts=False)
 
     initiate.assert_awaited_once_with(
         USER, resolved, bearer_token="secret-token", connector_fields=None
@@ -428,9 +472,14 @@ async def test_an_integration_that_is_no_longer_available_says_so(
     resolved: object | None, result: object
 ) -> None:
     with _connector(resolved, result) as (_, delete):
-        saved = await submit(_request(McpTokenTarget(integration_id="notion")), _values(token="t"))
+        saved = await submit(
+            _request(McpTokenTarget(integration_id="notion")), _values(token="t"), add_hosts=False
+        )
 
-    assert (saved.status, saved.error) == ("error", "This integration is no longer available.")
+    assert (saved.status, saved.error) == (
+        SecretRequestOutcome.ERROR,
+        "This integration is no longer available.",
+    )
     delete.assert_not_awaited()
 
 
@@ -445,10 +494,12 @@ async def test_a_connection_the_provider_refuses_says_why_or_says_it_did_not_con
 
     with _connector(SimpleNamespace(), refused) as (_, delete):
         saved = await submit(
-            _request(ConnectorKeyTarget(integration_id="linear")), _values(token="bad")
+            _request(ConnectorKeyTarget(integration_id="linear")),
+            _values(token="bad"),
+            add_hosts=False,
         )
 
-    assert (saved.status, saved.error) == ("error", shown)
+    assert (saved.status, saved.error) == (SecretRequestOutcome.ERROR, shown)
     delete.assert_not_awaited()
 
 
@@ -459,6 +510,10 @@ async def test_the_integration_is_resolved_for_the_user_who_was_asked() -> None:
         ) as resolve,
         patch(f"{MODULE}.secret_request_repository.delete", AsyncMock()),
     ):
-        await submit(_request(ConnectorKeyTarget(integration_id="linear")), _values(token="t"))
+        await submit(
+            _request(ConnectorKeyTarget(integration_id="linear")),
+            _values(token="t"),
+            add_hosts=False,
+        )
 
     resolve.assert_awaited_once_with("linear", USER)

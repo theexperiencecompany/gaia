@@ -265,6 +265,7 @@ async def test_the_job_carries_the_turns_identity_and_provenance(
             "root_request_id": "req-42",
             "source_category": "bot",
             "conversation_source": "discord",
+            "approval_id": "ap-3",
         }
     }
 
@@ -284,6 +285,7 @@ async def test_the_job_carries_the_turns_identity_and_provenance(
         "conversation_source": ConversationSource.DISCORD,
         "message_id": None,
         "secrets": {},
+        "approval_id": "ap-3",
     }
 
 

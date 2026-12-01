@@ -51,10 +51,10 @@ def _item() -> VaultItemResponse:
         hosts=["github.com"],
         has_username=True,
         has_totp=True,
-        has_notes=False,
+        include_subdomains=False,
         created_at=NOW,
         secret_updated_at=NOW,
-        grants=[VaultGrantResponse(id=1, scope="github.com", place="github.com", granted_at=NOW)],
+        grants=[VaultGrantResponse(id=1, host="github.com", granted_at=NOW)],
     )
 
 
@@ -163,8 +163,8 @@ async def test_each_item_is_one_line_and_an_empty_vault_says_so() -> None:
             "hosts": ["a.com", "b.com"],
             "has_totp": False,
             "grants": [
-                VaultGrantResponse(id=1, scope="a.com", place="a.com", granted_at=NOW),
-                VaultGrantResponse(id=2, scope="b.com", place="b.com", granted_at=NOW),
+                VaultGrantResponse(id=1, host="a.com", granted_at=NOW),
+                VaultGrantResponse(id=2, host="b.com", granted_at=NOW),
             ],
         }
     )

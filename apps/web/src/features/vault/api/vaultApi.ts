@@ -47,10 +47,14 @@ export const vaultApi = {
   openLink: (code: string) =>
     api.get("/api/v1/vault/links/{code}", { path: { code }, silent: true }),
 
-  submitRequest: (requestId: string, values: Record<string, string>) =>
+  submitRequest: (
+    requestId: string,
+    values: Record<string, string>,
+    addHosts: boolean,
+  ) =>
     api.post("/api/v1/vault/requests/{request_id}", {
       path: { request_id: requestId },
-      body: { values },
+      body: { values, add_hosts: addHosts },
       silent: true,
     }),
 };

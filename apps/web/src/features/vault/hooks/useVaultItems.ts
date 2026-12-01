@@ -2,6 +2,7 @@ import type {
   CreateVaultItemRequest,
   UpdateVaultItemRequest,
   VaultItemResponse,
+  VaultKindSpec,
 } from "@shared/api/generated";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -17,7 +18,7 @@ export function useVaultItems() {
 
   const query = useQuery({
     queryKey: vaultItemsKey,
-    queryFn: async () => (await vaultApi.listItems()).items,
+    queryFn: () => vaultApi.listItems(),
   });
 
   const create = useMutation({
@@ -44,7 +45,9 @@ export function useVaultItems() {
   });
 
   return {
-    items: query.data ?? ([] as VaultItemResponse[]),
+    items: query.data?.items ?? ([] as VaultItemResponse[]),
+    /** Every kind and its form, as the API checks them. */
+    kinds: query.data?.kinds ?? ([] as VaultKindSpec[]),
     isLoading: query.isLoading,
     error: query.error,
     refetch: query.refetch,

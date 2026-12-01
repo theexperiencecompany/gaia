@@ -25,11 +25,32 @@ export interface SecretRequestState {
   isSaving: boolean;
   /** The server's refusal of the last save, shown under the fields for a retry. */
   error: string | null;
-  submit: (values: Record<string, string>) => void;
+  submit: (values: Record<string, string>, addHosts: boolean) => void;
+}
+
+/** Where a tab keeps the request a spent link opened, so a reload reads it by id. */
+const OPENED_LINK_KEY = "vault-secret-link:";
+/** One open per code: a link is spent on first open, so a second concurrent open would 404. */
+const openingLinks = new Map<string, Promise<SecretRequestPreview>>();
+
+function openLinkOnce(code: string): Promise<SecretRequestPreview> {
+  const opened = sessionStorage.getItem(OPENED_LINK_KEY + code);
+  if (opened) return vaultApi.getRequest(opened);
+  const inFlight = openingLinks.get(code);
+  if (inFlight) return inFlight;
+  const opening = vaultApi.openLink(code).then((preview) => {
+    sessionStorage.setItem(OPENED_LINK_KEY + code, preview.request_id);
+    return preview;
+  });
+  openingLinks.set(code, opening);
+  // Forgotten either way; the caller's own chain handles a failure.
+  const forget = () => openingLinks.delete(code);
+  opening.then(forget, forget);
+  return opening;
 }
 
 function load(byCode: boolean, id: string): Promise<SecretRequestPreview> {
-  return byCode ? vaultApi.openLink(id) : vaultApi.getRequest(id);
+  return byCode ? openLinkOnce(id) : vaultApi.getRequest(id);
 }
 
 function failedPhase(error: unknown): SecretRequestPhase {
@@ -72,13 +93,13 @@ export function useSecretRequest(
   }, [byCode, id]);
 
   const submit = useCallback(
-    (values: Record<string, string>) => {
+    (values: Record<string, string>, addHosts: boolean) => {
       if (phase.kind !== "ready") return;
       const { preview } = phase;
       setIsSaving(true);
       setError(null);
       vaultApi
-        .submitRequest(preview.request_id, values)
+        .submitRequest(preview.request_id, values, addHosts)
         .then(
           (saved) => {
             if (saved.status === "saved") {

@@ -1,8 +1,8 @@
 """Show a secret request and save what the user entered, through the path the target's own card uses.
 
 One request names its target (a vault item, a key connector's key, an MCP server's token),
-and its fields come from that target's own spec. The link is single-use and short-lived and
-only opens under the owner's web session; a save runs the same path the target's own card does.
+and its fields come from that target's own spec. Replacing a saved item's value never moves
+where it is used: a host the request would add is shown, and added only when the user confirms.
 """
 
 from collections.abc import Mapping
@@ -11,12 +11,12 @@ import uuid
 from pydantic import SecretStr
 
 from app.constants.log_tags import LogTag
-from app.constants.vault import SecretRequestKind
+from app.constants.vault import SecretRequestKind, SecretRequestOutcome
 from app.constants.waits import WaitCondition
 from app.db.repositories.secret_requests import secret_request_repository
-from app.models.connector_auth import CredentialField, FieldInput
+from app.models.connector_auth import CredentialField
 from app.models.secret_request_models import SecretRequest
-from app.models.vault_db_models import VaultItemKind
+from app.models.vault_db_models import VaultItem
 from app.schemas.vault import (
     ConnectorKeyTarget,
     CreateVaultItemRequest,
@@ -29,6 +29,7 @@ from app.schemas.vault import (
 from app.services.analytics_service import capture
 from app.services.connectors.chat_notice import log_notice
 from app.services.connectors.service import ConnectorNotFoundError, load_connector
+from app.services.envelope.cipher import VaultField
 from app.services.integrations.integration_connection_service import (
     initiate_integration_connection,
 )
@@ -40,58 +41,44 @@ from app.services.vault.items import (
     find_item,
     update_item,
 )
+from app.services.vault.kinds import VAULT_KIND_RULES, value_fields
 from app.services.vault.request_links import SecretRequestNotFoundError
 from app.services.wait_service import report_wait_met
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.vault import VaultItemSaved
 from shared.py.wide_events import log
 
-USERNAME_FIELD = "username"
-SECRET_FIELD = "secret"  # nosec B105 -- a field name
-TOTP_FIELD = "totp_seed"
 TOKEN_FIELD = "token"  # nosec B105 -- a field name
-
-_ITEM_SECRET_LABEL = {
-    VaultItemKind.LOGIN: "Password",
-    VaultItemKind.API_KEY: "API key",
-    VaultItemKind.NOTE: "Note",
-}
 
 
 def _item_fields(target: VaultItemTarget) -> list[CredentialField]:
-    fields: list[CredentialField] = []
-    if target.item_kind is VaultItemKind.LOGIN:
-        fields.append(
-            CredentialField(name=USERNAME_FIELD, label="Username or email", input=FieldInput.TEXT)
-        )
-    fields.append(
-        CredentialField(
-            name=SECRET_FIELD,
-            label=_ITEM_SECRET_LABEL[target.item_kind],
-            input=FieldInput.FILE if target.item_kind is VaultItemKind.NOTE else FieldInput.SECRET,
-        )
-    )
-    if target.with_totp:
-        fields.append(
-            CredentialField(
-                name=TOTP_FIELD, label="2FA setup key", placeholder="JBSW Y3DP EHPK 3PXP"
-            )
-        )
-    return fields
+    return [form.field for form in value_fields(target.item_kind, with_totp=target.with_totp)]
+
+
+async def _replaced(request: SecretRequest, target: VaultItemTarget) -> VaultItem | None:
+    """Return the saved item a vault-item request replaces: the one it names, of the same kind."""
+    existing = await find_item(request.user_id, target.replaces_item_id or target.name)
+    return existing if existing is not None and existing.kind is target.item_kind else None
+
+
+def _new_hosts(target: VaultItemTarget, existing: VaultItem | None) -> list[str]:
+    return sorted(set(target.hosts) - set(existing.hosts)) if existing is not None else []
 
 
 async def preview(request: SecretRequest) -> SecretRequestPreview:
     """Describe a request for its page or card: the title, the one-line purpose, where, and its fields."""
     target = request.target
     if isinstance(target, VaultItemTarget):
+        existing = await _replaced(request, target)
         return SecretRequestPreview(
             request_id=request.id,
             kind=SecretRequestKind.VAULT_ITEM,
-            title=f"Add {target.name} to your vault",
+            title=f"{'Replace' if existing else 'Add'} {target.name} {'in' if existing else 'to'} your vault",
             purpose=request.reason,
             site=target.hosts[0] if target.hosts else None,
             icon_url=None,
             fields=_item_fields(target),
+            new_hosts=_new_hosts(target, existing),
             expires_at=request.expires_at,
         )
     if isinstance(target, ConnectorKeyTarget):
@@ -123,14 +110,19 @@ async def preview(request: SecretRequest) -> SecretRequestPreview:
     )
 
 
-async def submit(request: SecretRequest, values: Mapping[str, SecretStr]) -> SecretRequestSaved:
-    """Save what the user entered through the target's own path; a refusal keeps the request for a retry."""
+async def submit(
+    request: SecretRequest, values: Mapping[str, SecretStr], *, add_hosts: bool
+) -> SecretRequestSaved:
+    """Save what the user entered through the target's own path; a refusal keeps the request for a retry.
+
+    add_hosts is the user's confirmation, on the page, of every host the preview said it would add.
+    """
     target = request.target
     if isinstance(target, VaultItemTarget):
-        saved = await _save_item(request, target, values)
+        saved = await _save_item(request, target, values, add_hosts=add_hosts)
     else:
         saved = await _connect(request, target, values)
-    if saved.status == "saved":
+    if saved.status is SecretRequestOutcome.SAVED:
         await secret_request_repository.delete(request.id)
         log.info(f"{LogTag.VAULT} Secret request saved", vault={"kind": target.kind})
     elif request.by_link and request.conversation_id:
@@ -149,18 +141,24 @@ def _plain(values: Mapping[str, SecretStr], name: str) -> str | None:
 
 
 async def _save_item(
-    request: SecretRequest, target: VaultItemTarget, values: Mapping[str, SecretStr]
+    request: SecretRequest,
+    target: VaultItemTarget,
+    values: Mapping[str, SecretStr],
+    *,
+    add_hosts: bool,
 ) -> SecretRequestSaved:
-    secret = _plain(values, SECRET_FIELD)
+    secret = _plain(values, VaultField.SECRET)
     if not secret or not secret.strip():
+        value_label = VAULT_KIND_RULES[target.item_kind].value_label
         return SecretRequestSaved(
-            status="error", error=f"Enter the {_ITEM_SECRET_LABEL[target.item_kind].lower()}."
+            status=SecretRequestOutcome.ERROR, error=f"Enter the {value_label.lower()}."
         )
-    totp = _plain(values, TOTP_FIELD)
-    username = _plain(values, USERNAME_FIELD)
-    existing = await find_item(request.user_id, target.replaces_item_id or target.name)
+    totp = _plain(values, VaultField.TOTP_SEED)
+    username = _plain(values, VaultField.USERNAME)
+    existing = await _replaced(request, target)
     try:
-        if existing is not None and existing.kind is target.item_kind:
+        if existing is not None:
+            added = _new_hosts(target, existing) if add_hosts else []
             item = await update_item(
                 request.user_id,
                 existing.id,
@@ -168,7 +166,7 @@ async def _save_item(
                     secret=SecretStr(secret),
                     username=username,
                     totp_seed=SecretStr(totp) if totp else None,
-                    hosts=sorted(set(existing.hosts) | set(target.hosts)),
+                    hosts=[*existing.hosts, *added] if added else None,
                 ),
             )
         else:
@@ -184,7 +182,7 @@ async def _save_item(
                 ),
             )
     except (VaultItemInvalidError, VaultItemNotFoundError) as e:
-        return SecretRequestSaved(status="error", error=str(e))
+        return SecretRequestSaved(status=SecretRequestOutcome.ERROR, error=str(e))
     capture(
         UserId(request.user_id),
         VaultItemSaved(
@@ -192,7 +190,7 @@ async def _save_item(
         ),
     )
     await report_wait_met(request.user_id, WaitCondition.SECRET_SAVED, request.id)
-    return SecretRequestSaved(status="saved", item_id=item.id)
+    return SecretRequestSaved(status=SecretRequestOutcome.SAVED, item_id=item.id)
 
 
 async def _connect(
@@ -203,7 +201,9 @@ async def _connect(
     """Connect through the connect route's own path: a key verifies and stores, a token stores; both resume."""
     resolved = await IntegrationResolver.resolve_for_user(target.integration_id, request.user_id)
     if resolved is None:
-        return SecretRequestSaved(status="error", error="This integration is no longer available.")
+        return SecretRequestSaved(
+            status=SecretRequestOutcome.ERROR, error="This integration is no longer available."
+        )
     plain = {name: value.get_secret_value() for name, value in values.items()}
     try:
         result = await initiate_integration_connection(
@@ -213,7 +213,11 @@ async def _connect(
             connector_fields=plain if isinstance(target, ConnectorKeyTarget) else None,
         )
     except ConnectorNotFoundError:
-        return SecretRequestSaved(status="error", error="This integration is no longer available.")
+        return SecretRequestSaved(
+            status=SecretRequestOutcome.ERROR, error="This integration is no longer available."
+        )
     if result.status == "error":
-        return SecretRequestSaved(status="error", error=result.error or "That didn't connect.")
-    return SecretRequestSaved(status="saved")
+        return SecretRequestSaved(
+            status=SecretRequestOutcome.ERROR, error=result.error or "That didn't connect."
+        )
+    return SecretRequestSaved(status=SecretRequestOutcome.SAVED)

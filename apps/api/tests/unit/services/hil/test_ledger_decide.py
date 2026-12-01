@@ -702,7 +702,7 @@ class TestRedeemIdentity:
             )
 
         assert dispatch.await_args.kwargs["config"] == {
-            "configurable": run_config["configurable"],
+            "configurable": {**run_config["configurable"], "approval_id": "ap_abc"},
             "metadata": {"source": "chat", "user_id": USER_ID},
             "tags": ["executor"],
         }
@@ -1322,7 +1322,13 @@ def seams(logged_decisions: dict[str, ApprovalDecided]) -> Iterator[LedgerSeams]
         patch(f"{MODULE}.record_owner_deny", new=AsyncMock()) as record_deny,
         patch(f"{RUNNER}.deliver_to_executor", new=AsyncMock()) as deliver,
         patch(f"{MODULE}.dispatch_tool", new=AsyncMock()) as dispatch,
-        patch(f"{MODULE}.dispatch_config_for", side_effect=lambda uid, _run_config: {"user": uid}),
+        patch(
+            f"{MODULE}.dispatch_config_for",
+            side_effect=lambda uid, _run_config, approval_id: {
+                "user": uid,
+                "approval_id": approval_id,
+            },
+        ),
     ):
         yield LedgerSeams(
             rows=rows,
@@ -1700,7 +1706,8 @@ class TestRedeemOutcomes:
             tool_name="GMAIL_SEND_EMAIL",
             data={"to": "b@x"},
             account=None,
-            config={"user": USER_ID},
+            # The redeemed call runs under its approval, which alone spends a vault per-call consent.
+            config={"user": USER_ID, "approval_id": "ap_1"},
         )
         stands = seams.decisions["ap_1"]
         assert stands.outcome is ApprovalOutcome.APPROVED

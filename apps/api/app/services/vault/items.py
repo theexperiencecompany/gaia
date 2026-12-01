@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.log_tags import LogTag
-from app.constants.vault import SANDBOX_PLACE, SANDBOX_SCOPE, VAULT_MAX_ITEMS_PER_USER
+from app.constants.vault import VAULT_MAX_ITEMS_PER_USER
 from app.db.postgresql import get_db_session
 from app.models.vault_db_models import VaultGrant, VaultItem, VaultItemKind
 from app.schemas.vault import (
@@ -21,6 +21,7 @@ from app.schemas.vault import (
 )
 from app.services.envelope.cipher import VaultCell, VaultField
 from app.services.envelope.sealing import seal
+from app.services.vault.kinds import VAULT_KIND_RULES, SiteRule
 from shared.py.wide_events import log
 
 
@@ -36,16 +37,14 @@ def check_shape(
     kind: VaultItemKind, hosts: Sequence[str], has_username: bool, has_totp: bool
 ) -> None:
     """Raise VaultItemInvalidError when an item's parts break its kind's rules."""
-    match kind:
-        case VaultItemKind.LOGIN:
-            if not hosts:
-                raise VaultItemInvalidError("A login needs the site it signs in to.")
-        case VaultItemKind.API_KEY:
-            if has_username or has_totp:
-                raise VaultItemInvalidError("An API key has no username or 2FA code.")
-        case VaultItemKind.NOTE:
-            if hosts or has_username or has_totp:
-                raise VaultItemInvalidError("A note has no site, username or 2FA code.")
+    rules = VAULT_KIND_RULES[kind]
+    if (
+        (rules.site is SiteRule.REQUIRED and not hosts)
+        or (rules.site is SiteRule.NONE and bool(hosts))
+        or (has_username and not rules.has_username)
+        or (has_totp and not rules.has_totp)
+    ):
+        raise VaultItemInvalidError(rules.misfit)
 
 
 def to_response(item: VaultItem, grants: Sequence[VaultGrant]) -> VaultItemResponse:
@@ -56,17 +55,12 @@ def to_response(item: VaultItem, grants: Sequence[VaultGrant]) -> VaultItemRespo
         hosts=list(item.hosts),
         has_username=item.username is not None,
         has_totp=item.totp_seed is not None,
-        has_notes=item.notes is not None,
+        include_subdomains=item.include_subdomains,
         created_at=item.created_at,
         secret_updated_at=item.secret_updated_at,
         last_used_at=item.last_used_at,
         grants=[
-            VaultGrantResponse(
-                id=grant.id,
-                scope=grant.scope,
-                place=SANDBOX_PLACE if grant.scope == SANDBOX_SCOPE else grant.scope,
-                granted_at=grant.granted_at,
-            )
+            VaultGrantResponse(id=grant.id, host=grant.scope, granted_at=grant.granted_at)
             for grant in grants
             if grant.expires_at is None
         ],
@@ -90,9 +84,6 @@ async def _seal_values(item: VaultItem, values: VaultItemValues) -> None:
         item.totp_seed = await sealed(
             VaultField.TOTP_SEED, _totp_seed(values.totp_seed.get_secret_value())
         )
-    if values.notes is not None:
-        notes = values.notes.get_secret_value()
-        item.notes = await sealed(VaultField.NOTES, notes) if notes else None
 
 
 def _totp_seed(written: str) -> str:
@@ -124,6 +115,7 @@ async def create_item(user_id: str, request: CreateVaultItemRequest) -> VaultIte
         name=request.name.strip(),
         kind=request.kind,
         hosts=sorted(set(request.hosts)),
+        include_subdomains=request.include_subdomains,
     )
     await _seal_values(item, request)
     async with get_db_session() as session:
@@ -160,6 +152,8 @@ async def update_item(
             item.name = request.name.strip()
         removed = set(item.hosts) - set(hosts)
         item.hosts = hosts
+        if request.include_subdomains is not None:
+            item.include_subdomains = request.include_subdomains
         await _seal_values(item, request)
         if removed:
             await session.execute(

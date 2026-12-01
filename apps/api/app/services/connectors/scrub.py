@@ -1,70 +1,113 @@
-"""Remove a connector's secret from a call's output before the agent sees it.
+"""Hide secrets in text a model or a person reads: the one masking engine every caller shares.
 
-Every form of the secret (app/utils/secret_forms.py) is matched, and across line
-breaks, which is how a wrapped base64 dump or a CLI's column wrap would split it.
+Every form of a secret (app/utils/secret_forms.py) is matched, and across line breaks
+and spaces, which is how a wrapped base64 dump, a CLI's column wrap or a wrapped echo
+would split it. A connector or a sandbox command marks each with one marker; a browser
+run puts each value's own placeholder back.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 import re
 
 from app.constants.connectors import CONNECTOR_REDACTION, KEY_SHAPED_RUN_MIN_CHARS
 from app.utils.secret_forms import secret_variants
 
 _KEY_SHAPED_RUN = re.compile(rf"[A-Za-z0-9_+=-]{{{KEY_SHAPED_RUN_MIN_CHARS},}}")
+# Group 1 is the kept text when a keep pattern is given; each form's group follows.
+_KEPT_GROUP = 1
 
 
-def _split_tolerant(variant: str) -> str:
-    """Return a pattern matching the variant even with line breaks or spaces between its characters."""
-    return r"\s*".join(re.escape(char) for char in variant)
+def _split_tolerant(form: str) -> str:
+    """Return a pattern matching the form even with line breaks or spaces between its characters."""
+    return r"\s*".join(re.escape(char) for char in form)
 
 
-def secret_pattern(secrets: Iterable[str]) -> re.Pattern[str] | None:
-    """Compile one pattern for every variant of every secret; None when there is none.
+class SecretMask:
+    """Replace every form of each secret with that secret's stand-in, in one pass.
 
-    Reverse order puts each variant before its own prefixes, so a match is never cut short.
+    Text the keep pattern matches is left whole, so masking twice changes nothing even
+    when a value occurs inside a kept placeholder.
     """
-    variants = {variant for secret in secrets if secret for variant in secret_variants(secret)}
-    if not variants:
-        return None
-    ordered = sorted(variants, reverse=True)
-    return re.compile("|".join(_split_tolerant(variant) for variant in ordered))
 
+    def __init__(
+        self, stand_ins: Mapping[str, str], *, keep: re.Pattern[str] | None = None
+    ) -> None:
+        by_form = {
+            form: stand_in
+            for secret, stand_in in stand_ins.items()
+            if secret
+            for form in secret_variants(secret)
+        }
+        # Reverse order puts each form before its own prefixes, so a match is never cut short.
+        self._forms = sorted(by_form, reverse=True)
+        self._stand_ins = [by_form[form] for form in self._forms]
+        self._first_form_group = _KEPT_GROUP + 1 + keep.groups if keep is not None else 1
+        alternatives = [f"({_split_tolerant(form)})" for form in self._forms]
+        if keep is not None:
+            alternatives.insert(0, f"({keep.pattern})")
+        self._pattern = re.compile("|".join(alternatives)) if self._forms else None
 
-def scrub(text: str, pattern: re.Pattern[str] | None) -> str:
-    """Replace every match of the secret pattern with the redaction marker."""
-    if pattern is None or not text:
-        return text
-    return pattern.sub(CONNECTOR_REDACTION, text)
+    @classmethod
+    def marking(cls, secrets: Iterable[str], marker: str = CONNECTOR_REDACTION) -> "SecretMask":
+        """Mask every secret with the same marker."""
+        return cls(dict.fromkeys(secrets, marker))
+
+    @property
+    def longest(self) -> int:
+        """The length of the longest form: the most of a secret a text's tail can hold unfinished."""
+        return max(map(len, self._forms), default=0)
+
+    def _stand_in(self, match: re.Match[str]) -> str:
+        group = match.lastindex
+        if group is None or group < self._first_form_group:
+            return match.group(0)
+        return self._stand_ins[group - self._first_form_group]
+
+    def __call__(self, text: str) -> str:
+        if self._pattern is None or not text:
+            return text
+        return self._pattern.sub(self._stand_in, text)
+
+    def spans(self, text: str) -> list[tuple[int, int]]:
+        """Return where each secret form starts and ends in text."""
+        if self._pattern is None:
+            return []
+        return [match.span() for match in self._pattern.finditer(text)]
+
+    def without_cut_tail(self, text: str) -> str:
+        """Drop a tail that is the start of a form: text cut there would show part of a secret."""
+        split = max(
+            (k for form in self._forms for k in range(len(form)) if text.endswith(form[:k])),
+            default=0,
+        )
+        return text[: len(text) - split]
 
 
 class StreamScrubber:
-    """Scrub output that arrives in chunks, holding back each chunk's tail until the next.
+    """Mask output that arrives in chunks, holding back each chunk's tail until the next.
 
     A secret split across two chunks is matched whole: no chunk ends in a secret's prefix.
     """
 
-    def __init__(self, secrets: Iterable[str]) -> None:
-        kept = [secret for secret in secrets if secret]
-        self._pattern = secret_pattern(kept)
-        self._hold = max((len(variant) for s in kept for variant in secret_variants(s)), default=0)
+    def __init__(self, mask: SecretMask) -> None:
+        self._mask = mask
+        self._hold = mask.longest
         self._pending = ""
 
     def feed(self, chunk: str) -> str:
         """Return the part of the output so far that no later chunk can turn into a secret."""
         text = self._pending + chunk
-        if self._pattern is None:
-            return text
         cut = max(len(text) - self._hold, 0)
-        # A match that runs into the held tail is held whole, so it is scrubbed as one.
-        for match in self._pattern.finditer(text):
-            if match.end() > cut:
-                cut = min(cut, match.start())
+        # A match that runs into the held tail is held whole, so it is masked as one.
+        for start, end in self._mask.spans(text):
+            if end > cut:
+                cut = min(cut, start)
         self._pending = text[cut:]
-        return scrub(text[:cut], self._pattern)
+        return self._mask(text[:cut])
 
     def flush(self) -> str:
         rest, self._pending = self._pending, ""
-        return scrub(rest, self._pattern)
+        return self._mask(rest)
 
 
 def _redact_if_token(match: re.Match[str]) -> str:

@@ -14,6 +14,7 @@ import {
   CONNECTOR_REQUEST,
   frozen,
   ITEMS,
+  KIND_LABELS,
   LOGIN_REQUEST,
 } from "./fixtures";
 
@@ -125,6 +126,7 @@ export default function VaultGalleryPage(): JSX.Element {
             <Cell key={item.id} name={item.kind}>
               <VaultItemRow
                 item={item}
+                kindLabel={KIND_LABELS[item.kind]}
                 onEdit={() => undefined}
                 onDelete={() => undefined}
                 onRevoke={() => undefined}

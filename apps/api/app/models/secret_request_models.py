@@ -19,3 +19,12 @@ class SecretRequest(BaseModel):
     #: Sent as a short link to a chat app, whose chat is told when a save is refused.
     by_link: bool = False
     expires_at: datetime
+
+
+class SecretLinkBinding(BaseModel):
+    """Whose request a one-time secret link opens."""
+
+    model_config = ConfigDict(frozen=True)
+
+    user_id: str
+    request_id: str

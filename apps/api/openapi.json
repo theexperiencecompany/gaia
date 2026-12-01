@@ -8939,6 +8939,12 @@
             "title": "Hosts",
             "type": "array"
           },
+          "include_subdomains": {
+            "default": false,
+            "description": "Also type it on its hosts' subdomains; off, on each host alone",
+            "title": "Include Subdomains",
+            "type": "boolean"
+          },
           "kind": {
             "$ref": "#/components/schemas/VaultItemKind"
           },
@@ -8947,20 +8953,6 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
-          },
-          "notes": {
-            "anyOf": [
-              {
-                "format": "password",
-                "maxLength": 8192,
-                "type": "string",
-                "writeOnly": true
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notes"
           },
           "secret": {
             "format": "password",
@@ -26121,6 +26113,15 @@
         "title": "SecretRequestKind",
         "type": "string"
       },
+      "SecretRequestOutcome": {
+        "description": "How a save on a secret request ended: saved, or refused with copy for a retry.",
+        "enum": [
+          "saved",
+          "error"
+        ],
+        "title": "SecretRequestOutcome",
+        "type": "string"
+      },
       "SecretRequestPreview": {
         "description": "What a secret request page or card shows: whose, what for, where, and the fields to fill.",
         "properties": {
@@ -26149,6 +26150,14 @@
           },
           "kind": {
             "$ref": "#/components/schemas/SecretRequestKind"
+          },
+          "new_hosts": {
+            "description": "Hosts this would add to the saved item; added only if the user confirms them",
+            "items": {
+              "type": "string"
+            },
+            "title": "New Hosts",
+            "type": "array"
           },
           "purpose": {
             "description": "One line: what GAIA will use it for and where",
@@ -26184,6 +26193,7 @@
           "site",
           "icon_url",
           "fields",
+          "new_hosts",
           "expires_at"
         ],
         "title": "SecretRequestPreview",
@@ -26215,12 +26225,7 @@
             "title": "Item Id"
           },
           "status": {
-            "enum": [
-              "saved",
-              "error"
-            ],
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/SecretRequestOutcome"
           }
         },
         "required": [
@@ -28202,6 +28207,12 @@
       "SubmitSecretRequest": {
         "additionalProperties": false,
         "properties": {
+          "add_hosts": {
+            "default": false,
+            "description": "The user confirmed adding every one of the preview's new_hosts",
+            "title": "Add Hosts",
+            "type": "boolean"
+          },
           "values": {
             "additionalProperties": {
               "format": "password",
@@ -33324,6 +33335,17 @@
             ],
             "title": "Hosts"
           },
+          "include_subdomains": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Subdomains"
+          },
           "name": {
             "anyOf": [
               {
@@ -33336,20 +33358,6 @@
               }
             ],
             "title": "Name"
-          },
-          "notes": {
-            "anyOf": [
-              {
-                "format": "password",
-                "maxLength": 8192,
-                "type": "string",
-                "writeOnly": true
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notes"
           },
           "secret": {
             "anyOf": [
@@ -34223,32 +34231,50 @@
         "title": "ValidationIssue",
         "type": "object"
       },
+      "VaultFormField": {
+        "description": "One field of a kind's form, whether a new item must fill it, and whether it holds a value.",
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/CredentialField"
+          },
+          "holds_value": {
+            "description": "On an existing item, an empty one keeps what is stored",
+            "title": "Holds Value",
+            "type": "boolean"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "field",
+          "required",
+          "holds_value"
+        ],
+        "title": "VaultFormField",
+        "type": "object"
+      },
       "VaultGrantResponse": {
+        "description": "A standing consent: the host the user let GAIA type the item on without asking again.",
         "properties": {
           "granted_at": {
             "format": "date-time",
             "title": "Granted At",
             "type": "string"
           },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
-          },
-          "place": {
-            "description": "The scope as the user reads it: the host, or Code sandbox",
-            "title": "Place",
-            "type": "string"
-          },
-          "scope": {
-            "description": "A host the item is typed on, or 'sandbox'",
-            "title": "Scope",
-            "type": "string"
           }
         },
         "required": [
           "id",
-          "scope",
-          "place",
+          "host",
           "granted_at"
         ],
         "title": "VaultGrantResponse",
@@ -34278,10 +34304,6 @@
             "title": "Grants",
             "type": "array"
           },
-          "has_notes": {
-            "title": "Has Notes",
-            "type": "boolean"
-          },
           "has_totp": {
             "title": "Has Totp",
             "type": "boolean"
@@ -34300,6 +34322,10 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "include_subdomains": {
+            "title": "Include Subdomains",
+            "type": "boolean"
           },
           "kind": {
             "$ref": "#/components/schemas/VaultItemKind"
@@ -34333,7 +34359,7 @@
           "hosts",
           "has_username",
           "has_totp",
-          "has_notes",
+          "include_subdomains",
           "created_at",
           "secret_updated_at",
           "last_used_at",
@@ -34350,12 +34376,46 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/VaultKindSpec"
+            },
+            "title": "Kinds",
+            "type": "array"
           }
         },
         "required": [
-          "items"
+          "items",
+          "kinds"
         ],
         "title": "VaultItemsResponse",
+        "type": "object"
+      },
+      "VaultKindSpec": {
+        "description": "A kind of item as every form shows it: its name and its fields, in order.",
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/VaultFormField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/VaultItemKind"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "fields"
+        ],
+        "title": "VaultKindSpec",
         "type": "object"
       },
       "VerifyPaymentRequest": {
@@ -58621,7 +58681,7 @@
     },
     "/api/v1/vault/links/{code}": {
       "get": {
-        "description": "Open a short link's request; it opens only for the user it was sent to, whoever else holds it.",
+        "description": "Open a one-time link's request and spend the link; it opens only for the user it was sent to.",
         "operationId": "vault_open_secret_link",
         "parameters": [
           {

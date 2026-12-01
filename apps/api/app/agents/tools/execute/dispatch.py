@@ -86,6 +86,7 @@ def dispatch_config_for(
     stream_id: str | None = None,
     workflow_id: str | None = None,
     subagent_id: str | None = None,
+    approval_id: str | None = None,
 ) -> RunnableConfig:
     """Run config carrying the caller's identity in configurable AND metadata, which wrappers split.
 
@@ -93,7 +94,7 @@ def dispatch_config_for(
     keeps that run's stream writer, stream and surface; a ledger redeem without it
     crashed on get_stream_writer. stream_id and workflow_id name the run a call
     outside any graph (a sandbox script's callback) belongs to, so a workflow
-    run's call lands in its record.
+    run's call lands in its record. approval_id names the ledger row a redeem runs.
     """
     config: RunnableConfig = run_config.copy() if run_config is not None else {}
     run = {
@@ -102,6 +103,7 @@ def dispatch_config_for(
             ("stream_id", stream_id),
             ("workflow_id", workflow_id),
             ("subagent_id", subagent_id),
+            ("approval_id", approval_id),
         )
         if value
     }

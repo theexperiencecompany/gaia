@@ -32,6 +32,8 @@ class ResolvedItem:
     kind: VaultItemKind
     #: The host it may be typed on; None for a note, typed on any https page.
     site: str | None
+    #: The item may also be typed on the host's subdomains, as the user chose.
+    include_subdomains: bool
     secret: str = field(repr=False)
     username: str | None = field(default=None, repr=False)
     totp_seed: str | None = field(default=None, repr=False)
@@ -46,20 +48,28 @@ async def _open(
     return await audited_open(cell, stored, CredentialPurpose.RUN, **context)
 
 
-async def resolve_use(user_id: str, use: VaultUse, run_id: str) -> ResolvedItem:
-    """Return the item's values for this use; raise VaultUseRefusedError when it is not allowed now."""
+async def resolve_use(
+    user_id: str, use: VaultUse, run_id: str, approval_id: str | None
+) -> ResolvedItem:
+    """Return the item's values for this use; raise VaultUseRefusedError when it is not allowed now.
+
+    approval_id names the approval the call runs under; only it can spend a per-call consent.
+    """
     item = await find_item(user_id, use.item_ref)
     if item is None:
         raise VaultUseRefusedError(f"No vault item is named '{use.item_ref}'.")
     scope = scope_for(item, use)
-    if not await has_consent(item, scope):
+    if not await has_consent(item, scope, approval_id):
         raise VaultUseRefusedError(
             f"The user has not approved '{item.name}' {_place(use)}; ask again to get their approval."
         )
     context = {"use": use.use.value, "scope": scope, "run_id": run_id}
-    secret = await _open(item, VaultField.SECRET, item.secret, **context)
-    if secret is None:  # pragma: no cover — secret is NOT NULL
-        raise VaultUseRefusedError(f"'{item.name}' holds no secret.")
+    secret = await audited_open(
+        VaultCell(item.user_id, item.id, VaultField.SECRET),
+        item.secret,
+        CredentialPurpose.RUN,
+        **context,
+    )
     resolved = ResolvedItem(
         item_id=item.id,
         name=item.name,
@@ -67,6 +77,7 @@ async def resolve_use(user_id: str, use: VaultUse, run_id: str) -> ResolvedItem:
         site=scope
         if item.kind is not VaultItemKind.NOTE and use.use is VaultUseKind.BROWSER
         else None,
+        include_subdomains=item.include_subdomains,
         secret=secret,
         username=await _open(item, VaultField.USERNAME, item.username, **context),
         totp_seed=await _open(item, VaultField.TOTP_SEED, item.totp_seed, **context),

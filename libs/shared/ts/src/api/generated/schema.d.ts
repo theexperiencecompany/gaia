@@ -5982,7 +5982,7 @@ export interface paths {
         };
         /**
          * Open Secret Link
-         * @description Open a short link's request; it opens only for the user it was sent to, whoever else holds it.
+         * @description Open a one-time link's request and spend the link; it opens only for the user it was sent to.
          */
         get: operations["vault_open_secret_link"];
         put?: never;
@@ -10306,11 +10306,15 @@ export interface components {
         CreateVaultItemRequest: {
             /** Hosts */
             hosts?: string[];
+            /**
+             * Include Subdomains
+             * @description Also type it on its hosts' subdomains; off, on each host alone
+             * @default false
+             */
+            include_subdomains?: boolean;
             kind: components["schemas"]["VaultItemKind"];
             /** Name */
             name: string;
-            /** Notes */
-            notes?: string | null;
             /**
              * Secret
              * Format: password
@@ -18188,6 +18192,12 @@ export interface components {
          */
         SecretRequestKind: "vault_item" | "connector_key" | "mcp_token";
         /**
+         * SecretRequestOutcome
+         * @description How a save on a secret request ended: saved, or refused with copy for a retry.
+         * @enum {string}
+         */
+        SecretRequestOutcome: "saved" | "error";
+        /**
          * SecretRequestPreview
          * @description What a secret request page or card shows: whose, what for, where, and the fields to fill.
          */
@@ -18202,6 +18212,11 @@ export interface components {
             /** Icon Url */
             icon_url: string | null;
             kind: components["schemas"]["SecretRequestKind"];
+            /**
+             * New Hosts
+             * @description Hosts this would add to the saved item; added only if the user confirms them
+             */
+            new_hosts: string[];
             /**
              * Purpose
              * @description One line: what GAIA will use it for and where
@@ -18226,11 +18241,7 @@ export interface components {
             error: string | null;
             /** Item Id */
             item_id: string | null;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "saved" | "error";
+            status: components["schemas"]["SecretRequestOutcome"];
         };
         /**
          * SectionBlock
@@ -19123,6 +19134,12 @@ export interface components {
         };
         /** SubmitSecretRequest */
         SubmitSecretRequest: {
+            /**
+             * Add Hosts
+             * @description The user confirmed adding every one of the preview's new_hosts
+             * @default false
+             */
+            add_hosts?: boolean;
             /** Values */
             values: {
                 [key: string]: string;
@@ -21281,10 +21298,10 @@ export interface components {
         UpdateVaultItemRequest: {
             /** Hosts */
             hosts?: string[] | null;
+            /** Include Subdomains */
+            include_subdomains?: boolean | null;
             /** Name */
             name?: string | null;
-            /** Notes */
-            notes?: string | null;
             /** Secret */
             secret?: string | null;
             /** Totp Seed */
@@ -21631,25 +21648,34 @@ export interface components {
             /** Type */
             type: string;
         };
-        /** VaultGrantResponse */
+        /**
+         * VaultFormField
+         * @description One field of a kind's form, whether a new item must fill it, and whether it holds a value.
+         */
+        VaultFormField: {
+            field: components["schemas"]["CredentialField"];
+            /**
+             * Holds Value
+             * @description On an existing item, an empty one keeps what is stored
+             */
+            holds_value: boolean;
+            /** Required */
+            required: boolean;
+        };
+        /**
+         * VaultGrantResponse
+         * @description A standing consent: the host the user let GAIA type the item on without asking again.
+         */
         VaultGrantResponse: {
             /**
              * Granted At
              * Format: date-time
              */
             granted_at: string;
+            /** Host */
+            host: string;
             /** Id */
             id: number;
-            /**
-             * Place
-             * @description The scope as the user reads it: the host, or Code sandbox
-             */
-            place: string;
-            /**
-             * Scope
-             * @description A host the item is typed on, or 'sandbox'
-             */
-            scope: string;
         };
         /**
          * VaultItemKind
@@ -21668,8 +21694,6 @@ export interface components {
             created_at: string;
             /** Grants */
             grants: components["schemas"]["VaultGrantResponse"][];
-            /** Has Notes */
-            has_notes: boolean;
             /** Has Totp */
             has_totp: boolean;
             /** Has Username */
@@ -21678,6 +21702,8 @@ export interface components {
             hosts: string[];
             /** Id */
             id: string;
+            /** Include Subdomains */
+            include_subdomains: boolean;
             kind: components["schemas"]["VaultItemKind"];
             /** Last Used At */
             last_used_at: string | null;
@@ -21693,6 +21719,19 @@ export interface components {
         VaultItemsResponse: {
             /** Items */
             items: components["schemas"]["VaultItemResponse"][];
+            /** Kinds */
+            kinds: components["schemas"]["VaultKindSpec"][];
+        };
+        /**
+         * VaultKindSpec
+         * @description A kind of item as every form shows it: its name and its fields, in order.
+         */
+        VaultKindSpec: {
+            /** Fields */
+            fields: components["schemas"]["VaultFormField"][];
+            kind: components["schemas"]["VaultItemKind"];
+            /** Label */
+            label: string;
         };
         /**
          * VerifyPaymentRequest
@@ -23442,6 +23481,7 @@ export type SearchResultsGroupCard = components['schemas']['SearchResultsGroupCa
 export type SearchResultsResponse = components['schemas']['SearchResultsResponse'];
 export type SecretRequestCard = components['schemas']['SecretRequestCard'];
 export type SecretRequestKind = components['schemas']['SecretRequestKind'];
+export type SecretRequestOutcome = components['schemas']['SecretRequestOutcome'];
 export type SecretRequestPreview = components['schemas']['SecretRequestPreview'];
 export type SecretRequestSaved = components['schemas']['SecretRequestSaved'];
 export type SectionBlock = components['schemas']['SectionBlock'];
@@ -23621,10 +23661,12 @@ export type UserMessage = components['schemas']['UserMessage'];
 export type UserSubscriptionStatus = components['schemas']['UserSubscriptionStatus'];
 export type UserUpdateResponse = components['schemas']['UserUpdateResponse'];
 export type ValidationIssue = components['schemas']['ValidationIssue'];
+export type VaultFormField = components['schemas']['VaultFormField'];
 export type VaultGrantResponse = components['schemas']['VaultGrantResponse'];
 export type VaultItemKind = components['schemas']['VaultItemKind'];
 export type VaultItemResponse = components['schemas']['VaultItemResponse'];
 export type VaultItemsResponse = components['schemas']['VaultItemsResponse'];
+export type VaultKindSpec = components['schemas']['VaultKindSpec'];
 export type VerifyPaymentRequest = components['schemas']['VerifyPaymentRequest'];
 export type VoiceListResponse = components['schemas']['VoiceListResponse'];
 export type VoiceOption = components['schemas']['VoiceOption'];

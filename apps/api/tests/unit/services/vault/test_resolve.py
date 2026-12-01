@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.constants.vault import SANDBOX_SCOPE, VaultUseKind
+from app.constants.vault import ONCE_SCOPE_PREFIX, VaultUseKind
 from app.models.vault_db_models import VaultItem, VaultItemKind
 from app.services.envelope.cipher import CredentialPurpose, VaultCell, VaultField
 from app.services.vault.consent import VaultUse, VaultUseRefusedError
@@ -28,6 +28,7 @@ def _item(kind: VaultItemKind, hosts: list[str], **columns: str | None) -> Vault
         name="GitHub",
         kind=kind,
         hosts=hosts,
+        include_subdomains=True,
         secret="stored-secret",
         created_at=NOW,
         secret_updated_at=NOW,
@@ -76,19 +77,20 @@ async def test_a_consented_login_opens_every_value_for_its_site_and_the_use_is_r
     use = VaultUse("github", VaultUseKind.BROWSER, "gist.github.com")
 
     with _vault(item) as fakes:
-        resolved = await resolve_use(USER, use, "run-1")
+        resolved = await resolve_use(USER, use, "run-1", "ap-1")
 
     assert resolved == ResolvedItem(
         item_id="item-1",
         name="GitHub",
         kind=VaultItemKind.LOGIN,
         site="github.com",
+        include_subdomains=True,
         secret="plain:secret",
         username="plain:username",
         totp_seed="plain:totp_seed",
     )
     assert fakes.asked == [(USER, "github")]
-    fakes.consent.assert_awaited_once_with(item, "github.com")
+    fakes.consent.assert_awaited_once_with(item, "github.com", "ap-1")
     context = {"use": "browser", "scope": "github.com", "run_id": "run-1"}
     calls = [
         (call.args[0], call.args[1], call.args[2], call.kwargs)
@@ -115,7 +117,7 @@ async def test_a_value_the_item_does_not_hold_is_not_opened() -> None:
 
     with _vault(item) as fakes:
         resolved = await resolve_use(
-            USER, VaultUse("github", VaultUseKind.BROWSER, "github.com"), "r"
+            USER, VaultUse("github", VaultUseKind.BROWSER, "github.com"), "r", "ap-1"
         )
 
     assert (resolved.username, resolved.totp_seed) == (None, None)
@@ -140,19 +142,21 @@ async def test_only_a_use_typed_on_a_site_carries_that_site(
     item: VaultItem, use: VaultUse, site: str | None
 ) -> None:
     with _vault(item):
-        resolved = await resolve_use(USER, use, "run-1")
+        resolved = await resolve_use(USER, use, "run-1", "ap-1")
 
     assert resolved.site == site
 
 
-async def test_an_unbound_key_in_the_sandbox_is_consented_under_the_sandbox_scope() -> None:
+async def test_an_unbound_key_in_the_sandbox_needs_the_consent_of_the_approval_it_runs_under() -> (
+    None
+):
     item = _item(VaultItemKind.API_KEY, [])
 
     with _vault(item) as fakes:
-        await resolve_use(USER, VaultUse("k", VaultUseKind.SANDBOX), "run-1")
+        await resolve_use(USER, VaultUse("k", VaultUseKind.SANDBOX), "run-1", "ap-1")
 
-    fakes.consent.assert_awaited_once_with(item, SANDBOX_SCOPE)
-    assert fakes.opened.await_args.kwargs["scope"] == SANDBOX_SCOPE
+    fakes.consent.assert_awaited_once_with(item, ONCE_SCOPE_PREFIX, "ap-1")
+    assert fakes.opened.await_args.kwargs["scope"] == ONCE_SCOPE_PREFIX
     fakes.captured.assert_called_once_with(
         UserId(USER), VaultSecretUsed(kind="api_key", use="sandbox")
     )
@@ -161,7 +165,7 @@ async def test_an_unbound_key_in_the_sandbox_is_consented_under_the_sandbox_scop
 async def test_an_item_that_is_not_there_is_refused_by_name() -> None:
     with _vault(None) as fakes:
         with pytest.raises(VaultUseRefusedError) as refused:
-            await resolve_use(USER, VaultUse("Nope", VaultUseKind.SANDBOX), "run-1")
+            await resolve_use(USER, VaultUse("Nope", VaultUseKind.SANDBOX), "run-1", "ap-1")
 
     assert str(refused.value) == "No vault item is named 'Nope'."
     fakes.consent.assert_not_awaited()
@@ -172,7 +176,7 @@ async def test_a_use_the_vault_never_allows_is_refused_before_consent_is_asked()
 
     with _vault(item) as fakes:
         with pytest.raises(VaultUseRefusedError, match="never set in the sandbox"):
-            await resolve_use(USER, VaultUse("github", VaultUseKind.SANDBOX), "run-1")
+            await resolve_use(USER, VaultUse("github", VaultUseKind.SANDBOX), "run-1", "ap-1")
 
     fakes.consent.assert_not_awaited()
 
@@ -196,7 +200,7 @@ async def test_a_use_without_the_users_consent_opens_nothing_and_says_where(
 
     with _vault(item, consented=False) as fakes:
         with pytest.raises(VaultUseRefusedError) as refused:
-            await resolve_use(USER, use, "run-1")
+            await resolve_use(USER, use, "run-1", "ap-1")
 
     assert str(refused.value) == (
         f"The user has not approved 'GitHub' {place}; ask again to get their approval."

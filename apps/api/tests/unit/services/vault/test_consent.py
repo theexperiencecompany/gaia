@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.constants.vault import ONCE_SCOPE_PREFIX, SANDBOX_SCOPE, VaultUseKind
+from app.constants.vault import ONCE_SCOPE_PREFIX, VaultUseKind
 from app.models.hil_models import ApprovalDescription
 from app.models.vault_db_models import VaultItem, VaultItemKind
 from app.services.vault import consent as consent_module
@@ -17,8 +17,16 @@ from app.services.vault.consent import (
 )
 
 
-def _item(kind: VaultItemKind, hosts: list[str]) -> VaultItem:
-    return VaultItem(id="item-1", user_id="u", name="GitHub", kind=kind, hosts=hosts, secret="v3")
+def _item(kind: VaultItemKind, hosts: list[str], *, subdomains: bool = False) -> VaultItem:
+    return VaultItem(
+        id="item-1",
+        user_id="u",
+        name="GitHub",
+        kind=kind,
+        hosts=hosts,
+        include_subdomains=subdomains,
+        secret="v3",
+    )
 
 
 def _browser(site: str | None) -> VaultUse:
@@ -28,13 +36,34 @@ def _browser(site: str | None) -> VaultUse:
 SANDBOX = VaultUse("GitHub", VaultUseKind.SANDBOX)
 
 
+def test_a_login_is_typed_on_its_own_host_and_no_subdomain_unless_the_user_chose_them() -> None:
+    assert scope_for(_item(VaultItemKind.LOGIN, ["github.com"]), _browser("github.com")) == (
+        "github.com"
+    )
+    with pytest.raises(VaultUseRefusedError, match="used only on github.com"):
+        scope_for(_item(VaultItemKind.LOGIN, ["github.com"]), _browser("gist.github.com"))
+    opted_in = _item(VaultItemKind.LOGIN, ["github.com"], subdomains=True)
+    assert scope_for(opted_in, _browser("gist.github.com")) == "github.com"
+
+
 @pytest.mark.parametrize(
-    ("site", "scope"),
-    [("github.com", "github.com"), ("gist.github.com", "github.com")],
-    ids=["the site", "a subdomain"],
+    ("saved", "elsewhere"),
+    [
+        ("google.com", "sites.google.com"),
+        ("sites.google.com", "evil.sites.google.com"),
+        ("mybucket.s3.amazonaws.com", "theirs.s3.amazonaws.com"),
+        ("s3.amazonaws.com", "attacker.s3.amazonaws.com"),
+    ],
+    ids=[
+        "user pages under the saved host",
+        "a page under a user page",
+        "a sibling bucket",
+        "any bucket",
+    ],
 )
-def test_a_login_is_typed_on_its_site_and_its_subdomains(site: str, scope: str) -> None:
-    assert scope_for(_item(VaultItemKind.LOGIN, ["github.com"]), _browser(site)) == scope
+def test_a_host_others_publish_under_never_gets_the_saved_login(saved: str, elsewhere: str) -> None:
+    with pytest.raises(VaultUseRefusedError, match=f"used only on {saved}"):
+        scope_for(_item(VaultItemKind.LOGIN, [saved]), _browser(elsewhere))
 
 
 @pytest.mark.parametrize(
@@ -60,10 +89,10 @@ def test_the_sandbox_refuses_what_it_cannot_hold_to_a_site(
         scope_for(_item(kind, hosts), SANDBOX)
 
 
-def test_an_unbound_key_goes_to_the_sandbox_and_never_into_a_page() -> None:
+def test_an_unbound_key_goes_to_the_sandbox_one_approved_command_at_a_time() -> None:
     key = _item(VaultItemKind.API_KEY, [])
 
-    assert scope_for(key, SANDBOX) == SANDBOX_SCOPE
+    assert scope_for(key, SANDBOX) == ONCE_SCOPE_PREFIX
     with pytest.raises(VaultUseRefusedError, match="never typed into a page"):
         scope_for(key, _browser("openai.com"))
 
@@ -90,17 +119,17 @@ def test_the_approval_card_names_each_item_and_where_it_goes() -> None:
         action="Start a browser task", headline="Sign in", confirm="start it", details=[]
     )
     consents = [
-        Consent("i1", "GitHub", VaultItemKind.LOGIN, "github.com"),
-        Consent("i2", "OpenAI", VaultItemKind.API_KEY, SANDBOX_SCOPE),
-        Consent("i3", "Codes", VaultItemKind.NOTE, ONCE_SCOPE_PREFIX),
+        Consent("i1", "GitHub", VaultItemKind.LOGIN, "github.com", VaultUseKind.BROWSER),
+        Consent("i2", "OpenAI", VaultItemKind.API_KEY, ONCE_SCOPE_PREFIX, VaultUseKind.SANDBOX),
+        Consent("i3", "Codes", VaultItemKind.NOTE, ONCE_SCOPE_PREFIX, VaultUseKind.BROWSER),
     ]
 
     shown = with_consents(card, consents)
 
     assert [detail.value for detail in shown.details] == [
         "GitHub on github.com",
-        "OpenAI in GAIA's code sandbox",
-        "Codes for this task",
+        "OpenAI in this command only",
+        "Codes for this task only",
     ]
     assert shown.covers_call is False
 
@@ -165,7 +194,9 @@ def test_the_consent_detail_is_labelled_and_the_card_no_longer_stands_for_the_wh
         covers_call=True,
     )
 
-    shown = with_consents(card, [Consent("i1", "GitHub", VaultItemKind.LOGIN, "github.com")])
+    shown = with_consents(
+        card, [Consent("i1", "GitHub", VaultItemKind.LOGIN, "github.com", VaultUseKind.BROWSER)]
+    )
 
     assert [(d.label, d.value) for d in shown.details] == [
         ("Uses your saved", "GitHub on github.com")
