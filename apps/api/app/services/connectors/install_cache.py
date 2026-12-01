@@ -83,15 +83,13 @@ async def store(key: str, snapshot_id: str, access: E2BAccess) -> str:
 
     When a concurrent call indexed the same install first, this snapshot is deleted and that one returned.
     """
-    if await redis_cache.client.hsetnx(CONNECTOR_INSTALL_CACHE_KEY, key, _dump(snapshot_id)):
-        await _evict(access)
-        return snapshot_id
-    winner = await lookup(key)
-    if winner is None:
-        # The other call's entry went between the two reads: this snapshot takes its place.
-        return await store(key, snapshot_id, access)
-    await _delete(snapshot_id, access)
-    return winner
+    # Loops only when the other call's entry went between the two reads: this one takes its place.
+    while not await redis_cache.client.hsetnx(CONNECTOR_INSTALL_CACHE_KEY, key, _dump(snapshot_id)):
+        if (winner := await lookup(key)) is not None:
+            await _delete(snapshot_id, access)
+            return winner
+    await _evict(access)
+    return snapshot_id
 
 
 async def drop(key: str, snapshot_id: str, access: E2BAccess) -> None:

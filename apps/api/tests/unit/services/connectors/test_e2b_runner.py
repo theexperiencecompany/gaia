@@ -811,3 +811,20 @@ async def test_the_loser_of_two_concurrent_first_calls_deletes_its_snapshot_and_
     assert deleted == [{"snapshot_id": "snap-loser", "api_key": "e2b_test", "domain": _DOMAIN}]
     assert (await _cache_index())[key]["snapshot_id"] == "snap-winner"
     assert _creates(events)[1]["template"] == "snap-winner"
+
+
+@pytest.mark.parametrize("stalls", [_LIST, "keep="])
+async def test_a_process_listing_or_reaper_that_hangs_is_killed_at_its_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+    events: list[tuple[str, Any]],
+    snapshots: list[str],
+    stalls: str,
+) -> None:
+    monkeypatch.setattr(e2b_runner, "_PROCESS_COMMAND_TIMEOUT_SECONDS", 0.05)
+    _patch(monkeypatch, events, _Script(exit_codes=[0, 0, 0], stdout_chunks=[_RAN], hang_on=stalls))
+
+    result = await asyncio.wait_for(E2BConnectorRunner().run(_request()), timeout=5)
+
+    assert result.outcome in {RunOutcome.RUNNER_UNAVAILABLE, RunOutcome.INSTALL_FAILED}
+    assert ("kill_command", None) in events
+    assert "create_snapshot" not in _names(events)

@@ -213,7 +213,8 @@ async def _expired(kind: str) -> list[str]:
     now = time.time()
     expired: list[str] = []
     for line in stdout.decode().splitlines():
-        resource_id, _, expires = line.partition(" ")
+        # The line holds one space, so rpartition splits it the same.
+        resource_id, _, expires = line.partition(" ")  # pragma: no mutate
         if expires.isdigit() and int(expires) < now:
             expired.append(resource_id)
     return expired

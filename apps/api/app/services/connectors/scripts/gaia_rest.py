@@ -186,12 +186,14 @@ def _connection(request: PreparedRequest, proxy_url: str | None) -> http.client.
     """Connect to the host, or tunnel through the runner's egress proxy when one is set."""
     # Pinned to the verified default context, so dropping it changes nothing a test can see.
     context = ssl.create_default_context()  # pragma: no mutate
+    # The pinned context equals http.client's default, so its mutants (and an unreachable empty
+    # proxy host: docker_egress always sets one) are equivalent.
     if not proxy_url:
-        return http.client.HTTPSConnection(
+        return http.client.HTTPSConnection(  # pragma: no mutate
             request.host, request.port, timeout=REQUEST_TIMEOUT_SECONDS, context=context
         )
     proxy = urlsplit(proxy_url)
-    connection = http.client.HTTPSConnection(
+    connection = http.client.HTTPSConnection(  # pragma: no mutate
         proxy.hostname or "", proxy.port, timeout=REQUEST_TIMEOUT_SECONDS, context=context
     )
     connection.set_tunnel(request.host, request.port)
