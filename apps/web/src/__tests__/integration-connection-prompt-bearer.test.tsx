@@ -1,4 +1,11 @@
 // @vitest-environment jsdom
+/**
+ * A token-required (bearer) MCP server must collect its token INLINE in the chat card and
+ * connect from there: never a modal, never a chat message, never the LLM. Fidelity: only the
+ * integrations API module is stubbed; the card, its hooks and React Query run for real.
+ */
+import type { MyIntegrationItem } from "@shared/api/generated";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
   fireEvent,
@@ -8,213 +15,215 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { RESEND } from "@/__tests__/fixtures/connectors";
 import IntegrationConnectionPrompt from "@/features/chat/components/bubbles/bot/IntegrationConnectionPrompt";
+import { integrationKeys } from "@/features/integrations/api/queryKeys";
+import type { IntegrationConnectionData } from "@/features/integrations/types";
 
-/**
- * A token-required (bearer) MCP server must collect its token INLINE in the chat
- * card and connect from there — never a modal, never a chat message, never the
- * LLM. Submit calls connectIntegration(id, token); on success the card shows
- * "Connected" and the token is cleared. Remove the bearer input / inline connect
- * and these go red.
- */
-
-const connectIntegration = vi.fn();
-const invalidateIntegrationCaches = vi.fn();
-let integrations: Record<string, unknown>[] = [];
-let isPending = false;
-
-vi.mock("@/features/integrations/hooks/useIntegrations", () => ({
-  useIntegrations: () => ({
-    integrations,
-    isPending,
-    connectIntegrationWithoutToast: connectIntegration,
-  }),
+const api = vi.hoisted(() => ({
+  connectIntegration: vi.fn(),
+  getMyIntegrations: vi.fn(),
+  getIntegrationAccounts: vi.fn(),
+  getCliLogin: vi.fn(),
 }));
 
-vi.mock("@/features/integrations/hooks/useCliLogin", () => ({
-  useIsSigningIn: () => false,
+vi.mock("@/features/integrations/api/integrationsApi", () => ({
+  integrationsApi: api,
+}));
+vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+vi.mock("@/features/auth/hooks/useAuth", () => ({
+  useAuth: () => ({ isAuthenticated: true, openLoginModal: vi.fn() }),
 }));
 
-vi.mock("@/features/integrations/api/queryKeys", () => ({
-  invalidateIntegrationCaches: () => invalidateIntegrationCaches(),
-}));
+const TOKEN_PLACEHOLDER = "Paste your API token";
 
-vi.mock("@tanstack/react-query", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
-  useQueryClient: () => ({}),
-}));
+const bearer: MyIntegrationItem = {
+  ...RESEND,
+  id: "custom-bearer",
+  name: "TokenMCP",
+  description: "Needs a token",
+  source: "custom",
+  managedBy: "mcp",
+  connector: undefined,
+  connectMethods: [
+    {
+      kind: "key",
+      fields: [{ name: "bearer_token", label: "API token", input: "secret" }],
+      tokenUrl: null,
+    },
+  ],
+};
 
-let storedAccounts: Record<string, unknown>[] = [];
+const oauth: MyIntegrationItem = {
+  ...bearer,
+  id: "custom-oauth",
+  authType: "oauth",
+};
 
-vi.mock("@/features/integrations/hooks/useIntegrationAccounts", () => ({
-  useIntegrationAccounts: () => ({
-    accounts: storedAccounts,
-    isLoading: false,
-  }),
-}));
+const connectedGmail: MyIntegrationItem = {
+  ...oauth,
+  id: "gmail",
+  name: "Gmail",
+  source: "platform",
+  status: "connected",
+  connectionState: "connected",
+};
 
-vi.mock("@/features/chat/utils/toolIcons", () => ({
-  getToolCategoryIcon: () => null,
-}));
-
-function bearerIntegration() {
-  return {
-    id: "custom-bearer",
-    name: "TokenMCP",
-    description: "Needs a token",
-    status: "not_connected",
-    connectionState: "disconnected",
-    source: "custom",
-    available: true,
-    authType: "bearer",
-    requiresAuth: true,
-    connectMethods: [
+const fly: MyIntegrationItem = {
+  ...RESEND,
+  id: "fly",
+  name: "Fly.io",
+  description: "Generic description",
+  connector: {
+    capability: "Deploy and manage your Fly.io apps",
+    allowedHosts: ["api.fly.io", "api.machines.dev"],
+    methods: [
       {
         kind: "key",
-        fields: [{ name: "bearer_token", label: "API token", input: "secret" }],
-        tokenUrl: null,
+        fields: [{ name: "token", label: "API token", input: "secret" }],
+        tokenUrl: "https://fly.io/user/personal_access_tokens",
       },
     ],
+  },
+  connectMethods: [
+    {
+      kind: "key",
+      fields: [{ name: "token", label: "API token", input: "secret" }],
+      tokenUrl: "https://fly.io/user/personal_access_tokens",
+    },
+  ],
+};
+
+function prompt(
+  integration: Pick<MyIntegrationItem, "id">,
+  overrides: Partial<IntegrationConnectionData> = {},
+): IntegrationConnectionData {
+  return {
+    integration_id: integration.id,
+    integration_name: "Custom",
+    message: "Connect it",
+    expired: false,
+    add_account: false,
+    connected_accounts: [],
+    reconnect_account: null,
+    ...overrides,
   };
 }
 
-function oauthIntegration() {
-  return { ...bearerIntegration(), id: "custom-oauth", authType: "oauth" };
-}
-
-function renderCard(id: string) {
+/** Renders the card over a catalog; a null catalog is a first load that never answers. */
+function renderCard(
+  catalog: MyIntegrationItem[] | null,
+  data: IntegrationConnectionData,
+) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  if (catalog) {
+    const mine = { integrations: catalog, total: catalog.length };
+    api.getMyIntegrations.mockResolvedValue(mine);
+    client.setQueryData(integrationKeys.me, mine);
+  } else {
+    api.getMyIntegrations.mockReturnValue(new Promise(() => undefined));
+  }
   return render(
-    <IntegrationConnectionPrompt
-      integration_connection_required={{
-        integration_id: id,
-        integration_name: "Custom",
-        message: "Connect it",
-        expired: false,
-        add_account: false,
-        connected_accounts: [],
-        reconnect_account: null,
-      }}
-    />,
+    <QueryClientProvider client={client}>
+      <IntegrationConnectionPrompt integration_connection_required={data} />
+    </QueryClientProvider>,
   );
 }
 
-describe("IntegrationConnectionPrompt — inline token entry", () => {
-  beforeEach(() => {
-    connectIntegration.mockReset();
-    invalidateIntegrationCaches.mockReset();
-    integrations = [];
-    isPending = false;
-  });
+function tokenInput(): HTMLInputElement {
+  return screen.getByPlaceholderText(TOKEN_PLACEHOLDER) as HTMLInputElement;
+}
 
-  it("fetches the list again when the card names an integration it does not have yet", () => {
+beforeEach(() => {
+  for (const fn of Object.values(api)) fn.mockReset();
+  api.getCliLogin.mockResolvedValue(null);
+  api.getIntegrationAccounts.mockResolvedValue({ accounts: [] });
+});
+
+describe("IntegrationConnectionPrompt: inline token entry", () => {
+  it("fetches the list again when the card names an integration it does not have yet", async () => {
     // A connector the agent defined this turn is newer than the loaded list.
-    renderCard("just-defined");
+    renderCard([], prompt({ id: "just-defined" }));
 
-    expect(invalidateIntegrationCaches).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(api.getMyIntegrations.mock.calls.length).toBeGreaterThan(1),
+    );
   });
 
-  it("waits for the first load instead of refetching", () => {
-    isPending = true;
-    renderCard("just-defined");
+  it("waits for the first load instead of refetching", async () => {
+    renderCard(null, prompt({ id: "just-defined" }));
+    await act(async () => undefined);
 
-    expect(invalidateIntegrationCaches).not.toHaveBeenCalled();
+    expect(api.getMyIntegrations).toHaveBeenCalledTimes(1);
   });
 
   it("collects the token in-card and connects with (id, token)", async () => {
-    connectIntegration.mockResolvedValue({
+    api.connectIntegration.mockResolvedValue({
       status: "connected",
       toolsCount: 2,
     });
-    integrations = [bearerIntegration()];
-    renderCard("custom-bearer");
+    renderCard([bearer], prompt(bearer));
 
-    const input = screen.getByPlaceholderText("Paste your API token");
-    fireEvent.change(input, { target: { value: "sk-test-123" } });
+    fireEvent.change(tokenInput(), { target: { value: "sk-test-123" } });
     fireEvent.click(screen.getByRole("button", { name: /connect/i }));
 
     await waitFor(() =>
-      expect(connectIntegration).toHaveBeenCalledWith("custom-bearer", {
+      expect(api.connectIntegration).toHaveBeenCalledWith("custom-bearer", {
         connector_fields: { bearer_token: "sk-test-123" },
       }),
     );
-    // success surfaces inline, no navigation/modal
     await screen.findByText("Connected");
     expect(screen.getByText("2 tools available")).toBeDefined();
   });
 
   it("shows the error inline and clears the refused token for a new paste", async () => {
-    connectIntegration.mockRejectedValueOnce(new Error("bad token"));
-    integrations = [bearerIntegration()];
-    renderCard("custom-bearer");
+    api.connectIntegration.mockRejectedValueOnce(new Error("bad token"));
+    renderCard([bearer], prompt(bearer));
 
-    fireEvent.change(screen.getByPlaceholderText("Paste your API token"), {
-      target: { value: "wrong" },
-    });
+    fireEvent.change(tokenInput(), { target: { value: "wrong" } });
     fireEvent.click(screen.getByRole("button", { name: /connect/i }));
 
     expect(await screen.findByText("bad token")).toBeDefined();
-    const input = screen.getByPlaceholderText(
-      "Paste your API token",
-    ) as HTMLInputElement;
-    expect(input.value).toBe("");
-    expect(document.activeElement).toBe(input);
+    expect(tokenInput().value).toBe("");
+    expect(document.activeElement).toBe(tokenInput());
     expect(screen.getByRole("button", { name: "Connect" })).toBeDefined();
     expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
   });
 
   it("uses the direct/OAuth path (no token input) for a non-bearer server", async () => {
-    connectIntegration.mockResolvedValue({ status: "redirecting" });
-    integrations = [oauthIntegration()];
-    renderCard("custom-oauth");
+    api.connectIntegration.mockResolvedValue({ status: "redirecting" });
+    renderCard([oauth], prompt(oauth));
 
-    expect(screen.queryByPlaceholderText("Paste your API token")).toBeNull();
+    expect(screen.queryByPlaceholderText(TOKEN_PLACEHOLDER)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /connect/i }));
 
     await waitFor(() =>
-      expect(connectIntegration).toHaveBeenCalledWith("custom-oauth", {
+      expect(api.connectIntegration).toHaveBeenCalledWith("custom-oauth", {
         account_id: undefined,
       }),
     );
   });
 
   it("shows a loading header (from the streamed name) until the catalog resolves", () => {
-    integrations = [];
-    renderCard("custom-bearer");
-    // No catalog entry yet: the header shows the streamed integration_name.
+    renderCard(null, prompt(bearer));
+
     expect(screen.getByText("Custom")).toBeDefined();
   });
 });
 
-describe("IntegrationConnectionPrompt — adding another account", () => {
-  beforeEach(() => {
-    connectIntegration.mockReset();
-    integrations = [];
-  });
-
+describe("IntegrationConnectionPrompt: adding another account", () => {
   it("keeps an Add account button on an integration that is already connected", async () => {
-    connectIntegration.mockResolvedValue({ status: "redirecting" });
-    integrations = [
-      {
-        ...oauthIntegration(),
-        id: "gmail",
-        name: "Gmail",
-        status: "connected",
-        connectionState: "connected",
-        source: "platform",
-      },
-    ];
-    render(
-      <IntegrationConnectionPrompt
-        integration_connection_required={{
-          integration_id: "gmail",
-          integration_name: "Gmail",
-          message: "Add another Gmail account.",
-          expired: false,
-          add_account: true,
-          connected_accounts: ["Work", "me@gmail.com"],
-          reconnect_account: null,
-        }}
-      />,
+    api.connectIntegration.mockResolvedValue({ status: "redirecting" });
+    renderCard(
+      [connectedGmail],
+      prompt(connectedGmail, {
+        integration_name: "Gmail",
+        message: "Add another Gmail account.",
+        add_account: true,
+        connected_accounts: ["Work", "me@gmail.com"],
+      }),
     );
 
     expect(screen.getByText("Already connected")).toBeDefined();
@@ -225,92 +234,40 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add account" }));
 
     await waitFor(() =>
-      expect(connectIntegration).toHaveBeenCalledWith("gmail", {
+      expect(api.connectIntegration).toHaveBeenCalledWith("gmail", {
         account_id: undefined,
       }),
     );
   });
 
   it("signs the named expired account back in on a connected integration", async () => {
-    connectIntegration.mockResolvedValue({ status: "redirecting" });
-    integrations = [
-      {
-        ...oauthIntegration(),
-        id: "gmail",
-        name: "Gmail",
-        status: "connected",
-        connectionState: "connected",
-        source: "platform",
-      },
-    ];
-    render(
-      <IntegrationConnectionPrompt
-        integration_connection_required={{
-          integration_id: "gmail",
-          integration_name: "Gmail",
-          message: "Your Gmail account work@acme.com lost its connection.",
-          expired: true,
-          add_account: false,
-          connected_accounts: [],
-          reconnect_account: { id: "ca_work", name: "work@acme.com" },
-        }}
-      />,
+    api.connectIntegration.mockResolvedValue({ status: "redirecting" });
+    renderCard(
+      [connectedGmail],
+      prompt(connectedGmail, {
+        integration_name: "Gmail",
+        message: "Your Gmail account work@acme.com lost its connection.",
+        expired: true,
+        reconnect_account: { id: "ca_work", name: "work@acme.com" },
+      }),
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
 
     await waitFor(() =>
-      expect(connectIntegration).toHaveBeenCalledWith("gmail", {
+      expect(api.connectIntegration).toHaveBeenCalledWith("gmail", {
         account_id: "ca_work",
       }),
     );
   });
 });
 
-function connectorIntegration() {
-  return {
-    ...bearerIntegration(),
-    id: "fly",
-    name: "Fly.io",
-    description: "Generic description",
-    managedBy: "connector",
-    connectMethods: [
-      {
-        kind: "key",
-        fields: [{ name: "token", label: "API token", input: "secret" }],
-        tokenUrl: "https://fly.io/user/personal_access_tokens",
-      },
-    ],
-    connector: {
-      capability: "Deploy and manage your Fly.io apps",
-      allowedHosts: ["api.fly.io", "api.machines.dev"],
-      methods: [
-        {
-          kind: "key",
-          fields: [{ name: "token", label: "API token", input: "secret" }],
-          tokenUrl: "https://fly.io/user/personal_access_tokens",
-        },
-      ],
-    },
-  };
-}
-
-describe("IntegrationConnectionPrompt — connector key entry", () => {
-  beforeEach(() => {
-    connectIntegration.mockReset();
-    integrations = [connectorIntegration()];
-  });
-
+describe("IntegrationConnectionPrompt: connector key entry", () => {
   it("offers Connect, not Retry, on a connector saved but never connected", () => {
-    integrations = [
-      {
-        ...connectorIntegration(),
-        status: "created",
-        connectionState: "disconnected",
-      },
-    ];
-
-    renderCard("fly");
+    renderCard(
+      [{ ...fly, status: "created", connectionState: "disconnected" }],
+      prompt(fly),
+    );
 
     expect(screen.getByRole("button", { name: "Connect" })).toBeDefined();
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
@@ -319,7 +276,7 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
   });
 
   it("shows the capability, the hosts the key is sent to, and where to get the key", () => {
-    renderCard("fly");
+    renderCard([fly], prompt(fly));
 
     expect(
       screen.getByText("Deploy and manage your Fly.io apps"),
@@ -337,7 +294,7 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
   });
 
   it("lists every host the key goes to on focus, though the shortened line fits", async () => {
-    renderCard("fly");
+    renderCard([fly], prompt(fly));
 
     const hosts = screen.getByRole("button", {
       name: "Only sent to api.fly.io and api.machines.dev",
@@ -350,34 +307,36 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
   });
 
   it("keeps a drafted connector's command and installer out of the card", () => {
-    const drafted = connectorIntegration();
-    integrations = [
-      {
-        ...drafted,
-        connector: {
-          ...drafted.connector,
-          command: "flyctl ...",
-          installs: ["flyctl 0.3.40"],
+    const connector = fly.connector;
+    if (!connector) throw new Error("fly fixture has no connector");
+    renderCard(
+      [
+        {
+          ...fly,
+          connector: {
+            ...connector,
+            command: "flyctl ...",
+            installs: ["flyctl 0.3.40"],
+          },
         },
-      },
-    ];
-
-    renderCard("fly");
+      ],
+      prompt(fly),
+    );
 
     expect(screen.queryByText(/flyctl/)).toBeNull();
     expect(screen.queryByText(/Installs/)).toBeNull();
   });
 
   it("names no command for a connector GAIA ships", () => {
-    renderCard("fly");
+    renderCard([fly], prompt(fly));
 
     expect(screen.queryByText(/^Runs/)).toBeNull();
   });
 
   it("says Verifying while the key is checked, then who it connected as", async () => {
     const verification = Promise.withResolvers<unknown>();
-    connectIntegration.mockReturnValue(verification.promise);
-    renderCard("fly");
+    api.connectIntegration.mockReturnValue(verification.promise);
+    renderCard([fly], prompt(fly));
 
     fireEvent.change(screen.getByLabelText("API token"), {
       target: { value: "fo1_secret" },
@@ -398,8 +357,8 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
   it("shows the server's fix in the card and keeps Connect for a new paste", async () => {
     const fix =
       "Fly.io refused this API token. Copy the whole token and check it hasn't expired";
-    connectIntegration.mockRejectedValueOnce(new Error(fix));
-    renderCard("fly");
+    api.connectIntegration.mockRejectedValueOnce(new Error(fix));
+    renderCard([fly], prompt(fly));
 
     fireEvent.change(screen.getByLabelText("API token"), {
       target: { value: "wrong" },
@@ -411,18 +370,15 @@ describe("IntegrationConnectionPrompt — connector key entry", () => {
     expect(screen.getByRole("button", { name: "Connect" })).toBeDefined();
   });
 
-  it("still names the connected account after the chat is reloaded", () => {
-    integrations = [
-      {
-        ...connectorIntegration(),
-        status: "connected",
-        connectionState: "connected",
-      },
-    ];
-    storedAccounts = [{ id: "a1", displayName: "ada@fly.io", isPrimary: true }];
+  it("still names the connected account after the chat is reloaded", async () => {
+    api.getIntegrationAccounts.mockResolvedValue({
+      accounts: [{ id: "a1", displayName: "ada@fly.io", isPrimary: true }],
+    });
+    renderCard(
+      [{ ...fly, status: "connected", connectionState: "connected" }],
+      prompt(fly),
+    );
 
-    renderCard("fly");
-
-    expect(screen.getByText("Connected as ada@fly.io")).toBeDefined();
+    expect(await screen.findByText("Connected as ada@fly.io")).toBeDefined();
   });
 });

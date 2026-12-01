@@ -1,9 +1,6 @@
 "use client";
 
 import type { ConnectorCardInfo } from "@shared/api/generated";
-import { ConnectorKeyInfo } from "@/features/integrations/components/ConnectorKeyInfo";
-import { firstKeyMethod } from "@/features/integrations/utils/connectMethods";
-
 import {
   AWS_CLI,
   draftedConnector,
@@ -11,7 +8,9 @@ import {
   draftedKubectl,
   GITHUB_CLI,
   RESEND,
-} from "./fixtures";
+} from "@/__tests__/fixtures/connectors";
+import { ConnectorKeyInfo } from "@/features/integrations/components/ConnectorKeyInfo";
+import { firstKeyMethod } from "@/features/integrations/utils/connectMethods";
 import { GalleryCell, GallerySection } from "./GalleryCell";
 
 const KEY_INFO_STATES: {

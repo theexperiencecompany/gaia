@@ -1,8 +1,6 @@
 "use client";
 
 import type { MyIntegrationItem } from "@shared/api/generated";
-
-import { type CardCell, ConnectorCards } from "./ConnectorCards";
 import {
   AWS_CLI,
   draftedConnector,
@@ -12,7 +10,8 @@ import {
   REFUSED_KEY_MARKER,
   RESEND,
   TWILIO,
-} from "./fixtures";
+} from "@/__tests__/fixtures/connectors";
+import { type CardCell, ConnectorCards } from "./ConnectorCards";
 import { GallerySection } from "./GalleryCell";
 
 const KUBECONFIG = `apiVersion: v1

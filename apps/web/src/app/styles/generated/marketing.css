@@ -300,6 +300,7 @@
 @source "../../../features/integrations/components/IntegrationIcon.tsx";
 @source "../../../features/integrations/constants/categories.ts";
 @source "../../../features/integrations/constants/connect.ts";
+@source "../../../features/integrations/hooks/useConnectAttempt.ts";
 @source "../../../features/integrations/hooks/useIntegrationLookup.ts";
 @source "../../../features/integrations/hooks/useIntegrations.ts";
 @source "../../../features/integrations/lib/marketplaceDirectoryPages.ts";

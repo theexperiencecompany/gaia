@@ -269,6 +269,7 @@
 @source "../../../features/integrations/data/combosData.ts";
 @source "../../../features/integrations/hooks/useBearerTokenModal.ts";
 @source "../../../features/integrations/hooks/useCliLogin.ts";
+@source "../../../features/integrations/hooks/useConnectAttempt.ts";
 @source "../../../features/integrations/hooks/useIntegrationLookup.ts";
 @source "../../../features/integrations/hooks/useIntegrations.ts";
 @source "../../../features/integrations/lib/marketplaceDirectoryPages.ts";

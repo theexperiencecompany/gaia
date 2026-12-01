@@ -2,8 +2,9 @@
 
 import { Modal } from "@heroui/react";
 import type { ConnectorCardInfo } from "@shared/api/generated";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { ConnectorConnect } from "@/features/integrations/components/ConnectorConnect";
+import { useConnectAttempt } from "@/features/integrations/hooks/useConnectAttempt";
 import type {
   ConnectMethod,
   KeyCredentials,
@@ -36,29 +37,33 @@ export const BearerTokenModal: React.FC<BearerTokenModalProps> = ({
   onSubmit,
   onSignedIn,
 }) => {
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    pending: isLoading,
+    error,
+    start,
+    settle,
+    fail,
+    clearError,
+  } = useConnectAttempt();
 
   const handleClose = useCallback(() => {
     if (isLoading) return;
-    setError(null);
+    clearError();
     onClose();
-  }, [isLoading, onClose]);
+  }, [isLoading, clearError, onClose]);
 
   const handleSubmit = useCallback(
     async (credentials: KeyCredentials) => {
-      setIsLoading(true);
-      setError(null);
+      start();
       try {
         await onSubmit(integrationId, credentials);
-        setIsLoading(false);
+        settle();
         onClose();
       } catch (e) {
-        setIsLoading(false);
-        setError(e instanceof Error ? e.message : "Connection failed");
+        fail(e);
       }
     },
-    [integrationId, onSubmit, onClose],
+    [integrationId, onSubmit, onClose, start, settle, fail],
   );
 
   const handleSignedIn = useCallback(

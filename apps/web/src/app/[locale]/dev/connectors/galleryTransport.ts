@@ -7,18 +7,13 @@ import type {
   MyIntegrationItem,
   MyIntegrationsResponse,
 } from "@shared/api/generated";
-import type { CliLoginState } from "@/features/integrations/types";
-import {
-  firstKeyMethod,
-  isLiveLogin,
-} from "@/features/integrations/utils/connectMethods";
 import {
   advanceLogin,
   afterCode,
   CLI_LOGIN_CELLS,
   cellLogin,
   startedLogin,
-} from "./cliLoginFixtures";
+} from "@/__tests__/fixtures/connectorCliLogins";
 import {
   ACCOUNT_NAMES,
   AWS_CLI,
@@ -33,7 +28,12 @@ import {
   STRIPE_SDK,
   TWILIO,
   toolsFor,
-} from "./fixtures";
+} from "@/__tests__/fixtures/connectors";
+import type { CliLoginState } from "@/features/integrations/types";
+import {
+  firstKeyMethod,
+  isLiveLogin,
+} from "@/features/integrations/utils/connectMethods";
 import type { FixtureReply, FixtureRequest } from "./fixtureTransport";
 
 const CATALOG: MyIntegrationItem[] = [
@@ -75,24 +75,24 @@ function bodyText(body: unknown, field: string): string {
   return typeof value === "string" ? value : "";
 }
 
-/** Why the entered fields cannot be checked, worded as connectors/connect.py and the field check word it. */
+/** Neutral stand-ins: the gallery shows that an error renders, never the server's own wording. */
+const FIXTURE_REFUSED = "The fixture server refused these credentials";
+const FIXTURE_INCOMPLETE = "The fixture server needs every field filled in";
+const FIXTURE_NO_KEY_METHOD = "The fixture connector has no key method";
+const FIXTURE_NOT_WAITING = "The fixture sign-in is not waiting for a code";
+
+/** Why the fixture server would not take the entered fields, or null when it would. */
 function fieldProblem(
   integration: MyIntegrationItem,
   entered: Record<string, string>,
 ): string | null {
   const method = integration.connector && firstKeyMethod(integration.connector);
-  if (!method) return `${integration.name} connects by signing in`;
-  const values = Object.values(entered);
-  if (values.some((value) => value.includes(REFUSED_KEY_MARKER))) {
-    return method.fields.length > 1
-      ? `${integration.name} refused these credentials, so check you copied all of them.`
-      : `${integration.name} refused this key, so check you copied all of it.`;
+  if (!method) return FIXTURE_NO_KEY_METHOD;
+  if (Object.values(entered).some((v) => v.includes(REFUSED_KEY_MARKER))) {
+    return FIXTURE_REFUSED;
   }
-  const missing = method.fields.find((field) => !entered[field.name]?.trim());
-  if (!missing) return null;
-  return missing.input === "file"
-    ? `Paste or upload your ${missing.label}`
-    : `Enter your ${missing.label}`;
+  const complete = method.fields.every((field) => entered[field.name]?.trim());
+  return complete ? null : FIXTURE_INCOMPLETE;
 }
 
 function enteredFields(body: unknown): Record<string, string> {
@@ -188,7 +188,7 @@ const LOGIN_ROUTES: Route[] = [
       ) {
         return {
           kind: "reject",
-          message: "That sign-in isn't waiting for a code any more",
+          message: FIXTURE_NOT_WAITING,
         };
       }
       entry.login = afterCode(login, bodyText(body, "code"));

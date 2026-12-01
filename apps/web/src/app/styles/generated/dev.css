@@ -98,6 +98,8 @@
 @source "../../../utils/timezoneUtils.ts";
 @source "../../../../../../libs/shared/ts/src/index.ts";
 @source "../../../../../../libs/shared/ts/src/retry.ts";
+@source "../../../__tests__/fixtures/connectorCliLogins.ts";
+@source "../../../__tests__/fixtures/connectors.ts";
 @source "../../[locale]/layout.tsx";
 @source "../../fonts/aeonik.ts";
 @source "../../fonts/geist-mono.ts";
@@ -436,6 +438,7 @@
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/hooks/useBearerTokenModal.ts";
 @source "../../../features/integrations/hooks/useCliLogin.ts";
+@source "../../../features/integrations/hooks/useConnectAttempt.ts";
 @source "../../../features/integrations/hooks/useInlineIntegrationConnect.ts";
 @source "../../../features/integrations/hooks/useIntegrationAccounts.ts";
 @source "../../../features/integrations/hooks/useIntegrationLookup.ts";
@@ -530,10 +533,8 @@
 @source "../../[locale]/dev/artifacts/page.dev.tsx";
 @source "../../[locale]/dev/connectors/ApprovalSection.tsx";
 @source "../../[locale]/dev/connectors/ChatCardSection.tsx";
-@source "../../[locale]/dev/connectors/cliLoginFixtures.ts";
 @source "../../[locale]/dev/connectors/CliLoginSection.tsx";
 @source "../../[locale]/dev/connectors/ConnectorCards.tsx";
-@source "../../[locale]/dev/connectors/fixtures.ts";
 @source "../../[locale]/dev/connectors/fixtureTransport.ts";
 @source "../../[locale]/dev/connectors/GalleryCell.tsx";
 @source "../../[locale]/dev/connectors/galleryTransport.ts";
