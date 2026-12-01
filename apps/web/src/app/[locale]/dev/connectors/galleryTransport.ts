@@ -24,6 +24,7 @@ import {
   AWS_CLI,
   accountsFor,
   draftedConnector,
+  draftedGitlab,
   draftedKubectl,
   GITHUB_CLI,
   PENDING_KEY_MARKER,
@@ -43,6 +44,7 @@ const CATALOG: MyIntegrationItem[] = [
   TWILIO,
   draftedConnector(null),
   draftedKubectl(null),
+  draftedGitlab(null),
   ...CLI_LOGIN_CELLS.map(({ integration }) => integration),
 ];
 

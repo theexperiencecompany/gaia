@@ -30,14 +30,26 @@ from app.constants.sandbox import LOCAL_SANDBOX_NETWORK
 REPO_ROOT = Path(__file__).resolve().parents[5]
 SIM_DIR = REPO_ROOT / "tools" / "provider-sim"
 SIM_IMAGE = "python:3.12-alpine"
+# Who started a simulator, so a later run can tell a dead run's leftover from a live one.
+_OWNER_LABEL = "gaia.provider-sim.owner"
+_SIM_PREFIX = "gaia-provider-sim-"
+_OWNER_FORMAT = '{{.Names}} {{.Label "gaia.provider-sim.owner"}}'
 _READY_TIMEOUT_SECONDS = 30
 _CERT_DAYS = 2
 
 sys.path.insert(0, str(SIM_DIR))
-from fixtures import FLY_AUTH_CODE, KEYS, SERVICES, SUPABASE_VERIFICATION_CODE, TWILIO_SID
+from fixtures import (
+    FLY_AUTH_CODE,
+    GITLAB_OWN_HOST,
+    KEYS,
+    SERVICES,
+    SUPABASE_VERIFICATION_CODE,
+    TWILIO_SID,
+)
 
 __all__ = [
     "FLY_AUTH_CODE",
+    "GITLAB_OWN_HOST",
     "KEYS",
     "SERVICES",
     "SUPABASE_VERIFICATION_CODE",
@@ -186,13 +198,16 @@ def running_sim() -> Iterator[ProviderSim]:
         for child in directory.iterdir():
             child.chmod(0o644)
         directory.chmod(0o777)
-        container = f"gaia-provider-sim-{uuid.uuid4().hex[:8]}"
+        container = f"{_SIM_PREFIX}{uuid.uuid4().hex[:8]}"
         _docker("network", "create", LOCAL_SANDBOX_NETWORK) if not _network_exists() else None
+        _claim_provider_hosts()
         _docker(
             "run",
             "--detach",
             "--name",
             container,
+            "--label",
+            f"{_OWNER_LABEL}={os.getpid()}",
             "--network",
             LOCAL_SANDBOX_NETWORK,
             "--memory",
@@ -227,6 +242,34 @@ def running_sim() -> Iterator[ProviderSim]:
             yield ProviderSim(directory, container, hosts)
         finally:
             subprocess.run(["docker", "rm", "--force", container], capture_output=True, check=False)  # nosec B603 B607
+
+
+def _claim_provider_hosts() -> None:
+    """Remove simulators whose run died; refuse to start beside one that is still running.
+
+    Every simulator answers the provider hosts as network aliases, so a second one would split
+    their DNS between two certificate authorities.
+    """
+    listed = _docker("ps", "--all", "--filter", f"name={_SIM_PREFIX}", "--format", _OWNER_FORMAT)
+    for line in listed.stdout.splitlines():
+        # A simulator from before the owner label carries none, so it is a dead run's.
+        container, _, owner = line.partition(" ")
+        if owner.strip().isdigit() and _process_alive(int(owner)):
+            raise RuntimeError(
+                f"provider-sim {container} of live process {owner} already answers the provider "
+                "hosts; wait for that run to finish"
+            )
+        _docker("rm", "--force", container)
+
+
+def _process_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def _network_exists() -> bool:

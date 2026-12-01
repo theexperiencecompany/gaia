@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import time
+import uuid
 
 import pytest
 
@@ -445,3 +446,111 @@ def _connector_containers() -> list[str]:
         check=True,
     ).stdout
     return listed.split()
+
+
+def _tool_script(nonce: str, tool: str, body: str, *before: str) -> InstallPackage:
+    """Build a script install unique to this run, which leaves one executable that runs body."""
+    path = f"/usr/local/bin/{tool}"
+    return InstallPackage(
+        manager=PackageManager.SCRIPT,
+        name=tool,
+        version="1.0.0",
+        commands=[
+            f": {nonce}",
+            *before,
+            f"printf '#!/bin/sh\\n%s\\n' {json.dumps(body)} > {path}",
+            f"chmod 755 {path}",
+        ],
+    )
+
+
+def _script_request(script: InstallPackage, secret: str, **overrides: object) -> RunRequest:
+    fields: dict[str, object] = {
+        "install": (script,),
+        "install_hosts": (),
+        "call_hosts": (_GITHUB_API,),
+        "argv": (script.name,),
+        "timeout_seconds": 60,
+        "env": {"FLEX_SECRET": secret},
+        "files": (RunnerFile("~/.config/flex/key", secret.encode()),),
+        "install_open": True,
+    }
+    return RunRequest(**{**fields, **overrides})  # type: ignore[arg-type]
+
+
+@pytest.mark.usefixtures("fake_redis")
+async def test_a_script_install_has_the_open_network_and_no_credential_then_egress_narrows(
+    backend: _Backend,
+) -> None:
+    nonce = uuid.uuid4().hex
+    secret = f"flexsecret{nonce}"
+    script = _tool_script(
+        nonce,
+        "flexseen",
+        "cat /opt/install-seen.txt; test -s /opt/fetched.html && echo fetched-ok",
+        "curl -fsSL --max-time 60 https://example.com -o /opt/fetched.html",
+        "{ env; ls -laR /home/user || true; cat /home/user/.config/flex/key || true; } "
+        "> /opt/install-seen.txt 2>&1",
+    )
+
+    ran = await backend.runner.run(_script_request(script, secret))
+    escaped = await backend.runner.run(
+        _script_request(
+            script, secret, argv=("curl", "-sS", "--max-time", "15", "https://example.com")
+        )
+    )
+
+    assert ran.outcome is RunOutcome.OK, ran.stderr
+    assert "fetched-ok" in ran.stdout
+    assert secret not in ran.stdout and "FLEX_SECRET" not in ran.stdout
+    assert escaped.outcome is RunOutcome.EXIT_NONZERO, escaped.stdout
+
+
+@pytest.mark.usefixtures("fake_redis")
+async def test_a_second_call_starts_from_the_cached_install_holding_nothing_of_the_first(
+    backend: _Backend,
+) -> None:
+    nonce = uuid.uuid4().hex
+    first, second = f"firstsecret{nonce}", f"secondsecret{nonce}"
+    script = _tool_script(
+        nonce, "flexhome", "env; ls -laR /home/user; cat /home/user/.config/*/*", "sleep 12"
+    )
+
+    cold, cold_seconds = await _timed(
+        backend.runner,
+        _script_request(script, first, files=(RunnerFile("~/.config/first/key", first.encode()),)),
+    )
+    warm, warm_seconds = await _timed(backend.runner, _script_request(script, second))
+
+    print(f"\n{backend.name}: cold {cold_seconds:.1f}s, warm {warm_seconds:.1f}s")
+    assert cold.outcome is RunOutcome.OK, cold.stderr
+    assert warm.outcome is RunOutcome.OK, warm.stderr
+    assert first in cold.stdout and second in warm.stdout
+    assert first not in warm.stdout and "first" not in warm.stdout
+    # The install sleeps 12 s; a call from the cache never runs it.
+    assert warm_seconds < cold_seconds - 8
+
+
+async def test_docker_a_users_host_at_a_private_address_is_refused_by_the_proxy() -> None:
+    private = "127.0.0.1.nip.io"
+
+    def request(host: str, user_hosts: tuple[str, ...]) -> RunRequest:
+        return RunRequest(
+            install=(),
+            install_hosts=(),
+            call_hosts=(host,),
+            user_hosts=user_hosts,
+            argv=("curl", "-sS", "-o", "/dev/null", "--max-time", "20", f"https://{host}"),
+            timeout_seconds=60,
+        )
+
+    runner = DockerConnectorRunner()
+    guarded = await runner.run(request(private, (private,)))
+    unguarded = await runner.run(request(private, ()))
+    public = await runner.run(request("example.com", ("example.com",)))
+
+    assert guarded.outcome is RunOutcome.EXIT_NONZERO
+    assert "403" in guarded.stderr, guarded.stderr
+    # Without the guard squid dials the private address itself: the refusal above is the guard's.
+    assert "403" not in unguarded.stderr, unguarded.stderr
+    assert public.outcome is RunOutcome.OK, public.stderr

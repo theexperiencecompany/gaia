@@ -11,7 +11,9 @@ from app.models.connector_models import ConnectorSpec, parse_connector_spec
 from app.models.integration_models import ApprovedConnector, Integration
 from app.services.integrations.integration_resolver import IntegrationResolver, ResolvedIntegration
 
-ConnectorPreset = Literal["cli", "cli_login", "rest", "rest_account", "sdk"]
+ConnectorPreset = Literal[
+    "cli", "cli_login", "cli_hosted", "rest", "rest_account", "rest_hosted", "sdk"
+]
 
 _GH_KEY: dict[str, Any] = {
     "kind": "key",
@@ -79,6 +81,45 @@ _CONNECTOR_PRESETS: dict[ConnectorPreset, dict[str, Any]] = {
         "allowed_hosts": ["*.algolia.net"],
         "verify": {"args": ["GET", "/indexes"]},
     },
+    "rest_hosted": {
+        "kind": "rest",
+        "provider_domain": "gitlab.com",
+        "capability": "Read and manage your GitLab projects",
+        "rest": {"base_url": "https://{host}/api/v4"},
+        "auth": [
+            {
+                "kind": "key",
+                "fields": [
+                    {"name": "host", "label": "GitLab host", "input": "text"},
+                    {"name": "token", "label": "Access token"},
+                ],
+                "headers": {"PRIVATE-TOKEN": "{token}"},
+                "host_field": "host",
+            }
+        ],
+        "allowed_hosts": ["gitlab.com"],
+        "verify": {"args": ["GET", "/user"], "identity": {"json_path": "username"}},
+    },
+    "cli_hosted": {
+        "kind": "cli",
+        "provider_domain": "gitlab.com",
+        "capability": "Read and manage your GitLab projects",
+        "command": "glab",
+        "auth": [
+            {
+                "kind": "key",
+                "fields": [
+                    {"name": "host", "label": "GitLab host", "input": "text"},
+                    {"name": "token", "label": "Access token"},
+                ],
+                "env": {"GITLAB_HOST": "{host}", "GITLAB_TOKEN": "{token}"},
+                "host_field": "host",
+            }
+        ],
+        "risk": {"read_commands": ["api"]},
+        "allowed_hosts": ["gitlab.com"],
+        "verify": {"args": ["api", "user"], "identity": {"json_path": "username"}},
+    },
     "sdk": {
         "kind": "sdk",
         "provider_domain": "openai.com",
@@ -99,7 +140,10 @@ _CONNECTOR_PRESETS: dict[ConnectorPreset, dict[str, Any]] = {
 
 
 def make_connector_spec(kind: ConnectorPreset = "cli", **overrides: Any) -> ConnectorSpec:
-    """Build a valid spec per preset: gh by key (cli) or by its login first (cli_login), Resend, Algolia, openai."""
+    """Build a valid spec per preset: gh by key (cli) or by its login first (cli_login), Resend, Algolia, openai.
+
+    The hosted presets are GitLab on the user's own host, over REST and through glab.
+    """
     return parse_connector_spec({**_CONNECTOR_PRESETS[kind], **overrides})
 
 

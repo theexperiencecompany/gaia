@@ -26,6 +26,7 @@ from app.models.integration_models import (
 )
 from app.schemas.integrations.responses import ConnectIntegrationResponse
 from app.services.analytics_service import capture
+from app.services.connectors.limits import ConnectorLimitError
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import (
     CallFailure,
@@ -133,9 +134,11 @@ async def verify_and_store(
     connector_id = doc.integration_id
     log.set_ns("connector", id=connector_id, action="connect", kind=spec.kind, auth=credential.kind)
     try:
-        result = await run_with_credential(spec, spec.verify.args, credential)
+        result = await run_with_credential(spec, spec.verify.args, credential, user_id=user_id)
     except ConnectorRunnerUnavailableError as e:
         log.warning(f"{LogTag.INTEGRATION} No sandbox to verify a connector", user_id=user_id)
+        return connect_error(connector_id, doc.name, str(e))
+    except ConnectorLimitError as e:
         return connect_error(connector_id, doc.name, str(e))
     if result.failure is not None:
         log.set_ns("connector", verify="failed", failure=result.failure)

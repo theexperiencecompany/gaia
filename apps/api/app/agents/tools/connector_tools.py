@@ -7,11 +7,18 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 from app.config.oauth_config import integrations_for_provider
-from app.constants.connectors import DEFINE_CONNECTOR_TOOL, RUN_CONNECTOR_TOOL
+from app.constants.connectors import (
+    CONNECTOR_CALL_TIMEOUT_SECONDS,
+    CONNECTOR_CALLS_FEATURE,
+    CONNECTOR_RUNNER_SECONDS_FEATURE,
+    DEFINE_CONNECTOR_FEATURE,
+    DEFINE_CONNECTOR_TOOL,
+    RUN_CONNECTOR_TOOL,
+)
 from app.constants.integrations import CONNECT_INTEGRATION_TOOL, ConnectMode, IntegrationStatus
-from app.decorators import with_doc
+from app.decorators import enforce_tool_limit, with_doc, with_rate_limiting
 from app.models.agent_models import get_user_id
-from app.models.connector_auth import ConnectorCredential
+from app.models.connector_auth import ConnectorCredential, InvalidConnectorKeyError
 from app.models.connector_models import ConnectorSpec
 from app.services.analytics_service import capture
 from app.services.connectors.commands import InvalidConnectorCallError
@@ -21,6 +28,7 @@ from app.services.connectors.credentials import (
     keep_login_current,
 )
 from app.services.connectors.crud import define_connector as save_connector
+from app.services.connectors.limits import ConnectorLimitError, ConnectorRuntimeSpentError
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.self_check import verify_problem
 from app.services.connectors.service import (
@@ -42,6 +50,28 @@ from shared.py.analytics.catalog.integrations import IntegrationConnectorCallRan
 from shared.py.wide_events import log
 
 _REVOKED_REASON = "The provider refused the stored key"
+
+
+# Why a call never reached a runner: its args, the user's own host, no sandbox, no free slot.
+_NEVER_RAN = (
+    InvalidConnectorCallError,
+    InvalidConnectorKeyError,
+    ConnectorRunnerUnavailableError,
+    ConnectorLimitError,
+)
+
+
+def _never_ran(error: Exception) -> str:
+    """Say why a call never ran, in the words the model passes on."""
+    match error:
+        case InvalidConnectorCallError():
+            return f"Invalid call: {error}"
+        case ConnectorLimitError():
+            return f"Not run: {error} Tell the user."
+        case InvalidConnectorKeyError():
+            # The user's own host no longer resolves to a public address.
+            return f"Not run: {error}"
+    return str(error)
 
 
 def _for_model(result: ConnectorCallResult) -> str:
@@ -67,7 +97,11 @@ async def _expire_if_revoked(
     user_id: str, connector_id: str, name: str, spec: ConnectorSpec, credential: ConnectorCredential
 ) -> str | None:
     """Re-run the verify call after an auth failure; when it fails too, ask the user to reconnect."""
-    check = await run_with_credential(spec, spec.verify.args, credential)
+    try:
+        check = await run_with_credential(spec, spec.verify.args, credential, user_id=user_id)
+    except ConnectorLimitError:
+        # No slot to re-check in: the failed call's own answer stands.
+        return None
     if check.failure is not CallFailure.AUTH:
         return None
     return await _ask_to_reconnect(user_id, connector_id, name, _REVOKED_REASON)
@@ -85,6 +119,7 @@ async def _ask_to_reconnect(user_id: str, connector_id: str, name: str, reason: 
 
 
 @tool(RUN_CONNECTOR_TOOL, response_format="content_and_artifact")
+@with_rate_limiting(CONNECTOR_CALLS_FEATURE)
 @with_doc(RUN_CONNECTOR)
 async def run_connector(
     connector_id: Annotated[str, "The connector's integration id."],
@@ -92,6 +127,11 @@ async def run_connector(
         list[str], "The call's arguments, one item per argument; never a shell string."
     ],
     config: RunnableConfig,
+    timeout_seconds: Annotated[
+        int | None,
+        "Only for a call that needs longer than the default 90 seconds, up to 900; the user "
+        "is asked to approve a longer call every time.",
+    ] = None,
 ) -> tuple[str, dict[str, object] | None]:
     user_id = get_user_id(config)
     log.set(tool={"name": RUN_CONNECTOR_TOOL}, connector={"id": connector_id})
@@ -113,12 +153,16 @@ async def run_connector(
             spec,
             argv,
             credential,
+            user_id=user_id,
+            timeout_seconds=timeout_seconds,
             publisher_chose_the_reads=publisher_chose_the_reads(spec, doc, user_id),
         )
-    except InvalidConnectorCallError as e:
-        return f"Invalid call: {e}", None
-    except ConnectorRunnerUnavailableError as e:
-        return str(e), None
+    except ConnectorRuntimeSpentError as e:
+        # The limit card is the one way a plan limit reaches the user; it raises while the window stays spent.
+        await enforce_tool_limit(user_id, CONNECTOR_RUNNER_SECONDS_FEATURE, amount=0)
+        return _never_ran(e), None
+    except _NEVER_RAN as e:
+        return _never_ran(e), None
     if result.refreshed is not None:
         await keep_login_current(user_id, connector_id, credential, result.refreshed)
     capture(
@@ -131,6 +175,9 @@ async def run_connector(
             failure=result.failure.value if result.failure else None,
             duration_ms=result.duration_ms,
             output_capped=result.output_capped,
+            runner=result.runner.value,
+            ran_long=timeout_seconds is not None
+            and timeout_seconds > CONNECTOR_CALL_TIMEOUT_SECONDS,
         ),
     )
     if result.failure is CallFailure.AUTH:
@@ -142,6 +189,7 @@ async def run_connector(
 
 
 @tool(DEFINE_CONNECTOR_TOOL)
+@with_rate_limiting(DEFINE_CONNECTOR_FEATURE)
 @with_doc(DEFINE_CONNECTOR)
 async def define_connector(
     name: Annotated[str, "The service's name as users know it, e.g. 'Fly.io'."],
@@ -169,7 +217,11 @@ async def define_connector(
             f"GAIA already ships a connector for {spec.provider_domain}: {options}. Connect it with "
             f"{CONNECT_INTEGRATION_TOOL} instead of defining one."
         )
-    if problem := await verify_problem(spec):
+    try:
+        problem = await verify_problem(spec, user_id)
+    except ConnectorLimitError as e:
+        return f"Not saved: {e} Tell the user."
+    if problem:
         log.set_ns("connector", self_check="refused")
         return f"Not saved: {problem}"
     doc = (await save_connector(user_id, name.strip(), description.strip(), spec)).doc

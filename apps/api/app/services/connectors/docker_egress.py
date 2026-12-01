@@ -4,7 +4,10 @@ Each call, and each image's install, gets its own internal docker network, which
 no route out and no DNS for outside names, and one squid container on that network
 and the sandbox bridge. Squid allows CONNECT to port 443 of the hosts and nothing
 else (an install may also fetch plain http, which apt uses), and never sees inside
-the TLS. A tool that ignores the proxy env reaches nothing.
+the TLS. A tool that ignores the proxy env reaches nothing. A script install reaches
+any host, and a user's own host is reached too, but both only at public addresses:
+squid checks the address it is about to dial, so a name that later resolves to a
+private one (DNS rebinding) is refused.
 
 Everything is labelled with when it expires, so what a crashed process left behind
 is swept the next time a process runs a connector (sweep_expired).
@@ -25,6 +28,7 @@ from app.constants.connectors import (
     CONNECTOR_EGRESS_PROXY_MEMORY_LIMIT,
     CONNECTOR_EGRESS_PROXY_PIDS_LIMIT,
     CONNECTOR_EGRESS_PROXY_PORT,
+    CONNECTOR_NON_PUBLIC_RANGES,
 )
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import LOCAL_SANDBOX_NETWORK
@@ -56,30 +60,57 @@ def host_pattern(host: str) -> str:
     return rf"^{re.escape(host)}$"
 
 
-def squid_config(hosts: tuple[str, ...], *, plain_http: bool = False) -> str:
-    """Return a squid config that tunnels to the hosts on 443 and refuses everything else.
+@dataclass(frozen=True)
+class EgressRules:
+    """What one proxy lets through: CONNECT to port 443 of the hosts, and what widens or guards that."""
 
-    plain_http also lets a GET or HEAD through to the hosts on port 80, for apt's
-    registries. -n stops squid from matching an IP literal by its reverse DNS name.
-    """
+    hosts: tuple[str, ...]
+    # Also a GET or HEAD to the hosts on port 80, for apt's registries.
+    plain_http: bool = False
+    # A script install: any host, at a public address.
+    any_public_host: bool = False
+    # The hosts among hosts a user supplied: let through only at a public address.
+    public_only: tuple[str, ...] = ()
+
+
+def _host_acl(name: str, hosts: tuple[str, ...]) -> str:
+    # -n stops squid from matching an IP literal by its reverse DNS name.
+    return f"acl {name} dstdom_regex -n -i {' '.join(host_pattern(host) for host in hosts)}"
+
+
+def _access_lines(rules: EgressRules) -> list[str]:
+    """Return the http_access rules, most specific refusal first."""
+    lines: list[str] = []
+    target = "" if rules.any_public_host else " allowed_hosts"
+    if rules.any_public_host or rules.public_only:
+        lines.append(f"acl non_public dst {' '.join(CONNECTOR_NON_PUBLIC_RANGES)}")
+    if rules.any_public_host:
+        lines.append("http_access deny non_public")
+    elif rules.public_only:
+        lines += [
+            _host_acl("user_hosts", rules.public_only),
+            "http_access deny user_hosts non_public",
+        ]
+    if rules.hosts and not rules.any_public_host:
+        lines.append(_host_acl("allowed_hosts", rules.hosts))
+    if rules.hosts or rules.any_public_host:
+        lines.append(f"http_access allow connect_method https_port{target}")
+        if rules.plain_http:
+            lines += [
+                "acl fetch_method method GET HEAD",
+                f"acl http_port port {_HTTP_PORT}",
+                f"http_access allow fetch_method http_port{target}",
+            ]
+    return lines
+
+
+def squid_config(rules: EgressRules) -> str:
+    """Return a squid config that tunnels what the rules let through and refuses everything else."""
     lines = [
         f"http_port {CONNECTOR_EGRESS_PROXY_PORT}",
         "acl connect_method method CONNECT",
         f"acl https_port port {_HTTPS_PORT}",
-    ]
-    if hosts:
-        patterns = " ".join(host_pattern(host) for host in hosts)
-        lines += [
-            f"acl allowed_hosts dstdom_regex -n -i {patterns}",
-            "http_access allow connect_method https_port allowed_hosts",
-        ]
-        if plain_http:
-            lines += [
-                "acl fetch_method method GET HEAD",
-                f"acl http_port port {_HTTP_PORT}",
-                "http_access allow fetch_method http_port allowed_hosts",
-            ]
-    lines += [
+        *_access_lines(rules),
         "http_access deny all",
         "cache deny all",
         "access_log none",
@@ -111,9 +142,7 @@ def expiry_labels(role: str, lifetime_seconds: int) -> list[str]:
     ]
 
 
-def _proxy_argv(
-    name: str, hosts: tuple[str, ...], *, plain_http: bool, lifetime_seconds: int
-) -> list[str]:
+def _proxy_argv(name: str, rules: EgressRules, lifetime_seconds: int) -> list[str]:
     return [
         "run",
         "--detach",
@@ -131,7 +160,7 @@ def _proxy_argv(
         "--pids-limit",
         str(CONNECTOR_EGRESS_PROXY_PIDS_LIMIT),
         "--env",
-        f"{_CONFIG_ENV}={squid_config(hosts, plain_http=plain_http)}",
+        f"{_CONFIG_ENV}={squid_config(rules)}",
         "--entrypoint",
         "sh",
         CONNECTOR_EGRESS_PROXY_IMAGE,
@@ -151,7 +180,7 @@ def _proxy_env(proxy_name: str) -> dict[str, str]:
 
 @asynccontextmanager
 async def egress_proxy(
-    owner: str, hosts: tuple[str, ...], *, lifetime_seconds: int, plain_http: bool = False
+    owner: str, rules: EgressRules, *, lifetime_seconds: int
 ) -> AsyncIterator[EgressProxy]:
     """Stand up an internal network and its proxy for one container, and tear both down after.
 
@@ -163,9 +192,7 @@ async def egress_proxy(
         "network", "create", "--internal", *expiry_labels("egress", lifetime_seconds), network
     )
     try:
-        await _docker(
-            *_proxy_argv(proxy, hosts, plain_http=plain_http, lifetime_seconds=lifetime_seconds)
-        )
+        await _docker(*_proxy_argv(proxy, rules, lifetime_seconds))
         try:
             await _docker("network", "connect", network, proxy)
             yield EgressProxy(network=network, env=_proxy_env(proxy))

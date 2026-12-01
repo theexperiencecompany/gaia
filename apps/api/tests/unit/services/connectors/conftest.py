@@ -128,3 +128,8 @@ async def fake_docker(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[FakeDock
     )
     yield docker
     await docker.close()
+
+
+@pytest.fixture(autouse=True)
+def _own_redis(fake_redis: object) -> None:
+    """Give every test its own Redis: a user's runner slots and the install cache live there."""

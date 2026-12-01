@@ -45,6 +45,8 @@ def _common(host: str) -> str:
     return (
         "Each call runs in a fresh sandbox holding the key for that call only; nothing persists "
         "between calls, so pass everything a call needs in its argv.\n"
+        'A call gets 90 seconds; one that needs longer passes "timeout_seconds" (up to 900) '
+        "and asks the user first.\n"
         f"It can reach only: {host}.\n"
         "Reads run at once. A call that changes something asks the user the first time for each "
         "kind of change. Output never contains the key; never try to print or reveal it."
@@ -120,3 +122,12 @@ async def test_an_adopter_reads_the_publishers_notes_exactly_between_two_fences(
         INJECTED,
         "<<f>>",
     ]
+
+
+async def test_a_self_hosted_connectors_notes_say_it_also_reaches_the_users_own_host() -> None:
+    spec = make_connector_spec("cli_hosted")
+    doc = await resolve_connector_doc(make_connector_doc("c1", OWNER, spec))
+
+    notes = render_connector_usage(doc, spec, OWNER)
+
+    assert "It can reach only: gitlab.com, and the host the user connected with." in notes

@@ -4646,6 +4646,18 @@
           "output_capped": {
             "title": "Output Capped",
             "type": "boolean"
+          },
+          "runner": {
+            "enum": [
+              "e2b",
+              "docker"
+            ],
+            "title": "Runner",
+            "type": "string"
+          },
+          "ran_long": {
+            "title": "Ran Long",
+            "type": "boolean"
           }
         },
         "required": [
@@ -4654,7 +4666,9 @@
           "is_write",
           "ok",
           "duration_ms",
-          "output_capped"
+          "output_capped",
+          "runner",
+          "ran_long"
         ],
         "title": "IntegrationConnectorCallRan",
         "type": "object"
@@ -4747,6 +4761,7 @@
                   "exited",
                   "install",
                   "runner",
+                  "limit",
                   "capture_limit",
                   "nothing_captured",
                   "refused",

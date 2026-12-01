@@ -143,6 +143,8 @@ class TieredRateLimiter:
         feature_key: str,
         user_plan: PlanType,
         origin: LimitHitOrigin | None = None,
+        # How much this use counts; 0 only checks, for a feature record_usage charges later.
+        amount: int = 1,
     ) -> dict[str, UsageInfo]:
         """Enforce all limits for a feature, then atomically count this use.
 
@@ -158,7 +160,7 @@ class TieredRateLimiter:
         if settings.DEV_UNLIMITED_RATE_LIMITS:
             return {}
         try:
-            return await self._check_and_increment(user_id, feature_key, user_plan)
+            return await self._check_and_increment(user_id, feature_key, user_plan, amount)
         except RateLimitExceededException:
             capture_limit_hit(UserId(user_id), feature_key, user_plan, origin=origin)
             schedule_limit_upsell(user_id, feature_key, user_plan, origin)
@@ -213,6 +215,7 @@ class TieredRateLimiter:
         user_id: str,
         feature_key: str,
         user_plan: PlanType,
+        amount: int,
     ) -> dict[str, UsageInfo]:
         # Without enforcement every raise below is skipped while counters and
         # rollups continue, so usage charts still read true.
@@ -237,6 +240,9 @@ class TieredRateLimiter:
             )
         )
 
+        if amount == 0:
+            return usage_info
+
         # Increment usage atomically. Unlimited periods (limit 0) are still
         # COUNTED — a plain INCR with no enforcement — so usage charts (e.g. a
         # pro user's day-by-day messages) have data even where no cap applies.
@@ -250,7 +256,7 @@ class TieredRateLimiter:
                 raise Exception("Redis connection not available")
 
             if limit <= 0:
-                await self.redis.redis.incr(redis_key)
+                await self.redis.redis.incr(redis_key, amount)
                 await self.redis.redis.expire(redis_key, ttl)
                 continue
 
@@ -278,7 +284,7 @@ class TieredRateLimiter:
 
                         # Execute atomic increment
                         pipe.multi()
-                        await pipe.incr(redis_key)
+                        await pipe.incr(redis_key, amount)
                         await pipe.expire(redis_key, ttl)
                         await pipe.execute()
                         break  # Success, exit retry loop
@@ -304,6 +310,30 @@ class TieredRateLimiter:
             spawn_background_task(count_daily_actions(user_id))
 
         return usage_info
+
+    async def record_usage(
+        self, user_id: str, feature_key: str, user_plan: PlanType, amount: int
+    ) -> None:
+        """Add amount to a feature's counters for work already done; never refuses.
+
+        The next check_and_increment of the feature refuses once a window is spent.
+        """
+        if amount <= 0:
+            return
+        if not self.redis.redis:
+            raise Exception("Redis connection not available")
+        for period in (RateLimitPeriod.DAY, RateLimitPeriod.MONTH):
+            redis_key = self._get_redis_key(user_id, feature_key, period)
+            await self.redis.redis.incr(redis_key, amount)
+            await self.redis.redis.expire(redis_key, self._get_ttl(period))
+        spawn_logged_task(
+            "usage_sync",
+            self._sync_usage_real_time(
+                user_id=user_id, feature_key=feature_key, user_plan=user_plan
+            ),
+            user={"id": user_id},
+            feature_key=feature_key,
+        )
 
     async def _sync_usage_real_time(
         self,

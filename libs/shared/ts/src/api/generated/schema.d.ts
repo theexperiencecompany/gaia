@@ -9240,7 +9240,7 @@ export interface components {
          * @description Why a sign-in failed: the CLI quit, GAIA couldn't run or keep it, or the provider refused it.
          * @enum {string}
          */
-        CliLoginFailure: "exited" | "install" | "runner" | "capture_limit" | "nothing_captured" | "refused" | "crashed";
+        CliLoginFailure: "exited" | "install" | "runner" | "limit" | "capture_limit" | "nothing_captured" | "refused" | "crashed";
         /**
          * CliLoginMethodCard
          * @description A CLI login as the card names it: the command GAIA runs for the user.
@@ -13250,6 +13250,8 @@ export interface components {
         KeyMethodCard: {
             /** Fields */
             fields: components["schemas"]["CredentialField"][];
+            /** Hostfield */
+            hostField?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}

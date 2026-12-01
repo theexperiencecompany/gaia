@@ -967,6 +967,8 @@ export interface EventProperties {
     "failure"?: "auth" | "install" | "timeout" | "runner" | "exit";
     "duration_ms": number;
     "output_capped": boolean;
+    "runner": "e2b" | "docker";
+    "ran_long": boolean;
   };
   "integration:connector_defined": {
     "actor": "user" | "agent";
@@ -984,7 +986,7 @@ export interface EventProperties {
     "integration_id": string;
     "outcome": "connected" | "failed" | "timed_out" | "cancelled";
     "duration_ms": number;
-    "failure"?: "exited" | "install" | "runner" | "capture_limit" | "nothing_captured" | "refused" | "crashed";
+    "failure"?: "exited" | "install" | "runner" | "limit" | "capture_limit" | "nothing_captured" | "refused" | "crashed";
   };
   "integration:connector_login_started": {
     "actor": "user" | "agent";

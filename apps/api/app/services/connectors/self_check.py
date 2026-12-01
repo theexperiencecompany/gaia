@@ -6,6 +6,7 @@ from app.models.connector_auth import (
     ConnectorCredential,
     CredentialField,
     FieldInput,
+    InvalidConnectorKeyError,
     KeyAuth,
     KeyCredential,
 )
@@ -45,7 +46,14 @@ def key_credential(spec: ConnectorSpec, key: str) -> KeyCredential:
     )
     for text in (f for f in method.fields if f.input is FieldInput.TEXT):
         values[text.name] = _example_value(text.placeholder) or key
+    if method.host_field is not None and (hosted := _provider_host(spec)) is not None:
+        values[method.host_field] = hosted
     return KeyCredential(values=values)
+
+
+def _provider_host(spec: ConnectorSpec) -> str | None:
+    """Return the provider's own host to stand in for a user's: the first allowed host that is one name."""
+    return next((host for host in spec.allowed_hosts if not host.startswith("*")), None)
 
 
 def _example_value(placeholder: str | None) -> str | None:
@@ -102,10 +110,11 @@ def _verdict(result: ConnectorCallResult, tried: str) -> str | None:
     return None
 
 
-async def verify_problem(spec: ConnectorSpec) -> str | None:
+async def verify_problem(spec: ConnectorSpec, user_id: str | None = None) -> str | None:
     """Run the verify call once with a made-up key (or no sign-in); return what the drafter must fix, or None.
 
     None also when the check could not run (no sandbox, a runner that never started).
+    The run is the drafting user's: it takes one of their runner slots and its seconds.
     """
     try:
         plan_call(spec, spec.verify.args)
@@ -117,7 +126,12 @@ async def verify_problem(spec: ConnectorSpec) -> str | None:
     else:
         credential, tried = CliLoginCredential(files={}), _NO_SIGN_IN
     try:
-        result = await run_with_credential(spec, spec.verify.args, credential)
+        result = await run_with_credential(spec, spec.verify.args, credential, user_id=user_id)
+    except InvalidConnectorKeyError as error:
+        return (
+            f"The verify call has no host to run against: {error}. With host_field, list the "
+            "provider's own cloud host in allowed_hosts, which GAIA verifies against."
+        )
     except ConnectorRunnerUnavailableError:
         log.warning(f"{LogTag.INTEGRATION} Connector self-check skipped: no sandbox to run it in")
         log.set_ns("connector", self_check="skipped_no_runner")

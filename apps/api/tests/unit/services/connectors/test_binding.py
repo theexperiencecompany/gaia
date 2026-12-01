@@ -287,3 +287,15 @@ def test_a_login_is_written_back_only_when_the_cli_changed_it() -> None:
     assert refreshed_login(KeyCredential(values={"token": "t"}), {"~/x/y": b"z"}) is None
     refreshed = refreshed_login(stored, {"~/.fly/config.yml": b"access_token: new"})
     assert refreshed == CliLoginCredential(files={"~/.fly/config.yml": b"access_token: new"})
+
+
+def test_a_binding_carries_the_users_own_host_and_only_a_key_has_one() -> None:
+    hosted = bind(
+        make_connector_spec("cli_hosted"),
+        KeyCredential(values={"host": "gitlab.mycompany.com", "token": TOKEN}),
+    )
+    plain = bind(make_connector_spec("cli"), KeyCredential(values={"token": TOKEN}))
+
+    assert hosted.user_hosts == ("gitlab.mycompany.com",)
+    assert plain.user_hosts == ()
+    assert "gitlab.mycompany.com" not in hosted.secrets

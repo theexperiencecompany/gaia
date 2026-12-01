@@ -448,7 +448,7 @@ CLI_CONNECTORS: list[CatalogRow] = [
                     "env": {"SUPABASE_TELEMETRY_DISABLED": "1"},
                     "tty": True,
                     "url_pattern": r"(https://supabase\.com/dashboard/cli/login\?\S+)",
-                    "code_from_browser": {"via": "stdin", "code_pattern": r"[0-9a-fA-F]{8}"},
+                    "code_from_browser": {"via": "stdin"},
                     "captures": ["~/.supabase/access-token"],
                 },
                 env_key(

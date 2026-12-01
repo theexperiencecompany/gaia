@@ -6,6 +6,7 @@ import { type CardCell, ConnectorCards } from "./ConnectorCards";
 import {
   AWS_CLI,
   draftedConnector,
+  draftedGitlab,
   draftedKubectl,
   PENDING_KEY_MARKER,
   REFUSED_KEY_MARKER,
@@ -105,6 +106,19 @@ function manyFieldCells(ownerId: string | null): CardCell[] {
       integration: draftedKubectl(ownerId),
       status: "not_connected",
       ask: "I set up kubectl. Paste or upload your kubeconfig to connect it.",
+    },
+    {
+      state: "the user's own host",
+      integration: draftedGitlab(ownerId),
+      status: "not_connected",
+      ask: "I set up GitLab. Enter your GitLab host and a token to connect it.",
+    },
+    {
+      state: "own host typed",
+      integration: draftedGitlab(ownerId),
+      status: "not_connected",
+      ask: "I set up GitLab. Enter your GitLab host and a token to connect it.",
+      script: { fields: { host: "gitlab.acme.dev" } },
     },
     {
       state: "kubeconfig pasted",

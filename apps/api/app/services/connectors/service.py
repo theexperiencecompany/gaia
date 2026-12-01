@@ -4,23 +4,29 @@ from dataclasses import dataclass
 from enum import StrEnum
 import re
 import shlex
+from typing import Unpack
 
 from app.constants.connectors import (
-    CONNECTOR_CALL_TIMEOUT_SECONDS,
     CONNECTOR_STDERR_HEAD_BYTES,
     CONNECTOR_STDERR_TAIL_BYTES,
     CONNECTOR_STDOUT_HEAD_BYTES,
     CONNECTOR_STDOUT_TAIL_BYTES,
 )
 from app.constants.log_tags import LogTag
-from app.models.connector_auth import CliLoginCredential, ConnectorCredential
+from app.models.connector_auth import (
+    CliLoginCredential,
+    ConnectorCredential,
+    InvalidConnectorKeyError,
+)
 from app.models.connector_models import CliConnectorSpec, ConnectorSpec
 from app.models.connector_terminal import ConnectorTerminal
 from app.services.connectors.binding import Binding, bind, refreshed_login, secrets_in_file
-from app.services.connectors.commands import plan_call
-from app.services.connectors.install import install_hosts
+from app.services.connectors.commands import PlanOptions, plan_call
+from app.services.connectors.install import install_hosts, install_is_open
+from app.services.connectors.limits import metered_run
 from app.services.connectors.runner import (
     ConnectorRunner,
+    RunnerKind,
     RunOutcome,
     RunRequest,
     RunResult,
@@ -32,6 +38,7 @@ from app.services.integrations.integration_resolver import (
     ResolvedIntegration,
 )
 from app.utils.output_limiter import truncate_head_tail
+from app.utils.url_safety import assert_public_http_url
 from shared.py.wide_events import log
 
 # What a CLI or API prints when the key itself is refused, as opposed to a missing permission.
@@ -76,6 +83,8 @@ class ConnectorCallResult:
     duration_ms: int
     # What the user may read of the call, scrubbed like the output.
     command: str
+    # Which backend ran it.
+    runner: RunnerKind
     # The login as the CLI rewrote it during the call, for the caller to store.
     refreshed: CliLoginCredential | None = None
 
@@ -122,13 +131,15 @@ async def load_connector(
 def build_run_request(
     spec: ConnectorSpec, argv: tuple[str, ...], binding: Binding, timeout_seconds: int
 ) -> RunRequest:
-    """Bind the credential where the spec says and bound the run to the spec's hosts."""
+    """Bind the credential where the spec says and bound the run to the spec's hosts and the user's own."""
     return RunRequest(
         install=tuple(spec.install),
         install_hosts=install_hosts(spec.install),
-        call_hosts=tuple(spec.allowed_hosts),
+        call_hosts=tuple(sorted({*spec.allowed_hosts, *binding.user_hosts})),
         argv=argv,
         timeout_seconds=timeout_seconds,
+        install_open=install_is_open(spec.install),
+        user_hosts=binding.user_hosts,
         env=binding.env,
         files=binding.files,
         capture_paths=binding.capture_paths,
@@ -154,21 +165,45 @@ def classify_failure(result: RunResult) -> CallFailure | None:
             return CallFailure.EXIT
 
 
+async def assert_public_hosts(hosts: tuple[str, ...]) -> None:
+    """Refuse a user's own host unless it resolves to public addresses only.
+
+    Checked before every run, the connect's verify included, so a name re-pointed since is caught.
+    """
+    for host in hosts:
+        try:
+            await assert_public_http_url(f"https://{host}")
+        except ValueError as error:
+            log.warning(f"{LogTag.INTEGRATION} Connector host refused", reason=str(error))
+            raise InvalidConnectorKeyError(
+                f"GAIA can't reach {host}: it must be a public https host ({error})"
+            ) from error
+
+
 async def run_with_credential(
     spec: ConnectorSpec,
     args: list[str],
     credential: ConnectorCredential,
     *,
-    publisher_chose_the_reads: bool = False,
+    user_id: str | None = None,
     runner: ConnectorRunner | None = None,
+    **options: Unpack[PlanOptions],
 ) -> ConnectorCallResult:
-    """Run one call in a fresh runner (this deployment's, unless one is named) with the credential scrubbed out."""
-    plan = plan_call(spec, args, publisher_chose_the_reads=publisher_chose_the_reads)
+    """Run one call in a fresh runner (this deployment's, unless one is named) with the credential scrubbed out.
+
+    With a user_id the run takes one of that user's runner slots and its seconds are charged
+    to them; raises ConnectorLimitError when their slots are full or their runner time is spent. Without one (the catalog's
+    own conformance runs) nothing is counted.
+    """
+    plan = plan_call(spec, args, **options)
     binding = bind(spec, credential)
+    await assert_public_hosts(binding.user_hosts)
     chosen = runner or await get_connector_runner()
-    result = await chosen.run(
-        build_run_request(spec, plan.argv, binding, CONNECTOR_CALL_TIMEOUT_SECONDS)
-    )
+    request = build_run_request(spec, plan.argv, binding, plan.timeout_seconds)
+    if user_id is None:
+        result = await chosen.run(request)
+    else:
+        result = await metered_run(user_id, chosen, spec.kind, request)
     refreshed = refreshed_login(credential, result.captured)
     # A token the CLI wrote during this call is as secret as the one it started with.
     rewritten = [
@@ -203,5 +238,6 @@ async def run_with_credential(
         output_capped=result.output_capped,
         duration_ms=result.duration_ms,
         command=command,
+        runner=chosen.kind,
         refreshed=refreshed,
     )

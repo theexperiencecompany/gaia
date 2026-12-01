@@ -323,7 +323,14 @@ class IntegrationConnectorLoginEnded(ServerEvent):
     # Why a failed sign-in failed; None for every other outcome.
     failure: (
         Literal[
-            "exited", "install", "runner", "capture_limit", "nothing_captured", "refused", "crashed"
+            "exited",
+            "install",
+            "runner",
+            "limit",
+            "capture_limit",
+            "nothing_captured",
+            "refused",
+            "crashed",
         ]
         | None
     ) = None
@@ -340,5 +347,9 @@ class IntegrationConnectorCallRan(ServerEvent):
     is_write: bool
     ok: bool
     failure: Literal["auth", "install", "timeout", "runner", "exit"] | None = None
+    #: The runner's whole time: the install or its cache restore, then the call.
     duration_ms: int
     output_capped: bool
+    runner: Literal["e2b", "docker"]
+    #: The call asked for more than the default time, which the user approved.
+    ran_long: bool

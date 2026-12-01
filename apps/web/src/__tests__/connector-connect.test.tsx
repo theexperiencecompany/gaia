@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CLI_LOGIN_CELLS } from "@/app/[locale]/dev/connectors/cliLoginFixtures";
 import {
   AWS_CLI,
+  draftedGitlab,
   draftedKubectl,
   GITHUB_CLI,
   RESEND,
@@ -109,6 +110,31 @@ describe("choosing how to connect", () => {
         .getByRole("link", { name: /get your personal access token/i })
         .getAttribute("href"),
     ).toBe("https://github.com/settings/tokens");
+  });
+});
+
+describe("a connector on the user's own host", () => {
+  it("names the host the key will also be sent to, as the user types it", () => {
+    renderCard(draftedGitlab("owner-1"));
+
+    expect(
+      screen.getByText("Only sent to your GitLab host and gitlab.com"),
+    ).toBeDefined();
+
+    fireEvent.change(screen.getByLabelText("GitLab host"), {
+      target: { value: " gitlab.acme.dev " },
+    });
+
+    expect(
+      screen.getByText("Only sent to gitlab.acme.dev and gitlab.com"),
+    ).toBeDefined();
+    expect(screen.queryByText(/your GitLab host/)).toBeNull();
+  });
+
+  it("names only the connector's own hosts when the key takes no host", () => {
+    renderCard(RESEND);
+
+    expect(screen.getByText("Only sent to api.resend.com")).toBeDefined();
   });
 });
 

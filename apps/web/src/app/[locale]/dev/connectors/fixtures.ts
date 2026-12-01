@@ -270,6 +270,43 @@ export function draftedKubectl(ownerId: string | null): MyIntegrationItem {
   });
 }
 
+/** A drafted REST connector for a service the user hosts: their own host is a field of the key. */
+export function draftedGitlab(ownerId: string | null): MyIntegrationItem {
+  return connectorItem({
+    ...CONNECTOR_DEFAULTS,
+    id: "5c1f7a52-6f0e-4d5b-9a44-2f6f0c1e7a02",
+    name: "GitLab",
+    description:
+      "GitLab on your own host. GAIA can read and manage your projects, issues and merge requests.",
+    source: "custom",
+    status: "created",
+    connectionState: CONNECTOR_STATE.created,
+    createdBy: ownerId,
+    isPublic: false,
+    iconUrl: "https://www.google.com/s2/favicons?domain=gitlab.com&sz=256",
+    connector: {
+      capability: "Read and manage projects on your own GitLab",
+      allowedHosts: ["gitlab.com"],
+      methods: [
+        {
+          kind: "key",
+          fields: [
+            {
+              name: "host",
+              label: "GitLab host",
+              input: "text",
+              placeholder: "gitlab.mycompany.com",
+            },
+            { name: "token", label: "Personal access token", input: "secret" },
+          ],
+          tokenUrl: "https://gitlab.com/-/user_settings/personal_access_tokens",
+          hostField: "host",
+        },
+      ],
+    },
+  });
+}
+
 /** The account each connector names once its key is verified. */
 export const ACCOUNT_NAMES: Record<string, string> = {
   resend: "ops@acme.dev",
@@ -279,6 +316,7 @@ export const ACCOUNT_NAMES: Record<string, string> = {
   "aws-cli": "acme-prod (123456789012)",
   twilio: "Acme Support",
   "9c3e7a52-1d4b-4f6a-b8e0-5a2f7c9d1e36": "acme-prod",
+  "5c1f7a52-6f0e-4d5b-9a44-2f6f0c1e7a02": "acme-bot",
 };
 
 export function accountsFor(

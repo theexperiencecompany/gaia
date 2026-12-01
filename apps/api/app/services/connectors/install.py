@@ -1,8 +1,8 @@
 """The install phase of a connector runner: one root bash script, and the hosts it reaches.
 
-The script is the same on both backends: E2B runs it in the throwaway sandbox,
-the docker runner bakes it into a cached image. It runs before any secret is
-present, so nothing it installs can read the user's key at install time.
+The script is the same on both backends: E2B runs it in a sandbox and keeps the result
+as a snapshot, the docker runner bakes it into a cached image. It runs before any secret
+is present, so nothing it installs can read the user's key at install time.
 """
 
 from collections.abc import Sequence
@@ -39,6 +39,9 @@ _NODE_DIST_ARCH = {CpuArch.AMD64: "x64", CpuArch.ARM64: "arm64"}
 _SCRIPT_HEADER = ("set -euo pipefail", "export DEBIAN_FRONTEND=noninteractive")
 # A step's marker is named by its lines' hash: any change to what it installs runs it again.
 _MARKER_CHARS = 24
+# Printed once a step really ran, so a runner knows the sandbox now holds an install worth keeping.
+_RAN_SENTINEL = "gaia-connector-install: ran"
+_RAN_FLAG = "gaia_install_ran"
 # The apt index is fetched by the first apt step that runs, not once per package.
 _APT_UPDATE_ONCE = '[ -n "${apt_updated:-}" ] || { apt-get update; apt_updated=1; }'
 
@@ -56,7 +59,10 @@ _ARCHIVE_SUFFIXES = (
 
 
 def install_hosts(packages: Sequence[InstallPackage]) -> tuple[str, ...]:
-    """Return every host the install script may reach, sorted and without repeats."""
+    """Return every host the install script may reach, sorted and without repeats.
+
+    A script package names none: its downloads are its own (see install_is_open).
+    """
     hosts: set[str] = set()
     for package in packages:
         match package.manager:
@@ -70,6 +76,16 @@ def install_hosts(packages: Sequence[InstallPackage]) -> tuple[str, ...]:
                 host = _binary_url_host(package)
                 hosts.update((host, *BINARY_REDIRECT_HOSTS.get(host, ())))
     return tuple(sorted(hosts))
+
+
+def install_is_open(packages: Sequence[InstallPackage]) -> bool:
+    """Say whether the install phase needs the open network: a script's downloads are its own."""
+    return any(package.manager is PackageManager.SCRIPT for package in packages)
+
+
+def install_ran(stdout: str) -> bool:
+    """Say whether the install script ran a step, read from its output; False when every marker was there."""
+    return _RAN_SENTINEL in stdout
 
 
 def install_script(packages: Sequence[InstallPackage]) -> str:
@@ -101,7 +117,16 @@ def install_script(packages: Sequence[InstallPackage]) -> str:
         lines.append(
             f'[ -x {target} ] || {{ echo "no {executable} build for $(uname -m)" >&2; exit 1; }}'
         )
+    # Last, so a script may use what the package managers installed.
+    for package in by_manager[PackageManager.SCRIPT]:
+        lines += _once(_script_lines(package))
+    lines.append(f'[ -z "${{{_RAN_FLAG}:-}}" ] || echo {shlex.quote(_RAN_SENTINEL)}')
     return "\n".join(lines) + "\n"
+
+
+def _script_lines(package: InstallPackage) -> list[str]:
+    """Run a script's commands in a subshell of their own scratch directory."""
+    return ["(", 'cd "$(mktemp -d)"', *package.commands, ")"]
 
 
 def _npm_lines(package: InstallPackage) -> list[str]:
@@ -158,6 +183,7 @@ def _once(step: list[str]) -> list[str]:
         f"if [ ! -e {marker} ]; then",
         *step,
         f"mkdir -p {shlex.quote(CONNECTOR_INSTALL_MARKER_DIR)} && touch {marker}",
+        f"{_RAN_FLAG}=1",
         "fi",
     ]
 

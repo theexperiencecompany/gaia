@@ -7,7 +7,7 @@ token keeps working.
 
 import base64
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import json
 import re
 import sqlite3
@@ -48,6 +48,8 @@ class Binding:
     files: tuple[RunnerFile, ...] = field(repr=False)
     capture_paths: tuple[str, ...]
     secrets: tuple[str, ...] = field(repr=False)
+    # The user's own host, which this credential may reach beside the spec's hosts.
+    user_hosts: tuple[str, ...] = ()
 
 
 def secrets_in_file(content: bytes) -> list[str]:
@@ -93,7 +95,8 @@ def bind(spec: ConnectorSpec, credential: ConnectorCredential) -> Binding:
         case KeyCredential():
             if spec.key is None:
                 raise CredentialMismatchError("the spec no longer offers a key")
-            return _bind_key(spec, spec.key, credential.values)
+            bound = _bind_key(spec, spec.key, credential.values)
+            return replace(bound, user_hosts=tuple(spec.user_hosts(credential)))
         case CliLoginCredential():
             if spec.cli_login is None:
                 raise CredentialMismatchError("the spec no longer offers a CLI login")

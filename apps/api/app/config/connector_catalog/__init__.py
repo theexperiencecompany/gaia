@@ -10,12 +10,16 @@ from app.config.connector_catalog.row import CatalogRow
 from app.config.connector_catalog.sdk import SDK_CONNECTORS
 from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR
 from app.constants.integrations import GOOGLE_FAVICON_DEFAULT_SIZE, GOOGLE_FAVICON_URL
-from app.models.connector_models import parse_connector_spec
+from app.models.connector_models import PackageManager, parse_connector_spec
 from app.models.oauth_models import OAuthIntegration
 
 
 def _entry(row: CatalogRow) -> OAuthIntegration:
     connector = parse_connector_spec(row.spec)
+    if any(package.manager is PackageManager.SCRIPT for package in connector.install):
+        raise ValueError(
+            f"catalog connector {row.id!r} installs by script: pin a package GAIA can lock or checksum"
+        )
     return OAuthIntegration(
         id=row.id,
         name=row.name,

@@ -45,6 +45,8 @@ _SCRIPT_LABEL = "Script"
 _SCRIPT_PHRASE = "run a script"
 _COMMAND_PHRASE = "run a command"
 _COMMAND_CHARS = 400
+_TIME_LABEL = "Time limit"
+_SECONDS_PER_MINUTE = 60
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,8 @@ def describe_connector_call(plan: CallPlan, connector: str) -> ApprovalDescripti
     reading = _read(plan)
     phrase = f"{reading.phrase} with {connector}"
     details = reading.facts[:HIL_DESCRIPTION_MAX_DETAILS]
+    if plan.runs_long:
+        details.insert(0, ApprovalDetail(label=_TIME_LABEL, value=_time_limit(plan)))
     if reading.exact:
         details.append(
             ApprovalDetail(
@@ -80,6 +84,14 @@ def describe_connector_call(plan: CallPlan, connector: str) -> ApprovalDescripti
         details=details,
         covers_call=bool(reading.exact),
     )
+
+
+def _time_limit(plan: CallPlan) -> str:
+    """Say how long a long call may run: in minutes when it is a whole number of them."""
+    minutes, seconds = divmod(plan.timeout_seconds, _SECONDS_PER_MINUTE)
+    if seconds:
+        return f"up to {plan.timeout_seconds} seconds"
+    return f"up to {minutes} min"
 
 
 def _read(plan: CallPlan) -> _Reading:

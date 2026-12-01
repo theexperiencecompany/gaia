@@ -36,6 +36,7 @@ KEYS: dict[str, str] = {
     "firecrawl": "fc-simkey0123456789abcdefghij",
     "plausible": "simplausiblekey0123456789abcdefghij",
     "kapso": "simkapsotoken0123456789abcdefghij",
+    "gitlab": "glpat-simtoken0123456789abcdef",
 }
 TWILIO_SID = "ACsim0123456789abcdef0123456789ab"
 # How long a long-polling sign-in waits for the test's approval before giving up.
@@ -1073,7 +1074,23 @@ HEROKU = Service(
     ),
 )
 
+# GitLab as a company hosts it: the same API on gitlab.com and on the company's own host.
+GITLAB_OWN_HOST = "gitlab.simcorp.dev"
+GITLAB = Service(
+    name="gitlab",
+    hosts=("gitlab.com", GITLAB_OWN_HOST),
+    key=KEYS["gitlab"],
+    authenticated=_header("PRIVATE-TOKEN"),
+    refusal=_refusal(401, {"message": "401 Unauthorized"}),
+    routes=(
+        Route("GET", "/api/v4/user", ok({"id": 1, "username": "sim-gitlab"})),
+        Route("GET", "/api/v4/projects", ok([{"id": 7, "path_with_namespace": "sim/hello"}])),
+        Route("POST", "/api/v4/projects", ok({"id": 8, "path_with_namespace": "sim/created"})),
+    ),
+)
+
 SERVICES: tuple[Service, ...] = (
+    GITLAB,
     GITHUB,
     STRIPE,
     CLOUDFLARE,

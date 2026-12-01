@@ -45,15 +45,26 @@ class RunRequest:
     install: tuple[InstallPackage, ...]
     # Hosts the install phase may reach (registries, binary download hosts).
     install_hosts: tuple[str, ...]
-    # Hosts the call phase may reach: the spec's allowed_hosts.
+    # Hosts the call phase may reach: the spec's allowed_hosts, and the user's own host.
     call_hosts: tuple[str, ...]
     argv: tuple[str, ...]
     timeout_seconds: int
+    # A script install downloads from wherever it names: its phase reaches any public host.
+    install_open: bool = False
+    # The call hosts the user supplied: reached only while they resolve to public addresses.
+    user_hosts: tuple[str, ...] = ()
     # Present only during the call phase, never during install.
     env: Mapping[str, str] = field(default_factory=dict, repr=False)
     files: tuple[RunnerFile, ...] = field(default=(), repr=False)
     # ~/ files or dirs read back after the call: a CLI keeps its login current in them.
     capture_paths: tuple[str, ...] = ()
+
+
+class RunnerKind(StrEnum):
+    """Which backend ran a call: what its runner time is charged and charted by."""
+
+    E2B = "e2b"
+    DOCKER = "docker"
 
 
 class RunOutcome(StrEnum):
@@ -115,6 +126,8 @@ class LoginSession(Protocol):
 
 
 class ConnectorRunner(Protocol):
+    kind: RunnerKind
+
     async def run(self, request: RunRequest) -> RunResult: ...
 
     def login(self, request: RunRequest) -> AbstractAsyncContextManager[LoginSession]:

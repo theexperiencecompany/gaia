@@ -14,5 +14,10 @@ class ConnectorTerminal(ResponseModel):
 
 
 def terminal_of(artifact: object) -> ConnectorTerminal | None:
-    """Return the terminal a tool attached to its result as its artifact, or None when it attached none."""
-    return ConnectorTerminal.model_validate(artifact) if isinstance(artifact, dict) else None
+    """Return the terminal a tool attached to its result as its artifact, or None when it attached none.
+
+    Other tools attach other mappings (activate_integration's record), so only one naming a command is a terminal.
+    """
+    if isinstance(artifact, dict) and "command" in artifact:
+        return ConnectorTerminal.model_validate(artifact)
+    return None

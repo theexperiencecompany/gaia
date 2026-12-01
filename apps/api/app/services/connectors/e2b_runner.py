@@ -1,9 +1,10 @@
 """GAIA Cloud's connector runner: one fresh E2B sandbox per call or login, killed when it ends.
 
-The install phase reaches only the registries and download hosts, with no
-secret present. Egress is then narrowed to the spec's hosts before the
-credential files are written and the command runs. E2B matches "*.domain" in
-allow_out against subdomains only, so the apex needs its own entry.
+The install phase reaches only the registries and download hosts (any host for a
+script install), with no secret present. A sandbox whose install ran is kept as a
+snapshot (install_cache), and later calls start from it. Egress is narrowed to the
+call's hosts before the credential files are written and the command runs. E2B
+matches "*.domain" in allow_out against subdomains only, so the apex needs its own entry.
 """
 
 import asyncio
@@ -17,21 +18,22 @@ import time
 from e2b import AsyncSandbox, AuthenticationException, CommandExitException, SandboxException
 from e2b.sandbox.filesystem.filesystem import FileType, WriteEntry
 from e2b.sandbox.network import ALL_TRAFFIC
+from e2b.sandbox.sandbox_api import SandboxNetworkOpts
 from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
 
 from app.config.settings import settings
 from app.constants.connectors import (
     CLI_LOGIN_ASIDE_TIMEOUT_SECONDS,
-    CLI_LOGIN_RUNNER_SLACK_SECONDS,
     CONNECTOR_E2B_PURPOSE,
     CONNECTOR_INSTALL_SCRIPT_PATH,
     CONNECTOR_INSTALL_TIMEOUT_SECONDS,
     CONNECTOR_REST_HELPER,
-    CONNECTOR_SANDBOX_LIFETIME_SECONDS,
+    CONNECTOR_RUNNER_SLACK_SECONDS,
 )
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import SANDBOX_USER_HOME
-from app.services.connectors.install import install_script
+from app.services.connectors import install_cache
+from app.services.connectors.install import install_ran, install_script
 from app.services.connectors.rest_helper import REST_HELPER_SOURCE
 from app.services.connectors.runner import (
     CONNECTOR_CALL_WORKDIR,
@@ -40,6 +42,7 @@ from app.services.connectors.runner import (
     CaptureLimitError,
     LoginOutput,
     RunnerFile,
+    RunnerKind,
     RunnerNotReadyError,
     RunOutcome,
     RunRequest,
@@ -49,7 +52,7 @@ from app.services.connectors.runner import (
     run_result,
     runner_path,
 )
-from app.services.sandbox.lifecycle import resolved_e2b_access
+from app.services.sandbox.lifecycle import E2BAccess, resolved_e2b_access
 from shared.py.wide_events import log
 
 _ROOT_USER = "root"
@@ -66,10 +69,12 @@ _CAPTURE_DEPTH = 8
 class E2BConnectorRunner:
     """Run each connector call, or one login, in its own throwaway E2B sandbox."""
 
+    kind = RunnerKind.E2B
+
     async def run(self, request: RunRequest) -> RunResult:
         started = time.monotonic()
         try:
-            async with _prepared(request, CONNECTOR_SANDBOX_LIFETIME_SECONDS, started) as sandbox:
+            async with _prepared(request, started) as sandbox:
                 return await _call(sandbox, request, started)
         except RunnerNotReadyError as error:
             return error.result
@@ -77,12 +82,7 @@ class E2BConnectorRunner:
     @asynccontextmanager
     async def login(self, request: RunRequest) -> AsyncIterator["_E2BLogin"]:
         started = time.monotonic()
-        lifetime = (
-            CONNECTOR_INSTALL_TIMEOUT_SECONDS
-            + request.timeout_seconds
-            + CLI_LOGIN_RUNNER_SLACK_SECONDS
-        )
-        async with _prepared(request, lifetime, started) as sandbox:
+        async with _prepared(request, started) as sandbox:
             session = _E2BLogin(sandbox, request.env)
             try:
                 await session.start(request.argv)
@@ -91,10 +91,88 @@ class E2BConnectorRunner:
                 session.stop()
 
 
+def _lifetime_seconds(request: RunRequest) -> int:
+    """Return how long E2B keeps the sandbox: the install, the call or login, and slack."""
+    return (
+        CONNECTOR_INSTALL_TIMEOUT_SECONDS + request.timeout_seconds + CONNECTOR_RUNNER_SLACK_SECONDS
+    )
+
+
+@dataclass(frozen=True)
+class _Install:
+    """One request's install: its script and the key its installed sandbox is cached under."""
+
+    script: str
+    cache_key: str
+
+
+async def _create(
+    access: E2BAccess, template: str, request: RunRequest, reach: tuple[str, ...] | None
+) -> AsyncSandbox:
+    """Create a sandbox that reaches only these hosts; None leaves its network open."""
+    network: SandboxNetworkOpts | None = (
+        None if reach is None else {"allow_out": sorted(reach), "deny_out": [ALL_TRAFFIC]}
+    )
+    return await AsyncSandbox.create(
+        template=template,
+        timeout=_lifetime_seconds(request),
+        api_key=access.api_key,
+        domain=access.domain,
+        metadata={"purpose": CONNECTOR_E2B_PURPOSE},
+        network=network,
+    )
+
+
+async def _from_snapshot(
+    access: E2BAccess, install: _Install, request: RunRequest
+) -> AsyncSandbox | None:
+    """Start from the cached install, egress already narrowed; None when there is none to use."""
+    snapshot = await install_cache.lookup(install.cache_key)
+    if snapshot is None:
+        return None
+    try:
+        sandbox = await _create(access, snapshot, request, request.call_hosts)
+    except SandboxException as error:
+        log.error(
+            f"{LogTag.SANDBOX} connector install snapshot unusable; installing afresh",
+            snapshot=snapshot,
+            error=str(error),
+        )
+        await install_cache.drop(install.cache_key, snapshot, access)
+        return None
+    await install_cache.touch(install.cache_key, snapshot)
+    return sandbox
+
+
+async def _install_and_narrow(
+    sandbox: AsyncSandbox,
+    install: _Install | None,
+    request: RunRequest,
+    access: E2BAccess,
+    started: float,
+) -> None:
+    """Install into a fresh sandbox, keep the result when it is new, then narrow egress to call_hosts."""
+    await sandbox.files.make_dir(CONNECTOR_CALL_WORKDIR, user=_CALL_USER)
+    if install is not None and await _run_install(sandbox, install.script, started):
+        # Before any credential reaches the sandbox: the snapshot is the install alone.
+        await _snapshot(sandbox, install.cache_key, access)
+    await sandbox.update_network(
+        {"allow_out": sorted(request.call_hosts), "deny_out": [ALL_TRAFFIC]}
+    )
+
+
+async def _snapshot(sandbox: AsyncSandbox, key: str, access: E2BAccess) -> None:
+    """Keep the installed sandbox for later calls; a refusal leaves this call uncached."""
+    try:
+        snapshot = await sandbox.create_snapshot()
+    except SandboxException as error:
+        log.error(f"{LogTag.SANDBOX} connector install snapshot failed", error=str(error))
+        return
+    await install_cache.store(key, snapshot.snapshot_id, access)
+
+
 @asynccontextmanager
-async def _prepared(
-    request: RunRequest, lifetime_seconds: int, started: float
-) -> AsyncIterator[AsyncSandbox]:
+async def _prepared(request: RunRequest, started: float) -> AsyncIterator[AsyncSandbox]:
     """Yield a sandbox with the install done, egress narrowed to call_hosts and the files written."""
     access = await resolved_e2b_access()
     if access is None:
@@ -103,18 +181,18 @@ async def _prepared(
                 RunOutcome.RUNNER_UNAVAILABLE, "no E2B API key is configured", started
             )
         )
+    template = settings.E2B_CONNECTOR_TEMPLATE
+    install = None
+    if request.install:
+        script = install_script(request.install)
+        install = _Install(script, install_cache.snapshot_key(access.domain, template, script))
     try:
-        sandbox = await AsyncSandbox.create(
-            template=settings.E2B_CONNECTOR_TEMPLATE,
-            timeout=lifetime_seconds,
-            api_key=access.api_key,
-            domain=access.domain,
-            metadata={"purpose": CONNECTOR_E2B_PURPOSE},
-            network={
-                "allow_out": sorted({*request.install_hosts, *request.call_hosts}),
-                "deny_out": [ALL_TRAFFIC],
-            },
+        cached = None if install is None else await _from_snapshot(access, install, request)
+        # A script's downloads are its own: its install phase has no allowlist.
+        install_reach = (
+            None if request.install_open else (*request.install_hosts, *request.call_hosts)
         )
+        sandbox = cached or await _create(access, template, request, install_reach)
     except (SandboxException, AuthenticationException) as error:
         log.warning(f"{LogTag.SANDBOX} connector sandbox create failed", error=str(error))
         raise RunnerNotReadyError(
@@ -122,12 +200,10 @@ async def _prepared(
                 RunOutcome.RUNNER_UNAVAILABLE, f"E2B sandbox create failed: {error}", started
             )
         ) from error
+    log.set_ns("connector", install_cached=cached is not None)
     try:
-        await sandbox.files.make_dir(CONNECTOR_CALL_WORKDIR, user=_CALL_USER)
-        await _install(sandbox, request, started)
-        await sandbox.update_network(
-            {"allow_out": list(request.call_hosts), "deny_out": [ALL_TRAFFIC]}
-        )
+        if cached is None:
+            await _install_and_narrow(sandbox, install, request, access, started)
         files = [*request.files, RunnerFile(CONNECTOR_REST_HELPER, REST_HELPER_SOURCE.encode())]
         await sandbox.files.write_files(
             [WriteEntry(path=runner_path(f.path), data=f.content) for f in files],
@@ -166,12 +242,9 @@ async def _make_private(sandbox: AsyncSandbox, files: tuple[RunnerFile, ...]) ->
         )
 
 
-async def _install(sandbox: AsyncSandbox, request: RunRequest, started: float) -> None:
-    if not request.install:
-        return
-    await sandbox.files.write(
-        CONNECTOR_INSTALL_SCRIPT_PATH, install_script(request.install), user=_ROOT_USER
-    )
+async def _run_install(sandbox: AsyncSandbox, script: str, started: float) -> bool:
+    """Run the install script as root; True when it installed something this sandbox lacked."""
+    await sandbox.files.write(CONNECTOR_INSTALL_SCRIPT_PATH, script, user=_ROOT_USER)
     install = await _run_command(
         sandbox,
         f"bash {CONNECTOR_INSTALL_SCRIPT_PATH}",
@@ -189,6 +262,7 @@ async def _install(sandbox: AsyncSandbox, request: RunRequest, started: float) -
         )
     if install.exit_code != 0:
         raise RunnerNotReadyError(install.result(RunOutcome.INSTALL_FAILED, started))
+    return install_ran(install.stdout.text)
 
 
 async def _call(sandbox: AsyncSandbox, request: RunRequest, started: float) -> RunResult:

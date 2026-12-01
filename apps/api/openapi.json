@@ -6420,6 +6420,7 @@
           "exited",
           "install",
           "runner",
+          "limit",
           "capture_limit",
           "nothing_captured",
           "refused",
@@ -15261,6 +15262,17 @@
             },
             "title": "Fields",
             "type": "array"
+          },
+          "hostField": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hostfield"
           },
           "kind": {
             "const": "key",

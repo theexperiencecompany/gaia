@@ -20,7 +20,8 @@ from app.services.connectors.connect import (
     extract_identity,
     failure_copy,
 )
-from app.services.connectors.runner import RunOutcome, RunRequest, RunResult
+from app.services.connectors.limits import ConnectorBusyError
+from app.services.connectors.runner import RunnerKind, RunOutcome, RunRequest, RunResult
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import CallFailure
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
@@ -71,6 +72,8 @@ def test_identity_reads_a_json_path_or_a_regex_group() -> None:
 
 
 class _Runner:
+    kind = RunnerKind.E2B
+
     def __init__(self, result: RunResult) -> None:
         self.result = result
         self.requests: list[RunRequest] = []
@@ -94,10 +97,13 @@ class _Patched:
         self.integrations = MagicMock(update=AsyncMock())
         self.users = MagicMock(set_approved_connector=AsyncMock())
         self.get_runner = AsyncMock(return_value=self.runner)
+        # The runner slot and the seconds charge live in Redis (test_limits): here the run passes through.
+        self.metered = AsyncMock(side_effect=self._run_unmetered)
         self.invalidate = AsyncMock()
         self.stored = stored_connectors(doc or _doc())
         self.patches: list[AbstractContextManager[object]] = [
             patch("app.services.connectors.service.get_connector_runner", self.get_runner),
+            patch("app.services.connectors.service.metered_run", self.metered),
             patch.object(ConnectorCredentialStore, "store", autospec=True, side_effect=self._store),
             patch(f"{MODULE}.user_integration_repository", self.users),
             patch(f"{MODULE}.save_accounts", self.save_accounts),
@@ -109,6 +115,11 @@ class _Patched:
             # The connect lock takes no lease without Redis, so no test shares a pool across loops.
             patch.object(redis_cache, "redis", None),
         ]
+
+    async def _run_unmetered(
+        self, user_id: str, runner: _Runner, kind: object, request: RunRequest
+    ) -> RunResult:
+        return await runner.run(request)
 
     @property
     def _store(
@@ -457,3 +468,23 @@ async def test_a_connect_that_fails_after_storing_the_credential_deletes_it(fail
     deleted_for, deleted_connector = deleted.call_args.args
     assert (deleted_for.user_id, deleted_connector) == (USER_ID, CONNECTOR_ID)
     patched.publish_connected.assert_not_awaited()
+
+
+async def test_connecting_while_the_users_runners_are_all_busy_says_so_on_the_card() -> None:
+    with _Patched(_verified()) as patched:
+        patched.metered.side_effect = ConnectorBusyError(1)
+        response = await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
+
+    assert response.status == "error"
+    assert response.error == (
+        "1 connector call already running, the most this plan runs at once. "
+        "Wait for one to finish, then try again."
+    )
+
+
+async def test_the_verify_call_of_a_connect_is_the_connecting_users_run() -> None:
+    with _Patched(_verified()) as patched:
+        await connect_connector(USER_ID, CONNECTOR_ID, {"token": "ghp_key"})
+
+    user_id, runner, kind, _ = patched.metered.await_args.args
+    assert (user_id, runner, kind) == (USER_ID, patched.runner, "cli")

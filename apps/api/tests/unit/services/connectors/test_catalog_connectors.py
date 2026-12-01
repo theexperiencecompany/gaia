@@ -19,7 +19,7 @@ from app.constants.integrations import IntegrationStatus
 from app.models.connector_models import CliLoginMethodCard, ConnectorSpec, KeyMethodCard
 from app.models.integration_models import UserIntegrationDocument
 from app.services.connectors.connect import connect_connector
-from app.services.connectors.runner import RunOutcome
+from app.services.connectors.runner import RunnerKind, RunOutcome
 from app.services.connectors.service import (
     ConnectorCallResult,
     ConnectorNotFoundError,
@@ -143,6 +143,7 @@ async def test_connecting_a_catalog_connector_never_writes_an_integration_docume
         output_capped=False,
         duration_ms=10,
         command="resend",
+        runner=RunnerKind.E2B,
     )
     repo = MagicMock(update=AsyncMock())
     store_credential = AsyncMock()

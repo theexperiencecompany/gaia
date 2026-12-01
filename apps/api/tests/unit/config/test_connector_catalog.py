@@ -2,13 +2,15 @@
 
 import pytest
 
-from app.config.connector_catalog import CONNECTOR_CATALOG
+from app.config.connector_catalog import CONNECTOR_CATALOG, _entry as catalog_entry
+from app.config.connector_catalog.row import CatalogRow
 from app.config.oauth_config import OAUTH_INTEGRATIONS, get_integration_by_id
 from app.models.connector_auth import AuthKind
-from app.models.connector_models import ConnectorKind, ConnectorSpec
+from app.models.connector_models import ConnectorKind, ConnectorSpec, PackageManager
 from app.models.oauth_models import OAuthIntegration
 from app.services.connectors.commands import plan_call
 from app.services.connectors.connect import extract_identity
+from tests.connector_factories import make_connector_spec
 
 _IDS = [entry.id for entry in CONNECTOR_CATALOG]
 
@@ -117,3 +119,25 @@ def test_a_catalog_description_is_one_plain_line(connector_id: str) -> None:
     assert len(description) <= _DESCRIPTION_MAX_CHARS
     assert ". " not in description
     assert "GAIA" not in description
+
+
+def test_no_catalog_connector_installs_by_script() -> None:
+    for entry in CONNECTOR_CATALOG:
+        assert entry.connector_config is not None
+        managers = {package.manager for package in entry.connector_config.install}
+        assert PackageManager.SCRIPT not in managers, entry.id
+
+
+def test_a_catalog_row_that_installs_by_script_is_refused_at_import() -> None:
+    spec = make_connector_spec(
+        "cli",
+        install=[{"manager": "script", "name": "gh", "version": "2.0.0", "commands": ["true"]}],
+    ).model_dump(mode="json")
+
+    with pytest.raises(ValueError) as refused:
+        catalog_entry(CatalogRow("gh-script", "GitHub", spec))
+
+    assert str(refused.value) == (
+        "catalog connector 'gh-script' installs by script: pin a package GAIA can lock or checksum"
+    )
+    assert catalog_entry(CatalogRow("gh-plain", "GitHub", {**spec, "install": []})).id == "gh-plain"

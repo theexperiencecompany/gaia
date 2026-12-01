@@ -25,6 +25,10 @@ from prometheus_client import CollectorRegistry, Counter, Histogram, start_http_
 from app.agents.llm.metrics import LLM_CALL_TOTAL, LLM_FALLBACK_TOTAL, create_llm_series
 from app.services.briefing.metrics import BRIEF_RUN_TOTAL, create_brief_run_series
 from app.services.briefing.scouts.metrics import ALL_SCOUT_COLLECTORS, create_alerted_scout_series
+from app.services.connectors.limits import (
+    CONNECTOR_RUNNER_SECONDS_TOTAL,
+    create_connector_runner_series,
+)
 from app.services.latency_metrics import ALL_COLLECTORS, create_chat_turn_series
 from app.services.links.metrics import LINK_MINT_TOTAL, create_link_mint_series
 from app.services.scheduler_metrics import ALL_SCHEDULER_COLLECTORS, create_scheduled_task_series
@@ -81,6 +85,8 @@ for _collector in (
     # Model calls and fallbacks: briefs, workflows and the sweep call models on the worker.
     LLM_CALL_TOTAL,
     LLM_FALLBACK_TOTAL,
+    # Connector runner time: workflows and re-dispatched runs call connectors on the worker.
+    CONNECTOR_RUNNER_SECONDS_TOTAL,
     # Scheduled task fires, lateness and reaps: the worker claims and reaps them.
     *ALL_SCHEDULER_COLLECTORS,
 ):
@@ -97,5 +103,6 @@ def start_metrics_server(port: int) -> None:
     create_link_mint_series()
     create_chat_turn_series()
     create_llm_series()
+    create_connector_runner_series()
     create_scheduled_task_series()
     start_http_server(port, registry=REGISTRY)

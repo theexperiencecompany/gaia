@@ -16,7 +16,12 @@ from app.constants.connectors import (
     PIP_REGISTRY_HOSTS,
 )
 from app.models.connector_models import CpuArch, InstallPackage, PackageManager
-from app.services.connectors.install import install_hosts, install_script
+from app.services.connectors.install import (
+    install_hosts,
+    install_is_open,
+    install_ran,
+    install_script,
+)
 
 _SHA = "a" * 64
 
@@ -111,11 +116,16 @@ def test_a_github_release_binary_reaches_the_asset_hosts_it_redirects_to() -> No
     assert "release-assets.githubusercontent.com" in hosts
 
 
+# The script's last line: it says so on stdout once any step really ran.
+_RAN_LINE = "[ -z \"${gaia_install_ran:-}\" ] || echo 'gaia-connector-install: ran'"
+
+
 def test_no_packages_reach_no_hosts_and_install_nothing() -> None:
     assert install_hosts([]) == ()
     assert install_script([]).splitlines() == [
         "set -euo pipefail",
         "export DEBIAN_FRONTEND=noninteractive",
+        _RAN_LINE,
     ]
 
 
@@ -308,7 +318,7 @@ def _once(step: str) -> str:
     marker = f"{CONNECTOR_INSTALL_MARKER_DIR}/{hashlib.sha256(step.encode()).hexdigest()[:24]}"
     return (
         f"if [ ! -e {marker} ]; then\n{step}\n"
-        f"mkdir -p {CONNECTOR_INSTALL_MARKER_DIR} && touch {marker}\nfi\n"
+        f"mkdir -p {CONNECTOR_INSTALL_MARKER_DIR} && touch {marker}\ngaia_install_ran=1\nfi\n"
     )
 
 
@@ -336,6 +346,7 @@ def test_an_npm_install_is_exactly_the_pinned_node_per_cpu_then_the_package() ->
         '{ echo "no node build for $(uname -m)" >&2; exit 1; }\n'
         "ln -sfn node_modules /usr/local/lib/node\n"
         + _once("npm install -g --no-fund --no-audit wrangler@1.2.3")
+        + f"{_RAN_LINE}\n"
     )
 
 
@@ -344,3 +355,65 @@ def test_a_binary_url_with_no_host_is_refused() -> None:
         install_hosts([_binary(url="https:///tool")])
 
     assert str(refused.value) == "binary package 'tool' has a url with no host"
+
+
+_GLAB = InstallPackage(
+    manager=PackageManager.SCRIPT,
+    name="glab",
+    version="1.46.1",
+    commands=["curl -fsSL https://example.com/glab.sh -o glab.sh", "bash glab.sh"],
+)
+
+
+def test_a_script_runs_its_commands_once_in_a_scratch_directory_of_its_own() -> None:
+    step = (
+        '(\ncd "$(mktemp -d)"\ncurl -fsSL https://example.com/glab.sh -o glab.sh\nbash glab.sh\n)'
+    )
+
+    assert install_script([_GLAB]) == (
+        "set -euo pipefail\nexport DEBIAN_FRONTEND=noninteractive\n"
+        + _once(step)
+        + f"{_RAN_LINE}\n"
+    )
+
+
+def test_a_script_runs_after_every_package_it_may_build_on() -> None:
+    lines = install_script([_GLAB, _pkg(PackageManager.PIP, "httpie")]).splitlines()
+
+    assert lines.index("bash glab.sh") > next(
+        index for index, line in enumerate(lines) if "pip install" in line
+    )
+
+
+def test_a_script_names_no_install_host_and_opens_the_install_network() -> None:
+    assert install_hosts([_GLAB]) == ()
+    assert install_is_open([_GLAB, _pkg(PackageManager.PIP, "httpie")]) is True
+    assert install_is_open([_pkg(PackageManager.PIP, "httpie")]) is False
+    assert install_is_open([]) is False
+
+
+def test_the_script_says_it_ran_only_when_a_step_did(tmp_path: Path) -> None:
+    """Run the real script twice in bash: the second run finds its marker and stays silent."""
+    marker_dir = tmp_path / "installed"
+    script = install_script([_GLAB.model_copy(update={"commands": ["echo building"]})]).replace(
+        CONNECTOR_INSTALL_MARKER_DIR, str(marker_dir)
+    )
+
+    first = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True)
+    second = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True)
+
+    assert first.stdout.splitlines() == ["building", "gaia-connector-install: ran"]
+    assert (install_ran(first.stdout), install_ran(second.stdout)) == (True, False)
+    assert second.stdout == ""
+
+
+def test_a_script_command_that_fails_fails_the_install_and_leaves_no_marker(tmp_path: Path) -> None:
+    marker_dir = tmp_path / "installed"
+    failing = _GLAB.model_copy(update={"commands": ["false", "echo unreachable"]})
+    script = install_script([failing]).replace(CONNECTOR_INSTALL_MARKER_DIR, str(marker_dir))
+
+    ran = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)
+
+    assert ran.returncode != 0
+    assert "unreachable" not in ran.stdout
+    assert not marker_dir.exists()
