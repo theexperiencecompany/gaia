@@ -19,7 +19,7 @@ from app.utils.search.providers.brave import BraveProvider
 from app.utils.search.providers.duckduckgo import DuckDuckGoProvider
 from app.utils.search.providers.exa import ExaProvider
 from app.utils.search.providers.searxng import SearxngProvider
-from tests.helpers import InMemoryCredentialStore
+from tests.credential_helpers import InMemoryCredentialStore
 
 _EXA_PAYLOAD = {
     "results": [

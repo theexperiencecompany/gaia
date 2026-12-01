@@ -8,7 +8,7 @@ import respx
 
 from app.scripts import save_provider
 from app.services.providers.provider_credentials_service import resolve
-from tests.helpers import InMemoryCredentialStore
+from tests.credential_helpers import InMemoryCredentialStore
 
 _PUBLIC_IP = "8.8.8.8"
 _OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions"

@@ -21,7 +21,7 @@ from app.utils.webpage_fetch import (
     _fetch_first_success,
     default_fetchers,
 )
-from tests.helpers import InMemoryCredentialStore
+from tests.credential_helpers import InMemoryCredentialStore
 
 
 def _resolver(host_to_ip: dict[str, str]) -> Callable[[str, int], list[str]]:

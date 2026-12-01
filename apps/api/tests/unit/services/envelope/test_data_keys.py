@@ -9,6 +9,7 @@ from sqlalchemy.sql import Delete, Insert, Select
 
 from app.models.vault_db_models import UserDataKey
 from app.services.envelope import data_keys
+from app.services.envelope.cipher import INSTANCE_OWNER
 from app.services.envelope.data_keys import (
     DATA_KEY_VERSION,
     data_key,
@@ -152,6 +153,19 @@ async def test_deleting_a_data_key_removes_the_row_and_the_cached_key() -> None:
     assert delete_session.commits == 1
     assert "u1" not in data_keys._cache
     assert "u2" in data_keys._cache
+
+
+async def test_the_instance_data_key_is_never_deleted_with_an_account() -> None:
+    session = FakeSession()
+    with (
+        session_in(MODULE, session),
+        pytest.raises(
+            ValueError, match="^the instance data key is not a user's: it is never deleted"
+        ),
+    ):
+        await delete_data_key(INSTANCE_OWNER)
+
+    assert session.executed == []
 
 
 async def test_rewrapping_moves_only_the_stale_keys_and_leaves_every_sealed_value_alone() -> None:

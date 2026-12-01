@@ -116,7 +116,6 @@ cmd_chrome_host() {
   log="${RUNNER_TEMP:?RUNNER_TEMP required}/browser-host.log"
   {
     echo "BROWSER_HOST_KEY=$key"
-    echo "BROWSER_STATE_ENCRYPTION_KEY=$(python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
   } >> "${GITHUB_ENV:?GITHUB_ENV required}"
   (
     cd "$REPO_ROOT/apps/api"

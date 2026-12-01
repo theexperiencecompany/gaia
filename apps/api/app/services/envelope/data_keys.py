@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.constants.log_tags import LogTag
 from app.db.postgresql import get_db_session
 from app.models.vault_db_models import UserDataKey
-from app.services.envelope.cipher import SECRET_BYTES, DataKey
+from app.services.envelope.cipher import INSTANCE_OWNER, SECRET_BYTES, DataKey
 from app.services.envelope.kek import (
     DataKeyOwner,
     KekError,
@@ -54,7 +54,7 @@ async def data_key(user_id: str) -> DataKey:
     async with get_db_session() as session:
         row = await session.get(UserDataKey, user_id)
         if row is None:
-            fresh = secrets.token_bytes(SECRET_BYTES)
+            fresh = secrets.token_bytes(SECRET_BYTES)  # pragma: no mutate — None draws 32 bytes
             wrapped = await kek.wrap(DataKeyOwner(user_id, DATA_KEY_VERSION), fresh)
             # Two first seals at once: one insert lands, both read back the one that did.
             await session.execute(
@@ -73,7 +73,12 @@ async def data_key(user_id: str) -> DataKey:
 
 
 async def delete_data_key(user_id: str) -> None:
-    """Delete the user's data key: every value sealed under it can never be opened again."""
+    """Delete the user's data key: every value sealed under it can never be opened again.
+
+    Refuses the instance's own key, which no account owns.
+    """
+    if user_id == INSTANCE_OWNER:
+        raise ValueError("the instance data key is not a user's: it is never deleted with one")
     async with get_db_session() as session:
         await session.execute(delete(UserDataKey).where(UserDataKey.user_id == user_id))
         await session.commit()

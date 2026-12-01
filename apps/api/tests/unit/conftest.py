@@ -19,10 +19,9 @@ from app.config.settings import settings
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation import runtime as conversation_runtime_module
 from app.services.providers import provider_credentials_service
+from tests.credential_helpers import InMemoryCredentialStore
 from tests.factories import make_config, make_state, make_user
 from tests.helpers import (
-    CREDENTIAL_STORE_SECRET,
-    InMemoryCredentialStore,
     create_fake_llm,
     create_fake_llm_with_tool_calls,
 )
@@ -196,17 +195,15 @@ def sample_config() -> dict:
 
 
 @pytest.fixture
-def selfhost_credential_store(monkeypatch: pytest.MonkeyPatch) -> Iterator[InMemoryCredentialStore]:
+def selfhost_credential_store(
+    monkeypatch: pytest.MonkeyPatch, credential_key: None
+) -> Iterator[InMemoryCredentialStore]:
     """Boot as self-host with an empty in-memory credential store and no cached resolutions."""
     store = InMemoryCredentialStore()
-
-    async def _secret() -> str:
-        return CREDENTIAL_STORE_SECRET
 
     monkeypatch.setattr(settings, "ENV", "selfhost")
     monkeypatch.setattr(settings, "AUTH_MODE", "local")
     monkeypatch.setattr(provider_credentials_service, "provider_credentials_repository", store)
-    monkeypatch.setattr(provider_credentials_service, "get_instance_secret", _secret)
     saved_snapshot = dict(provider_credentials_service.resolved_configs)
     provider_credentials_service._cache.clear()
     provider_credentials_service.resolved_configs.clear()

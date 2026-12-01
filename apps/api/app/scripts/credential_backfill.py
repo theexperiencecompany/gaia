@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Re-seal every MCP credential stored before envelope encryption under its owner's data key.
+"""Re-seal every secret stored before envelope encryption under its owner's data key.
 
-Each sealed column of mcp_credentials is read as it is stored: a Fernet token, a v2 ring value,
-or a plaintext DCR registration. Each one opens (audited) and is sealed again as v3, bound to its
-user, integration and column. A value that does not open is counted and left as it is.
+Three stores: each sealed column of mcp_credentials (a Fernet token, a v2 ring value, or a
+plaintext DCR registration), each provider_credentials row (Fernet under the instance secret,
+re-sealed under the instance's own data key) and each browser_profiles blob (Fernet under
+BROWSER_STATE_ENCRYPTION_KEY). Each one opens (audited) and is sealed again as v3, bound to its
+cell. A value that does not open is counted and left as it is.
 
 Idempotent: a v3 value is skipped. Dry run unless --apply; it prints counts per column and
 format, never a value. Once it has run with --apply in a deployment, envelope/legacy.py
-can be deleted.
+can be deleted, with INSTANCE_SECRET's Fernet role and BROWSER_STATE_ENCRYPTION_KEY.
 
 Usage::
 
@@ -21,16 +23,24 @@ from __future__ import annotations
 import argparse
 import asyncio
 from collections import Counter
+from collections.abc import Awaitable, Callable
+from functools import partial
 
 from sqlalchemy import select
 
 from app.db.postgresql import get_db_session
+from app.db.repositories.browser_profiles import browser_profile_repository
+from app.db.repositories.provider_credentials import provider_credentials_repository
 from app.models.db_oauth import MCPCredential
 from app.services.envelope.cipher import (
+    SEALED_FORMAT,
+    BrowserStateCell,
     CredentialCell,
     CredentialColumn,
     CredentialPurpose,
     CredentialUnreadableError,
+    ProviderCredentialCell,
+    SealedCell,
     SealFormat,
 )
 from app.services.envelope.legacy import stored_format
@@ -39,6 +49,9 @@ from app.services.mcp.credential_vault import stored_value
 
 # What a count says of a value that did not open; every other state is the format it was found in.
 UNREADABLE = "unreadable"
+PROVIDER_STORE = "provider_credentials"
+BROWSER_STORE = "browser_profiles"
+_SEALED_PREFIX = f"{SEALED_FORMAT}."
 
 
 def _write(cred: MCPCredential, column: CredentialColumn, sealed: str) -> None:
@@ -75,8 +88,57 @@ async def _reseal(
     return found.value
 
 
+async def _move_fernet(
+    store: str,
+    cell: SealedCell,
+    stored: str,
+    apply: bool,
+    write: Callable[[str], Awaitable[None]],
+    counts: Counter[tuple[str, str]],
+) -> None:
+    """Open a Fernet value and, applying, write it back sealed as v3; count what happened."""
+    try:
+        plaintext = await audited_open(cell, stored, CredentialPurpose.BACKFILL)
+    except CredentialUnreadableError:
+        counts[(store, UNREADABLE)] += 1
+        return
+    if apply:
+        await write(await seal(cell, plaintext))
+    counts[(store, SealFormat.FERNET.value)] += 1
+
+
+async def _backfill_providers(apply: bool, counts: Counter[tuple[str, str]]) -> None:
+    repo = provider_credentials_repository
+    if sealed := await repo.count_with_prefix(_SEALED_PREFIX):
+        counts[(PROVIDER_STORE, SealFormat.SEALED.value)] = sealed
+    for doc in await repo.list_without_prefix(_SEALED_PREFIX):
+        await _move_fernet(
+            PROVIDER_STORE,
+            ProviderCredentialCell(doc.provider),
+            doc.data_encrypted,
+            apply,
+            partial(repo.upsert_encrypted, doc.provider),
+            counts,
+        )
+
+
+async def _backfill_browser(apply: bool, counts: Counter[tuple[str, str]]) -> None:
+    repo = browser_profile_repository
+    if sealed := await repo.count_with_prefix(_SEALED_PREFIX):
+        counts[(BROWSER_STORE, SealFormat.SEALED.value)] = sealed
+    for profile in await repo.list_without_prefix(_SEALED_PREFIX):
+        await _move_fernet(
+            BROWSER_STORE,
+            BrowserStateCell(profile.user_id, profile.domain),
+            profile.storage_state_blob,
+            apply,
+            partial(repo.upsert_storage_state_blob, profile.user_id, profile.domain),
+            counts,
+        )
+
+
 async def backfill(apply: bool) -> Counter[tuple[str, str]]:
-    """Re-seal what is not v3 yet; return counts by (column, format found)."""
+    """Re-seal what is not v3 yet; return counts by (column or store, format found)."""
     counts: Counter[tuple[str, str]] = Counter()
     async with get_db_session() as session:
         creds = (await session.execute(select(MCPCredential))).scalars().all()
@@ -94,6 +156,8 @@ async def backfill(apply: bool) -> Counter[tuple[str, str]]:
             await session.commit()
         else:
             await session.rollback()
+    await _backfill_providers(apply, counts)
+    await _backfill_browser(apply, counts)
     return counts
 
 

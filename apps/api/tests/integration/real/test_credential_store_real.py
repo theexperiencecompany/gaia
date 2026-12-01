@@ -19,14 +19,16 @@ from app.db.postgresql import bootstrap_schema
 from app.models.connector_auth import CliLoginCredential, KeyCredential
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
 from app.services.envelope.cipher import (
+    INSTANCE_OWNER,
     CredentialColumn,
     CredentialPurpose,
     CredentialUnreadableError,
+    ProviderCredentialCell,
     UnreadableReason,
 )
-from app.services.envelope.data_keys import forget_cached, rewrap_all
+from app.services.envelope.data_keys import delete_data_key, forget_cached, rewrap_all
 from app.services.envelope.kek import KekError, current_kek
-from app.services.envelope.sealing import CREDENTIAL_OPENED_AUDIT
+from app.services.envelope.sealing import CREDENTIAL_OPENED_AUDIT, audited_open, seal
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.credential_vault import UNREADABLE_CREDENTIAL_MESSAGE
 from app.services.mcp.dcr_registration import DCRRegistrationStore
@@ -338,3 +340,36 @@ async def test_the_schema_bootstrap_adds_the_credential_column_and_auth_type_ide
 
         assert column == "text"
         assert "connector" in set(labels)
+
+
+@pytest.fixture
+async def instance_key_row(pg_engine: AsyncEngine) -> AsyncIterator[None]:
+    yield
+    async with pg_engine.begin() as conn:
+        await conn.execute(
+            text("DELETE FROM user_data_keys WHERE user_id = :u"), {"u": INSTANCE_OWNER}
+        )
+
+
+@pytest.mark.usefixtures("instance_key_row")
+async def test_the_instance_data_key_is_its_own_row_and_outlives_an_account_deletion(
+    pg_engine: AsyncEngine,
+) -> None:
+    cell = ProviderCredentialCell("openai")
+    sealed = await seal(cell, '{"api_key": "sk-instance"}')
+
+    with pytest.raises(ValueError, match="instance data key"):
+        await delete_data_key(INSTANCE_OWNER)
+    forget_cached()
+
+    async with pg_engine.connect() as conn:
+        rows = (
+            await conn.execute(
+                text("SELECT count(*) FROM user_data_keys WHERE user_id = :u"),
+                {"u": INSTANCE_OWNER},
+            )
+        ).scalar_one()
+    assert rows == 1
+    async with captured_wide_event() as event:
+        assert await audited_open(cell, sealed, RUN) == '{"api_key": "sk-instance"}'
+    assert [a["actor"] for a in _audits(event)] == ["instance"]

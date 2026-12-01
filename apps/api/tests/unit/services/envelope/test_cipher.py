@@ -7,12 +7,16 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import pytest
 
 from app.services.envelope.cipher import (
+    INSTANCE_OWNER,
+    BrowserStateCell,
     CredentialCell,
     CredentialColumn,
     CredentialKeyConfigError,
     CredentialUnreadableError,
     DataKey,
     KeyRing,
+    ProviderCredentialCell,
+    SealedCell,
     SealFormat,
     UnreadableReason,
     VaultCell,
@@ -27,7 +31,7 @@ CELL = CredentialCell("user-a", "github", CredentialColumn.ACCESS_TOKEN)
 DATA_KEY = DataKey("user-a", 1, bytes(range(32)))
 
 
-def _unreadable(key: DataKey, cell: CredentialCell | VaultCell, stored: str) -> UnreadableReason:
+def _unreadable(key: DataKey, cell: SealedCell, stored: str) -> UnreadableReason:
     with pytest.raises(CredentialUnreadableError) as caught:
         key.open(cell, stored)
     return caught.value.reason
@@ -179,3 +183,43 @@ def test_a_sealed_value_is_bound_to_its_cell_by_a_fixed_compact_associated_data(
     sealed = DATA_KEY.seal(CELL, SECRET)
     blob = urlsafe_b64decode(sealed.rsplit(".", 1)[1])
     assert AESGCM(DATA_KEY.secret).decrypt(blob[:12], blob[12:], aad) == SECRET.encode()
+
+
+@pytest.mark.parametrize(
+    "elsewhere",
+    [
+        BrowserStateCell("user-a", "evil.example"),
+        CredentialCell("user-a", "example.com", CredentialColumn.ACCESS_TOKEN),
+        VaultCell("user-a", "example.com", VaultField.SECRET),
+    ],
+    ids=["another domain", "an mcp row", "a vault item"],
+)
+def test_a_browser_login_copied_to_another_cell_does_not_open(elsewhere: SealedCell) -> None:
+    sealed = DATA_KEY.seal(BrowserStateCell("user-a", "example.com"), SECRET)
+
+    assert _unreadable(DATA_KEY, elsewhere, sealed) is UnreadableReason.REJECTED
+
+
+def test_a_browser_login_copied_to_another_user_does_not_open() -> None:
+    sealed = DATA_KEY.seal(BrowserStateCell("user-a", "example.com"), SECRET)
+    other = DataKey("user-b", 1, bytes(range(1, 33)))
+
+    assert (
+        _unreadable(other, BrowserStateCell("user-b", "example.com"), sealed)
+        is UnreadableReason.REJECTED
+    )
+
+
+def test_a_provider_config_is_owned_by_the_instance_and_bound_to_its_provider() -> None:
+    instance_key = DataKey(INSTANCE_OWNER, 1, bytes(range(2, 34)))
+    sealed = instance_key.seal(ProviderCredentialCell("openai"), SECRET)
+
+    assert instance_key.open(ProviderCredentialCell("openai"), sealed).plaintext == SECRET
+    assert (
+        _unreadable(instance_key, ProviderCredentialCell("tavily"), sealed)
+        is UnreadableReason.REJECTED
+    )
+    assert (
+        _unreadable(DATA_KEY, ProviderCredentialCell("openai"), sealed)
+        is UnreadableReason.UNKNOWN_KEY
+    )
