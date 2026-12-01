@@ -9,6 +9,9 @@
  * against.
  */
 
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import type { QuietHours } from "@gaia/shared/api/generated";
 import { allCommands, type PlatformName, withTimeout } from "@gaia/shared/bots";
 import { HarnessAdapter } from "./adapter";
@@ -290,6 +293,22 @@ export interface ScenarioResult {
  * Runs a multi-turn scenario: one boot, sequential turns, per-turn assertions
  * evaluated against the events that turn produced.
  */
+const execFileAsync = promisify(execFile);
+const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
+
+/** Run a turn's beforeSend command with what the bot delivered so far in its environment. */
+async function runBeforeSend(
+  argv: readonly string[],
+  delivered: readonly string[],
+): Promise<void> {
+  const [command, ...args] = argv;
+  if (!command) throw new Error("a turn's beforeSend names no command");
+  await execFileAsync(command, args, {
+    cwd: REPO_ROOT,
+    env: { ...process.env, GAIA_SIM_DELIVERED: JSON.stringify(delivered) },
+  });
+}
+
 export async function runScenario(
   scenario: Scenario,
   apiUrl: string,
@@ -317,6 +336,12 @@ export async function runScenario(
       const before = transcript.getEvents().length;
       if (turn.outage) adapter.startOutage(turn.outage);
       const held = turn.restartOnReact ? adapter.holdNextReaction() : null;
+      if (turn.beforeSend) {
+        await runBeforeSend(
+          turn.beforeSend,
+          deliveredTexts(transcript.getEvents(), true),
+        );
+      }
       await deliverTurnMessages(adapter, user.platformUserId, turn);
       const restart = scriptedRestart(turn, transcript, before, held);
       let restartedAt = 0;

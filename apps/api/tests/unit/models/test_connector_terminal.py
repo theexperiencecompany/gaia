@@ -16,3 +16,13 @@ def test_a_mapping_artifact_is_read_as_the_terminal_it_describes() -> None:
 @pytest.mark.parametrize("artifact", [None, "ok", ["gh"], 3])
 def test_any_other_artifact_is_no_terminal(artifact: object) -> None:
     assert terminal_of(artifact) is None
+
+
+def test_an_integration_activation_record_is_no_terminal() -> None:
+    """Regression: a resumed run crashed reading activate_integration's artifact as a terminal."""
+    assert terminal_of({"activated_integration": "resend"}) is None
+
+
+def test_a_mapping_that_names_a_command_but_is_malformed_still_fails_loudly() -> None:
+    with pytest.raises(ValueError, match="stdout"):
+        terminal_of({"command": "gh auth status"})

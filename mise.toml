@@ -512,6 +512,10 @@ run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/test-one.sh {{a
 description = "Every catalog connector's real flow (connect, read, approved write, CLI sign-in) against the provider simulator in the real docker runner: `mise connectors:e2e [ids...]`"
 run = "bash scripts/dev/connectors-e2e.sh {{arg(name=\"ids\", var=true, default=\"\")}}"
 
+[tasks."connectors:bots-e2e"]
+description = "Connect a connector from a chat platform end to end: the key link, and a CLI sign-in with its code pasted back, through gaia-sim against the provider simulator"
+run = "bash scripts/dev/connectors-bots-e2e.sh"
+
 [tasks."test:python:unit"]
 description = "Run Python unit tests only (no services, fast)"
 run = "cd apps/api && USE_REAL_SERVICES=0 uv run --group backend --group dev pytest tests/unit --tb=short -q"

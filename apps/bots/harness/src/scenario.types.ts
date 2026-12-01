@@ -103,6 +103,12 @@ export interface ScenarioTurn {
    * placed, and a fresh one boots and resumes.
    */
   restartOnReact?: boolean;
+  /**
+   * A command run just before the turn's messages are sent, for what only the world outside the
+   * bot can do (a provider approving a sign-in). Its argv is exec'd with no shell; every message
+   * delivered so far, as JSON, is in GAIA_SIM_DELIVERED. A non-zero exit fails the scenario.
+   */
+  beforeSend?: string[];
   /** Assertions on the transcript this turn generated. */
   expect?: ScenarioAssertion[];
   /**

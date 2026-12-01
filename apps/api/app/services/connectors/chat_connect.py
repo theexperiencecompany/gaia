@@ -8,10 +8,8 @@ sign-in sends the sign-in link and relays the code the user pastes back to the l
 
 import asyncio
 from datetime import UTC, datetime
-import time
 
 from pydantic import BaseModel
-import regex
 
 from app.constants.connectors import CLI_LOGIN_CACHE_PREFIX
 from app.db.redis import redis_cache
@@ -32,7 +30,6 @@ from shared.py.wide_events import spawn_logged_task
 
 # The chat copy of a connect lives in this module; a reply that cancels must be exactly this word.
 CANCEL_REPLY = "cancel"
-_CODE_MATCH_TIMEOUT_SECONDS = 0.1
 # How often the relay reads the login, and how long a pasted code is waited on before answering.
 _POLL_SECONDS = 1.0
 _CODE_WAIT_SECONDS = 45.0
@@ -45,8 +42,6 @@ class PendingLogin(BaseModel):
     connector_id: str
     name: str
     session_id: str
-    # The shape the connector's spec gives its code; None when it states none.
-    code_pattern: str | None = None
     attempts: int = 0
 
 
@@ -87,8 +82,7 @@ def _step(name: str, state: CliLoginState, attempts: int) -> tuple[str, str] | N
             return "timed_out", f"The {name} sign-in timed out. Ask me to connect again."
         case CliLoginCancelled():
             return "cancelled", f"The {name} sign-in was cancelled."
-        case _:  # pragma: no mutate — falling out of the match returns the same None
-            return None
+    return None
 
 
 async def _pending(conversation_id: str) -> PendingLogin | None:
@@ -96,12 +90,7 @@ async def _pending(conversation_id: str) -> PendingLogin | None:
 
 
 async def _tell_state(
-    user_id: str,
-    conversation_id: str,
-    connector_id: str,
-    name: str,
-    state: CliLoginState,
-    code_pattern: str | None = None,
+    user_id: str, conversation_id: str, state: CliLoginState, seed: PendingLogin
 ) -> int | None:
     """Log what a sign-in state says, once per step, and return the notice's seq.
 
@@ -109,16 +98,11 @@ async def _tell_state(
     """
     pending = await _pending(conversation_id)
     if isinstance(state, CliLoginWaiting) and state.needs_code and pending is None:
-        pending = PendingLogin(
-            connector_id=connector_id,
-            name=name,
-            session_id=state.session_id,
-            code_pattern=code_pattern,
-        )
+        pending = seed
         await redis_cache.set(_pending_key(conversation_id), pending, ttl=_seconds_left(state))
     elif not login_is_live(state):
         await redis_cache.delete(_pending_key(conversation_id))
-    step = _step(name, state, pending.attempts if pending else 0)
+    step = _step(seed.name, state, pending.attempts if pending else 0)
     if step is None:
         return None
     step_name, text = step
@@ -133,15 +117,15 @@ async def _relay(
     connector_id: str,
     name: str,
     session_id: str,
-    code_pattern: str | None = None,
 ) -> None:
     """Tell each step of the sign-in until it ends or another sign-in replaces it."""
+    seed = PendingLogin(connector_id=connector_id, name=name, session_id=session_id)
     while True:
         state = await login_status(user_id, connector_id)
         if state is None or state.session_id != session_id:
             await redis_cache.delete(_pending_key(conversation_id))
             return
-        await _tell_state(user_id, conversation_id, connector_id, name, state, code_pattern)
+        await _tell_state(user_id, conversation_id, state, seed)
         if not login_is_live(state):
             return
         await asyncio.sleep(_POLL_SECONDS)
@@ -149,9 +133,7 @@ async def _relay(
 
 async def tell_cli_login(user_id: str, conversation_id: str, connector_id: str) -> None:
     """Start the connector's sign-in and tell its link, and every step after, in the conversation."""
-    doc, spec = await load_connector(user_id, connector_id)
-    method = spec.cli_login
-    entry = method.code_from_browser if method else None
+    doc, _ = await load_connector(user_id, connector_id)
     started = await start_login(user_id, connector_id)
     spawn_logged_task(
         "connector_chat_login",
@@ -161,7 +143,6 @@ async def tell_cli_login(user_id: str, conversation_id: str, connector_id: str) 
             connector_id,
             doc.name,
             started.session_id,
-            entry.code_pattern if entry else None,
         ),
         connector={"id": connector_id},
     )
@@ -171,22 +152,21 @@ async def _tell_outcome(
     pending: PendingLogin, user_id: str, conversation_id: str, before: CliLoginState
 ) -> int:
     """Tell where the sign-in got to after a code or a cancel, waiting for the CLI to answer."""
-    deadline = time.monotonic() + _CODE_WAIT_SECONDS
     answered = False  # pragma: no mutate — only read as `answered or ...`
-    while time.monotonic() < deadline:
-        state = await login_status(user_id, pending.connector_id)
-        if state is not None and state.session_id == pending.session_id:
-            answered = answered or isinstance(state, CliLoginCompleting)
-            refused = isinstance(state, CliLoginWaiting) and state.code_error is not None
-            if not login_is_live(state) or (refused and (answered or state != before)):
-                seq = await _tell_state(
-                    user_id, conversation_id, pending.connector_id, pending.name, state
-                )
-                if seq is not None:
-                    return seq
-        await asyncio.sleep(
-            _POLL_SECONDS / 2
-        )  # pragma: no mutate — the wait's pace, not its outcome
+    try:
+        async with asyncio.timeout(_CODE_WAIT_SECONDS):
+            while True:
+                state = await login_status(user_id, pending.connector_id)
+                if state is not None and state.session_id == pending.session_id:
+                    answered = answered or isinstance(state, CliLoginCompleting)
+                    refused = isinstance(state, CliLoginWaiting) and state.code_error is not None
+                    if not login_is_live(state) or (refused and (answered or state != before)):
+                        seq = await _tell_state(user_id, conversation_id, state, pending)
+                        if seq is not None:
+                            return seq
+                await asyncio.sleep(_POLL_SECONDS / 2)  # pragma: no mutate — pace only
+    except TimeoutError:
+        pass
     return await log_notice(
         conversation_id,
         user_id,
@@ -195,28 +175,18 @@ async def _tell_outcome(
     )
 
 
-def _is_code(reply: str, code_pattern: str | None) -> bool:
-    """Whether a reply is the code: one word, and the shape the spec gives the code when it gives one."""
-    if not reply or len(reply.split()) != 1:
-        return False
-    if code_pattern is None:
-        return True
-    try:
-        return regex.fullmatch(code_pattern, reply, timeout=_CODE_MATCH_TIMEOUT_SECONDS) is not None
-    except TimeoutError:
-        return False
-
-
 async def take_login_reply(conversation_id: str, user_id: str, text: str) -> int | None:
     """Answer a message that replies to a waiting sign-in with the seq of what it told, else None.
 
-    A reply that fits the code's shape is the code and the exact word CANCEL_REPLY cancels it;
-    anything else is a normal message to the model and the sign-in stays pending. A taken reply is never logged as the user's message.
+    No CLI states a fixed shape for its code (supabase 3.4.0 ensure-login.ts only requires it
+    non-empty, flyctl 0.5.19 trims an opaque string), so while a sign-in waits a one-word reply is
+    the code and the CLI's refusal comes back as a wrong code. The exact word CANCEL_REPLY cancels;
+    anything else is a normal message and the sign-in stays pending. A taken reply is never logged as the user's message.
     """
     pending = await _pending(conversation_id)
     reply = text.strip()
     cancelling = reply.casefold() == CANCEL_REPLY
-    if pending is None or not (cancelling or _is_code(reply, pending.code_pattern)):
+    if pending is None or not (cancelling or len(reply.split()) == 1):
         return None
     before = await login_status(user_id, pending.connector_id)
     if before is None or before.session_id != pending.session_id or not login_is_live(before):

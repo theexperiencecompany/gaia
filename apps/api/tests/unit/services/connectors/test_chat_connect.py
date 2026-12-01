@@ -19,13 +19,11 @@ from app.models.connector_login import (
     CliLoginTimedOut,
     CliLoginWaiting,
 )
-from app.models.connector_models import ConnectorSpec
 from app.models.conversation_log_models import Notice
 from app.services.connectors import chat_connect
 from app.services.connectors.chat_connect import (
     take_login_reply,
 )
-from tests.connector_factories import make_connector_spec
 
 USER_ID = "507f1f77bcf86cd799439011"
 CONVERSATION_ID = "conv-1"
@@ -37,16 +35,7 @@ LINK = (
     "Then reply with the code it shows, or reply cancel."
 )
 CONNECTED = "Fly.io is connected as ann@acme.io."
-
-
-def _spec_with_code(code_pattern: str) -> ConnectorSpec:
-    """Build the catalog sign-in spec with its CLI taking a code of the given shape on stdin."""
-    base = make_connector_spec("cli_login")
-    login = base.auth[0].model_dump(mode="json")
-    login["code_from_browser"] = {"via": "stdin", "code_pattern": code_pattern}
-    return make_connector_spec(
-        "cli_login", auth=[login, *(method.model_dump(mode="json") for method in base.auth[1:])]
-    )
+_SEED = chat_connect.PendingLogin(connector_id=CONNECTOR_ID, name="Fly.io", session_id=SESSION_ID)
 
 
 def _expires() -> datetime:
@@ -121,14 +110,12 @@ async def _relay(*states: CliLoginState) -> None:
         await chat_connect._relay(USER_ID, CONVERSATION_ID, CONNECTOR_ID, "Fly.io", SESSION_ID)
 
 
-async def _waiting_for_a_code(log: _Log, code_pattern: str | None = None) -> None:
+async def _waiting_for_a_code(log: _Log) -> None:
     """Put a conversation where a sign-in has told its link and waits for a pasted code."""
     await _relay(_waiting(), _connected())
     log.notices.clear()
     with patch(f"{MODULE}.login_status", _states(_waiting())):
-        await chat_connect._tell_state(
-            USER_ID, CONVERSATION_ID, CONNECTOR_ID, "Fly.io", _waiting(), code_pattern
-        )
+        await chat_connect._tell_state(USER_ID, CONVERSATION_ID, _waiting(), _SEED)
     assert await chat_connect._pending(CONVERSATION_ID) is not None
 
 
@@ -156,9 +143,7 @@ class TestSignInLink:
         with (
             patch(
                 f"{MODULE}.load_connector",
-                AsyncMock(
-                    return_value=(SimpleNamespace(name="Fly.io"), _spec_with_code(r"[0-9]{6}"))
-                ),
+                AsyncMock(return_value=(SimpleNamespace(name="Fly.io"), None)),
             ) as load,
             patch(f"{MODULE}.start_login", AsyncMock(return_value=started)) as start,
             patch(f"{MODULE}.spawn_logged_task", spawn),
@@ -168,9 +153,7 @@ class TestSignInLink:
         load.assert_awaited_once_with(USER_ID, CONNECTOR_ID)
         start.assert_awaited_once_with(USER_ID, CONNECTOR_ID)
         [relay] = spawned
-        assert relay_args == [
-            (USER_ID, CONVERSATION_ID, CONNECTOR_ID, "Fly.io", SESSION_ID, r"[0-9]{6}")
-        ]
+        assert relay_args == [(USER_ID, CONVERSATION_ID, CONNECTOR_ID, "Fly.io", SESSION_ID)]
         with patch(f"{MODULE}.login_status", _states(_waiting(), _connected())):
             await relay
         assert log.texts == [LINK, CONNECTED]
@@ -367,40 +350,19 @@ async def test_a_refusal_with_no_code_wait_pending_is_told_as_the_first_attempt(
     log: _Log,
 ) -> None:
     refused = _waiting(code_error="bad").model_copy(update={"needs_code": False})
-    await chat_connect._tell_state(USER_ID, CONVERSATION_ID, CONNECTOR_ID, "Fly.io", refused)
+    await chat_connect._tell_state(USER_ID, CONVERSATION_ID, refused, _SEED)
     assert list(log.notices) == [f"connector-login:{SESSION_ID}:wrong:0"]
 
 
-class TestTheCodesShape:
-    @pytest.mark.parametrize("reply", ["thanks", "ok", "yes", "hello", "12345", "ABCD123Z"])
-    async def test_a_word_that_is_not_the_codes_shape_goes_to_the_model(
-        self, log: _Log, reply: str
-    ) -> None:
-        await _waiting_for_a_code(log, r"[0-9a-fA-F]{8}")
-        with patch(f"{MODULE}.submit_code", AsyncMock()) as submit:
-            assert await take_login_reply(CONVERSATION_ID, USER_ID, reply) is None
-        submit.assert_not_awaited()
-        assert await chat_connect._pending(CONVERSATION_ID) is not None
-
-    async def test_a_reply_of_the_codes_shape_is_the_code(self, log: _Log) -> None:
-        await _waiting_for_a_code(log, r"[0-9a-fA-F]{8}")
-        with (
-            patch(f"{MODULE}.login_status", _states(_waiting(), _completing(), _connected())),
-            patch(f"{MODULE}.submit_code", AsyncMock()) as submit,
-        ):
-            await take_login_reply(CONVERSATION_ID, USER_ID, "ABCD1234")
-        submit.assert_awaited_once_with(USER_ID, CONNECTOR_ID, SESSION_ID, "ABCD1234")
-
+class TestCancelAndSentences:
     async def test_cancel_inside_a_sentence_is_not_a_cancel(self, log: _Log) -> None:
-        await _waiting_for_a_code(log, r"[0-9a-fA-F]{8}")
+        await _waiting_for_a_code(log)
         with patch(f"{MODULE}.cancel_login", AsyncMock()) as cancel:
             assert await take_login_reply(CONVERSATION_ID, USER_ID, "cancel my order") is None
         cancel.assert_not_awaited()
 
-    async def test_a_spec_stating_no_shape_takes_any_single_word_and_never_a_sentence(
-        self, log: _Log
-    ) -> None:
-        await _waiting_for_a_code(log, None)
+    async def test_two_words_are_never_a_code(self, log: _Log) -> None:
+        await _waiting_for_a_code(log)
         with patch(f"{MODULE}.submit_code", AsyncMock()) as submit:
             assert await take_login_reply(CONVERSATION_ID, USER_ID, "two words") is None
         submit.assert_not_awaited()
@@ -421,3 +383,78 @@ async def test_taking_a_code_counts_the_attempt_and_keeps_the_marker_alive(
     assert pending.attempts == 1
     [key] = await fake_redis.keys("*:chat:*")
     assert 0 < await fake_redis.ttl(key) <= 600
+
+
+class TestWaitingOnTheCli:
+    async def test_a_status_for_another_sign_in_is_not_taken_for_this_ones_answer(
+        self, log: _Log
+    ) -> None:
+        await _waiting_for_a_code(log)
+        other = _connected().model_copy(update={"session_id": "session-2"})
+        with (
+            patch(f"{MODULE}._CODE_WAIT_SECONDS", 0.05),
+            patch(f"{MODULE}.login_status", _states(_waiting(), other)),
+            patch(f"{MODULE}.submit_code", AsyncMock()),
+        ):
+            await take_login_reply(CONVERSATION_ID, USER_ID, "482913")
+        assert log.texts[-1].startswith("Still checking")
+
+    async def test_a_refusal_after_the_cli_took_the_code_is_told_even_if_it_reads_as_before(
+        self, log: _Log
+    ) -> None:
+        await _waiting_for_a_code(log)
+        refused = _waiting(code_error="the code expired")
+        statuses = _states(refused, _completing(), refused)
+        with (
+            patch(f"{MODULE}.login_status", statuses),
+            patch(f"{MODULE}.submit_code", AsyncMock()),
+        ):
+            await take_login_reply(CONVERSATION_ID, USER_ID, "444444")
+        assert log.texts[-1].startswith("That code didn't work: the code expired")
+
+    async def test_a_new_refusal_is_told_without_waiting_for_a_completing_state(
+        self, log: _Log
+    ) -> None:
+        await _waiting_for_a_code(log)
+        refused = _waiting(code_error="the code expired")
+        with (
+            patch(f"{MODULE}.login_status", _states(_waiting(), refused)),
+            patch(f"{MODULE}.submit_code", AsyncMock()),
+        ):
+            await take_login_reply(CONVERSATION_ID, USER_ID, "555555")
+        assert log.texts[-1].startswith("That code didn't work: the code expired")
+
+    async def test_a_reply_after_the_sign_in_was_replaced_is_a_normal_message(
+        self, log: _Log
+    ) -> None:
+        await _waiting_for_a_code(log)
+        other = _waiting().model_copy(update={"session_id": "session-2"})
+        with patch(f"{MODULE}.login_status", _states(other)):
+            assert await take_login_reply(CONVERSATION_ID, USER_ID, "482913") is None
+        assert await chat_connect._pending(CONVERSATION_ID) is None
+
+    async def test_a_reply_with_no_status_at_all_is_a_normal_message(self, log: _Log) -> None:
+        await _waiting_for_a_code(log)
+        with patch(f"{MODULE}.login_status", AsyncMock(return_value=None)):
+            assert await take_login_reply(CONVERSATION_ID, USER_ID, "482913") is None
+        assert await chat_connect._pending(CONVERSATION_ID) is None
+
+
+class TestMarker:
+    async def test_telling_a_waiting_state_again_keeps_the_attempts_already_counted(
+        self, log: _Log, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        await _waiting_for_a_code(log)
+        counted = _SEED.model_copy(update={"attempts": 2})
+        await chat_connect.redis_cache.set(
+            chat_connect._pending_key(CONVERSATION_ID), counted, ttl=60
+        )
+        await chat_connect._tell_state(USER_ID, CONVERSATION_ID, _waiting(), _SEED)
+        pending = await chat_connect._pending(CONVERSATION_ID)
+        assert pending is not None
+        assert pending.attempts == 2
+
+    async def test_a_waiting_state_with_no_code_to_take_leaves_no_marker(self, log: _Log) -> None:
+        no_code = _waiting().model_copy(update={"needs_code": False})
+        await chat_connect._tell_state(USER_ID, CONVERSATION_ID, no_code, _SEED)
+        assert await chat_connect._pending(CONVERSATION_ID) is None
