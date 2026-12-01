@@ -1,0 +1,42 @@
+---
+title: "Security: connectors and the vault"
+sidebarTitle: "Security"
+description: "How GAIA protects the keys and passwords you give it, and what happens if something leaks"
+icon: "shield-halved"
+---
+
+This page covers the keys and passwords you give GAIA through [connectors](/guides/connectors) and the [vault](/guides/vault).
+
+## How they are stored
+
+- Each user has their own random data key. It seals their vault items and their connector and MCP credentials with AES-256-GCM.
+- A sealed value is tied to its owner, its row and its field. A value copied into another row, or to another user, doesn't open.
+- The data key is stored only wrapped. The key that wraps it is not in the database. On GAIA Cloud it lives in AWS KMS. On a self-hosted instance it is `CREDENTIAL_ENCRYPTION_KEY`.
+- Deleting an account deletes its data key, so old backups of that account stay sealed.
+- If the key service is down, GAIA fails with an error. It doesn't fall back to a weaker key.
+
+## What GAIA never does
+
+- It never shows a secret to you, the web app, a chat app or the AI model. No route or tool returns a value.
+- It never types a login anywhere but the site you saved.
+- It never puts a secret in a log. Logs carry ids only, and command output is scrubbed of known values, including one split across chunks.
+
+## If something goes wrong
+
+| What happens | What it can do | What it can't do |
+| --- | --- | --- |
+| **A database leak or a stolen backup** | Show names, sites and sealed values. | Open any value. The key that wraps the data keys isn't in the database. |
+| **Someone with write access to the database** | Try to move a sealed value to another row or user. | Make it open there. The value is tied to its row, field and owner. |
+| **A log leak** | Show ids and which tool ran. | Show a secret. |
+| **A prompt injection**, such as a web page telling GAIA to leak your password | Ask GAIA to use a secret. | See the value. The model only handles names. A login is typed only on its own site, and the first use on a site asks you. A command that sets a value in the sandbox asks every time. |
+| **A compromised GAIA server** | Use secrets while it runs and read what it can decrypt. | Be stopped by encryption alone. What limits it: the record of every decrypt, the key service's own audit trail, and rotating the wrapping key. |
+
+## Known limit
+
+When you approve a command, it can do anything with the value. It can print it reversed, write it to a file or send it elsewhere. Scrubbing output only catches known forms, so it is not the control. The control is the approval: each command asks, shows exactly what runs, and covers only that command, once. Code GAIA writes next is a new call and asks again.
+
+Read the command on the card before you approve it.
+
+## Connector sandboxes
+
+Each connector call runs in its own sandbox with its network limited to the connector's hosts, and the sandbox is destroyed after the call. Your key sits in it for that one call and nowhere else. See [Connectors](/guides/connectors#what-runs-where).

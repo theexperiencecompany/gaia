@@ -1,0 +1,93 @@
+---
+title: "Connectors and the vault"
+sidebarTitle: "Connectors and vault"
+description: "Run connector calls in Docker, and set the keys that seal your users' secrets"
+icon: "key"
+---
+
+[Connectors](/guides/connectors) and the [vault](/guides/vault) work on a self-hosted instance. Settings go in `apps/api/.env`.
+
+## Where calls run
+
+GAIA picks a runner for each call:
+
+| You have | Runner |
+| --- | --- |
+| An E2B key (`E2B_API_KEY`) | A fresh E2B sandbox |
+| The local code sandbox (`gaia up --code-sandbox`) and no E2B key | A fresh Docker container on your server |
+| Neither | Connectors say they need a sandbox and don't run |
+
+E2B is optional. The local sandbox needs the Docker socket and Docker Engine 26 or newer. Read [AI models and tools](/self-hosting/ai-models-and-tools) before you turn it on.
+
+### The Docker runner and egress proxy
+
+Each call gets:
+
+- Its own container, run as a non-root user, with 1 GB of memory, 1 CPU and 256 processes.
+- Its own internal Docker network, with no route out and no DNS for outside names.
+- One proxy container (Squid) on that network. It is the only way out, and it allows HTTPS to the connector's hosts and nothing else. A tool that ignores the proxy reaches nothing.
+
+The proxy checks the address it is about to dial, so a hostname that later points at a private address is refused.
+
+The credential goes to the container on stdin, so `docker inspect` never shows it. The container and network are removed when the call ends. If GAIA stops mid-call, the next connector run sweeps what was left.
+
+### Private and LAN hosts
+
+On a self-hosted instance a connector may reach hosts on your private network, such as an internal service on `10.0.0.5`. GAIA Cloud allows public addresses only.
+
+Some addresses are never reachable on any instance: `0.0.0.0/8`, link-local `169.254.0.0/16` (cloud metadata), `fe80::/10`, `fd00:ec2::254` and `::`.
+
+## Settings
+
+| Setting | What it does |
+| --- | --- |
+| `CREDENTIAL_ENCRYPTION_KEY` | The key that wraps each user's data key. Required, and `gaia up` generates it. 32 bytes, base64. |
+| `CREDENTIAL_ENCRYPTION_KEYS` | JSON of extra key IDs, for rotation, such as `{"2": "<key>"}`. |
+| `CREDENTIAL_ENCRYPTION_KEY_ID` | Which key ID wraps new data keys. Default `1`. |
+| `E2B_API_KEY` | Optional. Runs connector calls in E2B instead of Docker. |
+| `E2B_CONNECTOR_TEMPLATE` | The E2B template connector calls start from. Default `base`. |
+
+<Note>
+  The older names `MCP_ENCRYPTION_KEY`, `MCP_ENCRYPTION_KEYS` and `MCP_ENCRYPTION_KEY_ID` still work and win when both are set, so an install that has one needs no change.
+</Note>
+
+Never remove or change the key once secrets are stored, or nothing opens. Keep a copy somewhere safe, apart from your database backups.
+
+The `VAULT_KMS_*` settings are for GAIA Cloud. Leave them unset.
+
+Without the CLI, add the key to `apps/api/.env` yourself:
+
+```bash
+CREDENTIAL_ENCRYPTION_KEY=$(openssl rand -base64 32)
+```
+
+## Rotate the key
+
+<Steps>
+  <Step title="Add the new key">
+    Set `CREDENTIAL_ENCRYPTION_KEYS={"2": "<new key>"}` and restart the API. Existing values still open.
+  </Step>
+  <Step title="Switch to it">
+    Set `CREDENTIAL_ENCRYPTION_KEY_ID=2` and restart.
+  </Step>
+  <Step title="Re-wrap the data keys">
+    From `apps/api`, run `uv run python -m app.scripts.vault_rewrap` for a dry run, then `uv run python -m app.scripts.vault_rewrap --apply`.
+  </Step>
+</Steps>
+
+`vault_rewrap` changes only how each user's data key is wrapped. It touches no sealed value, so it is quick and safe to stop and run again. A key that doesn't open is left as it is and the rest still move. The run then exits with code 1 and lists those owner IDs.
+
+Keep the old key in `CREDENTIAL_ENCRYPTION_KEYS` until the re-wrap has finished.
+
+## Seal older credentials
+
+Credentials saved by earlier versions use an older format. They still open, and `credential_backfill` re-seals them in the current one:
+
+```bash
+uv run python -m app.scripts.credential_backfill          # counts only
+uv run python -m app.scripts.credential_backfill --apply
+```
+
+It covers saved MCP and connector credentials, provider keys set in **Settings > Providers & Tools**, and saved browser logins. It prints counts, never a value. A value that doesn't open is counted and left alone. Values already re-sealed are skipped, so you can run it again.
+
+Until it has run, keep `BROWSER_STATE_ENCRYPTION_KEY` and the instance secret.

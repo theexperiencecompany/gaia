@@ -67,6 +67,8 @@
             "pages": [
               "guides/connecting-integrations",
               "guides/adding-mcp-integrations",
+              "guides/connectors",
+              "guides/vault",
               "cli/device-bridge",
               "guides/building-workflows",
               "guides/marketplace"
@@ -96,6 +98,7 @@
             "group": "More",
             "pages": [
               "resources",
+              "security",
               "manifesto"
             ]
           }
@@ -125,7 +128,8 @@
             "group": "Connect Apps",
             "pages": [
               "self-hosting/composio-integrations",
-              "self-hosting/mcp-servers"
+              "self-hosting/mcp-servers",
+              "self-hosting/connectors-and-vault"
             ]
           },
           {
