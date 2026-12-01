@@ -9,6 +9,7 @@ import stackprinter
 # custom tools 500 with "Missing user_id in auth_credentials" because the
 # CustomTool user_id-injection patch never loads here.
 from app.config.sentry import init_sentry
+from app.constants.connectors import CONNECTOR_CHAT_CONNECT_TASK
 from app.constants.delivery_alerts import (
     RECORD_DELIVERY_FAILURE_TASK,
     REFRESH_DELIVERY_INCIDENT_TASK,
@@ -59,6 +60,7 @@ from app.workers.tasks import (
     sweep_undelivered_signup_emails,
 )
 from app.workers.tasks.briefing_retention_tasks import sweep_expired_briefings
+from app.workers.tasks.connector_tasks import connector_chat_connect
 from app.workers.tasks.conversation_retention_tasks import drop_expired_tool_outputs
 from app.workers.tasks.conversation_sweep_tasks import (
     conversation_sweep_cron,
@@ -140,6 +142,7 @@ _forget_scout = func(arq_task(forget_scout_task), name=FORGET_SCOUT_TASK)
 _resume_waiter = func(
     arq_task(resume_waiter), name=RESUME_WAITER_TASK, max_tries=RESUME_WAITER_MAX_TRIES
 )
+_connector_chat_connect = func(arq_task(connector_chat_connect), name=CONNECTOR_CHAT_CONNECT_TASK)
 _resume_tracked_todo = arq_task(resume_tracked_todo)
 _dispatch_todo_subscriptions = arq_task(dispatch_todo_subscriptions)
 _safety_net_check_orphaned_todos = arq_task(safety_net_check_orphaned_todos)
@@ -235,6 +238,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _learn_scout,
     _forget_scout,
     _resume_waiter,
+    _connector_chat_connect,
     _record_delivery_failure,
     _refresh_delivery_incident,
 ]
