@@ -68,17 +68,15 @@ from app.models.mcp_config import (
     OAuthDiscovery,
     OidcTokenResponse,
 )
-from app.services.mcp import mcp_client, mcp_oauth, server_routing, tool_naming
-from app.services.mcp.connector_credential_store import ConnectorCredentialStore
-from app.services.mcp.credential_cipher import (
+from app.services.envelope.cipher import (
     CredentialColumn,
     CredentialPurpose,
     CredentialUnreadableError,
 )
-from app.services.mcp.credential_vault import (
-    CREDENTIAL_OPENED_AUDIT,
-    UNREADABLE_CREDENTIAL_MESSAGE,
-)
+from app.services.envelope.sealing import CREDENTIAL_OPENED_AUDIT
+from app.services.mcp import mcp_client, mcp_oauth, server_routing, tool_naming
+from app.services.mcp.connector_credential_store import ConnectorCredentialStore
+from app.services.mcp.credential_vault import UNREADABLE_CREDENTIAL_MESSAGE
 from app.services.mcp.custom_mcp_index import CustomMcpIndexRequest
 from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.langchain_adapter import SanitizingLangChainAdapter
@@ -2043,7 +2041,7 @@ class TestDCRRegistrationStore:
         ctx_fn, mock_session = _fake_db_session(cred)
         with (
             _credential_rows_served_by(ctx_fn),
-            patch("app.services.mcp.credential_vault.log") as log,
+            patch("app.services.envelope.sealing.log") as log,
         ):
             assert await store.get(INTEGRATION_ID, AUTHORIZE) is None
 
@@ -2261,7 +2259,7 @@ class TestForgetRejectedGrant:
         ctx_fn, _ = _fake_db_session(existing)
         with (
             patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn),
-            patch("app.services.mcp.credential_vault.log") as log,
+            patch("app.services.envelope.sealing.log") as log,
         ):
             await store.forget_rejected_grant(INTEGRATION_ID, "old_refresh", client_id="old_client")
 

@@ -133,7 +133,7 @@ describe("gaia update (release mode)", () => {
     // Settings are kept, and a secret the release needs that the install never had is added.
     const apiEnv = parseEnvFileValues(read("apps/api/.env"));
     expect(apiEnv.INSTANCE_SECRET).toBe("keep");
-    expect(apiEnv.MCP_ENCRYPTION_KEY).toMatch(/^[A-Za-z0-9_-]{43}=$/);
+    expect(apiEnv.CREDENTIAL_ENCRYPTION_KEY).toMatch(/^[A-Za-z0-9_-]{43}=$/);
     expect(read("backups/2026-10-01/mongo.archive")).toBe("data");
     expect(composeEnv()).toMatch(/^GAIA_VERSION=v1\.2\.3$/m);
     expect(pullSelfhostImages).toHaveBeenCalledWith(

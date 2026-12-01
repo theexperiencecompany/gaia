@@ -3,7 +3,7 @@
 
 Sealed values are never touched: only each data key's wrap changes, so this is quick and safe
 to stop and start. Each old wrap is opened by the KEK that made it (an env ring id still in
-MCP_ENCRYPTION_KEYS, or the Infisical KMS key it names). Idempotent: a key already wrapped by
+CREDENTIAL_ENCRYPTION_KEYS, or the Infisical KMS key it names). Idempotent: a key already wrapped by
 the current KEK is skipped unopened. Dry run unless --apply; it prints counts, never keys.
 
 Usage::

@@ -324,7 +324,7 @@ class BrowserStack:
             "BOT_SESSION_TOKEN_SECRET": _BOT_SESSION_SECRET,
             "BROWSER_STATE_ENCRYPTION_KEY": self.state_key,
             # The env KEK this process seals vault items under, so the worker opens them.
-            "MCP_ENCRYPTION_KEY": TEST_CREDENTIAL_KEY,
+            "CREDENTIAL_ENCRYPTION_KEY": TEST_CREDENTIAL_KEY,
             "VAULT_KMS_KEY_ID": "",
         }
 
@@ -342,7 +342,7 @@ class BrowserStack:
         self._patches.setattr(redis_cache, "redis", cast(AsyncRedisCommands, self.redis))
         self.arq = await create_pool(RedisSettings.from_dsn(self.redis_url))
         self._patches.setattr(RedisPoolManager, "_pool", self.arq)
-        self._patches.setattr(settings, "MCP_ENCRYPTION_KEY", TEST_CREDENTIAL_KEY)
+        self._patches.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY", TEST_CREDENTIAL_KEY)
         self._patches.setattr(settings, "VAULT_KMS_KEY_ID", None)
         url, connect_args = postgresql_module._adapt_url_for_asyncpg(settings.POSTGRES_URL)
         self.pg = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)

@@ -9,24 +9,20 @@ from app.constants.log_tags import LogTag
 from app.db.postgresql import get_db_session
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
 from app.models.mcp_config import DCRClientRegistration
-from app.services.mcp.credential_cipher import (
+from app.services.envelope.cipher import (
     CredentialColumn,
     CredentialPurpose,
     CredentialUnreadableError,
 )
+from app.services.envelope.legacy import is_plaintext_registration
+from app.services.envelope.sealing import audited_open
 from app.services.mcp.credential_vault import (
     CredentialVault,
-    audited_open,
     credential_row,
     is_damaged,
     mark_errored,
 )
 from shared.py.wide_events import log
-
-
-def _is_plaintext(stored: str) -> bool:
-    """Whether a registration predates sealing: the RFC 7591 response's JSON as it came."""
-    return stored.startswith("{")
 
 
 async def open_registration(
@@ -36,7 +32,7 @@ async def open_registration(
     stored = cred.client_registration
     if not stored:
         return None
-    if not _is_plaintext(stored):
+    if not is_plaintext_registration(stored):
         cell = vault.cell(cred.integration_id, CredentialColumn.CLIENT_REGISTRATION)
         stored = await audited_open(cell, stored, purpose)
     # Written by store from an RFC 7591 registration response; only the credential fields are read back.
@@ -44,7 +40,7 @@ async def open_registration(
 
 
 async def seal_legacy_registration(vault: CredentialVault, cred: MCPCredential) -> None:
-    if cred.client_registration and _is_plaintext(cred.client_registration):
+    if cred.client_registration and is_plaintext_registration(cred.client_registration):
         cred.client_registration = await vault.seal(
             cred.integration_id, CredentialColumn.CLIENT_REGISTRATION, cred.client_registration
         )

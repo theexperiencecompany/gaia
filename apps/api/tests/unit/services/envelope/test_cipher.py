@@ -6,7 +6,7 @@ from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import pytest
 
-from app.services.mcp.credential_cipher import (
+from app.services.envelope.cipher import (
     CredentialCell,
     CredentialColumn,
     CredentialKeyConfigError,
@@ -120,12 +120,12 @@ def test_a_pre_envelope_value_is_not_opened_by_a_data_key() -> None:
 
 # Named by the message: ids built from the random keys would differ between xdist workers.
 BAD_KEY_SETTINGS: list[tuple[str | None, dict[int, str], int, str]] = [
-    (None, {}, 1, "MCP_ENCRYPTION_KEY_ID 1 names no key"),
-    (KEY_1, {}, 2, "MCP_ENCRYPTION_KEY_ID 2 names no key"),
-    ("not base64!", {}, 1, "MCP_ENCRYPTION_KEY is not url-safe base64"),
-    ("c2hvcnQ=", {}, 1, "MCP_ENCRYPTION_KEY must decode to 32 bytes"),
-    (KEY_1, {1: KEY_2}, 1, "MCP_ENCRYPTION_KEYS ids start at 2"),
-    (KEY_1, {3: "c2hvcnQ="}, 1, "MCP_ENCRYPTION_KEYS[3] must decode to 32 bytes"),
+    (None, {}, 1, "CREDENTIAL_ENCRYPTION_KEY_ID 1 names no key"),
+    (KEY_1, {}, 2, "CREDENTIAL_ENCRYPTION_KEY_ID 2 names no key"),
+    ("not base64!", {}, 1, "CREDENTIAL_ENCRYPTION_KEY is not url-safe base64"),
+    ("c2hvcnQ=", {}, 1, "CREDENTIAL_ENCRYPTION_KEY must decode to 32 bytes"),
+    (KEY_1, {1: KEY_2}, 1, "CREDENTIAL_ENCRYPTION_KEYS ids start at 2"),
+    (KEY_1, {3: "c2hvcnQ="}, 1, "CREDENTIAL_ENCRYPTION_KEYS[3] must decode to 32 bytes"),
 ]
 
 

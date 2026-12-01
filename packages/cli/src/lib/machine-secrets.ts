@@ -5,7 +5,7 @@
  * EMAIL_UNSUBSCRIBE_SECRET set, file sharing needs SHARE_GRANT_SECRET, the
  * chat bots authenticate with GAIA_BOT_API_KEY and coding-agent runs report
  * back with tokens signed by SANDBOX_EXECUTE_TOKEN_SECRET, and every stored
- * MCP token or connector credential is sealed under MCP_ENCRYPTION_KEY, but
+ * MCP token or connector credential is sealed under CREDENTIAL_ENCRYPTION_KEY, but
  * asking users to invent random strings is hostile UX. The CLI generates them
  * once (crypto.randomBytes, hex-encoded, openssl-rand-hex-32 equivalent; a
  * Fernet key for the names in fernetKeys, which the API decodes as 32 bytes of
@@ -46,6 +46,9 @@ const WEB_SERVER_SECRET_VARS = machineSecrets.webServer;
 
 /** Secrets the API reads as a Fernet key rather than as an opaque string. */
 const FERNET_KEY_VARS = new Set(machineSecrets.fernetKeys);
+
+/** The name an install written before a rename still holds its value under; it counts as assigned. */
+const RENAMED_FROM: Record<string, string> = machineSecrets.renamedFrom;
 
 const SECRET_BYTES = 32;
 
@@ -96,7 +99,7 @@ export function collectMachineSecrets(
       ? [...MACHINE_SECRET_VARS, ...FRESH_INSTALL_SECRET_VARS]
       : MACHINE_SECRET_VARS;
   for (const name of names) {
-    if (!assigned.has(name)) {
+    if (!assigned.has(name) && !assigned.has(RENAMED_FROM[name] ?? "")) {
       secrets[name] = generateSecretFor(name);
     }
   }

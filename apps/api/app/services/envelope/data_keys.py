@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.constants.log_tags import LogTag
 from app.db.postgresql import get_db_session
 from app.models.vault_db_models import UserDataKey
+from app.services.envelope.cipher import SECRET_BYTES, DataKey
 from app.services.envelope.kek import (
     DataKeyOwner,
     KekError,
@@ -17,7 +18,6 @@ from app.services.envelope.kek import (
     current_kek,
     kek_for_wrapped,
 )
-from app.services.mcp.credential_cipher import SECRET_BYTES, DataKey
 from shared.py.wide_events import log
 
 DATA_KEY_VERSION = 1

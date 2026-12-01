@@ -44,7 +44,7 @@ envVarGroups:
         generateValue: true
       - key: SANDBOX_EXECUTE_TOKEN_SECRET
         generateValue: true
-      - key: MCP_ENCRYPTION_KEY
+      - key: CREDENTIAL_ENCRYPTION_KEY
         generateValue: true
       - key: INSTANCE_SECRET
         generateValue: true

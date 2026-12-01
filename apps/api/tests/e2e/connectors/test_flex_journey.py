@@ -29,10 +29,10 @@ from app.db.redis import redis_cache
 from app.services.connectors.connect import connect_connector
 from app.services.connectors.docker_runner import connector_image
 from app.services.connectors.service import load_connector
+from app.services.envelope.cipher import CredentialPurpose
 from app.services.hil.connector_risk import read_connector_call
 from app.services.hil.policy import asks_every_time, resolve_policy
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
-from app.services.mcp.credential_cipher import CredentialPurpose
 
 pytestmark = [
     pytest.mark.usefixtures(

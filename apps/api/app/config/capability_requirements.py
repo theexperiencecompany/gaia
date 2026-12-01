@@ -41,7 +41,7 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
             # Every real web server is told apart from viewers by it, not only the edge's.
             "INTERNAL_API_TOKEN",
             # Seals every stored MCP token and connector credential; without it none can be saved.
-            "MCP_ENCRYPTION_KEY",
+            "CREDENTIAL_ENCRYPTION_KEY",
         ),
     ),
     CapabilityRequirement(

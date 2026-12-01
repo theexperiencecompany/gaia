@@ -3,7 +3,7 @@
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from app.services.mcp.credential_cipher import (
+from app.services.envelope.cipher import (
     SECRET_BYTES,
     CredentialCell,
     CredentialColumn,

@@ -12,8 +12,8 @@ from app.models.mcp_config import (
     OAuthDiscovery,
     OAuthErrorResponse,
 )
+from app.services.envelope.cipher import CredentialPurpose
 from app.services.integrations.integration_resolver import IntegrationResolver
-from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.oauth_client import resolve_client_credentials, resolve_oauth_client
 from app.utils.mcp_oauth_utils import (

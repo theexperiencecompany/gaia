@@ -1,7 +1,7 @@
 """The key-encryption key: what wraps each user's data key, and never lives in the database.
 
 GAIA Cloud uses an Infisical KMS key, which never leaves Infisical; a self-host instance uses
-its MCP_ENCRYPTION_KEY ring from env. A wrapped key reads <kek>.<key id>.<payload>, and the
+its CREDENTIAL_ENCRYPTION_KEY ring from env. A wrapped key reads <kek>.<key id>.<payload>, and the
 payload binds the owner and the data key version, so a wrapped key moved to another user fails.
 """
 
@@ -18,7 +18,7 @@ from infisical_sdk.infisical_requests import APIError, InfisicalError
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
-from app.services.mcp.credential_cipher import (
+from app.services.envelope.cipher import (
     SECRET_BYTES,
     KeyRing,
     derived_key,
@@ -85,7 +85,7 @@ class EnvKek:
             raise KekError("the wrapped data key is not an env-KEK wrap")
         if token.key_id not in self._ring.secrets:
             raise KekError(
-                f"the data key was wrapped under MCP_ENCRYPTION_KEYS id {token.key_id}, "
+                f"the data key was wrapped under CREDENTIAL_ENCRYPTION_KEYS id {token.key_id}, "
                 "which this instance no longer has"
             )
         key = derived_key(self._ring.secrets[token.key_id], _ENV_WRAP_INFO)
@@ -162,14 +162,17 @@ class InfisicalKek:
         return b64decode(payload["key"])
 
 
-def _env_kek() -> EnvKek:
-    return EnvKek(
-        KeyRing.from_settings(
-            settings.MCP_ENCRYPTION_KEY,
-            settings.MCP_ENCRYPTION_KEYS,
-            settings.MCP_ENCRYPTION_KEY_ID,
-        )
+def settings_key_ring() -> KeyRing:
+    """Return the key ring the deployment's credential key settings name."""
+    return KeyRing.from_settings(
+        settings.CREDENTIAL_ENCRYPTION_KEY,
+        settings.CREDENTIAL_ENCRYPTION_KEYS,
+        settings.CREDENTIAL_ENCRYPTION_KEY_ID,
     )
+
+
+def _env_kek() -> EnvKek:
+    return EnvKek(settings_key_ring())
 
 
 def kek_for_wrapped(wrapped: str) -> KeyEncryptionKey:
@@ -212,10 +215,10 @@ async def probe_kek() -> None:
     """Wrap and unwrap a throwaway key through the configured KEK; raise KekError when it cannot.
 
     Runs at boot, so a missing KMS grant stops the deploy instead of a user's first connect.
-    With no KEK configured at all (a dev box without MCP_ENCRYPTION_KEY) it says so and returns:
+    With no KEK configured at all (a dev box without CREDENTIAL_ENCRYPTION_KEY) it says so and returns:
     every deployment that must hold secrets requires the key (capability_requirements).
     """
-    if not settings.VAULT_KMS_KEY_ID and not settings.MCP_ENCRYPTION_KEY:
+    if not settings.VAULT_KMS_KEY_ID and not settings.CREDENTIAL_ENCRYPTION_KEY:
         log.warning(f"{LogTag.VAULT} No KEK is configured: no secret can be saved or opened")
         return
     kek = current_kek()

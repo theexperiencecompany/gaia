@@ -1,29 +1,18 @@
-"""Seal under the owner's data key, and open with an audit record: for MCP credential rows and vault items."""
+"""The MCP credential row: which row, which column, and what a row that did not open becomes."""
 
 from sqlalchemy import Select, select
 
-from app.config.settings import settings
-from app.constants.log_tags import LogTag
 from app.db.postgresql import get_db_session
 from app.models.db_oauth import MCPCredential, MCPCredentialStatus
-from app.services.envelope.data_keys import data_key
-from app.services.mcp.credential_cipher import (
+from app.services.envelope.cipher import (
     CredentialCell,
     CredentialColumn,
     CredentialPurpose,
     CredentialUnreadableError,
-    KeyRing,
-    Opened,
-    SealedCell,
     UnreadableReason,
-    is_sealed,
 )
-from app.services.mcp.credential_legacy import open_legacy
-from shared.py.wide_events import log
+from app.services.envelope.sealing import audited_open, seal
 
-# One message per opened credential, so the audit trail is one query: outcome names the result.
-CREDENTIAL_OPENED_AUDIT = "stored credential opened"
-CREDENTIAL_OPENED_OK = "ok"
 # What a row whose credential did not open says; the reason is in the audit record and the log.
 UNREADABLE_CREDENTIAL_MESSAGE = (
     "The stored credential could not be decrypted; reconnect to replace it"
@@ -35,59 +24,6 @@ def credential_row(user_id: str, integration_id: str) -> Select[tuple[MCPCredent
         MCPCredential.user_id == user_id,
         MCPCredential.integration_id == integration_id,
     )
-
-
-def _key_ring() -> KeyRing:
-    return KeyRing.from_settings(
-        settings.MCP_ENCRYPTION_KEY, settings.MCP_ENCRYPTION_KEYS, settings.MCP_ENCRYPTION_KEY_ID
-    )
-
-
-async def seal(cell: SealedCell, plaintext: str) -> str:
-    """Seal plaintext to its cell under the owner's data key."""
-    return (await data_key(cell.user_id)).seal(cell, plaintext)
-
-
-async def _open(cell: SealedCell, stored: str) -> Opened:
-    if is_sealed(stored):
-        return (await data_key(cell.user_id)).open(cell, stored)
-    if isinstance(cell, CredentialCell):
-        return open_legacy(_key_ring(), cell, stored)
-    raise CredentialUnreadableError(cell, UnreadableReason.MALFORMED)
-
-
-async def audited_open(
-    cell: SealedCell, stored: str, purpose: CredentialPurpose, **context: str
-) -> str:
-    """Open a stored value and audit the read (who, what, why, plus context); an unreadable one raises."""
-    fields = {**cell.audit_fields(), **context}
-    try:
-        opened = await _open(cell, stored)
-    except CredentialUnreadableError as e:
-        log.audit(
-            CREDENTIAL_OPENED_AUDIT,
-            actor=cell.user_id,
-            purpose=purpose,
-            outcome=e.reason,
-            **fields,
-        )
-        log.error(
-            f"{LogTag.MCP} Stored credential did not open",
-            reason=e.reason,
-            error_type=type(e).__name__,
-            **fields,
-        )
-        raise
-    log.audit(
-        CREDENTIAL_OPENED_AUDIT,
-        actor=cell.user_id,
-        purpose=purpose,
-        outcome=CREDENTIAL_OPENED_OK,
-        format=opened.format,
-        key_id=opened.key_id,
-        **fields,
-    )
-    return opened.plaintext
 
 
 def stored_value(cred: MCPCredential, column: CredentialColumn) -> str | None:

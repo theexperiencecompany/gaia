@@ -40,7 +40,7 @@ os.environ.setdefault("RESEND_API_KEY", "re_test_fake")
 os.environ.setdefault("RESEND_AUDIENCE_ID", "aud_fake")
 os.environ.setdefault("EMAIL_UNSUBSCRIBE_SECRET", "test-unsubscribe-secret-" + "x" * 16)
 os.environ.setdefault(
-    "MCP_ENCRYPTION_KEY",
+    "CREDENTIAL_ENCRYPTION_KEY",
     "dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlcw==",  # pragma: allowlist secret
 )
 os.environ.setdefault("AGENT_SECRET", "test-agent-secret-" + "x" * 32)  # pragma: allowlist secret

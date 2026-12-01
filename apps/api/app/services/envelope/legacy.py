@@ -1,7 +1,7 @@
-"""Open an MCP credential stored before envelope encryption: a v2 ring value or an unbound Fernet token.
+"""Read an MCP credential stored before envelope encryption: a v2 ring value, an unbound Fernet token, or a plaintext DCR registration.
 
 Read only: every write seals under the user's data key, and scripts/credential_backfill.py
-re-seals what is left. Delete this module once the backfill has run in every deployment.
+re-seals what is left. Delete this module and its call sites once the backfill has run everywhere.
 """
 
 from base64 import urlsafe_b64encode
@@ -10,15 +10,17 @@ import json
 from cryptography.exceptions import InvalidTag
 from cryptography.fernet import Fernet, InvalidToken
 
-from app.services.mcp.credential_cipher import (
+from app.services.envelope.cipher import (
     PRIMARY_KEY_ID,
     CredentialCell,
+    CredentialColumn,
     CredentialUnreadableError,
     KeyRing,
     Opened,
     SealFormat,
     UnreadableReason,
     derived_key,
+    is_sealed,
     open_blob,
     parse_token,
 )
@@ -31,6 +33,20 @@ def _ring_associated_data(cell: CredentialCell, key_id: int) -> bytes:
         [SealFormat.RING.value, key_id, cell.user_id, cell.integration_id, cell.column.value],
         separators=(",", ":"),
     ).encode()
+
+
+def is_plaintext_registration(stored: str) -> bool:
+    """Whether a DCR registration predates sealing: the RFC 7591 response's JSON as it came."""
+    return stored.startswith("{")
+
+
+def stored_format(column: CredentialColumn, stored: str) -> SealFormat:
+    """Return the format a stored value is in, sealed or one of the pre-envelope ones."""
+    if is_sealed(stored):
+        return SealFormat.SEALED
+    if column is CredentialColumn.CLIENT_REGISTRATION and is_plaintext_registration(stored):
+        return SealFormat.PLAINTEXT
+    return SealFormat.RING if stored.startswith(f"{SealFormat.RING}.") else SealFormat.FERNET
 
 
 def open_legacy(ring: KeyRing, cell: CredentialCell, stored: str) -> Opened:

@@ -10,6 +10,7 @@ import pytest
 
 from app.config.settings import settings
 from app.services.envelope import kek as kek_module
+from app.services.envelope.cipher import KeyRing
 from app.services.envelope.kek import (
     DataKeyOwner,
     EnvKek,
@@ -19,7 +20,6 @@ from app.services.envelope.kek import (
     kek_for_wrapped,
     probe_kek,
 )
-from app.services.mcp.credential_cipher import KeyRing
 
 KEY_1 = Fernet.generate_key().decode()
 KEY_2 = Fernet.generate_key().decode()
@@ -163,9 +163,9 @@ async def test_a_wrap_under_another_kms_key_is_refused(monkeypatch: pytest.Monke
 
 
 async def test_the_wrap_names_the_kek_that_opens_it(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", KEY_1)
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEYS", {})
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY_ID", 1)
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY", KEY_1)
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEYS", {})
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY_ID", 1)
 
     assert isinstance(kek_for_wrapped("env.1.abc"), EnvKek)
     with pytest.raises(KekError, match="names no known KEK"):
@@ -176,9 +176,9 @@ async def test_the_boot_probe_passes_with_a_working_kek_and_raises_without_a_gra
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(settings, "VAULT_KMS_KEY_ID", None)
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", KEY_1)
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEYS", {})
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY_ID", 1)
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY", KEY_1)
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEYS", {})
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY_ID", 1)
     await probe_kek()
 
     refused, _ = _infisical(monkeypatch, _FakeKms([APIError("no grant", 403, {})]))
@@ -202,7 +202,7 @@ async def test_an_env_kek_refusals_say_exactly_what_went_wrong() -> None:
     with pytest.raises(
         KekError,
         match=_exact(
-            "the data key was wrapped under MCP_ENCRYPTION_KEYS id 2, "
+            "the data key was wrapped under CREDENTIAL_ENCRYPTION_KEYS id 2, "
             "which this instance no longer has"
         ),
     ):
@@ -313,7 +313,7 @@ def _kms_settings(monkeypatch: pytest.MonkeyPatch, **overrides: str | None) -> N
         "INFISICAL_MACHINE_IDENTITY_CLIENT_ID": "id",
         "INFISICAL_MACHINE_IDENTITY_CLIENT_SECRET": "secret",
         "INFISICAL_HOST": "https://infisical.test",
-        "MCP_ENCRYPTION_KEY": None,
+        "CREDENTIAL_ENCRYPTION_KEY": None,
     }
     for name, value in {**values, **overrides}.items():
         monkeypatch.setattr(settings, name, value)
@@ -373,7 +373,7 @@ async def test_the_probe_wraps_a_throwaway_key_for_a_reserved_owner(
 ) -> None:
     probe_kek_double = _RecordingKek()
     monkeypatch.setattr(kek_module, "current_kek", lambda: probe_kek_double)
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", KEY_1)
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY", KEY_1)
 
     await probe_kek()
 
@@ -385,7 +385,7 @@ async def test_the_probe_fails_when_the_kek_hands_back_another_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(kek_module, "current_kek", lambda: _RecordingKek(unwraps_to=b"other"))
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", KEY_1)
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY", KEY_1)
 
     with pytest.raises(
         KekError, match=_exact("the recording KEK returned another key than it wrapped")

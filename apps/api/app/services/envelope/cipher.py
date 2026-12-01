@@ -23,9 +23,9 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 SEALED_FORMAT = "v3"
 PRIMARY_KEY_ID = 1
-PRIMARY_KEY_SETTING = "MCP_ENCRYPTION_KEY"
-KEYS_SETTING = "MCP_ENCRYPTION_KEYS"
-CURRENT_KEY_SETTING = "MCP_ENCRYPTION_KEY_ID"
+PRIMARY_KEY_SETTING = "CREDENTIAL_ENCRYPTION_KEY"
+KEYS_SETTING = "CREDENTIAL_ENCRYPTION_KEYS"
+CURRENT_KEY_SETTING = "CREDENTIAL_ENCRYPTION_KEY_ID"
 SECRET_BYTES = 32
 _NONCE_BYTES = 12
 _TAG_BYTES = 16
@@ -67,9 +67,10 @@ class CredentialPurpose(StrEnum):
 
 class SealFormat(StrEnum):
     SEALED = SEALED_FORMAT
-    # Pre-envelope formats, read only by credential_legacy until the backfill re-seals them.
+    # Pre-envelope formats, read only by legacy until the backfill re-seals them.
     RING = "v2"
     FERNET = "fernet"
+    PLAINTEXT = "plaintext"
 
 
 class UnreadableReason(StrEnum):

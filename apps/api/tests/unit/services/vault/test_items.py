@@ -13,7 +13,7 @@ from sqlalchemy.sql import Delete
 from app.constants.vault import SANDBOX_PLACE, SANDBOX_SCOPE, VAULT_MAX_ITEMS_PER_USER
 from app.models.vault_db_models import VaultGrant, VaultItem, VaultItemKind
 from app.schemas.vault import CreateVaultItemRequest, UpdateVaultItemRequest
-from app.services.mcp.credential_cipher import VaultCell, VaultField
+from app.services.envelope.cipher import VaultCell, VaultField
 from app.services.vault.items import (
     VaultItemInvalidError,
     VaultItemNotFoundError,

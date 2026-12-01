@@ -26,11 +26,11 @@ from app.models.connector_models import SdkConnectorSpec
 from app.models.hil_models import ApprovalProposal
 from app.services.connectors.connect import connect_connector, disconnect_connector
 from app.services.connectors.service import load_connector
+from app.services.envelope.cipher import CredentialPurpose
 from app.services.hil import ledger_decide
 from app.services.hil.connector_risk import read_connector_call
 from app.services.hil.policy import resolve_policy
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
-from app.services.mcp.credential_cipher import CredentialPurpose
 from shared.py.approvals import ApprovalOutcome
 
 pytestmark = [

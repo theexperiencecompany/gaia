@@ -10,7 +10,7 @@ import pytest
 
 from app.constants.vault import SANDBOX_SCOPE, VaultUseKind
 from app.models.vault_db_models import VaultItem, VaultItemKind
-from app.services.mcp.credential_cipher import CredentialPurpose, VaultCell, VaultField
+from app.services.envelope.cipher import CredentialPurpose, VaultCell, VaultField
 from app.services.vault.consent import VaultUse, VaultUseRefusedError
 from app.services.vault.resolve import ResolvedItem, resolve_use
 from shared.py.analytics import UserId

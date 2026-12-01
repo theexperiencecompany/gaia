@@ -9,8 +9,8 @@ from app.constants.log_tags import LogTag
 from app.constants.vault import VaultUseKind
 from app.models.vault_db_models import VaultItem, VaultItemKind
 from app.services.analytics_service import capture
-from app.services.mcp.credential_cipher import CredentialPurpose, VaultCell, VaultField
-from app.services.mcp.credential_vault import audited_open
+from app.services.envelope.cipher import CredentialPurpose, VaultCell, VaultField
+from app.services.envelope.sealing import audited_open
 from app.services.vault.consent import (
     VaultUse,
     VaultUseRefusedError,

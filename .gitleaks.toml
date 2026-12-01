@@ -3,7 +3,7 @@
 #
 # scripts/dev/sandbox-env.sh carries deliberately fake throwaway values for
 # local development (documented in the file header); the Fernet
-# MCP_ENCRYPTION_KEY must be a valid 32-byte url-safe base64 key for settings
+# CREDENTIAL_ENCRYPTION_KEY must be a valid 32-byte url-safe base64 key for settings
 # validation to pass, which the default generic-api-key rule reads as a secret
 # despite the `# pragma: allowlist secret` annotations on every value.
 #
@@ -33,7 +33,7 @@ paths = [
   "scripts/dev/sandbox-env.sh",
   # harness_triage_demo.py was DELETED in this PR, but the scan reads history and
   # the fake throwaway env values it set (the same structurally-required Fernet
-  # MCP_ENCRYPTION_KEY as sandbox-env.sh) still live in the commits that carried
+  # CREDENTIAL_ENCRYPTION_KEY as sandbox-env.sh) still live in the commits that carried
   # it. Allowlisting by commit SHA does not hold — the merges that followed
   # re-attribute the blob — so the path stays. It is the narrowest form
   # available here precisely because no file exists at it any more.
@@ -54,7 +54,7 @@ paths = [
 # id, so commit allowlists do not hold): the IndexNow tests' sequential key
 # (scripts/ci/tests/test_indexnow.py) and the WorkOS settings test's made-up
 # sk_test_ key, which the stripe-access-token rule reads as a Stripe key; and the
-# fake Fernet MCP_ENCRYPTION_KEY the sim stack (scripts/ci/sim-stack.sh) shares
+# fake Fernet CREDENTIAL_ENCRYPTION_KEY the sim stack (scripts/ci/sim-stack.sh) shares
 # with sandbox-env.sh, which settings validation needs to be a well-formed key.
 regexes = [
   '''^0123456789abcdef0123456789abcdef$''',

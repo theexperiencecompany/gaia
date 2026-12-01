@@ -18,7 +18,7 @@ from app.services.connectors.credentials import (
     approved_credential,
     keep_login_current,
 )
-from app.services.mcp.credential_cipher import CredentialPurpose
+from app.services.envelope.cipher import CredentialPurpose
 from tests.connector_factories import approval_of, make_connector_spec
 
 SECRET = "re_live_9f8e7d6c5b4a3210fedcba"  # pragma: allowlist secret

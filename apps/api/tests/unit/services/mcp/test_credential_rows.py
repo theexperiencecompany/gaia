@@ -10,8 +10,7 @@ import pytest
 from app.models.connector_auth import KeyCredential
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
 from app.models.mcp_config import DCRClientRegistration
-from app.services.mcp.connector_credential_store import ConnectorCredentialStore
-from app.services.mcp.credential_cipher import (
+from app.services.envelope.cipher import (
     CredentialCell,
     CredentialColumn,
     CredentialPurpose,
@@ -20,7 +19,9 @@ from app.services.mcp.credential_cipher import (
     VaultCell,
     VaultField,
 )
-from app.services.mcp.credential_vault import CredentialVault, audited_open
+from app.services.envelope.sealing import audited_open
+from app.services.mcp.connector_credential_store import ConnectorCredentialStore
+from app.services.mcp.credential_vault import CredentialVault
 from app.services.mcp.dcr_registration import DCRRegistrationStore
 from tests.credential_helpers import opened
 from tests.helpers import TEST_CREDENTIAL_KEY

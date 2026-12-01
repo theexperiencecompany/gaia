@@ -6,7 +6,7 @@ from app.constants.log_tags import LogTag
 from app.db.postgresql import get_db_session
 from app.models.connector_auth import ConnectorCredential, dump_credential, load_credential
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
-from app.services.mcp.credential_cipher import CredentialColumn, CredentialPurpose
+from app.services.envelope.cipher import CredentialColumn, CredentialPurpose
 from app.services.mcp.credential_vault import CredentialVault, credential_row
 from shared.py.wide_events import log
 

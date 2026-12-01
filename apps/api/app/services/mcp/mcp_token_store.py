@@ -38,14 +38,14 @@ from app.models.mcp_config import (
     OAuthPendingState,
     OAuthStateOwner,
 )
-from app.services.mcp.credential_cipher import (
+from app.services.envelope.cipher import (
     CredentialColumn,
     CredentialPurpose,
     CredentialUnreadableError,
 )
+from app.services.envelope.sealing import audited_open
 from app.services.mcp.credential_vault import (
     CredentialVault,
-    audited_open,
     credential_row,
     is_damaged,
     mark_errored,

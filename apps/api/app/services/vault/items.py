@@ -19,8 +19,8 @@ from app.schemas.vault import (
     VaultItemResponse,
     VaultItemValues,
 )
-from app.services.mcp.credential_cipher import VaultCell, VaultField
-from app.services.mcp.credential_vault import seal
+from app.services.envelope.cipher import VaultCell, VaultField
+from app.services.envelope.sealing import seal
 from shared.py.wide_events import log
 
 

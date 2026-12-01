@@ -6,7 +6,7 @@ import json
 from cryptography.fernet import Fernet
 import pytest
 
-from app.services.mcp.credential_cipher import (
+from app.services.envelope.cipher import (
     CredentialCell,
     CredentialColumn,
     CredentialUnreadableError,
@@ -16,7 +16,7 @@ from app.services.mcp.credential_cipher import (
     derived_key,
     seal_token,
 )
-from app.services.mcp.credential_legacy import open_legacy
+from app.services.envelope.legacy import open_legacy, stored_format
 
 KEY_1 = Fernet.generate_key().decode()
 KEY_2 = Fernet.generate_key().decode()
@@ -133,3 +133,19 @@ def test_a_legacy_value_does_not_open_without_key_one() -> None:
     ring = KeyRing.from_settings(None, {2: KEY_2}, 2)
 
     assert _unreadable(ring, CELL, legacy) is UnreadableReason.UNKNOWN_KEY
+
+
+@pytest.mark.parametrize(
+    ("column", "stored", "expected"),
+    [
+        (CredentialColumn.ACCESS_TOKEN, "v3.1.AAAA", SealFormat.SEALED),
+        (CredentialColumn.CLIENT_REGISTRATION, '{"client_id": "x"}', SealFormat.PLAINTEXT),
+        (CredentialColumn.ACCESS_TOKEN, '{"client_id": "x"}', SealFormat.FERNET),
+        (CredentialColumn.ACCESS_TOKEN, "v2.1.AAAA", SealFormat.RING),
+        (CredentialColumn.ACCESS_TOKEN, "gAAAAAB-token", SealFormat.FERNET),
+    ],
+)
+def test_a_stored_value_is_classified_by_its_format_and_column(
+    column: CredentialColumn, stored: str, expected: SealFormat
+) -> None:
+    assert stored_format(column, stored) == expected

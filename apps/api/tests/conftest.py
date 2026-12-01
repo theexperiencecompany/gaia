@@ -312,7 +312,7 @@ _CREDENTIAL_ENV_RE = re.compile(r"(API_KEY|TOKEN|SECRET|_KEY|_SECRET)")
 # Keys the harness provisions with fake values at import time: test
 # fixtures, not developer secrets, backing code paths the suite exercises.
 # Blanking them would break the suite, not make it safer.
-_HERMETIC_ALLOWLIST = frozenset({"WORKOS_API_KEY", "MCP_ENCRYPTION_KEY", "AGENT_SECRET"})
+_HERMETIC_ALLOWLIST = frozenset({"WORKOS_API_KEY", "CREDENTIAL_ENCRYPTION_KEY", "AGENT_SECRET"})
 
 # Live-credential tiers declare the keys their tests need via
 # HERMETIC_ALLOW_KEYS (comma-separated) in their own conftest, before the
@@ -356,13 +356,13 @@ def credential_key(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPat
     With real Postgres the data keys are real rows; without it each user's data key is
     test_data_key, so a row a test builds with sealed_credential opens.
     """
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", TEST_CREDENTIAL_KEY)
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEYS", {})
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY_ID", 1)
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY", TEST_CREDENTIAL_KEY)
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEYS", {})
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY_ID", 1)
     monkeypatch.setattr(settings, "VAULT_KMS_KEY_ID", None)
     forget_cached()
     if "pg_engine" not in request.fixturenames:
-        monkeypatch.setattr("app.services.mcp.credential_vault.data_key", memory_data_key)
+        monkeypatch.setattr("app.services.envelope.sealing.data_key", memory_data_key)
 
 
 @pytest.fixture

@@ -18,9 +18,9 @@ from app.config.settings import settings
 from app.constants.vault import VaultUseKind
 from app.models.vault_db_models import VaultItemKind
 from app.schemas.vault import CreateVaultItemRequest, VaultItemTarget
+from app.services.envelope.cipher import CredentialUnreadableError
 from app.services.envelope.data_keys import forget_cached
 from app.services.envelope.kek import KekError
-from app.services.mcp.credential_cipher import CredentialUnreadableError
 from app.services.vault.consent import VaultUse, VaultUseRefusedError, record_consents
 from app.services.vault.items import create_item, delete_item
 from app.services.vault.request_links import (
@@ -99,7 +99,7 @@ async def test_a_database_dump_holds_no_value_and_opens_nothing_without_the_kek(
     for value in (PASSWORD, USERNAME, TOTP_SEED):
         assert value not in dump
     # The same dump, opened by a process whose KEK is not the one that wrapped the data key.
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY", Fernet.generate_key().decode())
     forget_cached()
     await record_consents(
         user_id, "browser_task", _browser_task_args(item_id, "github.com"), "ap-1"

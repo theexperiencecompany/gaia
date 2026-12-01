@@ -35,6 +35,7 @@ from app.models.mcp_config import (
     MCPUseConfig,
     MCPUseServerConfig,
 )
+from app.services.envelope.cipher import CredentialPurpose
 from app.services.integrations.integration_resolver import IntegrationResolver, ResolvedIntegration
 from app.services.integrations.user_integration_status import (
     announce_integration_changed,
@@ -46,7 +47,6 @@ from app.services.integrations.user_integrations import (
     get_connected_integration_ids,
     invalidate_user_integration_caches,
 )
-from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.custom_mcp_index import (
     CustomMcpIndexRequest,
     index_custom_mcp_as_subagent,

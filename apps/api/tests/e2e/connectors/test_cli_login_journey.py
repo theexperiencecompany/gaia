@@ -28,8 +28,8 @@ from app.models.connector_auth import CliLoginCredential
 from app.models.connector_login import CliLoginConnected, CliLoginState, CliLoginWaiting
 from app.services.connectors.cli_login import login_status, start_login, submit_code
 from app.services.connectors.connect import disconnect_connector
+from app.services.envelope.cipher import CredentialPurpose
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
-from app.services.mcp.credential_cipher import CredentialPurpose
 
 pytestmark = [
     pytest.mark.usefixtures(

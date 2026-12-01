@@ -6,7 +6,7 @@ or a plaintext DCR registration. Each one opens (audited) and is sealed again as
 user, integration and column. A value that does not open is counted and left as it is.
 
 Idempotent: a v3 value is skipped. Dry run unless --apply; it prints counts per column and
-format, never a value. Once it has run with --apply in a deployment, credential_legacy.py
+format, never a value. Once it has run with --apply in a deployment, envelope/legacy.py
 can be deleted.
 
 Usage::
@@ -26,26 +26,19 @@ from sqlalchemy import select
 
 from app.db.postgresql import get_db_session
 from app.models.db_oauth import MCPCredential
-from app.services.mcp.credential_cipher import (
+from app.services.envelope.cipher import (
     CredentialCell,
     CredentialColumn,
     CredentialPurpose,
     CredentialUnreadableError,
     SealFormat,
-    is_sealed,
 )
-from app.services.mcp.credential_vault import audited_open, seal, stored_value
+from app.services.envelope.legacy import stored_format
+from app.services.envelope.sealing import audited_open, seal
+from app.services.mcp.credential_vault import stored_value
 
-PLAINTEXT = "plaintext"
+# What a count says of a value that did not open; every other state is the format it was found in.
 UNREADABLE = "unreadable"
-
-
-def _format(column: CredentialColumn, stored: str) -> str:
-    if is_sealed(stored):
-        return SealFormat.SEALED.value
-    if column is CredentialColumn.CLIENT_REGISTRATION and stored.startswith("{"):
-        return PLAINTEXT
-    return SealFormat.RING.value if stored.startswith(f"{SealFormat.RING}.") else SealFormat.FERNET
 
 
 def _write(cred: MCPCredential, column: CredentialColumn, sealed: str) -> None:
@@ -61,21 +54,25 @@ def _write(cred: MCPCredential, column: CredentialColumn, sealed: str) -> None:
 
 
 async def _reseal(
-    cred: MCPCredential, column: CredentialColumn, stored: str, found: str, apply: bool
+    cred: MCPCredential,
+    column: CredentialColumn,
+    stored: str,
+    found: SealFormat,
+    apply: bool,
 ) -> str:
     """Open one pre-envelope value and, applying, seal it as v3; return what to count it as."""
     cell = CredentialCell(cred.user_id, cred.integration_id, column)
     try:
         plaintext = (
             stored
-            if found == PLAINTEXT
+            if found == SealFormat.PLAINTEXT
             else await audited_open(cell, stored, CredentialPurpose.BACKFILL)
         )
     except CredentialUnreadableError:
         return UNREADABLE
     if apply:
         _write(cred, column, await seal(cell, plaintext))
-    return found
+    return found.value
 
 
 async def backfill(apply: bool) -> Counter[tuple[str, str]]:
@@ -88,10 +85,11 @@ async def backfill(apply: bool) -> Counter[tuple[str, str]]:
                 stored = stored_value(cred, column)
                 if not stored:
                     continue
-                found = _format(column, stored)
+                found = stored_format(column, stored)
+                outcome = found.value
                 if found != SealFormat.SEALED:
-                    found = await _reseal(cred, column, stored, found, apply)
-                counts[(column.value, found)] += 1
+                    outcome = await _reseal(cred, column, stored, found, apply)
+                counts[(column.value, outcome)] += 1
         if apply:
             await session.commit()
         else:
@@ -104,7 +102,9 @@ async def _run(apply: bool) -> None:
     verb = "re-sealed" if apply else "would re-seal"
     for (column, found), count in sorted(counts.items()):
         print(f"{column:20} {found:12} {count}")
-    moved = sum(n for (_, found), n in counts.items() if found not in {"v3", UNREADABLE})
+    moved = sum(
+        n for (_, found), n in counts.items() if found not in {SealFormat.SEALED, UNREADABLE}
+    )
     print(
         f"{verb} {moved} value(s); {sum(n for (_, f), n in counts.items() if f == UNREADABLE)} unreadable left as they are"
     )

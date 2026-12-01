@@ -20,9 +20,9 @@ from app.constants.mcp import (
     GAIA_OAUTH_TOS_PATH,
 )
 from app.models.mcp_config import DCRClientRegistration, MCPConfig, OAuthDiscovery
+from app.services.envelope.cipher import CredentialPurpose
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp import mcp_oauth
-from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.mcp_errors import DCRNotSupportedError
 from app.services.mcp.mcp_oauth import (

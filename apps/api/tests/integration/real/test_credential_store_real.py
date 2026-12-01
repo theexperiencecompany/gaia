@@ -18,19 +18,17 @@ from app.config.settings import settings
 from app.db.postgresql import bootstrap_schema
 from app.models.connector_auth import CliLoginCredential, KeyCredential
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
-from app.services.envelope.data_keys import forget_cached, rewrap_all
-from app.services.envelope.kek import KekError, current_kek
-from app.services.mcp.connector_credential_store import ConnectorCredentialStore
-from app.services.mcp.credential_cipher import (
+from app.services.envelope.cipher import (
     CredentialColumn,
     CredentialPurpose,
     CredentialUnreadableError,
     UnreadableReason,
 )
-from app.services.mcp.credential_vault import (
-    CREDENTIAL_OPENED_AUDIT,
-    UNREADABLE_CREDENTIAL_MESSAGE,
-)
+from app.services.envelope.data_keys import forget_cached, rewrap_all
+from app.services.envelope.kek import KekError, current_kek
+from app.services.envelope.sealing import CREDENTIAL_OPENED_AUDIT
+from app.services.mcp.connector_credential_store import ConnectorCredentialStore
+from app.services.mcp.credential_vault import UNREADABLE_CREDENTIAL_MESSAGE
 from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from tests.helpers import TEST_CREDENTIAL_KEY, captured_wide_event, emitted_log_records
@@ -185,14 +183,14 @@ async def test_after_a_kek_rotation_a_rewrap_keeps_every_sealed_value_readable(
     store = MCPTokenStore(user_id)
     await store.store_bearer_token("github", TOKEN)
     sealed = (await _raw(pg_engine, user_id, "github"))["access_token"]
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEYS", {2: KEY_2})
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY_ID", 2)
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEYS", {2: KEY_2})
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY_ID", 2)
     forget_cached()
 
     async with captured_wide_event() as event:
         assert await store.get_bearer_token("github", RUN) == TOKEN
     assert await rewrap_all(current_kek(), apply=True) >= 1
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", None)
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY", None)
     forget_cached()
 
     assert [a["key_id"] for a in _audits(event)] == [1]
@@ -205,9 +203,9 @@ async def test_a_dropped_kek_key_before_a_rewrap_leaves_the_data_key_unopenable(
 ) -> None:
     store = MCPTokenStore(user_id)
     await store.store_bearer_token("github", TOKEN)
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", None)
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEYS", {2: KEY_2})
-    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY_ID", 2)
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY", None)
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEYS", {2: KEY_2})
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY_ID", 2)
     forget_cached()
 
     with pytest.raises(KekError, match="no longer has"):
