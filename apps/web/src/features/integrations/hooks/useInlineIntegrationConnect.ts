@@ -2,6 +2,10 @@
 
 import { useCallback, useState } from "react";
 
+import {
+  connectOutcomeMessage,
+  useConnectAttempt,
+} from "@/features/integrations/hooks/useConnectAttempt";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import type {
   ConnectIntegrationOutcome,
@@ -21,17 +25,19 @@ export function useInlineIntegrationConnect(
   accountId?: string,
 ) {
   const { connectIntegrationWithoutToast } = useIntegrations();
-  const [phase, setPhase] = useState<ConnectPhase>("idle");
+  const attempt = useConnectAttempt();
+  const [connected, setConnected] = useState(false);
   const [toolsCount, setToolsCount] =
     useState<ConnectIntegrationOutcome["toolsCount"]>(null);
   const [accountLabel, setAccountLabel] =
     useState<ConnectIntegrationOutcome["accountLabel"]>(null);
-  const [error, setError] = useState<string | undefined>();
+
+  const { start, settle, fail } = attempt;
 
   const connect = useCallback(
     async (credentials?: KeyCredentials) => {
-      setPhase("connecting");
-      setError(undefined);
+      setConnected(false);
+      start();
       try {
         const result = await connectIntegrationWithoutToast(integrationId, {
           ...credentials,
@@ -40,27 +46,48 @@ export function useInlineIntegrationConnect(
         if (result.status === "connected") {
           setToolsCount(result.toolsCount);
           setAccountLabel(result.accountLabel);
-          setPhase("connected");
+          setConnected(true);
+          settle();
         } else if (result.status === "redirecting") {
           // OAuth: the browser is navigating away; leave the button spinning.
         } else {
-          setPhase("failed");
-          setError(`Connection failed: ${result.status}`);
+          fail(connectOutcomeMessage(result));
         }
       } catch (e) {
-        setPhase("failed");
-        setError(e instanceof Error ? e.message : "Connection failed");
+        fail(e);
       }
     },
-    [connectIntegrationWithoutToast, integrationId, accountId],
+    [
+      connectIntegrationWithoutToast,
+      integrationId,
+      accountId,
+      start,
+      settle,
+      fail,
+    ],
   );
 
   /** A CLI sign-in the server finished: the same outcome as a key that connected. */
-  const signedIn = useCallback((label: string) => {
-    setAccountLabel(label);
-    setError(undefined);
-    setPhase("connected");
-  }, []);
+  const signedIn = useCallback(
+    (label: string) => {
+      setAccountLabel(label);
+      setConnected(true);
+      settle();
+    },
+    [settle],
+  );
 
-  return { phase, toolsCount, accountLabel, error, connect, signedIn };
+  let phase: ConnectPhase = "idle";
+  if (connected) phase = "connected";
+  else if (attempt.pending) phase = "connecting";
+  else if (attempt.error) phase = "failed";
+
+  return {
+    phase,
+    toolsCount,
+    accountLabel,
+    error: attempt.error ?? undefined,
+    connect,
+    signedIn,
+  };
 }

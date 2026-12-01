@@ -1,9 +1,6 @@
 "use client";
 
 import type { MyIntegrationItem } from "@shared/api/generated";
-import { IntegrationSidebar } from "@/components/layout/sidebar/right-variants/IntegrationSidebar";
-import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
-
 import {
   draftedConnector,
   GITHUB_CLI,
@@ -11,7 +8,9 @@ import {
   STRIPE_SDK,
   withdrawnConnector,
   withStatus,
-} from "./fixtures";
+} from "@/__tests__/fixtures/connectors";
+import { IntegrationSidebar } from "@/components/layout/sidebar/right-variants/IntegrationSidebar";
+import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { GalleryCell, GallerySection } from "./GalleryCell";
 
 /** The sidebar wired to the cell's own integrations hook, as the integrations page wires it. */

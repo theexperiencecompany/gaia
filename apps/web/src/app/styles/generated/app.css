@@ -635,6 +635,7 @@
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/hooks/useBearerTokenModal.ts";
 @source "../../../features/integrations/hooks/useCliLogin.ts";
+@source "../../../features/integrations/hooks/useConnectAttempt.ts";
 @source "../../../features/integrations/hooks/useConnectLinkPreview.ts";
 @source "../../../features/integrations/hooks/useInlineIntegrationConnect.ts";
 @source "../../../features/integrations/hooks/useIntegrationAccounts.ts";

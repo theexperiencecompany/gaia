@@ -1,17 +1,16 @@
 "use client";
 
+import {
+  REST_WRITE_APPROVAL,
+  RUN_CONNECTOR_CALL,
+  SDK_SCRIPT_APPROVAL,
+} from "@/__tests__/fixtures/connectors";
 import ApprovalRequestSection from "@/features/chat/components/bubbles/bot/ApprovalRequestSection";
 import {
   type ApprovalReceipt,
   ToolCallRow,
 } from "@/features/chat/components/bubbles/bot/ToolCallRow";
 import { APPROVAL_COPY } from "@/features/chat/constants/approvalCopy";
-
-import {
-  REST_WRITE_APPROVAL,
-  RUN_CONNECTOR_CALL,
-  SDK_SCRIPT_APPROVAL,
-} from "./fixtures";
 import { GalleryCell, GallerySection } from "./GalleryCell";
 
 const SETTLED_ROWS: { state: string; outcome?: ApprovalReceipt }[] = [
