@@ -8,6 +8,7 @@ sign-in sends the sign-in link and relays the code the user pastes back to the l
 
 import asyncio
 from datetime import UTC, datetime
+import uuid
 
 from pydantic import BaseModel
 
@@ -179,20 +180,28 @@ async def take_login_reply(conversation_id: str, user_id: str, text: str) -> int
     """Answer a message that replies to a waiting sign-in with the seq of what it told, else None.
 
     No CLI states a fixed shape for its code (supabase 3.4.0 ensure-login.ts only requires it
-    non-empty, flyctl 0.5.19 trims an opaque string), so while a sign-in waits a one-word reply is
-    the code and the CLI's refusal comes back as a wrong code. The exact word CANCEL_REPLY cancels;
-    anything else is a normal message and the sign-in stays pending. A taken reply is never logged as the user's message.
+    non-empty, flyctl 0.5.19 trims an opaque string), so a one-word reply is the code and the exact
+    word CANCEL_REPLY cancels. A longer reply may hold the code, so it is held back and the user is
+    asked to send the code alone. A taken reply is never logged as the user's message.
     """
     pending = await _pending(conversation_id)
-    reply = text.strip()
-    cancelling = reply.casefold() == CANCEL_REPLY
-    if pending is None or not (cancelling or len(reply.split()) == 1):
+    words = text.split()
+    if pending is None or not words:
         return None
     before = await login_status(user_id, pending.connector_id)
     if before is None or before.session_id != pending.session_id or not login_is_live(before):
         await redis_cache.delete(_pending_key(conversation_id))
         return None
-    if cancelling:
+    if len(words) > 1:
+        return await log_notice(
+            conversation_id,
+            user_id,
+            f"connector-login:{pending.session_id}:alone:{uuid.uuid4().hex}",
+            f"Send the {pending.name} code on its own, with nothing else in the message, "
+            f"or reply {CANCEL_REPLY}.",
+        )
+    [reply] = words
+    if reply.casefold() == CANCEL_REPLY:
         await cancel_login(user_id, pending.connector_id)
     else:
         pending = pending.model_copy(update={"attempts": pending.attempts + 1})
