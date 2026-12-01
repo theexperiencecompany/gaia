@@ -1,7 +1,6 @@
 """Each user's data key: made on first need, stored wrapped by the KEK, unwrapped into a short cache."""
 
 from datetime import UTC, datetime
-import secrets
 
 from cachetools import TTLCache
 from sqlalchemy import delete, select
@@ -10,7 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.constants.log_tags import LogTag
 from app.db.postgresql import get_db_session
 from app.models.vault_db_models import UserDataKey
-from app.services.envelope.cipher import SECRET_BYTES, DataKey
+from app.services.envelope.cipher import DataKey
 from app.services.envelope.kek import (
     DataKeyOwner,
     KekError,
@@ -22,7 +21,7 @@ from shared.py.wide_events import log
 
 DATA_KEY_VERSION = 1
 # beats a KMS round trip per decrypt; a re-wrap or an account deletion clears the user's entry
-_CACHE_TTL_SECONDS = 300
+_CACHE_TTL_SECONDS = 60 * 60
 _CACHE_MAX_USERS = 1024
 _cache: TTLCache[str, DataKey] = TTLCache(maxsize=_CACHE_MAX_USERS, ttl=_CACHE_TTL_SECONDS)
 
@@ -54,8 +53,7 @@ async def data_key(user_id: str) -> DataKey:
     async with get_db_session() as session:
         row = await session.get(UserDataKey, user_id)
         if row is None:
-            fresh = secrets.token_bytes(SECRET_BYTES)
-            wrapped = await kek.wrap(DataKeyOwner(user_id, DATA_KEY_VERSION), fresh)
+            _, wrapped = await kek.new_data_key(DataKeyOwner(user_id, DATA_KEY_VERSION))
             # Two first seals at once: one insert lands, both read back the one that did.
             await session.execute(
                 insert(UserDataKey)

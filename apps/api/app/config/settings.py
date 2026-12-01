@@ -611,11 +611,11 @@ class Settings(BrowserHostSettings):
         default=1,
         validation_alias=AliasChoices("MCP_ENCRYPTION_KEY_ID", "CREDENTIAL_ENCRYPTION_KEY_ID"),
     )
-    # An Infisical KMS key id: when set, it is the KEK and never leaves Infisical (GAIA Cloud).
-    VAULT_KMS_KEY_ID: str | None = None
-    INFISICAL_HOST: str = "https://app.infisical.com"
-    INFISICAL_MACHINE_IDENTITY_CLIENT_ID: str | None = None
-    INFISICAL_MACHINE_IDENTITY_CLIENT_SECRET: str | None = None
+    # GAIA Cloud's KEK: one AWS KMS symmetric key, reached by an IAM user allowed only
+    # Encrypt, Decrypt and GenerateDataKey on it. Unset on a self-host, which uses the env ring.
+    VAULT_KMS_KEY_ARN: str | None = None
+    VAULT_KMS_ACCESS_KEY_ID: str | None = None
+    VAULT_KMS_SECRET_ACCESS_KEY: str | None = None
     VERCEL_MCP_CLIENT_ID: str | None = None
     NOTION_MCP_CLIENT_ID: str | None = None
     NOTION_MCP_CLIENT_SECRET: str | None = None

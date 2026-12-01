@@ -7,7 +7,9 @@ from unittest.mock import patch
 
 from pydantic import SecretStr
 import pytest
+from sqlalchemy import Column, Delete, Select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.sql import functions
 
 from app.constants.vault import VAULT_MAX_ITEMS_PER_USER
 from app.models.vault_db_models import VaultGrant, VaultItem, VaultItemKind
@@ -25,7 +27,7 @@ from app.services.vault.items import (
     touch_used,
     update_item,
 )
-from tests.fake_db import FakeSession, session_in
+from tests.fake_db import FakeSession, session_in, where_terms
 
 MODULE = "app.services.vault.items"
 USER = "u1"
@@ -164,7 +166,7 @@ def test_a_response_marks_a_note_as_holding_no_other_value() -> None:
 
 
 async def test_a_new_item_seals_each_value_into_its_own_cell_and_is_saved_for_its_user() -> None:
-    session = _Session(scalars=[0])
+    session = _Session(results=[[0]])
     request = CreateVaultItemRequest(
         name="  GitHub  ",
         kind=VaultItemKind.LOGIN,
@@ -201,7 +203,7 @@ async def test_a_new_item_seals_each_value_into_its_own_cell_and_is_saved_for_it
 
 
 async def test_a_new_item_is_typed_on_its_host_alone_unless_the_user_opts_in() -> None:
-    session = _Session(scalars=[0])
+    session = _Session(results=[[0]])
     request = CreateVaultItemRequest(
         name="GitHub", kind=VaultItemKind.LOGIN, hosts=["github.com"], secret=SecretStr("pw")
     )
@@ -215,7 +217,7 @@ async def test_a_new_item_is_typed_on_its_host_alone_unless_the_user_opts_in() -
 
 
 async def test_a_blank_username_is_stored_as_nothing() -> None:
-    session = _Session(scalars=[None])
+    session = _Session(results=[[0]])
     request = CreateVaultItemRequest(
         name="Key",
         kind=VaultItemKind.API_KEY,
@@ -267,7 +269,7 @@ async def test_a_2fa_key_that_is_not_base32_is_refused(written: str) -> None:
 
 
 async def test_a_2fa_key_may_carry_base32_padding() -> None:
-    session = _Session(scalars=[0])
+    session = _Session(results=[[0]])
     request = CreateVaultItemRequest(
         name="GitHub",
         kind=VaultItemKind.LOGIN,
@@ -285,9 +287,9 @@ async def test_a_2fa_key_may_carry_base32_padding() -> None:
 async def test_the_vault_holds_a_bounded_number_of_items_per_user() -> None:
     request = CreateVaultItemRequest(name="Key", kind=VaultItemKind.API_KEY, secret=SecretStr("sk"))
 
-    with _sealing(), session_in(MODULE, _Session(scalars=[VAULT_MAX_ITEMS_PER_USER - 1])):
+    with _sealing(), session_in(MODULE, _Session(results=[[VAULT_MAX_ITEMS_PER_USER - 1]])):
         await create_item(USER, request)
-    session = _Session(scalars=[VAULT_MAX_ITEMS_PER_USER])
+    session = _Session(results=[[VAULT_MAX_ITEMS_PER_USER]])
     with _sealing(), session_in(MODULE, session):
         with pytest.raises(VaultItemInvalidError) as full:
             await create_item(USER, request)
@@ -297,7 +299,7 @@ async def test_the_vault_holds_a_bounded_number_of_items_per_user() -> None:
 
 
 async def test_a_name_the_user_already_has_is_refused_by_name() -> None:
-    session = _Session(scalars=[0])
+    session = _Session(results=[[0]])
     session.commit_error = IntegrityError("insert", {}, Exception("duplicate"))
     request = CreateVaultItemRequest(
         name=" Key ", kind=VaultItemKind.API_KEY, secret=SecretStr("sk")
@@ -519,7 +521,7 @@ async def test_a_username_cannot_be_added_to_or_saved_with_an_api_key() -> None:
     created = CreateVaultItemRequest(
         name="Key", kind=VaultItemKind.API_KEY, secret=SecretStr("sk"), username="me"
     )
-    with _sealing(), session_in(MODULE, _Session(scalars=[0])):
+    with _sealing(), session_in(MODULE, _Session(results=[[0]])):
         with pytest.raises(VaultItemInvalidError, match="no username or 2FA"):
             await create_item(USER, created)
 
@@ -527,3 +529,79 @@ async def test_a_username_cannot_be_added_to_or_saved_with_an_api_key() -> None:
     with _sealing(), session_in(MODULE, _Session(objects=[(VaultItem, "item-1", key)])):
         with pytest.raises(VaultItemInvalidError, match="no username or 2FA"):
             await update_item(USER, "item-1", UpdateVaultItemRequest(username="me"))
+
+
+# The queries' meaning, read from their expressions: each one is scoped to its user or item.
+
+
+async def test_the_item_count_a_new_item_is_held_to_counts_only_the_users_own_items() -> None:
+    session = _Session(results=[[0]])
+
+    with _sealing(), session_in(MODULE, session):
+        await create_item(
+            USER,
+            CreateVaultItemRequest(name="Key", kind=VaultItemKind.API_KEY, secret=SecretStr("sk")),
+        )
+
+    [counted] = session.executed
+    assert isinstance(counted, Select)
+    assert where_terms(counted) == {("vault_items.user_id", "eq", USER)}
+    [column] = counted.selected_columns
+    assert isinstance(column, functions.count)
+
+
+async def test_taking_a_host_off_deletes_only_that_items_grants_on_that_host() -> None:
+    item = _item(hosts=["a.com", "b.com"])
+    session = _Session(objects=[(VaultItem, "item-1", item)], results=[[], [_grant(1, "a.com")]])
+
+    with _sealing(), session_in(MODULE, session):
+        await update_item(USER, "item-1", UpdateVaultItemRequest(hosts=["a.com"]))
+
+    removal, read = session.executed
+    assert isinstance(removal, Delete)
+    assert removal.entity_description["entity"] is VaultGrant
+    assert where_terms(removal) == {
+        ("vault_grants.item_id", "eq", "item-1"),
+        ("vault_grants.scope", "in_op", ("b.com",)),
+    }
+    assert where_terms(read) == {("vault_grants.item_id", "in_op", ("item-1",))}
+    assert isinstance(read, Select)
+    assert _entities(read) == [VaultGrant]
+
+
+async def test_the_list_reads_only_the_users_items_by_name_and_only_their_grants() -> None:
+    session = _Session(results=[[_item(), _item(id="item-2", name="OpenAI")], []])
+
+    with session_in(MODULE, session):
+        await list_items(USER)
+
+    items_query, grants_query = session.executed
+    assert isinstance(items_query, Select)
+    assert where_terms(items_query) == {("vault_items.user_id", "eq", USER)}
+    assert _entities(items_query) == [VaultItem]
+    assert [_operand_name(c) for c in items_query._order_by_clauses] == ["vault_items.name"]
+    assert where_terms(grants_query) == {("vault_grants.item_id", "in_op", ("item-1", "item-2"))}
+
+
+async def test_an_item_is_found_by_name_only_among_the_users_own_case_blind() -> None:
+    session = _Session(results=[[]])
+
+    with session_in(MODULE, session):
+        await find_item(USER, "  GitHub ")
+
+    [query] = session.executed
+    assert where_terms(query) == {
+        ("vault_items.user_id", "eq", USER),
+        ("lower(vault_items.name)", "eq", "github"),
+    }
+    assert isinstance(query, Select)
+    assert _entities(query) == [VaultItem]
+
+
+def _operand_name(clause: object) -> str:
+    assert isinstance(clause, Column)
+    return f"{clause.table.name}.{clause.name}"
+
+
+def _entities(query: Select[tuple[object, ...]]) -> list[object]:
+    return [description["entity"] for description in query.column_descriptions]

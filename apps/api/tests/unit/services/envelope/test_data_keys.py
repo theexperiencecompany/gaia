@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+import secrets
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -31,6 +32,10 @@ class _Kek:
         self.key_id = key_id
         self.wrapped: list[tuple[DataKeyOwner, bytes]] = []
         self.unwrapped: list[tuple[DataKeyOwner, str]] = []
+
+    async def new_data_key(self, owner: DataKeyOwner) -> tuple[bytes, str]:
+        fresh = secrets.token_bytes(32)
+        return fresh, await self.wrap(owner, fresh)
 
     async def wrap(self, owner: DataKeyOwner, data_key: bytes) -> str:
         self.wrapped.append((owner, data_key))
@@ -73,7 +78,7 @@ async def test_an_existing_data_key_is_unwrapped_for_its_owner_and_then_served_f
 
 
 async def test_a_data_key_wrapped_by_another_kek_is_refused_naming_both() -> None:
-    session = FakeSession(objects=[(UserDataKey, "u1", _row(kek="infisical"))])
+    session = FakeSession(objects=[(UserDataKey, "u1", _row(kek="aws"))])
 
     with (
         patch(f"{MODULE}.current_kek", return_value=_Kek()),
@@ -83,7 +88,7 @@ async def test_a_data_key_wrapped_by_another_kek_is_refused_naming_both() -> Non
         await data_key("u1")
 
     assert str(refused.value) == (
-        "u1's data key is wrapped by the infisical KEK, but this deployment wraps with env: "
+        "u1's data key is wrapped by the aws KEK, but this deployment wraps with env: "
         "re-wrap it (scripts/vault_rewrap.py) before using it"
     )
 

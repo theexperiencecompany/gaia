@@ -9,8 +9,11 @@ from contextlib import asynccontextmanager, contextmanager
 from typing import Any
 from unittest.mock import patch
 
+from sqlalchemy import Column
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.sql import ClauseElement
+from sqlalchemy.sql.elements import BinaryExpression, BindParameter, BooleanClauseList
+from sqlalchemy.sql.functions import Function
 
 
 class _Scalars:
@@ -36,6 +39,10 @@ class Result:
 
     def scalar_one_or_none(self) -> object | None:
         return self._rows[0] if self._rows else None
+
+    def scalar_one(self) -> object:
+        [row] = self._rows
+        return row
 
 
 class FakeSession:
@@ -104,3 +111,37 @@ def sql_params(statement: ClauseElement) -> dict[str, object]:
 def sql_text(statement: ClauseElement) -> str:
     """Return the statement's SQL on one line."""
     return " ".join(str(statement.compile(dialect=postgresql.dialect())).split())
+
+
+#: One WHERE term as (column, operator, value): ("vault_items.user_id", "eq", "u1").
+WhereTerm = tuple[str, str, object]
+
+
+def _operand(expression: object) -> str:
+    if isinstance(expression, Column):
+        return f"{expression.table.name}.{expression.name}"
+    if isinstance(expression, Function):
+        [inner] = list(expression.clauses)
+        return f"{expression.name}({_operand(inner)})"
+    raise TypeError(f"not a column or a function of one: {expression!r}")
+
+
+def where_terms(statement: object) -> set[WhereTerm]:
+    """Return a statement's WHERE as the set of terms it ANDs, read from the expression, not its SQL."""
+    clause = getattr(statement, "whereclause", None)
+    if clause is None:
+        return set()
+    terms = list(clause.clauses) if isinstance(clause, BooleanClauseList) else [clause]
+    found: set[WhereTerm] = set()
+    for term in terms:
+        if not isinstance(term, BinaryExpression) or not isinstance(term.right, BindParameter):
+            raise TypeError(f"not a column compared with a value: {term!r}")
+        value = term.right.value
+        found.add(
+            (
+                _operand(term.left),
+                term.operator.__name__,
+                tuple(value) if isinstance(value, list) else value,
+            )
+        )
+    return found

@@ -24,6 +24,8 @@ from app.services.envelope.sealing import seal
 from app.services.vault.kinds import VAULT_KIND_RULES, SiteRule
 from shared.py.wide_events import log
 
+_BASE32 = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567=")
+
 
 class VaultItemInvalidError(ValueError):
     """An item breaks a vault rule; the message is the user's copy."""
@@ -89,7 +91,7 @@ async def _seal_values(item: VaultItem, values: VaultItemValues) -> None:
 def _totp_seed(written: str) -> str:
     """Return a TOTP seed as base32 without spaces; raise VaultItemInvalidError when it is not one."""
     seed = written.replace(" ", "").upper()
-    if not seed or any(char not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567=" for char in seed):
+    if not seed or any(char not in _BASE32 for char in seed):
         raise VaultItemInvalidError(
             "The 2FA setup key should be the letters and digits the site shows."
         )
@@ -119,10 +121,12 @@ async def create_item(user_id: str, request: CreateVaultItemRequest) -> VaultIte
     )
     await _seal_values(item, request)
     async with get_db_session() as session:
-        count = await session.scalar(
-            select(func.count()).select_from(VaultItem).where(VaultItem.user_id == user_id)
-        )
-        if (count or 0) >= VAULT_MAX_ITEMS_PER_USER:
+        count = (
+            await session.execute(
+                select(func.count()).select_from(VaultItem).where(VaultItem.user_id == user_id)
+            )
+        ).scalar_one()
+        if count >= VAULT_MAX_ITEMS_PER_USER:
             raise VaultItemInvalidError(
                 f"The vault holds at most {VAULT_MAX_ITEMS_PER_USER} items."
             )

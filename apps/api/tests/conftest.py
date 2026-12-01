@@ -359,7 +359,7 @@ def credential_key(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY", TEST_CREDENTIAL_KEY)
     monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEYS", {})
     monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY_ID", 1)
-    monkeypatch.setattr(settings, "VAULT_KMS_KEY_ID", None)
+    monkeypatch.setattr(settings, "VAULT_KMS_KEY_ARN", None)
     forget_cached()
     if "pg_engine" not in request.fixturenames:
         monkeypatch.setattr("app.services.envelope.sealing.data_key", memory_data_key)
