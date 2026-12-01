@@ -2,7 +2,9 @@
 
 import pytest
 
-from app.models.connector_models import KeyMethodCard
+from app.models.connector_cards import (
+    KeyMethodCard,
+)
 from app.schemas.integrations.responses import PublicIntegrationDetailResponse
 
 

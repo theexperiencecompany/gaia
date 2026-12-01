@@ -97,12 +97,13 @@ async def test_a_use_moves_the_snapshot_to_the_back_of_the_eviction_line(
     assert await _index() == {"k1": {"snapshot_id": "snap-k1", "used_at": _NOW}}
 
 
-async def test_the_second_of_two_concurrent_installs_deletes_its_own_snapshot(
+async def test_the_second_of_two_concurrent_installs_deletes_its_own_snapshot_and_gets_the_first(
     deleted: list[dict[str, Any]],
 ) -> None:
-    await install_cache.store("k1", "snap-first", _ACCESS)
-    await install_cache.store("k1", "snap-second", _ACCESS)
+    first = await install_cache.store("k1", "snap-first", _ACCESS)
+    second = await install_cache.store("k1", "snap-second", _ACCESS)
 
+    assert (first, second) == ("snap-first", "snap-first")
     assert await install_cache.lookup("k1") == "snap-first"
     assert deleted == [
         {"snapshot_id": "snap-second", "api_key": _ACCESS.api_key, "domain": _ACCESS.domain}
@@ -177,3 +178,23 @@ async def test_dropping_an_unusable_snapshot_forgets_it_and_deletes_what_e2b_hol
 
     assert sorted(await _index()) == ["k2"]
     assert [call["snapshot_id"] for call in deleted] == ["snap-k1"]
+
+
+async def test_a_loser_whose_winner_vanished_meanwhile_indexes_its_own_snapshot(
+    deleted: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await install_cache.store("k1", "snap-first", _ACCESS)
+    real_lookup = install_cache.lookup
+
+    async def winner_dropped(key: str) -> str | None:
+        await install_cache.drop(key, "snap-first", _ACCESS)
+        return await real_lookup(key)
+
+    monkeypatch.setattr(install_cache, "lookup", winner_dropped)
+
+    kept = await install_cache.store("k1", "snap-second", _ACCESS)
+
+    monkeypatch.setattr(install_cache, "lookup", real_lookup)
+    assert kept == "snap-second"
+    assert await install_cache.lookup("k1") == "snap-second"
+    assert [d["snapshot_id"] for d in deleted] == ["snap-first"]

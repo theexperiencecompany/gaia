@@ -18,7 +18,7 @@ from app.services.connectors.docker_egress import (
     sweep_expired,
 )
 from app.services.sandbox.local_sandbox import LocalSandboxError
-from app.utils.url_safety import _assert_ip_public
+from app.utils.url_safety import NEVER_DIALED_RANGES, _assert_ip_public
 from tests.unit.services.connectors.conftest import FROZEN_NOW, FakeDocker
 
 
@@ -239,18 +239,20 @@ async def test_a_sweep_that_cannot_list_says_which_kind(fake_docker: FakeDocker)
     assert str(failed.value) == "docker network ls failed: daemon down"
 
 
-_NON_PUBLIC = "acl non_public dst " + " ".join(CONNECTOR_NON_PUBLIC_RANGES)
+def _denied(ranges: tuple[str, ...]) -> str:
+    return f"acl denied_addresses dst {' '.join(ranges)}\nhttp_access deny denied_addresses\n"
 
 
 def test_a_script_install_proxy_reaches_any_host_but_never_a_non_public_address() -> None:
-    config = squid_config(EgressRules((), plain_http=True, any_public_host=True))
+    config = squid_config(
+        EgressRules((), plain_http=True, any_host=True, denied_ranges=CONNECTOR_NON_PUBLIC_RANGES)
+    )
 
     assert config == (
         "http_port 3128\n"
         "acl connect_method method CONNECT\n"
         "acl https_port port 443\n"
-        f"{_NON_PUBLIC}\n"
-        "http_access deny non_public\n"
+        f"{_denied(CONNECTOR_NON_PUBLIC_RANGES)}"
         "http_access allow connect_method https_port\n"
         "acl fetch_method method GET HEAD\n"
         "acl http_port port 80\n"
@@ -258,27 +260,40 @@ def test_a_script_install_proxy_reaches_any_host_but_never_a_non_public_address(
     )
 
 
-def test_a_users_own_host_is_let_through_only_at_a_public_address() -> None:
+def test_denied_ranges_are_refused_before_any_host_is_let_through() -> None:
     hosts = ("gitlab.com", "gitlab.mycompany.com")
 
-    config = squid_config(EgressRules(hosts, public_only=("gitlab.mycompany.com",)))
+    config = squid_config(EgressRules(hosts, denied_ranges=NEVER_DIALED_RANGES))
 
     assert config == (
         "http_port 3128\n"
         "acl connect_method method CONNECT\n"
         "acl https_port port 443\n"
-        f"{_NON_PUBLIC}\n"
-        r"acl user_hosts dstdom_regex -n -i ^gitlab\.mycompany\.com$"
-        "\n"
-        "http_access deny user_hosts non_public\n"
+        f"{_denied(NEVER_DIALED_RANGES)}"
         r"acl allowed_hosts dstdom_regex -n -i ^gitlab\.com$ ^gitlab\.mycompany\.com$"
         "\n"
         "http_access allow connect_method https_port allowed_hosts\n" + _LOCKDOWN
     )
 
 
-def test_a_call_with_no_user_host_names_no_address_range() -> None:
-    assert "non_public" not in squid_config(EgressRules(("api.github.com",)))
+def test_rules_with_no_denied_range_name_no_address_acl() -> None:
+    assert "denied_addresses" not in squid_config(EgressRules(("api.github.com",)))
+
+
+@pytest.mark.parametrize(
+    "address", ["169.254.169.254", "fd00:ec2::254", "fe80::1", "0.0.0.1", "::"]
+)
+def test_the_never_dialed_ranges_hold_every_metadata_and_link_local_address(address: str) -> None:
+    ip = ipaddress.ip_address(address)
+
+    assert any(ip in ipaddress.ip_network(net) for net in NEVER_DIALED_RANGES)
+
+
+@pytest.mark.parametrize("address", ["10.0.0.5", "192.168.1.10", "127.0.0.1", "::1", "fd00::1"])
+def test_the_never_dialed_ranges_leave_a_lan_address_reachable(address: str) -> None:
+    ip = ipaddress.ip_address(address)
+
+    assert not any(ip in ipaddress.ip_network(net) for net in NEVER_DIALED_RANGES)
 
 
 @pytest.mark.parametrize(

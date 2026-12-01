@@ -1,8 +1,8 @@
 "use client";
 
+import { CLI_LOGIN_CELLS } from "@/__tests__/fixtures/connectorCliLogins";
+import { GITHUB_CLI } from "@/__tests__/fixtures/connectors";
 import { type CardCell, ConnectorCards } from "./ConnectorCards";
-import { CLI_LOGIN_CELLS } from "./cliLoginFixtures";
-import { GITHUB_CLI } from "./fixtures";
 import { GallerySection } from "./GalleryCell";
 
 const ASK = "Connect the GitHub CLI so I can check the failing Actions run.";

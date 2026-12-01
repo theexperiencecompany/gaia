@@ -33,6 +33,7 @@ from app.services.device.device_service import (
     list_devices as list_devices_service,
 )
 from app.services.integrations.connect_by_name import connect_by_name
+from app.services.integrations.connect_request import request_integration_connection
 from app.services.integrations.integration_search import (
     find_integrations as find_integrations_service,
 )
@@ -46,7 +47,6 @@ from app.templates.docstrings.integration_tool_docs import (
     RUN_ON_DEVICE,
 )
 from app.utils.device_onboarding import request_device_approval, request_device_onboarding
-from app.utils.integration_checker import request_integration_connection
 from shared.py.wide_events import log
 
 

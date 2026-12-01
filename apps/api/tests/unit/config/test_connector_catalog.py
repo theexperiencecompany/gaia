@@ -6,7 +6,13 @@ from app.config.connector_catalog import CONNECTOR_CATALOG, _entry as catalog_en
 from app.config.connector_catalog.row import CatalogRow
 from app.config.oauth_config import OAUTH_INTEGRATIONS, get_integration_by_id
 from app.models.connector_auth import AuthKind
-from app.models.connector_models import ConnectorKind, ConnectorSpec, PackageManager
+from app.models.connector_models import (
+    ConnectorKind,
+    ConnectorSpec,
+)
+from app.models.connector_packages import (
+    PackageManager,
+)
 from app.models.oauth_models import OAuthIntegration
 from app.services.connectors.commands import plan_call
 from app.services.connectors.connect import extract_identity

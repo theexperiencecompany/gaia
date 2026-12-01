@@ -13,7 +13,10 @@ import re
 
 from pydantic import BaseModel
 
-from app.models.connector_models import InstallPackage, PackageManager
+from app.models.connector_packages import (
+    InstallPackage,
+    PackageManager,
+)
 
 CONNECTOR_LOCK_DIR = Path(__file__).resolve().parents[2] / "config" / "connector_catalog" / "locks"
 NPM_PACKAGE_JSON = "package.json"

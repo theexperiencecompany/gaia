@@ -7,7 +7,7 @@ A runner also hosts a CLI's own login, live, so the user can approve it.
 """
 
 import asyncio
-from collections.abc import Iterable, Mapping
+from collections.abc import Awaitable, Iterable, Mapping
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -15,12 +15,16 @@ import time
 from typing import Final, Protocol
 
 from app.constants.connectors import (
+    CONNECTOR_INSTALL_TIMEOUT_SECONDS,
     CONNECTOR_RAW_OUTPUT_MAX_BYTES,
+    CONNECTOR_RUNNER_SLACK_SECONDS,
     MAX_CAPTURE_BYTES,
     MAX_CAPTURE_FILES,
 )
+from app.constants.log_tags import LogTag
 from app.constants.sandbox import SANDBOX_USER_HOME
-from app.models.connector_models import InstallPackage
+from app.models.connector_packages import InstallPackage
+from shared.py.wide_events import log
 
 # A call runs in an empty directory, never in the home that holds its login: wrangler's account
 # calls fail with a connection error when its working directory is its home.
@@ -28,6 +32,11 @@ CONNECTOR_CALL_WORKDIR: Final = f"{SANDBOX_USER_HOME}/work"
 
 # Files read back from a runner, by the ~/ path the spec names them with.
 CapturedFiles = dict[str, bytes]
+
+
+def run_lifetime_seconds(timeout_seconds: int) -> int:
+    """Return how long a run holds its runner and slot: the install, the call or login, and slack."""
+    return CONNECTOR_INSTALL_TIMEOUT_SECONDS + timeout_seconds + CONNECTOR_RUNNER_SLACK_SECONDS
 
 
 @dataclass(frozen=True)
@@ -51,13 +60,15 @@ class RunRequest:
     timeout_seconds: int
     # A script install downloads from wherever it names: its phase reaches any public host.
     install_open: bool = False
-    # The call hosts the user supplied: reached only while they resolve to public addresses.
-    user_hosts: tuple[str, ...] = ()
     # Present only during the call phase, never during install.
     env: Mapping[str, str] = field(default_factory=dict, repr=False)
     files: tuple[RunnerFile, ...] = field(default=(), repr=False)
     # ~/ files or dirs read back after the call: a CLI keeps its login current in them.
     capture_paths: tuple[str, ...] = ()
+
+    @property
+    def lifetime_seconds(self) -> int:
+        return run_lifetime_seconds(self.timeout_seconds)
 
 
 class RunnerKind(StrEnum):
@@ -175,7 +186,6 @@ class LoginOutput:
 
     def __init__(self) -> None:
         self._queue: asyncio.Queue[str | None] = asyncio.Queue()
-        self._exited = False  # pragma: no mutate — None reads as False the same
 
     def add(self, text: str) -> None:
         if text:
@@ -185,20 +195,18 @@ class LoginOutput:
         self._queue.put_nowait(None)
 
     async def read(self, timeout: float) -> str | None:
-        if self._exited:
-            return None
         try:
-            first = await asyncio.wait_for(self._queue.get(), timeout)
+            item = await asyncio.wait_for(self._queue.get(), timeout)
         except TimeoutError:
             return ""
         parts: list[str] = []
-        item: str | None = first
         while item is not None:
             parts.append(item)
             if self._queue.empty():
                 return "".join(parts)
             item = self._queue.get_nowait()
-        self._exited = True
+        # The exit stays queued, so every later read returns None at once.
+        self._queue.put_nowait(None)
         return "".join(parts) if parts else None
 
 
@@ -212,14 +220,13 @@ class CappedOutput:
         self.capped = False
 
     def add(self, text: str) -> None:
-        if self.capped or not text:  # pragma: no mutate — skips only empty parts
+        if self.capped:
             return
         encoded = text.encode()
         room = self._max_bytes - self._size
         if len(encoded) > room:
             # A cut mid-character drops the partial character rather than inventing one.
             self._parts.append(encoded[:room].decode(errors="ignore"))
-            self._size = self._max_bytes  # pragma: no mutate — never read once capped
             self.capped = True
             return
         self._parts.append(text)
@@ -260,3 +267,38 @@ def run_result(
 def failed_before_call(outcome: RunOutcome, reason: str, started: float) -> RunResult:
     """Build the result of a run that never reached the call, with the reason on stderr."""
     return run_result(outcome, None, CappedOutput(), capped(reason), started)
+
+
+def install_timed_out(deadline_seconds: int, started: float) -> RunResult:
+    """Build the result of an install killed at its deadline."""
+    return failed_before_call(
+        RunOutcome.INSTALL_FAILED, f"install did not finish within {deadline_seconds}s", started
+    )
+
+
+def call_finished(
+    exit_code: int | None,
+    stdout: CappedOutput,
+    stderr: CappedOutput,
+    request: RunRequest,
+    started: float,
+    captured: CapturedFiles | None = None,
+) -> RunResult:
+    """Build a call's result; a None exit_code is a call killed at its deadline, which stderr says."""
+    if exit_code is None:
+        stderr.add(f"\nthe call did not finish within {request.timeout_seconds}s")
+        return run_result(RunOutcome.TIMEOUT, None, stdout, stderr, started)
+    outcome = RunOutcome.OK if exit_code == 0 else RunOutcome.EXIT_NONZERO
+    return run_result(outcome, exit_code, stdout, stderr, started, captured)
+
+
+async def capture_or_log(
+    reading: Awaitable[CapturedFiles], backend_errors: tuple[type[Exception], ...]
+) -> CapturedFiles | None:
+    """Read back what a finished call wrote; None when that fails, since the call's result stands."""
+    errors: tuple[type[Exception], ...] = (CaptureLimitError, *backend_errors)
+    try:
+        return await reading
+    except errors as error:
+        log.error(f"{LogTag.SANDBOX} connector capture failed", error=str(error))
+        return None

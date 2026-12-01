@@ -6,7 +6,10 @@ import subprocess
 import pytest
 
 from app.config.connector_catalog import CONNECTOR_CATALOG
-from app.models.connector_models import InstallPackage, PackageManager
+from app.models.connector_packages import (
+    InstallPackage,
+    PackageManager,
+)
 from app.services.connectors.install import install_script
 from app.services.connectors.locks import lock_dir, npm_lock, pip_lock, pip_pin_line
 

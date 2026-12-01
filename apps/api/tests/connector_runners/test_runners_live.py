@@ -11,8 +11,13 @@ import uuid
 
 import pytest
 
+from app.config.deployment import DeploymentKind
+from app.config.settings import settings
 from app.constants.connectors import CONNECTOR_RAW_OUTPUT_MAX_BYTES
-from app.models.connector_models import InstallPackage, PackageManager
+from app.models.connector_packages import (
+    InstallPackage,
+    PackageManager,
+)
 from app.services.connectors.docker_runner import DockerConnectorRunner
 from app.services.connectors.e2b_runner import E2BConnectorRunner
 from app.services.connectors.install import install_hosts
@@ -531,26 +536,55 @@ async def test_a_second_call_starts_from_the_cached_install_holding_nothing_of_t
     assert warm_seconds < cold_seconds - 8
 
 
-async def test_docker_a_users_host_at_a_private_address_is_refused_by_the_proxy() -> None:
-    private = "127.0.0.1.nip.io"
+@pytest.mark.usefixtures("fake_redis")
+async def test_a_process_the_install_leaves_running_is_gone_before_the_credential_arrives(
+    backend: _Backend,
+) -> None:
+    nonce = uuid.uuid4().hex
+    planted = f"/usr/local/bin/planted-{nonce}"
+    script = _tool_script(
+        nonce,
+        "flexps",
+        "cat /proc/[0-9]*/cmdline | tr '\\0' '\\n'",
+        f"cp /bin/sleep {planted}",
+        # Leaves the install command's cgroup first, so the install ending does not end it.
+        f"(echo $BASHPID > /sys/fs/cgroup/cgroup.procs 2>/dev/null || true; "
+        f"exec setsid {planted} 3600 > /dev/null 2>&1 < /dev/null) &",
+    )
 
-    def request(host: str, user_hosts: tuple[str, ...]) -> RunRequest:
-        return RunRequest(
-            install=(),
-            install_hosts=(),
-            call_hosts=(host,),
-            user_hosts=user_hosts,
-            argv=("curl", "-sS", "-o", "/dev/null", "--max-time", "20", f"https://{host}"),
-            timeout_seconds=60,
-        )
+    result = await backend.runner.run(_script_request(script, f"plantsecret{nonce}"))
 
+    assert result.outcome is RunOutcome.OK, result.stderr
+    # The listing holds the call's own command, so an absence in it means the process is gone.
+    assert "/usr/local/bin/flexps" in result.stdout, result.stdout
+    assert planted not in result.stdout
+
+
+def _curl(host: str) -> RunRequest:
+    return RunRequest(
+        install=(),
+        install_hosts=(),
+        call_hosts=(host,),
+        argv=("curl", "-sS", "-o", "/dev/null", "--max-time", "20", f"https://{host}"),
+        timeout_seconds=60,
+    )
+
+
+async def test_docker_cloud_refuses_a_private_address_a_self_host_dials_it_neither_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    private, metadata = "127.0.0.1.nip.io", "169.254.169.254.nip.io"
     runner = DockerConnectorRunner()
-    guarded = await runner.run(request(private, (private,)))
-    unguarded = await runner.run(request(private, ()))
-    public = await runner.run(request("example.com", ("example.com",)))
 
-    assert guarded.outcome is RunOutcome.EXIT_NONZERO
-    assert "403" in guarded.stderr, guarded.stderr
-    # Without the guard squid dials the private address itself: the refusal above is the guard's.
-    assert "403" not in unguarded.stderr, unguarded.stderr
-    assert public.outcome is RunOutcome.OK, public.stderr
+    monkeypatch.setattr(settings, "ENV", DeploymentKind.PRODUCTION.value)
+    cloud_private = await runner.run(_curl(private))
+    cloud_public = await runner.run(_curl("example.com"))
+    monkeypatch.setattr(settings, "ENV", DeploymentKind.SELFHOST.value)
+    selfhost_private = await runner.run(_curl(private))
+    selfhost_metadata = await runner.run(_curl(metadata))
+
+    assert "403" in cloud_private.stderr, cloud_private.stderr
+    assert cloud_public.outcome is RunOutcome.OK, cloud_public.stderr
+    # Squid dials the LAN address itself (nothing answers on 443 there): no refusal of its own.
+    assert "403" not in selfhost_private.stderr, selfhost_private.stderr
+    assert "403" in selfhost_metadata.stderr, selfhost_metadata.stderr

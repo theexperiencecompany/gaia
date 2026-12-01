@@ -25,7 +25,11 @@ from app.constants.connectors import (
     NPM_REGISTRY_HOSTS,
     PIP_REGISTRY_HOSTS,
 )
-from app.models.connector_models import CpuArch, InstallPackage, PackageManager
+from app.models.connector_packages import (
+    CpuArch,
+    InstallPackage,
+    PackageManager,
+)
 from app.services.connectors.locks import (
     NPM_PACKAGE_JSON,
     NPM_PACKAGE_LOCK,
@@ -245,11 +249,9 @@ def _binary_url_host(package: InstallPackage) -> str:
 
 def _binary_source(package: InstallPackage) -> tuple[str, str]:
     """Return a binary package's url and sha256, refusing one that lacks either."""
-    # The model already requires both for a binary package; this only narrows the types.
+    # Unreachable: the model already requires both for a binary package; this only narrows the types.
     if package.url is None or package.sha256 is None:  # pragma: no mutate
-        raise ValueError(  # pragma: no mutate
-            f"binary package {package.name!r} needs a url and a sha256"  # pragma: no mutate
-        )
+        raise ValueError(f"{package.name!r} lacks a url or sha256")  # pragma: no mutate
     return package.url, package.sha256
 
 

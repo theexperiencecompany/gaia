@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
-from app.models.connector_auth import (
+from app.models.connector_credentials import (
     CliLoginCredential,
     ConnectorCredential,
     KeyCredential,

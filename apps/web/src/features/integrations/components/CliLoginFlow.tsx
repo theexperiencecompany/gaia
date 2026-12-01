@@ -7,14 +7,10 @@ import { CliLoginApproval } from "@/features/integrations/components/CliLoginApp
 import { ViewTerminalButton } from "@/features/integrations/components/ConnectorTerminal";
 import { useCliLogin } from "@/features/integrations/hooks/useCliLogin";
 import type { CliLoginState } from "@/features/integrations/types";
+import { isLiveLogin } from "@/features/integrations/utils/connectMethods";
 import { connectedAsLabel } from "@/utils/connectedAsLabel";
 
 const TIMED_OUT = "The sign-in timed out before it was approved.";
-const LIVE_PHASES: ReadonlySet<string> = new Set([
-  "starting",
-  "waiting",
-  "completing",
-]);
 
 interface StatusRowProps {
   children: ReactNode;
@@ -162,7 +158,7 @@ export function CliLoginFlow({
     <ViewTerminalButton
       terminal={login.terminal}
       title={`Signing in to ${integrationName}`}
-      running={LIVE_PHASES.has(login.phase)}
+      running={isLiveLogin(login)}
     />
   );
   return (

@@ -28,9 +28,9 @@ from app.services.composio.toolkit_catalog import (
     primary_category,
     search_toolkits,
 )
+from app.services.integrations.catalog_lookup import request_words, surface_rank
 from app.services.integrations.community_service import list_community_integrations
 from app.services.integrations.my_integrations import get_my_integrations
-from app.services.integrations.surface_choice import request_words, surface_rank
 from app.services.providers.provider_credentials_service import (
     resolve as resolve_provider_config,
 )

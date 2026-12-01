@@ -12,8 +12,9 @@ from app.constants.vault import SECRET_REQUEST_TTL_SECONDS
 from app.db.repositories.one_time_links import one_time_link_repository
 from app.db.repositories.secret_requests import secret_request_repository
 from app.models.secret_request_models import SecretLinkBinding, SecretRequest
-from app.schemas.vault import SecretRequestTarget
+from app.schemas.vault import ConnectorKeyTarget, McpTokenTarget, SecretRequestTarget
 from app.services.analytics_service import capture
+from app.services.connectors.chat_notice import tell_secret_link
 from app.services.one_time_links import mint_link
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.vault import VaultSecretRequested
@@ -85,3 +86,20 @@ async def open_link(user_id: str, code: str) -> SecretRequest:
     ):
         raise SecretRequestNotFoundError(code)
     return request
+
+
+async def send_connect_secret_link(
+    target: ConnectorKeyTarget | McpTokenTarget,
+    *,
+    user_id: str,
+    conversation_id: str,
+    integration_name: str,
+    ask_id: str,
+) -> None:
+    """Send a chat user the one-time link to the page where an integration's key or token goes."""
+    request = await open_request(
+        user_id, target, f"to connect {integration_name} to GAIA", conversation_id, by_link=True
+    )
+    await tell_secret_link(
+        conversation_id, user_id, f"Connect {integration_name}", ask_id, await link_for(request)
+    )

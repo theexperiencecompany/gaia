@@ -86,8 +86,10 @@ __all__ = [
     "ensure_sandbox_image",
     "ensure_sandbox_network",
     "get_local_sandbox",
+    "hardened_run_args",
     "pop_local_sandbox",
     "pump_stream",
+    "remove_container",
     "run_docker",
     "spawn_process",
 ]
@@ -240,6 +242,39 @@ def _make_mount_sources(user_id: str) -> None:
         if mount.target != LOCAL_SANDBOX_WORKSPACE_MOUNT:
             nested = posixpath.relpath(mount.target, LOCAL_SANDBOX_WORKSPACE_MOUNT)
             (user_root / nested).mkdir(exist_ok=True)
+
+
+def hardened_run_args(
+    *, memory: str, pids: int, memory_swap: str | None = None, cpus: str | None = None
+) -> list[str]:
+    """Return the docker run flags every GAIA container takes: no capabilities, no privilege gain, bounded memory and pids."""
+    return [
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--memory",
+        memory,
+        *(("--memory-swap", memory_swap) if memory_swap else ()),
+        "--pids-limit",
+        str(pids),
+        *(("--cpus", cpus) if cpus else ()),
+    ]
+
+
+async def remove_container(name: str) -> bool:
+    """Force-remove a container; False, never an error, when it is already gone."""
+    rc, stdout, stderr = await run_docker("rm", "-f", name)
+    if rc == 0:
+        # Docker 29 exits 0 for a forced remove of a missing container, silently or
+        # with "No such container"; only an actual removal echoes the name.
+        if stdout.decode(errors="replace").strip() != name:
+            log.info(f"{LogTag.SANDBOX} local container already gone", container=name)
+            return False
+        return True
+    if any(m in stderr.lower() for m in _MISSING_CONTAINER_MARKERS):
+        return False
+    raise LocalSandboxError(f"docker rm failed for {name}: {stderr.strip()}")
 
 
 async def spawn_process(
@@ -400,18 +435,12 @@ class LocalDockerSandbox:
             LOCAL_SANDBOX_NETWORK,
             "--add-host",
             LOCAL_SANDBOX_HOST_GATEWAY,
-            "--memory",
-            LOCAL_SANDBOX_MEMORY_LIMIT,
-            "--memory-swap",
-            LOCAL_SANDBOX_MEMORY_SWAP_LIMIT,
-            "--pids-limit",
-            str(LOCAL_SANDBOX_PIDS_LIMIT),
-            "--cpus",
-            LOCAL_SANDBOX_CPUS,
-            "--cap-drop",
-            "ALL",
-            "--security-opt",
-            "no-new-privileges",
+            *hardened_run_args(
+                memory=LOCAL_SANDBOX_MEMORY_LIMIT,
+                memory_swap=LOCAL_SANDBOX_MEMORY_SWAP_LIMIT,
+                pids=LOCAL_SANDBOX_PIDS_LIMIT,
+                cpus=LOCAL_SANDBOX_CPUS,
+            ),
             # Same uid as the API, so files either side creates stay writable by both.
             "--user",
             f"{os.getuid()}:{os.getgid()}",
@@ -505,21 +534,7 @@ class LocalDockerSandbox:
 
     async def kill(self) -> bool:
         """Force-remove the container. False (never raises) if already gone."""
-        rc, stdout, stderr = await run_docker("rm", "-f", self.container_name)
-        if rc == 0:
-            # Docker 29 exits 0 for a forced remove of a missing container, silently or
-            # with "No such container"; only an actual removal echoes the name.
-            removed = stdout.decode(errors="replace").strip() == self.container_name
-            if not removed:
-                log.info(
-                    f"{LogTag.SANDBOX} local container already gone",
-                    container=self.container_name,
-                )
-                return False
-            return True
-        if any(m in stderr.lower() for m in _MISSING_CONTAINER_MARKERS):
-            return False
-        raise LocalSandboxError(f"docker rm failed for {self.container_name}: {stderr.strip()}")
+        return await remove_container(self.container_name)
 
     # ── commands ─────────────────────────────────────────────────────────
 

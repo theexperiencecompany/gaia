@@ -5,10 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.models.connector_login import CliLoginCodeRequest, CliLoginState
 from app.services.connectors.cli_login import (
+    start_login,
+)
+from app.services.connectors.cli_login_state import (
     LoginUnavailableError,
     cancel_login,
     login_status,
-    start_login,
     submit_code,
 )
 from app.services.connectors.service import ConnectorNotFoundError

@@ -28,11 +28,10 @@ from app.constants.connectors import (
     CONNECTOR_EGRESS_PROXY_MEMORY_LIMIT,
     CONNECTOR_EGRESS_PROXY_PIDS_LIMIT,
     CONNECTOR_EGRESS_PROXY_PORT,
-    CONNECTOR_NON_PUBLIC_RANGES,
 )
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import LOCAL_SANDBOX_NETWORK
-from app.services.sandbox.local_sandbox import LocalSandboxError, run_docker
+from app.services.sandbox.local_sandbox import LocalSandboxError, hardened_run_args, run_docker
 from shared.py.wide_events import log
 
 _CONFIG_ENV = "SQUID_CONF"
@@ -67,10 +66,10 @@ class EgressRules:
     hosts: tuple[str, ...]
     # Also a GET or HEAD to the hosts on port 80, for apt's registries.
     plain_http: bool = False
-    # A script install: any host, at a public address.
-    any_public_host: bool = False
-    # The hosts among hosts a user supplied: let through only at a public address.
-    public_only: tuple[str, ...] = ()
+    # A script install: any host, not only the named ones.
+    any_host: bool = False
+    # Addresses refused at dial time, whichever host name resolved to them.
+    denied_ranges: tuple[str, ...] = ()
 
 
 def _host_acl(name: str, hosts: tuple[str, ...]) -> str:
@@ -80,20 +79,18 @@ def _host_acl(name: str, hosts: tuple[str, ...]) -> str:
 
 def _access_lines(rules: EgressRules) -> list[str]:
     """Return the http_access rules, most specific refusal first."""
-    lines: list[str] = []
-    target = "" if rules.any_public_host else " allowed_hosts"
-    if rules.any_public_host or rules.public_only:
-        lines.append(f"acl non_public dst {' '.join(CONNECTOR_NON_PUBLIC_RANGES)}")
-    if rules.any_public_host:
-        lines.append("http_access deny non_public")
-    elif rules.public_only:
-        lines += [
-            _host_acl("user_hosts", rules.public_only),
-            "http_access deny user_hosts non_public",
+    target = "" if rules.any_host else " allowed_hosts"
+    lines = (
+        [
+            f"acl denied_addresses dst {' '.join(rules.denied_ranges)}",
+            "http_access deny denied_addresses",
         ]
-    if rules.hosts and not rules.any_public_host:
+        if rules.denied_ranges
+        else []
+    )
+    if rules.hosts and not rules.any_host:
         lines.append(_host_acl("allowed_hosts", rules.hosts))
-    if rules.hosts or rules.any_public_host:
+    if rules.hosts or rules.any_host:
         lines.append(f"http_access allow connect_method https_port{target}")
         if rules.plain_http:
             lines += [
@@ -151,14 +148,9 @@ def _proxy_argv(name: str, rules: EgressRules, lifetime_seconds: int) -> list[st
         *expiry_labels("proxy", lifetime_seconds),
         "--network",
         LOCAL_SANDBOX_NETWORK,
-        "--cap-drop",
-        "ALL",
-        "--security-opt",
-        "no-new-privileges",
-        "--memory",
-        CONNECTOR_EGRESS_PROXY_MEMORY_LIMIT,
-        "--pids-limit",
-        str(CONNECTOR_EGRESS_PROXY_PIDS_LIMIT),
+        *hardened_run_args(
+            memory=CONNECTOR_EGRESS_PROXY_MEMORY_LIMIT, pids=CONNECTOR_EGRESS_PROXY_PIDS_LIMIT
+        ),
         "--env",
         f"{_CONFIG_ENV}={squid_config(rules)}",
         "--entrypoint",
@@ -218,7 +210,8 @@ async def _expired(kind: str) -> list[str]:
     now = time.time()
     expired: list[str] = []
     for line in stdout.decode().splitlines():
-        resource_id, _, expires = line.partition(" ")  # pragma: no mutate — an id has no space
+        # The line holds one space, so rpartition splits it the same.
+        resource_id, _, expires = line.partition(" ")  # pragma: no mutate
         if expires.isdigit() and int(expires) < now:
             expired.append(resource_id)
     return expired
@@ -230,9 +223,8 @@ async def sweep_expired() -> None:
         await _docker("rm", "--force", *containers)
     if networks := await _expired("network"):
         await _docker("network", "rm", *networks)
-    if containers or networks:  # pragma: no mutate — only gates the log line
-        log.info(
-            f"{LogTag.SANDBOX} swept expired connector resources",
-            containers=len(containers),
-            networks=len(networks),
-        )
+    log.info(
+        f"{LogTag.SANDBOX} swept expired connector resources",
+        containers=len(containers),
+        networks=len(networks),
+    )

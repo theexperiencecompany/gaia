@@ -9,14 +9,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CLI_LOGIN_CELLS } from "@/app/[locale]/dev/connectors/cliLoginFixtures";
+import { CLI_LOGIN_CELLS } from "@/__tests__/fixtures/connectorCliLogins";
 import {
   AWS_CLI,
   draftedGitlab,
   draftedKubectl,
   GITHUB_CLI,
   RESEND,
-} from "@/app/[locale]/dev/connectors/fixtures";
+} from "@/__tests__/fixtures/connectors";
 import IntegrationConnectionPrompt from "@/features/chat/components/bubbles/bot/IntegrationConnectionPrompt";
 import { integrationKeys } from "@/features/integrations/api/queryKeys";
 import { CliLoginFlow } from "@/features/integrations/components/CliLoginFlow";

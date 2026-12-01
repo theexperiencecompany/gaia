@@ -15,7 +15,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.constants.connectors import CONNECTOR_REDACTION
-from app.models.connector_auth import CliLoginCredential
+from app.models.connector_credentials import (
+    CliLoginCredential,
+)
 from app.models.connector_models import ConnectorSpec, IdentityExtractor
 from app.services.connectors.binding import Binding
 from app.services.connectors.connect import extract_identity

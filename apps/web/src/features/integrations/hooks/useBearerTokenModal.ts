@@ -11,6 +11,7 @@ import type {
   ConnectMethod,
   KeyCredentials,
 } from "../types";
+import { connectOutcomeMessage } from "./useConnectAttempt";
 
 /** Either endpoint's answer: native `connect` or community `add`. */
 type BearerConnectResult = ConnectIntegrationOutcome | AddIntegrationOutcome;
@@ -80,7 +81,7 @@ export function useBearerTokenModal({
         });
         return;
       }
-      throw new Error(result.message || `Connection failed: ${result.status}`);
+      throw new Error(connectOutcomeMessage(result));
     },
     [connect, onConnected, integrationName],
   );

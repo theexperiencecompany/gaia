@@ -19,7 +19,9 @@ from tests.unit.services.hil.conftest import make_request
 
 from app.agents.tools.connector_tools import run_connector
 from app.api.v1.middleware.tiered_rate_limiter import tiered_limiter
+from app.config.deployment import DeploymentKind
 from app.config.rate_limits import RateLimitPeriod
+from app.config.settings import settings
 from app.constants.connectors import (
     CONNECTOR_CALL_TIMEOUT_SECONDS,
     CONNECTOR_RUNNER_SECONDS_FEATURE,
@@ -102,21 +104,30 @@ async def test_a_script_install_never_saw_the_key_and_is_built_once(
 
 
 @pytest.mark.parametrize("connector_id", [HOSTED], ids=["gitlab-hosted"])
-async def test_a_users_own_host_is_reached_by_their_calls_alone_and_only_while_it_is_public(
+async def test_a_users_own_host_is_reached_by_their_calls_alone_and_only_at_an_allowed_address(
     connector_id: str,
     user_id: str,
     journey_sim: ProviderSim,
     sim_dns: dict[str, list[str]],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     case = CASES[connector_id]
     sim = journey_sim
 
     sim_dns[GITLAB_OWN_HOST] = ["10.0.0.5"]
-    refused = await connect_connector(user_id, connector_id, case.fields)
+    with monkeypatch.context() as cloud:
+        cloud.setattr(settings, "ENV", DeploymentKind.PRODUCTION.value)
+        refused = await connect_connector(user_id, connector_id, case.fields)
     assert refused.status == "error"
     assert (refused.error or "").startswith(
         f"GAIA can't reach {GITLAB_OWN_HOST}: it must be a public https host"
     )
+    sim_dns[GITLAB_OWN_HOST] = ["169.254.169.254"]
+    with monkeypatch.context() as selfhost:
+        selfhost.setattr(settings, "ENV", DeploymentKind.SELFHOST.value)
+        metadata = await connect_connector(user_id, connector_id, case.fields)
+    assert metadata.status == "error"
+    assert "metadata" in (metadata.error or ""), metadata.error
     assert await ConnectorCredentialStore(user_id).get(connector_id, CredentialPurpose.RUN) is None
     assert sim.requests("gitlab") == []
 
@@ -133,10 +144,18 @@ async def test_a_users_own_host_is_reached_by_their_calls_alone_and_only_while_i
     reached = [(r["host"], r["authed"]) for r in sim.requests("gitlab")]
     assert reached == [(GITLAB_OWN_HOST, True), (GITLAB_OWN_HOST, True)]
 
-    # DNS rebinding: the name now points inside. The call is refused before a runner exists.
+    # DNS rebinding: the name now points inside. GAIA Cloud refuses before a runner exists, and so
+    # does a self-host once one address is metadata.
     sim_dns[GITLAB_OWN_HOST] = ["203.0.114.7", "192.168.1.10"]
-    rebound = await _run(user_id, connector_id, case.read)
-    assert str(rebound.content).startswith(f"Not run: GAIA can't reach {GITLAB_OWN_HOST}")
+    with monkeypatch.context() as cloud:
+        cloud.setattr(settings, "ENV", DeploymentKind.PRODUCTION.value)
+        rebound = await _run(user_id, connector_id, case.read)
+    sim_dns[GITLAB_OWN_HOST] = ["192.168.1.10", "169.254.169.254"]
+    with monkeypatch.context() as selfhost:
+        selfhost.setattr(settings, "ENV", DeploymentKind.SELFHOST.value)
+        to_metadata = await _run(user_id, connector_id, case.read)
+    for refused_call in (rebound, to_metadata):
+        assert str(refused_call.content).startswith(f"Not run: GAIA can't reach {GITLAB_OWN_HOST}")
     assert len(sim.requests("gitlab")) == 2
 
     # Reconnected on gitlab.com itself, their calls no longer reach the host they left.

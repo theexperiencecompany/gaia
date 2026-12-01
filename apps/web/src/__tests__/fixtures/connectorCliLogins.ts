@@ -5,7 +5,7 @@ import type {
 } from "@shared/api/generated";
 import type { CliLoginState } from "@/features/integrations/types";
 
-import { GITHUB_CLI } from "./fixtures";
+import { GITHUB_CLI } from "./connectors";
 
 /** A code typed back with this in it is refused, so the card shows the CLI's reason. */
 export const REFUSED_CODE_MARKER = "wrong";

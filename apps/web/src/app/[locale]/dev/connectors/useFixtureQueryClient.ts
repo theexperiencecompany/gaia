@@ -1,10 +1,9 @@
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { accountsFor, toolsFor } from "@/__tests__/fixtures/connectors";
 import { CURRENT_USER_QUERY_KEY } from "@/features/auth/hooks/useCurrentUser";
 import { integrationKeys } from "@/features/integrations/api/queryKeys";
-
-import { accountsFor, toolsFor } from "./fixtures";
 
 /**
  * A query client of its own for one gallery cell, seeded on the app's own keys.

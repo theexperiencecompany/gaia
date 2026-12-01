@@ -11,7 +11,10 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.models.connector_auth import CliLoginCredential, ConnectorCredential
+from app.models.connector_credentials import (
+    CliLoginCredential,
+    ConnectorCredential,
+)
 from app.services.connectors.credentials import keep_login_current
 from app.services.envelope.cipher import CredentialPurpose
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore

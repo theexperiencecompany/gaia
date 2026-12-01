@@ -7,7 +7,9 @@ from unittest.mock import patch
 from cryptography.fernet import Fernet
 import pytest
 
-from app.models.connector_auth import KeyCredential
+from app.models.connector_credentials import (
+    KeyCredential,
+)
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
 from app.models.mcp_config import DCRClientRegistration
 from app.services.envelope.cipher import (

@@ -13,8 +13,10 @@ from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.models.connector_auth import (
     AuthKind,
-    ConnectorCredential,
     InvalidConnectorKeyError,
+)
+from app.models.connector_credentials import (
+    ConnectorCredential,
     KeyCredential,
 )
 from app.models.connector_models import ConnectorSpec, IdentityExtractor

@@ -21,6 +21,7 @@ import {
   byConnectionStateThenName,
   findIntegrationStatus,
 } from "../utils/catalog";
+import { connectOutcomeMessage } from "./useConnectAttempt";
 
 /** The failure's status and machine code for integration:error; never its message, which can echo user input. */
 function integrationFailure(
@@ -164,7 +165,7 @@ export const useIntegrations = (): UseIntegrationsReturn => {
           toast.dismiss(toastId);
         } else {
           // Handle unexpected status (e.g., failed, pending, etc.)
-          toast.error(`Connection failed: ${result.status}`, { id: toastId });
+          toast.error(connectOutcomeMessage(result), { id: toastId });
         }
 
         return result;

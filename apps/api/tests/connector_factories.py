@@ -6,7 +6,9 @@ from typing import Any, Literal
 from unittest.mock import AsyncMock, patch
 
 from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR
-from app.models.connector_auth import KeyCredential
+from app.models.connector_credentials import (
+    KeyCredential,
+)
 from app.models.connector_models import ConnectorSpec, parse_connector_spec
 from app.models.integration_models import ApprovedConnector, Integration
 from app.services.integrations.integration_resolver import IntegrationResolver, ResolvedIntegration

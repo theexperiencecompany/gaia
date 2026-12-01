@@ -9,7 +9,13 @@ from typing import Any
 import pytest
 
 from app.constants.connectors import CONNECTOR_REDACTION
-from app.models.connector_auth import CliLoginCredential, InvalidConnectorKeyError, KeyCredential
+from app.models.connector_auth import (
+    InvalidConnectorKeyError,
+)
+from app.models.connector_credentials import (
+    CliLoginCredential,
+    KeyCredential,
+)
 from app.models.connector_models import ConnectorSpec
 from app.services.connectors.binding import (
     CredentialMismatchError,

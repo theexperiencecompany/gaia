@@ -69,7 +69,7 @@ RECONNECT_PROMPT = "A reconnect button has been shown to the user."
 
 @pytest.fixture(autouse=True)
 def reconnect_prompt() -> Iterator[AsyncMock]:
-    """Stand in for the reconnect card; its copy is pinned in test_integration_checker."""
+    """Stand in for the reconnect card; its copy is pinned in test_connect_request."""
     with patch(
         "app.agents.tools.execute.account_choice.request_integration_connection",
         AsyncMock(return_value=RECONNECT_PROMPT),

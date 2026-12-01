@@ -212,6 +212,9 @@ ALWAYS_REFUSED_ENDPOINTS = [
     "http://169.254.169.254/latest/meta-data",
     "http://[fe80::1]/mcp",
     "http://[::ffff:169.254.169.254]/",
+    # AWS's IPv6 metadata address sits in the unique-local range a LAN uses.
+    "http://[fd00:ec2::254]/latest/meta-data",
+    "http://[::ffff:a9fe:a9fe]/",
     "http://0.0.0.0:8000/mcp",
     "http://metadata.google.internal/computeMetadata/v1",
     "http://user:pass@192.168.1.20/mcp",
@@ -254,6 +257,15 @@ async def test_endpoint_refuses_a_name_resolving_to_the_metadata_address_even_wh
             await assert_endpoint_url_allowed("http://rebind.example.com/", allow_private=True)
 
 
+@pytest.mark.parametrize("metadata", ["169.254.169.254", "fd00:ec2::254", "::ffff:169.254.169.254"])
+async def test_endpoint_refuses_a_name_beside_a_lan_address_when_one_is_metadata(
+    metadata: str,
+) -> None:
+    with patch("app.utils.url_safety._resolve", return_value=["192.168.1.20", metadata]):
+        with pytest.raises(ValueError, match="metadata"):
+            await assert_endpoint_url_allowed("https://nas.lan/", allow_private=True)
+
+
 async def test_endpoint_wraps_dns_failure_as_value_error() -> None:
     with patch("app.utils.url_safety._resolve", side_effect=OSError("nxdomain")):
         with pytest.raises(ValueError, match=r"^DNS resolution failed: nxdomain$"):
@@ -291,7 +303,7 @@ def test_endpoint_refuses_a_metadata_hostname_written_with_trailing_dots_or_capi
 def test_endpoint_names_the_link_local_address_it_refuses() -> None:
     with pytest.raises(
         ValueError,
-        match=r"^refusing to connect to link-local or reserved address 169\.254\.169\.254$",
+        match=r"^refusing to connect to a link-local, metadata or reserved address 169\.254\.169\.254$",
     ):
         assert_endpoint_url_shape("http://169.254.169.254/latest/meta-data", allow_private=True)
 

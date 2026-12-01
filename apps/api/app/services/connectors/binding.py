@@ -14,13 +14,17 @@ import sqlite3
 
 from app.constants.connectors import FILE_SECRET_MIN_CHARS
 from app.models.connector_auth import (
-    CliLoginCredential,
-    ConnectorCredential,
     FieldInput,
     KeyAuth,
-    KeyCredential,
+)
+from app.models.connector_auth_templates import (
     render_template,
     template_values,
+)
+from app.models.connector_credentials import (
+    CliLoginCredential,
+    ConnectorCredential,
+    KeyCredential,
 )
 from app.models.connector_models import ConnectorSpec, RestConnectorSpec
 from app.services.connectors.runner import CapturedFiles, RunnerFile

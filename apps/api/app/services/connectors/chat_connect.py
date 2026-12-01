@@ -7,12 +7,8 @@ sign-in sends the sign-in link and relays the code the user pastes back to the l
 """
 
 import asyncio
-from datetime import UTC, datetime
+import uuid
 
-from pydantic import BaseModel
-
-from app.constants.connectors import CLI_LOGIN_CACHE_PREFIX
-from app.db.redis import redis_cache
 from app.models.connector_login import (
     CliLoginCancelled,
     CliLoginCompleting,
@@ -24,7 +20,16 @@ from app.models.connector_login import (
     login_is_live,
 )
 from app.services.connectors.chat_notice import log_notice
-from app.services.connectors.cli_login import cancel_login, login_status, start_login, submit_code
+from app.services.connectors.cli_login import start_login
+from app.services.connectors.cli_login_state import (
+    PendingLogin,
+    cancel_login,
+    drop_pending,
+    hold_pending,
+    login_status,
+    pending_login,
+    submit_code,
+)
 from app.services.connectors.service import load_connector
 from shared.py.wide_events import spawn_logged_task
 
@@ -33,24 +38,6 @@ CANCEL_REPLY = "cancel"
 # How often the relay reads the login, and how long a pasted code is waited on before answering.
 _POLL_SECONDS = 1.0
 _CODE_WAIT_SECONDS = 45.0
-_PENDING_KEY_PREFIX = f"{CLI_LOGIN_CACHE_PREFIX}:chat"
-
-
-class PendingLogin(BaseModel):
-    """The sign-in a conversation waits on a pasted code for, and how many codes it has taken."""
-
-    connector_id: str
-    name: str
-    session_id: str
-    attempts: int = 0
-
-
-def _pending_key(conversation_id: str) -> str:
-    return f"{_PENDING_KEY_PREFIX}:{conversation_id}"
-
-
-def _seconds_left(state: CliLoginState) -> int:
-    return max(int((state.expires_at - datetime.now(UTC)).total_seconds()), 1)
 
 
 def _waiting_text(name: str, state: CliLoginWaiting) -> str:
@@ -85,10 +72,6 @@ def _step(name: str, state: CliLoginState, attempts: int) -> tuple[str, str] | N
     return None
 
 
-async def _pending(conversation_id: str) -> PendingLogin | None:
-    return await redis_cache.get(_pending_key(conversation_id), PendingLogin)
-
-
 async def _tell_state(
     user_id: str, conversation_id: str, state: CliLoginState, seed: PendingLogin
 ) -> int | None:
@@ -96,12 +79,12 @@ async def _tell_state(
 
     The pending marker follows the state: set while a code is awaited, dropped once the sign-in ends.
     """
-    pending = await _pending(conversation_id)
+    pending = await pending_login(conversation_id)
     if isinstance(state, CliLoginWaiting) and state.needs_code and pending is None:
         pending = seed
-        await redis_cache.set(_pending_key(conversation_id), pending, ttl=_seconds_left(state))
+        await hold_pending(conversation_id, pending, state)
     elif not login_is_live(state):
-        await redis_cache.delete(_pending_key(conversation_id))
+        await drop_pending(conversation_id)
     step = _step(seed.name, state, pending.attempts if pending else 0)
     if step is None:
         return None
@@ -123,7 +106,7 @@ async def _relay(
     while True:
         state = await login_status(user_id, connector_id)
         if state is None or state.session_id != session_id:
-            await redis_cache.delete(_pending_key(conversation_id))
+            await drop_pending(conversation_id)
             return
         await _tell_state(user_id, conversation_id, state, seed)
         if not login_is_live(state):
@@ -152,7 +135,7 @@ async def _tell_outcome(
     pending: PendingLogin, user_id: str, conversation_id: str, before: CliLoginState
 ) -> int:
     """Tell where the sign-in got to after a code or a cancel, waiting for the CLI to answer."""
-    answered = False  # pragma: no mutate — only read as `answered or ...`
+    answered = False
     try:
         async with asyncio.timeout(_CODE_WAIT_SECONDS):
             while True:
@@ -179,23 +162,31 @@ async def take_login_reply(conversation_id: str, user_id: str, text: str) -> int
     """Answer a message that replies to a waiting sign-in with the seq of what it told, else None.
 
     No CLI states a fixed shape for its code (supabase 3.4.0 ensure-login.ts only requires it
-    non-empty, flyctl 0.5.19 trims an opaque string), so while a sign-in waits a one-word reply is
-    the code and the CLI's refusal comes back as a wrong code. The exact word CANCEL_REPLY cancels;
-    anything else is a normal message and the sign-in stays pending. A taken reply is never logged as the user's message.
+    non-empty, flyctl 0.5.19 trims an opaque string), so a one-word reply is the code and the exact
+    word CANCEL_REPLY cancels. A longer reply may hold the code, so it is held back and the user is
+    asked to send the code alone. A taken reply is never logged as the user's message.
     """
-    pending = await _pending(conversation_id)
-    reply = text.strip()
-    cancelling = reply.casefold() == CANCEL_REPLY
-    if pending is None or not (cancelling or len(reply.split()) == 1):
+    pending = await pending_login(conversation_id)
+    words = text.split()
+    if pending is None or not words:
         return None
     before = await login_status(user_id, pending.connector_id)
     if before is None or before.session_id != pending.session_id or not login_is_live(before):
-        await redis_cache.delete(_pending_key(conversation_id))
+        await drop_pending(conversation_id)
         return None
-    if cancelling:
+    if len(words) > 1:
+        return await log_notice(
+            conversation_id,
+            user_id,
+            f"connector-login:{pending.session_id}:alone:{uuid.uuid4().hex}",
+            f"Send the {pending.name} code on its own, with nothing else in the message, "
+            f"or reply {CANCEL_REPLY}.",
+        )
+    [reply] = words
+    if reply.casefold() == CANCEL_REPLY:
         await cancel_login(user_id, pending.connector_id)
     else:
         pending = pending.model_copy(update={"attempts": pending.attempts + 1})
-        await redis_cache.set(_pending_key(conversation_id), pending, ttl=_seconds_left(before))
+        await hold_pending(conversation_id, pending, before)
         await submit_code(user_id, pending.connector_id, pending.session_id, reply)
     return await _tell_outcome(pending, user_id, conversation_id, before)

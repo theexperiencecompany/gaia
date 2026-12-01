@@ -24,9 +24,17 @@ from tests.e2e.connectors.provider_sim import (
 )
 from tests.e2e.connectors.test_key_journey import _answer, _run, _visible
 
-from app.models.connector_auth import CliLoginCredential
+from app.models.connector_credentials import (
+    CliLoginCredential,
+)
 from app.models.connector_login import CliLoginConnected, CliLoginState, CliLoginWaiting
-from app.services.connectors.cli_login import login_status, start_login, submit_code
+from app.services.connectors.cli_login import (
+    start_login,
+)
+from app.services.connectors.cli_login_state import (
+    login_status,
+    submit_code,
+)
 from app.services.connectors.connect import disconnect_connector
 from app.services.envelope.cipher import CredentialPurpose
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore

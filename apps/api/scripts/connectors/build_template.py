@@ -19,7 +19,9 @@ from e2b.template.main import TemplateBuilder
 
 from app.config.connector_catalog import CONNECTOR_CATALOG
 from app.constants.connectors import CONNECTOR_INSTALL_SCRIPT_PATH
-from app.models.connector_models import InstallPackage
+from app.models.connector_packages import (
+    InstallPackage,
+)
 from app.services.connectors.install import install_script
 
 _TEMPLATE_NAME = "gaia-connector"

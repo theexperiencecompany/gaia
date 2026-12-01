@@ -2,7 +2,10 @@
 
 from app.constants.log_tags import LogTag
 from app.db.repositories.user_integrations import user_integration_repository
-from app.models.connector_auth import CliLoginCredential, ConnectorCredential
+from app.models.connector_credentials import (
+    CliLoginCredential,
+    ConnectorCredential,
+)
 from app.models.connector_models import ConnectorSpec
 from app.services.envelope.cipher import CredentialPurpose
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore

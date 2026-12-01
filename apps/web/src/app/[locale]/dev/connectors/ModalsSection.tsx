@@ -2,6 +2,7 @@
 
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { useState } from "react";
+import { AWS_CLI, GITHUB_CLI, RESEND } from "@/__tests__/fixtures/connectors";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { BearerTokenModal } from "@/features/integrations/components/BearerTokenModal";
 import { MCPIntegrationModal } from "@/features/integrations/components/MCPIntegrationModal";
@@ -9,8 +10,6 @@ import { useBearerTokenModal } from "@/features/integrations/hooks/useBearerToke
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { toast } from "@/lib/toast";
 import { connectedAsLabel } from "@/utils/connectedAsLabel";
-
-import { AWS_CLI, GITHUB_CLI, RESEND } from "./fixtures";
 import { GalleryCell, GallerySection } from "./GalleryCell";
 
 /** The key modal wired as IntegrationActions wires it. */

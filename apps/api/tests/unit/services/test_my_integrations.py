@@ -14,7 +14,10 @@ import pytest
 from app.config.oauth_config import set_user_toolkit_integrations
 from app.config.settings import settings
 from app.constants.integrations import IntegrationStatus, ToolsSetup
-from app.models.connector_models import ConnectorCardInfo, KeyMethodCard
+from app.models.connector_cards import (
+    ConnectorCardInfo,
+    KeyMethodCard,
+)
 from app.models.hil_models import HILPreferences
 from app.models.integration_models import (
     IntegrationResponse,

@@ -20,7 +20,9 @@ from app.constants.connectors import (
 )
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
-from app.models.connector_models import CpuArch
+from app.models.connector_packages import (
+    CpuArch,
+)
 from app.services.sandbox.lifecycle import E2BAccess
 from shared.py.wide_events import log
 
@@ -36,6 +38,7 @@ class _Entry(TypedDict):
 
 def snapshot_key(domain: str | None, template: str, script: str) -> str:
     """Name the cache entry of one install: the cluster, the base template, the CPU and the script."""
+    # Any separator names the same inputs.
     inputs = "\0".join((domain or "", template, _E2B_ARCH, script))  # pragma: no mutate
     return hashlib.sha256(inputs.encode()).hexdigest()
 
@@ -77,16 +80,18 @@ async def touch(key: str, snapshot_id: str) -> None:
     await redis_cache.client.hset(CONNECTOR_INSTALL_CACHE_KEY, mapping={key: _dump(snapshot_id)})
 
 
-async def store(key: str, snapshot_id: str, access: E2BAccess) -> None:
-    """Index a new snapshot, then evict what the bounds no longer hold.
+async def store(key: str, snapshot_id: str, access: E2BAccess) -> str:
+    """Index a new snapshot, evict what the bounds no longer hold, and return the snapshot key names.
 
-    When a concurrent call indexed the same install first, this snapshot is deleted instead.
+    When a concurrent call indexed the same install first, this snapshot is deleted and that one returned.
     """
-    won = await redis_cache.client.hsetnx(CONNECTOR_INSTALL_CACHE_KEY, key, _dump(snapshot_id))
-    if not won:
-        await _delete(snapshot_id, access)
-        return
+    # Loops only when the other call's entry went between the two reads: this one takes its place.
+    while not await redis_cache.client.hsetnx(CONNECTOR_INSTALL_CACHE_KEY, key, _dump(snapshot_id)):
+        if (winner := await lookup(key)) is not None:
+            await _delete(snapshot_id, access)
+            return winner
     await _evict(access)
+    return snapshot_id
 
 
 async def drop(key: str, snapshot_id: str, access: E2BAccess) -> None:

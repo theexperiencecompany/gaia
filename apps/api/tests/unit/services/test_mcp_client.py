@@ -53,7 +53,10 @@ from app.constants.mcp import (
 )
 from app.db.repositories.integrations import IntegrationsRepository
 from app.db.repositories.user_integrations import user_integration_repository
-from app.models.connector_auth import KeyCredential, dump_credential
+from app.models.connector_credentials import (
+    KeyCredential,
+    dump_credential,
+)
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
 from app.models.device import Device
 from app.models.integration_models import (
