@@ -284,11 +284,7 @@ class _LoginDriver:
             if chunk is None:
                 return None
             self._transcript = (self._transcript + plain_text(chunk))[-_TRANSCRIPT_MAX_CHARS:]
-            # A quiet poll only checks for a cancel; only new output is worth a write.
-            if chunk:
-                await self._write(self._state)
-            else:
-                await self._check_current()
+            # The link is read before any write, so no state shows it redacted as key-shaped.
             prompt = read_prompt(self._method, self._transcript)
             if prompt is not None and self._shown is None:
                 self._shown = prompt
@@ -299,6 +295,11 @@ class _LoginDriver:
                         integration_id=self._connector_id, needs_code=prompt.needs_code
                     ),
                 )
+            # A quiet poll only checks for a cancel; only new output is worth a write.
+            elif chunk:
+                await self._write(self._state)
+            else:
+                await self._check_current()
             if self._shown is not None and self._shown.needs_code:
                 await self._take_code(session, self._shown)
 

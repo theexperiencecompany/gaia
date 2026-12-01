@@ -1190,6 +1190,29 @@ async def test_a_token_the_cli_prints_beside_a_code_less_link_is_still_redacted(
     assert f"Open {_KEY_SHAPED_LINK}\ntoken: [REDACTED]\n" == _stdout(state)
 
 
+async def test_the_link_is_readable_in_the_first_state_that_shows_it(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([f"Open {_KEY_SHAPED_LINK}\n"], waits=True)])
+    shown: list[str] = []
+    real_save = cli_login_state.save_login
+
+    async def recording_save(user_id: str, connector_id: str, state: CliLoginState) -> None:
+        if "Open" in _stdout(state):
+            shown.append(_stdout(state))
+        await real_save(user_id, connector_id, state)
+
+    async with _harness(_with_login(), _Runner(session)) as h:
+        with patch(f"{MODULE}.save_login", recording_save):
+            await start_login(USER_ID, CONNECTOR_ID)
+            await _until(_waiting)
+            session.approved.set()
+            await h.finished()
+
+    assert shown
+    assert all(stdout == f"Open {_KEY_SHAPED_LINK}\n" for stdout in shown)
+
+
 async def test_a_sign_in_that_lost_its_driver_keeps_what_the_terminal_showed(
     fake_redis: fakeredis.aioredis.FakeRedis,
 ) -> None:
