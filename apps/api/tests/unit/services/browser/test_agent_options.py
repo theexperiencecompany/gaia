@@ -87,7 +87,7 @@ def test_the_runs_secrets_fill_the_agents_placeholders_and_none_means_none() -> 
 
     assert given["sensitive_data"] == {
         "https://shop.test": {"password": "hunter2"},
-        "https://*.shop.test": {"password": "hunter2"},
+        "https://www.shop.test": {"password": "hunter2"},
     }
     assert none["sensitive_data"] is None
 

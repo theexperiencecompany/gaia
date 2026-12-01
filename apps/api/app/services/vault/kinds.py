@@ -141,4 +141,6 @@ def _spec(kind: VaultItemKind) -> VaultKindSpec:
     )
 
 
-VAULT_KIND_SPECS: list[VaultKindSpec] = [_spec(kind) for kind in VaultItemKind]
+def kind_specs() -> list[VaultKindSpec]:
+    """Return every kind's form, in the order the kinds are declared."""
+    return [_spec(kind) for kind in VaultItemKind]

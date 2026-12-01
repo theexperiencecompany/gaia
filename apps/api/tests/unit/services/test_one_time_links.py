@@ -57,6 +57,19 @@ async def test_a_code_lives_for_its_ttl_and_a_dead_lifetime_mints_nothing(
     fake_redis: fakeredis.aioredis.FakeRedis,
 ) -> None:
     code = _code(await mint_link(OneTimeLinkKind.CONNECT, _Binding(user_id="u1"), 600))
+    last_second = _code(await mint_link(OneTimeLinkKind.CONNECT, _Binding(user_id="u1"), 1))
 
     assert 598 <= await fake_redis.ttl(f"{OneTimeLinkKind.CONNECT.value}:{code}") <= 600
+    assert await fake_redis.exists(f"{OneTimeLinkKind.CONNECT.value}:{last_second}") == 1
     assert await mint_link(OneTimeLinkKind.CONNECT, _Binding(user_id="u1"), 0) is None
+
+
+@pytest.mark.usefixtures("fake_redis")
+async def test_a_link_is_on_the_frontend_whatever_slash_its_url_ends_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "FRONTEND_URL", "https://web.test/")
+
+    url = await mint_link(OneTimeLinkKind.CONNECT, _Binding(user_id="u1"), 600)
+
+    assert url == f"https://web.test/connect/{_code(url)}"

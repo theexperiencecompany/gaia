@@ -86,6 +86,7 @@ def test_output_without_the_secret_is_untouched() -> None:
 def test_no_secret_means_no_scrubbing() -> None:
     assert SecretMask.marking([""])("anything") == "anything"
     assert SecretMask.marking([]).longest == 0
+    assert SecretMask.marking([]).without_cut_tail("anything") == "anything"
 
 
 def test_each_secret_gets_its_own_stand_in_and_a_kept_placeholder_stays_whole() -> None:

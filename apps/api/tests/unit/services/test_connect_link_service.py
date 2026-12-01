@@ -18,6 +18,7 @@ from app.db.repositories import one_time_links
 from app.db.repositories.users import user_repository
 from app.models.user_models import UserDocument
 from app.schemas.integrations.responses import ConnectLinkPreviewResponse
+from app.services import connect_link_service
 from app.services.connect_link_service import (
     ConnectLinkBinding,
     build_connect_link_url,
@@ -86,7 +87,7 @@ class TestConnectLinkCode:
     async def test_a_link_lives_for_its_ttl_and_its_redemption_names_who_and_what(self) -> None:
         stored: dict[str, object] = {}
 
-        async def _set(key: str, value: object, ttl: int, model: object) -> bool:
+        async def _set(key: str, value: object, ttl: int) -> bool:
             stored.update(value=value, ttl=ttl)
             return True
 
@@ -143,8 +144,17 @@ class TestConnectLinkCode:
 
     async def test_failed_store_returns_none(self) -> None:
         """A failed write (Redis unavailable) means no link minted; callers degrade to a generic connect prompt."""
-        with patch.object(one_time_links, "set_cache", AsyncMock(return_value=False)):
+        with (
+            patch.object(one_time_links, "set_cache", AsyncMock(return_value=False)),
+            patch.object(connect_link_service, "log") as logged,
+        ):
             assert await build_connect_link_url("user1", "notion") is None
+        logged.warning.assert_called_once()
+
+    async def test_a_stored_link_logs_no_warning(self, fake_store: dict[str, object]) -> None:
+        with patch.object(connect_link_service, "log") as logged:
+            assert await build_connect_link_url("user1", "notion") is not None
+        logged.warning.assert_not_called()
 
 
 _OWNER = "owner-id"

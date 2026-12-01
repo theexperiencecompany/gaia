@@ -27,7 +27,7 @@ from app.services.vault.items import (
     list_items,
     update_item,
 )
-from app.services.vault.kinds import VAULT_KIND_SPECS
+from app.services.vault.kinds import kind_specs
 from app.services.vault.request_links import (
     SecretRequestNotFoundError,
     open_link,
@@ -51,7 +51,7 @@ async def list_vault_items(
     log.set(user={"id": user.user_id}, vault={"operation": "list"})
     items = await list_items(user.user_id)
     log.set_ns("vault", count=len(items))
-    return VaultItemsResponse(items=items, kinds=VAULT_KIND_SPECS)
+    return VaultItemsResponse(items=items, kinds=kind_specs())
 
 
 @router.post("/vault/items", status_code=status.HTTP_201_CREATED)

@@ -24,4 +24,4 @@ async def mint_link(kind: OneTimeLinkKind, binding: BaseModel, ttl_seconds: int)
     code = secrets.token_urlsafe(ONE_TIME_LINK_CODE_BYTES)
     if not await one_time_link_repository.save(kind, code, binding, ttl_seconds):
         return None
-    return f"{settings.FRONTEND_URL.rstrip('/')}{ONE_TIME_LINK_PATHS[kind]}/{code}"
+    return f"{settings.FRONTEND_URL.removesuffix('/')}{ONE_TIME_LINK_PATHS[kind]}/{code}"

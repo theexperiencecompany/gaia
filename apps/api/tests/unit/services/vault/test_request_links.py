@@ -9,6 +9,7 @@ import pytest
 
 from app.constants.one_time_links import OneTimeLinkKind
 from app.constants.vault import SECRET_REQUEST_TTL_SECONDS
+from app.db.repositories.one_time_links import one_time_link_repository
 from app.models.secret_request_models import SecretLinkBinding, SecretRequest
 from app.models.vault_db_models import VaultItemKind
 from app.schemas.vault import VaultItemTarget
@@ -63,12 +64,14 @@ class _Links:
     async def peek(
         self, kind: OneTimeLinkKind, code: str, model: type[SecretLinkBinding]
     ) -> SecretLinkBinding | None:
+        assert kind is OneTimeLinkKind.SECRET_REQUEST
         stored = self.codes.get(code)
         return model.model_validate(stored[0].model_dump()) if stored else None
 
     async def spend(
         self, kind: OneTimeLinkKind, code: str, model: type[SecretLinkBinding]
     ) -> SecretLinkBinding | None:
+        assert kind is OneTimeLinkKind.SECRET_REQUEST
         stored = self.codes.pop(code, None)
         return model.model_validate(stored[0].model_dump()) if stored else None
 
@@ -85,8 +88,8 @@ def links() -> Iterator[_Links]:
     store = _Links()
     with (
         patch.object(request_links, "mint_link", store.mint),
-        patch.object(request_links.one_time_link_repository, "peek", store.peek),
-        patch.object(request_links.one_time_link_repository, "spend", store.spend),
+        patch.object(one_time_link_repository, "peek", store.peek),
+        patch.object(one_time_link_repository, "spend", store.spend),
     ):
         yield store
 
@@ -197,6 +200,23 @@ async def test_someone_else_opening_the_link_neither_reads_it_nor_spends_it(
     with pytest.raises(SecretRequestNotFoundError, match=f"^{code}$"):
         await open_link(OTHER, code)
     assert await open_link(USER, code) == request
+
+
+async def test_a_link_another_tab_spent_first_opens_nothing(redis: _Redis, links: _Links) -> None:
+    request = _request(timedelta(seconds=600))
+    await redis.save(request, 600)
+    code = (await link_for(request)).rsplit("/", 1)[1]
+
+    async def spent_meanwhile(
+        kind: OneTimeLinkKind, code: str, model: type[SecretLinkBinding]
+    ) -> SecretLinkBinding | None:
+        return None
+
+    with (
+        patch.object(one_time_link_repository, "spend", spent_meanwhile),
+        pytest.raises(SecretRequestNotFoundError, match=f"^{code}$"),
+    ):
+        await open_link(USER, code)
 
 
 async def test_a_link_to_a_request_already_saved_opens_nothing_and_stays_unspent(

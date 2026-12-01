@@ -13,8 +13,7 @@ from app.constants.connectors import CONNECTOR_REDACTION, KEY_SHAPED_RUN_MIN_CHA
 from app.utils.secret_forms import secret_variants
 
 _KEY_SHAPED_RUN = re.compile(rf"[A-Za-z0-9_+=-]{{{KEY_SHAPED_RUN_MIN_CHARS},}}")
-# Group 1 is the kept text when a keep pattern is given; each form's group follows.
-_KEPT_GROUP = 1
+_FORM_GROUP = "form"
 
 
 def _split_tolerant(form: str) -> str:
@@ -40,11 +39,16 @@ class SecretMask:
         }
         # Reverse order puts each form before its own prefixes, so a match is never cut short.
         self._forms = sorted(by_form, reverse=True)
-        self._stand_ins = [by_form[form] for form in self._forms]
-        self._first_form_group = _KEPT_GROUP + 1 + keep.groups if keep is not None else 1
-        alternatives = [f"({_split_tolerant(form)})" for form in self._forms]
-        if keep is not None:
-            alternatives.insert(0, f"({keep.pattern})")
+        # Each form is its own named group, so the group that matched names its stand-in.
+        self._by_group = {f"{_FORM_GROUP}{i}": by_form[form] for i, form in enumerate(self._forms)}
+        kept = [f"(?:{keep.pattern})"] if keep is not None else []
+        alternatives = [
+            *kept,
+            *(
+                f"(?P<{_FORM_GROUP}{i}>{_split_tolerant(form)})"
+                for i, form in enumerate(self._forms)
+            ),
+        ]
         self._pattern = re.compile("|".join(alternatives)) if self._forms else None
 
     @classmethod
@@ -58,10 +62,8 @@ class SecretMask:
         return max(map(len, self._forms), default=0)
 
     def _stand_in(self, match: re.Match[str]) -> str:
-        group = match.lastindex
-        if group is None or group < self._first_form_group:
-            return match.group(0)
-        return self._stand_ins[group - self._first_form_group]
+        group = match.lastgroup
+        return self._by_group[group] if group in self._by_group else match.group()
 
     def __call__(self, text: str) -> str:
         if self._pattern is None or not text:

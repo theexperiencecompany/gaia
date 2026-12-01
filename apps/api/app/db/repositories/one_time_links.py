@@ -16,7 +16,7 @@ def _key(kind: OneTimeLinkKind, code: str) -> str:
 
 class OneTimeLinkRepository:
     async def save(self, kind: OneTimeLinkKind, code: str, binding: BaseModel, ttl: int) -> bool:
-        return await set_cache(_key(kind, code), binding, ttl=ttl, model=type(binding))
+        return await set_cache(_key(kind, code), binding, ttl=ttl)
 
     async def peek(self, kind: OneTimeLinkKind, code: str, model: type[B]) -> B | None:
         return await get_cache(_key(kind, code), model)
