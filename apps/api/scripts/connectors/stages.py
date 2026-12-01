@@ -10,17 +10,32 @@ from enum import StrEnum
 import time
 
 from app.constants.connectors import LOGIN_CODE_PLACEHOLDER
-from app.models.connector_auth import CliLoginAuth, CodeViaArgs, KeyCredential
+from app.models.connector_auth import (
+    CliLoginAuth,
+    CodeViaArgs,
+)
+from app.models.connector_credentials import (
+    KeyCredential,
+)
 from app.models.connector_models import (
     CliConnectorSpec,
     ConnectorSpec,
     IdentityExtractor,
     RestConnectorSpec,
     SdkConnectorSpec,
+)
+from app.models.connector_sdk import (
     SdkRuntime,
 )
 from app.services.connectors.binding import Binding
-from app.services.connectors.cli_login import last_line, login_argv, plain_text, read_prompt
+from app.services.connectors.cli_login import (
+    login_argv,
+)
+from app.services.connectors.cli_login_prompt import (
+    last_line,
+    plain_text,
+    read_prompt,
+)
 from app.services.connectors.connect import extract_identity
 from app.services.connectors.runner import ConnectorRunner, LoginSession, RunnerNotReadyError
 from app.services.connectors.self_check import BAD_KEY, bad_credential, probe_bad_key

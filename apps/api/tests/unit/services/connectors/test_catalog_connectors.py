@@ -16,7 +16,13 @@ from app.agents.core.subagents.integration_target import (
 from app.agents.tools.connector_tools import define_connector
 from app.config.connector_catalog.cli import CLI_CONNECTORS
 from app.constants.integrations import IntegrationStatus
-from app.models.connector_models import CliLoginMethodCard, ConnectorSpec, KeyMethodCard
+from app.models.connector_cards import (
+    CliLoginMethodCard,
+    KeyMethodCard,
+)
+from app.models.connector_models import (
+    ConnectorSpec,
+)
 from app.models.integration_models import UserIntegrationDocument
 from app.services.connectors.connect import connect_connector
 from app.services.connectors.runner import RunnerKind, RunOutcome

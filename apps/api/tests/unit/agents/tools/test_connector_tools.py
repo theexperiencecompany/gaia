@@ -15,9 +15,11 @@ from app.constants.connectors import CONNECTOR_NO_SANDBOX_MESSAGE
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.decorators import LangChainRateLimitError
 from app.models.connector_auth import (
+    InvalidConnectorKeyError,
+)
+from app.models.connector_credentials import (
     CliLoginCredential,
     ConnectorCredential,
-    InvalidConnectorKeyError,
     KeyCredential,
 )
 from app.models.connector_models import ConnectorSpec

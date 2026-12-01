@@ -10,7 +10,13 @@ import time_machine
 
 from app.constants.connectors import CONNECTOR_NO_SANDBOX_MESSAGE
 from app.db.redis import redis_cache
-from app.models.connector_auth import AuthKind, ConnectorCredential, KeyCredential
+from app.models.connector_auth import (
+    AuthKind,
+)
+from app.models.connector_credentials import (
+    ConnectorCredential,
+    KeyCredential,
+)
 from app.models.connector_models import ConnectorSpec, IdentityExtractor
 from app.models.integration_models import Integration, IntegrationUpdate
 from app.schemas.integrations.responses import ConnectIntegrationResponse

@@ -23,7 +23,7 @@ from app.constants.connectors import (
 )
 from app.constants.log_tags import LogTag
 from app.constants.sandbox import SANDBOX_USER_HOME
-from app.models.connector_models import InstallPackage
+from app.models.connector_packages import InstallPackage
 from shared.py.wide_events import log
 
 # A call runs in an empty directory, never in the home that holds its login: wrangler's account

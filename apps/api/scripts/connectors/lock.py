@@ -13,7 +13,10 @@ import subprocess
 import tempfile
 
 from app.constants.connectors import CONNECTOR_NODE_VERSION
-from app.models.connector_models import InstallPackage, PackageManager
+from app.models.connector_packages import (
+    InstallPackage,
+    PackageManager,
+)
 from app.services.connectors.locks import (
     NPM_PACKAGE_JSON,
     NPM_PACKAGE_LOCK,

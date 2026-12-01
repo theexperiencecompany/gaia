@@ -14,9 +14,11 @@ from app.constants.connectors import (
 )
 from app.constants.log_tags import LogTag
 from app.models.connector_auth import (
+    InvalidConnectorKeyError,
+)
+from app.models.connector_credentials import (
     CliLoginCredential,
     ConnectorCredential,
-    InvalidConnectorKeyError,
 )
 from app.models.connector_models import CliConnectorSpec, ConnectorSpec
 from app.models.connector_terminal import ConnectorTerminal

@@ -20,7 +20,9 @@ from app.constants.connectors import (
 )
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
-from app.models.connector_models import CpuArch
+from app.models.connector_packages import (
+    CpuArch,
+)
 from app.services.sandbox.lifecycle import E2BAccess
 from shared.py.wide_events import log
 

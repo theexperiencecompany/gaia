@@ -14,7 +14,10 @@ from app.constants.connectors import (
     CONNECTOR_NODE_PREFIX,
     CONNECTOR_NPM_LOCK_ROOT,
 )
-from app.models.connector_models import InstallPackage, PackageManager
+from app.models.connector_packages import (
+    InstallPackage,
+    PackageManager,
+)
 from app.services.connectors import install, locks
 from app.services.connectors.locks import NpmLock
 

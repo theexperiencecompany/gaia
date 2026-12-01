@@ -18,7 +18,12 @@ from app.constants.connectors import (
 from app.constants.integrations import CONNECT_INTEGRATION_TOOL, ConnectMode, IntegrationStatus
 from app.decorators import enforce_tool_limit, with_doc, with_rate_limiting
 from app.models.agent_models import get_user_id
-from app.models.connector_auth import ConnectorCredential, InvalidConnectorKeyError
+from app.models.connector_auth import (
+    InvalidConnectorKeyError,
+)
+from app.models.connector_credentials import (
+    ConnectorCredential,
+)
 from app.models.connector_models import ConnectorSpec
 from app.services.analytics_service import capture
 from app.services.connectors.commands import InvalidConnectorCallError

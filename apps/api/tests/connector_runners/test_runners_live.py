@@ -12,7 +12,10 @@ import uuid
 import pytest
 
 from app.constants.connectors import CONNECTOR_RAW_OUTPUT_MAX_BYTES
-from app.models.connector_models import InstallPackage, PackageManager
+from app.models.connector_packages import (
+    InstallPackage,
+    PackageManager,
+)
 from app.services.connectors.docker_runner import DockerConnectorRunner
 from app.services.connectors.e2b_runner import E2BConnectorRunner
 from app.services.connectors.install import install_hosts

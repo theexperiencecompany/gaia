@@ -16,7 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config.settings import settings
 from app.db.postgresql import bootstrap_schema
-from app.models.connector_auth import CliLoginCredential, KeyCredential
+from app.models.connector_credentials import (
+    CliLoginCredential,
+    KeyCredential,
+)
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.credential_cipher import (

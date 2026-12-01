@@ -4,7 +4,13 @@ import pytest
 
 from app.config.connector_catalog.cli import CLI_CONNECTORS
 from app.config.connector_catalog.row import CatalogRow
-from app.models.connector_models import CpuArch, PackageManager, parse_connector_spec
+from app.models.connector_models import (
+    parse_connector_spec,
+)
+from app.models.connector_packages import (
+    CpuArch,
+    PackageManager,
+)
 
 _ROWS = {row.id: row for row in CLI_CONNECTORS}
 

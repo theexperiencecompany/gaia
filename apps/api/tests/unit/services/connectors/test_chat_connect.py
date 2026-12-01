@@ -20,10 +20,11 @@ from app.models.connector_login import (
     CliLoginWaiting,
 )
 from app.models.conversation_log_models import Notice
-from app.services.connectors import chat_connect
+from app.services.connectors import chat_connect, cli_login_state
 from app.services.connectors.chat_connect import (
     take_login_reply,
 )
+from app.services.connectors.cli_login_state import PendingLogin, hold_pending, pending_login
 
 USER_ID = "507f1f77bcf86cd799439011"
 CONVERSATION_ID = "conv-1"
@@ -35,7 +36,8 @@ LINK = (
     "Then reply with the code it shows, or reply cancel."
 )
 CONNECTED = "Fly.io is connected as ann@acme.io."
-_SEED = chat_connect.PendingLogin(connector_id=CONNECTOR_ID, name="Fly.io", session_id=SESSION_ID)
+SEND_ALONE = "Send the Fly.io code on its own, with nothing else in the message, or reply cancel."
+_SEED = PendingLogin(connector_id=CONNECTOR_ID, name="Fly.io", session_id=SESSION_ID)
 
 
 def _expires() -> datetime:
@@ -116,7 +118,7 @@ async def _waiting_for_a_code(log: _Log) -> None:
     log.notices.clear()
     with patch(f"{MODULE}.login_status", _states(_waiting())):
         await chat_connect._tell_state(USER_ID, CONVERSATION_ID, _waiting(), _SEED)
-    assert await chat_connect._pending(CONVERSATION_ID) is not None
+    assert await pending_login(CONVERSATION_ID) is not None
 
 
 class TestSignInLink:
@@ -166,7 +168,7 @@ class TestSignInLink:
         no_code = _waiting().model_copy(update={"needs_code": False, "user_code": None})
         await _relay(no_code, _connected())
         assert log.texts[0] == "[Sign in to Fly.io](https://fly.io/login/abc)"
-        assert await chat_connect._pending(CONVERSATION_ID) is None
+        assert await pending_login(CONVERSATION_ID) is None
 
 
 class TestCodePastedBack:
@@ -187,7 +189,7 @@ class TestCodePastedBack:
         submit.assert_awaited_once_with(USER_ID, CONNECTOR_ID, SESSION_ID, "482913")
         assert log.texts[-1] == CONNECTED
         assert seq == len(log.texts)
-        assert await chat_connect._pending(CONVERSATION_ID) is None
+        assert await pending_login(CONVERSATION_ID) is None
 
     async def test_a_refused_code_is_told_with_why_and_the_sign_in_keeps_waiting(
         self, log: _Log
@@ -202,7 +204,7 @@ class TestCodePastedBack:
         assert log.texts[-1] == (
             "That code didn't work: the code expired. Send it again, or reply cancel."
         )
-        assert await chat_connect._pending(CONVERSATION_ID) is not None
+        assert await pending_login(CONVERSATION_ID) is not None
 
     async def test_a_second_refusal_is_told_again_not_swallowed_as_a_repeat(
         self, log: _Log
@@ -228,16 +230,7 @@ class TestCodePastedBack:
         cancel.assert_awaited_once_with(USER_ID, CONNECTOR_ID)
         submit.assert_not_awaited()
         assert log.texts[-1] == "The Fly.io sign-in was cancelled."
-        assert await chat_connect._pending(CONVERSATION_ID) is None
-
-    async def test_a_sentence_goes_to_the_model_and_the_sign_in_stays_pending(
-        self, log: _Log
-    ) -> None:
-        await _waiting_for_a_code(log)
-        with patch(f"{MODULE}.submit_code", AsyncMock()) as submit:
-            assert await take_login_reply(CONVERSATION_ID, USER_ID, "what is this for?") is None
-        submit.assert_not_awaited()
-        assert await chat_connect._pending(CONVERSATION_ID) is not None
+        assert await pending_login(CONVERSATION_ID) is None
 
     async def test_a_failed_sign_in_is_told_and_takes_no_more_codes(self, log: _Log) -> None:
         await _waiting_for_a_code(log)
@@ -285,7 +278,7 @@ class TestNoticeText:
             expires_at=datetime.now(UTC) - timedelta(minutes=1),
             verification_url="https://x.example/",
         )
-        assert chat_connect._seconds_left(past) == 1
+        assert cli_login_state._seconds_left(past) == 1
 
 
 class TestPendingMarker:
@@ -321,7 +314,7 @@ class TestNotTakingTheMessage:
         await _waiting_for_a_code(log)
         with patch(f"{MODULE}.login_status", _states(_connected())):
             assert await take_login_reply(CONVERSATION_ID, USER_ID, "482913") is None
-        assert await chat_connect._pending(CONVERSATION_ID) is None
+        assert await pending_login(CONVERSATION_ID) is None
 
     async def test_a_replaced_sign_in_ends_the_relay_and_drops_the_marker(self, log: _Log) -> None:
         await _waiting_for_a_code(log)
@@ -330,7 +323,7 @@ class TestNotTakingTheMessage:
         with patch(f"{MODULE}.login_status", _states(other)):
             await chat_connect._relay(USER_ID, CONVERSATION_ID, CONNECTOR_ID, "Fly.io", SESSION_ID)
         assert log.texts == []
-        assert await chat_connect._pending(CONVERSATION_ID) is None
+        assert await pending_login(CONVERSATION_ID) is None
 
     async def test_an_old_refusal_is_not_told_again_before_the_cli_answers_the_new_code(
         self, log: _Log
@@ -354,18 +347,53 @@ async def test_a_refusal_with_no_code_wait_pending_is_told_as_the_first_attempt(
     assert list(log.notices) == [f"connector-login:{SESSION_ID}:wrong:0"]
 
 
-class TestCancelAndSentences:
-    async def test_cancel_inside_a_sentence_is_not_a_cancel(self, log: _Log) -> None:
+class TestASentenceWhileACodeIsAwaited:
+    async def test_it_is_held_back_with_a_send_it_alone_notice_and_never_logged(
+        self, log: _Log
+    ) -> None:
         await _waiting_for_a_code(log)
-        with patch(f"{MODULE}.cancel_login", AsyncMock()) as cancel:
-            assert await take_login_reply(CONVERSATION_ID, USER_ID, "cancel my order") is None
-        cancel.assert_not_awaited()
-
-    async def test_two_words_are_never_a_code(self, log: _Log) -> None:
-        await _waiting_for_a_code(log)
-        with patch(f"{MODULE}.submit_code", AsyncMock()) as submit:
-            assert await take_login_reply(CONVERSATION_ID, USER_ID, "two words") is None
+        with (
+            patch(f"{MODULE}.login_status", _states(_waiting())),
+            patch(f"{MODULE}.submit_code", AsyncMock()) as submit,
+        ):
+            seq = await take_login_reply(CONVERSATION_ID, USER_ID, "here's the code: ABC-123")
         submit.assert_not_awaited()
+        assert log.texts[-1] == SEND_ALONE
+        assert seq == len(log.texts)
+        assert not any("ABC-123" in text for text in log.texts)
+        assert await pending_login(CONVERSATION_ID) is not None
+
+    async def test_cancel_inside_a_sentence_is_held_not_a_cancel(self, log: _Log) -> None:
+        await _waiting_for_a_code(log)
+        with (
+            patch(f"{MODULE}.login_status", _states(_waiting())),
+            patch(f"{MODULE}.cancel_login", AsyncMock()) as cancel,
+            patch(f"{MODULE}.submit_code", AsyncMock()) as submit,
+        ):
+            seq = await take_login_reply(CONVERSATION_ID, USER_ID, "cancel my order")
+        cancel.assert_not_awaited()
+        submit.assert_not_awaited()
+        assert seq is not None
+        assert log.texts[-1] == SEND_ALONE
+
+    async def test_every_held_sentence_gets_its_own_answer(self, log: _Log) -> None:
+        await _waiting_for_a_code(log)
+        with (
+            patch(f"{MODULE}.login_status", _states(_waiting())),
+            patch(f"{MODULE}.submit_code", AsyncMock()),
+        ):
+            first = await take_login_reply(CONVERSATION_ID, USER_ID, "two words")
+            second = await take_login_reply(CONVERSATION_ID, USER_ID, "two words")
+        assert first is not None
+        assert second is not None
+        assert first != second
+        assert log.texts[-2:] == [SEND_ALONE, SEND_ALONE]
+
+    async def test_a_sentence_after_the_sign_in_ended_is_a_normal_message(self, log: _Log) -> None:
+        await _waiting_for_a_code(log)
+        with patch(f"{MODULE}.login_status", _states(_connected())):
+            assert await take_login_reply(CONVERSATION_ID, USER_ID, "what is this for?") is None
+        assert await pending_login(CONVERSATION_ID) is None
 
 
 async def test_taking_a_code_counts_the_attempt_and_keeps_the_marker_alive(
@@ -378,7 +406,7 @@ async def test_taking_a_code_counts_the_attempt_and_keeps_the_marker_alive(
         patch(f"{MODULE}.submit_code", AsyncMock()),
     ):
         await take_login_reply(CONVERSATION_ID, USER_ID, "482913")
-    pending = await chat_connect._pending(CONVERSATION_ID)
+    pending = await pending_login(CONVERSATION_ID)
     assert pending is not None
     assert pending.attempts == 1
     [key] = await fake_redis.keys("*:chat:*")
@@ -431,13 +459,13 @@ class TestWaitingOnTheCli:
         other = _waiting().model_copy(update={"session_id": "session-2"})
         with patch(f"{MODULE}.login_status", _states(other)):
             assert await take_login_reply(CONVERSATION_ID, USER_ID, "482913") is None
-        assert await chat_connect._pending(CONVERSATION_ID) is None
+        assert await pending_login(CONVERSATION_ID) is None
 
     async def test_a_reply_with_no_status_at_all_is_a_normal_message(self, log: _Log) -> None:
         await _waiting_for_a_code(log)
         with patch(f"{MODULE}.login_status", AsyncMock(return_value=None)):
             assert await take_login_reply(CONVERSATION_ID, USER_ID, "482913") is None
-        assert await chat_connect._pending(CONVERSATION_ID) is None
+        assert await pending_login(CONVERSATION_ID) is None
 
 
 class TestMarker:
@@ -446,15 +474,13 @@ class TestMarker:
     ) -> None:
         await _waiting_for_a_code(log)
         counted = _SEED.model_copy(update={"attempts": 2})
-        await chat_connect.redis_cache.set(
-            chat_connect._pending_key(CONVERSATION_ID), counted, ttl=60
-        )
+        await hold_pending(CONVERSATION_ID, counted, _waiting())
         await chat_connect._tell_state(USER_ID, CONVERSATION_ID, _waiting(), _SEED)
-        pending = await chat_connect._pending(CONVERSATION_ID)
+        pending = await pending_login(CONVERSATION_ID)
         assert pending is not None
         assert pending.attempts == 2
 
     async def test_a_waiting_state_with_no_code_to_take_leaves_no_marker(self, log: _Log) -> None:
         no_code = _waiting().model_copy(update={"needs_code": False})
         await chat_connect._tell_state(USER_ID, CONVERSATION_ID, no_code, _SEED)
-        assert await chat_connect._pending(CONVERSATION_ID) is None
+        assert await pending_login(CONVERSATION_ID) is None

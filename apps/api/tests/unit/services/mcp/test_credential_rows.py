@@ -6,7 +6,9 @@ from unittest.mock import patch
 
 import pytest
 
-from app.models.connector_auth import KeyCredential
+from app.models.connector_credentials import (
+    KeyCredential,
+)
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
 from app.models.mcp_config import DCRClientRegistration
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore

@@ -25,7 +25,10 @@ from app.constants.connectors import (
 )
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.db.redis import redis_cache
-from app.models.connector_models import InstallPackage, PackageManager
+from app.models.connector_packages import (
+    InstallPackage,
+    PackageManager,
+)
 from app.services.connectors import e2b_runner, install_cache
 from app.services.connectors.e2b_runner import E2BConnectorRunner, stray_reaper
 from app.services.connectors.install import install_script

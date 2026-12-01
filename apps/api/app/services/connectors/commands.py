@@ -23,6 +23,8 @@ from app.models.connector_models import (
     ConnectorSpec,
     RestConnectorSpec,
     SdkConnectorSpec,
+)
+from app.models.connector_sdk import (
     sdk_argv,
 )
 from app.services.connectors.rest_helper import REST_HELPER_ARGV

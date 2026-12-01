@@ -15,7 +15,10 @@ import pytest
 from app.config.settings import settings
 from app.constants.connectors import CONNECTOR_DOCKER_USER, CONNECTOR_RAW_OUTPUT_MAX_BYTES
 from app.constants.sandbox import SANDBOX_USER_HOME
-from app.models.connector_models import InstallPackage, PackageManager
+from app.models.connector_packages import (
+    InstallPackage,
+    PackageManager,
+)
 from app.services.connectors import docker_runner
 from app.services.connectors.docker_egress import EgressRules, squid_config
 from app.services.connectors.docker_runner import (
