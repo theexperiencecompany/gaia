@@ -95,6 +95,10 @@ PG_USER_TABLES = (
     "memories",
     "oauth_tokens",
     "mcp_credentials",
+    # The vault, then the data key every sealed value above opened with: gone, nothing reopens.
+    "vault_grants",
+    "vault_items",
+    "user_data_keys",
     "bridge_device_mcp_servers",
     "bridge_devices",
 )

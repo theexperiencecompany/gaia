@@ -30,7 +30,6 @@ SECRET_REQUEST_CODE_KEY_PREFIX: Final = "secret_request_code:"
 SECRET_REQUEST_PATH: Final = "/secret"
 REQUEST_SECRET_TOOL: Final = "request_secret"
 LIST_VAULT_ITEMS_TOOL: Final = "list_vault_items"
-SECRET_REQUEST_CARD: Final = "secret_request"
 
 
 class SecretRequestKind(StrEnum):

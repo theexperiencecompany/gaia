@@ -61,6 +61,7 @@ from app.api.v1.endpoints import (
     triggers,
     usage,
     user,
+    vault,
     voice,
     webhook_composio,
     websocket,
@@ -128,6 +129,7 @@ router.include_router(support.router, tags=["Support"])
 router.include_router(payments.router, prefix="/payments", tags=["Payments"])
 router.include_router(usage.router, tags=["Usage"])
 router.include_router(tools.router, tags=["Tools"])
+router.include_router(vault.router, tags=["Vault"])
 router.include_router(models.router, tags=["Models"])
 router.include_router(bot.router, prefix="/bot", tags=["Bot"])
 # Same prefix as bot.router above: the platform-linking routes live in their

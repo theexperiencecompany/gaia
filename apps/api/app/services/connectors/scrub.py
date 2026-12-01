@@ -37,6 +37,36 @@ def scrub(text: str, pattern: re.Pattern[str] | None) -> str:
     return pattern.sub(CONNECTOR_REDACTION, text)
 
 
+class StreamScrubber:
+    """Scrub output that arrives in chunks, holding back each chunk's tail until the next.
+
+    A secret split across two chunks is matched whole: no chunk ends in a secret's prefix.
+    """
+
+    def __init__(self, secrets: Iterable[str]) -> None:
+        kept = [secret for secret in secrets if secret]
+        self._pattern = secret_pattern(kept)
+        self._hold = max((len(variant) for s in kept for variant in secret_variants(s)), default=0)
+        self._pending = ""
+
+    def feed(self, chunk: str) -> str:
+        """Return the part of the output so far that no later chunk can turn into a secret."""
+        text = self._pending + chunk
+        if self._pattern is None:
+            return text
+        cut = max(len(text) - self._hold, 0)
+        # A match that runs into the held tail is held whole, so it is scrubbed as one.
+        for match in self._pattern.finditer(text):
+            if match.end() > cut:
+                cut = min(cut, match.start())
+        self._pending = text[cut:]
+        return scrub(text[:cut], self._pattern)
+
+    def flush(self) -> str:
+        rest, self._pending = self._pending, ""
+        return scrub(rest, self._pattern)
+
+
 def _redact_if_token(match: re.Match[str]) -> str:
     run = match.group()
     has_digit = any(char.isdigit() for char in run)

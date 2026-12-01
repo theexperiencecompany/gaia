@@ -1,21 +1,53 @@
-"""The credentials a task was given, by name, and the one rule that keeps them out of what people and models read.
+"""The vault items a task was given, by placeholder name, and the one rule that keeps them out of what people and models read.
 
 The task carries <secret>name</secret> placeholders; only the page ever
-receives a value, and only on the site the executor named for that secret:
-Jev fills a field from here, and the Browser-Use agent through its sensitive_data.
+receives a value, and only on the item's own site: Jev fills a field from
+here, and the Browser-Use agent through its sensitive_data. A TOTP placeholder
+is filled with a code made at fill time from the item's seed.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
 import re
 from urllib.parse import urlsplit
 
+import pyotp
+
 from app.constants.browser import JEV_SECRET_MASK, JEV_SECRET_NAME_TYPED
-from app.schemas.browser import BrowserTaskSecret
+from app.constants.vault import TOTP_PLACEHOLDER_SUFFIX, USERNAME_PLACEHOLDER_SUFFIX
 from app.services.browser.exceptions import BrowserAutomationError
+from app.services.vault.resolve import ResolvedItem
 from app.utils.secret_forms import secret_variants
 from app.utils.sites import PLACEHOLDER, on_site
+
+# A note has no site: Browser-Use fills it on any https page.
+_ANY_HTTPS_PAGE = "https://*"
+
+
+@dataclass(frozen=True)
+class TypedSecret:
+    """One value a placeholder stands for, and the site it is typed on (None: any https page)."""
+
+    value: str = field(repr=False)
+    site: str | None
+    #: The value is a TOTP seed: the placeholder is filled with the code it makes now.
+    is_totp_seed: bool = False
+
+
+def typed_secrets(items: Mapping[str, ResolvedItem]) -> dict[str, TypedSecret]:
+    """Spread each resolved item over its placeholders: alias, alias_username, alias_bu_2fa_code."""
+    typed: dict[str, TypedSecret] = {}
+    for alias, item in items.items():
+        typed[alias] = TypedSecret(item.secret, item.site)
+        if item.username:
+            typed[f"{alias}{USERNAME_PLACEHOLDER_SUFFIX}"] = TypedSecret(item.username, item.site)
+        if item.totp_seed:
+            typed[f"{alias}{TOTP_PLACEHOLDER_SUFFIX}"] = TypedSecret(
+                item.totp_seed, item.site, is_totp_seed=True
+            )
+    return typed
 
 
 class _Replacer:
@@ -71,7 +103,7 @@ def holds_placeholder(text: str) -> bool:
 class RunSecrets:
     """Secret values by placeholder name, each typed only on its own site, never read back."""
 
-    def __init__(self, secrets: dict[str, BrowserTaskSecret]) -> None:
+    def __init__(self, secrets: Mapping[str, TypedSecret]) -> None:
         self._secrets = {name: secret for name, secret in secrets.items() if secret.value}
         self._values = {name: secret.value for name, secret in self._secrets.items()}
         # A form sent by GET puts a password in the next page's URL, encoded.
@@ -87,7 +119,7 @@ class RunSecrets:
     @property
     def sites(self) -> list[str]:
         """The site each secret is typed on: sites the user named for the task."""
-        return [secret.site for secret in self._secrets.values()]
+        return list({secret.site for secret in self._secrets.values() if secret.site})
 
     def refuse_a_name(self, typed: str) -> None:
         """Raise SecretWithheld when typed is a secret's name: its value comes only from its placeholder."""
@@ -106,12 +138,12 @@ class RunSecrets:
         if (
             page.scheme != "https"
             or page.hostname is None
-            or not on_site(page.hostname, secret.site)
+            or (secret.site is not None and not on_site(page.hostname, secret.site))
         ):
             raise SecretWithheld(
-                f"{placeholder} is typed only on {secret.site}; this page is not on it."
+                f"{placeholder} is typed only on {secret.site or 'an https page'}; this page is not on it."
             )
-        return secret.value
+        return pyotp.TOTP(secret.value).now() if secret.is_totp_seed else secret.value
 
     def mask(self, text: str) -> str:
         """Replace every secret value in text with its placeholder, for text a model reads."""
@@ -147,6 +179,11 @@ class RunSecrets:
         """Return the map Browser-Use's agent fills <secret>name</secret> from, each secret under its own site."""
         by_site: dict[str, dict[str, str]] = {}
         for name, secret in self._secrets.items():
-            for pattern in (f"https://{secret.site}", f"https://*.{secret.site}"):
+            patterns = (
+                (f"https://{secret.site}", f"https://*.{secret.site}")
+                if secret.site is not None
+                else (_ANY_HTTPS_PAGE,)
+            )
+            for pattern in patterns:
                 by_site.setdefault(pattern, {})[name] = secret.value
         return {pattern: values for pattern, values in by_site.items()}

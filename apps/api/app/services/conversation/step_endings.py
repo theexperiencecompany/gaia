@@ -3,7 +3,7 @@
 from collections.abc import Awaitable, Callable, Sequence
 
 from app.agents.core.comms_ledger import answer_sole, still_open
-from app.constants.chat import INTEGRATION_CONNECTION_CARD
+from app.constants.chat import USER_ASK_CARDS
 from app.models.conversation_log_models import (
     BargeIn,
     CommsPhase,
@@ -254,8 +254,8 @@ async def _add_follow_ups(
     if not isinstance(reply, Reply) or not reply.text:
         return
     cards: tuple[ToolDataEntry, ...] = reply.tool_data
-    # A pending connect card resumes the task on its own; a suggestion beside it is noise.
-    if any(entry["tool_name"] == INTEGRATION_CONNECTION_CARD for entry in cards):
+    # A pending ask card resumes the task on its own; a suggestion beside it is noise.
+    if any(entry["tool_name"] in USER_ASK_CARDS for entry in cards):
         return
     await amend_seen(
         ports, attempt, reply.model_copy(update={"follow_up_actions": outcome.follow_up_actions})

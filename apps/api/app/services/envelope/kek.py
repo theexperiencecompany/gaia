@@ -17,6 +17,7 @@ from infisical_sdk import InfisicalSDKClient
 from infisical_sdk.infisical_requests import APIError, InfisicalError
 
 from app.config.settings import settings
+from app.constants.log_tags import LogTag
 from app.services.mcp.credential_cipher import (
     SECRET_BYTES,
     KeyRing,
@@ -25,6 +26,7 @@ from app.services.mcp.credential_cipher import (
     parse_token,
     seal_token,
 )
+from shared.py.wide_events import log
 
 ENV_KEK = "env"
 INFISICAL_KEK = "infisical"
@@ -50,6 +52,11 @@ class DataKeyOwner:
 class KeyEncryptionKey(Protocol):
     name: str
 
+    @property
+    def key_id(self) -> str:
+        """The key new wraps use: a wrap that names another is stale and re-wrapped."""
+        ...
+
     async def wrap(self, owner: DataKeyOwner, data_key: bytes) -> str: ...
 
     async def unwrap(self, owner: DataKeyOwner, wrapped: str) -> bytes: ...
@@ -62,6 +69,10 @@ class EnvKek:
 
     def __init__(self, ring: KeyRing) -> None:
         self._ring = ring
+
+    @property
+    def key_id(self) -> str:
+        return str(self._ring.current_id)
 
     async def wrap(self, owner: DataKeyOwner, data_key: bytes) -> str:
         key_id = self._ring.current_id
@@ -96,6 +107,10 @@ class InfisicalKek:
         self._client = InfisicalSDKClient(host=host)
         self._logged_in = False
 
+    @property
+    def key_id(self) -> str:
+        return self._key_id
+
     def _login(self) -> None:
         self._client.auth.universal_auth.login(
             client_id=self._client_id, client_secret=self._client_secret
@@ -108,15 +123,21 @@ class InfisicalKek:
             if not self._logged_in:
                 self._login()
             try:
-                if encrypt:
-                    return self._client.kms.encrypt_data(self._key_id, value)
-                return self._client.kms.decrypt_data(self._key_id, value)
+                kms = self._client.kms
+                answer: object = (
+                    kms.encrypt_data(self._key_id, value)
+                    if encrypt
+                    else kms.decrypt_data(self._key_id, value)
+                )
             except APIError as e:
                 if e.status_code != _UNAUTHORIZED or attempt:
                     raise KekError(f"Infisical KMS refused the call ({e.status_code})") from None
                 self._logged_in = False
             except InfisicalError as e:
                 raise KekError(f"Infisical KMS is unreachable: {type(e).__name__}") from None
+            if not isinstance(answer, str):
+                raise KekError("Infisical KMS answered without a value")
+            return answer
         raise KekError("Infisical KMS refused the session")  # pragma: no cover — the loop returns
 
     async def wrap(self, owner: DataKeyOwner, data_key: bytes) -> str:
@@ -140,10 +161,7 @@ class InfisicalKek:
         return b64decode(payload["key"])
 
 
-def current_kek() -> KeyEncryptionKey:
-    """Return the KEK this deployment wraps with: the Infisical KMS key when set, else the env ring."""
-    if settings.VAULT_KMS_KEY_ID:
-        return _infisical_kek(settings.VAULT_KMS_KEY_ID)
+def _env_kek() -> EnvKek:
     return EnvKek(
         KeyRing.from_settings(
             settings.MCP_ENCRYPTION_KEY,
@@ -151,6 +169,23 @@ def current_kek() -> KeyEncryptionKey:
             settings.MCP_ENCRYPTION_KEY_ID,
         )
     )
+
+
+def kek_for_wrapped(wrapped: str) -> KeyEncryptionKey:
+    """Return the KEK a stored wrap was made by, which may be an older one than the current."""
+    prefix, _, rest = wrapped.partition(".")
+    if prefix == INFISICAL_KEK:
+        return _infisical_kek(rest.partition(".")[0])
+    if prefix == ENV_KEK:
+        return _env_kek()
+    raise KekError(f"a wrapped data key names no known KEK ({prefix!r})")
+
+
+def current_kek() -> KeyEncryptionKey:
+    """Return the KEK this deployment wraps with: the Infisical KMS key when set, else the env ring."""
+    if settings.VAULT_KMS_KEY_ID:
+        return _infisical_kek(settings.VAULT_KMS_KEY_ID)
+    return _env_kek()
 
 
 _infisical_keks: dict[str, InfisicalKek] = {}
@@ -176,7 +211,12 @@ async def probe_kek() -> None:
     """Wrap and unwrap a throwaway key through the configured KEK; raise KekError when it cannot.
 
     Runs at boot, so a missing KMS grant stops the deploy instead of a user's first connect.
+    With no KEK configured at all (a dev box without MCP_ENCRYPTION_KEY) it says so and returns:
+    every deployment that must hold secrets requires the key (capability_requirements).
     """
+    if not settings.VAULT_KMS_KEY_ID and not settings.MCP_ENCRYPTION_KEY:
+        log.warning(f"{LogTag.VAULT} No KEK is configured: no secret can be saved or opened")
+        return
     kek = current_kek()
     probe = secrets.token_bytes(SECRET_BYTES)
     owner = DataKeyOwner(user_id="kek-probe", version=1)

@@ -26,6 +26,7 @@ from app.services.hil.connector_risk import ConnectorCall, replaces_connector
 from app.services.hil.preferences import get_hil_preferences
 from app.services.hil.tool_key import hil_tool_key, mcp_tool_identity
 from app.services.hil.utils import raw_tool_call, tool_of, unpack_tool_call
+from app.services.vault.consent import missing_consents
 from shared.py.wide_events import log
 
 # What the gate does with one call: allow it, ask (pause for the user), or auto
@@ -140,6 +141,9 @@ async def resolve_policy(
     """
     call = unpack_tool_call(request)
     if _forced_ask(tool_name, call.args):
+        return "ask"
+    # A vault item's first use in a place is the user's call alone, in every mode.
+    if await missing_consents(user_id, tool_name, call.args):
         return "ask"
     if connector is not None:
         return await _connector_policy(user_id, connector)

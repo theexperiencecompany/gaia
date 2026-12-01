@@ -63,6 +63,7 @@ from app.services.hil.policy import asks_every_time, resolved_tool_key
 from app.services.hil.preferences import set_tool_override
 from app.services.hil.resume import record_owner_deny, resume_owner_after_approval
 from app.services.hil.ticket import amend_instruction, approval_ticket
+from app.services.vault.consent import record_consents
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import (
     ApprovalDecided as ApprovalDecidedEvent,
@@ -183,6 +184,8 @@ async def _commit_decision(
             outcome=taken.stands.outcome,
             action=taken.stands.action,
         )
+    if target is ApprovalOutcome.APPROVED and feedback is None:
+        await record_consents(user_id, row.tool_name, row.args, approval_id)
     log.set(hil={"approval_id": approval_id, "decision": kind, "tool": row.tool_name})
     # Server-owned funnel event: exactly once per committed decision (stale-v
     # and lost-CAS returns above emit nothing). Explicit user_id: the decide

@@ -60,7 +60,7 @@ from app.agents.core.subagents.subagent_runner import (
 )
 from app.agents.prompts.comms_prompts import outcome_delivery_note
 from app.constants.agents import NON_WAKING_TAGS, AgentTag, OutcomeState
-from app.constants.chat import INTEGRATION_CONNECTION_CARD
+from app.constants.chat import USER_ASK_CARDS
 from app.constants.conversation import WORK_INTERRUPTED_REPORT, WORK_STOPPED_REPORT
 from app.constants.executor import (
     EXECUTOR_CARRY_TASK,
@@ -627,14 +627,14 @@ def _work_outcome(outcome: TerminalOutcome, *, cut: RunCut | None) -> WorkOutcom
 def _asks_with_connect_card(
     run: ExecutorRun, review: OutcomeReview, cards: Sequence[ToolDataEntry]
 ) -> bool:
-    """Return whether the run ended asking the user to connect, on a card the app shows them.
+    """Return whether the run ended asking the user to connect or enter a secret, on a card the app shows.
 
     A chat app has no card: its reply carries the connect link, so it still speaks.
     """
     return (
         review.declared is OutcomeState.ASK
         and run.source_category is SourceCategory.UI
-        and any(card["tool_name"] == INTEGRATION_CONNECTION_CARD for card in cards)
+        and any(card["tool_name"] in USER_ASK_CARDS for card in cards)
     )
 
 

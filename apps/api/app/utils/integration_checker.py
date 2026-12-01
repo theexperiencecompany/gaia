@@ -45,13 +45,15 @@ from app.models.integration_card_models import (
 from app.models.integration_models import IntegrationAccount
 from app.models.oauth_models import OAuthIntegration
 from app.models.tool_card_registry import tool_card
+from app.schemas.vault import ConnectorKeyTarget, McpTokenTarget
 from app.services.connect_link_service import build_connect_link_url
-from app.services.connectors.chat_notice import tell_key_connect
+from app.services.connectors.chat_notice import tell_secret_link
 from app.services.conversation.integration_log import record_integration_needed
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.surface_choice import preferred_surface
 from app.services.mcp.mcp_client import get_mcp_client
 from app.services.mcp.mcp_oauth import build_oauth_auth_url
+from app.services.vault.request_links import link_for, open_request
 from app.services.wait_service import wait_for_user
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
@@ -331,8 +333,8 @@ async def _offer_connector_in_chat(
         )
         sent = "sign-in link"
     else:
-        await tell_key_connect(
-            conversation_id, prompt.user_id, prompt.integration_name, prompt.ask_id
+        await _send_secret_link(
+            prompt, ConnectorKeyTarget(integration_id=prompt.integration_id), conversation_id
         )
         sent = "link where they add their key"
     return (
@@ -341,9 +343,37 @@ async def _offer_connector_in_chat(
     )
 
 
+async def _send_secret_link(
+    prompt: _Prompt, target: ConnectorKeyTarget | McpTokenTarget, conversation_id: str
+) -> None:
+    """Send the chat user the short link to the page where the key or token goes."""
+    request = await open_request(
+        prompt.user_id,
+        target,
+        f"to connect {prompt.integration_name} to GAIA",
+        conversation_id,
+        by_link=True,
+    )
+    await tell_secret_link(
+        conversation_id,
+        prompt.user_id,
+        f"Connect {prompt.integration_name}",
+        prompt.ask_id,
+        await link_for(request),
+    )
+
+
 async def _text_only_message(prompt: _Prompt) -> str:
     """Inline what a bot user needs: the login-free connect link or the integrations page."""
     ask = prompt.ask
+    if prompt.auth.kind == "token_only" and prompt.conversation_id is not None:
+        await _send_secret_link(
+            prompt, McpTokenTarget(integration_id=prompt.integration_id), prompt.conversation_id
+        )
+        return (
+            f"{ask.lead} The link where they add the API token is being sent to the user in "
+            f"this chat, so {_NO_ASK} Do not repeat the link. {_stop_note(prompt.integration_name)}"
+        )
     if prompt.auth.kind == "token_only":
         return (
             f"{ask.lead} This integration authenticates with an API key, so no standalone "

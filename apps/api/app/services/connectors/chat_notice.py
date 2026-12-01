@@ -1,11 +1,12 @@
 """Log a connect message in a chat conversation, which the conversation's bot delivers like any Notice."""
 
+from app.constants.vault import SECRET_REQUEST_TTL_SECONDS
 from app.models.conversation_log_models import Notice
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
-from app.utils.artifact_utils import FILE_LINKS
 
 NOTICE_ORIGIN = "connector_connect"
+_SECONDS_PER_MINUTE = 60
 
 
 async def log_notice(conversation_id: str, user_id: str, notice_id: str, text: str) -> int:
@@ -19,12 +20,15 @@ async def log_notice(conversation_id: str, user_id: str, notice_id: str, text: s
     return accepted.appended.logged.seq
 
 
-async def tell_key_connect(conversation_id: str, user_id: str, name: str, ask_id: str) -> None:
-    """Send the conversation's web page, where the connect card takes the key, once per ask_id."""
-    url = FILE_LINKS.conversation_page(conversation_id)
+async def tell_secret_link(
+    conversation_id: str, user_id: str, label: str, ask_id: str, url: str
+) -> None:
+    """Send the short link to a secret request's page, once per ask_id; the secret never goes in the chat."""
+    minutes = SECRET_REQUEST_TTL_SECONDS // _SECONDS_PER_MINUTE
     await log_notice(
         conversation_id,
         user_id,
-        f"connector-key:{ask_id}",
-        f"[Connect {name}]({url}) to carry on.\nThe key goes on that page, not in this chat.",
+        f"secret-request:{ask_id}",
+        f"[{label}]({url}) to carry on.\nIt opens a GAIA page, signed in as you; enter it "
+        f"there, never in this chat. The link works once, for {minutes} minutes.",
     )

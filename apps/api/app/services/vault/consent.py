@@ -18,6 +18,7 @@ from app.constants.vault import (
     VaultUseKind,
 )
 from app.db.postgresql import get_db_session
+from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.models.vault_db_models import VaultGrant, VaultItem, VaultItemKind
 from app.services.vault.items import find_item
 from app.utils.sites import on_site, site_of
@@ -109,6 +110,22 @@ def scope_for(item: VaultItem, use: VaultUse) -> str:
     return host
 
 
+async def first_refusal(user_id: str, uses: list[VaultUse]) -> str | None:
+    """Say why the first use that can never go ahead cannot (no such item, wrong place); None when all can."""
+    for use in uses:
+        item = await find_item(user_id, use.item_ref)
+        if item is None:
+            return (
+                f"no vault item is named '{use.item_ref}'. Check list_vault_items, or ask the "
+                "user to save it with request_secret."
+            )
+        try:
+            scope_for(item, use)
+        except VaultUseRefusedError as e:
+            return str(e)
+    return None
+
+
 async def _has_grant(item_id: str, scope: str) -> bool:
     async with get_db_session() as session:
         grant = (
@@ -140,6 +157,17 @@ async def missing_consents(
         if scope == ONCE_SCOPE_PREFIX or not await _has_grant(item.id, scope):
             missing.append(Consent(item.id, item.name, item.kind, scope))
     return missing
+
+
+def with_consents(description: ApprovalDescription, consents: list[Consent]) -> ApprovalDescription:
+    """Add to an approval card the vault items the call would use, and where, for the first time."""
+    details = [
+        ApprovalDetail(label="Uses your saved", value=f"{consent.item_name} {consent.place()}")
+        for consent in consents
+    ]
+    return description.model_copy(
+        update={"details": [*description.details, *details], "covers_call": False}
+    )
 
 
 async def record_consents(
@@ -189,15 +217,14 @@ async def has_consent(item: VaultItem, scope: str) -> bool:
     return spent is not None
 
 
-async def revoke_grant(user_id: str, grant_id: int) -> bool:
-    """Revoke one standing grant of the user's; False when they hold none with that id."""
+async def revoke_grant(user_id: str, grant_id: int) -> VaultItemKind | None:
+    """Revoke one standing grant of the user's and return its item's kind; None when they hold none."""
     async with get_db_session() as session:
-        revoked = (
-            await session.execute(
-                delete(VaultGrant)
-                .where(VaultGrant.id == grant_id, VaultGrant.user_id == user_id)
-                .returning(VaultGrant.item_id)
-            )
-        ).first()
+        item_id = await session.scalar(
+            delete(VaultGrant)
+            .where(VaultGrant.id == grant_id, VaultGrant.user_id == user_id)
+            .returning(VaultGrant.item_id)
+        )
+        item = await session.get(VaultItem, item_id) if item_id is not None else None
         await session.commit()
-    return revoked is not None
+    return item.kind if item is not None else None

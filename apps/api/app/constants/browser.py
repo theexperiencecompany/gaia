@@ -700,6 +700,8 @@ class BrowserRunFailure(StrEnum):
     HOST_UNAVAILABLE = "host_unavailable"
     HOST_AT_CAPACITY = "host_at_capacity"
     RUN_CRASHED = "run_crashed"
+    #: A vault item the task named was refused at its use: gone, moved off the site, or revoked.
+    VAULT_REFUSED = "vault_refused"
     #: Its worker died before the run ended; the reaper ended it.
     WORKER_LOST = "worker_lost"
 

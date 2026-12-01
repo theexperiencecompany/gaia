@@ -10,7 +10,13 @@ from sqlalchemy.dialects.postgresql import insert
 from app.constants.log_tags import LogTag
 from app.db.postgresql import get_db_session
 from app.models.vault_db_models import UserDataKey
-from app.services.envelope.kek import DataKeyOwner, KekError, KeyEncryptionKey, current_kek
+from app.services.envelope.kek import (
+    DataKeyOwner,
+    KekError,
+    KeyEncryptionKey,
+    current_kek,
+    kek_for_wrapped,
+)
 from app.services.mcp.credential_cipher import SECRET_BYTES, DataKey
 from shared.py.wide_events import log
 
@@ -74,31 +80,23 @@ async def delete_data_key(user_id: str) -> None:
     forget_cached(user_id)
 
 
-async def rewrap_all(source: KeyEncryptionKey, target: KeyEncryptionKey, apply: bool) -> int:
-    """Re-wrap every data key from source to target, leaving every sealed value as it is.
+async def rewrap_all(target: KeyEncryptionKey, apply: bool) -> int:
+    """Re-wrap every data key under target, leaving every sealed value as it is; return how many moved.
 
-    Idempotent: a key already wrapped by target under its current key is left alone.
+    Idempotent: a key already wrapped by target's current key is left alone, and is never unwrapped.
     """
+    current = f"{target.name}.{target.key_id}."
     async with get_db_session() as session:
         rows = (await session.execute(select(UserDataKey))).scalars().all()
-        moved = 0
-        for row in rows:
+        stale = [row for row in rows if not row.wrapped.startswith(current)]
+        for row in stale:
             owner = DataKeyOwner(user_id=row.user_id, version=row.version)
-            kek = target if row.kek == target.name else source
-            secret = await kek.unwrap(owner, row.wrapped)
-            rewrapped = await target.wrap(owner, secret)
-            if row.kek == target.name and _same_key_id(row.wrapped, rewrapped):
-                continue
-            moved += 1
+            secret = await kek_for_wrapped(row.wrapped).unwrap(owner, row.wrapped)
             if apply:
-                row.wrapped = rewrapped
+                row.wrapped = await target.wrap(owner, secret)
                 row.kek = target.name
                 row.wrapped_at = datetime.now(UTC)
         if apply:
             await session.commit()
     forget_cached()
-    return moved
-
-
-def _same_key_id(wrapped: str, rewrapped: str) -> bool:
-    return wrapped.split(".", 2)[:2] == rewrapped.split(".", 2)[:2]
+    return len(stale)

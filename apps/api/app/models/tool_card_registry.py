@@ -53,6 +53,7 @@ from app.models.todo_progress_card_models import TodoProgressCardData
 from app.models.twitter_card_models import TwitterSearchCard, TwitterUserCard
 from app.models.workflow_card_models import WorkflowCreatedData, WorkflowDraftData
 from app.schemas.browser import BrowserCardSnapshot
+from app.schemas.vault import SecretRequestPreview
 
 #: Each card's data type: its payload model, or a list or union of payload models.
 TOOL_CARDS: Final[Mapping[str, object]] = {
@@ -85,6 +86,7 @@ TOOL_CARDS: Final[Mapping[str, object]] = {
     "integration_connection_required": IntegrationConnectionData,
     "integration_list_data": IntegrationListCard,
     "connect_options": ConnectOptionsData,
+    "secret_request": SecretRequestPreview,
     "device_onboarding_required": DeviceOnboardingCard,
     "device_approval_required": DeviceApprovalCard,
     "reddit_data": RedditCardData,

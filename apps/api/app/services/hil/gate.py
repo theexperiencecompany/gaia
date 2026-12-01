@@ -107,6 +107,7 @@ from app.services.integrations.integration_accounts import get_account_record
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mail.draft_reader import read_gmail_draft
 from app.services.user_instructions_service import get_all_instructions
+from app.services.vault.consent import missing_consents, with_consents
 from app.utils.general_utils import clip_text
 from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
@@ -256,6 +257,8 @@ async def _decide_ledger(
             integration_name,
             amended.args if amended and amended.tool_name == call.name else None,
         )
+        if consents := await missing_consents(context.user_id, call.name, call.args):
+            description = with_consents(description, consents)
         summary = description.headline
         # Owner is the worker thread, stable across runs: subagent threads read
         # "<integration>_<conversation>", the executor "executor_<...>", so a
