@@ -1,18 +1,29 @@
-"""Seal a value under its owner's data key, and open one with an audit record: for MCP credential rows and vault items."""
+"""Seal a value under its owner's data key, and open one with an audit record: for MCP credential rows, vault items, saved browser logins and instance provider configs."""
 
+from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.services.envelope.cipher import (
+    INSTANCE_ACTOR,
+    INSTANCE_OWNER,
+    BrowserStateCell,
     CredentialCell,
     CredentialPurpose,
     CredentialUnreadableError,
     Opened,
+    ProviderCredentialCell,
     SealedCell,
     UnreadableReason,
     is_sealed,
 )
 from app.services.envelope.data_keys import data_key
 from app.services.envelope.kek import settings_key_ring
-from app.services.envelope.legacy import open_legacy
+from app.services.envelope.legacy import (
+    browser_fernet,
+    open_fernet,
+    open_legacy,
+    provider_fernet,
+)
+from app.services.runtime.secrets_store import get_instance_secret
 from shared.py.wide_events import log
 
 # One message per opened credential, so the audit trail is one query: outcome names the result.
@@ -28,9 +39,16 @@ async def seal(cell: SealedCell, plaintext: str) -> str:
 async def _open(cell: SealedCell, stored: str) -> Opened:
     if is_sealed(stored):
         return (await data_key(cell.user_id)).open(cell, stored)
-    if isinstance(cell, CredentialCell):
-        return open_legacy(settings_key_ring(), cell, stored)
-    raise CredentialUnreadableError(cell, UnreadableReason.MALFORMED)
+    match cell:
+        case CredentialCell():
+            return open_legacy(settings_key_ring(), cell, stored)
+        case ProviderCredentialCell():
+            return open_fernet(provider_fernet(await get_instance_secret()), cell, stored)
+        case BrowserStateCell():
+            browser_key: str | None = settings.BROWSER_STATE_ENCRYPTION_KEY
+            return open_fernet(browser_fernet(cell, browser_key), cell, stored)
+        case _:
+            raise CredentialUnreadableError(cell, UnreadableReason.MALFORMED)
 
 
 async def audited_open(
@@ -38,12 +56,13 @@ async def audited_open(
 ) -> str:
     """Open a stored value and audit the read (who, what, why, plus context); an unreadable one raises."""
     fields = {**cell.audit_fields(), **context}
+    actor = INSTANCE_ACTOR if cell.user_id == INSTANCE_OWNER else cell.user_id
     try:
         opened = await _open(cell, stored)
     except CredentialUnreadableError as e:
         log.audit(
             CREDENTIAL_OPENED_AUDIT,
-            actor=cell.user_id,
+            actor=actor,
             purpose=purpose,
             outcome=e.reason,
             **fields,
@@ -57,7 +76,7 @@ async def audited_open(
         raise
     log.audit(
         CREDENTIAL_OPENED_AUDIT,
-        actor=cell.user_id,
+        actor=actor,
         purpose=purpose,
         outcome=CREDENTIAL_OPENED_OK,
         format=opened.format,

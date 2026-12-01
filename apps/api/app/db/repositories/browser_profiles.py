@@ -5,6 +5,7 @@ created, and written once when a task ends with a fresh storage_state.
 """
 
 from datetime import UTC, datetime
+import re
 
 from app.db.repositories.base import UserScopedRepository
 from app.models.browser_models import (
@@ -25,6 +26,16 @@ class BrowserProfilesRepository(UserScopedRepository[BrowserProfileDocument, Bro
     async def get_for_domain(self, user_id: str, domain: str) -> BrowserProfileDocument | None:
         """Return the saved profile for a domain, or None."""
         return await self._find_one({"user_id": user_id, "domain": domain})
+
+    async def list_without_prefix(self, prefix: str) -> list[BrowserProfileDocument]:
+        """Return every profile whose blob does not start with prefix."""
+        return await self._find(
+            {"storage_state_blob": {"$not": {"$regex": f"^{re.escape(prefix)}"}}}
+        )
+
+    async def count_with_prefix(self, prefix: str) -> int:
+        """Count the profiles whose blob starts with prefix."""
+        return await self._count({"storage_state_blob": {"$regex": f"^{re.escape(prefix)}"}})
 
     async def upsert_storage_state_blob(
         self,

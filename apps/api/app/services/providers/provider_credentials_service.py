@@ -1,7 +1,7 @@
 """Provider credentials: the one read path for every provider key.
 
 Where the deployment allows runtime credentials, they live in Mongo as
-Fernet-encrypted JSON keyed by the instance secret, never as plaintext; resolve
+JSON sealed under the instance's own data key (services/envelope), never as plaintext; resolve
 reads them with a 60 second cache: stored credential wins, then environment,
 then None. Everywhere else the environment is the only source and the store is
 never read. Writes invalidate locally and publish so other pods rebuild too.
@@ -12,7 +12,6 @@ import json
 from time import monotonic
 from typing import NamedTuple
 
-from cryptography.fernet import Fernet, InvalidToken
 from pydantic import BaseModel, ConfigDict
 
 from app.config.settings import settings
@@ -20,9 +19,14 @@ from app.constants.log_tags import LogTag
 from app.constants.providers import CredentialProviderName, CredentialSource
 from app.core.lazy_loader import providers
 from app.db.repositories.provider_credentials import provider_credentials_repository
+from app.services.envelope.cipher import (
+    CredentialPurpose,
+    CredentialUnreadableError,
+    ProviderCredentialCell,
+)
+from app.services.envelope.sealing import audited_open, seal
 from app.services.providers.provider_registry import PROVIDER_SPECS
 from app.services.runtime.config_updates import PROVIDER_SCOPE_PREFIX, publish_config_update
-from app.services.runtime.secrets_store import fernet_key_from, get_instance_secret
 from shared.py.wide_events import log
 
 _CACHE_TTL_SECONDS = 60.0
@@ -139,7 +143,7 @@ async def inspect_credential(provider: CredentialProviderName) -> CredentialReso
     from_env = env_config(provider)
     if settings.deployment.runtime_credentials:
         doc = await provider_credentials_repository.find_by_provider(provider)
-        stored = await _decrypt_config(doc.data_encrypted) if doc is not None else None
+        stored = await _decrypt_config(provider, doc.data_encrypted) if doc is not None else None
         if stored is not None:
             shadows_env = from_env is not None and _credential_of(from_env) != _credential_of(
                 stored
@@ -164,7 +168,7 @@ def _credential_of(config: ProviderConfig) -> tuple[str | None, ...]:
 async def upsert(provider: CredentialProviderName, config: ProviderConfig) -> None:
     """Store (or replace) a provider's encrypted credential and fan out invalidation."""
     _ensure_writable()
-    data_encrypted = await _encrypt(json.dumps(config.model_dump()))
+    data_encrypted = await seal(ProviderCredentialCell(provider), json.dumps(config.model_dump()))
     await provider_credentials_repository.upsert_encrypted(provider, data_encrypted)
     log.info(
         f"{LogTag.API} Provider credential updated",
@@ -259,25 +263,23 @@ def env_config(provider: CredentialProviderName) -> ProviderConfig | None:
     return ProviderConfig.model_validate(values)
 
 
-async def _encrypt(payload_json: str) -> str:
-    secret = await get_instance_secret()
-    return Fernet(fernet_key_from(secret)).encrypt(payload_json.encode()).decode()
+async def _decrypt_config(
+    provider: CredentialProviderName, data_encrypted: str
+) -> ProviderConfig | None:
+    """Open a stored config, or None when it is unreadable.
 
-
-async def _decrypt_config(data_encrypted: str) -> ProviderConfig | None:
-    """Decrypt a stored ciphertext into a config, or None when undecryptable.
-
-    An InvalidToken means the instance secret changed since the row was written;
-    that is recoverable by re-entering credentials, so it degrades with a loud
-    error rather than raising out of every consumer's hot path.
+    An unreadable row (instance secret changed under a pre-envelope one, or a
+    copied row) is recoverable by re-entering credentials, so it degrades with a
+    loud error rather than raising out of every consumer's hot path.
     """
-    secret = await get_instance_secret()
     try:
-        plaintext = Fernet(fernet_key_from(secret)).decrypt(data_encrypted.encode())
-    except InvalidToken as e:
+        plaintext = await audited_open(
+            ProviderCredentialCell(provider), data_encrypted, CredentialPurpose.RUN
+        )
+    except CredentialUnreadableError as e:
         log.error(
             f"{LogTag.API} Stored provider credential cannot be decrypted",
-            reason=f"instance secret mismatch ({e!r})",
+            reason=e.reason,
             fix="re-enter the provider credentials; the old ciphertext is unreadable",
         )
         return None

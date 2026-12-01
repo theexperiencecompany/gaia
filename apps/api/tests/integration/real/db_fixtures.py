@@ -18,10 +18,12 @@ import asyncio
 from collections.abc import AsyncGenerator
 from datetime import UTC
 import os
+import uuid
 
 from motor.motor_asyncio import AsyncIOMotorClient
 import pytest
 from redis.asyncio import Redis
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -76,6 +78,38 @@ async def pg_engine(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[AsyncEngi
     monkeypatch.setattr(postgresql_module, "get_postgresql_engine", _get_engine)
     yield engine
     await engine.dispose()
+
+
+@pytest.fixture
+async def isolated_pg_engine(
+    pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> AsyncGenerator[AsyncEngine, None]:
+    """Yield a Postgres engine on a schema of the test's own, for a test that reads or rewrites a whole table.
+
+    The shared database keeps rows from every other run and worker; this schema holds only what the
+    test writes, and is dropped after it.
+    """
+    schema = f"t_{uuid.uuid4().hex}"
+    async with pg_engine.begin() as conn:
+        await conn.execute(text(f'CREATE SCHEMA "{schema}"'))
+    url, connect_args = postgresql_module._adapt_url_for_asyncpg(settings.POSTGRES_URL or "")
+    engine = create_async_engine(
+        url,
+        poolclass=NullPool,
+        connect_args={**connect_args, "server_settings": {"search_path": schema}},
+    )
+    async with engine.begin() as conn:
+        await postgresql_module.bootstrap_schema(conn)
+
+    async def _get_engine() -> AsyncEngine:
+        await asyncio.sleep(0)
+        return engine
+
+    monkeypatch.setattr(postgresql_module, "get_postgresql_engine", _get_engine)
+    yield engine
+    await engine.dispose()
+    async with pg_engine.begin() as conn:
+        await conn.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
 
 
 # ---------------------------------------------------------------------------

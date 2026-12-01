@@ -21,7 +21,7 @@ from app.services.providers.feature_status import (
     feature_statuses,
     provider_features,
 )
-from tests.helpers import InMemoryCredentialStore
+from tests.credential_helpers import InMemoryCredentialStore
 from tests.s3_fakes import FakeS3Client
 
 _KEYED_SETTINGS = (

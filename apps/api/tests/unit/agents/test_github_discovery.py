@@ -21,7 +21,7 @@ from app.agents.skills.utils import GITHUB_API_BASE, get_github_headers, github_
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.services.providers.provider_credentials_service import resolve
-from tests.helpers import InMemoryCredentialStore
+from tests.credential_helpers import InMemoryCredentialStore
 
 
 async def test_github_requests_carry_the_token_saved_in_settings(

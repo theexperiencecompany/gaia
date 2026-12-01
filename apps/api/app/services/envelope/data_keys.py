@@ -1,5 +1,6 @@
 """Each user's data key: made on first need, stored wrapped by the KEK, unwrapped into a short cache."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from cachetools import TTLCache
@@ -9,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.constants.log_tags import LogTag
 from app.db.postgresql import get_db_session
 from app.models.vault_db_models import UserDataKey
-from app.services.envelope.cipher import DataKey
+from app.services.envelope.cipher import INSTANCE_OWNER, DataKey
 from app.services.envelope.kek import (
     DataKeyOwner,
     KekError,
@@ -71,25 +72,50 @@ async def data_key(user_id: str) -> DataKey:
 
 
 async def delete_data_key(user_id: str) -> None:
-    """Delete the user's data key: every value sealed under it can never be opened again."""
+    """Delete the user's data key: every value sealed under it can never be opened again.
+
+    Refuses the instance's own key, which no account owns.
+    """
+    if user_id == INSTANCE_OWNER:
+        raise ValueError("the instance data key is not a user's: it is never deleted with one")
     async with get_db_session() as session:
         await session.execute(delete(UserDataKey).where(UserDataKey.user_id == user_id))
         await session.commit()
     forget_cached(user_id)
 
 
-async def rewrap_all(target: KeyEncryptionKey, apply: bool) -> int:
-    """Re-wrap every data key under target, leaving every sealed value as it is; return how many moved.
+@dataclass(frozen=True)
+class RewrapReport:
+    """What a re-wrap did: how many keys moved, and the owners whose key no KEK here opens."""
+
+    moved: int
+    unreadable: tuple[str, ...]
+
+
+async def rewrap_all(target: KeyEncryptionKey, apply: bool) -> RewrapReport:
+    """Re-wrap every data key under target, leaving every sealed value as it is.
 
     Idempotent: a key already wrapped by target's current key is left alone, and is never unwrapped.
+    A key that does not open is left as it is and named in the report, never skipped in silence.
     """
     current = f"{target.name}.{target.key_id}."
+    moved = 0
+    unreadable: list[str] = []
     async with get_db_session() as session:
         rows = (await session.execute(select(UserDataKey))).scalars().all()
-        stale = [row for row in rows if not row.wrapped.startswith(current)]
-        for row in stale:
+        for row in (row for row in rows if not row.wrapped.startswith(current)):
             owner = DataKeyOwner(user_id=row.user_id, version=row.version)
-            secret = await kek_for_wrapped(row.wrapped).unwrap(owner, row.wrapped)
+            try:
+                secret = await kek_for_wrapped(row.wrapped).unwrap(owner, row.wrapped)
+            except KekError as e:
+                log.error(
+                    f"{LogTag.VAULT} A data key did not open for re-wrap",
+                    user_id=row.user_id,
+                    error=str(e),
+                )
+                unreadable.append(row.user_id)
+                continue
+            moved += 1
             if apply:
                 row.wrapped = await target.wrap(owner, secret)
                 row.kek = target.name
@@ -97,4 +123,4 @@ async def rewrap_all(target: KeyEncryptionKey, apply: bool) -> int:
         if apply:
             await session.commit()
     forget_cached()
-    return len(stale)
+    return RewrapReport(moved=moved, unreadable=tuple(sorted(unreadable)))

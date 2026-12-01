@@ -12,7 +12,7 @@ from app.utils.search.budget import FreeTierBudget
 from app.utils.search.engine import SearchEngine
 from app.utils.search.providers import default_providers
 from app.utils.search.providers.base import SearchProvider
-from tests.helpers import InMemoryCredentialStore
+from tests.credential_helpers import InMemoryCredentialStore
 
 
 def _response(provider: str) -> SearchResponse:

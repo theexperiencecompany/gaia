@@ -7,7 +7,7 @@ from app.services.providers.provider_credentials_service import resolve
 from app.utils.search.providers.base import CredentialSearchProvider
 from app.utils.search.providers.exa import ExaProvider
 from app.utils.search.providers.searxng import SearxngProvider
-from tests.helpers import InMemoryCredentialStore
+from tests.credential_helpers import InMemoryCredentialStore
 
 
 @pytest.fixture(autouse=True)

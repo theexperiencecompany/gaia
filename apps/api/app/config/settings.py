@@ -335,9 +335,8 @@ class Settings(BrowserHostSettings):
     # its OWN address as BROWSER_HOST_URL, since a host builds its CDP/live URLs from it.
     BROWSER_FALLBACK_HOST_URL: str | None = None
 
-    # Fernet key (32 url-safe base64 bytes) encrypting each user's saved browser
-    # login (storage_state) at rest in Mongo. Infisical-provided in production;
-    # persistence fails loud if a save/load is attempted while it's unset.
+    # The Fernet key saved browser logins were encrypted under before envelope sealing;
+    # read only by envelope/legacy.py until credential_backfill has re-sealed them.
     BROWSER_STATE_ENCRYPTION_KEY: str | None = None
     # HMAC secret (>=32 chars) for the short-lived live-view takeover JWT handed
     # to a user's own bot channel so they can take over a handoff without a web login.

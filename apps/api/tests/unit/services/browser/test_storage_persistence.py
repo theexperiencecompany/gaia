@@ -1,6 +1,6 @@
-"""Tests for encrypted browser-login persistence — save/load/forget and the encryption-key contract.
+"""Tests for sealed browser-login persistence: save/load/forget and the legacy Fernet key.
 
-The storage layer Fernet-encrypts a Playwright storage_state per (user, domain);
+The storage layer seals under the user's data key a Playwright storage_state per (user, domain);
 load/save round-trip through the repository, and forget removes the record.
 These pin the happy paths plus the fail-loud behavior on a missing/invalid key
 (never a silent fallback).
@@ -17,6 +17,7 @@ from app.services.browser.storage_persistence import (
     load_storage_state,
     save_storage_state,
 )
+from app.services.envelope.cipher import CredentialKeyConfigError
 from tests.helpers import captured_wide_event
 
 
@@ -47,11 +48,10 @@ def profiles(monkeypatch: pytest.MonkeyPatch) -> _Profiles:
 
 
 @pytest.fixture(autouse=True)
-def _key_and_state(monkeypatch: pytest.MonkeyPatch) -> str:
+def _key_and_state(monkeypatch: pytest.MonkeyPatch, credential_key: None) -> str:
     key = Fernet.generate_key().decode()
     monkeypatch.setattr(sp.settings, "BROWSER_STATE_ENCRYPTION_KEY", key)
     monkeypatch.setattr(sp.settings, "BROWSER_PERSIST_LOGINS", True)
-    sp._cipher = None
     return key
 
 
@@ -137,7 +137,7 @@ async def test_an_unreadable_saved_login_is_a_warning_naming_its_domain_and_the_
     [warning] = event["warnings"]
     assert "Saved browser login unreadable" in warning["msg"]
     assert warning["domain"] == "example.com"
-    assert warning["error_type"] == "InvalidToken"
+    assert warning["error_type"] == "CredentialUnreadableError"
 
 
 async def test_load_none_without_user_or_domain(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -168,14 +168,14 @@ async def test_save_noop_when_persistence_opted_out(monkeypatch: pytest.MonkeyPa
     upsert.assert_not_awaited()
 
 
-def test_missing_key_fails_loud(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_legacy_blob_with_no_legacy_key_set_is_unreadable_not_a_crash(
+    monkeypatch: pytest.MonkeyPatch, profiles: _Profiles
+) -> None:
+    profiles.blobs[("u1", "example.com")] = Fernet(Fernet.generate_key()).encrypt(b"{}").decode()
     monkeypatch.setattr(sp.settings, "BROWSER_STATE_ENCRYPTION_KEY", None)
-    sp._cipher = None
-    with pytest.raises(ValueError) as exc_info:
-        sp._get_cipher()
-    assert str(exc_info.value) == "BROWSER_STATE_ENCRYPTION_KEY not configured in Infisical"
-    # No cipher gets cached on the failure path.
-    assert sp._cipher is None
+    monkeypatch.setattr(sp.browser_profile_repository, "delete_for_user", AsyncMock())
+
+    assert await load_storage_state("u1", "example.com") is None
 
 
 async def test_forget_deletes_and_returns_count(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -286,7 +286,7 @@ class TestSplitStorageStateByHost:
 async def _saved(profiles: _Profiles, domain: str) -> dict:
     record = await profiles.get_for_domain("u1", domain)
     assert record is not None
-    return sp._decrypt_state(record.storage_state_blob)
+    return await sp._open_state("u1", domain, record.storage_state_blob)
 
 
 _TOKEN_ORIGIN = {"origin": "https://example.com", "localStorage": [{"name": "t", "value": "1"}]}
@@ -368,27 +368,32 @@ class TestImportBrowserProfile:
             assert prov.source_ip == "203.0.113.7"
 
 
-def test_a_malformed_key_fails_loud_naming_the_setting_and_the_expected_shape(
-    monkeypatch: pytest.MonkeyPatch,
+async def test_a_malformed_legacy_key_fails_loud_naming_the_setting(
+    monkeypatch: pytest.MonkeyPatch, profiles: _Profiles
 ) -> None:
+    profiles.blobs[("u1", "example.com")] = "not-a-fernet-token"
     monkeypatch.setattr(sp.settings, "BROWSER_STATE_ENCRYPTION_KEY", "not-a-fernet-key")
-    sp._cipher = None
 
-    with pytest.raises(ValueError) as exc_info:
-        sp._get_cipher()
+    with pytest.raises(CredentialKeyConfigError, match="BROWSER_STATE_ENCRYPTION_KEY"):
+        await load_storage_state("u1", "example.com")
 
-    assert str(exc_info.value).startswith(
-        "BROWSER_STATE_ENCRYPTION_KEY is not a valid Fernet key "
-        "(must be 32 url-safe base64-encoded bytes): "
-    )
-    assert exc_info.value.__cause__ is not None
-    assert sp._cipher is None
+
+async def test_a_login_opened_under_another_users_name_is_dropped(
+    monkeypatch: pytest.MonkeyPatch, profiles: _Profiles
+) -> None:
+    monkeypatch.setattr(sp.browser_profile_repository, "delete_for_user", AsyncMock())
+    await save_storage_state("u1", "example.com", _storage_state())
+    profiles.blobs[("u2", "example.com")] = profiles.blobs[("u1", "example.com")]
+
+    assert await load_storage_state("u2", "example.com") is None
 
 
 async def test_states_that_leave_out_cookies_or_origins_still_merge(profiles: _Profiles) -> None:
     without_origins: Any = {"cookies": []}
     without_cookies: Any = {"origins": [_TOKEN_ORIGIN]}
-    profiles.blobs[("u1", "example.com")] = sp._encrypt_state(without_origins)
+    profiles.blobs[("u1", "example.com")] = await sp._seal_state(
+        "u1", "example.com", without_origins
+    )
     await save_storage_state("u1", "example.com", without_cookies)
     assert await _saved(profiles, "example.com") == {"cookies": [], "origins": [_TOKEN_ORIGIN]}
 

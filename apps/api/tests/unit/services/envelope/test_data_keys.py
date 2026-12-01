@@ -10,8 +10,10 @@ from sqlalchemy.sql import Delete, Insert, Select
 
 from app.models.vault_db_models import UserDataKey
 from app.services.envelope import data_keys
+from app.services.envelope.cipher import INSTANCE_OWNER
 from app.services.envelope.data_keys import (
     DATA_KEY_VERSION,
+    RewrapReport,
     data_key,
     delete_data_key,
     forget_cached,
@@ -159,6 +161,19 @@ async def test_deleting_a_data_key_removes_the_row_and_the_cached_key() -> None:
     assert "u2" in data_keys._cache
 
 
+async def test_the_instance_data_key_is_never_deleted_with_an_account() -> None:
+    session = FakeSession()
+    with (
+        session_in(MODULE, session),
+        pytest.raises(
+            ValueError, match="^the instance data key is not a user's: it is never deleted"
+        ),
+    ):
+        await delete_data_key(INSTANCE_OWNER)
+
+    assert session.executed == []
+
+
 async def test_rewrapping_moves_only_the_stale_keys_and_leaves_every_sealed_value_alone() -> None:
     target = _Kek(name="infisical", key_id="kms-2")
     old = _Kek(name="env")
@@ -175,7 +190,7 @@ async def test_rewrapping_moves_only_the_stale_keys_and_leaves_every_sealed_valu
     with patch(f"{MODULE}.kek_for_wrapped", kek_for), session_in(MODULE, session):
         moved = await rewrap_all(target, apply=True)
 
-    assert moved == 1
+    assert moved == RewrapReport(moved=1, unreadable=())
     assert wrapped_by == [f"env.1.{SECRET.hex()}"]
     assert old.unwrapped == [(DataKeyOwner("u-stale", DATA_KEY_VERSION), f"env.1.{SECRET.hex()}")]
     assert target.wrapped == [(DataKeyOwner("u-stale", DATA_KEY_VERSION), SECRET)]
@@ -205,7 +220,7 @@ async def test_a_dry_run_counts_the_stale_keys_and_changes_nothing() -> None:
     ):
         moved = await rewrap_all(target, apply=False)
 
-    assert moved == 1
+    assert moved == RewrapReport(moved=1, unreadable=())
     assert stale.wrapped == original
     assert (stale.kek, target.wrapped, session.commits) == ("env", [], 0)
     forgotten.assert_called_once_with()
@@ -220,8 +235,39 @@ async def test_a_key_already_under_the_targets_current_key_is_never_unwrapped() 
         patch(f"{MODULE}.kek_for_wrapped", side_effect=AssertionError("unwrapped")),
         session_in(MODULE, session),
     ):
-        assert await rewrap_all(target, apply=True) == 0
+        assert await rewrap_all(target, apply=True) == RewrapReport(moved=0, unreadable=())
 
 
 def test_forgetting_a_user_who_was_never_cached_is_harmless() -> None:
     forget_cached("never-cached")
+
+
+class _CorruptFor(_Kek):
+    """A KEK whose wrap for one owner no longer opens."""
+
+    def __init__(self, corrupt: str) -> None:
+        super().__init__()
+        self.corrupt = corrupt
+
+    async def unwrap(self, owner: DataKeyOwner, wrapped: str) -> bytes:
+        if owner.user_id == self.corrupt:
+            raise KekError("did not open")
+        return await super().unwrap(owner, wrapped)
+
+
+async def test_a_key_that_does_not_open_is_named_and_every_other_key_still_moves() -> None:
+    # The bad key comes first: the keys after it still move.
+    bad, good, other = _row("u2"), _row("u1"), _row("u3")
+    session = FakeSession(results=[[bad, good, other]])
+    target = _Kek(key_id="2")
+
+    with (
+        patch(f"{MODULE}.kek_for_wrapped", return_value=_CorruptFor("u2")),
+        session_in(MODULE, session),
+    ):
+        report = await rewrap_all(target, apply=True)
+
+    assert report == RewrapReport(moved=2, unreadable=("u2",))
+    assert good.wrapped == other.wrapped == f"env.2.{SECRET.hex()}"
+    assert bad.wrapped == f"env.1.{SECRET.hex()}"
+    assert session.commits == 1

@@ -19,14 +19,21 @@ from app.db.postgresql import bootstrap_schema
 from app.models.connector_auth import CliLoginCredential, KeyCredential
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
 from app.services.envelope.cipher import (
+    INSTANCE_OWNER,
     CredentialColumn,
     CredentialPurpose,
     CredentialUnreadableError,
+    ProviderCredentialCell,
     UnreadableReason,
 )
-from app.services.envelope.data_keys import forget_cached, rewrap_all
+from app.services.envelope.data_keys import (
+    RewrapReport,
+    delete_data_key,
+    forget_cached,
+    rewrap_all,
+)
 from app.services.envelope.kek import KekError, current_kek
-from app.services.envelope.sealing import CREDENTIAL_OPENED_AUDIT
+from app.services.envelope.sealing import CREDENTIAL_OPENED_AUDIT, audited_open, seal
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.credential_vault import UNREADABLE_CREDENTIAL_MESSAGE
 from app.services.mcp.dcr_registration import DCRRegistrationStore
@@ -178,24 +185,50 @@ async def test_an_access_token_copied_into_the_refresh_column_does_not_open(
 
 
 async def test_after_a_kek_rotation_a_rewrap_keeps_every_sealed_value_readable(
-    pg_engine: AsyncEngine, user_id: str, monkeypatch: pytest.MonkeyPatch
+    isolated_pg_engine: AsyncEngine, user_id: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = MCPTokenStore(user_id)
     await store.store_bearer_token("github", TOKEN)
-    sealed = (await _raw(pg_engine, user_id, "github"))["access_token"]
+    sealed = (await _raw(isolated_pg_engine, user_id, "github"))["access_token"]
     monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEYS", {2: KEY_2})
     monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY_ID", 2)
     forget_cached()
 
     async with captured_wide_event() as event:
         assert await store.get_bearer_token("github", RUN) == TOKEN
-    assert await rewrap_all(current_kek(), apply=True) >= 1
+    assert await rewrap_all(current_kek(), apply=True) == RewrapReport(moved=1, unreadable=())
     monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY", None)
     forget_cached()
 
     assert [a["key_id"] for a in _audits(event)] == [1]
     assert await store.get_bearer_token("github", RUN) == TOKEN
-    assert (await _raw(pg_engine, user_id, "github"))["access_token"] == sealed
+    assert (await _raw(isolated_pg_engine, user_id, "github"))["access_token"] == sealed
+
+
+async def test_a_rewrap_moves_every_readable_key_and_names_the_one_it_cannot_open(
+    isolated_pg_engine: AsyncEngine, user_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await MCPTokenStore(user_id).store_bearer_token("github", TOKEN)
+    async with isolated_pg_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO user_data_keys (user_id, version, wrapped, kek, created_at, wrapped_at) "
+                "VALUES ('corrupt-user', 1, 'env.1.bm90LWEtd3JhcA', 'env', now(), now())"
+            )
+        )
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEYS", {2: KEY_2})
+    monkeypatch.setattr(settings, "CREDENTIAL_ENCRYPTION_KEY_ID", 2)
+    forget_cached()
+
+    report = await rewrap_all(current_kek(), apply=True)
+
+    assert report == RewrapReport(moved=1, unreadable=("corrupt-user",))
+    async with isolated_pg_engine.connect() as conn:
+        wraps = dict(
+            (await conn.execute(text("SELECT user_id, wrapped FROM user_data_keys"))).all()
+        )
+    assert wraps[user_id].startswith("env.2.")
+    assert wraps["corrupt-user"] == "env.1.bm90LWEtd3JhcA"
 
 
 async def test_a_dropped_kek_key_before_a_rewrap_leaves_the_data_key_unopenable(
@@ -338,3 +371,36 @@ async def test_the_schema_bootstrap_adds_the_credential_column_and_auth_type_ide
 
         assert column == "text"
         assert "connector" in set(labels)
+
+
+@pytest.fixture
+async def instance_key_row(pg_engine: AsyncEngine) -> AsyncIterator[None]:
+    yield
+    async with pg_engine.begin() as conn:
+        await conn.execute(
+            text("DELETE FROM user_data_keys WHERE user_id = :u"), {"u": INSTANCE_OWNER}
+        )
+
+
+@pytest.mark.usefixtures("instance_key_row")
+async def test_the_instance_data_key_is_its_own_row_and_outlives_an_account_deletion(
+    pg_engine: AsyncEngine,
+) -> None:
+    cell = ProviderCredentialCell("openai")
+    sealed = await seal(cell, '{"api_key": "sk-instance"}')
+
+    with pytest.raises(ValueError, match="instance data key"):
+        await delete_data_key(INSTANCE_OWNER)
+    forget_cached()
+
+    async with pg_engine.connect() as conn:
+        rows = (
+            await conn.execute(
+                text("SELECT count(*) FROM user_data_keys WHERE user_id = :u"),
+                {"u": INSTANCE_OWNER},
+            )
+        ).scalar_one()
+    assert rows == 1
+    async with captured_wide_event() as event:
+        assert await audited_open(cell, sealed, RUN) == '{"api_key": "sk-instance"}'
+    assert [a["actor"] for a in _audits(event)] == ["instance"]

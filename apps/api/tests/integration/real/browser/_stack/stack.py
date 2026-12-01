@@ -32,7 +32,6 @@ from arq.connections import ArqRedis, RedisSettings
 from arq.constants import result_key_prefix
 from arq.jobs import deserialize_result
 from bson import ObjectId
-from cryptography.fernet import Fernet
 import httpx
 import psutil
 from pydantic import SecretStr
@@ -151,8 +150,6 @@ class BrowserStack:
         self.proxy_port = pick_free_port()
         #: One key for both hosts: the worker presents the same BROWSER_HOST_KEY to each.
         self.host_key = secrets.token_hex(16)
-        #: Encrypts the logins a run saves, as production's key does.
-        self.state_key = Fernet.generate_key().decode()
         self.observer = OutboundObserver(
             settings.RABBITMQ_URL, progress, self.api_url, self._bot_headers
         )
@@ -322,7 +319,6 @@ class BrowserStack:
             "HOST": self.public_url,
             "GAIA_BOT_API_KEY": _BOT_KEY,
             "BOT_SESSION_TOKEN_SECRET": _BOT_SESSION_SECRET,
-            "BROWSER_STATE_ENCRYPTION_KEY": self.state_key,
             # The env KEK this process seals vault items under, so the worker opens them.
             "CREDENTIAL_ENCRYPTION_KEY": TEST_CREDENTIAL_KEY,
             "VAULT_KMS_KEY_ARN": "",

@@ -1,8 +1,9 @@
 """Seal a stored secret to its cell: AES-256-GCM under the owner's data key, or under a settings key ring.
 
 A value reads v3.<data key version>.<base64url(nonce + ciphertext)>, and its associated data
-names the user and the cell (an MCP row's integration and column, or a vault item's field), so a
-value copied to another user, row, item or field never opens. The data key is the user's own
+names the owner and the cell (an MCP row's integration and column, a vault item's field, a
+site's saved browser login, or an instance provider's config), so a value copied to another
+user, row, item, field, domain or provider never opens. The data key is the user's own
 (app/services/envelope/data_keys.py); the settings ring only wraps data keys, as the env KEK.
 """
 
@@ -27,6 +28,9 @@ PRIMARY_KEY_SETTING = "CREDENTIAL_ENCRYPTION_KEY"
 KEYS_SETTING = "CREDENTIAL_ENCRYPTION_KEYS"
 CURRENT_KEY_SETTING = "CREDENTIAL_ENCRYPTION_KEY_ID"
 SECRET_BYTES = 32
+# Owner of what belongs to the deployment, not a person: never a valid Mongo ObjectId, so no user id equals it.
+INSTANCE_OWNER = "instance:gaia"
+INSTANCE_ACTOR = "instance"
 _NONCE_BYTES = 12
 _TAG_BYTES = 16
 _TOKEN_RE = re.compile(r"([a-z0-9]+)\.([1-9][0-9]{0,8})\.([A-Za-z0-9_-]+={0,2})")
@@ -129,6 +133,43 @@ class VaultCell:
 
 
 @dataclass(frozen=True)
+class BrowserStateCell:
+    """The saved browser login (cookies and localStorage) of one user on one domain."""
+
+    user_id: str
+    domain: str
+
+    def binding(self) -> tuple[str, ...]:
+        return ("browser", self.domain)
+
+    def describe(self) -> str:
+        return f"the saved browser login for {self.domain}"
+
+    def audit_fields(self) -> dict[str, str]:
+        return {"domain": self.domain}
+
+
+@dataclass(frozen=True)
+class ProviderCredentialCell:
+    """The config of one model or tool provider, held for the whole instance."""
+
+    provider: str
+
+    @property
+    def user_id(self) -> str:
+        return INSTANCE_OWNER
+
+    def binding(self) -> tuple[str, ...]:
+        return ("provider", self.provider)
+
+    def describe(self) -> str:
+        return f"the stored {self.provider} provider credential"
+
+    def audit_fields(self) -> dict[str, str]:
+        return {"provider": self.provider}
+
+
+@dataclass(frozen=True)
 class Opened:
     plaintext: str
     format: SealFormat
@@ -195,7 +236,8 @@ def derived_key(secret: bytes, info: bytes) -> AESGCM:
 
 def _associated_data(cell: SealedCell, version: int) -> bytes:
     return json.dumps(
-        [SEALED_FORMAT, version, cell.user_id, *cell.binding()], separators=(",", ":")
+        [SEALED_FORMAT, version, cell.user_id, *cell.binding()],
+        separators=(",", ":"),  # pragma: no mutate — a list has no key separator
     ).encode()
 
 
