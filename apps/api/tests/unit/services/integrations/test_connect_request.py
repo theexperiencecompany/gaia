@@ -106,6 +106,16 @@ def _bot_connector(integration_id: str) -> Iterator[tuple[AsyncMock, AsyncMock]]
     with (
         _graph_run("bot", run_ids=CHAT_RUN),
         patch(
+            "app.services.integrations.connect_request.block_integration",
+            AsyncMock(return_value=True),
+        ),
+        patch(
+            "app.services.integrations.connect_request.is_integration_blocked",
+            AsyncMock(return_value=False),
+        ),
+        patch("app.services.integrations.connect_request.wait_for_user", AsyncMock()),
+        patch("app.services.integrations.connect_request._log_need", AsyncMock()),
+        patch(
             "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
             AsyncMock(return_value=_resolved_connector(integration_id)),
         ),
