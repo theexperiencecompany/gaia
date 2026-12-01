@@ -11,6 +11,7 @@ from string import Formatter
 
 from pydantic import BaseModel, ConfigDict
 
+from app.constants.browser import JEV_SECRET_MASK
 from app.constants.hil_descriptions import (
     HIL_CHANGE_JOIN,
     HIL_CHANGE_LEAD,
@@ -32,6 +33,7 @@ from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.services.hil.phrasing import capitalise, humanise_key, is_hidden_key, preview
 from app.services.hil.when import UserClock, parse_moment, say_moment
 from app.utils.general_utils import clip_text
+from app.utils.sites import PLACEHOLDER
 
 _Scalar = str | int | float
 # A field key "events[].summary" reads summary from every item of the events list.
@@ -201,7 +203,7 @@ def _change_note(changes: list[ApprovalDetail]) -> str | None:
 
 def _describe_browser_task(args: Mapping[str, object]) -> ApprovalDescription:
     """Describe a browser task by its task text: the first sentence, or a clipped lead."""
-    task = _BrowserTaskArgs.model_validate(args).task.strip()
+    task = PLACEHOLDER.sub(JEV_SECRET_MASK, _BrowserTaskArgs.model_validate(args).task.strip())
     question = f"{HIL_DEFAULT_ASK} {_lower_first(_BROWSER_ACTION)}?"
     if not task:
         return ApprovalDescription(

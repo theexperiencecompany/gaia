@@ -658,6 +658,16 @@ async def test_the_run_opens_on_its_session_and_ends_with_its_result() -> None:
     assert seen["emitted"][-1] == result
 
 
+async def test_the_card_shows_the_task_with_its_secrets_hidden() -> None:
+    runner, seen = _runner(_done)
+
+    await asyncio.wait_for(
+        runner.run("type <secret>password</secret>, never hunter2, into the form"), timeout=5
+    )
+
+    assert seen["emitted"][0].task == "type [hidden], never [hidden], into the form"
+
+
 async def test_the_users_mid_task_messages_reach_the_agent_and_the_result() -> None:
     heard: list[list[str]] = []
 

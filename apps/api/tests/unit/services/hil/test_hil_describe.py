@@ -313,6 +313,23 @@ class TestBrowserTaskSummary:
             )
         )
 
+    def test_a_vault_placeholder_reads_as_hidden_not_as_markup(self) -> None:
+        task = (
+            "Type <secret>gh_username</secret> and <secret>gh</secret> into the form. Then log in."
+        )
+
+        description = describe("browser_task", {"task": task})
+
+        assert (
+            description.headline
+            == f"Start a browser task{SEPARATOR}Type [hidden] and [hidden] into the form"
+        )
+        assert description.details == [
+            ApprovalDetail(
+                label="Task", value="Type [hidden] and [hidden] into the form. Then log in."
+            )
+        ]
+
     def test_a_missing_task_argument_falls_back_to_a_generic_line(self) -> None:
         assert headline_of("browser_task", {}) == "Start a browser task"
 
