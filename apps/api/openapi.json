@@ -23243,6 +23243,12 @@
             "title": "Feature",
             "type": "string"
           },
+          "feature_title": {
+            "description": "The feature as the user knows it, from the one table of feature names.",
+            "readOnly": true,
+            "title": "Feature Title",
+            "type": "string"
+          },
           "message": {
             "anyOf": [
               {
@@ -23283,7 +23289,8 @@
           "plan_required",
           "reset_time",
           "current_plan",
-          "message"
+          "message",
+          "feature_title"
         ],
         "title": "RateLimitCardData",
         "type": "object"

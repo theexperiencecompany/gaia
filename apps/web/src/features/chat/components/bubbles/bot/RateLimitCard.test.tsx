@@ -19,6 +19,7 @@ describe("RateLimitCard", () => {
       <RateLimitCard
         data={{
           feature: "task_size",
+          feature_title: "Task Size",
           current_plan: "pro",
           plan_required: null,
           reset_time: null,
@@ -28,7 +29,7 @@ describe("RateLimitCard", () => {
     );
 
     expect(screen.getByText(TASK_SIZE_STOP)).toBeDefined();
-    expect(screen.queryByText(/calls\s+for today/)).toBeNull();
+    expect(screen.queryByText(/GAIA plan limit/)).toBeNull();
     expect(screen.queryByText(/Resets in/)).toBeNull();
   });
 
@@ -38,6 +39,7 @@ describe("RateLimitCard", () => {
       <RateLimitCard
         data={{
           feature: "monthly_usage",
+          feature_title: "Monthly Usage",
           current_plan: "pro",
           plan_required: null,
           reset_time: reset,
@@ -55,6 +57,7 @@ describe("RateLimitCard", () => {
       <RateLimitCard
         data={{
           feature: "chat_messages",
+          feature_title: "Chat Messages",
           current_plan: "pro",
           plan_required: null,
           reset_time: null,
@@ -63,6 +66,25 @@ describe("RateLimitCard", () => {
       />,
     );
 
-    expect(screen.getByText(/calls\s+for today/)).toBeDefined();
+    expect(screen.getByText(/GAIA plan limit/)).toBeDefined();
+  });
+
+  it("names the feature by its title once, never doubling a noun the title already has", () => {
+    render(
+      <RateLimitCard
+        data={{
+          feature: "connector_calls",
+          feature_title: "Connector Calls",
+          current_plan: "free",
+          plan_required: null,
+          reset_time: null,
+          message: null,
+        }}
+      />,
+    );
+
+    expect(screen.getAllByText("Connector Calls").length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toMatch(/Calls calls/i);
+    expect(document.body.textContent).toMatch(/your GAIA plan limit/);
   });
 });

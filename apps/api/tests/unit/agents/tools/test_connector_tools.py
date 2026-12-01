@@ -621,7 +621,7 @@ async def test_a_spent_definition_limit_refuses_the_draft() -> None:
     ):
         await _define(None)
 
-    assert "Rate limit exceeded for define_connector" in str(refused.value)
+    assert "GAIA plan limit for Connector Definitions" in str(refused.value)
 
 
 def test_run_connector_states_the_enforced_default_and_longest_timeout() -> None:

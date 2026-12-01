@@ -70,6 +70,7 @@ class RateLimitExceededException(HTTPException):
         detail = {
             "code": RATE_LIMIT_EXCEEDED_CODE,
             "feature": feature,
+            "feature_title": get_feature_info(feature).title,
             "message": f"Rate limit exceeded for {feature}",
         }
         if plan_required:

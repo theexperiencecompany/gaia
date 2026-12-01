@@ -70,6 +70,7 @@ async def test_rate_limit_exceeded_returns_429(
     body = response.json()
     assert body["code"] == "rate_limit_exceeded"
     assert body["feature"] == "notes"
+    assert body["feature_title"] == "Notes Management"
     assert body["message"] == "Rate limit exceeded for notes"
     assert body["reset_time"] == reset_time.isoformat()
 

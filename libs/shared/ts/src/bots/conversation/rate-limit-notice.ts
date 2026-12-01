@@ -12,9 +12,9 @@ import type { FollowLinks } from "./follower.types";
 export const RATE_LIMIT_TOOL = "rate_limit_data";
 const TOP_PLAN = "pro";
 
-/** What the notice reads of the card; message is absent on cards stored before it existed. */
+/** What the notice reads of the card; message and feature_title are absent on cards stored before they existed. */
 type RateLimitNotice = Pick<RateLimitCardData, "feature" | "current_plan"> &
-  Partial<Pick<RateLimitCardData, "message">>;
+  Partial<Pick<RateLimitCardData, "message" | "feature_title">>;
 
 const isRateLimitData = (data: unknown): data is RateLimitNotice =>
   typeof data === "object" &&
@@ -28,7 +28,7 @@ const noticeLine = (card: RateLimitNotice, pricingUrl: string): string => {
   // The card's own message names the wall that actually bound, as on web.
   const said = card.message
     ? `⏳ ${card.message}`
-    : `⏳ You've reached your ${card.feature.replaceAll("_", " ")} limit. Please try again later.`;
+    : `⏳ You've reached your GAIA plan limit for ${card.feature_title ?? card.feature.replaceAll("_", " ")}. Please try again later.`;
   return card.current_plan === TOP_PLAN
     ? said
     : `${said} [Upgrade to Pro](${pricingUrl}) for higher limits.`;

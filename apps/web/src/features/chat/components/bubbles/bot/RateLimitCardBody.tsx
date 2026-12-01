@@ -72,9 +72,9 @@ export function DailyLimitBody({
   return (
     <>
       <LimitExplanation message={message}>
-        You&apos;ve used all your{" "}
-        <span className="font-medium text-zinc-200">{featureName}</span> calls
-        for today. Your limit will automatically reset — no action needed.
+        You&apos;ve reached your GAIA plan limit for{" "}
+        <span className="font-medium text-zinc-200">{featureName}</span>. It
+        resets automatically, no action needed.
       </LimitExplanation>
 
       {/* Reset time block */}

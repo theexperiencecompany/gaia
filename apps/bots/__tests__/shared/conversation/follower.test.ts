@@ -561,11 +561,15 @@ describe("history the follow started after", () => {
       key: "grouped-rate_limit_data",
       card: {
         tool_name: "rate_limit_data",
-        data: { feature: "web_search", current_plan: "pro" },
+        data: {
+          feature: "connector_calls",
+          feature_title: "Connector Calls",
+          current_plan: "pro",
+        },
       },
     };
     const LIMIT_LINE =
-      "⏳ You've reached your web search limit. Please try again later.";
+      "⏳ You've reached your GAIA plan limit for Connector Calls. Please try again later.";
     const work = (
       status: "done" | "running",
       cards: (ReturnType<typeof step> | typeof limit)[],

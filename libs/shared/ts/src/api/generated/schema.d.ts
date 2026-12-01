@@ -16957,6 +16957,11 @@ export interface components {
             /** Feature */
             feature: string;
             /**
+             * Feature Title
+             * @description The feature as the user knows it, from the one table of feature names.
+             */
+            readonly feature_title: string;
+            /**
              * Message
              * @default null
              */
