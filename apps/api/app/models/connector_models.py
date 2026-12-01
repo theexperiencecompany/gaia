@@ -451,7 +451,9 @@ class RestConnectorSpec(_ConnectorSpecBase):
     def base_url(self, values: Mapping[str, str]) -> str:
         """Return the base URL a call goes to with these values: the user's own host, else one in allowed_hosts."""
         if (name := self.rest.host_value) is not None and self.key is not None:
-            return self.rest.base_url_for({name: self.key.user_host(values) or ""})
+            # A whole-host spec always names its host_field, so the host is never None.
+            host = self.key.user_host(values) or ""  # pragma: no mutate
+            return self.rest.base_url_for({name: host})
         url = self.rest.base_url_for(values)
         host = urlsplit(url).hostname or ""  # pragma: no mutate — define time proved a host exists
         if not host_allowed(host, self.allowed_hosts):

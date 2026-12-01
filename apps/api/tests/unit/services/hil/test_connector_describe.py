@@ -264,9 +264,12 @@ def test_a_value_up_to_the_limit_is_shown_and_a_longer_one_goes_behind_the_toggl
     ],
 )
 def test_a_long_call_says_first_how_long_it_may_run(timeout: int, shown: str) -> None:
-    plan = plan_call(make_connector_spec("rest"), ["GET", "/domains"], timeout_seconds=timeout)
+    args = ["GET", "/domains", "--query", "limit=5"]
+    plan = plan_call(make_connector_spec("rest"), args, timeout_seconds=timeout)
 
     description = describe_connector_call(plan, "Resend")
+
+    assert [d.label for d in description.details] == ["Time limit", "Limit", "Command"]
 
     assert (description.details[0].label, description.details[0].value) == ("Time limit", shown)
     assert not description.details[0].expandable

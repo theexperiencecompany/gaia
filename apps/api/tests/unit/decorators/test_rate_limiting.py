@@ -1081,3 +1081,32 @@ class TestTieredRateLimitStepTiming:
             await decorated()
 
         assert list(timings.steps) == [(TurnPhase.INGRESS, TurnStep.RATE_LIMIT)]
+
+
+async def test_a_decorated_tool_counts_one_use_against_the_runs_own_user() -> None:
+    decorated = rl.with_rate_limiting(feature_key="generate_image")(_limited_tool)
+    enforced = AsyncMock()
+    with patch.object(rl, "enforce_tool_limit", enforced):
+        result = await decorated(config={"metadata": {"user_id": USER_ID}})
+
+    assert result == {"ran": True}
+    enforced.assert_awaited_once_with(USER_ID, "generate_image")
+
+
+async def test_a_check_only_use_is_counted_as_nothing() -> None:
+    check = AsyncMock(return_value={})
+    with (
+        patch(
+            "app.decorators.rate_limiting.payment_service.get_cached_plan_type",
+            new=AsyncMock(return_value=PlanType.FREE),
+        ),
+        patch("app.decorators.rate_limiting.tiered_limiter.check_and_increment", new=check),
+    ):
+        await rl.enforce_tool_limit(USER_ID, "connector_runner_seconds", amount=0)
+
+    check.assert_awaited_once_with(
+        user_id=USER_ID,
+        feature_key="connector_runner_seconds",
+        user_plan=PlanType.FREE,
+        amount=0,
+    )

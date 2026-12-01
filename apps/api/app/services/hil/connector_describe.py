@@ -87,9 +87,9 @@ def describe_connector_call(plan: CallPlan, connector: str) -> ApprovalDescripti
 
 
 def _time_limit(plan: CallPlan) -> str:
-    """Say how long a call may run, in whole minutes once it is at least one."""
+    """Say how long a long call may run: in minutes when it is a whole number of them."""
     minutes, seconds = divmod(plan.timeout_seconds, _SECONDS_PER_MINUTE)
-    if minutes == 0 or seconds:
+    if seconds:
         return f"up to {plan.timeout_seconds} seconds"
     return f"up to {minutes} min"
 

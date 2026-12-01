@@ -888,3 +888,46 @@ class TestChargedByAmount:
         assert await self._used(RateLimitPeriod.MONTH) == 7
         calls = self.limiter._get_redis_key(USER_ID, "connector_calls", RateLimitPeriod.DAY)
         assert int(await self.limiter.redis.get(calls, int) or 0) == 1
+
+
+@pytest.mark.usefixtures("fake_redis")
+class TestChargedByAmountEdges:
+    def setup_method(self) -> None:
+        self.limiter = TieredRateLimiter()
+
+    async def test_a_window_with_no_limit_still_counts_the_whole_amount(self) -> None:
+        """chat_messages has no daily limit on the free plan: counted, never enforced."""
+        with (
+            patch(f"{MODULE}.spawn_logged_task", side_effect=_noop_logged_task),
+            patch(f"{MODULE}.spawn_background_task", side_effect=_noop_create_task),
+            patch(f"{MODULE}.count_daily_actions", MagicMock()),
+        ):
+            await self.limiter.check_and_increment(
+                USER_ID, "chat_messages", PlanType.FREE, amount=5
+            )
+
+        day = self.limiter._get_redis_key(USER_ID, "chat_messages", RateLimitPeriod.DAY)
+        assert int(await self.limiter.redis.get(day, int) or 0) == 5
+
+    async def test_recording_without_redis_says_so(self) -> None:
+        with (
+            patch.object(self.limiter.redis, "redis", None),
+            pytest.raises(Exception, match="^Redis connection not available$"),
+        ):
+            await self.limiter.record_usage(USER_ID, _SECONDS, PlanType.FREE, 5)
+
+    async def test_a_recorded_charge_resyncs_that_users_usage_snapshot(self) -> None:
+        synced = MagicMock(return_value="sync-coroutine")
+        spawned = MagicMock()
+        with (
+            patch.object(self.limiter, "_sync_usage_real_time", synced),
+            patch(f"{MODULE}.spawn_logged_task", spawned),
+        ):
+            await self.limiter.record_usage(USER_ID, _SECONDS, PlanType.PRO, 5)
+
+        synced.assert_called_once_with(
+            user_id=USER_ID, feature_key=_SECONDS, user_plan=PlanType.PRO
+        )
+        spawned.assert_called_once_with(
+            "usage_sync", "sync-coroutine", user={"id": USER_ID}, feature_key=_SECONDS
+        )

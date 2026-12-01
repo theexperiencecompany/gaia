@@ -15,7 +15,7 @@ Tests cover:
 
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from typing import ClassVar
+from typing import ClassVar, cast
 from unittest.mock import patch
 
 import pytest
@@ -710,4 +710,6 @@ def test_connector_limits_are_the_conservative_defaults_each_plan_starts_with() 
 def test_a_plan_runs_a_fixed_number_of_connector_runners_at_once() -> None:
     assert connector_concurrent_runners(PlanType.FREE) == 1
     assert connector_concurrent_runners(PlanType.PRO) == 4
+    # A plan this table does not know gets the free cap, never the paid one.
+    assert connector_concurrent_runners(cast(PlanType, "enterprise")) == 1
     assert CONNECTOR_CONCURRENT_RUNNERS == {PlanType.FREE: 1, PlanType.PRO: 4}

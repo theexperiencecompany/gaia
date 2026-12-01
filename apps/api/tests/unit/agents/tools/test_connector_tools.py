@@ -20,6 +20,7 @@ from app.models.connector_auth import (
 )
 from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import UserIntegrationDocument
+from app.services.connectors.commands import InvalidConnectorCallError
 from app.services.connectors.limits import ConnectorBusyError
 from app.services.connectors.runner import RunnerKind, RunOutcome
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
@@ -559,3 +560,10 @@ async def test_a_draft_checked_while_the_users_runners_are_busy_is_not_saved_and
         "Wait for one to finish, then try again. Tell the user."
     )
     save.assert_not_awaited()
+
+
+async def test_a_call_whose_args_cannot_form_a_call_is_named_invalid() -> None:
+    called = await _call(RESEND, RESEND_KEY, InvalidConnectorCallError("unsupported HTTP method"))
+
+    assert called.out == "Invalid call: unsupported HTTP method"
+    called.capture.assert_not_called()

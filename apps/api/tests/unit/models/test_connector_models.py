@@ -962,6 +962,9 @@ def test_a_whole_host_base_url_with_no_path_is_the_host_alone() -> None:
     assert isinstance(spec, RestConnectorSpec)
 
     assert spec.base_url(_HOSTED_VALUES) == "https://gitlab.mycompany.com"
+    keeps = make_connector_spec("rest_hosted", rest={"base_url": "https://{host}/apiX/"})
+    assert isinstance(keeps, RestConnectorSpec)
+    assert keeps.base_url(_HOSTED_VALUES) == "https://gitlab.mycompany.com/apiX"
 
 
 def _hosted_key(**overrides: Any) -> dict[str, Any]:

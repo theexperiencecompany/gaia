@@ -236,6 +236,8 @@ async def test_a_refused_run_never_starts_and_is_charged_nothing() -> None:
 
 
 def test_every_runner_and_kind_has_a_series_from_the_start() -> None:
+    CONNECTOR_RUNNER_SECONDS_TOTAL.clear()
+
     create_connector_runner_series()
 
     labelled = {
@@ -244,7 +246,7 @@ def test_every_runner_and_kind_has_a_series_from_the_start() -> None:
         for sample in metric.samples
         if sample.name == "gaia_connector_runner_seconds_total"
     }
-    assert {(r.value, k.value) for r in RunnerKind for k in ConnectorKind} <= labelled
+    assert labelled == {(r.value, k.value) for r in RunnerKind for k in ConnectorKind}
 
 
 async def test_two_calls_started_together_cannot_both_take_a_free_users_one_slot() -> None:
@@ -260,3 +262,40 @@ async def test_two_calls_started_together_cannot_both_take_a_free_users_one_slot
 
     assert len(entered) == 1
     assert sum(isinstance(result, ConnectorBusyError) for result in results) == 1
+
+
+async def test_a_slot_whose_lifetime_ends_this_instant_is_already_free(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(time, "time", lambda: 1_800_000_000.0)
+    await redis_cache.client.hset(_KEY, mapping={"0": "1800000000.0"})
+
+    async with runner_slot(USER_ID, PlanType.FREE, 390):
+        assert await _held() == {"0": "1800000390.0"}
+
+
+async def test_a_metered_run_is_the_named_users_on_their_own_plan_with_the_request_as_given() -> (
+    None
+):
+    seen: list[RunRequest] = []
+
+    class _Slow(_Runner):
+        async def run(self, request: RunRequest) -> RunResult:
+            seen.append(request)
+            await asyncio.sleep(0.05)
+            return await super().run(request)
+
+    plan_of = AsyncMock(return_value=PlanType.PRO)
+    request = _request(timeout_seconds=120)
+    with (
+        patch(f"{MODULE}.payment_service.get_cached_plan_type", plan_of),
+        patch(f"{MODULE}.tiered_limiter.record_usage", AsyncMock()),
+    ):
+        # Two at once: a paid plan's slots hold both, a free plan's one would refuse the second.
+        await asyncio.gather(
+            metered_run(USER_ID, _Slow(1), ConnectorKind.CLI, request),
+            metered_run(USER_ID, _Slow(1), ConnectorKind.CLI, request),
+        )
+
+    assert seen == [request, request]
+    assert [call.args for call in plan_of.await_args_list] == [(USER_ID,), (USER_ID,)]
