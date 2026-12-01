@@ -10,7 +10,11 @@ from enum import Enum
 
 from pydantic import BaseModel
 
-from app.constants.connectors import CONNECTOR_CALLS_FEATURE, CONNECTOR_RUNNER_SECONDS_FEATURE
+from app.constants.connectors import (
+    CONNECTOR_CALLS_FEATURE,
+    CONNECTOR_RUNNER_SECONDS_FEATURE,
+    DEFINE_CONNECTOR_FEATURE,
+)
 from app.constants.llm import (
     FREE_DAILY_COST_BUDGET_USD,
     FREE_PER_REQUEST_TOKEN_CEILING,
@@ -293,6 +297,15 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
             description="Seconds of sandbox time your connector calls used",
         ),
         counts_as_activity=False,  # a charge for a call already counted
+    ),
+    DEFINE_CONNECTOR_FEATURE: TieredRateLimits(
+        # Each definition runs its self-check in a runner before anything is saved.
+        free=RateLimitConfig(day=5, month=150),  # TUNE
+        pro=RateLimitConfig(day=50, month=1500),
+        info=FeatureInfo(
+            title="Connector Definitions",
+            description="Define a connector for a service GAIA doesn't ship one for",
+        ),
     ),
     "workspace_read": TieredRateLimits(
         free=RateLimitConfig(day=500, month=15000),

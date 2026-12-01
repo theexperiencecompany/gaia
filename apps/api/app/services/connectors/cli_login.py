@@ -50,6 +50,7 @@ from app.models.connector_terminal import ConnectorTerminal
 from app.services.analytics_service import capture
 from app.services.connectors.binding import Binding, secrets_in_file
 from app.services.connectors.connect import failure_copy, verify_and_store
+from app.services.connectors.limits import ConnectorBusyError, metered_login
 from app.services.connectors.runner import (
     CaptureLimitError,
     LoginSession,
@@ -318,7 +319,7 @@ class _LoginDriver:
         )
         try:
             runner = await get_connector_runner()
-            async with runner.login(request) as session:
+            async with metered_login(self._user_id, runner, self._spec.kind, request) as session:
                 if method.start_input is not None:
                     await session.write(method.start_input)
                 then_args = method.then_args
@@ -345,7 +346,7 @@ class _LoginDriver:
                 self._secrets.extend(
                     secret for content in files.values() for secret in secrets_in_file(content)
                 )
-        except ConnectorRunnerUnavailableError as error:
+        except (ConnectorRunnerUnavailableError, ConnectorBusyError) as error:
             return self._failed(str(error), CliLoginFailure.RUNNER)
         except RunnerNotReadyError as error:
             installing = error.result.outcome is RunOutcome.INSTALL_FAILED

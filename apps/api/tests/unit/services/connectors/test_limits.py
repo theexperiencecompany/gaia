@@ -1,9 +1,10 @@
 """A user's connector runs: only so many at once, and every run charged the seconds it took."""
 
 import asyncio
-from collections.abc import Iterator
-from contextlib import AbstractAsyncContextManager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 import time
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
@@ -17,6 +18,7 @@ from app.services.connectors.limits import (
     CONNECTOR_RUNNER_SECONDS_TOTAL,
     ConnectorBusyError,
     create_connector_runner_series,
+    metered_login,
     metered_run,
     runner_slot,
 )
@@ -299,3 +301,97 @@ async def test_a_metered_run_is_the_named_users_on_their_own_plan_with_the_reque
 
     assert seen == [request, request]
     assert [call.args for call in plan_of.await_args_list] == [(USER_ID,), (USER_ID,)]
+
+
+class _LoginRunner(_Runner):
+    def __init__(self, fail: bool = False) -> None:
+        super().__init__(duration_ms=0)
+        self.fail = fail
+        self.started = False
+
+    def login(self, request: RunRequest) -> AbstractAsyncContextManager[LoginSession]:
+        runner = self
+
+        @asynccontextmanager
+        async def session() -> AsyncIterator[LoginSession]:
+            runner.started = True
+            runner.held_during_run = len(await _held())
+            yield MagicMock()
+            if runner.fail:
+                raise RuntimeError("login crashed")
+
+        return session()
+
+
+async def test_a_login_holds_a_slot_and_is_charged_its_wall_clock_seconds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = iter([100.0, 107.2])
+    monkeypatch.setattr(
+        f"{MODULE}.time", SimpleNamespace(monotonic=lambda: next(clock), time=time.time)
+    )
+    runner = _LoginRunner()
+    record = AsyncMock()
+    before = _counted(RunnerKind.DOCKER, ConnectorKind.CLI)
+    with (
+        patch(
+            f"{MODULE}.payment_service.get_cached_plan_type", AsyncMock(return_value=PlanType.PRO)
+        ),
+        patch(f"{MODULE}.tiered_limiter.record_usage", record),
+    ):
+        async with metered_login(USER_ID, runner, ConnectorKind.CLI, _request()):
+            pass
+
+    assert runner.held_during_run == 1
+    assert await _held() == {}
+    record.assert_awaited_once_with(USER_ID, "connector_runner_seconds", PlanType.PRO, 8)
+    assert _counted(RunnerKind.DOCKER, ConnectorKind.CLI) - before == 8
+
+
+async def test_a_login_that_crashes_still_gives_back_its_slot_and_is_charged() -> None:
+    record = AsyncMock()
+    with (
+        patch(
+            f"{MODULE}.payment_service.get_cached_plan_type", AsyncMock(return_value=PlanType.FREE)
+        ),
+        patch(f"{MODULE}.tiered_limiter.record_usage", record),
+        pytest.raises(RuntimeError, match="login crashed"),
+    ):
+        async with metered_login(USER_ID, _LoginRunner(fail=True), ConnectorKind.CLI, _request()):
+            pass
+
+    assert await _held() == {}
+    record.assert_awaited_once()
+
+
+async def test_a_login_refused_for_want_of_a_slot_never_starts_and_is_charged_nothing() -> None:
+    runner = _LoginRunner()
+    record = AsyncMock()
+    with (
+        patch(
+            f"{MODULE}.payment_service.get_cached_plan_type", AsyncMock(return_value=PlanType.FREE)
+        ),
+        patch(f"{MODULE}.tiered_limiter.record_usage", record),
+    ):
+        async with runner_slot(USER_ID, PlanType.FREE, 390):
+            with pytest.raises(ConnectorBusyError):
+                async with metered_login(USER_ID, runner, ConnectorKind.CLI, _request()):
+                    pytest.fail("a busy plan starts no login")
+
+    assert runner.started is False
+    record.assert_not_awaited()
+
+
+async def test_a_login_runs_on_the_named_users_own_plan_so_a_paid_user_runs_two_at_once() -> None:
+    plan_of = AsyncMock(return_value=PlanType.PRO)
+    with (
+        patch(f"{MODULE}.payment_service.get_cached_plan_type", plan_of),
+        patch(f"{MODULE}.tiered_limiter.record_usage", AsyncMock()),
+    ):
+        async with (
+            metered_login(USER_ID, _LoginRunner(), ConnectorKind.CLI, _request()),
+            metered_login(USER_ID, _LoginRunner(), ConnectorKind.CLI, _request()),
+        ):
+            assert len(await _held()) == 2
+
+    plan_of.assert_awaited_with(USER_ID)

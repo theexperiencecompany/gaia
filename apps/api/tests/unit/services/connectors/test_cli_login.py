@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+import time
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -13,7 +14,11 @@ import fakeredis.aioredis
 import pytest
 import time_machine
 
-from app.constants.connectors import CLI_LOGIN_RESULT_TTL_SECONDS, CONNECTOR_NO_SANDBOX_MESSAGE
+from app.constants.connectors import (
+    CLI_LOGIN_RESULT_TTL_SECONDS,
+    CONNECTOR_NO_SANDBOX_MESSAGE,
+    CONNECTOR_RUNNING_KEY_PREFIX,
+)
 from app.db.redis import redis_cache
 from app.models.connector_auth import CliLoginCredential
 from app.models.connector_login import (
@@ -29,6 +34,7 @@ from app.models.connector_login import (
 from app.models.connector_models import CliConnectorSpec, ConnectorSpec
 from app.models.connector_terminal import ConnectorTerminal
 from app.models.integration_models import Integration
+from app.models.payment_models import PlanType
 from app.schemas.integrations.responses import ConnectIntegrationResponse
 from app.services.connectors import cli_login
 from app.services.connectors.cli_login import (
@@ -45,6 +51,7 @@ from app.services.connectors.cli_login import (
 from app.services.connectors.runner import (
     CapturedFiles,
     CaptureLimitError,
+    RunnerKind,
     RunnerNotReadyError,
     RunOutcome,
     RunRequest,
@@ -60,6 +67,7 @@ from shared.py.analytics.catalog.integrations import (
 from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 
 MODULE = "app.services.connectors.cli_login"
+LIMITS = "app.services.connectors.limits"
 USER_ID = "507f1f77bcf86cd799439011"
 CONNECTOR_ID = "c0ffee00-0000-4000-8000-000000000003"
 _GH_OUTPUT = (
@@ -151,6 +159,7 @@ class _Session:
 
 @dataclass
 class _Runner:
+    kind = RunnerKind.DOCKER
     session: _Session | None = None
     not_ready: RunnerNotReadyError | None = None
     requests: list[RunRequest] = field(default_factory=list)
@@ -175,6 +184,7 @@ class _Harness:
     spawned: list[tuple[str, dict[str, object]]]
     capture: MagicMock
     get_runner: AsyncMock
+    record_usage: AsyncMock
 
     async def finished(self) -> None:
         await asyncio.wait_for(asyncio.gather(*self.tasks), 5)
@@ -195,7 +205,10 @@ def _connected(label: str = "octocat") -> ConnectIntegrationResponse:
 
 @asynccontextmanager
 async def _harness(
-    spec: ConnectorSpec, runner: _Runner, verify: ConnectIntegrationResponse | None = None
+    spec: ConnectorSpec,
+    runner: _Runner,
+    verify: ConnectIntegrationResponse | None = None,
+    plan: PlanType = PlanType.PRO,
 ) -> AsyncIterator[_Harness]:
     doc: Integration = make_connector_doc(CONNECTOR_ID, USER_ID, spec, name="GitHub CLI")
     tasks: list[asyncio.Task[None]] = []
@@ -209,15 +222,19 @@ async def _harness(
 
     verify_mock = AsyncMock(return_value=verify or _connected())
     get_runner = AsyncMock(return_value=runner)
+    record_usage = AsyncMock()
     with (
         stored_connectors(doc),
         patch(f"{MODULE}.get_connector_runner", get_runner),
+        patch(f"{LIMITS}.payment_service.get_cached_plan_type", AsyncMock(return_value=plan)),
+        patch(f"{LIMITS}.tiered_limiter.record_usage", record_usage),
+        patch(f"{LIMITS}.capture_limit_hit"),
         patch(f"{MODULE}.verify_and_store", verify_mock),
         patch(f"{MODULE}.capture") as capture,
         patch(f"{MODULE}.spawn_logged_task", spawn),
         patch(f"{MODULE}._POLL_SECONDS", 0.01),
     ):
-        yield _Harness(runner, verify_mock, tasks, spawned, capture, get_runner)
+        yield _Harness(runner, verify_mock, tasks, spawned, capture, get_runner, record_usage)
 
 
 async def _until(check: Callable[[CliLoginState | None], bool]) -> CliLoginState | None:
@@ -1193,3 +1210,42 @@ async def test_a_cancelled_sign_in_keeps_what_the_terminal_showed(
 
     state = await login_status(USER_ID, CONNECTOR_ID)
     assert isinstance(state, CliLoginCancelled) and state.terminal == shown
+
+
+async def test_a_login_holds_a_runner_slot_while_it_runs_and_is_charged_the_seconds_it_took(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([_GH_OUTPUT], waits=True)])
+    async with _harness(_gh(), _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        await _until(_waiting)
+        held = await redis_cache.client.hgetall(f"{CONNECTOR_RUNNING_KEY_PREFIX}:{USER_ID}")
+        h.record_usage.assert_not_awaited()
+        session.approved.set()
+        await h.finished()
+
+    assert len(held) == 1
+    assert await redis_cache.client.hgetall(f"{CONNECTOR_RUNNING_KEY_PREFIX}:{USER_ID}") == {}
+    h.record_usage.assert_awaited_once()
+    user, feature, plan, seconds = h.record_usage.await_args.args
+    assert (user, feature, plan) == (USER_ID, "connector_runner_seconds", PlanType.PRO)
+    assert seconds >= 1
+
+
+async def test_a_login_started_while_the_plans_runners_are_all_busy_fails_on_the_card(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    session = _Session([_Command([_GH_OUTPUT])])
+    runner = _Runner(session)
+    async with _harness(_gh(), runner, plan=PlanType.FREE) as h:
+        await redis_cache.client.hset(
+            f"{CONNECTOR_RUNNING_KEY_PREFIX}:{USER_ID}", "0", str(time.time() + 300)
+        )
+        await start_login(USER_ID, CONNECTOR_ID)
+        await h.finished()
+
+    state = await login_status(USER_ID, CONNECTOR_ID)
+    assert isinstance(state, CliLoginFailed)
+    assert state.error.startswith("1 connector call already running")
+    assert runner.requests == []
+    h.record_usage.assert_not_awaited()

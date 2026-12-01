@@ -449,7 +449,7 @@ async def _define(problem: str | None) -> _Defined:
                     "spec": RESEND.model_dump(mode="json"),
                 },
             },
-            config={"configurable": {"user_id": USER_ID}},
+            config={"configurable": {"user_id": USER_ID}, "metadata": {"user_id": USER_ID}},
         )
     return _Defined(answer.content, save, verify, approves, request)
 
@@ -567,3 +567,22 @@ async def test_a_call_whose_args_cannot_form_a_call_is_named_invalid() -> None:
 
     assert called.out == "Invalid call: unsupported HTTP method"
     called.capture.assert_not_called()
+
+
+async def test_defining_a_connector_is_counted_against_the_plans_definitions() -> None:
+    counted = AsyncMock()
+    with patch("app.decorators.rate_limiting.enforce_tool_limit", counted):
+        await _define(None)
+
+    counted.assert_awaited_once_with(USER_ID, "define_connector")
+
+
+async def test_a_spent_definition_limit_refuses_the_draft() -> None:
+    spent = LangChainRateLimitError(feature="define_connector")
+    with (
+        patch("app.decorators.rate_limiting.enforce_tool_limit", AsyncMock(side_effect=spent)),
+        pytest.raises(LangChainRateLimitError) as refused,
+    ):
+        await _define(None)
+
+    assert "Rate limit exceeded for define_connector" in str(refused.value)

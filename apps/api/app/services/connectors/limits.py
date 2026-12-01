@@ -28,7 +28,13 @@ from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.models.connector_models import ConnectorKind
 from app.models.payment_models import PlanType
-from app.services.connectors.runner import ConnectorRunner, RunnerKind, RunRequest, RunResult
+from app.services.connectors.runner import (
+    ConnectorRunner,
+    LoginSession,
+    RunnerKind,
+    RunRequest,
+    RunResult,
+)
 from app.services.limit_upsell import capture_limit_hit
 from app.services.payments.payment_service import payment_service
 from app.utils.prometheus_registry import register_once
@@ -105,18 +111,46 @@ async def _claim(key: str, slots: list[str], ends_at: str) -> str | None:
     return None
 
 
+async def _charge(
+    user_id: str, plan: PlanType, runner: RunnerKind, kind: ConnectorKind, seconds: int
+) -> None:
+    """Add a run's seconds to the runner-time counter and to the user's plan usage."""
+    CONNECTOR_RUNNER_SECONDS_TOTAL.labels(runner.value, kind.value).inc(seconds)
+    await tiered_limiter.record_usage(user_id, CONNECTOR_RUNNER_SECONDS_FEATURE, plan, seconds)
+    log.set_ns("connector", runner=runner, runner_seconds=seconds)
+
+
+def _lifetime(request: RunRequest) -> int:
+    return (
+        CONNECTOR_INSTALL_TIMEOUT_SECONDS + request.timeout_seconds + CONNECTOR_RUNNER_SLACK_SECONDS
+    )
+
+
 async def metered_run(
     user_id: str, runner: ConnectorRunner, kind: ConnectorKind, request: RunRequest
 ) -> RunResult:
     """Run one request in one of the user's runner slots, then charge them the seconds it took."""
     plan = await payment_service.get_cached_plan_type(user_id)
-    lifetime = (
-        CONNECTOR_INSTALL_TIMEOUT_SECONDS + request.timeout_seconds + CONNECTOR_RUNNER_SLACK_SECONDS
-    )
-    async with runner_slot(user_id, plan, lifetime):
+    async with runner_slot(user_id, plan, _lifetime(request)):
         result = await runner.run(request)
-    seconds = math.ceil(result.duration_ms / _MS_PER_SECOND)
-    CONNECTOR_RUNNER_SECONDS_TOTAL.labels(runner.kind.value, kind.value).inc(seconds)
-    await tiered_limiter.record_usage(user_id, CONNECTOR_RUNNER_SECONDS_FEATURE, plan, seconds)
-    log.set_ns("connector", runner=runner.kind, runner_seconds=seconds)
+    await _charge(user_id, plan, runner.kind, kind, math.ceil(result.duration_ms / _MS_PER_SECOND))
     return result
+
+
+@asynccontextmanager
+async def metered_login(
+    user_id: str, runner: ConnectorRunner, kind: ConnectorKind, request: RunRequest
+) -> AsyncIterator[LoginSession]:
+    """Hold one of the user's runner slots for a CLI login, then charge the seconds it ran.
+
+    Raises ConnectorBusyError before the runner starts when the plan's slots are all held.
+    """
+    plan = await payment_service.get_cached_plan_type(user_id)
+    async with runner_slot(user_id, plan, _lifetime(request)):
+        started = time.monotonic()
+        try:
+            async with runner.login(request) as session:
+                yield session
+        finally:
+            seconds = math.ceil(time.monotonic() - started)
+            await _charge(user_id, plan, runner.kind, kind, seconds)

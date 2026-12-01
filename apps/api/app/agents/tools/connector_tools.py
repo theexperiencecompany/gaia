@@ -11,6 +11,7 @@ from app.constants.connectors import (
     CONNECTOR_CALL_TIMEOUT_SECONDS,
     CONNECTOR_CALLS_FEATURE,
     CONNECTOR_RUNNER_SECONDS_FEATURE,
+    DEFINE_CONNECTOR_FEATURE,
     DEFINE_CONNECTOR_TOOL,
     RUN_CONNECTOR_TOOL,
 )
@@ -186,6 +187,7 @@ async def run_connector(
 
 
 @tool(DEFINE_CONNECTOR_TOOL)
+@with_rate_limiting(DEFINE_CONNECTOR_FEATURE)
 @with_doc(DEFINE_CONNECTOR)
 async def define_connector(
     name: Annotated[str, "The service's name as users know it, e.g. 'Fly.io'."],

@@ -193,6 +193,7 @@ CONNECTOR_NO_SANDBOX_MESSAGE: Final = (
 # The usage features a connector run is counted and charged under (limits: app/config/rate_limits.py).
 CONNECTOR_CALLS_FEATURE: Final = "connector_calls"
 CONNECTOR_RUNNER_SECONDS_FEATURE: Final = "connector_runner_seconds"
+DEFINE_CONNECTOR_FEATURE: Final = "define_connector"
 # What a refusal for too many runners at once is recorded as.
 CONNECTOR_CONCURRENT_RUNNERS_FEATURE: Final = "connector_concurrent_runners"
 # One hash per user of their live runs and when each must have ended.

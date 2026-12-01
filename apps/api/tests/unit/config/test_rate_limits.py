@@ -182,6 +182,7 @@ class TestFeatureLimits:
         "bash_execution",
         "connector_calls",
         "connector_runner_seconds",
+        "define_connector",
         "workspace_read",
         "workspace_write",
         "workspace_edit",
@@ -713,3 +714,10 @@ def test_a_plan_runs_a_fixed_number_of_connector_runners_at_once() -> None:
     # A plan this table does not know gets the free cap, never the paid one.
     assert connector_concurrent_runners(cast(PlanType, "enterprise")) == 1
     assert CONNECTOR_CONCURRENT_RUNNERS == {PlanType.FREE: 1, PlanType.PRO: 4}
+
+
+def test_defining_a_connector_is_capped_per_day_on_every_plan() -> None:
+    defines = FEATURE_LIMITS["define_connector"]
+
+    assert (defines.free.day, defines.free.month) == (5, 150)
+    assert (defines.pro.day, defines.pro.month) == (50, 1500)
