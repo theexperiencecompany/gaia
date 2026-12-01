@@ -405,6 +405,39 @@ class TestExpiredConnectionPrompt:
             "To use Gmail features, please connect your account first."
         )
 
+    @pytest.mark.parametrize(
+        ("connector_id", "name", "card"),
+        [
+            (
+                "resend",
+                "Resend",
+                "Your Resend key stopped working. Paste a new key to keep using it.",
+            ),
+            (
+                "flyctl",
+                "Fly.io CLI",
+                "Your Fly.io CLI connection expired. Sign in again or paste a new key to keep "
+                "using it.",
+            ),
+        ],
+    )
+    async def test_an_expired_connector_is_renewed_the_way_it_connects(
+        self, connector_id: str, name: str, card: str
+    ) -> None:
+        with (
+            _graph_run("ui") as writer,
+            patch.object(user_integration_repository, "is_expired", AsyncMock(return_value=True)),
+            patch(
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
+                AsyncMock(return_value=_resolved_connector(connector_id)),
+            ),
+        ):
+            msg = await request_integration_connection(
+                connector_id, name, "user1", mode=ConnectMode.RECONNECT
+            )
+        assert self._card(writer)["message"] == card
+        assert ("must sign in" in msg) is (connector_id == "flyctl"), msg
+
     @pytest.mark.regression
     async def test_forced_reauthorization_is_presented_as_reconnect_and_mints_a_fresh_link(
         self,

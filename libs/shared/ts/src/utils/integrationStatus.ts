@@ -74,6 +74,9 @@ export const PROMPT_ACTION_LABEL: Record<ConnectionPromptState, string> = {
   add_account: "Add account",
 };
 
+/** Label for a key form that replaces a key the provider stopped accepting. */
+export const REPLACE_KEY_ACTION_LABEL = "Save new key";
+
 /** Display order: things needing the user's attention first, then the catalog. */
 export const INTEGRATION_STATE_ORDER: Record<
   IntegrationConnectionState,

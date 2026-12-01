@@ -63,6 +63,7 @@ export {
   INTEGRATION_STATE_ORDER,
   integrationConnectionState,
   PROMPT_ACTION_LABEL,
+  REPLACE_KEY_ACTION_LABEL,
 } from "./integrationStatus";
 export type {
   OpenUIActionEventLike,
