@@ -1,0 +1,58 @@
+---
+title: "Vault"
+description: "Store logins, API keys and notes that GAIA can use for you but never sees"
+icon: "vault"
+---
+
+The vault holds secrets GAIA uses for you. GAIA can use a secret, but it never shows the value to the AI model, to you or to a chat app.
+
+Before, signing in somewhere meant pasting your password into chat. With the vault you save it once and GAIA types it for you.
+
+## What it stores
+
+| Kind | Holds | Site |
+| --- | --- | --- |
+| Login | A username, a password, and an optional 2FA key | Required |
+| API key | A key | Optional |
+| Note | Text or a file | None |
+
+When a site asks for a 2FA code, GAIA makes it from the 2FA key. A name can be up to 80 characters, a value up to 8,192, and you can keep 500 items.
+
+## Add a secret
+
+**In settings.** Go to **Settings > Vault**, choose **Add**, pick a kind and fill in the form.
+
+**Through GAIA.** Ask GAIA to sign in somewhere or use a key. If the vault doesn't have it, GAIA asks:
+
+- **In the web app**, a card appears in the chat.
+- **In a chat app**, such as Telegram, GAIA sends a short link to a secure page. It works once, lasts 30 minutes and opens only when you are signed in to your account. Your secret is never typed in the chat.
+
+When you save, the waiting task carries on.
+
+## How GAIA uses it
+
+- **GAIA never reveals a value.** Nothing reads one back, not even for you. When you edit an item, the value fields start empty.
+- **A login goes to its own site only.** GAIA types it into the exact site you saved, and only when both the page and the field are on that site. A lookalike address gets nothing. `www.` counts as the same site.
+- **Subdomains are opt-in.** Tick **Also use it on its subdomains** on the item to let `app.example.com` use a login saved for `example.com`. It is off by default.
+- **Every use is logged.** Each time GAIA opens a secret, it records the item, what for and where.
+
+## Approvals
+
+- **A login or a site-bound key asks once per site.** The first time GAIA wants to use it on a site, an approval card names the item and the site. After you approve, GAIA stops asking for that item on that site. The approval shows on the item as **Allowed without asking**.
+- **A command in the sandbox asks every time.** When GAIA wants to run a command that uses a vault value, the card shows the whole command and the item. Your approval covers that one command, once. The next command asks again.
+- **A note asks every time.**
+
+<Warning>
+  Once you approve a command, that command can do anything with the value. It could print it or send it somewhere. Read the command on the card before you approve.
+</Warning>
+
+## Replace, rename, delete, revoke
+
+- **Replace a value:** open the item, type the new value and save. Replacing never changes the sites the item is used on. If a request names extra sites, they are listed and added only if you tick them.
+- **Rename:** edit the item's name.
+- **Delete:** choose **Delete** on the item. GAIA can't use it afterwards, and this can't be undone.
+- **Revoke an approval:** click the **x** beside a site under **Allowed without asking**. GAIA asks again next time.
+
+<Tip>
+  See [Security](/security) for how the vault is sealed and what a leak can and can't do.
+</Tip>
