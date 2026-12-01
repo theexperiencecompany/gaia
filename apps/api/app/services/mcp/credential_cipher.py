@@ -1,36 +1,35 @@
-"""Seal a stored credential to its row and column: AES-256-GCM under a key ring that rotates by key id.
+"""Seal a stored secret to its cell: AES-256-GCM under the owner's data key, or under a settings key ring.
 
-A sealed value reads v2.<key id>.<base64url(nonce + ciphertext)>, and its associated data names
-the user, the integration and the column, so a value copied to another row or column never opens.
-Each key is HKDF-derived from a 32-byte secret; MCP_ENCRYPTION_KEY is key id 1, and the Fernet
-tokens written under it before the ring existed still open, unbound, until their next save.
+A value reads v3.<data key version>.<base64url(nonce + ciphertext)>, and its associated data
+names the user and the cell (an MCP row's integration and column, or a vault item's field), so a
+value copied to another user, row, item or field never opens. The data key is the user's own
+(app/services/envelope/data_keys.py); the settings ring only wraps data keys, as the env KEK.
 """
 
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 import binascii
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 import json
 import re
 import secrets
+from typing import Protocol
 
 from cryptography.exceptions import InvalidTag
-from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-SEALED_FORMAT = "v2"
+SEALED_FORMAT = "v3"
 PRIMARY_KEY_ID = 1
 PRIMARY_KEY_SETTING = "MCP_ENCRYPTION_KEY"
 KEYS_SETTING = "MCP_ENCRYPTION_KEYS"
 CURRENT_KEY_SETTING = "MCP_ENCRYPTION_KEY_ID"
-_SECRET_BYTES = 32
+SECRET_BYTES = 32
 _NONCE_BYTES = 12
 _TAG_BYTES = 16
-_HKDF_INFO = b"gaia/mcp_credentials/aes-256-gcm"
-_SEALED_RE = re.compile(rf"{SEALED_FORMAT}\.([1-9][0-9]{{0,8}})\.([A-Za-z0-9_-]+={{0,2}})")
+_TOKEN_RE = re.compile(r"([a-z0-9]+)\.([1-9][0-9]{0,8})\.([A-Za-z0-9_-]+={0,2})")
 
 
 class CredentialColumn(StrEnum):
@@ -44,6 +43,15 @@ class CredentialColumn(StrEnum):
     CLIENT_REGISTRATION = "client_registration"
 
 
+class VaultField(StrEnum):
+    """The sealed fields of a vault item."""
+
+    USERNAME = "username"
+    SECRET = "secret"  # nosec B105 -- a field name, not a value
+    TOTP_SEED = "totp_seed"
+    NOTES = "notes"
+
+
 class CredentialPurpose(StrEnum):
     """Why a stored secret is opened, as its audit record names it."""
 
@@ -53,10 +61,14 @@ class CredentialPurpose(StrEnum):
     AUTHORIZE = "authorize"
     REFRESH = "refresh"
     REVOKE = "revoke"
+    # Re-sealing a pre-envelope value under the user's data key.
+    BACKFILL = "backfill"
 
 
 class SealFormat(StrEnum):
     SEALED = SEALED_FORMAT
+    # Pre-envelope formats, read only by credential_legacy until the backfill re-seals them.
+    RING = "v2"
     FERNET = "fernet"
 
 
@@ -67,19 +79,53 @@ class UnreadableReason(StrEnum):
     REJECTED = "rejected"
 
 
+class SealedCell(Protocol):
+    """Where one sealed value belongs: its owner, and the ids its associated data binds."""
+
+    @property
+    def user_id(self) -> str: ...
+
+    def binding(self) -> tuple[str, ...]: ...
+
+    def describe(self) -> str: ...
+
+    def audit_fields(self) -> dict[str, str]: ...
+
+
 @dataclass(frozen=True)
 class CredentialCell:
-    """Where one sealed value belongs: its row's user and integration, and its column."""
+    """One sealed column of an MCP credential row."""
 
     user_id: str
     integration_id: str
     column: CredentialColumn
 
-    def associated_data(self, key_id: int) -> bytes:
-        return json.dumps(
-            [SEALED_FORMAT, key_id, self.user_id, self.integration_id, self.column.value],
-            separators=(",", ":"),
-        ).encode()
+    def binding(self) -> tuple[str, ...]:
+        return ("mcp", self.integration_id, self.column.value)
+
+    def describe(self) -> str:
+        return f"the stored {self.column} of {self.integration_id}"
+
+    def audit_fields(self) -> dict[str, str]:
+        return {"integration_id": self.integration_id, "column": self.column.value}
+
+
+@dataclass(frozen=True)
+class VaultCell:
+    """One sealed field of a vault item."""
+
+    user_id: str
+    item_id: str
+    field: VaultField
+
+    def binding(self) -> tuple[str, ...]:
+        return ("vault", self.item_id, self.field.value)
+
+    def describe(self) -> str:
+        return f"the {self.field} of vault item {self.item_id}"
+
+    def audit_fields(self) -> dict[str, str]:
+        return {"vault_item_id": self.item_id, "field": self.field.value}
 
 
 @dataclass(frozen=True)
@@ -94,18 +140,95 @@ class CredentialKeyConfigError(RuntimeError):
 
 
 class CredentialUnreadableError(RuntimeError):
-    """A stored value did not open under this ring, so the credential it held is lost to GAIA."""
+    """A stored value did not open, so the secret it held is lost to GAIA."""
 
-    def __init__(self, cell: CredentialCell, reason: UnreadableReason) -> None:
-        super().__init__(
-            f"the stored {cell.column} of {cell.integration_id} did not open: {reason}"
-        )
+    def __init__(self, cell: SealedCell, reason: UnreadableReason) -> None:
+        super().__init__(f"{cell.describe()} did not open: {reason}")
         self.reason = reason
 
 
 def is_sealed(stored: str) -> bool:
-    """Whether a stored value is in the sealed format, rather than a legacy one."""
+    """Whether a stored value is sealed under a data key, rather than in a pre-envelope format."""
     return stored.startswith(f"{SEALED_FORMAT}.")
+
+
+def seal_token(prefix: str, key_id: int, key: AESGCM, aad: bytes, plaintext: bytes) -> str:
+    """Seal plaintext as <prefix>.<key id>.<base64url(nonce + ciphertext)>."""
+    nonce = secrets.token_bytes(_NONCE_BYTES)
+    body = urlsafe_b64encode(nonce + key.encrypt(nonce, plaintext, aad)).decode()
+    return f"{prefix}.{key_id}.{body}"
+
+
+@dataclass(frozen=True)
+class SealedToken:
+    prefix: str
+    key_id: int
+    blob: bytes
+
+
+def parse_token(stored: str) -> SealedToken | None:
+    """Split a sealed token into its parts; None when it is not one."""
+    match = _TOKEN_RE.fullmatch(stored)
+    if match is None:
+        return None
+    try:
+        blob = urlsafe_b64decode(match.group(3))
+    except binascii.Error:
+        return None
+    if len(blob) < _NONCE_BYTES + _TAG_BYTES:
+        return None
+    return SealedToken(prefix=match.group(1), key_id=int(match.group(2)), blob=blob)
+
+
+def open_blob(key: AESGCM, blob: bytes, aad: bytes) -> bytes:
+    """Open a parsed token's nonce and ciphertext; raises InvalidTag when it was not sealed so."""
+    return key.decrypt(blob[:_NONCE_BYTES], blob[_NONCE_BYTES:], aad)
+
+
+def derived_key(secret: bytes, info: bytes) -> AESGCM:
+    """Derive one purpose's AES-256-GCM key from a 32-byte settings secret."""
+    key = HKDF(  # pragma: no mutate — salt=None is HKDF's runtime default; its stub requires it
+        algorithm=hashes.SHA256(), length=SECRET_BYTES, salt=None, info=info
+    )
+    return AESGCM(key.derive(secret))
+
+
+def _associated_data(cell: SealedCell, version: int) -> bytes:
+    return json.dumps(
+        [SEALED_FORMAT, version, cell.user_id, *cell.binding()], separators=(",", ":")
+    ).encode()
+
+
+@dataclass(frozen=True)
+class DataKey:
+    """One user's data key: what seals and opens every secret they own."""
+
+    user_id: str
+    version: int
+    secret: bytes = field(repr=False)
+
+    def seal(self, cell: SealedCell, plaintext: str) -> str:
+        return seal_token(
+            SEALED_FORMAT,
+            self.version,
+            AESGCM(self.secret),
+            _associated_data(cell, self.version),
+            plaintext.encode(),
+        )
+
+    def open(self, cell: SealedCell, stored: str) -> Opened:
+        token = parse_token(stored)
+        if token is None or token.prefix != SEALED_FORMAT:
+            raise CredentialUnreadableError(cell, UnreadableReason.MALFORMED)
+        if token.key_id != self.version or cell.user_id != self.user_id:
+            raise CredentialUnreadableError(cell, UnreadableReason.UNKNOWN_KEY)
+        try:
+            plaintext = open_blob(
+                AESGCM(self.secret), token.blob, _associated_data(cell, self.version)
+            )
+        except InvalidTag:
+            raise CredentialUnreadableError(cell, UnreadableReason.REJECTED) from None
+        return Opened(plaintext=plaintext.decode(), format=SealFormat.SEALED, key_id=self.version)
 
 
 def _secret_bytes(setting: str, value: str) -> bytes:
@@ -113,23 +236,16 @@ def _secret_bytes(setting: str, value: str) -> bytes:
         raw = urlsafe_b64decode(value.encode())
     except (binascii.Error, ValueError):
         raise CredentialKeyConfigError(f"{setting} is not url-safe base64") from None
-    if len(raw) != _SECRET_BYTES:
+    if len(raw) != SECRET_BYTES:
         raise CredentialKeyConfigError(
-            f"{setting} must decode to {_SECRET_BYTES} bytes, as Fernet.generate_key() makes"
+            f"{setting} must decode to {SECRET_BYTES} bytes, as Fernet.generate_key() makes"
         )
     return raw
 
 
-def _derived(secret: bytes) -> AESGCM:
-    key = HKDF(  # pragma: no mutate — salt=None is HKDF's runtime default; its stub requires it
-        algorithm=hashes.SHA256(), length=_SECRET_BYTES, salt=None, info=_HKDF_INFO
-    )
-    return AESGCM(key.derive(secret))
-
-
 @dataclass(frozen=True)
 class KeyRing:
-    """Every key that opens a stored value, by id, and the one new values are sealed under."""
+    """The settings keys, by id, and the one new wraps use: the env KEK."""
 
     current_id: int
     secrets: Mapping[int, bytes]
@@ -153,44 +269,3 @@ class KeyRing:
                 f"for id {PRIMARY_KEY_ID}, or add the id to {KEYS_SETTING}"
             )
         return cls(current_id=current_id, secrets=keys)
-
-    def seal(self, cell: CredentialCell, plaintext: str) -> str:
-        nonce = secrets.token_bytes(_NONCE_BYTES)
-        sealed = _derived(self.secrets[self.current_id]).encrypt(
-            nonce, plaintext.encode(), cell.associated_data(self.current_id)
-        )
-        body = urlsafe_b64encode(nonce + sealed).decode()
-        return f"{SEALED_FORMAT}.{self.current_id}.{body}"
-
-    def open(self, cell: CredentialCell, stored: str) -> Opened:
-        if not is_sealed(stored):
-            return self._open_fernet(cell, stored)
-        match = _SEALED_RE.fullmatch(stored)
-        if match is None:
-            raise CredentialUnreadableError(cell, UnreadableReason.MALFORMED)
-        key_id = int(match.group(1))
-        if key_id not in self.secrets:
-            raise CredentialUnreadableError(cell, UnreadableReason.UNKNOWN_KEY)
-        try:
-            blob = urlsafe_b64decode(match.group(2))
-        except binascii.Error:
-            raise CredentialUnreadableError(cell, UnreadableReason.MALFORMED) from None
-        if len(blob) < _NONCE_BYTES + _TAG_BYTES:
-            raise CredentialUnreadableError(cell, UnreadableReason.MALFORMED)
-        try:
-            plaintext = _derived(self.secrets[key_id]).decrypt(
-                blob[:_NONCE_BYTES], blob[_NONCE_BYTES:], cell.associated_data(key_id)
-            )
-        except InvalidTag:
-            raise CredentialUnreadableError(cell, UnreadableReason.REJECTED) from None
-        return Opened(plaintext=plaintext.decode(), format=SealFormat.SEALED, key_id=key_id)
-
-    def _open_fernet(self, cell: CredentialCell, stored: str) -> Opened:
-        if PRIMARY_KEY_ID not in self.secrets:
-            raise CredentialUnreadableError(cell, UnreadableReason.UNKNOWN_KEY)
-        fernet = Fernet(urlsafe_b64encode(self.secrets[PRIMARY_KEY_ID]))
-        try:
-            plaintext = fernet.decrypt(stored.encode())
-        except InvalidToken:
-            raise CredentialUnreadableError(cell, UnreadableReason.REJECTED) from None
-        return Opened(plaintext=plaintext.decode(), format=SealFormat.FERNET, key_id=PRIMARY_KEY_ID)

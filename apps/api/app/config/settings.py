@@ -590,12 +590,17 @@ class Settings(BrowserHostSettings):
     # MCP OAuth Credentials
     # ----------------------------------------------
 
-    # The key ring sealing every stored credential (services/mcp/credential_cipher.py): this is
-    # key id 1, MCP_ENCRYPTION_KEYS adds ids as JSON {"2": "<Fernet.generate_key()>"}, and new
-    # writes seal under MCP_ENCRYPTION_KEY_ID while every listed key still reads.
+    # The env KEK (services/envelope/kek.py) when VAULT_KMS_KEY_ID is unset, as key id 1;
+    # MCP_ENCRYPTION_KEYS adds ids as JSON {"2": "<Fernet.generate_key()>"}, new wraps use
+    # MCP_ENCRYPTION_KEY_ID. It also opens values stored before envelope encryption.
     MCP_ENCRYPTION_KEY: str | None = None
     MCP_ENCRYPTION_KEYS: dict[int, str] = Field(default_factory=dict)
     MCP_ENCRYPTION_KEY_ID: int = 1
+    # An Infisical KMS key id: when set, it is the KEK and never leaves Infisical (GAIA Cloud).
+    VAULT_KMS_KEY_ID: str | None = None
+    INFISICAL_HOST: str = "https://app.infisical.com"
+    INFISICAL_MACHINE_IDENTITY_CLIENT_ID: str | None = None
+    INFISICAL_MACHINE_IDENTITY_CLIENT_SECRET: str | None = None
     VERCEL_MCP_CLIENT_ID: str | None = None
     NOTION_MCP_CLIENT_ID: str | None = None
     NOTION_MCP_CLIENT_SECRET: str | None = None

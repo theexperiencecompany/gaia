@@ -13,10 +13,10 @@ from app.services.mcp.credential_cipher import (
     CredentialColumn,
     CredentialPurpose,
     CredentialUnreadableError,
-    is_sealed,
 )
 from app.services.mcp.credential_vault import (
     CredentialVault,
+    audited_open,
     credential_row,
     is_damaged,
     mark_errored,
@@ -24,23 +24,28 @@ from app.services.mcp.credential_vault import (
 from shared.py.wide_events import log
 
 
-def open_registration(
+def _is_plaintext(stored: str) -> bool:
+    """Whether a registration predates sealing: the RFC 7591 response's JSON as it came."""
+    return stored.startswith("{")
+
+
+async def open_registration(
     vault: CredentialVault, cred: MCPCredential, purpose: CredentialPurpose
 ) -> DCRClientRegistration | None:
     """Read a row's DCR registration; a plaintext one predates sealing and is sealed on its row's next save."""
     stored = cred.client_registration
     if not stored:
         return None
-    if is_sealed(stored):
+    if not _is_plaintext(stored):
         cell = vault.cell(cred.integration_id, CredentialColumn.CLIENT_REGISTRATION)
-        stored = vault.open(cell, stored, purpose)
+        stored = await audited_open(cell, stored, purpose)
     # Written by store from an RFC 7591 registration response; only the credential fields are read back.
     return DCRClientRegistration.model_validate_json(stored)
 
 
-def seal_legacy_registration(vault: CredentialVault, cred: MCPCredential) -> None:
-    if cred.client_registration and not is_sealed(cred.client_registration):
-        cred.client_registration = vault.seal(
+async def seal_legacy_registration(vault: CredentialVault, cred: MCPCredential) -> None:
+    if cred.client_registration and _is_plaintext(cred.client_registration):
+        cred.client_registration = await vault.seal(
             cred.integration_id, CredentialColumn.CLIENT_REGISTRATION, cred.client_registration
         )
 
@@ -81,7 +86,7 @@ class DCRRegistrationStore:
             return None
         stored = cred.client_registration
         try:
-            return open_registration(self._vault, cred, purpose)
+            return await open_registration(self._vault, cred, purpose)
         except ValidationError as e:
             log.error(
                 f"{LogTag.MCP} Stored DCR client is not a registration",
@@ -108,7 +113,7 @@ class DCRRegistrationStore:
 
     async def store(self, integration_id: str, dcr_data: Mapping[str, object]) -> None:
         """Store the whole RFC 7591 response verbatim; servers return arbitrary extra metadata."""
-        sealed = self._vault.seal(
+        sealed = await self._vault.seal(
             integration_id, CredentialColumn.CLIENT_REGISTRATION, json.dumps(dict(dcr_data))
         )
         async with get_db_session() as session:

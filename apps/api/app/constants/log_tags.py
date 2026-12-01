@@ -40,6 +40,7 @@ class LogTag:
     COMPOSIO: Final[str] = "[COMPOSIO]"  # services/composio, utils/composio_hooks
     TRIGGER: Final[str] = "[TRIGGER]"  # services/triggers
     MAIL: Final[str] = "[MAIL]"  # services/mail
+    VAULT: Final[str] = "[VAULT]"  # services/vault, services/envelope
 
     # --- Product domains ---
     CHAT: Final[str] = "[CHAT]"

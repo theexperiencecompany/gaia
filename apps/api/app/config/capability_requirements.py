@@ -105,6 +105,15 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
         keys=("COMPOSIO_KEY", "COMPOSIO_WEBHOOK_SECRET"),
     ),
     CapabilityRequirement(
+        capability="GAIA Cloud: data keys are wrapped by an Infisical KMS key, never an env key",
+        applies=lambda profile: profile.kind is DeploymentKind.PRODUCTION,
+        keys=(
+            "VAULT_KMS_KEY_ID",
+            "INFISICAL_MACHINE_IDENTITY_CLIENT_ID",
+            "INFISICAL_MACHINE_IDENTITY_CLIENT_SECRET",
+        ),
+    ),
+    CapabilityRequirement(
         capability="GAIA Cloud's own integrations, voice and operations",
         applies=lambda profile: profile.kind is DeploymentKind.PRODUCTION,
         keys=(

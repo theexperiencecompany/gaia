@@ -32,6 +32,7 @@ from shared.py.analytics.catalog import (
     todos,
     triggers,
     ui,
+    vault,
     voice,
     workflows,
 )
@@ -63,6 +64,7 @@ DOMAIN_MODULES = (
     todos,
     triggers,
     ui,
+    vault,
     voice,
     workflows,
 )

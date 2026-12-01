@@ -1,6 +1,6 @@
 """MCP credential rows in PostgreSQL, their sealed columns read and written through the credential vault.
 
-Every write seals in the current format, so a legacy Fernet value is replaced on its row's next
+Every write seals under the user's data key, so a pre-envelope value is replaced on its row's next
 save.
 """
 
@@ -45,6 +45,7 @@ from app.services.mcp.credential_cipher import (
 )
 from app.services.mcp.credential_vault import (
     CredentialVault,
+    audited_open,
     credential_row,
     is_damaged,
     mark_errored,
@@ -215,7 +216,7 @@ class MCPTokenStore:
 
     async def store_bearer_token(self, integration_id: str, token: str) -> None:
         """Store encrypted bearer token."""
-        encrypted = self._vault.seal(integration_id, CredentialColumn.ACCESS_TOKEN, token)
+        encrypted = await self._vault.seal(integration_id, CredentialColumn.ACCESS_TOKEN, token)
         now = datetime.now(UTC)
 
         async with get_db_session() as session:
@@ -249,11 +250,11 @@ class MCPTokenStore:
         expires_at: datetime | None = None,
     ) -> None:
         """Store encrypted OAuth tokens."""
-        encrypted_access = self._vault.seal(
+        encrypted_access = await self._vault.seal(
             integration_id, CredentialColumn.ACCESS_TOKEN, access_token
         )
         encrypted_refresh = (
-            self._vault.seal(integration_id, CredentialColumn.REFRESH_TOKEN, refresh_token)
+            await self._vault.seal(integration_id, CredentialColumn.REFRESH_TOKEN, refresh_token)
             if refresh_token
             else None
         )
@@ -267,7 +268,7 @@ class MCPTokenStore:
                 cred.access_token = encrypted_access
                 cred.refresh_token = encrypted_refresh
                 cred.token_expires_at = expires_at
-                seal_legacy_registration(self._vault, cred)
+                await seal_legacy_registration(self._vault, cred)
                 # Set status to connected so get_oauth_token() can retrieve it
                 cred.status = MCPCredentialStatus.CONNECTED
                 cred.connected_at = now
@@ -399,7 +400,7 @@ class MCPTokenStore:
                 return
             cell = self._vault.cell(integration_id, CredentialColumn.REFRESH_TOKEN)
             try:
-                stored_refresh = self._vault.open(
+                stored_refresh = await audited_open(
                     cell, cred.refresh_token, CredentialPurpose.REFRESH
                 )
             except CredentialUnreadableError as e:
@@ -413,7 +414,9 @@ class MCPTokenStore:
             forget_client = False
             if client_id is not None and cred.client_registration:
                 try:
-                    registered = open_registration(self._vault, cred, CredentialPurpose.REFRESH)
+                    registered = await open_registration(
+                        self._vault, cred, CredentialPurpose.REFRESH
+                    )
                 except CredentialUnreadableError as e:
                     if not is_damaged(e):
                         raise

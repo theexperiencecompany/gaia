@@ -35,7 +35,7 @@ class ConnectorCredentialStore:
 
     async def store(self, integration_id: str, credential: ConnectorCredential) -> None:
         """Store a credential as the user's one connection to the connector, replacing any before."""
-        sealed = self._vault.seal(
+        sealed = await self._vault.seal(
             integration_id, CredentialColumn.CREDENTIAL, dump_credential(credential)
         )
         async with get_db_session() as session:

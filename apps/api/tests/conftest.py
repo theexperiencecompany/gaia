@@ -50,10 +50,12 @@ from app.models.payment_models import (
     UserSubscriptionStatus,
 )
 from app.models.user_models import AuthenticatedUser
+from app.services.envelope.data_keys import forget_cached
 from app.utils.concurrency import reset_captured_loop
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import AnalyticsContext, analytics_context
+from tests.credential_helpers import memory_data_key
 from tests.helpers import TEST_CREDENTIAL_KEY
 
 # Hermetic by default (USE_REAL_SERVICES=0): a bare local run stays offline
@@ -348,11 +350,19 @@ def _no_arq_pool_carryover() -> Iterator[None]:
 
 
 @pytest.fixture
-def credential_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Give the credential store a key ring of one key, TEST_CREDENTIAL_KEY, as id 1 and current."""
+def credential_key(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make TEST_CREDENTIAL_KEY the env KEK, as id 1 and current.
+
+    With real Postgres the data keys are real rows; without it each user's data key is
+    test_data_key, so a row a test builds with sealed_credential opens.
+    """
     monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", TEST_CREDENTIAL_KEY)
     monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEYS", {})
     monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY_ID", 1)
+    monkeypatch.setattr(settings, "VAULT_KMS_KEY_ID", None)
+    forget_cached()
+    if "pg_engine" not in request.fixturenames:
+        monkeypatch.setattr("app.services.mcp.credential_vault.data_key", memory_data_key)
 
 
 @pytest.fixture
