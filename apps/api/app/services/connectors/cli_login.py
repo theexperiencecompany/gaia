@@ -4,6 +4,7 @@ The login runs in a fresh runner held by a task on the replica that started it, 
 each step through cli_login_state, where any replica reads it.
 """
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import shlex
 import time
@@ -12,6 +13,7 @@ import uuid
 
 from app.constants.connectors import (
     LOGIN_CODE_PLACEHOLDER,
+    LOGIN_CODE_SETTLE_SECONDS,
     LOGIN_TERMINAL_MAX_CHARS,
     LOGIN_TTY_COLUMNS,
 )
@@ -66,6 +68,7 @@ from shared.py.wide_events import log, spawn_logged_task
 
 # How often the driver looks for a typed-back code or a cancel while the CLI is quiet.
 _POLL_SECONDS = 1.0
+_CODE_SETTLE_SECONDS = LOGIN_CODE_SETTLE_SECONDS
 _TRANSCRIPT_MAX_CHARS = 64 * 1024
 _TTY_ROWS = 50
 
@@ -98,6 +101,30 @@ async def start_login(user_id: str, connector_id: str) -> CliLoginState:
     driver = _LoginDriver(user_id, doc, spec, method, started)
     spawn_logged_task("connector_cli_login", driver.drive(), connector={"id": connector_id})
     return started
+
+
+@dataclass
+class _TypedCode:
+    """A code typed into the CLI's prompt, and what the CLI has printed since."""
+
+    code: str
+    prompt: str | None
+    output: str = ""
+    quiet_since: float = 0.0
+
+    def heard(self, text: str) -> None:
+        self.output += text
+        self.quiet_since = time.monotonic()
+
+    def asked_again(self) -> bool:
+        """Say whether the CLI settled back on the prompt it took the code at: it refused it."""
+        settled = time.monotonic() - self.quiet_since >= _CODE_SETTLE_SECONDS
+        return settled and self.prompt is not None and last_line(self.output) == self.prompt
+
+    def refusal(self) -> str:
+        """Return what the CLI printed between the code's echo and its prompt again."""
+        lines = self.output.splitlines()[:-1]
+        return "\n".join(line for line in lines if line.strip() != self.code)
 
 
 class _SupersededError(Exception):
@@ -141,8 +168,10 @@ class _LoginDriver:
             if args is not None
         )
         self._exit_code: int | None = None
-        # What the terminal view must never show: the code the user typed, the sign-in the CLI kept.
+        # What the terminal view must never show: the codes the user typed, the sign-in the CLI kept.
         self._secrets: list[str] = []
+        self._codes: list[str] = []
+        self._typed: _TypedCode | None = None
         # The link the card shows; it stays put while the CLI keeps printing.
         self._shown: LoginPrompt | None = None
 
@@ -283,7 +312,10 @@ class _LoginDriver:
             chunk = await session.read(min(_POLL_SECONDS, remaining))
             if chunk is None:
                 return None
-            self._transcript = (self._transcript + plain_text(chunk))[-_TRANSCRIPT_MAX_CHARS:]
+            text = plain_text(chunk)
+            self._transcript = (self._transcript + text)[-_TRANSCRIPT_MAX_CHARS:]
+            if self._typed is not None and text:
+                self._typed.heard(text)
             # The link is read before any write, so no state shows it redacted as key-shaped.
             prompt = read_prompt(self._method, self._transcript)
             if prompt is not None and self._shown is None:
@@ -298,6 +330,10 @@ class _LoginDriver:
             # A quiet poll only checks for a cancel; only new output is worth a write.
             elif chunk:
                 await self._write(self._state)
+            elif self._shown is not None and self._typed is not None and self._typed.asked_again():
+                refusal = self._code_error(self._typed.refusal())
+                self._typed = None
+                await self._write(self._waiting(self._shown, code_error=refusal))
             else:
                 await self._check_current()
             if self._shown is not None and self._shown.needs_code:
@@ -318,7 +354,7 @@ class _LoginDriver:
         code = await take_code(self._session_id)
         if code is None:
             return
-        self._secrets.append(code)
+        self._codes.append(code)
         entry = self._method.code_from_browser
         if isinstance(entry, CodeViaArgs):
             # The CLI takes its code only as an argument (a spec's CodeViaArgs), so the code is in
@@ -330,6 +366,9 @@ class _LoginDriver:
                 await self._write(self._waiting(prompt, code_error=why))
                 return
         else:
+            self._typed = _TypedCode(
+                code, last_line(self._transcript), quiet_since=time.monotonic()
+            )
             # A terminal's Enter is a carriage return; a pipe's is a newline.
             await session.write(code + ("\r" if self._method.tty else "\n"))
         await self._write(
@@ -341,7 +380,10 @@ class _LoginDriver:
         line = last_line(plain_text(output))
         if not line:
             return "the code wasn't accepted"
-        return redact_key_shaped(SecretMask.marking(self._secrets)(line))
+        return redact_key_shaped(self._mask()(line))
+
+    def _mask(self) -> SecretMask:
+        return SecretMask.marking(self._secrets, typed=self._codes)
 
     async def _check_current(self) -> None:
         current = await load_login(self._user_id, self._connector_id)
@@ -356,7 +398,7 @@ class _LoginDriver:
         shown = self._shown
         keep = (shown.verification_url, shown.user_code or "") if shown else ()
         output = redact_key_shaped(
-            SecretMask.marking(self._secrets)(self._transcript[-LOGIN_TERMINAL_MAX_CHARS:]),
+            self._mask()(self._transcript[-LOGIN_TERMINAL_MAX_CHARS:]),
             keep,
         )
         return ConnectorTerminal(

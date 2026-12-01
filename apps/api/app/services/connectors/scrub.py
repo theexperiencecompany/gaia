@@ -9,7 +9,11 @@ run puts each value's own placeholder back.
 from collections.abc import Iterable, Mapping
 import re
 
-from app.constants.connectors import CONNECTOR_REDACTION, KEY_SHAPED_RUN_MIN_CHARS
+from app.constants.connectors import (
+    CONNECTOR_REDACTION,
+    KEY_SHAPED_RUN_MIN_CHARS,
+    TYPED_PREFIX_MIN_CHARS,
+)
 from app.utils.secret_forms import secret_variants
 
 _KEY_SHAPED_RUN = re.compile(rf"[A-Za-z0-9_+=-]{{{KEY_SHAPED_RUN_MIN_CHARS},}}")
@@ -52,9 +56,21 @@ class SecretMask:
         self._pattern = re.compile("|".join(alternatives)) if self._forms else None
 
     @classmethod
-    def marking(cls, secrets: Iterable[str], marker: str = CONNECTOR_REDACTION) -> "SecretMask":
-        """Mask every secret with the same marker."""
-        return cls(dict.fromkeys(secrets, marker))
+    def marking(
+        cls,
+        secrets: Iterable[str],
+        marker: str = CONNECTOR_REDACTION,
+        *,
+        typed: Iterable[str] = (),
+    ) -> "SecretMask":
+        """Mask every secret with the same marker, and every telling prefix of each typed value.
+
+        A terminal that redraws its input line per keystroke shows each prefix of what was typed.
+        """
+        prefixes = (
+            value[:end] for value in typed for end in range(TYPED_PREFIX_MIN_CHARS, len(value) + 1)
+        )
+        return cls(dict.fromkeys([*secrets, *prefixes], marker))
 
     @property
     def longest(self) -> int:

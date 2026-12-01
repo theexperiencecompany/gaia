@@ -35,6 +35,8 @@ LOGIN_CODE_PLACEHOLDER: Final = "{code}"
 CLI_LOGIN_ASIDE_TIMEOUT_SECONDS: Final = 60
 # A terminal wide enough that no CLI wraps its login link across lines.
 LOGIN_TTY_COLUMNS: Final = 500
+# A CLI quiet this long on the prompt it took a code at is asking for the code again.
+LOGIN_CODE_SETTLE_SECONDS: Final = 5.0
 # The tail of a sign-in's output the terminal view keeps.
 LOGIN_TERMINAL_MAX_CHARS: Final = 16 * 1024
 # A run of key-shaped characters this long inside a config file is scrubbed on its own.
@@ -77,6 +79,8 @@ CONNECTOR_RAW_OUTPUT_MAX_BYTES: Final = 8 * 1024 * 1024
 CONNECTOR_REDACTION: Final = "[REDACTED]"
 # A run of token characters this long, with a digit or mixed case, reads as a credential.
 KEY_SHAPED_RUN_MIN_CHARS: Final = 24
+# The shortest prefix of a typed code worth masking where a terminal redraws it per keystroke.
+TYPED_PREFIX_MIN_CHARS: Final = 3
 
 # Hosts the install phase may reach, per package manager, on both runners (E2B's allowlist,
 # docker's install proxy). The call phase reaches only the spec's allowed_hosts.

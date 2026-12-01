@@ -113,6 +113,16 @@ def test_a_typed_password_echoed_back_wrapped_across_lines_is_masked() -> None:
     assert out == "You entered: [hidden]"
 
 
+def test_a_typed_code_redrawn_per_keystroke_leaves_no_prefix_of_three_or_more() -> None:
+    code = "ABCD123"
+    redrawn = "".join(f"{code[:end]}\u2588" for end in range(1, len(code) + 1))
+
+    out = SecretMask.marking([], typed=[code])(f"Enter code: {redrawn}\nWaiting")
+
+    assert all(code[:end] not in out for end in range(3, len(code) + 1)), out
+    assert out.endswith("\nWaiting")
+
+
 def test_a_tail_cut_inside_a_secret_is_dropped_and_nothing_else() -> None:
     mask = SecretMask.marking([SECRET])
 

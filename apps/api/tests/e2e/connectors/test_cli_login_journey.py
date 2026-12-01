@@ -222,3 +222,37 @@ async def test_cli_sign_in(
 
     await disconnect_connector(user_id, connector_id)
     assert await ConnectorCredentialStore(user_id).get(connector_id, CredentialPurpose.RUN) is None
+
+
+@pytest.mark.parametrize("connector_id", ["supabase-cli"])
+async def test_a_wrong_code_typed_into_the_cli_is_asked_for_again_and_the_right_one_connects(
+    user_id: str, journey_sim: ProviderSim, connector_id: str
+) -> None:
+    login = LOGINS[connector_id]
+    assert login.grant is not None and login.typed_code is not None
+    await start_login(user_id, login.connector_id)
+    waiting = await _until(user_id, login.connector_id, CliLoginWaiting, journey_sim)
+    assert isinstance(waiting, CliLoginWaiting)
+    journey_sim.approve(login.service, login.grant(waiting.verification_url))
+
+    await submit_code(user_id, login.connector_id, waiting.session_id, "thanks")
+    refused = await _until_refused(user_id, login.connector_id, journey_sim)
+    assert refused.session_id == waiting.session_id
+    terminal = refused.terminal.stdout if refused.terminal else ""
+    assert "thanks" not in terminal and "tha" not in terminal, terminal
+
+    await submit_code(user_id, login.connector_id, waiting.session_id, login.typed_code)
+    connected = await _until(user_id, login.connector_id, CliLoginConnected, journey_sim)
+    assert isinstance(connected, CliLoginConnected)
+    await disconnect_connector(user_id, login.connector_id)
+
+
+async def _until_refused(user_id: str, connector_id: str, sim: ProviderSim) -> CliLoginWaiting:
+    deadline = time.monotonic() + _PHASE_TIMEOUT_SECONDS
+    while time.monotonic() < deadline:
+        state = await login_status(user_id, connector_id)
+        if isinstance(state, CliLoginWaiting) and state.code_error is not None:
+            return state
+        assert state is not None and state.phase in ("waiting", "completing"), (state, _seen(sim))
+        await asyncio.sleep(_POLL_SECONDS)
+    raise TimeoutError(f"{connector_id} never asked for the code again: {_seen(sim)}")
