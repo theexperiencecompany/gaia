@@ -45,6 +45,11 @@ _HEADER_NAME_RE = re.compile(r"^[A-Za-z0-9-]{1,60}$")
 _QUERY_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,60}$")
 _TEMPLATE_MAX_CHARS = 4000
 _LOCAL_DIR = ".local"
+# A DNS name ending in an alphabetic TLD, so never an IP literal.
+HOSTNAME_PATTERN = r"([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
+_HOSTNAME_RE = re.compile(rf"^{HOSTNAME_PATTERN}$")
+_HOSTNAME_MAX_CHARS = 253
+_HTTPS_PREFIX = "https://"
 
 
 class InvalidConnectorKeyError(ValueError):
@@ -73,6 +78,17 @@ def template_values(template: str) -> set[str]:
 def render_template(template: str, values: Mapping[str, str]) -> str:
     """Fill each {name} with its value; the spec's validation guarantees every name is there."""
     return _PLACEHOLDER_RE.sub(lambda match: values[match.group(1)], template)
+
+
+def _bare_host(entered: str) -> str:
+    """Return the host name a user entered, lowercased, without its https:// or trailing slash."""
+    host = entered.strip().lower().removeprefix(_HTTPS_PREFIX).rstrip("/")
+    if len(host) > _HOSTNAME_MAX_CHARS or not _HOSTNAME_RE.fullmatch(host):
+        raise InvalidConnectorKeyError(
+            f"{entered.strip()!r} isn't a host GAIA can use: enter its name alone, "
+            "like gitlab.mycompany.com (https only, no IP address, port or path)"
+        )
+    return host
 
 
 def _config_location(value: str) -> str:
@@ -180,6 +196,14 @@ class KeyAuth(BaseModel):
         default_factory=dict, max_length=2, description="REST: query parameter: template"
     )
     basic: BasicAuth | None = Field(default=None, description="REST: HTTP Basic")
+    host_field: str | None = Field(
+        default=None,
+        pattern=rf"^{_FIELD_NAME}$",
+        description=(
+            "Name of the text field that takes the user's own host, for a service they host "
+            "themselves (gitlab.mycompany.com); their calls may then reach that host too"
+        ),
+    )
 
     @field_validator("env")
     @classmethod
@@ -242,6 +266,10 @@ class KeyAuth(BaseModel):
             raise ValueError(f"templates name {sorted(missing)}, which no field provides")
         if self.basic is not None and any(h.lower() == "authorization" for h in self.headers):
             raise ValueError("basic sets the Authorization header; drop it from headers")
+        if self.host_field is not None and not any(
+            f.name == self.host_field and f.input is FieldInput.TEXT for f in self.fields
+        ):
+            raise ValueError(f"host_field {self.host_field!r} must name a text field")
         return self
 
     def value_names(self) -> set[str]:
@@ -255,7 +283,14 @@ class KeyAuth(BaseModel):
         """Check what the user entered against the fields, in the user's words when it fails."""
         if unknown := set(entered) - self.value_names():
             raise InvalidConnectorKeyError(f"Unexpected field {sorted(unknown)[0]!r}")
-        return {f.name: f.check(entered.get(f.name, "")) for f in self.fields}
+        values = {f.name: f.check(entered.get(f.name, "")) for f in self.fields}
+        if self.host_field is not None:
+            values[self.host_field] = _bare_host(values[self.host_field])
+        return values
+
+    def user_host(self, values: Mapping[str, str]) -> str | None:
+        """Return the user's own host from their values; None when the method takes none."""
+        return None if self.host_field is None else _bare_host(values[self.host_field])
 
 
 def _login_args(value: list[str]) -> list[str]:

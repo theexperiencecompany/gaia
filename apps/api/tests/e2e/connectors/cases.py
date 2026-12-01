@@ -5,9 +5,11 @@ import json
 from pathlib import Path
 from typing import Any
 
-from tests.e2e.connectors.provider_sim import KEYS, TWILIO_SID
+from tests.e2e.connectors.provider_sim import GITLAB_OWN_HOST, KEYS, TWILIO_SID
 
-# The connectors a user drafted, as the founder's dev database holds them (managed_by "connector").
+# The connectors a user drafted, as the founder's dev database holds them (managed_by "connector"),
+# and two written for the journeys: plausible-script installs its CLI with a script, and
+# gitlab-hosted takes the user's own host.
 DRAFTS: dict[str, dict[str, Any]] = json.loads(
     (Path(__file__).parent / "drafted_specs.json").read_text()
 )
@@ -437,6 +439,35 @@ _DRAFTED: list[Case] = [
         ],
         write_expect="42",
         write_request=("POST", "/api/v2/query"),
+    ),
+    Case(
+        DRAFTS["plausible-script"]["integration_id"],
+        "plausible",
+        {"api_key": KEYS["plausible"]},
+        secrets=(KEYS["plausible"],),
+        draft="plausible-script",
+        identity="Sim Team",
+        read=["sites"],
+        read_expect="sim.example.com",
+        write=[
+            "query",
+            '{"site_id": "sim.example.com", "metrics": ["visitors"], "date_range": "7d"}',
+        ],
+        write_expect="42",
+        write_request=("POST", "/api/v2/query"),
+    ),
+    Case(
+        DRAFTS["gitlab-hosted"]["integration_id"],
+        "gitlab",
+        {"host": GITLAB_OWN_HOST, "token": KEYS["gitlab"]},
+        secrets=(KEYS["gitlab"],),
+        draft="gitlab-hosted",
+        identity="sim-gitlab",
+        read=["GET", "/projects"],
+        read_expect="sim/hello",
+        write=["POST", "/projects", "--json", '{"name": "created"}'],
+        write_expect="sim/created",
+        write_request=("POST", "/api/v4/projects"),
     ),
     Case(
         DRAFTS["kapso"]["integration_id"],

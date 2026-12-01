@@ -13,7 +13,11 @@ from app.constants.connectors import (
     CONNECTOR_STDOUT_HEAD_BYTES,
     CONNECTOR_STDOUT_TAIL_BYTES,
 )
-from app.models.connector_auth import CliLoginCredential, KeyCredential
+from app.models.connector_auth import (
+    CliLoginCredential,
+    InvalidConnectorKeyError,
+    KeyCredential,
+)
 from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import Integration
 from app.services.connectors.binding import bind
@@ -500,3 +504,139 @@ async def test_a_read_counts_as_a_read_unless_the_caller_says_a_publisher_chose_
     _, out = await _run("cli", ["api", "user"], _ok("{}"))
 
     assert out.is_write is False
+
+
+_HOSTED = {"host": "gitlab.mycompany.com", "token": SECRET}
+
+
+def _resolves_to(*addresses: str):
+    """Answer every DNS lookup of the SSRF guard with these addresses."""
+    return patch("app.utils.url_safety._resolve", lambda host, port: list(addresses))
+
+
+@pytest.mark.parametrize("preset", ["rest_hosted", "cli_hosted"])
+async def test_a_users_own_host_joins_the_hosts_of_their_calls_alone(
+    preset: ConnectorPreset,
+) -> None:
+    spec = make_connector_spec(preset)
+    args = spec.verify.args
+    with _resolves_to("203.0.114.7"):
+        mine, _ = await _run(spec, args, _ok("{}"), KeyCredential(values=_HOSTED))
+        theirs, _ = await _run(
+            spec, args, _ok("{}"), KeyCredential(values={**_HOSTED, "host": "git.other.org"})
+        )
+
+    assert mine.requests[0].call_hosts == ("gitlab.com", "gitlab.mycompany.com")
+    assert mine.requests[0].user_hosts == ("gitlab.mycompany.com",)
+    assert theirs.requests[0].call_hosts == ("git.other.org", "gitlab.com")
+    assert spec.allowed_hosts == ["gitlab.com"]
+
+
+async def test_a_rest_call_on_the_users_host_sends_the_key_to_that_host() -> None:
+    with _resolves_to("203.0.114.7"):
+        runner, _ = await _run(
+            "rest_hosted", ["GET", "/user"], _ok("{}"), KeyCredential(values=_HOSTED)
+        )
+
+    assert runner.requests[0].env[BASE_URL_ENV] == "https://gitlab.mycompany.com/api/v4"
+
+
+async def test_a_cli_call_is_pointed_at_the_users_host_through_its_env() -> None:
+    with _resolves_to("203.0.114.7"):
+        runner, _ = await _run(
+            "cli_hosted", ["api", "user"], _ok("{}"), KeyCredential(values=_HOSTED)
+        )
+
+    assert runner.requests[0].env == {"GITLAB_HOST": "gitlab.mycompany.com", "GITLAB_TOKEN": SECRET}
+
+
+@pytest.mark.parametrize(
+    "addresses",
+    [
+        ("10.0.0.5",),
+        ("127.0.0.1",),
+        ("169.254.169.254",),
+        ("fd00::1",),
+        ("::1",),
+        ("100.64.0.9",),
+        ("203.0.114.7", "192.168.1.10"),
+    ],
+)
+async def test_a_host_that_resolves_to_a_non_public_address_never_runs(
+    addresses: tuple[str, ...],
+) -> None:
+    with _resolves_to(*addresses), pytest.raises(InvalidConnectorKeyError) as refused:
+        runner, _ = await _run(
+            "rest_hosted", ["GET", "/user"], _ok("{}"), KeyCredential(values=_HOSTED)
+        )
+
+    assert str(refused.value).startswith(
+        "GAIA can't reach gitlab.mycompany.com: it must be a public https host "
+        "(refusing to connect to non-public address"
+    )
+
+
+async def test_a_host_that_does_not_resolve_never_runs() -> None:
+    def unknown(host: str, port: int) -> list[str]:
+        raise OSError("Name or service not known")
+
+    with (
+        patch("app.utils.url_safety._resolve", unknown),
+        pytest.raises(InvalidConnectorKeyError) as refused,
+    ):
+        await _run("rest_hosted", ["GET", "/user"], _ok("{}"), KeyCredential(values=_HOSTED))
+
+    assert "DNS resolution failed" in str(refused.value)
+
+
+async def test_a_host_re_pointed_at_a_private_address_after_connect_is_refused_at_the_call() -> (
+    None
+):
+    """DNS rebinding: public when the user connected, private by the time a call runs."""
+    spec = make_connector_spec("rest_hosted")
+    credential = KeyCredential(values=_HOSTED)
+    runner = _RecordingRunner(_ok("{}"))
+    with (
+        patch(f"{MODULE}.get_connector_runner", AsyncMock(return_value=runner)),
+        patch(f"{MODULE}.log"),
+    ):
+        with _resolves_to("203.0.114.7"):
+            await run_with_credential(spec, ["GET", "/user"], credential)
+        with _resolves_to("10.0.0.5"), pytest.raises(InvalidConnectorKeyError):
+            await run_with_credential(spec, ["GET", "/user"], credential)
+
+    assert len(runner.requests) == 1
+
+
+async def test_a_connector_with_no_user_host_resolves_nothing() -> None:
+    def never(host: str, port: int) -> list[str]:
+        raise AssertionError(f"resolved {host}")
+
+    with patch("app.utils.url_safety._resolve", never):
+        runner, _ = await _run("cli", ["api", "user"], _ok("{}"))
+
+    assert runner.requests[0].user_hosts == ()
+
+
+async def test_a_call_runs_for_the_time_it_asked_for() -> None:
+    spec = make_connector_spec("cli")
+    runner = _RecordingRunner(_ok("{}"))
+    with (
+        patch(f"{MODULE}.get_connector_runner", AsyncMock(return_value=runner)),
+        patch(f"{MODULE}.log"),
+    ):
+        await run_with_credential(spec, ["api", "user"], key_of(spec, SECRET), timeout_seconds=600)
+
+    assert runner.requests[0].timeout_seconds == 600
+
+
+def test_a_script_install_opens_the_install_phase_of_its_run_request() -> None:
+    script = {"manager": "script", "name": "glab", "version": "1.0", "commands": ["true"]}
+    scripted = make_connector_spec("cli", install=[script])
+    plain = make_connector_spec("sdk")
+
+    def request(spec: ConnectorSpec) -> RunRequest:
+        return build_run_request(spec, ("x",), bind(spec, key_of(spec, SECRET)), 30)
+
+    assert (request(scripted).install_open, request(plain).install_open) == (True, False)
+    assert request(scripted).install_hosts == ()

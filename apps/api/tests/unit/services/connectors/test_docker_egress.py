@@ -1,18 +1,24 @@
 """The self-host egress proxy's allowlist reads hosts exactly as E2B's does, and allows nothing else."""
 
+import ipaddress
 import re
 
 import pytest
 
-from app.constants.connectors import CONNECTOR_EGRESS_PROXY_IMAGE
+from app.constants.connectors import (
+    CONNECTOR_EGRESS_PROXY_IMAGE,
+    CONNECTOR_NON_PUBLIC_RANGES,
+)
 from app.services.connectors.docker_egress import (
     EgressProxy,
+    EgressRules,
     egress_proxy,
     host_pattern,
     squid_config,
     sweep_expired,
 )
 from app.services.sandbox.local_sandbox import LocalSandboxError
+from app.utils.url_safety import _assert_ip_public
 from tests.unit.services.connectors.conftest import FROZEN_NOW, FakeDocker
 
 
@@ -37,7 +43,7 @@ def test_a_host_pattern_matches_the_host_and_nothing_that_merely_contains_it(
 
 
 def test_the_config_tunnels_only_to_listed_hosts_on_443_and_never_by_reverse_dns() -> None:
-    config = squid_config(("api.github.com",))
+    config = squid_config(EgressRules(("api.github.com",)))
 
     assert r"acl allowed_hosts dstdom_regex -n -i ^api\.github\.com$" in config
     assert "http_access allow connect_method https_port allowed_hosts" in config
@@ -46,7 +52,7 @@ def test_the_config_tunnels_only_to_listed_hosts_on_443_and_never_by_reverse_dns
 
 
 def test_an_install_proxy_also_lets_apt_fetch_plain_http_from_the_registries_only() -> None:
-    config = squid_config(("deb.debian.org",), plain_http=True)
+    config = squid_config(EgressRules(("deb.debian.org",), plain_http=True))
 
     assert "acl fetch_method method GET HEAD" in config
     assert "http_access allow fetch_method http_port allowed_hosts" in config
@@ -54,7 +60,7 @@ def test_an_install_proxy_also_lets_apt_fetch_plain_http_from_the_registries_onl
 
 
 def test_a_call_with_no_hosts_gets_a_proxy_that_allows_nothing() -> None:
-    config = squid_config(())
+    config = squid_config(EgressRules(()))
 
     assert "http_access allow" not in config
     assert "http_access deny all" in config
@@ -72,7 +78,7 @@ _LOCKDOWN = (
 
 
 def test_the_install_proxy_config_is_exactly_what_squid_reads() -> None:
-    config = squid_config(("deb.debian.org", "*.npmjs.org"), plain_http=True)
+    config = squid_config(EgressRules(("deb.debian.org", "*.npmjs.org"), plain_http=True))
 
     assert config == (
         "http_port 3128\n"
@@ -88,7 +94,7 @@ def test_the_install_proxy_config_is_exactly_what_squid_reads() -> None:
 
 
 def test_a_proxy_with_no_hosts_is_exactly_the_lockdown() -> None:
-    assert squid_config((), plain_http=True) == (
+    assert squid_config(EgressRules((), plain_http=True)) == (
         "http_port 3128\nacl connect_method method CONNECT\nacl https_port port 443\n" + _LOCKDOWN
     )
 
@@ -118,7 +124,7 @@ def _proxy_run(hosts: tuple[str, ...], *, plain_http: bool) -> list[str]:
         "--pids-limit",
         "64",
         "--env",
-        f"SQUID_CONF={squid_config(hosts, plain_http=plain_http)}",
+        f"SQUID_CONF={squid_config(EgressRules(hosts, plain_http=plain_http))}",
         "--entrypoint",
         "sh",
         CONNECTOR_EGRESS_PROXY_IMAGE,
@@ -131,7 +137,7 @@ def _proxy_run(hosts: tuple[str, ...], *, plain_http: bool) -> list[str]:
 async def test_a_container_gets_its_own_internal_network_and_proxy_both_removed_after(
     fake_docker: FakeDocker,
 ) -> None:
-    async with egress_proxy("c1", ("api.github.com",), lifetime_seconds=360) as egress:
+    async with egress_proxy("c1", EgressRules(("api.github.com",)), lifetime_seconds=360) as egress:
         during = len(fake_docker.spawned)
 
     assert egress == EgressProxy(
@@ -158,7 +164,9 @@ async def test_a_container_gets_its_own_internal_network_and_proxy_both_removed_
 
 
 async def test_an_install_proxy_also_allows_plain_http(fake_docker: FakeDocker) -> None:
-    async with egress_proxy("c1", ("deb.debian.org",), lifetime_seconds=360, plain_http=True):
+    async with egress_proxy(
+        "c1", EgressRules(("deb.debian.org",), plain_http=True), lifetime_seconds=360
+    ):
         pass
 
     assert fake_docker.commands()[1] == _proxy_run(("deb.debian.org",), plain_http=True)
@@ -170,7 +178,7 @@ async def test_a_proxy_that_fails_to_start_still_removes_its_network(
     fake_docker.answer("run", "--detach", rc=125, stderr="no such image\n")
 
     with pytest.raises(LocalSandboxError) as failed:
-        async with egress_proxy("c1", (), lifetime_seconds=360):
+        async with egress_proxy("c1", EgressRules(()), lifetime_seconds=360):
             pytest.fail("the body never runs without a proxy")
 
     assert str(failed.value) == "docker run --detach failed: no such image"
@@ -183,7 +191,7 @@ async def test_a_proxy_that_cannot_join_the_network_is_removed_with_it(
     fake_docker.answer("network", "connect", rc=1, stderr="gone")
 
     with pytest.raises(LocalSandboxError):
-        async with egress_proxy("c1", (), lifetime_seconds=360):
+        async with egress_proxy("c1", EgressRules(()), lifetime_seconds=360):
             pytest.fail("the body never runs without a connected proxy")
 
     assert fake_docker.commands()[-2:] == [
@@ -229,3 +237,83 @@ async def test_a_sweep_that_cannot_list_says_which_kind(fake_docker: FakeDocker)
         await sweep_expired()
 
     assert str(failed.value) == "docker network ls failed: daemon down"
+
+
+_NON_PUBLIC = "acl non_public dst " + " ".join(CONNECTOR_NON_PUBLIC_RANGES)
+
+
+def test_a_script_install_proxy_reaches_any_host_but_never_a_non_public_address() -> None:
+    config = squid_config(EgressRules((), plain_http=True, any_public_host=True))
+
+    assert config == (
+        "http_port 3128\n"
+        "acl connect_method method CONNECT\n"
+        "acl https_port port 443\n"
+        f"{_NON_PUBLIC}\n"
+        "http_access deny non_public\n"
+        "http_access allow connect_method https_port\n"
+        "acl fetch_method method GET HEAD\n"
+        "acl http_port port 80\n"
+        "http_access allow fetch_method http_port\n" + _LOCKDOWN
+    )
+
+
+def test_a_users_own_host_is_let_through_only_at_a_public_address() -> None:
+    hosts = ("gitlab.com", "gitlab.mycompany.com")
+
+    config = squid_config(EgressRules(hosts, public_only=("gitlab.mycompany.com",)))
+
+    assert config == (
+        "http_port 3128\n"
+        "acl connect_method method CONNECT\n"
+        "acl https_port port 443\n"
+        f"{_NON_PUBLIC}\n"
+        r"acl user_hosts dstdom_regex -n -i ^gitlab\.mycompany\.com$"
+        "\n"
+        "http_access deny user_hosts non_public\n"
+        r"acl allowed_hosts dstdom_regex -n -i ^gitlab\.com$ ^gitlab\.mycompany\.com$"
+        "\n"
+        "http_access allow connect_method https_port allowed_hosts\n" + _LOCKDOWN
+    )
+
+
+def test_a_call_with_no_user_host_names_no_address_range() -> None:
+    assert "non_public" not in squid_config(EgressRules(("api.github.com",)))
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "10.0.0.1",
+        "172.16.0.1",
+        "192.168.1.1",
+        "127.0.0.1",
+        "169.254.169.254",
+        "100.64.0.1",
+        "0.0.0.1",
+        "198.18.0.1",
+        "240.0.0.1",
+        "255.255.255.255",
+        "::1",
+        "::",
+        "fd00::1",
+        "fe80::1",
+    ],
+)
+def test_the_refused_ranges_cover_every_address_the_ssrf_guard_calls_non_public(
+    address: str,
+) -> None:
+    ip = ipaddress.ip_address(address)
+    with pytest.raises(ValueError, match="non-public"):
+        _assert_ip_public(ip)
+
+    assert any(ip in ipaddress.ip_network(net) for net in CONNECTOR_NON_PUBLIC_RANGES)
+
+
+def test_no_refused_range_swallows_a_public_address() -> None:
+    for net in CONNECTOR_NON_PUBLIC_RANGES:
+        network = ipaddress.ip_network(net)
+        assert not network[0].is_global and not network[-1].is_global, net
+    for public in ("8.8.8.8", "1.1.1.1", "140.82.112.3", "2606:4700:4700::1111"):
+        ip = ipaddress.ip_address(public)
+        assert not any(ip in ipaddress.ip_network(net) for net in CONNECTOR_NON_PUBLIC_RANGES)

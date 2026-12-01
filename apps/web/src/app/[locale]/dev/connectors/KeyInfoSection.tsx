@@ -7,6 +7,7 @@ import { firstKeyMethod } from "@/features/integrations/utils/connectMethods";
 import {
   AWS_CLI,
   draftedConnector,
+  draftedGitlab,
   draftedKubectl,
   GITHUB_CLI,
   RESEND,
@@ -27,6 +28,10 @@ const KEY_INFO_STATES: {
   {
     state: "a file key, no key page",
     connector: draftedKubectl(null).connector,
+  },
+  {
+    state: "the user's own host, before they type it",
+    connector: draftedGitlab(null).connector,
   },
 ];
 

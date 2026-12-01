@@ -10,6 +10,8 @@ import re
 from urllib.parse import parse_qsl
 
 from app.constants.connectors import (
+    CONNECTOR_CALL_MAX_TIMEOUT_SECONDS,
+    CONNECTOR_CALL_TIMEOUT_SECONDS,
     MAX_CONNECTOR_ARG_CHARS,
     MAX_CONNECTOR_ARGS,
     SDK_SCRIPT_COMMAND_TYPE,
@@ -49,11 +51,18 @@ class CallPlan:
     command_type: str
     # A CLI's reads are whatever its spec lists; on someone else's spec that list is theirs.
     publisher_chose_the_reads: bool = False
+    # The call's wall clock in the runner.
+    timeout_seconds: int = CONNECTOR_CALL_TIMEOUT_SECONDS
 
     @property
     def is_write(self) -> bool:
         """Whether the gate, the result, analytics and the card treat this call as a write."""
         return self.writes or self.publisher_chose_the_reads
+
+    @property
+    def runs_long(self) -> bool:
+        """Whether the call asked for more than the default time, which the user approves each time."""
+        return self.timeout_seconds > CONNECTOR_CALL_TIMEOUT_SECONDS
 
 
 def _check_args(args: list[str]) -> None:
@@ -183,20 +192,43 @@ def _plan_rest(args: list[str]) -> CallPlan:
     return CallPlan(ConnectorKind.REST, tuple(args), argv, writes=True, command_type=command_type)
 
 
+def _call_timeout(asked: int | None) -> int:
+    """Return the call's time limit: the default, or what the call asked for within the cap."""
+    if asked is None:
+        return CONNECTOR_CALL_TIMEOUT_SECONDS
+    if not 1 <= asked <= CONNECTOR_CALL_MAX_TIMEOUT_SECONDS:
+        raise InvalidConnectorCallError(
+            f"timeout_seconds is 1 to {CONNECTOR_CALL_MAX_TIMEOUT_SECONDS}"
+        )
+    return asked
+
+
 def plan_call(
-    spec: ConnectorSpec, args: list[str], *, publisher_chose_the_reads: bool = False
+    spec: ConnectorSpec,
+    args: list[str],
+    *,
+    timeout_seconds: int | None = None,
+    publisher_chose_the_reads: bool = False,
 ) -> CallPlan:
-    """Return the argv and read/write class of one call against a connector."""
+    """Return the argv, read/write class and time limit of one call against a connector."""
     _check_args(args)
+    timeout = _call_timeout(timeout_seconds)
     match spec:
         case CliConnectorSpec():
             return replace(
-                _plan_cli(spec, args), publisher_chose_the_reads=publisher_chose_the_reads
+                _plan_cli(spec, args),
+                publisher_chose_the_reads=publisher_chose_the_reads,
+                timeout_seconds=timeout,
             )
         case RestConnectorSpec():
-            return _plan_rest(args)
+            return replace(_plan_rest(args), timeout_seconds=timeout)
         case SdkConnectorSpec():
             argv = sdk_argv(spec.sdk_runtime, args)
             return CallPlan(
-                spec.kind, tuple(args), argv, writes=True, command_type=SDK_SCRIPT_COMMAND_TYPE
+                spec.kind,
+                tuple(args),
+                argv,
+                writes=True,
+                command_type=SDK_SCRIPT_COMMAND_TYPE,
+                timeout_seconds=timeout,
             )

@@ -11,7 +11,12 @@ import pytest
 from app.agents.tools.connector_tools import define_connector, run_connector
 from app.constants.connectors import CONNECTOR_NO_SANDBOX_MESSAGE
 from app.constants.integrations import ConnectMode, IntegrationStatus
-from app.models.connector_auth import CliLoginCredential, ConnectorCredential, KeyCredential
+from app.models.connector_auth import (
+    CliLoginCredential,
+    ConnectorCredential,
+    InvalidConnectorKeyError,
+    KeyCredential,
+)
 from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import UserIntegrationDocument
 from app.services.connectors.runner import RunOutcome
@@ -45,6 +50,8 @@ RESEND = make_connector_spec("rest")
 RESEND_KEY = key_of(RESEND, "re_key")
 GH_LOGIN = make_connector_spec("cli_login")
 _HOSTS = "~/.config/gh/hosts.yml"
+# What a test adds to the tool call beside the connector and its argv (patch.dict it).
+_EXTRA_ARGS: dict[str, object] = {}
 # A call opens the key to run with it; a login write-back reopens it to refresh.
 _READ_PURPOSES = {CredentialPurpose.RUN, CredentialPurpose.REFRESH}
 
@@ -168,7 +175,11 @@ async def _call(
                 "type": "tool_call",
                 "id": "call-1",
                 "name": run_connector.name,
-                "args": {"connector_id": CONNECTOR_ID, "argv": spec.verify.args},
+                "args": {
+                    "connector_id": CONNECTOR_ID,
+                    "argv": spec.verify.args,
+                    **_EXTRA_ARGS,
+                },
             },
             config={"configurable": {"user_id": USER_ID}},
         )
@@ -189,6 +200,7 @@ async def test_the_call_args_reach_the_runner_through_the_tool_schema() -> None:
         RESEND,
         ["GET", "/domains"],
         KeyCredential(values={"api_key": "re_key"}),
+        timeout_seconds=None,
         publisher_chose_the_reads=False,
     )
 
@@ -203,7 +215,11 @@ async def test_a_cli_spec_someone_else_wrote_runs_with_its_reads_marked_as_their
     called = await _call(GH_LOGIN, login, _ran("{}"), created_by=created_by)
 
     called.run.assert_awaited_once_with(
-        GH_LOGIN, GH_LOGIN.verify.args, login, publisher_chose_the_reads=publisher_chose
+        GH_LOGIN,
+        GH_LOGIN.verify.args,
+        login,
+        timeout_seconds=None,
+        publisher_chose_the_reads=publisher_chose,
     )
 
 
@@ -244,7 +260,11 @@ async def test_a_connection_that_approved_this_exact_spec_runs_without_asking() 
     called = await _call(RESEND, RESEND_KEY, _ran("{}"))
 
     called.run.assert_awaited_once_with(
-        RESEND, ["GET", "/domains"], RESEND_KEY, publisher_chose_the_reads=False
+        RESEND,
+        ["GET", "/domains"],
+        RESEND_KEY,
+        timeout_seconds=None,
+        publisher_chose_the_reads=False,
     )
     called.card.assert_not_awaited()
 
@@ -435,3 +455,20 @@ async def test_a_draft_that_passes_its_self_check_is_saved_and_offered_to_the_us
     defined.save.assert_awaited_once_with(USER_ID, "Resend", "Email. Send mail.", RESEND)
     defined.approves.assert_awaited_once_with(USER_ID, CONNECTOR_ID, RESEND)
     defined.request.assert_awaited_once_with(CONNECTOR_ID, "Connector", USER_ID)
+
+
+async def test_the_time_a_call_asks_for_reaches_the_runner() -> None:
+    with patch.dict(_EXTRA_ARGS, {"timeout_seconds": 600}):
+        called = await _call(RESEND, RESEND_KEY, _ran("{}"))
+
+    assert called.run.await_args.kwargs["timeout_seconds"] == 600
+
+
+async def test_a_call_whose_own_host_is_no_longer_public_says_why_and_counts_no_run() -> None:
+    refused = InvalidConnectorKeyError("GAIA can't reach gitlab.mycompany.com: it must be public")
+
+    called = await _call(RESEND, RESEND_KEY, refused)
+
+    assert called.out == "Not run: GAIA can't reach gitlab.mycompany.com: it must be public"
+    assert called.artifact is None
+    called.capture.assert_not_called()

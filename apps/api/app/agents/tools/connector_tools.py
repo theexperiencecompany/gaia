@@ -11,7 +11,7 @@ from app.constants.connectors import DEFINE_CONNECTOR_TOOL, RUN_CONNECTOR_TOOL
 from app.constants.integrations import CONNECT_INTEGRATION_TOOL, ConnectMode, IntegrationStatus
 from app.decorators import with_doc
 from app.models.agent_models import get_user_id
-from app.models.connector_auth import ConnectorCredential
+from app.models.connector_auth import ConnectorCredential, InvalidConnectorKeyError
 from app.models.connector_models import ConnectorSpec
 from app.services.analytics_service import capture
 from app.services.connectors.commands import InvalidConnectorCallError
@@ -92,6 +92,11 @@ async def run_connector(
         list[str], "The call's arguments, one item per argument; never a shell string."
     ],
     config: RunnableConfig,
+    timeout_seconds: Annotated[
+        int | None,
+        "Only for a call that needs longer than the default 90 seconds, up to 900; the user "
+        "is asked to approve a longer call every time.",
+    ] = None,
 ) -> tuple[str, dict[str, object] | None]:
     user_id = get_user_id(config)
     log.set(tool={"name": RUN_CONNECTOR_TOOL}, connector={"id": connector_id})
@@ -113,10 +118,14 @@ async def run_connector(
             spec,
             argv,
             credential,
+            timeout_seconds=timeout_seconds,
             publisher_chose_the_reads=publisher_chose_the_reads(spec, doc, user_id),
         )
     except InvalidConnectorCallError as e:
         return f"Invalid call: {e}", None
+    except InvalidConnectorKeyError as e:
+        # The user's own host no longer resolves to a public address: nothing ran.
+        return f"Not run: {e}", None
     except ConnectorRunnerUnavailableError as e:
         return str(e), None
     if result.refreshed is not None:

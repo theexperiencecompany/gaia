@@ -15182,6 +15182,17 @@
             "title": "Fields",
             "type": "array"
           },
+          "hostField": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hostfield"
+          },
           "kind": {
             "const": "key",
             "default": "key",

@@ -1,6 +1,10 @@
 """The usage notes activation loads for a connector: how to call it and what asks first."""
 
-from app.constants.connectors import RUN_CONNECTOR_TOOL
+from app.constants.connectors import (
+    CONNECTOR_CALL_MAX_TIMEOUT_SECONDS,
+    CONNECTOR_CALL_TIMEOUT_SECONDS,
+    RUN_CONNECTOR_TOOL,
+)
 from app.models.connector_models import (
     CliConnectorSpec,
     ConnectorSpec,
@@ -30,6 +34,14 @@ def _call_shape(spec: ConnectorSpec) -> str:
                 f"argv runs the {spec.sdk_runtime} interpreter with its installed packages, e.g. "
                 '["-c", "<script>"]; the key is already in the environment the SDK reads.'
             )
+
+
+def _reach(spec: ConnectorSpec) -> str:
+    """Say where a call can go: the spec's hosts, and the user's own when the key takes one."""
+    hosts = ", ".join(spec.allowed_hosts)
+    if spec.key is not None and spec.key.host_field is not None:
+        return f"It can reach only: {hosts}, and the host the user connected with."
+    return f"It can reach only: {hosts}."
 
 
 def _authored_notes(
@@ -62,7 +74,9 @@ def render_connector_usage(
         _call_shape(spec),
         "Each call runs in a fresh sandbox holding the key for that call only; nothing persists "
         "between calls, so pass everything a call needs in its argv.",
-        f"It can reach only: {', '.join(spec.allowed_hosts)}.",
+        f"A call gets {CONNECTOR_CALL_TIMEOUT_SECONDS} seconds; one that needs longer passes "
+        f'"timeout_seconds" (up to {CONNECTOR_CALL_MAX_TIMEOUT_SECONDS}) and asks the user first.',
+        _reach(spec),
         "Reads run at once. A call that changes something asks the user the first time for each "
         "kind of change. Output never contains the key; never try to print or reveal it.",
     ]

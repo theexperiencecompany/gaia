@@ -57,6 +57,7 @@ export function ConnectorConnect({
   const [selectedKind, setSelectedKind] = useState<
     ConnectMethod["kind"] | undefined
   >(undefined);
+  const [entered, setEntered] = useState<Record<string, string>>({});
   const selected =
     methods.find((method) => method.kind === selectedKind) ?? methods[0];
   if (!selected) {
@@ -71,6 +72,7 @@ export function ConnectorConnect({
         isPending={isPending}
         error={error}
         onSubmit={(values) => onSubmitKey({ connector_fields: values })}
+        onValuesChange={setEntered}
         size={size}
         autoFocus={autoFocus}
       />
@@ -118,6 +120,7 @@ export function ConnectorConnect({
         <ConnectorKeyInfo
           connector={connector}
           keyMethod={selected.kind === "key" ? selected : null}
+          entered={entered}
         />
       )}
     </div>

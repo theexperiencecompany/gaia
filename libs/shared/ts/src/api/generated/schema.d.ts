@@ -13140,6 +13140,8 @@ export interface components {
         KeyMethodCard: {
             /** Fields */
             fields: components["schemas"]["CredentialField"][];
+            /** Hostfield */
+            hostField?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}

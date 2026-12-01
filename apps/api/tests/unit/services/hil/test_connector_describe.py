@@ -252,3 +252,27 @@ def test_a_value_up_to_the_limit_is_shown_and_a_longer_one_goes_behind_the_toggl
 
     assert _facts(shown) == [("Title", at_limit, False)]
     assert _facts(hidden) == [("Title", " ".join(["b"] * 30), True)]
+
+
+@pytest.mark.parametrize(
+    ("timeout", "shown"),
+    [
+        (600, "up to 10 min"),
+        (900, "up to 15 min"),
+        (120, "up to 2 min"),
+        (100, "up to 100 seconds"),
+    ],
+)
+def test_a_long_call_says_first_how_long_it_may_run(timeout: int, shown: str) -> None:
+    plan = plan_call(make_connector_spec("rest"), ["GET", "/domains"], timeout_seconds=timeout)
+
+    description = describe_connector_call(plan, "Resend")
+
+    assert (description.details[0].label, description.details[0].value) == ("Time limit", shown)
+    assert not description.details[0].expandable
+
+
+def test_a_call_within_the_default_time_shows_no_time_limit() -> None:
+    assert "Time limit" not in _shown(_describe(["GET", "/domains"]))
+    plan = plan_call(make_connector_spec("rest"), ["GET", "/domains"], timeout_seconds=90)
+    assert "Time limit" not in _shown(describe_connector_call(plan, "Resend"))

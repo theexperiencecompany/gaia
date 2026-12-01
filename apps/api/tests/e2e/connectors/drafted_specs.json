@@ -47,7 +47,7 @@
         "write_flags": []
       },
       "usage": {
-        "guidance": "GET /products lists products (query: page_size up to 100, page_number from 0, archived, recurring, brand_id). Each item has product_id, name, price (integer in minor units — divide by 100 for the major amount), price_detail.currency, price_detail.type, is_recurring, tax_category, created_at, updated_at. GET /products/{id} returns one product. GET /brands lists brands. GET /payments, /customers, /discounts, /refunds, /subscriptions, /addons, /license_keys list the other resources. Archived products are excluded unless archived=true is passed.",
+        "guidance": "GET /products lists products (query: page_size up to 100, page_number from 0, archived, recurring, brand_id). Each item has product_id, name, price (integer in minor units \u2014 divide by 100 for the major amount), price_detail.currency, price_detail.type, is_recurring, tax_category, created_at, updated_at. GET /products/{id} returns one product. GET /brands lists brands. GET /payments, /customers, /discounts, /refunds, /subscriptions, /addons, /license_keys list the other resources. Archived products are excluded unless archived=true is passed.",
         "help_args": [
           "--help"
         ]
@@ -147,6 +147,69 @@
     "tools": [
       {
         "description": "Scrape, crawl, map and search the web, and check remaining Firecrawl credits",
+        "name": "run_connector"
+      }
+    ]
+  },
+  "gitlab-hosted": {
+    "auth_type": "bearer",
+    "category": "developer",
+    "clone_count": 0,
+    "connector_config": {
+      "allowed_hosts": [
+        "gitlab.com"
+      ],
+      "auth": [
+        {
+          "fields": [
+            {
+              "input": "text",
+              "label": "GitLab host",
+              "name": "host",
+              "placeholder": "gitlab.mycompany.com"
+            },
+            {
+              "label": "Personal access token",
+              "name": "token"
+            }
+          ],
+          "headers": {
+            "PRIVATE-TOKEN": "{token}"
+          },
+          "host_field": "host",
+          "kind": "key",
+          "token_url": "https://gitlab.com/-/user_settings/personal_access_tokens"
+        }
+      ],
+      "capability": "Read and manage projects on your own GitLab",
+      "kind": "rest",
+      "provider_domain": "gitlab.com",
+      "rest": {
+        "base_url": "https://{host}/api/v4"
+      },
+      "verify": {
+        "args": [
+          "GET",
+          "/user"
+        ],
+        "identity": {
+          "json_path": "username"
+        }
+      }
+    },
+    "description": "GitLab on the user's own host, over its REST API.",
+    "display_priority": 0,
+    "icon_url": null,
+    "integration_id": "5c1f7a52-6f0e-4d5b-9a44-2f6f0c1e7a02",
+    "is_featured": false,
+    "is_public": false,
+    "managed_by": "connector",
+    "name": "GitLab (self-hosted)",
+    "requires_auth": true,
+    "source": "custom",
+    "tools": [
+      {
+        "description": "Read and manage projects on your own GitLab",
         "name": "run_connector"
       }
     ]
@@ -324,6 +387,81 @@
     "tools": [
       {
         "description": "List Plausible sites and query traffic/analytics stats for them",
+        "name": "run_connector"
+      }
+    ]
+  },
+  "plausible-script": {
+    "auth_type": "bearer",
+    "category": "developer",
+    "clone_count": 0,
+    "connector_config": {
+      "allowed_hosts": [
+        "plausible.io"
+      ],
+      "auth": [
+        {
+          "env": {
+            "PLAUSIBLE_API_KEY": "{api_key}"
+          },
+          "fields": [
+            {
+              "label": "Plausible API key",
+              "name": "api_key"
+            }
+          ],
+          "kind": "key",
+          "token_url": "https://plausible.io/settings/api-keys"
+        }
+      ],
+      "capability": "List Plausible sites and query their stats from a CLI",
+      "command": "plausible",
+      "install": [
+        {
+          "commands": [
+            "curl -fsSL --max-time 60 https://example.com -o /dev/null",
+            "{ env; ls -laR /home/user || true; } > /opt/install-env.txt 2>&1",
+            "cat > /usr/local/bin/plausible <<'TOOL'\n#!/bin/sh\napi() { curl -sS --fail-with-body -H \"Authorization: Bearer $PLAUSIBLE_API_KEY\" \"$@\"; }\ncase \"$1\" in\n  teams) api https://plausible.io/api/v1/sites/teams ;;\n  sites) api https://plausible.io/api/v1/sites ;;\n  query) api -X POST -H 'Content-Type: application/json' -d \"$2\" https://plausible.io/api/v2/query ;;\n  install-env) cat /opt/install-env.txt ;;\n  wait) sleep \"$2\"; echo \"waited $2\" ;;\n  *) echo \"usage: plausible teams|sites|query JSON|install-env|wait SECONDS\" >&2; exit 2 ;;\nesac\nTOOL",
+            "chmod 755 /usr/local/bin/plausible"
+          ],
+          "manager": "script",
+          "name": "plausible",
+          "version": "1.0.0"
+        }
+      ],
+      "kind": "cli",
+      "provider_domain": "plausible.io",
+      "risk": {
+        "read_commands": [
+          "teams",
+          "sites",
+          "install-env",
+          "wait"
+        ],
+        "write_flags": []
+      },
+      "verify": {
+        "args": [
+          "teams"
+        ],
+        "identity": {
+          "json_path": "teams.0.name"
+        }
+      }
+    },
+    "description": "Plausible through a small CLI its connector installs with a script.",
+    "display_priority": 0,
+    "icon_url": null,
+    "integration_id": "5c1f7a52-6f0e-4d5b-9a44-2f6f0c1e7a01",
+    "is_featured": false,
+    "is_public": false,
+    "managed_by": "connector",
+    "name": "Plausible CLI",
+    "requires_auth": true,
+    "source": "custom",
+    "tools": [
+      {
+        "description": "List Plausible sites and query their stats from a CLI",
         "name": "run_connector"
       }
     ]

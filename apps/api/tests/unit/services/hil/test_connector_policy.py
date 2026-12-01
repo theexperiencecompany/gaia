@@ -385,3 +385,43 @@ async def test_the_gate_runs_a_connector_write_the_user_always_allowed(
 
     assert blocked is None
     real_gate_policy.ledger.register.assert_not_awaited()
+
+
+def _long_call(args: list[str], timeout_seconds: int):
+    return make_request(
+        name=EXECUTE_TOOL_NAME,
+        args={
+            "tool_name": RUN_CONNECTOR_TOOL,
+            "data": {
+                "connector_id": CONNECTOR_ID,
+                "argv": args,
+                "timeout_seconds": timeout_seconds,
+            },
+        },
+    )
+
+
+@pytest.mark.parametrize("mode", ["always_ask", "auto", "always_allow"])
+async def test_a_call_asking_for_more_than_the_default_time_asks_every_time_even_for_a_read(
+    mode: HILMode,
+) -> None:
+    allowed = {f"connector:{CONNECTOR_ID}:api": False}
+    with patch(f"{POLICY_MODULE}.get_hil_preferences", _prefs(mode, **allowed)):
+        long_read = _long_call(["api", "user"], 91)
+        connector = await read_connector_call(
+            USER_ID, RUN_CONNECTOR_TOOL, unpack_tool_call(long_read).args
+        )
+
+        assert await _policy(long_read) == "ask"
+        assert await _policy(_long_call(["api", "user"], 90)) == "allow"
+        assert connector is not None and connector.always_asks
+        assert asks_every_time(RUN_CONNECTOR_TOOL, unpack_tool_call(long_read).args, connector)
+
+
+@pytest.mark.parametrize("timeout", [0, 901, "600", 1.5])
+async def test_a_call_whose_time_is_out_of_range_or_not_a_number_is_not_read(
+    timeout: object,
+) -> None:
+    args = {"connector_id": CONNECTOR_ID, "argv": ["api", "user"], "timeout_seconds": timeout}
+
+    assert await read_connector_call(USER_ID, RUN_CONNECTOR_TOOL, args) is None

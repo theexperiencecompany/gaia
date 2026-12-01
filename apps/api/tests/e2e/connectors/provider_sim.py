@@ -34,10 +34,18 @@ _READY_TIMEOUT_SECONDS = 30
 _CERT_DAYS = 2
 
 sys.path.insert(0, str(SIM_DIR))
-from fixtures import FLY_AUTH_CODE, KEYS, SERVICES, SUPABASE_VERIFICATION_CODE, TWILIO_SID
+from fixtures import (
+    FLY_AUTH_CODE,
+    GITLAB_OWN_HOST,
+    KEYS,
+    SERVICES,
+    SUPABASE_VERIFICATION_CODE,
+    TWILIO_SID,
+)
 
 __all__ = [
     "FLY_AUTH_CODE",
+    "GITLAB_OWN_HOST",
     "KEYS",
     "SERVICES",
     "SUPABASE_VERIFICATION_CODE",

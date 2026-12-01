@@ -17,7 +17,7 @@ from app.constants.connectors import CONNECTOR_DOCKER_USER, CONNECTOR_RAW_OUTPUT
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.models.connector_models import InstallPackage, PackageManager
 from app.services.connectors import docker_runner
-from app.services.connectors.docker_egress import squid_config
+from app.services.connectors.docker_egress import EgressRules, squid_config
 from app.services.connectors.docker_runner import (
     DockerConnectorRunner,
     _image_script,
@@ -178,7 +178,7 @@ async def test_a_run_prepares_docker_sweeps_and_wraps_the_call_in_its_egress(
     assert commands[6] == ["image", "inspect", "--format", "{{.Id}}", image]
     assert commands[7] == ["tag", image, f"gaia-connector-used:{image.split(':')[1]}-{_TODAY}"]
     assert commands[9][:4] == ["run", "--detach", "--name", f"{name}-proxy"]
-    assert f"SQUID_CONF={squid_config(('api.github.com',))}" in commands[9]
+    assert f"SQUID_CONF={squid_config(EgressRules(('api.github.com',)))}" in commands[9]
     assert [args[:2] for args in commands] == [
         ["image", "inspect"],
         ["network", "create"],
@@ -283,7 +283,10 @@ async def test_a_missing_image_is_built_once_behind_the_install_proxy_with_no_se
     )
     assert install.stdin == (exports + _image_script((_PIP,))).encode()
     install_proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{name}-proxy"))
-    assert f"SQUID_CONF={squid_config(('pypi.org',), plain_http=True)}" in install_proxy.args
+    assert (
+        f"SQUID_CONF={squid_config(EgressRules(('pypi.org',), plain_http=True))}"
+        in install_proxy.args
+    )
     after_install = fake_docker.commands()[fake_docker.commands().index(install.args) + 1 :]
     assert after_install[2:5] == [
         ["cp", "-", f"{name}:/"],
@@ -604,7 +607,7 @@ async def test_a_login_runs_its_commands_in_one_held_container_and_reads_back_it
     assert payload.stdin is not None
     assert json.loads(payload.stdin) == {"env": {"NO_BROWSER": "1"}, "files": []}
     proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{login_name}-proxy"))
-    assert f"SQUID_CONF={squid_config(('github.com',))}" in proxy.args
+    assert f"SQUID_CONF={squid_config(EgressRules(('github.com',)))}" in proxy.args
     command = _only(fake_docker.ran("exec", "--interactive", "--env"))
     assert fake_docker.spawned.index(held) < fake_docker.spawned.index(payload)
     assert fake_docker.spawned.index(payload) < fake_docker.spawned.index(command)
@@ -895,3 +898,83 @@ async def test_a_call_trusts_the_provider_simulators_ca_only_when_a_dev_stack_na
     ]
     start = trusting.args.index("--volume")
     assert trusting.args[start : start + len(trust)] == trust
+
+
+_GLAB = InstallPackage(
+    manager=PackageManager.SCRIPT, name="glab", version="1.46.1", commands=["bash get-glab.sh"]
+)
+
+
+def _proxy_config(spawn: Spawned) -> str:
+    return next(arg for arg in spawn.args if arg.startswith("SQUID_CONF=")).removeprefix(
+        "SQUID_CONF="
+    )
+
+
+async def test_a_script_install_builds_behind_a_proxy_open_to_public_hosts_with_no_secret(
+    fake_docker: FakeDocker,
+) -> None:
+    image = connector_image((_GLAB,))
+    _image_missing(fake_docker, image)
+
+    result = await DockerConnectorRunner().run(
+        _request(install=(_GLAB,), install_hosts=(), install_open=True)
+    )
+
+    install = _only(fake_docker.containers("install"))
+    proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{_name_after(install)}-proxy"))
+    assert result.outcome is RunOutcome.OK
+    assert _proxy_config(proxy) == squid_config(
+        EgressRules((), plain_http=True, any_public_host=True)
+    )
+    assert install.stdin is not None and b"bash get-glab.sh" in install.stdin
+    assert _SECRET.encode() not in install.stdin and _SECRET not in repr(install.args)
+
+
+async def test_a_script_changes_the_image_a_call_runs_in() -> None:
+    other = _GLAB.model_copy(update={"commands": ["bash get-glab.sh --edge"]})
+
+    assert connector_image((_GLAB,)) != connector_image((other,))
+    assert connector_image((_GLAB,)) == connector_image((_GLAB.model_copy(),))
+
+
+async def test_a_call_reaches_the_users_own_host_only_at_a_public_address(
+    fake_docker: FakeDocker,
+) -> None:
+    hosts = ("gitlab.com", "gitlab.mycompany.com")
+
+    await DockerConnectorRunner().run(
+        _request(call_hosts=hosts, user_hosts=("gitlab.mycompany.com",))
+    )
+
+    call = _only(fake_docker.containers("call"))
+    proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{_name_after(call)}-proxy"))
+    assert _proxy_config(proxy) == squid_config(
+        EgressRules(hosts, public_only=("gitlab.mycompany.com",))
+    )
+
+
+async def test_the_provider_simulator_answers_a_users_host_at_its_private_address(
+    fake_docker: FakeDocker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "CONNECTOR_SIM_CA_PATH", "/tmp/sim-ca.pem")
+    hosts = ("gitlab.com", "gitlab.mycompany.com")
+
+    await DockerConnectorRunner().run(
+        _request(call_hosts=hosts, user_hosts=("gitlab.mycompany.com",))
+    )
+
+    call = _only(fake_docker.containers("call"))
+    proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{_name_after(call)}-proxy"))
+    assert _proxy_config(proxy) == squid_config(EgressRules(hosts))
+
+
+async def test_a_long_call_keeps_its_container_and_proxy_for_the_time_it_asked(
+    fake_docker: FakeDocker,
+) -> None:
+    await DockerConnectorRunner().run(_request(timeout_seconds=900))
+
+    expires = f"gaia.connector.expires={FROZEN_NOW + 900 + 60}"
+    call = _only(fake_docker.containers("call"))
+    proxy = _only(fake_docker.ran("run", "--detach", "--name", f"{_name_after(call)}-proxy"))
+    assert expires in call.args and expires in proxy.args

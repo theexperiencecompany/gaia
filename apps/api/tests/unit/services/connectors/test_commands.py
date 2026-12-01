@@ -3,6 +3,8 @@
 import pytest
 
 from app.constants.connectors import (
+    CONNECTOR_CALL_MAX_TIMEOUT_SECONDS,
+    CONNECTOR_CALL_TIMEOUT_SECONDS,
     MAX_CONNECTOR_ARG_CHARS,
     MAX_CONNECTOR_ARGS,
     SDK_SCRIPT_COMMAND_TYPE,
@@ -300,3 +302,31 @@ def test_a_write_flag_on_an_unlisted_subcommand_keeps_the_subcommand_as_its_type
     plan = plan_call(GH, ["issue", "create", "-f", "title=x"])
 
     assert (plan.is_write, plan.command_type) == (True, "issue create")
+
+
+@pytest.mark.parametrize("spec", [GH, RESEND, OPENAI], ids=["cli", "rest", "sdk"])
+def test_a_call_gets_the_default_time_unless_it_asks_for_more(spec: ConnectorSpec) -> None:
+    args = {"cli": ["api", "user"], "rest": ["GET", "/domains"], "sdk": ["-c", "1"]}[spec.kind]
+
+    plain = plan_call(spec, args)
+    long = plan_call(spec, args, timeout_seconds=600)
+
+    assert (plain.timeout_seconds, plain.runs_long) == (CONNECTOR_CALL_TIMEOUT_SECONDS, False)
+    assert (long.timeout_seconds, long.runs_long) == (600, True)
+
+
+def test_a_call_runs_long_only_past_the_default() -> None:
+    at_default = plan_call(GH, ["api", "user"], timeout_seconds=CONNECTOR_CALL_TIMEOUT_SECONDS)
+    just_over = plan_call(GH, ["api", "user"], timeout_seconds=CONNECTOR_CALL_TIMEOUT_SECONDS + 1)
+
+    assert (at_default.runs_long, just_over.runs_long) == (False, True)
+    assert plan_call(GH, ["api", "user"], timeout_seconds=1).timeout_seconds == 1
+
+
+def test_a_call_may_ask_for_fifteen_minutes_and_no_more() -> None:
+    assert CONNECTOR_CALL_MAX_TIMEOUT_SECONDS == 900
+    assert plan_call(GH, ["api", "user"], timeout_seconds=900).timeout_seconds == 900
+    for asked in (901, 0, -5):
+        with pytest.raises(InvalidConnectorCallError) as refused:
+            plan_call(GH, ["api", "user"], timeout_seconds=asked)
+        assert str(refused.value) == "timeout_seconds is 1 to 900"

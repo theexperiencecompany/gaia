@@ -22,18 +22,18 @@ import uuid
 
 from app.config.settings import settings
 from app.constants.connectors import (
-    CLI_LOGIN_RUNNER_SLACK_SECONDS,
     CONNECTOR_DOCKER_CONTAINER_PREFIX,
     CONNECTOR_DOCKER_CPUS,
     CONNECTOR_DOCKER_EXPIRES_LABEL,
     CONNECTOR_DOCKER_IMAGE_REPOSITORY,
-    CONNECTOR_DOCKER_IMAGE_RETENTION_DAYS,
     CONNECTOR_DOCKER_LABEL,
     CONNECTOR_DOCKER_MEMORY_LIMIT,
     CONNECTOR_DOCKER_PIDS_LIMIT,
     CONNECTOR_DOCKER_USED_REPOSITORY,
     CONNECTOR_DOCKER_USER,
+    CONNECTOR_INSTALL_CACHE_RETENTION_DAYS,
     CONNECTOR_INSTALL_TIMEOUT_SECONDS,
+    CONNECTOR_RUNNER_SLACK_SECONDS,
     CONNECTOR_SIM_CA_ENV,
     CONNECTOR_SIM_CA_MOUNT,
 )
@@ -43,11 +43,12 @@ from app.models.connector_models import InstallPackage
 from app.services.connectors import scripts
 from app.services.connectors.docker_egress import (
     EgressProxy,
+    EgressRules,
     egress_proxy,
     expiry_labels,
     sweep_expired,
 )
-from app.services.connectors.install import install_script
+from app.services.connectors.install import install_is_open, install_script
 from app.services.connectors.rest_helper import REST_HELPER_PATH, REST_HELPER_SOURCE
 from app.services.connectors.runner import (
     CONNECTOR_CALL_WORKDIR,
@@ -131,10 +132,12 @@ class DockerConnectorRunner:
         image = await _ready_image(request, started)
         name = f"{CONNECTOR_DOCKER_CONTAINER_PREFIX}login-{uuid.uuid4().hex[:12]}"
         # The container only holds the login's home; each of its commands is a docker exec.
-        keep_alive = ("sleep", str(request.timeout_seconds + CLI_LOGIN_RUNNER_SLACK_SECONDS))
+        keep_alive = ("sleep", str(request.timeout_seconds + CONNECTOR_RUNNER_SLACK_SECONDS))
         lifetime = CONNECTOR_INSTALL_TIMEOUT_SECONDS + request.timeout_seconds
         try:
-            async with egress_proxy(name, request.call_hosts, lifetime_seconds=lifetime) as egress:
+            async with egress_proxy(
+                name, _call_rules(request), lifetime_seconds=lifetime
+            ) as egress:
                 try:
                     await _start_detached(
                         _run_argv(name, image, keep_alive, egress, lifetime, detach=True)
@@ -251,7 +254,7 @@ async def _remove_unused_images() -> None:
     for ref in use_tags:
         digest, day = _split_use_tag(ref)
         last_used[digest] = max(last_used[digest], day)
-    cutoff = _today() - CONNECTOR_DOCKER_IMAGE_RETENTION_DAYS
+    cutoff = _today() - CONNECTOR_INSTALL_CACHE_RETENTION_DAYS
     for image in images:
         digest = _digest_of(image)
         if last_used[digest] >= cutoff:
@@ -321,9 +324,12 @@ async def _ensure_image(image: str, request: RunRequest, started: float) -> RunR
         try:
             async with egress_proxy(
                 name,
-                request.install_hosts,
+                EgressRules(
+                    request.install_hosts,
+                    plain_http=True,
+                    any_public_host=install_is_open(request.install),
+                ),
                 lifetime_seconds=CONNECTOR_INSTALL_TIMEOUT_SECONDS,
-                plain_http=True,
             ) as egress:
                 failed = await _install(name, request.install, egress, started)
             if failed is not None:
@@ -452,6 +458,15 @@ def _run_argv(
     ]
 
 
+def _call_rules(request: RunRequest) -> EgressRules:
+    """Return what a call or login may reach: its hosts, the user's own only at public addresses.
+
+    The provider simulator (dev or test only) answers at a private address, so its runs skip that guard.
+    """
+    guarded = () if settings.CONNECTOR_SIM_CA_PATH else request.user_hosts
+    return EgressRules(request.call_hosts, public_only=guarded)
+
+
 def _sim_ca_args() -> list[str]:
     """Mount the provider simulator's CA and point every TLS client at it; nothing outside a dev or test run."""
     if not settings.CONNECTOR_SIM_CA_PATH:
@@ -469,7 +484,7 @@ async def _call(image: str, request: RunRequest, started: float) -> RunResult:
     name = f"{CONNECTOR_DOCKER_CONTAINER_PREFIX}{uuid.uuid4().hex[:12]}"
     try:
         async with egress_proxy(
-            name, request.call_hosts, lifetime_seconds=request.timeout_seconds
+            name, _call_rules(request), lifetime_seconds=request.timeout_seconds
         ) as egress:
             return await _run_container(name, image, request, egress, started)
     except LocalSandboxError as error:

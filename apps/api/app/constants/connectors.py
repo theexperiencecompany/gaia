@@ -27,8 +27,6 @@ CLI_LOGIN_RESULT_TTL_SECONDS: Final = 300
 CLI_LOGIN_CACHE_PREFIX: Final = "connector_login"
 # Where a login's second run takes the code the provider showed (flyctl auth login --code {code}).
 LOGIN_CODE_PLACEHOLDER: Final = "{code}"
-# A login's runner outlives the login's own deadline by this much, so GAIA ends it, not the runner.
-CLI_LOGIN_RUNNER_SLACK_SECONDS: Final = 60
 # A login's second run (one that takes the code) gets this long.
 CLI_LOGIN_ASIDE_TIMEOUT_SECONDS: Final = 60
 # A terminal wide enough that no CLI wraps its login link across lines.
@@ -39,16 +37,27 @@ LOGIN_TERMINAL_MAX_CHARS: Final = 16 * 1024
 FILE_SECRET_MIN_CHARS: Final = 24
 
 CONNECTOR_GUIDANCE_MAX_CHARS: Final = 2000
-MAX_CONNECTOR_HOSTS: Final = 12
-MAX_CONNECTOR_PACKAGES: Final = 6
+MAX_CONNECTOR_HOSTS: Final = 32
+MAX_CONNECTOR_PACKAGES: Final = 20
+# A script install's shell commands, each one line of bash run as root before any credential exists.
+MAX_INSTALL_COMMANDS: Final = 20
+MAX_INSTALL_COMMAND_CHARS: Final = 2000
 MAX_CONNECTOR_ARGS: Final = 64
 MAX_CONNECTOR_ARG_CHARS: Final = 20_000
 
 # One call's wall clock inside the runner, and the install's before it.
 CONNECTOR_CALL_TIMEOUT_SECONDS: Final = 90
+# The longest one call may ask for; anything past the default needs the user's yes each time.
+CONNECTOR_CALL_MAX_TIMEOUT_SECONDS: Final = 900
 CONNECTOR_INSTALL_TIMEOUT_SECONDS: Final = 240
-# The throwaway E2B sandbox's own lifetime: install + call + slack, then E2B kills it.
-CONNECTOR_SANDBOX_LIFETIME_SECONDS: Final = 420
+# A runner outlives its install and its call or login by this much, so GAIA ends it, not the runner.
+CONNECTOR_RUNNER_SLACK_SECONDS: Final = 60
+
+# An install no call used for this many days leaves the cache; the next call installs again.
+CONNECTOR_INSTALL_CACHE_RETENTION_DAYS: Final = 30
+# E2B: how many installed sandboxes are kept as snapshots; past it the least recently used goes.
+CONNECTOR_INSTALL_CACHE_MAX_SNAPSHOTS: Final = 200
+CONNECTOR_INSTALL_CACHE_KEY: Final = "connector:install_snapshots"
 
 # The stock E2B image; a connector call on it downloads its CLI each time.
 DEFAULT_E2B_CONNECTOR_TEMPLATE: Final = "base"
@@ -119,8 +128,6 @@ CONNECTOR_DOCKER_CONTAINER_PREFIX: Final = "gaia-connector-"
 CONNECTOR_DOCKER_LABEL: Final = "gaia.connector"
 # When a call's container, proxy or network may be swept: a crashed process never removes its own.
 CONNECTOR_DOCKER_EXPIRES_LABEL: Final = "gaia.connector.expires"
-# A call image no call used for this many days is removed; the next call rebuilds it.
-CONNECTOR_DOCKER_IMAGE_RETENTION_DAYS: Final = 30
 # Each use tags the image here with the day, so the sweep prunes by last use, not by build age.
 CONNECTOR_DOCKER_USED_REPOSITORY: Final = "gaia-connector-used"
 # A container, proxy or network outlives the work it serves by this much before a sweep may remove it.
@@ -150,6 +157,32 @@ CONNECTOR_EGRESS_PROXY_BINARY: Final = "/usr/sbin/squid-gnutls"
 CONNECTOR_EGRESS_PROXY_PORT: Final = 3128
 CONNECTOR_EGRESS_PROXY_MEMORY_LIMIT: Final = "256m"
 CONNECTOR_EGRESS_PROXY_PIDS_LIMIT: Final = 64
+
+# Addresses a user's own host, or a script install's download, may never resolve to: private,
+# loopback, link-local (cloud metadata), CGNAT, documentation and reserved ranges. No IPv4-mapped
+# range: squid holds every IPv4 address in that form, so it would refuse them all.
+CONNECTOR_NON_PUBLIC_RANGES: Final = (
+    "0.0.0.0/8",
+    "10.0.0.0/8",
+    "100.64.0.0/10",
+    "127.0.0.0/8",
+    "169.254.0.0/16",
+    "172.16.0.0/12",
+    "192.0.0.0/24",
+    "192.0.2.0/24",
+    "192.168.0.0/16",
+    "198.18.0.0/15",
+    "198.51.100.0/24",
+    "203.0.113.0/24",
+    "240.0.0.0/4",
+    "::/127",
+    "64:ff9b:1::/48",
+    "100::/64",
+    "2001:db8::/32",
+    "2002::/16",
+    "fc00::/7",
+    "fe80::/10",
+)
 
 CONNECTOR_NO_SANDBOX_MESSAGE: Final = (
     "Connectors need a code sandbox: add an E2B key or run `gaia up --code-sandbox`"

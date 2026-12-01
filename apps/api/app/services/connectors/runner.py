@@ -45,10 +45,14 @@ class RunRequest:
     install: tuple[InstallPackage, ...]
     # Hosts the install phase may reach (registries, binary download hosts).
     install_hosts: tuple[str, ...]
-    # Hosts the call phase may reach: the spec's allowed_hosts.
+    # Hosts the call phase may reach: the spec's allowed_hosts, and the user's own host.
     call_hosts: tuple[str, ...]
     argv: tuple[str, ...]
     timeout_seconds: int
+    # A script install downloads from wherever it names: its phase reaches any public host.
+    install_open: bool = False
+    # The call hosts the user supplied: reached only while they resolve to public addresses.
+    user_hosts: tuple[str, ...] = ()
     # Present only during the call phase, never during install.
     env: Mapping[str, str] = field(default_factory=dict, repr=False)
     files: tuple[RunnerFile, ...] = field(default=(), repr=False)

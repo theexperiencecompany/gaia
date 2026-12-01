@@ -4,7 +4,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.models.connector_auth import CliLoginCredential, CredentialField, FieldInput
+from app.models.connector_auth import (
+    CliLoginCredential,
+    CredentialField,
+    FieldInput,
+    InvalidConnectorKeyError,
+)
 from app.models.connector_models import ConnectorSpec
 from app.services.connectors.runner import RunOutcome
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
@@ -241,4 +246,30 @@ async def test_an_inconclusive_check_is_logged_with_how_the_run_ended() -> None:
 
     log.warning.assert_called_once_with(
         "[INTEGRATION] Connector self-check inconclusive", outcome=RunOutcome.TIMEOUT
+    )
+
+
+def test_the_made_up_key_is_tried_against_the_providers_own_host_not_a_made_up_one() -> None:
+    spec = make_connector_spec("rest_hosted", allowed_hosts=["*.gitlab.com", "gitlab.com"])
+
+    assert bad_credential(spec, BAD_KEY).values == {"host": "gitlab.com", "token": BAD_KEY}
+
+
+def test_with_only_wildcard_hosts_the_host_field_keeps_its_placeholder() -> None:
+    spec = make_connector_spec("cli_hosted", allowed_hosts=["*.gitlab.com"])
+    key = spec.model_dump()["auth"][0]
+    key["fields"][0]["placeholder"] = "e.g. gitlab.example.com"
+    spec = make_connector_spec("cli_hosted", allowed_hosts=["*.gitlab.com"], auth=[key])
+
+    assert bad_credential(spec, BAD_KEY).values["host"] == "gitlab.example.com"
+
+
+async def test_a_host_field_with_no_host_to_verify_against_is_the_agents_to_fix() -> None:
+    refused = InvalidConnectorKeyError("'x' isn't a host GAIA can use")
+
+    problem, _ = await _check(make_connector_spec("rest_hosted"), refused)
+
+    assert problem == (
+        "The verify call has no host to run against: 'x' isn't a host GAIA can use. With "
+        "host_field, list the provider's own cloud host in allowed_hosts, which GAIA verifies against."
     )

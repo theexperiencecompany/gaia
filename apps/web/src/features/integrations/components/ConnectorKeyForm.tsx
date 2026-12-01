@@ -14,6 +14,8 @@ interface ConnectorKeyFormProps {
   /** The server's refusal, shown under the fields; the refused secrets clear, plain values stay. */
   error: string | null;
   onSubmit: (values: Record<string, string>) => void;
+  /** Told what is typed so far, for a card that shows where the credential will go. */
+  onValuesChange?: (values: Record<string, string>) => void;
   /** sm is the chat card's: a lone field sits beside its button. md labels each field inside it. */
   size: "sm" | "md";
   autoFocus?: boolean;
@@ -29,6 +31,7 @@ export function ConnectorKeyForm({
   isPending,
   error,
   onSubmit,
+  onValuesChange,
   size,
   autoFocus,
 }: ConnectorKeyFormProps) {
@@ -81,9 +84,11 @@ export function ConnectorKeyForm({
             key={field.name}
             field={field}
             value={values[field.name] ?? ""}
-            onChange={(value) =>
-              setValues((current) => ({ ...current, [field.name]: value }))
-            }
+            onChange={(value) => {
+              const next = { ...values, [field.name]: value };
+              setValues(next);
+              onValuesChange?.(next);
+            }}
             isInvalid={!!error}
             isDisabled={isPending}
             size={size}

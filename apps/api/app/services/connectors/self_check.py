@@ -6,6 +6,7 @@ from app.models.connector_auth import (
     ConnectorCredential,
     CredentialField,
     FieldInput,
+    InvalidConnectorKeyError,
     KeyAuth,
     KeyCredential,
 )
@@ -45,7 +46,14 @@ def key_credential(spec: ConnectorSpec, key: str) -> KeyCredential:
     )
     for text in (f for f in method.fields if f.input is FieldInput.TEXT):
         values[text.name] = _example_value(text.placeholder) or key
+    if method.host_field is not None and (hosted := _provider_host(spec)) is not None:
+        values[method.host_field] = hosted
     return KeyCredential(values=values)
+
+
+def _provider_host(spec: ConnectorSpec) -> str | None:
+    """Return the provider's own host to stand in for a user's: the first allowed host that is one name."""
+    return next((host for host in spec.allowed_hosts if not host.startswith("*")), None)
 
 
 def _example_value(placeholder: str | None) -> str | None:
@@ -118,6 +126,11 @@ async def verify_problem(spec: ConnectorSpec) -> str | None:
         credential, tried = CliLoginCredential(files={}), _NO_SIGN_IN
     try:
         result = await run_with_credential(spec, spec.verify.args, credential)
+    except InvalidConnectorKeyError as error:
+        return (
+            f"The verify call has no host to run against: {error}. With host_field, list the "
+            "provider's own cloud host in allowed_hosts, which GAIA verifies against."
+        )
     except ConnectorRunnerUnavailableError:
         log.warning(f"{LogTag.INTEGRATION} Connector self-check skipped: no sandbox to run it in")
         log.set_ns("connector", self_check="skipped_no_runner")

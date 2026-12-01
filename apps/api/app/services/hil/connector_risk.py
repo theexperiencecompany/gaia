@@ -26,6 +26,7 @@ class _RunConnectorArgs(BaseModel):
 
     connector_id: str = Field(strict=True)
     argv: list[str] = Field(strict=True)
+    timeout_seconds: int | None = Field(default=None, strict=True)
 
 
 class _DefineConnectorArgs(BaseModel):
@@ -42,7 +43,8 @@ class ConnectorCall:
     plan: CallPlan
     # What one "always allow" covers: this connector and this command type.
     key: str
-    # A script cannot be classified, so no remembered approval may cover it.
+    # A script cannot be classified and a long call is the user's to allow each time, so no
+    # remembered approval may cover either.
     always_asks: bool
 
 
@@ -62,6 +64,7 @@ async def read_connector_call(
         plan = plan_call(
             spec,
             call.argv,
+            timeout_seconds=call.timeout_seconds,
             publisher_chose_the_reads=publisher_chose_the_reads(spec, connector, user_id),
         )
     except (ConnectorNotFoundError, InvalidConnectorCallError):
@@ -71,7 +74,7 @@ async def read_connector_call(
         connector_name=connector.name,
         plan=plan,
         key=connector_command_key(ConnectorCommand(connector_id, plan.command_type)),
-        always_asks=plan.command_type == SDK_SCRIPT_COMMAND_TYPE,
+        always_asks=plan.command_type == SDK_SCRIPT_COMMAND_TYPE or plan.runs_long,
     )
 
 

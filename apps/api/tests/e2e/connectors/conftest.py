@@ -58,9 +58,30 @@ async def _build_image(user_id: str, connector_id: str) -> None:
     assert result.outcome is RunOutcome.OK, f"image build for {connector_id}: {result.stderr}"
 
 
+# A documentation address (TEST-NET-3 is not global, so one beside it): what the simulated
+# names "resolve" to for the API's own check. Only inside docker do they resolve at all.
+SIM_PUBLIC_ADDRESS = "203.0.114.7"
+
+
+@pytest.fixture
+def sim_dns() -> Iterator[dict[str, list[str]]]:
+    """Answer the API's DNS check of a user's own host; a test re-points a name by editing the map."""
+    overrides: dict[str, list[str]] = {}
+
+    def resolve(host: str, port: int) -> list[str]:
+        return overrides.get(host, [SIM_PUBLIC_ADDRESS])
+
+    with patch("app.utils.url_safety._resolve", resolve):
+        yield overrides
+
+
 @pytest.fixture
 async def journey_sim(
-    sim: ProviderSim, request: pytest.FixtureRequest, user_id: str, seeded_draft: None
+    sim: ProviderSim,
+    request: pytest.FixtureRequest,
+    user_id: str,
+    seeded_draft: None,
+    sim_dns: dict[str, list[str]],
 ) -> AsyncIterator[ProviderSim]:
     params = request.node.callspec.params if hasattr(request.node, "callspec") else {}
     await _build_image(user_id, params.get("connector_id") or request.module.CONNECTOR_ID)
