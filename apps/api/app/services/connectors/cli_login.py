@@ -110,7 +110,8 @@ class _TypedCode:
     code: str
     prompt: str | None
     output: str = ""
-    quiet_since: float = 0.0
+    # Only read once heard() has set it: before any output, asked_again has no prompt to match.
+    quiet_since: float = 0.0  # pragma: no mutate
 
     def heard(self, text: str) -> None:
         self.output += text
@@ -366,9 +367,7 @@ class _LoginDriver:
                 await self._write(self._waiting(prompt, code_error=why))
                 return
         else:
-            self._typed = _TypedCode(
-                code, last_line(self._transcript), quiet_since=time.monotonic()
-            )
+            self._typed = _TypedCode(code, last_line(self._transcript))
             # A terminal's Enter is a carriage return; a pipe's is a newline.
             await session.write(code + ("\r" if self._method.tty else "\n"))
         await self._write(

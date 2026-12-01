@@ -1,11 +1,9 @@
 """A typed yes or no aimed at approvals that closed before the user answered them in chat."""
 
-import itertools
-
 from app.constants.chat import BOT_CONVERSATION_SOURCES
-from app.constants.conversation import RECENT_TURNS_LOOKBACK_SEQS
 from app.models.conversation_log_models import ApprovalRequested, LoggedEntry, UserMessage
 from app.services.conversation.ports import ConversationLog
+from app.services.conversation.turns_before import logged_before
 from app.services.hil.reply_grammar import read_plain_reply
 
 
@@ -20,10 +18,8 @@ async def answers_closed_approvals(
     message = first.entry
     if not isinstance(message, UserMessage) or message.surface not in BOT_CONVERSATION_SOURCES:
         return False
-    since = max(0, first.seq - 1 - RECENT_TURNS_LOOKBACK_SEQS)
-    entries = await log.read_after(conversation_id, user_id, since)
     unanswered: list[ApprovalRequested] = []
-    for logged in itertools.takewhile(lambda logged: logged.seq < first.seq, entries):
+    for logged in await logged_before(log, conversation_id, user_id, first.seq):
         match logged.entry:
             case ApprovalRequested() as request:
                 unanswered.append(request)

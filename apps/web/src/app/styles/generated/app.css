@@ -165,6 +165,7 @@
 @source "../../../components/shared/LinkButton.tsx";
 @source "../../../components/shared/LinkLogoPair.tsx";
 @source "../../../components/shared/LinkPageCard.tsx";
+@source "../../../components/shared/LinkPagePanel.tsx";
 @source "../../../components/shared/LoadError.tsx";
 @source "../../../components/shared/LogoWithContextMenu.tsx";
 @source "../../../components/shared/PanelRow.tsx";
@@ -248,7 +249,6 @@
 @source "../../../features/skills/constants.ts";
 @source "../../../features/skills/utils.ts";
 @source "../../../features/todo/constants.ts";
-@source "../../../features/vault/constants.ts";
 @source "../../../hooks/api/useAxiosInterceptor.ts";
 @source "../../../hooks/layout/useHeader.ts";
 @source "../../../hooks/providers/GlobalAuth.tsx";
@@ -969,6 +969,7 @@
 @source "../../../features/vault/components/SecretRequestCardView.tsx";
 @source "../../../features/vault/components/SecretRequestFields.tsx";
 @source "../../../features/vault/components/SecretRequestStatus.tsx";
+@source "../../../features/vault/components/VaultCheckbox.tsx";
 @source "../../../features/vault/components/VaultItemModal.tsx";
 @source "../../../features/vault/components/VaultItemRow.tsx";
 @source "../../../features/vault/components/VaultMark.tsx";

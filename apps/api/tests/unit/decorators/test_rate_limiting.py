@@ -741,6 +741,7 @@ class TestMonthlyCostBudget:
         assert raised.value.detail == {
             "code": "rate_limit_exceeded",
             "feature": "chat_messages",
+            "feature_title": "Chat Messages",
             "message": "paused until February 15",
             "reset_time": reset.isoformat(),
             "current_plan": PlanType.PRO.value,

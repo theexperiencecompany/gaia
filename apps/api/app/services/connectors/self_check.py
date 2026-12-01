@@ -92,7 +92,7 @@ async def probe_bad_key(
 def _identity_problem(identity: IdentityExtractor) -> str | None:
     """Name an identity that reads a number (a balance, credits, a count) instead of the account."""
     if identity.json_path is not None:
-        named = identity.json_path.rsplit(".", 1)[-1]
+        named = identity.json_path.rpartition(".")[2]
         if not any(word in named.casefold() for word in _NUMBER_KEY_WORDS):
             return None
         read = f'json_path "{identity.json_path}"'

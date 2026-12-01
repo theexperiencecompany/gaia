@@ -16,6 +16,7 @@ from app.db.repositories.user_integrations import user_integration_repository
 from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
 from app.models.mcp_config import MCPConfig
 from app.schemas.vault import ConnectorKeyTarget, McpTokenTarget
+from app.services.integrations.connect_copy import Ask, Renewal, ask_for
 from app.services.integrations.connect_request import request_integration_connection
 from app.services.integrations.integration_resolver import ResolvedIntegration
 from app.services.integrations.standalone_auth import standalone_mcp_auth
@@ -437,6 +438,53 @@ class TestExpiredConnectionPrompt:
             )
         assert self._card(writer)["message"] == card
         assert ("must sign in" in msg) is (connector_id == "flyctl"), msg
+
+    @pytest.mark.parametrize(
+        ("renewal", "ask"),
+        [
+            (
+                Renewal.KEY,
+                Ask(
+                    card="Your Resend key stopped working. Paste a new key to keep using it.",
+                    lead="The user's Resend key stopped working: the provider refuses it, so "
+                    "they must paste a new key. Do NOT tell them to sign in, or to connect Resend "
+                    "for the first time.",
+                    verb="paste a new key for",
+                    gap="the Resend key stopped working",
+                    button="card to paste a new key",
+                ),
+            ),
+            (
+                Renewal.SIGN_IN,
+                Ask(
+                    card="Your Resend connection expired. Sign in again to keep using it.",
+                    lead="The user's Resend connection EXPIRED. They had it connected and the "
+                    "access has since died, so they must sign in again. Do NOT tell them to "
+                    "connect Resend for the first time.",
+                    verb="reconnect",
+                    gap="the Resend connection expired",
+                    button="reconnect button",
+                ),
+            ),
+            (
+                Renewal.SIGN_IN_OR_KEY,
+                Ask(
+                    card="Your Resend connection expired. Sign in again or paste a new key to "
+                    "keep using it.",
+                    lead="The user's Resend connection EXPIRED. They had it connected and the "
+                    "access has since died, so they must sign in again or paste a new key. Do "
+                    "NOT tell them to connect Resend for the first time.",
+                    verb="reconnect",
+                    gap="the Resend connection expired",
+                    button="reconnect button",
+                ),
+            ),
+        ],
+    )
+    def test_an_expiry_is_worded_for_how_the_connection_renews(
+        self, renewal: Renewal, ask: Ask
+    ) -> None:
+        assert ask_for(ConnectMode.RECONNECT, True, "Resend", None, renewal) == ask
 
     @pytest.mark.regression
     async def test_forced_reauthorization_is_presented_as_reconnect_and_mints_a_fresh_link(
@@ -863,6 +911,7 @@ class TestExactCopyPerBranch:
             "conv-1", "user1", "Connect PostHog", "stream-1:posthog", SECRET_LINK
         )
         assert "The link where they add the API token is being sent to the user" in msg
+        assert "do not call any PostHog tool again this run" in msg
         assert SECRET_LINK not in msg
 
     async def test_bot_gets_the_connect_link_for_an_oauth_integration(self) -> None:

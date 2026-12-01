@@ -217,18 +217,6 @@ async def text_only_message(prompt: ConnectPrompt) -> str:
             f"{ask.lead} The link where they add the API token is being sent to the user in "
             f"this chat, so {_NO_ASK} Do not repeat the link. {_stop_note(prompt.integration_name)}"
         )
-    if prompt.auth.kind == "token_only" and prompt.conversation_id is not None:
-        await send_connect_secret_link(
-            McpTokenTarget(integration_id=prompt.integration_id),
-            user_id=prompt.user_id,
-            conversation_id=prompt.conversation_id,
-            integration_name=prompt.integration_name,
-            ask_id=prompt.ask_id,
-        )
-        return (
-            f"{ask.lead} The link where they add the API token is being sent to the user in "
-            f"this chat, so {_NO_ASK} Do not repeat the link. {_stop_note(prompt.integration_name)}"
-        )
     if prompt.auth.kind == "token_only":
         return (
             f"{ask.lead} This integration authenticates with an API key, so no standalone "

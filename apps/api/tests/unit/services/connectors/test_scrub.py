@@ -119,8 +119,8 @@ def test_a_typed_code_redrawn_per_keystroke_leaves_no_prefix_of_three_or_more() 
 
     out = SecretMask.marking([], typed=[code])(f"Enter code: {redrawn}\nWaiting")
 
-    assert all(code[:end] not in out for end in range(3, len(code) + 1)), out
-    assert out.endswith("\nWaiting")
+    hidden = f"{CONNECTOR_REDACTION}\u2588"
+    assert out == f"Enter code: A\u2588AB\u2588{hidden * 5}\nWaiting"
 
 
 def test_a_tail_cut_inside_a_secret_is_dropped_and_nothing_else() -> None:

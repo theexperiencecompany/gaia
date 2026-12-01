@@ -184,11 +184,10 @@ async def take_login_reply(conversation_id: str, user_id: str, text: str) -> int
             f"or reply {CANCEL_REPLY}.",
         )
     [reply] = words
+    notice_id = f"connector-login:{pending.session_id}:held:{uuid.uuid4().hex}"
     if reply.casefold() == CANCEL_REPLY:
         await cancel_login(user_id, pending.connector_id)
-        return await _tell_outcome(pending, user_id, conversation_id, before)
-    notice_id = f"connector-login:{pending.session_id}:held:{uuid.uuid4().hex}"
-    if isinstance(before, CliLoginCompleting):
+    elif isinstance(before, CliLoginCompleting):
         return await log_notice(
             conversation_id,
             user_id,
@@ -196,10 +195,11 @@ async def take_login_reply(conversation_id: str, user_id: str, text: str) -> int
             f"I'm still checking the last {pending.name} code. If it didn't work I'll ask for it "
             f"again, or reply {CANCEL_REPLY}.",
         )
-    pending = pending.model_copy(update={"attempts": pending.attempts + 1})
-    await hold_pending(conversation_id, pending, before)
-    try:
-        await submit_code(user_id, pending.connector_id, pending.session_id, reply)
-    except LoginUnavailableError as error:
-        return await log_notice(conversation_id, user_id, notice_id, str(error))
+    else:
+        pending = pending.model_copy(update={"attempts": pending.attempts + 1})
+        await hold_pending(conversation_id, pending, before)
+        try:
+            await submit_code(user_id, pending.connector_id, pending.session_id, reply)
+        except LoginUnavailableError as error:
+            return await log_notice(conversation_id, user_id, notice_id, str(error))
     return await _tell_outcome(pending, user_id, conversation_id, before)

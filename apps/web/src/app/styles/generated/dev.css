@@ -129,7 +129,7 @@
 @source "../../../components/shared/letterMotion.ts";
 @source "../../../components/shared/LinkButton.tsx";
 @source "../../../components/shared/LinkLogoPair.tsx";
-@source "../../../components/shared/LinkPageCard.tsx";
+@source "../../../components/shared/LinkPagePanel.tsx";
 @source "../../../components/shared/LoadError.tsx";
 @source "../../../components/shared/PanelRow.tsx";
 @source "../../../components/shared/panelRowButtonProps.ts";
@@ -179,7 +179,6 @@
 @source "../../../features/pricing/advertisedPrice.ts";
 @source "../../../features/short-links/constants.ts";
 @source "../../../features/short-links/link-constants.generated.ts";
-@source "../../../features/vault/constants.ts";
 @source "../../../features/wake-word/index.ts";
 @source "../../../hooks/ui/useIsTruncated.ts";
 @source "../../../hooks/ui/useMobile.ts";
@@ -508,6 +507,7 @@
 @source "../../../features/vault/components/SecretRequestCardView.tsx";
 @source "../../../features/vault/components/SecretRequestFields.tsx";
 @source "../../../features/vault/components/SecretRequestStatus.tsx";
+@source "../../../features/vault/components/VaultCheckbox.tsx";
 @source "../../../features/vault/components/VaultItemRow.tsx";
 @source "../../../features/vault/components/VaultMark.tsx";
 @source "../../../features/vault/hooks/useSecretRequest.ts";

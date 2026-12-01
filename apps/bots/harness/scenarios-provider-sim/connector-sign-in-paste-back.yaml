@@ -1,7 +1,8 @@
 # "Connect my Supabase account" on a chat platform, the CLI sign-in kind. The sign-in link
 # arrives in the chat, the provider approves it (the provider simulator, standing in for the
 # user's browser), and the code the provider then shows is pasted back in chat: it goes to
-# the login, never to the model, and the chat is told who it connected as.
+# the login, never to the model, and the chat is told who it connected as. A wrong code
+# first ("thanks") is refused and asked for again, and the right one still connects.
 #
 # Needs the provider simulator and a stack that trusts its CA, so it is not in scenarios/
 # (the CI shards play those). Run it with: mise connectors:bots-e2e
@@ -22,7 +23,13 @@ turns:
       - apps/api
       - python
       - apps/bots/harness/scenarios-provider-sim/approve_supabase.py
-    send: "ABCD1234"
+    send: "thanks"
+    settleMs: 60000
+    expect:
+      - contains: "That code didn't work"
+      - contains: "Send it again, or reply cancel"
+      - excludes: ["Something went wrong", "thanks"]
+  - send: "ABCD1234"
     settleMs: 60000
     expect:
       - contains: "Supabase CLI is connected as Sim Org"

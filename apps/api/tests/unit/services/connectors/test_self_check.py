@@ -155,12 +155,29 @@ async def test_an_identity_that_names_a_number_is_sent_back_before_any_run(
     problem, run = await _check(_identified_by(**identity), _result(CallFailure.AUTH))
 
     assert problem is not None
-    assert "account label" in problem and "email" in problem
+    [read] = identity.values()
+    assert f'"{read}" reads a number, not the account' in problem
     run.assert_not_awaited()
 
 
+async def test_a_numeric_identity_is_sent_back_with_what_to_point_it_at() -> None:
+    problem, _ = await _check(_identified_by(json_path="data.remainingCredits"), _result(None))
+
+    assert problem == (
+        'verify.identity json_path "data.remainingCredits" reads a number, not the account. '
+        "Point it at an account label the verify output carries: an email, login, org or team "
+        "name, or domain. If the output names no account, leave identity out."
+    )
+
+
 @pytest.mark.parametrize(
-    "identity", [{"json_path": "data.0.email"}, {"json_path": "team.name"}, {"regex": r"as (\S+)"}]
+    "identity",
+    [
+        {"json_path": "data.0.email"},
+        {"json_path": "team.name"},
+        {"json_path": "usage.credits.email"},
+        {"regex": r"as (\S+)"},
+    ],
 )
 async def test_an_identity_that_names_the_account_passes(identity: dict[str, str]) -> None:
     problem, _ = await _check(_identified_by(**identity), _result(CallFailure.AUTH))

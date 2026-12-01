@@ -7,6 +7,7 @@ run puts each value's own placeholder back.
 """
 
 from collections.abc import Iterable, Mapping
+from itertools import accumulate
 import re
 
 from app.constants.connectors import (
@@ -68,7 +69,10 @@ class SecretMask:
         A terminal that redraws its input line per keystroke shows each prefix of what was typed.
         """
         prefixes = (
-            value[:end] for value in typed for end in range(TYPED_PREFIX_MIN_CHARS, len(value) + 1)
+            prefix
+            for value in typed
+            for prefix in accumulate(value)
+            if len(prefix) >= TYPED_PREFIX_MIN_CHARS
         )
         return cls(dict.fromkeys([*secrets, *prefixes], marker))
 

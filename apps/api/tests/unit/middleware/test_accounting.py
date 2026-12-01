@@ -1014,6 +1014,7 @@ async def test_the_budget_stop_streams_a_rate_limit_card_a_free_user_can_act_on(
     assert tool_data["tool_name"] == "rate_limit_data"
     assert tool_data["data"] == {
         "feature": "daily_usage",
+        "feature_title": "Daily Usage",
         "plan_required": "pro",
         "reset_time": reset_at.isoformat(),
         "current_plan": "free",
@@ -1030,6 +1031,7 @@ async def test_a_task_size_stop_card_names_the_task_size_wall_with_no_reset() ->
 
     assert frames[0]["tool_data"]["data"] == {
         "feature": "task_size",
+        "feature_title": "Task Size",
         "plan_required": None,
         "reset_time": None,
         "current_plan": "pro",
@@ -1046,6 +1048,7 @@ async def test_a_monthly_stop_card_names_the_monthly_wall_and_the_day_it_resets(
 
     assert frames[0]["tool_data"]["data"] == {
         "feature": "monthly_usage",
+        "feature_title": "Monthly Usage",
         "plan_required": None,
         "reset_time": reset_at.isoformat(),
         "current_plan": "pro",
