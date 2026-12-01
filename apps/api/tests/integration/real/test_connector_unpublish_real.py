@@ -17,7 +17,7 @@ from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import IntegrationUpdate
 from app.services.connectors.connect import connect_connector
 from app.services.connectors.crud import define_connector
-from app.services.connectors.runner import RunOutcome, RunRequest, RunResult
+from app.services.connectors.runner import RunnerKind, RunOutcome, RunRequest, RunResult
 from app.services.connectors.service import ConnectorNotFoundError, load_connector
 from app.services.integrations.custom_crud import delete_custom_integration
 from app.services.integrations.integration_connection_service import disconnect_integration
@@ -34,6 +34,8 @@ EDITED = make_connector_spec(
 
 
 class _Runner:
+    kind = RunnerKind.DOCKER
+
     async def run(self, request: RunRequest) -> RunResult:
         return RunResult(
             outcome=RunOutcome.OK, exit_code=0, stdout='{"login":"octocat"}', stderr=""

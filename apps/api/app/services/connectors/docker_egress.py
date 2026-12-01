@@ -79,13 +79,15 @@ def _host_acl(name: str, hosts: tuple[str, ...]) -> str:
 
 def _access_lines(rules: EgressRules) -> list[str]:
     """Return the http_access rules, most specific refusal first."""
-    lines: list[str] = []
     target = "" if rules.any_host else " allowed_hosts"
-    if rules.denied_ranges:
-        lines += [
+    lines = (
+        [
             f"acl denied_addresses dst {' '.join(rules.denied_ranges)}",
             "http_access deny denied_addresses",
         ]
+        if rules.denied_ranges
+        else []
+    )
     if rules.hosts and not rules.any_host:
         lines.append(_host_acl("allowed_hosts", rules.hosts))
     if rules.hosts or rules.any_host:

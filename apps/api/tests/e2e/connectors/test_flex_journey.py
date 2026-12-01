@@ -144,10 +144,18 @@ async def test_a_users_own_host_is_reached_by_their_calls_alone_and_only_at_an_a
     reached = [(r["host"], r["authed"]) for r in sim.requests("gitlab")]
     assert reached == [(GITLAB_OWN_HOST, True), (GITLAB_OWN_HOST, True)]
 
-    # DNS rebinding: the name now points inside. The call is refused before a runner exists.
+    # DNS rebinding: the name now points inside. GAIA Cloud refuses before a runner exists, and so
+    # does a self-host once one address is metadata.
     sim_dns[GITLAB_OWN_HOST] = ["203.0.114.7", "192.168.1.10"]
-    rebound = await _run(user_id, connector_id, case.read)
-    assert str(rebound.content).startswith(f"Not run: GAIA can't reach {GITLAB_OWN_HOST}")
+    with monkeypatch.context() as cloud:
+        cloud.setattr(settings, "ENV", DeploymentKind.PRODUCTION.value)
+        rebound = await _run(user_id, connector_id, case.read)
+    sim_dns[GITLAB_OWN_HOST] = ["192.168.1.10", "169.254.169.254"]
+    with monkeypatch.context() as selfhost:
+        selfhost.setattr(settings, "ENV", DeploymentKind.SELFHOST.value)
+        to_metadata = await _run(user_id, connector_id, case.read)
+    for refused_call in (rebound, to_metadata):
+        assert str(refused_call.content).startswith(f"Not run: GAIA can't reach {GITLAB_OWN_HOST}")
     assert len(sim.requests("gitlab")) == 2
 
     # Reconnected on gitlab.com itself, their calls no longer reach the host they left.

@@ -585,21 +585,25 @@ async def test_on_a_self_host_a_host_on_its_lan_runs(addresses: tuple[str, ...])
     await _run_on_host(*addresses)
 
 
-@pytest.mark.parametrize("deployment", ["cloud", "selfhost"])
+@pytest.mark.parametrize(
+    ("deployment", "rule"),
+    [("cloud", "a public https host"), ("selfhost", "an https host this server can reach")],
+)
 @pytest.mark.parametrize(
     "addresses",
     [("169.254.169.254",), ("fd00:ec2::254",), ("192.168.1.10", "169.254.169.254"), ("fe80::1",)],
 )
 async def test_a_host_at_a_metadata_or_link_local_address_never_runs_on_any_deployment(
-    addresses: tuple[str, ...], deployment: str, request: pytest.FixtureRequest
+    addresses: tuple[str, ...], deployment: str, rule: str, request: pytest.FixtureRequest
 ) -> None:
     request.getfixturevalue(deployment)
 
     with pytest.raises(InvalidConnectorKeyError) as refused:
         await _run_on_host(*addresses)
 
-    assert str(refused.value).startswith("GAIA can't reach gitlab.mycompany.com: it must be ")
-    assert "refusing to connect to" in str(refused.value)
+    assert str(refused.value).startswith(
+        f"GAIA can't reach gitlab.mycompany.com: it must be {rule} (refusing to connect to "
+    )
 
 
 async def test_a_host_that_does_not_resolve_never_runs() -> None:
