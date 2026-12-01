@@ -25,6 +25,8 @@ CLI_LOGIN_MAX_TIMEOUT_SECONDS: Final = 900
 # How long a finished login's state stays readable, so the card can show how it ended.
 CLI_LOGIN_RESULT_TTL_SECONDS: Final = 300
 CLI_LOGIN_CACHE_PREFIX: Final = "connector_login"
+# The worker job that sends a chat user their way to connect a connector.
+CONNECTOR_CHAT_CONNECT_TASK: Final = "connector_chat_connect"
 # Where a login's second run takes the code the provider showed (flyctl auth login --code {code}).
 LOGIN_CODE_PLACEHOLDER: Final = "{code}"
 # A login's runner outlives the login's own deadline by this much, so GAIA ends it, not the runner.

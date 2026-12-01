@@ -268,18 +268,31 @@ def _login_args(value: list[str]) -> list[str]:
 LoginArgs = Annotated[list[str], Field(min_length=1, max_length=12), AfterValidator(_login_args)]
 
 
-class CodeViaStdin(BaseModel):
-    """The CLI asks for the code on its stdin (gcloud auth login --no-launch-browser)."""
+class _CodeEntry(BaseModel):
+    """What every way of typing the provider's code into a CLI shares: the code's own shape."""
 
     model_config = ConfigDict(extra="forbid")
+
+    code_pattern: str | None = Field(
+        default=None,
+        max_length=300,
+        description="Regex the whole code matches: a chat reply is taken as the code only if it does",
+    )
+
+    @field_validator("code_pattern")
+    @classmethod
+    def _code_shape(cls, value: str | None) -> str | None:
+        return None if value is None else _compiled(value, 0)
+
+
+class CodeViaStdin(_CodeEntry):
+    """The CLI asks for the code on its stdin (gcloud auth login --no-launch-browser)."""
 
     via: Literal["stdin"]
 
 
-class CodeViaArgs(BaseModel):
+class CodeViaArgs(_CodeEntry):
     """A second run of the command takes the code, while the first waits (flyctl auth login --code)."""
-
-    model_config = ConfigDict(extra="forbid")
 
     via: Literal["args"]
     args: LoginArgs = Field(description="Args of the second run; one of them holds {code}")
