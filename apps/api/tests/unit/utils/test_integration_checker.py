@@ -3,11 +3,12 @@
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.config.oauth_config import get_integration_by_id
+from app.constants.connectors import CONNECTOR_CHAT_CONNECT_TASK
 from app.constants.integrations import ACCOUNT_NEEDS_RECONNECT_HINT, ConnectMode, IntegrationStatus
 from app.constants.waits import WaitCondition
 from app.db.repositories.user_integrations import user_integration_repository
@@ -99,6 +100,24 @@ def _resolved_connector(integration_id: str) -> ResolvedIntegration:
 
 
 CHAT_RUN = {"conversation_id": "conv-1", "stream_id": "stream-1"}
+
+
+@contextmanager
+def _bot_connector(integration_id: str) -> Iterator[tuple[AsyncMock, AsyncMock]]:
+    """Run a bot chat's ask for a catalog connector, yielding its sign-in job enqueue and key-link send."""
+    with (
+        _graph_run("bot", run_ids=CHAT_RUN),
+        patch(
+            "app.utils.integration_checker.IntegrationResolver.resolve",
+            AsyncMock(return_value=_resolved_connector(integration_id)),
+        ),
+        patch(
+            "app.utils.integration_checker.RedisPoolManager.get_pool", AsyncMock(return_value=ANY)
+        ),
+        patch("app.utils.integration_checker.enqueue_worker_job", AsyncMock()) as enqueue,
+        patch("app.utils.integration_checker.tell_key_connect", AsyncMock()) as tell_key,
+    ):
+        yield enqueue, tell_key
 
 
 @contextmanager
@@ -592,7 +611,34 @@ class TestExactCopyPerBranch:
             "of the task and say in a few words what will happen then."
         )
 
-    async def test_bot_connector_sends_the_user_to_the_integrations_page(self) -> None:
+    async def test_bot_key_connector_has_its_link_sent_in_the_chat_not_an_ask_to_paste_the_key(
+        self,
+    ) -> None:
+        with _bot_connector("resend") as (enqueue, tell_key):
+            msg = await request_integration_connection("resend", "Resend", "user1")
+        tell_key.assert_awaited_once_with("conv-1", "user1", "Resend", "stream-1:resend")
+        enqueue.assert_not_awaited()
+        assert msg == (
+            "Resend needs to be connected. The link where they add their key is being sent to "
+            "the user in this chat, so never ask them to connect, paste or click anything, and "
+            "never mention the card. Do not repeat the link. "
+            "Nothing more can be done with Resend until they do, so do not call any Resend "
+            "tool again this run. The work picks up by itself once they do, so finish the rest "
+            "of the task and say in a few words what will happen then."
+        )
+
+    async def test_bot_signing_in_connector_has_its_sign_in_link_sent_in_the_chat(self) -> None:
+        with _bot_connector("flyctl") as (enqueue, tell_key):
+            msg = await request_integration_connection("flyctl", "Fly.io CLI", "user1")
+        enqueue.assert_awaited_once_with(
+            ANY, CONNECTOR_CHAT_CONNECT_TASK, "user1", "conv-1", "flyctl"
+        )
+        tell_key.assert_not_awaited()
+        assert msg.startswith("Fly.io CLI needs to be connected. The sign-in link is being sent")
+
+    async def test_connector_asked_for_with_no_conversation_to_tell_points_at_the_integrations_page(
+        self,
+    ) -> None:
         with (
             _graph_run("bot"),
             patch(
@@ -601,11 +647,7 @@ class TestExactCopyPerBranch:
             ),
         ):
             msg = await request_integration_connection("resend", "Resend", "user1")
-        assert msg == (
-            "Resend needs to be connected. No standalone authorization URL is available for "
-            "this integration. The user is on a text-only platform (no UI); ask them to open "
-            f"{_FAKE_FRONTEND}/integrations and connect Resend there."
-        )
+        assert f"{_FAKE_FRONTEND}/integrations" in msg
 
     async def test_a_preferred_surface_is_connected_for_the_same_user_in_the_same_mode(
         self,

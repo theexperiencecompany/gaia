@@ -26,6 +26,7 @@ from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
 from app.services.bot_service import BotService, charge_bot_turn
 from app.services.bot_token_service import create_bot_session_token
+from app.services.connectors.chat_connect import take_login_reply
 from app.services.conversation.bot_followers import follow_start
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
@@ -242,6 +243,11 @@ async def submit_bot_message(body: BotChatRequest, user: AuthenticatedUser) -> B
     message_id = (
         f"{platform}:{body.platform_message_id}" if body.platform_message_id else uuid4().hex
     )
+    # A code pasted for a waiting sign-in goes to that sign-in: never logged as a message, never the model.
+    told = None if body.file_ids else await take_login_reply(conversation_id, user_id, body.message)
+    if told is not None:
+        reply = MessageAccepted(conversation_id=conversation_id, message_id=message_id, seq=told)
+        return await _bot_accepted(body, user_id, reply)
     with turn_step(TurnStep.CHARGE):
         await charge_bot_turn(user_id)
     # Only once admitted: prep spends provider calls, and overlaps the accept below.
@@ -264,12 +270,19 @@ async def submit_bot_message(body: BotChatRequest, user: AuthenticatedUser) -> B
                 is_retry=False,
             ),
         )
+    return await _bot_accepted(body, user_id, sent.accepted)
+
+
+async def _bot_accepted(
+    body: BotChatRequest, user_id: str, accepted: MessageAccepted
+) -> BotMessageAccepted:
+    """Return what a bot follows an accepted message with: its session token and where the follow starts."""
     token = create_bot_session_token(
-        user_id=user_id, platform=platform, platform_user_id=body.platform_user_id
+        user_id=user_id, platform=body.platform, platform_user_id=body.platform_user_id
     )
-    start = await follow_start(conversation_id, sent.accepted.seq)
+    start = await follow_start(accepted.conversation_id, accepted.seq)
     return BotMessageAccepted(
-        **sent.accepted.model_dump(),
+        **accepted.model_dump(),
         session_token=token,
         after_seq=start.delivered_seq,
         partial_reply=start.partial_reply,

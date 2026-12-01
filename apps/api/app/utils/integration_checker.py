@@ -13,6 +13,7 @@ it is told to record the gap and carry on.
 """
 
 from typing import Literal, NamedTuple
+from uuid import uuid4
 
 from langgraph.config import get_config
 
@@ -20,7 +21,7 @@ from app.agents.tools.run_record import block_integration, is_integration_blocke
 from app.config.oauth_config import get_integration_by_id, integrations_for_provider
 from app.config.settings import settings
 from app.constants.chat import INTEGRATION_CONNECTION_CARD
-from app.constants.connectors import MANAGED_BY_CONNECTOR
+from app.constants.connectors import CONNECTOR_CHAT_CONNECT_TASK, MANAGED_BY_CONNECTOR
 from app.constants.integrations import (
     ACCOUNT_NEEDS_RECONNECT_HINT,
     MANAGED_BY_MCP,
@@ -45,12 +46,15 @@ from app.models.integration_models import IntegrationAccount
 from app.models.oauth_models import OAuthIntegration
 from app.models.tool_card_registry import tool_card
 from app.services.connect_link_service import build_connect_link_url
+from app.services.connectors.chat_notice import tell_key_connect
 from app.services.conversation.integration_log import record_integration_needed
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.surface_choice import preferred_surface
 from app.services.mcp.mcp_client import get_mcp_client
 from app.services.mcp.mcp_oauth import build_oauth_auth_url
 from app.services.wait_service import wait_for_user
+from app.utils.redis_utils import RedisPoolManager
+from app.workers.queue import enqueue_worker_job
 from shared.py.wide_events import log
 
 
@@ -83,6 +87,7 @@ class _StandaloneAuth(NamedTuple):
     kind: Literal["oauth", "token_only", "unavailable", "connector", "not_mcp"]
     url: str | None = None
     card_offer: str | None = None
+    connector: ConnectorSpec | None = None
 
 
 def _key_labels(method: KeyAuth) -> str:
@@ -121,7 +126,9 @@ async def _standalone_mcp_auth(
             and resolved.connector_config is not None
         ):
             return _StandaloneAuth(
-                kind="connector", card_offer=_connector_card_offer(resolved.connector_config)
+                kind="connector",
+                card_offer=_connector_card_offer(resolved.connector_config),
+                connector=resolved.connector_config,
             )
         if resolved is None or resolved.managed_by != MANAGED_BY_MCP or resolved.mcp_config is None:
             return _StandaloneAuth(kind="not_mcp")
@@ -227,6 +234,9 @@ class _Prompt(NamedTuple):
     account: IntegrationAccount | None
     auth: _StandaloneAuth
     integrations_url: str
+    conversation_id: str | None
+    # Names this run's ask, so a replayed tool call tells the user once.
+    ask_id: str
 
 
 def _background_message(prompt: _Prompt) -> str:
@@ -260,17 +270,20 @@ def _background_message(prompt: _Prompt) -> str:
 _NO_ASK = "never ask them to connect, paste or click anything, and never mention the card."
 
 
-def _ui_message(prompt: _Prompt) -> str:
-    """Point at the card a UI client renders, relaying any standalone URL, and end the integration's part of the run."""
-    ask = prompt.ask
-    # The run that showed the card cannot succeed with this integration: the
-    # user's click starts a new turn, so retrying here only stacks failures.
-    stop = (
-        f"Nothing more can be done with {prompt.integration_name} until they do, so do not "
-        f"call any {prompt.integration_name} tool again this run. The work picks up by itself "
+def _stop_note(integration_name: str) -> str:
+    """Tell the agent to end the integration's part of the run: the user's action starts a new turn."""
+    return (
+        f"Nothing more can be done with {integration_name} until they do, so do not "
+        f"call any {integration_name} tool again this run. The work picks up by itself "
         "once they do, so finish the rest of the task and say in a few words what will happen "
         "then."
     )
+
+
+def _ui_message(prompt: _Prompt) -> str:
+    """Point at the card a UI client renders, relaying any standalone URL, and end the integration's part of the run."""
+    ask = prompt.ask
+    stop = _stop_note(prompt.integration_name)
     if prompt.auth.kind == "oauth" and prompt.auth.url:
         return (
             f"{ask.lead} A {ask.button} has been shown to the user, and a standalone "
@@ -300,6 +313,34 @@ def _ui_message(prompt: _Prompt) -> str:
     )
 
 
+async def _offer_connector_in_chat(
+    prompt: _Prompt, spec: ConnectorSpec, conversation_id: str
+) -> str:
+    """Send the chat user their way to connect a connector, and tell the agent not to repeat it.
+
+    The key page's link goes now, ahead of the run's end. A CLI sign-in takes seconds to
+    produce its link, so a worker job starts it and tells it as it comes.
+    """
+    if isinstance(spec.auth[0], CliLoginAuth):
+        await enqueue_worker_job(
+            await RedisPoolManager.get_pool(),
+            CONNECTOR_CHAT_CONNECT_TASK,
+            prompt.user_id,
+            conversation_id,
+            prompt.integration_id,
+        )
+        sent = "sign-in link"
+    else:
+        await tell_key_connect(
+            conversation_id, prompt.user_id, prompt.integration_name, prompt.ask_id
+        )
+        sent = "link where they add their key"
+    return (
+        f"{prompt.ask.lead} The {sent} is being sent to the user in this chat, so "
+        f"{_NO_ASK} Do not repeat the link. {_stop_note(prompt.integration_name)}"
+    )
+
+
 async def _text_only_message(prompt: _Prompt) -> str:
     """Inline what a bot user needs: the login-free connect link or the integrations page."""
     ask = prompt.ask
@@ -311,6 +352,10 @@ async def _text_only_message(prompt: _Prompt) -> str:
             f"{prompt.integration_name} there."
         )
     if prompt.auth.kind == "connector":
+        if prompt.auth.connector is not None and prompt.conversation_id is not None:
+            return await _offer_connector_in_chat(
+                prompt, prompt.auth.connector, prompt.conversation_id
+            )
         return (
             f"{ask.lead} No standalone authorization URL is available for this integration. "
             f"The user is on a text-only platform (no UI); ask them to open "
@@ -433,6 +478,8 @@ async def request_integration_connection(
         account=account,
         auth=auth,
         integrations_url=integrations_url,
+        conversation_id=run.conversation_id if run else None,
+        ask_id=f"{run.stream_id}:{integration_id}" if run and run.stream_id else uuid4().hex,
     )
 
     if background:
