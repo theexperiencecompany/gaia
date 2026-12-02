@@ -58,7 +58,7 @@ jobs:
     concurrency:
       group: deploy-web-production
       cancel-in-progress: false
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
     outputs:
       stale: ${{ steps.freshness.outputs.stale }}
       tip: ${{ steps.freshness.outputs.tip }}

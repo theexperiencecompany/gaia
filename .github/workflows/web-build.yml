@@ -12,7 +12,9 @@ on:
 jobs:
   cf-build:
     name: cf-build
-    runs-on: ubuntu-24.04
+    # A master push builds the bundle deploy-web ships: the deploy runner, so it
+    # never queues behind PR work. PRs stay on the free GitHub-hosted runners.
+    runs-on: ${{ (github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && vars.CI_DEPLOY_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 15
     # The public build values (vars.NEXT_PUBLIC_*) live on the production
     # environment, so only the build a master push deploys bakes them in; a PR
