@@ -1,6 +1,8 @@
 """The vault REST routes: status codes, the service calls each makes, and the events each emits."""
 
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from httpx import AsyncClient
@@ -20,6 +22,7 @@ from app.services.vault.kinds import kind_specs
 from app.services.vault.request_links import SecretRequestNotFoundError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.vault import VaultGrantRevoked, VaultItemDeleted
+from tests.helpers import captured_wide_event
 
 BASE = "/api/v1/vault"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -54,6 +57,13 @@ def _preview() -> SecretRequestPreview:
 
 
 @pytest.fixture
+async def event() -> AsyncIterator[dict[str, Any]]:
+    """Yield the wide event the request writes, live until the response is back."""
+    async with captured_wide_event() as fields:
+        yield fields
+
+
+@pytest.fixture
 def capture_event():
     with patch(f"{MODULE}.capture") as captured:
         yield captured
@@ -68,7 +78,7 @@ def capture_saved():
 class TestListItems:
     @patch(f"{MODULE}.list_items", new_callable=AsyncMock)
     async def test_lists_the_callers_items_with_the_kinds_forms(
-        self, mock_list: AsyncMock, client: AsyncClient
+        self, mock_list: AsyncMock, client: AsyncClient, event: dict[str, Any]
     ) -> None:
         mock_list.return_value = [_item()]
 
@@ -79,12 +89,18 @@ class TestListItems:
         assert [i["id"] for i in body["items"]] == ["item-1"]
         assert [k["kind"] for k in body["kinds"]] == [s.kind.value for s in kind_specs()]
         mock_list.assert_awaited_once_with(USER_ID)
+        assert event["user"] == {"id": USER_ID}
+        assert event["vault"] == {"operation": "list", "count": 1}
 
 
 class TestCreateItem:
     @patch(f"{MODULE}.create_item", new_callable=AsyncMock)
     async def test_a_saved_item_answers_201_and_counts_one_settings_save(
-        self, mock_create: AsyncMock, client: AsyncClient, capture_saved: MagicMock
+        self,
+        mock_create: AsyncMock,
+        client: AsyncClient,
+        capture_saved: MagicMock,
+        event: dict[str, Any],
     ) -> None:
         item = _item()
         mock_create.return_value = item
@@ -101,6 +117,8 @@ class TestCreateItem:
         assert isinstance(sent[1], CreateVaultItemRequest)
         assert sent[1].name == "Github"
         capture_saved.assert_called_once_with(USER_ID, item, via="settings", replaced=False)
+        assert event["user"] == {"id": USER_ID}
+        assert event["vault"] == {"operation": "create", "kind": "api_key", "item_id": "item-1"}
 
     @patch(f"{MODULE}.create_item", new_callable=AsyncMock)
     async def test_an_invalid_item_is_a_400_with_the_reason_and_no_event(
@@ -120,7 +138,11 @@ class TestCreateItem:
 class TestUpdateItem:
     @patch(f"{MODULE}.update_item", new_callable=AsyncMock)
     async def test_replacing_the_secret_counts_a_replaced_save(
-        self, mock_update: AsyncMock, client: AsyncClient, capture_saved: MagicMock
+        self,
+        mock_update: AsyncMock,
+        client: AsyncClient,
+        capture_saved: MagicMock,
+        event: dict[str, Any],
     ) -> None:
         item = _item("Renamed")
         mock_update.return_value = item
@@ -133,6 +155,8 @@ class TestUpdateItem:
         assert (user_id, item_id) == (USER_ID, "item-1")
         assert isinstance(payload, UpdateVaultItemRequest)
         capture_saved.assert_called_once_with(USER_ID, item, via="settings", replaced=True)
+        assert event["user"] == {"id": USER_ID}
+        assert event["vault"] == {"operation": "update", "item_id": "item-1", "replaced": True}
 
     @patch(f"{MODULE}.update_item", new_callable=AsyncMock)
     async def test_a_rename_alone_counts_no_save(
@@ -173,7 +197,11 @@ class TestUpdateItem:
 class TestDeleteItem:
     @patch(f"{MODULE}.delete_item", new_callable=AsyncMock)
     async def test_a_deleted_item_answers_204_and_counts_its_kind(
-        self, mock_delete: AsyncMock, client: AsyncClient, capture_event: MagicMock
+        self,
+        mock_delete: AsyncMock,
+        client: AsyncClient,
+        capture_event: MagicMock,
+        event: dict[str, Any],
     ) -> None:
         mock_delete.return_value = VaultItemKind.LOGIN
 
@@ -183,6 +211,8 @@ class TestDeleteItem:
         assert resp.content == b""
         mock_delete.assert_awaited_once_with(USER_ID, "item-1")
         capture_event.assert_called_once_with(UserId(USER_ID), VaultItemDeleted(kind="login"))
+        assert event["user"] == {"id": USER_ID}
+        assert event["vault"] == {"operation": "delete", "item_id": "item-1", "kind": "login"}
 
     @patch(f"{MODULE}.delete_item", new_callable=AsyncMock)
     async def test_an_item_that_is_not_the_callers_is_a_404_and_counts_nothing(
@@ -200,7 +230,11 @@ class TestDeleteItem:
 class TestRevokeGrant:
     @patch(f"{MODULE}.revoke_grant", new_callable=AsyncMock)
     async def test_a_revoked_grant_answers_204_and_counts_its_kind(
-        self, mock_revoke: AsyncMock, client: AsyncClient, capture_event: MagicMock
+        self,
+        mock_revoke: AsyncMock,
+        client: AsyncClient,
+        capture_event: MagicMock,
+        event: dict[str, Any],
     ) -> None:
         mock_revoke.return_value = VaultItemKind.API_KEY
 
@@ -209,6 +243,8 @@ class TestRevokeGrant:
         assert resp.status_code == 204
         mock_revoke.assert_awaited_once_with(USER_ID, 7)
         capture_event.assert_called_once_with(UserId(USER_ID), VaultGrantRevoked(kind="api_key"))
+        assert event["user"] == {"id": USER_ID}
+        assert event["vault"] == {"operation": "revoke", "grant_id": 7, "kind": "api_key"}
 
     @patch(f"{MODULE}.revoke_grant", new_callable=AsyncMock)
     async def test_a_grant_that_is_not_the_callers_is_a_404_and_counts_nothing(
@@ -227,7 +263,11 @@ class TestSecretRequestPreview:
     @patch(f"{MODULE}.preview", new_callable=AsyncMock)
     @patch(f"{MODULE}.owned_request", new_callable=AsyncMock)
     async def test_the_owner_sees_the_requests_preview(
-        self, mock_owned: AsyncMock, mock_preview: AsyncMock, client: AsyncClient
+        self,
+        mock_owned: AsyncMock,
+        mock_preview: AsyncMock,
+        client: AsyncClient,
+        event: dict[str, Any],
     ) -> None:
         mock_owned.return_value = MagicMock()
         mock_preview.return_value = _preview()
@@ -238,6 +278,8 @@ class TestSecretRequestPreview:
         assert resp.json()["request_id"] == "req-1"
         mock_owned.assert_awaited_once_with(USER_ID, "req-1")
         mock_preview.assert_awaited_once_with(mock_owned.return_value)
+        assert event["user"] == {"id": USER_ID}
+        assert event["vault"] == {"operation": "request_preview", "request_kind": "vault_item"}
 
     @patch(f"{MODULE}.owned_request", new_callable=AsyncMock)
     async def test_another_users_or_a_spent_request_is_a_404(
@@ -255,7 +297,11 @@ class TestOpenSecretLink:
     @patch(f"{MODULE}.preview", new_callable=AsyncMock)
     @patch(f"{MODULE}.open_link", new_callable=AsyncMock)
     async def test_opening_a_link_spends_it_and_shows_the_request(
-        self, mock_open: AsyncMock, mock_preview: AsyncMock, client: AsyncClient
+        self,
+        mock_open: AsyncMock,
+        mock_preview: AsyncMock,
+        client: AsyncClient,
+        event: dict[str, Any],
     ) -> None:
         mock_open.return_value = MagicMock()
         mock_preview.return_value = _preview()
@@ -266,6 +312,8 @@ class TestOpenSecretLink:
         assert resp.json()["title"] == "Save Github"
         mock_open.assert_awaited_once_with(USER_ID, "abc123")
         mock_preview.assert_awaited_once_with(mock_open.return_value)
+        assert event["user"] == {"id": USER_ID}
+        assert event["vault"] == {"operation": "link_open", "request_kind": "vault_item"}
 
     @patch(f"{MODULE}.open_link", new_callable=AsyncMock)
     async def test_a_link_that_is_not_the_callers_or_is_spent_is_a_404(
@@ -283,7 +331,11 @@ class TestSubmitSecretRequest:
     @patch(f"{MODULE}.submit", new_callable=AsyncMock)
     @patch(f"{MODULE}.owned_request", new_callable=AsyncMock)
     async def test_the_values_and_the_host_confirmation_reach_the_save(
-        self, mock_owned: AsyncMock, mock_submit: AsyncMock, client: AsyncClient
+        self,
+        mock_owned: AsyncMock,
+        mock_submit: AsyncMock,
+        client: AsyncClient,
+        event: dict[str, Any],
     ) -> None:
         pending = MagicMock()
         pending.target.kind = SecretRequestKind.VAULT_ITEM
@@ -303,6 +355,12 @@ class TestSubmitSecretRequest:
         assert saved_to is pending
         assert values["secret"].get_secret_value() == "ghp_x"
         assert mock_submit.await_args.kwargs == {"add_hosts": True}
+        assert event["user"] == {"id": USER_ID}
+        assert event["vault"] == {
+            "operation": "request_submit",
+            "request_kind": "vault_item",
+            "outcome": "saved",
+        }
 
     @patch(f"{MODULE}.submit", new_callable=AsyncMock)
     @patch(f"{MODULE}.owned_request", new_callable=AsyncMock)

@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from pydantic import BaseModel
 import pytest
@@ -11,7 +11,7 @@ from app.constants.one_time_links import OneTimeLinkKind
 from app.constants.vault import SECRET_REQUEST_TTL_SECONDS, VaultItemKind
 from app.db.repositories.one_time_links import one_time_link_repository
 from app.models.secret_request_models import SecretLinkBinding, SecretRequest
-from app.schemas.vault import VaultItemTarget
+from app.schemas.vault import ConnectorKeyTarget, VaultItemTarget
 from app.services.vault import request_links
 from app.services.vault.request_links import (
     SecretRequestNotFoundError,
@@ -19,6 +19,7 @@ from app.services.vault.request_links import (
     open_link,
     open_request,
     owned_request,
+    send_connect_secret_link,
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.vault import VaultSecretRequested
@@ -226,3 +227,28 @@ async def test_a_link_to_a_request_already_saved_opens_nothing_and_stays_unspent
     with pytest.raises(SecretRequestNotFoundError, match="^req-1$"):
         await open_link(USER, code)
     assert code in links.codes
+
+
+async def test_a_chat_user_is_sent_the_link_to_the_request_opened_for_their_integration(
+    redis: _Redis, links: _Links
+) -> None:
+    target = ConnectorKeyTarget(integration_id="github")
+    with (
+        patch.object(request_links, "capture", MagicMock()),
+        patch.object(request_links, "tell_secret_link", AsyncMock()) as told,
+    ):
+        await send_connect_secret_link(
+            target,
+            user_id=USER,
+            conversation_id="conv-1",
+            integration_name="GitHub",
+            ask_id="ask-1",
+        )
+
+    [(request, _)] = redis.requests.values()
+    assert (request.target, request.user_id, request.by_link) == (target, USER, True)
+    assert (request.reason, request.conversation_id) == ("to connect GitHub to GAIA", "conv-1")
+    [code] = links.codes
+    told.assert_awaited_once_with(
+        "conv-1", USER, "Connect GitHub", "ask-1", f"https://web.test/secret/{code}"
+    )
