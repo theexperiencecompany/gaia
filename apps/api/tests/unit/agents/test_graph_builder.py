@@ -19,6 +19,7 @@ from app.agents.core.nodes.drain_conversation_log import drain_conversation_log_
 from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_node
 from app.agents.middleware.factory import SubagentStackOptions
 from app.agents.middleware.subagent import SubagentMiddleware
+from app.constants.browser_native import NativeBrowserTool
 from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
 from app.constants.general import FINISH_TASK_NAME
 
@@ -694,6 +695,8 @@ class TestBuildExecutorGraph:
                 "get_user_instructions",
                 "update_user_instructions",
                 "browser_task",
+                *NativeBrowserTool,
+                "search_memory",
                 "create_artifact",
                 "read_run_record",
                 "write_playbook",

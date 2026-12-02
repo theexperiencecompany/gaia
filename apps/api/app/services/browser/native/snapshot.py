@@ -38,6 +38,13 @@ def _tabs_line(page: PageRead) -> str | None:
     return "Tabs: " + "; ".join(tabs)
 
 
+def _values_line(page: PageRead) -> list[str]:
+    if not page.field_values:
+        return []
+    filled = "; ".join(f"{field.label} = {field.value}" for field in page.field_values)
+    return [f"Filled now: {filled}"]
+
+
 def render_snapshot(page: PageRead, secrets: RunSecrets) -> str:
     """Return the page between snapshot tags, secrets masked."""
     elements = page.elements
@@ -49,6 +56,7 @@ def render_snapshot(page: PageRead, secrets: RunSecrets) -> str:
         f"URL: {page.url}",
         *(line for line in (_tabs_line(page), _scroll_line(page)) if line),
         *(f"Dialog closed: {message}" for message in page.dialogs),
+        *_values_line(page),
         "Elements ([n] is the number to act on; indented lines belong to the element above):",
         elements or "(no interactive elements: the page may still be loading)",
         SNAPSHOT_END_MARKER,

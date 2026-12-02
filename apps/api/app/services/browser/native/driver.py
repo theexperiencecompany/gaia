@@ -11,13 +11,17 @@ from __future__ import annotations
 import base64
 from collections.abc import Mapping
 from dataclasses import dataclass
+import shutil
+import tempfile
 
 from browser_use.browser.events import BrowserConnectedEvent, NavigationCompleteEvent
 from browser_use.browser.views import BrowserStateSummary
 from browser_use.dom.views import EnhancedDOMTreeNode, NodeType
+from browser_use.filesystem.file_system import FileSystem
 from cdp_use.cdp.page.commands import CaptureScreenshotParameters, GetLayoutMetricsReturns
 from cdp_use.cdp.runtime.commands import EvaluateReturns
 from cdp_use.cdp.runtime.types import RemoteObject
+from pydantic import BaseModel, TypeAdapter
 
 from app.constants.browser import BrowserEngine
 from app.constants.browser_native import BROWSER_NATIVE_SHOT_QUALITY, BROWSER_NATIVE_SHOT_WIDTH
@@ -41,6 +45,25 @@ _SHORT_FORM_MAX_FIELDS = 3
 #: Attributes worth naming an otherwise-unlabelled control by, in the order a person would
 #: recognise it. `value` covers <input type="submit" value="Submit">.
 _LABEL_ATTRIBUTES = ("aria-label", "value", "title", "placeholder", "alt", "name", "id")
+_FILES_PREFIX = "gaia-native-browser-"
+#: How much of one field's value a snapshot shows.
+_FIELD_VALUE_CHARS = 80
+# Every visible, enabled control holding a value or a tick, labelled as a person reads it.
+_FIELD_VALUES_SCRIPT = f"""(() => {{
+  const shown = el => {{ const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; }};
+  const label = el => ((el.labels && el.labels[0] && el.labels[0].innerText) ||
+    el.getAttribute('aria-label') || el.placeholder || el.name || el.id || el.tagName).trim();
+  return [...document.querySelectorAll('input, select, textarea')]
+    .filter(el => el.type !== 'hidden' && !el.disabled && shown(el))
+    .map(el => {{
+      const tick = el.type === 'checkbox' || el.type === 'radio';
+      const value = tick ? (el.checked ? 'ticked' : '') :
+        el.tagName === 'SELECT' ? (el.selectedOptions[0] ? el.selectedOptions[0].text : '') :
+        (el.type === 'password' && el.value ? '(set)' : el.value);
+      return {{label: label(el), value: String(value || '').slice(0, {_FIELD_VALUE_CHARS})}};
+    }})
+    .filter(field => field.value);
+}})()"""
 #: A tab's id as the switch and close actions take it: Browser-Use's last four of the target id.
 _TAB_ID_CHARS = 4
 
@@ -70,6 +93,16 @@ class Tab:
     title: str
 
 
+class FieldValue(BaseModel):
+    """What a form control holds now: Browser-Use's element list shows a field, never what was typed in it."""
+
+    label: str
+    value: str
+
+
+_FIELD_VALUES: TypeAdapter[list[FieldValue]] = TypeAdapter(list[FieldValue])
+
+
 @dataclass(frozen=True)
 class PageRead:
     """The page as one read saw it; elements is Browser-Use's numbered list."""
@@ -82,6 +115,8 @@ class PageRead:
     screens_below: float | None
     elements: str
     dialogs: tuple[str, ...]
+    #: Every visible control with a value or a tick, as it stands now.
+    field_values: tuple[FieldValue, ...]
 
 
 @dataclass(frozen=True)
@@ -167,7 +202,7 @@ def page_element(node: EnhancedDOMTreeNode) -> PageElement:
     )
 
 
-def _page_read(state: BrowserStateSummary) -> PageRead:
+def _page_read(state: BrowserStateSummary, field_values: list[FieldValue]) -> PageRead:
     info = state.page_info
     height = info.viewport_height if info is not None and info.viewport_height > 0 else None
     return PageRead(
@@ -181,6 +216,7 @@ def _page_read(state: BrowserStateSummary) -> PageRead:
         screens_below=info.pixels_below / height if info is not None and height else None,
         elements=state.dom_state.llm_representation(),
         dialogs=tuple(state.closed_popup_messages),
+        field_values=tuple(field_values),
     )
 
 
@@ -191,6 +227,8 @@ class PageDriver:
         self._session = session
         self._engine = engine
         self._tools = GaiaTools(fill_required=None)
+        #: Where Browser-Use's page reads (extract) keep what they read; removed on disconnect.
+        self._files = FileSystem(tempfile.mkdtemp(prefix=_FILES_PREFIX), create_default_files=False)
         self.stalls = StalledLoads(session)
 
     @classmethod
@@ -211,11 +249,14 @@ class PageDriver:
     async def disconnect(self) -> None:
         """Close this connection, leaving the host context open."""
         self.stalls.close()
+        shutil.rmtree(self._files.base_dir)
         await self._session.stop()
 
     async def read(self) -> PageRead:
         """Read the page and number its elements: later element lookups refer to this read."""
-        return _page_read(await self._session.get_browser_state_summary(include_screenshot=False))
+        state = await self._session.get_browser_state_summary(include_screenshot=False)
+        values = _FIELD_VALUES.validate_python(await self.evaluate(_FIELD_VALUES_SCRIPT))
+        return _page_read(state, values)
 
     async def element(self, index: int) -> PageElement | None:
         node = await self._session.get_element_by_index(index)
@@ -236,6 +277,7 @@ class PageDriver:
             browser_session=self._session,
             page_extraction_llm=reader,
             sensitive_data=sensitive_data,
+            file_system=self._files,
         )
         return ActionOutcome(error=result.error, content=result.extracted_content)
 

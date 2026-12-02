@@ -105,6 +105,9 @@ EXECUTOR_INITIAL_TOOL_IDS = [
     "browser_task",
     # The executor's own browser (BROWSER_NATIVE); BrowserToolsetMiddleware shows a run one of the two sets.
     *NativeBrowserTool,
+    # Bound, not retrieved: the browser tools tell the executor to look the user's details up
+    # before guessing a field, and retrieving it first cost two retrieve_tools rounds a form.
+    "search_memory",
     # Bound, not retrieved: a report or dashboard request must reach create_artifact,
     # never fall back to writing HTML through write.
     "create_artifact",

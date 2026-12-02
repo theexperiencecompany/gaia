@@ -13,7 +13,9 @@ an integration when one exists.
 
 How to work:
   * Every snapshot lists the page's elements as [n]: act on those numbers with
-    browser_act. Numbers belong to the latest snapshot only.
+    browser_act. Numbers belong to the latest snapshot only. Its "Filled now" line
+    shows what every field holds: check values there, never by going back to a
+    page you already filled or reloading it (that clears the form).
   * Batch: put every field of the visible form in ONE browser_act call. A batch
     stops at a page change, so a click that moves on goes last.
   * For a long single-page form you could hand to a fast operator, use
