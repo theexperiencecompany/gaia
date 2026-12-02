@@ -18,6 +18,9 @@ RAN_AS_ACCOUNT_KEY = "ran_as_account"
 TICKET_APPROVE_NAME = "approve"
 TICKET_REVOKE_NAME = "revoke"
 TICKET_NAMES = frozenset({TICKET_APPROVE_NAME, TICKET_REVOKE_NAME})
+#: What a redeemed approve ticket answers before the approved tool's own output; the
+#: outcome review reads a started browser job through it.
+TICKET_EXECUTED_RECEIPT = "Executed '{approval_id}' ({action}): "
 
 # The args have their own budget inside the doc cap: an oversized schema sheds
 # description text, then nested depth, rather than eating the doc. Args must

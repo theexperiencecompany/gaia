@@ -1,0 +1,19 @@
+# A browser task approved in words on Telegram starts its browser run. Every
+# approved browser_task once failed at the redeem ("must always be invoked with a
+# full model ToolCall"), because it takes its own call id and the proxy ran it
+# with bare args; the reply then said the browser never opened.
+#
+#   mise dev --sim
+#   nx run bot-harness:sim -- run apps/bots/harness/scenarios/approval-browser-task.yaml
+name: approval browser task
+emulate: telegram
+user: bot-approval-browser-scenario@gaia.local
+askBefore: [browser_task]
+settleMs: 8000
+turns:
+  - send: 'sign me in [[tool:browser_task {"task":"Open the Wellfound login page and stop there.","start_url":"https://wellfound.com/login"}]] [[say:Browser started.]]'
+    expect:
+      - eventTypes: [awaiting-approval]
+  - send: "yes"
+    expect:
+      - excludes: ["InjectedToolCallId", "full model ToolCall", "Could not run"]

@@ -208,8 +208,6 @@ HIL_FALLBACK_TITLE_KEYS = ("title", "name", "summary", "subject")
 HIL_DEFAULT_CONFIRM = "go ahead"
 # Detail lines a card or prompt shows at most.
 HIL_DESCRIPTION_MAX_DETAILS = 3
-# A content preview is cut here, with an ellipsis.
-HIL_DESCRIPTION_PREVIEW_CHARS = 100
 # A plain value (an address, a title) is cut here.
 HIL_DESCRIPTION_VALUE_CHARS = 80
 # A list value shows this many items, then "and N more".

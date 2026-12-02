@@ -17,6 +17,7 @@ from app.constants.browser import (
     BROWSER_JOB_QUEUE,
     BROWSER_JOB_STOPPED_NOTICE,
     BROWSER_JOB_TASK,
+    BROWSER_STARTED_ACK,
     BrowserSessionStatus,
 )
 from app.constants.log_tags import LogTag
@@ -581,7 +582,7 @@ async def test_a_started_task_acks_at_once_and_folds_its_cards_into_this_turns_m
         out = await _start({"task": "x"}, config=UI_CONFIG)
 
     job_id = recorder.request.job_id
-    assert out == tool_mod._STARTED.format(job_id=job_id)
+    assert out == BROWSER_STARTED_ACK.format(job_id=job_id)
     assert recorder.released == []
     assert recorder.relays == [(job_id, "bot-msg-1")]
     assert recorder.followed == []
@@ -603,7 +604,7 @@ async def test_a_started_task_tells_the_executor_to_end_its_turn_instead_of_wait
 
     out = (await _start({"task": "x"}, config=UI_CONFIG)).lower()
 
-    assert "end your turn" in out
+    assert "call finish_task with outcome schedule" in out
     assert "do not check on it" in out
     assert "if you have already finished" not in out
 
