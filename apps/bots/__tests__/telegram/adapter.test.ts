@@ -184,10 +184,8 @@ import type { Message } from "@grammyjs/types";
 // From source, not the mocked barrel: GaiaApiError is the error class the real
 // link-code path branches on, and the mock does not re-export it.
 import { GaiaApiError } from "../../../../libs/shared/ts/src/bots/api";
-import {
-  extractTelegramMedia,
-  TelegramAdapter,
-} from "../../telegram/src/adapter";
+import { TelegramAdapter } from "../../telegram/src/adapter";
+import { extractTelegramMedia } from "../../telegram/src/inbound-media";
 import { captureBotEvents } from "../shared/helpers/capture-bot-event";
 import { pngHeader } from "../shared/helpers/png";
 import {
