@@ -210,9 +210,10 @@ async def test_a_use_needs_consent_unless_its_scope_already_has_a_grant_and_is_n
     monkeypatch.setattr(consent_module, "_has_grant", fake_has_grant)
     args = {
         "secrets": {
-            "a": {"item": "GitHub", "site": "github.com"},
-            "b": {"item": "Notes", "site": "any.io"},
-            "c": {"item": "Missing", "site": "github.com"},
+            "a": {"item": "Missing", "site": "github.com"},
+            "b": {"item": "GitHub", "site": "evil.io"},
+            "c": {"item": "GitHub", "site": "github.com"},
+            "d": {"item": "Notes", "site": "any.io"},
         }
     }
 
@@ -221,7 +222,7 @@ async def test_a_use_needs_consent_unless_its_scope_already_has_a_grant_and_is_n
     assert owed == [
         Consent("note-1", "Notes", VaultItemKind.NOTE, ONCE_SCOPE_PREFIX, VaultUseKind.BROWSER)
     ]
-    assert found == [("u1", "GitHub"), ("u1", "Notes"), ("u1", "Missing")]
+    assert found == [("u1", "Missing"), ("u1", "GitHub"), ("u1", "GitHub"), ("u1", "Notes")]
     assert granted == [("item-1", "github.com")]
 
 
