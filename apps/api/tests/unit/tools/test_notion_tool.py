@@ -29,14 +29,13 @@ from app.agents.tools.integrations.notion_tool import (
 from app.constants.log_tags import LogTag
 from app.models.common_models import GatherContextInput
 from app.models.composio_schemas import ComposioResponse
+from app.models.integrations import notion as notion_integration
 from app.models.integrations.composio import CustomToolAuthCredentials
 from app.models.integrations.notion import (
     NotionGetPagePropertyArgs,
     NotionParent,
     NotionPropertyValue,
     NotionRichTextSegment,
-    NotionSearchDatabase,
-    NotionSearchPage,
 )
 from app.models.integrations.notion_blocks import (
     NotionBlock,
@@ -880,7 +879,7 @@ def test_insert_markdown_all_tables_succeeds_without_content_call(
 
 
 def test_item_title_page_with_empty_title_property_falls_back_to_untitled() -> None:
-    item = NotionSearchPage(
+    item = notion_integration.NotionSearchPage(
         id="p1",
         object="page",
         properties={"Name": NotionPropertyValue(type="title", title=[])},
@@ -890,11 +889,14 @@ def test_item_title_page_with_empty_title_property_falls_back_to_untitled() -> N
 
 
 def test_item_title_database_without_title_falls_back_to_untitled() -> None:
-    assert _item_title(NotionSearchDatabase(id="d1", object="database", title=[])) == "Untitled"
+    assert (
+        _item_title(notion_integration.NotionSearchDatabase(id="d1", object="database", title=[]))
+        == "Untitled"
+    )
 
 
 def test_item_title_page_reads_the_title_property_not_the_first_property() -> None:
-    item = NotionSearchPage(
+    item = notion_integration.NotionSearchPage(
         id="p1",
         object="page",
         properties={
@@ -909,4 +911,4 @@ def test_item_title_page_reads_the_title_property_not_the_first_property() -> No
 
 
 def test_item_title_page_without_properties_falls_back_to_untitled() -> None:
-    assert _item_title(NotionSearchPage(id="p1", object="page")) == "Untitled"
+    assert _item_title(notion_integration.NotionSearchPage(id="p1", object="page")) == "Untitled"

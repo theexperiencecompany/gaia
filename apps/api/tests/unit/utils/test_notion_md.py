@@ -935,7 +935,7 @@ class TestBlocksToMarkdown:
         assert lines[3] == "1. Restart"
 
     def test_skips_unsupported_blocks(self) -> None:
-        blocks = [
+        blocks: list[dict[str, Any]] = [
             {"type": "unsupported"},
             {
                 "type": "paragraph",
