@@ -58,7 +58,7 @@ class ProviderOptions(TypedDict, total=False):
     required_keys: list[object] | None
     strategy: MissingKeyStrategy
     warning_message: str | None
-    validate_values_func: Callable[[list[object]], bool] | None
+    validate_values_func: Callable[[], bool] | None
     is_global_context: bool
     auto_initialize: bool
     dependencies: list[str] | None
@@ -137,7 +137,7 @@ class LazyLoader(Generic[T]):
 
         if not missing_indices:
             # All values available
-            if self.validate_values_func and not self.validate_values_func(self.required_keys):
+            if self.validate_values_func and not self.validate_values_func():
                 # Custom validation failed
                 message = f"Value validation failed for provider '{self.provider_name}'"
                 if self.strategy in [
@@ -233,7 +233,7 @@ class LazyLoader(Generic[T]):
 
         # Validate values if custom validator provided
         if self.validate_values_func:
-            if not self.validate_values_func(self.required_keys):
+            if not self.validate_values_func():
                 return self._handle_validation_failure_on_get()
 
         try:
@@ -270,7 +270,7 @@ class LazyLoader(Generic[T]):
 
         # Validate values if custom validator provided
         if self.validate_values_func:
-            if not self.validate_values_func(self.required_keys):
+            if not self.validate_values_func():
                 return self._handle_validation_failure_on_get()
 
         try:
@@ -373,7 +373,7 @@ class LazyLoader(Generic[T]):
 
         # If custom validator exists, check it too
         if self.validate_values_func:
-            return self.validate_values_func(self.required_keys)
+            return self.validate_values_func()
 
         return True
 
@@ -443,6 +443,20 @@ class ProviderRegistry:
         self._providers: dict[str, LazyLoader[Any]] = {}
         self._lock = Lock()
         self._auto_init_providers: set[str] = set()
+
+    # Async first: a coroutine function also matches the sync form, and one union leaves T as Never.
+    @overload
+    def register(
+        self,
+        name: str,
+        loader_func: Callable[[], Awaitable[T]],
+        **options: Unpack[ProviderOptions],
+    ) -> LazyLoader[T]: ...
+
+    @overload
+    def register(
+        self, name: str, loader_func: Callable[[], T], **options: Unpack[ProviderOptions]
+    ) -> LazyLoader[T]: ...
 
     def register(
         self,

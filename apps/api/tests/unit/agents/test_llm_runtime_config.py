@@ -34,12 +34,18 @@ from app.agents.llm.client import (
 )
 from app.agents.llm.dev_lane import CUSTOM_ENDPOINT_NOT_CONFIGURED_MESSAGE
 from app.agents.llm.exceptions import LLMNotConfiguredError
-from app.agents.llm.types import LLMProviderName
-from app.constants.llm import DEFAULT_LLM_TEMPERATURE, DEFAULT_MAX_TOKENS, ModelUse
+from app.config.settings import settings
+from app.constants.llm import (
+    DEFAULT_LLM_TEMPERATURE,
+    DEFAULT_MAX_TOKENS,
+    LLMProviderName,
+    ModelUse,
+)
 from app.constants.providers import CredentialProviderName
 from app.core.lazy_loader import LazyLoader
+from app.db.repositories.provider_credentials import provider_credentials_repository
 from app.services.providers import provider_credentials_service as service
-from app.services.providers.provider_credentials_service import ProviderConfig
+from app.services.providers.provider_credentials_service import ProviderConfig, resolved_config
 from tests.helpers import captured_wide_event
 
 
@@ -97,17 +103,17 @@ class _FakeChatOpenAI:
 def _hermetic(monkeypatch: pytest.MonkeyPatch):
     """Blank credentials and isolate module-level state between tests."""
     # Runtime-stored credentials only exist on a self-hosted instance.
-    monkeypatch.setattr(client_module.settings, "ENV", "selfhost")
-    monkeypatch.setattr(client_module.settings, "AUTH_MODE", "local")
-    monkeypatch.setattr(client_module.settings, "GAIA_SIM_MODE", False, raising=False)
-    monkeypatch.setattr(client_module.settings, "OPENROUTER_API_KEY", None, raising=False)
-    monkeypatch.setattr(client_module.settings, "OPENROUTER_BASE_URL", None, raising=False)
-    monkeypatch.setattr(client_module.settings, "GOOGLE_API_KEY", None, raising=False)
-    monkeypatch.setattr(client_module.settings, "OPENAI_API_KEY", None, raising=False)
-    monkeypatch.setattr(client_module.settings, "OLLAMA_BASE_URL", None)
-    monkeypatch.setattr(client_module.settings, "DEV_LLM_API_KEY", None, raising=False)
-    monkeypatch.setattr(client_module.settings, "DEV_LLM_BASE_URL", None, raising=False)
-    monkeypatch.setattr(client_module.settings, "DEV_LLM_MODEL", None, raising=False)
+    monkeypatch.setattr(settings, "ENV", "selfhost")
+    monkeypatch.setattr(settings, "AUTH_MODE", "local")
+    monkeypatch.setattr(settings, "GAIA_SIM_MODE", False, raising=False)
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", None, raising=False)
+    monkeypatch.setattr(settings, "OPENROUTER_BASE_URL", None, raising=False)
+    monkeypatch.setattr(settings, "GOOGLE_API_KEY", None, raising=False)
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", None, raising=False)
+    monkeypatch.setattr(settings, "OLLAMA_BASE_URL", None)
+    monkeypatch.setattr(settings, "DEV_LLM_API_KEY", None, raising=False)
+    monkeypatch.setattr(settings, "DEV_LLM_BASE_URL", None, raising=False)
+    monkeypatch.setattr(settings, "DEV_LLM_MODEL", None, raising=False)
     service.resolved_configs.clear()
     _sim_llm.cache_clear()
     _build_default_llm.cache_clear()
@@ -132,7 +138,7 @@ def _hermetic(monkeypatch: pytest.MonkeyPatch):
 class TestOllamaInit:
     def test_store_config_builds_expected_client(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(client_module, "ChatOpenAI", _FakeChatOpenAI)
-        service.resolved_configs["ollama"] = _store_config(
+        service.resolved_configs[CredentialProviderName.OLLAMA] = _store_config(
             base_url="http://ollama.internal:11434/", model="qwen3:8b"
         )
         _FakeChatOpenAI.calls.clear()
@@ -152,7 +158,7 @@ class TestOllamaInit:
     def test_explicit_env_var_builds_expected_client(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Take the keyless lane env source from OLLAMA_BASE_URL."""
         monkeypatch.setattr(client_module, "ChatOpenAI", _FakeChatOpenAI)
-        monkeypatch.setattr(client_module.settings, "OLLAMA_BASE_URL", "http://127.0.0.1:11500")
+        monkeypatch.setattr(settings, "OLLAMA_BASE_URL", "http://127.0.0.1:11500")
         _FakeChatOpenAI.calls.clear()
 
         init_ollama_llm().loader_func()
@@ -165,11 +171,11 @@ class TestOllamaInit:
         """No Ollama lane until an endpoint is set; a guessed default dies on connect."""
         with pytest.raises(LLMNotConfiguredError):
             init_ollama_llm().loader_func()
-        assert client_module.resolved_config(LLMProviderName.OLLAMA) is None
+        assert resolved_config(CredentialProviderName.OLLAMA) is None
 
     def test_sim_mode_returns_stub(self, monkeypatch: pytest.MonkeyPatch) -> None:
         sentinel = object()
-        monkeypatch.setattr(client_module.settings, "GAIA_SIM_MODE", True)
+        monkeypatch.setattr(settings, "GAIA_SIM_MODE", True)
         monkeypatch.setattr(client_module, "_sim_llm", lambda temperature=0.0: sentinel)
 
         assert init_ollama_llm().loader_func() is sentinel
@@ -218,7 +224,7 @@ class TestActionableMissingConfig:
     def test_missing_config_raises_actionable_error(
         self, factory: Any, expected: str, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(client_module.settings, "ENV", "development")
+        monkeypatch.setattr(settings, "ENV", "development")
 
         with pytest.raises(LLMNotConfiguredError) as excinfo:
             factory().loader_func()
@@ -228,7 +234,7 @@ class TestActionableMissingConfig:
         assert "AI Providers" in message
 
     def test_a_custom_endpoint_saved_without_a_model_raises_the_actionable_error(self) -> None:
-        service.resolved_configs["custom"] = _store_config(
+        service.resolved_configs[CredentialProviderName.CUSTOM] = _store_config(
             api_key="sk-custom", base_url="https://gw.example/v1"
         )
 
@@ -239,7 +245,7 @@ class TestActionableMissingConfig:
 
     def test_ollama_with_explicit_env_is_configured(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Ollama is keyless: an explicitly-set endpoint env var satisfies it."""
-        monkeypatch.setattr(client_module.settings, "OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+        monkeypatch.setattr(settings, "OLLAMA_BASE_URL", "http://127.0.0.1:11434")
         init_ollama_llm().loader_func()
 
 
@@ -251,8 +257,8 @@ class TestActionableMissingConfig:
 class TestResolverPrecedence:
     def test_store_credential_beats_env_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(client_module, "ChatOpenRouter", _FakeChatOpenRouter)
-        monkeypatch.setattr(client_module.settings, "OPENROUTER_API_KEY", "sk-env-key")
-        service.resolved_configs["openrouter"] = _store_config(
+        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-env-key")
+        service.resolved_configs[CredentialProviderName.OPENROUTER] = _store_config(
             api_key="sk-store-key", base_url="http://gateway.internal:8080/v1"
         )
         _FakeChatOpenRouter.calls.clear()
@@ -266,7 +272,7 @@ class TestResolverPrecedence:
     def test_env_serves_when_never_resolved(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Forward no base_url kwarg when unconfigured; None would clobber the client default."""
         monkeypatch.setattr(client_module, "ChatOpenRouter", _FakeChatOpenRouter)
-        monkeypatch.setattr(client_module.settings, "OPENROUTER_API_KEY", "sk-env-key")
+        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-env-key")
         _FakeChatOpenRouter.calls.clear()
 
         init_openrouter_llm().loader_func()
@@ -278,8 +284,8 @@ class TestResolverPrecedence:
     def test_explicit_env_base_url_is_forwarded(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Ride the resolved config into client construction; explicit env base_url is forwarded."""
         monkeypatch.setattr(client_module, "ChatOpenRouter", _FakeChatOpenRouter)
-        monkeypatch.setattr(client_module.settings, "OPENROUTER_API_KEY", "sk-env-key")
-        monkeypatch.setattr(client_module.settings, "OPENROUTER_BASE_URL", "http://localhost:9797")
+        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-env-key")
+        monkeypatch.setattr(settings, "OPENROUTER_BASE_URL", "http://localhost:9797")
         _FakeChatOpenRouter.calls.clear()
 
         init_openrouter_llm().loader_func()
@@ -289,7 +295,9 @@ class TestResolverPrecedence:
 
     def test_aux_default_llm_builds_from_store_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(client_module, "ChatOpenRouter", _FakeChatOpenRouter)
-        service.resolved_configs["openrouter"] = _store_config(api_key="sk-store-aux")
+        service.resolved_configs[CredentialProviderName.OPENROUTER] = _store_config(
+            api_key="sk-store-aux"
+        )
         _FakeChatOpenRouter.calls.clear()
 
         resolve_model()
@@ -323,7 +331,9 @@ class TestAvailableProviders:
     def test_store_only_credentials_make_provider_available(
         self, registry: dict[str, object]
     ) -> None:
-        service.resolved_configs["openrouter"] = _store_config(api_key="sk-store")
+        service.resolved_configs[CredentialProviderName.OPENROUTER] = _store_config(
+            api_key="sk-store"
+        )
 
         available = _get_available_providers()
 
@@ -338,7 +348,7 @@ class TestAvailableProviders:
     def test_explicit_ollama_env_makes_it_available(
         self, registry: dict[str, object], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(client_module.settings, "OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+        monkeypatch.setattr(settings, "OLLAMA_BASE_URL", "http://127.0.0.1:11434")
 
         available = _get_available_providers()
 
@@ -347,8 +357,8 @@ class TestAvailableProviders:
     def test_env_keys_still_configure_their_providers(
         self, registry: dict[str, object], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(client_module.settings, "OPENROUTER_API_KEY", "sk-env")
-        monkeypatch.setattr(client_module.settings, "GOOGLE_API_KEY", "g-key")
+        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-env")
+        monkeypatch.setattr(settings, "GOOGLE_API_KEY", "g-key")
 
         available = _get_available_providers()
 
@@ -358,10 +368,10 @@ class TestAvailableProviders:
     def test_resolved_none_marks_provider_unavailable(
         self, registry: dict[str, object], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(client_module.settings, "OPENROUTER_API_KEY", "sk-env")
+        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-env")
         # A resolved None means the resolver ran and found nothing usable —
         # it wins over the stale ambient env read.
-        service.resolved_configs["openrouter"] = None
+        service.resolved_configs[CredentialProviderName.OPENROUTER] = None
 
         available = _get_available_providers()
 
@@ -412,29 +422,31 @@ class TestRefreshProviderConfigs:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            service.provider_credentials_repository,
+            provider_credentials_repository,
             "find_by_provider",
             AsyncMock(return_value=None),
         )
-        monkeypatch.setattr(client_module.settings, "OPENROUTER_API_KEY", "sk-openrouter")
-        monkeypatch.setattr(client_module.settings, "TAVILY_API_KEY", "sk-tavily")
+        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-openrouter")
+        monkeypatch.setattr(settings, "TAVILY_API_KEY", "sk-tavily")
         service._cache.clear()
 
         await refresh_provider_configs()
 
-        assert service.resolved_configs["openrouter"].api_key == "sk-openrouter"
-        assert service.resolved_configs["tavily"].api_key == "sk-tavily"
-        assert service.resolved_configs["gemini"] is None
+        assert (
+            service.resolved_configs[CredentialProviderName.OPENROUTER].api_key == "sk-openrouter"
+        )
+        assert service.resolved_configs[CredentialProviderName.TAVILY].api_key == "sk-tavily"
+        assert service.resolved_configs[CredentialProviderName.GEMINI] is None
 
     async def test_scheduling_inside_a_loop_refreshes_and_forgets_the_task(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            service.provider_credentials_repository,
+            provider_credentials_repository,
             "find_by_provider",
             AsyncMock(return_value=None),
         )
-        monkeypatch.setattr(client_module.settings, "OPENROUTER_API_KEY", "sk-openrouter")
+        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-openrouter")
         service._cache.clear()
 
         client_module._schedule_runtime_config_refresh()
@@ -442,14 +454,16 @@ class TestRefreshProviderConfigs:
         await task
         await asyncio.sleep(0)  # let the done callback run
 
-        assert service.resolved_configs["openrouter"].api_key == "sk-openrouter"
+        assert (
+            service.resolved_configs[CredentialProviderName.OPENROUTER].api_key == "sk-openrouter"
+        )
         assert client_module._refresh_tasks == set()
 
     async def test_a_failed_refresh_is_logged_with_its_cause(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            service.provider_credentials_repository,
+            provider_credentials_repository,
             "find_by_provider",
             AsyncMock(side_effect=ConnectionError("mongo down")),
         )
@@ -474,7 +488,7 @@ class TestRefreshProviderConfigs:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            service.provider_credentials_repository,
+            provider_credentials_repository,
             "find_by_provider",
             AsyncMock(return_value=None),
         )
@@ -502,7 +516,7 @@ class TestRefreshProviderConfigs:
 class TestResetAuxLlmCaches:
     def test_default_llm_cache_is_cleared(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(client_module, "ChatOpenRouter", _FakeChatOpenRouter)
-        monkeypatch.setattr(client_module.settings, "OPENROUTER_API_KEY", "sk-test")
+        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-test")
         _FakeChatOpenRouter.calls.clear()
 
         resolve_model()
@@ -521,7 +535,7 @@ class TestResetAuxLlmCaches:
                 constructions.append((model, temperature))
 
         monkeypatch.setattr(client_module, "ChatGoogleGenerativeAI", _FakeGemini)
-        service.resolved_configs["gemini"] = _store_config(api_key="g-key")
+        service.resolved_configs[CredentialProviderName.GEMINI] = _store_config(api_key="g-key")
 
         resolve_model(ModelUse.VISION)
         resolve_model(ModelUse.MEMORY)
@@ -529,13 +543,15 @@ class TestResetAuxLlmCaches:
         assert len(constructions) == 1
 
         reset_aux_llm_caches()
-        service.resolved_configs["gemini"] = _store_config(api_key="g-key")
+        service.resolved_configs[CredentialProviderName.GEMINI] = _store_config(api_key="g-key")
         resolve_model(ModelUse.VISION)
         resolve_model(ModelUse.MEMORY)
         assert len(constructions) == 2  # rebuilt
 
     def test_snapshot_is_dropped_so_stale_store_keys_never_serve(self) -> None:
-        service.resolved_configs["openrouter"] = _store_config(api_key="sk-stale")
+        service.resolved_configs[CredentialProviderName.OPENROUTER] = _store_config(
+            api_key="sk-stale"
+        )
 
         reset_aux_llm_caches()
 

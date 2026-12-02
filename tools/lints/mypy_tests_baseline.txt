@@ -52,8 +52,6 @@ apps/api/tests/integration/real/test_local_sandbox_docker.py	misc
 apps/api/tests/integration/real/test_postgres_checkpointer.py	arg-type
 apps/api/tests/integration/real/test_sandbox_lock_real.py	attr-defined
 apps/api/tests/integration/real/test_websocket_broadcast_real.py	unused-ignore
-apps/api/tests/integration/test_lazy_provider_init.py	arg-type
-apps/api/tests/integration/test_lazy_provider_init.py	var-annotated
 apps/api/tests/integration/test_websocket_lifecycle.py	assignment
 apps/api/tests/integration/test_websocket_lifecycle.py	method-assign
 apps/api/tests/integration/test_websocket_lifecycle.py	misc
@@ -72,9 +70,6 @@ apps/api/tests/unit/agents/test_email_processor.py	list-item
 apps/api/tests/unit/agents/test_email_processor.py	method-assign
 apps/api/tests/unit/agents/test_github_discovery.py	arg-type
 apps/api/tests/unit/agents/test_hil_approval_middleware.py	arg-type
-apps/api/tests/unit/agents/test_llm_runtime_config.py	arg-type
-apps/api/tests/unit/agents/test_llm_runtime_config.py	attr-defined
-apps/api/tests/unit/agents/test_llm_runtime_config.py	index
 apps/api/tests/unit/agents/test_openui_prompts.py	assignment
 apps/api/tests/unit/agents/test_profile_crawler.py	return-value
 apps/api/tests/unit/agents/test_subagent_channel.py	arg-type
@@ -112,7 +107,6 @@ apps/api/tests/unit/config/test_prod_isolation.py	misc
 apps/api/tests/unit/config/test_sentry_sink.py	attr-defined
 apps/api/tests/unit/config/test_settings_hermetic.py	attr-defined
 apps/api/tests/unit/config/test_workos.py	attr-defined
-apps/api/tests/unit/core/test_lazy_loader.py	var-annotated
 apps/api/tests/unit/db/test_chroma_store.py	arg-type
 apps/api/tests/unit/db/test_chroma_store.py	attr-defined
 apps/api/tests/unit/db/test_chroma_store.py	index
