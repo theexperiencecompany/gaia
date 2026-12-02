@@ -101,7 +101,7 @@ from app.utils.agent_utils import (
     format_subagent_end_event,
     format_subagent_start_event,
 )
-from app.utils.background_tasks import spawn_background_task
+from app.utils.background_tasks import guard_task, spawn_background_task
 from app.utils.tool_events import normalize_custom_event
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
@@ -188,9 +188,7 @@ class BrowserThreadMirror:
             await self._publish(
                 {
                     "tool_data": format_browser_action_entry(
-                        name=action.name,
-                        inputs=action.inputs,
-                        target=action.target,
+                        action,
                         subagent_id=self._group_id,
                         tool_call_id=tool_call_id,
                     )
@@ -304,7 +302,7 @@ class ProgressEmitter:
             await asyncio.wait({self._ending})
             if self._ended is not None:
                 return self._ended
-        self._ending = spawn_background_task(self._publish_ending(card), name="browser_job_ending")
+        self._ending = guard_task(asyncio.create_task(self._publish_ending(card)))
         return await asyncio.shield(self._ending)
 
     async def _publish_ending(self, card: CardFactory) -> BrowserResultSnapshot:
