@@ -12,15 +12,18 @@ from scripts.tasks_migration.legacy import (
     legacy_workflow_hash,
 )
 from scripts.tasks_migration.transform import (
+    GeneratedFor,
     Unmappable,
     playbook_for_task,
     runs_from_activity,
     slice_activity,
     task_from_todo,
+    task_from_workflow,
 )
 
 from app.constants.tasks import TASK_ID_PATTERN, TaskRunKind, TaskRunStatus
-from app.models.task_models import new_task_id
+from app.models.task_models import RepeatWhen, new_task_id
+from app.models.task_run_models import TaskRunDocument
 from app.models.workflow_models import WorkflowStep
 from app.services.tasks.body_hash import task_body_hash
 from app.services.workflow.playbook.workflow_hash import workflow_hash
@@ -42,6 +45,19 @@ def _workflow(prompt: str = "Summarise my inbox.", **fields: object) -> LegacyWo
             "trigger_config": {"type": "schedule", "cron_expression": "0 8 * * *"},
             "created_at": AT,
             "updated_at": AT,
+            **fields,
+        }
+    )
+
+
+def _gaia_todo(**fields: object) -> LegacyTodo:
+    return LegacyTodo.model_validate(
+        {
+            "_id": ObjectId(),
+            "user_id": "u1",
+            "title": "t",
+            "labels": ["gaia-tracked"],
+            "created_at": AT,
             **fields,
         }
     )
@@ -140,6 +156,14 @@ class TestActivityCuts:
         assert (record.kind, record.status, record.started_at) == (TaskRunKind.HISTORY, None, AT)
         assert record.imported is not None and record.imported.text == "free text only\n"
 
+    def test_every_record_reads_back_as_stored(self) -> None:
+        todo = _gaia_todo(activity_content=ACTIVITY)
+        records = runs_from_activity(todo)
+
+        stored = [record.model_dump(exclude_none=True) for record in records]
+
+        assert [TaskRunDocument.model_validate(raw) for raw in stored] == records
+
 
 class TestIds:
     def test_every_id_a_task_can_carry_matches_and_none_overlap(self) -> None:
@@ -165,3 +189,44 @@ class TestUnmappable:
 
         with pytest.raises(Unmappable):
             task_from_todo(todo)
+
+    def test_a_question_on_a_repeating_todo_is_refused_not_dropped(self) -> None:
+        todo = _gaia_todo(
+            recurrence="0 10 * * *", waiting_on="user", question="Which day?", if_no_reply="hold"
+        )
+
+        with pytest.raises(Unmappable):
+            task_from_todo(todo)
+
+
+class TestRepeatingTodos:
+    @pytest.mark.parametrize("waiting_on", ["time", "unplanned"])
+    def test_the_waiting_a_repeat_never_read_is_dropped_and_its_schedule_kept(
+        self, waiting_on: str
+    ) -> None:
+        todo = _gaia_todo(recurrence="every_1h", scheduled_at=AT, waiting_on=waiting_on)
+
+        task = task_from_todo(todo)
+
+        assert task.waiting is None and task.next_check_at is None
+        assert task.when == RepeatWhen(rule="every_1h", next_run=AT)
+
+
+class TestGeneratedWorkflows:
+    def test_a_done_todos_generated_workflow_is_closed_with_it(self) -> None:
+        made_for = GeneratedFor(todo_id=str(ObjectId()), completed=True, completed_at=AT)
+
+        task = task_from_workflow(_workflow(is_todo_workflow=True), made_for=made_for)
+
+        assert (task.parent_id, task.completed, task.completed_at) == (made_for.todo_id, True, AT)
+
+    def test_an_open_todos_generated_workflow_stays_open_under_it(self) -> None:
+        made_for = GeneratedFor(todo_id=str(ObjectId()), completed=False, completed_at=None)
+
+        task = task_from_workflow(_workflow(is_todo_workflow=True), made_for=made_for)
+
+        assert (task.parent_id, task.completed, task.completed_at) == (
+            made_for.todo_id,
+            False,
+            None,
+        )

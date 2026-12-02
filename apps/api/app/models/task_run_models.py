@@ -1,5 +1,6 @@
 """task_runs: one record per run of a GAIA task, plus a migrated todo's timeline between runs."""
 
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Self
 
@@ -29,8 +30,8 @@ class TaskRunDocument(MongoDocument):
     task_id: str
     user_id: str
     kind: TaskRunKind = TaskRunKind.RUN
-    #: None only on a history record, which was no run.
-    status: TaskRunStatus | None = TaskRunStatus.RUNNING
+    #: None only on a history record, which was no run; a run written without one is running.
+    status: TaskRunStatus | None = None
     started_at: datetime
     completed_at: datetime | None = None
     duration_seconds: float | None = None
@@ -44,6 +45,14 @@ class TaskRunDocument(MongoDocument):
     #: What the run did, in order; the next run reads it as what came before.
     trace: list[RecordedCall] = Field(default_factory=list)
     imported: ImportedActivity | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _a_run_starts_running(cls, data: object) -> object:
+        # The default depends on kind: storage drops None, so a history record has no status key.
+        if isinstance(data, Mapping) and data.get("kind", TaskRunKind.RUN) == TaskRunKind.RUN:
+            return {"status": TaskRunStatus.RUNNING, **data}
+        return data
 
     @model_validator(mode="after")
     def _history_is_no_run(self) -> Self:

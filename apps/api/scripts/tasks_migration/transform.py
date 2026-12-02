@@ -4,6 +4,7 @@ Nothing here reads or writes a database. A document the target model cannot hold
 faithfully raises Unmappable naming why, instead of being bent to fit.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import re
@@ -21,6 +22,7 @@ from scripts.tasks_migration.legacy import (
     LegacyTodo,
     LegacyTriggerType,
     LegacyWorkflow,
+    as_utc,
     legacy_playbook_valid,
 )
 
@@ -142,9 +144,11 @@ def _todo_when(todo: LegacyTodo) -> When:
 
 def _todo_waiting(todo: LegacyTodo) -> Waiting | None:
     asked = todo.question is not None or todo.if_no_reply is not None or todo.default_action
-    if todo.waiting_on is None:
+    # The old engine never read waiting_on on a repeating todo: its schedule was its next look.
+    if todo.waiting_on is None or todo.recurrence:
         if asked or todo.hold_checks:
-            raise Unmappable("question fields set on a todo that waits on nothing")
+            waits_on = "its schedule" if todo.recurrence else "nothing"
+            raise Unmappable(f"question fields set on a todo that waits on {waits_on}")
         return None
     if todo.waiting_on is not WaitingOn.USER:
         if asked or todo.hold_checks:
@@ -365,8 +369,29 @@ def _workflow_subscriptions(workflow: LegacyWorkflow) -> list[TriggerSubscriptio
     ]
 
 
-def task_from_workflow(workflow: LegacyWorkflow, *, parent_id: str | None) -> TaskDocument:
-    """Map a workflow to its GAIA task; a todo's generated workflow comes in under parent_id."""
+@dataclass(frozen=True)
+class GeneratedFor:
+    """The todo a generated workflow was made for, whose GAIA subtask it becomes."""
+
+    todo_id: str
+    completed: bool
+    completed_at: datetime | None
+
+    @classmethod
+    def of(cls, raw: Mapping[str, object]) -> "GeneratedFor":
+        done_at = as_utc(raw.get("completed_at"))
+        return cls(
+            todo_id=str(raw["_id"]),
+            completed=bool(raw.get("completed")),
+            completed_at=done_at if isinstance(done_at, datetime) else None,
+        )
+
+
+def task_from_workflow(workflow: LegacyWorkflow, *, made_for: GeneratedFor | None) -> TaskDocument:
+    """Map a workflow to its GAIA task; a todo's generated workflow becomes its subtask.
+
+    A done todo's subtask is closed with it, as completing a task closes its subtasks.
+    """
     if workflow.status not in _RUN_STATES:
         raise Unmappable(f"run state {workflow.status!r}, which the liveness migration retired")
     return TaskDocument(
@@ -375,7 +400,9 @@ def task_from_workflow(workflow: LegacyWorkflow, *, parent_id: str | None) -> Ta
         title=workflow.title,
         body=workflow.effective_prompt,
         assignee=Assignee.GAIA,
-        parent_id=parent_id,
+        parent_id=made_for.todo_id if made_for else None,
+        completed=made_for is not None and made_for.completed,
+        completed_at=made_for.completed_at if made_for and made_for.completed else None,
         when=_workflow_when(workflow),
         subscriptions=_workflow_subscriptions(workflow),
         active=workflow.activated,

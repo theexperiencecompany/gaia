@@ -14,7 +14,7 @@ from typing import Any, Final
 
 from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from scripts.tasks_migration.legacy import (
     GAIA_TRACKED_LABEL,
     LABEL_FLAGS,
@@ -35,10 +35,13 @@ from scripts.tasks_migration.migrate import (
 from scripts.tasks_migration.transform import owed_nudge
 
 from app.constants.tasks import INBOX_DESK_SYSTEM_KEY, TASK_ID_PATTERN, TaskRunKind
-from app.models.playbook_models import PlaybookBody
-from app.models.task_models import SubTask
+from app.models.playbook_models import PlaybookBody, TaskPlaybookDocument
+from app.models.task_models import SubTask, TaskDocument
+from app.models.task_run_models import TaskRunDocument
+from app.models.task_template_models import TaskTemplateDocument
 from app.models.trigger_subscription_models import TriggerSubscription
 from app.models.wait_models import WaitDocument
+from app.models.workflow_execution_models import RecordedCall
 from app.services.tasks.body_hash import task_body_hash
 
 Document = dict[str, Any]
@@ -49,7 +52,8 @@ TRANSFORMS: Final = (
     "six engine labels become status_flags, user labels and needs-follow-up are dropped",
     "todo due_date/recurrence/scheduled_at become when (date, repeat) and next_check_at",
     "an open plain todo due ahead owes its nudge at its due time (nudge_at)",
-    "todo waiting_on/question/if_no_reply/default_action/hold_checks become waiting",
+    "todo waiting_on/question/if_no_reply/default_action/hold_checks become waiting; a "
+    "repeating todo's waiting_on, which the old engine never read, is dropped",
     "todo subtasks and subscriptions stored without created_at, id or status get the todo's "
     "creation time, a position-derived id and active, so every run maps them the same way",
     "todo activity_content becomes task_runs records whose slices join back to it",
@@ -57,6 +61,7 @@ TRANSFORMS: Final = (
     "workflow trigger_config + gate become when and one subscription; trigger_config.enabled "
     "and its unread extra keys are dropped (liveness is active)",
     "workflow status scheduled/executing/completed becomes run_state idle/running/ended",
+    "a todo's generated workflow becomes its GAIA subtask, closed with it when the todo is done",
     "workflow deactivated_reason is kept only while it is off",
     "dropped: project_id, workflow_id, workflow_activated, vfs_path, steps, "
     "current_step_index, execution_logs, error_message, is_public, is_explore, slug, created_by",
@@ -154,6 +159,11 @@ def _subtasks(raw: object) -> list[Document]:
     return (
         [SubTask.model_validate(sub).model_dump() for sub in raw] if isinstance(raw, list) else []
     )
+
+
+def _trace(raw: Iterable[Mapping[str, object]]) -> list[Document]:
+    """A run's recorded calls as the app reads them: flags older runs never wrote read as false."""
+    return [RecordedCall.model_validate(call).model_dump() for call in raw]
 
 
 def _subscriptions(raw: Iterable[Mapping[str, object]]) -> list[Document]:
@@ -295,7 +305,8 @@ def _check_todo_when(
 def _check_todo_waiting(check: _Checker, todo_id: str, todo: Document, task: Document) -> None:
     c, waiting = "tasks", task.get("waiting") or {}
     question = waiting.get("question") or {}
-    check.eq(c, todo_id, "waiting.on", todo.get("waiting_on"), waiting.get("on"))
+    waits_on = None if todo.get("recurrence") else todo.get("waiting_on")
+    check.eq(c, todo_id, "waiting.on", waits_on, waiting.get("on"))
     check.eq(c, todo_id, "waiting.question.text", todo.get("question"), question.get("text"))
     check.eq(
         c,
@@ -324,11 +335,15 @@ _RUN_STATE = {"scheduled": "idle", "executing": "running", "completed": "ended"}
 
 
 def _check_workflow(
-    check: _Checker, wf_id: str, wf: Document, task: Document, parent: str | None
+    check: _Checker, wf_id: str, wf: Document, task: Document, made_for: Document | None
 ) -> None:
     c, trigger = "tasks", wf.get("trigger_config") or {}
     activated = wf.get("activated", True)
+    parent = str(made_for["_id"]) if made_for is not None else None
+    done = made_for if made_for is not None and made_for.get("completed") else None
     pairs = {
+        "completed": (done is not None, task.get("completed", False)),
+        "completed_at": (done.get("completed_at") if done else None, task.get("completed_at")),
         "user_id": (wf["user_id"], task.get("user_id")),
         "title": (wf["title"], task.get("title")),
         "body": (wf.get("prompt") or wf.get("description") or "", task.get("body", "")),
@@ -439,7 +454,7 @@ def _check_sources(check: _Checker, data: _Data) -> tuple[set[str], Counter[tupl
         if wf.get("is_todo_workflow"):
             source = wf.get("source_todo_id")
             parent = source if source in data.todos else linking.get(wf_id)
-        _check_workflow(check, wf_id, wf, task, parent)
+        _check_workflow(check, wf_id, wf, task, data.todos.get(parent) if parent else None)
     return expected_ids, per_user
 
 
@@ -540,8 +555,8 @@ def _check_runs(check: _Checker, data: _Data) -> None:
             "task_runs",
             execution["execution_id"],
             "trace",
-            execution.get("trace") or [],
-            run.get("trace") or [],
+            _trace(execution.get("trace") or []),
+            _trace(run.get("trace") or []),
         )
     slices: defaultdict[str, list[Document]] = defaultdict(list)
     for run in data.runs:
@@ -689,6 +704,26 @@ def _check_approvals_and_waits(check: _Checker, data: _Data) -> None:
             check.fail("waits", str(wait["_id"]), "shape", f"a wait the app reads: {unreadable}")
 
 
+def _check_readable(check: _Checker, data: _Data) -> None:
+    """Load every written document through its app model, as its repository reads it back."""
+    targets: tuple[tuple[str, type[BaseModel], Iterable[Document], str], ...] = (
+        ("tasks", TaskDocument, data.tasks.values(), "_id"),
+        ("task_templates", TaskTemplateDocument, data.templates.values(), "_id"),
+        ("task_runs", TaskRunDocument, data.runs, "run_id"),
+        ("task_playbooks", TaskPlaybookDocument, data.task_playbooks.values(), "playbook_id"),
+    )
+    for collection, model, rows, key in targets:
+        for raw in rows:
+            stored = {name: value for name, value in raw.items() if name != "_id"}
+            if key == "_id":
+                stored["id"] = raw["_id"]
+            try:
+                model.model_validate(stored)
+            except ValidationError as unreadable:
+                reason = "; ".join(error["msg"] for error in unreadable.errors())
+                check.fail(collection, raw[key], "shape", f"a document the app reads: {reason}")
+
+
 async def check_parity(
     db: AsyncIOMotorDatabase[Document], *, user_ids: Iterable[str] | None = None
 ) -> ParityReport:
@@ -703,4 +738,5 @@ async def check_parity(
     _check_playbooks(check, data)
     _check_conversations(check, data)
     _check_approvals_and_waits(check, data)
+    _check_readable(check, data)
     return report

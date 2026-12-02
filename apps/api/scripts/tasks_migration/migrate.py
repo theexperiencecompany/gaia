@@ -26,6 +26,7 @@ from scripts.tasks_migration.legacy import (
     LegacyWorkflow,
 )
 from scripts.tasks_migration.transform import (
+    GeneratedFor,
     Unmappable,
     dropped_labels,
     playbook_for_task,
@@ -222,18 +223,28 @@ async def _linking_todos(run: _Run) -> dict[str, str]:
     }
 
 
+async def _generated_for(run: _Run) -> dict[str, GeneratedFor]:
+    """Every todo a generated workflow may name, with whether it is done."""
+    projection = {"completed": 1, "completed_at": 1}
+    return {
+        str(raw["_id"]): GeneratedFor.of(raw)
+        async for raw in run.db["todos"].find(run.scope.filter(), projection)
+    }
+
+
 def _todo_workflow_parent(
-    workflow: LegacyWorkflow, todos: set[str], linking: dict[str, str]
-) -> str | None:
+    workflow: LegacyWorkflow, todos: dict[str, GeneratedFor], linking: dict[str, str]
+) -> GeneratedFor | None:
     if not workflow.is_todo_workflow:
         return None
-    if workflow.source_todo_id in todos:
-        return workflow.source_todo_id
-    return linking.get(workflow.id)
+    todo_id = workflow.source_todo_id
+    if todo_id not in todos:
+        todo_id = linking.get(workflow.id)
+    return todos.get(todo_id) if todo_id is not None else None
 
 
 async def _migrate_workflows(run: _Run) -> None:
-    todos, linking = await _todo_ids(run), await _linking_todos(run)
+    todos, linking = await _generated_for(run), await _linking_todos(run)
     async for raw in run.source(Phase.TASKS_FROM_WORKFLOWS, "workflows"):
         workflow = _mapped(run, "workflows", raw, LegacyWorkflow.model_validate, raw)
         if workflow is None or workflow.is_explore:
@@ -241,7 +252,9 @@ async def _migrate_workflows(run: _Run) -> None:
         parent = _todo_workflow_parent(workflow, todos, linking)
         if workflow.is_todo_workflow and parent is None:
             run.report.notes["todo_workflows_without_their_todo"] += 1
-        task = _mapped(run, "workflows", raw, task_from_workflow, workflow, parent_id=parent)
+        if parent is not None and parent.completed:
+            run.report.notes["todo_workflows_closed_with_their_done_todo"] += 1
+        task = _mapped(run, "workflows", raw, task_from_workflow, workflow, made_for=parent)
         if task is not None:
             await run.replace(
                 Phase.TASKS_FROM_WORKFLOWS, "tasks", {"_id": task.id}, _task_document(task)
