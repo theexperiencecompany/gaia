@@ -164,6 +164,8 @@ class WorkflowFired(_Entry):
 
     kind: Literal[EntryKind.WORKFLOW_FIRED] = EntryKind.WORKFLOW_FIRED
     run: WorkflowRun
+    # Answered by its playbook replay, whose work it causes: it wakes no step.
+    replayed: bool = False
 
 
 class TodoReportForm(StrEnum):

@@ -326,6 +326,9 @@ class Settings(BrowserHostSettings):
     # Integration id -> auth config id, as JSON, for a Composio project other than
     # production's, whose auth config ids the integration catalog hardcodes.
     COMPOSIO_AUTH_CONFIG_OVERRIDES: dict[str, str] = Field(default_factory=dict)
+    # Integration id -> hosted MCP server id, as JSON, for the same project: the catalog
+    # hardcodes production's server ids too (app/constants/mcp.py).
+    COMPOSIO_MCP_SERVER_OVERRIDES: dict[str, str] = Field(default_factory=dict)
 
     # Deletes a workflow conversation's LangGraph checkpoint threads before every
     # run, so run N stops replaying runs 1..N-1 (one production workflow held
@@ -735,11 +738,12 @@ class Settings(BrowserHostSettings):
                         "development overrides must never run in a real deployment."
                     )
         if profile.kind is DeploymentKind.PRODUCTION:
-            if self.COMPOSIO_AUTH_CONFIG_OVERRIDES:
-                raise RuntimeError(
-                    "COMPOSIO_AUTH_CONFIG_OVERRIDES is set but ENV=production — "
-                    "it points integrations at a non-production Composio project."
-                )
+            for name, is_set in self._composio_project_overrides().items():
+                if is_set:
+                    raise RuntimeError(
+                        f"{name} is set but ENV=production — "
+                        "it points integrations at a non-production Composio project."
+                    )
             if self.DODO_PAYMENTS_BASE_URL and not self.DODO_PAYMENTS_BASE_URL.startswith(
                 "https://"
             ):
@@ -753,6 +757,13 @@ class Settings(BrowserHostSettings):
                     f"with AUTH_MODE={self.AUTH_MODE} — see app/config/capability_requirements.py."
                 )
         return self
+
+    def _composio_project_overrides(self) -> dict[str, bool]:
+        """Each override of the catalog's production Composio ids and whether it is set."""
+        return {
+            "COMPOSIO_AUTH_CONFIG_OVERRIDES": bool(self.COMPOSIO_AUTH_CONFIG_OVERRIDES),
+            "COMPOSIO_MCP_SERVER_OVERRIDES": bool(self.COMPOSIO_MCP_SERVER_OVERRIDES),
+        }
 
     def _development_overrides(self) -> dict[str, bool]:
         """Each development-only override and whether it is switched on."""
