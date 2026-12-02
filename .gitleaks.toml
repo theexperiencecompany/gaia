@@ -62,6 +62,9 @@ regexes = [
   '''^dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlcw==$''',
   # gitleaks also reports the key's base64-decoded text
   '''^test_encryption_key_32_bytes$''',
+  # The same made-up key at the 32 bytes the credential cipher requires, and its decoded text
+  '''^dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlc19vayE=$''',
+  '''^test_encryption_key_32_bytes_ok!$''',
   # The connector scrub and REST helper tests' made-up keys: scrubbing is proven on key-shaped text
   '''^re_live_9f8e7d6c5b4a3210fedcba$''',
   '''^sk-live-0123456789$''',

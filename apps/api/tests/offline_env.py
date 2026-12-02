@@ -41,7 +41,7 @@ os.environ.setdefault("RESEND_AUDIENCE_ID", "aud_fake")
 os.environ.setdefault("EMAIL_UNSUBSCRIBE_SECRET", "test-unsubscribe-secret-" + "x" * 16)
 os.environ.setdefault(
     "CREDENTIAL_ENCRYPTION_KEY",
-    "dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlcw==",  # pragma: allowlist secret
+    "dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlc19vayE=",  # pragma: allowlist secret
 )
 os.environ.setdefault("AGENT_SECRET", "test-agent-secret-" + "x" * 32)  # pragma: allowlist secret
 # Signs brief edition URLs, which every brief view carries; env wins over the Mongo-held secret.

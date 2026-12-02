@@ -56,10 +56,10 @@ describe("collectMachineSecrets", () => {
     expect(Object.keys(secrets).sort()).toEqual([
       "AGENT_SECRET",
       "BOT_SESSION_TOKEN_SECRET",
+      "CREDENTIAL_ENCRYPTION_KEY",
       "EMAIL_UNSUBSCRIBE_SECRET",
       "GAIA_BOT_API_KEY",
       "INSTANCE_SECRET",
-      "CREDENTIAL_ENCRYPTION_KEY",
       "SANDBOX_EXECUTE_TOKEN_SECRET",
       "SHARE_GRANT_SECRET",
     ]);
