@@ -18,6 +18,9 @@ from typing import Literal
 # Tool identity
 # ---------------------------------------------------------------------------
 BROWSER_TOOL_CATEGORY = "browser"
+#: Browser-Use's file-writing actions: no task needs them, and each costs a step shown to the
+#: user. read_file stays: a long extract is saved to a file the agent reads back with it.
+BROWSER_EXCLUDED_ACTIONS = ("write_file", "replace_file", "save_as_pdf")
 
 #: Opens browser_task's answer when its run started in the background; the outcome review
 #: reads it to know the run's result will wake GAIA, so the two cannot drift apart.
@@ -334,7 +337,9 @@ BROWSER_HUMAN_CHECKS = (
     "made-up phone numbers, addresses, dates, amounts, countries or company details, and no "
     f"plausible-looking placeholder). Call `{BrowserHandoffAction.REQUEST_HUMAN_TAKEOVER}` "
     "with category missing_value and the field's label, unless the task itself says the run "
-    "is a test or that dummy values are fine. The user's memory is searched first.\n"
+    "is a test or that dummy values are fine. The user's memory is searched first. The same "
+    "goes for a choice (a dropdown option, radio button or checkbox): pick one only when the "
+    "task or a stated fact gives it, never because it looks plausible.\n"
     # Measured on a two-page application form: the agent took Next for the submit and stopped.
     "- Moving between the pages or sections of one form (Next, Continue, Save and continue) "
     "is not a confirmation: do it yourself. Only the final submit, send, pay or sign step is "

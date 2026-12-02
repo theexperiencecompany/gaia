@@ -35,6 +35,7 @@ from typing_extensions import override
 from app.constants.browser import (
     BROWSER_CODE_BOXES_TO_JEV,
     BROWSER_CODE_MIN_BOXES,
+    BROWSER_EXCLUDED_ACTIONS,
 )
 from app.services.browser.browser_use_session import GaiaBrowserSession
 from app.services.browser.jev.tool import JEV_ACTION
@@ -179,7 +180,7 @@ class GaiaTools(Tools[None]):
     """The run's actions: secrets only where they are typed, and reads shown in full."""
 
     def __init__(self, *, fill_required: RequiredFieldsFn) -> None:
-        super().__init__()
+        super().__init__(exclude_actions=list(BROWSER_EXCLUDED_ACTIONS))
         self._fill_required = fill_required
 
     @override
