@@ -10,7 +10,7 @@ from typing import Literal
 
 from app.constants.log_tags import LogTag
 
-# Per-message fields the Gmail summary tool can project to.
+# Per-message fields the Gmail fetch tools can project to: exactly the message view's wire keys.
 MessageFieldLiteral = Literal[
     "id",
     "threadId",
@@ -26,7 +26,11 @@ MessageFieldLiteral = Literal[
     "isRead",
     "attachments",
     "labels",
+    "bucket",
 ]
+
+# The Inbox desk's verdict on a message its own run fetched; carried whatever fields were asked for.
+DESK_BUCKET_FIELD: MessageFieldLiteral = "bucket"
 
 # Gmail API / Composio / snake_case spellings models send for a projected field (prod: "date"
 # alone was 61 refused GMAIL_FETCH_MESSAGES calls), read as the field they name.
