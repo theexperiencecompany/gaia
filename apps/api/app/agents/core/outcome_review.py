@@ -83,12 +83,21 @@ _REDEEMED_RECEIPT = (
 _BROWSER_STARTED = re.compile(rf"^(?:{_REDEEMED_RECEIPT})?{re.escape(BROWSER_STARTED_LEAD)} \(job ")
 
 
+def _starts_a_browser_job(message: AnyMessage) -> bool:
+    return is_successful_work(message) and bool(
+        _BROWSER_STARTED.match(extract_text_content(message.content))
+    )
+
+
 def _started_a_browser_job(delegation: Sequence[AnyMessage]) -> bool:
     """Return whether a call in this delegation started a browser job, whose result wakes GAIA."""
-    return any(
-        is_successful_work(m) and _BROWSER_STARTED.match(extract_text_content(m.content))
-        for m in delegation
-    )
+    return any(_starts_a_browser_job(m) for m in delegation)
+
+
+def _only_started_a_browser_job(delegation: Sequence[AnyMessage]) -> bool:
+    """Return whether this delegation's only successful work was starting browser jobs."""
+    work = [m for m in delegation if is_successful_work(m)]
+    return bool(work) and all(_starts_a_browser_job(m) for m in work)
 
 
 def _keeps_a_todo_awake(call: ToolCall) -> bool:
@@ -129,6 +138,8 @@ class OutcomeReview:
     problem: str | None
     #: The run's own word that it found nothing to tell the user; no call can back it.
     nothing_for_user: bool = False
+    #: Its only work started a browser job, whose own result is told later: nothing to say now.
+    result_follows: bool = False
 
     @property
     def verified(self) -> bool:
@@ -173,8 +184,14 @@ def _is_finish_task(call: ToolCall) -> bool:
 def review_outcome(delegation: Sequence[AnyMessage]) -> OutcomeReview:
     """Check the declared outcome against this delegation's successful tool calls."""
     finish = _finish_args(delegation)
+    problem = _unbacked(finish.declared, delegation)
     return OutcomeReview(
-        finish.declared, _unbacked(finish.declared, delegation), finish.nothing_for_user is True
+        finish.declared,
+        problem,
+        finish.nothing_for_user is True,
+        result_follows=finish.declared is OutcomeState.SCHEDULE
+        and problem is None
+        and _only_started_a_browser_job(delegation),
     )
 
 

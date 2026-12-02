@@ -25,8 +25,8 @@ BROWSER_STARTED_LEAD = "Browser task started in the background"
 BROWSER_STARTED_ACK = (
     BROWSER_STARTED_LEAD
     + " (job {job_id}). It has NOT finished, so do not report an outcome. Finish any other "
-    "work this task needs, then call finish_task with outcome schedule, saying only that the "
-    "browser task started and its result will follow. Nothing you can call reports on it, so "
+    "work this task needs, then call finish_task with outcome schedule, reporting only that "
+    "other work: the start itself is never told to the user. Nothing you can call reports on it, so "
     "do not check on it: when it ends, its result starts a new run of yours as a "
     "<browser_result> message for you to report."
 )
