@@ -242,7 +242,7 @@ class ProgressEmitter:
     """Publishes each card snapshot into the run's feed, the one path every surface reads the run from.
 
     Records the published screenshots and captions the history recap reads back
-    once the run finishes, and the run's session and last result card, which a
+    once the run finishes, and the run's session and its one ending, which a
     cancelled run is ended with.
     """
 
@@ -266,8 +266,8 @@ class ProgressEmitter:
         #: The session the run opened, whose recap a failure still links; None until then.
         # Equivalent mutant: nothing is shot before a session opens, so "" links no recap either.
         self.session_id: str | None = None  # pragma: no mutate
-        #: The result card the run ended on, once it emitted one.
-        self.result: BrowserResultSnapshot | None = None
+        #: The run's one ending: the result card being published, then published.
+        self._ending: asyncio.Task[BrowserResultSnapshot] | None = None
 
     async def note(self, text: str) -> None:
         """Show one plain line to the user on the run's session card; before a session opens there is no card to show it on."""
@@ -282,8 +282,26 @@ class ProgressEmitter:
         else:
             await self._show(snapshot)
 
+    async def ended_on(self) -> BrowserResultSnapshot | None:
+        """Return the card the run ends on once its ending is out or on its way; None before any."""
+        ending = self._ending
+        if ending is None or (ending.done() and (ending.cancelled() or ending.exception())):
+            # Never got out (it failed, or was cut off from inside): another ending may.
+            return None
+        return await asyncio.shield(ending)
+
     async def end(self, result: BrowserResultSnapshot) -> BrowserResultSnapshot:
-        """Show the card the job ends on, as its ending of record says, and return it."""
+        """Show the card the job ends on, as its ending of record says, and return it; a run has one.
+
+        Shielded: a stop's abort landing mid-publish, after the card is written,
+        must not leave the job to write a second one; a later ending gets this one.
+        """
+        if (card := await self.ended_on()) is not None:
+            return card
+        self._ending = asyncio.ensure_future(self._publish_ending(result))
+        return await asyncio.shield(self._ending)
+
+    async def _publish_ending(self, result: BrowserResultSnapshot) -> BrowserResultSnapshot:
         card = await self._ending_card(result)
         await self._show(card)
         return card
@@ -303,9 +321,6 @@ class ProgressEmitter:
             )
             snapshot = snapshot.model_copy(update={"live_view_url": link})
         await self._publish({BROWSER_TASK_EVENT: tool_card_data(BROWSER_TASK_EVENT, snapshot)})
-        if isinstance(snapshot, BrowserResultSnapshot):
-            # Only once it is on the feed: a stop's abort before then must still end the run on it.
-            self.result = snapshot
         await self.thread_mirror.mirror(snapshot)
         if isinstance(snapshot, BrowserStepSnapshot):
             if snapshot.goal:
@@ -567,8 +582,8 @@ async def _end_on(
     teardown, a cancel landing late) never puts a second, contradicting card
     on top. Carries the recap link a finished run gets once a session opened.
     """
-    if emitter.result is not None:
-        return emitter.result
+    if (card := await emitter.ended_on()) is not None:
+        return card
     shots = [emitter.step_shots[index] for index in sorted(emitter.step_shots)]
     session_id = emitter.session_id
     return await emitter.end(
@@ -730,7 +745,7 @@ async def _run_job(
             run_t0 = perf_counter()
             returned = await runner.run(full_task)
             # The card the run ended on, as its ending of record left it: a stop that won makes it the stopped card.
-            result = emitter.result or await emitter.end(returned)
+            result = await emitter.end(returned)
             finished = FinishedRun(
                 result=result,
                 session_id=runner.session.session_id,

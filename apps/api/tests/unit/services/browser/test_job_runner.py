@@ -843,6 +843,55 @@ async def test_a_stop_landing_while_the_result_card_publishes_still_puts_it_on_t
     assert h.feed_signals == [JOB_TERMINAL_FRAME]
 
 
+async def test_a_stop_landing_after_the_result_card_is_written_puts_no_second_card_on_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: an abort between the card's write and the feed's expiry ended the run on a second, 0-step card."""
+    finished = _result(BrowserSessionStatus.CANCELLED, False, "Stopped.").model_copy(
+        update={"steps": 7, "replay_url": "https://replay/1"}
+    )
+
+    stopped = False
+
+    async def _stopped_and_finished(h: Harness) -> BrowserResultSnapshot:
+        nonlocal stopped
+        stopped = True
+        # The user's stop records its ending first, as stop_job does.
+        await teller.end_job("job-1", BrowserJobStopped())
+        await h.emit(finished)
+        return finished
+
+    async def _stop_requested(job_id: str) -> bool:
+        return stopped
+
+    h = _install(monkeypatch, run_body=_stopped_and_finished)
+    monkeypatch.setattr(jr, "job_cancel_requested", _stop_requested)
+    publish = h.publish
+    written = asyncio.Event()
+
+    async def _written_then_slow(job_id: str, payload: dict[str, Any]) -> None:
+        await publish(job_id, payload)
+        card = payload.get(BROWSER_TASK_EVENT)
+        if isinstance(card, dict) and card.get("kind") == "result":
+            written.set()
+            # The feed's expire round trip, which the abort lands on.
+            await asyncio.sleep(0.05)
+
+    monkeypatch.setattr(jr, "publish_frame_to_job", _written_then_slow)
+    job = asyncio.create_task(jr.execute_browser_job(_request(task="x")))
+    await written.wait()
+    job.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await job
+
+    results = [c for c in h.cards if c["kind"] == "result"]
+    assert [(c["status"], c["steps"], c["replay_url"]) for c in results] == [
+        (BrowserSessionStatus.CANCELLED.value, 7, "https://replay/1")
+    ]
+    assert h.feed_signals == [JOB_TERMINAL_FRAME]
+
+
 async def test_a_run_whose_history_could_not_be_recorded_still_ends_on_its_result(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -2397,10 +2446,11 @@ async def test_the_card_a_run_ends_on_is_its_ending_of_record(
 
     finished = recorded is BrowserJobFinished
     assert asked == [answer]
-    assert emitter.result is not None
-    assert (emitter.result.status, emitter.result.replay_url) == (ended_on, "r")
-    assert (emitter.result.summary == "Booked.") is finished
-    assert emitter.result.success is finished
+    card = await emitter.ended_on()
+    assert card is not None
+    assert (card.status, card.replay_url) == (ended_on, "r")
+    assert (card.summary == "Booked.") is finished
+    assert card.success is finished
 
 
 async def test_a_jobs_result_card_records_its_ending_with_the_result_to_tell() -> None:
