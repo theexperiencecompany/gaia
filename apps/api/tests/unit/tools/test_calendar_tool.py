@@ -886,6 +886,7 @@ class TestGetEvent:
         assert out["not_found"] == [{"event_id": "missing", "calendar_id": "primary"}]
         assert out["errors"] == []
 
+    @pytest.mark.regression
     def test_a_failure_other_than_not_found_is_reported_as_one(self, tools) -> None:
         def side_effect(request: ProxyRequest) -> dict[str, Any]:
             if request.endpoint.endswith("broken"):
