@@ -14,7 +14,11 @@ from app.constants.cache import EXECUTOR_BUSY_TTL
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME
-from app.constants.integrations import DISCONNECT_INTEGRATION_TOOL
+from app.constants.integrations import (
+    DISCONNECT_INTEGRATION_TOOL,
+    PUBLISH_INTEGRATION_TOOL,
+    UNPUBLISH_INTEGRATION_TOOL,
+)
 from shared.py.approvals import ApprovalOutcome, DecidedOutcome
 
 # What a user decides on a pending approval, and the outcome each decision ends it with.
@@ -347,6 +351,8 @@ ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
         "set_briefing_schedule",
         "approve_device_pairing",
         DISCONNECT_INTEGRATION_TOOL,
+        PUBLISH_INTEGRATION_TOOL,
+        UNPUBLISH_INTEGRATION_TOOL,
         "update_user_instructions",
         "update_integration_instructions",
         "set_approval_rule",

@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import composio_client
 from composio_client.types.toolkit_list_response import Item as ToolkitListItem
@@ -747,6 +747,32 @@ async def test_a_toolkit_needing_instance_credentials_is_refused_and_creates_not
     assert composio.created == []
     assert users.rows.rows == set()
     assert users.captured == []
+
+
+async def test_a_toolkit_needing_instance_credentials_names_the_mcp_route_on_cloud(
+    composio: FakeComposio, users: Users
+) -> None:
+    cloud = SimpleNamespace(
+        deployment=SimpleNamespace(
+            instance_toolkits=False, kind=SimpleNamespace(value="production")
+        )
+    )
+    with (
+        patch.object(toolkit_enablement, "settings", cloud),
+        pytest.raises(AppError) as raised,
+    ):
+        await add_toolkit_for_user(U1, "coda")
+
+    assert raised.value == AppError(
+        message="Coda isn't available as a built-in integration",
+        fix=(
+            "Search for its official MCP server endpoint and connect that instead; "
+            "if you can't find one, ask the user for the link"
+        ),
+        status_code=422,
+        code="composio_toolkit_needs_credentials",
+    )
+    assert composio.created == []
 
 
 async def test_a_toolkit_with_no_sign_in_scheme_is_refused_as_needing_credentials(

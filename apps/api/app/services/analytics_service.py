@@ -22,7 +22,7 @@ from app.constants.briefing import (
     BRIEF_HEADING_CHECK_LABEL,
     BRIEF_VOICE_LABEL,
 )
-from app.constants.llm import AUDIO_TRANSCRIPTION_LABEL
+from app.constants.llm import AUDIO_TRANSCRIPTION_LABEL, IMAGE_GENERATION_LABEL
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import SCOUT_AGENT_NAME
 from app.core.lazy_loader import providers
@@ -114,6 +114,7 @@ class AIFeature(StrEnum):
     )
     MODERATION = "moderation", ("profanity",)
     BROWSER = "browser", ("browser_task",)
+    IMAGE_GENERATION = "image_generation", (IMAGE_GENERATION_LABEL,)
     VOICE_TRANSCRIPTION = "voice_transcription", (AUDIO_TRANSCRIPTION_LABEL,)
     TITLE_GENERATION = "title_generation", ("chatbot",)
     # A caller whose label no member claims.

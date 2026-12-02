@@ -40,6 +40,15 @@ class LLMProviderKey(StrEnum):
     CLOUDFLARE = "cloudflare_llm"
 
 
+class BackgroundCostChannel(StrEnum):
+    """The channel a metered call books under when no user surface started it (resolve_channel)."""
+
+    WORKFLOW = "workflow"
+    #: A tracked todo GAIA works on by itself, in the todo's own chat.
+    TODO = "todo"
+    SYSTEM = "system"
+
+
 class ModelUse(StrEnum):
     """What a one-shot model call is for; resolve_model maps it to a provider, model and routing."""
 
@@ -356,8 +365,11 @@ OLLAMA_DEFAULT_MODEL_NAME = "llama3.2"
 OLLAMA_PLACEHOLDER_API_KEY = "ollama"  # pragma: allowlist secret
 
 # Image generation outside production, on the operator's OpenAI key. Production
-# runs GAIA's own hosted generator instead (HOSTED_IMAGE_GENERATION_URL).
-OPENAI_IMAGE_MODEL_NAME = "gpt-image-1"
+# runs GAIA's own hosted generator instead (HOSTED_IMAGE_GENERATION_URL). OpenAI
+# shuts gpt-image-2 down 2027-02-10 (successor: gpt-image-2.6-sunburst / -flare).
+OPENAI_IMAGE_MODEL_NAME = "gpt-image-2"
+# The ledger label an image generation books under (AIFeature.IMAGE_GENERATION).
+IMAGE_GENERATION_LABEL = "image_generation"
 # Voice-note transcription on the operator's OpenAI key; billed by the second of audio.
 WHISPER_MODEL_NAME: Final = "whisper-1"
 # The ledger label a transcription books under (AIFeature.VOICE_TRANSCRIPTION).

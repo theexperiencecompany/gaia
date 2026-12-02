@@ -48,6 +48,7 @@ from app.constants.llm import (
     OPENROUTER_PROVIDER,
     PROVIDER_NAME_METADATA_KEY,
     UNKNOWN_MODEL_NAME,
+    BackgroundCostChannel,
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.llm_calls import (
@@ -604,10 +605,9 @@ def extract_generation_id(message: AIMessage) -> str | None:
 def resolve_channel(configurable: Mapping[str, Any], *, background: bool = False) -> str | None:
     """Which surface originated this call, from the run's own configurable.
 
-    conversation_source comes from the entry point (client-type header or bot
-    platform), inherited by every child agent. Background runs carry none;
-    workflow_id gives "workflow", else "system" if marked explicitly (keying
-    only on source_category left 11/27 rows null). KNOWN GAP: voice reports "web".
+    conversation_source comes from the entry point, inherited by every child agent. A run
+    with none books to a BackgroundCostChannel: WORKFLOW, TODO (a tracked todo's run), or
+    SYSTEM when marked background. KNOWN GAP: voice reports "web".
     """
     source = configurable.get("conversation_source")
     if source:
@@ -619,9 +619,11 @@ def resolve_channel(configurable: Mapping[str, Any], *, background: bool = False
     if ambient:
         return str(ambient)
     if configurable.get("workflow_id"):
-        return "workflow"
+        return BackgroundCostChannel.WORKFLOW
+    if configurable.get("active_todo_id"):
+        return BackgroundCostChannel.TODO
     if background or configurable.get("source_category") == _BACKGROUND_SOURCE_CATEGORY:
-        return "system"
+        return BackgroundCostChannel.SYSTEM
     return None
 
 

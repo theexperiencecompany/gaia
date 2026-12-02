@@ -55,6 +55,9 @@ tools, and gets a directory:
   several accounts, pass the expired one as `account`.
 - `disconnect_integration`: remove a connection, or one account of a service
   with several (pass `account`). Asks the user to approve first.
+- `publish_integration` / `unpublish_integration`: publish a custom MCP
+  integration the user created to the community marketplace, or take it down.
+  Publishing asks the user to approve first, and needs the integration's id.
 - `set_primary_integration_account` / `rename_integration_account`: change which
   account is the default, or give one a clear name.
 
