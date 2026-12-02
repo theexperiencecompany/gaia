@@ -12,7 +12,12 @@ unit suite fails if a runtime-referenced model has no rate.
 from typing import NamedTuple
 
 from app.config.settings import settings
-from app.constants.llm import DEFAULT_MAX_TOKENS, OPENAI_IMAGE_MODEL_NAME, SIM_STUB_MODEL_NAME
+from app.constants.llm import (
+    DEFAULT_MAX_TOKENS,
+    OPENAI_IMAGE_MODEL_NAME,
+    SIM_STUB_MODEL_NAME,
+    WHISPER_MODEL_NAME,
+)
 from app.constants.log_tags import LogTag
 from shared.py.wide_events import log
 
@@ -36,6 +41,8 @@ class ModelPricing(NamedTuple):
     output_cost_per_1k: float
     cached_input_cost_per_1k: float = 0.0
     long_context: LongContextPricing | None = None
+    #: An audio model's rate, billed by the second of audio rather than by the token.
+    audio_cost_per_second: float = 0.0
 
 
 # OpenAI bills a gpt-6-luna request past 272K input tokens at 2x input and 1.5x output.
@@ -142,6 +149,11 @@ MODEL_PRICING: dict[str, ModelPricing] = {
         cached_input_cost_per_1k=0.00001,
         long_context=_GPT_6_LUNA_LONG_CONTEXT,
     ),
+    # WHISPER_MODEL_NAME, voice-note transcription direct on OpenAI. List price 2026-12-02:
+    # $0.006 per minute of audio (developers.openai.com/api/docs/pricing).
+    WHISPER_MODEL_NAME: ModelPricing(
+        input_cost_per_1k=0.0, output_cost_per_1k=0.0, audio_cost_per_second=0.006 / 60
+    ),
     # GAIA_SIM_MODE's scripted stub (tools/llm-stub): every sim call names it, and it costs nothing.
     SIM_STUB_MODEL_NAME: ModelPricing(input_cost_per_1k=0.0, output_cost_per_1k=0.0),
     # LOCAL DEV TESTING ONLY (DEV_LLM_MODEL=gpt-4.1-mini over the OpenAI custom
@@ -230,3 +242,8 @@ def calculate_token_cost(
         "output_cost": round(output_cost, 6),
         "total_cost": round(total_cost, 6),
     }
+
+
+def calculate_audio_cost(model_name: str, seconds: float) -> float:
+    """Return the USD cost of seconds of audio on model_name, rounded like a token cost."""
+    return round(max(seconds, 0.0) * get_model_pricing(model_name).audio_cost_per_second, 6)
