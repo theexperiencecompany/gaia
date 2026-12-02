@@ -305,8 +305,10 @@ jobs:
       # Last, so everything above is decided even when this fails: it is ALSO
       # the step that fails loudly when changed app code has no test file
       # anywhere, and every lane below runs under `!cancelled()` on the outputs
-      # already written. Diff-based, so a push or dispatch plans nothing. Both
-      # tiers: the PR finds a survivor before the queue would eject it.
+      # already written. Diff-based, so a push or dispatch plans nothing. PR
+      # pushes only (test-mutation's nx events): it mutates the PR's own changed
+      # modules against their own tests, which no other queued PR can change the
+      # verdict of, so the queue re-running it was 4,131 min in Nov 2026.
       # What this PR's earlier runs measured per module, so the plan packs by real cost.
       - name: Fetch the mutation durations this PR measured before
         if: contains(fromJSON(steps.affected.outputs.jobs), 'test-mutation')
