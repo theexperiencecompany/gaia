@@ -15,7 +15,6 @@ from app.constants.browser import BROWSER_TOOL_CATEGORY
 from app.constants.cache import CUSTOM_INT_METADATA_CACHE_PREFIX, CUSTOM_INT_METADATA_TTL
 from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.integration_models import Integration
-from app.services.browser.captions import describe_action
 from app.services.composio.instance_toolkits import build_toolkit_integration
 from app.services.mcp.mcp_client import McpToolOwner
 from app.utils.agent_utils import (
@@ -228,7 +227,6 @@ class TestFormatBrowserActionEntry:
         data = entry["data"]
         assert data["tool_name"] == "navigate"
         assert data["tool_category"] == BROWSER_TOOL_CATEGORY
-        assert data["message"] == describe_action("navigate", inputs, None)
         assert data["message"] == "Opening github.com"
         assert data["show_category"] is False
         assert data["tool_call_id"] == "tc-1"
@@ -241,7 +239,7 @@ class TestFormatBrowserActionEntry:
         assert timestamp.utcoffset() == timedelta(0)
         assert before <= timestamp <= after + timedelta(seconds=5)
 
-    def test_typing_action_with_a_target_names_both_text_and_field(self) -> None:
+    def test_typing_action_names_the_field_and_never_the_typed_text(self) -> None:
         inputs: dict[str, object] = {"text": "hello world"}
         target = "Search box"
 
@@ -253,9 +251,7 @@ class TestFormatBrowserActionEntry:
             tool_call_id="tc-2",
         )
 
-        expected_message = describe_action("input", inputs, target)
-        assert expected_message == 'Typing "hello world" into "Search box"'
-        assert entry["data"]["message"] == expected_message
+        assert entry["data"]["message"] == "Filling Search box"
         assert entry["subagent_id"] == "sub-2"
         assert entry["data"]["tool_call_id"] == "tc-2"
         assert entry["data"]["inputs"] == inputs

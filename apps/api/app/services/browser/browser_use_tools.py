@@ -36,21 +36,14 @@ from app.constants.browser import (
     BROWSER_CODE_BOXES_TO_JEV,
     BROWSER_CODE_MIN_BOXES,
     BROWSER_EXCLUDED_ACTIONS,
-    BROWSER_USE_INPUT_ACTION,
+    BrowserUseAction,
 )
 from app.services.browser.browser_use_session import GaiaBrowserSession
 from app.services.browser.jev.tool import JEV_ACTION
 from app.utils.sites import PLACEHOLDER
 
-#: The one action whose typed text Browser-Use logs only by its placeholder name.
-#: Types text as keys; Browser-Use logs those keys, so it never gets a secret's value.
-_KEYS_ACTION = "send_keys"
 #: The actions whose matches are otherwise summarised away.
-_READ_ACTIONS = frozenset({"find_elements", "search_page"})
-#: The action that ends the run with its answer.
-_DONE_ACTION = "done"
-#: The action that reads a page's content without its title.
-_EXTRACT_ACTION = "extract"
+_READ_ACTIONS = frozenset({BrowserUseAction.FIND_ELEMENTS, BrowserUseAction.SEARCH_PAGE})
 
 SensitiveData = dict[str, str | dict[str, str]]
 #: Answers a done that left required fields empty; None lets the done stand.
@@ -90,7 +83,7 @@ def _refusal(
     name: str, params: object, sensitive_data: SensitiveData, url: str | None
 ) -> str | None:
     """Return why the action may not type the secrets it names on url's page, or None when it may."""
-    typed: _Typed = _TYPED.validate_python(params) if name == BROWSER_USE_INPUT_ACTION else {}
+    typed: _Typed = _TYPED.validate_python(params) if name == BrowserUseAction.INPUT else {}
     text = typed.get("text")
     if text is not None and text in _names(sensitive_data):
         return (
@@ -98,10 +91,10 @@ def _refusal(
             "nothing was typed."
         )
     named = sorted(set(PLACEHOLDER.findall(json.dumps(params))))
-    if name == _KEYS_ACTION:
+    if name == BrowserUseAction.SEND_KEYS:
         # Keys never carry a value, so a placeholder there would be typed as it is.
         refused = [f"{secret} is typed only into its field, never as keys" for secret in named]
-    elif name == BROWSER_USE_INPUT_ACTION:
+    elif name == BrowserUseAction.INPUT:
         usable = _names(sensitive_data, url) if url is not None else set()
         host = (urlsplit(url).hostname if url else None) or "this page"
         refused = [f"{secret} is not used on {host}" for secret in named if secret not in usable]
@@ -161,7 +154,7 @@ async def _code_boxes(browser_session: BrowserSession, params: object) -> int:
 
 async def _empty_required(browser_session: BrowserSession, name: str) -> list[str]:
     """Return the required fields a done leaves empty, whether or not it claims success; none for any other action."""
-    if name != _DONE_ACTION:
+    if name != BrowserUseAction.DONE:
         return []
     if not isinstance(browser_session, GaiaBrowserSession):
         return []
@@ -192,7 +185,7 @@ class GaiaTools(Tools[None]):
         if refused := _refusal(name, params, sensitive_data or {}, url):
             return ActionResult(error=refused)
         if (
-            name == BROWSER_USE_INPUT_ACTION
+            name == BrowserUseAction.INPUT
             and JEV_ACTION in self.registry.registry.actions
             and (boxes := await _code_boxes(browser_session, params))
         ):
@@ -204,7 +197,7 @@ class GaiaTools(Tools[None]):
             action=action,
             browser_session=browser_session,
             page_extraction_llm=page_extraction_llm,
-            sensitive_data=sensitive_data if name == BROWSER_USE_INPUT_ACTION else None,
+            sensitive_data=sensitive_data if name == BrowserUseAction.INPUT else None,
             available_file_paths=available_file_paths,
             file_system=file_system,
             extraction_schema=extraction_schema,
@@ -214,7 +207,7 @@ class GaiaTools(Tools[None]):
         if name in _READ_ACTIONS:
             result.include_extracted_content_only_once = True
         # The page's markdown has no <title>: asked for it, extract said "Not available".
-        if name == _EXTRACT_ACTION and isinstance(browser_session, GaiaBrowserSession):
+        if name == BrowserUseAction.EXTRACT and isinstance(browser_session, GaiaBrowserSession):
             title = await browser_session.document_title()
             if title:
                 titled = f"<page_title>\n{title}\n</page_title>\n{result.extracted_content}"

@@ -343,6 +343,21 @@ class TestCards:
         [action] = harness.frames[0].actions
         assert (action.name, action.target) == ("click", label)
 
+    async def test_a_field_is_named_by_its_label_never_by_the_number_it_holds(
+        self, harness: _Harness
+    ) -> None:
+        phone = _node(
+            text="+91 98200 12345",
+            attributes={"value": "+91 98200 12345", "placeholder": "Phone"},
+            tag="INPUT",
+        )
+
+        await harness.step("input", selector_map={8: phone}, index=8, text="+91 98200 12345")
+
+        [action] = harness.frames[0].actions
+        assert action.target == "Phone"
+        assert harness.frames[0].goal == "Filling Phone"
+
     @pytest.mark.parametrize("params", [{"index": 9}, {"url": "https://example.test/"}])
     async def test_an_action_on_no_known_element_names_none(
         self, harness: _Harness, params: dict[str, Any]
@@ -520,7 +535,7 @@ class TestStepRecords:
 
         [action] = harness.ledger.actions
         assert (action.description, action.duration_ms, action.count) == (
-            "Clicking, Opening x.test",
+            "Clicking, opening x.test",
             2000,
             2,
         )

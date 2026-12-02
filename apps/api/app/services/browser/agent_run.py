@@ -28,6 +28,7 @@ from browser_use.agent.views import ActionResult, AgentHistoryList, AgentOutput,
 from browser_use.browser.events import BrowserConnectedEvent, NavigationCompleteEvent
 from browser_use.browser.session import BrowserSession
 from browser_use.browser.views import BrowserStateSummary
+from browser_use.dom.views import EnhancedDOMTreeNode
 from pydantic import BaseModel, TypeAdapter
 
 from app.constants.browser import (
@@ -35,8 +36,8 @@ from app.constants.browser import (
     BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS,
     BROWSER_RUN_FOUND_MAX_CHARS,
     BROWSER_TAKEOVER_DONE_NOTE,
-    BROWSER_USE_INPUT_ACTION,
     BrowserRunFailure,
+    BrowserUseAction,
     EngineSwitchReason,
 )
 from app.constants.log_tags import LogTag
@@ -44,11 +45,7 @@ from app.patches.browser_use_run_lock_patch import isolate_run_events
 from app.schemas.browser import BrowserAction, BrowserActionOutput, HandoffRequest
 from app.services.browser.agent_options import agent_options
 from app.services.browser.browser_use_session import GaiaBrowserSession
-from app.services.browser.captions import (
-    STEP_ERROR_CAPTION,
-    burst_caption,
-    caption_from_action_list,
-)
+from app.services.browser.captions import STEP_ERROR_CAPTION, Tense, caption
 from app.services.browser.exceptions import (
     BrowserAutomationError,
     BrowserHandoffCancelled,
@@ -79,10 +76,11 @@ from shared.py.wide_events import log
 # Attributes worth naming an otherwise-unlabelled control by, in the order a
 # person would recognise it. `value` covers <input type="submit" value="Submit">.
 _LABEL_ATTRIBUTES = ("aria-label", "value", "title", "placeholder", "alt", "name", "id")
+# A field being typed into is named by these only: its value (and the visible text
+# the DOM reports for it) is what the user typed, which a caption must never show.
+_FIELD_LABEL_ATTRIBUTES = ("aria-label", "title", "placeholder", "name", "id")
 
 _OUTPUT_MAX_CHARS = 1000
-#: The action whose results are what the agent read off pages: what a stopped run had found.
-_READ_ACTION = "extract"
 
 
 class _ActionInputs(TypedDict, total=False):
@@ -108,25 +106,29 @@ _INPUT_INPUTS: TypeAdapter[_InputInputs] = TypeAdapter(_InputInputs)
 _FIELD_ATTRIBUTES: TypeAdapter[_FieldAttributes] = TypeAdapter(_FieldAttributes)
 
 
-def _element_label(state: BrowserStateSummary, index: int | None) -> str | None:
-    """Return the on-page name of the element an action targets, by its DOM index.
+def _first_text(candidates: list[str | None]) -> str | None:
+    return next((text for c in candidates if (text := (c or "").strip())), None)
 
-    Prefer the accessibility name, then visible text, then labelling
-    attributes, then the tag name, so a control is never a bare verb.
-    """
-    node = state.dom_state.selector_map.get(index) if index is not None else None
-    if node is None:
-        return None
-    candidates = [
-        node.ax_node.name if node.ax_node else None,
-        node.get_meaningful_text_for_llm(),
-        *(node.attributes.get(attr) for attr in _LABEL_ATTRIBUTES),
-    ]
-    for candidate in candidates:
-        text = (candidate or "").strip()
-        if text:
-            return text
-    return node.node_name.strip().lower() or None
+
+def _control_label(node: EnhancedDOMTreeNode) -> str | None:
+    """Name a control by its accessibility name, then visible text, then labelling attributes, then its tag."""
+    return _first_text(
+        [
+            node.ax_node.name if node.ax_node else None,
+            node.get_meaningful_text_for_llm(),
+            *(node.attributes.get(attr) for attr in _LABEL_ATTRIBUTES),
+        ]
+    ) or (node.node_name.strip().lower() or None)
+
+
+def _field_label(node: EnhancedDOMTreeNode) -> str | None:
+    """Name a field being typed into by its accessibility name or labelling attributes, never by what it holds."""
+    return _first_text(
+        [
+            node.ax_node.name if node.ax_node else None,
+            *(node.attributes.get(attr) for attr in _FIELD_LABEL_ATTRIBUTES),
+        ]
+    )
 
 
 def _extract_actions(agent_output: AgentOutput, state: BrowserStateSummary) -> list[BrowserAction]:
@@ -136,14 +138,17 @@ def _extract_actions(agent_output: AgentOutput, state: BrowserStateSummary) -> l
         for action_name, params in action.model_dump(exclude_none=True).items():
             raw_inputs = params if isinstance(params, dict) else {}
             typed_inputs: _ActionInputs = _ACTION_INPUTS.validate_python(raw_inputs)
-            target = _element_label(state, typed_inputs.get("index"))
+            index = typed_inputs.get("index")
+            node = state.dom_state.selector_map.get(index) if index is not None else None
+            label = _field_label if action_name == BrowserUseAction.INPUT else _control_label
+            target = label(node) if node is not None else None
             actions.append(BrowserAction(name=action_name, inputs=raw_inputs, target=target))
     return actions
 
 
 def _password_typed(action: BrowserAction, state: BrowserStateSummary) -> str | None:
     """Return what a Browser-Use input action types into a password field, or None for any other action."""
-    if action.name != BROWSER_USE_INPUT_ACTION:
+    if action.name != BrowserUseAction.INPUT:
         return None
     typed_inputs: _InputInputs = _INPUT_INPUTS.validate_python(action.inputs)
     index = typed_inputs.get("index")
@@ -183,7 +188,9 @@ def found_in_history(history: AgentHistoryList[BaseModel]) -> list[str]:
         if item.model_output is not None
         # One result per action run, in order; a step cut short has fewer.
         for position, result in enumerate(item.result)
-        if _READ_ACTION in item.model_output.action[position].model_dump(exclude_none=True)
+        # extract reads pages: its results are what a stopped run had found.
+        if BrowserUseAction.EXTRACT
+        in item.model_output.action[position].model_dump(exclude_none=True)
         and result.extracted_content
         and not result.error
     ]
@@ -526,7 +533,7 @@ class BrowserAgentRun:
     async def _emit_burst(self, actions: list[BrowserAction], url: str, title: str) -> None:
         # Jev's burst has ended on this page and nothing acts on it until it returns.
         self._emit_frame(
-            caption=burst_caption(actions),
+            caption=caption(actions, Tense.PAST),
             actions=actions,
             url=url,
             title=title,
@@ -545,12 +552,13 @@ class BrowserAgentRun:
             if (typed := _password_typed(action, browser_state_summary)) is not None:
                 self._secrets.learn(typed)
         own = [a for a in actions if a.name != JEV_ACTION]
+        own_caption = caption(own, Tense.PRESENT)
         # A step with no card of its own has no own results to place, so "" would read the same.
         frame: int | None = None  # pragma: no mutate
         # A step that only hands Jev a goal is shown by the burst's own card.
         if own:
             self._emit_frame(
-                caption=caption_from_action_list(own),
+                caption=own_caption,
                 actions=own,
                 url=browser_state_summary.url,
                 title=browser_state_summary.title,
@@ -561,7 +569,7 @@ class BrowserAgentRun:
         self._step = _Step(
             started_at=started_at,
             actions=[a.name for a in actions],
-            caption=self._secrets.redact(caption_from_action_list(own)),
+            caption=self._secrets.redact(own_caption),
             frame=frame,
         )
 
