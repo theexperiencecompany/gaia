@@ -7,6 +7,7 @@ _bulk_set/_bulk_delete, and their user-scope enforcement.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -1319,6 +1320,135 @@ class TestUpdateIfScheduledAt:
         assert updated is not None
 
 
+class TestClaimSubscriptionFire:
+    """The fire claim is one atomic $inc that never counts past max_fires or a deadline."""
+
+    async def _claim(self, repo, todo_id: str, watch: TriggerSubscription, now: datetime):
+        return await repo.claim_subscription_fire(
+            todo_id, user_id="u1", subscription_id=watch.id, max_fires=watch.max_fires, now=now
+        )
+
+    async def test_concurrent_fires_never_count_past_the_cap(self, repo, make_doc):
+        watch = _subscription(max_fires=3)
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        now = datetime.now(UTC)
+
+        counts = await asyncio.gather(
+            *(self._claim(repo, created.id, watch, now) for _ in range(12))
+        )
+
+        assert sorted(c for c in counts if c is not None) == [1, 2, 3]
+        assert counts.count(None) == 9
+        stored = await repo.get(created.id, user_id="u1")
+        assert stored is not None
+        assert stored.trigger_subscriptions[0].fire_count == 3
+
+    async def test_an_uncapped_watch_counts_every_fire(self, repo, make_doc):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        now = datetime.now(UTC)
+
+        assert await self._claim(repo, created.id, watch, now) == 1
+        assert await self._claim(repo, created.id, watch, now) == 2
+
+    async def test_only_the_named_watch_is_counted(self, repo, make_doc):
+        watch, other = _subscription(max_fires=2), _subscription(trigger_name="slack_new_message")
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch, other]))
+
+        await self._claim(repo, created.id, watch, datetime.now(UTC))
+
+        stored = await repo.get(created.id, user_id="u1")
+        assert stored is not None
+        assert [w.fire_count for w in stored.trigger_subscriptions] == [1, 0]
+
+    async def test_a_watch_past_its_deadline_cannot_be_claimed(self, repo, make_doc):
+        deadline = datetime(2026, 12, 2, 18, tzinfo=UTC)
+        watch = _subscription(expires_at=deadline)
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+
+        assert await self._claim(repo, created.id, watch, deadline) is None
+        assert await self._claim(repo, created.id, watch, deadline - _ONE_MS) == 1
+
+    async def test_another_users_todo_cannot_be_claimed(self, repo, make_doc):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id="u2", trigger_subscriptions=[watch]))
+
+        assert await self._claim(repo, created.id, watch, datetime.now(UTC)) is None
+
+    async def test_a_watch_stored_before_lifetimes_counts_from_zero(
+        self, repo, make_doc, raw_collection
+    ):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        await raw_collection.update_one(
+            {"_id": ObjectId(created.id)},
+            {
+                "$unset": {
+                    "trigger_subscriptions.0.max_fires": "",
+                    "trigger_subscriptions.0.expires_at": "",
+                    "trigger_subscriptions.0.fire_count": "",
+                }
+            },
+        )
+
+        assert await self._claim(repo, created.id, watch, datetime.now(UTC)) == 1
+
+    async def test_a_released_fire_can_be_claimed_again(self, repo, make_doc):
+        watch = _subscription(max_fires=1)
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        now = datetime.now(UTC)
+        await self._claim(repo, created.id, watch, now)
+
+        released = await repo.release_subscription_fire(
+            created.id, user_id="u1", subscription_id=watch.id
+        )
+
+        assert released is True
+        assert await self._claim(repo, created.id, watch, now) == 1
+
+    async def test_an_uncounted_watch_has_nothing_to_release(self, repo, make_doc):
+        watch = _subscription(max_fires=1)
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+
+        released = await repo.release_subscription_fire(
+            created.id, user_id="u1", subscription_id=watch.id
+        )
+
+        assert released is False
+        stored = await repo.get(created.id, user_id="u1")
+        assert stored is not None
+        assert stored.trigger_subscriptions[0].fire_count == 0
+
+
+class TestListWithExpiredSubscriptions:
+    """The expiry safety net reads every user's open todos with a watch past its deadline."""
+
+    async def test_it_finds_open_todos_past_a_deadline_across_users(self, repo, make_doc):
+        cutoff = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+        past = _subscription(expires_at=cutoff - timedelta(minutes=1))
+        due = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[past]))
+        other_user = await repo.create(make_doc(user_id="u2", trigger_subscriptions=[past]))
+        await repo.create(make_doc(user_id="u1", trigger_subscriptions=[past], completed=True))
+        await repo.create(
+            make_doc(
+                user_id="u1",
+                trigger_subscriptions=[_subscription(expires_at=cutoff + timedelta(minutes=1))],
+            )
+        )
+        await repo.create(make_doc(user_id="u1", trigger_subscriptions=[_subscription()]))
+
+        found = await repo.list_with_expired_subscriptions(before=cutoff, limit=10)
+
+        assert {todo.id for todo in found} == {due.id, other_user.id}
+
+    async def test_it_reads_no_more_than_its_limit(self, repo, make_doc):
+        cutoff = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+        for _ in range(3):
+            await repo.create(make_doc(trigger_subscriptions=[_subscription(expires_at=cutoff)]))
+
+        assert len(await repo.list_with_expired_subscriptions(before=cutoff, limit=2)) == 2
+
+
 class TestAddTriggerSubscription:
     """The watch append is one atomic update that dedupes in Mongo, never a read-modify-write."""
 
@@ -1415,6 +1545,20 @@ class TestAddTriggerSubscription:
         assert updated is not None
         assert [sub.id for sub in updated.trigger_subscriptions] == [existing.id, "other"]
 
+    async def test_a_twin_that_ends_differently_is_the_same_watch(self, repo, make_doc):
+        existing = _subscription(max_fires=1, expires_at=datetime(2030, 1, 1, 23, tzinfo=UTC))
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[existing]))
+        retried = existing.model_copy(
+            update={"id": "retry", "expires_at": datetime(2030, 1, 1, 23, 0, 4, tzinfo=UTC)}
+        )
+
+        updated = await repo.add_trigger_subscription(
+            created.id, user_id="u1", subscription=retried
+        )
+
+        assert updated is not None
+        assert [sub.id for sub in updated.trigger_subscriptions] == [existing.id]
+
     async def test_a_value_shaped_like_a_field_path_is_stored_as_written(self, repo, make_doc):
         created = await repo.create(make_doc(user_id="u1"))
         watch = _subscription(
@@ -1471,6 +1615,32 @@ class TestRemoveTriggerSubscriptions:
         assert after is not None
         assert [sub.id for sub in after.trigger_subscriptions] == [kept.id]
 
+    async def test_removing_the_last_paused_watch_unblocks_the_todo(self, repo, make_doc):
+        paused = _subscription(status=TriggerSubscriptionStatus.PAUSED)
+        created = await repo.create(
+            make_doc(user_id="u1", trigger_subscriptions=[paused], labels=[BLOCKING_LABEL])
+        )
+
+        await repo.remove_trigger_subscriptions(
+            created.id, user_id="u1", subscription_ids=[paused.id]
+        )
+
+        after = await repo.get(created.id, user_id="u1")
+        assert after is not None and BLOCKING_LABEL not in after.labels
+
+    async def test_a_todo_with_another_paused_watch_stays_blocked(self, repo, make_doc):
+        paused = [_subscription(status=TriggerSubscriptionStatus.PAUSED) for _ in range(2)]
+        created = await repo.create(
+            make_doc(user_id="u1", trigger_subscriptions=paused, labels=[BLOCKING_LABEL])
+        )
+
+        await repo.remove_trigger_subscriptions(
+            created.id, user_id="u1", subscription_ids=[paused[0].id]
+        )
+
+        after = await repo.get(created.id, user_id="u1")
+        assert after is not None and BLOCKING_LABEL in after.labels
+
 
 class TestClearTriggerSubscriptions:
     async def test_drops_every_watch_and_returns_what_it_dropped(self, repo, make_doc):
@@ -1489,6 +1659,17 @@ class TestClearTriggerSubscriptions:
         created = await repo.create(make_doc(user_id="u1"))
 
         assert await repo.clear_trigger_subscriptions(created.id, user_id="u1") is None
+
+    async def test_clearing_a_paused_watch_unblocks_the_todo(self, repo, make_doc):
+        paused = _subscription(status=TriggerSubscriptionStatus.PAUSED)
+        created = await repo.create(
+            make_doc(user_id="u1", trigger_subscriptions=[paused], labels=[BLOCKING_LABEL])
+        )
+
+        await repo.clear_trigger_subscriptions(created.id, user_id="u1")
+
+        after = await repo.get(created.id, user_id="u1")
+        assert after is not None and BLOCKING_LABEL not in after.labels
 
 
 class TestPauseAndResumeTriggerSubscriptions:

@@ -117,9 +117,10 @@ class TestTheCheckedCall:
         assert result == "salvaged from worse"
         assert asked.await_count == 2
         assert event["brief_probe"]["salvaged"] is True
-        (salvaged,) = [e for e in event["errors"] if e["msg"] == "briefing.checked_call_salvaged"]
+        (salvaged,) = [e for e in event["warnings"] if e["msg"] == "briefing.checked_call_salvaged"]
         assert salvaged["call"] == "probe"
         assert salvaged["problems"] == "worse is not good"
+        assert "errors" not in event
 
     async def test_a_last_reply_that_is_unreadable_salvages_from_nothing(
         self, monkeypatch: pytest.MonkeyPatch
@@ -154,7 +155,7 @@ class TestTheCheckedCall:
             result = await checked_structured_call(USER_ID, "PROMPT", _call(attempts=3))
 
         assert result == "salvaged from worst"
-        (salvaged,) = [e for e in event["errors"] if e["msg"] == "briefing.checked_call_salvaged"]
+        (salvaged,) = [e for e in event["warnings"] if e["msg"] == "briefing.checked_call_salvaged"]
         assert salvaged["problems"] == "worst is not good"
         assert event["brief_probe"]["rejections"] == [
             "bad is not good",

@@ -230,6 +230,10 @@ class WebhookProcessingStatus(StrEnum):
     under its webhook id and acknowledged with a 200. ``FAILED`` is not: the
     state change the event carried never landed and a retry can still land
     it, so the claim is handed back and the sender is asked to retry.
+    ``DEFERRED`` is a delivery that came before the one it builds on (Dodo
+    sends subscription.renewed just ahead of subscription.active at checkout):
+    nothing failed, so the claim is handed back and the sender is asked to
+    redeliver, at warning level.
     ``ABANDONED`` is a failure no retry can fix (no GAIA user behind the
     subscription, a row that never arrived in the time it had, a body that
     does not validate): it is acknowledged so Dodo stops redelivering, the
@@ -240,6 +244,7 @@ class WebhookProcessingStatus(StrEnum):
     PROCESSED = "processed"
     IGNORED = "ignored"
     FAILED = "failed"
+    DEFERRED = "deferred"
     ABANDONED = "abandoned"
 
 

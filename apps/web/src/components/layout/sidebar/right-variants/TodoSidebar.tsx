@@ -12,6 +12,7 @@ import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import CanvasViewer from "@/features/todo/components/CanvasViewer";
 import { OpenTodoChatButton } from "@/features/todo/components/OpenTodoChatButton";
 import { SubscriptionGateLine } from "@/features/todo/components/SubscriptionGateLine";
+import { SubscriptionLifetimeLine } from "@/features/todo/components/SubscriptionLifetimeLine";
 import { SubTodosSection } from "@/features/todo/components/SubTodosSection";
 import SubtaskManager from "@/features/todo/components/shared/SubtaskManager";
 import TodoFieldsRow from "@/features/todo/components/shared/TodoFieldsRow";
@@ -86,6 +87,13 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
           {(isTrackedTodo(todo) ||
             todo.trigger_subscriptions.some(({ gate }) => gate)) && (
             <PanelRowGroup>
+              {todo.trigger_subscriptions.map((subscription) => (
+                <SubscriptionLifetimeLine
+                  key={`${subscription.id}:lifetime`}
+                  subscription={subscription}
+                  timeZone={userTimezone}
+                />
+              ))}
               {todo.trigger_subscriptions.map(
                 (subscription) =>
                   subscription.gate && (

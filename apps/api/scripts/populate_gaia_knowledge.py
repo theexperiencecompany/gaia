@@ -10,6 +10,7 @@ import sys
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from app.constants.chroma import ChromaProviderKey
 from app.core.lazy_loader import providers
 from app.core.provider_registration import boot_process
 from app.services.gaia_knowledge_service import (
@@ -150,7 +151,7 @@ async def populate_knowledge(content_path: str | None = None, clear_first: bool 
     print("⚙️  Initializing providers...")
     boot_process("main_app")
     # Build Chroma now so a broken connection fails before any content is read.
-    await providers.aget("chromadb_constructor")
+    await providers.aget(ChromaProviderKey.CONSTRUCTOR)
     print("✅ Providers initialized")
 
     print("🚀 Starting GAIA knowledge population")

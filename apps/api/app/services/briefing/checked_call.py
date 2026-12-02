@@ -2,9 +2,10 @@
 
 The one policy for every checked call a brief makes (its composition and its voice): an answer
 that is unreadable or fails its check goes back to the model with every problem named, up to
-the call's attempts; when the last answer still fails, code builds the result from what holds
-and the salvage is logged as an error. A salvage never asks a model, so it cannot fail: the
-brief reaches the user correct, if plainer, and never fails for the model's sake.
+the call's attempts; when the last answer still fails, code builds the result from what holds.
+A salvage never asks a model, so it cannot fail: the brief reaches the user correct, if plainer,
+and never fails for the model's sake. So it is a warning, and its rate is briefing:sent's
+composition_salvaged and voice_salvaged.
 """
 
 from collections.abc import Awaitable, Callable
@@ -112,5 +113,5 @@ async def checked_structured_call(user_id: str, prompt: str, call: CheckedCall[S
         rejections.append("; ".join(checked.problems))
         note, kept = checked.note, checked.kept
     log.set_ns(f"brief_{call.name}", attempts=call.attempts, salvaged=True, rejections=rejections)
-    log.error("briefing.checked_call_salvaged", call=call.name, problems=rejections[-1])
+    log.warning("briefing.checked_call_salvaged", call=call.name, problems=rejections[-1])
     return call.salvage(kept)

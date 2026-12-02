@@ -61,6 +61,7 @@ _DISPATCH = "app.services.triggers.subscription_dispatch"
 pytestmark = pytest.mark.unit
 
 _MOD = "app.services.triggers.subscription_dispatch"
+_LIFETIME = "app.services.triggers.subscription_lifetime"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 TODO_ID = "todo-1"
 GMAIL = "gmail_new_message"
@@ -111,6 +112,8 @@ def deps():
     """Patch the seams dispatch writes through; condition matching stays real."""
     with (
         patch(f"{_MOD}.todo_repository") as repo,
+        patch(f"{_LIFETIME}.todo_repository", repo),
+        patch(f"{_MOD}.unregister_subscription", new_callable=AsyncMock) as unregister,
         patch(f"{_MOD}.redis_cache") as redis,
         patch(f"{_MOD}.enqueue_worker_job", new_callable=AsyncMock) as enqueue,
         patch(f"{_MOD}.RedisPoolManager.get_pool", new_callable=AsyncMock) as get_pool,
@@ -124,6 +127,8 @@ def deps():
         repo.find_active_by_composio_trigger = AsyncMock(return_value=[])
         repo.find_active_by_user_and_trigger = AsyncMock(return_value=[])
         repo.update = AsyncMock(return_value=None)
+        repo.claim_subscription_fire = AsyncMock(return_value=1)
+        repo.release_subscription_fire = AsyncMock(return_value=True)
         redis.redis = MagicMock(set=AsyncMock(return_value=True))
         hold.return_value = True
         hold_until.return_value = True
@@ -138,6 +143,7 @@ def deps():
             pool=get_pool.return_value,
             activity=activity,
             hold=hold,
+            unregister=unregister,
         )
 
 
@@ -679,6 +685,132 @@ class TestActions:
         assert ids[2] not in (EVENT_NOTIFICATION_ID, None)
 
 
+class TestLifetime:
+    """A capped or deadlined watch: the claim counts each fire, and the last one deletes the watch."""
+
+    async def test_a_spent_watch_does_nothing(self, deps) -> None:
+        deps.repo.claim_subscription_fire.return_value = None
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[_subscription(max_fires=1)])
+        ]
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {}) == 0
+        deps.enqueue.assert_not_awaited()
+        deps.capture.assert_not_called()
+        deps.unregister.assert_not_awaited()
+
+    async def test_the_claim_carries_the_watchs_cap_and_the_current_time(self, deps) -> None:
+        sub = _subscription(max_fires=3)
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[sub])
+        ]
+
+        now = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
+        with time_machine.travel(now, tick=False):
+            await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {})
+
+        deps.repo.claim_subscription_fire.assert_awaited_once_with(
+            TODO_ID, user_id=USER_ID, subscription_id=sub.id, max_fires=3, now=now
+        )
+
+    async def test_the_last_fire_runs_with_its_note_then_deletes_the_watch(self, deps) -> None:
+        sub = _subscription(max_fires=2)
+        deps.repo.claim_subscription_fire.return_value = 2
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[sub])
+        ]
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {"id": "m"}) == 1
+
+        origin = deps.enqueue.await_args.args[3]
+        assert origin.final_fire is True
+        deps.unregister.assert_awaited_once_with(
+            TODO_ID, USER_ID, sub.id, reason="its last fire was used"
+        )
+        assert deps.capture.call_args.args[1].final_fire is True
+
+    async def test_a_fire_below_the_cap_keeps_the_watch(self, deps) -> None:
+        deps.repo.claim_subscription_fire.return_value = 1
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[_subscription(max_fires=2)])
+        ]
+
+        await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {})
+
+        assert deps.enqueue.await_args.args[3].final_fire is False
+        deps.unregister.assert_not_awaited()
+        assert deps.capture.call_args.args[1].final_fire is False
+
+    async def test_a_watch_with_no_lifetime_fires_without_being_counted(self, deps) -> None:
+        deps.repo.find_active_by_user_and_trigger.return_value = [_todo()]
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {}) == 1
+
+        deps.repo.claim_subscription_fire.assert_not_awaited()
+        assert deps.enqueue.await_args.args[3].final_fire is False
+        deps.unregister.assert_not_awaited()
+
+    async def test_a_last_fire_whose_action_fails_gives_its_fire_back(self, deps) -> None:
+        sub = _subscription(action=SubscriptionAction.NOTIFY, max_fires=1)
+        deps.notify.side_effect = RuntimeError("push down")
+
+        with pytest.raises(RuntimeError):
+            await fire_subscription(_todo(trigger_subscriptions=[sub]), sub, {})
+
+        deps.repo.release_subscription_fire.assert_awaited_once_with(
+            TODO_ID, user_id=USER_ID, subscription_id=sub.id
+        )
+        deps.unregister.assert_not_awaited()
+        deps.capture.assert_not_called()
+
+    async def test_a_failed_fire_of_an_uncounted_watch_releases_nothing(self, deps) -> None:
+        sub = _subscription(action=SubscriptionAction.NOTIFY)
+        deps.notify.side_effect = RuntimeError("push down")
+
+        with pytest.raises(RuntimeError):
+            await fire_subscription(_todo(trigger_subscriptions=[sub]), sub, {})
+
+        deps.repo.release_subscription_fire.assert_not_awaited()
+
+    @time_machine.travel(datetime(2026, 12, 2, 18, 0, tzinfo=UTC), tick=False)
+    async def test_a_watch_past_its_deadline_is_left_to_the_expiry_job(self, deps) -> None:
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(
+                trigger_subscriptions=[
+                    _subscription(expires_at=datetime(2026, 12, 2, 17, 59, tzinfo=UTC))
+                ]
+            )
+        ]
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {}) == 0
+        deps.repo.claim_subscription_fire.assert_not_awaited()
+        deps.enqueue.assert_not_awaited()
+
+    @time_machine.travel(datetime(2026, 12, 2, 18, 0, tzinfo=UTC), tick=False)
+    async def test_a_watch_before_its_deadline_fires(self, deps) -> None:
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(
+                trigger_subscriptions=[
+                    _subscription(expires_at=datetime(2026, 12, 2, 18, 1, tzinfo=UTC))
+                ]
+            )
+        ]
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {}) == 1
+
+    async def test_a_fire_the_cooldown_suppresses_spends_no_count(self, deps) -> None:
+        deps.redis.redis.set = AsyncMock(return_value=None)
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(
+                trigger_subscriptions=[_subscription(action=SubscriptionAction.NOTIFY, max_fires=3)]
+            )
+        ]
+
+        await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {})
+
+        deps.repo.claim_subscription_fire.assert_not_awaited()
+
+
 class TestAnalytics:
     """The webhook path has no request context, so the id must be explicit.
 
@@ -709,6 +841,7 @@ class TestAnalytics:
             resolution="account",
             condition_count=0,
             coalesced=False,
+            final_fire=False,
         )
 
     async def test_a_suppressed_fire_is_not_counted(self, deps) -> None:
@@ -751,6 +884,7 @@ class TestAnalytics:
             resolution="account",
             condition_count=0,
             coalesced=False,
+            final_fire=False,
         )
 
     async def test_a_non_matching_event_is_not_counted(self, deps) -> None:

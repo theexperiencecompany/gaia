@@ -29694,11 +29694,12 @@
         "type": "object"
       },
       "TodoWakeKind": {
-        "description": "What woke a tracked todo's run: its schedule, a watched event, or an approval it waited on.",
+        "description": "What woke a tracked todo's run: its schedule, a watched event, an approval, or a watch ending unmet.",
         "enum": [
           "schedule",
           "trigger",
-          "approval"
+          "approval",
+          "watch_expired"
         ],
         "title": "TodoWakeKind",
         "type": "string"
@@ -31046,6 +31047,26 @@
             "title": "Created At",
             "type": "string"
           },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the subscription ends, in UTC; None for never",
+            "title": "Expires At"
+          },
+          "fire_count": {
+            "default": 0,
+            "description": "Fires so far; written only by the atomic fire claim",
+            "minimum": 0.0,
+            "title": "Fire Count",
+            "type": "integer"
+          },
           "gate": {
             "anyOf": [
               {
@@ -31081,6 +31102,19 @@
             "default": "all",
             "description": "Whether all conditions must hold (AND) or any one (OR)"
           },
+          "max_fires": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The subscription ends after this many fires; None for no limit",
+            "title": "Max Fires"
+          },
           "resolution": {
             "$ref": "#/components/schemas/SubscriptionResolution"
           },
@@ -31112,6 +31146,9 @@
           "trigger_data",
           "gate",
           "status",
+          "max_fires",
+          "expires_at",
+          "fire_count",
           "created_at"
         ],
         "title": "TriggerSubscriptionView",

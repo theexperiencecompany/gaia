@@ -13,6 +13,7 @@ from app.constants.briefing import (
     ACTION_HEADINGS,
     BACKLOG_HEADING,
     BRIEF_HEADING_MAX_CHARS,
+    BRIEF_ITEM_DETAIL_MAX_CHARS,
     BRIEF_ITEM_TITLE_MAX_CHARS,
     GAIA_APP_NAME,
     MAX_BRIEF_BLOCKS,
@@ -255,10 +256,14 @@ def _sound(
 
 
 def salvaged(composition: BriefComposition, pool: FactPool, values: SlotValues) -> BriefComposition:
-    """Keep every block of the composition that holds its contract; build from the pool if none does."""
+    """Keep every block of the composition that holds its contract; build from the pool if none does.
+
+    An item's text over its length is shortened first: a few characters too many never cost the
+    user an item that needs them.
+    """
     kept: list[ComposedBlock] = []
     for block in repaired(composition, pool).blocks:
-        sound = _sound(len(kept), block, pool, values)
+        sound = _sound(len(kept), _fitted(block), pool, values)
         if isinstance(sound, ComposedItems) and _merged_into_earlier(kept, sound):
             continue
         if sound is not None:
@@ -268,11 +273,29 @@ def salvaged(composition: BriefComposition, pool: FactPool, values: SlotValues) 
     return pool_composition(pool, values)
 
 
-def _short(title: str) -> str:
-    if len(title) <= BRIEF_ITEM_TITLE_MAX_CHARS:
-        return title
-    cut = title[: BRIEF_ITEM_TITLE_MAX_CHARS - len(_ELLIPSIS)].rsplit(" ", 1)[0]
+def _short(text: str, limit: int = BRIEF_ITEM_TITLE_MAX_CHARS) -> str:
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - len(_ELLIPSIS)].rsplit(" ", 1)[0]
     return f"{cut}{_ELLIPSIS}"
+
+
+def _fitted_item(item: ComposedItem) -> ComposedItem:
+    return item.model_copy(
+        update={
+            "title": _short(item.title),
+            "detail": _short(item.detail, BRIEF_ITEM_DETAIL_MAX_CHARS) if item.detail else None,
+        }
+    )
+
+
+def _fitted(block: ComposedBlock) -> ComposedBlock:
+    """Return the block with each item's title and detail cut to its length; neither carries slots."""
+    if isinstance(block, ComposedLead):
+        return block.model_copy(update={"item": _fitted_item(block.item)})
+    if isinstance(block, ComposedItems):
+        return block.model_copy(update={"items": [_fitted_item(item) for item in block.items]})
+    return block
 
 
 def _placed(item_id: int, candidate: BriefCandidate) -> ComposedItem:

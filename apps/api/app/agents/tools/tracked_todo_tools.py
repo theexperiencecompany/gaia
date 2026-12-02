@@ -7,7 +7,7 @@ ordinary file tools; see ``app.services.gaia_task_files``.
 """
 
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, cast
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
@@ -16,6 +16,7 @@ from app.agents.tools.tracked_todo_fields import (
     apply_field_updates,
     get_user_tz,
     gives_sub_todo_rules,
+    parse_next_check,
     plan_creation_schedule,
     waiting_fields,
 )
@@ -25,6 +26,7 @@ from app.agents.tools.tracked_todo_formatting import (
     format_open_state_refusal,
     format_refused_create_output,
     format_tracked_todo_full,
+    lifetime_text,
     parse_action,
     parse_conditions,
     parse_match,
@@ -38,6 +40,7 @@ from app.constants.todos import (
     MAX_HOLD_CHECKS,
     MAX_NEXT_CHECK_AHEAD,
     MAX_QUESTION_EXPIRY,
+    NEXT_CHECK_DURATION,
     NoReplyPlan,
     TodoCompleter,
     WaitingOn,
@@ -61,6 +64,8 @@ from app.models.trigger_gate_models import AuthoredGate, GateCondition
 from app.models.trigger_subscription_models import (
     ConditionMatch,
     SubscriptionAction,
+    TriggerSubscription,
+    stored_deadline,
 )
 from app.services.briefing.held import release_on_tell_me_now
 from app.services.integrations.user_integrations import get_connected_integration_ids
@@ -783,6 +788,25 @@ async def list_trigger_fields(
     return render_catalog(trigger_name)
 
 
+def _ends_differently(
+    stored: TriggerSubscription,
+    max_fires: int | None,
+    expires_at: str | None,
+    parsed_expires_at: datetime | None,
+) -> bool:
+    """Whether a retry asked for another lifetime than the watch it matched.
+
+    A duration names no instant, so a retry given one matches any stored deadline.
+    """
+    if stored.max_fires != max_fires:
+        return True
+    if expires_at is None:
+        return stored.expires_at is not None
+    if NEXT_CHECK_DURATION.fullmatch(expires_at.strip()):
+        return stored.expires_at is None
+    return stored.expires_at != stored_deadline(cast(datetime, parsed_expires_at))
+
+
 @tool
 async def subscribe_todo_to_trigger(
     config: RunnableConfig,
@@ -837,6 +861,17 @@ async def subscribe_todo_to_trigger(
         "it as broad as the todo needs: an event the todo would act on must pass. Omit it "
         "when every event that passes the conditions should run.",
     ] = None,
+    max_fires: Annotated[
+        int | None,
+        "End the subscription after this many fires (at least 1). Omit to keep firing until "
+        "it is removed or expires.",
+    ] = None,
+    expires_at: Annotated[
+        str | None,
+        "End the subscription at this time: an ISO datetime with the user's timezone offset "
+        "(e.g. '2026-04-01T23:00:00+05:30'), or a duration from now ('4h', '3d'). If it has "
+        "never fired by then, the todo wakes so you can tell the user. Omit for no deadline.",
+    ] = None,
 ) -> str:
     """Make a tracked todo react to an integration event instead of only a schedule.
 
@@ -855,18 +890,27 @@ async def subscribe_todo_to_trigger(
     scope naming which resource to watch, e.g. scope={'repos': ['owner/name']}.
     Without it the trigger registers against nothing and never fires;
     list_trigger_fields shows the scope each trigger needs.
+
+    For a one-shot watch ("when X happens, do Y, but only until 11pm"), pass
+    max_fires=1 with expires_at: it fires once and ends, or ends at the deadline.
     """
     user_id = get_user_id(config)
 
+    parsed_expires_at, expiry_error = (
+        parse_next_check(expires_at, "expires_at") if expires_at is not None else (None, None)
+    )
+    arg_errors = [expiry_error] if expiry_error else []
     parsed_action = parse_action(action)
     if parsed_action is None:
         valid = ", ".join(a.value for a in SubscriptionAction)
-        return f"Error: '{action}' is not a valid action. Valid actions: {valid}."
-
+        arg_errors.append(f"Error: '{action}' is not a valid action. Valid actions: {valid}.")
     parsed_match = parse_match(match)
     if parsed_match is None:
         valid = ", ".join(m.value for m in ConditionMatch)
-        return f"Error: '{match}' is not a valid match mode. Valid modes: {valid}."
+        arg_errors.append(f"Error: '{match}' is not a valid match mode. Valid modes: {valid}.")
+    # The None checks only narrow types: each None above already added an error.
+    if arg_errors or parsed_action is None or parsed_match is None:  # pragma: no mutate
+        return "\n".join(arg_errors)
 
     parsed_conditions, condition_error = parse_conditions(conditions or [])
     if condition_error:
@@ -898,12 +942,17 @@ async def subscribe_todo_to_trigger(
             trigger_data=trigger_data,
             account_id=account_id,
             gate=gate,
+            max_fires=max_fires,
+            expires_at=parsed_expires_at,
         )
     except SubscriptionError as e:
         # The catalog rides along on failure so the retry has what it needs.
         return f"Could not subscribe: {e}\n\n{render_catalog(trigger_name)}"
 
-    if not created and subscription.gate != gate:
+    if not created and (
+        subscription.gate != gate
+        or _ends_differently(subscription, max_fires, expires_at, parsed_expires_at)
+    ):
         runs_on = (
             f"runs only when: {subscription.gate.display_condition}"
             if subscription.gate
@@ -911,13 +960,14 @@ async def subscribe_todo_to_trigger(
         )
         return (
             f"Todo {todo_id} already watches {trigger_name} with these settings "
-            f"(subscription id: {subscription.id}), so nothing new was stored and it still "
-            f"{runs_on}. To change its runs_only_when, unsubscribe it and subscribe again."
+            f"(subscription id: {subscription.id}{lifetime_text(subscription)}), so nothing new "
+            f"was stored and it still {runs_on}. To change its runs_only_when, max_fires or "
+            "expires_at, unsubscribe it and subscribe again."
         )
 
     lines = [
         f"Todo {todo_id} is now watching {trigger_name} and will {parsed_action} when it fires.",
-        f"Subscription id: {subscription.id}",
+        f"Subscription id: {subscription.id}{lifetime_text(subscription)}",
     ]
     if outcome.repairs:
         lines.append("Repaired automatically: " + "; ".join(r.reason for r in outcome.repairs))
