@@ -2,7 +2,7 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 import pytest
 
 from app.models.agent_models import get_user_id
@@ -70,6 +70,24 @@ class TestGenerateDescriptionFromMessage:
 
 
 class TestDoPromptNoStream:
+    @patch("app.agents.llm.chatbot.resolve_model")
+    @patch("app.agents.llm.chatbot.ainvoke_llm", new_callable=AsyncMock)
+    async def test_sends_the_system_prompt_then_the_prompt(
+        self, mock_ainvoke: AsyncMock, mock_get_default: MagicMock
+    ) -> None:
+        mock_get_default.return_value = MagicMock()
+        mock_ainvoke.return_value = AIMessage(content="done")
+
+        reply = await do_prompt_no_stream(
+            prompt="refine this", user_id=USER_ID, system_prompt="brief"
+        )
+
+        assert reply.response == "done"
+        assert mock_ainvoke.call_args.args[1] == [
+            SystemMessage(content="brief"),
+            HumanMessage(content="refine this"),
+        ]
+
     @patch("app.agents.llm.chatbot.resolve_model")
     @patch("app.agents.llm.chatbot.ainvoke_llm", new_callable=AsyncMock)
     async def test_propagates_operational_llm_failures(
