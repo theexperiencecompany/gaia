@@ -182,15 +182,17 @@ export interface TaskRun {
   /** started_at, as it reads. */
   at: string;
   /** status. */
-  outcome: "success" | "failed" | "skipped";
+  outcome: "success" | "failed" | "skipped" | "running" | "history";
   summary: string;
-  /** duration_seconds, as it reads. */
-  duration: string;
+  /** duration_seconds, as it reads; unset when the run did not time itself. */
+  duration?: string;
   /** trigger_type: manual, schedule, watch, webhook, or the app whose event started it. */
   trigger: "manual" | "schedule" | "watch" | "webhook" | string;
   trace: RunCall[];
   /** error_message, on a failed run. */
   error?: string;
+  /** log_text: the lines an imported to-do activity log kept for this run, verbatim. */
+  log?: string;
 }
 
 /** todo.external_ref: the Gmail thread or desk a task belongs to. */
@@ -205,9 +207,13 @@ export interface TaskSource {
  * todo whose external_ref.source is inbox_desk).
  */
 export interface TaskOrigin {
-  app: string;
+  /** Unset for a task that belongs to no app, such as the daily briefing. */
+  app?: string;
   why: string;
 }
+
+/** todo.status_flags: what the Gmail inbox desk marked a thread as. */
+export type StatusFlag = "action_needed" | "needs_reply" | "waiting_for_reply";
 
 export interface Task {
   id: string;
@@ -235,10 +241,13 @@ export interface Task {
   pauseReason?:
     | "integration_expired"
     | "integration_missing"
+    | "trigger_retired"
     | "user_dormant"
     | "watch_blind";
   source?: TaskSource;
   priority: Priority;
+  /** status_flags, as the inbox desk set them. */
+  statusFlags?: StatusFlag[];
   /** GAIA's working document (canvas_content), by its fixed sections. */
   canvas?: { heading: string; body: string }[];
   /** Proposed: one thing GAIA offers to do for you on your own to-do. */

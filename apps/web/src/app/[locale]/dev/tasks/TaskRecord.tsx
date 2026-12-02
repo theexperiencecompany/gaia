@@ -17,6 +17,8 @@ const RUN_OUTCOME: Record<TaskRun["outcome"], { label: string; tone: string }> =
     success: { label: "Done", tone: "bg-emerald-400/10 text-emerald-400" },
     failed: { label: "Failed", tone: "bg-red-400/10 text-red-400" },
     skipped: { label: "Skipped", tone: "bg-zinc-800 text-zinc-400" },
+    running: { label: "Running", tone: "bg-sky-400/10 text-sky-400" },
+    history: { label: "Earlier", tone: "bg-zinc-800 text-zinc-400" },
   };
 
 /** The filled tabs the workflow window's side panel uses, on a sunken full-width track. */
@@ -50,6 +52,7 @@ function startedBy(trigger: TaskRun["trigger"]): string {
   if (trigger === "schedule") return "On schedule";
   if (trigger === "watch") return "When it saw the change";
   if (trigger === WEBHOOK_TRIGGER) return "From the webhook";
+  if (trigger === "imported_activity") return "From your old to-do activity";
   return `From ${appName(trigger)}`;
 }
 
@@ -97,6 +100,11 @@ function RunLine({
           {run.error && (
             <p className="text-sm leading-5 text-red-400">{run.error}</p>
           )}
+          {run.log && (
+            <p className="whitespace-pre-wrap text-sm leading-5 text-zinc-300">
+              {run.log}
+            </p>
+          )}
           {run.trace.length > 0 && (
             <ol className="space-y-1.5">
               {run.trace.map((call) => (
@@ -114,7 +122,8 @@ function RunLine({
           )}
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs tabular-nums text-zinc-500">
-              {startedBy(run.trigger)}, took {run.duration}
+              {startedBy(run.trigger)}
+              {run.duration && `, took ${run.duration}`}
             </p>
             <GaiaButton
               size="sm"

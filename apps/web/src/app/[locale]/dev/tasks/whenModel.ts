@@ -226,7 +226,7 @@ function daysUntilNext(repeat: Repeat): number | undefined {
 }
 
 /** On repeat: the cron the workflow trigger stores, in the timezone it runs in. */
-export function onSchedule(cron: string, timezone: string): TaskWhen {
+export function onSchedule(cron: string, timezone?: string): TaskWhen {
   const repeat = fromCron(cron);
   const named = repeat ? repeatLabel(repeat) : patternLabel(cron);
   return {

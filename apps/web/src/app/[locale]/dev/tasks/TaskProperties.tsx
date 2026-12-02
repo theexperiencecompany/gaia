@@ -15,7 +15,12 @@ import { PropertyRow } from "./PropertyRow";
 import { statusLine } from "./statusModel";
 import TaskApps from "./TaskApps";
 import { TaskIconTile } from "./TaskIconTile";
-import { isRepeating, type Task, takesPriority } from "./taskModel";
+import {
+  isRepeating,
+  type StatusFlag,
+  type Task,
+  takesPriority,
+} from "./taskModel";
 import WhenField from "./WhenField";
 import { ago } from "./watchModel";
 
@@ -29,6 +34,12 @@ const PRIORITY: { key: Priority; label: string; color: string }[] = [
   { key: "low", label: "Low", color: "text-blue-500" },
   { key: "none", label: "None", color: "text-zinc-600" },
 ];
+
+const STATUS_FLAG: Record<StatusFlag, string> = {
+  action_needed: "Action needed",
+  needs_reply: "Needs a reply",
+  waiting_for_reply: "Waiting for a reply",
+};
 
 function PriorityRow({ task, update }: { task: Task; update: Update }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -132,11 +143,17 @@ export default function TaskProperties({
     <div>
       {task.origin && (
         <ReadRow label="Set up by" hint={task.origin.why}>
-          <span className="flex h-5 shrink-0 items-center">
-            <AppIcon id={task.origin.app} size={15} />
-          </span>
-          {/* "Calendar", not "Google Calendar": the logo already says whose it is. */}
-          GAIA, from {appName(task.origin.app).replace(/^Google /, "")}
+          {task.origin.app ? (
+            <>
+              <span className="flex h-5 shrink-0 items-center">
+                <AppIcon id={task.origin.app} size={15} />
+              </span>
+              {/* "Calendar", not "Google Calendar": the logo already says whose it is. */}
+              GAIA, from {appName(task.origin.app).replace(/^Google /, "")}
+            </>
+          ) : (
+            "GAIA"
+          )}
         </ReadRow>
       )}
       {parent && (
@@ -155,6 +172,16 @@ export default function TaskProperties({
             <span className="truncate">{parent.title}</span>
           </GaiaButton>
         </PropertyRow>
+      )}
+      {task.statusFlags && task.statusFlags.length > 0 && (
+        <ReadRow label="Marked">
+          {task.statusFlags.map((flag) => STATUS_FLAG[flag]).join(", ")}
+        </ReadRow>
+      )}
+      {task.pauseReason === "trigger_retired" && (
+        <ReadRow label="Paused">
+          The trigger it listened to was retired.
+        </ReadRow>
       )}
       {status && (
         <ReadRow label="Status">
