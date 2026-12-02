@@ -7,7 +7,6 @@ stayed in the module's error list, and every later scenario's errors == [] faile
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-import time
 from typing import Any
 
 import httpx
@@ -19,13 +18,12 @@ from app.constants.chat import ConversationSource
 from app.constants.hil import HIL_JEV_ACCEPT_LINE
 from app.constants.providers import CredentialProviderName
 from app.constants.reactions import ReactionReason
-from app.services.browser.browser_use_tools import GaiaTools
 from app.services.conversation.ack import decide_reaction
 from app.services.hil import jev_client
 from app.services.hil.intent import AutoContext, JudgedCall
 from app.services.hil.jev_judge import ask_jev, map_jev_choice
 from app.services.providers.provider_credentials_service import ProviderConfig, env_config
-from tests.integration.real.browser._stack.fake_models import WAIT_A_SECOND, FakeModels
+from tests.integration.real.browser._stack.fake_models import FakeModels
 
 pytestmark = pytest.mark.asyncio(loop_scope="module")
 
@@ -58,21 +56,9 @@ async def _unscripted_request(models: FakeModels) -> None:
         await client.post(f"{models.base_url}/chat/completions", json={"messages": []})
 
 
-async def _never_fills(fields: list[str]) -> str | None:
-    raise AssertionError(f"no done reads {fields}")
-
-
-async def test_a_scripted_wait_lasts_the_second_a_step_s_patience_counts() -> None:
-    """A wait that took no time spent a step's patience before a 1.5 s page timer fired."""
-    [(action, params)] = WAIT_A_SECOND.items()
-    started = time.monotonic()
-    await GaiaTools(fill_required=_never_fills).registry.execute_action(action, params)
-    assert time.monotonic() - started >= 1.0
-
-
 async def test_an_earlier_scenarios_error_is_not_the_next_scenarios(models: FakeModels) -> None:
     models.begin_scenario()
-    models.script("run-earlier", agent=[])
+    models.script("run-earlier", jev=[])
     await _ask_jev(models, "run-earlier")
     await _unscripted_request(models)
     assert len(models.errors) == 2
@@ -86,9 +72,9 @@ async def test_an_earlier_scenarios_run_failing_late_is_not_the_next_scenarios(
     models: FakeModels,
 ) -> None:
     models.begin_scenario()
-    models.script("run-lingering", agent=[])
+    models.script("run-lingering", jev=[])
     models.begin_scenario()
-    models.script("run-current", agent=[])
+    models.script("run-current", jev=[])
 
     await _ask_jev(models, "run-lingering")
     assert models.errors == []

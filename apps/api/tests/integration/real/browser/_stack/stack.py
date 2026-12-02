@@ -1,7 +1,7 @@
 """One whole browser stack, and the handles a scenario drives it by.
 
-The API, the ARQ browser worker and two browser hosts (Chrome, and Obscura
-behind it) are child processes; the models and the two-origin fixture site are
+The API (where the executor drives the browser) and two browser hosts (Chrome,
+and Obscura) are child processes; the models and the two-origin fixture site are
 local servers in this process; the outbound Telegram queue is read
 as transcripts. A scenario talks to it the way the Telegram bot does: messages
 to /api/v1/bot/messages, followed on the conversation's events stream, and /stop
@@ -23,26 +23,22 @@ import secrets
 import shutil
 import socket
 import time
-from typing import Any, cast
+from typing import cast
 from urllib.parse import urlsplit
 import uuid
 
 from arq import create_pool
 from arq.connections import ArqRedis, RedisSettings
-from arq.constants import result_key_prefix
-from arq.jobs import deserialize_result
 from bson import ObjectId
 from cryptography.fernet import Fernet
 import httpx
-import psutil
 import pytest
 from redis.asyncio import Redis
 from scripts.evals.core.live_chat import TurnReader, follow
 
 from app.agents.core.background.executor_queue import get_lock_holder
-from app.config.feature_flags import FeatureFlag
 from app.config.settings import settings
-from app.constants.browser import BrowserEngine, JobEnding
+from app.constants.browser import BrowserEngine
 from app.constants.cache import SUBSCRIPTION_PLAN_CACHE_PREFIX, SUBSCRIPTION_PLAN_CACHE_TTL
 from app.constants.llm import LLMProviderName
 from app.db.mongodb import collections
@@ -52,16 +48,10 @@ from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.models.conversation_send_models import ActiveBotConversation, BotMessageAccepted
 from app.models.payment_models import PlanType, SubscriptionDocument
-from app.schemas.browser import BrowserResultSnapshot
 from app.schemas.dev_schemas import SeedDevDataRequest
-from app.services.browser.handoff import get_handoff, get_pending_handoff_for_reply
-from app.services.browser.job_events import JOB_TERMINAL_FRAME, read_job_events
-from app.services.browser.jobs import done_state, get_latest_job
 from app.services.dev_service import mint_dev_user, seed_dev_data
-from app.services.feature_flags import set_user_flag
 from app.services.hil.preferences import update_hil_preferences
 from app.utils.redis_utils import RedisPoolManager
-from app.workers.tasks.conversation_sweep_tasks import conversation_sweep_cron
 from shared.py.conversation_wire import ReplyOutcome
 from tests.helpers import pick_free_port, worker_mongo_db_name, worker_redis_url
 from tests.integration.real.browser._stack.fake_models import FakeModels
@@ -70,7 +60,6 @@ from tests.integration.real.browser._stack.live_viewer import LiveViewer
 from tests.integration.real.browser._stack.observe import OutboundObserver
 from tests.integration.real.browser._stack.processes import (
     BrowserHost,
-    BrowserWorker,
     StackProcess,
     api_process,
     browser_host,
@@ -133,12 +122,12 @@ class BrowserStack:
         self.site = FixtureSite()
         self.models = FakeModels()
         self.redis_url = worker_redis_url(settings.REDIS_URL or "redis://localhost:6379/0")
-        # Each worker's own, like its Redis: a stack's sweeper reads every conversation in
-        # the database, and another stack's live work has no lock in this one's Redis.
+        # Each xdist worker's own, like its Redis: another stack's live work has no lock
+        # in this one's Redis.
         self.mongo_db_name = worker_mongo_db_name()
         self.api_port = pick_free_port()
         self.proxy_port = pick_free_port()
-        #: One key for both hosts: the worker presents the same BROWSER_HOST_KEY to each.
+        #: One key for both hosts: the API presents the same BROWSER_HOST_KEY to each.
         self.host_key = secrets.token_hex(16)
         #: Encrypts the logins a run saves, as production's key does.
         self.state_key = Fernet.generate_key().decode()
@@ -148,7 +137,6 @@ class BrowserStack:
         self.tls: FixtureTls | None = None
         self.chrome: BrowserHost | None = None
         self.obscura: BrowserHost | None = None
-        self.worker: BrowserWorker | None = None
         self.api: StackProcess | None = None
         self.proxy: StackProcess | None = None
         self.redis: Redis | None = None
@@ -193,9 +181,6 @@ class BrowserStack:
             self.log_dir,
         )
         env = child_environment(self._app_environment())
-        if self.redis is None:
-            raise RuntimeError("the stack claims its Redis database before it starts the worker")
-        self.worker = BrowserWorker(env, self.log_dir, self.redis)
         self.api = api_process(env, self.api_port, self.log_dir)
         self.proxy = proxy_process(
             required_binary("CADDY_BIN", "caddy"), self.proxy_port, self.api_port, self.log_dir
@@ -206,7 +191,6 @@ class BrowserStack:
         await asyncio.gather(
             self._phase("Chrome host answers healthz", self.chrome.wait_ready()),
             self._phase("Obscura host answers healthz", self.obscura.wait_ready()),
-            self._phase("browser worker serves its queue", self.worker.start()),
             self._phase("API serves", self.api.wait_healthy(f"{self.api_url}/health")),
             self._phase(
                 "proxy reaches the API", self.proxy.wait_healthy(f"{self.public_url}/api/v1/ping")
@@ -251,7 +235,6 @@ class BrowserStack:
         processes = (
             self.proxy,
             self.api,
-            self.worker.process if self.worker else None,
             self.chrome.process if self.chrome else None,
             self.obscura.process if self.obscura else None,
         )
@@ -278,14 +261,13 @@ class BrowserStack:
         processes = [
             self.proxy,
             self.api,
-            self.worker.process if self.worker else None,
             self.chrome.process if self.chrome else None,
             self.obscura.process if self.obscura else None,
         ]
         return "\n".join(p.tail() for p in processes if p is not None)
 
     def _app_environment(self) -> dict[str, str]:
-        """Return what the API and the worker need beyond the test process's own environment."""
+        """Return what the API needs beyond the test process's own environment."""
         if self.chrome is None or self.obscura is None:
             raise RuntimeError("the hosts are built before the app processes")
         return {
@@ -407,18 +389,6 @@ class BrowserStack:
             "X-Bot-Platform-User-Id": telegram_id,
         }
 
-    async def set_obscura(self, user: BotUser) -> None:
-        """Opt the user into the fast engine through the settings toggle's own path."""
-        await set_user_flag(user.user_id, FeatureFlag.BROWSER_OBSCURA.value, True)
-
-    async def set_jev(self, user: BotUser) -> None:
-        """Opt the user into Jev through the settings toggle's own path; off, the agent runs alone."""
-        await set_user_flag(user.user_id, FeatureFlag.BROWSER_JEV.value, True)
-
-    async def set_native(self, user: BotUser) -> None:
-        """Opt the user into the executor-native browser through the settings toggle's own path."""
-        await set_user_flag(user.user_id, FeatureFlag.BROWSER_NATIVE.value, True)
-
     async def ask_every_approval(self, user: BotUser) -> None:
         """Set the user's approvals to always ask, so a gated call waits on their word."""
         await update_hil_preferences(user.user_id, mode="always_ask")
@@ -437,112 +407,25 @@ class BrowserStack:
 
     # --- the run --------------------------------------------------------------
 
-    async def job_for(self, conversation_id: str, *, timeout: float = 30.0) -> str:
-        """Return the job a conversation's turn started, once it is recorded."""
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            job_id = await get_latest_job(conversation_id)
-            if job_id is not None:
-                return job_id
-            await asyncio.sleep(_POLL_SECONDS)
-        raise AssertionError(f"no browser job started in {conversation_id} within {timeout}s")
-
-    async def finished(self, job_id: str, *, timeout: float = RUN_SECONDS) -> BrowserResultSnapshot:
-        """Wait for a job to end, its feed closed, and return the result card it ended on."""
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            frames = await _feed(job_id)
-            if await done_state(job_id) is not None and JOB_TERMINAL_FRAME in frames:
-                results = [
-                    card
-                    for frame in frames
-                    for card in _cards_in(frame)
-                    if card.get("kind") == "result"
-                ]
-                return BrowserResultSnapshot.model_validate(results[-1])
-            if self.worker is not None:
-                self.worker.process.assert_alive()
-            await asyncio.sleep(_POLL_SECONDS)
-        raise AssertionError(f"job {job_id} did not end within {timeout}s\n{self.logs()}")
-
     async def settled(self, conversation_id: str, *, timeout: float = RUN_SECONDS) -> None:
-        """Wait until nothing more can be said in a conversation: no executor run, no job running, no message in flight.
+        """Wait until nothing more can be said in a conversation: no executor run, no message in flight.
 
         Holds twice in a row, a poll apart, so a run that a delivery just woke is seen.
         """
         deadline = time.monotonic() + timeout
         quiet = 0
         while time.monotonic() < deadline:
-            job_id = await get_latest_job(conversation_id)
-            running = job_id is not None and await done_state(job_id) is None
-            idle = not running and await get_lock_holder(conversation_id) is None
+            idle = await get_lock_holder(conversation_id) is None
             quiet = quiet + 1 if idle and await self.observer.drained(conversation_id) else 0
             if quiet >= 2:
                 return
             await asyncio.sleep(1.0)
         raise AssertionError(f"{conversation_id} never went quiet within {timeout}s\n{self.logs()}")
 
-    async def swept_since(self, since_ms: int) -> bool:
-        """Whether a conversation sweep due after since_ms (epoch milliseconds) has finished without failing."""
-        prefix = f"{result_key_prefix}{conversation_sweep_cron().name}:"
-        # ARQ pickles its results, which the stack's decoding client cannot read.
-        async with Redis.from_url(self.redis_url) as raw:
-            for key in await raw.keys(f"{prefix}*"):
-                due = int(key.decode().removeprefix(prefix))
-                result = await raw.get(key)
-                if due > since_ms and result is not None and deserialize_result(result).success:
-                    return True
-        return False
-
-    async def handoff_waiting(self, user: BotUser) -> bool:
-        """Whether a bot run of this user is waiting on the user right now."""
-        handoff_id = await get_pending_handoff_for_reply(f"{_TELEGRAM}:{user.user_id}")
-        return handoff_id is not None and await get_handoff(handoff_id) is not None
-
-    async def pending_handoff(self, user: BotUser, *, timeout: float = RUN_SECONDS) -> str:
-        """Return the handoff a bot run of this user is waiting on, once it is raised."""
-        address = f"{_TELEGRAM}:{user.user_id}"
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            handoff_id = await get_pending_handoff_for_reply(address)
-            if handoff_id is not None and await get_handoff(handoff_id) is not None:
-                return handoff_id
-            await asyncio.sleep(_POLL_SECONDS)
-        raise AssertionError(f"no handoff was raised within {timeout}s\n{self.logs()}")
-
-    async def ending(self, job_id: str) -> JobEnding | None:
-        """Return how the job's ending was recorded: stopped or finished, None while it runs."""
-        ended = await done_state(job_id)
-        return ended.ending if ended is not None else None
-
-    async def sessions_of(self, job_id: str) -> list[str]:
-        """Return every browser session the run opened, in order: one, or two after a move to Chrome."""
-        sessions = [
-            str(card["session_id"])
-            for frame in await _feed(job_id)
-            for card in _cards_in(frame)
-            if card.get("kind") == "session"
-        ]
-        return list(dict.fromkeys(sessions))
-
     def live_view(self, live_url: str) -> AbstractAsyncContextManager[LiveViewer]:
         """Open the live view a live link leads to, as its web page dials it: through the proxy."""
         code = urlsplit(live_url).path.rstrip("/").rsplit("/", 1)[-1]
         return LiveViewer.open(f"ws://127.0.0.1:{self.proxy_port}{_LIVE_SOCKET_PATH}{code}")
-
-    def kill_obscura_engine(self) -> None:
-        """SIGKILL the Obscura engine under its host, as an engine crash would end it."""
-        if self.obscura is None or self.obscura.process.proc is None:
-            raise RuntimeError("the Obscura host is not running")
-        engines = [
-            child
-            for child in psutil.Process(self.obscura.process.proc.pid).children(recursive=True)
-            if "obscura" in child.name()
-        ]
-        if not engines:
-            raise AssertionError("the Obscura host runs no engine to kill")
-        for engine in engines:
-            engine.kill()
 
     async def decide_on_live_page(self, live_url: str, decision: str) -> int:
         """Press the live view page's Done ("continue") or Cancel, as its buttons do.
@@ -557,25 +440,10 @@ class BrowserStack:
         return response.status_code
 
 
-async def _feed(job_id: str) -> list[dict[str, object]]:
-    """Return every frame the job's feed holds now, its closing frame included."""
-    return [payload for _, payload in await read_job_events(job_id, "0-0")]
-
-
 def _without_credentials(url: str) -> str:
     parts = urlsplit(url)
     host = f"{parts.hostname or ''}{f':{parts.port}' if parts.port else ''}"
     return parts._replace(netloc=host).geturl()
-
-
-def _cards_in(frame: Any) -> list[dict[str, Any]]:
-    """Return every card a feed frame carries, however deep its envelope nests it."""
-    if not isinstance(frame, dict):
-        return []
-    found = [frame] if "kind" in frame else []
-    for value in frame.values():
-        found.extend(_cards_in(value))
-    return found
 
 
 async def _make_pro(user_id: str) -> None:
