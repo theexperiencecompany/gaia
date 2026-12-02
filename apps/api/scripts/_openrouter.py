@@ -23,6 +23,8 @@ from shared.py.wide_events import log
 OPENROUTER_URL = "https://openrouter.ai/api/v1/generation"
 _LOOKUP_CONCURRENCY = 5
 _LOOKUP_ATTEMPTS = 4
+# Answers that say "ask again later": OpenRouter's own request timeout and rate limit.
+_RETRY_LATER_STATUSES = frozenset({408, 429})
 
 
 class GenerationRecord(BaseModel):
@@ -65,7 +67,7 @@ class _Lookup(BaseModel):
 async def _lookup_generation(
     client: httpx.AsyncClient, api_key: str, generation_id: str, gate: asyncio.Semaphore
 ) -> _Lookup:
-    """Ask OpenRouter what one generation really cost, with backoff on 429/5xx."""
+    """Ask OpenRouter what one generation really cost, with backoff on 408/429/5xx."""
     async with gate:
         for attempt in range(_LOOKUP_ATTEMPTS):
             try:
@@ -77,7 +79,7 @@ async def _lookup_generation(
             except httpx.HTTPError:
                 await asyncio.sleep(0.8 * (attempt + 1))
                 continue
-            if response.status_code == 429 or response.status_code >= 500:
+            if response.status_code in _RETRY_LATER_STATUSES or response.status_code >= 500:
                 await asyncio.sleep(1.2 * (attempt + 1))
                 continue
             if response.status_code == 404:
