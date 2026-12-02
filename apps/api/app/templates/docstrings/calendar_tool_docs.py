@@ -118,7 +118,7 @@ Returns:
     }
     "not_found" lists events Google could not find for this account (deleted, a stale ID, or a
     calendar the account cannot see): say so; retry only with a corrected ID or calendar.
-    A non-empty "errors" means only some events were retrieved: tell the user which failed.
+    A non-empty "errors" lists the events that could not be retrieved: tell the user which failed.
 """
 
 CUSTOM_DELETE_EVENT = """
@@ -140,7 +140,7 @@ Returns:
     }
     "not_found" lists events Google could not find for this account (already deleted, a stale ID,
     or a calendar the account cannot see): retry only with a corrected ID or calendar.
-    A non-empty "errors" means only some events were deleted: tell the user which failed.
+    A non-empty "errors" lists the events that could not be deleted: tell the user which failed.
 """
 
 CUSTOM_PATCH_EVENT = """
