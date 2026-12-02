@@ -97,5 +97,12 @@ def test_a_dispatch_inside_a_run_keeps_that_runs_configurable_and_names_its_stre
 
 
 @pytest.mark.unit
+def test_a_ledger_redeem_names_its_approval_in_the_configurable() -> None:
+    config = dispatch_config_for("u1", approval_id="ap_1")
+
+    assert config.get("configurable") == {"user_id": "u1", "approval_id": "ap_1"}
+
+
+@pytest.mark.unit
 def test_a_dispatch_outside_any_run_names_no_stream() -> None:
     assert dispatch_config_for("u1").get("configurable") == {"user_id": "u1"}

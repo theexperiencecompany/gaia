@@ -2307,12 +2307,12 @@ async def test_a_vault_item_is_typed_only_on_the_site_named_for_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     h = _install(monkeypatch)
-    opened: list[tuple[VaultUse, str | None]] = []
+    opened: list[tuple[str, VaultUse, str, str | None]] = []
 
     async def _resolve(
         user_id: str, use: VaultUse, run_id: str, approval_id: str | None
     ) -> ResolvedItem:
-        opened.append((use, approval_id))
+        opened.append((user_id, use, run_id, approval_id))
         return ResolvedItem(
             item_id="i1",
             name="Shop",
@@ -2334,7 +2334,9 @@ async def test_a_vault_item_is_typed_only_on_the_site_named_for_it(
     )
 
     # The approval the starting call ran under travels with the job to its one use.
-    assert opened == [(VaultUse("Shop", VaultUseKind.BROWSER, "shop.test"), "ap-7")]
+    assert opened == [
+        (USER_ID, VaultUse("Shop", VaultUseKind.BROWSER, "shop.test"), "job-1", "ap-7")
+    ]
     secrets: RunSecrets = h.runner_kwargs["secrets"]
     placeholder = "<secret>password</secret>"
     login = "https://shop.test/login"
@@ -2361,6 +2363,25 @@ async def test_a_vault_item_refused_at_its_use_ends_the_run_saying_why(
 
     assert "has not approved 'Shop'" in told
     assert h.runner_kwargs == {}
+
+
+async def test_a_refused_vault_item_is_a_failed_event_with_its_typed_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    h = _install(monkeypatch)
+
+    async def _refuse(
+        user_id: str, use: VaultUse, run_id: str, approval_id: str | None
+    ) -> ResolvedItem:
+        raise VaultUseRefusedError("The user has not approved 'Shop' on shop.test")
+
+    monkeypatch.setattr(jr, "resolve_use", _refuse)
+    event = await _run_event(
+        h, _request(task="log in", secrets={"password": {"item": "Shop", "site": "shop.test"}})
+    )
+
+    assert event["outcome"] == "failed"
+    assert event["reason"] == BrowserRunFailure.VAULT_REFUSED
 
 
 async def test_the_run_hears_this_jobs_messages(monkeypatch: pytest.MonkeyPatch) -> None:

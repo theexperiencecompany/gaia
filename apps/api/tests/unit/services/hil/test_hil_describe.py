@@ -247,6 +247,7 @@ def test_a_sandbox_command_card_shows_the_whole_command_it_will_run() -> None:
 
     assert card.headline == "Run a command in your code sandbox"
     assert card.question == "OK to run a command in your code sandbox?"
+    assert card.confirm == "run it"
     assert card.details == [
         ApprovalDetail(label="Command", value=command, expandable=True, code=True)
     ]

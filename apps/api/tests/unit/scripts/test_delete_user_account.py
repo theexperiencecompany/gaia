@@ -667,6 +667,15 @@ class TestDeleteDataKey:
 
         assert d.uid not in data_keys._cache
 
+    async def test_the_users_key_is_deleted_and_the_step_reported(self, capsys: Any) -> None:
+        d = _footprint()
+
+        with patch("app.scripts.delete_user_account.delete_data_key", AsyncMock()) as delete_key:
+            await _delete_data_key(d)
+
+        delete_key.assert_awaited_once_with(d.uid)
+        assert capsys.readouterr().out == "[data_key] deleted\n"
+
     async def test_a_failure_is_recorded_not_swallowed(self) -> None:
         d = _footprint()
         _failures.clear()

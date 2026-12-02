@@ -1044,6 +1044,24 @@ async def test_a_secret_is_never_typed_off_its_own_site_and_the_agent_is_told_so
     assert page.typed == []
 
 
+async def test_a_secret_is_not_typed_into_a_frame_on_another_site_inside_its_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakePage(page_state())
+    run = _run(
+        monkeypatch,
+        page,
+        decision(JevOperation.TYPE_TEXT, {**FIELD, "frame_url": "https://evil.test/embed"}),
+        value=MASKED,
+        secrets=_secrets(),
+    )
+
+    result = await run.burst(f"log in with {MASKED}")
+
+    assert result.stop is JevStop.SECRET_WITHHELD
+    assert page.typed == []
+
+
 @pytest.mark.parametrize(
     ("value", "written"), [(GENERATE, "password"), (GENERATE, " password "), ("password", None)]
 )
