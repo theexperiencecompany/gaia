@@ -33,6 +33,7 @@ from app.agents.core.background.todo_run_delivery import (
     report_unfinished_run,
 )
 from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
+from app.config.rate_limits import PRIMARY_METERED_FEATURE
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.constants.todos import (
@@ -42,7 +43,6 @@ from app.constants.todos import (
     LOCK_TTL_SECONDS,
     MAX_HOLD_CHECKS,
     MAX_RETRY_ATTEMPTS,
-    OPEN_STATE_REPAIR_CHECK,
     PAUSED_RUN_RECHECK,
     RETRY_BACKOFF,
     RUN_LOCK_KEY,
@@ -86,7 +86,7 @@ from app.services.notification_service import notification_service
 from app.services.quiet_hours import get_quiet_hours, message_class
 from app.services.todo_activity import record_todo_activity
 from app.services.todos.inbox_desk import with_desk_notes
-from app.services.todos.open_state import wake_budget_update
+from app.services.todos.open_state import parked_check_at, spread_offset, wake_budget_update
 from app.services.tracked_todo_service import tracked_todo_service
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.triggers.todo_trigger_window import (
@@ -101,6 +101,7 @@ from app.services.triggers.todo_trigger_window import (
     trigger_window_end,
 )
 from app.services.triggers.trigger_gate import GateHold, quiet_hours_hold
+from app.services.usage_heads_up import notify_tracked_todos_paused
 from app.services.user_activity.status import activity_status_of
 from app.utils.auth_utils import OwnerNotFoundError, require_owner
 from app.utils.cron_utils import CronError, get_next_run_time
@@ -388,25 +389,46 @@ async def _execute_todo_with_retry(
 
 
 async def _begin_run(
-    doc: TodoDocument, origin: TriggerOrigin | None, coalesced: Sequence[TriggerOrigin]
+    doc: TodoDocument,
+    origin: TriggerOrigin | None,
+    coalesced: Sequence[TriggerOrigin],
+    user_tz: Timezone,
 ) -> str | None:
     """Settle what a run answers for before any LLM work; return the result of a walled run.
 
     A trigger run opens its window, then meets the cost wall, so a walled run still
-    counts as its window's one run: a trigger fire is not a user action. A desk's
-    scheduled run answers every wake-up held for it, since its steps read what changed.
+    counts as its window's one run. A walled scheduled run waits for the wall to lift
+    and keeps its held wake-ups; one that runs answers every wake-up held for it.
     """
     if origin is not None:
         log.set(trigger_events=1 + len(coalesced))
         await open_trigger_window(trigger_window(doc))
-        try:
-            await enforce_cost_budget(doc.user_id, feature_key=TRIGGER_TODO_FEATURE_KEY)
-        except CostBudgetExceededException as walled:
-            return await _walled_result(doc.id, doc.user_id, walled)
-    elif _answers_held_events(doc):
+    feature_key = TRIGGER_TODO_FEATURE_KEY if origin is not None else PRIMARY_METERED_FEATURE
+    try:
+        await enforce_cost_budget(doc.user_id, feature_key=feature_key)
+    except CostBudgetExceededException as walled:
+        if origin is None:
+            await _wait_out_the_wall(doc, user_tz, walled)
+        return await _walled_result(doc.id, doc.user_id, walled)
+    if origin is None and _answers_held_events(doc):
         answered = await drain_todo_trigger_events(doc.id)
         log.set(trigger_events_answered=len(answered or []))
     return None
+
+
+async def _wait_out_the_wall(
+    doc: TodoDocument, user_tz: Timezone, walled: CostBudgetExceededException
+) -> None:
+    """Move a walled scheduled run to when the wall lifts, spread per todo; a recurring one to its next run.
+
+    The user hears it once per window, not once per todo: the notice is keyed on the reset.
+    """
+    if walled.reset_time is None:
+        raise ValueError(f"the cost wall refused todo {doc.id} without naming when it lifts")
+    await notify_tracked_todos_paused(doc.user_id, walled.reset_time, user_tz)
+    await _advance_schedule(
+        doc, user_tz.value, one_time_rerun_at=walled.reset_time + spread_offset(doc.id)
+    )
 
 
 async def _walled_result(todo_id: str, user_id: str, walled: CostBudgetExceededException) -> str:
@@ -490,7 +512,7 @@ async def _owner_ready_to_run(
         return withheld
     if paused := await _paused_result(doc, user_tz, origin, coalesced):
         return paused
-    if walled := await _begin_run(doc, origin, coalesced):
+    if walled := await _begin_run(doc, origin, coalesced, user_tz):
         return walled
     return user_data, user_tz
 
@@ -662,7 +684,7 @@ async def _settle_one_shot_run(woke: TodoDocument) -> bool:
         log.warning("tracked_todo.unanswered_hold_closed", todo_id=woke.id)
         return True
     park = settlement is Settlement.PARK_AS_UNPLANNED
-    next_check = datetime.now(UTC) + OPEN_STATE_REPAIR_CHECK if park else None
+    next_check = parked_check_at(woke.id, datetime.now(UTC)) if park else None
     update = (
         TodoUpdate(
             gaia_retry_count=0,
