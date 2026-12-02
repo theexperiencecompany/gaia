@@ -132,6 +132,7 @@ async def test_the_row_carries_the_calls_whole_identity() -> None:
         "cached_tokens": 800,
         "output_tokens": 90,
         "reasoning_tokens": 40,
+        "audio_seconds": 0.0,
         "cost_usd": 0.0037,
         "cost_source": "provider",
         "generation_id": "gen-abc123",

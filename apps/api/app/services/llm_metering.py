@@ -42,7 +42,7 @@ from openrouter.errors import (
 )
 
 from app.agents.llm.exceptions import LLMStreamStallError
-from app.config.model_pricing import calculate_token_cost
+from app.config.model_pricing import calculate_audio_cost, calculate_token_cost
 from app.constants.llm import (
     OPENROUTER_PROVIDER,
     PROVIDER_NAME_METADATA_KEY,
@@ -188,6 +188,8 @@ class _PricedCall:
     #: dip in traffic.
     status: CallStatus = "ok"
     error_family: ErrorFamily | None = None
+    #: Seconds of audio an audio model billed; 0 for a token-priced call.
+    audio_seconds: float = 0.0
 
 
 def _ambient_worker_context() -> dict[str, str | None]:
@@ -224,6 +226,7 @@ def _build_ledger_document(call: _PricedCall, context: LLMCallContext) -> LLMCal
         cached_tokens=usage["cached_tokens"],
         output_tokens=usage["output_tokens"],
         reasoning_tokens=usage["reasoning_tokens"],
+        audio_seconds=call.audio_seconds,
         cost_usd=call.total_cost,
         cost_source=call.cost_source,
         status=call.status,
@@ -342,6 +345,40 @@ async def record_llm_call(
             root_request_id=root_request_id,
             total_cost=total_cost,
             cost_source="table",
+        ),
+        context,
+    )
+
+
+async def record_audio_call(
+    *,
+    user_id: str | None,
+    model_name: str,
+    seconds: float,
+    context: LLMCallContext,
+) -> float:
+    """Price one audio-model call by the seconds it billed and record it like a model call.
+
+    A reply that billed no seconds is recorded as a no_usage error, never as a free success.
+    """
+    if seconds <= 0:
+        log.error(
+            f"{LogTag.AGENT} audio call reported no billed seconds — "
+            "its spend is unknown and recorded as a no_usage error",
+            agent_name=context.agent_name,
+            model=model_name,
+        )
+        _record_error_row(user_id, model_name, "no_usage", context)
+        return 0.0
+    return await _record(
+        _PricedCall(
+            user_id=user_id,
+            model_name=model_name,
+            usage=TokenUsage(input_tokens=0, output_tokens=0, cached_tokens=0, reasoning_tokens=0),
+            root_request_id=None,
+            total_cost=calculate_audio_cost(model_name, seconds),
+            cost_source="table",
+            audio_seconds=seconds,
         ),
         context,
     )

@@ -34,6 +34,7 @@ from app.constants.llm import (
     PAID_MODEL_NAME,
     SIM_STUB_MODEL_NAME,
     VISION_MODEL_NAME,
+    WHISPER_MODEL_NAME,
     LLMProviderName,
 )
 from app.constants.providers import LLM_MODEL_PROFILES
@@ -366,3 +367,14 @@ class TestInputTokenBudget:
 
     def test_no_model_budgets_the_whole_window(self) -> None:
         assert model_pricing.input_token_budget(None) == DEFAULT_MAX_TOKENS
+
+
+class TestAudioPricing:
+    def test_a_minute_of_whisper_audio_costs_its_list_price(self) -> None:
+        assert model_pricing.calculate_audio_cost(WHISPER_MODEL_NAME, 60.0) == pytest.approx(0.006)
+
+    def test_no_audio_costs_nothing(self) -> None:
+        assert model_pricing.calculate_audio_cost(WHISPER_MODEL_NAME, -3.0) == 0.0
+
+    def test_a_token_model_bills_no_audio(self) -> None:
+        assert model_pricing.calculate_audio_cost(OPENAI_AGENT_MODEL_NAME, 60.0) == 0.0

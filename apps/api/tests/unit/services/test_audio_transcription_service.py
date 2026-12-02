@@ -4,10 +4,14 @@ Covers payload validation + the OpenAI Whisper integration. The OpenAI client
 is patched at module scope so we never make a real network call.
 """
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from openai.types.audio.transcription import Transcription, UsageDuration
 import pytest
 
+from app.db.repositories.llm_calls import llm_calls_repository
+from app.services import audio_transcription_service
 from app.services.audio_transcription_service import (
     MAX_AUDIO_BYTES,
     AudioTooLargeError,
@@ -16,6 +20,8 @@ from app.services.audio_transcription_service import (
     validate_audio_payload,
 )
 from app.services.providers.provider_credentials_service import ProviderConfig
+
+USER = "507f1f77bcf86cd799439011"
 
 
 class TestValidateAudioPayload:
@@ -84,7 +90,7 @@ class TestTranscribeAudio:
         mock_client_cls.return_value = mock_instance
 
         result = await transcribe_audio(
-            audio_bytes=b"bytes", filename="voice.ogg", content_type="audio/ogg"
+            audio_bytes=b"bytes", filename="voice.ogg", content_type="audio/ogg", user_id=USER
         )
 
         assert result == "hi"
@@ -104,7 +110,7 @@ class TestTranscribeAudio:
 
         with pytest.raises(RuntimeError) as refused:
             await transcribe_audio(
-                audio_bytes=b"bytes", filename="voice.ogg", content_type="audio/ogg"
+                audio_bytes=b"bytes", filename="voice.ogg", content_type="audio/ogg", user_id=USER
             )
         mock_client_cls.assert_not_called()
         assert str(refused.value) == (
@@ -130,6 +136,7 @@ class TestTranscribeAudio:
             audio_bytes=b"fake-opus-bytes",
             filename="voice.ogg",
             content_type="audio/ogg",
+            user_id=USER,
         )
 
         assert result == "buy milk on the way home"
@@ -153,6 +160,63 @@ class TestTranscribeAudio:
         mock_client_cls.return_value = mock_instance
 
         result = await transcribe_audio(
-            audio_bytes=b"bytes", filename="voice.ogg", content_type="audio/ogg"
+            audio_bytes=b"bytes", filename="voice.ogg", content_type="audio/ogg", user_id=USER
         )
         assert result == ""
+
+
+async def _drain() -> None:
+    """Let the spawned fire-and-forget ledger insert run to completion."""
+    for _ in range(3):
+        await asyncio.sleep(0)
+
+
+class TestTranscriptionIsMetered:
+    """A voice note is billed by its seconds; the clip's cost lands on the user who sent it."""
+
+    async def _transcribe(self, usage: UsageDuration | None) -> tuple[AsyncMock, AsyncMock]:
+        instance = MagicMock()
+        instance.audio.transcriptions.create = AsyncMock(
+            return_value=Transcription(text="hi", usage=usage)
+        )
+        with (
+            patch.object(audio_transcription_service, "AsyncOpenAI", return_value=instance),
+            patch.object(
+                audio_transcription_service,
+                "resolve_openai_config",
+                AsyncMock(return_value=ProviderConfig(api_key="sk-stored")),
+            ),
+            patch(
+                "app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock
+            ) as booked,
+            patch.object(llm_calls_repository, "create", new_callable=AsyncMock) as create,
+        ):
+            await transcribe_audio(
+                audio_bytes=b"bytes", filename="voice.ogg", content_type="audio/ogg", user_id=USER
+            )
+            await _drain()
+        return booked, create
+
+    @pytest.mark.regression
+    async def test_the_clip_is_metered_to_the_user_by_its_billed_seconds(self) -> None:
+        """Regression: whisper-1 calls were never metered, so voice-note spend reached no ledger."""
+        booked, create = await self._transcribe(UsageDuration(seconds=4.0, type="duration"))
+
+        user_id, increment, _root = booked.await_args.args
+        assert user_id == USER
+        assert increment.cost == pytest.approx(0.0004)  # 4 s at $0.006 a minute
+        assert booked.await_args.kwargs["charge_to_budget"] is False
+        doc = create.await_args.args[0]
+        assert (doc.model_requested, doc.audio_seconds, doc.cost_source) == (
+            "whisper-1",
+            4.0,
+            "table",
+        )
+        assert doc.background is True
+
+    async def test_a_reply_with_no_billed_seconds_is_a_no_usage_error_row(self) -> None:
+        booked, create = await self._transcribe(None)
+
+        booked.assert_not_awaited()
+        doc = create.await_args.args[0]
+        assert (doc.status, doc.error_family, doc.cost_usd) == ("error", "no_usage", 0.0)
