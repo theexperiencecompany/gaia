@@ -63,6 +63,7 @@ def _view(n: int, subject: str) -> GmailMessageView:
         attachments=[],
         labels=["INBOX"],
         cc="",
+        bcc="",
     )
 
 
