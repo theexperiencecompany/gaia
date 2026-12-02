@@ -11,6 +11,7 @@ from app.constants.browser import BrowserSessionStatus
 from app.constants.log_tags import LogTag
 from app.schemas.browser import BrowserResultSnapshot
 from app.schemas.browser_job import (
+    BrowserJobEnding,
     BrowserJobFinished,
     BrowserJobRequest,
     BrowserJobState,
@@ -44,7 +45,7 @@ async def _queued(job_id: str, conversation_id: str, *, in_background: bool = Tr
 
 async def test_each_ending_lands_as_its_own_entry_under_its_tag() -> None:
     """An inbox entry is retired by its id: two endings sharing one would retire each other."""
-    endings = [FINISHED, FINISHED, BrowserJobStopped(), BrowserJobStopped()]
+    endings: list[BrowserJobEnding] = [FINISHED, FINISHED, BrowserJobStopped(), BrowserJobStopped()]
     for n, ending in enumerate(endings):
         await _queued(f"job-{n}", "conv-1")
         await end_job(f"job-{n}", ending)

@@ -568,6 +568,11 @@ BROWSER_DONE_REQUIRED_EMPTY = (
     "Not done: these required fields on this page are still empty: {fields}."
 )
 #: The user's ask for the required fields their memory does not answer.
+#: The agent's answer when it asks again for a field the user was already asked for.
+BROWSER_MISSING_VALUE_ALREADY_ASKED = (
+    "The user was already asked for {field}; they are not asked twice. Leave it as they left "
+    "it and carry on toward the goal."
+)
 BROWSER_REQUIRED_FIELDS_ASK = "Fill in {fields} on this page. After that I'll finish the form."
 #: How many of the user's memories a missing field's lookup hands the agent.
 BROWSER_MISSING_VALUE_RECALL_LIMIT = 5

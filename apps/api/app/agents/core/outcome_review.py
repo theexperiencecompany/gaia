@@ -95,8 +95,12 @@ def _started_a_browser_job(delegation: Sequence[AnyMessage]) -> bool:
 
 
 def _only_started_a_browser_job(delegation: Sequence[AnyMessage]) -> bool:
-    """Return whether this delegation's only successful work was starting browser jobs."""
-    work = [m for m in delegation if is_successful_work(m)]
+    """Return whether this delegation's only work, failed calls included, was starting browser jobs."""
+    work = [
+        m
+        for m in delegation
+        if isinstance(m, ToolMessage) and m.name not in COMPLETION_NON_WORK_TOOLS
+    ]
     return bool(work) and all(_starts_a_browser_job(m) for m in work)
 
 

@@ -7,6 +7,7 @@ goes to the user, a done's fields in one takeover.
 
 from app.constants.browser import (
     BROWSER_DONE_REQUIRED_EMPTY,
+    BROWSER_MISSING_VALUE_ALREADY_ASKED,
     BROWSER_MISSING_VALUE_RECALL_LIMIT,
     BROWSER_MISSING_VALUE_RECALLED,
     BROWSER_REQUIRED_FIELDS_ASK,
@@ -32,6 +33,8 @@ class MissingValueLookup:
 
     async def __call__(self, reason: str, field: str) -> str:
         """Answer the agent's own ask for one field."""
+        if _key(field) in self._asked:
+            return BROWSER_MISSING_VALUE_ALREADY_ASKED.format(field=field)
         recalled = None if _key(field) in self._looked_up else await self._recall(field)
         if recalled:
             return recalled
