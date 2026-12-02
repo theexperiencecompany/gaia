@@ -137,9 +137,10 @@ export class BrowserProgress {
     const link = handoff.live_view_url
       ? `Open the live browser: ${handoff.live_view_url}\n`
       : "";
-    const prompt = handoff.acts_on_page
-      ? BROWSER_HANDOFF_DONE_PROMPT
-      : BROWSER_HANDOFF_ANSWER_PROMPT;
+    const prompt =
+      handoff.mode === "take_over"
+        ? BROWSER_HANDOFF_DONE_PROMPT
+        : BROWSER_HANDOFF_ANSWER_PROMPT;
     await this.notify([`${ask}\n\n${link}${prompt}`]);
   }
 }

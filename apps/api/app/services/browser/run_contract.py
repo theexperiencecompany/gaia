@@ -14,8 +14,13 @@ from dataclasses import dataclass
 from time import perf_counter
 
 from app.config.settings import settings
-from app.constants.browser import BrowserRunFailure, EngineSwitchReason, SensitiveCategory
-from app.schemas.browser import BrowserAction, BrowserActionOutput, BrowserResultSnapshot
+from app.constants.browser import BrowserRunFailure, EngineSwitchReason
+from app.schemas.browser import (
+    BrowserAction,
+    BrowserActionOutput,
+    BrowserResultSnapshot,
+    HandoffRequest,
+)
 
 # Per-action results, keyed to the step whose rows the thread mirror emitted.
 # Awaitable: the mirror publishes them, and a publish crosses a process boundary.
@@ -113,7 +118,7 @@ class RunHooks:
     """
 
     step: Callable[[StepFrame], None]
-    takeover: Callable[[str, SensitiveCategory], Awaitable[str | None]]
+    takeover: Callable[[HandoffRequest], Awaitable[str | None]]
     should_stop: FlagFn
     user_waiting: FlagFn
     take_user_messages: TakeMessagesFn

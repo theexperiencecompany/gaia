@@ -16,10 +16,9 @@ from app.constants.browser import (
     BROWSER_ANSWER_AFTER_STEP,
     BROWSER_CODE_BOXES_TO_JEV,
     BROWSER_REQUIRED_FIELDS_ASK,
-    SensitiveCategory,
 )
 from app.models.memory_models import MemoryEntry, MemorySearchResult
-from app.schemas.browser import BrowserAction
+from app.schemas.browser import BrowserAction, HandoffRequest
 from app.services.browser.browser_use_session import GaiaBrowserSession
 from app.services.browser.browser_use_tools import GaiaTools
 from app.services.browser.jev.tool import Bursts, JevDelegate, register_jev
@@ -340,8 +339,8 @@ class _Asked:
     def __init__(self) -> None:
         self.reasons: list[str] = []
 
-    async def __call__(self, reason: str, category: SensitiveCategory) -> str:
-        self.reasons.append(reason)
+    async def __call__(self, ask: HandoffRequest) -> str:
+        self.reasons.append(ask.reason)
         return BROWSER_ANSWER_AFTER_STEP
 
 

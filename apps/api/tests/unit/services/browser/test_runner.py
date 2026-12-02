@@ -40,6 +40,7 @@ from app.constants.browser import (
     BrowserSessionStatus,
     EngineFailure,
     EngineSwitchReason,
+    HandoffMode,
     HandoffStatus,
     SensitiveCategory,
     StateCarry,
@@ -81,6 +82,10 @@ SECRETS = RunSecrets({"password": BrowserTaskSecret(value="hunter2", site="examp
 
 #: What one scripted run does with the hooks the runner handed it.
 Script = Callable[["_ScriptedRun"], Awaitable[RunOutcome]]
+
+
+def _take_over(reason: str, category: SensitiveCategory) -> HandoffRequest:
+    return HandoffRequest(category=category, mode=HandoffMode.TAKE_OVER, reason=reason)
 
 
 def _session(session_id: str = "s-primary") -> BrowserHostSession:
@@ -255,7 +260,7 @@ async def test_time_waiting_on_the_user_does_not_count_against_the_work_budget(
 
     async def _long_handoff(run: _ScriptedRun) -> RunOutcome:
         clock[0] += 5  # five seconds of work
-        await run.hooks.takeover("Sign in and come back", SensitiveCategory.CREDENTIALS)
+        await run.hooks.takeover(_take_over("Sign in and come back", SensitiveCategory.CREDENTIALS))
         stops.append(await run.hooks.should_stop())
         clock[0] += 30  # more work than the whole budget
         stops.append(await run.hooks.should_stop())
@@ -304,9 +309,11 @@ async def test_a_run_past_the_users_cost_budget_stops_with_that_reason(
 async def test_the_handoff_past_the_limit_never_reaches_the_user() -> None:
     async def _asks_too_often(run: _ScriptedRun) -> RunOutcome:
         for _ in range(MAX_HANDOFFS_PER_TASK):
-            await run.hooks.takeover("Enter the code", SensitiveCategory.CREDENTIALS)
+            await run.hooks.takeover(_take_over("Enter the code", SensitiveCategory.CREDENTIALS))
         with pytest.raises(BrowserHandoffCancelled):
-            await run.hooks.takeover("Enter the code again", SensitiveCategory.CREDENTIALS)
+            await run.hooks.takeover(
+                _take_over("Enter the code again", SensitiveCategory.CREDENTIALS)
+            )
         return RunOutcome(success=False, summary="")
 
     runner, seen = _runner(_asks_too_often)
@@ -325,7 +332,7 @@ async def test_a_run_past_its_budget_does_not_ask_the_user(
     async def _asks_after_the_budget(run: _ScriptedRun) -> RunOutcome:
         # What the agent reads back: the run is over, not that someone declined.
         with pytest.raises(BrowserHandoffCancelled, match="^Browser task stopped.$"):
-            await run.hooks.takeover("Sign in", SensitiveCategory.CREDENTIALS)
+            await run.hooks.takeover(_take_over("Sign in", SensitiveCategory.CREDENTIALS))
         return RunOutcome(success=False, summary="")
 
     runner, seen = _runner(_asks_after_the_budget)
@@ -345,7 +352,7 @@ async def test_a_timed_out_handoff_fails_the_run_even_when_browser_use_swallows_
     async def _swallows(run: _ScriptedRun) -> RunOutcome:
         # Browser-Use turns the raise into an action error and runs on.
         with contextlib.suppress(BrowserHandoffCancelled):
-            await run.hooks.takeover("Pay the deposit", SensitiveCategory.PAYMENT)
+            await run.hooks.takeover(_take_over("Pay the deposit", SensitiveCategory.PAYMENT))
         return RunOutcome(success=True, summary="looks done")
 
     runner, _ = _runner(_swallows, handoff=HandoffOutcome(status=HandoffStatus.TIMEOUT))
@@ -828,9 +835,9 @@ async def test_waiting_on_the_user_twice_is_not_counted_twice_as_work(
 
     async def _two_handoffs(run: _ScriptedRun) -> RunOutcome:
         clock[0] += 5
-        await run.hooks.takeover("Sign in", SensitiveCategory.CREDENTIALS)
+        await run.hooks.takeover(_take_over("Sign in", SensitiveCategory.CREDENTIALS))
         clock[0] += 5
-        await run.hooks.takeover("Enter the code", SensitiveCategory.CREDENTIALS)
+        await run.hooks.takeover(_take_over("Enter the code", SensitiveCategory.CREDENTIALS))
         stops.append(await run.hooks.should_stop())
         clock[0] += 15
         stops.append(await run.hooks.should_stop())
@@ -883,7 +890,9 @@ async def test_the_users_note_from_a_handoff_reaches_the_agent_and_the_result(
     answered: list[str | None] = []
 
     async def _hands_over(run: _ScriptedRun) -> RunOutcome:
-        answered.append(await run.hooks.takeover("Pay the deposit", SensitiveCategory.PAYMENT))
+        answered.append(
+            await run.hooks.takeover(_take_over("Pay the deposit", SensitiveCategory.PAYMENT))
+        )
         return RunOutcome(True, "booked")
 
     runner, seen = _runner(
@@ -908,9 +917,11 @@ async def test_the_handoff_past_the_limit_stops_the_run() -> None:
 
     async def _asks_too_often(run: _ScriptedRun) -> RunOutcome:
         for _ in range(MAX_HANDOFFS_PER_TASK):
-            await run.hooks.takeover("Enter the code", SensitiveCategory.CREDENTIALS)
+            await run.hooks.takeover(_take_over("Enter the code", SensitiveCategory.CREDENTIALS))
         try:
-            await run.hooks.takeover("Enter the code again", SensitiveCategory.CREDENTIALS)
+            await run.hooks.takeover(
+                _take_over("Enter the code again", SensitiveCategory.CREDENTIALS)
+            )
         except BrowserHandoffCancelled as exc:
             refusals.append(str(exc))
         stops.append(await run.hooks.should_stop())
@@ -935,7 +946,7 @@ async def test_a_handoff_the_user_cancelled_stops_the_run_even_when_the_cancel_i
 
     async def _swallows(run: _ScriptedRun) -> RunOutcome:
         try:
-            await run.hooks.takeover("Sign in", SensitiveCategory.CREDENTIALS)
+            await run.hooks.takeover(_take_over("Sign in", SensitiveCategory.CREDENTIALS))
         except BrowserHandoffCancelled as exc:
             why.append(str(exc))
         return RunOutcome(True, "looks done")
@@ -958,7 +969,7 @@ async def test_a_run_stopped_before_it_answered_delivers_what_it_had_found() -> 
     async def _reads_then_hands_off(run: _ScriptedRun) -> RunOutcome:
         run.gathered = ["Clef: a model of music", "Read 1 of 3 stories."]
         with contextlib.suppress(BrowserHandoffCancelled):
-            await run.hooks.takeover("Sign in", SensitiveCategory.CREDENTIALS)
+            await run.hooks.takeover(_take_over("Sign in", SensitiveCategory.CREDENTIALS))
         return RunOutcome(False, "")
 
     runner, _ = _runner(
@@ -979,8 +990,8 @@ async def test_a_run_a_cancelled_handoff_ended_is_cancelled_whatever_the_user_di
     async def _two_handoffs(run: _ScriptedRun) -> RunOutcome:
         # The agent reads an ended handoff as an error result; its next stop check ends it.
         with contextlib.suppress(BrowserHandoffCancelled):
-            await run.hooks.takeover("Sign in", SensitiveCategory.CREDENTIALS)
-            await run.hooks.takeover("Pay", SensitiveCategory.PAYMENT)
+            await run.hooks.takeover(_take_over("Sign in", SensitiveCategory.CREDENTIALS))
+            await run.hooks.takeover(_take_over("Pay", SensitiveCategory.PAYMENT))
         return RunOutcome(True, "looks done")
 
     runner, _ = _runner(_two_handoffs)
@@ -1003,7 +1014,7 @@ async def test_a_run_a_cancelled_handoff_ended_is_cancelled_whatever_the_user_di
 async def test_a_handoff_that_timed_out_fails_the_run() -> None:
     async def _hands_over(run: _ScriptedRun) -> RunOutcome:
         with contextlib.suppress(BrowserHandoffCancelled):
-            await run.hooks.takeover("Sign in", SensitiveCategory.CREDENTIALS)
+            await run.hooks.takeover(_take_over("Sign in", SensitiveCategory.CREDENTIALS))
         return RunOutcome(True, "looks done")
 
     runner, _ = _runner(_hands_over, handoff=HandoffOutcome(status=HandoffStatus.TIMEOUT))
@@ -1022,7 +1033,7 @@ async def test_a_handoff_whose_browser_was_lost_fails_the_run_as_lost() -> None:
 
     async def _hands_over(run: _ScriptedRun) -> RunOutcome:
         with contextlib.suppress(BrowserHandoffCancelled):
-            await run.hooks.takeover("Sign in", SensitiveCategory.CREDENTIALS)
+            await run.hooks.takeover(_take_over("Sign in", SensitiveCategory.CREDENTIALS))
         return RunOutcome(True, "looks done")
 
     runner, _ = _runner(
@@ -1079,8 +1090,8 @@ async def test_what_the_user_said_mid_run_reaches_the_result_and_only_a_redirect
     """A note sent with a done is something the user said; only a redirect replaces what the run was asked."""
 
     async def _redirected(run: _ScriptedRun) -> RunOutcome:
-        await run.hooks.takeover("Pay the deposit", SensitiveCategory.PAYMENT)
-        await run.hooks.takeover("Confirm", SensitiveCategory.PAYMENT)
+        await run.hooks.takeover(_take_over("Pay the deposit", SensitiveCategory.PAYMENT))
+        await run.hooks.takeover(_take_over("Confirm", SensitiveCategory.PAYMENT))
         return RunOutcome(True, "booked")
 
     runner, _ = _runner(_redirected)
@@ -1408,7 +1419,7 @@ async def test_a_run_that_could_not_attach_moves_only_when_its_engine_failed(
 async def test_a_handoff_on_a_run_with_a_fallback_pauses_the_watchdog() -> None:
     async def _waits(run: _ScriptedRun) -> RunOutcome:
         run.answers = False
-        await run.hooks.takeover("Sign in", SensitiveCategory.CREDENTIALS)
+        await run.hooks.takeover(_take_over("Sign in", SensitiveCategory.CREDENTIALS))
         run.answers = True
         return RunOutcome(True, "booked")
 

@@ -28,6 +28,7 @@ from app.constants.browser import (
     BrowserRunFailure,
     BrowserSessionStatus,
     EngineFailure,
+    HandoffMode,
     HandoffStatus,
     SensitiveCategory,
 )
@@ -647,7 +648,9 @@ async def test_a_users_handoff_records_its_category_and_result(
 ) -> None:
     async def _handoff(h: Harness) -> BrowserResultSnapshot:
         await h.request_handoff(
-            HandoffRequest(reason="sign in", category=SensitiveCategory.CREDENTIALS)
+            HandoffRequest(
+                category=SensitiveCategory.CREDENTIALS, mode=HandoffMode.TAKE_OVER, reason="sign in"
+            )
         )
         return _result(BrowserSessionStatus.COMPLETED, True, "Done")
 
@@ -1288,7 +1291,9 @@ async def test_a_handoff_whose_browser_the_host_lost_ends_failed_with_it(
 
     async def body(h: Harness) -> BrowserResultSnapshot:
         await h.request_handoff(
-            HandoffRequest(category=SensitiveCategory.CREDENTIALS, reason="sign in")
+            HandoffRequest(
+                category=SensitiveCategory.CREDENTIALS, mode=HandoffMode.TAKE_OVER, reason="sign in"
+            )
         )
         return _result(BrowserSessionStatus.FAILED, False, "lost")
 
@@ -1315,7 +1320,11 @@ async def test_the_watch_on_a_paused_browser_ends_with_the_handoff(
         return task
 
     async def body(h: Harness) -> BrowserResultSnapshot:
-        await h.request_handoff(HandoffRequest(category=SensitiveCategory.NONE, reason="verify"))
+        await h.request_handoff(
+            HandoffRequest(
+                category=SensitiveCategory.NONE, mode=HandoffMode.TAKE_OVER, reason="verify"
+            )
+        )
         return _result(BrowserSessionStatus.COMPLETED, True, "done")
 
     h = _install(monkeypatch, run_body=body)
@@ -1332,8 +1341,16 @@ async def test_the_watch_on_a_paused_browser_ends_with_the_handoff(
 
 async def test_each_handoff_gets_its_own_id(monkeypatch: pytest.MonkeyPatch) -> None:
     async def body(h: Harness) -> BrowserResultSnapshot:
-        await h.request_handoff(HandoffRequest(category=SensitiveCategory.NONE, reason="one"))
-        await h.request_handoff(HandoffRequest(category=SensitiveCategory.NONE, reason="two"))
+        await h.request_handoff(
+            HandoffRequest(
+                category=SensitiveCategory.NONE, mode=HandoffMode.TAKE_OVER, reason="one"
+            )
+        )
+        await h.request_handoff(
+            HandoffRequest(
+                category=SensitiveCategory.NONE, mode=HandoffMode.TAKE_OVER, reason="two"
+            )
+        )
         return _result(BrowserSessionStatus.COMPLETED, True, "done")
 
     h = _install(monkeypatch, run_body=body)
@@ -1370,8 +1387,9 @@ async def test_history_records_step_captions_and_uploaded_screenshots_in_order(
     )
 
     # Awaited, never spawned: in the worker the task body is the lifetime, so a
-    # fire-and-forget history write can be cut off by process exit.
-    assert h.spawn_names == []
+    # fire-and-forget history write can be cut off by process exit. Only the
+    # shielded ending runs as a task, and the job awaits it.
+    assert h.spawn_names == ["browser_job_ending"]
     (call,) = h.record_calls
     assert call["record"] == BrowserTaskRecord(
         user_id=USER_ID,
@@ -1442,18 +1460,24 @@ def _mint_links(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, str]]:
 
 
 async def _ask_once(h: Harness) -> BrowserResultSnapshot:
-    await h.request_handoff(HandoffRequest(reason="verify", category=SensitiveCategory.CHALLENGE))
+    await h.request_handoff(
+        HandoffRequest(category=SensitiveCategory.NONE, mode=HandoffMode.TAKE_OVER, reason="verify")
+    )
     return _result(BrowserSessionStatus.COMPLETED, True, "done")
 
 
-async def test_a_question_the_user_answers_in_chat_mints_no_live_link(
+async def test_a_question_the_user_replies_to_in_chat_mints_no_live_link(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     minted = _mint_links(monkeypatch)
 
     async def _asks_for_a_value(h: Harness) -> BrowserResultSnapshot:
         await h.request_handoff(
-            HandoffRequest(category=SensitiveCategory.NONE, reason="What is your phone number?")
+            HandoffRequest(
+                category=SensitiveCategory.NONE,
+                mode=HandoffMode.REPLY,
+                reason="What is your phone number?",
+            )
         )
         return _result(BrowserSessionStatus.COMPLETED, True, "done")
 
@@ -1515,7 +1539,9 @@ async def test_a_completed_login_takeover_marks_the_session_worth_saving(
 
     async def body(h: Harness) -> BrowserResultSnapshot:
         await h.request_handoff(
-            HandoffRequest(category=SensitiveCategory.CREDENTIALS, reason="log in")
+            HandoffRequest(
+                category=SensitiveCategory.CREDENTIALS, mode=HandoffMode.TAKE_OVER, reason="log in"
+            )
         )
         return _result(BrowserSessionStatus.COMPLETED, True, "done")
 
@@ -1556,7 +1582,11 @@ async def test_a_sign_in_whose_page_cannot_be_read_still_settles_its_card_and_sa
     async def body(h: Harness) -> BrowserResultSnapshot:
         outcomes.append(
             await h.request_handoff(
-                HandoffRequest(category=SensitiveCategory.CREDENTIALS, reason="log in")
+                HandoffRequest(
+                    category=SensitiveCategory.CREDENTIALS,
+                    mode=HandoffMode.TAKE_OVER,
+                    reason="log in",
+                )
             )
         )
         return _result(BrowserSessionStatus.COMPLETED, True, "done")
@@ -1601,7 +1631,11 @@ async def test_a_sign_in_asked_for_in_a_browser_already_lost_never_reaches_the_u
     async def body(h: Harness) -> BrowserResultSnapshot:
         outcomes.append(
             await h.request_handoff(
-                HandoffRequest(category=SensitiveCategory.CREDENTIALS, reason="log in")
+                HandoffRequest(
+                    category=SensitiveCategory.CREDENTIALS,
+                    mode=HandoffMode.TAKE_OVER,
+                    reason="log in",
+                )
             )
         )
         return _result(BrowserSessionStatus.COMPLETED, True, "done")
@@ -1631,7 +1665,9 @@ async def test_a_handoff_that_is_no_sign_in_leaves_the_session_unmarked(
     monkeypatch: pytest.MonkeyPatch, category: SensitiveCategory, status: HandoffStatus
 ) -> None:
     async def body(h: Harness) -> BrowserResultSnapshot:
-        await h.request_handoff(HandoffRequest(category=category, reason="confirm"))
+        await h.request_handoff(
+            HandoffRequest(category=category, mode=HandoffMode.TAKE_OVER, reason="confirm")
+        )
         return _result(BrowserSessionStatus.COMPLETED, True, "done")
 
     h = _install(monkeypatch, run_body=body, handoff_outcome=HandoffOutcome(status=status))
@@ -1954,7 +1990,9 @@ async def test_a_handoff_is_filed_for_this_user_and_conversation_and_waited_on_f
 
     async def body(h: Harness) -> BrowserResultSnapshot:
         await h.request_handoff(
-            HandoffRequest(category=SensitiveCategory.CREDENTIALS, reason="log in")
+            HandoffRequest(
+                category=SensitiveCategory.CREDENTIALS, mode=HandoffMode.TAKE_OVER, reason="log in"
+            )
         )
         return _result(BrowserSessionStatus.COMPLETED, True, "done")
 
@@ -2002,7 +2040,9 @@ async def test_a_stop_that_landed_before_the_handoff_was_waited_on_still_settles
         nonlocal stopped
         stopped = True
         await h.request_handoff(
-            HandoffRequest(category=SensitiveCategory.CREDENTIALS, reason="log in")
+            HandoffRequest(
+                category=SensitiveCategory.CREDENTIALS, mode=HandoffMode.TAKE_OVER, reason="log in"
+            )
         )
         return _result(BrowserSessionStatus.CANCELLED, False, "stopped")
 
@@ -2030,7 +2070,11 @@ async def test_a_run_cut_off_while_the_user_was_asked_withdraws_the_ask(
         return HandoffStatus.CANCELLED
 
     async def body(h: Harness) -> BrowserResultSnapshot:
-        await h.request_handoff(HandoffRequest(category=SensitiveCategory.PAYMENT, reason="pay"))
+        await h.request_handoff(
+            HandoffRequest(
+                category=SensitiveCategory.PAYMENT, mode=HandoffMode.TAKE_OVER, reason="pay"
+            )
+        )
         return _result(BrowserSessionStatus.COMPLETED, True, "unreachable")
 
     h = _install(monkeypatch, run_body=body)
@@ -2057,7 +2101,11 @@ async def test_a_handoff_card_points_the_user_at_the_paused_session(
 ) -> None:
     async def body(h: Harness) -> BrowserResultSnapshot:
         await h.request_handoff(
-            HandoffRequest(category=SensitiveCategory.PAYMENT, reason="confirm the order")
+            HandoffRequest(
+                category=SensitiveCategory.PAYMENT,
+                mode=HandoffMode.TAKE_OVER,
+                reason="confirm the order",
+            )
         )
         return _result(BrowserSessionStatus.COMPLETED, True, "done")
 
@@ -2088,7 +2136,9 @@ async def test_a_handoff_card_promises_a_saved_login_only_when_one_will_be_kept(
     saves_login: bool,
 ) -> None:
     async def body(h: Harness) -> BrowserResultSnapshot:
-        await h.request_handoff(HandoffRequest(category=category, reason="sign in"))
+        await h.request_handoff(
+            HandoffRequest(category=category, mode=HandoffMode.TAKE_OVER, reason="sign in")
+        )
         return _result(BrowserSessionStatus.COMPLETED, True, "done")
 
     h = _install(monkeypatch, run_body=body)
@@ -2496,11 +2546,11 @@ async def test_the_card_a_run_ends_on_is_its_ending_of_record(
 
     finished = recorded is BrowserJobFinished
     assert asked == [answer]
-    card = await emitter.ended_on()
-    assert card is not None
-    assert (card.status, card.replay_url) == (ended_on, "r")
-    assert (card.summary == "Booked.") is finished
-    assert card.success is finished
+    [card] = [frame[BROWSER_TASK_EVENT] for frame in published if BROWSER_TASK_EVENT in frame]
+    assert isinstance(card, dict)
+    assert (card["status"], card["replay_url"]) == (ended_on.value, "r")
+    assert (card["summary"] == "Booked.") is finished
+    assert card["success"] is finished
 
 
 async def test_a_jobs_result_card_records_its_ending_with_the_result_to_tell() -> None:

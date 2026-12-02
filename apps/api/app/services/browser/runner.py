@@ -46,7 +46,6 @@ from app.constants.browser import (
     EngineFailure,
     EngineSwitchReason,
     HandoffStatus,
-    SensitiveCategory,
     StateCarry,
 )
 from app.constants.log_tags import LogTag
@@ -519,7 +518,7 @@ class BrowserTaskRunner:
             name="browser_meter_call",
         )
 
-    async def _handle_takeover(self, reason: str, category: SensitiveCategory) -> str | None:
+    async def _handle_takeover(self, ask: HandoffRequest) -> str | None:
         """Pause for the human (the agent's takeover hook) and return the note they left, if any.
 
         Raises to stop the run on cancel, timeout, one handoff past the limit, or a run already over."""
@@ -536,9 +535,7 @@ class BrowserTaskRunner:
             raise BrowserHandoffCancelled("max-handoffs")
 
         with self._waiting():
-            outcome = await self._request_handoff(
-                HandoffRequest(category=category, reason=reason), self._session
-            )
+            outcome = await self._request_handoff(ask, self._session)
         if outcome.status == HandoffStatus.COMPLETED:
             log.info(f"{LogTag.BROWSER} Browser takeover completed by user; agent continuing.")
             note = (outcome.message or "").strip() or None

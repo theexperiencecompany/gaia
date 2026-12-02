@@ -19,7 +19,7 @@ import httpx
 from pydantic import Field, TypeAdapter
 from scripts.evals.core.live_chat import SSE_DATA_PREFIX
 
-from app.constants.browser import BROWSER_TASK_EVENT
+from app.constants.browser import BROWSER_TASK_EVENT, HandoffMode
 from app.models.conversation_frame_models import StateFrame
 from app.models.conversation_log_models import DisplayState
 from app.models.conversation_screen_models import (
@@ -200,7 +200,7 @@ class ChatFollow:
                     # The user may change the page in the live view: the next step shows whatever it looks like.
                     run.last_frame = None
                     link = _LIVE_LINK_LINE.format(url=live_view_url) if live_view_url else ""
-                    prompt = _DONE_PROMPT if card.acts_on_page else _ANSWER_PROMPT
+                    prompt = _DONE_PROMPT if card.mode is HandoffMode.TAKE_OVER else _ANSWER_PROMPT
                     self._tell(self._requester, [f"{card.reason}\n\n{link}{prompt}"])
                 case BrowserResultSnapshot(replay_url=replay_url) if replay_url:
                     self._tell(self._requester, [_RECAP_LINE.format(url=replay_url)])

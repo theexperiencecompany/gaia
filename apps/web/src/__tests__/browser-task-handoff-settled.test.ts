@@ -21,7 +21,7 @@ const asked: BrowserTaskSnapshot[] = [
     category: "credentials",
     reason: "Sign in to continue",
     status: "pending",
-    acts_on_page: true,
+    mode: "take_over",
   },
 ];
 

@@ -24,6 +24,7 @@ from app.constants.browser import (
     BROWSER_TASK_EVENT,
     BrowserEngine,
     BrowserSessionStatus,
+    HandoffMode,
     HandoffStatus,
     SensitiveCategory,
 )
@@ -263,6 +264,7 @@ class _ScriptedBrowserWithHandoff(_ScriptedBrowser):
             BrowserHandoffSnapshot(
                 handoff_id="handoff-7",
                 category=SensitiveCategory.CREDENTIALS,
+                mode=HandoffMode.TAKE_OVER,
                 reason="Sign in to finish the booking.",
                 session_id=self.session.session_id,
                 status=HandoffStatus.PENDING,
