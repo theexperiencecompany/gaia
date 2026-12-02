@@ -148,7 +148,7 @@ class BrowserRunnerCallbacks:
     user_waiting: FlagFn
     take_user_messages: TakeMessagesFn
     action_results: ActionResultsFn | None = None
-    #: One plain line to the user when a step has shown nothing for a while.
+    #: One plain line to the user on the run's session card (the move to the full browser).
     note: NoteFn | None = None
     #: Opens a fallback-engine session at a url (none when no page was read),
     #: seeded with the primary's live state when it could give it. Absent when

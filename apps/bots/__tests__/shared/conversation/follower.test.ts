@@ -1275,9 +1275,11 @@ describe("a browser run on a work item", () => {
   const handoff = browserCard({
     kind: "handoff",
     handoff_id: "h1",
+    category: "credentials",
     reason: "Sign in to finish the booking.",
     status: "pending",
     live_view_url: LINK,
+    acts_on_page: true,
   });
   const result = browserCard({
     kind: "result",
@@ -1338,9 +1340,11 @@ describe("a browser run on a work item", () => {
     const question = browserCard({
       kind: "handoff",
       handoff_id: "h2",
+      category: "none",
       reason: "What phone number should I put on the form?",
       status: "pending",
       live_view_url: null,
+      acts_on_page: false,
     });
 
     await feed(follower, [

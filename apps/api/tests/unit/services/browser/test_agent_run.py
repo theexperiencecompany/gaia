@@ -49,11 +49,11 @@ from app.schemas.browser import (
 )
 from app.services.browser import agent_run as agent_run_mod
 from app.services.browser.agent_run import (
-    STEP_ERROR_CAPTION,
     AgentRunSetup,
     BrowserAgentRun,
     found_in_history,
 )
+from app.services.browser.captions import STEP_ERROR_CAPTION
 from app.services.browser.exceptions import BrowserHandoffCancelled, BrowserUnavailableError
 from app.services.browser.jev import loop as loop_mod
 from app.services.browser.jev.decision import GENERATE

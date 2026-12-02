@@ -44,8 +44,9 @@ from tests.integration.real.browser._stack.transcript import Delivery
 #: How long opening the events stream may take; reading it is bounded by the scenario.
 _STREAM_CONNECT_SECONDS = 30.0
 #: The bot's lines for a browser run, worded as browser-progress.ts words them.
-_LIVE_LINK_LINE = "Open the live browser: {url}\nReply here when you're done, or tell me to stop."
-_ANSWER_LINE = "Reply here, or tell me to stop."
+_LIVE_LINK_LINE = "Open the live browser: {url}\n"
+_DONE_PROMPT = "Reply here when you're done, or tell me to stop."
+_ANSWER_PROMPT = "Reply here, or tell me to stop."
 _RECAP_LINE = "📽 Here's a recap of the run: {url}"
 _BLANK_TAB_PREFIX = "about:"
 _NEW_TAB_URL = "chrome://newtab/"
@@ -198,10 +199,9 @@ class ChatFollow:
                 case BrowserHandoffSnapshot(status="pending", live_view_url=live_view_url):
                     # The user may change the page in the live view: the next step shows whatever it looks like.
                     run.last_frame = None
-                    then = (
-                        _LIVE_LINK_LINE.format(url=live_view_url) if live_view_url else _ANSWER_LINE
-                    )
-                    self._tell(self._requester, [f"{card.reason}\n\n{then}"])
+                    link = _LIVE_LINK_LINE.format(url=live_view_url) if live_view_url else ""
+                    prompt = _DONE_PROMPT if card.acts_on_page else _ANSWER_PROMPT
+                    self._tell(self._requester, [f"{card.reason}\n\n{link}{prompt}"])
                 case BrowserResultSnapshot(replay_url=replay_url) if replay_url:
                     self._tell(self._requester, [_RECAP_LINE.format(url=replay_url)])
                 case _:

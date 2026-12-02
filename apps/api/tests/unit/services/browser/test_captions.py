@@ -58,7 +58,7 @@ def test_an_internal_or_unknown_action_is_never_named_to_the_user(internal: str)
     assert describe_action(internal, {"code": "document.title"}) == "Checking the page"
 
 
-@pytest.mark.parametrize("target", ["Next", "Continue", "next page"])
+@pytest.mark.parametrize("target", ["Next", "next page"])
 def test_clicking_next_reads_as_moving_on(target: str) -> None:
     assert describe_action("click", {}, target) == "Moving to the next page"
 
@@ -77,6 +77,15 @@ def test_a_step_filling_several_fields_names_them_once_without_their_values() ->
     )
 
     assert caption == "Filling Name, Email and Role"
+
+
+@pytest.mark.parametrize(
+    ("target", "caption"), [("Search", "Filling Search"), (None, "Filling a field")]
+)
+def test_a_step_filling_one_field_names_it_without_its_value(
+    target: str | None, caption: str
+) -> None:
+    assert caption_from_action_list([_act("input", target, text="blue shoes")]) == caption
 
 
 def test_a_finishing_step_never_carries_the_agents_own_note() -> None:

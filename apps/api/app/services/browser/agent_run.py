@@ -35,6 +35,7 @@ from app.constants.browser import (
     BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS,
     BROWSER_RUN_FOUND_MAX_CHARS,
     BROWSER_TAKEOVER_DONE_NOTE,
+    BROWSER_USE_INPUT_ACTION,
     BrowserRunFailure,
     EngineSwitchReason,
     SensitiveCategory,
@@ -44,7 +45,11 @@ from app.patches.browser_use_run_lock_patch import isolate_run_events
 from app.schemas.browser import BrowserAction, BrowserActionOutput
 from app.services.browser.agent_options import agent_options
 from app.services.browser.browser_use_session import GaiaBrowserSession
-from app.services.browser.captions import burst_caption, caption_from_action_list
+from app.services.browser.captions import (
+    STEP_ERROR_CAPTION,
+    burst_caption,
+    caption_from_action_list,
+)
 from app.services.browser.exceptions import (
     BrowserAutomationError,
     BrowserHandoffCancelled,
@@ -77,13 +82,8 @@ from shared.py.wide_events import log
 _LABEL_ATTRIBUTES = ("aria-label", "value", "title", "placeholder", "alt", "name", "id")
 
 _OUTPUT_MAX_CHARS = 1000
-#: Browser-Use's typing action.
-_INPUT_ACTION = "input"
 #: The action whose results are what the agent read off pages: what a stopped run had found.
 _READ_ACTION = "extract"
-
-#: Caption for a step that failed before it picked an action to describe.
-STEP_ERROR_CAPTION = "That step failed"
 
 
 class _ActionInputs(TypedDict, total=False):
@@ -144,7 +144,7 @@ def _extract_actions(agent_output: AgentOutput, state: BrowserStateSummary) -> l
 
 def _password_typed(action: BrowserAction, state: BrowserStateSummary) -> str | None:
     """Return what a Browser-Use input action types into a password field, or None for any other action."""
-    if action.name != _INPUT_ACTION:
+    if action.name != BROWSER_USE_INPUT_ACTION:
         return None
     typed_inputs: _InputInputs = _INPUT_INPUTS.validate_python(action.inputs)
     index = typed_inputs.get("index")

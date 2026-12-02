@@ -266,8 +266,10 @@ class ProgressEmitter:
         #: The session the run opened, whose recap a failure still links; None until then.
         # Equivalent mutant: nothing is shot before a session opens, so "" links no recap either.
         self.session_id: str | None = None  # pragma: no mutate
-        #: The run's one ending: the result card being published, then published.
+        #: The run's one ending in flight, which a later ending waits on instead of writing its own.
         self._ending: asyncio.Task[BrowserResultSnapshot] | None = None
+        #: The result card on the feed, once it is there.
+        self._ended: BrowserResultSnapshot | None = None
 
     async def note(self, text: str) -> None:
         """Show one plain line to the user on the run's session card; before a session opens there is no card to show it on."""
@@ -283,12 +285,11 @@ class ProgressEmitter:
             await self._show(snapshot)
 
     async def ended_on(self) -> BrowserResultSnapshot | None:
-        """Return the card the run ends on once its ending is out or on its way; None before any."""
-        ending = self._ending
-        if ending is None or (ending.done() and (ending.cancelled() or ending.exception())):
-            # Never got out (it failed, or was cut off from inside): another ending may.
-            return None
-        return await asyncio.shield(ending)
+        """Return the card the run ended on, once an ending in flight settles; None while none is on the feed."""
+        if self._ending is not None:
+            # Waits without raising: the ending's own failure is its first caller's to hear.
+            await asyncio.wait({self._ending})
+        return self._ended
 
     async def end(self, result: BrowserResultSnapshot) -> BrowserResultSnapshot:
         """Show the card the job ends on, as its ending of record says, and return it; a run has one.
@@ -322,6 +323,9 @@ class ProgressEmitter:
             )
             snapshot = snapshot.model_copy(update={"live_view_url": link})
         await self._publish({BROWSER_TASK_EVENT: tool_card_data(BROWSER_TASK_EVENT, snapshot)})
+        if isinstance(snapshot, BrowserResultSnapshot):
+            # On the feed: whatever fails after this, the run ended on this card.
+            self._ended = snapshot
         await self.thread_mirror.mirror(snapshot)
         if isinstance(snapshot, BrowserStepSnapshot):
             if snapshot.goal:
@@ -394,7 +398,7 @@ async def _run_handoff(
     emit: Callable[[BrowserCardSnapshot], Awaitable[None]],
     request: BrowserJobRequest,
 ) -> HandoffOutcome:
-    """Pause the run and hand the user a live view to complete the step themselves.
+    """Pause the run on the user: a step they finish in the live view, or a question they answer in chat.
 
     Only the user ends it, by saying they are done or tapping the button; the
     outcome (completed with optional note, cancelled, timed out, or failed with

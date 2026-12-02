@@ -8152,8 +8152,12 @@ export interface components {
          * @description The agent paused at a sensitive step and needs the human to take over.
          */
         BrowserHandoffSnapshot: {
-            /** @default none */
-            category?: components["schemas"]["SensitiveCategory"];
+            /**
+             * Acts On Page
+             * @description Put the category's rule on the wire, so no client re-derives whether the user acts in the browser.
+             */
+            readonly acts_on_page: boolean;
+            category: components["schemas"]["SensitiveCategory"];
             /** Handoff Id */
             handoff_id: string;
             /**
