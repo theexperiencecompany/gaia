@@ -81,6 +81,7 @@ from app.agents.llm.client import (
     ainvoke_structured_gemini,
     init_llm,
     invoke_llm,
+    metered_config,
     register_llm_providers,
     resolve_model,
     with_llm_retry,
@@ -2113,10 +2114,12 @@ class TestChatbot:
         mock_ainvoke.return_value = AIMessage(content="default response")
 
         messages: list[AnyMessage] = [HumanMessage(content="hello")]
-        result = await chatbot(messages)
+        result = await chatbot(messages, user_id="u1")
 
         mock_get_helper.assert_called_once()
-        mock_ainvoke.assert_called_once_with(mock_model, messages, label="chatbot")
+        mock_ainvoke.assert_called_once_with(
+            mock_model, messages, config=metered_config("u1"), label="chatbot"
+        )
         assert result["messages"][0].content == "default response"
 
     @patch("app.agents.llm.chatbot.log")
@@ -2128,7 +2131,7 @@ class TestChatbot:
         mock_get_helper.side_effect = LLMNotConfiguredError("no providers")
 
         with pytest.raises(LLMNotConfiguredError):
-            await chatbot([HumanMessage(content="hello")])
+            await chatbot([HumanMessage(content="hello")], user_id="u1")
         mock_log.error.assert_called_once()
 
     @patch("app.agents.llm.chatbot.log")
@@ -2141,7 +2144,7 @@ class TestChatbot:
         mock_ainvoke.side_effect = ConnectionError("provider down")
 
         with pytest.raises(ConnectionError):
-            await chatbot([HumanMessage(content="hello")])
+            await chatbot([HumanMessage(content="hello")], user_id="u1")
         mock_log.error.assert_called_once()
 
     @pytest.mark.regression
@@ -2154,7 +2157,7 @@ class TestChatbot:
         mock_ainvoke.side_effect = _provider_400()
 
         with emitted_log_records() as records, pytest.raises(BadRequestError):
-            await chatbot([HumanMessage(content="hello")])
+            await chatbot([HumanMessage(content="hello")], user_id="u1")
 
         (failure,) = [r for r in records if "chatbot LLM call failed" in r["message"]]
         assert failure["extra"]["http_status"] == 400
@@ -2172,7 +2175,7 @@ class TestChatbot:
         mock_ainvoke.side_effect = RuntimeError("event loop is closed")
 
         with pytest.raises(RuntimeError, match="event loop is closed"):
-            await chatbot([HumanMessage(content="hello")])
+            await chatbot([HumanMessage(content="hello")], user_id="u1")
         mock_log.error.assert_not_called()
 
 

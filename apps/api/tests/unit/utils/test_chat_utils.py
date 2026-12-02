@@ -5,11 +5,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from langchain_core.messages import AIMessage
 import pytest
 
+from app.models.agent_models import get_user_id
 from app.models.message_models import MessageDict
 from app.utils.chat_utils import (
     _generate_description_from_message,
     do_prompt_no_stream,
 )
+
+USER_ID = "507f1f77bcf86cd799439011"
 
 
 class TestGenerateDescriptionFromMessage:
@@ -26,7 +29,7 @@ class TestGenerateDescriptionFromMessage:
         last_message: MessageDict = {"role": "user", "content": "plan my week"}
 
         description = await _generate_description_from_message(
-            last_message, selectedTool=None, selectedWorkflow=None
+            last_message, selectedTool=None, selectedWorkflow=None, user_id=USER_ID
         )
 
         assert description == "New Chat"
@@ -41,10 +44,29 @@ class TestGenerateDescriptionFromMessage:
         last_message: MessageDict = {"role": "user", "content": "plan my week"}
 
         description = await _generate_description_from_message(
-            last_message, selectedTool=None, selectedWorkflow=None
+            last_message, selectedTool=None, selectedWorkflow=None, user_id=USER_ID
         )
 
         assert description == "Weekly planning"
+
+    @pytest.mark.regression
+    @patch("app.agents.llm.chatbot.resolve_model")
+    @patch("app.agents.llm.chatbot.ainvoke_llm", new_callable=AsyncMock)
+    async def test_the_title_call_is_metered_to_the_user(
+        self, mock_ainvoke: AsyncMock, mock_get_default: MagicMock
+    ) -> None:
+        """Regression: the title call ran with no config, so its spend reached the ledger as no one's."""
+        mock_get_default.return_value = MagicMock()
+        mock_ainvoke.return_value = AIMessage(content="Weekly planning")
+
+        await _generate_description_from_message(
+            {"role": "user", "content": "plan my week"},
+            selectedTool=None,
+            selectedWorkflow=None,
+            user_id=USER_ID,
+        )
+
+        assert get_user_id(mock_ainvoke.call_args.kwargs["config"]) == USER_ID
 
 
 class TestDoPromptNoStream:
@@ -59,4 +81,4 @@ class TestDoPromptNoStream:
         mock_ainvoke.side_effect = ConnectionError("provider down")
 
         with pytest.raises(ConnectionError, match="provider down"):
-            await do_prompt_no_stream(prompt="refine this")
+            await do_prompt_no_stream(prompt="refine this", user_id=USER_ID)
