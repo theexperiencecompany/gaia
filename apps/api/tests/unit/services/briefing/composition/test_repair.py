@@ -416,6 +416,17 @@ class TestSalvage:
             _group(_item(1), _item(2, title="Priya sent over three offsite venues for your…")), NOTE
         )
 
+    def test_a_lead_whose_only_fault_is_a_long_title_stays_the_lead_under_a_shortened_one(
+        self,
+    ) -> None:
+        long = _item(1, title="Priya sent over three offsite venues for your picks")
+
+        kept = salvaged(_of(_lead(long), NOTE), MANY, pool_values(MANY))
+
+        assert kept == _of(
+            _lead(_item(1, title="Priya sent over three offsite venues for your…")), NOTE
+        )
+
     @pytest.mark.regression
     def test_a_long_detail_is_shortened_not_the_item_dropped(self) -> None:
         detail = "Lena needs it before the Thursday review so the launch page can go out on time"
