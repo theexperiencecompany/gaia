@@ -338,6 +338,13 @@ def build_journeys(transcript: Path) -> list[Journey]:
                     True,
                     (("kind", "api_key"), ("use", "sandbox")),
                 ),
+                # The approved browser task opens its item once it starts.
+                Expect(
+                    VaultSecretUsed.event,
+                    BROWSER_AGENT,
+                    True,
+                    (("kind", "api_key"), ("use", "browser")),
+                ),
                 Expect(VaultGrantRevoked.event, BROWSER, True, (("kind", "api_key"),)),
             ),
         ),

@@ -332,6 +332,7 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ("vault:item_saved", {**WEB, "kind": "api_key", "via": "settings", "replaced": False}),
     ("vault:secret_requested", {**AGENT_WEB, "kind": "vault_item", "by_link": False}),
     ("vault:secret_used", {**AGENT_WEB, "kind": "api_key", "use": "sandbox"}),
+    ("vault:secret_used", {**AGENT_WEB, "kind": "api_key", "use": "browser"}),
     ("vault:grant_revoked", {**WEB, "kind": "api_key"}),
 ]
 
