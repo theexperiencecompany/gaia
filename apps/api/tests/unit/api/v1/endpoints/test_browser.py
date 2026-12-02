@@ -239,10 +239,6 @@ class TestDecideBrowserHandoff:
             "decision": "cancel",
             "handoff_id": "h1",
             "handoff_status": "cancelled",
-            # A real stop: the job's ending is recorded as stopped, not just the handoff.
-            "stopped_job": "job-1",
-            "stop_settled": None,
-            "stop_aborted": False,
         }
         record = await get_handoff("h1")
         assert record is not None

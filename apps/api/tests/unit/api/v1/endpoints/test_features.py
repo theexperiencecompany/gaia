@@ -110,7 +110,8 @@ class TestListFeatures:
 
         resp = await client.get(URL)
 
-        assert resp.json()["features"][0]["enabled"] is True
+        lab = next(f for f in resp.json()["features"] if f["key"] == "AGENT_LAB")
+        assert lab["enabled"] is True
 
     async def test_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.get(URL)
@@ -122,11 +123,15 @@ class TestListFeatures:
         store.choices["AGENT_LAB"] = True
         posthog.flag_values["AGENT_LAB_KILL"] = True
 
-        obscura, jev = (await client.get(URL)).json()["features"]
+        gates, lab = (await client.get(URL)).json()["features"]
 
-        assert (obscura["enabled"], obscura["available"]) == (False, False)
-        assert (jev["enabled"], jev["available"]) == (False, True)
-        assert obscura["unavailable_reason"] == KILL_SWITCH_REASON
+        assert (lab["key"], lab["enabled"], lab["available"]) == ("AGENT_LAB", False, False)
+        assert (gates["key"], gates["enabled"], gates["available"]) == (
+            "TRIGGER_GATES",
+            False,
+            True,
+        )
+        assert lab["unavailable_reason"] == KILL_SWITCH_REASON
 
 
 @pytest.mark.unit
@@ -142,8 +147,8 @@ class TestUpdateFeature:
         assert store.choices == {"AGENT_LAB": True}
         listed = (await client.get(URL)).json()["features"]
         assert [(f["key"], f["enabled"]) for f in listed] == [
-            ("AGENT_LAB", True),
             ("TRIGGER_GATES", False),
+            ("AGENT_LAB", True),
         ]
 
     async def test_the_choice_beats_a_rollout_that_says_otherwise(
