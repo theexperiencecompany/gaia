@@ -314,10 +314,18 @@ class TestOneUnwrappableToolLeavesItsToolkitLoaded:
         good = _tool_with_argument("DROPBOX_LIST_FOLDER", "path_rs")
         bad = _tool_with_argument("DROPBOX_GET_PAGE", "path!")
 
-        with patch(f"{MODULE}.log") as log_seam:
-            wrapped = LangchainProvider().wrap_tools([good, bad], lambda slug, arguments: {})
+        executed: list[str] = []
 
-        assert [t.name for t in wrapped] == ["DROPBOX_LIST_FOLDER"]
+        def execute_tool(slug: str, arguments: dict[Any, Any]) -> dict[Any, Any]:
+            executed.append(slug)
+            return {"successful": True, "data": {}, "error": None}
+
+        with patch(f"{MODULE}.log") as log_seam:
+            wrapped = LangchainProvider().wrap_tools([good, bad], execute_tool)
+            [loaded] = wrapped
+            loaded.invoke({"path_rs": "x", "path": "/a.txt"})
+
+        assert executed == ["DROPBOX_LIST_FOLDER"]
         assert "'path!'" in log_seam.error.call_args.kwargs["reason"]
 
 

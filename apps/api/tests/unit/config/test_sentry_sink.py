@@ -25,6 +25,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.outputs import ChatResult
 from langchain_core.tools import tool
+from langgraph.errors import GraphInterrupt
 from langgraph.runtime import Runtime
 from langgraph.store.memory import InMemoryStore
 from mcp_use.client.connectors.http import HttpConnector
@@ -42,6 +43,7 @@ from app.config.sentry import _make_sentry_loguru_sink
 from app.config.sentry_scrub import FILTERED, UNROUTED, scrub_request
 from app.config.settings import settings
 from app.constants.http import VIEWER_IP_HEADER
+from app.override.langgraph_bigtool import dynamic_tool_node
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from shared.py import logging as shared_logging
 from shared.py.logging import _InterceptHandler, env_context
@@ -292,28 +294,67 @@ async def _fails_upstream(query: str) -> str:
     raise RuntimeError(f"LINEAR API error (400) for {query}")
 
 
+@tool("fails_upstream_sync")
+def _fails_upstream_sync(query: str) -> str:
+    """Fail the way a sync integration's provider error does."""
+    raise RuntimeError(f"LINEAR API error (400) for {query}")
+
+
+@tool("logs_a_swallowed_error")
+async def _logs_a_swallowed_error(query: str) -> str:
+    """Report an error the tool recovers from, then answer."""
+    try:
+        raise RuntimeError(f"cache miss for {query}")
+    except RuntimeError:
+        log.exception("tool cache read failed", error_type="RuntimeError")
+    return "answered"
+
+
+def _node_input(name: str) -> dict[str, Any]:
+    call = {"name": name, "args": {"query": "q"}, "id": "call_1", "type": "tool_call"}
+    return {"messages": [AIMessage(content="", tool_calls=[call])]}
+
+
 @pytest.mark.regression
 async def test_a_tool_error_the_tool_node_returns_to_the_model_never_reaches_sentry(
     sentry_events: list[Event],
 ) -> None:
     node = DynamicToolNode({_fails_upstream.name: _fails_upstream})
-    call = {
-        "name": _fails_upstream.name,
-        "args": {"query": "q"},
-        "id": "call_1",
-        "type": "tool_call",
-    }
 
     with sentry_sdk.start_transaction(name="chat turn"):
         result = await node._afunc(
-            {"messages": [AIMessage(content="", tool_calls=[call])]},
-            {},
-            Runtime(store=InMemoryStore()),
+            _node_input(_fails_upstream.name), {}, Runtime(store=InMemoryStore())
         )
 
     (message,) = result["messages"]
     assert message.status == "error"
     assert sentry_events == []
+
+
+def test_a_sync_tool_error_the_tool_node_returns_never_reaches_sentry(
+    sentry_events: list[Event],
+) -> None:
+    node = DynamicToolNode({_fails_upstream_sync.name: _fails_upstream_sync})
+
+    with sentry_sdk.start_transaction(name="chat turn"):
+        result = node._func(_node_input(_fails_upstream_sync.name), {}, Runtime())
+
+    (message,) = result["messages"]
+    assert message.status == "error"
+    assert sentry_events == []
+
+
+async def test_an_error_a_tool_logs_itself_inside_the_node_still_reaches_sentry(
+    sentry_events: list[Event],
+) -> None:
+    node = DynamicToolNode({_logs_a_swallowed_error.name: _logs_a_swallowed_error})
+
+    with sentry_sdk.start_transaction(name="chat turn"):
+        await node._afunc(
+            _node_input(_logs_a_swallowed_error.name), {}, Runtime(store=InMemoryStore())
+        )
+
+    assert [event["exception"]["values"][-1]["type"] for event in sentry_events] == ["RuntimeError"]
 
 
 async def test_a_tool_error_that_propagates_still_reaches_sentry(
@@ -324,6 +365,29 @@ async def test_a_tool_error_that_propagates_still_reaches_sentry(
             await _fails_upstream.ainvoke({"query": "q"})
 
     assert [event["exception"]["values"][-1]["type"] for event in sentry_events] == ["RuntimeError"]
+
+
+@pytest.mark.parametrize(
+    ("origin", "op", "raised", "dropped"),
+    [
+        (LangchainIntegration.origin, OP.GEN_AI_EXECUTE_TOOL, RuntimeError("x"), True),
+        (LangchainIntegration.origin, OP.GEN_AI_EXECUTE_TOOL, GraphInterrupt(()), False),
+        (LangchainIntegration.origin, OP.GEN_AI_CHAT, RuntimeError("x"), False),
+        ("manual", OP.GEN_AI_EXECUTE_TOOL, RuntimeError("x"), False),
+    ],
+)
+def test_only_an_error_the_node_returns_captured_in_its_tool_span_is_dropped(
+    origin: str, op: str, raised: BaseException, dropped: bool
+) -> None:
+    event: Event = {"contexts": {"trace": {"origin": origin, "op": op}}}
+    hint: Hint = {"exc_info": (type(raised), raised, None)}
+    token = sentry_config.tool_error_returned_to_model.set(dynamic_tool_node.returned_to_model)
+    try:
+        kept = sentry_config._drop_tool_errors_returned_to_model(event, hint)
+    finally:
+        sentry_config.tool_error_returned_to_model.reset(token)
+
+    assert (kept is None) is dropped
 
 
 def test_a_sentry_event_names_the_service_that_sent_it(sentry_events: list[Event]) -> None:
