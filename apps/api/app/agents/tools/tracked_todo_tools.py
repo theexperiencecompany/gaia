@@ -46,6 +46,7 @@ from app.constants.todos import (
     WaitingOn,
 )
 from app.constants.trigger_gates import GateAuthor
+from app.constants.triggers import DEFAULT_COOLDOWN_SECONDS
 from app.db.repositories.todos import todo_repository
 from app.models.agent_models import get_user_id, read_agent_configurable
 from app.models.brief_settings_models import BriefFreeDelivery
@@ -89,7 +90,6 @@ from app.services.todos.open_state import (
 )
 from app.services.tracked_todo_service import require_sub_todo_parent, tracked_todo_service
 from app.services.triggers.subscription_service import (
-    DEFAULT_COOLDOWN_SECONDS,
     SubscriptionError,
     register_subscription,
     unregister_subscription,

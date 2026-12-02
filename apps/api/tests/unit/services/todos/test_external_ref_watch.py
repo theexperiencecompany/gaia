@@ -5,7 +5,11 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.constants.triggers import GMAIL_EMAIL_SENT_TRIGGER_NAME, GMAIL_NEW_MESSAGE_TRIGGER_NAME
+from app.constants.triggers import (
+    DEFAULT_COOLDOWN_SECONDS,
+    GMAIL_EMAIL_SENT_TRIGGER_NAME,
+    GMAIL_NEW_MESSAGE_TRIGGER_NAME,
+)
 from app.models.todo_models import ExternalRef, ExternalRefSource
 from app.models.trigger_subscription_models import (
     ConditionOperator,
@@ -15,7 +19,7 @@ from app.models.trigger_subscription_models import (
     TriggerSubscription,
 )
 from app.services.todos.external_ref_watch import watch_external_ref
-from app.services.triggers.subscription_service import DEFAULT_COOLDOWN_SECONDS, SubscriptionError
+from app.services.triggers.subscription_service import SubscriptionError
 
 pytestmark = pytest.mark.unit
 
