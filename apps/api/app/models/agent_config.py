@@ -174,6 +174,8 @@ class AgentConfigurable(TypedDict, total=False):
     #: provider holding the warm prompt cache (see build_agent_config).
     session_id: str | None
     stream_id: str | None
+    #: The execute call a proxied tool runs under: a tool that takes its own call id runs as it.
+    execute_call_id: str | None
     active_todo_id: str | None
     execution_mode: ExecutionMode
     #: The specific channel (``ConversationSource`` value) and its generalized
@@ -264,6 +266,7 @@ class AgentConfigurableView(BaseModel):
     subagent_id: str | None = None
     vfs_session_id: str | None = None
     stream_id: str | None = None
+    execute_call_id: str | None = None
     active_todo_id: str | None = None
     execution_mode: ExecutionMode | None = None
     conversation_source: str | None = None
