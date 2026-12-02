@@ -19,12 +19,13 @@ import pytest
 from app.agents.core.background.executor_queue import build_run_item
 from app.agents.core.background.session import RunIdentity, RunKind
 from app.agents.llm.lane import ModelLane
+from app.constants.llm import LLMProviderName
 from app.helpers.agent_helpers import AgentIdentity, AgentThread, build_agent_config
 from app.models.agent_models import AgentConfigurable, agent_configurable
 
 #: A paid user's resolved lane: the paid model on the pinned first-party route.
 PRO_LANE = ModelLane(
-    provider="openrouter",
+    provider=LLMProviderName.OPENROUTER,
     model="deepseek/deepseek-v4-flash-0731",
     reasoning={"effort": "low"},
     provider_pin={"provider": {"only": ["deepseek"]}},

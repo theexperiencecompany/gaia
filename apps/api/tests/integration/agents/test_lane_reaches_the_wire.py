@@ -30,12 +30,13 @@ from app.constants.llm import (
     DEFAULT_MODEL_NAME,
     PAID_MODEL_NAME,
     LLMProviderName,
+    OpenRouterModelKwargs,
 )
 
 #: A provider-routing pin, in the shape a DEV_MODEL_OPTIONS entry carries one. The
 #: paid lane no longer pins — session_id sticky routing replaced it — but a dev
 #: lane still can, and whether a pin reaches the wire is what this file asserts.
-_A_ROUTING_PIN: dict[str, Any] = {"provider": {"only": ["minimax"]}}
+_A_ROUTING_PIN: OpenRouterModelKwargs = {"provider": {"only": ["minimax"]}}
 
 _CAPTURED: list[dict[str, Any]] = []
 
@@ -62,7 +63,7 @@ def sink_url() -> Any:
     server.shutdown()
 
 
-def _lane(*, pin: dict[str, Any] | None, model: str) -> ModelLane:
+def _lane(*, pin: OpenRouterModelKwargs | None, model: str) -> ModelLane:
     return ModelLane(
         provider=LLMProviderName.OPENROUTER,
         model=model,
