@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import ToolException
 
 from app.models.agent_config import AgentConfigurable, agent_configurable
 
@@ -37,8 +38,8 @@ class Closure:
     reacted: tuple[int, ...] = ()
 
 
-class NotOpenError(ValueError):
-    """A tool named a message this run was not given, or one already closed."""
+class NotOpenError(ToolException):
+    """A tool named a message this run was not given, or one already closed; the model names again."""
 
 
 @dataclass
