@@ -130,6 +130,18 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     "disconnect_integration": ToolDescription(
         "Disconnect an integration", ("disconnect an integration",), "disconnect it"
     ),
+    "publish_integration": ToolDescription(
+        "Publish an integration",
+        ("publish", " {title}"),
+        "publish it",
+        (DetailField("Integration", ("integration_id",), DetailRole.TITLE),),
+    ),
+    "unpublish_integration": ToolDescription(
+        "Unpublish an integration",
+        ("unpublish", " {title}"),
+        "unpublish it",
+        (DetailField("Integration", ("integration_id",), DetailRole.TITLE),),
+    ),
     "execute_workflow": ToolDescription("Run a workflow", ("run a workflow",), "run it"),
     "send_notification": ToolDescription(
         "Send a notification",
