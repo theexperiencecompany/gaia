@@ -43,6 +43,7 @@ from app.models.briefing_state_models import BriefingStateDocument
 from app.models.conversation_log_models import (
     ConversationState,
     LiveWork,
+    RejectReason,
     ReplySettled,
     WorkflowFired,
     WorkOutcome,
@@ -63,7 +64,9 @@ from app.models.workflow_models import (
     WorkflowStep,
 )
 from app.services.conversation.outcome import EntryOutcome
+from app.services.conversation.ports import EntryRejected
 from app.services.conversation.work_log import WorkReport
+from app.services.workflow.conversation_service import build_selected_workflow_data
 from app.services.workflow.execution_service import PlaybookFallbackFailed, PlaybookReplayRefused
 from app.services.workflow.notifications import WorkflowRunResult
 from app.services.workflow.playbook.evaluator import PlaybookUser
@@ -1463,6 +1466,7 @@ class _LockedReplayHarness(_Harness):
         if not lock_free:
             self.hold(holder)
         self.run_playbook = AsyncMock(side_effect=self._run)
+        self.fire_logged = AsyncMock()
         self.work_started = AsyncMock(return_value=True)
         self.work_finished = AsyncMock()
         self.cards = AsyncMock(return_value=[])
@@ -1499,6 +1503,7 @@ class _LockedReplayHarness(_Harness):
                 MagicMock(increment_execution_count=self.increment),
             ),
             patch(f"{MODULE}.run_playbook", self.run_playbook),
+            patch(f"{MODULE}.accept", self.fire_logged),
             patch(f"{MODULE}.record_work_carried", self.work_started),
             patch(f"{MODULE}.record_work_finished", self.work_finished),
             patch(f"{MODULE}.build_playbook_tool_data", self.cards),
@@ -2103,7 +2108,9 @@ class TestTheReplayIsHandedTheFireItWasGiven:
 
         await _fire(harness)
 
-        assert harness.playbook_run.await_args_list == [call(workflow, AGENT_USER, {}, playbook)]
+        assert harness.playbook_run.await_args_list == [
+            call(workflow, AGENT_USER, {}, playbook, execution_id=harness.execution.execution_id)
+        ]
 
 
 def _trusted_replay() -> tuple[str, PlaybookRunResult]:
@@ -3027,6 +3034,31 @@ class TestTheReplayIsLoggedAsOneUnitOfWork:
         assert harness.complete_execution.await_args.kwargs["error_message"] == (
             "conversation conv_1 refused the replay: other work runs there"
         )
+
+    @pytest.mark.regression
+    async def test_the_replay_logs_its_fire_with_the_agent_runs_workflow_card_first(
+        self,
+    ) -> None:
+        harness = await self._replay(PlaybookRunResult(ok=True, text="Agenda sent."))
+
+        (_ports, conversation_id, user_id, fire) = harness.fire_logged.await_args.args
+        assert (conversation_id, user_id) == ("conv_1", USER_ID)
+        assert isinstance(fire, WorkflowFired)
+        assert (fire.id, fire.replayed) == ("workflow:exec_1:replay", True)
+        assert fire.run.workflow == build_selected_workflow_data(harness.workflow)
+        assert fire.run.execution_id == "exec_1"
+
+    async def test_a_fire_the_log_refuses_stops_the_replay_before_its_work(self) -> None:
+        workflow = _workflow()
+        harness = _LockedReplayHarness(workflow, lock_free=True)
+        harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
+        harness.fire_logged.side_effect = EntryRejected(RejectReason.FIRE_OVERLAPS)
+
+        with pytest.raises(PlaybookReplayRefused, match="^conversation conv_1 refused the replay"):
+            await _fire(harness)
+
+        harness.work_started.assert_not_awaited()
+        harness.run_playbook.assert_not_awaited()
 
     async def test_a_replay_that_held_finishes_done_with_its_calls_as_cards(self) -> None:
         trace = [RecordedCall(tool_name="list_events")]

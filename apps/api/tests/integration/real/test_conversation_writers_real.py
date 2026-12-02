@@ -408,7 +408,11 @@ async def test_a_playbook_replay_in_a_brand_new_workflow_conversation_runs_and_s
         patch("app.utils.agent_utils.get_tool_registry", AsyncMock(return_value=registry)),
     ):
         conversation_id, result = await execute_workflow_as_playbook(
-            workflow, AuthenticatedUser(user_id=user_id, timezone="UTC"), {}, playbook
+            workflow,
+            AuthenticatedUser(user_id=user_id, timezone="UTC"),
+            {},
+            playbook,
+            execution_id="exec_1",
         )
 
     assert result is replayed

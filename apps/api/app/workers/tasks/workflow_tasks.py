@@ -96,8 +96,9 @@ from app.models.workflow_models import (
 from app.models.workflow_trigger_models import WorkflowTriggerContext
 from app.services.analytics_service import capture
 from app.services.briefing.held import HeldSource, brief_will_carry, hold_for_brief
-from app.services.conversation.log import accept
+from app.services.conversation.log import Accepted, accept
 from app.services.conversation.outcome import await_outcome
+from app.services.conversation.ports import EntryRejected
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import (
     WorkReport,
@@ -946,7 +947,9 @@ async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], str]:
         )
         return *healed, HEAL_RUN_SUMMARY
 
-    conversation_id, result = await execute_workflow_as_playbook(workflow, user, context, playbook)
+    conversation_id, result = await execute_workflow_as_playbook(
+        workflow, user, context, playbook, execution_id=fire.execution_id
+    )
     if result.stopped:
         # The user's Stop, not the playbook's failure: nothing is recorded against it or handed over.
         log.set_ns(
@@ -1858,6 +1861,44 @@ def _in_run_timezone(workflow: Workflow, owner: AuthenticatedUser) -> Authentica
     return owner.with_timezone(resolved_tz.value)
 
 
+def _workflow_run(
+    workflow: Workflow,
+    run_user: AuthenticatedUser,
+    context: Mapping[str, object],
+    execution_id: str,
+) -> WorkflowRun:
+    """Build what a fire runs, for either run path; run_user is already in the run's zone."""
+    return WorkflowRun(
+        workflow=build_selected_workflow_data(workflow),
+        execution_id=execution_id,
+        timezone=run_user.timezone or Timezone.utc().value,
+        # A caller firing this for something quieter lowers the default through the context.
+        trigger=WorkflowTriggerContext.model_validate(
+            {
+                "workflow_delivery": workflow.delivery,
+                **context,
+                "workflow_id": workflow.id,
+            }
+        ),
+        attribution=current_analytics_context().attribution,
+    )
+
+
+async def _log_fire(
+    conversation_id: str, user_id: str, run: WorkflowRun, *, replayed: bool
+) -> Accepted:
+    """Log the fire, the workflow card its conversation shows on either run path.
+
+    A replayed fire is the replay's cause and wakes no step, under its own id so an agent
+    run finishing the same fire logs its own. EntryRejected while another fire or work runs here.
+    """
+    entry_id = f"workflow:{run.execution_id}"
+    fired = WorkflowFired(
+        id=f"{entry_id}:replay" if replayed else entry_id, run=run, replayed=replayed
+    )
+    return await accept(runtime_ports(), conversation_id, user_id, fired)
+
+
 # Deliberately NOT decorated with tiered_rate_limit: a replay that falls back
 # to the agent path (which carries it) would bill twice for one result. The
 # caller charges the successful-replay case explicitly; actual use is metered separately.
@@ -1866,12 +1907,15 @@ async def execute_workflow_as_playbook(
     user: AuthenticatedUser,
     context: dict[str, object],
     playbook: PlaybookDocument,
+    *,
+    execution_id: str,
 ) -> tuple[str, PlaybookRunResult]:
     """Replay the workflow's playbook in its conversation as exclusive logged work; return the conversation and report.
 
-    Nothing else runs beside it there, a Stop cancels it before its next call, and its
-    WorkFinished carries the cards of the calls that ran. A stopped or failed replay comes
-    back with ok=False. Raises PlaybookReplayRefused when the log will not start it.
+    Its fire leads it, the same workflow card an agent run shows. Nothing else runs beside it
+    there, a Stop cancels it before its next call, and its WorkFinished carries the cards of
+    the calls that ran. A stopped or failed replay comes back with ok=False. Raises
+    PlaybookReplayRefused when the log will not start it.
     """
     user_id = user.user_id
     user_data = _in_run_timezone(workflow, user)
@@ -1880,6 +1924,15 @@ async def execute_workflow_as_playbook(
         user_id=user_id,
         workflow_title=workflow.title,
     )
+    try:
+        await _log_fire(
+            conversation_id,
+            user_id,
+            _workflow_run(workflow, user_data, context, execution_id),
+            replayed=True,
+        )
+    except EntryRejected as refused:
+        raise PlaybookReplayRefused(conversation_id) from refused
     task_id = f"{PLAYBOOK_REPLAY_STREAM_ID_PREFIX}{uuid4().hex}"
     if not await record_work_carried(
         conversation_id, user_id, task_id, detached=True, exclusive=True
@@ -1972,24 +2025,9 @@ async def execute_workflow_as_chat(
     )
     # The step answering the fire starts it from clean threads (RuntimeEffects.reset_workflow_threads).
     await seed_run_record(execution_id, replayed)
-    run = WorkflowRun(
-        workflow=build_selected_workflow_data(workflow),
-        execution_id=execution_id,
-        timezone=_in_run_timezone(workflow, user).timezone or Timezone.utc().value,
-        # A caller firing this for something quieter lowers the default through the context.
-        trigger=WorkflowTriggerContext.model_validate(
-            {
-                "workflow_delivery": workflow.delivery,
-                **context,
-                "workflow_id": workflow.id,
-            }
-        ),
-        attribution=current_analytics_context().attribution,
-    )
     ports = runtime_ports()
-    fired = await accept(
-        ports, conversation_id, user_id, WorkflowFired(id=f"workflow:{execution_id}", run=run)
-    )
+    run = _workflow_run(workflow, _in_run_timezone(workflow, user), context, execution_id)
+    fired = await _log_fire(conversation_id, user_id, run, replayed=False)
     try:
         outcome = await await_outcome(
             ports.log,
