@@ -11,6 +11,7 @@ executor's run, a saved secret is typed and never shown.
 from __future__ import annotations
 
 import json
+import re
 import uuid
 
 import pytest
@@ -20,8 +21,11 @@ from tests.integration.real.browser._stack.fixture_site import (
     APPLICATION_RECEIVED,
     APPLY_SUBMIT,
     FORM_RECEIVED,
+    LOGIN_FLASH,
     LOGIN_PASSWORD,
+    LOGIN_PASSWORD_AT,
     LOGIN_USER,
+    LOGIN_USERNAME_AT,
     SECURE_HEADING,
 )
 from tests.integration.real.browser._stack.stack import (
@@ -32,6 +36,10 @@ from tests.integration.real.browser._stack.stack import (
 from tests.integration.real.browser._stack.transcript import wait_for
 
 pytestmark = [pytest.mark.asyncio(loop_scope="module"), pytest.mark.timeout(SCENARIO_SECONDS)]
+
+
+#: The handoff message's live-view line; the link is the page whose Done a person presses.
+_LIVE_LINK = re.compile(r"Open the live browser: (\S+)")
 
 
 def _marker() -> str:
@@ -236,3 +244,89 @@ async def test_jev_fills_a_page_inside_the_executor_loop_and_stops_before_its_su
     assert sent.fields["my-text"] == ["Aryan"]
     assert sent.fields["my-select"] == ["2"]
     assert sent.fields["my-check"] == ["on", "on"]
+
+
+async def test_a_sign_in_is_handed_to_the_user_and_the_next_browser_starts_signed_in(
+    stack: BrowserStack,
+) -> None:
+    user = await stack.new_user()
+    await stack.set_native(user)
+    dm = await stack.watch(user.telegram_id)
+    login, secure = stack.site.url("/login"), stack.site.url("/secure")
+    first, second = _marker(), _marker()
+    stack.models.script_executor(
+        first,
+        [
+            ExecutorCall("browser_open", {"task": "Sign in to the fixture site", "url": login}),
+            ExecutorCall(
+                "browser_handoff",
+                {"reason": "Sign in with your username and password.", "kind": "sign_in"},
+            ),
+            ExecutorCall("browser_close", {"summary": "Signed in to the fixture site."}),
+            f"After signing in the page says {LOGIN_FLASH}",
+        ],
+    )
+    stack.models.script_executor(
+        second,
+        [
+            ExecutorCall("browser_open", {"task": "Read the secure page", "url": secure}),
+            ExecutorCall("browser_close", {"summary": "Read the secure page."}),
+            f"The heading is {SECURE_HEADING}",
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Log me in; I'll type my password myself.", login, first))
+    prompt = await wait_for(dm, _LIVE_LINK.pattern, timeout=RUN_SECONDS)
+    live_match = _LIVE_LINK.search(prompt.said)
+    assert live_match is not None
+    async with stack.live_view(live_match.group(1)) as viewer:
+        assert (await viewer.frame(timeout=RUN_SECONDS)).path == "/login"
+        await viewer.click(*LOGIN_USERNAME_AT)
+        await viewer.type(LOGIN_USER)
+        await viewer.click(*LOGIN_PASSWORD_AT)
+        await viewer.type(LOGIN_PASSWORD)
+        await viewer.press_enter()
+        await viewer.until_on("/secure", timeout=RUN_SECONDS)
+    assert await stack.decide_on_live_page(live_match.group(1), "continue") == 200
+    await wait_for(dm, LOGIN_FLASH, timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+    asked = len(dm.matching(_LIVE_LINK.pattern))
+
+    await stack.say(user, _ask("Open the secure page.", secure, second))
+    await wait_for(dm, SECURE_HEADING, timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    # The sign-in the user finished was saved when the browser closed: the next one starts there.
+    opened = next(r for r in stack.models.executor_results[second] if "<page>" in r)
+    assert SECURE_HEADING in opened
+    assert len(dm.matching(_LIVE_LINK.pattern)) == asked
+
+
+async def test_a_stop_while_the_user_holds_a_step_cancels_it_and_nothing_more_is_said(
+    stack: BrowserStack,
+) -> None:
+    user = await stack.new_user()
+    await stack.set_native(user)
+    dm = await stack.watch(user.telegram_id)
+    marker = _marker()
+    login = stack.site.url("/login")
+    stack.models.script_executor(
+        marker,
+        [
+            ExecutorCall("browser_open", {"task": "Sign in to the fixture site", "url": login}),
+            ExecutorCall(
+                "browser_handoff",
+                {"reason": "Sign in with your username and password.", "kind": "sign_in"},
+            ),
+            "This reply must never be sent.",
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Log me in; I'll type my password myself.", login, marker))
+    await wait_for(dm, _LIVE_LINK.pattern, timeout=RUN_SECONDS)
+    await stack.stop_command(user)
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    assert dm.matching("This reply must never be sent.") == []
