@@ -91,6 +91,10 @@ vi.mock("grammy", () => ({
 
 vi.mock("@grammyjs/types", () => ({}));
 
+const { mockIsPublicHttpsUrl } = vi.hoisted(() => ({
+  mockIsPublicHttpsUrl: vi.fn(),
+}));
+
 // The update runner: `run` hands back a handle whose task settles when polling
 // ends, and `sequentialize` builds the per-chat ordering middleware.
 const { mockRunnerStop, mockRun, sequentialMiddleware, mockSequentialize } =
@@ -153,6 +157,7 @@ vi.mock("@gaia/shared/bots", async () => {
       // The capped reader is real: these tests assert the adapter never
       // materialises more than the cap it was handed.
       fetchBytesCapped: vi.fn(real.fetchBytesCapped),
+      isPublicHttpsUrl: mockIsPublicHttpsUrl,
       // Real: the photo-or-document decision reads the image's real dimensions.
       friendlyMediaError: vi.fn(
         (kind: string) => `Could not process your ${kind}.`,
@@ -1780,6 +1785,66 @@ describe("TelegramAdapter - sendOutboundFile", () => {
       );
     },
   );
+});
+
+describe("TelegramAdapter - sendPhotoFromUrl", () => {
+  type UrlPhotoSender = {
+    sendPhotoFromUrl: (
+      destinationId: string,
+      url: string,
+      caption: string,
+    ) => Promise<boolean>;
+  };
+  const SHOT = "https://cdn.gaia.test/browser_steps/s1/step_1.jpg";
+  const sendByUrl = (url: string) =>
+    (makeAdapter() as unknown as UrlPhotoSender).sendPhotoFromUrl(
+      "4242",
+      url,
+      "Opening example.test",
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockIsPublicHttpsUrl.mockResolvedValue(true);
+  });
+
+  it("hands Telegram a public photo's URL to fetch itself", async () => {
+    expect(await sendByUrl(SHOT)).toBe(true);
+
+    expect(mockBotInstance.api.sendPhoto).toHaveBeenCalledWith("4242", SHOT, {
+      caption: "Opening example.test",
+    });
+  });
+
+  it("leaves a photo only this machine can reach to the upload", async () => {
+    mockIsPublicHttpsUrl.mockResolvedValue(false);
+
+    expect(
+      await sendByUrl("http://localhost:8000/api/v1/browser/shots/x/1.jpg"),
+    ).toBe(false);
+
+    expect(mockBotInstance.api.sendPhoto).not.toHaveBeenCalled();
+  });
+
+  it("leaves a URL Telegram could not fetch to the upload", async () => {
+    const { GrammyError } = await import("grammy");
+    mockBotInstance.api.sendPhoto.mockRejectedValueOnce(
+      new GrammyError(
+        "Call to 'sendPhoto' failed!",
+        400,
+        "Bad Request: failed to get HTTP URL content",
+      ),
+    );
+
+    expect(await sendByUrl(SHOT)).toBe(false);
+  });
+
+  it("lets any other failure through to the caller's retry", async () => {
+    const outage = new Error("socket hang up");
+    mockBotInstance.api.sendPhoto.mockRejectedValueOnce(outage);
+
+    await expect(sendByUrl(SHOT)).rejects.toBe(outage);
+  });
 });
 
 describe("TelegramAdapter - update runner", () => {

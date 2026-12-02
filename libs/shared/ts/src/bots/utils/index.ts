@@ -99,6 +99,7 @@ export type {
   MediaKind,
   MediaOutcome,
 } from "./media.types";
+export { isPublicHttpsUrl } from "./public-fetch";
 export type { ReactionOutcome } from "./reaction-outcome";
 export { REACTION_OUTCOME } from "./reaction-outcome";
 export {
