@@ -69,6 +69,7 @@ def owe(run_id: str, messages: Mapping[int, str]) -> None:
 
 
 def close_ledger(run_id: str) -> None:
+    """Drop the attempt's ledger once its run ends; a no-op when it is already gone."""
     _LEDGERS.pop(run_id, None)
 
 
@@ -81,6 +82,7 @@ def drain(run_id: str) -> list[Closure]:
 
 
 def still_open(run_id: str) -> dict[int, str]:
+    """Return the messages the attempt still owes, log seq -> message id, in seq order."""
     ledger = _LEDGERS[run_id]
     return {seq: ledger.given[seq] for seq in sorted(ledger.open)}
 
