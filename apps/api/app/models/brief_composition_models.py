@@ -11,6 +11,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.briefing import (
+    BRIEF_ITEM_DETAIL_MAX_CHARS,
+    BRIEF_ITEM_TITLE_MAX_CHARS,
     MAX_BRIEF_BLOCKS,
     MAX_ITEMS_PER_BLOCK,
     BriefAction,
@@ -42,9 +44,13 @@ class ComposedItem(BaseModel):
         description="Where it got to, when it needs nothing from them; else null"
     )
     title: str = Field(
-        description="Who or what and what happened or is asked, readable on its own, in plain words"
+        description="Who or what and what happened or is asked, readable on its own, in plain "
+        f"words; at most {BRIEF_ITEM_TITLE_MAX_CHARS} characters"
     )
-    detail: str | None = Field(description="The one fact that matters, or null")
+    detail: str | None = Field(
+        description=f"The one fact that matters, at most {BRIEF_ITEM_DETAIL_MAX_CHARS} "
+        "characters, or null"
+    )
 
 
 class ComposedLead(BaseModel):

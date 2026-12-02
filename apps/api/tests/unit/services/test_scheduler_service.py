@@ -673,13 +673,14 @@ class TestEnqueueTask:
 
         assert result is False
 
-    async def test_enqueue_failed_returns_false(self, service):
+    @pytest.mark.regression
+    async def test_an_occurrence_already_enqueued_is_armed(self, service):
         future = datetime.now(UTC) + timedelta(hours=1)
         service.arq_pool.enqueue_job = AsyncMock(return_value=None)
 
         result = await service._enqueue_task("task1", future)
 
-        assert result is False
+        assert result is True
 
     async def test_enqueue_past_time_rescheduled(self, service):
         past = datetime.now(UTC) - timedelta(hours=1)

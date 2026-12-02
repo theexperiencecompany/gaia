@@ -599,6 +599,15 @@ class TodosRepository(CachedUserScopedRepository[TodoDocument, TodoUpdate]):
             limit=limit,
         )
 
+    async def list_with_expired_subscriptions(
+        self, *, before: datetime, limit: int
+    ) -> list[TodoDocument]:
+        """Every user's open todos holding a subscription whose expires_at is at or before before."""
+        return await self._find(
+            {"trigger_subscriptions.expires_at": {"$lte": before}, "completed": False},
+            limit=limit,
+        )
+
     async def find_running_tracked_for_user(self, user_id: str) -> list[TodoDocument]:
         """Return a user's open tracked todos that are not paused, i.e. the ones that can still fire."""
         return await self._find(
@@ -822,12 +831,15 @@ class TodosRepository(CachedUserScopedRepository[TodoDocument, TodoUpdate]):
         None when it held none of them.
         """
         ids = list(subscription_ids)
-        return await self._apply_raw_update(
+        before = await self._apply_raw_update(
             self._scoped_filter(todo_id, user_id),
             {"$pull": {"trigger_subscriptions": {"id": {"$in": ids}}}},
             extra_filter={"trigger_subscriptions.id": {"$in": ids}},
             return_document=False,
         )
+        if before is not None:
+            await self._unblock_once_no_watch_is_paused(todo_id, user_id)
+        return before
 
     async def clear_trigger_subscriptions(
         self, todo_id: str, *, user_id: str
@@ -837,12 +849,62 @@ class TodosRepository(CachedUserScopedRepository[TodoDocument, TodoUpdate]):
         Returns the todo as it was before, so the caller sees exactly what it dropped;
         None when it had none.
         """
-        return await self._apply_raw_update(
+        before = await self._apply_raw_update(
             self._scoped_filter(todo_id, user_id),
             {"$set": {"trigger_subscriptions": []}},
             extra_filter={"trigger_subscriptions.0": {"$exists": True}},
             return_document=False,
         )
+        if before is not None:
+            await self._unblock_once_no_watch_is_paused(todo_id, user_id)
+        return before
+
+    async def claim_subscription_fire(
+        self,
+        todo_id: str,
+        *,
+        user_id: str,
+        subscription_id: str,
+        max_fires: int | None,
+        now: datetime,
+    ) -> int | None:
+        """Count one fire of the watch unless it is spent or past its deadline; return the new count.
+
+        One atomic update, so concurrent fires never count past max_fires. None when the
+        watch is spent, expired or gone. max_fires is the watch's own, never changed once stored.
+        """
+        watch: dict[str, object] = {
+            "id": subscription_id,
+            "$or": [{"expires_at": None}, {"expires_at": {"$gt": now}}],
+        }
+        if max_fires is not None:
+            watch["fire_count"] = {"$lt": max_fires}
+        claimed = await self._apply_raw_update(
+            self._scoped_filter(todo_id, user_id),
+            {"$inc": {"trigger_subscriptions.$[watch].fire_count": 1}},
+            extra_filter={"trigger_subscriptions": {"$elemMatch": watch}},
+            array_filters=[{"watch.id": subscription_id}],
+        )
+        if claimed is None:
+            return None
+        (counted,) = [s for s in claimed.trigger_subscriptions if s.id == subscription_id]
+        return counted.fire_count
+
+    async def release_subscription_fire(
+        self, todo_id: str, *, user_id: str, subscription_id: str
+    ) -> bool:
+        """Give back one counted fire whose action failed; False when the watch is gone or uncounted."""
+        released = await self._apply_raw_update_unfetched(
+            self._scoped_filter(todo_id, user_id),
+            {"$inc": {"trigger_subscriptions.$[watch].fire_count": -1}},
+            extra_filter={
+                "trigger_subscriptions": {
+                    "$elemMatch": {"id": subscription_id, "fire_count": {"$gt": 0}}
+                }
+            },
+            array_filters=[{"watch.id": subscription_id}],
+        )
+        return released > 0
 
     async def pause_trigger_subscriptions(
         self, todo_id: str, *, user_id: str, subscription_ids: Collection[str]
@@ -923,7 +985,14 @@ class TodosRepository(CachedUserScopedRepository[TodoDocument, TodoUpdate]):
         )
         if resumed is None:
             return None
-        unblocked = await self._apply_raw_update(
+        unblocked = await self._unblock_once_no_watch_is_paused(todo_id, user_id)
+        return unblocked or resumed
+
+    async def _unblock_once_no_watch_is_paused(
+        self, todo_id: str, user_id: str
+    ) -> TodoDocument | None:
+        """Drop the blocked label a paused watch set, once no paused watch is left; None if kept."""
+        return await self._apply_raw_update(
             self._scoped_filter(todo_id, user_id),
             {"$pull": {"labels": BLOCKING_LABEL}},
             extra_filter={
@@ -933,7 +1002,6 @@ class TodosRepository(CachedUserScopedRepository[TodoDocument, TodoUpdate]):
                 },
             },
         )
-        return unblocked or resumed
 
     async def update_if_completed(
         self, todo_id: str, user_id: str, *, update: TodoUpdate

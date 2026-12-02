@@ -21,6 +21,7 @@ from app.models.trigger_subscription_models import (
     ConditionOperator,
     SubscriptionAction,
     SubscriptionCondition,
+    TriggerSubscription,
     TriggerSubscriptionStatus,
 )
 from app.services.canvas_markdown import section_body
@@ -94,21 +95,26 @@ def format_subscription_lines(doc: TodoDocument) -> list[str]:
     """
     lines = []
     for sub in doc.trigger_subscriptions:
-        joiner = " OR " if sub.match is ConditionMatch.ANY else " AND "
-        conditions = (
-            joiner.join(f"{c.field_name} {c.operator} {c.value}" for c in sub.conditions)
-            or "any event"
-        )
         paused = (
             " (PAUSED: integration disconnected)"
             if sub.status is TriggerSubscriptionStatus.PAUSED
             else ""
         )
         lines.append(
-            f"Watching {sub.trigger_name} -> {sub.action} when {conditions}"
-            f" (subscription: {sub.id}){paused}"
+            f"Watching {sub.trigger_name} -> {sub.action} when {sub.conditions_text}"
+            f"{lifetime_text(sub)} (subscription: {sub.id}){paused}"
         )
     return lines
+
+
+def lifetime_text(sub: TriggerSubscription) -> str:
+    """Say how the watch ends, so a run does not re-subscribe one that is about to."""
+    ends: list[str] = []
+    if sub.max_fires is not None:
+        ends.append(f"fired {sub.fire_count} of {sub.max_fires} times")
+    if sub.expires_at is not None:
+        ends.append(f"ends {sub.expires_at.isoformat()}")
+    return f" [{'; '.join(ends)}]" if ends else ""
 
 
 def render_catalog(trigger_name: str) -> str:

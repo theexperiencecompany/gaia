@@ -17,6 +17,7 @@ import httpx
 from pydantic import BaseModel
 import pytest
 
+from app.constants import memory as memory_constants
 from app.constants.memory import (
     EMBEDDING_MODEL_NAME,
     EMBEDDING_SIDECAR_INTERACTIVE_TIMEOUT_SECONDS,
@@ -487,6 +488,68 @@ class TestTransientRetry:
             await embeddings._sidecar_post(
                 "/embed_query", EmbedQueryRequest(text="q"), EmbedQueryResponse
             )
+
+
+class _GatedSidecar:
+    """A sidecar whose every request holds until released, counting the peak in flight."""
+
+    def __init__(self) -> None:
+        self.in_flight = 0
+        self.peak = 0
+        self.release = asyncio.Event()
+
+    async def handler(self, request: httpx.Request) -> httpx.Response:
+        self.in_flight += 1
+        self.peak = max(self.peak, self.in_flight)
+        await self.release.wait()
+        self.in_flight -= 1
+        if request.url.path == "/embed_query":
+            return httpx.Response(200, json={"vector": [1.0]})
+        return httpx.Response(200, json={"vectors": [[1.0]]})
+
+    def install(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        client = httpx.AsyncClient(transport=httpx.MockTransport(self.handler))
+        monkeypatch.setattr(embeddings, "_get_http_client", lambda: client)
+        monkeypatch.setattr(embeddings, "_sidecar_url", lambda: "http://sidecar.test")
+
+
+async def _settle() -> None:
+    """Let every started task run up to the await it blocks on."""
+    for _ in range(50):
+        await asyncio.sleep(0)
+
+
+class TestBackgroundConcurrencyBound:
+    @pytest.mark.regression
+    async def test_a_burst_of_memory_saves_queues_in_process_instead_of_flooding_the_sidecar(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Regression: ~110 tracked-todo memory saves hit the sidecar at once nightly; 83% got 503."""
+        sidecar = _GatedSidecar()
+        sidecar.install(monkeypatch)
+
+        saves = [asyncio.create_task(embeddings.embed_batch([f"chunk {i}"])) for i in range(8)]
+        await _settle()
+        assert sidecar.peak == memory_constants.EMBEDDING_SIDECAR_BACKGROUND_CONCURRENCY
+
+        sidecar.release.set()
+        assert await asyncio.gather(*saves) == [[[1.0]]] * 8
+
+    async def test_interactive_recall_does_not_wait_behind_queued_saves(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        sidecar = _GatedSidecar()
+        sidecar.install(monkeypatch)
+        saves = [asyncio.create_task(embeddings.embed_batch([f"chunk {i}"])) for i in range(4)]
+        await _settle()
+
+        recall = asyncio.create_task(embeddings.embed_query("q", interactive=True))
+        await _settle()
+
+        assert sidecar.in_flight == memory_constants.EMBEDDING_SIDECAR_BACKGROUND_CONCURRENCY + 1
+        sidecar.release.set()
+        assert await recall == [1.0]
+        await asyncio.gather(*saves)
 
 
 class TestPooledClientThroughPublicApi:

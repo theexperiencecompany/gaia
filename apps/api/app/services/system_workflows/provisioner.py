@@ -36,6 +36,7 @@ from app.models.workflow_models import (
     SystemWorkflowDefinition,
     TriggerConfig,
     TriggerType,
+    Workflow,
     WorkflowDocument,
 )
 from app.services.briefing.schedule import resync_briefing_schedules
@@ -126,7 +127,7 @@ async def _provision_entries(user_id: str, entries: WorkflowEntries) -> list[Cre
             continue
         created.append(request)
         log.info(f"{LogTag.WORKFLOW} Provisioned system workflow for user", key=key)
-        await _switch_on_or_wait_for_pro(workflow.id, user_id)
+        await _switch_on_or_wait_for_pro(workflow, user_id)
         # Last: the workflow runs without its recipe (the agent authors one), so a
         # failed install costs only the shortcut.
         await install_recipe(key, workflow.id, user_id, workflow.prompt, workflow.steps)
@@ -134,20 +135,22 @@ async def _provision_entries(user_id: str, entries: WorkflowEntries) -> list[Cre
     return created
 
 
-async def _switch_on_or_wait_for_pro(workflow_id: str, user_id: str) -> None:
-    """Switch a freshly provisioned system workflow on for a Pro user.
+async def _switch_on_or_wait_for_pro(workflow: Workflow, user_id: str) -> None:
+    """Leave a freshly provisioned system workflow on for a Pro user, switching it on if create could not.
 
     A free user's waits for Pro, paused as SUBSCRIPTION_LAPSED: the restore on upgrade
     switches on exactly those.
     """
     if await is_paid(user_id):
-        switched = await WorkflowService.activate_workflow(workflow_id, user_id)
+        if workflow.activated:
+            return
+        switched = await WorkflowService.activate_workflow(workflow.id, user_id)
     else:
         switched = await WorkflowService.deactivate_workflow(
-            workflow_id, user_id, reason=DeactivationReason.SUBSCRIPTION_LAPSED
+            workflow.id, user_id, reason=DeactivationReason.SUBSCRIPTION_LAPSED
         )
     if switched is None:
-        raise LookupError(f"System workflow {workflow_id} vanished right after it was created")
+        raise LookupError(f"System workflow {workflow.id} vanished right after it was created")
 
 
 async def provision_briefing_workflows(user_id: str) -> list[CreateWorkflowRequest]:

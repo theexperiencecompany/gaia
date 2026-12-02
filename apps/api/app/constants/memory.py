@@ -51,6 +51,13 @@ try:
 except ValueError:
     EMBEDDING_SIDECAR_MAX_CONCURRENCY = _default_sidecar_concurrency
 
+# Background (ingestion) sidecar calls one process keeps in flight; the rest queue in
+# the process. Unbounded, a nightly burst of ~110 memory saves overran the sidecar's
+# two slots and 83% of them failed with 503. Interactive recall never waits on it.
+EMBEDDING_SIDECAR_BACKGROUND_CONCURRENCY = max(
+    1, int(os.getenv("MEMORY_SIDECAR_BACKGROUND_CONCURRENCY", "1"))
+)
+
 # Request bounds (#918): a 32-text request of ~1600-char passages measured
 # pushing RSS past the prod container limit. Texts beyond MAX_TEXT_CHARS are
 # rejected outright (past the model's 512-token window).

@@ -14,9 +14,20 @@ production naming, so unset envs reproduce the historical names byte for byte.
 Also holds tunables for the ChromaDB-backed LangGraph store.
 """
 
+from enum import StrEnum
 import os
 
 from app.constants.cache import ONE_HOUR_TTL
+
+
+class ChromaProviderKey(StrEnum):
+    """Lazy-loader registry keys of the Chroma clients and the embeddings they index with."""
+
+    CLIENT = "chromadb_client"
+    CONSTRUCTOR = "chromadb_constructor"
+    LANGCHAIN = "langchain_chroma"
+    EMBEDDINGS = "google_embeddings"
+
 
 CHROMA_COLLECTION_SUFFIX = os.getenv("GAIA_CHROMA_COLLECTION_SUFFIX", "")
 
