@@ -20,8 +20,9 @@ from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
 from app.constants.todos import TodoActivityEvent
+from app.constants.triggers import DEFAULT_COOLDOWN_SECONDS
 from app.db.repositories.todos import todo_repository
-from app.models.todo_models import TodoDocument
+from app.models.todo_models import ExternalRef, TodoDocument
 from app.models.trigger_gate_models import TriggerGate
 from app.models.trigger_subscription_models import (
     ConditionMatch,
@@ -34,6 +35,7 @@ from app.models.trigger_subscription_models import (
 from app.models.workflow_models import TriggerConfig, TriggerType
 from app.services.analytics_service import capture
 from app.services.todo_activity import record_todo_activity
+from app.services.todos.ref_watch_spec import ref_watch
 from app.services.triggers import get_handler_by_name
 from app.services.triggers.subscription_validation import (
     ValidationOutcome,
@@ -48,8 +50,6 @@ from shared.py.analytics.catalog.todos import (
     TodosSubscriptionRegistered,
 )
 from shared.py.wide_events import log
-
-DEFAULT_COOLDOWN_SECONDS = 900
 
 
 class SubscriptionError(Exception):
@@ -153,6 +153,14 @@ async def register_subscription(
         refusal: ErrorDetails = e.errors()[0]
         raise _fail("invalid_subscription", f"Invalid subscription: {refusal['msg']}") from e
 
+    if (owned := _ref_watched_twice(todo, subscription)) is not None:
+        raise _fail(
+            "invalid_subscription",
+            f"Todo {todo_id} owns {owned.source.value} {owned.id} "
+            "and GAIA already watches it for this todo, waking it on every message there; "
+            "nothing new was stored.",
+        )
+
     try:
         trigger_ids = await TriggerService.register_triggers(user_id, todo_id, trigger_name, config)
     except TriggerRegistrationError as e:
@@ -189,6 +197,15 @@ async def register_subscription(
         # redundant.
         await _release_unstored_registration(todo_id, user_id, subscription)
     return row, outcome, created
+
+
+def _ref_watched_twice(todo: TodoDocument, subscription: TriggerSubscription) -> ExternalRef | None:
+    """Return the outside object the todo owns when subscription would be a second watch on it."""
+    ref = todo.external_ref
+    watch = ref_watch(ref) if ref is not None else None
+    if watch is None or not watch.claims(subscription) or watch.is_this_watch(subscription):
+        return None
+    return ref
 
 
 def _same_watch(left: TriggerSubscription, right: TriggerSubscription) -> bool:

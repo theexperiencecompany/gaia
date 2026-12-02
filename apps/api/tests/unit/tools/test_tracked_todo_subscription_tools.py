@@ -30,6 +30,7 @@ from app.agents.tools.tracked_todo_tools import (
     unsubscribe_todo_from_trigger,
 )
 from app.constants.trigger_gates import TRIGGER_GATE_CONDITION_MAX_CHARS, GateAuthor
+from app.constants.triggers import DEFAULT_COOLDOWN_SECONDS
 from app.models.agent_models import RunUserMissingError
 from app.models.todo_models import TodoDocument
 from app.models.trigger_gate_models import AuthoredGate
@@ -45,7 +46,6 @@ from app.models.trigger_subscription_models import (
 )
 from app.services.triggers.matchable_fields import MATCHABLE_TRIGGERS
 from app.services.triggers.subscription_service import (
-    DEFAULT_COOLDOWN_SECONDS,
     SubscriptionError,
 )
 from app.services.triggers.subscription_validation import (

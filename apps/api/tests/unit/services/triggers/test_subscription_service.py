@@ -14,7 +14,7 @@ import pytest
 
 from app.constants.todos import BLOCKING_LABEL, TodoActivityEvent
 from app.constants.trigger_gates import GateAuthor, SystemGatePreset
-from app.models.todo_models import TodoDocument
+from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.models.trigger_configs import CalendarEventStartingSoonConfig
 from app.models.trigger_gate_models import AuthoredGate, SystemGate
 from app.models.trigger_subscription_models import (
@@ -258,6 +258,64 @@ class TestRegisterSubscription:
         assert subscription.resolution is SubscriptionResolution.ACCOUNT
         assert subscription.composio_trigger_ids == []
         assert h.added == subscription
+
+    @pytest.mark.regression
+    async def test_a_second_watch_on_a_thread_todos_own_thread_is_refused(self) -> None:
+        """Regression: a desk run added a gated, account-less watch beside the thread's own one."""
+        thread = ExternalRef(
+            source=ExternalRefSource.GMAIL_THREAD, id="1a22fe57d29a9be1", account="acct_d5"
+        )
+        on_thread = SubscriptionCondition(
+            field_name="thread_id", operator=ConditionOperator.EQUALS, value="1a22fe57d29a9be1"
+        )
+        with _Harness(_todo(external_ref=thread), []) as h:
+            with pytest.raises(SubscriptionError, match="GAIA already watches it for this todo"):
+                await register_subscription(
+                    todo_id=TODO_ID,
+                    user_id=USER_ID,
+                    trigger_name=ACCOUNT_TRIGGER,
+                    conditions=[on_thread],
+                    action=SubscriptionAction.EXECUTE,
+                    gate=AuthoredGate(condition="The reports arrive.", author=GateAuthor.GAIA),
+                )
+
+        h.register.assert_not_awaited()
+        h.add.assert_not_awaited()
+
+    async def test_the_thread_todos_own_watch_still_registers(self) -> None:
+        thread = ExternalRef(
+            source=ExternalRefSource.GMAIL_THREAD, id="1a22fe57d29a9be1", account="acct_d5"
+        )
+        on_thread = SubscriptionCondition(
+            field_name="thread_id", operator=ConditionOperator.EQUALS, value="1a22fe57d29a9be1"
+        )
+        with _Harness(_todo(external_ref=thread), []) as h:
+            await register_subscription(
+                todo_id=TODO_ID,
+                user_id=USER_ID,
+                trigger_name=ACCOUNT_TRIGGER,
+                conditions=[on_thread],
+                action=SubscriptionAction.EXECUTE,
+                account_id="acct_d5",
+            )
+
+        assert h.added.account_id == "acct_d5"
+
+    async def test_a_thread_todo_may_still_watch_something_other_than_its_thread(self) -> None:
+        thread = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="1a22fe57d29a9be1")
+        from_sender = SubscriptionCondition(
+            field_name="sender", operator=ConditionOperator.EQUALS, value="ops@tansi.in"
+        )
+        with _Harness(_todo(external_ref=thread), []) as h:
+            await register_subscription(
+                todo_id=TODO_ID,
+                user_id=USER_ID,
+                trigger_name=ACCOUNT_TRIGGER,
+                conditions=[from_sender],
+                action=SubscriptionAction.EXECUTE,
+            )
+
+        assert h.added.conditions == [from_sender]
 
     async def test_per_resource_trigger_stores_its_instance_ids(self) -> None:
         with _Harness(_todo(), ["ti_9"]) as h:
