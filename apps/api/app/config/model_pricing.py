@@ -12,7 +12,12 @@ unit suite fails if a runtime-referenced model has no rate.
 from typing import NamedTuple
 
 from app.config.settings import settings
-from app.constants.llm import DEFAULT_MAX_TOKENS, SIM_STUB_MODEL_NAME, WHISPER_MODEL_NAME
+from app.constants.llm import (
+    DEFAULT_MAX_TOKENS,
+    OPENAI_IMAGE_MODEL_NAME,
+    SIM_STUB_MODEL_NAME,
+    WHISPER_MODEL_NAME,
+)
 from app.constants.log_tags import LogTag
 from shared.py.wide_events import log
 
@@ -98,6 +103,13 @@ MODEL_PRICING: dict[str, ModelPricing] = {
         input_cost_per_1k=0.0003,
         output_cost_per_1k=0.0025,
         cached_input_cost_per_1k=0.00003,
+    ),
+    # OPENAI_IMAGE_MODEL_NAME, billed per token: an image is its text prompt in and its image
+    # tokens out. List price 2026-12-02: $5 text in, $1.25 cached text, $30 image out per 1M.
+    OPENAI_IMAGE_MODEL_NAME: ModelPricing(
+        input_cost_per_1k=0.005,
+        output_cost_per_1k=0.03,
+        cached_input_cost_per_1k=0.00125,
     ),
     # MEMORY_MODEL_NAME / VISION_MODEL_NAME — deliberately a different provider
     # than the graph lane (see constants/llm.py for the cache-collision reason).
