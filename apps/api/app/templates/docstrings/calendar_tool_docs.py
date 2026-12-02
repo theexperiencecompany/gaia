@@ -134,8 +134,10 @@ Args:
 Returns:
     {
         "deleted": [{"event_id": "...", "calendar_id": "..."}],
+        "not_found": [{"event_id": "...", "calendar_id": "..."}],
         "errors": [{"event_id": "...", "calendar_id": "...", "error": "..."}]
     }
+    "not_found" lists events that were already gone (deleted, or a stale ID): never retry them.
     A non-empty "errors" means only some events were deleted: tell the user which failed.
 """
 

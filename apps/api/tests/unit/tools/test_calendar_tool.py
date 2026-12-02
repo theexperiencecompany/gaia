@@ -1067,6 +1067,25 @@ class TestDeleteEvent:
             }
         ]
 
+    @pytest.mark.regression
+    @pytest.mark.parametrize("status", [404, 410])
+    def test_an_event_already_gone_is_reported_not_found_not_raised(
+        self, tools, status: int
+    ) -> None:
+        with patch(
+            f"{MODULE}.proxy_request_sync",
+            side_effect=AppError(message="Gone", why="deleted", status_code=status),
+        ):
+            out = tools["CUSTOM_DELETE_EVENT"](
+                DeleteEventInput(events=[EventReference(event_id="e1")]), EXECUTE_REQUEST, AUTH
+            )
+
+        assert out == {
+            "deleted": [],
+            "not_found": [{"event_id": "e1", "calendar_id": "primary"}],
+            "errors": [],
+        }
+
     def test_total_failure_raises(self, tools) -> None:
         with patch(
             f"{MODULE}.proxy_request_sync",

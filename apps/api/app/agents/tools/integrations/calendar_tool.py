@@ -78,6 +78,9 @@ CALENDAR_TOOLKIT = "GOOGLECALENDAR"
 
 _T = TypeVar("_T")
 
+#: Provider statuses for an event that does not exist: 404 for an unknown id, 410 for a deleted one.
+_GONE_STATUSES: frozenset[int] = frozenset({HTTPStatus.NOT_FOUND, HTTPStatus.GONE})
+
 
 def _run_sync(coro: Coroutine[object, object, _T], *, timeout: float | None = None) -> _T:
     """Run an async service call from a synchronous Composio custom-tool body.
@@ -513,7 +516,7 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
                 )
             except AppError as e:
                 # A deleted event (or a stale recurring-instance id) is an answer, not a failure.
-                if e.status_code == HTTPStatus.NOT_FOUND:
+                if e.status_code in _GONE_STATUSES:
                     not_found.append(event_ref)
                     continue
                 log.error(
@@ -557,6 +560,7 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
         user_id = CustomToolAuthCredentials.parse(auth_credentials).user_id
 
         deleted: list[EventReference] = []
+        not_found: list[EventReference] = []
         errors: list[EventToolFailure] = []
 
         for event_ref in request.events:
@@ -574,10 +578,14 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
                 )
                 deleted.append(event_ref)
             except AppError as e:
+                if e.status_code in _GONE_STATUSES:
+                    not_found.append(event_ref)
+                    continue
                 log.error(
                     f"{LogTag.TOOL} Error deleting event",
                     event_id=event_ref.event_id,
                     error_type=type(e).__name__,
+                    status_code=e.status_code,
                 )
                 errors.append(
                     EventToolFailure(
@@ -589,13 +597,14 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
 
         # JSON-native fields: python and json dumps are identical
         failures = [error.model_dump(mode="json") for error in errors]  # pragma: no mutate
-        if errors and not deleted:
+        if errors and not (deleted or not_found):
             raise RuntimeError(f"Failed to delete events: {failures}")
 
         # JSON-native fields: python and json dumps are identical
         deleted_refs = [ref.model_dump(mode="json") for ref in deleted]  # pragma: no mutate
         return {
             "deleted": deleted_refs,
+            "not_found": [ref.model_dump(mode="json") for ref in not_found],  # pragma: no mutate
             "errors": failures,
         }
 
