@@ -19,9 +19,12 @@ from app.schemas.vault import (
     VaultItemResponse,
     VaultItemValues,
 )
+from app.services.analytics_service import capture
 from app.services.envelope.cipher import VaultCell, VaultField
 from app.services.envelope.sealing import seal
 from app.services.vault.kinds import VAULT_KIND_RULES, SiteRule
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.vault import VaultItemSaved, VaultSaveVia
 from shared.py.wide_events import log
 
 _BASE32 = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567=")
@@ -106,6 +109,13 @@ async def _grants(session: AsyncSession, item_ids: Sequence[str]) -> dict[str, l
     for grant in rows:
         by_item[grant.item_id].append(grant)
     return by_item
+
+
+def capture_item_saved(
+    user_id: str, item: VaultItemResponse, *, via: VaultSaveVia, replaced: bool
+) -> None:
+    """Count a save that went through: a new item, or new values for one the user had."""
+    capture(UserId(user_id), VaultItemSaved(kind=item.kind.value, via=via, replaced=replaced))
 
 
 async def create_item(user_id: str, request: CreateVaultItemRequest) -> VaultItemResponse:

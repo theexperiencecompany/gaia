@@ -9,10 +9,12 @@ __all__ = [
     "VaultItemDeleted",
     "VaultItemSaved",
     "VaultSecretRequested",
+    "VaultSaveVia",
     "VaultSecretUsed",
 ]
 
 VaultKind = Literal["login", "api_key", "note"]
+VaultSaveVia = Literal["settings", "secret_request"]
 
 
 class VaultItemSaved(ServerEvent):
@@ -22,7 +24,7 @@ class VaultItemSaved(ServerEvent):
     budget_per_user_day: ClassVar[int] = 100
 
     kind: VaultKind
-    via: Literal["settings", "secret_request"]
+    via: VaultSaveVia
     replaced: bool
 
 

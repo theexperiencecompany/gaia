@@ -22,6 +22,7 @@ from app.services.vault.consent import revoke_grant
 from app.services.vault.items import (
     VaultItemInvalidError,
     VaultItemNotFoundError,
+    capture_item_saved,
     create_item,
     delete_item,
     list_items,
@@ -35,7 +36,7 @@ from app.services.vault.request_links import (
 )
 from app.services.vault.requests import preview, submit
 from shared.py.analytics import UserId
-from shared.py.analytics.catalog.vault import VaultGrantRevoked, VaultItemDeleted, VaultItemSaved
+from shared.py.analytics.catalog.vault import VaultGrantRevoked, VaultItemDeleted
 from shared.py.wide_events import log
 
 router = APIRouter()
@@ -64,9 +65,7 @@ async def create_vault_item(
         item = await create_item(user.user_id, payload)
     except VaultItemInvalidError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
-    capture(
-        UserId(user.user_id), VaultItemSaved(kind=item.kind.value, via="settings", replaced=False)
-    )
+    capture_item_saved(user.user_id, item, via="settings", replaced=False)
     log.set_ns("vault", item_id=item.id)
     return item
 
@@ -85,10 +84,7 @@ async def update_vault_item(
     except VaultItemInvalidError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
     if payload.secret is not None:
-        capture(
-            UserId(user.user_id),
-            VaultItemSaved(kind=item.kind.value, via="settings", replaced=True),
-        )
+        capture_item_saved(user.user_id, item, via="settings", replaced=True)
     log.set_ns("vault", replaced=payload.secret is not None)
     return item
 

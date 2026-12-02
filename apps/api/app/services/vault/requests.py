@@ -26,7 +26,6 @@ from app.schemas.vault import (
     UpdateVaultItemRequest,
     VaultItemTarget,
 )
-from app.services.analytics_service import capture
 from app.services.connectors.chat_notice import log_notice
 from app.services.connectors.service import ConnectorNotFoundError, load_connector
 from app.services.envelope.cipher import VaultField
@@ -37,6 +36,7 @@ from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.vault.items import (
     VaultItemInvalidError,
     VaultItemNotFoundError,
+    capture_item_saved,
     create_item,
     find_item,
     update_item,
@@ -44,8 +44,6 @@ from app.services.vault.items import (
 from app.services.vault.kinds import VAULT_KIND_RULES, value_fields
 from app.services.vault.request_links import SecretRequestNotFoundError
 from app.services.wait_service import report_wait_met
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.vault import VaultItemSaved
 from shared.py.wide_events import log
 
 TOKEN_FIELD = "token"  # nosec B105 -- a field name
@@ -181,12 +179,7 @@ async def _save_item(
             )
     except (VaultItemInvalidError, VaultItemNotFoundError) as e:
         return SecretRequestSaved(status=SecretRequestOutcome.ERROR, error=str(e))
-    capture(
-        UserId(request.user_id),
-        VaultItemSaved(
-            kind=target.item_kind.value, via="secret_request", replaced=existing is not None
-        ),
-    )
+    capture_item_saved(request.user_id, item, via="secret_request", replaced=existing is not None)
     await report_wait_met(request.user_id, WaitCondition.SECRET_SAVED, request.id)
     return SecretRequestSaved(status=SecretRequestOutcome.SAVED, item_id=item.id)
 

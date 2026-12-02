@@ -206,7 +206,7 @@ def _paths(existing: VaultItem | None = None) -> Iterator[_Fakes]:
         patch(f"{MODULE}.report_wait_met", fakes.wait_met),
         patch(f"{MODULE}.log_notice", fakes.notice),
         patch(f"{MODULE}.secret_request_repository.delete", fakes.delete),
-        patch(f"{MODULE}.capture", fakes.captured),
+        patch("app.services.vault.items.capture", fakes.captured),
     ):
         yield fakes
 
