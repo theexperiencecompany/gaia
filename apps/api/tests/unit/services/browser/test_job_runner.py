@@ -148,7 +148,7 @@ def _completed_message(summary: str) -> str:
         f"{summary}\n\n"
         "The browser task finished, and the text above is its own final answer. "
         f"Reply with a short, natural confirmation of what you found or did. "
-        f"{ONLY_THE_SUMMARY} {NO_META}"
+        f"{ONLY_THE_SUMMARY} {teller._NO_NEEDLESS_QUESTIONS} {NO_META}"
     )
 
 
