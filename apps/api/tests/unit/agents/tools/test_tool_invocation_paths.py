@@ -32,6 +32,7 @@ from app.agents.middleware.executor import MiddlewareExecutor
 from app.agents.tools import run_record
 from app.agents.tools.execute.execute_tool import execute
 from app.agents.tools.execute.resolver import ResolvedTool
+from app.agents.tools.invocation import invoke_tool
 from app.agents.tools.run_record import read_run_record
 from app.api.v1.endpoints.sandbox_execute import SandboxExecuteRequest, sandbox_execute
 from app.config.settings import settings
@@ -394,3 +395,41 @@ def test_a_sync_state_updating_tool_still_updates_state(monkeypatch: pytest.Monk
     output = node._func(_one_call("probe_command_sync"), _run_config(), Runtime())
 
     assert [type(item) for item in output] == [Command]
+
+
+@tool
+async def start_job(task: str, tool_call_id: Annotated[str, InjectedToolCallId]) -> str:
+    """Start a job tied to the call that ran it, as browser_task does."""
+    return f"{task} under {tool_call_id}"
+
+
+@tool
+async def structured(query: str) -> dict[str, str]:
+    """Answer with structure, as an integration tool does."""
+    return {"answer": query}
+
+
+EXECUTE_CALL: RunnableConfig = {"configurable": {"execute_call_id": "call_exec"}}
+
+
+async def test_bare_args_to_a_tool_that_takes_its_call_id_run_under_the_execute_call() -> None:
+    assert await invoke_tool(start_job, {"task": "login"}, EXECUTE_CALL) == "login under call_exec"
+
+
+async def test_a_graph_tool_call_keeps_its_own_id_and_answers_as_a_message() -> None:
+    output = await invoke_tool(
+        start_job, make_tool_call("start_job", {"task": "login"}, "call_graph"), EXECUTE_CALL
+    )
+    assert isinstance(output, ToolMessage)
+    assert (output.content, output.tool_call_id) == ("login under call_graph", "call_graph")
+
+
+async def test_a_tool_without_a_call_id_keeps_its_structured_output_under_an_execute_call() -> None:
+    assert await invoke_tool(structured, {"query": "q"}, EXECUTE_CALL) == {"answer": "q"}
+
+
+async def test_bare_args_to_a_tool_that_takes_its_call_id_fail_loud_outside_an_execute_call() -> (
+    None
+):
+    with pytest.raises(ValueError, match="InjectedToolCallId"):
+        await invoke_tool(start_job, {"task": "login"}, {"configurable": {}})

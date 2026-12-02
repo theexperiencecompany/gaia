@@ -122,8 +122,8 @@ async def _run_async(
     so the caller gets the plain output it would have had from bare args.
     """
     tool_call_id = read_agent_configurable(config).execute_call_id
-    call = _GraphToolCall.model_validate(dict(tool_input))
-    if tool_call_id is None or call.type == GRAPH_TOOL_CALL_TYPE or not _takes_call_id(tool):
+    is_graph_call = tool_input.get("type") == GRAPH_TOOL_CALL_TYPE
+    if tool_call_id is None or is_graph_call or not _takes_call_id(tool):
         return await tool.ainvoke(dict(tool_input), config=config)
     output = await tool.ainvoke(
         tool_call(name=tool.name, args=dict(tool_input), id=tool_call_id),

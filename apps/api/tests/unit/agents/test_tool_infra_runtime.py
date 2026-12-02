@@ -44,6 +44,7 @@ from app.constants.general import FINISH_TASK_NAME, SPAWN_AGENT_NAME
 from app.models.integration_models import UserToolNamespaces
 from app.override.langgraph_bigtool.agent_config import AgentConfig, ToolRetrievalConfig
 from app.override.langgraph_bigtool.create_agent import create_agent
+from tests.factories import make_tool_call
 from tests.helpers import BindableToolsFakeModel, PassthroughFakeLLM
 
 
@@ -1091,7 +1092,9 @@ async def test_a_subagents_execute_proxy_is_confined_to_its_own_tool_dict():
 
     with patch("app.agents.tools.execute.execute_tool.dispatch_tool", dispatch):
         await scoped["execute"].ainvoke(
-            {"task_description": "Run it", "tool_name": "normal_tool", "data": {}},
+            make_tool_call(
+                "execute", {"task_description": "Run it", "tool_name": "normal_tool", "data": {}}
+            ),
             config={"configurable": {}},
         )
 

@@ -35,6 +35,7 @@ from app.override.langgraph_bigtool.dynamic_tool_node import (
     format_tool_error,
     timeout_guarded_tool_call,
 )
+from tests.factories import make_tool_call
 
 NODE = "app.override.langgraph_bigtool.dynamic_tool_node"
 DISPATCH = "app.agents.tools.execute.dispatch"
@@ -154,15 +155,18 @@ class TestTimeoutGuard:
         request.tool_call["args"] = {"tool_name": "GMAIL_SEND_EMAIL", "data": {}}
 
         async def run_the_proxy(_request: Any) -> ToolMessage:
-            content = await execute.ainvoke(
-                {
-                    "task_description": "Sending the email",
-                    "tool_name": "GMAIL_SEND_EMAIL",
-                    "data": {},
-                },
+            return await execute.ainvoke(
+                make_tool_call(
+                    "execute",
+                    {
+                        "task_description": "Sending the email",
+                        "tool_name": "GMAIL_SEND_EMAIL",
+                        "data": {},
+                    },
+                    "c1",
+                ),
                 config={"configurable": {"user_id": "6812f0b3c9a14e2b7d5a91cc"}},
             )
-            return ToolMessage(content=content, tool_call_id="c1")
 
         resolved = ResolvedTool("GMAIL_SEND_EMAIL", hung, is_integration=True)
         with (
