@@ -6,8 +6,8 @@ The only reader of item values. Every open is audited with the use, the place an
 from dataclasses import dataclass, field
 
 from app.constants.log_tags import LogTag
-from app.constants.vault import VaultUseKind
-from app.models.vault_db_models import VaultItem, VaultItemKind
+from app.constants.vault import VaultItemKind, VaultUseKind
+from app.models.vault_db_models import VaultItem
 from app.services.analytics_service import capture
 from app.services.envelope.cipher import CredentialPurpose, VaultCell, VaultField
 from app.services.envelope.sealing import audited_open

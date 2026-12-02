@@ -2,9 +2,9 @@
 
 import pytest
 
-from app.constants.vault import ONCE_SCOPE_PREFIX, VaultUseKind
+from app.constants.vault import ONCE_SCOPE_PREFIX, VaultItemKind, VaultUseKind
 from app.models.hil_models import ApprovalDescription
-from app.models.vault_db_models import VaultItem, VaultItemKind
+from app.models.vault_db_models import VaultItem
 from app.services.vault import consent as consent_module
 from app.services.vault.consent import (
     Consent,

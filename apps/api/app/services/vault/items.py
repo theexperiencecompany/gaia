@@ -9,9 +9,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.log_tags import LogTag
-from app.constants.vault import VAULT_MAX_ITEMS_PER_USER
+from app.constants.vault import VAULT_MAX_ITEMS_PER_USER, VaultItemKind
 from app.db.postgresql import get_db_session
-from app.models.vault_db_models import VaultGrant, VaultItem, VaultItemKind
+from app.models.vault_db_models import VaultGrant, VaultItem
 from app.schemas.vault import (
     CreateVaultItemRequest,
     UpdateVaultItemRequest,

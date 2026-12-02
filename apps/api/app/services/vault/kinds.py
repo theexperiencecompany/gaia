@@ -3,8 +3,8 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
+from app.constants.vault import VaultItemKind
 from app.models.connector_auth import CredentialField, FieldInput
-from app.models.vault_db_models import VaultItemKind
 from app.schemas.vault import VaultFormField, VaultKindSpec
 from app.services.envelope.cipher import VaultField
 

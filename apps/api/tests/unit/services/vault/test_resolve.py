@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.constants.vault import ONCE_SCOPE_PREFIX, VaultUseKind
-from app.models.vault_db_models import VaultItem, VaultItemKind
+from app.constants.vault import ONCE_SCOPE_PREFIX, VaultItemKind, VaultUseKind
+from app.models.vault_db_models import VaultItem
 from app.services.envelope.cipher import CredentialPurpose, VaultCell, VaultField
 from app.services.vault.consent import VaultUse, VaultUseRefusedError
 from app.services.vault.resolve import ResolvedItem, resolve_use

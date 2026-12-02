@@ -586,3 +586,21 @@ def bot(stack: Stack, transcript: Path) -> None:
     )
     if result.returncode != 0:
         raise JourneyError(f"gaia-sim exited {result.returncode}: {result.stderr[-1000:]}")
+
+
+VAULT_ITEM = {"name": "Analytics e2e key", "kind": "api_key", "secret": "analytics-e2e-value"}
+
+
+def vault(stack: Stack) -> None:
+    """Save a vault item in settings, replace its value, then delete it."""
+    with stack.client() as api:
+        item = _expect(
+            api.post("/vault/items", json=VAULT_ITEM, headers=stack.browser()),
+            HTTPStatus.CREATED,
+        ).json()
+        path = f"/vault/items/{item['id']}"
+        _expect(
+            api.patch(path, json={"secret": "analytics-e2e-value-2"}, headers=stack.browser()),
+            HTTPStatus.OK,
+        )
+        _expect(api.delete(path, headers=stack.browser()), HTTPStatus.NO_CONTENT)

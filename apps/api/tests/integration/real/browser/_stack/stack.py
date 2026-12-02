@@ -47,6 +47,7 @@ from app.config.settings import settings
 from app.constants.browser import BrowserEngine, JobEnding
 from app.constants.cache import SUBSCRIPTION_PLAN_CACHE_PREFIX, SUBSCRIPTION_PLAN_CACHE_TTL
 from app.constants.llm import LLMProviderName
+from app.constants.vault import VaultItemKind
 from app.db import postgresql as postgresql_module
 from app.db.mongodb import collections
 from app.db.mongodb.mongodb import MongoDB
@@ -54,7 +55,6 @@ from app.db.redis import AsyncRedisCommands, redis_cache
 from app.db.repositories.subscriptions import subscription_repository
 from app.models.conversation_send_models import ActiveBotConversation, BotMessageAccepted
 from app.models.payment_models import PlanType, SubscriptionDocument
-from app.models.vault_db_models import VaultItemKind
 from app.schemas.browser import BrowserResultSnapshot
 from app.schemas.dev_schemas import SeedDevDataRequest
 from app.schemas.vault import CreateVaultItemRequest

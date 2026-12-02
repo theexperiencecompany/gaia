@@ -8,13 +8,12 @@ from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
 from app.constants.chat import SECRET_REQUEST_CARD
-from app.constants.vault import LIST_VAULT_ITEMS_TOOL, REQUEST_SECRET_TOOL
+from app.constants.vault import LIST_VAULT_ITEMS_TOOL, REQUEST_SECRET_TOOL, VaultItemKind
 from app.constants.waits import WaitCondition
 from app.decorators import with_doc
 from app.models.agent_models import current_stream_writer, get_user_id, read_agent_configurable
 from app.models.chat_models import SourceCategory
 from app.models.tool_card_registry import tool_card
-from app.models.vault_db_models import VaultItemKind
 from app.schemas.vault import VaultItemResponse, VaultItemTarget
 from app.services.connectors.chat_notice import tell_secret_link
 from app.services.vault.items import list_items

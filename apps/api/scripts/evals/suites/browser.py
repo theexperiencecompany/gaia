@@ -33,8 +33,8 @@ import httpx
 from pydantic import SecretStr
 
 from app.constants.browser import BrowserStopOutcome, HandoffDecision, HandoffStatus
+from app.constants.vault import VaultItemKind
 from app.db.repositories.llm_calls import llm_calls_repository
-from app.models.vault_db_models import VaultItemKind
 from app.schemas.browser import BrowserResultSnapshot, BrowserSecretUse
 from app.schemas.browser_job import BrowserJobRequest
 from app.schemas.vault import CreateVaultItemRequest

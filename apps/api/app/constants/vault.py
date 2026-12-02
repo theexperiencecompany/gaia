@@ -25,6 +25,12 @@ REQUEST_SECRET_TOOL: Final = "request_secret"
 LIST_VAULT_ITEMS_TOOL: Final = "list_vault_items"
 
 
+class VaultItemKind(StrEnum):
+    LOGIN = "login"
+    API_KEY = "api_key"
+    NOTE = "note"
+
+
 class SecretRequestKind(StrEnum):
     """What a secret request asks the user for: one page and one link serve all three."""
 

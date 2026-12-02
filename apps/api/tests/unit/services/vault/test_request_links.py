@@ -8,10 +8,9 @@ from pydantic import BaseModel
 import pytest
 
 from app.constants.one_time_links import OneTimeLinkKind
-from app.constants.vault import SECRET_REQUEST_TTL_SECONDS
+from app.constants.vault import SECRET_REQUEST_TTL_SECONDS, VaultItemKind
 from app.db.repositories.one_time_links import one_time_link_repository
 from app.models.secret_request_models import SecretLinkBinding, SecretRequest
-from app.models.vault_db_models import VaultItemKind
 from app.schemas.vault import VaultItemTarget
 from app.services.vault import request_links
 from app.services.vault.request_links import (

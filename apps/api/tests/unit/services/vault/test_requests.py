@@ -11,11 +11,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from pydantic import SecretStr
 import pytest
 
-from app.constants.vault import SecretRequestKind, SecretRequestOutcome
+from app.constants.vault import SecretRequestKind, SecretRequestOutcome, VaultItemKind
 from app.constants.waits import WaitCondition
 from app.models.connector_auth import CredentialField, FieldInput
 from app.models.secret_request_models import SecretRequest
-from app.models.vault_db_models import VaultItem, VaultItemKind
+from app.models.vault_db_models import VaultItem
 from app.schemas.vault import (
     ConnectorKeyTarget,
     McpTokenTarget,

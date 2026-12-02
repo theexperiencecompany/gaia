@@ -69,6 +69,7 @@ from shared.py.analytics.catalog.short_links import (
     ShortLinkRotated,
 )
 from shared.py.analytics.catalog.todos import TodosCreated
+from shared.py.analytics.catalog.vault import VaultItemDeleted, VaultItemSaved
 from shared.py.analytics.catalog.workflows import (
     WorkflowCreated,
     WorkflowExecuted,
@@ -287,6 +288,25 @@ def build_journeys(transcript: Path) -> list[Journey]:
                         ("via", "settings"),
                     ),
                 ),
+            ),
+        ),
+        Journey(
+            "vault",
+            journeys.vault,
+            (
+                Expect(
+                    VaultItemSaved.event,
+                    BROWSER,
+                    True,
+                    (("kind", "api_key"), ("via", "settings"), ("replaced", False)),
+                ),
+                Expect(
+                    VaultItemSaved.event,
+                    BROWSER,
+                    True,
+                    (("kind", "api_key"), ("via", "settings"), ("replaced", True)),
+                ),
+                Expect(VaultItemDeleted.event, BROWSER, True, (("kind", "api_key"),)),
             ),
         ),
         Journey(

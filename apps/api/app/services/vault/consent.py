@@ -13,10 +13,15 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
-from app.constants.vault import ONCE_GRANT_TTL_SECONDS, ONCE_SCOPE_PREFIX, VaultUseKind
+from app.constants.vault import (
+    ONCE_GRANT_TTL_SECONDS,
+    ONCE_SCOPE_PREFIX,
+    VaultItemKind,
+    VaultUseKind,
+)
 from app.db.postgresql import get_db_session
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
-from app.models.vault_db_models import VaultGrant, VaultItem, VaultItemKind
+from app.models.vault_db_models import VaultGrant, VaultItem
 from app.services.vault.items import find_item
 from app.utils.sites import on_site, site_of
 

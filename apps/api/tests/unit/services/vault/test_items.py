@@ -11,8 +11,8 @@ from sqlalchemy import Column, Delete, Select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.sql import functions
 
-from app.constants.vault import VAULT_MAX_ITEMS_PER_USER
-from app.models.vault_db_models import VaultGrant, VaultItem, VaultItemKind
+from app.constants.vault import VAULT_MAX_ITEMS_PER_USER, VaultItemKind
+from app.models.vault_db_models import VaultGrant, VaultItem
 from app.schemas.vault import CreateVaultItemRequest, UpdateVaultItemRequest
 from app.services.envelope.cipher import VaultCell, VaultField
 from app.services.vault.items import (

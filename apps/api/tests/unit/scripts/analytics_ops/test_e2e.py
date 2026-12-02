@@ -316,6 +316,9 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
             "is_new_conversation": False,
         },
     ),
+    ("vault:item_saved", {**WEB, "kind": "api_key", "via": "settings", "replaced": False}),
+    ("vault:item_saved", {**WEB, "kind": "api_key", "via": "settings", "replaced": True}),
+    ("vault:item_deleted", {**WEB, "kind": "api_key"}),
 ]
 
 

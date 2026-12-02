@@ -15,8 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config.settings import settings
-from app.constants.vault import VaultUseKind
-from app.models.vault_db_models import VaultItemKind
+from app.constants.vault import VaultItemKind, VaultUseKind
 from app.schemas.vault import CreateVaultItemRequest, UpdateVaultItemRequest, VaultItemTarget
 from app.services.envelope.cipher import CredentialUnreadableError
 from app.services.envelope.data_keys import forget_cached

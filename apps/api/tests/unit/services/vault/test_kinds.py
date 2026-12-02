@@ -2,8 +2,8 @@
 
 import pytest
 
+from app.constants.vault import VaultItemKind
 from app.models.connector_auth import FieldInput
-from app.models.vault_db_models import VaultItemKind
 from app.services.vault.kinds import kind_specs, value_fields
 
 _Field = tuple[str, str, FieldInput, str | None, bool, bool]

@@ -32,9 +32,8 @@ from app.constants.browser import (
     SensitiveCategory,
 )
 from app.constants.log_tags import LogTag
-from app.constants.vault import VaultUseKind
+from app.constants.vault import VaultItemKind, VaultUseKind
 from app.models.chat_models import ConversationSource
-from app.models.vault_db_models import VaultItemKind
 from app.schemas.browser import (
     BrowserAction,
     BrowserActionOutput,

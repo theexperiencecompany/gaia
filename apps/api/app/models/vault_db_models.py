@@ -1,7 +1,6 @@
 """SQLAlchemy models for envelope encryption and the vault: data keys, items and their grants."""
 
 from datetime import datetime
-from enum import StrEnum
 
 from sqlalchemy import (
     ARRAY,
@@ -17,13 +16,8 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
+from app.constants.vault import VaultItemKind
 from app.db.postgresql import Base
-
-
-class VaultItemKind(StrEnum):
-    LOGIN = "login"
-    API_KEY = "api_key"
-    NOTE = "note"
 
 
 class UserDataKey(Base):

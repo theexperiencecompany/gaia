@@ -6,7 +6,7 @@ import pyotp
 import pytest
 
 from app.constants.browser import JEV_SECRET_MASK
-from app.models.vault_db_models import VaultItemKind
+from app.constants.vault import VaultItemKind
 from app.schemas.browser import BrowserSecretUse
 from app.services.browser.jev.secrets import (
     RunSecrets,

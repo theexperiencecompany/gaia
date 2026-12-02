@@ -9,11 +9,10 @@ from langchain_core.tools import StructuredTool
 
 from app.agents.tools.vault_tools import list_vault_items, request_secret
 from app.constants.chat import SECRET_REQUEST_CARD
-from app.constants.vault import SecretRequestKind
+from app.constants.vault import SecretRequestKind, VaultItemKind
 from app.constants.waits import WaitCondition
 from app.models.secret_request_models import SecretRequest
 from app.models.tool_card_registry import tool_card
-from app.models.vault_db_models import VaultItemKind
 from app.schemas.vault import (
     SecretRequestPreview,
     VaultGrantResponse,

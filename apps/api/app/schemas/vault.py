@@ -11,9 +11,9 @@ from app.constants.vault import (
     VAULT_SECRET_MAX_CHARS,
     SecretRequestKind,
     SecretRequestOutcome,
+    VaultItemKind,
 )
 from app.models.connector_auth import CredentialField
-from app.models.vault_db_models import VaultItemKind
 from app.schemas.common import ResponseModel
 from app.utils.sites import site_of
 
