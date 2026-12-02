@@ -227,9 +227,8 @@ async def test_a_rewrap_moves_every_readable_key_and_names_the_one_it_cannot_ope
 
     assert report == RewrapReport(moved=1, unreadable=("corrupt-user",))
     async with isolated_pg_engine.connect() as conn:
-        wraps = dict(
-            (await conn.execute(text("SELECT user_id, wrapped FROM user_data_keys"))).all()
-        )
+        rows = (await conn.execute(text("SELECT user_id, wrapped FROM user_data_keys"))).all()
+    wraps = {row.user_id: row.wrapped for row in rows}
     assert wraps[user_id].startswith("env.2.")
     assert wraps["corrupt-user"] == "env.1.bm90LWEtd3JhcA"
 

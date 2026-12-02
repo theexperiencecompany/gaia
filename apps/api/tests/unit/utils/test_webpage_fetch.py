@@ -81,7 +81,10 @@ async def test_skips_unconfigured_engine() -> None:
 
 
 async def test_raises_when_all_engines_fail() -> None:
-    fetchers = [FakeFetcher("a", result=None), FakeFetcher("b", result=None)]
+    fetchers: list[WebpageFetcher] = [
+        FakeFetcher("a", result=None),
+        FakeFetcher("b", result=None),
+    ]
 
     with pytest.raises(FetchError):
         await _fetch_first_success("https://example.com", fetchers=fetchers)

@@ -70,7 +70,6 @@ apps/api/tests/unit/agents/test_active_integrations.py	misc
 apps/api/tests/unit/agents/test_email_processor.py	arg-type
 apps/api/tests/unit/agents/test_email_processor.py	list-item
 apps/api/tests/unit/agents/test_email_processor.py	method-assign
-apps/api/tests/unit/agents/test_github_discovery.py	arg-type
 apps/api/tests/unit/agents/test_hil_approval_middleware.py	arg-type
 apps/api/tests/unit/agents/test_llm_runtime_config.py	arg-type
 apps/api/tests/unit/agents/test_llm_runtime_config.py	attr-defined
@@ -177,7 +176,6 @@ apps/api/tests/unit/scripts/test_backfill_true_cost.py	attr-defined
 apps/api/tests/unit/scripts/test_loki.py	no-redef
 apps/api/tests/unit/scripts/test_migrate_hooked_tool_envelope.py	arg-type
 apps/api/tests/unit/scripts/test_reset_admin_password.py	arg-type
-apps/api/tests/unit/scripts/test_save_provider.py	arg-type
 apps/api/tests/unit/scripts/test_sync_user_workspaces.py	attr-defined
 apps/api/tests/unit/services/browser/jev/test_gateway.py	attr-defined
 apps/api/tests/unit/services/browser/test_capability_code.py	arg-type
@@ -192,10 +190,6 @@ apps/api/tests/unit/services/browser/test_jobs.py	method-assign
 apps/api/tests/unit/services/browser/test_profiles.py	arg-type
 apps/api/tests/unit/services/browser/test_registry.py	attr-defined
 apps/api/tests/unit/services/browser/test_stalled_loads.py	arg-type
-apps/api/tests/unit/services/browser/test_storage_persistence.py	arg-type
-apps/api/tests/unit/services/browser/test_storage_persistence.py	attr-defined
-apps/api/tests/unit/services/browser/test_storage_persistence.py	list-item
-apps/api/tests/unit/services/browser/test_storage_persistence.py	return-value
 apps/api/tests/unit/services/composio/test_wrap_tool_output_schema.py	arg-type
 apps/api/tests/unit/services/delivery/test_chat_channel.py	arg-type
 apps/api/tests/unit/services/delivery/test_chat_channel.py	attr-defined
@@ -279,10 +273,6 @@ apps/api/tests/unit/tools/test_skill_tools.py	typeddict-item
 apps/api/tests/unit/tools/test_subagent_control_tool.py	arg-type
 apps/api/tests/unit/tools/test_subscription_tool.py	attr-defined
 apps/api/tests/unit/tools/test_support_tool.py	attr-defined
-apps/api/tests/unit/utils/search/providers/test_base.py	arg-type
-apps/api/tests/unit/utils/search/test_providers.py	arg-type
-apps/api/tests/unit/utils/search/test_providers.py	attr-defined
-apps/api/tests/unit/utils/search/test_providers.py	misc
 apps/api/tests/unit/utils/test_context_utils.py	index
 apps/api/tests/unit/utils/test_context_utils.py	return-value
 apps/api/tests/unit/utils/test_crawl_obscura.py	attr-defined
@@ -295,7 +285,6 @@ apps/api/tests/unit/utils/test_research_utils.py	arg-type
 apps/api/tests/unit/utils/test_schema_fixes.py	arg-type
 apps/api/tests/unit/utils/test_schema_fixes.py	index
 apps/api/tests/unit/utils/test_schema_fixes.py	operator
-apps/api/tests/unit/utils/test_webpage_fetch.py	arg-type
 apps/api/tests/unit/workers/test_browser_worker.py	arg-type
 apps/api/tests/unit/workers/test_browser_worker.py	attr-defined
 apps/api/tests/unit/workers/test_checkpoint_retention_tasks.py	arg-type
