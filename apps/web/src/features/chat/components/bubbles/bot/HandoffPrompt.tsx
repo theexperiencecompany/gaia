@@ -60,6 +60,11 @@ const HANDOFF_META: Record<
     title: "Confirm this step to continue",
     cta: "Take over",
   },
+  challenge: {
+    icon: CursorInWindowIcon,
+    title: "Solve the check to continue",
+    cta: "Take over",
+  },
 };
 
 // The server's answer to the user's own decision, shown until the run's

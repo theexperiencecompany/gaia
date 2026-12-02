@@ -44,7 +44,8 @@ from tests.integration.real.browser._stack.transcript import Delivery
 #: How long opening the events stream may take; reading it is bounded by the scenario.
 _STREAM_CONNECT_SECONDS = 30.0
 #: The bot's lines for a browser run, worded as browser-progress.ts words them.
-_LIVE_LINK_LINE = "Open the live browser: {url}"
+_LIVE_LINK_LINE = "Open the live browser: {url}\nReply here when you're done, or tell me to stop."
+_ANSWER_LINE = "Reply here, or tell me to stop."
 _RECAP_LINE = "📽 Here's a recap of the run: {url}"
 _BLANK_TAB_PREFIX = "about:"
 _NEW_TAB_URL = "chrome://newtab/"
@@ -60,11 +61,6 @@ def _is_blank_tab(url: str | None) -> bool:
     return not url or url.startswith(_BLANK_TAB_PREFIX) or url == _NEW_TAB_URL
 
 
-def _step_caption(shown: int, goal: str) -> str:
-    label = goal.strip().removesuffix(".")
-    return f"Step {shown} · {label}" if label else f"Step {shown}"
-
-
 def _browser_cards(item: WorkItem) -> list[BrowserCardSnapshot]:
     return [
         _BROWSER_CARD.validate_python(card["data"])
@@ -78,7 +74,6 @@ class _BrowserRun:
     """One run's progress in the chat: how many of its cards were shown, and the last step's frame."""
 
     seen: int = 0
-    steps_shown: int = 0
     last_frame: str | None = None
 
 
@@ -203,8 +198,10 @@ class ChatFollow:
                 case BrowserHandoffSnapshot(status="pending", live_view_url=live_view_url):
                     # The user may change the page in the live view: the next step shows whatever it looks like.
                     run.last_frame = None
-                    link = [_LIVE_LINK_LINE.format(url=live_view_url)] if live_view_url else []
-                    self._tell(self._requester, [card.reason, *link])
+                    then = (
+                        _LIVE_LINK_LINE.format(url=live_view_url) if live_view_url else _ANSWER_LINE
+                    )
+                    self._tell(self._requester, [f"{card.reason}\n\n{then}"])
                 case BrowserResultSnapshot(replay_url=replay_url) if replay_url:
                     self._tell(self._requester, [_RECAP_LINE.format(url=replay_url)])
                 case _:
@@ -212,21 +209,19 @@ class ChatFollow:
 
     def _render_step(self, run: _BrowserRun, step: BrowserStepSnapshot) -> None:
         if _is_blank_tab(step.url):
-            if step.goal.strip():
-                run.steps_shown += 1
-                self._tell(self._requester, [_step_caption(run.steps_shown, step.goal)])
+            self._tell(self._requester, [step.goal])
             return
         frame = f"{step.url} {step.frame_digest}" if step.frame_digest else None
         if frame is not None and frame == run.last_frame:
             return
         run.last_frame = frame
-        run.steps_shown += 1
-        caption = _step_caption(run.steps_shown, step.goal)
         if not step.screenshot:
-            self._tell(self._requester, [caption])
+            self._tell(self._requester, [step.goal])
             return
         destination, is_channel = self._requester
-        self.send(Delivery(destination, is_channel, "", step.screenshot, caption, time.monotonic()))
+        self.send(
+            Delivery(destination, is_channel, "", step.screenshot, step.goal, time.monotonic())
+        )
 
     def _tell(self, to: tuple[str, bool], lines: Iterable[str]) -> None:
         destination, is_channel = to

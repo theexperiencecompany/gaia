@@ -25792,7 +25792,8 @@
           "none",
           "payment",
           "credentials",
-          "irreversible"
+          "irreversible",
+          "challenge"
         ],
         "title": "SensitiveCategory",
         "type": "string"

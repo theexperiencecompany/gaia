@@ -312,6 +312,7 @@ class ProgressEmitter:
         if (
             isinstance(snapshot, BrowserHandoffSnapshot)
             and snapshot.status == HandoffStatus.PENDING
+            and snapshot.category.acts_on_page
             and snapshot.session_id
             and self._live_view_owner
         ):

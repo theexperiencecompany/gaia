@@ -147,6 +147,6 @@ def build_browser_tools(
                 return BROWSER_CAPTCHA_SKIP_SOURCE.format(host=host)
             if handle_engine_switch is not None:
                 return await handle_engine_switch(EngineSwitchReason.BOT_CHALLENGE)
-            return await handle_takeover(challenge, SensitiveCategory.NONE)
+            return await handle_takeover(challenge, SensitiveCategory.CHALLENGE)
 
     return tools

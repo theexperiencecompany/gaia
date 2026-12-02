@@ -195,7 +195,7 @@ async def test_takeover_propagates_cancellation_from_seam() -> None:
         )
 
 
-async def test_captcha_action_always_uses_none_category() -> None:
+async def test_captcha_action_hands_over_a_challenge_on_the_page() -> None:
     takeover = _FakeTakeover()
 
     tools = build_browser_tools(
@@ -210,8 +210,8 @@ async def test_captcha_action_always_uses_none_category() -> None:
         tools, "solve_captcha_with_help", challenge="Select all squares with motorcycles"
     )
 
-    assert takeover.calls == [("Select all squares with motorcycles", "none")]
-    assert result == "resolved:Select all squares with motorcycles:none"
+    assert takeover.calls == [("Select all squares with motorcycles", "challenge")]
+    assert result == "resolved:Select all squares with motorcycles:challenge"
 
 
 @pytest.mark.parametrize(

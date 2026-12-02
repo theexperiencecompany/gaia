@@ -1,7 +1,8 @@
 /**
  * A browser run on a chat platform, rendered from its work item's cards: each new
- * step as a photo with its caption, a pending hand-off with its take-over link, a
- * note shown on the session card, and the recap link once the run ends.
+ * step as a photo under the caption the API wrote for it, a pending hand-off as one
+ * message (with its take-over link when the user acts on the page), a note shown on
+ * the session card, and the recap link once the run ends.
  *
  * Shown in the requester's own chat, even for a run asked for in a group: the link
  * drives their browser and a step photo can show a signed-in page.
@@ -33,8 +34,9 @@ const NEW_TAB_URL = "chrome://newtab/";
 
 const BROWSER_CREDENTIALS_SAVED_NOTE =
   "Once you're signed in, I'll save this site's session, encrypted, so I can skip the login next time. You can remove saved sites anytime in your Browser settings.";
-const BROWSER_HANDOFF_REPLY_PROMPT =
+const BROWSER_HANDOFF_DONE_PROMPT =
   "Reply here when you're done, or tell me to stop.";
+const BROWSER_HANDOFF_ANSWER_PROMPT = "Reply here, or tell me to stop.";
 
 const isSnapshot = (data: unknown): data is BrowserTaskSnapshot =>
   typeof data === "object" &&
@@ -51,17 +53,10 @@ export function browserCards(timeline: ToolTimeline): BrowserTaskSnapshot[] {
 const isBlankTab = (url: string | null | undefined): boolean =>
   !url || url.startsWith(BLANK_TAB_PREFIX) || url === NEW_TAB_URL;
 
-const stepCaption = (shown: number, goal: string): string => {
-  const label = goal.trim().replace(/\.$/, "");
-  return label ? `Step ${shown} · ${label}` : `Step ${shown}`;
-};
-
 /** One run's progress on the platform: what it already showed, so a card arrives once. */
 export class BrowserProgress {
   /** How many of the run's cards were rendered or were history when the follow opened. */
   private seen = 0;
-  /** Steps shown, which number the captions: the run's own index counts blank tabs and repeats. */
-  private stepsShown = 0;
   /** The page and frame of the last step shown; the same again shows nothing. */
   private lastFrame: string | null = null;
 
@@ -110,19 +105,14 @@ export class BrowserProgress {
   private async step(step: BrowserStepSnapshot): Promise<void> {
     // The pre-navigation blank tab has no photo worth sending, but its goal still says where the run is headed.
     if (isBlankTab(step.url)) {
-      if (step.goal.trim()) {
-        this.stepsShown += 1;
-        await this.notify([stepCaption(this.stepsShown, step.goal)]);
-      }
+      if (step.goal) await this.notify([step.goal]);
       return;
     }
     const frame = step.frame_digest ? `${step.url} ${step.frame_digest}` : null;
     if (frame !== null && frame === this.lastFrame) return;
     this.lastFrame = frame;
-    this.stepsShown += 1;
-    const caption = stepCaption(this.stepsShown, step.goal);
-    if (step.screenshot) await this.photo(step.screenshot, caption);
-    else await this.notify([caption]);
+    if (step.screenshot) await this.photo(step.screenshot, step.goal);
+    else if (step.goal) await this.notify([step.goal]);
   }
 
   /** A photo the platform would not take goes as its caption and link; only a gone chat stops the run. */
@@ -144,9 +134,10 @@ export class BrowserProgress {
     const ask = handoff.saves_login
       ? `${handoff.reason}\n${BROWSER_CREDENTIALS_SAVED_NOTE}`
       : handoff.reason;
-    const link = handoff.live_view_url
-      ? [`Open the live browser: ${handoff.live_view_url}`]
-      : [];
-    await this.notify([ask, ...link, BROWSER_HANDOFF_REPLY_PROMPT]);
+    // The API links the live browser only for a step done on the page; a question is answered here.
+    const next = handoff.live_view_url
+      ? `Open the live browser: ${handoff.live_view_url}\n${BROWSER_HANDOFF_DONE_PROMPT}`
+      : BROWSER_HANDOFF_ANSWER_PROMPT;
+    await this.notify([`${ask}\n\n${next}`]);
   }
 }
