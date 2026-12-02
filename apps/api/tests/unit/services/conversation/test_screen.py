@@ -653,10 +653,12 @@ def test_work_started_in_an_empty_conversation_is_stopped_only_by_a_stop() -> No
     log = [logged(1, started), logged(2, asked("ask:a1", "t1", "a1"))]
 
     [work] = project_screen(CONVERSATION_ID, log, TEST_FILE_LINKS)
+    assert isinstance(work, WorkItem)
     assert [card.data.status for card in work.approvals] == [ApprovalStatus.WAITING]
 
-    [work] = project_screen(CONVERSATION_ID, [*log, logged(3, stop("s1"))], TEST_FILE_LINKS)
-    assert [card.data.status for card in work.approvals] == [ApprovalStatus.CANCELLED]
+    [stopped] = project_screen(CONVERSATION_ID, [*log, logged(3, stop("s1"))], TEST_FILE_LINKS)
+    assert isinstance(stopped, WorkItem)
+    assert [card.data.status for card in stopped.approvals] == [ApprovalStatus.CANCELLED]
 
 
 def test_an_approval_reads_expired_once_the_log_moves_past_its_time() -> None:
