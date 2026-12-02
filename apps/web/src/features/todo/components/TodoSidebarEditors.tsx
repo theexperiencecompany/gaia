@@ -1,14 +1,16 @@
 "use client";
 
-import { Checkbox, Input, TextArea } from "@heroui/react";
+import { Input, TextArea } from "@heroui/react";
 import { useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
-import { shapeVariants } from "@/components/shared/shape";
 import { toneVariants } from "@/components/shared/tone";
+import type { Priority } from "@/types/features/todoTypes";
+import { TodoCheckbox } from "./shared/TodoCheckbox";
 
 interface TodoSidebarTitleProps {
   title: string;
   completed: boolean;
+  priority: Priority;
   onToggleComplete: () => void;
   onSave: (title: string) => void;
 }
@@ -16,6 +18,7 @@ interface TodoSidebarTitleProps {
 export function TodoSidebarTitle({
   title,
   completed,
+  priority,
   onToggleComplete,
   onSave,
 }: TodoSidebarTitleProps) {
@@ -27,20 +30,12 @@ export function TodoSidebarTitle({
 
   return (
     <div className="flex items-start gap-1">
-      <Checkbox
-        isSelected={completed}
+      <TodoCheckbox
+        completed={completed}
+        priority={priority}
         onChange={onToggleComplete}
-        className={shapeVariants({
-          shape: "pill",
-          className: `mt-1 ${completed ? "" : "border-zinc-500 border-dashed! border-1 before:border-0! bg-zinc-900 "}`,
-        })}
-      >
-        <Checkbox.Content>
-          <Checkbox.Control>
-            <Checkbox.Indicator />
-          </Checkbox.Control>
-        </Checkbox.Content>
-      </Checkbox>
+        className="mt-1"
+      />
       <div className="flex-1 space-y-3">
         {isEditing ? (
           <Input
@@ -69,8 +64,7 @@ export function TodoSidebarTitle({
           />
         ) : (
           <h1
-            style={{ wordBreak: "break-all" }}
-            className={`text-2xl leading-tight font-medium ${completed ? "text-zinc-500 line-through" : "text-zinc-100"}`}
+            className={`wrap-anywhere text-2xl leading-tight font-medium ${completed ? "text-zinc-500 line-through" : "text-zinc-100"}`}
           >
             <button
               type="button"

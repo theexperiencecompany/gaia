@@ -1,15 +1,14 @@
 "use client";
 
-import { Checkbox } from "@heroui/react";
 import { isTrackedTodo } from "@shared/todos";
 import { memo, useEffect, useRef } from "react";
 import { ChevronRight } from "@/components/shared/icons";
-import { shapeVariants } from "@/components/shared/shape";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { useIntegrationLookup } from "@/features/integrations/hooks/useIntegrationLookup";
 import { useTodoItem } from "@/features/todo/hooks/useTodoItem";
 import { cn } from "@/lib/utils";
 import type { Project, Todo, TodoUpdate } from "@/types/features/todoTypes";
+import { TodoCheckbox } from "./shared/TodoCheckbox";
 import { TodoItemMeta } from "./TodoItemMeta";
 import { TodoTitle } from "./TodoTitle";
 
@@ -76,14 +75,8 @@ export default memo(function TodoItem({
   timezone,
   className,
 }: TodoItemProps) {
-  const {
-    scheduledLabel,
-    todoProject,
-    isOverdue,
-    isToday,
-    checkboxWrapperClassName,
-    titleClassName,
-  } = useTodoItem({ todo, projects, onUpdate, timezone });
+  const { scheduledLabel, todoProject, isOverdue, isToday, titleClassName } =
+    useTodoItem({ todo, projects, onUpdate, timezone });
   const tracked = isTrackedTodo(todo);
 
   // Hover intent: a fast mouse pass over the list used to fire one
@@ -126,19 +119,12 @@ export default memo(function TodoItem({
       />
       <div className="pointer-events-none relative z-20 flex h-full items-start gap-2">
         <div className="pointer-events-auto">
-          <Checkbox
-            className={shapeVariants({ shape: "pill" })}
-            isSelected={todo.completed}
-            onChange={(isSelected) => {
-              onUpdate(todo.id, { completed: isSelected });
-            }}
-          >
-            <Checkbox.Content>
-              <Checkbox.Control className={checkboxWrapperClassName}>
-                <Checkbox.Indicator />
-              </Checkbox.Control>
-            </Checkbox.Content>
-          </Checkbox>
+          <TodoCheckbox
+            completed={todo.completed}
+            priority={todo.priority}
+            className="mt-1"
+            onChange={(completed) => onUpdate(todo.id, { completed })}
+          />
         </div>
 
         <div className="min-w-0 flex-1">
