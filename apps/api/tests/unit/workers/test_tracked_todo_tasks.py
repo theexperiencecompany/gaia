@@ -67,7 +67,6 @@ from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.constants.todos import (
     ACTIVITY_PROMPT_TAIL_CHARS,
-    BLOCKED_RUN_FIRST_CHECK,
     CANVAS_PROMPT_MAX_CHARS,
     FAILED_LABEL,
     LOCK_DEFER_BACKOFF,
@@ -1738,7 +1737,7 @@ class TestExecuteTodoWithRetrySuccess:
         ((expected, payload),) = _schedule_writes(repo)
         assert expected == anchor
         next_check = payload.pop("scheduled_at")
-        first_check = datetime.now(UTC) + BLOCKED_RUN_FIRST_CHECK
+        first_check = datetime.now(UTC) + todo_constants.BLOCKED_RUN_FIRST_CHECK
         assert first_check - timedelta(minutes=1) < next_check <= first_check
         by = "by GAIA, after a run only you or the GAIA team can unblock"
         assert [c.args for c in recorded.await_args_list] == [
