@@ -96,7 +96,7 @@ export function HandoffPrompt({
   handoff: BrowserHandoffSnapshot;
   surface: LiveSurface;
 }) {
-  const meta = HANDOFF_META[handoff.category ?? "none"];
+  const meta = HANDOFF_META[handoff.category];
   const Icon = meta.icon;
   const inline = surface.kind !== "panel";
   const isMobile = useIsMobile();

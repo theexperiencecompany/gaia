@@ -134,10 +134,12 @@ export class BrowserProgress {
     const ask = handoff.saves_login
       ? `${handoff.reason}\n${BROWSER_CREDENTIALS_SAVED_NOTE}`
       : handoff.reason;
-    // The API links the live browser only for a step done on the page; a question is answered here.
-    const next = handoff.live_view_url
-      ? `Open the live browser: ${handoff.live_view_url}\n${BROWSER_HANDOFF_DONE_PROMPT}`
+    const link = handoff.live_view_url
+      ? `Open the live browser: ${handoff.live_view_url}\n`
+      : "";
+    const prompt = handoff.acts_on_page
+      ? BROWSER_HANDOFF_DONE_PROMPT
       : BROWSER_HANDOFF_ANSWER_PROMPT;
-    await this.notify([`${ask}\n\n${next}`]);
+    await this.notify([`${ask}\n\n${link}${prompt}`]);
   }
 }

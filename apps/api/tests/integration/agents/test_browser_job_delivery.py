@@ -20,10 +20,12 @@ import pytest
 from app.agents.core.background import session_writer as sw
 from app.agents.core.background.session import RunKind, create_session, teardown_session
 from app.constants.browser import (
+    BROWSER_ENGINE_FALLBACK_NOTE,
     BROWSER_TASK_EVENT,
     BrowserEngine,
     BrowserSessionStatus,
     HandoffStatus,
+    SensitiveCategory,
 )
 from app.constants.chat import SourceCategory
 from app.models.chat_models import ConversationSource
@@ -51,8 +53,8 @@ JOB_ID = "job-7"
 STREAM_ID = "stream-7"
 LIVE_VIEW_LINK = "https://gaia.test/live/abc"
 SHOT_URL = "https://cdn.test/browser-step-1.png"
-#: A plain progress line the run sends mid-way, as the stall watcher does.
-STALL_NOTE = "Still waiting on the page to load."
+#: A plain progress line the run sends mid-way, as the move to the full browser does.
+SESSION_NOTE = BROWSER_ENGINE_FALLBACK_NOTE
 
 EmitFn = Callable[[BrowserCardSnapshot], Awaitable[None]]
 
@@ -106,7 +108,7 @@ class _ScriptedBrowser:
             summary="Table booked for 7pm.",
             steps=1,
         )
-        await self._callbacks.note(STALL_NOTE)
+        await self._callbacks.note(SESSION_NOTE)
         await emit(result)
         return result
 
@@ -212,7 +214,7 @@ async def test_a_web_turn_receives_the_whole_run_as_cards_and_a_browser_thread(
     cards = [f["tool_data"]["data"] for f in frames if _shape(f) == BROWSER_TASK_EVENT]
     assert [card["kind"] for card in cards] == ["session", "step", "session", "result"]
     assert cards[1]["goal"] == "open the booking page"
-    assert cards[2]["detail"] == STALL_NOTE
+    assert cards[2]["detail"] == SESSION_NOTE
     assert cards[3]["summary"] == "Table booked for 7pm."
 
 
@@ -260,6 +262,7 @@ class _ScriptedBrowserWithHandoff(_ScriptedBrowser):
         await self._callbacks.emit(
             BrowserHandoffSnapshot(
                 handoff_id="handoff-7",
+                category=SensitiveCategory.CREDENTIALS,
                 reason="Sign in to finish the booking.",
                 session_id=self.session.session_id,
                 status=HandoffStatus.PENDING,

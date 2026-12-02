@@ -36,13 +36,13 @@ from app.constants.browser import (
     BROWSER_CODE_BOXES_TO_JEV,
     BROWSER_CODE_MIN_BOXES,
     BROWSER_EXCLUDED_ACTIONS,
+    BROWSER_USE_INPUT_ACTION,
 )
 from app.services.browser.browser_use_session import GaiaBrowserSession
 from app.services.browser.jev.tool import JEV_ACTION
 from app.utils.sites import PLACEHOLDER
 
 #: The one action whose typed text Browser-Use logs only by its placeholder name.
-_SECRET_TYPING_ACTION = "input"  # nosec B105 -- a Browser-Use action name, not a credential
 #: Types text as keys; Browser-Use logs those keys, so it never gets a secret's value.
 _KEYS_ACTION = "send_keys"
 #: The actions whose matches are otherwise summarised away.
@@ -90,7 +90,7 @@ def _refusal(
     name: str, params: object, sensitive_data: SensitiveData, url: str | None
 ) -> str | None:
     """Return why the action may not type the secrets it names on url's page, or None when it may."""
-    typed: _Typed = _TYPED.validate_python(params) if name == _SECRET_TYPING_ACTION else {}
+    typed: _Typed = _TYPED.validate_python(params) if name == BROWSER_USE_INPUT_ACTION else {}
     text = typed.get("text")
     if text is not None and text in _names(sensitive_data):
         return (
@@ -101,7 +101,7 @@ def _refusal(
     if name == _KEYS_ACTION:
         # Keys never carry a value, so a placeholder there would be typed as it is.
         refused = [f"{secret} is typed only into its field, never as keys" for secret in named]
-    elif name == _SECRET_TYPING_ACTION:
+    elif name == BROWSER_USE_INPUT_ACTION:
         usable = _names(sensitive_data, url) if url is not None else set()
         host = (urlsplit(url).hostname if url else None) or "this page"
         refused = [f"{secret} is not used on {host}" for secret in named if secret not in usable]
@@ -192,7 +192,7 @@ class GaiaTools(Tools[None]):
         if refused := _refusal(name, params, sensitive_data or {}, url):
             return ActionResult(error=refused)
         if (
-            name == _SECRET_TYPING_ACTION
+            name == BROWSER_USE_INPUT_ACTION
             and JEV_ACTION in self.registry.registry.actions
             and (boxes := await _code_boxes(browser_session, params))
         ):
@@ -204,7 +204,7 @@ class GaiaTools(Tools[None]):
             action=action,
             browser_session=browser_session,
             page_extraction_llm=page_extraction_llm,
-            sensitive_data=sensitive_data if name == _SECRET_TYPING_ACTION else None,
+            sensitive_data=sensitive_data if name == BROWSER_USE_INPUT_ACTION else None,
             available_file_paths=available_file_paths,
             file_system=file_system,
             extraction_schema=extraction_schema,

@@ -1,8 +1,8 @@
 """Turn a Browser-Use action into a human-readable caption.
 
-Used by both the SSE step card (runner.py) and the bot's photo caption
-(bot_delivery.py). Captions are built from the actions and the elements they
-target, never from the agent's own notes (its next_goal).
+The one owner of caption text: the step card's goal, which the web card, the
+recap and every chat platform show as is. Captions are built from the actions and
+the elements they target, never from the agent's own notes (its next_goal).
 """
 
 from __future__ import annotations
@@ -11,9 +11,7 @@ from collections.abc import Callable, Mapping
 
 from pydantic import BaseModel, ConfigDict
 
-from app.constants.browser import (
-    BrowserHandoffAction,
-)
+from app.constants.browser import BROWSER_USE_INPUT_ACTION, BrowserHandoffAction
 from app.schemas.browser import BrowserAction
 from app.utils.sites import host_of
 
@@ -39,7 +37,9 @@ class _ActionParams(BaseModel):
 _CHECKING = "Checking the page"
 _MOVING_ON = "Moving to the next page"
 _MOVED_ON = "moved to the next page"
-_NEXT_PAGE_LABELS = frozenset({"next", "next page", "continue"})
+_NEXT_PAGE_LABELS = frozenset({"next", "next page"})
+#: Caption for a step that failed before it picked an action to describe.
+STEP_ERROR_CAPTION = "That step failed"
 
 
 def _navigate_caption(params: _ActionParams, _target: str | None) -> str:
@@ -101,7 +101,7 @@ _DYNAMIC_CAPTIONS: dict[str, Callable[[_ActionParams, str | None], str]] = {
     "navigate": _navigate_caption,
     "search": _search_caption,
     "search_page": _search_caption,
-    "input": _typing_caption,
+    BROWSER_USE_INPUT_ACTION: _typing_caption,
     "send_keys": _typing_caption,
     "select_dropdown": _select_dropdown_caption,
     "click": _click_caption,
@@ -135,26 +135,22 @@ def describe_action(name: str, params: Mapping[str, object], target: str | None 
 
 
 def caption_from_action_list(actions: list[BrowserAction]) -> str:
-    """Return a step's caption from its actions: several fields filled are named once, without their values."""
-    fields = [a for a in actions if a.name == _FILL_ACTION]
-    if len(fields) < 2:
-        return _dedupe_join([describe_action(a.name, a.inputs, a.target) for a in actions])
+    """Return a step's caption from its actions; the fields it fills are named once, where the first is, without their values."""
+    fields = [a for a in actions if a.name == BROWSER_USE_INPUT_ACTION]
     parts: list[str] = []
     for action in actions:
-        if action.name != _FILL_ACTION:
+        if action.name != BROWSER_USE_INPUT_ACTION:
             parts.append(describe_action(action.name, action.inputs, action.target))
         elif action is fields[0]:
             parts.append(_filled(fields, _FILLING))
     return _dedupe_join(parts)
 
 
-_FILL_ACTION = "input"
 _FILLING = "Filling"
 _FILLED = "Filled"
 
 # How a burst card counts each kind of action it cannot name ("clicked 2 times").
 _BURST_COUNTS: dict[str, tuple[str, str]] = {
-    "input": ("typed into 1 field", "typed into {n} fields"),
     "select_dropdown": ("chose 1 option", "chose {n} options"),
     "click": ("clicked once", "clicked {n} times"),
     "send_keys": ("pressed Enter", "pressed Enter {n} times"),
@@ -175,7 +171,7 @@ def burst_caption(actions: list[BrowserAction]) -> str:
     for name, group in by_kind.items():
         if name == "navigate":
             parts.extend(describe_action(a.name, a.inputs, a.target) for a in group)
-        elif name == _FILL_ACTION and all(a.target for a in group):
+        elif name == BROWSER_USE_INPUT_ACTION:
             parts.append(_filled(group, _FILLED))
         elif name == "select_dropdown" and all(_option(a) for a in group):
             parts.append("chose " + _join_names([f'"{_option(a)}"' for a in group]))
@@ -195,9 +191,9 @@ def _option(action: BrowserAction) -> str:
 def _filled(fields: list[BrowserAction], verb: str) -> str:
     """Name the fields filled, once each and without their values: "Filling Name, Email and Role"."""
     names = [_shorten(a.target) for a in fields if a.target]
-    if not names:
-        return f"{verb} {len(fields)} fields"
-    return f"{verb} {_join_names(list(dict.fromkeys(names)))}"
+    if names:
+        return f"{verb} {_join_names(list(dict.fromkeys(names)))}"
+    return f"{verb} a field" if len(fields) == 1 else f"{verb} {len(fields)} fields"
 
 
 def _join_names(names: list[str]) -> str:

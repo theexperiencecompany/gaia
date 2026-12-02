@@ -4371,9 +4371,14 @@
       "BrowserHandoffSnapshot": {
         "description": "The agent paused at a sensitive step and needs the human to take over.",
         "properties": {
+          "acts_on_page": {
+            "description": "Put the category's rule on the wire, so no client re-derives whether the user acts in the browser.",
+            "readOnly": true,
+            "title": "Acts On Page",
+            "type": "boolean"
+          },
           "category": {
-            "$ref": "#/components/schemas/SensitiveCategory",
-            "default": "none"
+            "$ref": "#/components/schemas/SensitiveCategory"
           },
           "handoff_id": {
             "title": "Handoff Id",
@@ -4424,8 +4429,10 @@
         },
         "required": [
           "handoff_id",
+          "category",
           "reason",
-          "status"
+          "status",
+          "acts_on_page"
         ],
         "title": "BrowserHandoffSnapshot",
         "type": "object"

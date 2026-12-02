@@ -892,6 +892,33 @@ async def test_a_stop_landing_after_the_result_card_is_written_puts_no_second_ca
     assert h.feed_signals == [JOB_TERMINAL_FRAME]
 
 
+async def test_a_failure_after_the_result_card_is_out_writes_no_second_card(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The thread mirror's close failing after the card is on the feed must not end the run again."""
+    finished = _result(BrowserSessionStatus.COMPLETED, True, "Booked.")
+
+    async def _opened_then_finished(h: Harness) -> BrowserResultSnapshot:
+        await h.emit(BrowserSessionSnapshot(task="x", status=BrowserSessionStatus.RUNNING))
+        await h.emit(finished)
+        return finished
+
+    h = _install(monkeypatch, run_body=_opened_then_finished)
+    publish = h.publish
+
+    async def _group_close_fails(job_id: str, payload: dict[str, Any]) -> None:
+        if "subagent_end" in payload:
+            raise RuntimeError("redis blip")
+        await publish(job_id, payload)
+
+    monkeypatch.setattr(jr, "publish_frame_to_job", _group_close_fails)
+
+    await jr.execute_browser_job(_request(task="x"))
+
+    assert [c for c in h.cards if c["kind"] == "result"] == [finished.model_dump(mode="json")]
+    assert h.feed_signals == [JOB_TERMINAL_FRAME]
+
+
 async def test_a_run_whose_history_could_not_be_recorded_still_ends_on_its_result(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1260,7 +1287,9 @@ async def test_a_handoff_whose_browser_the_host_lost_ends_failed_with_it(
         return HandoffOutcome(status=HandoffStatus.FAILED, cause=EngineFailure.SESSION_GONE)
 
     async def body(h: Harness) -> BrowserResultSnapshot:
-        await h.request_handoff(HandoffRequest(reason="sign in"))
+        await h.request_handoff(
+            HandoffRequest(category=SensitiveCategory.CREDENTIALS, reason="sign in")
+        )
         return _result(BrowserSessionStatus.FAILED, False, "lost")
 
     h = _install(monkeypatch, run_body=body)
@@ -1286,7 +1315,7 @@ async def test_the_watch_on_a_paused_browser_ends_with_the_handoff(
         return task
 
     async def body(h: Harness) -> BrowserResultSnapshot:
-        await h.request_handoff(HandoffRequest(reason="verify"))
+        await h.request_handoff(HandoffRequest(category=SensitiveCategory.NONE, reason="verify"))
         return _result(BrowserSessionStatus.COMPLETED, True, "done")
 
     h = _install(monkeypatch, run_body=body)
@@ -1303,8 +1332,8 @@ async def test_the_watch_on_a_paused_browser_ends_with_the_handoff(
 
 async def test_each_handoff_gets_its_own_id(monkeypatch: pytest.MonkeyPatch) -> None:
     async def body(h: Harness) -> BrowserResultSnapshot:
-        await h.request_handoff(HandoffRequest(reason="one"))
-        await h.request_handoff(HandoffRequest(reason="two"))
+        await h.request_handoff(HandoffRequest(category=SensitiveCategory.NONE, reason="one"))
+        await h.request_handoff(HandoffRequest(category=SensitiveCategory.NONE, reason="two"))
         return _result(BrowserSessionStatus.COMPLETED, True, "done")
 
     h = _install(monkeypatch, run_body=body)
@@ -1423,7 +1452,9 @@ async def test_a_question_the_user_answers_in_chat_mints_no_live_link(
     minted = _mint_links(monkeypatch)
 
     async def _asks_for_a_value(h: Harness) -> BrowserResultSnapshot:
-        await h.request_handoff(HandoffRequest(reason="What is your phone number?"))
+        await h.request_handoff(
+            HandoffRequest(category=SensitiveCategory.NONE, reason="What is your phone number?")
+        )
         return _result(BrowserSessionStatus.COMPLETED, True, "done")
 
     h = _install(monkeypatch, run_body=_asks_for_a_value)
@@ -1970,7 +2001,9 @@ async def test_a_stop_that_landed_before_the_handoff_was_waited_on_still_settles
     async def body(h: Harness) -> BrowserResultSnapshot:
         nonlocal stopped
         stopped = True
-        await h.request_handoff(HandoffRequest(reason="log in"))
+        await h.request_handoff(
+            HandoffRequest(category=SensitiveCategory.CREDENTIALS, reason="log in")
+        )
         return _result(BrowserSessionStatus.CANCELLED, False, "stopped")
 
     h = _install(monkeypatch, run_body=body)
@@ -2066,7 +2099,7 @@ async def test_a_handoff_card_promises_a_saved_login_only_when_one_will_be_kept(
     assert [c["saves_login"] for c in h.cards if c["kind"] == "handoff"] == [saves_login] * 2
 
 
-async def test_a_stall_note_is_shown_on_the_runs_session_card(
+async def test_a_note_is_shown_on_the_runs_session_card(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     session = BrowserSessionSnapshot(task="x", status=BrowserSessionStatus.RUNNING, session_id="s1")
@@ -2075,7 +2108,7 @@ async def test_a_stall_note_is_shown_on_the_runs_session_card(
         assert h.callbacks.note is not None
         await h.callbacks.note("Too early to show.")
         await h.emit(session)
-        await h.callbacks.note("Still loading the page.")
+        await h.callbacks.note("Continuing in a full browser.")
         return _result(BrowserSessionStatus.COMPLETED, True, "done")
 
     h = _install(monkeypatch, run_body=body)
@@ -2085,7 +2118,7 @@ async def test_a_stall_note_is_shown_on_the_runs_session_card(
     sessions = [c for c in h.cards if c["kind"] == "session"]
     assert [(c["session_id"], c["detail"]) for c in sessions] == [
         ("s1", None),
-        ("s1", "Still loading the page."),
+        ("s1", "Continuing in a full browser."),
     ]
 
 
