@@ -16,6 +16,8 @@ interface TodoCheckboxProps {
   completed: boolean;
   priority: Priority;
   onChange: (completed: boolean) => void;
+  /** md beside a list row's title, lg beside the sidebar's heading. */
+  size: "md" | "lg";
   className?: string;
 }
 
@@ -24,6 +26,7 @@ export function TodoCheckbox({
   completed,
   priority,
   onChange,
+  size,
   className,
 }: TodoCheckboxProps) {
   return (
@@ -32,6 +35,7 @@ export function TodoCheckbox({
       className={shapeVariants({
         shape: "pill",
         className: checkboxVariants({
+          size,
           ring: PRIORITY_RINGS[priority],
           className,
         }),

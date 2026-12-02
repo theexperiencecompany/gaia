@@ -122,7 +122,8 @@ export default memo(function TodoItem({
           <TodoCheckbox
             completed={todo.completed}
             priority={todo.priority}
-            className="mt-1"
+            size="md"
+            className="mt-0.5"
             onChange={(completed) => onUpdate(todo.id, { completed })}
           />
         </div>

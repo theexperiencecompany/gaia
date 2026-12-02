@@ -29,12 +29,13 @@ export function TodoSidebarTitle({
   };
 
   return (
-    <div className="flex items-start gap-1">
+    <div className="flex items-start gap-2">
       <TodoCheckbox
         completed={completed}
         priority={priority}
         onChange={onToggleComplete}
-        className="mt-1"
+        size="lg"
+        className="mt-0.75"
       />
       <div className="flex-1 space-y-3">
         {isEditing ? (
