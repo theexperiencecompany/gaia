@@ -373,6 +373,9 @@ class TestAudioPricing:
     def test_a_minute_of_whisper_audio_costs_its_list_price(self) -> None:
         assert model_pricing.calculate_audio_cost(WHISPER_MODEL_NAME, 60.0) == pytest.approx(0.006)
 
+    def test_a_fraction_of_a_second_rounds_to_a_millionth_of_a_dollar(self) -> None:
+        assert model_pricing.calculate_audio_cost(WHISPER_MODEL_NAME, 0.123) == 0.000012
+
     def test_no_audio_costs_nothing(self) -> None:
         assert model_pricing.calculate_audio_cost(WHISPER_MODEL_NAME, -3.0) == 0.0
 

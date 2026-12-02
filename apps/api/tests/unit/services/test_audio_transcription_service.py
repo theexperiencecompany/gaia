@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from openai.types.audio.transcription import Transcription, UsageDuration
 import pytest
 
+from app.constants.llm import AUDIO_TRANSCRIPTION_LABEL, WHISPER_MODEL_NAME
 from app.db.repositories.llm_calls import llm_calls_repository
 from app.services import audio_transcription_service
 from app.services.audio_transcription_service import (
@@ -19,6 +20,7 @@ from app.services.audio_transcription_service import (
     transcribe_audio,
     validate_audio_payload,
 )
+from app.services.llm_metering import LLMCallContext, record_audio_call
 from app.services.providers.provider_credentials_service import ProviderConfig
 
 USER = "507f1f77bcf86cd799439011"
@@ -213,6 +215,17 @@ class TestTranscriptionIsMetered:
             "table",
         )
         assert doc.background is True
+        assert (doc.input_tokens, doc.output_tokens, doc.cached_tokens, doc.reasoning_tokens) == (
+            0,
+            0,
+            0,
+            0,
+        )
+
+    async def test_a_one_second_clip_is_billed(self) -> None:
+        booked, _create = await self._transcribe(UsageDuration(seconds=1.0, type="duration"))
+
+        assert booked.await_args.args[1].cost == pytest.approx(0.0001)
 
     async def test_a_reply_with_no_billed_seconds_is_a_no_usage_error_row(self) -> None:
         booked, create = await self._transcribe(None)
@@ -220,3 +233,18 @@ class TestTranscriptionIsMetered:
         booked.assert_not_awaited()
         doc = create.await_args.args[0]
         assert (doc.status, doc.error_family, doc.cost_usd) == ("error", "no_usage", 0.0)
+        assert doc.user_id == USER
+
+    async def test_an_unbilled_clip_books_no_cost(self) -> None:
+        with patch.object(llm_calls_repository, "create", new_callable=AsyncMock):
+            cost = await record_audio_call(
+                user_id=USER,
+                model_name=WHISPER_MODEL_NAME,
+                seconds=0.0,
+                context=LLMCallContext(
+                    agent_name=AUDIO_TRANSCRIPTION_LABEL, background=True, charge_to_budget=False
+                ),
+            )
+            await _drain()
+
+        assert cost == 0.0
