@@ -243,8 +243,8 @@ TODO_WAKES_AGAIN_BRIEF = (
     "when Done when is met, otherwise finish_task with outcome schedule. When only the user "
     "or the GAIA team can clear what stops it (an approval or a sign-in only they can give, an "
     "error in GAIA's own tools), never just try again next time: finish_task with outcome "
-    "blocked, result saying in one line what they need to do. GAIA then stops repeating this "
-    "todo and holds on their answer."
+    "blocked, result saying in one line what they need to do. On a run its recurrence woke, "
+    "GAIA then stops repeating this todo and holds on their answer."
 )
 
 # What woke a scheduled run, by WakeReason; filled with the todo's own fields.

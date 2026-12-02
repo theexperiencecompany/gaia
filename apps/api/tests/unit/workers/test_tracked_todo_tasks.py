@@ -1711,7 +1711,8 @@ class TestExecuteTodoWithRetrySuccess:
     @pytest.mark.regression
     async def test_a_recurring_run_blocked_on_the_user_stops_repeating_and_waits_on_them(self):
         """Regression: a Mon-Sat retry stuck on an approval only the user could give reran every day."""
-        anchor = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=1)
+        now = datetime.now(UTC).replace(microsecond=0)
+        anchor = now - timedelta(minutes=1)
         finished = FinishedTodoRun(
             run_id="run-1",
             todo_id="todo-1",
@@ -1724,9 +1725,12 @@ class TestExecuteTodoWithRetrySuccess:
             reply=ReplyOutcome.ANSWERED,
             blocked=True,
         )
-        with patch(
-            "app.services.todo_activity.record_todo_activity", AsyncMock(return_value=True)
-        ) as recorded:
+        with (
+            time_machine.travel(now, tick=False),
+            patch(
+                "app.services.todo_activity.record_todo_activity", AsyncMock(return_value=True)
+            ) as recorded,
+        ):
             result, repo, pool = await self._run(
                 _doc(scheduled_at=anchor, recurrence="35 9 * * 1-6"),
                 run=AsyncMock(return_value=finished),
@@ -1737,8 +1741,7 @@ class TestExecuteTodoWithRetrySuccess:
         ((expected, payload),) = _schedule_writes(repo)
         assert expected == anchor
         next_check = payload.pop("scheduled_at")
-        first_check = datetime.now(UTC) + todo_constants.BLOCKED_RUN_FIRST_CHECK
-        assert first_check - timedelta(minutes=1) < next_check <= first_check
+        assert next_check == now + todo_constants.BLOCKED_RUN_FIRST_CHECK
         by = "by GAIA, after a run only you or the GAIA team can unblock"
         assert [c.args for c in recorded.await_args_list] == [
             (
