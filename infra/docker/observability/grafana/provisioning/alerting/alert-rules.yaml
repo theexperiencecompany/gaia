@@ -2543,7 +2543,9 @@ groups:
 
       # 6. A Dodo webhook delivery was not applied.
       # gaia_payment_webhook_total{outcome}: failed is a state change that did not
-      # land and Dodo was asked to redeliver, abandoned is one no retry can land,
+      # land and Dodo was asked to redeliver, deferred (not alerted) is a delivery
+      # that came before its subscription.active and is redelivered after it,
+      # abandoned is one no retry can land,
       # error is a delivery that raised before it had a result. Each is a paid
       # event, so the threshold is the first one. No dashboard link: nothing
       # charts this counter.

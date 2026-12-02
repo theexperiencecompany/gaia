@@ -350,7 +350,7 @@ def salvaged(event: dict[str, Any], call_name: str) -> list[dict[str, Any]]:
     """Return the run's salvages of one checked call: voice or composition."""
     return [
         e
-        for e in event["errors"]
+        for e in event.get("warnings", [])
         if e["msg"] == "briefing.checked_call_salvaged" and e["call"] == call_name
     ]
 

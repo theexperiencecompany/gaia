@@ -127,6 +127,11 @@ async def stay_silent(
     return "Sent nothing."
 
 
+# A refusal (a message not open, a reply with no words) is the model's to correct: a result, not a raise.
+for _closer in (answered, react, stay_silent):
+    _closer.handle_tool_error = True
+
+
 _ENDINGS: dict[str, type[AnsweredArgs | ReactArgs | StaySilentArgs]] = {
     ANSWERED_TOOL_NAME: AnsweredArgs,
     REACT_TOOL_NAME: ReactArgs,

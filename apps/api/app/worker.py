@@ -23,6 +23,7 @@ from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import FORGET_SCOUT_TASK, LEARN_SCOUT_TASK
 from app.constants.todos import (
     EXECUTE_TRACKED_TODO_TASK,
+    EXPIRE_TRIGGER_SUBSCRIPTION_TASK,
     PROVISION_INBOX_DESK_TASK,
     TODO_RUN_FINISH_MAX_TRIES,
     TODO_RUN_FINISH_TASK,
@@ -88,6 +89,10 @@ from app.workers.tasks.tracked_todo_tasks import (
     safety_net_check_orphaned_todos,
 )
 from app.workers.tasks.trigger_dispatch_tasks import dispatch_todo_subscriptions
+from app.workers.tasks.trigger_expiry_tasks import (
+    expire_trigger_subscription,
+    safety_net_expire_trigger_subscriptions,
+)
 from app.workers.tasks.user_tasks import reactivate_user_task
 from app.workers.tasks.wait_tasks import resume_waiter
 
@@ -142,6 +147,11 @@ _resume_waiter = func(
 )
 _resume_tracked_todo = arq_task(resume_tracked_todo)
 _dispatch_todo_subscriptions = arq_task(dispatch_todo_subscriptions)
+# keep_result=0: the per-subscription job id means a kept result blocks the safety net's re-arm.
+_expire_trigger_subscription = func(
+    arq_task(expire_trigger_subscription), name=EXPIRE_TRIGGER_SUBSCRIPTION_TASK, keep_result=0
+)
+_safety_net_expire_trigger_subscriptions = arq_task(safety_net_expire_trigger_subscriptions)
 _safety_net_check_orphaned_todos = arq_task(safety_net_check_orphaned_todos)
 _maintenance_sweep_tracked_todos = arq_task(maintenance_sweep_tracked_todos)
 _rescan_pending_scheduled_tasks = arq_task(rescan_pending_scheduled_tasks)
@@ -218,6 +228,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _finish_tracked_todo_run,
     _deliver_deferred_chat_message,
     _dispatch_todo_subscriptions,
+    _expire_trigger_subscription,
     _backfill_active_users,
     _backfill_user_memories,
     _send_day_zero_hello,
@@ -303,6 +314,12 @@ WorkerSettings.cron_jobs = [
         second=0,
     ),
     cron(cast(WorkerCoroutine, _safety_net_check_orphaned_todos), minute={0, 30}, second=0),
+    # Recovery safety net: end subscriptions whose expiry job was lost or failed.
+    cron(
+        cast(WorkerCoroutine, _safety_net_expire_trigger_subscriptions),
+        minute={10, 40},
+        second=0,
+    ),
     cron(
         cast(WorkerCoroutine, _maintenance_sweep_tracked_todos),
         hour={0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22},

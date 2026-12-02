@@ -31,6 +31,7 @@ from app.models.integrations.notion import (
     NotionPageContentBlock,
     NotionParent,
     NotionPropertyItemList,
+    NotionSearchDatabase,
     NotionSearchFilter,
     NotionSearchRequest,
     NotionSearchResponse,
@@ -273,10 +274,10 @@ def _insert_markdown(
 
 
 def _item_title(item: NotionSearchResult) -> str:
-    if item.object == "database":
+    if isinstance(item, NotionSearchDatabase):
         if item.title:
             return item.title[0].plain_text
-    elif item.object == "page":
+    else:
         for prop_value in item.properties.values():
             if prop_value.type == "title":
                 if prop_value.title:

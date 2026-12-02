@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import ToolException
 import pytest
@@ -25,7 +25,7 @@ from app.agents.tools.comms_turn_tools import (
     unanswered_in_words,
 )
 from app.constants.chat import ConversationSource
-from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME
+from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.conversation import LOG_SEQ
 from app.constants.reactions import TELEGRAM_REACTION_PALETTE, THANKS_REACTION_EMOJI
 from tests.tool_helpers import tool_coroutine
@@ -115,6 +115,31 @@ async def test_stay_silent_closes_the_messages_it_names(config: RunnableConfig) 
     )
     assert result == "Sent nothing."
     assert drain(RUN) == [Closure(how=Closing.SILENT, seqs=(1, 3))]
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("closer", "args"),
+    [
+        (STAY_SILENT_TOOL_NAME, {"reason": "nothing new", "message_ids": [9]}),
+        (REACT_TOOL_NAME, {"emoji": "👀", "message_id": 9}),
+    ],
+)
+async def test_naming_a_message_not_open_answers_the_model_instead_of_raising(
+    config: RunnableConfig, closer: str, args: dict[str, object]
+) -> None:
+    """Sentry GAIA-BACKEND-48D: the refusal left the tool as an exception, and every one became a Sentry error."""
+    tool = {STAY_SILENT_TOOL_NAME: stay_silent, REACT_TOOL_NAME: react}[closer]
+    call = ToolCall(name=closer, args=args, id="call-1", type="tool_call")
+
+    result = await tool.ainvoke(call, config=config)
+
+    assert isinstance(result, ToolMessage)
+    assert result.status == "error"
+    assert result.content == (
+        "name messages still open in this conversation (open now: #1, #2, #3); not open: #9"
+    )
+    assert set(still_open(RUN)) == {1, 2, 3}
 
 
 def test_a_reaction_beside_answered_decides_how_the_turn_ends() -> None:

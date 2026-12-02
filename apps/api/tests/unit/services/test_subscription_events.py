@@ -1057,13 +1057,12 @@ class TestResultsNameTheOwnerAndTheRow:
             result = await _apply(SubscriptionEventKind.EXPIRED)
 
         assert result == SubscriptionEventResult(SubscriptionEventOutcome.NO_ROW, None)
-        assert wide["errors"] == [
-            {
-                "msg": f"{LogTag.PAYMENT} No local subscription matched the Dodo id",
-                "event_kind": "expired",
-                "subscription_id": "sub_xyz789",
-            }
-        ]
+        assert "errors" not in wide
+        assert wide["payment"] == {
+            "subscription_outcome": "no_row",
+            "event_kind": "expired",
+            "subscription_id": "sub_xyz789",
+        }
 
 
 @pytest.mark.unit

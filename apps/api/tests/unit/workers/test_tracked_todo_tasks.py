@@ -16,7 +16,7 @@ Recurrence/timezone resolution itself is covered by test_tracked_todo_recurrence
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -54,12 +54,17 @@ from app.agents.prompts.todo_prompts import (
     PARENT_STANDING_RULES_LABEL,
     SILENT_RUN_GUIDANCE,
     SUB_TODOS_LABEL,
+    SUBSCRIPTION_ENDED_WAKE_REASON,
+    SUBSCRIPTION_ENDING_WAKE_REASON,
+    SUBSCRIPTION_EXPIRED_NOTE,
+    SUBSCRIPTION_LAST_FIRE_NOTE,
     TODO_REARM_BRIEF,
     TRIGGERED_RELEVANCE_GUIDANCE,
     WAKE_REASON_TEXT,
 )
+from app.agents.prompts.wait_prompts import WAIT_MET_WAKE_REASON
 from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
-from app.config.rate_limits import RateLimitPeriod
+from app.config.rate_limits import PRIMARY_METERED_FEATURE, RateLimitPeriod
 from app.constants import todos as todo_constants
 from app.constants.agents import TODO_REARM_TAG, TODO_WAKES_AGAIN_TAG
 from app.constants.integrations import GMAIL_INTEGRATION_ID
@@ -80,6 +85,7 @@ from app.constants.todos import (
     STANDING_RULES_MAX_CHARS,
     SUB_TODO_STATE_EXCERPT_CHARS,
     SUB_TODOS_PROMPT_LIMIT,
+    SUBSCRIPTION_EXPIRED_TRIGGER,
     TODO_SCHEDULE_FIRE_GRACE,
     TRIGGER_TODO_FEATURE_KEY,
     NoReplyPlan,
@@ -99,6 +105,7 @@ from app.models.conversation_log_models import ApprovalDecided, TodoReportForm
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.notification.details_models import TodoFailedNotification
 from app.models.notification.notification_models import (
+    NotificationRequest,
     NotificationSourceEnum,
     NotificationType,
     notification_id,
@@ -121,15 +128,19 @@ from app.models.trigger_subscription_models import (
     SubscriptionResolution,
     TriggerOrigin,
     TriggerSubscription,
+    TriggerSubscriptionStatus,
 )
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.workflow_models import TriggerType
 from app.services.briefing.run_times import inbox_desk_recurrence
 from app.services.hil.jev_client import decisions_url
+from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
+from app.services.todos import open_state
 from app.services.tracked_todo_service import starting_canvas, tracked_todo_service
 from app.services.triggers.batching import MAX_TRIGGER_BATCH_EVENTS
 from app.services.triggers.subscription_dispatch import dispatch_to_subscribed_todos
+from app.services.triggers.subscription_lifetime import expiry_origin
 from app.services.triggers.todo_trigger_window import buffer_todo_trigger_event
 from app.utils import auth_utils
 from app.utils.cron_utils import get_next_run_time
@@ -172,7 +183,34 @@ from tests.integration_account_factories import make_integration_account, make_i
 # Analytics attributes a todo run to its owner, so the owner is a real user id.
 OWNER_ID = "6812f0b3c9a14e2b7d5a91cf"
 _GMAIL_ORIGIN = TriggerOrigin(subscription_id="sub-1", trigger_name="gmail_new_message")
+_EXPIRED_ORIGIN = expiry_origin(
+    TriggerSubscription(
+        id="sub-9",
+        trigger_name="gmail_new_message",
+        action=SubscriptionAction.EXECUTE,
+        resolution=SubscriptionResolution.ACCOUNT,
+        conditions=[
+            SubscriptionCondition(
+                field_name="sender", operator=ConditionOperator.CONTAINS, value="acme.com"
+            )
+        ],
+    ),
+    datetime(2026, 12, 2, 17, 30, tzinfo=UTC),
+)
 _MEETING = "someone is waiting on you for a meeting happening soon"
+_DEADLINE = datetime(2026, 12, 2, 17, 30, tzinfo=UTC)
+
+
+def _live_watch(**overrides: object) -> TriggerSubscription:
+    return TriggerSubscription.model_validate(
+        {
+            "id": "sub-1",
+            "trigger_name": "gmail_new_message",
+            "action": SubscriptionAction.EXECUTE,
+            "resolution": SubscriptionResolution.ACCOUNT,
+            **overrides,
+        }
+    )
 
 
 _DEFAULT_DESK_RECURRENCE = inbox_desk_recurrence(BriefingSchedule(), DEFAULT_QUIET_HOURS)
@@ -374,16 +412,24 @@ class TestExecuteTrackedTodoLock:
         assert occurrence_log.warning.call_args.kwargs["task_id"] == "todo-1"
 
     @pytest.mark.parametrize(
-        ("origin", "trigger_window", "trigger"),
+        ("origin", "coalesced", "trigger_window", "trigger"),
         [
-            (None, None, Trigger.SCHEDULE),
-            (_GMAIL_ORIGIN, None, Trigger.INTEGRATION_TRIGGER),
+            (None, None, None, Trigger.SCHEDULE),
+            (_GMAIL_ORIGIN, None, None, Trigger.INTEGRATION_TRIGGER),
             # A window drain carries no origin of its own, but runs the events triggers held.
-            (None, 1_700_000_000, Trigger.INTEGRATION_TRIGGER),
+            (None, None, 1_700_000_000, Trigger.INTEGRATION_TRIGGER),
+            # A watch that expired unmet woke it on its deadline, not on an event.
+            (_EXPIRED_ORIGIN, None, None, Trigger.SCHEDULE),
+            # An event held behind the expiry woke it too.
+            (_EXPIRED_ORIGIN, [_GMAIL_ORIGIN], None, Trigger.INTEGRATION_TRIGGER),
         ],
     )
     async def test_the_run_is_its_schedules_or_its_triggers(
-        self, origin: TriggerOrigin | None, trigger_window: int | None, trigger: Trigger
+        self,
+        origin: TriggerOrigin | None,
+        coalesced: list[TriggerOrigin] | None,
+        trigger_window: int | None,
+        trigger: Trigger,
     ):
         """Whoever armed the todo, its run is the agent acting on its schedule or trigger."""
         seen: list[AnalyticsContext] = []
@@ -399,7 +445,9 @@ class TestExecuteTrackedTodoLock:
             patch(f"{MODULE}._take_trigger_events", AsyncMock(return_value=[_GMAIL_ORIGIN])),
             patch(f"{MODULE}._execute_todo_with_retry", AsyncMock(side_effect=_record)),
         ):
-            await execute_tracked_todo({}, "todo-1", origin, trigger_window=trigger_window)
+            await execute_tracked_todo(
+                {}, "todo-1", origin, coalesced=coalesced, trigger_window=trigger_window
+            )
 
         assert seen == [worker_context(trigger)]
 
@@ -646,6 +694,99 @@ class TestTriggeredExecutionPrompt:
         assert "Only read and search" not in fenced
         assert "alice@acme.com" in fenced
         assert WAIT_MET_TRIGGER not in prompt
+
+    def test_the_last_fire_of_a_watch_says_it_is_over(self) -> None:
+        origin = TriggerOrigin(
+            subscription_id="sub-1", trigger_name="gmail_new_message", final_fire=True
+        )
+
+        prompt = _prompt(_doc(title="Chase Acme"), origin=origin)
+
+        opening = prompt.split("UNTRUSTED", 1)[0]
+        note = SUBSCRIPTION_LAST_FIRE_NOTE.format(
+            trigger_name="gmail_new_message", subscription_id="sub-1"
+        )
+        assert f"Execute this task: Chase Acme\n\n{note}\n\n" in opening
+
+    def test_a_fire_that_is_not_the_last_says_nothing_about_ending(self) -> None:
+        prompt = _prompt(_doc(title="Chase Acme"), origin=_GMAIL_ORIGIN)
+
+        assert (
+            SUBSCRIPTION_LAST_FIRE_NOTE.format(
+                trigger_name="gmail_new_message", subscription_id="sub-1"
+            )
+            not in prompt
+        )
+
+    def test_only_the_event_that_spent_its_watch_is_named_as_the_last(self) -> None:
+        last = TriggerOrigin(
+            subscription_id="sub-2", trigger_name="gmail_email_sent", final_fire=True
+        )
+
+        prompt = _prompt(_doc(title="Chase Acme"), origin=_GMAIL_ORIGIN, coalesced=[last])
+
+        assert "gmail_email_sent subscription (sub-2)" in prompt
+        assert "(sub-1); it is now over" not in prompt
+
+    def test_an_expired_watch_wakes_with_gaias_note_outside_the_fence(self) -> None:
+        prompt = _prompt(
+            _doc(title="Chase Acme"),
+            origin=_EXPIRED_ORIGIN,
+            local_now=datetime(2026, 12, 2, 23, 5, tzinfo=ZoneInfo("Asia/Kolkata")),
+        )
+
+        assert prompt.startswith(
+            SUBSCRIPTION_EXPIRED_NOTE.format(
+                trigger_name="gmail_new_message",
+                conditions="sender contains acme.com",
+                expired_at="2026-12-02 23:00 the user's time",
+            )
+        )
+        assert "UNTRUSTED" not in prompt
+        assert SUBSCRIPTION_EXPIRED_TRIGGER not in prompt
+
+    @pytest.mark.parametrize(
+        ("origin", "other_watch", "rearm"),
+        [
+            (
+                TriggerOrigin(
+                    subscription_id="sub-1", trigger_name="gmail_new_message", final_fire=True
+                ),
+                False,
+                True,
+            ),
+            (
+                TriggerOrigin(
+                    subscription_id="sub-1", trigger_name="gmail_new_message", final_fire=True
+                ),
+                True,
+                False,
+            ),
+            (_EXPIRED_ORIGIN, False, True),
+            (_GMAIL_ORIGIN, False, False),
+        ],
+        ids=["last-fire", "last-fire-another-watch-left", "expired", "watch-lives-on"],
+    )
+    def test_a_run_whose_watch_ended_must_set_its_next_check(
+        self, origin: TriggerOrigin, other_watch: bool, rearm: bool
+    ) -> None:
+        # The ending watch may still be on the todo: its deletion races the run's start.
+        ending = TriggerSubscription(
+            id=origin.subscription_id,
+            trigger_name="gmail_new_message",
+            action=SubscriptionAction.EXECUTE,
+            resolution=SubscriptionResolution.ACCOUNT,
+        )
+        watches = [ending]
+        if other_watch:
+            watches.append(ending.model_copy(update={"id": "sub-other"}))
+
+        prompt = _prompt(_doc(title="Chase Acme", trigger_subscriptions=watches), origin=origin)
+
+        assert (TODO_REARM_TAG in prompt) is rearm
+        assert (TODO_WAKES_AGAIN_TAG in prompt) is not rearm
+        if rearm:
+            assert SUBSCRIPTION_ENDED_WAKE_REASON in prompt
 
     def test_a_triggered_prompt_carries_the_payload(self):
         origin = TriggerOrigin(
@@ -1022,6 +1163,32 @@ def _monthly_wall() -> CostBudgetExceededException:
     )
 
 
+_MELBOURNE = "Australia/Melbourne"
+
+
+def _wall(reset: datetime) -> CostBudgetExceededException:
+    return CostBudgetExceededException(
+        feature=TRIGGER_TODO_FEATURE_KEY,
+        reset_time=reset,
+        current_plan="pro",
+        message=_MONTHLY_STOP,
+        period=RateLimitPeriod.MONTH,
+    )
+
+
+class _NotifyOncePerId:
+    """notify's contract (tests/contracts/test_notifications_repository.py): a repeated id sends nothing."""
+
+    def __init__(self) -> None:
+        self.sent: list[NotificationRequest] = []
+        self._seen: set[str] = set()
+
+    async def __call__(self, request: NotificationRequest) -> None:
+        if request.id not in self._seen:
+            self._seen.add(request.id)
+            self.sent.append(request)
+
+
 class TestTriggeredExecutionGating:
     """The budget wall and the origin hand-off, on the retry helper."""
 
@@ -1033,11 +1200,13 @@ class TestTriggeredExecutionGating:
     def _origin() -> TriggerOrigin:
         return TriggerOrigin(subscription_id="sub-1", trigger_name="gmail_new_message")
 
-    async def _run(self, origin, budget=None):
+    async def _run(self, origin, budget=None, *, doc=None, tz="UTC", notify=None):
+        doc = doc or _doc()
+        notify = notify or AsyncMock()
         repo = MagicMock()
-        repo.get_by_id = AsyncMock(return_value=_doc())
+        repo.get_by_id = AsyncMock(return_value=doc)
         repo.update = AsyncMock()
-        repo.update_if_scheduled_at = AsyncMock(return_value=_doc())
+        repo.update_if_scheduled_at = AsyncMock(return_value=doc)
         via_agent = AsyncMock()
         budget = budget or AsyncMock()
         with (
@@ -1046,10 +1215,12 @@ class TestTriggeredExecutionGating:
             patch(f"{MODULE}._execute_on_executor", via_agent),
             patch(f"{MODULE}.enforce_cost_budget", budget),
             patch(f"{MODULE}._execute_on_executor", via_agent),
-            patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone="UTC"))),
+            patch.object(notification_service, "notify", notify),
+            patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone=tz))),
             _serving(_pool()),
         ):
             self.result = await _execute_todo_with_retry("todo-1", origin)
+        self.repo = repo
         return budget, via_agent
 
     async def test_a_triggered_run_the_monthly_wall_stops_skips_cleanly_naming_the_reset(
@@ -1075,10 +1246,82 @@ class TestTriggeredExecutionGating:
         assert budget.await_args.args[0] == OWNER_ID
         assert budget.await_args.kwargs["feature_key"] == TRIGGER_TODO_FEATURE_KEY
 
-    async def test_a_scheduled_run_is_not_charged_to_the_trigger_budget(self):
+    async def test_a_scheduled_run_takes_the_cost_wall_under_the_metered_feature(self):
         budget, _ = await self._run(None)
 
-        budget.assert_not_awaited()
+        budget.assert_awaited_once()
+        assert budget.await_args.args[0] == OWNER_ID
+        assert budget.await_args.kwargs["feature_key"] == PRIMARY_METERED_FEATURE
+
+    @pytest.mark.regression
+    async def test_a_scheduled_run_the_monthly_wall_stops_waits_for_the_reset_instead_of_running(
+        self, activity: AsyncMock
+    ):
+        """Regression: 119 capped scheduled runs a night each sent the stop text and were parked for tomorrow."""
+        repo_doc = _doc()
+        _, via_agent = await self._run(None, AsyncMock(side_effect=_monthly_wall()))
+
+        assert self.result == "walled:todo-1"
+        via_agent.assert_not_awaited()
+        assert (TodoActivityEvent.RUN_SKIPPED, f"skipped: {_MONTHLY_STOP}") in _recorded(activity)
+        ((expected, payload),) = _schedule_writes(self.repo)
+        assert expected is not None and abs(expected - repo_doc.scheduled_at) < timedelta(minutes=1)
+        reset = datetime(2099, 12, 1, tzinfo=UTC)
+        assert reset <= payload["scheduled_at"] < reset + timedelta(hours=1)
+
+    async def test_a_walled_recurring_run_moves_to_its_next_occurrence_in_the_owners_zone(self):
+        woke = _doc(recurrence="0 9 * * *", scheduled_at=datetime.now(UTC) - timedelta(minutes=1))
+        await self._run(None, AsyncMock(side_effect=_monthly_wall()), doc=woke, tz="Asia/Kolkata")
+
+        ((_, payload),) = _schedule_writes(self.repo)
+        next_run = payload["scheduled_at"].astimezone(KOLKATA)
+        assert (next_run.hour, next_run.minute) == (9, 0)
+
+    @pytest.mark.regression
+    async def test_a_capped_user_is_told_once_per_window_that_their_todos_are_paused(self):
+        """Regression: a capped user got the stop text once per todo run, 119 messages a morning."""
+        notify = _NotifyOncePerId()
+        # 13:00 UTC on Dec 2 is midnight on Dec 3 in Melbourne: the notice names the user's day.
+        first_window = datetime(2099, 12, 2, 13, 0, tzinfo=UTC)
+        next_window = datetime(2100, 1, 2, 13, 0, tzinfo=UTC)
+        for index in range(119):
+            woke = _doc(id=f"6af62a3a337c881f5e3c8{index:03d}")
+            await self._run(
+                None,
+                AsyncMock(side_effect=_wall(first_window)),
+                doc=woke,
+                tz=_MELBOURNE,
+                notify=notify,
+            )
+            assert len(notify.sent) == 1, (
+                f"after blocked run {index + 1}: {len(notify.sent)} notices"
+            )
+        other_owner = _doc(user_id="6812f0b3c9a14e2b7d5a91d0")
+        await self._run(
+            None,
+            AsyncMock(side_effect=_wall(first_window)),
+            doc=other_owner,
+            tz=_MELBOURNE,
+            notify=notify,
+        )
+        await self._run(
+            None, AsyncMock(side_effect=_wall(next_window)), tz=_MELBOURNE, notify=notify
+        )
+
+        assert len(notify.sent) == 3
+        first, other, renewed = notify.sent
+        assert other.user_id == "6812f0b3c9a14e2b7d5a91d0"
+        assert first.user_id == OWNER_ID
+        assert first.source is NotificationSourceEnum.USAGE_LIMIT
+        assert first.content.title == "Your tracked todos are paused"
+        assert "paused until December 3, when your allowance resets" in first.content.body
+        assert "paused until January 3, when your allowance resets" in renewed.content.body
+
+    async def test_a_wall_that_names_no_reset_fails_loudly_for_its_todo(self):
+        unnamed = CostBudgetExceededException(feature=TRIGGER_TODO_FEATURE_KEY, reset_time=None)
+
+        with pytest.raises(ValueError, match="todo todo-1 without naming when it lifts"):
+            await self._run(None, AsyncMock(side_effect=unnamed))
 
     async def test_the_origin_reaches_the_execution_dispatch(self):
         origin = self._origin()
@@ -1430,6 +1673,28 @@ class TestExecuteTodoWithRetrySuccess:
         assert repaired.await_args.args[1] == next_check
         # The park wrote the retry count with the schedule; no second write follows.
         repo.update.assert_not_awaited()
+
+    @pytest.mark.regression
+    async def test_todos_parked_together_are_spread_out_rather_than_refired_together(self) -> None:
+        """Regression: 119 todos parked in one minute re-fired together nightly, overloading the sidecar."""
+        finished = datetime(2026, 12, 1, 22, 0, 6, tzinfo=UTC)
+        checks: list[datetime] = []
+        for index in range(20):
+            woke = _doc(
+                id=f"6af62a3a337c881f5e3c86{index:02d}",
+                scheduled_at=finished - timedelta(seconds=6),
+                recurrence=None,
+                waiting_on=WaitingOn.EVENT,
+            )
+            with patch(f"{MODULE}.datetime", wraps=datetime) as clock:
+                clock.now.return_value = finished
+                _, repo, _ = await self._run(woke)
+            ((_, payload),) = _schedule_writes(repo)
+            checks.append(payload["scheduled_at"])
+
+        assert min(checks) >= finished + OPEN_STATE_REPAIR_CHECK
+        assert max(checks) - min(checks) >= timedelta(minutes=30)
+        assert len(set(checks)) == len(checks)
 
     async def test_a_one_shot_rescheduled_while_it_ran_keeps_that_schedule_unparked(
         self, repaired: AsyncMock
@@ -2084,8 +2349,10 @@ class TestBuildExecutionPrompt:
         assert todo_prompts.TODO_WAKES_AGAIN_BRIEF in prompt
 
     def test_a_trigger_run_is_told_its_todo_wakes_again(self):
-        origin = TriggerOrigin(subscription_id="sub-1", trigger_name="gmail_new_message")
-        prompt = _prompt(_doc(waiting_on=WaitingOn.EVENT), origin=origin)
+        prompt = _prompt(
+            _doc(waiting_on=WaitingOn.EVENT, trigger_subscriptions=[_live_watch()]),
+            origin=_GMAIL_ORIGIN,
+        )
         assert todo_prompts.TODO_WAKES_AGAIN_BRIEF in prompt
 
     def test_a_run_that_spent_its_check_is_not_told_it_wakes_again(self):
@@ -2109,8 +2376,59 @@ class TestBuildExecutionPrompt:
         assert _rearm(WakeReason.BACKUP_CHECK) in prompt
 
     def test_a_trigger_run_does_not_spend_the_scheduled_check(self):
-        origin = TriggerOrigin(subscription_id="sub-1", trigger_name="gmail_new_message")
-        assert TODO_REARM_TAG not in _prompt(_doc(waiting_on=WaitingOn.EVENT), origin=origin)
+        doc = _doc(waiting_on=WaitingOn.EVENT, trigger_subscriptions=[_live_watch()])
+        assert TODO_REARM_TAG not in _prompt(doc, origin=_GMAIL_ORIGIN)
+
+    @pytest.mark.parametrize(
+        ("origin", "watch"),
+        [
+            (_GMAIL_ORIGIN, _live_watch(expires_at=_DEADLINE, fire_count=1)),
+            (_GMAIL_ORIGIN, None),
+        ],
+        ids=["fired-watch-with-a-deadline", "watch-unsubscribed-before-the-run"],
+    )
+    def test_a_trigger_run_with_no_watch_sure_to_wake_it_must_set_its_next_check(
+        self, origin: TriggerOrigin, watch: TriggerSubscription | None
+    ) -> None:
+        doc = _doc(waiting_on=WaitingOn.EVENT, trigger_subscriptions=[watch] if watch else [])
+
+        prompt = _prompt(doc, origin=origin)
+
+        assert TODO_REARM_BRIEF.format(why=SUBSCRIPTION_ENDING_WAKE_REASON) in prompt
+
+    @pytest.mark.parametrize(
+        ("watch", "rearm"),
+        [
+            (_live_watch(expires_at=_DEADLINE, fire_count=0), False),
+            (_live_watch(max_fires=3, fire_count=2), False),
+            (_live_watch(expires_at=_DEADLINE, fire_count=2), True),
+            (_live_watch(status=TriggerSubscriptionStatus.PAUSED), True),
+            (
+                _live_watch(
+                    status=TriggerSubscriptionStatus.PAUSED, expires_at=_DEADLINE, fire_count=0
+                ),
+                False,
+            ),
+        ],
+        ids=[
+            "unfired-deadline-wakes-at-expiry",
+            "capped-no-deadline",
+            "fired-with-a-deadline",
+            "paused-cannot-fire",
+            "paused-unfired-deadline-still-wakes-at-expiry",
+        ],
+    )
+    def test_a_met_wait_counts_only_a_watch_that_cannot_end_silently(
+        self, watch: TriggerSubscription, rearm: bool
+    ) -> None:
+        origin = TriggerOrigin(
+            subscription_id="w1", trigger_name=WAIT_MET_TRIGGER, payload={"message": "Done."}
+        )
+
+        prompt = _prompt(_doc(trigger_subscriptions=[watch]), origin=origin)
+
+        assert (TODO_REARM_BRIEF.format(why=WAIT_MET_WAKE_REASON) in prompt) is rearm
+        assert (TODO_WAKES_AGAIN_TAG in prompt) is not rearm
 
     @pytest.mark.parametrize(
         ("fields", "reason"),
@@ -2756,25 +3074,15 @@ class _TodoRow:
         self.doc = self.doc.model_copy(update={"scheduled_at": scheduled_at})
 
 
-@pytest.fixture
-async def queue() -> AsyncIterator[ArqRedis]:
-    """Serve a real ArqRedis on fakeredis, so job-id dedupe and the run lock behave as in production."""
-    server = fakeredis.aioredis.FakeRedis()
-    pool = ArqRedis(pool_or_conn=server.connection_pool)
-    with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
-        yield pool
-    await server.aclose()
+async def _queued(arq_queue: ArqRedis) -> list[JobDef]:
+    return sorted(await arq_queue.queued_jobs(), key=lambda job: job.score)
 
 
-async def _queued(queue: ArqRedis) -> list[JobDef]:
-    return sorted(await queue.queued_jobs(), key=lambda job: job.score)
-
-
-async def _fire(queue: ArqRedis, job: JobDef) -> str:
+async def _fire(arq_queue: ArqRedis, job: JobDef) -> str:
     """Run one queued job through the worker envelope, then retire it as ARQ does."""
     result = await arq_task(execute_tracked_todo)({}, *job.args, **job.kwargs)
-    await queue.delete(job_key_prefix + job.job_id)
-    await queue.zrem(default_queue_name, job.job_id)
+    await arq_queue.delete(job_key_prefix + job.job_id)
+    await arq_queue.zrem(default_queue_name, job.job_id)
     return result
 
 
@@ -2800,7 +3108,7 @@ class TestOneRunPerOccurrence:
 
     @pytest.mark.parametrize("drain_first", [False, True], ids=["briefing-first", "drain-first"])
     async def test_a_desk_email_held_overnight_rides_the_morning_run_once(
-        self, queue, fake_redis, drain_first: bool
+        self, arq_queue, fake_redis, drain_first: bool
     ):
         """New mail at 02:30 that can wait is held; the 08:00 briefing answers it, whichever job ARQ starts first."""
         kolkata = Timezone.parse("Asia/Kolkata")
@@ -2858,7 +3166,7 @@ class TestOneRunPerOccurrence:
                 )
                 == 1
             )
-            jobs = await _queued(queue)
+            jobs = await _queued(arq_queue)
         assert {job.score for job in jobs} == {int(morning.timestamp() * 1000)}
         drain, scheduled = sorted(jobs, key=lambda job: "scheduled_for" in job.kwargs)
 
@@ -2868,9 +3176,9 @@ class TestOneRunPerOccurrence:
             patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone="Asia/Kolkata"))),
         ):
             for job in [drain, scheduled] if drain_first else [scheduled, drain]:
-                await _fire(queue, job)
+                await _fire(arq_queue, job)
             leftover = [
-                job for job in await _queued(queue) if job.score <= morning.timestamp() * 1000
+                job for job in await _queued(arq_queue) if job.score <= morning.timestamp() * 1000
             ]
 
         run.assert_awaited_once()
@@ -2878,7 +3186,7 @@ class TestOneRunPerOccurrence:
         assert await fake_redis.llen("trigger_batch:todo:todo-1") == 0
         assert leftover == []
 
-    async def test_a_desk_briefing_counts_the_held_events_it_answers(self, queue, fake_redis):
+    async def test_a_desk_briefing_counts_the_held_events_it_answers(self, arq_queue, fake_redis):
         row = _TodoRow(
             _doc(
                 external_ref=ExternalRef(
@@ -2891,7 +3199,7 @@ class TestOneRunPerOccurrence:
         for message_id in ("m-1", "m-2"):
             held = _GMAIL_ORIGIN.model_copy(update={"payload": {"message_id": message_id}})
             await fake_redis.rpush("trigger_batch:todo:todo-1", held.model_dump_json())
-        (scheduled,) = await _queued(queue)
+        (scheduled,) = await _queued(arq_queue)
 
         # The task's own arguments; the envelope's are not this run's to read.
         task_kwargs = {k: v for k, v in scheduled.kwargs.items() if not k.startswith("_")}
@@ -2902,26 +3210,28 @@ class TestOneRunPerOccurrence:
         assert wide["trigger_events_answered"] == 2
         assert await fake_redis.llen("trigger_batch:todo:todo-1") == 0
 
-    async def test_a_scheduled_run_leaves_held_payloads_for_their_own_run(self, queue, fake_redis):
+    async def test_a_scheduled_run_leaves_held_payloads_for_their_own_run(
+        self, arq_queue, fake_redis
+    ):
         """Only a desk reads what changed itself; another todo's held event is its run's content."""
         row = _TodoRow(_doc())
         await tracked_todo_service.schedule_execution("todo-1", row.doc.scheduled_at)
         await fake_redis.rpush("trigger_batch:todo:todo-1", _GMAIL_ORIGIN.model_dump_json())
-        (scheduled,) = await _queued(queue)
+        (scheduled,) = await _queued(arq_queue)
 
         with self._worker(row):
-            assert await _fire(queue, scheduled) == "success:todo-1"
+            assert await _fire(arq_queue, scheduled) == "success:todo-1"
 
         assert await fake_redis.llen("trigger_batch:todo:todo-1") == 1
 
     async def test_a_todo_resumed_after_resubscribing_runs_its_missed_occurrence_once(
-        self, queue, account
+        self, arq_queue, account
     ):
         due = datetime.now(UTC) - timedelta(hours=3)
         row = _TodoRow(_doc(scheduled_at=due))
         row.find_paused_for_reason = AsyncMock(side_effect=lambda *_: [row.doc])
         await tracked_todo_service.schedule_execution("todo-1", due)
-        (blocked,) = await _queued(queue)
+        (blocked,) = await _queued(arq_queue)
         account.paid.return_value = False
 
         with (
@@ -2929,19 +3239,19 @@ class TestOneRunPerOccurrence:
             patch(f"{MODULE}.capture_paywall_block"),
             patch("app.services.tracked_todo_service.todo_repository", row),
         ):
-            assert await _fire(queue, blocked) == "paused:todo-1 (subscription required)"
+            assert await _fire(arq_queue, blocked) == "paused:todo-1 (subscription required)"
             account.paid.return_value = True
             resumed = await tracked_todo_service.resume_paused_for(
                 OWNER_ID, DeactivationReason.SUBSCRIPTION_LAPSED
             )
-            results = [await _fire(queue, job) for job in await _queued(queue)]
+            results = [await _fire(arq_queue, job) for job in await _queued(arq_queue)]
 
         assert resumed == 1
         assert results == ["success:todo-1"]
         run.assert_awaited_once()
 
     async def test_a_resume_while_the_occurrence_is_still_queued_adds_no_second_run(
-        self, queue, account
+        self, arq_queue, account
     ):
         later = datetime.now(UTC) + timedelta(hours=1)
         row = _TodoRow(_doc(scheduled_at=later, pause_reason="subscription_lapsed"))
@@ -2955,9 +3265,9 @@ class TestOneRunPerOccurrence:
 
         assert resumed == 1
         assert row.doc.pause_reason is None
-        assert len(await _queued(queue)) == 1
+        assert len(await _queued(arq_queue)) == 1
 
-    async def test_a_job_left_behind_by_a_reschedule_does_not_run(self, queue):
+    async def test_a_job_left_behind_by_a_reschedule_does_not_run(self, arq_queue):
         armed = datetime.now(UTC)
         row = _TodoRow(_doc(scheduled_at=armed))
         await tracked_todo_service.schedule_execution("todo-1", armed)
@@ -2965,14 +3275,14 @@ class TestOneRunPerOccurrence:
         row.move(moved)
         await tracked_todo_service.schedule_execution("todo-1", moved)
 
-        old_job, _moved_job = await _queued(queue)
+        old_job, _moved_job = await _queued(arq_queue)
         with self._worker(row) as run:
-            result = await _fire(queue, old_job)
+            result = await _fire(arq_queue, old_job)
 
         assert result == "stale_occurrence:todo-1"
         run.assert_not_awaited()
 
-    async def test_moving_a_todo_earlier_never_lets_the_old_job_run_it(self, queue):
+    async def test_moving_a_todo_earlier_never_lets_the_old_job_run_it(self, arq_queue):
         """The earlier time's own fire was skipped under a trigger run; the old job must not stand in for it."""
         old = datetime.now(UTC)
         row = _TodoRow(_doc(scheduled_at=old))
@@ -2981,17 +3291,17 @@ class TestOneRunPerOccurrence:
         row.move(earlier)
         await tracked_todo_service.schedule_execution("todo-1", earlier)
 
-        earlier_job, old_job = await _queued(queue)
+        earlier_job, old_job = await _queued(arq_queue)
         with self._worker(row) as run:
-            await queue.set(_LOCK_KEY, "1")
-            assert await _fire(queue, earlier_job) == "skipped:todo-1 (lock held)"
-            await queue.delete(_LOCK_KEY)
-            result = await _fire(queue, old_job)
+            await arq_queue.set(_LOCK_KEY, "1")
+            assert await _fire(arq_queue, earlier_job) == "skipped:todo-1 (lock held)"
+            await arq_queue.delete(_LOCK_KEY)
+            result = await _fire(arq_queue, old_job)
 
         assert result == "stale_occurrence:todo-1"
         run.assert_not_awaited()
 
-    async def test_the_safety_net_adds_no_job_for_a_run_already_queued(self, queue):
+    async def test_the_safety_net_adds_no_job_for_a_run_already_queued(self, arq_queue):
         due = datetime.now(UTC) - timedelta(seconds=1)
         row = _TodoRow(_doc(scheduled_at=due))
         await tracked_todo_service.schedule_execution("todo-1", due)
@@ -3000,20 +3310,20 @@ class TestOneRunPerOccurrence:
             result = await safety_net_check_orphaned_todos({})
 
         assert result == "re_enqueued:0 skipped:1"
-        assert len(await _queued(queue)) == 1
+        assert len(await _queued(arq_queue)) == 1
 
-    async def test_the_safety_net_recovers_a_todo_whose_job_was_lost(self, queue):
+    async def test_the_safety_net_recovers_a_todo_whose_job_was_lost(self, arq_queue):
         row = _TodoRow(_doc(scheduled_at=datetime.now(UTC) - timedelta(minutes=45)))
 
         with self._worker(row) as run:
             assert await safety_net_check_orphaned_todos({}) == "re_enqueued:1 skipped:0"
-            (job,) = await _queued(queue)
-            result = await _fire(queue, job)
+            (job,) = await _queued(arq_queue)
+            result = await _fire(arq_queue, job)
 
         assert result == "success:todo-1"
         run.assert_awaited_once()
 
-    async def test_a_trigger_run_keeps_the_todos_pending_scheduled_run(self, queue):
+    async def test_a_trigger_run_keeps_the_todos_pending_scheduled_run(self, arq_queue):
         """A watched one-shot due Friday that fired Wednesday still has to run Friday."""
         friday = datetime.now(UTC) + timedelta(days=2)
         row = _TodoRow(_doc(scheduled_at=friday))
@@ -3022,14 +3332,14 @@ class TestOneRunPerOccurrence:
         with self._worker(row) as run:
             assert await arq_task(execute_tracked_todo)({}, "todo-1", _TRIGGER) == "success:todo-1"
             assert row.doc.scheduled_at == friday
-            (job,) = await _queued(queue)
+            (job,) = await _queued(arq_queue)
             with patch(f"{MODULE}.datetime", wraps=datetime) as clock:
                 clock.now.return_value = friday
-                assert await _fire(queue, job) == "success:todo-1"
+                assert await _fire(arq_queue, job) == "success:todo-1"
 
         assert run.await_count == 2
 
-    async def test_a_trigger_run_does_not_advance_the_recurrence(self, queue):
+    async def test_a_trigger_run_does_not_advance_the_recurrence(self, arq_queue):
         next_run = datetime.now(UTC) + timedelta(minutes=30)
         row = _TodoRow(_doc(scheduled_at=next_run, recurrence="every_1h"))
         await tracked_todo_service.schedule_execution("todo-1", next_run)
@@ -3038,9 +3348,11 @@ class TestOneRunPerOccurrence:
             await arq_task(execute_tracked_todo)({}, "todo-1", _TRIGGER)
 
         assert row.doc.scheduled_at == next_run
-        assert len(await _queued(queue)) == 1
+        assert len(await _queued(arq_queue)) == 1
 
-    async def test_an_hourly_todo_stays_one_chain_through_stray_and_triggered_fires(self, queue):
+    async def test_an_hourly_todo_stays_one_chain_through_stray_and_triggered_fires(
+        self, arq_queue
+    ):
         start = datetime.now(UTC)
         row = _TodoRow(_doc(scheduled_at=start, recurrence="every_1h"))
         await tracked_todo_service.schedule_execution("todo-1", start)
@@ -3049,60 +3361,60 @@ class TestOneRunPerOccurrence:
         with self._worker(row) as run, patch(f"{MODULE}.datetime", wraps=datetime) as clock:
             for hour in range(3):
                 clock.now.return_value = start + timedelta(hours=hour)
-                for job in await _queued(queue):
-                    await _fire(queue, job)
+                for job in await _queued(arq_queue):
+                    await _fire(arq_queue, job)
                 await arq_task(execute_tracked_todo)({}, "todo-1", _TRIGGER)
-                assert len(await _queued(queue)) == 1
+                assert len(await _queued(arq_queue)) == 1
 
         # One scheduled and one triggered run an hour; the stray job never ran.
         assert run.await_count == 6
 
-    async def test_a_retry_is_the_one_job_for_its_backoff_slot(self, queue):
+    async def test_a_retry_is_the_one_job_for_its_backoff_slot(self, arq_queue):
         due = datetime.now(UTC) - timedelta(seconds=1)
         row = _TodoRow(_doc(scheduled_at=due))
         await tracked_todo_service.schedule_execution("todo-1", due)
-        (first,) = await _queued(queue)
+        (first,) = await _queued(arq_queue)
 
         with self._worker(row, AsyncMock(side_effect=[RuntimeError("boom"), None])) as run:
-            assert await _fire(queue, first) == "retry:todo-1 (attempt 1)"
+            assert await _fire(arq_queue, first) == "retry:todo-1 (attempt 1)"
             with patch(f"{MODULE}.datetime", wraps=datetime) as clock:
                 clock.now.return_value = row.doc.scheduled_at + timedelta(seconds=1)
                 await safety_net_check_orphaned_todos({})
-            (retry,) = await _queued(queue)
-            result = await _fire(queue, retry)
+            (retry,) = await _queued(arq_queue)
+            result = await _fire(arq_queue, retry)
 
         assert result == "success:todo-1"
         assert run.await_count == 2
 
     async def test_a_delivered_run_is_not_rerun_when_its_next_occurrence_cannot_be_queued(
-        self, queue, activity
+        self, arq_queue, activity
     ):
         """The advance is saved before the enqueue fails, so the safety net picks the next run up."""
         start = datetime.now(UTC)
         row = _TodoRow(_doc(scheduled_at=start, recurrence="every_1h"))
         await tracked_todo_service.schedule_execution("todo-1", start)
-        (job,) = await _queued(queue)
+        (job,) = await _queued(arq_queue)
         redis_down = AsyncMock(side_effect=RedisConnectionError("redis down"))
 
         with (
             self._worker(row) as run,
-            patch.object(queue, "enqueue_job", redis_down),
+            patch.object(arq_queue, "enqueue_job", redis_down),
             pytest.raises(RedisConnectionError),
         ):
-            await _fire(queue, job)
+            await _fire(arq_queue, job)
 
         run.assert_awaited_once()
         assert row.doc.gaia_retry_count == 0
         assert row.doc.scheduled_at >= start + timedelta(hours=1)
         assert TodoActivityEvent.RETRY_SCHEDULED not in [event for event, _ in _recorded(activity)]
 
-    async def test_a_reschedule_landing_after_the_stamp_check_keeps_the_new_time(self, queue):
+    async def test_a_reschedule_landing_after_the_stamp_check_keeps_the_new_time(self, arq_queue):
         """Past the check the run is in flight, as if the reschedule came mid-run: the new time still runs once."""
         armed = datetime.now(UTC)
         moved = armed + timedelta(hours=2)
         row = _TodoRow(_doc(scheduled_at=armed))
         await tracked_todo_service.schedule_execution("todo-1", armed)
-        (job,) = await _queued(queue)
+        (job,) = await _queued(arq_queue)
 
         async def reschedule_meanwhile(user_id: str) -> AuthenticatedUser:
             row.move(moved)
@@ -3113,21 +3425,21 @@ class TestOneRunPerOccurrence:
             self._worker(row) as run,
             patch(LOAD_USER, AsyncMock(side_effect=reschedule_meanwhile)),
         ):
-            assert await _fire(queue, job) == "success:todo-1"
+            assert await _fire(arq_queue, job) == "success:todo-1"
             assert row.doc.scheduled_at == moved
-            (moved_job,) = await _queued(queue)
+            (moved_job,) = await _queued(arq_queue)
             with patch(f"{MODULE}.datetime", wraps=datetime) as clock:
                 clock.now.return_value = moved
-                assert await _fire(queue, moved_job) == "success:todo-1"
+                assert await _fire(arq_queue, moved_job) == "success:todo-1"
 
         assert run.await_count == 2
         # Neither run set a next step, so the second one's check was parked for tomorrow.
-        (parked_job,) = await _queued(queue)
+        (parked_job,) = await _queued(arq_queue)
         assert parked_job.job_id != moved_job.job_id
         assert row.doc.waiting_on is WaitingOn.UNPLANNED
-        assert row.doc.scheduled_at == moved + OPEN_STATE_REPAIR_CHECK
+        assert row.doc.scheduled_at == open_state.parked_check_at("todo-1", moved)
 
-    async def test_a_trigger_retry_landing_on_a_scheduled_run_keeps_its_own_job(self, queue):
+    async def test_a_trigger_retry_landing_on_a_scheduled_run_keeps_its_own_job(self, arq_queue):
         """A triggered retry is no scheduled occurrence, so that occurrence's job id must not absorb it."""
         now = datetime.now(UTC)
         scheduled = now + RETRY_BACKOFF[0]
@@ -3140,7 +3452,7 @@ class TestOneRunPerOccurrence:
             result = await arq_task(execute_tracked_todo)({}, "todo-1", _TRIGGER)
 
         assert result == "retry:todo-1 (attempt 1)"
-        jobs = await _queued(queue)
+        jobs = await _queued(arq_queue)
         assert len(jobs) == 2
         assert [job for job in jobs if _TRIGGER in job.args]
         assert row.doc.scheduled_at == scheduled
@@ -3218,17 +3530,19 @@ class TestTriggerEventsCoalesce:
     def _prompts(run: AsyncMock) -> list[str]:
         return [call.args[0].task for call in run.await_args_list]
 
-    async def test_a_second_reply_inside_the_window_gets_a_follow_up_run(self, queue, fake_redis):
+    async def test_a_second_reply_inside_the_window_gets_a_follow_up_run(
+        self, arq_queue, fake_redis
+    ):
         row = _TodoRow(_watching())
 
         with self._live(row) as run:
             assert await self._reply(1) == 1
-            (first,) = await _queued(queue)
-            assert await _fire(queue, first) == "success:todo-1"
+            (first,) = await _queued(arq_queue)
+            assert await _fire(arq_queue, first) == "success:todo-1"
             assert await self._reply(2) == 1
-            (follow_up,) = await _queued(queue)
+            (follow_up,) = await _queued(arq_queue)
             window_left_ms = follow_up.score - datetime.now(UTC).timestamp() * 1000
-            assert await _fire(queue, follow_up) == "success:todo-1"
+            assert await _fire(arq_queue, follow_up) == "success:todo-1"
 
         first_prompt, second_prompt = self._prompts(run)
         assert '"m-1"' in first_prompt
@@ -3238,9 +3552,11 @@ class TestTriggerEventsCoalesce:
         # The follow-up waits out the window the first run opened: one run per window.
         assert window_left_ms > 890_000
         assert self.budget.await_count == 2
-        assert await _queued(queue) == []
+        assert await _queued(arq_queue) == []
 
-    async def test_a_reply_landing_mid_run_is_delivered_to_the_next_run(self, queue, fake_redis):
+    async def test_a_reply_landing_mid_run_is_delivered_to_the_next_run(
+        self, arq_queue, fake_redis
+    ):
         row = _TodoRow(_watching())
         replied: list[int] = []
 
@@ -3250,16 +3566,16 @@ class TestTriggerEventsCoalesce:
 
         with self._live(row, AsyncMock(side_effect=reply_lands_mid_run)) as run:
             await self._reply(1)
-            (first,) = await _queued(queue)
-            await _fire(queue, first)
-            (follow_up,) = await _queued(queue)
-            await _fire(queue, follow_up)
+            (first,) = await _queued(arq_queue)
+            await _fire(arq_queue, first)
+            (follow_up,) = await _queued(arq_queue)
+            await _fire(arq_queue, follow_up)
 
         assert replied == [1]
         _, second_prompt = self._prompts(run)
         assert '"m-2"' in second_prompt
 
-    async def test_a_drain_run_names_every_event_it_carries(self, queue, fake_redis, activity):
+    async def test_a_drain_run_names_every_event_it_carries(self, arq_queue, fake_redis, activity):
         window = occurrence_stamp(datetime.now(UTC))
         for subscription_id, trigger_name in (
             ("sub-1", "gmail_new_message"),
@@ -3283,7 +3599,7 @@ class TestTriggerEventsCoalesce:
         assert started[0].startswith("run on 3 events (gmail_email_sent, gmail_new_message) ")
 
     async def test_a_drain_run_for_a_superseded_window_waits_for_the_open_one(
-        self, queue, fake_redis
+        self, arq_queue, fake_redis
     ):
         """A run since opened a later window; draining now would give the todo two runs in it."""
         now = occurrence_stamp(datetime.now(UTC))
@@ -3298,30 +3614,30 @@ class TestTriggerEventsCoalesce:
         assert result == f"deferred:todo-1 (trigger window open until {now + 600})"
         assert wide["trigger_window"] == now - 900
         run.assert_not_awaited()
-        (drain,) = await _queued(queue)
+        (drain,) = await _queued(arq_queue)
         assert drain.job_id == f"trigger_batch:todo:todo-1:{now + 600}"
         assert await fake_redis.llen("trigger_batch:todo:todo-1") == 1
 
     async def test_a_window_that_cannot_be_opened_still_runs_the_events_it_drained(
-        self, queue, fake_redis
+        self, arq_queue, fake_redis
     ):
         """The drain run has already taken the held reply off Redis; failing here would lose it."""
         row = _TodoRow(_watching())
 
         with self._live(row) as run:
             await self._reply(1)
-            (first,) = await _queued(queue)
-            await _fire(queue, first)
+            (first,) = await _queued(arq_queue)
+            await _fire(arq_queue, first)
             await self._reply(2)
-            (follow_up,) = await _queued(queue)
+            (follow_up,) = await _queued(arq_queue)
             with patch.object(fake_redis, "set", AsyncMock(side_effect=RedisError("reset"))):
-                assert await _fire(queue, follow_up) == "success:todo-1"
+                assert await _fire(arq_queue, follow_up) == "success:todo-1"
 
         _, second_prompt = self._prompts(run)
         assert '"m-2"' in second_prompt
 
     async def test_a_fire_that_keeps_finding_the_todo_mid_run_is_still_delivered(
-        self, queue, fake_redis
+        self, arq_queue, fake_redis
     ):
         """With no window each reply fires at once; one that finds the first run going must wait for it, however long."""
         row = _TodoRow(_watching(cooldown_seconds=0))
@@ -3334,36 +3650,38 @@ class TestTriggerEventsCoalesce:
             await self._reply(2)
             # Every job that comes due while the first run holds the lock, however many.
             for _ in range(6):
-                jobs = [job for job in await _queued(queue) if job.job_id not in running]
+                jobs = [job for job in await _queued(arq_queue) if job.job_id not in running]
                 if not jobs:
                     break
-                mid_run_results.append(await _fire(queue, jobs[0]))
+                mid_run_results.append(await _fire(arq_queue, jobs[0]))
 
         with self._live(row, AsyncMock(side_effect=second_reply_fires_mid_run)) as run:
             await self._reply(1)
-            (first,) = await _queued(queue)
+            (first,) = await _queued(arq_queue)
             running.append(first.job_id)
-            await _fire(queue, first)
-            for job in await _queued(queue):
-                await _fire(queue, job)
+            await _fire(arq_queue, first)
+            for job in await _queued(arq_queue):
+                await _fire(arq_queue, job)
 
         assert mid_run_results
         assert len(self._prompts(run)) == 2
         assert '"m-2"' in self._prompts(run)[1]
-        assert await _queued(queue) == []
+        assert await _queued(arq_queue) == []
 
-    async def test_a_burst_past_the_cap_keeps_the_newest_and_logs_the_drop(self, queue, fake_redis):
+    async def test_a_burst_past_the_cap_keeps_the_newest_and_logs_the_drop(
+        self, arq_queue, fake_redis
+    ):
         row = _TodoRow(_watching())
         burst = MAX_TRIGGER_BATCH_EVENTS + 1
 
         with self._live(row) as run:
             await self._reply(0)
-            (first,) = await _queued(queue)
-            await _fire(queue, first)
+            (first,) = await _queued(arq_queue)
+            await _fire(arq_queue, first)
             async with captured_wide_event() as event:
                 fired = [await self._reply(n) for n in range(1, burst + 1)]
-            (follow_up,) = await _queued(queue)
-            await _fire(queue, follow_up)
+            (follow_up,) = await _queued(arq_queue)
+            await _fire(arq_queue, follow_up)
 
         assert fired == [1] * burst
         (full,) = [w for w in event["warnings"] if w["msg"] == _BATCH_FULL]
@@ -3375,13 +3693,15 @@ class TestTriggerEventsCoalesce:
         assert '"m-2"' in second_prompt
         assert f'"m-{burst}"' in second_prompt
 
-    async def _fire_due(self, queue: ArqRedis) -> list[str]:
+    async def _fire_due(self, arq_queue: ArqRedis) -> list[str]:
         """Fire every job due within the second, as a worker would while the lock is still held."""
         due_ms = (datetime.now(UTC) + timedelta(seconds=1)).timestamp() * 1000
-        return [await _fire(queue, job) for job in await _queued(queue) if job.score <= due_ms]
+        return [
+            await _fire(arq_queue, job) for job in await _queued(arq_queue) if job.score <= due_ms
+        ]
 
     async def test_a_reply_held_while_an_approval_resume_runs_is_delivered_after_it(
-        self, queue, fake_redis
+        self, arq_queue, fake_redis
     ) -> None:
         """Regression: a resume released the lock without scheduling a drain, stranding the reply."""
         row = _TodoRow(_watching(cooldown_seconds=0))
@@ -3392,18 +3712,18 @@ class TestTriggerEventsCoalesce:
                 return
             await self._reply(1)
             for _ in range(3):
-                during_resume.extend(await self._fire_due(queue))
+                during_resume.extend(await self._fire_due(arq_queue))
 
         with self._live(row, AsyncMock(side_effect=reply_lands_during_the_resume)) as run:
             await resume_tracked_todo({}, "todo-1", "conv-parked", "ap_1", "Send briefing")
-            after_resume = await self._fire_due(queue)
+            after_resume = await self._fire_due(arq_queue)
 
         assert during_resume == ["held:todo-1 (lock held)", "skipped:todo-1 (lock held)"]
         assert after_resume == ["success:todo-1"]
         assert '"m-1"' in self._prompts(run)[1]
 
     async def test_a_first_reply_finding_a_scheduled_run_runs_right_after_it(
-        self, queue, fake_redis
+        self, arq_queue, fake_redis
     ) -> None:
         """Regression: the reply's unstarted window held it the full cooldown behind a run that was not its own."""
         row = _TodoRow(_watching().model_copy(update={"scheduled_at": datetime.now(UTC)}))
@@ -3413,11 +3733,11 @@ class TestTriggerEventsCoalesce:
             if during_run:
                 return
             await self._reply(1)
-            during_run.extend(await self._fire_due(queue))
+            during_run.extend(await self._fire_due(arq_queue))
 
         with self._live(row, AsyncMock(side_effect=reply_lands_during_the_scheduled_run)) as run:
             assert await execute_tracked_todo({}, "todo-1") == "success:todo-1"
-            after_run = await self._fire_due(queue)
+            after_run = await self._fire_due(arq_queue)
             window_end = await fake_redis.get("todo_trigger_window:todo-1")
 
         assert during_run[0] == "held:todo-1 (lock held)"
@@ -3520,7 +3840,7 @@ class TestQuietHoursHoldAGatedTodosWindow:
     )
     async def test_what_the_window_holds_at_night_runs_when_quiet_hours_end(
         self,
-        queue: ArqRedis,
+        arq_queue: ArqRedis,
         fake_redis: fakeredis.aioredis.FakeRedis,
         gate: TriggerGate | None,
         replies: dict[datetime, int],
@@ -3535,12 +3855,12 @@ class TestQuietHoursHoldAGatedTodosWindow:
             )
 
         with self._live(row, started):
-            await live_through(queue, list(replies), reply, lambda job: _fire(queue, job))
+            await live_through(arq_queue, list(replies), reply, lambda job: _fire(arq_queue, job))
 
         assert started == runs
 
     async def test_a_window_holding_an_urgent_reply_still_drains_at_night(
-        self, queue: ArqRedis
+        self, arq_queue: ArqRedis
     ) -> None:
         """An urgent reply that found a run going waits only for the window, as by day."""
         todo = _hourly_watch(_ANSWERED)
@@ -3556,8 +3876,8 @@ class TestQuietHoursHoldAGatedTodosWindow:
         with self._live(_TodoRow(todo), started), time_machine.travel(night, tick=False):
             # How an urgent reply lands on the batch: the lock was held when it fired.
             assert await buffer_todo_trigger_event("todo-1", urgent)
-            (drain,) = await _queued(queue)
-            result = await _fire(queue, drain)
+            (drain,) = await _queued(arq_queue)
+            result = await _fire(arq_queue, drain)
 
         assert result == "success:todo-1"
         assert started == [(night, ["m-1"])]
@@ -3713,6 +4033,58 @@ class TestExecuteOnExecutor:
             kind=TodoWakeKind.TRIGGER,
             trigger_names=["gmail_email_sent", "gmail_new_message"],
             approval_summary=None,
+        )
+
+    async def test_an_expired_watch_says_which_watch_ended(self):
+        p1, p2, p3 = self._patches()
+        with p1, p2, p3:
+            await _execute_on_executor(
+                _doc(),
+                user_tz=Timezone.utc(),
+                user_data=AuthenticatedUser(user_id=OWNER_ID),
+                origin=_EXPIRED_ORIGIN,
+            )
+
+        assert self._request().todo_run.wake == TodoRunWake(
+            kind=TodoWakeKind.WATCH_EXPIRED,
+            trigger_names=["gmail_new_message"],
+            approval_summary=None,
+        )
+
+    async def test_a_met_wait_names_its_own_trigger(self):
+        wait = TriggerOrigin(
+            subscription_id="w1", trigger_name=WAIT_MET_TRIGGER, payload={"message": "Done."}
+        )
+        p1, p2, p3 = self._patches()
+        with p1, p2, p3:
+            await _execute_on_executor(
+                _doc(),
+                user_tz=Timezone.utc(),
+                user_data=AuthenticatedUser(user_id=OWNER_ID),
+                origin=wait,
+            )
+
+        assert self._request().todo_run.wake == TodoRunWake(
+            kind=TodoWakeKind.TRIGGER, trigger_names=[WAIT_MET_TRIGGER], approval_summary=None
+        )
+
+    @pytest.mark.parametrize("expiry_first", [True, False], ids=["expiry-woke-it", "expiry-held"])
+    async def test_an_expiry_held_with_an_event_names_only_the_event(self, expiry_first: bool):
+        wakes = (
+            [_EXPIRED_ORIGIN, _GMAIL_ORIGIN] if expiry_first else [_GMAIL_ORIGIN, _EXPIRED_ORIGIN]
+        )
+        p1, p2, p3 = self._patches()
+        with p1, p2, p3:
+            await _execute_on_executor(
+                _doc(),
+                user_tz=Timezone.utc(),
+                user_data=AuthenticatedUser(user_id=OWNER_ID),
+                origin=wakes[0],
+                coalesced=wakes[1:],
+            )
+
+        assert self._request().todo_run.wake == TodoRunWake(
+            kind=TodoWakeKind.TRIGGER, trigger_names=["gmail_new_message"], approval_summary=None
         )
 
     async def test_a_triggered_run_is_attributed_to_its_trigger(self):

@@ -7,7 +7,7 @@ already took them. A gated workflow's batch never drains inside the user's
 quiet hours: it waits for their end, and one run there takes every event.
 """
 
-from collections.abc import AsyncIterator, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
@@ -17,7 +17,6 @@ from zoneinfo import ZoneInfo
 from arq.connections import ArqRedis
 from arq.constants import default_queue_name, job_key_prefix
 from arq.jobs import JobDef
-import fakeredis.aioredis
 import httpx
 import pytest
 
@@ -29,7 +28,6 @@ from app.models.trigger_gate_models import AuthoredGate, TriggerGate
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
 from app.services.triggers.handlers.gmail import GmailTriggerHandler
-from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import Timezone
 from app.workers.task_envelope import arq_task
 from app.workers.tasks.workflow_tasks import execute_workflow_by_id
@@ -292,16 +290,6 @@ class _Inbox(GmailTriggerHandler):
         self, event_type: str, trigger_id: str, data: dict[str, object]
     ) -> list[Workflow]:
         return [self._workflow]
-
-
-@pytest.fixture
-async def arq_queue() -> AsyncIterator[ArqRedis]:
-    """Serve a real ArqRedis on fakeredis, so job-id dedupe and each job's time are as in production."""
-    server = fakeredis.aioredis.FakeRedis()
-    pool = ArqRedis(pool_or_conn=server.connection_pool)
-    with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
-        yield pool
-    await server.aclose()
 
 
 @contextmanager

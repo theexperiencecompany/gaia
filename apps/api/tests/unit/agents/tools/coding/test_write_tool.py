@@ -259,6 +259,7 @@ async def test_artifact_publish_failure_propagates() -> None:
 # --- tracked-todo routing ---------------------------------------------------- #
 
 TASK_REL = "gaia-tasks/fix-the-thing-10e407/canvas.md"
+WRITER = gaia_task_files.NoteWriter(user_id=USER_ID, background=False)
 TASK_ABS = f"/workspace/{TASK_REL}"
 
 
@@ -269,10 +270,10 @@ async def test_write_task_file_emits_and_reports_exact_payloads() -> None:
         patch(f"{MODULE}.safe_emit") as mock_emit,
         patch(f"{MODULE}.log") as mock_log,
     ):
-        out = await _write_task_file(task_ref, USER_ID, "hello", TASK_ABS, 5, SESSION_ID)
+        out = await _write_task_file(task_ref, WRITER, "hello", TASK_ABS, 5, SESSION_ID)
 
     assert out == f"Wrote 5 bytes to {TASK_ABS}"
-    mock_write.assert_awaited_once_with(task_ref, USER_ID, "hello")
+    mock_write.assert_awaited_once_with(task_ref, WRITER, "hello")
     mock_log.set.assert_called_once_with(write_via="todo_document")
     mock_emit.assert_called_once_with(
         {"file_data": {"operation": "write", "path": TASK_ABS, "size_bytes": 5}},
@@ -288,17 +289,17 @@ async def test_maybe_write_task_file_resolves_and_forwards_exact_args() -> None:
         ) as mock_resolve,
         patch(f"{MODULE}._write_task_file", AsyncMock(return_value="ok")) as mock_task_write,
     ):
-        out = await _maybe_write_task_file(TASK_REL, USER_ID, "body", TASK_ABS, 7, SESSION_ID)
+        out = await _maybe_write_task_file(TASK_REL, WRITER, "body", TASK_ABS, 7, SESSION_ID)
 
     assert out == "ok"
     mock_resolve.assert_awaited_once_with(TASK_REL, USER_ID)
-    mock_task_write.assert_awaited_once_with(task_ref, USER_ID, "body", TASK_ABS, 7, SESSION_ID)
+    mock_task_write.assert_awaited_once_with(task_ref, WRITER, "body", TASK_ABS, 7, SESSION_ID)
 
 
 async def test_maybe_write_task_file_refuses_unknown_task_path_exactly() -> None:
     rel = "gaia-tasks/random.txt"
     with patch(f"{MODULE}.gaia_task_files.resolve", AsyncMock(return_value=None)):
-        out = await _maybe_write_task_file(rel, USER_ID, "x", f"/workspace/{rel}", 1, None)
+        out = await _maybe_write_task_file(rel, WRITER, "x", f"/workspace/{rel}", 1, None)
 
     assert out == (
         f"Error: {rel} is not an editable notes file. Only canvas.md, activity.md, "
@@ -313,7 +314,7 @@ async def test_maybe_write_task_file_reports_lost_revision_exactly() -> None:
             f"{MODULE}._write_task_file", AsyncMock(side_effect=gaia_task_files.NoteConflictError)
         ),
     ):
-        out = await _maybe_write_task_file(TASK_REL, USER_ID, "x", TASK_ABS, 1, None)
+        out = await _maybe_write_task_file(TASK_REL, WRITER, "x", TASK_ABS, 1, None)
 
     assert out == "Error: notes changed concurrently; read the file again and retry the write."
 
@@ -326,7 +327,7 @@ async def test_maybe_write_task_file_logs_unexpected_failure_exactly() -> None:
         ),
         patch(f"{MODULE}.log") as mock_log,
     ):
-        out = await _maybe_write_task_file(TASK_REL, USER_ID, "x", TASK_ABS, 1, None)
+        out = await _maybe_write_task_file(TASK_REL, WRITER, "x", TASK_ABS, 1, None)
 
     assert out == "Error writing todo notes: mongo down"
     mock_log.error.assert_called_once_with(
@@ -347,5 +348,28 @@ async def test_write_forwards_exact_args_to_task_file_router() -> None:
         await write.ainvoke({"path": "scratch/notes.md", "content": content}, config=CONFIG)
 
     mock_router.assert_awaited_once_with(
-        "sessions/conv-1/scratch/notes.md", USER_ID, content, SCRATCH_PATH, 2, SESSION_ID
+        "sessions/conv-1/scratch/notes.md", WRITER, content, SCRATCH_PATH, 2, SESSION_ID
+    )
+
+
+async def test_a_background_run_writes_its_notes_as_a_background_writer() -> None:
+    """The Standing-rules guard keys on this: a background run has no user in it."""
+    background: RunnableConfig = {
+        "configurable": {
+            "user_id": USER_ID,
+            "conversation_id": SESSION_ID,
+            "execution_mode": "background",
+        },
+        "metadata": {"user_id": USER_ID, "conversation_id": SESSION_ID},
+    }
+    with patch(f"{MODULE}._maybe_write_task_file", AsyncMock(return_value="ok")) as mock_router:
+        await write.ainvoke({"path": "scratch/notes.md", "content": "hi"}, config=background)
+
+    mock_router.assert_awaited_once_with(
+        "sessions/conv-1/scratch/notes.md",
+        gaia_task_files.NoteWriter(user_id=USER_ID, background=True),
+        "hi",
+        SCRATCH_PATH,
+        2,
+        SESSION_ID,
     )

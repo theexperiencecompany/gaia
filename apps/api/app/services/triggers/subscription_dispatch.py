@@ -50,6 +50,8 @@ from app.services.todo_activity import record_todo_activity
 from app.services.todos.todo_notifications import todo_redirect_action
 from app.services.tracked_todo_service import tracked_todo_service
 from app.services.triggers.condition_matching import conditions_match
+from app.services.triggers.subscription_lifetime import claim_fire, release_fire
+from app.services.triggers.subscription_service import unregister_subscription
 from app.services.triggers.todo_trigger_window import (
     TODO_TRIGGER_WINDOW_CLAIMED,
     buffer_todo_trigger_event,
@@ -154,6 +156,32 @@ def _tracked_threads(todo: TodoDocument, subscription: TriggerSubscription) -> f
     return frozenset(pinned)
 
 
+def _event_matches(
+    subscription: TriggerSubscription,
+    trigger_name: str,
+    trigger_id: str | None,
+    payload: dict[str, object],
+) -> bool:
+    """Whether a live subscription wants this event: trigger, instance, account and conditions."""
+    # A resource-scoped subscription must only fire for one of the instances it
+    # registered — without this gate, an event from one resource would fire a
+    # todo subscribed to a different one. Account-level subscriptions register no instance.
+    return (
+        subscription.trigger_name == trigger_name
+        and (
+            not subscription.composio_trigger_ids or trigger_id in subscription.composio_trigger_ids
+        )
+        and subscription.status is TriggerSubscriptionStatus.ACTIVE
+        # Before the gate, which can cost a model call: a past deadline is the expiry job's to end.
+        and not subscription.expired(datetime.now(UTC))
+        and (
+            subscription.account_id is None
+            or payload.get(EVENT_ACCOUNT_ID_KEY) == subscription.account_id
+        )
+        and conditions_match(trigger_name, subscription.conditions, payload, subscription.match)
+    )
+
+
 async def _fire_if_matching(
     todo: TodoDocument,
     subscription: TriggerSubscription,
@@ -162,21 +190,7 @@ async def _fire_if_matching(
     payload: dict[str, object],
 ) -> bool:
     """Gate one subscription on trigger, instance, status, conditions and cooldown, then act."""
-    if subscription.trigger_name != trigger_name:
-        return False
-    # A resource-scoped subscription must only fire for one of the instances it
-    # registered — without this gate, an event from one resource would fire a
-    # todo subscribed to a different one. Account-level subscriptions register no instance.
-    if subscription.composio_trigger_ids and trigger_id not in subscription.composio_trigger_ids:
-        return False
-    if subscription.status is not TriggerSubscriptionStatus.ACTIVE:
-        return False
-    if (
-        subscription.account_id is not None
-        and payload.get(EVENT_ACCOUNT_ID_KEY) != subscription.account_id
-    ):
-        return False
-    if not conditions_match(trigger_name, subscription.conditions, payload, subscription.match):
+    if not _event_matches(subscription, trigger_name, trigger_id, payload):
         return False
     # Before any window or cooldown claim: a skipped event must not burn the slot
     # the next real one needs, nor read as handled. Only an EXECUTE subscription has a gate.
@@ -218,8 +232,9 @@ async def _fire_if_matching(
         )
         return False
 
-    await fire_subscription(todo, subscription, payload, coalesced=coalesced, verdict=verdict)
-    return True
+    return await fire_subscription(
+        todo, subscription, payload, coalesced=coalesced, verdict=verdict
+    )
 
 
 async def fire_subscription(
@@ -229,12 +244,32 @@ async def fire_subscription(
     *,
     coalesced: bool = False,
     verdict: GateRun | GateHold | GateBypass = GateRun(),
-) -> None:
-    """Run a subscription's action for an event already matched to it, and count the fire.
+) -> bool:
+    """Count the fire and run the action for an event already matched; False when the watch is spent.
 
-    A held verdict runs it when the user's quiet hours end; a bypass runs it now.
+    A held verdict runs it when the user's quiet hours end; a bypass runs it now. The
+    fire that spends max_fires deletes the watch once its action has run; a failed
+    action gives its fire back, so the watch stays for the next event.
     """
-    await _perform_action(todo, subscription, payload, coalesced=coalesced, verdict=verdict)
+    claim = await claim_fire(todo, subscription)
+    if claim is None:
+        return False
+    try:
+        await _perform_action(
+            todo,
+            subscription,
+            payload,
+            coalesced=coalesced,
+            verdict=verdict,
+            final_fire=claim.final,
+        )
+    except Exception:
+        await release_fire(todo, subscription, claim)
+        raise
+    if claim.final:
+        await unregister_subscription(
+            todo.id, todo.user_id, subscription.id, reason="its last fire was used"
+        )
     # After the action, not on arrival: an event that was filtered out or
     # suppressed by cooldown is not a fire, and counting it as one would make
     # every funnel off this event read high.
@@ -246,8 +281,10 @@ async def fire_subscription(
             resolution=subscription.resolution.value,
             condition_count=len(subscription.conditions),
             coalesced=coalesced,
+            final_fire=claim.final,
         ),
     )
+    return True
 
 
 async def _claim_slot(
@@ -299,6 +336,7 @@ async def _perform_action(
     *,
     coalesced: bool,
     verdict: GateRun | GateHold | GateBypass,
+    final_fire: bool,
 ) -> None:
     log.set(
         component="trigger_subscription",
@@ -308,6 +346,7 @@ async def _perform_action(
         trigger_name=subscription.trigger_name,
         subscription_action=subscription.action.value,
         coalesced=coalesced,
+        final_fire=final_fire,
     )
     note = _fire_note(verdict, coalesced=coalesced)
     await record_todo_activity(
@@ -319,7 +358,14 @@ async def _perform_action(
     try:
         match subscription.action:
             case SubscriptionAction.EXECUTE:
-                await _execute(todo, subscription, payload, coalesced=coalesced, verdict=verdict)
+                await _execute(
+                    todo,
+                    subscription,
+                    payload,
+                    coalesced=coalesced,
+                    verdict=verdict,
+                    final_fire=final_fire,
+                )
             case SubscriptionAction.NOTIFY:
                 await _notify(todo, subscription, payload)
             case SubscriptionAction.COMPLETE:
@@ -344,6 +390,7 @@ async def _execute(
     *,
     coalesced: bool,
     verdict: GateRun | GateHold | GateBypass,
+    final_fire: bool,
 ) -> None:
     """Run the todo now, stamped with where it came from, or hold the event for a later run.
 
@@ -355,6 +402,7 @@ async def _execute(
         trigger_name=subscription.trigger_name,
         payload=payload,
         quiet_hours_bypass=verdict.stamp if isinstance(verdict, GateBypass) else None,
+        final_fire=final_fire,
     )
     if isinstance(verdict, GateHold):
         if await buffer_todo_trigger_event_until(todo.id, origin, verdict.until):
