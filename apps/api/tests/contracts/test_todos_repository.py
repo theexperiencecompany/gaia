@@ -15,7 +15,7 @@ import time
 from bson import ObjectId
 import pytest
 
-from app.constants.todos import BLOCKING_LABEL, GAIA_TRACKED_LABEL
+from app.constants.todos import BLOCKING_LABEL, GAIA_TRACKED_LABEL, InboxDeskAsk
 from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT, GateAuthor, SystemGatePreset
 from app.db.mongodb import indexes
 from app.db.repositories import todos as todos_repository_module
@@ -1008,6 +1008,61 @@ class TestTodosRepository(UserScopedRepositoryContract):
         doc = await repo.create(make_doc(user_id="u", trigger_subscriptions=[sub]))
 
         assert await repo.count_trigger_references("ti_1", excluding_todo_id=doc.id) == 0
+
+    # ---- inbox desk state ---------------------------------------------------
+
+    async def test_a_desks_progress_survives_a_rewrite_of_its_canvas(self, repo, make_doc):
+        desk_ref = todo_models.ExternalRef(
+            source=todo_models.ExternalRefSource.INBOX_DESK, id="gmail"
+        )
+        desk = await repo.create(make_doc(external_ref=desk_ref, canvas_content="# Inbox desk"))
+
+        await repo.record_inbox_desk_progress(
+            desk.id,
+            user_id="user-1",
+            processed_at={"acct_a": 1796182412},
+            asked={InboxDeskAsk.TODOS: "2026-12-02"},
+        )
+        await repo.update(desk.id, user_id="user-1", update=TodoUpdate(canvas_content="# Rewrite"))
+        stored = await repo.get(desk.id, user_id="user-1")
+
+        assert stored is not None and stored.inbox_desk is not None
+        assert stored.inbox_desk.processed_at == {"acct_a": 1796182412}
+        assert stored.inbox_desk.asked == {InboxDeskAsk.TODOS: "2026-12-02"}
+
+    async def test_a_desk_cursor_only_moves_forward_and_an_ask_keeps_its_first_day(
+        self, repo, make_doc
+    ):
+        desk_ref = todo_models.ExternalRef(
+            source=todo_models.ExternalRefSource.INBOX_DESK, id="gmail"
+        )
+        desk = await repo.create(make_doc(external_ref=desk_ref))
+        first = {InboxDeskAsk.TODOS: "2026-12-02"}
+        await repo.record_inbox_desk_progress(
+            desk.id, user_id="user-1", processed_at={"acct_a": 200, "acct_b": 50}, asked=first
+        )
+
+        stored = await repo.record_inbox_desk_progress(
+            desk.id,
+            user_id="user-1",
+            processed_at={"acct_a": 100, "acct_b": 70},
+            asked={InboxDeskAsk.TODOS: "2026-12-05"},
+        )
+
+        assert stored is not None and stored.inbox_desk is not None
+        assert stored.inbox_desk.processed_at == {"acct_a": 200, "acct_b": 70}
+        assert stored.inbox_desk.asked == first
+
+    async def test_only_an_inbox_desk_records_desk_progress(self, repo, make_doc):
+        todo = await repo.create(make_doc())
+
+        recorded = await repo.record_inbox_desk_progress(
+            todo.id, user_id="user-1", processed_at={"acct_a": 1}, asked={}
+        )
+
+        assert recorded is None
+        stored = await repo.get(todo.id, user_id="user-1")
+        assert stored is not None and stored.inbox_desk is None
 
     # ---- bulk (base primitives) -------------------------------------------
 

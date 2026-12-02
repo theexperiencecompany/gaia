@@ -10,6 +10,7 @@ from app.constants.todos import (
     GAIA_TRACKED_LABEL,
     TODO_RECURRENCE_SHORTCUTS,
     TODO_UPCOMING_DAYS,
+    InboxDeskAsk,
     NoReplyPlan,
     TodoCompleter,
     WaitingOn,
@@ -618,6 +619,18 @@ class TodoWorkflowStatusResponse(ResponseModel):
     workflow: WorkflowWithIntegrations | None = None
 
 
+class InboxDeskState(BaseModel):
+    """What the Inbox desk keeps between runs, written only through record_inbox_desk_progress.
+
+    It lives outside canvas.md, so no agent rewriting the canvas can drop it.
+    """
+
+    #: Each Gmail account's last processed time, in Unix seconds, keyed by account id.
+    processed_at: dict[str, int] = Field(default_factory=dict)
+    #: Each question the desk asked once, and the ISO day it asked it.
+    asked: dict[InboxDeskAsk, str] = Field(default_factory=dict)
+
+
 # TodoDocument (superset of TodoResponse) adds tracked-todo fields (canvas/log,
 # scheduling, retry) the executor reads/writes; dormant legacy fields drop on
 # read via extra="ignore" but persist on write, since updates are $set-only.
@@ -664,6 +677,8 @@ class TodoDocument(UserScopedDocument):
     observations_content: str | None = None
     log_content: str | None = None
     trigger_subscriptions: list[TriggerSubscription] = Field(default_factory=list)
+    #: The Inbox desk's own state; None on every other todo.
+    inbox_desk: InboxDeskState | None = None
     # Sender of the email an onboarding-seeded todo was extracted from.
     source_email: str | None = None
     # The chat that created this tracked todo, captured at creation. None for todos

@@ -6,6 +6,7 @@ runs mail.
 """
 
 from datetime import UTC, datetime
+import re
 
 from app.agents.prompts.todo_prompts import (
     INBOX_DESK_DELIVERY_RULE,
@@ -15,8 +16,10 @@ from app.agents.prompts.todo_prompts import (
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.todos import (
     CANVAS_OBSERVATIONS_SECTION,
+    INBOX_DESK_ASKED_ONCE,
     INBOX_DESK_TITLE,
     PROVISION_INBOX_DESK_TASK,
+    InboxDeskAsk,
 )
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
@@ -45,6 +48,8 @@ from app.workers.queue import enqueue_worker_job
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosInboxDeskProvisioned
 from shared.py.wide_events import log
+
+_ASKED_ONCE_LINE = re.compile(rf"^\W*{INBOX_DESK_ASKED_ONCE}:(.*)$", re.IGNORECASE | re.MULTILINE)
 
 INBOX_DESK_REF = ExternalRef(source=ExternalRefSource.INBOX_DESK, id=GMAIL_INTEGRATION_ID)
 
@@ -89,6 +94,7 @@ async def with_desk_notes(doc: TodoDocument) -> TodoDocument:
     """
     if doc.external_ref is None or doc.external_ref.source is not ExternalRefSource.INBOX_DESK:
         return doc
+    doc = await _with_asked_once_carried(doc)
     canvas, carried = remove_section(doc.canvas_content, CANVAS_OBSERVATIONS_SECTION)
     if carried is None and doc.observations_content:
         return doc
@@ -105,6 +111,28 @@ async def with_desk_notes(doc: TodoDocument) -> TodoDocument:
     if repaired is None:
         raise LookupError(f"Inbox desk {doc.id} changed or vanished while its notes were repaired")
     return repaired
+
+
+async def _with_asked_once_carried(desk: TodoDocument) -> TodoDocument:
+    """Carry the questions an older desk noted on its canvas "Asked once:" line into its Desk state."""
+    if desk.inbox_desk is not None and desk.inbox_desk.asked:
+        return desk
+    line = _ASKED_ONCE_LINE.search(desk.canvas_content or "")
+    if line is None:
+        return desk
+    asked = {
+        ask: found.group(1)
+        for ask in InboxDeskAsk
+        if (found := re.search(rf"\b{ask.value}\s+(\d{{4}}-\d{{2}}-\d{{2}})", line.group(1)))
+    }
+    if not asked:
+        return desk
+    carried = await todo_repository.record_inbox_desk_progress(
+        desk.id, user_id=desk.user_id, processed_at={}, asked=asked
+    )
+    if carried is None:
+        raise LookupError(f"Inbox desk {desk.id} vanished while its asked questions were carried")
+    return carried
 
 
 async def queue_inbox_desk_provision(user_id: str) -> None:

@@ -1,6 +1,6 @@
 """Provisioning the Inbox desk: one scheduled tracked todo per paying user, never one they stopped."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 import re
 from types import SimpleNamespace
@@ -16,6 +16,7 @@ from app.constants.todos import (
     CANVAS_SECTIONS,
     INBOX_DESK_TITLE,
     PROVISION_INBOX_DESK_TASK,
+    InboxDeskAsk,
 )
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
@@ -25,6 +26,7 @@ from app.models.briefing_state_models import BriefingStateDocument
 from app.models.todo_models import (
     ExternalRef,
     ExternalRefSource,
+    InboxDeskState,
     TodoDocument,
     TodoResponse,
     TodoUpdate,
@@ -465,8 +467,28 @@ def stored() -> Iterator[dict[str, TodoDocument]]:
         docs[todo_id] = current.model_copy(update=update.model_dump(exclude_unset=True) | stamp)
         return docs[todo_id]
 
+    async def _record(
+        todo_id: str,
+        *,
+        user_id: str,
+        processed_at: Mapping[str, int],
+        asked: Mapping[InboxDeskAsk, str],
+    ) -> TodoDocument | None:
+        current = docs[todo_id]
+        state = current.inbox_desk or InboxDeskState()
+        docs[todo_id] = current.model_copy(
+            update={
+                "inbox_desk": InboxDeskState(
+                    processed_at=state.processed_at | dict(processed_at),
+                    asked=dict(asked) | state.asked,
+                )
+            }
+        )
+        return docs[todo_id]
+
     with (
         patch.object(todo_repository, "replace_note_fields", AsyncMock(side_effect=_replace)),
+        patch.object(todo_repository, "record_inbox_desk_progress", AsyncMock(side_effect=_record)),
         patch.object(
             todo_repository,
             "get",
@@ -582,6 +604,23 @@ async def test_a_repair_writes_this_desks_own_notes_under_its_own_user(
     await inbox_desk.with_desk_notes(stored[DESK_ID])
 
     assert _note_writes().await_args.args[:2] == (DESK_ID, USER_ID)
+
+
+async def test_an_older_desks_asked_once_line_moves_into_its_desk_state_once(
+    stored: dict[str, TodoDocument],
+) -> None:
+    """A question the canvas line says was asked stays asked once the line is no longer read."""
+    canvas = OLD_DESK_CANVAS.replace(
+        "## Current State\n",
+        "## Current State\n- Asked once: summaries 2026-11-10, todos 2026-11-28.\n",
+    )
+    stored[DESK_ID] = _desk(canvas_content=canvas, updated_at=STAMP)
+
+    ready = await inbox_desk.with_desk_notes(stored[DESK_ID])
+    await inbox_desk.with_desk_notes(ready)
+
+    assert ready.inbox_desk == InboxDeskState(asked={InboxDeskAsk.TODOS: "2026-11-28"})
+    assert todo_repository.record_inbox_desk_progress.await_count == 1
 
 
 @pytest.mark.parametrize(
