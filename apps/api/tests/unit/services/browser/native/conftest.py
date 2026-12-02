@@ -121,7 +121,8 @@ PAGE = PageRead(
 class FakeDriver:
     """The page as a Browser-Use session would answer: elements by number, scripted outcomes and navigations.
 
-    An action named in moves takes the page to that URL; one named in outcomes
+    An action named in moves takes the page to that URL, one named in switches focuses
+    that tab; one named in outcomes
     answers with that outcome; photo is the capture bytes, or the error a capture raises.
     """
 
@@ -138,7 +139,9 @@ class FakeDriver:
         self.page = page or PAGE
         self.outcomes: dict[str, ActionOutcome] = {}
         self.moves: dict[str, str] = {}
+        self.switches: dict[str, str] = {}
         self.evaluated: object = None
+        self.expressions: list[str] = []
         self.photo: bytes | Exception = b"jpeg"
         self.acted: list[tuple[str, dict[str, object], object]] = []
         self.readers: list[object] = []
@@ -159,6 +162,7 @@ class FakeDriver:
         self.readers.append(reader)
         if name in self.moves:
             self.current_url = self.moves[name]
+        self.tab = self.switches.get(name, self.tab)
         return self.outcomes.get(name, ActionOutcome(error=None, content=None))
 
     async def url(self) -> str:
@@ -171,6 +175,7 @@ class FakeDriver:
         return "Cart"
 
     async def evaluate(self, expression: str) -> object:
+        self.expressions.append(expression)
         return self.evaluated
 
     async def photograph(self) -> bytes:
