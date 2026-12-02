@@ -258,8 +258,14 @@ class TriggerSubscription(BaseModel):
 
     @property
     def assures_a_wake(self) -> bool:
-        """Whether the watch cannot end silently: no deadline, or unfired so its expiry wakes the todo."""
-        return self.expires_at is None or self.fire_count == 0
+        """Whether the watch is sure to wake its todo again.
+
+        An unfired deadline does, paused or not, since its expiry wakes the todo; otherwise only
+        an active watch with no deadline, as a paused one cannot fire.
+        """
+        if self.expires_at is not None:
+            return self.fire_count == 0
+        return self.status is TriggerSubscriptionStatus.ACTIVE
 
     @property
     def conditions_text(self) -> str:

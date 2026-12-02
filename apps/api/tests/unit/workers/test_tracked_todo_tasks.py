@@ -127,6 +127,7 @@ from app.models.trigger_subscription_models import (
     SubscriptionResolution,
     TriggerOrigin,
     TriggerSubscription,
+    TriggerSubscriptionStatus,
 )
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.workflow_models import TriggerType
@@ -2274,8 +2275,21 @@ class TestBuildExecutionPrompt:
             (_live_watch(expires_at=_DEADLINE, fire_count=0), False),
             (_live_watch(max_fires=3, fire_count=2), False),
             (_live_watch(expires_at=_DEADLINE, fire_count=2), True),
+            (_live_watch(status=TriggerSubscriptionStatus.PAUSED), True),
+            (
+                _live_watch(
+                    status=TriggerSubscriptionStatus.PAUSED, expires_at=_DEADLINE, fire_count=0
+                ),
+                False,
+            ),
         ],
-        ids=["unfired-deadline-wakes-at-expiry", "capped-no-deadline", "fired-with-a-deadline"],
+        ids=[
+            "unfired-deadline-wakes-at-expiry",
+            "capped-no-deadline",
+            "fired-with-a-deadline",
+            "paused-cannot-fire",
+            "paused-unfired-deadline-still-wakes-at-expiry",
+        ],
     )
     def test_a_met_wait_counts_only_a_watch_that_cannot_end_silently(
         self, watch: TriggerSubscription, rearm: bool
