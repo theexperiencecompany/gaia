@@ -1,6 +1,8 @@
 """What one OpenRouter generation lookup makes of each answer it can get."""
 
 import asyncio
+import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -47,3 +49,23 @@ async def test_timeouts_on_every_attempt_leave_it_unresolved_to_ask_again() -> N
 async def test_a_refusal_that_will_not_change_still_fails_loud() -> None:
     with pytest.raises(httpx.HTTPStatusError):
         await _lookup(httpx.Response(401))
+
+
+def test_a_record_cached_before_is_byok_was_kept_is_asked_again(tmp_path: Path) -> None:
+    cache = tmp_path / "2026-11-20.json"
+    cache.write_text(
+        json.dumps(
+            {
+                "legacy": {"total_cost": 0.0, "provider_name": "OpenAI"},
+                "current": {"total_cost": 0.0, "provider_name": "OpenAI", "is_byok": True},
+                "gone": None,
+            }
+        )
+    )
+
+    assert _openrouter._read_cache(cache) == {
+        "current": _openrouter.GenerationRecord(
+            total_cost=0.0, provider_name="OpenAI", is_byok=True
+        ),
+        "gone": None,
+    }

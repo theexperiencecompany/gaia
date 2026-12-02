@@ -8,9 +8,9 @@ proven a tier down.
 """
 
 import pytest
+from scripts._openrouter import GenerationRecord
 from scripts.backfill_true_cost import (
     UNVERIFIED,
-    GenerationRecord,
     LlmCall,
     _parse_event,
     aggregate_true_cost,
@@ -50,6 +50,7 @@ def test_verified_call_uses_the_real_charge_not_the_table_price() -> None:
     assert rows[0].provider_mix == {"Fireworks": 0.25}
 
 
+@pytest.mark.regression
 def test_a_byok_call_costs_what_the_upstream_billed_plus_openrouters_fee() -> None:
     """Live record of a BYOK call: total_cost 0, upstream_inference_cost 0.00600357."""
     byok = GenerationRecord(

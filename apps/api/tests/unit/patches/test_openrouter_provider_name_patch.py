@@ -29,7 +29,7 @@ from pydantic.fields import FieldInfo
 import pytest
 
 from app.agents.llm.stream_metadata import keep_first_response_key
-from app.constants.llm import PROVIDER_NAME_METADATA_KEY
+from app.constants.llm import OPENROUTER_BYOK_KEY, PROVIDER_NAME_METADATA_KEY
 
 # Importing the package applies every patch, including this one and the
 # merge-idempotency patch the streamed value depends on.
@@ -540,3 +540,12 @@ class TestByokSpend:
         result = llm._create_chat_result(payload)
 
         assert extract_message_cost(result.generations[0].message) == pytest.approx(3.4e-06)
+
+    def test_an_sdk_result_carries_the_flag_off_its_usage_model(self) -> None:
+        llm = _client("http://127.0.0.1:1/v1")
+        payload = _sdk_result(provider="OpenAI").model_dump(by_alias=True)
+        payload["usage"] = _BYOK_USAGE
+
+        result = llm._create_chat_result(SDKChatResult.model_validate(payload))
+
+        assert result.generations[0].message.response_metadata[OPENROUTER_BYOK_KEY] is True

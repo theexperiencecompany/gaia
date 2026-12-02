@@ -106,11 +106,14 @@ async def _lookup_generation(
 
 
 def _read_cache(path: Path) -> dict[str, GenerationRecord | None]:
+    """Load the cached records; one cached before records kept is_byok is dropped, to be asked again."""
     if not path.exists():
         return {}
     raw = json.loads(path.read_text())
     return {
-        key: GenerationRecord.model_validate(value) if value else None for key, value in raw.items()
+        key: GenerationRecord.model_validate(value) if value else None
+        for key, value in raw.items()
+        if not value or OPENROUTER_BYOK_KEY in value
     }
 
 
