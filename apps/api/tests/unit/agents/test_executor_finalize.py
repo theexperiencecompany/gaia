@@ -128,6 +128,9 @@ class _Boundaries:
         )
 
 
+pytestmark = pytest.mark.usefixtures("stored_conversation_source")
+
+
 @pytest.fixture(autouse=True)
 def _carried_work_is_logged(conversation_runtime: Runtime) -> Iterator[None]:
     """Accept every carry run's WorkStarted on the conversation log."""
