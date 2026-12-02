@@ -57,6 +57,7 @@ from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.jev.tool import JEV_ACTION, JevDelegate, register_jev
 from app.services.browser.ledger import CallComponent, ExecutedAction, RunLedger
 from app.services.browser.llm import build_agent_llm, build_text_model
+from app.services.browser.missing_value import MissingValueLookup
 from app.services.browser.run_contract import (
     BrowserRunConfig,
     RunHooks,
@@ -321,6 +322,7 @@ class BrowserAgentRun:
                 solve_captcha=self._config.solve_captcha,
                 user_sites=UserSites(task, self._config.start_url, self._secrets.sites),
                 handle_takeover=self._takeover,
+                handle_missing_value=MissingValueLookup(self._user_id, self._takeover),
                 handle_engine_switch=switch_engine,
             )
             if self._config.jev:

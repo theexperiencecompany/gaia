@@ -13,10 +13,11 @@ When each is called is stated once, in BROWSER_HUMAN_CHECKS.
 
 # No `from __future__ import annotations`: Browser-Use reads browser_session's annotation as a type.
 from collections.abc import Awaitable, Callable
+from typing import Self
 
 from browser_use import Tools
 from browser_use.browser.session import BrowserSession
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.constants.browser import (
     BROWSER_CAPTCHA_SKIP_SOURCE,
@@ -29,6 +30,7 @@ from app.services.browser.browser_use_tools import GaiaTools
 from app.utils.sites import UserSites, host_of
 
 TakeoverFn = Callable[[str, SensitiveCategory], Awaitable[str]]
+MissingValueFn = Callable[[str, str], Awaitable[str]]
 EngineSwitchFn = Callable[[EngineSwitchReason], Awaitable[str]]
 
 
@@ -50,6 +52,16 @@ class TakeoverParams(BaseModel):
             "missing_value: a required field the task gives no value for."
         )
     )
+    field: str = Field(
+        default="",
+        description="missing_value only: the missing field's label as the page shows it.",
+    )
+
+    @model_validator(mode="after")
+    def _missing_value_names_its_field(self) -> Self:
+        if self.category is TakeoverKind.MISSING_VALUE and not self.field.strip():
+            raise ValueError("a missing_value takeover names the missing field in `field`")
+        return self
 
 
 def build_browser_tools(
@@ -57,11 +69,13 @@ def build_browser_tools(
     solve_captcha: bool,
     user_sites: UserSites,
     handle_takeover: TakeoverFn,
+    handle_missing_value: MissingValueFn,
     handle_engine_switch: EngineSwitchFn | None = None,
 ) -> Tools[None]:
     """Build the Browser-Use Tools the agent can call during a run.
 
     Each handler returns the text the agent reads as the action's result;
+    handle_missing_value answers a missing field, from the user's memory when it can;
     handle_engine_switch, given only on the fast engine, moves the run to the
     full browser.
     """
@@ -86,6 +100,8 @@ def build_browser_tools(
     )
     async def request_human_takeover(params: TakeoverParams) -> str:
         """Return the takeover tool that hands control to the user via live view."""
+        if params.category is TakeoverKind.MISSING_VALUE:
+            return await handle_missing_value(params.reason, params.field)
         return await handle_takeover(params.reason, TAKEOVER_KIND_CATEGORY[params.category])
 
     if handle_engine_switch is not None:

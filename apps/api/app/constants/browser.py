@@ -123,12 +123,11 @@ class TakeoverKind(StrEnum):
     MISSING_VALUE = "missing_value"
 
 
-#: The sensitive category each takeover kind's handoff carries.
+#: The sensitive category each takeover kind's handoff carries; missing_value is looked up first.
 TAKEOVER_KIND_CATEGORY: dict[TakeoverKind, SensitiveCategory] = {
     TakeoverKind.PAYMENT: SensitiveCategory.PAYMENT,
     TakeoverKind.SIGN_IN: SensitiveCategory.CREDENTIALS,
     TakeoverKind.IRREVERSIBLE: SensitiveCategory.IRREVERSIBLE,
-    TakeoverKind.MISSING_VALUE: SensitiveCategory.NONE,
 }
 
 
@@ -334,8 +333,12 @@ BROWSER_HUMAN_CHECKS = (
     "- A field you cannot leave empty that the task gives no value for: NEVER invent one (no "
     "made-up phone numbers, addresses, dates, amounts, countries or company details, and no "
     f"plausible-looking placeholder). Call `{BrowserHandoffAction.REQUEST_HUMAN_TAKEOVER}` "
-    "with category missing_value and say which field is missing, unless the task itself says "
-    "the run is a test or that dummy values are fine."
+    "with category missing_value and the field's label, unless the task itself says the run "
+    "is a test or that dummy values are fine. The user's memory is searched first.\n"
+    # Measured on a two-page application form: the agent took Next for the submit and stopped.
+    "- Moving between the pages or sections of one form (Next, Continue, Save and continue) "
+    "is not a confirmation: do it yourself. Only the final submit, send, pay or sign step is "
+    "the user's."
 )
 #: What the agent reads when a bot check blocks a site the user never named: skip it, no pause.
 BROWSER_CAPTCHA_SKIP_SOURCE = (
@@ -555,6 +558,14 @@ BROWSER_ENGINE_RESUMED_NOTE = (
 )
 #: What a handoff action answers: the wait runs once the step ends, outside its step budget.
 BROWSER_ANSWER_AFTER_STEP = "Asked. The answer arrives before your next step."
+#: How many of the user's memories a missing field's lookup hands the agent.
+BROWSER_MISSING_VALUE_RECALL_LIMIT = 5
+#: The agent's answer when the user's memory holds a confident match for a missing field.
+BROWSER_MISSING_VALUE_RECALLED = (
+    "The user was not asked: their memory holds this about {field}:\n{memories}\n"
+    "If one of these gives the value, fill it in and carry on toward the goal. If none does, "
+    "ask again for the same field and the user is asked."
+)
 # Said once when a run moves to the fallback engine, so the steps that follow
 # on another browser do not read as the run starting over.
 BROWSER_ENGINE_FALLBACK_NOTE = (
