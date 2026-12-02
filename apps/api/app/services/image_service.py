@@ -41,7 +41,7 @@ async def api_generate_image(message: str, user_id: str, improve_prompt: bool = 
 
         if improve_prompt:
             improved_prompt = await do_prompt_no_stream(
-                prompt=IMAGE_PROMPT_REFINER.format(message=message),
+                prompt=IMAGE_PROMPT_REFINER.format(message=message), user_id=user_id
             )
             refined_text = ", ".join(
                 part.strip()

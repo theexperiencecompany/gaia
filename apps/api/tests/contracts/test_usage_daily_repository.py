@@ -10,9 +10,15 @@ the $gte date window under test are the real ones.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 
-from app.db.repositories.usage_daily import UsageDailyIncrement, UsageDailyRepository
+from app.db.repositories.usage_daily import (
+    TrueCostActuals,
+    UsageDailyIncrement,
+    UsageDailyRepository,
+)
 
 USER = "user-rollup-1"
 OTHER_USER = "user-rollup-2"
@@ -249,3 +255,41 @@ class TestCountsSince:
         )
 
         assert await repo.counts_since(USER, DAY) == {DAY: 0}
+
+
+class TestApplyTrueCost:
+    async def test_the_reconstructed_spend_never_reaches_the_booked_spend(
+        self, repo, raw_collection
+    ):
+        """The budget acted on cost/aux_cost; a backfilled actual must not count against a cap after the fact."""
+        await repo.increment(USER, DAY, UsageDailyIncrement(count=3, cost=0.02))
+        await repo.increment(USER, DAY, UsageDailyIncrement(cost=0.01), charged=False)
+
+        stamped = await repo.apply_true_cost(
+            USER,
+            DAY,
+            TrueCostActuals(
+                cost_actual=4.2,
+                aux_cost_actual=0.3,
+                coverage=1.0,
+                provider_mix={"OpenAI": 4.5},
+                at=datetime(2026, 12, 2, tzinfo=UTC),
+            ),
+        )
+
+        assert stamped
+        raw = await raw_collection.find_one({"user_id": USER, "date": DAY})
+        assert (raw["cost"], raw["aux_cost"]) == (pytest.approx(0.02), pytest.approx(0.01))
+        assert (raw["cost_actual"], raw["aux_cost_actual"]) == (4.2, 0.3)
+
+    async def test_a_day_that_was_never_metered_gets_no_row(self, repo, raw_collection):
+        actuals = TrueCostActuals(
+            cost_actual=1.0,
+            aux_cost_actual=0.0,
+            coverage=1.0,
+            provider_mix={},
+            at=datetime(2026, 12, 2, tzinfo=UTC),
+        )
+
+        assert not await repo.apply_true_cost(USER, DAY, actuals)
+        assert await raw_collection.count_documents({}) == 0

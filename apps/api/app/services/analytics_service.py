@@ -22,6 +22,7 @@ from app.constants.briefing import (
     BRIEF_HEADING_CHECK_LABEL,
     BRIEF_VOICE_LABEL,
 )
+from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import SCOUT_AGENT_NAME
 from app.core.lazy_loader import providers
 from app.db.redis import redis_cache
@@ -90,6 +91,7 @@ class AIFeature(StrEnum):
             "onboarding_social_profile",
             "onboarding_writing_style",
             "onboarding_writing_style_example",
+            DAY_ZERO_HELLO_TASK,
         ),
     )
     PROFILE = "profile", ("holo_card",)

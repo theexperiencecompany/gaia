@@ -19,6 +19,7 @@ from app.models.todo_models import TodoDocument, TodoUpdate
 from app.services.todos.errors import OpenStateError
 from app.services.todos.open_state import (
     WAITING_ON_CHOICES,
+    blocked_wait,
     describe_open_state,
     next_check_limit,
     no_reply_plan_words,
@@ -305,6 +306,38 @@ class TestTheBudgetAnExpiryCosts:
     )
     def test_nothing_else_spends_a_budget(self, todo):
         assert wake_budget_update(todo) is None
+
+
+class TestARecurringRunBlockedOnTheUser:
+    """It stops repeating and holds on the user, asking what the run's report opens with."""
+
+    def test_it_holds_on_the_reports_opening_line(self):
+        check_at = NOW + timedelta(days=2)
+
+        update = blocked_wait("\n  Approve the browser task.  \nMore detail.", "Apply", check_at)
+
+        assert update == TodoUpdate(
+            recurrence=None,
+            waiting_on=WaitingOn.USER,
+            question="Approve the browser task.",
+            if_no_reply=NoReplyPlan.HOLD,
+            default_action=None,
+            hold_checks=0,
+            gaia_retry_count=0,
+            scheduled_at=check_at,
+        )
+
+    def test_a_blank_report_asks_under_the_title(self):
+        assert blocked_wait("  \n", "Apply to Wellfound", NOW).question == "Apply to Wellfound"
+
+    def test_the_update_is_a_valid_held_question(self):
+        held = _todo(recurrence="daily", scheduled_at=NOW).model_copy(
+            update=blocked_wait("Approve it.", "Apply", NOW + timedelta(days=2)).model_dump(
+                exclude_unset=True
+            )
+        )
+
+        assert open_state_problems(held, NOW) == []
 
 
 class TestWhatTheModelReadsAboutATodo:

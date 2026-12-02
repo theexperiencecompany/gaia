@@ -8,13 +8,16 @@ exactly what these tests are asserting.
 """
 
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock, patch
+from zoneinfo import ZoneInfo
 
 import pytest
+import time_machine
 
-from app.constants.todos import BLOCKING_LABEL, TodoActivityEvent
+from app.constants.todos import BLOCKING_LABEL, FUTURE_TIME_FORMAT_HINT, TodoActivityEvent
 from app.constants.trigger_gates import GateAuthor, SystemGatePreset
-from app.models.todo_models import TodoDocument
+from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.models.trigger_configs import CalendarEventStartingSoonConfig
 from app.models.trigger_gate_models import AuthoredGate, SystemGate
 from app.models.trigger_subscription_models import (
@@ -97,6 +100,7 @@ class _Harness:
             return_value=todo if todo is not None and todo.trigger_subscriptions else None
         )
         self.capture = Mock()
+        self.arm_expiry = AsyncMock()
 
     def _appended(
         self, _todo_id: str, *, user_id: str, subscription: TriggerSubscription
@@ -121,12 +125,17 @@ class _Harness:
             unregister_triggers=self.unregister,
         )
         self._analytics = patch("app.services.triggers.subscription_service.capture", self.capture)
+        self._expiry = patch(
+            "app.services.triggers.subscription_service.schedule_expiry", self.arm_expiry
+        )
         self._repo.start()
         self._svc.start()
         self._analytics.start()
+        self._expiry.start()
         return self
 
     def __exit__(self, *_: object) -> None:
+        self._expiry.stop()
         self._analytics.stop()
         self._svc.stop()
         self._repo.stop()
@@ -258,6 +267,68 @@ class TestRegisterSubscription:
         assert subscription.resolution is SubscriptionResolution.ACCOUNT
         assert subscription.composio_trigger_ids == []
         assert h.added == subscription
+
+    @pytest.mark.regression
+    async def test_a_second_watch_on_a_thread_todos_own_thread_is_refused(self) -> None:
+        """Regression: a desk run added a gated, account-less watch beside the thread's own one."""
+        thread = ExternalRef(
+            source=ExternalRefSource.GMAIL_THREAD, id="1a22fe57d29a9be1", account="acct_d5"
+        )
+        on_thread = SubscriptionCondition(
+            field_name="thread_id", operator=ConditionOperator.EQUALS, value="1a22fe57d29a9be1"
+        )
+        with _Harness(_todo(external_ref=thread), []) as h:
+            with pytest.raises(SubscriptionError) as refused:
+                await register_subscription(
+                    todo_id=TODO_ID,
+                    user_id=USER_ID,
+                    trigger_name=ACCOUNT_TRIGGER,
+                    conditions=[on_thread],
+                    action=SubscriptionAction.EXECUTE,
+                    gate=AuthoredGate(condition="The reports arrive.", author=GateAuthor.GAIA),
+                )
+
+        assert str(refused.value) == (
+            f"Todo {TODO_ID} owns gmail_thread 1a22fe57d29a9be1 and GAIA already watches it "
+            "for this todo, waking it on every message there; nothing new was stored."
+        )
+        h.register.assert_not_awaited()
+        h.add.assert_not_awaited()
+
+    async def test_the_thread_todos_own_watch_still_registers(self) -> None:
+        thread = ExternalRef(
+            source=ExternalRefSource.GMAIL_THREAD, id="1a22fe57d29a9be1", account="acct_d5"
+        )
+        on_thread = SubscriptionCondition(
+            field_name="thread_id", operator=ConditionOperator.EQUALS, value="1a22fe57d29a9be1"
+        )
+        with _Harness(_todo(external_ref=thread), []) as h:
+            await register_subscription(
+                todo_id=TODO_ID,
+                user_id=USER_ID,
+                trigger_name=ACCOUNT_TRIGGER,
+                conditions=[on_thread],
+                action=SubscriptionAction.EXECUTE,
+                account_id="acct_d5",
+            )
+
+        assert h.added.account_id == "acct_d5"
+
+    async def test_a_thread_todo_may_still_watch_something_other_than_its_thread(self) -> None:
+        thread = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="1a22fe57d29a9be1")
+        from_sender = SubscriptionCondition(
+            field_name="sender", operator=ConditionOperator.EQUALS, value="ops@tansi.in"
+        )
+        with _Harness(_todo(external_ref=thread), []) as h:
+            await register_subscription(
+                todo_id=TODO_ID,
+                user_id=USER_ID,
+                trigger_name=ACCOUNT_TRIGGER,
+                conditions=[from_sender],
+                action=SubscriptionAction.EXECUTE,
+            )
+
+        assert h.added.conditions == [from_sender]
 
     async def test_per_resource_trigger_stores_its_instance_ids(self) -> None:
         with _Harness(_todo(), ["ti_9"]) as h:
@@ -447,6 +518,8 @@ class TestRegisterSubscription:
                 condition_count=1,
                 repaired=True,
                 cooldown_seconds=1234,
+                max_fires=None,
+                lifetime_seconds=None,
             ),
         )
 
@@ -582,6 +655,89 @@ class TestRegisterSubscription:
             UserId(USER_ID),
             TodosSubscriptionFailed(trigger_name=INSTANCE_TRIGGER, reason="registration_failed"),
         )
+
+
+class TestRegisterALifetime:
+    """A watch that ends after max_fires or at expires_at: refused when spent before it starts."""
+
+    async def _register(
+        self, *, max_fires: int | None = None, expires_at: datetime | None = None
+    ) -> TriggerSubscription:
+        subscription, _, _ = await register_subscription(
+            todo_id=TODO_ID,
+            user_id=USER_ID,
+            trigger_name=ACCOUNT_TRIGGER,
+            conditions=[],
+            action=SubscriptionAction.EXECUTE,
+            max_fires=max_fires,
+            expires_at=expires_at,
+        )
+        return subscription
+
+    @time_machine.travel(datetime(2026, 12, 2, 12, tzinfo=UTC), tick=False)
+    async def test_the_lifetime_is_stored_and_its_deadline_armed(self) -> None:
+        deadline = datetime(2026, 12, 2, 23, 0, 0, 500_000, tzinfo=ZoneInfo("Asia/Kolkata"))
+        with _Harness(_todo(), []) as h:
+            subscription = await self._register(max_fires=1, expires_at=deadline)
+
+        assert h.added.max_fires == 1
+        assert h.added.fire_count == 0
+        assert h.added.expires_at == datetime(2026, 12, 2, 17, 30, tzinfo=UTC)
+        h.arm_expiry.assert_awaited_once_with(TODO_ID, subscription)
+        registered = h.capture.call_args.args[1]
+        assert (registered.max_fires, registered.lifetime_seconds) == (1, 5 * 3600 + 30 * 60)
+
+    @time_machine.travel(datetime(2026, 12, 2, 12, tzinfo=UTC), tick=False)
+    async def test_a_deadline_already_past_is_refused_before_composio(self) -> None:
+        with _Harness(_todo(), []) as h, pytest.raises(SubscriptionError) as refused:
+            await self._register(expires_at=datetime(2026, 12, 2, 12, tzinfo=UTC))
+
+        assert str(refused.value) == (
+            f"expires_at 2026-12-02T12:00:00Z has already passed. {FUTURE_TIME_FORMAT_HINT}"
+        )
+
+        h.register.assert_not_awaited()
+        h.add.assert_not_awaited()
+        h.capture.assert_called_once_with(
+            UserId(USER_ID),
+            TodosSubscriptionFailed(trigger_name=ACCOUNT_TRIGGER, reason="expired_lifetime"),
+        )
+
+    async def test_a_cap_below_one_is_refused_before_composio(self) -> None:
+        with _Harness(_todo(), []) as h, pytest.raises(SubscriptionError):
+            await self._register(max_fires=0)
+
+        h.register.assert_not_awaited()
+
+    async def test_a_deadline_without_a_timezone_is_refused(self) -> None:
+        with _Harness(_todo(), []) as h, pytest.raises(SubscriptionError):
+            await self._register(expires_at=datetime(2030, 1, 1, 23))
+
+        h.register.assert_not_awaited()
+
+    async def test_a_retry_whose_deadline_moved_returns_and_re_arms_the_stored_watch(self) -> None:
+        deadline = datetime(2030, 1, 1, 23, tzinfo=UTC)
+        existing = _subscription(
+            trigger_name=ACCOUNT_TRIGGER,
+            resolution=SubscriptionResolution.ACCOUNT,
+            composio_trigger_ids=[],
+            expires_at=deadline,
+        )
+        with _Harness(_todo(trigger_subscriptions=[existing]), []) as h:
+            h.add.side_effect = None
+            h.add.return_value = _todo(trigger_subscriptions=[existing])
+            subscription, _, created = await register_subscription(
+                todo_id=TODO_ID,
+                user_id=USER_ID,
+                trigger_name=ACCOUNT_TRIGGER,
+                conditions=[],
+                action=SubscriptionAction.EXECUTE,
+                expires_at=deadline + timedelta(seconds=4),
+            )
+
+        assert created is False
+        assert subscription.id == existing.id
+        h.arm_expiry.assert_awaited_once_with(TODO_ID, existing)
 
 
 class TestUnregisterSubscription:

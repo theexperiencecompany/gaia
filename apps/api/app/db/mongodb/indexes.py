@@ -543,6 +543,12 @@ async def create_todo_indexes() -> None:
                 name="user_subscription_trigger_name",
                 sparse=True,
             ),
+            # The expiry safety net's cross-user sweep for subscriptions past their deadline.
+            todos_collection.create_index(
+                "trigger_subscriptions.expires_at",
+                name="subscription_expires_at",
+                sparse=True,
+            ),
             todos_collection.create_index(
                 TODO_OPEN_EXTERNAL_REF_KEYS, **TODO_OPEN_EXTERNAL_REF_OPTIONS
             ),

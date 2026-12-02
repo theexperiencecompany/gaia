@@ -158,6 +158,7 @@ export type ServerEventName =
   | "todos:subscription_failed"
   | "todos:subscription_registered"
   | "todos:toggled"
+  | "todos:trigger_expired"
   | "todos:trigger_fired"
   | "todos:updated"
   | "tool:execute_failed"
@@ -1662,7 +1663,7 @@ export interface EventProperties {
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "trigger_name": string;
-    "reason": "unknown_trigger" | "todo_not_found" | "invalid_conditions" | "invalid_config" | "invalid_subscription" | "registration_failed" | "no_trigger_instance";
+    "reason": "unknown_trigger" | "todo_not_found" | "invalid_conditions" | "invalid_config" | "invalid_subscription" | "expired_lifetime" | "registration_failed" | "no_trigger_instance";
   };
   "todos:subscription_registered": {
     "actor": "user" | "agent";
@@ -1674,6 +1675,8 @@ export interface EventProperties {
     "condition_count": number;
     "repaired": boolean;
     "cooldown_seconds": number;
+    "max_fires": number;
+    "lifetime_seconds": number;
   };
   "todos:toggled": {
     "actor": "user" | "agent";
@@ -1686,6 +1689,14 @@ export interface EventProperties {
     "is_subtask"?: boolean;
     "bulk_count"?: number;
   };
+  "todos:trigger_expired": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "fired": boolean;
+    "fire_count": number;
+    "max_fires": number;
+  };
   "todos:trigger_fired": {
     "actor": "user" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
@@ -1695,6 +1706,7 @@ export interface EventProperties {
     "resolution": string;
     "condition_count": number;
     "coalesced": boolean;
+    "final_fire": boolean;
   };
   "todos:updated": {
     "actor": "user" | "agent";

@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from app.config import model_pricing
 from app.config.model_pricing import (
     DEFAULT_PRICING,
     MODEL_PRICING,
@@ -24,9 +25,11 @@ from app.config.settings import settings
 from app.constants.llm import (
     AUX_MODEL_NAME,
     COMMS_MODEL_NAME,
+    DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL_NAME,
     HIL_JUDGE_MODEL_NAME,
     MEMORY_MODEL_NAME,
+    OPENAI_AGENT_MODEL_NAME,
     OPENROUTER_MODEL_TOOL_IMAGE_SUPPORT,
     PAID_MODEL_NAME,
     SIM_STUB_MODEL_NAME,
@@ -315,3 +318,51 @@ class TestCalculateTokenCost:
 
         assert result["input_cost"] == 0.0
         assert result["cached_input_cost"] == pytest.approx(0.0001)
+
+
+class TestLongContextPricing:
+    """OpenAI bills a gpt-6-luna request past 272K input tokens at 2x input and 1.5x output, whole."""
+
+    @pytest.mark.regression
+    def test_a_request_past_the_tier_is_billed_at_the_long_context_rate(self) -> None:
+        result = calculate_token_cost(
+            OPENAI_AGENT_MODEL_NAME,
+            input_tokens=300_000,
+            output_tokens=1_000,
+            cached_tokens=280_000,
+        )
+
+        # 20K uncached @ $0.20/1M, 280K cached @ $0.02/1M, 1K out @ $0.75/1M
+        assert result["input_cost"] == pytest.approx(0.004)
+        assert result["cached_input_cost"] == pytest.approx(0.0056)
+        assert result["output_cost"] == pytest.approx(0.00075)
+        assert result["total_cost"] == pytest.approx(0.01035)
+
+    def test_a_request_at_the_tier_stays_on_the_standard_rate(self) -> None:
+        result = calculate_token_cost(
+            OPENAI_AGENT_MODEL_NAME, input_tokens=272_000, output_tokens=1_000, cached_tokens=0
+        )
+
+        assert result["input_cost"] == pytest.approx(0.0272)
+        assert result["output_cost"] == pytest.approx(0.0005)
+
+    @pytest.mark.regression
+    def test_the_openrouter_id_carries_the_same_tier(self) -> None:
+        result = calculate_token_cost(DEFAULT_MODEL_NAME, input_tokens=300_000, output_tokens=0)
+
+        assert result["input_cost"] == pytest.approx(0.06)
+
+
+class TestInputTokenBudget:
+    @pytest.mark.regression
+    def test_a_tiered_model_budgets_up_to_its_price_tier(self) -> None:
+        assert model_pricing.input_token_budget(OPENAI_AGENT_MODEL_NAME) == 272_000
+
+    def test_an_untiered_model_budgets_the_whole_window(self) -> None:
+        assert model_pricing.input_token_budget(HIL_JUDGE_MODEL_NAME) == DEFAULT_MAX_TOKENS
+
+    def test_a_routing_variant_budgets_as_its_base_model(self) -> None:
+        assert model_pricing.input_token_budget(f"{DEFAULT_MODEL_NAME}:nitro") == 272_000
+
+    def test_no_model_budgets_the_whole_window(self) -> None:
+        assert model_pricing.input_token_budget(None) == DEFAULT_MAX_TOKENS

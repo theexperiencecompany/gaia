@@ -11,7 +11,7 @@ import pytest
 from app.agents.llm.client import SILENT_LLM_CONFIG, StructuredCallOptions
 from app.agents.llm.lane import ModelLane
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY, HIL_LLM_TIMEOUT_SECONDS
-from app.constants.llm import DEFAULT_MAX_TOKENS, LLMProviderName, ModelUse
+from app.constants.llm import LLMProviderName, ModelUse
 from app.models.hil_models import ToolReadOnlyVerdict
 from app.services.hil.read_only import (
     _ReadOnlyJudgement,
@@ -179,7 +179,6 @@ def _judge_lane(model: str) -> ModelLane:
         model=model,
         reasoning=None,
         provider_pin=None,
-        max_input_tokens=DEFAULT_MAX_TOKENS,
     )
 
 

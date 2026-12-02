@@ -200,6 +200,15 @@ class PaymentWebhookService:
                 await processed_webhook_repository.release(webhook_id)
                 return result
 
+            if result.status == WebhookProcessingStatus.DEFERRED:
+                log.warning(
+                    f"{LogTag.PAYMENT} Webhook arrived before its subscription was activated; releasing the claim for Dodo's redelivery",
+                    webhook_id=webhook_id,
+                    event_type=event.type,
+                )
+                await processed_webhook_repository.release(webhook_id)
+                return result
+
             if result.status == WebhookProcessingStatus.ABANDONED:
                 # No retry can land this one: ack so Dodo stops redelivering, but
                 # release the claim so a human can redeliver by hand once the
@@ -418,7 +427,7 @@ class PaymentWebhookService:
             case SubscriptionEventOutcome.NO_ROW:
                 if datetime.now(UTC) - event.occurred_at > WEBHOOK_ROW_WAIT_MAX:
                     return WebhookProcessingStatus.ABANDONED, "Subscription not found"
-                return WebhookProcessingStatus.FAILED, "Subscription not found"
+                return WebhookProcessingStatus.DEFERRED, "Subscription not activated yet"
 
 
 # Single instance

@@ -308,6 +308,16 @@ def test_work_started_is_rejected_when_its_cause_was_stopped(
         assert result == Rejected(reason=RejectReason.CAUSE_STOPPED)
 
 
+def test_work_started_in_an_empty_conversation_is_not_stopped_until_a_stop_is_logged() -> None:
+    result = _accept(EMPTY, 1, started("w", "t1", 0))
+    assert result.state.work == (
+        LiveWork(task_id="t1", cause_through=0, answers=(), pending_approvals=()),
+    )
+
+    stopped = _accept(result.state, 2, stop("s"))
+    assert stopped.state.work == ()
+
+
 def test_work_started_is_rejected_when_the_task_is_already_live() -> None:
     state, _ = fold([user("u1"), started("w1", "t1", 1)])
     assert _reason(state, 3, started("w2", "t1", 1)) is RejectReason.TASK_ALREADY_LIVE

@@ -6,7 +6,7 @@ the phase lands on PERSONALIZATION_COMPLETE in one write.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -20,7 +20,6 @@ from arq.constants import (
 )
 from arq.jobs import Job, JobStatus
 from bson import ObjectId
-import fakeredis.aioredis
 from fastapi import HTTPException
 import pytest
 
@@ -58,7 +57,6 @@ from app.services.onboarding.onboarding_service import (
     save_onboarding_answers,
     update_onboarding_preferences,
 )
-from app.utils.redis_utils import RedisPoolManager
 from shared.py.analytics import Dedupe, UserId
 from shared.py.analytics.catalog.onboarding import (
     HeardFrom,
@@ -91,23 +89,6 @@ def sample_user_id() -> str:
 @pytest.fixture
 def sample_onboarding_request() -> OnboardingRequest:
     return OnboardingRequest(profession="Engineer", needs=[OnboardingNeed.INBOX], timezone="UTC")
-
-
-@pytest.fixture
-async def arq_pool() -> AsyncIterator[ArqRedis]:
-    """Install a real ArqRedis on fakeredis as the process pool.
-
-    Real arq rather than a mock, so "nothing was queued" is answered by the
-    queue itself: an enqueue anywhere under the call lands in the sorted set
-    and fails the assertion.
-    """
-    fake = fakeredis.aioredis.FakeRedis()
-    pool = ArqRedis(connection_pool=fake.connection_pool)
-    previous = RedisPoolManager._pool
-    RedisPoolManager._pool = pool
-    yield pool
-    RedisPoolManager._pool = previous
-    await fake.aclose()
 
 
 async def queued_job_calls(pool: ArqRedis) -> list[tuple[str, tuple[Any, ...]]]:
@@ -286,7 +267,7 @@ class TestCompleteOnboarding:
     async def test_queues_no_job_and_seeds_nothing(
         self,
         mock_repo: MagicMock,
-        arq_pool: ArqRedis,
+        arq_queue: ArqRedis,
         sample_user_id: str,
         sample_onboarding_request: OnboardingRequest,
         sample_user: UserDocument,
@@ -300,7 +281,7 @@ class TestCompleteOnboarding:
         ) as mock_seed:
             await complete_onboarding(sample_user_id, sample_onboarding_request)
 
-        assert await queued_job_names(arq_pool) == []
+        assert await queued_job_names(arq_queue) == []
         mock_seed.assert_not_awaited()
 
     async def test_seeds_the_getting_started_conversation_and_persists_its_id(
@@ -1037,17 +1018,17 @@ class TestEnqueueGmailPersonalization:
     """
 
     async def test_a_first_connect_enqueues_the_pipeline_once(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         job_id = await enqueue_gmail_personalization(sample_user_id)
 
         assert job_id == personalization_job_id(sample_user_id)
         # The queued args decide whose mailbox is read — a pipeline enqueued for
         # nobody looks identical here unless the args are asserted.
-        assert await queued_job_calls(arq_pool) == [(INTELLIGENCE_TASK, (sample_user_id,))]
+        assert await queued_job_calls(arq_queue) == [(INTELLIGENCE_TASK, (sample_user_id,))]
 
     async def test_a_reconnect_while_the_run_is_live_joins_it(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         """Two live pipelines would interleave stage events on one WebSocket, so the second connect must join, not start or kill."""
         first = await enqueue_gmail_personalization(sample_user_id)
@@ -1055,11 +1036,11 @@ class TestEnqueueGmailPersonalization:
         second = await enqueue_gmail_personalization(sample_user_id)
 
         assert second == first
-        assert await queued_job_names(arq_pool) == [INTELLIGENCE_TASK]
-        assert await arq_pool.zrange(abort_jobs_ss, 0, -1) == []
+        assert await queued_job_names(arq_queue) == [INTELLIGENCE_TASK]
+        assert await arq_queue.zrange(abort_jobs_ss, 0, -1) == []
 
     async def test_racing_connects_admit_one_run(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         """The claim is Redis's, not a read-then-write in Python."""
         results = await asyncio.gather(
@@ -1067,26 +1048,26 @@ class TestEnqueueGmailPersonalization:
         )
 
         assert set(results) == {personalization_job_id(sample_user_id)}
-        assert await queued_job_names(arq_pool) == [INTELLIGENCE_TASK]
+        assert await queued_job_names(arq_queue) == [INTELLIGENCE_TASK]
 
     async def test_the_live_job_is_what_a_reset_aborts(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         job_id = await enqueue_gmail_personalization(sample_user_id)
 
         aborted = await abort_active_intelligence_job(sample_user_id)
 
         assert aborted is True
-        assert await arq_pool.zscore(abort_jobs_ss, job_id) is not None
+        assert await arq_queue.zscore(abort_jobs_ss, job_id) is not None
 
     async def test_nothing_queued_means_nothing_to_abort(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         assert await abort_active_intelligence_job(sample_user_id) is False
-        assert await arq_pool.zrange(abort_jobs_ss, 0, -1) == []
+        assert await arq_queue.zrange(abort_jobs_ss, 0, -1) == []
 
     async def test_a_queue_that_hands_back_no_job_reports_it(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         """ARQ returning nothing with no live run is a dropped enqueue, visible only in the wide event."""
         async with captured_wide_event() as event:
@@ -1106,7 +1087,7 @@ class TestEnqueueGmailPersonalization:
         ]
 
     async def test_a_reconnect_after_the_marker_enqueues_nothing(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         """Reconnecting Gmail is a no-op once the pipeline has run — a second run would rewrite the holo card."""
         first = await enqueue_gmail_personalization(sample_user_id)
@@ -1116,10 +1097,10 @@ class TestEnqueueGmailPersonalization:
 
         assert first is not None
         assert second is None
-        assert await queued_job_names(arq_pool) == [INTELLIGENCE_TASK]
+        assert await queued_job_names(arq_queue) == [INTELLIGENCE_TASK]
 
     async def test_a_legacy_user_with_a_house_but_no_marker_enqueues_nothing(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         """Users who finished pre-relocation onboarding carry house and no marker, and must not be re-run."""
         store["house"] = "explorer"
@@ -1127,9 +1108,9 @@ class TestEnqueueGmailPersonalization:
         job_id = await enqueue_gmail_personalization(sample_user_id)
 
         assert job_id is None
-        assert await queued_job_names(arq_pool) == []
+        assert await queued_job_names(arq_queue) == []
 
-    async def test_a_missing_user_enqueues_nothing(self, arq_pool: ArqRedis) -> None:
+    async def test_a_missing_user_enqueues_nothing(self, arq_queue: ArqRedis) -> None:
         repo = AsyncMock()
         repo.get.return_value = None
 
@@ -1137,7 +1118,7 @@ class TestEnqueueGmailPersonalization:
             job_id = await enqueue_gmail_personalization("ghost")
 
         assert job_id is None
-        assert await queued_job_names(arq_pool) == []
+        assert await queued_job_names(arq_queue) == []
 
 
 class TestIsIntelligenceJobLive:
@@ -1149,39 +1130,39 @@ class TestIsIntelligenceJobLive:
     """
 
     async def test_a_job_still_in_the_queue_is_live(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         job_id = await enqueue_gmail_personalization(sample_user_id)
 
         assert job_id is not None
-        assert await Job(job_id, redis=arq_pool).status() == JobStatus.queued
+        assert await Job(job_id, redis=arq_queue).status() == JobStatus.queued
         assert await is_intelligence_job_live(sample_user_id) is True
 
     async def test_a_job_a_worker_has_picked_up_is_live(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         """in_progress is the state the queued-only check misses — popped off the queue but still running."""
         job_id = await enqueue_gmail_personalization(sample_user_id)
         assert job_id is not None
-        await arq_pool.zrem(default_queue_name, job_id)
-        await arq_pool.set(in_progress_key_prefix + job_id, b"1")
+        await arq_queue.zrem(default_queue_name, job_id)
+        await arq_queue.set(in_progress_key_prefix + job_id, b"1")
 
-        assert await Job(job_id, redis=arq_pool).status() == JobStatus.in_progress
+        assert await Job(job_id, redis=arq_queue).status() == JobStatus.in_progress
         assert await is_intelligence_job_live(sample_user_id) is True
 
     async def test_a_finished_job_is_not_live(
-        self, arq_pool: ArqRedis, store: dict[str, Any], sample_user_id: str
+        self, arq_queue: ArqRedis, store: dict[str, Any], sample_user_id: str
     ) -> None:
         """Treating a finished run as live would block the stuck-user sweep from ever re-queueing."""
         job_id = await enqueue_gmail_personalization(sample_user_id)
         assert job_id is not None
-        await arq_pool.zrem(default_queue_name, job_id)
-        await arq_pool.set(result_key_prefix + job_id, b"done")
+        await arq_queue.zrem(default_queue_name, job_id)
+        await arq_queue.set(result_key_prefix + job_id, b"done")
 
-        assert await Job(job_id, redis=arq_pool).status() == JobStatus.complete
+        assert await Job(job_id, redis=arq_queue).status() == JobStatus.complete
         assert await is_intelligence_job_live(sample_user_id) is False
 
-    async def test_a_user_arq_has_never_seen_is_not_live(self, arq_pool: ArqRedis) -> None:
+    async def test_a_user_arq_has_never_seen_is_not_live(self, arq_queue: ArqRedis) -> None:
         assert await is_intelligence_job_live("ghost") is False
 
 
