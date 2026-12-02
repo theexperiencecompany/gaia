@@ -899,6 +899,7 @@ class TestDodoWebhook:
             )
 
         assert response.status_code == 409
+        assert response.json()["message"] == "Subscription not activated yet"
         claims.release.assert_awaited_once_with("wh_renew_early")
         claims.record_outcome.assert_not_awaited()
         mock_log.error.assert_not_called()
