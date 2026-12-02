@@ -1925,7 +1925,7 @@ async def execute_workflow_as_playbook(
         workflow_title=workflow.title,
     )
     try:
-        await _log_fire(
+        fired = await _log_fire(
             conversation_id,
             user_id,
             _workflow_run(workflow, user_data, context, execution_id),
@@ -1934,8 +1934,9 @@ async def execute_workflow_as_playbook(
     except EntryRejected as refused:
         raise PlaybookReplayRefused(conversation_id) from refused
     task_id = f"{PLAYBOOK_REPLAY_STREAM_ID_PREFIX}{uuid4().hex}"
+    # Caused by its fire, so a Stop logged after the fire refuses the replay before any call.
     if not await record_work_carried(
-        conversation_id, user_id, task_id, detached=True, exclusive=True
+        conversation_id, user_id, task_id, fired.appended.logged, detached=True, exclusive=True
     ):
         raise PlaybookReplayRefused(conversation_id)
     alive = await keep_alive(conversation_id, build_lock_value(None, task_id))

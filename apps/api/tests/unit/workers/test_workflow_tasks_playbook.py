@@ -3047,6 +3047,9 @@ class TestTheReplayIsLoggedAsOneUnitOfWork:
         assert (fire.id, fire.replayed) == ("workflow:exec_1:replay", True)
         assert fire.run.workflow == build_selected_workflow_data(harness.workflow)
         assert fire.run.execution_id == "exec_1"
+        # The replay's work is caused by that fire, so a Stop logged after it refuses the work.
+        cause = harness.work_started.await_args.args[3]
+        assert cause is harness.fire_logged.return_value.appended.logged
 
     async def test_a_fire_the_log_refuses_stops_the_replay_before_its_work(self) -> None:
         workflow = _workflow()
