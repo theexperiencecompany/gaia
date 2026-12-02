@@ -1083,6 +1083,34 @@
         }
       }
     },
+    "guidance-lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "ratchet lint"
+      },
+      "cache": false,
+      "inputs": [
+        "{workspaceRoot}/**/CLAUDE.md",
+        "{workspaceRoot}/**/AGENTS.md",
+        "{workspaceRoot}/**/AGENT.md",
+        "{workspaceRoot}/**/SKILL.md",
+        "{workspaceRoot}/.claude/rules/**/*",
+        "{workspaceRoot}/.github/instructions/**/*",
+        "{workspaceRoot}/.github/copilot-instructions.md",
+        "{workspaceRoot}/.ratchet/checks.yaml",
+        "ciHarness",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-node",
+          "check": "guidance-lint",
+          "area": "contracts"
+        }
+      }
+    },
     "import-cost": {
       "executor": "nx:run-commands",
       "options": {

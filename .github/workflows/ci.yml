@@ -394,6 +394,20 @@ jobs:
       - uses: ./.github/actions/task-files
       - uses: ./.github/actions/setup-uv
       - uses: ./.github/actions/setup-node-pnpm
+
+      # `ci:guidance-lint` — typechecks CLAUDE.md / AGENTS.md / SKILL.md
+      # (frontmatter, rule blocks, broken links, stale paths) offline in ~1s.
+      # Tag-pinned so CI and `mise install` (mise.toml [tools]) run one binary.
+      - name: Install ratchet
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-node'], 'ci:guidance-lint')
+        env:
+          RATCHET_VERSION: v0.1.4
+        run: |
+          if ! command -v ratchet >/dev/null 2>&1; then
+            curl -fsSL "https://raw.githubusercontent.com/itsthecsguy/ratchet/$RATCHET_VERSION/scripts/install.sh" | sh
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); each check's status is posted as it finishes.
       - name: Run this job's checks through nx

@@ -39,6 +39,14 @@ repos:
         priority: 0
       - id: check-case-conflict
         priority: 0
+      # The CLAUDE.md <-> AGENTS.md pairs (23 of them) are symlinks; nothing else
+      # in CI covers them (skills-symlink covers only the skills view). These two
+      # catch the two ways a file link dies: its target is deleted, or the link is
+      # replaced by a regular file — what a `cp -r` over `.claude/` does.
+      - id: check-symlinks
+        priority: 0
+      - id: destroyed-symlinks
+        priority: 0
       - id: detect-private-key
         priority: 0
 
