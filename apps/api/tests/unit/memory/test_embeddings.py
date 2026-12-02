@@ -17,6 +17,7 @@ import httpx
 from pydantic import BaseModel
 import pytest
 
+from app.constants import memory as memory_constants
 from app.constants.memory import (
     EMBEDDING_MODEL_NAME,
     EMBEDDING_SIDECAR_INTERACTIVE_TIMEOUT_SECONDS,
@@ -529,7 +530,7 @@ class TestBackgroundConcurrencyBound:
 
         saves = [asyncio.create_task(embeddings.embed_batch([f"chunk {i}"])) for i in range(8)]
         await _settle()
-        assert sidecar.peak == embeddings.EMBEDDING_SIDECAR_BACKGROUND_CONCURRENCY
+        assert sidecar.peak == memory_constants.EMBEDDING_SIDECAR_BACKGROUND_CONCURRENCY
 
         sidecar.release.set()
         assert await asyncio.gather(*saves) == [[[1.0]]] * 8
@@ -545,7 +546,7 @@ class TestBackgroundConcurrencyBound:
         recall = asyncio.create_task(embeddings.embed_query("q", interactive=True))
         await _settle()
 
-        assert sidecar.in_flight == embeddings.EMBEDDING_SIDECAR_BACKGROUND_CONCURRENCY + 1
+        assert sidecar.in_flight == memory_constants.EMBEDDING_SIDECAR_BACKGROUND_CONCURRENCY + 1
         sidecar.release.set()
         assert await recall == [1.0]
         await asyncio.gather(*saves)
