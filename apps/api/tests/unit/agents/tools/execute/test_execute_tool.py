@@ -26,6 +26,7 @@ from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.execute_models import DispatchError, DispatchErrorKind
 from shared.py.approvals import ActionResult
+from tests.factories import make_tool_call
 
 MODULE = "app.agents.tools.execute.execute_tool"
 SENT_AT = datetime(2026, 10, 10, 12, 0, tzinfo=UTC)
@@ -38,9 +39,11 @@ def _ok() -> ToolExecutionResult:
 
 
 async def _invoke(tool, tool_name: str = "GMAIL_SEND_EMAIL") -> str:
-    return await tool.ainvoke(
-        {"task_description": "d", "tool_name": tool_name, "data": {}}, config=CONFIG
+    message = await tool.ainvoke(
+        make_tool_call("execute", {"task_description": "d", "tool_name": tool_name, "data": {}}),
+        config=CONFIG,
     )
+    return message.content
 
 
 @pytest.mark.unit
@@ -290,7 +293,10 @@ class TestExecuteToolCall:
     ) -> None:
         with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch:
             await build_execute_tool(space).ainvoke(
-                {"task_description": "d", "tool_name": "GMAIL_SEND_EMAIL", "data": {"to": "a"}},
+                make_tool_call(
+                    "execute",
+                    {"task_description": "d", "tool_name": "GMAIL_SEND_EMAIL", "data": {"to": "a"}},
+                ),
                 config=CONFIG,
             )
         kwargs = dispatch.await_args.kwargs
@@ -304,11 +310,14 @@ class TestExecuteToolCall:
         # Captured from prod: the model JSON-encoded `data` (18 refused calls, 6 users).
         with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch:
             await execute.ainvoke(
-                {
-                    "task_description": "Fetching last month's mail",
-                    "tool_name": "GMAIL_FETCH_MESSAGES",
-                    "data": '{"fields": ["id", "from"], "timeframe": "1m"}',
-                },
+                make_tool_call(
+                    "execute",
+                    {
+                        "task_description": "Fetching last month's mail",
+                        "tool_name": "GMAIL_FETCH_MESSAGES",
+                        "data": '{"fields": ["id", "from"], "timeframe": "1m"}',
+                    },
+                ),
                 config=CONFIG,
             )
         assert dispatch.await_args.kwargs["data"] == {"fields": ["id", "from"], "timeframe": "1m"}
@@ -318,7 +327,10 @@ class TestExecuteToolCall:
         with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch:
             with pytest.raises(ValidationError, match="data"):
                 await execute.ainvoke(
-                    {"task_description": "d", "tool_name": "GMAIL_SEND_EMAIL", "data": data},
+                    make_tool_call(
+                        "execute",
+                        {"task_description": "d", "tool_name": "GMAIL_SEND_EMAIL", "data": data},
+                    ),
                     config=CONFIG,
                 )
         dispatch.assert_not_awaited()

@@ -39,6 +39,7 @@ from app.models.agent_config import ComposioAccountSelection
 from app.models.execute_models import AccountChoice
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.services.sandbox.execute_client import mint_execute_env
+from tests.factories import make_tool_call
 
 APP = Path(__file__).resolve().parents[4] / "app"
 INVOKING = frozenset({"ainvoke", "invoke", "arun", "_arun", "abatch", "batch"})
@@ -269,12 +270,15 @@ async def test_the_execute_proxy_records_the_real_tool_and_not_itself(fake_redis
         patch("app.agents.tools.execute.dispatch.capture"),
     ):
         await execute.ainvoke(
-            {
-                "task_description": "probing",
-                "tool_name": "probe",
-                "data": {"query": "q"},
-                "account": "work@acme.com",
-            },
+            make_tool_call(
+                "execute",
+                {
+                    "task_description": "probing",
+                    "tool_name": "probe",
+                    "data": {"query": "q"},
+                    "account": "work@acme.com",
+                },
+            ),
             config=_run_config(),
         )
 
@@ -307,12 +311,15 @@ async def test_the_execute_proxy_records_the_chosen_account_id(
         patch("app.agents.tools.execute.dispatch.capture"),
     ):
         await execute.ainvoke(
-            {
-                "task_description": "probing",
-                "tool_name": "probe",
-                "data": {"query": "q"},
-                "account": account_arg,
-            },
+            make_tool_call(
+                "execute",
+                {
+                    "task_description": "probing",
+                    "tool_name": "probe",
+                    "data": {"query": "q"},
+                    "account": account_arg,
+                },
+            ),
             config=_run_config(),
         )
 

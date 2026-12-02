@@ -5,7 +5,7 @@ import json
 from typing import Annotated
 
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import BaseTool, tool
+from langchain_core.tools import BaseTool, InjectedToolCallId, tool
 from pydantic import BeforeValidator
 
 from app.agents.tools.execute.dispatch import ToolSpace, dispatch_tool
@@ -44,6 +44,7 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
     @tool
     async def execute(
         config: RunnableConfig,
+        tool_call_id: Annotated[str, InjectedToolCallId],
         task_description: Annotated[
             str,
             "One short user-facing line describing what this call does, e.g. "
@@ -87,7 +88,10 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
             user_id=configurable.get("user_id"),
             tool_name=tool_name,
             data=data,
-            config=config,
+            config={
+                **config,
+                "configurable": {**config.get("configurable", {}), "execute_call_id": tool_call_id},
+            },
             account=account,
             space=ToolSpace(tool_names=None if scoped_tools is None else set(scoped_tools)),
         )
