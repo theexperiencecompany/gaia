@@ -75,6 +75,12 @@ on:
         required: false
         default: ""
         type: string
+      # Set when an operator dispatched build.yml with deployment_mode=deploy:
+      # never skip as superseded, even if master moved during the run.
+      manual_deploy:
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: swarm-prod-${{ github.ref }}
@@ -105,7 +111,9 @@ jobs:
       # Latest-wins for backend deploys. The workflow-level concurrency group
       # serializes deploys (never overlap, never cancel mid-stack-deploy).
       # Queued stale runs skip here before joining the tailnet: only master TIP
-      # writes prod. Manual dispatches (operator remedy) never skip.
+      # writes prod. An explicit deploy dispatch (swarm action=deploy, or
+      # build.yml deployment_mode=deploy) is an operator remedy and never skips;
+      # a ci.yml dispatch is automatic and is guarded like a push.
       - name: Check if superseded by a newer master push
         id: freshness
         if: inputs.action == 'deploy'
@@ -113,11 +121,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "${{ inputs.manual_deploy }}" = "true" ] || [ "${{ github.event.inputs.action || '' }}" = "deploy" ]; then
             echo "stale=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          TIP="$(gh api "repos/${{ github.repository }}/commits/master" --jq .sha)"
+          if ! TIP="$(gh api "repos/${{ github.repository }}/git/ref/heads/master" --jq .object.sha)"; then
+            echo "::error title=Freshness check failed::could not read master tip; nothing was deployed"
+            exit 1
+          fi
           echo "tip=$TIP" >> "$GITHUB_OUTPUT"
           if [ "$TIP" != "${GITHUB_SHA}" ]; then
             echo "stale=true" >> "$GITHUB_OUTPUT"
@@ -428,7 +439,7 @@ jobs:
           STATE: deploy_failed
           SUBJECT: a step failed outside convergence
           IMPACT: unchanged — the failure came before or after the rollout.
-          CAUSE: image pull, auth or config failed; the run log names the step
+          CAUSE: the failed step in this run (freshness check, image pull, auth, or config)
           ACTION: read the failed step in this run.
           CLEARS_WHEN: a green master run deploys
         run: bash scripts/ci/deploy.sh notify
@@ -437,7 +448,7 @@ jobs:
         if: steps.freshness.outputs.stale == 'true'
         run: |
           echo "### ⏭️ Backend deploy skipped — superseded by ${{ steps.freshness.outputs.tip }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "This run is behind master tip; HEAD deploys the superset. No prod write." >> "$GITHUB_STEP_SUMMARY"
+          echo "This run is behind master tip; HEAD, or the next green run that touches this app, deploys the superset. No prod write." >> "$GITHUB_STEP_SUMMARY"
 
   rollback:
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'rollback'

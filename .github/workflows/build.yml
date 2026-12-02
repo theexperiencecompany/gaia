@@ -870,6 +870,7 @@ jobs:
       apps_image_tag: ${{ needs.deployment-plan.outputs.apps_image_tag }}
       bots_image_tag: ${{ needs.deployment-plan.outputs.bots_image_tag }}
       grafana_image_tag: ${{ needs.deployment-plan.outputs.grafana_image_tag }}
+      manual_deploy: ${{ github.event.inputs.deployment_mode == 'deploy' }}
     secrets: inherit
 
   # :latest promotion for the two images the Swarm deploy does not own:

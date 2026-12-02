@@ -77,15 +77,20 @@ jobs:
       # (never overlap, never cancel mid-flight). Queued stale runs skip here in
       # seconds instead of deploying a subset then making HEAD redeploy: only
       # master TIP deploys. The in-progress deploy (if any) finishes; HEAD runs
-      # right after. Concurrent master pushes share the same pre-batch NX_BASE,
-      # so HEAD's web-build already contains every skipped run's changes.
+      # right after. Concurrent pushes usually share the same pre-batch NX_BASE,
+      # so HEAD's web-build contains every skipped run's changes. A newer run
+      # whose detect starts only after this one finishes bases off this green
+      # run instead, so this app's change waits for the next run that touches it.
       - name: Check if superseded by a newer master push
         id: freshness
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TIP="$(gh api "repos/${{ github.repository }}/commits/master" --jq .sha)"
+          if ! TIP="$(gh api "repos/${{ github.repository }}/git/ref/heads/master" --jq .object.sha)"; then
+            echo "::error title=Freshness check failed::could not read master tip; nothing was deployed"
+            exit 1
+          fi
           echo "tip=$TIP" >> "$GITHUB_OUTPUT"
           if [ "$TIP" != "${GITHUB_SHA}" ]; then
             echo "stale=true" >> "$GITHUB_OUTPUT"
@@ -140,7 +145,7 @@ jobs:
             --tag "${GITHUB_SHA::7}" --message "GitHub Actions: ${GITHUB_ACTOR} run ${GITHUB_RUN_ID}"
 
       - name: Report deploy duration
-        if: always() && steps.freshness.outputs.stale != 'true'
+        if: always() && steps.t0.outcome == 'success'
         run: |
           end=$(date +%s)
           start=${{ steps.t0.outputs.epoch }}
@@ -156,10 +161,10 @@ jobs:
         if: steps.freshness.outputs.stale == 'true'
         run: |
           echo "### ⏭️ Deploy skipped — superseded by ${{ steps.freshness.outputs.tip }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "This run is behind master tip; HEAD deploys the superset. No prod write, no rollback needed." >> "$GITHUB_STEP_SUMMARY"
+          echo "This run is behind master tip; HEAD, or the next green run that touches web, deploys the superset. No prod write, no rollback needed." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fail visibly on deploy error
-        if: failure() && steps.freshness.outputs.stale != 'true'
+        if: failure() && steps.freshness.outcome == 'success' && steps.freshness.outputs.stale != 'true'
         run: |
           echo "::error title=Cloudflare deploy failed::wrangler deploy failed — check CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID and worker logs"
           echo "### ❌ Production deploy failed" >> "$GITHUB_STEP_SUMMARY"
