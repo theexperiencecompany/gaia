@@ -99,6 +99,7 @@ from app.models.conversation_log_models import ApprovalDecided, TodoReportForm
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.notification.details_models import TodoFailedNotification
 from app.models.notification.notification_models import (
+    NotificationRequest,
     NotificationSourceEnum,
     NotificationType,
     notification_id,
@@ -126,6 +127,7 @@ from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.workflow_models import TriggerType
 from app.services.briefing.run_times import inbox_desk_recurrence
 from app.services.hil.jev_client import decisions_url
+from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.todos import open_state
 from app.services.tracked_todo_service import starting_canvas, tracked_todo_service
@@ -1023,6 +1025,32 @@ def _monthly_wall() -> CostBudgetExceededException:
     )
 
 
+_MELBOURNE = "Australia/Melbourne"
+
+
+def _wall(reset: datetime) -> CostBudgetExceededException:
+    return CostBudgetExceededException(
+        feature=TRIGGER_TODO_FEATURE_KEY,
+        reset_time=reset,
+        current_plan="pro",
+        message=_MONTHLY_STOP,
+        period=RateLimitPeriod.MONTH,
+    )
+
+
+class _NotifyOncePerId:
+    """notify's contract (tests/contracts/test_notifications_repository.py): a repeated id sends nothing."""
+
+    def __init__(self) -> None:
+        self.sent: list[NotificationRequest] = []
+        self._seen: set[str] = set()
+
+    async def __call__(self, request: NotificationRequest) -> None:
+        if request.id not in self._seen:
+            self._seen.add(request.id)
+            self.sent.append(request)
+
+
 class TestTriggeredExecutionGating:
     """The budget wall and the origin hand-off, on the retry helper."""
 
@@ -1034,8 +1062,9 @@ class TestTriggeredExecutionGating:
     def _origin() -> TriggerOrigin:
         return TriggerOrigin(subscription_id="sub-1", trigger_name="gmail_new_message")
 
-    async def _run(self, origin, budget=None, *, doc=None, tz="UTC"):
+    async def _run(self, origin, budget=None, *, doc=None, tz="UTC", notify=None):
         doc = doc or _doc()
+        notify = notify or AsyncMock()
         repo = MagicMock()
         repo.get_by_id = AsyncMock(return_value=doc)
         repo.update = AsyncMock()
@@ -1048,6 +1077,7 @@ class TestTriggeredExecutionGating:
             patch(f"{MODULE}._execute_on_executor", via_agent),
             patch(f"{MODULE}.enforce_cost_budget", budget),
             patch(f"{MODULE}._execute_on_executor", via_agent),
+            patch.object(notification_service, "notify", notify),
             patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone=tz))),
             _serving(_pool()),
         ):
@@ -1108,6 +1138,46 @@ class TestTriggeredExecutionGating:
         ((_, payload),) = _schedule_writes(self.repo)
         next_run = payload["scheduled_at"].astimezone(KOLKATA)
         assert (next_run.hour, next_run.minute) == (9, 0)
+
+    @pytest.mark.regression
+    async def test_a_capped_user_is_told_once_per_window_that_their_todos_are_paused(self):
+        """Regression: a capped user got the stop text once per todo run, 119 messages a morning."""
+        notify = _NotifyOncePerId()
+        # 13:00 UTC on Dec 2 is midnight on Dec 3 in Melbourne: the notice names the user's day.
+        first_window = datetime(2099, 12, 2, 13, 0, tzinfo=UTC)
+        next_window = datetime(2100, 1, 2, 13, 0, tzinfo=UTC)
+        for index in range(119):
+            woke = _doc(id=f"6af62a3a337c881f5e3c8{index:03d}")
+            await self._run(
+                None,
+                AsyncMock(side_effect=_wall(first_window)),
+                doc=woke,
+                tz=_MELBOURNE,
+                notify=notify,
+            )
+            assert len(notify.sent) == 1, (
+                f"after blocked run {index + 1}: {len(notify.sent)} notices"
+            )
+        other_owner = _doc(user_id="6812f0b3c9a14e2b7d5a91d0")
+        await self._run(
+            None,
+            AsyncMock(side_effect=_wall(first_window)),
+            doc=other_owner,
+            tz=_MELBOURNE,
+            notify=notify,
+        )
+        await self._run(
+            None, AsyncMock(side_effect=_wall(next_window)), tz=_MELBOURNE, notify=notify
+        )
+
+        assert len(notify.sent) == 3
+        first, other, renewed = notify.sent
+        assert other.user_id == "6812f0b3c9a14e2b7d5a91d0"
+        assert first.user_id == OWNER_ID
+        assert first.source is NotificationSourceEnum.USAGE_LIMIT
+        assert first.content.title == "Your tracked todos are paused"
+        assert "paused until December 3, when your allowance resets" in first.content.body
+        assert "paused until January 3, when your allowance resets" in renewed.content.body
 
     async def test_a_wall_that_names_no_reset_fails_loudly_for_its_todo(self):
         unnamed = CostBudgetExceededException(feature=TRIGGER_TODO_FEATURE_KEY, reset_time=None)

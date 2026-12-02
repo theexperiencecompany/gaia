@@ -101,6 +101,7 @@ from app.services.triggers.todo_trigger_window import (
     trigger_window_end,
 )
 from app.services.triggers.trigger_gate import GateHold, quiet_hours_hold
+from app.services.usage_heads_up import notify_tracked_todos_paused
 from app.services.user_activity.status import activity_status_of
 from app.utils.auth_utils import OwnerNotFoundError, require_owner
 from app.utils.cron_utils import CronError, get_next_run_time
@@ -418,9 +419,13 @@ async def _begin_run(
 async def _wait_out_the_wall(
     doc: TodoDocument, user_tz: Timezone, walled: CostBudgetExceededException
 ) -> None:
-    """Move a walled scheduled run to when the wall lifts, spread per todo; a recurring one to its next run."""
+    """Move a walled scheduled run to when the wall lifts, spread per todo; a recurring one to its next run.
+
+    The user hears it once per window, not once per todo: the notice is keyed on the reset.
+    """
     if walled.reset_time is None:
         raise ValueError(f"the cost wall refused todo {doc.id} without naming when it lifts")
+    await notify_tracked_todos_paused(doc.user_id, walled.reset_time, user_tz)
     await _advance_schedule(
         doc, user_tz.value, one_time_rerun_at=walled.reset_time + spread_offset(doc.id)
     )
