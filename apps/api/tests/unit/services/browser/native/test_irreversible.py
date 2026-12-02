@@ -193,6 +193,13 @@ def test_remember_me_checkbox_is_safe() -> None:
     assert classify_click(page_element(box)) is None
 
 
+def test_a_consent_box_in_a_form_to_submit_waits_for_that_submit() -> None:
+    box = _node("input", {"type": "checkbox"})
+    label = _node("label", None, [box, _text("I agree to the Terms of Service")])
+    _node("form", None, [_node("textarea"), label, _button("Submit application")])
+    assert classify_click(page_element(box)) is None
+
+
 def test_switch_role_with_aria_label_is_agree() -> None:
     switch = _node("div", {"role": "switch", "aria-label": "Accept terms and conditions"})
     assert classify_click(page_element(switch)) is IrreversibleKind.AGREE

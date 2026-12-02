@@ -165,7 +165,13 @@ def _is_toggle(element: PageElement) -> bool:
 
 
 def _classify_toggle(element: PageElement) -> IrreversibleKind | None:
-    """Return AGREE when ticking the checkbox or switch accepts terms or a policy."""
+    """Return AGREE when ticking the checkbox or switch accepts terms or a policy on its own.
+
+    A consent box in a form that needs submitting commits nothing until that
+    submit, which asks: the user approves the whole form once, not twice.
+    """
+    if element.substantial_form:
+        return None
     for text in element.toggle_texts:
         normalised = _normalise(text)
         if _CONSENT_VERB.search(normalised) and _CONSENT_SUBJECT.search(normalised):

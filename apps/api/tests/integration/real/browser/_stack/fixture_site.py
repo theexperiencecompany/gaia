@@ -45,6 +45,10 @@ NEW_WINDOW_HEADING = "New Window"
 WINDOWS_HEADING = "Opening a new window"
 IFRAME_TEXT = "Your content goes here."
 FORM_RECEIVED = "Received!"
+APPLICATION_RECEIVED = "Application received"
+#: The multi-page application's pages, in order, and where its final submit posts.
+APPLY_PAGES = ("/apply", "/apply/2", "/apply/3")
+APPLY_SUBMIT = "/apply/submit"
 CAPTCHA_HEADING = "Verify you are human"
 _SESSION_COOKIE = "fixture_session"
 _PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>{title}</title></head>
@@ -130,6 +134,10 @@ class FixtureSite:
                 Route("/signup", self._signup, methods=["GET", "POST"]),
                 Route("/elsewhere", self._elsewhere),
                 Route("/partner-offers", self._partner_offers),
+                Route("/apply", self._apply_contact),
+                Route("/apply/2", self._apply_role),
+                Route("/apply/3", self._apply_consent),
+                Route(APPLY_SUBMIT, self._apply_submit, methods=["POST"]),
             ]
         )
 
@@ -283,6 +291,58 @@ function go() {{
         return _page(
             "Offers",
             f'<h1>Offers</h1><a href="{self.b}/captcha">See the partner\'s offer</a>',
+        )
+
+    def _carried(self, request: Request) -> str:
+        """Hidden fields carrying every value the earlier pages sent, so the last post holds them all."""
+        return "".join(
+            f'<input type="hidden" name="{html.escape(key)}" value="{html.escape(value)}">'
+            for key, value in request.query_params.multi_items()
+        )
+
+    async def _apply_contact(self, request: Request) -> Response:
+        return _page(
+            "Apply: contact",
+            """<h1>Job application</h1><h2>Step 1 of 3: Contact</h2>
+<form method="get" action="/apply/2" id="contact">
+<label>Full name <input type="text" name="name" required></label>
+<label>Email <input type="email" name="email" required></label>
+<label>Phone <input type="tel" name="phone"></label>
+<label>City <input type="text" name="city" required></label>
+<button type="submit">Next</button></form>""",
+        )
+
+    async def _apply_role(self, request: Request) -> Response:
+        return _page(
+            "Apply: role",
+            f"""<h1>Job application</h1><h2>Step 2 of 3: Role</h2>
+<form method="get" action="/apply/3">{self._carried(request)}
+<label>Role <select name="role" required><option value="">Choose a role</option>
+<option value="eng">Engineer</option><option value="design">Designer</option></select></label>
+<fieldset><legend>Years of experience</legend>
+<label><input type="radio" name="years" value="0-2" required> 0-2</label>
+<label><input type="radio" name="years" value="3-5"> 3-5</label>
+<label><input type="radio" name="years" value="6+"> 6+</label></fieldset>
+<label><input type="checkbox" name="remote" value="yes"> Open to remote</label>
+<label><input type="checkbox" name="relocate" value="yes"> Open to relocation</label>
+<button type="submit">Next</button></form>""",
+        )
+
+    async def _apply_consent(self, request: Request) -> Response:
+        return _page(
+            "Apply: review",
+            f"""<h1>Job application</h1><h2>Step 3 of 3: Review</h2>
+<form method="post" action="{APPLY_SUBMIT}">{self._carried(request)}
+<label>Why this role <textarea name="why" rows="4" required></textarea></label>
+<label><input type="checkbox" name="consent" value="yes" required>
+ I agree to the Terms of Service</label>
+<button type="submit">Submit application</button></form>""",
+        )
+
+    async def _apply_submit(self, request: Request) -> Response:
+        self._log(request, await request.form())
+        return _page(
+            "Application sent", f"<h1>{APPLICATION_RECEIVED}</h1><p>We'll be in touch.</p>"
         )
 
     # --- origin B -----------------------------------------------------------

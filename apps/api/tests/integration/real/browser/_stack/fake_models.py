@@ -57,10 +57,16 @@ _INTERACTIVE_LINE = re.compile(
 )
 _ATTRIBUTE = re.compile(r"(?P<key>[\w-]+)=(?P<value>'[^']*'|\S+)")
 _TEXT_ATTRIBUTES = ("value", "aria-label", "placeholder", "title", "alt", "name")
+_FIELD_TAGS = frozenset({"input", "select", "textarea"})
+_TOGGLE = re.compile(r"\btype=(?:checkbox|radio)\b")
 _BROWSER_STATE = re.compile(r"<browser_state>(.*?)</browser_state>", re.DOTALL)
 _WEBPAGE_CONTENT = re.compile(r"<webpage_content>(.*?)</webpage_content>", re.DOTALL)
 _CURRENT_TAB = re.compile(r"^Current tab: (\w+)", re.MULTILINE)
 _TAB = re.compile(r"^Tab (\w+): (\S+)", re.MULTILINE)
+#: The tool that marks a request as a native-browser executor's, and what its results carry.
+_NATIVE_OPEN = "browser_open"
+_SNAPSHOT = "<page>"
+_TICKET = re.compile(r"APPROVAL_READY (\S+?):")
 #: Written in a done text, replaced by the address of the page the agent is on.
 PAGE_URL = "{page_url}"
 #: The tools and triggers stores are built for vectors this long.
@@ -109,6 +115,35 @@ class JevMove:
     value: str | None = None
     generated: str | None = None
     option: str | None = None
+
+
+@dataclass(frozen=True)
+class Ticket:
+    """The approval id the newest APPROVAL_READY ticket in the executor's messages names."""
+
+
+@dataclass(frozen=True)
+class ExecutorCall:
+    """One tool call the executor makes on a native-browser run.
+
+    Any value that is a Text is resolved to the element number the newest page
+    snapshot in the request gives it, and a Ticket to the newest approval ticket's id,
+    so a script acts only on what the real page and the real approval offer.
+    """
+
+    name: str
+    args: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ExecutorScript:
+    """The executor's turns for one native-browser run, in order: a tool call, or a reply that ends a run.
+
+    One turn per assistant message, so a reply that parks the run (waiting on an
+    approval) is followed, once a wake starts the next run, by the turn after it.
+    """
+
+    turns: list[ExecutorCall | str]
 
 
 @dataclass(frozen=True)
@@ -203,12 +238,25 @@ def element_index(browser_state: str, text: str) -> int | None:
     exact: int | None = None
     contains: int | None = None
     wanted = text.casefold().strip()
+    caption = ""
     for i, line in enumerate(lines):
         match = _INTERACTIVE_LINE.match(line)
         if match is None:
+            # Browser-Use prints a field's <label for> as the text line before it.
+            caption = line.strip()
             continue
         depth = len(match.group("indent"))
         names = _attr_text(match.group("attrs"))
+        if match.group("tag") in _FIELD_TAGS and caption:
+            names.append(caption)
+        following = lines[i + 1].strip() if i + 1 < len(lines) else ""
+        if (
+            _TOGGLE.search(match.group("attrs"))
+            and following
+            and not _INTERACTIVE_LINE.match(lines[i + 1])
+        ):
+            # A wrapping <label> prints its text after the box it wraps.
+            names.append(following)
         for child in lines[i + 1 :]:
             child_depth = len(child) - len(child.lstrip("\t"))
             if child_depth <= depth or _INTERACTIVE_LINE.match(child):
@@ -236,6 +284,9 @@ class FakeModels:
         #: Every tool comms or the executor was answered with, in order.
         self.tool_calls: list[str] = []
         self._runs: dict[str, RunScript] = {}
+        self._executor_runs: dict[str, ExecutorScript] = {}
+        #: Each native-browser tool result the executor was shown, by run marker, in order.
+        self.executor_results: dict[str, list[str]] = {}
         #: While cleared, comms and executor model calls wait: a test holds what comes after a run.
         self.agent_tier_open = asyncio.Event()
         self.agent_tier_open.set()
@@ -256,6 +307,11 @@ class FakeModels:
     ) -> None:
         """Script the run whose task carries marker."""
         self._runs[marker] = RunScript(marker=marker, agent=agent, jev=jev or [])
+        self._scenario_markers.add(marker)
+
+    def script_executor(self, marker: str, turns: list[ExecutorCall | str]) -> None:
+        """Script the executor of the native-browser run whose task carries marker."""
+        self._executor_runs[marker] = ExecutorScript(turns=turns)
         self._scenario_markers.add(marker)
 
     def begin_scenario(self) -> None:
@@ -362,7 +418,9 @@ class FakeModels:
 
     def _agent_tier(self, body: dict[str, Any]) -> Response:
         parsed = _directives.parse_request(body)
-        response = _directives.resolve_response(parsed.messages, parsed.available_tools)
+        response = self._executor_step(parsed) or _directives.resolve_response(
+            parsed.messages, parsed.available_tools
+        )
         self.calls.append(ModelCall("agent_tier", None))
         if isinstance(response, _directives.ToolCallResponse):
             self.tool_calls.append(response.name)
@@ -376,6 +434,57 @@ class FakeModels:
                 parsed.model, response, _wire.prompt_tokens(parsed.messages)
             )
         )
+
+    def _executor_step(self, parsed: Any) -> Any:
+        """Answer a native-browser executor from its script: the turn after the ones it already took."""
+        if _NATIVE_OPEN not in parsed.available_tools:
+            return None
+        messages: list[dict[str, Any]] = parsed.messages
+        texts = [_directives.message_text(m) for m in messages]
+        script, start = None, 0
+        for position, text in enumerate(texts):
+            for marker, candidate in self._executor_runs.items():
+                if marker in text and messages[position].get("role") == "user":
+                    script, start, found = candidate, position, marker
+        if script is None:
+            return None
+        made = sum(1 for m in messages[start:] if m.get("role") == "assistant")
+        self.calls.append(ModelCall("executor", found))
+        if messages and messages[-1].get("role") == "tool":
+            self.executor_results.setdefault(found, []).append(texts[-1])
+        if made >= len(script.turns):
+            self._errors.append(ModelError(found, f"{found}: the executor ran past its script"))
+            return _directives.SayResponse(text="The scripted executor ran out of turns.")
+        planned = script.turns[made]
+        if isinstance(planned, str):
+            return _directives.SayResponse(text=planned)
+        page = next((t for t in reversed(texts) if _SNAPSHOT in t), "")
+        ticket = next((m.group(1) for t in reversed(texts) for m in [_TICKET.search(t)] if m), None)
+        args = self._resolve_executor_args(found, planned.args, page, ticket)
+        return _directives.ToolCallResponse(name=planned.name, args=args)
+
+    def _resolve_executor_args(self, marker: str, value: Any, page: str, ticket: str | None) -> Any:
+        if isinstance(value, Text):
+            index = element_index(page, value.text)
+            if index is None:
+                self._errors.append(
+                    ModelError(
+                        marker,
+                        f"{marker}: no element reads {value.text!r} on the page:\n{page[:1500]}",
+                    )
+                )
+            return index if index is not None else 0
+        if isinstance(value, Ticket):
+            if ticket is None:
+                self._errors.append(ModelError(marker, f"{marker}: no approval ticket to redeem"))
+            return ticket or ""
+        if isinstance(value, dict):
+            return {
+                k: self._resolve_executor_args(marker, v, page, ticket) for k, v in value.items()
+            }
+        if isinstance(value, list):
+            return [self._resolve_executor_args(marker, v, page, ticket) for v in value]
+        return value
 
     # --- the Browser-Use agent ---------------------------------------------
 

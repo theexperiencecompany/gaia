@@ -48,6 +48,7 @@ from app.constants.llm import LLMProviderName
 from app.db.mongodb import collections
 from app.db.mongodb.mongodb import MongoDB
 from app.db.redis import AsyncRedisCommands, redis_cache
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.models.conversation_send_models import ActiveBotConversation, BotMessageAccepted
 from app.models.payment_models import PlanType, SubscriptionDocument
@@ -58,6 +59,7 @@ from app.services.browser.job_events import JOB_TERMINAL_FRAME, read_job_events
 from app.services.browser.jobs import done_state, get_latest_job
 from app.services.dev_service import mint_dev_user, seed_dev_data
 from app.services.feature_flags import set_user_flag
+from app.services.hil.preferences import update_hil_preferences
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.tasks.conversation_sweep_tasks import conversation_sweep_cron
 from shared.py.conversation_wire import ReplyOutcome
@@ -412,6 +414,26 @@ class BrowserStack:
     async def set_jev(self, user: BotUser) -> None:
         """Opt the user into Jev through the settings toggle's own path; off, the agent runs alone."""
         await set_user_flag(user.user_id, FeatureFlag.BROWSER_JEV.value, True)
+
+    async def set_native(self, user: BotUser) -> None:
+        """Opt the user into the executor-native browser through the settings toggle's own path."""
+        await set_user_flag(user.user_id, FeatureFlag.BROWSER_NATIVE.value, True)
+
+    async def ask_every_approval(self, user: BotUser) -> None:
+        """Set the user's approvals to always ask, so a gated call waits on their word."""
+        await update_hil_preferences(user.user_id, mode="always_ask")
+
+    async def pending_approval(
+        self, user: BotUser, tool_name: str, *, timeout: float = RUN_SECONDS
+    ) -> str:
+        """Return the id of the approval a tool call of the user's waits on, once it is asked."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            for row in await approval_ledger_repository.list_pending_for_user(user.user_id):
+                if row.tool_name == tool_name:
+                    return row.approval_id
+            await asyncio.sleep(_POLL_SECONDS)
+        raise AssertionError(f"no {tool_name} approval was asked within {timeout}s\n{self.logs()}")
 
     # --- the run --------------------------------------------------------------
 
