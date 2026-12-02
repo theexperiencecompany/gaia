@@ -15,6 +15,8 @@ from langchain_core.language_models import BaseChatModel, LanguageModelLike
 from langchain_core.tools import BaseTool
 
 from app.agents.middleware.accounting import LLMAccountingMiddleware, SpendLedger
+from app.agents.middleware.browser_snapshots import BrowserSnapshotTrimMiddleware
+from app.agents.middleware.browser_toolset import BrowserToolsetMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
 from app.agents.middleware.hil_approval import HILApprovalMiddleware
@@ -27,6 +29,7 @@ from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
+from app.constants.browser_native import SNAPSHOT_TOOLS
 from app.constants.general import COMMS_AGENT_NAME
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
@@ -241,16 +244,18 @@ def create_executor_middleware(
     The executor's SubagentMiddleware needs LLM and tool_registry set after
     creation via set_llm()/set_tools() since they aren't available at factory time.
     """
-    return create_middleware_stack(
+    stack = create_middleware_stack(
         agent_name="executor_agent",
         chat_llm=chat_llm,
         accounting=AccountingOptions(recursion_limit=EXECUTOR_RECURSION_LIMIT),
         # The executor is the tier that spawns, so enablement is not the caller's to choose.
         subagent=replace(subagent or SubagentStackOptions(), enabled=True),
         context=ContextOptions(
-            compaction_excluded_tools=CODING_TOOL_NAMES | SPAWN_SUBAGENT_TOOL,
+            # A page snapshot is read whole; only the newest stays (BrowserSnapshotTrimMiddleware).
+            compaction_excluded_tools=CODING_TOOL_NAMES | SPAWN_SUBAGENT_TOOL | SNAPSHOT_TOOLS,
         ),
     )
+    return [*stack, BrowserToolsetMiddleware(), BrowserSnapshotTrimMiddleware()]
 
 
 def create_comms_middleware(

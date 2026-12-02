@@ -1,0 +1,106 @@
+"""Docstrings for the executor's own browser tools (FeatureFlag.BROWSER_NATIVE)."""
+
+BROWSER_OPEN = """
+Open a page in this conversation's browser and return its snapshot. You drive the
+browser yourself, step by step: there is no separate browser agent, so you keep
+everything you know (the conversation, the user's memory, earlier pages) and use it.
+
+The browser stays open across your calls and your later runs in this chat, on the
+page you left it, until you call browser_close. The user's saved login for the
+site loads on its own. Use it ONLY for tasks that need a real website (forms,
+bookings, pages behind clicks); prefer web_search / fetch_webpages for reading and
+an integration when one exists.
+
+How to work:
+  * Every snapshot lists the page's elements as [n]: act on those numbers with
+    browser_act. Numbers belong to the latest snapshot only.
+  * Batch: put every field of the visible form in ONE browser_act call. A batch
+    stops at a page change, so a click that moves on goes last.
+  * For a long single-page form you could hand to a fast operator, use
+    browser_fill(goal, done_when): Jev fills and clicks it in about a second a step.
+  * Values: use what the user said, the conversation, and their memory
+    (search_memory for name, email, phone, address, work history) before guessing.
+    A required value nothing gives you: make your best reasonable guess, type it
+    with guessed=true and keep going. Ask in chat only when there is genuinely
+    nothing to go on (then finish with outcome ask; the browser waits on its page).
+    Never invent claims about the user (experience, numbers, history) in free text.
+  * Final steps (submit, send, pay, agree to terms, delete) are never clicked by
+    browser_act: call browser_submit for them, which asks the user first.
+  * A login you have no password for, a one-time code, a payment card, or a
+    CAPTCHA: call browser_handoff, the user does that step in a live view.
+  * When the task is done, call browser_close with a one-line summary, then reply
+    with what the page shows, listing every guessed value for the user to check.
+
+Args:
+    task: What the user wants done in the browser, one sentence; shown to the user.
+    url: The page to open (http or https).
+    secrets: Credentials the user gave for this task, by a short name, each with
+        its site, e.g. {"password": {"value": "...", "site": "github.com"}}. Type
+        <secret>name</secret> where one is used, never the value.
+"""
+
+BROWSER_SNAPSHOT = """
+Return the current page of this conversation's browser: title, address, tabs,
+scroll position and its numbered elements. browser_act and browser_fill already
+return a fresh snapshot, so call this only when the page may have changed on its
+own (it was loading, or you waited).
+"""
+
+BROWSER_ACT = """
+Run actions on the page by element number from the latest snapshot, in order, and
+return what each did plus a fresh snapshot. Each action is one of:
+  {"action": "click", "index": n}
+  {"action": "type", "index": n, "text": "...", "guessed": false}
+  {"action": "select", "index": n, "option": "visible option text", "guessed": false}
+  {"action": "list_options", "index": n}
+  {"action": "press", "keys": "Enter"}
+  {"action": "scroll", "down": true, "pages": 1}
+  {"action": "go_back"}
+  {"action": "navigate", "url": "https://..."}
+  {"action": "switch_tab", "tab_id": "ab12"} / {"action": "close_tab", "tab_id": "ab12"}
+  {"action": "wait", "seconds": 2}
+The sequence stops at the first failure or page change (later numbers would
+belong to the old page). Set guessed=true on any value you inferred. A final step
+(submit, send, pay, agree to terms, delete) is refused here: use browser_submit.
+Typing, choosing options, Next/Continue and signing in with a saved session never
+need the user.
+"""
+
+BROWSER_SUBMIT = """
+Click a final step (submit, send, pay, agree to terms, delete) once the user
+approves it. Call it only after every field is filled and checked. index is the
+element's number in the latest snapshot and label its exact text there; if the
+page changed and the element no longer reads label, nothing is clicked. why says
+in one plain sentence what clicking it does ("Submit the job application to Acme
+with the values above"); the user reads it in the approval.
+"""
+
+BROWSER_FILL = """
+Hand Jev, the fast page operator, one single-page objective on the page the
+browser is on: it types, selects, ticks and clicks there (about a second a step)
+until done_when is visibly true, then reports every action and returns a fresh
+snapshot. goal is self-contained and quotes every value to type; done_when says
+what the page shows once the goal is done. Jev never navigates to an address,
+never reads or summarises content, and never takes a final step (it stops before
+one: use browser_submit). Never give it the same goal again after it made no progress.
+"""
+
+BROWSER_READ = """
+Read the current page's content to answer query (prices, a table, an article,
+search results) and return what the page says. Use it for reading; the snapshot
+is for acting.
+"""
+
+BROWSER_HANDOFF = """
+Hand one step to the user in a live view of this browser: a login you have no
+credentials for, a one-time code or 2FA, payment card details, or a CAPTCHA.
+The call waits until the user says they are done (or stops), then returns their
+note and a fresh snapshot; the chat stays free meanwhile. reason is one sentence
+the user reads ("Sign in to your LinkedIn account so I can open the application").
+"""
+
+BROWSER_CLOSE = """
+Close this conversation's browser once the task is done, saving the sites the
+user is signed in to. summary is one plain sentence of what was done; the user
+gets a recap of the run's steps. Returns the values you guessed, to list in your reply.
+"""

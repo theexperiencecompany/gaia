@@ -91,6 +91,7 @@ from app.services.browser.session import (
     BrowserHostSession,
     LiveSessionState,
     browser_session,
+    hosts_for,
 )
 from app.services.browser.tasks import BrowserTaskRecord, record_browser_task
 from app.services.feature_flags import is_enabled
@@ -543,19 +544,6 @@ async def _record_finished_run(
             error=str(exc),
             browser={"job_id": request.job_id},
         )
-
-
-def hosts_for(engine: BrowserEngine) -> tuple[str, str | None]:
-    """Return the host a run that wants engine opens on, and the Chrome host behind it.
-
-    BROWSER_FALLBACK_HOST_URL, when set, is a Chrome host. BROWSER_HOST_URL is the
-    primary, whichever engine it runs; its sessions report that engine. Chrome is
-    the default engine, Obscura an opt-in one.
-    """
-    chrome_host = settings.BROWSER_FALLBACK_HOST_URL
-    if engine is BrowserEngine.OBSCURA:
-        return settings.BROWSER_HOST_URL, chrome_host
-    return chrome_host or settings.BROWSER_HOST_URL, None
 
 
 async def _end_on(

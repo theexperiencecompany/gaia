@@ -76,13 +76,18 @@ class RunSecrets:
     """Secret values by placeholder name, each typed only on its own site, never read back."""
 
     def __init__(self, secrets: dict[str, BrowserTaskSecret]) -> None:
-        self._secrets = {name: secret for name, secret in secrets.items() if secret.value}
+        self._secrets: dict[str, BrowserTaskSecret] = {}
+        #: Values the run typed into a password field that the task never named a secret.
+        self._typed: set[str] = set()
+        self.add(secrets)
+
+    def add(self, secrets: dict[str, BrowserTaskSecret]) -> None:
+        """Take more secrets for the rest of the run: a later task in the same browser brings its own."""
+        self._secrets |= {name: secret for name, secret in secrets.items() if secret.value}
         self._values = {name: secret.value for name, secret in self._secrets.items()}
         # A form sent by GET puts a password in the next page's URL, encoded.
         self._mask = _masked_by_name(self._values)
-        #: Values the run typed into a password field that the task never named a secret.
-        self._typed: set[str] = set()
-        self._redact = _masked(self._values.values())
+        self._redact = _masked([*self._values.values(), *self._typed])
 
     @property
     def names(self) -> list[str]:

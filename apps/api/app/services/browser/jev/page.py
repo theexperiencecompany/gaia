@@ -10,7 +10,7 @@ page's own facts (DOM and network quiet), not on a timer.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 import contextlib
 from dataclasses import dataclass
 import hashlib
@@ -147,6 +147,10 @@ class EngineScriptError(PageScriptError):
 _ENGINE_GAP_ERRORS = frozenset({"TypeError", "ReferenceError"})
 
 
+class FinalStepWithheld(BrowserAutomationError):
+    """The action Jev chose is final (a submit, a payment, a consent): it was not taken."""
+
+
 class NavigationFailed(BrowserAutomationError):
     """The page could not be opened: the site failed, or never answered and its load was stopped."""
 
@@ -192,6 +196,10 @@ class PageAction(TypedDict):
     options: NotRequired[list[SelectOption]]
     #: A code typed one character per box: every box, in order; the action's node is the first.
     segments: NotRequired[list[int]]
+
+
+#: Checks an action before it is taken; raises FinalStepWithheld to refuse it.
+WithholdFn = Callable[[PageAction], Awaitable[None]]
 
 
 class Frame(TypedDict):
@@ -362,10 +370,14 @@ class _Requests:
 class JevPage:
     """The focused tab of one Browser-Use session, as Jev observes and drives it."""
 
-    def __init__(self, browser: BrowserSession, engine: BrowserEngine) -> None:
+    def __init__(
+        self, browser: BrowserSession, engine: BrowserEngine, withhold: WithholdFn | None = None
+    ) -> None:
         self._browser = browser
         #: The engine under the session, as the host reported it.
         self._engine = engine
+        #: Raises FinalStepWithheld for an action this run may not take; None takes every action.
+        self._withhold = withhold
         #: The last input, whose effect the next observation waits for.
         self._after_input: PageAction | None = None
         #: Page sessions already told to render as if focused and to report their page's events.
@@ -548,6 +560,8 @@ class JevPage:
 
         Returns what a field holds once text was put into it, None for every other action.
         """
+        if self._withhold is not None:
+            await self._withhold(action)
         if not await self.fresh(page, action):
             raise StalePage(_MOVED_ON)
         session = await self._session()

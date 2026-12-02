@@ -15,6 +15,7 @@ import base64
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from functools import partial
 from hashlib import sha256
 from time import perf_counter
 from typing import Any
@@ -42,6 +43,7 @@ from app.constants.browser import (
     BROWSER_RUN_WORK_BUDGET_SUMMARY,
     BROWSER_STALL_NOTE,
     BROWSER_STALL_NOTE_AFTER_SECONDS,
+    BROWSER_TASK_TOOL,
     MAX_HANDOFFS_PER_TASK,
     BrowserRunFailure,
     BrowserSessionStatus,
@@ -66,7 +68,8 @@ from app.services.browser.engine_watchdog import run_watched
 from app.services.browser.exceptions import BrowserHandoffCancelled, BrowserUnavailableError
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.job_lifetime import run_wall_clock_seconds
-from app.services.browser.ledger import ModelCall, RunLedger
+from app.services.browser.ledger import RunLedger
+from app.services.browser.metering import meter_call
 from app.services.browser.replay import create_replay_link
 from app.services.browser.run_contract import (
     ActionResultsFn,
@@ -85,7 +88,6 @@ from app.services.browser.session import (
     hand_over_state,
 )
 from app.services.cost_budget import get_budget_stop_reason
-from app.services.llm_metering import LLMCallContext, TokenUsage, record_llm_call
 from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserEngineSwitched
@@ -202,7 +204,12 @@ class BrowserTaskRunner:
         self._root_request_id = root_request_id
         #: Every model call, action and Jev burst of the run; each call is metered the moment it lands.
         self.ledger = callbacks.ledger
-        self.ledger.on_call = self._meter
+        self.ledger.on_call = partial(
+            meter_call,
+            user_id=user_id,
+            root_request_id=root_request_id,
+            agent_name=BROWSER_TASK_TOOL,
+        )
         self._started_at = perf_counter()
         #: Seconds spent waiting on the user: the task budget does not run then.
         self._waited = 0.0
@@ -512,27 +519,6 @@ class BrowserTaskRunner:
         messages = await self._callbacks.take_user_messages()
         self._user_notes.extend(messages)
         return messages
-
-    def _meter(self, call: ModelCall) -> None:
-        """Record one model call's spend now, so the user's budget sees the run as it goes."""
-        spawn_background_task(
-            record_llm_call(
-                user_id=self._user_id,
-                model_name=call.model,
-                usage=TokenUsage(
-                    input_tokens=call.input_tokens,
-                    output_tokens=call.output_tokens,
-                    cached_tokens=call.cached_tokens,
-                    reasoning_tokens=0,
-                ),
-                root_request_id=self._root_request_id,
-                provider_cost=call.cost_usd,
-                context=LLMCallContext(
-                    agent_name="browser_task", background=False, charge_to_budget=True
-                ),
-            ),
-            name="browser_meter_call",
-        )
 
     async def _handle_takeover(self, reason: str, category: SensitiveCategory) -> str | None:
         """Pause for the human (the agent's takeover hook) and return the note they left, if any.

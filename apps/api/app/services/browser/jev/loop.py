@@ -56,6 +56,7 @@ from app.services.browser.jev.page import (
     Covered,
     EngineScriptError,
     FieldUnfocused,
+    FinalStepWithheld,
     Frame,
     NavigationFailed,
     PageAction,
@@ -301,6 +302,8 @@ class JevRunner:
             stop, detail = JevStop.ENGINE_SCRIPT_ERROR, str(exc)
         except PageScriptError as exc:
             stop, detail = JevStop.PAGE_SCRIPT_ERROR, str(exc)
+        except FinalStepWithheld as exc:
+            stop, detail = JevStop.FINAL_STEP, str(exc)
         log.info(f"{LogTag.BROWSER} Jev burst ended", stop=stop.value, actions=len(state.steps))
         result = self._result(state, stop, detail)
         self._ledger.burst_ended(

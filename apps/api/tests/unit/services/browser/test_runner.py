@@ -56,7 +56,7 @@ from app.schemas.browser import (
     HandoffOutcome,
     HandoffRequest,
 )
-from app.services.browser import engine_watchdog, runner as runner_mod
+from app.services.browser import engine_watchdog, metering, runner as runner_mod
 from app.services.browser.agent_run import AgentRunSetup
 from app.services.browser.exceptions import BrowserHandoffCancelled, BrowserUnavailableError
 from app.services.browser.jev.secrets import RunSecrets
@@ -171,7 +171,7 @@ def scripted(monkeypatch: pytest.MonkeyPatch) -> None:
         runner_mod, "get_budget_stop_reason", AsyncMock(return_value=_WITHIN_BUDGET)
     )
     monkeypatch.setattr(runner_mod, "create_replay_link", AsyncMock(return_value=None))
-    monkeypatch.setattr(runner_mod, "record_llm_call", AsyncMock())
+    monkeypatch.setattr(metering, "record_llm_call", AsyncMock())
     monkeypatch.setattr(engine_watchdog, "BROWSER_ENGINE_WATCH_INTERVAL_SECONDS", 0.01)
     monkeypatch.setattr(engine_watchdog, "BROWSER_ENGINE_WATCH_CANCEL_GRACE_SECONDS", 0.1)
 
@@ -445,7 +445,7 @@ async def test_each_model_call_is_charged_to_the_user_with_the_cost_the_gateway_
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     record = AsyncMock()
-    monkeypatch.setattr(runner_mod, "record_llm_call", record)
+    monkeypatch.setattr(metering, "record_llm_call", record)
     runner, _ = _runner(_done, user_id=OTHER_USER_ID)
 
     runner.ledger.add(
@@ -706,6 +706,7 @@ async def test_background_work_is_named_for_the_logs(monkeypatch: pytest.MonkeyP
         return spawn_background_task(coro, name=name)
 
     monkeypatch.setattr(runner_mod, "spawn_background_task", _spawn)
+    monkeypatch.setattr(metering, "spawn_background_task", _spawn)
     runner, _ = _runner(_done)
     runner.ledger.add(
         ModelCall(CallComponent.JEV, "openrouter", "jev", 1, input_tokens=1, output_tokens=1)
@@ -1257,7 +1258,7 @@ async def test_a_model_call_is_metered_as_browser_spend_against_the_request(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     record = AsyncMock()
-    monkeypatch.setattr(runner_mod, "record_llm_call", record)
+    monkeypatch.setattr(metering, "record_llm_call", record)
     runner, _ = _runner(_done)
 
     runner.ledger.add(

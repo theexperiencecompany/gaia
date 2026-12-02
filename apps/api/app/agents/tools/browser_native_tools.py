@@ -1,0 +1,214 @@
+"""The executor's own browser tools: it drives a live browser call by call (FeatureFlag.BROWSER_NATIVE).
+
+Each call reaches the conversation's one live browser (services/browser/native),
+runs under its lock, and answers with what happened plus the page's snapshot,
+of which the executor's context keeps only the newest. browser_submit is the
+one destructive tool: the approval system asks the user before it runs.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from langchain_core.runnables.config import RunnableConfig
+from langchain_core.tools import tool
+
+from app.constants.browser_native import (
+    BROWSER_CLOSED,
+    NO_BROWSER_OPEN,
+    SUBMIT_LABEL_CHANGED,
+    UNSAFE_URL,
+    NativeBrowserTool,
+    NativeHandoffKind,
+)
+from app.constants.log_tags import LogTag
+from app.decorators import with_doc, with_rate_limiting
+from app.models.agent_models import agent_configurable
+from app.models.chat_models import ConversationSource
+from app.schemas.browser import BrowserTaskSecret
+from app.services.browser.native import cards
+from app.services.browser.native.actions import guessed_lines, run_steps
+from app.services.browser.native.handoff import hand_over
+from app.services.browser.native.jev import fill
+from app.services.browser.native.live import (
+    BrowserOwner,
+    NativeBrowser,
+    attached_browser,
+    close_browser,
+    open_browser,
+)
+from app.services.browser.native.read import read_page
+from app.services.browser.native.snapshot import take_snapshot
+from app.services.browser.native.steps import BrowserStep, Click, Navigate
+from app.templates.docstrings.browser_native_docs import (
+    BROWSER_ACT,
+    BROWSER_CLOSE,
+    BROWSER_FILL,
+    BROWSER_HANDOFF,
+    BROWSER_OPEN,
+    BROWSER_READ,
+    BROWSER_SNAPSHOT,
+    BROWSER_SUBMIT,
+)
+from app.utils.url_safety import assert_safe_url_shape
+from shared.py.wide_events import log
+
+
+def _owner(config: RunnableConfig) -> BrowserOwner:
+    configurable = agent_configurable(config)
+    return BrowserOwner(
+        user_id=configurable.get("user_id") or "",
+        # The user's conversation, never the executor's derived thread: a handoff is
+        # answered by a reply arriving on the conversation id.
+        conversation_id=configurable.get("conversation_id") or configurable.get("thread_id") or "",
+        root_request_id=configurable.get("root_request_id"),
+        source=ConversationSource.coerce(configurable.get("conversation_source")),
+    )
+
+
+def _answer(lines: list[str], browser: NativeBrowser, snapshot: str) -> str:
+    return "\n".join([*lines, *guessed_lines(browser), snapshot])
+
+
+@tool(NativeBrowserTool.OPEN)
+@with_rate_limiting("browser_task")
+@with_doc(BROWSER_OPEN)
+async def browser_open(
+    config: RunnableConfig,
+    task: str,
+    url: str,
+    secrets: dict[str, BrowserTaskSecret] | None = None,
+) -> str:
+    try:
+        assert_safe_url_shape(url)
+    except ValueError as exc:
+        return UNSAFE_URL.format(url=url, error=exc)
+    given = {name: secret for name, secret in (secrets or {}).items() if secret.value}
+    browser, created = await open_browser(_owner(config), url, given)
+    log.set(
+        browser={
+            "operation": "native_open",
+            "session_id": browser.host.session_id,
+            "created": created,
+        }
+    )
+    async with browser.lock:
+        if created:
+            cards.show_session(browser, task)
+        lines = await run_steps(browser, [Navigate(action="navigate", url=url)])
+        snapshot = await take_snapshot(browser)
+        await browser.touch()
+    return _answer(lines, browser, snapshot)
+
+
+@tool(NativeBrowserTool.SNAPSHOT)
+@with_doc(BROWSER_SNAPSHOT)
+async def browser_snapshot(config: RunnableConfig) -> str:
+    browser = await attached_browser(_owner(config))
+    if browser is None:
+        return NO_BROWSER_OPEN
+    async with browser.lock:
+        snapshot = await take_snapshot(browser)
+        await browser.touch()
+    return snapshot
+
+
+@tool(NativeBrowserTool.ACT)
+@with_doc(BROWSER_ACT)
+async def browser_act(config: RunnableConfig, steps: list[BrowserStep]) -> str:
+    browser = await attached_browser(_owner(config))
+    if browser is None:
+        return NO_BROWSER_OPEN
+    async with browser.lock:
+        lines = await run_steps(browser, steps)
+        snapshot = await take_snapshot(browser)
+        await browser.touch()
+    return _answer(lines, browser, snapshot)
+
+
+@tool(NativeBrowserTool.SUBMIT)
+@with_doc(BROWSER_SUBMIT)
+async def browser_submit(
+    config: RunnableConfig,
+    index: int,
+    label: Annotated[str, "The element's exact text in the latest snapshot."],
+    why: Annotated[str, "One plain sentence the user reads: what clicking it does."],
+) -> str:
+    del why  # what the user read in the approval; the click itself needs only the element
+    browser = await attached_browser(_owner(config))
+    if browser is None:
+        return NO_BROWSER_OPEN
+    async with browser.lock:
+        element = await browser.driver.element(index)
+        if element is None or element.label.strip() != label.strip():
+            actual = element.label if element is not None else ""
+            return SUBMIT_LABEL_CHANGED.format(index=index, actual=actual, label=label)
+        lines = await run_steps(browser, [Click(action="click", index=index)], approved=True)
+        snapshot = await take_snapshot(browser)
+        await browser.touch()
+    return _answer(lines, browser, snapshot)
+
+
+@tool(NativeBrowserTool.FILL)
+@with_doc(BROWSER_FILL)
+async def browser_fill(config: RunnableConfig, goal: str, done_when: str) -> str:
+    browser = await attached_browser(_owner(config))
+    if browser is None:
+        return NO_BROWSER_OPEN
+    async with browser.lock:
+        burst = await fill(browser, goal, done_when)
+        snapshot = await take_snapshot(browser)
+        await browser.touch()
+    return _answer([burst], browser, snapshot)
+
+
+@tool(NativeBrowserTool.READ)
+@with_doc(BROWSER_READ)
+async def browser_read(config: RunnableConfig, query: str) -> str:
+    browser = await attached_browser(_owner(config))
+    if browser is None:
+        return NO_BROWSER_OPEN
+    async with browser.lock:
+        content = await read_page(browser, query)
+        await browser.touch()
+    return content
+
+
+@tool(NativeBrowserTool.HANDOFF)
+@with_doc(BROWSER_HANDOFF)
+async def browser_handoff(config: RunnableConfig, reason: str, kind: NativeHandoffKind) -> str:
+    browser = await attached_browser(_owner(config))
+    if browser is None:
+        return NO_BROWSER_OPEN
+    # Not under the lock for the wait: the user may take minutes, and nothing else acts meanwhile.
+    note = await hand_over(browser, reason, kind)
+    async with browser.lock:
+        snapshot = await take_snapshot(browser)
+        await browser.touch()
+    return f"{note}\n{snapshot}"
+
+
+@tool(NativeBrowserTool.CLOSE)
+@with_doc(BROWSER_CLOSE)
+async def browser_close(config: RunnableConfig, summary: str) -> str:
+    browser = await attached_browser(_owner(config))
+    if browser is None:
+        return NO_BROWSER_OPEN
+    async with browser.lock:
+        guessed = guessed_lines(browser)
+        await cards.show_result(browser, summary)
+        await close_browser(browser)
+    log.info(f"{LogTag.BROWSER} Native browser closed", steps=browser.record.steps)
+    return "\n".join([BROWSER_CLOSED, *guessed])
+
+
+NATIVE_BROWSER_TOOLS = [
+    browser_open,
+    browser_snapshot,
+    browser_act,
+    browser_submit,
+    browser_fill,
+    browser_read,
+    browser_handoff,
+    browser_close,
+]

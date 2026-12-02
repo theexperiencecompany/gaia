@@ -7,6 +7,8 @@ from langchain_core.tools import BaseTool
 
 from app.config.oauth_config import all_integrations
 from app.config.settings import settings
+from app.constants.browser import BROWSER_TASK_TOOL
+from app.constants.browser_native import NativeBrowserTool
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.models.oauth_models import OAuthIntegration
@@ -332,6 +334,7 @@ class ToolRegistry:
         from app.agents.tools import (
             account_tools,
             artifact_tool,
+            browser_native_tools,
             browser_tool,
             context_tool,
             desktop_tools,
@@ -524,8 +527,8 @@ class ToolRegistry:
         if settings.deployment.browser_automation:
             self._add_category(
                 "browser",
-                tools=[browser_tool.browser_task],
-                risk=CategoryRisk(destructive_tools={"browser_task"}),
+                tools=[browser_tool.browser_task, *browser_native_tools.NATIVE_BROWSER_TOOLS],
+                risk=CategoryRisk(destructive_tools={BROWSER_TASK_TOOL, NativeBrowserTool.SUBMIT}),
             )
         # Desktop-executed tools live in their own space so discovery can be
         # gated to conversations that originate from the desktop app. They act on

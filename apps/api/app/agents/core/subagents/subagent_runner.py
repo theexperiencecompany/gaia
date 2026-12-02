@@ -41,6 +41,7 @@ from app.agents.prompts.delegation_prompts import SUBAGENT_NARRATION_ONLY_RESULT
 from app.agents.prompts.workflow_prompts import (
     WORKFLOW_DELIVERY_SECTIONS,
 )
+from app.config.feature_flags import FeatureFlag
 from app.constants.agents import (
     DONE_EVIDENCE_RULE,
     IRREVERSIBLE_APPROVED_BRIEF,
@@ -50,6 +51,7 @@ from app.constants.agents import (
     AgentTag,
     wrap_agent_payload,
 )
+from app.constants.browser import BrowserMode
 from app.constants.general import (
     EXECUTOR_INTEGRATION_ID,
     EXECUTOR_THREAD_PREFIX,
@@ -76,6 +78,7 @@ from app.models.agent_models import (
 from app.models.ownership_models import ExecutorIntent
 from app.models.stream_events import ReasoningPayload, ToolOutputPayload
 from app.override.langgraph_bigtool.utils import NUDGE_CONTINUE_NODE
+from app.services.feature_flags import is_enabled
 from app.services.files import FileService
 from app.services.latency_metrics import observe_subagent_run
 from app.utils.agent_utils import IntegrationMetadata, StreamWriterCallable
@@ -712,6 +715,12 @@ async def prepare_executor_execution(
             vfs_session_id=vfs_session_id,
             recursion_limit=EXECUTOR_RECURSION_LIMIT,
         ),
+    )
+    # Decided once per run, so a flag flip never swaps the toolset mid-run.
+    config["configurable"]["browser_mode"] = (
+        BrowserMode.NATIVE
+        if await is_enabled(FeatureFlag.BROWSER_NATIVE, user_id)
+        else BrowserMode.JOB
     )
     new_configurable = agent_configurable(config)
 

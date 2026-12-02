@@ -17,6 +17,7 @@ from typing import Any, Literal, cast
 from pydantic import BaseModel, ConfigDict, model_validator
 from typing_extensions import TypedDict
 
+from app.constants.browser import BrowserMode
 from app.constants.llm import LaneConfig, OpenRouterModelKwargs, OpenRouterReasoning
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.workflows import WorkflowDelivery
@@ -186,6 +187,8 @@ class AgentConfigurable(TypedDict, total=False):
     #: by children; the budget wall reads it to avoid a Redis lookup, and
     #: derives the tier from the cached plan itself when absent.
     plan_type: str
+    #: The browser toolset this executor run binds, from the user's BROWSER_NATIVE flag at its start.
+    browser_mode: BrowserMode
 
     # --- workflow context (must survive queueing) ---------------------------
     workflow_id: str

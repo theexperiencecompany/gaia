@@ -171,8 +171,10 @@ async def _empty_required(browser_session: BrowserSession, name: str) -> list[st
 class GaiaTools(Tools[None]):
     """The run's actions: secrets only where they are typed, and reads shown in full."""
 
-    def __init__(self, *, fill_required: RequiredFieldsFn) -> None:
-        super().__init__(exclude_actions=list(BROWSER_EXCLUDED_ACTIONS))
+    def __init__(self, *, fill_required: RequiredFieldsFn | None) -> None:
+        """Build the actions; with no fill_required the run has no done action (the executor finishes itself)."""
+        excluded = [*BROWSER_EXCLUDED_ACTIONS, *(() if fill_required else (_DONE_ACTION,))]
+        super().__init__(exclude_actions=excluded)
         self._fill_required = fill_required
 
     @override
@@ -197,8 +199,12 @@ class GaiaTools(Tools[None]):
             and (boxes := await _code_boxes(browser_session, params))
         ):
             return ActionResult(error=BROWSER_CODE_BOXES_TO_JEV.format(count=boxes))
-        empty = await _empty_required(browser_session, name)
-        if empty and (answer := await self._fill_required(empty)) is not None:
+        empty = await _empty_required(browser_session, name) if self._fill_required else []
+        if (
+            empty
+            and self._fill_required
+            and (answer := await self._fill_required(empty)) is not None
+        ):
             return ActionResult(error=answer)
         result = await super().act(
             action=action,

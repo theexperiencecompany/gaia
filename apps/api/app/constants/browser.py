@@ -86,6 +86,15 @@ class StateCarry(StrEnum):
 # SSE card-event key (must match tool_fields in chat_models.py and the frontend TOOL_RENDERERS/toolRegistry registration).
 # ---------------------------------------------------------------------------
 BROWSER_TASK_EVENT = "browser_task_data"
+#: The executor tool that starts a Browser-Use job; its job's model calls are metered under it.
+BROWSER_TASK_TOOL = "browser_task"
+
+
+class BrowserMode(StrEnum):
+    """Which browser an executor run drives: its own tools (FeatureFlag.BROWSER_NATIVE) or a Browser-Use job."""
+
+    NATIVE = "native"
+    JOB = "job"
 
 
 class BrowserEventKind(str, Enum):
@@ -485,6 +494,8 @@ class JevStop(StrEnum):
     PAGE_SCRIPT_ERROR = "page_script_error"
     #: Jev's own script called a feature this browser engine does not have.
     ENGINE_SCRIPT_ERROR = "engine_script_error"
+    #: The next action was final (a submit, a payment, a consent, a send, a delete): the user approves those.
+    FINAL_STEP = "final_step"
 
 
 #: Controls offered to Jev per request, in DOM order within the viewport. Vercel's

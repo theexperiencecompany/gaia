@@ -58,6 +58,7 @@ from app.services.browser.jev.tool import JEV_ACTION, JevDelegate, register_jev
 from app.services.browser.ledger import CallComponent, ExecutedAction, RunLedger
 from app.services.browser.llm import build_agent_llm, build_text_model
 from app.services.browser.missing_value import MissingValueLookup
+from app.services.browser.native.driver import element_label
 from app.services.browser.run_contract import (
     BrowserRunConfig,
     RunHooks,
@@ -71,10 +72,6 @@ from app.services.browser.stalled_loads import StalledLoads
 from app.services.browser.tools import build_browser_tools
 from app.utils.sites import UserSites
 from shared.py.wide_events import log
-
-# Attributes worth naming an otherwise-unlabelled control by, in the order a
-# person would recognise it. `value` covers <input type="submit" value="Submit">.
-_LABEL_ATTRIBUTES = ("aria-label", "value", "title", "placeholder", "alt", "name", "id")
 
 _OUTPUT_MAX_CHARS = 1000
 #: Browser-Use's typing action.
@@ -110,24 +107,9 @@ _FIELD_ATTRIBUTES: TypeAdapter[_FieldAttributes] = TypeAdapter(_FieldAttributes)
 
 
 def _element_label(state: BrowserStateSummary, index: int | None) -> str | None:
-    """Return the on-page name of the element an action targets, by its DOM index.
-
-    Prefer the accessibility name, then visible text, then labelling
-    attributes, then the tag name, so a control is never a bare verb.
-    """
+    """Return the on-page name of the element an action targets, by its DOM index."""
     node = state.dom_state.selector_map.get(index) if index is not None else None
-    if node is None:
-        return None
-    candidates = [
-        node.ax_node.name if node.ax_node else None,
-        node.get_meaningful_text_for_llm(),
-        *(node.attributes.get(attr) for attr in _LABEL_ATTRIBUTES),
-    ]
-    for candidate in candidates:
-        text = (candidate or "").strip()
-        if text:
-            return text
-    return node.node_name.strip().lower() or None
+    return element_label(node) if node is not None else None
 
 
 def _extract_actions(agent_output: AgentOutput, state: BrowserStateSummary) -> list[BrowserAction]:

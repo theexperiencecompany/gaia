@@ -143,6 +143,15 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         (DetailField("Integration", ("integration_id",), DetailRole.TITLE),),
     ),
     "execute_workflow": ToolDescription("Run a workflow", ("run a workflow",), "run it"),
+    "browser_submit": ToolDescription(
+        "Finish a step in the browser",
+        ("click", " {title}"),
+        "click it",
+        (
+            DetailField("Button", ("label",), DetailRole.TITLE),
+            DetailField("What it does", ("why",), DetailRole.CONTENT),
+        ),
+    ),
     "send_notification": ToolDescription(
         "Send a notification",
         ("send a notification", " titled {title}"),

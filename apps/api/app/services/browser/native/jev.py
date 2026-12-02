@@ -1,0 +1,80 @@
+"""Jev inside the executor's loop: one burst of fast clicks and typing on the page the browser is on.
+
+The executor hands Jev a single-page objective (browser_fill) instead of picking
+every field itself; Jev decides each step on its own small model and reports
+what it did. The tab Jev drives withholds any final action, as browser_act
+does: the burst stops there and the executor asks the user.
+"""
+
+from __future__ import annotations
+
+from app.constants.log_tags import LogTag
+from app.services.browser.captions import burst_caption
+from app.services.browser.jev.gateway import open_jev_client
+from app.services.browser.jev.loop import BurstContext, JevRunner
+from app.services.browser.jev.page import FinalStepWithheld, PageAction, WithholdFn
+from app.services.browser.jev.tool import report, step_action
+from app.services.browser.llm import build_text_model
+from app.services.browser.native.actions import enter_submits
+from app.services.browser.native.cards import photograph, show_step
+from app.services.browser.native.irreversible import IrreversibleKind, classify_label
+from app.services.browser.native.live import NativeBrowser
+from shared.py.wide_events import log
+
+_CLICK = "click"
+_ENTER = "enter"
+
+
+def _withhold(browser: NativeBrowser) -> WithholdFn:
+    async def withhold(action: PageAction) -> None:
+        kind: IrreversibleKind | None = None
+        if action["kind"] == _CLICK:
+            kind = classify_label(action["label"])
+        elif action["kind"] == _ENTER:
+            kind = await enter_submits(browser)
+        if kind is not None:
+            raise FinalStepWithheld(f'"{action["label"]}" is a final {kind.value} step')
+
+    return withhold
+
+
+async def _never() -> bool:
+    """Answer Jev's stop and user-message checks: the executor cancels a burst's call, and reads messages itself."""
+    return False
+
+
+async def _runner(browser: NativeBrowser) -> JevRunner:
+    client = await browser.scope.enter_async_context(open_jev_client())
+    return JevRunner(
+        page=browser.driver.jev_page(_withhold(browser)),
+        client=client,
+        text_model=build_text_model(browser.ledger),
+        run=BurstContext(
+            ledger=browser.ledger,
+            secrets=browser.secrets,
+            stalls=browser.driver.stalls,
+            should_stop=_never,
+            user_waiting=_never,
+        ),
+    )
+
+
+async def fill(browser: NativeBrowser, goal: str, done_when: str) -> str:
+    """Run one Jev burst on the current page, show it as one step card, and return Jev's report."""
+    if browser.jev is None:
+        browser.jev = await _runner(browser)
+    result = await browser.jev.burst(goal, done_when, None)
+    log.info(
+        f"{LogTag.BROWSER} Native Jev burst", stop=result.stop.value, actions=len(result.steps)
+    )
+    if result.steps:
+        actions = [step_action(step) for step in result.steps]
+        show_step(
+            browser,
+            caption=burst_caption(actions),
+            actions=actions,
+            url=result.url,
+            title=result.title,
+            photo=await photograph(browser),
+        )
+    return report(result)

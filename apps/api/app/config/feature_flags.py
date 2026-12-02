@@ -26,6 +26,7 @@ class FeatureFlag(StrEnum):
     AGENT_LAB = "AGENT_LAB"
     BROWSER_OBSCURA = "BROWSER_OBSCURA"
     BROWSER_JEV = "BROWSER_JEV"
+    BROWSER_NATIVE = "BROWSER_NATIVE"
 
 
 # A separate boolean flag, not a value of the rollout flag: stored choices beat the
@@ -116,6 +117,22 @@ FEATURE_FLAGS: dict[FeatureFlag, FlagSpec] = {
             description=(
                 "Let Jev, a faster page operator, fill forms and click through pages during "
                 "browser tasks. It may misread some pages."
+            ),
+            stage=FeatureStage.EXPERIMENTAL,
+        ),
+    ),
+    FeatureFlag.BROWSER_NATIVE: FlagSpec(
+        description=(
+            "The executor drives the browser itself (open, snapshot, act by element, Jev for "
+            "single-page fills), with memory and the conversation in its own context; off hands "
+            "a written brief to the Browser-Use agent in the worker."
+        ),
+        default=lambda: False,
+        user_toggle=UserToggle(
+            label="GAIA drives the browser",
+            description=(
+                "GAIA works the browser step by step itself instead of handing the task to a "
+                "separate browser agent. Final submits, payments and deletes still ask you first."
             ),
             stage=FeatureStage.EXPERIMENTAL,
         ),

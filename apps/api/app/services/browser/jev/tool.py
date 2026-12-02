@@ -100,6 +100,10 @@ _STOP_MEANING = {
     JevStop.ENGINE_SCRIPT_ERROR: (
         "Jev could not read this page: this browser lacks a feature its script uses; continue yourself."
     ),
+    JevStop.FINAL_STEP: (
+        "Jev stopped before a final step and did not take it: check the fields, then ask the "
+        "user to approve it with browser_submit."
+    ),
 }
 
 
@@ -116,7 +120,7 @@ class JevParams(BaseModel):
     )
 
 
-def _step_action(step: JevStep) -> BrowserAction:
+def step_action(step: JevStep) -> BrowserAction:
     name = _STEP_ACTION[step.operation]
     inputs: dict[str, object] = {}
     if step.operation is JevOperation.TYPE_TEXT and step.text is not None:
@@ -197,9 +201,7 @@ class JevDelegate:
             self._runner = self._runner_for()
         result = await self._runner.burst(params.goal, params.done_when, params.start_url)
         if result.steps:
-            await self._emit(
-                [_step_action(step) for step in result.steps], result.url, result.title
-            )
+            await self._emit([step_action(step) for step in result.steps], result.url, result.title)
         text = report(result)
         if result.stop is JevStop.ENGINE_SCRIPT_ERROR and self._on_engine_gap is not None:
             text = f"{text}\n{await self._on_engine_gap()}"

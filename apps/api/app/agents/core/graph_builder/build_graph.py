@@ -53,6 +53,7 @@ from app.agents.tools.todo_tools import create_todo_tools
 from app.agents.tools.weather_tool import get_weather
 from app.agents.tools.webpage_tool import fetch_webpages, web_search_tool
 from app.constants.agents import EXECUTOR_SPAWN_EXCLUDED_TOOLS
+from app.constants.browser_native import NativeBrowserTool
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import COMMS_AGENT_NAME, FINISH_TASK_NAME
 from app.constants.graphs import GraphName
@@ -102,6 +103,8 @@ EXECUTOR_INITIAL_TOOL_IDS = [
     # Bound, not retrieved: fetching it cost two retrieve_tools rounds
     # and two model calls (about 8s) before the browser even started.
     "browser_task",
+    # The executor's own browser (BROWSER_NATIVE); BrowserToolsetMiddleware shows a run one of the two sets.
+    *NativeBrowserTool,
     # Bound, not retrieved: a report or dashboard request must reach create_artifact,
     # never fall back to writing HTML through write.
     "create_artifact",

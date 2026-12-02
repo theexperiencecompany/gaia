@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 
 from playwright.sync_api import StorageState
 
+from app.config.settings import settings
 from app.constants.browser import (
     BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS,
     BROWSER_SESSION_LEASE_RENEW_SECONDS,
@@ -35,6 +36,19 @@ from app.services.browser.storage_persistence import (
 from app.utils.background_tasks import spawn_background_task
 from app.utils.sites import host_of
 from shared.py.wide_events import log
+
+
+def hosts_for(engine: BrowserEngine) -> tuple[str, str | None]:
+    """Return the host a run that wants engine opens on, and the Chrome host behind it.
+
+    BROWSER_FALLBACK_HOST_URL, when set, is a Chrome host. BROWSER_HOST_URL is the
+    primary, whichever engine it runs; its sessions report that engine. Chrome is
+    the default engine, Obscura an opt-in one.
+    """
+    chrome_host = settings.BROWSER_FALLBACK_HOST_URL
+    if engine is BrowserEngine.OBSCURA:
+        return settings.BROWSER_HOST_URL, chrome_host
+    return chrome_host or settings.BROWSER_HOST_URL, None
 
 
 @dataclass(slots=True)
@@ -141,19 +155,17 @@ async def engine_failure(session: BrowserHostSession) -> EngineFailure | None:
     return None if info.live else EngineFailure.SESSION_GONE
 
 
-@asynccontextmanager
-async def browser_session(
+async def open_host_session(
     *,
     user_id: str,
     host_url: str,
     start_url: str | None = None,
     carried: LiveSessionState | None = None,
-) -> AsyncIterator[BrowserHostSession]:
-    """Create a browser-host session, yield it, and always release it.
+) -> BrowserHostSession:
+    """Create a host session seeded with start_url's saved login (under carried's state), and register it for its live view.
 
-    Seed the saved login for start_url's domain, under carried's live state when a run
-    moves here; on exit save each of login_domains its own slice of the returned state. Raises
-    BrowserUnavailableError, or BrowserConcurrencyLimit at capacity.
+    Raises BrowserUnavailableError, or BrowserConcurrencyLimit at capacity; a
+    session that could not be registered is released before raising.
     """
     domain = host_of(start_url)
     saved_login = await load_storage_state(user_id, domain)
@@ -183,34 +195,53 @@ async def browser_session(
     )
     log.set(browser={"session_id": session.session_id, "operation": "create"})
     log.info(f"{LogTag.BROWSER} Browser session created")
+    if not await register_session(session.session_id, user_id, live_ws=host.live_ws):
+        # Without the ownership entry the live-view link we hand the user can
+        # never authorize; fail the session instead of stranding them in a
+        # handoff they can't open.
+        await release_host_session(session, user_id)
+        raise BrowserUnavailableError(
+            "Could not register the browser session (storage unavailable)."  # pragma: no mutate
+        )
+    return session
+
+
+async def release_host_session(session: BrowserHostSession, user_id: str) -> None:
+    """Dispose the host session and save each of its login_domains its own slice of the returned state; never raises."""
+    try:
+        returned_state = await host_client.delete_session(session.session_id, session.host_url)
+        # Saving every run turned the login store into an invisible preference
+        # cache: one task's Deutsch cookie answered the next task in German.
+        for login_domain in session.login_domains:
+            await save_storage_state(
+                user_id, login_domain, storage_state_for_host(returned_state, login_domain)
+            )
+        log.info(f"{LogTag.BROWSER} Browser session released")
+    except Exception as exc:
+        log.warning(
+            f"{LogTag.BROWSER} Failed to release browser session",
+            error_type=type(exc).__name__,
+            browser={"session_id": session.session_id, "operation": "release_failed"},
+        )
+    await unregister_session(session.session_id)
+
+
+@asynccontextmanager
+async def browser_session(
+    *,
+    user_id: str,
+    host_url: str,
+    start_url: str | None = None,
+    carried: LiveSessionState | None = None,
+) -> AsyncIterator[BrowserHostSession]:
+    """Create a browser-host session (open_host_session), yield it with its lease held, and always release it."""
+    session = await open_host_session(
+        user_id=user_id, host_url=host_url, start_url=start_url, carried=carried
+    )
     # The job holds the session's lease for its whole life, paused or not.
     lease = spawn_background_task(keep_session_alive(session))
-
     try:
-        registered = await register_session(session.session_id, user_id, live_ws=host.live_ws)
-        if not registered:
-            # Without the ownership entry the live-view link we hand the user can
-            # never authorize; fail the session (release runs in the finally below)
-            # instead of stranding them in a handoff they can't open.
-            raise BrowserUnavailableError(
-                "Could not register the browser session (storage unavailable)."  # pragma: no mutate
-            )
         yield session
     finally:
         lease.cancel()
-        try:
-            returned_state = await host_client.delete_session(session.session_id, host_url)
-            # Saving every run turned the login store into an invisible preference
-            # cache: one task's Deutsch cookie answered the next task in German.
-            for login_domain in session.login_domains:
-                await save_storage_state(
-                    user_id, login_domain, storage_state_for_host(returned_state, login_domain)
-                )
-            log.info(f"{LogTag.BROWSER} Browser session released")
-        except Exception as exc:
-            log.warning(
-                f"{LogTag.BROWSER} Failed to release browser session",
-                error_type=type(exc).__name__,
-                browser={"session_id": session.session_id, "operation": "release_failed"},
-            )
-        await unregister_session(session.session_id)
+        await release_host_session(session, user_id)

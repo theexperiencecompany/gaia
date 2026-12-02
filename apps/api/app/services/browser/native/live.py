@@ -1,0 +1,244 @@
+"""One conversation's live browser, kept across the executor's tool calls and runs.
+
+The executor's browser tools share one host context per conversation. This
+process keeps its Browser-Use session in memory; any other process reattaches
+over the Redis record (store.py). A renewer holds the host lease while the
+record lives: every tool call restarts the record's idle window, and a record
+that lapses is released, its logins saved. A process that dies leaves the
+context to the host's own lease, so an abandoned browser never outlives it by
+more than BROWSER_SESSION_LEASE_SECONDS.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from contextlib import AsyncExitStack
+from dataclasses import dataclass, field
+
+from app.constants.browser import BROWSER_SESSION_LEASE_RENEW_SECONDS, BrowserEngine
+from app.constants.browser_native import BROWSER_NATIVE_AGENT_NAME
+from app.constants.log_tags import LogTag
+from app.models.chat_models import ConversationSource
+from app.schemas.browser import BrowserTaskSecret
+from app.services.browser import host_client
+from app.services.browser.exceptions import BrowserSessionGone, BrowserUnavailableError
+from app.services.browser.jev.loop import JevRunner
+from app.services.browser.jev.secrets import RunSecrets
+from app.services.browser.ledger import ModelCall, RunLedger
+from app.services.browser.metering import meter_call
+from app.services.browser.native.driver import PageDriver
+from app.services.browser.native.store import (
+    NativeBrowserRecord,
+    delete_record,
+    load_record,
+    save_record,
+)
+from app.services.browser.session import (
+    BrowserHostSession,
+    hosts_for,
+    open_host_session,
+    release_host_session,
+)
+from app.utils.background_tasks import spawn_background_task
+from shared.py.wide_events import log
+
+
+@dataclass(frozen=True)
+class BrowserOwner:
+    """Whose browser a tool call drives: the user, their conversation, and the run it is metered to."""
+
+    user_id: str
+    conversation_id: str
+    root_request_id: str | None = None
+    #: Where the conversation lives: a bot's handoff is answered from the user's bot chat.
+    source: ConversationSource | None = None
+
+
+@dataclass
+class NativeBrowser:
+    """A live browser in this process: its host context, Browser-Use session and what the run learned."""
+
+    owner: BrowserOwner
+    host: BrowserHostSession
+    record: NativeBrowserRecord
+    driver: PageDriver
+    secrets: RunSecrets = field(default_factory=lambda: RunSecrets({}))
+    ledger: RunLedger = field(default_factory=RunLedger)
+    #: Serialises the tool calls on this browser: a parallel call never acts on another's page.
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    #: Field label -> value the executor guessed, said in every result until it reports them.
+    guesses: dict[str, str] = field(default_factory=dict)
+    #: Whether this process has taken a snapshot, so element numbers mean something here.
+    snapshotted: bool = False
+    #: Jev's burst runner on this browser, built at its first burst.
+    jev: JevRunner | None = None
+    #: What the browser opens lazily (Jev's decisions client) is closed with.
+    scope: AsyncExitStack = field(default_factory=AsyncExitStack)
+
+    def __post_init__(self) -> None:
+        self.ledger.on_call = self._meter
+
+    def _meter(self, call: ModelCall) -> None:
+        meter_call(
+            call,
+            user_id=self.owner.user_id,
+            root_request_id=self.owner.root_request_id,
+            agent_name=BROWSER_NATIVE_AGENT_NAME,
+        )
+
+    def next_step(self) -> int:
+        """Take the next step card's index."""
+        self.record.steps += 1
+        return self.record.steps
+
+    async def touch(self) -> None:
+        """Save what the browser has shown and restart its idle window."""
+        self.record.login_domains = sorted(self.host.login_domains)
+        await save_record(self.owner.conversation_id, self.record)
+
+
+#: This process's live browsers, by conversation.
+_LIVE: dict[str, NativeBrowser] = {}
+
+
+def _host_session(record: NativeBrowserRecord) -> BrowserHostSession:
+    return BrowserHostSession(
+        session_id=record.session_id,
+        cdp_url=record.cdp_url,
+        host_url=record.host_url,
+        engine=record.engine,
+        fortress=record.fortress,
+        start_domain=record.start_domain,
+        login_domains=set(record.login_domains),
+    )
+
+
+async def _connect(
+    owner: BrowserOwner, host: BrowserHostSession, record: NativeBrowserRecord
+) -> NativeBrowser:
+    """Attach to the host context and start holding its lease."""
+    driver = await PageDriver.connect(
+        cdp_url=host.cdp_url, user_id=owner.user_id, fortress=host.fortress, engine=host.engine
+    )
+    browser = NativeBrowser(owner=owner, host=host, record=record, driver=driver)
+    _LIVE[owner.conversation_id] = browser
+    spawn_background_task(_hold(browser), name="native_browser_lease")
+    return browser
+
+
+async def attached_browser(owner: BrowserOwner) -> NativeBrowser | None:
+    """Return the conversation's live browser, reattaching to it from its record; None when none is open."""
+    record = await load_record(owner.conversation_id)
+    live = _LIVE.get(owner.conversation_id)
+    if record is None or record.user_id != owner.user_id:
+        if live is not None:
+            await _drop(live)
+        return None
+    if live is not None and live.record.session_id == record.session_id:
+        live.owner = owner
+        return live
+    if live is not None:
+        await _drop(live)
+    try:
+        return await _connect(owner, _host_session(record), record)
+    except BrowserUnavailableError:
+        raise
+    except Exception as exc:
+        # The context is gone from its host (its lease lapsed, the host restarted): nothing to reattach to.
+        log.warning(
+            f"{LogTag.BROWSER} Live browser not reattached; its record is dropped",
+            error_type=type(exc).__name__,
+            browser={"session_id": record.session_id, "operation": "native_reattach"},
+        )
+        await delete_record(owner.conversation_id)
+        return None
+
+
+async def open_browser(
+    owner: BrowserOwner, start_url: str, secrets: dict[str, BrowserTaskSecret]
+) -> tuple[NativeBrowser, bool]:
+    """Return the conversation's live browser, opening one seeded for start_url's site when none is; True when it was opened now."""
+    browser = await attached_browser(owner)
+    created = browser is None
+    if browser is None:
+        host_url, _ = hosts_for(BrowserEngine.CHROMIUM)
+        host = await open_host_session(
+            user_id=owner.user_id, host_url=host_url, start_url=start_url
+        )
+        record = NativeBrowserRecord(
+            user_id=owner.user_id,
+            session_id=host.session_id,
+            cdp_url=host.cdp_url,
+            host_url=host.host_url,
+            engine=host.engine,
+            fortress=host.fortress,
+            start_domain=host.start_domain,
+            login_domains=sorted(host.login_domains),
+        )
+        try:
+            await save_record(owner.conversation_id, record)
+            browser = await _connect(owner, host, record)
+        except BaseException:
+            await delete_record(owner.conversation_id)
+            await release_host_session(host, owner.user_id)
+            raise
+    browser.secrets.add(secrets)
+    return browser, created
+
+
+async def close_browser(browser: NativeBrowser) -> None:
+    """Release the browser now: its logins are saved and its record goes."""
+    await delete_record(browser.owner.conversation_id)
+    await _release(browser)
+
+
+async def _hold(browser: NativeBrowser) -> None:
+    """Renew the host lease while the browser's record lives; release it once the record lapses."""
+    conversation_id = browser.owner.conversation_id
+    while _LIVE.get(conversation_id) is browser:
+        await asyncio.sleep(BROWSER_SESSION_LEASE_RENEW_SECONDS)
+        record = await load_record(conversation_id)
+        if record is None or record.session_id != browser.record.session_id:
+            log.info(
+                f"{LogTag.BROWSER} Live browser idle; releasing it",
+                browser={"session_id": browser.host.session_id, "operation": "native_idle"},
+            )
+            await _release(browser)
+            return
+        try:
+            await host_client.renew_session_lease(browser.host.session_id, browser.host.host_url)
+        except BrowserSessionGone:
+            log.warning(
+                f"{LogTag.BROWSER} Live browser gone from its host",
+                browser={"session_id": browser.host.session_id, "operation": "native_lease"},
+            )
+            await delete_record(conversation_id)
+            await _drop(browser)
+            return
+        except BrowserUnavailableError as exc:
+            # The next renewal, well inside the lease, tries again.
+            log.warning(
+                f"{LogTag.BROWSER} Live browser lease renewal failed",
+                error_type=type(exc).__name__,
+                browser={"session_id": browser.host.session_id, "operation": "native_lease"},
+            )
+
+
+async def _release(browser: NativeBrowser) -> None:
+    await _drop(browser)
+    await release_host_session(browser.host, browser.owner.user_id)
+
+
+async def _drop(browser: NativeBrowser) -> None:
+    """Forget the browser in this process and close what it opened, leaving the host context as it is."""
+    if _LIVE.get(browser.owner.conversation_id) is browser:
+        del _LIVE[browser.owner.conversation_id]
+    await browser.scope.aclose()
+    try:
+        await browser.driver.disconnect()
+    except Exception as exc:
+        # The connection may already be gone with its context; nothing is left to stop.
+        log.warning(
+            f"{LogTag.BROWSER} Live browser connection not stopped cleanly",
+            error_type=type(exc).__name__,
+        )

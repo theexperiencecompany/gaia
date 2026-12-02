@@ -62,6 +62,7 @@ from app.services.browser.job_events import JOB_TERMINAL_FRAME
 from app.services.browser.jobs import done_state, put_job_state
 from app.services.browser.ledger import CallComponent, ExecutedAction, RunLedger
 from app.services.browser.runner import BrowserRunConfig, BrowserRunnerCallbacks
+from app.services.browser.session import hosts_for
 from app.services.browser.tasks import BrowserTaskRecord
 from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import UserId
@@ -2221,7 +2222,7 @@ def test_a_run_opens_on_its_engines_host_with_the_chrome_host_behind_obscura(
     monkeypatch.setattr(settings, "BROWSER_HOST_URL", PRIMARY_HOST)
     monkeypatch.setattr(settings, "BROWSER_FALLBACK_HOST_URL", chrome_host)
 
-    assert jr.hosts_for(engine) == hosts
+    assert hosts_for(engine) == hosts
 
 
 async def test_a_chrome_run_the_host_put_on_obscura_fails_saying_so(
