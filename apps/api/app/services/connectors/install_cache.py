@@ -7,11 +7,10 @@ retention window, are deleted in E2B and dropped from the index.
 """
 
 import hashlib
-import json
 import time
-from typing import TypedDict
 
 from e2b import AsyncSandbox, SandboxException
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.constants.connectors import (
     CONNECTOR_INSTALL_CACHE_KEY,
@@ -31,7 +30,9 @@ _SECONDS_PER_DAY = 86_400
 _E2B_ARCH = CpuArch.AMD64
 
 
-class _Entry(TypedDict):
+class _Entry(BaseModel):
+    model_config = ConfigDict(strict=True, frozen=True)
+
     snapshot_id: str
     used_at: int
 
@@ -44,22 +45,15 @@ def snapshot_key(domain: str | None, template: str, script: str) -> str:
 
 
 def _dump(snapshot_id: str) -> str:
-    return json.dumps(_Entry(snapshot_id=snapshot_id, used_at=int(time.time())))
+    return _Entry(snapshot_id=snapshot_id, used_at=int(time.time())).model_dump_json()
 
 
 def _load(raw: str) -> _Entry | None:
     """Read one index entry; None when it is not an entry this module wrote."""
     try:
-        entry = json.loads(raw)
-    except json.JSONDecodeError:
+        return _Entry.model_validate_json(raw)
+    except ValidationError:
         return None
-    if (
-        isinstance(entry, dict)
-        and isinstance(entry.get("snapshot_id"), str)
-        and isinstance(entry.get("used_at"), int)
-    ):
-        return _Entry(snapshot_id=entry["snapshot_id"], used_at=entry["used_at"])
-    return None
 
 
 async def lookup(key: str) -> str | None:
@@ -72,7 +66,7 @@ async def lookup(key: str) -> str | None:
         log.error(f"{LogTag.SANDBOX} connector install cache entry unreadable; dropped", key=key)
         await redis_cache.client.hdel(CONNECTOR_INSTALL_CACHE_KEY, key)
         return None
-    return entry["snapshot_id"]
+    return entry.snapshot_id
 
 
 async def touch(key: str, snapshot_id: str) -> None:
@@ -103,8 +97,8 @@ async def drop(key: str, snapshot_id: str, access: E2BAccess) -> None:
 def _evictable(entries: dict[str, _Entry], now: int) -> list[str]:
     """Return the keys past the retention window, then the least recently used past the cap."""
     cutoff = now - CONNECTOR_INSTALL_CACHE_RETENTION_DAYS * _SECONDS_PER_DAY
-    by_age = sorted(entries, key=lambda key: entries[key]["used_at"])
-    stale = [key for key in by_age if entries[key]["used_at"] < cutoff]
+    by_age = sorted(entries, key=lambda key: entries[key].used_at)
+    stale = [key for key in by_age if entries[key].used_at < cutoff]
     kept = [key for key in by_age if key not in stale]
     overflow = max(len(kept) - CONNECTOR_INSTALL_CACHE_MAX_SNAPSHOTS, 0)
     return [*stale, *kept[:overflow]]
@@ -114,7 +108,7 @@ async def _evict(access: E2BAccess) -> None:
     raw = await redis_cache.client.hgetall(CONNECTOR_INSTALL_CACHE_KEY)
     entries = {key: entry for key, value in raw.items() if (entry := _load(value)) is not None}
     for key in _evictable(entries, int(time.time())):
-        if await _delete(entries[key]["snapshot_id"], access):
+        if await _delete(entries[key].snapshot_id, access):
             await redis_cache.client.hdel(CONNECTOR_INSTALL_CACHE_KEY, key)
 
 

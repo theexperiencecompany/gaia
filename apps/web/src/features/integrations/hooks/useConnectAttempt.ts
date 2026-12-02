@@ -5,7 +5,7 @@ import { useCallback, useState } from "react";
 const CONNECT_FAILED_MESSAGE = "Connection failed";
 
 /** A connect attempt's failure copy: the thrown error's own words, else the shared one. */
-export function connectErrorMessage(error: unknown): string {
+function connectErrorMessage(error: unknown): string {
   return error instanceof Error && error.message
     ? error.message
     : CONNECT_FAILED_MESSAGE;

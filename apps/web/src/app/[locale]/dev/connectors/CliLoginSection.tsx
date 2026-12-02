@@ -1,7 +1,7 @@
 "use client";
 
-import { CLI_LOGIN_CELLS } from "@/__tests__/fixtures/connectorCliLogins";
-import { GITHUB_CLI } from "@/__tests__/fixtures/connectors";
+import { CLI_LOGIN_CELLS } from "@/app/[locale]/dev/connectors/cliLoginFixtures";
+import { GITHUB_CLI } from "@/app/[locale]/dev/connectors/fixtures";
 import { type CardCell, ConnectorCards } from "./ConnectorCards";
 import { GallerySection } from "./GalleryCell";
 

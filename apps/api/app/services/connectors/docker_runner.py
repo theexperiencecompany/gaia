@@ -457,7 +457,7 @@ def _install_rules(request: RunRequest) -> EgressRules:
     """Return what an install may reach: its registries, or any public host for a script's downloads."""
     if install_is_open(request.install):
         return EgressRules(
-            (), plain_http=True, any_host=True, denied_ranges=CONNECTOR_NON_PUBLIC_RANGES
+            plain_http=True, any_host=True, denied_ranges=CONNECTOR_NON_PUBLIC_RANGES
         )
     return EgressRules(request.install_hosts, plain_http=True)
 
@@ -511,9 +511,7 @@ async def _run_container(
         stdin=payload,
     )
     # spawn_process pipes stdin when given bytes, and always pipes both output streams.
-    assert (
-        proc.stdin and proc.stdout and proc.stderr
-    )  # pragma: no mutate — all three are always set
+    assert proc.stdin and proc.stdout and proc.stderr  # pragma: no mutate — always piped
     stdout, stderr = CappedOutput(), CappedOutput()
     cap_reached = asyncio.Event()
     pumps = [
@@ -597,9 +595,7 @@ class _LoginCommand:
 
     def __init__(self, proc: asyncio.subprocess.Process) -> None:
         # spawn_process pipes stdin when given bytes, and always pipes both output streams.
-        assert (
-            proc.stdin and proc.stdout and proc.stderr
-        )  # pragma: no mutate — all three are always set
+        assert proc.stdin and proc.stdout and proc.stderr  # pragma: no mutate — always piped
         self.proc = proc
         self.stdin = proc.stdin
         self.output = LoginOutput()
@@ -607,7 +603,8 @@ class _LoginCommand:
             asyncio.create_task(pump_stream(proc.stdout, self.output.add)),
             asyncio.create_task(pump_stream(proc.stderr, self.output.add)),
         ]
-        self._waiter = asyncio.create_task(self._drain_then_close(pumps))
+        drain = self._drain_then_close(pumps)  # pragma: no mutate — pumps end before wait()
+        self._waiter = asyncio.create_task(drain)
 
     async def _drain_then_close(self, pumps: list[asyncio.Task[None]]) -> None:
         try:

@@ -1,7 +1,7 @@
 "use client";
 
 import type { MyIntegrationItem } from "@shared/api/generated";
-import { withStatus } from "@/__tests__/fixtures/connectors";
+import { withStatus } from "@/app/[locale]/dev/connectors/fixtures";
 import IntegrationConnectionPrompt from "@/features/chat/components/bubbles/bot/IntegrationConnectionPrompt";
 import { GalleryCell } from "./GalleryCell";
 import type { CellScript } from "./useCellScript";

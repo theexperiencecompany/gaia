@@ -10,7 +10,7 @@ import {
   REFUSED_KEY_MARKER,
   RESEND,
   TWILIO,
-} from "@/__tests__/fixtures/connectors";
+} from "@/app/[locale]/dev/connectors/fixtures";
 import { type CardCell, ConnectorCards } from "./ConnectorCards";
 import { GallerySection } from "./GalleryCell";
 

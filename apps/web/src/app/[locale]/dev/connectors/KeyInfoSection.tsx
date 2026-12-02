@@ -8,7 +8,7 @@ import {
   draftedKubectl,
   GITHUB_CLI,
   RESEND,
-} from "@/__tests__/fixtures/connectors";
+} from "@/app/[locale]/dev/connectors/fixtures";
 import { ConnectorKeyInfo } from "@/features/integrations/components/ConnectorKeyInfo";
 import { firstKeyMethod } from "@/features/integrations/utils/connectMethods";
 import { GalleryCell, GallerySection } from "./GalleryCell";

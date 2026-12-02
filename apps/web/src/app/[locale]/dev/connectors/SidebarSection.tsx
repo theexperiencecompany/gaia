@@ -8,7 +8,7 @@ import {
   STRIPE_SDK,
   withdrawnConnector,
   withStatus,
-} from "@/__tests__/fixtures/connectors";
+} from "@/app/[locale]/dev/connectors/fixtures";
 import { IntegrationSidebar } from "@/components/layout/sidebar/right-variants/IntegrationSidebar";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { GalleryCell, GallerySection } from "./GalleryCell";

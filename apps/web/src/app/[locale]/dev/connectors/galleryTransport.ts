@@ -13,7 +13,7 @@ import {
   CLI_LOGIN_CELLS,
   cellLogin,
   startedLogin,
-} from "@/__tests__/fixtures/connectorCliLogins";
+} from "@/app/[locale]/dev/connectors/cliLoginFixtures";
 import {
   ACCOUNT_NAMES,
   AWS_CLI,
@@ -28,7 +28,7 @@ import {
   STRIPE_SDK,
   TWILIO,
   toolsFor,
-} from "@/__tests__/fixtures/connectors";
+} from "@/app/[locale]/dev/connectors/fixtures";
 import type { CliLoginState } from "@/features/integrations/types";
 import {
   firstKeyMethod,
