@@ -25,7 +25,7 @@ def _no_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
     async def instant(_seconds: float) -> None:
         return None
 
-    monkeypatch.setattr(_openrouter.asyncio, "sleep", instant)
+    monkeypatch.setattr(asyncio, "sleep", instant)
 
 
 @pytest.mark.regression
