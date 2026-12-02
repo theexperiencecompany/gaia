@@ -93,7 +93,7 @@ export function BrowserLivePanel({
     return () => clearTimeout(timer);
   }, [ended, onClose]);
 
-  const interactive = !!pendingHandoff;
+  const interactive = pendingHandoff?.mode === "take_over";
   const { socketUrl, pageUrl, renew } = useLiveView(ended ? null : sessionId);
   const live = useLiveBrowser(socketUrl, interactive, renew);
 

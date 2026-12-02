@@ -1279,7 +1279,7 @@ describe("a browser run on a work item", () => {
     reason: "Sign in to finish the booking.",
     status: "pending",
     live_view_url: LINK,
-    acts_on_page: true,
+    mode: "take_over",
   });
   const result = browserCard({
     kind: "result",
@@ -1344,7 +1344,7 @@ describe("a browser run on a work item", () => {
       reason: "What phone number should I put on the form?",
       status: "pending",
       live_view_url: null,
-      acts_on_page: false,
+      mode: "reply",
     });
 
     await feed(follower, [

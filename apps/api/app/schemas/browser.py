@@ -9,13 +9,14 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.constants.browser import (
     BrowserEventKind,
     BrowserSessionStatus,
     EngineFailure,
     HandoffDecision,
+    HandoffMode,
     HandoffStatus,
     SensitiveCategory,
 )
@@ -89,6 +90,8 @@ class BrowserHandoffSnapshot(BaseModel):
     kind: Literal[BrowserEventKind.HANDOFF] = BrowserEventKind.HANDOFF
     handoff_id: str
     category: SensitiveCategory
+    #: Set by whoever asks: a step done in the live browser, or a question answered in chat.
+    mode: HandoffMode
     reason: str
     session_id: str | None = None
     #: Required, not defaulted: a snapshot that forgot to say it had been
@@ -99,11 +102,6 @@ class BrowserHandoffSnapshot(BaseModel):
     saves_login: bool = False
     #: The one-time link a chat-platform user takes the browser over with; None on a run asked on the web.
     live_view_url: str | None = None
-
-    @computed_field
-    def acts_on_page(self) -> bool:
-        """Put the category's rule on the wire, so no client re-derives whether the user acts in the browser."""
-        return self.category.acts_on_page
 
 
 class BrowserResultSnapshot(BaseModel):
@@ -195,9 +193,10 @@ class ReplayRecord(BaseModel):
 
 
 class HandoffRequest(BaseModel):
-    """The runner asks the tool to hand off to the human for a sensitive step."""
+    """What the agent asks the user for: a step to finish on the page, or a value to reply with."""
 
     category: SensitiveCategory
+    mode: HandoffMode
     reason: str
 
 

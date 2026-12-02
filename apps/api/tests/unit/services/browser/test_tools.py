@@ -1,6 +1,5 @@
 """Tests for the custom Browser-Use actions — registration, defaults, and the exact reason/category values handed to the takeover seam."""
 
-from collections.abc import Awaitable, Callable
 import re
 
 from browser_use.tools.registry.views import ActionModel
@@ -10,10 +9,12 @@ import pytest
 from app.constants.browser import (
     BROWSER_CAPTCHA_SKIP_SOURCE,
     EngineSwitchReason,
+    HandoffMode,
     SensitiveCategory,
 )
+from app.schemas.browser import HandoffRequest
 from app.services.browser.browser_use_session import GaiaBrowserSession
-from app.services.browser.tools import build_browser_tools
+from app.services.browser.tools import TakeoverFn, build_browser_tools
 from app.utils.sites import UserSites
 
 #: The task names shop.test; nothing else is the user's.
@@ -25,10 +26,12 @@ class _FakeTakeover:
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, SensitiveCategory]] = []
+        self.modes: list[HandoffMode] = []
 
-    async def __call__(self, reason: str, category: SensitiveCategory) -> str:
-        self.calls.append((reason, category))
-        return f"resolved:{reason}:{category.value}"
+    async def __call__(self, ask: HandoffRequest) -> str:
+        self.calls.append((ask.reason, ask.category))
+        self.modes.append(ask.mode)
+        return f"resolved:{ask.reason}:{ask.category.value}"
 
 
 async def _no_lookup(reason: str, field: str) -> str:
@@ -69,7 +72,7 @@ async def _call_action(tools, name: str, page: str = "https://shop.test/p", **kw
 
 
 def test_registers_takeover_action_only_when_captcha_disabled() -> None:
-    takeover: Callable[[str, SensitiveCategory], Awaitable[str]] = _FakeTakeover()
+    takeover: TakeoverFn = _FakeTakeover()
 
     tools = build_browser_tools(
         user_sites=SITES,
@@ -85,7 +88,7 @@ def test_registers_takeover_action_only_when_captcha_disabled() -> None:
 
 
 def test_registers_both_actions_when_captcha_enabled() -> None:
-    takeover: Callable[[str, SensitiveCategory], Awaitable[str]] = _FakeTakeover()
+    takeover: TakeoverFn = _FakeTakeover()
 
     tools = build_browser_tools(
         user_sites=SITES,
@@ -178,7 +181,7 @@ async def test_takeover_propagates_cancellation_from_seam() -> None:
     class _Cancelled(Exception):
         pass
 
-    async def raising_takeover(reason: str, category: str) -> str:
+    async def raising_takeover(ask: HandoffRequest) -> str:
         raise _Cancelled("user cancelled")
 
     tools = build_browser_tools(
@@ -195,7 +198,7 @@ async def test_takeover_propagates_cancellation_from_seam() -> None:
         )
 
 
-async def test_captcha_action_hands_over_a_challenge_on_the_page() -> None:
+async def test_captcha_action_hands_the_page_over_with_no_category() -> None:
     takeover = _FakeTakeover()
 
     tools = build_browser_tools(
@@ -210,8 +213,9 @@ async def test_captcha_action_hands_over_a_challenge_on_the_page() -> None:
         tools, "solve_captcha_with_help", challenge="Select all squares with motorcycles"
     )
 
-    assert takeover.calls == [("Select all squares with motorcycles", "challenge")]
-    assert result == "resolved:Select all squares with motorcycles:challenge"
+    assert takeover.calls == [("Select all squares with motorcycles", "none")]
+    assert takeover.modes == [HandoffMode.TAKE_OVER]
+    assert result == "resolved:Select all squares with motorcycles:none"
 
 
 @pytest.mark.parametrize(

@@ -23,13 +23,15 @@ from app.constants.browser import (
     BROWSER_CAPTCHA_SKIP_SOURCE,
     TAKEOVER_KIND_CATEGORY,
     EngineSwitchReason,
+    HandoffMode,
     SensitiveCategory,
     TakeoverKind,
 )
+from app.schemas.browser import HandoffRequest
 from app.services.browser.browser_use_tools import GaiaTools, RequiredFieldsFn
 from app.utils.sites import UserSites, host_of
 
-TakeoverFn = Callable[[str, SensitiveCategory], Awaitable[str]]
+TakeoverFn = Callable[[HandoffRequest], Awaitable[str]]
 MissingValueFn = Callable[[str, str], Awaitable[str]]
 EngineSwitchFn = Callable[[EngineSwitchReason], Awaitable[str]]
 
@@ -102,7 +104,13 @@ def build_browser_tools(
         """Return the takeover tool that hands control to the user via live view."""
         if params.category is TakeoverKind.MISSING_VALUE:
             return await handle_missing_value(params.reason, params.field)
-        return await handle_takeover(params.reason, TAKEOVER_KIND_CATEGORY[params.category])
+        return await handle_takeover(
+            HandoffRequest(
+                category=TAKEOVER_KIND_CATEGORY[params.category],
+                mode=HandoffMode.TAKE_OVER,
+                reason=params.reason,
+            )
+        )
 
     if handle_engine_switch is not None:
         # Registered by function name; the tool exists only on the fast engine.
@@ -147,6 +155,10 @@ def build_browser_tools(
                 return BROWSER_CAPTCHA_SKIP_SOURCE.format(host=host)
             if handle_engine_switch is not None:
                 return await handle_engine_switch(EngineSwitchReason.BOT_CHALLENGE)
-            return await handle_takeover(challenge, SensitiveCategory.CHALLENGE)
+            return await handle_takeover(
+                HandoffRequest(
+                    category=SensitiveCategory.NONE, mode=HandoffMode.TAKE_OVER, reason=challenge
+                )
+            )
 
     return tools

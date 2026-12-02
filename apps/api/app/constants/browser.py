@@ -109,18 +109,17 @@ class BrowserSessionStatus(str, Enum):
 class SensitiveCategory(str, Enum):
     """Why a planned browser step is sensitive."""
 
-    #: A question the user answers in chat (a value the form needs): nothing to do on the page.
     NONE = "none"
     PAYMENT = "payment"
     CREDENTIALS = "credentials"
     IRREVERSIBLE = "irreversible"
-    #: A CAPTCHA or bot check the user solves on the page.
-    CHALLENGE = "challenge"
 
-    @property
-    def acts_on_page(self) -> bool:
-        """Whether the user finishes this step in the live browser, not by replying."""
-        return self is not SensitiveCategory.NONE
+
+class HandoffMode(StrEnum):
+    """How the user settles a handoff: on the page in the live browser, or by replying in chat."""
+
+    TAKE_OVER = "take_over"
+    REPLY = "reply"
 
 
 # The model reads this docstring in the action schema. It has no "none": offered one, the

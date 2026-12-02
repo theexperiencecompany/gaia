@@ -37,7 +37,7 @@ describe("browserCardPhase", () => {
           category: "credentials",
           reason: "Sign in to continue",
           status: "pending",
-          acts_on_page: true,
+          mode: "take_over",
         },
       ]),
     ).toEqual({ status: "awaiting_user", ended: false, working: false });

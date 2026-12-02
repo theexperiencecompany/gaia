@@ -46,6 +46,7 @@ from app.models.memory_models import MemorySearchResult
 from app.schemas.browser import (
     BrowserAction,
     BrowserTaskSecret,
+    HandoffRequest,
 )
 from app.services.browser import agent_run as agent_run_mod
 from app.services.browser.agent_run import (
@@ -202,7 +203,7 @@ class _Harness:
         return False
 
     @staticmethod
-    async def _takeover(reason: str, category: str) -> str | None:
+    async def _takeover(ask: HandoffRequest) -> str | None:
         return None
 
     async def _take_messages(self) -> list[str]:
@@ -1010,8 +1011,8 @@ class TestTools:
     ) -> None:
         asked: list[tuple[str, str]] = []
 
-        async def _takeover(reason: str, category: str) -> str | None:
-            asked.append((reason, category))
+        async def _takeover(ask: HandoffRequest) -> str | None:
+            asked.append((ask.reason, ask.category))
             return note
 
         harness.run._hooks = replace(harness.run._hooks, takeover=_takeover)
@@ -1033,8 +1034,8 @@ class TestTools:
     ) -> None:
         asked: list[tuple[str, str]] = []
 
-        async def _takeover(reason: str, category: str) -> str | None:
-            asked.append((reason, category))
+        async def _takeover(ask: HandoffRequest) -> str | None:
+            asked.append((ask.reason, ask.category))
             return "Typed it."
 
         recall = AsyncMock(return_value=MemorySearchResult())
@@ -1055,7 +1056,7 @@ class TestTools:
     async def test_a_handoff_that_ends_the_run_reaches_the_agent_as_an_error(
         self, harness: _Harness
     ) -> None:
-        async def _cancelled(reason: str, category: str) -> str | None:
+        async def _cancelled(ask: HandoffRequest) -> str | None:
             raise BrowserHandoffCancelled("cancelled")
 
         harness.run._hooks = replace(harness.run._hooks, takeover=_cancelled)
@@ -1110,8 +1111,8 @@ class TestTools:
     ) -> None:
         asked: list[str] = []
 
-        async def _takeover(reason: str, category: str) -> str | None:
-            asked.append(reason)
+        async def _takeover(ask: HandoffRequest) -> str | None:
+            asked.append(ask.reason)
             return None
 
         harness.run._hooks = replace(harness.run._hooks, takeover=_takeover)

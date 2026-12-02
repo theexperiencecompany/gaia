@@ -26,6 +26,7 @@ from app.constants.browser import (
     BrowserRunFailure,
     BrowserSessionStatus,
     EngineFailure,
+    HandoffMode,
     HandoffStatus,
     SensitiveCategory,
 )
@@ -108,8 +109,15 @@ from shared.py.wide_events import log
 
 #: Where one already-shaped stream frame goes: the job's own replayable feed.
 FramePublisher = Callable[[dict[str, object]], Awaitable[None]]
+#: Builds the result card a run would end on; only called when no ending is on the feed yet.
+CardFactory = Callable[[], Awaitable[BrowserResultSnapshot]]
 #: Records that the run finished on this result unless the job's ending is recorded already; answers the ending of record.
 RecordFinishedFn = Callable[[BrowserResultSnapshot], Awaitable[BrowserJobEnding]]
+
+
+async def _given(card: BrowserResultSnapshot) -> BrowserResultSnapshot:
+    """Return card: the factory for an ending whose card is already built."""
+    return card
 
 
 async def publish_frame_to_job(job_id: str, payload: dict[str, object]) -> None:
@@ -280,52 +288,58 @@ class ProgressEmitter:
 
     async def emit(self, snapshot: BrowserCardSnapshot) -> None:
         if isinstance(snapshot, BrowserResultSnapshot):
-            await self.end(snapshot)
+            await self.end(partial(_given, snapshot))
         else:
             await self._show(snapshot)
 
-    async def ended_on(self) -> BrowserResultSnapshot | None:
-        """Return the card the run ended on, once an ending in flight settles; None while none is on the feed."""
+    async def end(self, card: CardFactory) -> BrowserResultSnapshot:
+        """Return the card the job ends on: the one already on the feed, else card() published as the ending of record.
+
+        A run has one. The ending is shielded: a stop's abort landing after the card
+        is written waits for it instead of writing a second; card() is only built
+        when no ending got out (none started, or one failed or was cut off).
+        """
         if self._ending is not None:
             # Waits without raising: the ending's own failure is its first caller's to hear.
             await asyncio.wait({self._ending})
-        return self._ended
-
-    async def end(self, result: BrowserResultSnapshot) -> BrowserResultSnapshot:
-        """Show the card the job ends on, as its ending of record says, and return it; a run has one.
-
-        Shielded: a stop's abort landing mid-publish, after the card is written,
-        must not leave the job to write a second one; a later ending gets this one.
-        """
-        if (card := await self.ended_on()) is not None:
-            return card
-        self._ending = asyncio.ensure_future(self._publish_ending(result))
+            if self._ended is not None:
+                return self._ended
+        self._ending = spawn_background_task(self._publish_ending(card), name="browser_job_ending")
         return await asyncio.shield(self._ending)
 
-    async def _publish_ending(self, result: BrowserResultSnapshot) -> BrowserResultSnapshot:
-        card = await self._ending_card(result)
-        await self._show(card)
-        return card
+    async def _publish_ending(self, card: CardFactory) -> BrowserResultSnapshot:
+        result = await self._ending_card(await card())
+        await self._publish_card(result)
+        # On the feed: whatever fails after this, the run ended on this card.
+        self._ended = result
+        await self._record(result)
+        return result
 
     async def _show(self, snapshot: BrowserCardSnapshot) -> None:
-        if isinstance(snapshot, BrowserSessionSnapshot):
-            self._session = snapshot
-        if (
-            isinstance(snapshot, BrowserHandoffSnapshot)
-            and snapshot.status == HandoffStatus.PENDING
-            and snapshot.category.acts_on_page
-            and snapshot.session_id
-            and self._live_view_owner
-        ):
-            # One link per hand-off, revoked when it is settled: only one is ever open.
-            link = await create_live_view_link(
-                snapshot.session_id, self._live_view_owner, snapshot.handoff_id
-            )
-            snapshot = snapshot.model_copy(update={"live_view_url": link})
+        shown = await self._prepare(snapshot)
+        await self._publish_card(shown)
+        await self._record(shown)
+
+    async def _prepare(self, snapshot: BrowserCardSnapshot) -> BrowserCardSnapshot:
+        """Return the card as it goes out: a pending take-over carries the one link that opens the live browser."""
+        match snapshot:
+            case BrowserSessionSnapshot():
+                self._session = snapshot
+            case BrowserHandoffSnapshot(
+                status=HandoffStatus.PENDING, mode=HandoffMode.TAKE_OVER, session_id=str(session_id)
+            ) if self._live_view_owner:
+                # One link per hand-off, revoked when it is settled: only one is ever open.
+                link = await create_live_view_link(
+                    session_id, self._live_view_owner, snapshot.handoff_id
+                )
+                return snapshot.model_copy(update={"live_view_url": link})
+        return snapshot
+
+    async def _publish_card(self, snapshot: BrowserCardSnapshot) -> None:
         await self._publish({BROWSER_TASK_EVENT: tool_card_data(BROWSER_TASK_EVENT, snapshot)})
-        if isinstance(snapshot, BrowserResultSnapshot):
-            # On the feed: whatever fails after this, the run ended on this card.
-            self._ended = snapshot
+
+    async def _record(self, snapshot: BrowserCardSnapshot) -> None:
+        """Mirror the published card into the tool thread and keep what the recap reads back."""
         await self.thread_mirror.mirror(snapshot)
         if isinstance(snapshot, BrowserStepSnapshot):
             if snapshot.goal:
@@ -366,6 +380,7 @@ def _handoff_snapshot(
         reason=req.reason,
         session_id=session.session_id,
         status=status,
+        mode=req.mode,
         saves_login=req.category == SensitiveCategory.CREDENTIALS
         and settings.BROWSER_PERSIST_LOGINS,
     )
@@ -587,18 +602,18 @@ async def _end_on(
     teardown, a cancel landing late) never puts a second, contradicting card
     on top. Carries the recap link a finished run gets once a session opened.
     """
-    if (card := await emitter.ended_on()) is not None:
-        return card
-    shots = [emitter.step_shots[index] for index in sorted(emitter.step_shots)]
-    session_id = emitter.session_id
-    return await emitter.end(
-        BrowserResultSnapshot(
+
+    async def _written() -> BrowserResultSnapshot:
+        shots = [emitter.step_shots[index] for index in sorted(emitter.step_shots)]
+        session_id = emitter.session_id
+        return BrowserResultSnapshot(
             status=status,
             success=False,
             summary=summary,
             replay_url=await create_replay_link(session_id, shots) if session_id else None,
         )
-    )
+
+    return await emitter.end(_written)
 
 
 async def close_job_feed(job_id: str) -> None:
@@ -750,7 +765,7 @@ async def _run_job(
             run_t0 = perf_counter()
             returned = await runner.run(full_task)
             # The card the run ended on, as its ending of record left it: a stop that won makes it the stopped card.
-            result = await emitter.end(returned)
+            result = await emitter.end(partial(_given, returned))
             finished = FinishedRun(
                 result=result,
                 session_id=runner.session.session_id,

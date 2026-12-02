@@ -4371,12 +4371,6 @@
       "BrowserHandoffSnapshot": {
         "description": "The agent paused at a sensitive step and needs the human to take over.",
         "properties": {
-          "acts_on_page": {
-            "description": "Put the category's rule on the wire, so no client re-derives whether the user acts in the browser.",
-            "readOnly": true,
-            "title": "Acts On Page",
-            "type": "boolean"
-          },
           "category": {
             "$ref": "#/components/schemas/SensitiveCategory"
           },
@@ -4401,6 +4395,9 @@
             ],
             "default": null,
             "title": "Live View Url"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/HandoffMode"
           },
           "reason": {
             "title": "Reason",
@@ -4430,9 +4427,9 @@
         "required": [
           "handoff_id",
           "category",
+          "mode",
           "reason",
-          "status",
-          "acts_on_page"
+          "status"
         ],
         "title": "BrowserHandoffSnapshot",
         "type": "object"
@@ -12957,6 +12954,15 @@
         ],
         "title": "HandoffDecisionResponse",
         "type": "object"
+      },
+      "HandoffMode": {
+        "description": "How the user settles a handoff: on the page in the live browser, or by replying in chat.",
+        "enum": [
+          "take_over",
+          "reply"
+        ],
+        "title": "HandoffMode",
+        "type": "string"
       },
       "HandoffStatus": {
         "description": "State of a live-view handoff: pending, completed, cancelled, expired, or failed.",
@@ -25799,8 +25805,7 @@
           "none",
           "payment",
           "credentials",
-          "irreversible",
-          "challenge"
+          "irreversible"
         ],
         "title": "SensitiveCategory",
         "type": "string"

@@ -11,9 +11,11 @@ from app.constants.browser import (
     BROWSER_MISSING_VALUE_RECALL_LIMIT,
     BROWSER_MISSING_VALUE_RECALLED,
     BROWSER_REQUIRED_FIELDS_ASK,
+    HandoffMode,
     SensitiveCategory,
 )
 from app.memory.engine import memory_engine
+from app.schemas.browser import HandoffRequest
 from app.services.browser.tools import TakeoverFn
 from shared.py.wide_events import log
 
@@ -39,7 +41,7 @@ class MissingValueLookup:
         if recalled:
             return recalled
         self._asked.add(_key(field))
-        return await self._ask_user(reason, SensitiveCategory.NONE)
+        return await self._ask_user(_question(reason))
 
     async def fill_required(self, fields: list[str]) -> str | None:
         """Answer a done that left these required fields empty; None once the user was asked for each.
@@ -68,7 +70,7 @@ class MissingValueLookup:
         if missing:
             self._asked.update(_key(field) for field in missing)
             ask = BROWSER_REQUIRED_FIELDS_ASK.format(fields=", ".join(missing))
-            answers.append(await self._ask_user(ask, SensitiveCategory.NONE))
+            answers.append(await self._ask_user(_question(ask)))
         return "\n".join(
             [BROWSER_DONE_REQUIRED_EMPTY.format(fields=", ".join(open_fields)), *answers]
         )
@@ -86,3 +88,8 @@ class MissingValueLookup:
             return None
         memories = "\n".join(f"- {memory.content}" for memory in found.memories)
         return BROWSER_MISSING_VALUE_RECALLED.format(field=field, memories=memories)
+
+
+def _question(reason: str) -> HandoffRequest:
+    """Ask the user for a value they reply with in chat: nothing to do on the page."""
+    return HandoffRequest(category=SensitiveCategory.NONE, mode=HandoffMode.REPLY, reason=reason)

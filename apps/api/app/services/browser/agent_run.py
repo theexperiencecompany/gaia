@@ -38,11 +38,10 @@ from app.constants.browser import (
     BROWSER_USE_INPUT_ACTION,
     BrowserRunFailure,
     EngineSwitchReason,
-    SensitiveCategory,
 )
 from app.constants.log_tags import LogTag
 from app.patches.browser_use_run_lock_patch import isolate_run_events
-from app.schemas.browser import BrowserAction, BrowserActionOutput
+from app.schemas.browser import BrowserAction, BrowserActionOutput, HandoffRequest
 from app.services.browser.agent_options import agent_options
 from app.services.browser.browser_use_session import GaiaBrowserSession
 from app.services.browser.captions import (
@@ -467,13 +466,13 @@ class BrowserAgentRun:
         self.stop()
         return answer
 
-    async def _takeover(self, reason: str, category: SensitiveCategory) -> str:
+    async def _takeover(self, ask: HandoffRequest) -> str:
         """Hand the browser to the user once this step ends; the agent reads their note before its next step."""
-        self._wait = partial(self._user_note, reason, category)
+        self._wait = partial(self._user_note, ask)
         return BROWSER_ANSWER_AFTER_STEP
 
-    async def _user_note(self, reason: str, category: SensitiveCategory) -> str:
-        note = await self._hooks.takeover(reason, category)
+    async def _user_note(self, ask: HandoffRequest) -> str:
+        note = await self._hooks.takeover(ask)
         return note or BROWSER_TAKEOVER_DONE_NOTE
 
     async def _photo(self) -> str | None:

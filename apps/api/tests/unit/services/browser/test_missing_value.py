@@ -10,9 +10,11 @@ from app.constants.browser import (
     BROWSER_MISSING_VALUE_RECALL_LIMIT,
     BROWSER_MISSING_VALUE_RECALLED,
     BROWSER_REQUIRED_FIELDS_ASK,
+    HandoffMode,
     SensitiveCategory,
 )
 from app.models.memory_models import MemoryEntry, MemorySearchResult
+from app.schemas.browser import HandoffRequest
 from app.services.browser.missing_value import MissingValueLookup
 
 pytestmark = pytest.mark.unit
@@ -26,8 +28,10 @@ class _Asked:
     def __init__(self) -> None:
         self.calls: list[tuple[str, SensitiveCategory]] = []
 
-    async def __call__(self, reason: str, category: SensitiveCategory) -> str:
-        self.calls.append((reason, category))
+    async def __call__(self, ask: HandoffRequest) -> str:
+        # Every ask here is a question the user answers in chat.
+        assert ask.mode is HandoffMode.REPLY
+        self.calls.append((ask.reason, ask.category))
         return "asked the user"
 
 
