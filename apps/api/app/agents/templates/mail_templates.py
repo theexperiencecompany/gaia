@@ -11,7 +11,7 @@ from typing import cast
 
 from bs4 import BeautifulSoup
 
-from app.constants.email import MessageFieldLiteral
+from app.constants.email import DESK_BUCKET_FIELD, MessageFieldLiteral
 from app.models.composio_schemas.gmail import (
     BodyProcessingLiteral,
     GmailAttachmentMetadata,
@@ -403,6 +403,7 @@ def _message_view(message: RelayedGmailMessage, *, include_body: bool) -> GmailM
         attachments=_attachment_metadata(message.payload),
         labels=labels,
         cc=parser.cc,
+        bcc=parser.bcc,
         headers=message.payload.headers if message.payload is not None else [],
     )
     if include_body:
@@ -516,7 +517,7 @@ def project_message_view(
         return wire
     projected: dict[str, object] = {key: wire[key] for key in fields if key in wire}
     if view.bucket is not None:
-        projected["bucket"] = view.bucket
+        projected[DESK_BUCKET_FIELD] = view.bucket
     return projected
 
 

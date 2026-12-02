@@ -4450,7 +4450,7 @@
           "source_browser": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -6781,7 +6781,7 @@
         "description": "A profile the user confirmed; its platform is a slug so onboarding analytics can carry it.",
         "properties": {
           "platform": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Platform",
             "type": "string"
           },
@@ -8328,7 +8328,7 @@
           },
           "product_id": {
             "description": "Product ID to subscribe to",
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Product Id",
             "type": "string"
           },
@@ -15700,7 +15700,7 @@
             "type": "string"
           },
           "tool_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Tool Name",
             "type": "string"
           }
@@ -24360,7 +24360,7 @@
             "type": "object"
           },
           "tool_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Tool Name",
             "type": "string"
           }
@@ -25327,7 +25327,7 @@
             "type": "string"
           },
           "id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Id",
             "type": "string"
           },
@@ -25371,7 +25371,7 @@
             "type": "string"
           },
           "id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Id",
             "type": "string"
           },
@@ -25432,7 +25432,7 @@
           "client": {
             "maxLength": 20,
             "minLength": 1,
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Client",
             "type": "string"
           },
@@ -25458,7 +25458,7 @@
           "platform": {
             "maxLength": 60,
             "minLength": 1,
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Platform",
             "type": "string"
           }
@@ -25677,7 +25677,7 @@
           "selected_tool": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -25704,7 +25704,7 @@
           "tool_category": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -32286,7 +32286,7 @@
         "properties": {
           "voice_id": {
             "description": "Catalog voice id to use for voice mode",
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Voice Id",
             "type": "string"
           }
@@ -32760,7 +32760,7 @@
           "posthog_session_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -32830,7 +32830,7 @@
           "selected_tool": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -32869,7 +32869,7 @@
           "tool_category": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -35493,7 +35493,7 @@
             "name": "tool_name",
             "required": true,
             "schema": {
-              "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
               "title": "Tool Name",
               "type": "string"
             }
@@ -56787,7 +56787,7 @@
             "name": "voice_id",
             "required": true,
             "schema": {
-              "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
               "title": "Voice Id",
               "type": "string"
             }
