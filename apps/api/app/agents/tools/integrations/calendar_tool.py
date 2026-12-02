@@ -11,6 +11,7 @@ in {successful, data, error} format automatically.
 import asyncio
 from collections.abc import Coroutine
 from datetime import UTC, datetime, timedelta, tzinfo
+from http import HTTPStatus
 from typing import TypeVar
 
 from composio import Composio
@@ -486,6 +487,7 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
         user_id = CustomToolAuthCredentials.parse(auth_credentials).user_id
 
         results: list[FetchedEvent] = []
+        not_found: list[EventReference] = []
         errors: list[EventToolFailure] = []
 
         for event_ref in request.events:
@@ -510,22 +512,28 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
                     )
                 )
             except AppError as e:
+                # A deleted event (or a stale recurring-instance id) is an answer, not a failure.
+                if e.status_code == HTTPStatus.NOT_FOUND:
+                    not_found.append(event_ref)
+                    continue
                 log.error(
                     f"{LogTag.TOOL} Error getting event",
                     event_id=event_ref.event_id,
                     error_type=type(e).__name__,
+                    status_code=e.status_code,
                 )
                 errors.append(
                     EventToolFailure(
                         event_id=event_ref.event_id,
                         calendar_id=event_ref.calendar_id,
-                        error=f"Event not found: {e.message}",
+                        error=f"Failed to get: {e.message}",
                     )
                 )
 
+        log.set_ns("tool", fetched=len(results), not_found=len(not_found), failed=len(errors))
         # JSON-native fields: python and json dumps are identical
         failures = [error.model_dump(mode="json") for error in errors]  # pragma: no mutate
-        if errors and not results:
+        if errors and not (results or not_found):
             raise RuntimeError(f"Failed to get events: {failures}")
 
         # `errors` must travel with the partial result — dropping it made the
@@ -533,6 +541,7 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
         return {
             # JSON-native fields: python and json dumps are identical
             "events": [result.model_dump(mode="json") for result in results],  # pragma: no mutate
+            "not_found": [ref.model_dump(mode="json") for ref in not_found],  # pragma: no mutate
             "errors": failures,
         }
 
