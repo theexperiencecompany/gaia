@@ -116,7 +116,8 @@ Returns:
         "not_found": [{"event_id": "...", "calendar_id": "..."}],
         "errors": [{"event_id": "...", "calendar_id": "...", "error": "..."}]
     }
-    "not_found" lists events that no longer exist (deleted, or a stale ID): say so, never retry them.
+    "not_found" lists events Google could not find for this account (deleted, a stale ID, or a
+    calendar the account cannot see): say so; retry only with a corrected ID or calendar.
     A non-empty "errors" means only some events were retrieved: tell the user which failed.
 """
 
@@ -137,7 +138,8 @@ Returns:
         "not_found": [{"event_id": "...", "calendar_id": "..."}],
         "errors": [{"event_id": "...", "calendar_id": "...", "error": "..."}]
     }
-    "not_found" lists events that were already gone (deleted, or a stale ID): never retry them.
+    "not_found" lists events Google could not find for this account (already deleted, a stale ID,
+    or a calendar the account cannot see): retry only with a corrected ID or calendar.
     A non-empty "errors" means only some events were deleted: tell the user which failed.
 """
 
