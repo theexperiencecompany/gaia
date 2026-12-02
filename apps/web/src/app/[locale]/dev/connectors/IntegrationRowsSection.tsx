@@ -8,7 +8,7 @@ import {
   STRIPE_SDK,
   withdrawnConnector,
   withStatus,
-} from "@/__tests__/fixtures/connectors";
+} from "@/app/[locale]/dev/connectors/fixtures";
 import { IntegrationSection } from "@/features/integrations/components/IntegrationSection";
 import { IntegrationsCard } from "@/features/integrations/components/IntegrationsCard";
 import { toast } from "@/lib/toast";

@@ -977,7 +977,9 @@ def test_a_rest_base_url_may_take_its_whole_host_from_the_users_own() -> None:
 
     assert (spec.rest.host_value, spec.rest.account_value) == ("host", None)
     assert spec.base_url(_HOSTED_VALUES) == "https://gitlab.mycompany.com/api/v4"
-    assert make_connector_spec("rest_account").rest.host_value is None  # type: ignore[union-attr]
+    account = make_connector_spec("rest_account")
+    assert isinstance(account, RestConnectorSpec)
+    assert account.rest.host_value is None
 
 
 def test_a_whole_host_base_url_with_no_path_is_the_host_alone() -> None:

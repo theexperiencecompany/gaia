@@ -12,6 +12,7 @@ import time
 from typing import TypedDict
 
 from e2b import AsyncSandbox, SandboxException
+from pydantic import ConfigDict, TypeAdapter, ValidationError, with_config
 
 from app.constants.connectors import (
     CONNECTOR_INSTALL_CACHE_KEY,
@@ -31,9 +32,13 @@ _SECONDS_PER_DAY = 86_400
 _E2B_ARCH = CpuArch.AMD64
 
 
+@with_config(ConfigDict(strict=True))
 class _Entry(TypedDict):
     snapshot_id: str
     used_at: int
+
+
+_ENTRY = TypeAdapter(_Entry)
 
 
 def snapshot_key(domain: str | None, template: str, script: str) -> str:
@@ -50,16 +55,9 @@ def _dump(snapshot_id: str) -> str:
 def _load(raw: str) -> _Entry | None:
     """Read one index entry; None when it is not an entry this module wrote."""
     try:
-        entry = json.loads(raw)
-    except json.JSONDecodeError:
+        return _ENTRY.validate_json(raw)
+    except ValidationError:
         return None
-    if (
-        isinstance(entry, dict)
-        and isinstance(entry.get("snapshot_id"), str)
-        and isinstance(entry.get("used_at"), int)
-    ):
-        return _Entry(snapshot_id=entry["snapshot_id"], used_at=entry["used_at"])
-    return None
 
 
 async def lookup(key: str) -> str | None:

@@ -15,7 +15,7 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RESEND } from "@/__tests__/fixtures/connectors";
+import { RESEND } from "@/app/[locale]/dev/connectors/fixtures";
 import IntegrationConnectionPrompt from "@/features/chat/components/bubbles/bot/IntegrationConnectionPrompt";
 import { integrationKeys } from "@/features/integrations/api/queryKeys";
 import type { IntegrationConnectionData } from "@/features/integrations/types";

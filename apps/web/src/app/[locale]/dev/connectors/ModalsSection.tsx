@@ -2,7 +2,11 @@
 
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { useState } from "react";
-import { AWS_CLI, GITHUB_CLI, RESEND } from "@/__tests__/fixtures/connectors";
+import {
+  AWS_CLI,
+  GITHUB_CLI,
+  RESEND,
+} from "@/app/[locale]/dev/connectors/fixtures";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { BearerTokenModal } from "@/features/integrations/components/BearerTokenModal";
 import { MCPIntegrationModal } from "@/features/integrations/components/MCPIntegrationModal";

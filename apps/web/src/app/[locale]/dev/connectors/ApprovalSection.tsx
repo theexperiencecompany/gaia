@@ -4,7 +4,7 @@ import {
   REST_WRITE_APPROVAL,
   RUN_CONNECTOR_CALL,
   SDK_SCRIPT_APPROVAL,
-} from "@/__tests__/fixtures/connectors";
+} from "@/app/[locale]/dev/connectors/fixtures";
 import ApprovalRequestSection from "@/features/chat/components/bubbles/bot/ApprovalRequestSection";
 import {
   type ApprovalReceipt,

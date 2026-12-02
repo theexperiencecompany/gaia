@@ -469,18 +469,23 @@ def _tool_script(nonce: str, tool: str, body: str, *before: str) -> InstallPacka
     )
 
 
-def _script_request(script: InstallPackage, secret: str, **overrides: object) -> RunRequest:
-    fields: dict[str, object] = {
-        "install": (script,),
-        "install_hosts": (),
-        "call_hosts": (_GITHUB_API,),
-        "argv": (script.name,),
-        "timeout_seconds": 60,
-        "env": {"FLEX_SECRET": secret},
-        "files": (RunnerFile("~/.config/flex/key", secret.encode()),),
-        "install_open": True,
-    }
-    return RunRequest(**{**fields, **overrides})  # type: ignore[arg-type]
+def _script_request(
+    script: InstallPackage,
+    secret: str,
+    *,
+    argv: tuple[str, ...] | None = None,
+    files: tuple[RunnerFile, ...] | None = None,
+) -> RunRequest:
+    return RunRequest(
+        install=(script,),
+        install_hosts=(),
+        call_hosts=(_GITHUB_API,),
+        argv=argv or (script.name,),
+        timeout_seconds=60,
+        env={"FLEX_SECRET": secret},
+        files=files or (RunnerFile("~/.config/flex/key", secret.encode()),),
+        install_open=True,
+    )
 
 
 @pytest.mark.usefixtures("fake_redis")

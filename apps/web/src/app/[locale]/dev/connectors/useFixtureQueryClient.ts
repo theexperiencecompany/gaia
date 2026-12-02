@@ -1,7 +1,7 @@
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { accountsFor, toolsFor } from "@/__tests__/fixtures/connectors";
+import { accountsFor, toolsFor } from "@/app/[locale]/dev/connectors/fixtures";
 import { CURRENT_USER_QUERY_KEY } from "@/features/auth/hooks/useCurrentUser";
 import { integrationKeys } from "@/features/integrations/api/queryKeys";
 
