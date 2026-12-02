@@ -101,8 +101,8 @@ RETURN VALUE (plain text, one line per app):
   background runs) the result contains a link; relay it as written.
 - a server URL is needed: no app matched, or the app is only reachable through its MCP
   server. Use web_search_tool / fetch_webpages to find the vendor's official MCP endpoint,
-  then call this tool again with the name and `server_url`. If the vendor has no MCP server,
-  tell the user it can't be added. NEVER guess the URL.
+  then call this tool again with the name and `server_url`. If you cannot find one, ask the
+  user for the link. NEVER guess the URL.
 - rejected: the app is unavailable, or the URL is unsafe or unreachable; the message says why.
 - custom server added: connected with its tool count and integration id, or saved but could
   not connect.

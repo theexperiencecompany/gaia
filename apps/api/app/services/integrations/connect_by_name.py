@@ -16,7 +16,6 @@ from app.config.oauth_config import (
     get_integration_by_id,
     get_integration_by_server_url,
 )
-from app.config.settings import settings
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
@@ -31,7 +30,10 @@ from app.models.mcp_config import AuthType, McpProbeResult
 from app.models.oauth_models import OAuthIntegration
 from app.schemas.integrations.responses import MyIntegrationItem
 from app.services.composio.toolkit_catalog import addable_without_credentials, find_toolkit
-from app.services.composio.toolkit_enablement import add_toolkit_for_user
+from app.services.composio.toolkit_enablement import (
+    add_toolkit_for_user,
+    toolkit_credentials_refusal,
+)
 from app.services.integrations.connect_steps import connect_step
 from app.services.integrations.custom_crud import (
     create_and_connect_custom_integration,
@@ -261,22 +263,15 @@ async def connect_by_name(
 
     toolkit = await find_toolkit(name)
     if toolkit is not None:
-        # Composio's own app works for any account; one needing its own OAuth app
-        # credentials only a self-host admin can supply, so point a cloud user at
-        # its MCP server URL instead.
-        if addable_without_credentials(toolkit) or settings.deployment.instance_toolkits:
+        if addable_without_credentials(toolkit):
             return await _add_and_connect_toolkit(
                 user_id, toolkit.slug, toolkit.name, mode, account
             )
+        refusal = toolkit_credentials_refusal(toolkit.name)
         return ConnectOutcome(
             kind=ConnectKind.NEEDS_SERVER_URL,
             integration_name=toolkit.name,
-            message=(
-                f"{toolkit.name} isn't available as a built-in integration. Search for its "
-                f"official MCP server endpoint and call connect_integration again with that "
-                f"server_url; if it has none, tell the user it can't be added. Never guess "
-                f"the URL."
-            ),
+            message=f"{refusal.message}. {refusal.fix}.",
         )
 
     return ConnectOutcome(

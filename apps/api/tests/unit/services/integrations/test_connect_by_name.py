@@ -28,6 +28,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
 
 MODULE = "app.services.integrations.connect_by_name"
+ENABLEMENT = "app.services.composio.toolkit_enablement"
 STEPS = "app.services.integrations.connect_steps"
 USER_ID = "507f1f77bcf86cd799439011"
 URL = "https://mcp.sentry.dev/mcp"
@@ -425,27 +426,26 @@ async def test_a_toolkit_needing_admin_credentials_asks_for_a_server_url_on_clou
 
     assert outcome.kind is ConnectKind.NEEDS_SERVER_URL
     assert "official MCP server endpoint" in outcome.message
+    assert "ask the user for the link" in outcome.message
     assert "managed app" not in outcome.message
     seams.add_toolkit.assert_not_awaited()
     seams.step.assert_not_awaited()
     seams.mcp_client.probe_connection.assert_not_awaited()
 
 
-async def test_a_toolkit_needing_admin_credentials_is_attempted_on_a_self_hosted_instance(
+async def test_a_toolkit_needing_admin_credentials_keeps_the_admin_copy_on_self_host(
     seams: SimpleNamespace,
 ) -> None:
     seams.find_toolkit.return_value = SPLITWISE.model_copy(update={"composio_managed": False})
-    seams.add_toolkit.side_effect = AppError(
-        message="Splitwise needs credentials that only an instance admin can provide",
-        fix="Ask an instance admin to enable it in Settings > Integrations setup",
+    selfhost = SimpleNamespace(
+        deployment=SimpleNamespace(instance_toolkits=True, kind=SimpleNamespace(value="selfhost"))
     )
-    selfhost = SimpleNamespace(deployment=SimpleNamespace(instance_toolkits=True))
-    with patch(f"{MODULE}.settings", selfhost):
+    with patch(f"{ENABLEMENT}.settings", selfhost):
         outcome = await connect_by_name(USER_ID, "Splitwise")
 
-    assert outcome.kind is ConnectKind.REJECTED
+    assert outcome.kind is ConnectKind.NEEDS_SERVER_URL
     assert "only an instance admin can provide" in outcome.message
-    seams.add_toolkit.assert_awaited_once_with(USER_ID, "splitwise")
+    seams.add_toolkit.assert_not_awaited()
     seams.step.assert_not_awaited()
 
 

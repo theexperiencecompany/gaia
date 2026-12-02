@@ -765,7 +765,10 @@ async def test_a_toolkit_needing_instance_credentials_names_the_mcp_route_on_clo
 
     assert raised.value == AppError(
         message="Coda isn't available as a built-in integration",
-        fix="Search for its official MCP server endpoint and connect that instead",
+        fix=(
+            "Search for its official MCP server endpoint and connect that instead; "
+            "if you can't find one, ask the user for the link"
+        ),
         status_code=422,
         code="composio_toolkit_needs_credentials",
     )

@@ -107,6 +107,38 @@ def _auth_label(name: str) -> str:
     return f"GAIA {name}"
 
 
+def toolkit_credentials_refusal(toolkit_name: str) -> AppError:
+    """Return the one refusal for a toolkit this deployment cannot supply credentials for.
+
+    Self-host has an admin surface that can hold them; cloud does not, so cloud is
+    pointed at the app's MCP server instead. Both the user-add service and the
+    connect-by-name resolver raise this, so the copy cannot drift between them.
+    """
+    admin_managed = settings.deployment.instance_toolkits
+    log.warning(
+        f"{LogTag.COMPOSIO} Toolkit needs credentials this deployment cannot supply",
+        toolkit=toolkit_name,
+        deployment=settings.deployment.kind.value,
+        code="composio_toolkit_needs_credentials",
+    )
+    if admin_managed:
+        return AppError(
+            message=f"{toolkit_name} needs credentials that only an instance admin can provide",
+            fix="Ask an instance admin to enable it in Settings > Integrations setup",
+            status_code=422,
+            code="composio_toolkit_needs_credentials",
+        )
+    return AppError(
+        message=f"{toolkit_name} isn't available as a built-in integration",
+        fix=(
+            "Search for its official MCP server endpoint and connect that instead; "
+            "if you can't find one, ask the user for the link"
+        ),
+        status_code=422,
+        code="composio_toolkit_needs_credentials",
+    )
+
+
 def _managed_auth_options(name: str) -> AuthConfig:
     return AuthConfigUnionMember0(type="use_composio_managed_auth", name=_auth_label(name))
 
@@ -311,29 +343,7 @@ async def _define_user_toolkit(
     """Create the shared definition for a Composio-managed toolkit; return it and whether this call made it."""
     plan = plan_auth(await _retrieve(toolkit.slug))
     if not plan.composio_managed or plan.scheme is None:
-        # Cloud has no instance store to hold these credentials, so the admin copy
-        # would send a hosted user to a page that does not exist for them.
-        admin_managed = settings.deployment.instance_toolkits
-        log.warning(
-            f"{LogTag.COMPOSIO} Toolkit needs credentials this deployment cannot supply",
-            toolkit=toolkit.slug,
-            deployment=settings.deployment.kind.value,
-            code="composio_toolkit_needs_credentials",
-        )
-        raise AppError(
-            message=(
-                f"{toolkit.name} needs credentials that only an instance admin can provide"
-                if admin_managed
-                else f"{toolkit.name} isn't available as a built-in integration"
-            ),
-            fix=(
-                "Ask an instance admin to enable it in Settings > Integrations setup"
-                if admin_managed
-                else "Search for its official MCP server endpoint and connect that instead"
-            ),
-            status_code=422,
-            code="composio_toolkit_needs_credentials",
-        )
+        raise toolkit_credentials_refusal(toolkit.name)
     auth_config_id = await _create_auth_config(
         toolkit.slug, toolkit.name, _managed_auth_options(toolkit.name)
     )
