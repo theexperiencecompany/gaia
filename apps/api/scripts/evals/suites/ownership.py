@@ -39,7 +39,7 @@ import uuid
 
 import httpx
 
-from app.constants.todos import CANVAS_DONE_WHEN_SECTION
+from app.constants.task_notes import CANVAS_DONE_WHEN_SECTION
 from app.services.canvas_markdown import section_body
 from scripts.evals.core.cases import load_case_files
 from scripts.evals.core.cost import EvalCostTracker, estimate_tokens
