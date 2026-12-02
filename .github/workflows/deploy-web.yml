@@ -53,11 +53,15 @@ jobs:
     if: github.ref == 'refs/heads/master'
     # Two deploys never overlap, and none is cancelled mid-flight: a newer
     # master push leaves a run whose deploy has started (runner.py
-    # cancel-superseded) and deploys after it, queued on this group.
+    # cancel-superseded) and deploys after it, queued on this group. Queued
+    # stale runs skip via the freshness guard below: only master TIP writes prod.
     concurrency:
       group: deploy-web-production
       cancel-in-progress: false
     runs-on: ubuntu-24.04
+    outputs:
+      stale: ${{ steps.freshness.outputs.stale }}
+      tip: ${{ steps.freshness.outputs.tip }}
     # populateCache uploads ~1.7GB of prerendered pages to R2; the deploy alone
     # is quick but the upload needs headroom (local populate of ~5.4k entries
     # took under a minute — the remote R2 upload dominates).
@@ -69,18 +73,43 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Latest-wins for deploys. The concurrency group above serializes deploys
+      # (never overlap, never cancel mid-flight). Queued stale runs skip here in
+      # seconds instead of deploying a subset then making HEAD redeploy: only
+      # master TIP deploys. The in-progress deploy (if any) finishes; HEAD runs
+      # right after. Concurrent master pushes share the same pre-batch NX_BASE,
+      # so HEAD's web-build already contains every skipped run's changes.
+      - name: Check if superseded by a newer master push
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TIP="$(gh api "repos/${{ github.repository }}/commits/master" --jq .sha)"
+          echo "tip=$TIP" >> "$GITHUB_OUTPUT"
+          if [ "$TIP" != "${GITHUB_SHA}" ]; then
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Deploy skipped — superseded::${GITHUB_SHA:0:8} is behind master tip ${TIP:0:8}; HEAD will deploy the superset."
+          else
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Mark deploy start
+        if: steps.freshness.outputs.stale != 'true'
         id: t0
         run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.freshness.outputs.stale != 'true'
         with:
           name: open-next
           path: apps/web/.open-next
 
       - uses: ./.github/actions/setup-node-pnpm
+        if: steps.freshness.outputs.stale != 'true'
 
       - name: Verify bundle present
+        if: steps.freshness.outputs.stale != 'true'
         run: |
           set -euo pipefail
           test -f apps/web/.open-next/worker.js || { echo "::error::worker.js missing — build artifact not restored"; exit 1; }
@@ -88,6 +117,7 @@ jobs:
           du -sh apps/web/.open-next
 
       - name: Deploy to Cloudflare Workers (production)
+        if: steps.freshness.outputs.stale != 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -110,7 +140,7 @@ jobs:
             --tag "${GITHUB_SHA::7}" --message "GitHub Actions: ${GITHUB_ACTOR} run ${GITHUB_RUN_ID}"
 
       - name: Report deploy duration
-        if: always()
+        if: always() && steps.freshness.outputs.stale != 'true'
         run: |
           end=$(date +%s)
           start=${{ steps.t0.outputs.epoch }}
@@ -122,8 +152,14 @@ jobs:
             echo "::notice title=Deploy succeeded::Production deploy ${mins}m ${secs}s"
           fi
 
+      - name: Report skipped superseded deploy
+        if: steps.freshness.outputs.stale == 'true'
+        run: |
+          echo "### ⏭️ Deploy skipped — superseded by ${{ steps.freshness.outputs.tip }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "This run is behind master tip; HEAD deploys the superset. No prod write, no rollback needed." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Fail visibly on deploy error
-        if: failure()
+        if: failure() && steps.freshness.outputs.stale != 'true'
         run: |
           echo "::error title=Cloudflare deploy failed::wrangler deploy failed — check CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID and worker logs"
           echo "### ❌ Production deploy failed" >> "$GITHUB_STEP_SUMMARY"
@@ -131,11 +167,12 @@ jobs:
 
   # The live-site SEO audits run in their own seo-crawl.yml run, so a finding
   # alerts there instead of turning this deploy's run red. Dispatched, not
-  # called: a called workflow's jobs are this run's jobs.
+  # called: a called workflow's jobs are this run's jobs. Skipped when this run
+  # did not deploy (superseded): HEAD dispatches for the superset it ships.
   post-deploy-seo:
     name: Start the post-deploy SEO audits
     needs: deploy-production
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' && needs.deploy-production.outputs.stale != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -151,8 +188,9 @@ jobs:
     # Alerting, not a gate: it runs behind the production deploy
     # and submits only the pages changed since the last run whose deploy succeeded
     # and whose IndexNow job did not fail, so a rejected batch is resubmitted.
+    # Skipped when this run did not deploy (superseded): HEAD submits the full diff.
     needs: deploy-production
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' && needs.deploy-production.outputs.stale != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
