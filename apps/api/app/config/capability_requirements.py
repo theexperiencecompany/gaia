@@ -41,7 +41,7 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
             # Every real web server is told apart from viewers by it, not only the edge's.
             "INTERNAL_API_TOKEN",
             # Seals every stored MCP token and connector credential; without it none can be saved.
-            "MCP_ENCRYPTION_KEY",
+            "CREDENTIAL_ENCRYPTION_KEY",
         ),
     ),
     CapabilityRequirement(
@@ -103,6 +103,11 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
         capability="catalog_composio_auth_configs: the catalog's Composio project",
         applies=lambda profile: profile.catalog_composio_auth_configs,
         keys=("COMPOSIO_KEY", "COMPOSIO_WEBHOOK_SECRET"),
+    ),
+    CapabilityRequirement(
+        capability="GAIA Cloud: data keys are wrapped by an AWS KMS key, never an env key",
+        applies=lambda profile: profile.kind is DeploymentKind.PRODUCTION,
+        keys=("VAULT_KMS_KEY_ARN", "VAULT_KMS_ACCESS_KEY_ID", "VAULT_KMS_SECRET_ACCESS_KEY"),
     ),
     CapabilityRequirement(
         capability="GAIA Cloud's own integrations, voice and operations",

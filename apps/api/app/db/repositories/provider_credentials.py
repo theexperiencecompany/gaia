@@ -7,6 +7,8 @@ service layer owns the short-TTL decrypted-payload cache, and the raw row is
 only read on its miss path.
 """
 
+import re
+
 from app.db.repositories.base import MongoRepository
 from app.models.runtime_models import ProviderCredentialDocument, ProviderCredentialUpdate
 
@@ -27,6 +29,14 @@ class ProviderCredentialsRepository(
     async def exists(self, provider: str) -> bool:
         """Whether any stored credential row exists for provider."""
         return await self._count({"provider": provider}) > 0
+
+    async def list_without_prefix(self, prefix: str) -> list[ProviderCredentialDocument]:
+        """Return every row whose ciphertext does not start with prefix."""
+        return await self._find({"data_encrypted": {"$not": {"$regex": f"^{re.escape(prefix)}"}}})
+
+    async def count_with_prefix(self, prefix: str) -> int:
+        """Count the rows whose ciphertext starts with prefix."""
+        return await self._count({"data_encrypted": {"$regex": f"^{re.escape(prefix)}"}})
 
     async def upsert_encrypted(self, provider: str, data_encrypted: str) -> None:
         """Insert or replace the ciphertext for provider in one round trip."""

@@ -14,6 +14,8 @@ class WaitCondition(StrEnum):
     INTEGRATION_CONNECTED = "integration_connected"
     #: subject: the workflow id, or the draft id of a workflow not created yet.
     WORKFLOW_TRIGGER_CONFIGURED = "workflow_trigger_configured"
+    #: subject: the secret request id; the name is the vault item's.
+    SECRET_SAVED = "secret_saved"  # nosec B105 -- a condition name
 
 
 class WaiterKind(StrEnum):

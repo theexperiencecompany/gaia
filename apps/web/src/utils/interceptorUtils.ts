@@ -155,8 +155,14 @@ export const handleRateLimitError = (errorData: unknown): boolean => {
 
   const rateLimit = errorData as Partial<RateLimitCardData>;
 
-  const { feature, plan_required, reset_time, message, current_plan } =
-    rateLimit;
+  const {
+    feature,
+    feature_title,
+    plan_required,
+    reset_time,
+    message,
+    current_plan,
+  } = rateLimit;
   // A user already on the top tier has nothing to upgrade to — never pitch it.
   const isPro = current_plan === "pro";
 
@@ -174,7 +180,7 @@ export const handleRateLimitError = (errorData: unknown): boolean => {
       });
     } else {
       showFeatureRestrictedToast(
-        feature?.replace(/_/g, " ") || "This feature",
+        feature_title || "This feature",
         plan_required,
       );
     }

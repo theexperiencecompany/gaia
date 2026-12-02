@@ -17,9 +17,8 @@ from app.constants.browser import (
     JEV_FIRST_BURST_DONE_WHEN,
     JEV_FIRST_BURST_GOAL,
 )
-from app.schemas.browser import BrowserTaskSecret
 from app.services.browser.agent_options import agent_options
-from app.services.browser.jev.secrets import RunSecrets
+from app.services.browser.jev.secrets import RunSecrets, TypedSecret
 from app.services.browser.jev.tool import JEV_ACTION
 from app.services.browser.run_contract import BrowserRunConfig
 
@@ -80,7 +79,7 @@ def test_without_jev_a_resumed_run_or_a_blank_tab_opens_nothing_first() -> None:
 
 
 def test_the_runs_secrets_fill_the_agents_placeholders_and_none_means_none() -> None:
-    secret = BrowserTaskSecret(value="hunter2", site="shop.test")
+    secret = TypedSecret(value="hunter2", site="shop.test")
     given = agent_options(
         TASK, CONFIG, RunSecrets({"password": secret}), resumed=False, fast_engine=False
     )
@@ -88,7 +87,7 @@ def test_the_runs_secrets_fill_the_agents_placeholders_and_none_means_none() -> 
 
     assert given["sensitive_data"] == {
         "https://shop.test": {"password": "hunter2"},
-        "https://*.shop.test": {"password": "hunter2"},
+        "https://www.shop.test": {"password": "hunter2"},
     }
     assert none["sensitive_data"] is None
 

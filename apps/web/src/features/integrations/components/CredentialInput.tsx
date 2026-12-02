@@ -22,8 +22,13 @@ interface CredentialInputProps {
   focusRef?: (element: HTMLElement | null) => void;
 }
 
-function placeholderFor(field: CredentialField): string | undefined {
+function placeholderFor(
+  field: CredentialField,
+  isLabelHidden: boolean,
+): string | undefined {
   if (field.placeholder) return field.placeholder;
+  // The field's only name, beside its button on a phone-width card: the label alone fits.
+  if (isLabelHidden) return field.label;
   if (field.input === "file") return `Paste your ${field.label}, or upload it`;
   return field.input === "text" ? undefined : `Paste your ${field.label}`;
 }
@@ -116,7 +121,7 @@ export function CredentialInput({
       </Label>
       <FieldControl
         input={input}
-        placeholder={placeholderFor(field)}
+        placeholder={placeholderFor(field, isLabelHidden)}
         autoFocus={autoFocus}
         focusRef={focusRef}
       />

@@ -5920,6 +5920,97 @@ export interface paths {
         patch: operations["user_update_user_timezone"];
         trace?: never;
     };
+    "/api/v1/vault/grants/{grant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Vault Grant */
+        delete: operations["vault_revoke_vault_grant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vault/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Vault Items */
+        get: operations["vault_list_vault_items"];
+        put?: never;
+        /** Create Vault Item */
+        post: operations["vault_create_vault_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vault/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Vault Item */
+        delete: operations["vault_delete_vault_item"];
+        options?: never;
+        head?: never;
+        /** Update Vault Item */
+        patch: operations["vault_update_vault_item"];
+        trace?: never;
+    };
+    "/api/v1/vault/links/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open Secret Link
+         * @description Open a one-time link's request and spend the link; it opens only for the user it was sent to.
+         */
+        get: operations["vault_open_secret_link"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vault/requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Secret Request */
+        get: operations["vault_get_secret_request"];
+        put?: never;
+        /** Submit Secret Request */
+        post: operations["vault_submit_secret_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/voice/voices": {
         parameters: {
             query?: never;
@@ -10210,6 +10301,29 @@ export interface components {
              * @description Dodo checkout session ID
              */
             subscription_id: string;
+        };
+        /** CreateVaultItemRequest */
+        CreateVaultItemRequest: {
+            /** Hosts */
+            hosts?: string[];
+            /**
+             * Include Subdomains
+             * @description Also type it on its hosts' subdomains; off, on each host alone
+             * @default false
+             */
+            include_subdomains?: boolean;
+            kind: components["schemas"]["VaultItemKind"];
+            /** Name */
+            name: string;
+            /**
+             * Secret
+             * Format: password
+             */
+            secret: string;
+            /** Totp Seed */
+            totp_seed?: string | null;
+            /** Username */
+            username?: string | null;
         };
         /**
          * CreateWorkflowFromTodoRequest
@@ -16843,6 +16957,11 @@ export interface components {
             /** Feature */
             feature: string;
             /**
+             * Feature Title
+             * @description The feature as the user knows it, from the one table of feature names.
+             */
+            readonly feature_title: string;
+            /**
              * Message
              * @default null
              */
@@ -18045,6 +18164,91 @@ export interface components {
             notes: components["schemas"]["NoteSearchResult"][];
         };
         /**
+         * SecretRequestCard
+         * @description One tool card: stored on messages and log entries, and streamed in frames.
+         *
+         *     Every key an emitter stamps is declared, because Pydantic drops undeclared keys on dump.
+         *     data is open on purpose: each tool owns the JSON its card reads.
+         */
+        SecretRequestCard: {
+            data: components["schemas"]["SecretRequestPreview"];
+            /** Mcp Server Url */
+            mcp_server_url?: string | null;
+            /** Mcp Ui */
+            mcp_ui?: {
+                [key: string]: unknown;
+            } | null;
+            /** Subagent Id */
+            subagent_id?: string;
+            /** Timestamp */
+            timestamp?: string | null;
+            /** Tool Category */
+            tool_category?: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            tool_name: "secret_request";
+        };
+        /**
+         * SecretRequestKind
+         * @description What a secret request asks the user for: one page and one link serve all three.
+         * @enum {string}
+         */
+        SecretRequestKind: "vault_item" | "connector_key" | "mcp_token";
+        /**
+         * SecretRequestOutcome
+         * @description How a save on a secret request ended: saved, or refused with copy for a retry.
+         * @enum {string}
+         */
+        SecretRequestOutcome: "saved" | "error";
+        /**
+         * SecretRequestPreview
+         * @description What a secret request page or card shows: whose, what for, where, and the fields to fill.
+         */
+        SecretRequestPreview: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Fields */
+            fields: components["schemas"]["CredentialField"][];
+            /** Icon Url */
+            icon_url: string | null;
+            kind: components["schemas"]["SecretRequestKind"];
+            /**
+             * New Hosts
+             * @description Hosts this would add to the saved item; added only if the user confirms them
+             */
+            new_hosts: string[];
+            /**
+             * Purpose
+             * @description One line: what GAIA will use it for and where
+             */
+            purpose: string;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Site
+             * @description The host whose icon heads the page
+             */
+            site: string | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * SecretRequestSaved
+         * @description The outcome of a save: saved, or refused with the copy the page shows for a retry.
+         */
+        SecretRequestSaved: {
+            /** Error */
+            error: string | null;
+            /** Item Id */
+            item_id: string | null;
+            status: components["schemas"]["SecretRequestOutcome"];
+        };
+        /**
          * SectionBlock
          * @description A lead or items block, stored as the payload section it became (sections[section]).
          */
@@ -18933,6 +19137,19 @@ export interface components {
             /** Tool Category */
             tool_category: string | null;
         };
+        /** SubmitSecretRequest */
+        SubmitSecretRequest: {
+            /**
+             * Add Hosts
+             * @description The user confirmed adding every one of the preview's new_hosts
+             * @default false
+             */
+            add_hosts?: boolean;
+            /** Values */
+            values: {
+                [key: string]: string;
+            };
+        };
         /**
          * SubscriptionAction
          * @description What firing a subscription does to its todo.
@@ -19539,7 +19756,7 @@ export interface components {
          */
         TimelineStepKind: "tool" | "subagent";
         /** @description A card shown below the thread; a grouped tool's card holds every call's data. */
-        TimelineToolCard: components["schemas"]["ArtifactDataGroupCard"] | components["schemas"]["ArtifactDoneCard"] | components["schemas"]["ScreenshotDataCard"] | components["schemas"]["BrowserTaskDataGroupCard"] | components["schemas"]["McpAppCard"] | components["schemas"]["ToolCallsDataCard"] | components["schemas"]["ApprovalRequestGroupCard"] | components["schemas"]["SubagentGroupCard"] | components["schemas"]["TodoProgressCard"] | components["schemas"]["BriefingDataCard"] | components["schemas"]["EmailComposeDataGroupCard"] | components["schemas"]["EmailFetchDataGroupCard"] | components["schemas"]["EmailThreadDataCard"] | components["schemas"]["EmailSentDataGroupCard"] | components["schemas"]["ContactsDataCard"] | components["schemas"]["CalendarFetchDataCard"] | components["schemas"]["CalendarListFetchDataCard"] | components["schemas"]["PeopleSearchDataCard"] | components["schemas"]["TodoDataCard"] | components["schemas"]["SearchResultsGroupCard"] | components["schemas"]["WeatherDataCard"] | components["schemas"]["SupportTicketDataCard"] | components["schemas"]["NotificationDataCard"] | components["schemas"]["SendNotificationDataCard"] | components["schemas"]["MemoryDataGroupCard"] | components["schemas"]["RateLimitDataGroupCard"] | components["schemas"]["IntegrationConnectionRequiredGroupCard"] | components["schemas"]["IntegrationListDataGroupCard"] | components["schemas"]["ConnectOptionsCard"] | components["schemas"]["DeviceOnboardingRequiredCard"] | components["schemas"]["DeviceApprovalRequiredGroupCard"] | components["schemas"]["RedditDataGroupCard"] | components["schemas"]["TwitterUserDataCard"] | components["schemas"]["TwitterSearchDataCard"] | components["schemas"]["WorkflowDraftCard"] | components["schemas"]["WorkflowCreatedCard"];
+        TimelineToolCard: components["schemas"]["ArtifactDataGroupCard"] | components["schemas"]["ArtifactDoneCard"] | components["schemas"]["ScreenshotDataCard"] | components["schemas"]["BrowserTaskDataGroupCard"] | components["schemas"]["McpAppCard"] | components["schemas"]["ToolCallsDataCard"] | components["schemas"]["ApprovalRequestGroupCard"] | components["schemas"]["SubagentGroupCard"] | components["schemas"]["TodoProgressCard"] | components["schemas"]["BriefingDataCard"] | components["schemas"]["EmailComposeDataGroupCard"] | components["schemas"]["EmailFetchDataGroupCard"] | components["schemas"]["EmailThreadDataCard"] | components["schemas"]["EmailSentDataGroupCard"] | components["schemas"]["ContactsDataCard"] | components["schemas"]["CalendarFetchDataCard"] | components["schemas"]["CalendarListFetchDataCard"] | components["schemas"]["PeopleSearchDataCard"] | components["schemas"]["TodoDataCard"] | components["schemas"]["SearchResultsGroupCard"] | components["schemas"]["WeatherDataCard"] | components["schemas"]["SupportTicketDataCard"] | components["schemas"]["NotificationDataCard"] | components["schemas"]["SendNotificationDataCard"] | components["schemas"]["MemoryDataGroupCard"] | components["schemas"]["RateLimitDataGroupCard"] | components["schemas"]["IntegrationConnectionRequiredGroupCard"] | components["schemas"]["IntegrationListDataGroupCard"] | components["schemas"]["ConnectOptionsCard"] | components["schemas"]["SecretRequestCard"] | components["schemas"]["DeviceOnboardingRequiredCard"] | components["schemas"]["DeviceApprovalRequiredGroupCard"] | components["schemas"]["RedditDataGroupCard"] | components["schemas"]["TwitterUserDataCard"] | components["schemas"]["TwitterSearchDataCard"] | components["schemas"]["WorkflowDraftCard"] | components["schemas"]["WorkflowCreatedCard"];
         /**
          * TodoBucket
          * @description One bucket of the summary: its count over every todo, and a capped preview.
@@ -20361,7 +20578,7 @@ export interface components {
          *     Every key an emitter stamps is declared, because Pydantic drops undeclared keys on dump.
          *     data is open on purpose: each tool owns the JSON its card reads.
          */
-        ToolDataEntry: components["schemas"]["ArtifactDataCard"] | components["schemas"]["ArtifactDoneCard"] | components["schemas"]["ScreenshotDataCard"] | components["schemas"]["BrowserTaskDataCard"] | components["schemas"]["McpAppCard"] | components["schemas"]["ToolCallsDataCard"] | components["schemas"]["ApprovalRequestCard"] | components["schemas"]["SubagentGroupCard"] | components["schemas"]["TodoProgressCard"] | components["schemas"]["BriefingDataCard"] | components["schemas"]["EmailComposeDataCard"] | components["schemas"]["EmailFetchDataCard"] | components["schemas"]["EmailThreadDataCard"] | components["schemas"]["EmailSentDataCard"] | components["schemas"]["ContactsDataCard"] | components["schemas"]["CalendarFetchDataCard"] | components["schemas"]["CalendarListFetchDataCard"] | components["schemas"]["PeopleSearchDataCard"] | components["schemas"]["TodoDataCard"] | components["schemas"]["SearchResultsCard"] | components["schemas"]["WeatherDataCard"] | components["schemas"]["SupportTicketDataCard"] | components["schemas"]["NotificationDataCard"] | components["schemas"]["SendNotificationDataCard"] | components["schemas"]["MemoryDataCard"] | components["schemas"]["RateLimitDataCard"] | components["schemas"]["IntegrationConnectionRequiredCard"] | components["schemas"]["IntegrationListDataCard"] | components["schemas"]["ConnectOptionsCard"] | components["schemas"]["DeviceOnboardingRequiredCard"] | components["schemas"]["DeviceApprovalRequiredCard"] | components["schemas"]["RedditDataCard"] | components["schemas"]["TwitterUserDataCard"] | components["schemas"]["TwitterSearchDataCard"] | components["schemas"]["WorkflowDraftCard"] | components["schemas"]["WorkflowCreatedCard"];
+        ToolDataEntry: components["schemas"]["ArtifactDataCard"] | components["schemas"]["ArtifactDoneCard"] | components["schemas"]["ScreenshotDataCard"] | components["schemas"]["BrowserTaskDataCard"] | components["schemas"]["McpAppCard"] | components["schemas"]["ToolCallsDataCard"] | components["schemas"]["ApprovalRequestCard"] | components["schemas"]["SubagentGroupCard"] | components["schemas"]["TodoProgressCard"] | components["schemas"]["BriefingDataCard"] | components["schemas"]["EmailComposeDataCard"] | components["schemas"]["EmailFetchDataCard"] | components["schemas"]["EmailThreadDataCard"] | components["schemas"]["EmailSentDataCard"] | components["schemas"]["ContactsDataCard"] | components["schemas"]["CalendarFetchDataCard"] | components["schemas"]["CalendarListFetchDataCard"] | components["schemas"]["PeopleSearchDataCard"] | components["schemas"]["TodoDataCard"] | components["schemas"]["SearchResultsCard"] | components["schemas"]["WeatherDataCard"] | components["schemas"]["SupportTicketDataCard"] | components["schemas"]["NotificationDataCard"] | components["schemas"]["SendNotificationDataCard"] | components["schemas"]["MemoryDataCard"] | components["schemas"]["RateLimitDataCard"] | components["schemas"]["IntegrationConnectionRequiredCard"] | components["schemas"]["IntegrationListDataCard"] | components["schemas"]["ConnectOptionsCard"] | components["schemas"]["SecretRequestCard"] | components["schemas"]["DeviceOnboardingRequiredCard"] | components["schemas"]["DeviceApprovalRequiredCard"] | components["schemas"]["RedditDataCard"] | components["schemas"]["TwitterUserDataCard"] | components["schemas"]["TwitterSearchDataCard"] | components["schemas"]["WorkflowDraftCard"] | components["schemas"]["WorkflowCreatedCard"];
         /**
          * ToolInfo
          * @description Model for individual tool information.
@@ -21080,6 +21297,24 @@ export interface components {
             enabled: boolean;
         };
         /**
+         * UpdateVaultItemRequest
+         * @description Rename an item, change where it may be used, or replace any of its values.
+         */
+        UpdateVaultItemRequest: {
+            /** Hosts */
+            hosts?: string[] | null;
+            /** Include Subdomains */
+            include_subdomains?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /** Secret */
+            secret?: string | null;
+            /** Totp Seed */
+            totp_seed?: string | null;
+            /** Username */
+            username?: string | null;
+        };
+        /**
          * UpdateVoiceRequest
          * @description Request body for choosing a voice.
          */
@@ -21417,6 +21652,91 @@ export interface components {
             msg: string;
             /** Type */
             type: string;
+        };
+        /**
+         * VaultFormField
+         * @description One field of a kind's form, whether a new item must fill it, and whether it holds a value.
+         */
+        VaultFormField: {
+            field: components["schemas"]["CredentialField"];
+            /**
+             * Holds Value
+             * @description On an existing item, an empty one keeps what is stored
+             */
+            holds_value: boolean;
+            /** Required */
+            required: boolean;
+        };
+        /**
+         * VaultGrantResponse
+         * @description A standing consent: the host the user let GAIA type the item on without asking again.
+         */
+        VaultGrantResponse: {
+            /**
+             * Granted At
+             * Format: date-time
+             */
+            granted_at: string;
+            /** Host */
+            host: string;
+            /** Id */
+            id: number;
+        };
+        /**
+         * VaultItemKind
+         * @enum {string}
+         */
+        VaultItemKind: "login" | "api_key" | "note";
+        /**
+         * VaultItemResponse
+         * @description An item as every surface shows it: what it is and where it is used, never a value.
+         */
+        VaultItemResponse: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Grants */
+            grants: components["schemas"]["VaultGrantResponse"][];
+            /** Has Totp */
+            has_totp: boolean;
+            /** Has Username */
+            has_username: boolean;
+            /** Hosts */
+            hosts: string[];
+            /** Id */
+            id: string;
+            /** Include Subdomains */
+            include_subdomains: boolean;
+            kind: components["schemas"]["VaultItemKind"];
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Secret Updated At
+             * Format: date-time
+             */
+            secret_updated_at: string;
+        };
+        /** VaultItemsResponse */
+        VaultItemsResponse: {
+            /** Items */
+            items: components["schemas"]["VaultItemResponse"][];
+            /** Kinds */
+            kinds: components["schemas"]["VaultKindSpec"][];
+        };
+        /**
+         * VaultKindSpec
+         * @description A kind of item as every form shows it: its name and its fields, in order.
+         */
+        VaultKindSpec: {
+            /** Fields */
+            fields: components["schemas"]["VaultFormField"][];
+            kind: components["schemas"]["VaultItemKind"];
+            /** Label */
+            label: string;
         };
         /**
          * VerifyPaymentRequest
@@ -22728,6 +23048,7 @@ export type CreateMemoryResponse = components['schemas']['CreateMemoryResponse']
 export type CreateReminderRequest = components['schemas']['CreateReminderRequest'];
 export type CreateSubscriptionRequest = components['schemas']['CreateSubscriptionRequest'];
 export type CreateSubscriptionResponse = components['schemas']['CreateSubscriptionResponse'];
+export type CreateVaultItemRequest = components['schemas']['CreateVaultItemRequest'];
 export type CreateWorkflowFromTodoRequest = components['schemas']['CreateWorkflowFromTodoRequest'];
 export type CreateWorkflowRequest = components['schemas']['CreateWorkflowRequest'];
 export type CredentialField = components['schemas']['CredentialField'];
@@ -23163,6 +23484,11 @@ export type SearchResultsCard = components['schemas']['SearchResultsCard'];
 export type SearchResultsData = components['schemas']['SearchResultsData'];
 export type SearchResultsGroupCard = components['schemas']['SearchResultsGroupCard'];
 export type SearchResultsResponse = components['schemas']['SearchResultsResponse'];
+export type SecretRequestCard = components['schemas']['SecretRequestCard'];
+export type SecretRequestKind = components['schemas']['SecretRequestKind'];
+export type SecretRequestOutcome = components['schemas']['SecretRequestOutcome'];
+export type SecretRequestPreview = components['schemas']['SecretRequestPreview'];
+export type SecretRequestSaved = components['schemas']['SecretRequestSaved'];
 export type SectionBlock = components['schemas']['SectionBlock'];
 export type SelectedCalendarEventData = components['schemas']['SelectedCalendarEventData'];
 export type SelectedWorkflowDataInput = components['schemas']['SelectedWorkflowDataInput'];
@@ -23213,6 +23539,7 @@ export type StopSharingResult = components['schemas']['StopSharingResult'];
 export type StoredIntegrationTool = components['schemas']['StoredIntegrationTool'];
 export type SubagentGroupCard = components['schemas']['SubagentGroupCard'];
 export type SubagentGroupCardData = components['schemas']['SubagentGroupCardData'];
+export type SubmitSecretRequest = components['schemas']['SubmitSecretRequest'];
 export type SubscriptionAction = components['schemas']['SubscriptionAction'];
 export type SubscriptionCondition = components['schemas']['SubscriptionCondition'];
 export type SubscriptionDocument = components['schemas']['SubscriptionDocument'];
@@ -23323,6 +23650,7 @@ export type UpdateProjectRequest = components['schemas']['UpdateProjectRequest']
 export type UpdateReminderRequest = components['schemas']['UpdateReminderRequest'];
 export type UpdateTimezoneResponse = components['schemas']['UpdateTimezoneResponse'];
 export type UpdateUserFeatureFlagRequest = components['schemas']['UpdateUserFeatureFlagRequest'];
+export type UpdateVaultItemRequest = components['schemas']['UpdateVaultItemRequest'];
 export type UpdateVoiceRequest = components['schemas']['UpdateVoiceRequest'];
 export type UpdateWorkflowRequest = components['schemas']['UpdateWorkflowRequest'];
 export type URLRequest = components['schemas']['URLRequest'];
@@ -23338,6 +23666,12 @@ export type UserMessage = components['schemas']['UserMessage'];
 export type UserSubscriptionStatus = components['schemas']['UserSubscriptionStatus'];
 export type UserUpdateResponse = components['schemas']['UserUpdateResponse'];
 export type ValidationIssue = components['schemas']['ValidationIssue'];
+export type VaultFormField = components['schemas']['VaultFormField'];
+export type VaultGrantResponse = components['schemas']['VaultGrantResponse'];
+export type VaultItemKind = components['schemas']['VaultItemKind'];
+export type VaultItemResponse = components['schemas']['VaultItemResponse'];
+export type VaultItemsResponse = components['schemas']['VaultItemsResponse'];
+export type VaultKindSpec = components['schemas']['VaultKindSpec'];
 export type VerifyPaymentRequest = components['schemas']['VerifyPaymentRequest'];
 export type VoiceListResponse = components['schemas']['VoiceListResponse'];
 export type VoiceOption = components['schemas']['VoiceOption'];
@@ -39750,6 +40084,402 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UpdateTimezoneResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    vault_revoke_vault_grant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grant_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    vault_list_vault_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultItemsResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    vault_create_vault_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVaultItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultItemResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    vault_delete_vault_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    vault_update_vault_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVaultItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultItemResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    vault_open_secret_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretRequestPreview"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    vault_get_secret_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretRequestPreview"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    vault_submit_secret_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitSecretRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretRequestSaved"];
                 };
             };
             /** @description Unprocessable Entity */

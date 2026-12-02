@@ -328,6 +328,25 @@ class TestAlwaysGate:
                 == "ask"
             )
 
+    async def test_a_vault_items_first_use_asks_in_every_mode_without_reading_preferences(
+        self,
+    ) -> None:
+        """The consent check is asked for this user and this very call, and an unmet one asks."""
+        args = {"item": "Github", "host": "github.com"}
+        with (
+            patch(f"{MODULE}.missing_consents", new=AsyncMock(return_value=[object()])) as missing,
+            patch(
+                f"{MODULE}._preferences",
+                new=AsyncMock(side_effect=AssertionError("must not read prefs")),
+            ),
+        ):
+            policy = await resolve_policy(
+                make_request(name="use_vault_item", args=args), USER_ID, "use_vault_item", None
+            )
+
+        assert policy == "ask"
+        missing.assert_awaited_once_with(USER_ID, "use_vault_item", args)
+
 
 class TestAsksEveryTime:
     """A pure answer from the call's name and args: callers read it directly, nothing to await."""

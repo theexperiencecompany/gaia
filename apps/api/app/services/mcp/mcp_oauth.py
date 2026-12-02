@@ -34,11 +34,11 @@ from app.models.mcp_config import (
     OAuthErrorResponse,
     OidcTokenResponse,
 )
+from app.services.envelope.cipher import CredentialPurpose
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.user_integration_status import (
     update_user_integration_status,
 )
-from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.mcp_errors import DCRNotSupportedError, DCRRegistrationError
 from app.services.mcp.mcp_token_store import MCPTokenStore

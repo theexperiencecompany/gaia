@@ -102,6 +102,9 @@ EXECUTOR_INITIAL_TOOL_IDS = [
     # Bound, not retrieved: fetching it cost two retrieve_tools rounds
     # and two model calls (about 8s) before the browser even started.
     "browser_task",
+    # Bound with it: browser_task's own doc names them for a sign-in with a saved secret.
+    "list_vault_items",
+    "request_secret",
     # Bound, not retrieved: a report or dashboard request must reach create_artifact,
     # never fall back to writing HTML through write.
     "create_artifact",

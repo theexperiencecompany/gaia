@@ -6,9 +6,10 @@ import httpx
 import pytest
 import respx
 
+from app.constants.providers import CredentialProviderName
 from app.scripts import save_provider
 from app.services.providers.provider_credentials_service import resolve
-from tests.helpers import InMemoryCredentialStore
+from tests.credential_helpers import InMemoryCredentialStore
 
 _PUBLIC_IP = "8.8.8.8"
 _OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions"
@@ -38,7 +39,7 @@ async def test_ollama_defaults_to_the_endpoint_its_card_prefills(
         )
         assert await save_provider.run(["--provider", "ollama", "--model", "qwen3"]) == 0
 
-    config = await resolve("ollama")
+    config = await resolve(CredentialProviderName.OLLAMA)
     assert config is not None
     assert (config.base_url, config.model, config.api_key) == (
         "http://host.docker.internal:11434",
@@ -65,7 +66,7 @@ async def test_custom_stores_the_key_from_the_environment(
         "Saved custom. Change it any time in Settings → Providers & Tools.\n"
     )
 
-    config = await resolve("custom")
+    config = await resolve(CredentialProviderName.CUSTOM)
     assert config is not None
     assert (config.api_key, config.base_url, config.model) == (
         "sk-custom",
@@ -88,7 +89,7 @@ async def test_a_refused_endpoint_exits_non_zero_naming_why(
         "Could not save custom: This URL looks private or unreachable — use a public endpoint "
         "or set OLLAMA_BASE_URL in your .env for local Ollama (unsupported URL scheme: 'ftp')\n"
     )
-    assert await resolve("custom") is None
+    assert await resolve(CredentialProviderName.CUSTOM) is None
 
 
 async def test_a_key_the_provider_rejects_saves_nothing_and_says_why(
@@ -111,7 +112,7 @@ async def test_a_key_the_provider_rejects_saves_nothing_and_says_why(
     assert capsys.readouterr().err == (
         "Could not save openai: OpenAI rejected the key: Incorrect API key provided: [redacted].\n"
     )
-    assert await resolve("openai") is None
+    assert await resolve(CredentialProviderName.OPENAI) is None
 
 
 async def test_a_key_the_provider_accepts_is_saved(
@@ -126,7 +127,7 @@ async def test_a_key_the_provider_accepts_is_saved(
         assert await save_provider.run(["--provider", "openai"]) == 0
 
     assert route.called
-    config = await resolve("openai")
+    config = await resolve(CredentialProviderName.OPENAI)
     assert config is not None
     assert config.api_key == "sk-good"
 

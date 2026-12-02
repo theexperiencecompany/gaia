@@ -18,7 +18,8 @@ from app.services.email.models import EmailMessage
 from app.services.email.providers.resend_provider import ResendEmailProvider
 from app.services.email.service import render_email_template, send_email
 from app.services.providers.provider_credentials_service import ProviderConfig
-from tests.helpers import InMemoryCredentialStore, captured_wide_event
+from tests.credential_helpers import InMemoryCredentialStore
+from tests.helpers import captured_wide_event
 
 SERVICE_MOD = "app.services.email.service"
 SENDERS_MOD = "app.services.email.senders"

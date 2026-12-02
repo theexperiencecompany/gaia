@@ -3,11 +3,12 @@
 import pytest
 
 from app.config.settings import settings
+from app.constants.providers import CredentialProviderName
 from app.services.providers.provider_credentials_service import resolve
 from app.utils.search.providers.base import CredentialSearchProvider
 from app.utils.search.providers.exa import ExaProvider
 from app.utils.search.providers.searxng import SearxngProvider
-from tests.helpers import InMemoryCredentialStore
+from tests.credential_helpers import InMemoryCredentialStore
 
 
 @pytest.fixture(autouse=True)
@@ -17,7 +18,7 @@ def _no_env_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def _configured(provider: CredentialSearchProvider) -> bool:
-    await resolve(provider.name)
+    await resolve(CredentialProviderName(provider.name))
     return provider.is_configured()
 
 

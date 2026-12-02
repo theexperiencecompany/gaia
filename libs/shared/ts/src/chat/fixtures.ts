@@ -914,7 +914,8 @@ const sendNotificationFixture: Record<string, unknown> = {
 };
 
 const rateLimitFixture: RateLimitData = {
-  feature: "Deep research",
+  feature: "deep_research",
+  feature_title: "Deep Research",
   plan_required: "Pro",
   reset_time: "2026-04-17T18:00:00Z",
   current_plan: "free",

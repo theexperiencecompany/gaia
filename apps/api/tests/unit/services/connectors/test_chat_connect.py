@@ -24,7 +24,12 @@ from app.services.connectors import chat_connect, cli_login_state
 from app.services.connectors.chat_connect import (
     take_login_reply,
 )
-from app.services.connectors.cli_login_state import PendingLogin, hold_pending, pending_login
+from app.services.connectors.cli_login_state import (
+    LoginUnavailableError,
+    PendingLogin,
+    hold_pending,
+    pending_login,
+)
 
 USER_ID = "507f1f77bcf86cd799439011"
 CONVERSATION_ID = "conv-1"
@@ -217,6 +222,36 @@ class TestCodePastedBack:
                 with patch(f"{MODULE}.login_status", statuses):
                     await take_login_reply(CONVERSATION_ID, USER_ID, code)
         assert sum(text.startswith("That code didn't work") for text in log.texts) == 2
+
+    async def test_a_code_sent_while_the_last_one_is_checked_is_held_not_crashed(
+        self, log: _Log
+    ) -> None:
+        await _waiting_for_a_code(log)
+        with (
+            patch(f"{MODULE}.login_status", _states(_completing())),
+            patch(f"{MODULE}.submit_code", AsyncMock()) as submit,
+        ):
+            seq = await take_login_reply(CONVERSATION_ID, USER_ID, "ABCD1234")
+        submit.assert_not_awaited()
+        assert log.texts[-1] == (
+            "I'm still checking the last Fly.io code. If it didn't work I'll ask for it again, "
+            "or reply cancel."
+        )
+        assert seq == len(log.texts)
+        assert await pending_login(CONVERSATION_ID) is not None
+
+    async def test_a_code_the_sign_in_stopped_waiting_for_is_told_in_the_users_words(
+        self, log: _Log
+    ) -> None:
+        await _waiting_for_a_code(log)
+        gone = LoginUnavailableError("That sign-in isn't waiting for a code any more")
+        with (
+            patch(f"{MODULE}.login_status", _states(_waiting())),
+            patch(f"{MODULE}.submit_code", AsyncMock(side_effect=gone)),
+        ):
+            seq = await take_login_reply(CONVERSATION_ID, USER_ID, "ABCD1234")
+        assert log.texts[-1] == "That sign-in isn't waiting for a code any more"
+        assert seq == len(log.texts)
 
     async def test_cancel_cancels_the_sign_in_and_says_so(self, log: _Log) -> None:
         await _waiting_for_a_code(log)

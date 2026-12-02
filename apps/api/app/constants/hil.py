@@ -234,6 +234,8 @@ APPROVAL_TOOL_CATEGORY = "hil"
 # starting a new turn.
 HIL_ACK_APPROVED = "Got it, going ahead."
 HIL_ACK_DENIED = "Understood, I will not do that."
+# The answer to a typed yes/no aimed at an approval that closed before the user answered it in chat.
+HIL_ACK_NO_LONGER_OPEN = "That request is no longer open."
 # The same acks when the reply decided one action of several waiting, named in plain words.
 HIL_ACK_APPROVED_ONE = "Got it, I'll {action}."
 HIL_ACK_DENIED_ONE = "Understood, I won't {action}."

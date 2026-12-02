@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+import json
 import uuid
 
 from cryptography.fernet import Fernet
@@ -10,7 +12,11 @@ import pytest
 from app.config.settings import settings
 from app.db.repositories.browser_profiles import BrowserProfilesRepository
 from app.models.browser_models import BrowserLoginProvenance
+from app.scripts import credential_backfill
 from app.services.browser import storage_persistence
+from app.services.envelope.cipher import BrowserStateCell, CredentialPurpose
+from app.services.envelope.sealing import CREDENTIAL_OPENED_AUDIT, audited_open
+from tests.helpers import captured_wide_event
 
 
 @pytest.fixture
@@ -19,13 +25,11 @@ def repo(raw_collection) -> BrowserProfilesRepository:
 
 
 @pytest.fixture
-def encryption_key(monkeypatch) -> str:
-    """Return a real Fernet key wired into settings, with the module's cached cipher reset."""
+def encryption_key(monkeypatch, credential_key) -> str:
+    """Return the Fernet key logins were saved under before envelope sealing; new saves seal under the user's data key."""
     key = Fernet.generate_key().decode()
     monkeypatch.setattr(settings, "BROWSER_STATE_ENCRYPTION_KEY", key, raising=False)
-    monkeypatch.setattr(storage_persistence, "_cipher", None)
-    yield key
-    monkeypatch.setattr(storage_persistence, "_cipher", None)
+    return key
 
 
 class TestBrowserProfilesRepository:
@@ -168,3 +172,117 @@ class TestStoragePersistence:
         deleted = await storage_persistence.forget_browser_logins(user, "example.com")
         assert deleted == 1
         assert await storage_persistence.load_storage_state(user, "example.com") is None
+
+
+_STATE = {
+    "cookies": [{"name": "session", "value": "s3cr3t", "domain": "example.com"}],
+    "origins": [],
+}
+
+
+class TestSealedBrowserLogins:
+    async def test_a_saved_login_is_sealed_at_rest_and_each_open_is_audited(
+        self, raw_collection, encryption_key
+    ):
+        user = f"u-{uuid.uuid4().hex}"
+        await storage_persistence.save_storage_state(user, "example.com", _STATE)
+
+        stored = (await raw_collection.find_one({"user_id": user}))["storage_state_blob"]
+        async with captured_wide_event() as event:
+            assert await storage_persistence.load_storage_state(user, "example.com") == _STATE
+
+        assert stored.startswith("v3.1.")
+        [audit] = [a for a in event["audit"] if a["msg"] == CREDENTIAL_OPENED_AUDIT]
+        assert audit == {
+            "msg": CREDENTIAL_OPENED_AUDIT,
+            "actor": user,
+            "domain": "example.com",
+            "purpose": CredentialPurpose.RUN,
+            "outcome": "ok",
+            "format": "v3",
+            "key_id": 1,
+        }
+
+    async def test_a_login_copied_to_another_domain_or_user_does_not_open(
+        self, repo, raw_collection, encryption_key
+    ):
+        user, other = (f"u-{uuid.uuid4().hex}" for _ in range(2))
+        await storage_persistence.save_storage_state(user, "example.com", _STATE)
+        stored = (await raw_collection.find_one({"user_id": user}))["storage_state_blob"]
+        await repo.upsert_storage_state_blob(user, "evil.com", stored)
+        await repo.upsert_storage_state_blob(other, "example.com", stored)
+
+        assert await storage_persistence.load_storage_state(user, "evil.com") is None
+        assert await storage_persistence.load_storage_state(other, "example.com") is None
+        assert await repo.get_for_domain(user, "evil.com") is None
+
+    async def test_a_login_saved_before_sealing_still_reads_and_the_backfill_seals_it(
+        self, repo, raw_collection, encryption_key
+    ):
+        user = f"u-{uuid.uuid4().hex}"
+        legacy = Fernet(encryption_key.encode()).encrypt(json.dumps(_STATE).encode()).decode()
+        await repo.upsert_storage_state_blob(user, "example.com", legacy)
+        await repo.upsert_storage_state_blob(user, "other.com", legacy)
+        await repo.upsert_storage_state_blob(user, "broken.com", "not-a-fernet-token")
+        await repo.upsert_storage_state_blob(user, "broken-too.com", "not-a-fernet-token")
+        await repo.upsert_storage_state_blob(user, "sealed.com", "v3.1.already-sealed")
+        assert await storage_persistence.load_storage_state(user, "example.com") == _STATE
+
+        dry = Counter[tuple[str, str]]()
+        await credential_backfill._backfill_browser(False, dry)
+        assert dry == {
+            (credential_backfill.BROWSER_STORE, "fernet"): 2,
+            (credential_backfill.BROWSER_STORE, credential_backfill.UNREADABLE): 2,
+            (credential_backfill.BROWSER_STORE, "v3"): 1,
+        }
+        assert (await repo.get_for_domain(user, "example.com")).storage_state_blob == legacy
+
+        applied = Counter[tuple[str, str]]()
+        async with captured_wide_event() as event:
+            await credential_backfill._backfill_browser(True, applied)
+        assert {a["purpose"] for a in event["audit"]} == {CredentialPurpose.BACKFILL}
+        sealed = (await repo.get_for_domain(user, "example.com")).storage_state_blob
+        assert sealed.startswith("v3.1.")
+        cell = BrowserStateCell(user, "example.com")
+        assert json.loads(await audited_open(cell, sealed, CredentialPurpose.RUN)) == _STATE
+        again = Counter[tuple[str, str]]()
+        await credential_backfill._backfill_browser(True, again)
+        assert again == {
+            (credential_backfill.BROWSER_STORE, "v3"): 3,
+            (credential_backfill.BROWSER_STORE, credential_backfill.UNREADABLE): 2,
+        }
+
+    async def test_a_state_of_two_megabytes_seals_and_opens(self, raw_collection, encryption_key):
+        user = f"u-{uuid.uuid4().hex}"
+        big = {
+            "cookies": [],
+            "origins": [
+                {
+                    "origin": "https://example.com",
+                    "localStorage": [{"name": "k", "value": "x" * 2_000_000}],
+                }
+            ],
+        }
+        await storage_persistence.save_storage_state(user, "example.com", big)
+        assert await storage_persistence.load_storage_state(user, "example.com") == big
+
+    async def test_a_login_saved_under_another_legacy_key_is_dropped_not_read(
+        self, repo, raw_collection, encryption_key
+    ):
+        user = f"u-{uuid.uuid4().hex}"
+        foreign = Fernet(Fernet.generate_key()).encrypt(json.dumps(_STATE).encode()).decode()
+        await repo.upsert_storage_state_blob(user, "example.com", foreign)
+
+        assert await storage_persistence.load_storage_state(user, "example.com") is None
+        assert await repo.get_for_domain(user, "example.com") is None
+
+    async def test_a_login_saved_before_sealing_is_dropped_when_no_legacy_key_is_set(
+        self, repo, raw_collection, encryption_key, monkeypatch
+    ):
+        user = f"u-{uuid.uuid4().hex}"
+        legacy = Fernet(encryption_key.encode()).encrypt(json.dumps(_STATE).encode()).decode()
+        await repo.upsert_storage_state_blob(user, "example.com", legacy)
+        monkeypatch.setattr(settings, "BROWSER_STATE_ENCRYPTION_KEY", None, raising=False)
+
+        assert await storage_persistence.load_storage_state(user, "example.com") is None
+        assert await repo.get_for_domain(user, "example.com") is None

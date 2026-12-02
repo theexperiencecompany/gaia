@@ -3,7 +3,8 @@
 from app.constants.connectors import CONNECTOR_CHAT_CONNECT_TASK
 from app.models.connector_auth import AuthMethod, CliLoginAuth, KeyAuth
 from app.models.connector_models import ConnectorSpec
-from app.services.connectors.chat_notice import tell_key_connect
+from app.schemas.vault import ConnectorKeyTarget
+from app.services.vault.request_links import send_connect_secret_link
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
 
@@ -50,5 +51,11 @@ async def send_connect_link(
             integration_id,
         )
         return "sign-in link"
-    await tell_key_connect(conversation_id, user_id, integration_name, ask_id)
+    await send_connect_secret_link(
+        ConnectorKeyTarget(integration_id=integration_id),
+        user_id=user_id,
+        conversation_id=conversation_id,
+        integration_name=integration_name,
+        ask_id=ask_id,
+    )
     return "link where they add their key"

@@ -16,7 +16,7 @@ stack proves those). Not a CI gate; run it with real keys: mise eval:browser.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 import html
@@ -30,11 +30,14 @@ import uuid
 
 from browser_use import Browser
 import httpx
+from pydantic import SecretStr
 
 from app.constants.browser import BrowserStopOutcome, HandoffDecision, HandoffStatus
+from app.constants.vault import VaultItemKind
 from app.db.repositories.llm_calls import llm_calls_repository
-from app.schemas.browser import BrowserResultSnapshot, BrowserTaskSecret
+from app.schemas.browser import BrowserResultSnapshot, BrowserSecretUse
 from app.schemas.browser_job import BrowserJobRequest
+from app.schemas.vault import CreateVaultItemRequest
 from app.services.browser.handoff import (
     get_handoff,
     get_pending_handoff_for_reply,
@@ -48,6 +51,8 @@ from app.services.browser.jobs import post_job_message
 from app.services.browser.ledger import RunLedger
 from app.services.browser.registry import get_session_entry
 from app.services.dev_service import mint_dev_user
+from app.services.vault.consent import BROWSER_TASK_TOOL, SECRETS_ARG, record_consents
+from app.services.vault.items import create_item
 from scripts.evals.core.app_boot import ensure_app_registered
 from scripts.evals.core.cases import load_case_files
 from scripts.evals.core.cost import EvalCostTracker
@@ -57,6 +62,8 @@ from scripts.evals.core.providers import EvalConfig, ProviderConfig
 from scripts.evals.core.runner import Suite, register_suite
 from scripts.evals.core.types import Case, CaseRun
 
+#: The approval id the eval records its consents under: the case is its own approval.
+EVAL_APPROVAL_ID = "eval-browser"
 DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "browser"
 #: the-internet's base: the public site, or a local copy (gprestes/the-internet) when set.
 INTERNET = os.environ.get("EVAL_INTERNET_URL", "https://the-internet.herokuapp.com")
@@ -438,7 +445,34 @@ def _site_of(task: str) -> str:
     return urlsplit(url.group(0)).hostname or ""
 
 
-def job_request(user_id: str, prompt: str, secrets: dict[str, str]) -> BrowserJobRequest:
+def secret_uses(prompt: str, aliases: Iterable[str]) -> dict[str, BrowserSecretUse]:
+    """Return the vault references a task signs in with: each alias names its item, on the page the task names."""
+    return {alias: BrowserSecretUse(item=alias, site=_site_of(prompt)) for alias in aliases}
+
+
+async def save_secrets(
+    user_id: str, prompt: str, secrets: dict[str, str]
+) -> dict[str, BrowserSecretUse]:
+    """Save each case secret as the user's vault item, consent given for the task's page, and return its references."""
+    uses = secret_uses(prompt, secrets)
+    for alias, value in secrets.items():
+        await create_item(
+            user_id,
+            CreateVaultItemRequest(
+                name=alias,
+                kind=VaultItemKind.LOGIN,
+                hosts=[uses[alias].site],
+                secret=SecretStr(value),
+            ),
+        )
+    named = {alias: {"item": use.item, "site": use.site} for alias, use in uses.items()}
+    await record_consents(user_id, BROWSER_TASK_TOOL, {SECRETS_ARG: named}, EVAL_APPROVAL_ID)
+    return uses
+
+
+def job_request(
+    user_id: str, prompt: str, secrets: dict[str, BrowserSecretUse]
+) -> BrowserJobRequest:
     """Build the job a case runs: headless, so the ending comes back to this call and lands in no inbox."""
     job_id = uuid.uuid4().hex
     return BrowserJobRequest(
@@ -449,10 +483,7 @@ def job_request(user_id: str, prompt: str, secrets: dict[str, str]) -> BrowserJo
         task=prompt,
         in_background=False,
         start_url=start_url_of(prompt),
-        secrets={
-            name: BrowserTaskSecret(value=value, site=_site_of(prompt))
-            for name, value in secrets.items()
-        },
+        secrets=secrets,
     )
 
 
@@ -644,7 +675,9 @@ async def run_case(case: Case) -> CaseRun:
     truth: dict[str, Any] = {"titles": hn_titles()} if plan.hn_truth else {}
     user_id = await _fresh_pro_user()
     started = time.monotonic()
-    request = job_request(user_id, plan.prompt, plan.secrets)
+    request = job_request(
+        user_id, plan.prompt, await save_secrets(user_id, plan.prompt, plan.secrets)
+    )
     result, run = await _one_job(request, plan.actor, plan.message)
     state = _state(result, run, plan.actor)
     if plan.reuse_prompt is not None:

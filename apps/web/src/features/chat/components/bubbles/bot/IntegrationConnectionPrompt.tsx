@@ -4,6 +4,7 @@ import {
   type ConnectionPromptState,
   connectionPromptState,
   PROMPT_ACTION_LABEL,
+  REPLACE_KEY_ACTION_LABEL,
 } from "@shared/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -99,7 +100,11 @@ function InlineConnectAction({
           methods={integration.connectMethods}
           connector={integration.connector ?? null}
           size="sm"
-          submitLabel={PROMPT_ACTION_LABEL[state]}
+          submitLabel={
+            state === "expired"
+              ? REPLACE_KEY_ACTION_LABEL
+              : PROMPT_ACTION_LABEL[state]
+          }
           isPending={connecting}
           error={failed ? error : null}
           onSubmitKey={connect}

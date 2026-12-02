@@ -532,7 +532,8 @@ class JevRunner:
         if choice == NONE_VALUE:
             return None
         if is_placeholder(choice):
-            return choice, self._secrets.value_for(choice, state.current.url)
+            url = state.current.url
+            return choice, self._secrets.value_for(choice, url, action.get("frame_url", url))
         typed = await self._write_value(situation, action) if choice == GENERATE else choice
         if not typed:
             return None

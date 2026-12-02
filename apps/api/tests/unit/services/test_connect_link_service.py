@@ -13,11 +13,12 @@ from pydantic import BaseModel, ValidationError
 import pytest
 
 from app.config.settings import settings
-from app.constants.auth import CONNECT_LINK_TTL_MINUTES
+from app.constants.one_time_links import CONNECT_LINK_TTL_SECONDS, OneTimeLinkKind
+from app.db.repositories import one_time_links
 from app.db.repositories.users import user_repository
 from app.models.user_models import UserDocument
 from app.schemas.integrations.responses import ConnectLinkPreviewResponse
-import app.services.connect_link_service as svc
+from app.services import connect_link_service
 from app.services.connect_link_service import (
     ConnectLinkBinding,
     build_connect_link_url,
@@ -59,9 +60,9 @@ def fake_store() -> Generator[dict[str, object], None, None]:
         return model.model_validate(value)
 
     with (
-        patch.object(svc, "set_cache", AsyncMock(side_effect=_set)),
-        patch.object(svc, "get_cache", AsyncMock(side_effect=_get)),
-        patch.object(svc, "get_and_delete_cache", AsyncMock(side_effect=_getdel)),
+        patch.object(one_time_links, "set_cache", AsyncMock(side_effect=_set)),
+        patch.object(one_time_links, "get_cache", AsyncMock(side_effect=_get)),
+        patch.object(one_time_links, "get_and_delete_cache", AsyncMock(side_effect=_getdel)),
     ):
         yield store
 
@@ -86,21 +87,23 @@ class TestConnectLinkCode:
     async def test_a_link_lives_for_its_ttl_and_its_redemption_names_who_and_what(self) -> None:
         stored: dict[str, object] = {}
 
-        async def _set(key: str, value: object, ttl: int, model: object) -> bool:
+        async def _set(key: str, value: object, ttl: int) -> bool:
             stored.update(value=value, ttl=ttl)
             return True
 
         with (
-            patch.object(svc, "set_cache", AsyncMock(side_effect=_set)),
+            patch.object(one_time_links, "set_cache", AsyncMock(side_effect=_set)),
             patch.object(
-                svc, "get_and_delete_cache", AsyncMock(side_effect=lambda *_: stored["value"])
+                one_time_links,
+                "get_and_delete_cache",
+                AsyncMock(side_effect=lambda *_: stored["value"]),
             ),
         ):
             code = _code_from_url(await build_connect_link_url("user1", "gmail"))
             async with captured_wide_event() as event:
                 await resolve_and_consume_connect_code(code)
 
-        assert stored["ttl"] == CONNECT_LINK_TTL_MINUTES * 60 == 3600
+        assert stored["ttl"] == CONNECT_LINK_TTL_SECONDS == 3600
         assert event["auth"] == {"user_id": "user1", "provider": "gmail"}
 
     async def test_a_reconnect_link_carries_the_account_to_sign_back_in(
@@ -126,7 +129,7 @@ class TestConnectLinkCode:
 
     async def test_malformed_binding_rejected(self, fake_store: dict[str, object]) -> None:
         """A stored value missing integration_id must not resolve to a partial."""
-        fake_store[svc._code_key("partial")] = {"user_id": "u"}
+        fake_store[f"{OneTimeLinkKind.CONNECT.value}:partial"] = {"user_id": "u"}
         assert await resolve_and_consume_connect_code("partial") is None
 
     async def test_two_mints_have_distinct_codes(self, fake_store: dict[str, object]) -> None:
@@ -135,14 +138,23 @@ class TestConnectLinkCode:
         assert a != b
 
     async def test_code_has_high_entropy_length(self, fake_store: dict[str, object]) -> None:
-        # token_urlsafe(12) → 16 url-safe chars / 96 bits of entropy.
+        # token_urlsafe(16): 22 url-safe chars, 128 bits, the one length every one-time link uses.
         code = _code_from_url(await build_connect_link_url("u", "notion"))
-        assert len(code) >= 16
+        assert len(code) == 22
 
     async def test_failed_store_returns_none(self) -> None:
         """A failed write (Redis unavailable) means no link minted; callers degrade to a generic connect prompt."""
-        with patch.object(svc, "set_cache", AsyncMock(return_value=False)):
+        with (
+            patch.object(one_time_links, "set_cache", AsyncMock(return_value=False)),
+            patch.object(connect_link_service, "log") as logged,
+        ):
             assert await build_connect_link_url("user1", "notion") is None
+        logged.warning.assert_called_once()
+
+    async def test_a_stored_link_logs_no_warning(self, fake_store: dict[str, object]) -> None:
+        with patch.object(connect_link_service, "log") as logged:
+            assert await build_connect_link_url("user1", "notion") is not None
+        logged.warning.assert_not_called()
 
 
 _OWNER = "owner-id"

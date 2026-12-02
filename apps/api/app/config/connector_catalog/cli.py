@@ -189,6 +189,8 @@ CLI_CONNECTORS: list[CatalogRow] = [
             "risk": {
                 "read_commands": [
                     "get",
+                    "whoami",
+                    "version",
                     "balance retrieve",
                     "customers list",
                     "customers retrieve",
@@ -393,6 +395,7 @@ CLI_CONNECTORS: list[CatalogRow] = [
             "risk": {
                 "read_commands": [
                     "auth whoami",
+                    "version",
                     "apps list",
                     "status",
                     "machine list",
@@ -468,6 +471,9 @@ CLI_CONNECTORS: list[CatalogRow] = [
             "risk": {
                 "read_commands": [
                     "orgs list",
+                    "whoami",
+                    "status",
+                    "services",
                     "projects list",
                     "functions list",
                     "secrets list",
@@ -514,6 +520,7 @@ CLI_CONNECTORS: list[CatalogRow] = [
             "risk": {
                 "read_commands": [
                     "sts get-caller-identity",
+                    "configure list",
                     "s3 ls",
                     "s3api list-buckets",
                     "s3api list-objects-v2",
@@ -695,6 +702,7 @@ CLI_CONNECTORS: list[CatalogRow] = [
                 "read_commands": [
                     "whoami",
                     "apps",
+                    "auth:whoami",
                     "status",
                     "regions",
                     "addons",

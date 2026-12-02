@@ -75,7 +75,9 @@ from app.db.repositories.users import user_repository
 from app.models.platform_models import PlatformLinkEntry
 from app.models.short_link_models import LinkSnapshot
 from app.models.user_models import UserDocument
+from app.models.vault_db_models import UserDataKey
 from app.services.briefing.edition_image import delete_edition
+from app.services.envelope.data_keys import delete_data_key
 from app.services.integrations.custom_crud import delete_custom_integration
 from app.services.links.content import delete_snapshot
 from app.services.platform_link_service import linked_platforms_of
@@ -95,9 +97,15 @@ PG_USER_TABLES = (
     "memories",
     "oauth_tokens",
     "mcp_credentials",
+    "vault_grants",
+    "vault_items",
     "bridge_device_mcp_servers",
     "bridge_devices",
 )
+
+# The data key every sealed value above opened with is deleted by delete_data_key, which also
+# drops it from the key cache; it is still counted, so a leftover shows in the inventory.
+PG_INVENTORY_TABLES = (*PG_USER_TABLES, UserDataKey.__tablename__)
 
 MongoDatabase: TypeAlias = Database[dict[str, Any]]
 
@@ -149,8 +157,8 @@ def _mongo_inventory(db: MongoDatabase, uid: str, email: str) -> dict[str, int]:
 def _pg_inventory(conn: psycopg.Connection[TupleRow], uid: str) -> dict[str, int]:
     counts: dict[str, int] = {}
     with conn.cursor() as cur:
-        for table in PG_USER_TABLES:
-            # table is one of PG_USER_TABLES above, a hardcoded tuple -- never
+        for table in PG_INVENTORY_TABLES:
+            # table is one of PG_INVENTORY_TABLES above, a hardcoded tuple -- never
             # user input, so there is no injection vector here.
             cur.execute(f"SELECT count(*) FROM {table} WHERE user_id = %s", (uid,))  # noqa: S608 -- table is one of the hardcoded PG_USER_TABLES, never user input
             row = cur.fetchone()
@@ -402,6 +410,15 @@ def _delete_postgres_data(d: _Footprint) -> None:
         _fail("postgres", e)
 
 
+async def _delete_data_key(d: _Footprint) -> None:
+    """Delete the user's data key after their sealed values: nothing sealed under it opens again."""
+    try:
+        await delete_data_key(d.uid)
+        _step("data_key", "deleted")
+    except Exception as e:
+        _fail("data_key", e)
+
+
 def _delete_local_stores(d: _Footprint) -> None:
     """Chroma vectors, JuiceFS workspace (propagates to R2), Redis keys."""
     for name, count in d.chroma_counts.items():
@@ -511,6 +528,7 @@ async def _run(args: argparse.Namespace) -> int:
     await _delete_owned_integrations(d)
     _delete_mongo_data(d)
     _delete_postgres_data(d)
+    await _delete_data_key(d)
     _delete_local_stores(d)
     _remove_resend_contact(d)
     await _delete_workos_identity(d)

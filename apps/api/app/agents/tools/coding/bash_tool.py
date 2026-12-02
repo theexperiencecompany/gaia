@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping
 import contextlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import posixpath
+import re
 import time
 from typing import Annotated
 import uuid
@@ -41,8 +42,10 @@ from app.constants.sandbox import (
     WORKSPACE_TMP_SUFFIX,
 )
 from app.constants.todos import FAILED_LABEL, GAIA_TRACKED_LABEL
+from app.constants.vault import VaultUseKind
 from app.db.repositories.todos import todo_repository
 from app.decorators import with_doc, with_rate_limiting
+from app.models.agent_config import read_agent_configurable
 from app.models.todo_models import TodoDocument
 from app.services.agent_lab.lab_runs import (
     LAB_SEED_TIMEOUT_SECONDS,
@@ -57,6 +60,7 @@ from app.services.agent_lab.sandbox_setup import (
     lab_events_url,
     mint_lab_hooks_token,
 )
+from app.services.connectors.scrub import SecretMask, StreamScrubber
 from app.services.feature_flags import is_code_mode_enabled
 from app.services.sandbox import (
     CodingSandbox,
@@ -70,11 +74,14 @@ from app.services.sandbox.execute_client import (
 )
 from app.services.storage import ArtifactInfo, FsOps, fs_timer
 from app.services.triggers.subscription_service import unregister_subscription
+from app.services.vault.consent import VaultUse, VaultUseRefusedError
+from app.services.vault.resolve import resolve_use
 from app.templates.docstrings.coding_tools_docs import BASH_TOOL
 from app.utils.output_limiter import truncate_head_tail
 from app.utils.prometheus_registry import register_once
 from shared.py.wide_events import log
 
+_ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]{0,63}")
 MAX_TIMEOUT_SECONDS = 600
 DEFAULT_TIMEOUT_SECONDS = 120
 MAX_COMMAND_LENGTH = 16_000
@@ -200,6 +207,14 @@ def build_bash_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> BaseT
             "Tracked todo id: seed a sandbox run and subscribe the todo to its "
             "events before running. See SANDBOX RUNS in the description.",
         ] = None,
+        secrets: Annotated[
+            dict[str, str] | None,
+            "Vault API keys or notes to set as env vars for this command, by var name, e.g. "
+            '{"OPENAI_API_KEY": "OpenAI"}. The user approves every such command exactly as '
+            "written, and the approval runs it once. Known encodings of a value are masked in "
+            "the output; nothing else is, so use the value only where the command needs it. "
+            "Foreground only.",
+        ] = None,
     ) -> str:
         """Run a shell command in the user's persistent coding sandbox."""
         request = _BashRequest(
@@ -208,6 +223,7 @@ def build_bash_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> BaseT
             timeout=timeout,
             background=background,
             run_todo_id=run_todo_id,
+            secrets=secrets or {},
         )
         return await _run_bash(config=config, request=request, scoped_tools=scoped_tools)
 
@@ -228,6 +244,8 @@ class _BashRequest:
     timeout: int
     background: bool
     run_todo_id: str | None
+    #: Env var name to the vault item it is set from.
+    secrets: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -243,6 +261,8 @@ class _BashInvocation:
     session_id: str | None
     config: RunnableConfig
     scoped_tools: Mapping[str, BaseTool] | None
+    #: The vault values set as env vars for this command; scrubbed out of everything it prints.
+    vault_env: Mapping[str, str] = field(default_factory=dict, repr=False)
 
 
 async def _build_execute_env(run: _BashInvocation, sbx: CodingSandbox) -> dict[str, str] | None:
@@ -422,6 +442,11 @@ async def _prepare_invocation(
     cwd, cwd_error = _resolve_cwd(request.cwd, session_id)
     if cwd_error:
         return cwd_error
+    vault_env = await _vault_env(
+        user_id, run_id, read_agent_configurable(config).approval_id, request
+    )
+    if isinstance(vault_env, str):
+        return vault_env
 
     return _BashInvocation(
         user_id=user_id,
@@ -433,7 +458,31 @@ async def _prepare_invocation(
         session_id=session_id,
         config=config,
         scoped_tools=scoped_tools,
+        vault_env=vault_env,
     )
+
+
+async def _vault_env(
+    user_id: str, run_id: str, approval_id: str | None, request: _BashRequest
+) -> dict[str, str] | str:
+    """Open the vault items the command sets as env vars, under the approval of this exact call; or the tool's error."""
+    if not request.secrets:
+        return {}
+    if request.background:
+        return "Error: vault secrets are set only for a foreground command"
+    if bad := [name for name in request.secrets if not _ENV_NAME.fullmatch(name)]:
+        return f"Error: {bad[0]!r} is not an env var name (A-Z, 0-9 and _)"
+    try:
+        # One consent per item: two vars set from one item spend it once.
+        opened = {
+            ref: (
+                await resolve_use(user_id, VaultUse(ref, VaultUseKind.SANDBOX), run_id, approval_id)
+            ).secret
+            for ref in dict.fromkeys(request.secrets.values())
+        }
+    except VaultUseRefusedError as e:
+        return f"Error: {e}"
+    return {name: opened[ref] for name, ref in request.secrets.items()}
 
 
 async def _execute_invocation(*, run: _BashInvocation, run_todo_id: str | None) -> str:
@@ -453,6 +502,8 @@ async def _execute_invocation(*, run: _BashInvocation, run_todo_id: str | None) 
             if isinstance(lab_result, str):
                 return _emit_bash_error(run.run_id, lab_result, lab_result, run.session_id)
             lab, command_env = lab_result
+            if run.vault_env:
+                command_env = {**(command_env or {}), **run.vault_env}
             started_at = time.time()
             try:
                 result = await _run_sandbox_command(
@@ -584,33 +635,30 @@ async def _persist_run_log(sbx: CodingSandbox, run_id: str, stdout: str, stderr:
 async def _run_foreground(
     sbx: CodingSandbox, run: _BashInvocation, envs: dict[str, str] | None = None
 ) -> str:
-    """Run a command synchronously and stream stdout/stderr chunks."""
+    """Run a command synchronously and stream stdout/stderr chunks, vault values scrubbed."""
+    mask = SecretMask.marking(run.vault_env.values())
+    out_scrubber, err_scrubber = StreamScrubber(mask), StreamScrubber(mask)
+
+    def _emit(stream: str, chunk: str) -> None:
+        if not chunk:
+            return
+        safe_emit(
+            {
+                "bash_data": {
+                    "id": run.run_id,
+                    "status": "running",
+                    "stream": stream,
+                    "chunk": chunk,
+                }
+            },
+            session_id=run.session_id,
+        )
 
     def _on_stdout(chunk: str) -> None:
-        safe_emit(
-            {
-                "bash_data": {
-                    "id": run.run_id,
-                    "status": "running",
-                    "stream": "stdout",
-                    "chunk": chunk,
-                }
-            },
-            session_id=run.session_id,
-        )
+        _emit("stdout", out_scrubber.feed(chunk))
 
     def _on_stderr(chunk: str) -> None:
-        safe_emit(
-            {
-                "bash_data": {
-                    "id": run.run_id,
-                    "status": "running",
-                    "stream": "stderr",
-                    "chunk": chunk,
-                }
-            },
-            session_id=run.session_id,
-        )
+        _emit("stderr", err_scrubber.feed(chunk))
 
     try:
         # `run.timeout` is the e2b server-side deadline; a local asyncio.timeout
@@ -642,6 +690,9 @@ async def _run_foreground(
         raise
 
     _record_bash_exit_code(exit_code, timed_out=False)
+    _emit("stdout", out_scrubber.flush())
+    _emit("stderr", err_scrubber.flush())
+    stdout, stderr = mask(stdout), mask(stderr)
 
     await _persist_run_log(sbx, run.run_id, stdout, stderr)
 

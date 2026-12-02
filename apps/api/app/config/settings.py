@@ -12,7 +12,14 @@ from typing import Literal, Self, TypedDict, cast
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
-from pydantic import Field, ValidationInfo, computed_field, field_validator, model_validator
+from pydantic import (
+    AliasChoices,
+    Field,
+    ValidationInfo,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import SettingsConfigDict
 
 from app.config.browser_host_settings import BrowserHostSettings
@@ -328,9 +335,8 @@ class Settings(BrowserHostSettings):
     # its OWN address as BROWSER_HOST_URL, since a host builds its CDP/live URLs from it.
     BROWSER_FALLBACK_HOST_URL: str | None = None
 
-    # Fernet key (32 url-safe base64 bytes) encrypting each user's saved browser
-    # login (storage_state) at rest in Mongo. Infisical-provided in production;
-    # persistence fails loud if a save/load is attempted while it's unset.
+    # The Fernet key saved browser logins were encrypted under before envelope sealing;
+    # read only by envelope/legacy.py until credential_backfill has re-sealed them.
     BROWSER_STATE_ENCRYPTION_KEY: str | None = None
     # HMAC secret (>=32 chars) for the short-lived live-view takeover JWT handed
     # to a user's own bot channel so they can take over a handoff without a web login.
@@ -590,12 +596,25 @@ class Settings(BrowserHostSettings):
     # MCP OAuth Credentials
     # ----------------------------------------------
 
-    # The key ring sealing every stored credential (services/mcp/credential_cipher.py): this is
-    # key id 1, MCP_ENCRYPTION_KEYS adds ids as JSON {"2": "<Fernet.generate_key()>"}, and new
-    # writes seal under MCP_ENCRYPTION_KEY_ID while every listed key still reads.
-    MCP_ENCRYPTION_KEY: str | None = None
-    MCP_ENCRYPTION_KEYS: dict[int, str] = Field(default_factory=dict)
-    MCP_ENCRYPTION_KEY_ID: int = 1
+    # The env KEK ring (services/envelope/kek.py); KEYS adds ids as JSON {"2": "<key>"}.
+    # The pre-rename MCP_ENCRYPTION_KEY* names still load and win, so no install swaps its key.
+    CREDENTIAL_ENCRYPTION_KEY: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("MCP_ENCRYPTION_KEY", "CREDENTIAL_ENCRYPTION_KEY"),
+    )
+    CREDENTIAL_ENCRYPTION_KEYS: dict[int, str] = Field(
+        default_factory=dict,
+        validation_alias=AliasChoices("MCP_ENCRYPTION_KEYS", "CREDENTIAL_ENCRYPTION_KEYS"),
+    )
+    CREDENTIAL_ENCRYPTION_KEY_ID: int = Field(
+        default=1,
+        validation_alias=AliasChoices("MCP_ENCRYPTION_KEY_ID", "CREDENTIAL_ENCRYPTION_KEY_ID"),
+    )
+    # GAIA Cloud's KEK: one AWS KMS symmetric key, reached by an IAM user allowed only
+    # Encrypt, Decrypt and GenerateDataKey on it. Unset on a self-host, which uses the env ring.
+    VAULT_KMS_KEY_ARN: str | None = None
+    VAULT_KMS_ACCESS_KEY_ID: str | None = None
+    VAULT_KMS_SECRET_ACCESS_KEY: str | None = None
     VERCEL_MCP_CLIENT_ID: str | None = None
     NOTION_MCP_CLIENT_ID: str | None = None
     NOTION_MCP_CLIENT_SECRET: str | None = None

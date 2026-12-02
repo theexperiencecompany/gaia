@@ -63,7 +63,7 @@ def test_every_cli_machine_secret_reaches_both_templates(
 
     # Render's generated value is base64 of 256 random bits, so it serves a Fernet key as it is.
     fernet_keys = set(json.loads(dt.MACHINE_SECRETS.read_text())["fernetKeys"])
-    assert {"GAIA_BOT_API_KEY", "INTERNAL_API_TOKEN", "MCP_ENCRYPTION_KEY"} <= set(secrets)
+    assert {"GAIA_BOT_API_KEY", "INTERNAL_API_TOKEN", "CREDENTIAL_ENCRYPTION_KEY"} <= set(secrets)
     for name in secrets:
         generator = "SERVICE_REALBASE64_32_" if name in fernet_keys else "SERVICE_PASSWORD_64_"
         assert coolify_env[name].startswith("${" + generator)

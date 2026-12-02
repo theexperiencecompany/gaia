@@ -1,7 +1,7 @@
 """Every catalog connector, connected with a key and used: only the provider is a stand-in.
 
 Per connector: a bad key is refused and stores nothing; the good key connects ("Connected as"),
-sealed v2 in Postgres; a read runs and asks nothing; a write is gated, approved on the real
+sealed v3 in Postgres; a read runs and asks nothing; a write is gated, approved on the real
 ledger, then runs and reaches the provider authenticated; no secret appears in any output, the
 terminal view, the log, or the stored row; disconnect forgets the credential.
 """
@@ -26,11 +26,11 @@ from app.models.connector_models import SdkConnectorSpec
 from app.models.hil_models import ApprovalProposal
 from app.services.connectors.connect import connect_connector, disconnect_connector
 from app.services.connectors.service import load_connector
+from app.services.envelope.cipher import CredentialPurpose
 from app.services.hil import ledger_decide
 from app.services.hil.connector_risk import read_connector_call
 from app.services.hil.policy import resolve_policy
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
-from app.services.mcp.credential_cipher import CredentialPurpose
 from shared.py.approvals import ApprovalOutcome
 
 pytestmark = [
@@ -40,7 +40,7 @@ pytestmark = [
     pytest.mark.timeout(1800),
 ]
 
-_SEALED_PREFIX = "v2."
+_SEALED_PREFIX = "v3."
 _CONVERSATION = "conv-connector-e2e"
 
 

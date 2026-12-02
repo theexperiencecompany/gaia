@@ -56,14 +56,14 @@ describe("collectMachineSecrets", () => {
     expect(Object.keys(secrets).sort()).toEqual([
       "AGENT_SECRET",
       "BOT_SESSION_TOKEN_SECRET",
+      "CREDENTIAL_ENCRYPTION_KEY",
       "EMAIL_UNSUBSCRIBE_SECRET",
       "GAIA_BOT_API_KEY",
       "INSTANCE_SECRET",
-      "MCP_ENCRYPTION_KEY",
       "SANDBOX_EXECUTE_TOKEN_SECRET",
       "SHARE_GRANT_SECRET",
     ]);
-    const { MCP_ENCRYPTION_KEY: credentialKey, ...hexSecrets } = secrets;
+    const { CREDENTIAL_ENCRYPTION_KEY: credentialKey, ...hexSecrets } = secrets;
     for (const value of Object.values(hexSecrets)) {
       expect(value).toMatch(HEX_SECRET);
     }
@@ -86,15 +86,22 @@ describe("collectMachineSecrets", () => {
     expect(Object.keys(secrets)).toEqual([
       "EMAIL_UNSUBSCRIBE_SECRET",
       "SANDBOX_EXECUTE_TOKEN_SECRET",
-      "MCP_ENCRYPTION_KEY",
+      "CREDENTIAL_ENCRYPTION_KEY",
     ]);
     expect(secrets.EMAIL_UNSUBSCRIBE_SECRET).toMatch(HEX_SECRET);
-    expect(secrets.MCP_ENCRYPTION_KEY).toMatch(FERNET_KEY);
+    expect(secrets.CREDENTIAL_ENCRYPTION_KEY).toMatch(FERNET_KEY);
   });
 
   it("never adds an instance secret to an existing install's .env", () => {
     const secrets = collectMachineSecrets("ENV=selfhost\n");
     expect(secrets).not.toHaveProperty("INSTANCE_SECRET");
+  });
+
+  it("keeps an install's key under its old name instead of generating a second one", () => {
+    const secrets = collectMachineSecrets(
+      "MCP_ENCRYPTION_KEY=already-sealed-under-me\n",
+    );
+    expect(secrets).not.toHaveProperty("CREDENTIAL_ENCRYPTION_KEY");
   });
 
   it("treats blank values as missing and completes them", () => {
@@ -104,9 +111,9 @@ describe("collectMachineSecrets", () => {
     expect(Object.keys(secrets).sort()).toEqual([
       "AGENT_SECRET",
       "BOT_SESSION_TOKEN_SECRET",
+      "CREDENTIAL_ENCRYPTION_KEY",
       "EMAIL_UNSUBSCRIBE_SECRET",
       "GAIA_BOT_API_KEY",
-      "MCP_ENCRYPTION_KEY",
       "SANDBOX_EXECUTE_TOKEN_SECRET",
       "SHARE_GRANT_SECRET",
     ]);
@@ -118,7 +125,7 @@ describe("ensureApiMachineSecrets", () => {
     const repoPath = fs.mkdtempSync(path.join(os.tmpdir(), "gaia-secrets-"));
     const apiDir = path.join(repoPath, "apps", "api");
     fs.mkdirSync(apiDir, { recursive: true });
-    const { MCP_ENCRYPTION_KEY: _absent, ...existing } =
+    const { CREDENTIAL_ENCRYPTION_KEY: _absent, ...existing } =
       collectMachineSecrets(null);
     fs.writeFileSync(
       path.join(apiDir, ".env"),
@@ -133,6 +140,6 @@ describe("ensureApiMachineSecrets", () => {
       fs.readFileSync(path.join(apiDir, ".env"), "utf-8"),
     );
     expect(written).toMatchObject({ ENV: "selfhost", ...existing });
-    expect(written.MCP_ENCRYPTION_KEY).toMatch(FERNET_KEY);
+    expect(written.CREDENTIAL_ENCRYPTION_KEY).toMatch(FERNET_KEY);
   });
 });

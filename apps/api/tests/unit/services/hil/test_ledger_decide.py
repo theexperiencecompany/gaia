@@ -702,7 +702,7 @@ class TestRedeemIdentity:
             )
 
         assert dispatch.await_args.kwargs["config"] == {
-            "configurable": run_config["configurable"],
+            "configurable": {**run_config["configurable"], "approval_id": "ap_abc"},
             "metadata": {"source": "chat", "user_id": USER_ID},
             "tags": ["executor"],
         }
@@ -1137,6 +1137,34 @@ class TestApproveWithAChange:
         assert outcome.outcome == ApprovalOutcome.APPROVED
         deliver.assert_awaited_once()
 
+    @pytest.mark.parametrize(
+        ("kind", "feedback", "recorded"),
+        [
+            ("approve", None, True),
+            ("approve", "cc finance", False),
+            ("deny", None, False),
+        ],
+    )
+    async def test_only_a_plain_yes_records_the_consents_it_covers(
+        self, kind: ApprovalDecision, feedback: str | None, recorded: bool
+    ) -> None:
+        from app.services.hil import ledger_decide
+        from app.services.hil.ledger_decide import decide_ledger
+
+        repo = _repo(_row())
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()),
+            patch.object(ledger_decide, "_deliver_verdict", new=AsyncMock()),
+            patch.object(ledger_decide, "record_consents", new=AsyncMock()) as record,
+        ):
+            await decide_ledger("ap_abc", user_id=USER_ID, kind=kind, feedback=feedback, via="card")
+
+        if recorded:
+            record.assert_awaited_once_with(USER_ID, "GMAIL_SEND_EMAIL", {"to": "b@x"}, "ap_abc")
+        else:
+            record.assert_not_awaited()
+
 
 @pytest.mark.unit
 class TestTicketCarriesAge:
@@ -1322,7 +1350,13 @@ def seams(logged_decisions: dict[str, ApprovalDecided]) -> Iterator[LedgerSeams]
         patch(f"{MODULE}.record_owner_deny", new=AsyncMock()) as record_deny,
         patch(f"{RUNNER}.deliver_to_executor", new=AsyncMock()) as deliver,
         patch(f"{MODULE}.dispatch_tool", new=AsyncMock()) as dispatch,
-        patch(f"{MODULE}.dispatch_config_for", side_effect=lambda uid, _run_config: {"user": uid}),
+        patch(
+            f"{MODULE}.dispatch_config_for",
+            side_effect=lambda uid, _run_config, approval_id: {
+                "user": uid,
+                "approval_id": approval_id,
+            },
+        ),
     ):
         yield LedgerSeams(
             rows=rows,
@@ -1700,7 +1734,8 @@ class TestRedeemOutcomes:
             tool_name="GMAIL_SEND_EMAIL",
             data={"to": "b@x"},
             account=None,
-            config={"user": USER_ID},
+            # The redeemed call runs under its approval, which alone spends a vault per-call consent.
+            config={"user": USER_ID, "approval_id": "ap_1"},
         )
         stands = seams.decisions["ap_1"]
         assert stands.outcome is ApprovalOutcome.APPROVED

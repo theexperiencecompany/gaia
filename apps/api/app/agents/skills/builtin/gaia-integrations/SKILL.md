@@ -129,6 +129,10 @@ servers that need one are handed to a secure form on the card.
   `connect_integration`. `list_devices` shows paired machines and the servers
   they expose; an online, synced server is activated like any other
   integration. To pair a machine use `add_device`, then `approve_device_pairing`.
+- **A site's own login** (no integration, the browser signs in): the vault holds it.
+  "Log into X for me" with no login for X in `list_vault_items` means `request_secret`
+  (kind login, that site), not the browser's live handoff and never a login the page
+  shows. The live handoff is for a user who says they will type it themselves.
 - **Messaging platforms** (Telegram, WhatsApp, Discord, Slack as a chat channel,
   iMessage) are not integrations. Use `manage_linked_account`. If a name could
   mean either, such as Slack, ask which the user means unless context decides.

@@ -49,7 +49,7 @@ function loginCell(slug: string) {
   return cell;
 }
 
-function renderCard(integration: MyIntegrationItem) {
+function renderCard(integration: MyIntegrationItem, expired = false) {
   const catalog = { integrations: [integration], total: 1 };
   api.getMyIntegrations.mockResolvedValue(catalog);
   const client = new QueryClient({
@@ -63,7 +63,7 @@ function renderCard(integration: MyIntegrationItem) {
           integration_id: integration.id,
           integration_name: integration.name,
           message: `Connect ${integration.name}`,
-          expired: false,
+          expired,
           add_account: false,
           connected_accounts: [],
           reconnect_account: null,
@@ -110,6 +110,15 @@ describe("choosing how to connect", () => {
         .getByRole("link", { name: /get your personal access token/i })
         .getAttribute("href"),
     ).toBe("https://github.com/settings/tokens");
+  });
+});
+
+describe("a key that stopped working", () => {
+  it("asks for a new key, not a sign-in", () => {
+    renderCard(RESEND, true);
+
+    expect(screen.getByRole("button", { name: "Save new key" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
   });
 });
 

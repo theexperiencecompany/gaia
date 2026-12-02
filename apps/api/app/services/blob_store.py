@@ -25,7 +25,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 import cloudinary.uploader
 from fastapi import HTTPException
 import httpx
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from app.config.cloudinary import require_cloudinary
 from app.config.deployment import BlobStoreKind
@@ -48,6 +48,7 @@ from app.constants.files import (
 )
 from app.constants.vfs import SAFE_PATH_ID_PATTERN
 from app.models.integrations.cloudinary import CloudinaryDestroyResult, CloudinaryUploadResult
+from app.utils.aws_errors import aws_error_code
 from app.utils.errors import AppError
 from shared.py.wide_events import log
 
@@ -318,20 +319,6 @@ class S3Client(Protocol):
     def delete_object(self, *, Bucket: str, Key: str) -> object: ...
 
 
-class _S3ErrorDetail(BaseModel):
-    code: str = Field(alias="Code")
-
-
-class _S3ErrorResponse(BaseModel):
-    """The part of a botocore ClientError response that names the S3 error."""
-
-    error: _S3ErrorDetail = Field(alias="Error")
-
-
-def _s3_error_code(error: ClientError) -> str:
-    return _S3ErrorResponse.model_validate(error.response).error.code
-
-
 class S3BlobStore:
     """Private objects at <owner_id>/<key> in one bucket, served by the authenticated blob route."""
 
@@ -358,7 +345,7 @@ class S3BlobStore:
                 self.client.delete_object, Bucket=self.bucket, Key=S3_WRITE_PROBE_KEY
             )
         except ClientError as e:
-            raise self._probe_error(_s3_error_code(e), str(e)) from e
+            raise self._probe_error(aws_error_code(e), str(e)) from e
         except BotoCoreError as e:
             raise AppError(
                 message=(
@@ -464,7 +451,7 @@ class S3BlobStore:
             try:
                 stored: S3Object = self.client.get_object(Bucket=self.bucket, Key=object_key)
             except ClientError as e:
-                if _s3_error_code(e) in S3_MISSING_OBJECT_CODES:
+                if aws_error_code(e) in S3_MISSING_OBJECT_CODES:
                     return None
                 raise
             metadata: S3BlobMetadata = stored["Metadata"]

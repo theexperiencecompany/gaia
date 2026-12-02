@@ -1128,6 +1128,106 @@ async def test_a_code_the_user_typed_back_is_not_echoed_in_the_terminal(
     assert "code> [REDACTED]" in _stdout(state)
 
 
+async def test_a_code_redrawn_per_keystroke_leaves_no_prefix_in_the_terminal(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    spec = _with_login(tty=True, code_from_browser={"via": "stdin"})
+    session = _Session([_Command(["Open https://fly.io/app/auth/cli/abc123\n"], waits=True)])
+    code = "ABCD123"
+    async with _harness(spec, _Runner(session)) as h:
+        await start_login(USER_ID, CONNECTOR_ID)
+        waiting = await _until(_waiting)
+        assert isinstance(waiting, CliLoginWaiting)
+        await submit_code(USER_ID, CONNECTOR_ID, waiting.session_id, code)
+        await _until(lambda s: isinstance(s, CliLoginCompleting))
+        redraws = "".join(f"\r{code[:end]}\u2588" for end in range(1, len(code) + 1))
+        session.output_more(f"code> {redraws}\nchecking\n")
+        state = await _until(lambda s: "checking" in _stdout(s))
+        session.approved.set()
+        await h.finished()
+
+    stored = await login_status(USER_ID, CONNECTOR_ID)
+    for shown in (_stdout(state), _stdout(stored)):
+        assert all(code[:end] not in shown for end in range(3, len(code) + 1)), shown
+
+
+async def test_a_code_the_cli_asks_for_again_goes_back_to_waiting_and_takes_the_next_one(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    spec = _with_login(tty=True, code_from_browser={"via": "stdin"})
+    prompt = "Enter your verification code: "
+    session = _Session(
+        [_Command([f"Open https://supabase.com/dashboard/cli/login?x=1\n{prompt}"], waits=True)]
+    )
+    with patch(f"{MODULE}._CODE_SETTLE_SECONDS", 0.05):
+        async with _harness(spec, _Runner(session)) as h:
+            await start_login(USER_ID, CONNECTOR_ID)
+            waiting = await _until(_waiting)
+            assert isinstance(waiting, CliLoginWaiting)
+            await submit_code(USER_ID, CONNECTOR_ID, waiting.session_id, "thanks")
+            await _until(lambda s: isinstance(s, CliLoginCompleting))
+            session.output_more(f"thanks\nInvalid verification code thanks\n{prompt}")
+            refused = await _until(lambda s: isinstance(s, CliLoginWaiting) and bool(s.code_error))
+            assert isinstance(refused, CliLoginWaiting)
+            assert refused.code_error == "Invalid verification code [REDACTED]"
+            assert refused.verification_url == waiting.verification_url
+
+            await submit_code(USER_ID, CONNECTOR_ID, waiting.session_id, "RIGHT-CODE")
+            await _until(lambda s: isinstance(s, CliLoginCompleting))
+            session.approved.set()
+            await h.finished()
+
+    assert session.writes == ["thanks\r", "RIGHT-CODE\r"]
+    assert isinstance(await login_status(USER_ID, CONNECTOR_ID), CliLoginConnected)
+
+
+async def test_a_code_asked_for_again_with_no_reason_says_it_was_not_accepted(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    spec = _with_login(tty=True, code_from_browser={"via": "stdin"})
+    prompt = "Code: "
+    session = _Session(
+        [_Command([f"Open https://supabase.com/dashboard/cli/login?x=1\n{prompt}"], waits=True)]
+    )
+    with patch(f"{MODULE}._CODE_SETTLE_SECONDS", 0.05):
+        async with _harness(spec, _Runner(session)) as h:
+            await start_login(USER_ID, CONNECTOR_ID)
+            waiting = await _until(_waiting)
+            assert isinstance(waiting, CliLoginWaiting)
+            await submit_code(USER_ID, CONNECTOR_ID, waiting.session_id, "thanks")
+            await _until(lambda s: isinstance(s, CliLoginCompleting))
+            session.output_more(f"thanks\n{prompt}")
+            refused = await _until(lambda s: isinstance(s, CliLoginWaiting) and bool(s.code_error))
+            await cancel_login(USER_ID, CONNECTOR_ID)
+            await h.finished()
+
+    assert isinstance(refused, CliLoginWaiting)
+    assert refused.code_error == "the code wasn't accepted"
+
+
+async def test_a_code_the_cli_is_still_checking_stays_completing(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    spec = _with_login(tty=True, code_from_browser={"via": "stdin"})
+    session = _Session(
+        [_Command(["Open https://supabase.com/dashboard/cli/login?x=1\nCode: "], waits=True)]
+    )
+    with patch(f"{MODULE}._CODE_SETTLE_SECONDS", 0.05):
+        async with _harness(spec, _Runner(session)) as h:
+            await start_login(USER_ID, CONNECTOR_ID)
+            waiting = await _until(_waiting)
+            assert isinstance(waiting, CliLoginWaiting)
+            await submit_code(USER_ID, CONNECTOR_ID, waiting.session_id, "RIGHT-CODE")
+            await _until(lambda s: isinstance(s, CliLoginCompleting))
+            session.output_more("RIGHT-CODE\nLogging in")
+            await asyncio.sleep(0.3)
+            assert isinstance(await login_status(USER_ID, CONNECTOR_ID), CliLoginCompleting)
+            session.approved.set()
+            await h.finished()
+
+    assert isinstance(await login_status(USER_ID, CONNECTOR_ID), CliLoginConnected)
+
+
 def _stdout(state: CliLoginState | None) -> str:
     return state.terminal.stdout if state is not None and state.terminal is not None else ""
 

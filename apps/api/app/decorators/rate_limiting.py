@@ -21,6 +21,7 @@ from app.api.v1.middleware.tiered_rate_limiter import (
 )
 from app.config.rate_limits import (
     RateLimitPeriod,
+    get_feature_info,
     get_reset_time,
 )
 from app.config.settings import settings
@@ -388,9 +389,13 @@ class LangChainRateLimitError(Exception):
         self.detail = resolved_detail
         self.reset_time = reset_time
 
-        message = f"Rate limit exceeded for {feature}."
+        message = f"The user's GAIA plan limit for {get_feature_info(feature).title} is used up."
         if reset_time:
-            message += f" Resets at {reset_time}."
+            message += f" It resets at {reset_time}."
+        message += (
+            " This is GAIA's own limit on the user's plan, not one of the service or provider"
+            " being called, so tell the user that plainly and never blame the provider."
+        )
         plan_required = resolved_detail.get("plan_required")
         if plan_required:
             message += f" Upgrade to {plan_required.upper()} for higher limits."

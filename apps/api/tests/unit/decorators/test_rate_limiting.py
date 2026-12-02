@@ -62,6 +62,7 @@ class TestBuildRateLimitCard:
             "reset_time": "2026-03-01T12:00:00+00:00",
             "current_plan": "free",
             "message": None,
+            "feature_title": "AI Image Generation",
         }
 
     def test_the_card_is_stamped_with_a_utc_timestamp(self) -> None:
@@ -162,6 +163,7 @@ class TestBlockedToolStreamsItsCard:
             "reset_time": RESET_AT.isoformat(),
             "current_plan": "pro",
             "message": None,
+            "feature_title": "AI Image Generation",
         }
 
     async def test_a_plain_count_limit_offers_no_upgrade(self) -> None:
@@ -201,8 +203,10 @@ class TestBlockedToolStreamsItsCard:
         )
 
         assert str(exc) == (
-            "Rate limit exceeded for generate_image."
-            f" Resets at {RESET_AT.isoformat()}."
+            "The user's GAIA plan limit for AI Image Generation is used up."
+            f" It resets at {RESET_AT.isoformat()}."
+            " This is GAIA's own limit on the user's plan, not one of the service or provider"
+            " being called, so tell the user that plainly and never blame the provider."
             " Upgrade to PRO for higher limits."
             " This user is on the free plan: offer to upgrade them and call"
             " `create_upgrade_link` for a checkout link if they want it."
@@ -218,8 +222,10 @@ class TestBlockedToolStreamsItsCard:
             )
 
         assert str(raised.value) == (
-            "Rate limit exceeded for generate_image."
-            f" Resets at {RESET_AT.isoformat()}."
+            "The user's GAIA plan limit for AI Image Generation is used up."
+            f" It resets at {RESET_AT.isoformat()}."
+            " This is GAIA's own limit on the user's plan, not one of the service or provider"
+            " being called, so tell the user that plainly and never blame the provider."
             " This user is on the free plan: offer to upgrade them and call"
             " `create_upgrade_link` for a checkout link if they want it."
         )
@@ -233,7 +239,10 @@ class TestBlockedToolStreamsItsCard:
             )
 
         assert str(raised.value) == (
-            f"Rate limit exceeded for generate_image. Resets at {RESET_AT.isoformat()}."
+            "The user's GAIA plan limit for AI Image Generation is used up."
+            f" It resets at {RESET_AT.isoformat()}."
+            " This is GAIA's own limit on the user's plan, not one of the service or provider"
+            " being called, so tell the user that plainly and never blame the provider."
         )
 
     async def test_no_streaming_context_still_blocks_the_call(self) -> None:
@@ -732,6 +741,7 @@ class TestMonthlyCostBudget:
         assert raised.value.detail == {
             "code": "rate_limit_exceeded",
             "feature": "chat_messages",
+            "feature_title": "Chat Messages",
             "message": "paused until February 15",
             "reset_time": reset.isoformat(),
             "current_plan": PlanType.PRO.value,

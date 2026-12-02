@@ -356,6 +356,7 @@ class ToolRegistry:
             support_tool,
             todo_tool,
             tracked_todo_tools,
+            vault_tools,
             weather_tool,
             webpage_tool,
             workflow_tool,
@@ -463,6 +464,10 @@ class ToolRegistry:
         )
         self._add_category(
             "memory", tools=memory_tools.tools, risk=CategoryRisk(destructive_tools=set())
+        )
+        # Neither sees a value; a vault use asks for consent at the tool that uses it (hil/policy).
+        self._add_category(
+            "vault", tools=[*vault_tools.tools], risk=CategoryRisk(destructive_tools=set())
         )
         # run_connector is execute-routed and gated per call by hil/policy (reads never ask).
         self._add_category(

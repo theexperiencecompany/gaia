@@ -188,3 +188,24 @@ describe("403 INTEGRATION_NOT_CONNECTED toast", () => {
     expect(push).toHaveBeenCalledWith("/integrations");
   });
 });
+
+describe("429 for a plan-gated feature", () => {
+  it("names the feature by the title the server sends", async () => {
+    const { showFeatureRestrictedToast } = await import(
+      "@/components/shared/RateLimitToast"
+    );
+    const { handleRateLimitError } = await import("@/utils/interceptorUtils");
+
+    handleRateLimitError({
+      code: "rate_limit_exceeded",
+      feature: "connector_calls",
+      feature_title: "Connector Calls",
+      plan_required: "pro",
+    });
+
+    expect(showFeatureRestrictedToast).toHaveBeenCalledWith(
+      "Connector Calls",
+      "pro",
+    );
+  });
+});

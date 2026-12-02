@@ -72,7 +72,7 @@ Run GAIA with plain `docker compose`, no `gaia` CLI needed.
     SHARE_GRANT_SECRET=$(openssl rand -hex 32)
     SANDBOX_EXECUTE_TOKEN_SECRET=$(openssl rand -hex 32)
     INSTANCE_SECRET=$(openssl rand -hex 32)
-    MCP_ENCRYPTION_KEY=$(openssl rand -base64 32)
+    CREDENTIAL_ENCRYPTION_KEY=$(openssl rand -base64 32)
     EOF
     ```
 

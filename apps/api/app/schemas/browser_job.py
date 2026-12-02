@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, TypeAdapter
 
 from app.constants.browser import JobEnding
 from app.models.chat_models import ConversationSource
-from app.schemas.browser import BrowserResultSnapshot, BrowserTaskSecret
+from app.schemas.browser import BrowserResultSnapshot, BrowserSecretUse
 
 
 class BrowserJobRequest(BaseModel):
@@ -34,8 +34,11 @@ class BrowserJobRequest(BaseModel):
     root_request_id: str | None = None
     source_category: str | None = None
     conversation_source: ConversationSource | None = None
-    #: Credentials the user gave for the task, by the name the task's <secret>name</secret> uses.
-    secrets: dict[str, BrowserTaskSecret] = Field(default_factory=dict)
+    #: Vault items the task signs in with, by the alias its <secret>alias</secret> uses: names
+    #: only, resolved by the worker when the run starts.
+    secrets: dict[str, BrowserSecretUse] = Field(default_factory=dict)
+    #: The approval the starting call ran under; a note's per-call consent opens for it alone.
+    approval_id: str | None = None
 
 
 class BrowserJobStatus(StrEnum):
@@ -46,7 +49,7 @@ class BrowserJobStatus(StrEnum):
 
 
 class BrowserJobState(BaseModel):
-    """A job that has not ended: where it is, and the request it runs, secrets withheld.
+    """A job that has not ended: where it is, and the request it runs.
 
     Kept so whoever ends the job (the run, a stop, the reaper) can tell its
     ending where the run would have: its conversation, its cards, its bot chat.
@@ -64,12 +67,8 @@ class BrowserJobState(BaseModel):
         status: BrowserJobStatus,
         running_since: float | None = None,
     ) -> Self:
-        """Return the state of the job request asks for, at status; its secrets never reach Redis."""
-        return cls(
-            status=status,
-            request=request.model_copy(update={"secrets": {}}),
-            running_since=running_since,
-        )
+        """Return the state of the job request asks for, at status."""
+        return cls(status=status, request=request, running_since=running_since)
 
     @property
     def job_id(self) -> str:

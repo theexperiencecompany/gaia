@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 
+import { LinkPageCard } from "@/components/shared/LinkPageCard";
 import { ConnectLinkCard } from "@/features/integrations/components/ConnectLinkCard";
 import { ConnectLinkExpired } from "@/features/integrations/components/ConnectLinkExpired";
 import { CONNECT_LINK_COOKIE } from "@/features/integrations/constants/connect";
@@ -27,14 +28,12 @@ export default async function ConnectLinkPage() {
   const action = `${apiBaseUrl.replace(/\/+$/, "")}/integrations/connect-link`;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-black p-4">
-      <div className="w-full max-w-md rounded-3xl bg-zinc-900 p-8 text-center">
-        {code ? (
-          <ConnectLinkCard code={code} action={action} />
-        ) : (
-          <ConnectLinkExpired />
-        )}
-      </div>
-    </div>
+    <LinkPageCard>
+      {code ? (
+        <ConnectLinkCard code={code} action={action} />
+      ) : (
+        <ConnectLinkExpired />
+      )}
+    </LinkPageCard>
   );
 }

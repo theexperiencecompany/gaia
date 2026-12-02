@@ -69,6 +69,7 @@
 @source "../../../lib/analytics.ts";
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/clipboard.ts";
+@source "../../../lib/favicon.ts";
 @source "../../../lib/firstInteraction.ts";
 @source "../../../lib/hubPagination.ts";
 @source "../../../lib/idle.ts";
@@ -125,6 +126,8 @@
 @source "../../../components/shared/LetterModal.tsx";
 @source "../../../components/shared/letterMotion.ts";
 @source "../../../components/shared/LinkButton.tsx";
+@source "../../../components/shared/LinkLogoPair.tsx";
+@source "../../../components/shared/LinkPagePanel.tsx";
 @source "../../../components/shared/LoadError.tsx";
 @source "../../../components/shared/PanelRow.tsx";
 @source "../../../components/shared/panelRowButtonProps.ts";
@@ -329,6 +332,7 @@
 @source "../../../features/auth/hooks/useAuth.ts";
 @source "../../../features/auth/hooks/useCurrentUser.ts";
 @source "../../../features/auth/hooks/useLoginModal.ts";
+@source "../../../features/auth/utils/loginHref.ts";
 @source "../../../features/auth/utils/sessionHint.ts";
 @source "../../../features/briefing/api/briefingApi.ts";
 @source "../../../features/briefing/api/queryKeys.ts";
@@ -495,6 +499,16 @@
 @source "../../../features/todo/components/TodoLinkPreview.tsx";
 @source "../../../features/todo/components/TodoTitle.tsx";
 @source "../../../features/todo/hooks/useTodoItem.ts";
+@source "../../../features/vault/api/vaultApi.ts";
+@source "../../../features/vault/components/SecretLinkView.tsx";
+@source "../../../features/vault/components/SecretRequestCard.tsx";
+@source "../../../features/vault/components/SecretRequestCardView.tsx";
+@source "../../../features/vault/components/SecretRequestFields.tsx";
+@source "../../../features/vault/components/SecretRequestStatus.tsx";
+@source "../../../features/vault/components/VaultCheckbox.tsx";
+@source "../../../features/vault/components/VaultItemRow.tsx";
+@source "../../../features/vault/components/VaultMark.tsx";
+@source "../../../features/vault/hooks/useSecretRequest.ts";
 @source "../../../features/wake-word/components/WakeWordIndicator.tsx";
 @source "../../../features/wake-word/constants/models.ts";
 @source "../../../features/wake-word/hooks/useHeyGaia.ts";
@@ -561,6 +575,8 @@
 @source "../../[locale]/dev/toasts/page.dev.tsx";
 @source "../../[locale]/dev/tool-gallery/layout.tsx";
 @source "../../[locale]/dev/tool-gallery/page.dev.tsx";
+@source "../../[locale]/dev/vault/fixtures.ts";
+@source "../../[locale]/dev/vault/page.dev.tsx";
 @source "../../[locale]/dev/wake-word/page.dev.tsx";
 @source "../../../components/layout/sidebar/right-variants/IntegrationSidebar.tsx";
 @source "../../../features/artifacts/openui/components/barLayout.ts";

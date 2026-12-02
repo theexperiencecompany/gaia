@@ -35,7 +35,7 @@ vi.mock("@/features/auth/hooks/useAuth", () => ({
   useAuth: () => ({ isAuthenticated: true, openLoginModal: vi.fn() }),
 }));
 
-const TOKEN_PLACEHOLDER = "Paste your API token";
+const TOKEN_PLACEHOLDER = "API token";
 
 const bearer: MyIntegrationItem = {
   ...RESEND,

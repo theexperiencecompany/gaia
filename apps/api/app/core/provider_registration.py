@@ -62,6 +62,7 @@ from app.services.composio.custom_tools.fetched_mail_buckets import install_fetc
 from app.services.composio.instance_toolkits import load_instance_toolkits
 from app.services.composio.user_toolkits import load_user_toolkits
 from app.services.delivery_alerts.slack import init_delivery_alerts_slack
+from app.services.envelope.kek import probe_kek
 from app.services.mcp.mcp_client_pool import init_mcp_client_pool
 from app.services.sandbox.pool import init_sandbox_pool
 from app.services.startup_validation import validate_startup_requirements
@@ -219,6 +220,8 @@ async def unified_startup(context: Literal["main_app", "arq_worker"]) -> None:
 
     # Before anything serves: a blob volume or bucket that cannot take writes stops the boot.
     await ensure_blob_store_ready()
+    # Before anything serves: a KEK that cannot wrap and unwrap (a missing KMS grant) stops the boot.
+    await probe_kek()
     # Before anything serves: a conversation still in the old message shape stops the boot.
     await refuse_unmigrated_conversations()
 

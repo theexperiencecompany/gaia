@@ -12,7 +12,7 @@ from app.models.connector_auth import (
 from app.models.connector_credentials import (
     CliLoginCredential,
 )
-from app.models.connector_models import ConnectorSpec
+from app.models.connector_models import ConnectorSpec, IdentityExtractor
 from app.services.connectors.runner import RunnerKind, RunOutcome
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.self_check import (
@@ -132,6 +132,57 @@ async def test_a_verify_call_that_is_not_a_call_is_named_before_any_run() -> Non
     assert problem is not None
     assert "not a valid call" in problem
     run.assert_not_awaited()
+
+
+def _identified_by(**identity: str) -> ConnectorSpec:
+    verify = RESEND.verify.model_copy(update={"identity": IdentityExtractor(**identity)})
+    return RESEND.model_copy(update={"verify": verify})
+
+
+@pytest.mark.parametrize(
+    "identity",
+    [
+        {"json_path": "data.remainingCredits"},
+        {"json_path": "team.balance"},
+        {"json_path": "usage.0.count"},
+        {"regex": r"Credits left: (\d+)"},
+        {"regex": r"Projects: ([0-9]+)"},
+    ],
+)
+async def test_an_identity_that_names_a_number_is_sent_back_before_any_run(
+    identity: dict[str, str],
+) -> None:
+    problem, run = await _check(_identified_by(**identity), _result(CallFailure.AUTH))
+
+    assert problem is not None
+    [read] = identity.values()
+    assert f'"{read}" reads a number, not the account' in problem
+    run.assert_not_awaited()
+
+
+async def test_a_numeric_identity_is_sent_back_with_what_to_point_it_at() -> None:
+    problem, _ = await _check(_identified_by(json_path="data.remainingCredits"), _result(None))
+
+    assert problem == (
+        'verify.identity json_path "data.remainingCredits" reads a number, not the account. '
+        "Point it at an account label the verify output carries: an email, login, org or team "
+        "name, or domain. If the output names no account, leave identity out."
+    )
+
+
+@pytest.mark.parametrize(
+    "identity",
+    [
+        {"json_path": "data.0.email"},
+        {"json_path": "team.name"},
+        {"json_path": "usage.credits.email"},
+        {"regex": r"as (\S+)"},
+    ],
+)
+async def test_an_identity_that_names_the_account_passes(identity: dict[str, str]) -> None:
+    problem, _ = await _check(_identified_by(**identity), _result(CallFailure.AUTH))
+
+    assert problem is None
 
 
 def _two_secret_spec(*extra: CredentialField) -> ConnectorSpec:

@@ -20,7 +20,7 @@ import pytest
 
 from app.config.settings import settings
 from app.models.mcp_config import MCPConfig, OAuthDiscovery
-from app.services.mcp.credential_cipher import CredentialPurpose
+from app.services.envelope.cipher import CredentialPurpose
 from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.mcp_client import MCPClient
 from app.services.mcp.mcp_oauth import build_oauth_auth_url, handle_oauth_callback

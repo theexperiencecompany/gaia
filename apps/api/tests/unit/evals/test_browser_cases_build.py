@@ -8,6 +8,7 @@ actor whose import had gone died inside a swallowed task while its case passed.
 from __future__ import annotations
 
 import asyncio
+from unittest.mock import AsyncMock
 
 import pytest
 from scripts.evals.core.providers import EvalConfig
@@ -20,6 +21,8 @@ from scripts.evals.suites.browser import (
     CasePlan,
     job_request,
     outcome_failures,
+    save_secrets,
+    secret_uses,
 )
 
 from app.constants.browser import BrowserSessionStatus
@@ -43,9 +46,10 @@ def test_every_case_builds_the_jobs_it_would_run() -> None:
     assert cases
     for case in cases:
         plan = CasePlan.of(case)
-        request = job_request("eval-user", plan.prompt, plan.secrets)
+        request = job_request("eval-user", plan.prompt, secret_uses(plan.prompt, plan.secrets))
         assert not request.in_background, f"{case.id}: an eval job must land in no inbox"
         assert set(request.secrets) == set(plan.secrets)
+        assert not any(value in request.model_dump_json() for value in plan.secrets.values())
         if plan.reuse_prompt is not None:
             assert job_request("eval-user", plan.reuse_prompt, {}).task == plan.reuse_prompt
 
@@ -122,3 +126,27 @@ def test_the_journal_keeps_each_jev_burst_and_step_card_of_a_job() -> None:
         }
     ]
     assert state["step_cards"] == run.steps
+
+
+async def test_a_case_secret_is_saved_as_a_vault_item_with_consent_and_only_its_reference_is_passed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create = AsyncMock()
+    consent = AsyncMock()
+    monkeypatch.setattr(browser_suite, "create_item", create)
+    monkeypatch.setattr(browser_suite, "record_consents", consent)
+    prompt = "Log in at https://the-internet.test/login with <secret>password</secret>"
+
+    uses = await save_secrets("eval-user", prompt, {"password": "SuperSecretPassword!"})
+
+    assert uses == secret_uses(prompt, ["password"])
+    [(user_id, item)] = [call.args for call in create.await_args_list]
+    assert (user_id, item.name, item.hosts) == ("eval-user", "password", ["the-internet.test"])
+    assert item.secret is not None and item.secret.get_secret_value() == "SuperSecretPassword!"
+    consent.assert_awaited_once_with(
+        "eval-user",
+        "browser_task",
+        {"secrets": {"password": {"item": "password", "site": "the-internet.test"}}},
+        browser_suite.EVAL_APPROVAL_ID,
+    )
+    assert "SuperSecretPassword!" not in job_request("eval-user", prompt, uses).model_dump_json()

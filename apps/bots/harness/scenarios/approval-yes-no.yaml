@@ -21,8 +21,8 @@ turns:
       - bubbles: ["42."]
   - send: "yes"
     expect:
-      # The first bubble is the ack, one of a few short phrasings, so any text matches it.
-      - bubbles: ["", "Added bot-ap-yes."]
+      # The prompt is edited in place to "Approved.", then the ack (one of a few short phrasings, so any text matches it).
+      - bubbles: ["Approved.", "", "Added bot-ap-yes."]
       - noTakeBacks: true
   - send: 'add another [[tool:create_todo {"title":"bot-ap-no"}]] [[say:Added bot-ap-no.]]'
     expect:
@@ -40,5 +40,5 @@ turns:
     settleMs: 20000
     expect:
       - excludes: ["Approve fast-yes first."]
-      # The first bubble is the ack, one of a few short phrasings, so any text matches it.
-      - bubbles: ["", "Added fast-yes."]
+      # The prompt is edited in place to "Approved.", then the ack (one of a few short phrasings, so any text matches it).
+      - bubbles: ["Approved.", "", "Added fast-yes."]

@@ -69,6 +69,13 @@ from shared.py.analytics.catalog.short_links import (
     ShortLinkRotated,
 )
 from shared.py.analytics.catalog.todos import TodosCreated
+from shared.py.analytics.catalog.vault import (
+    VaultGrantRevoked,
+    VaultItemDeleted,
+    VaultItemSaved,
+    VaultSecretRequested,
+    VaultSecretUsed,
+)
 from shared.py.analytics.catalog.workflows import (
     WorkflowCreated,
     WorkflowExecuted,
@@ -290,6 +297,58 @@ def build_journeys(transcript: Path) -> list[Journey]:
             ),
         ),
         Journey(
+            "vault",
+            journeys.vault,
+            (
+                Expect(
+                    VaultItemSaved.event,
+                    BROWSER,
+                    True,
+                    (("kind", "api_key"), ("via", "settings"), ("replaced", False)),
+                ),
+                Expect(
+                    VaultItemSaved.event,
+                    BROWSER,
+                    True,
+                    (("kind", "api_key"), ("via", "settings"), ("replaced", True)),
+                ),
+                Expect(VaultItemDeleted.event, BROWSER, True, (("kind", "api_key"),)),
+            ),
+        ),
+        Journey(
+            "vault in chat",
+            journeys.vault_in_chat,
+            (
+                Expect(
+                    VaultItemSaved.event,
+                    BROWSER,
+                    True,
+                    (("kind", "api_key"), ("via", "settings"), ("replaced", False)),
+                    count=2,
+                ),
+                Expect(
+                    VaultSecretRequested.event,
+                    BROWSER_AGENT,
+                    True,
+                    (("kind", "vault_item"), ("by_link", False)),
+                ),
+                Expect(
+                    VaultSecretUsed.event,
+                    BROWSER_AGENT,
+                    True,
+                    (("kind", "api_key"), ("use", "sandbox")),
+                ),
+                # The approved browser task opens its item once it starts.
+                Expect(
+                    VaultSecretUsed.event,
+                    BROWSER_AGENT,
+                    True,
+                    (("kind", "api_key"), ("use", "browser")),
+                ),
+                Expect(VaultGrantRevoked.event, BROWSER, True, (("kind", "api_key"),)),
+            ),
+        ),
+        Journey(
             "briefs off guard",
             journeys.briefs_off_guard,
             (
@@ -321,6 +380,12 @@ def build_journeys(transcript: Path) -> list[Journey]:
                 Expect(ChatMessageSubmitted.event, BROWSER, True, (("source", web),)),
                 *_agent_turn(BROWSER, True, web),
                 Expect(ArtifactCreated.event, BROWSER_AGENT, True, (("kind", "dashboard"),)),
+                Expect(
+                    ShortLinkAccessChanged.event,
+                    None,
+                    True,
+                    (("from_access", "owner"), ("to_access", "unlisted")),
+                ),
                 Expect(ShortLinkOpened.event, None, False, (("target_type", "openui_artifact"),)),
                 Expect(ArtifactPdfExported.event, None, False, (("kind", "dashboard"),)),
             ),
@@ -389,7 +454,7 @@ def fetch(read: PostHogReader, stack: journeys.Stack, since: datetime) -> list[R
 def assign(
     expects: list[Expect], received: list[Received]
 ) -> tuple[dict[Expect, list[Received]], list[Received]]:
-    """Give each received catalog event to the expectation it matches; the rest are unexpected."""
+    """Give each received catalog event to the expectation it matches; the rest are unexpected, bar events with a stated reason not to be asserted."""
     assigned: dict[Expect, list[Received]] = {expect: [] for expect in expects}
     unexpected: list[Received] = []
     for event in received:
@@ -397,6 +462,8 @@ def assign(
             continue
         candidates = [expect for expect in expects if expect.matches(event)]
         if not candidates:
+            if UNCOVERED.get(event.event, Gap.NOT_WRITTEN) is not Gap.NOT_WRITTEN:
+                continue
             unexpected.append(event)
             continue
         # Identical expectations in two journeys fill in order; a surplus lands on the first.

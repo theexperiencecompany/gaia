@@ -7,8 +7,8 @@ from app.models.connector_credentials import (
     ConnectorCredential,
 )
 from app.models.connector_models import ConnectorSpec
+from app.services.envelope.cipher import CredentialPurpose
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
-from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from shared.py.wide_events import log
 

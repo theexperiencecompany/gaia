@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 import json
-from typing import Any
+from typing import Annotated, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis
 from langchain_core.messages import ToolMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import BaseTool, tool
+from langchain_core.tools import BaseTool, InjectedToolCallId, tool
 from langgraph.errors import GraphInterrupt
 from langgraph.types import Command
 import pytest
@@ -384,3 +386,82 @@ def test_a_sync_chat_run_records_nothing(sync_redis: fakeredis.FakeRedis) -> Non
     invoke_tool_sync(answers_sync, {"query": "q"}, {"configurable": {"stream_id": STREAM_ID}})
 
     assert sync_redis.keys(f"{RUN_RECORD_PREFIX}*") == []
+
+
+@tool
+async def needs_call_id(query: str, tool_call_id: Annotated[str, InjectedToolCallId]) -> str:
+    """Answer with the call id LangChain injected."""
+    return f"{query}:{tool_call_id}"
+
+
+async def test_plain_args_reach_a_tool_that_needs_its_call_id_and_get_its_content_back() -> None:
+    """Regression: an approved browser_task redeemed with plain args raised LangChain's ToolCall ValueError."""
+    output = await invoke_tool(needs_call_id, {"query": "q"})
+
+    assert isinstance(output, str)
+    assert output.startswith("q:dispatch_")
+
+
+async def test_a_graph_tool_call_keeps_its_own_id_and_gets_a_tool_message() -> None:
+    call = {"args": {"query": "q"}, "name": "needs_call_id", "type": "tool_call", "id": "call-7"}
+
+    output = await invoke_tool(needs_call_id, call)
+
+    assert isinstance(output, ToolMessage)
+    assert (output.content, output.tool_call_id) == ("q:call-7", "call-7")
+
+
+@tool
+async def plain_tool(query: Annotated[str, "what to answer"]) -> str:
+    """Answer with the query."""
+    return query
+
+
+class _BareTool(BaseTool):
+    """A tool with no args model."""
+
+    name: str = "bare"
+    description: str = "No args model."
+    args_schema: Any = None
+
+    def _run(self, query: str = "") -> str:
+        return f"ran:{query}"
+
+
+@contextmanager
+def _spied_inputs(tool_type: type[BaseTool]) -> Iterator[list[Any]]:
+    """Record the input each ainvoke of this tool type receives, then run it as usual."""
+    seen: list[Any] = []
+    original = tool_type.ainvoke
+
+    async def spy(self: BaseTool, tool_input: Any, config: Any = None, **kwargs: Any) -> Any:
+        seen.append(tool_input)
+        return await original(self, tool_input, config, **kwargs)
+
+    with patch.object(tool_type, "ainvoke", spy):
+        yield seen
+
+
+async def test_a_tool_that_takes_no_call_id_is_called_with_its_plain_args_untouched() -> None:
+    assert await invoke_tool(plain_tool, {"query": "q"}) == "q"
+
+
+async def test_a_tool_with_no_args_model_gets_the_plain_args_not_a_tool_call() -> None:
+    with _spied_inputs(_BareTool) as seen:
+        assert await invoke_tool(_BareTool(), {"query": "q"}) == "ran:q"
+
+    assert seen == [{"query": "q"}]
+
+
+async def test_plain_args_for_a_tool_that_needs_its_call_id_are_wrapped_as_a_named_tool_call() -> (
+    None
+):
+    with _spied_inputs(type(needs_call_id)) as seen:
+        await invoke_tool(needs_call_id, {"query": "q"})
+
+    [call] = seen
+    assert (call["name"], call["type"], call["args"]) == (
+        "needs_call_id",
+        "tool_call",
+        {"query": "q"},
+    )

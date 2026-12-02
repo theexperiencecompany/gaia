@@ -52,14 +52,13 @@ from app.schemas.browser import (
     BrowserResultSnapshot,
     BrowserSessionSnapshot,
     BrowserStepSnapshot,
-    BrowserTaskSecret,
     HandoffOutcome,
     HandoffRequest,
 )
 from app.services.browser import engine_watchdog, runner as runner_mod
 from app.services.browser.agent_run import AgentRunSetup
 from app.services.browser.exceptions import BrowserHandoffCancelled, BrowserUnavailableError
-from app.services.browser.jev.secrets import RunSecrets
+from app.services.browser.jev.secrets import RunSecrets, TypedSecret
 from app.services.browser.ledger import CallComponent, ModelCall, RunLedger
 from app.services.browser.run_contract import BrowserRunConfig, RunHooks, RunOutcome, StepFrame
 from app.services.browser.runner import BrowserRunnerCallbacks, BrowserTaskRunner
@@ -79,7 +78,7 @@ pytestmark = pytest.mark.unit
 PAGE = "https://example.test/book"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 OTHER_USER_ID = "6812f0b3c9a14e2b7d5a91c7"
-SECRETS = RunSecrets({"password": BrowserTaskSecret(value="hunter2", site="example.test")})
+SECRETS = RunSecrets({"password": TypedSecret(value="hunter2", site="example.test")})
 
 #: What one scripted run does with the hooks the runner handed it.
 Script = Callable[["_ScriptedRun"], Awaitable[RunOutcome]]
@@ -657,6 +656,16 @@ async def test_the_run_opens_on_its_session_and_ends_with_its_result() -> None:
         session_id="s-primary",
     )
     assert seen["emitted"][-1] == result
+
+
+async def test_the_card_shows_the_task_with_its_secrets_hidden() -> None:
+    runner, seen = _runner(_done)
+
+    await asyncio.wait_for(
+        runner.run("type <secret>password</secret>, never hunter2, into the form"), timeout=5
+    )
+
+    assert seen["emitted"][0].task == "type [hidden], never [hidden], into the form"
 
 
 async def test_the_users_mid_task_messages_reach_the_agent_and_the_result() -> None:

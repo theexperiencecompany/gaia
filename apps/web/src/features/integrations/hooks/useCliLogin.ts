@@ -6,6 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useCallback, useSyncExternalStore } from "react";
 import { apiErrorMessage } from "@/lib/api/errorMessage";
 
 import { integrationsApi } from "../api/integrationsApi";
@@ -114,10 +115,18 @@ export function useCliLogin(
 
 /** Whether a CLI sign-in is starting or under way, read from what the flow already holds, for the card status chip. */
 export function useIsSigningIn(integrationId: string): boolean {
+  const queryClient = useQueryClient();
   const starting = useIsMutating({ mutationKey: startKey(integrationId) }) > 0;
-  const { data: login } = useQuery<CliLoginState | null>({
-    queryKey: integrationKeys.cliLogin(integrationId),
-    enabled: false,
-  });
+  // A cache read, not an observer: an observer without the flow's queryFn would become the
+  // options the query's next refetch runs with.
+  const subscribe = useCallback(
+    (onChange: () => void) => queryClient.getQueryCache().subscribe(onChange),
+    [queryClient],
+  );
+  const read = () =>
+    queryClient.getQueryData<CliLoginState | null>(
+      integrationKeys.cliLogin(integrationId),
+    );
+  const login = useSyncExternalStore(subscribe, read, read);
   return starting || isLiveLogin(login);
 }

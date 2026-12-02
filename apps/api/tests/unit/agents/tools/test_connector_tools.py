@@ -34,14 +34,14 @@ from app.services.connectors.limits import ConnectorBusyError, ConnectorRuntimeS
 from app.services.connectors.runner import RunnerKind, RunOutcome
 from app.services.connectors.selection import ConnectorRunnerUnavailableError
 from app.services.connectors.service import CallFailure, ConnectorCallResult
-from app.services.mcp.connector_credential_store import ConnectorCredentialStore
-from app.services.mcp.credential_cipher import (
+from app.services.envelope.cipher import (
     CredentialCell,
     CredentialColumn,
     CredentialPurpose,
     CredentialUnreadableError,
     UnreadableReason,
 )
+from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.credential_vault import UNREADABLE_CREDENTIAL_MESSAGE
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnectorCallRan
@@ -621,7 +621,7 @@ async def test_a_spent_definition_limit_refuses_the_draft() -> None:
     ):
         await _define(None)
 
-    assert "Rate limit exceeded for define_connector" in str(refused.value)
+    assert "GAIA plan limit for Connector Definitions" in str(refused.value)
 
 
 def test_run_connector_states_the_enforced_default_and_longest_timeout() -> None:

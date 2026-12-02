@@ -23,6 +23,7 @@ import SearchResultsTabs from "@/features/chat/components/bubbles/bot/SearchResu
 import { MCPAppLoading } from "@/features/chat/components/tools/MCPAppLoading";
 import { IntegrationListSection } from "@/features/integrations/components/IntegrationListSection";
 import EmailListCard from "@/features/mail/components/EmailListCard";
+import { SecretRequestCard } from "@/features/vault/components/SecretRequestCard";
 import { WeatherCard } from "@/features/weather/components/WeatherCard";
 import WorkflowCreatedCard from "@/features/workflows/components/WorkflowCreatedCard";
 import WorkflowDraftCard from "@/features/workflows/components/WorkflowDraftCard";
@@ -191,6 +192,7 @@ const TOOL_RENDERERS: Partial<RendererMap> = {
   ),
   briefing_data: (data) => <BriefMessageCard data={data} />,
   connect_options: (data) => <ConnectOptions connect_options={data} />,
+  secret_request: (data) => <SecretRequestCard secret_request={data} />,
   integration_connection_required: (data) => {
     // Grouped: de-duplicate by integration_id
     const seen = new Set<string>();

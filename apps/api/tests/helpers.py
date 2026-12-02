@@ -77,7 +77,6 @@ from app.services.conversation.mongo_log import MongoConversationLog
 from app.services.conversation.screen import project_screen
 from app.services.hil.jev_client import decisions_url
 from app.services.providers.provider_credentials_service import ProviderConfig
-from app.services.runtime.secrets_store import fernet_key_from
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.auth_utils import session_hint_cookie_domain
 from app.utils.file_links import FileLinks
@@ -908,50 +907,6 @@ def tamper_signature(token: str) -> str:
     head, _, signature = token.rpartition(".")
     replacement = "B" if signature[0] == "A" else "A"
     return f"{head}.{replacement}{signature[1:]}"
-
-
-CREDENTIAL_STORE_SECRET = "unit-test-instance-secret"
-
-
-class InMemoryCredentialStore:
-    """The credential store's Mongo rows, held encrypted in memory exactly as the service reads them."""
-
-    def __init__(self) -> None:
-        self.configs: dict[str, ProviderConfig] = {}
-
-    def save(
-        self,
-        provider: str,
-        *,
-        api_key: str | None = None,
-        base_url: str | None = None,
-        account_id: str | None = None,
-        api_secret: str | None = None,
-    ) -> None:
-        self.configs[provider] = ProviderConfig(
-            api_key=api_key,
-            base_url=base_url,
-            model=None,
-            preset=None,
-            account_id=account_id,
-            api_secret=api_secret,
-        )
-
-    async def find_by_provider(self, provider: str) -> SimpleNamespace | None:
-        config = self.configs.get(provider)
-        if config is None:
-            return None
-        ciphertext = Fernet(fernet_key_from(CREDENTIAL_STORE_SECRET)).encrypt(
-            json.dumps(config.model_dump()).encode()
-        )
-        return SimpleNamespace(provider=provider, data_encrypted=ciphertext.decode())
-
-    async def upsert_encrypted(self, provider: str, data_encrypted: str) -> None:
-        plaintext = Fernet(fernet_key_from(CREDENTIAL_STORE_SECRET)).decrypt(data_encrypted)
-        self.configs[provider] = ProviderConfig.model_validate_json(plaintext)
-
-    async def delete(self, provider: str) -> bool:
-        return self.configs.pop(provider, None) is not None
 
 
 async def live_through(

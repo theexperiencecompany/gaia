@@ -17,7 +17,7 @@ from app.constants.providers import CredentialProviderName
 from app.models.web_search_models import SearchResponse, SearchResultItem
 from app.services.providers.provider_credentials_service import resolve
 from app.utils.search import ResearchSearchResult, perform_search, search_for_research
-from tests.helpers import InMemoryCredentialStore
+from tests.credential_helpers import InMemoryCredentialStore
 
 # ---------------------------------------------------------------------------
 # Helpers

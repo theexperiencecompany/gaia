@@ -451,7 +451,16 @@ class TestDispatchTool:
                 user_id=USER_ID, tool_name="GMAIL_SEND_EMAIL", data={"to": "a@b.c"}, config=CONFIG
             )
         assert result.ok is True
-        gated.ainvoke.assert_awaited_once_with({"to": "a@b.c"}, config=CONFIG)
+        # A tool that reads its own call id runs as a ToolCall, under an id minted for this one run.
+        [call] = gated.ainvoke.await_args_list
+        sent = call.args[0]
+        assert {key: sent[key] for key in ("args", "name", "type")} == {
+            "args": {"to": "a@b.c"},
+            "name": "GMAIL_SEND_EMAIL",
+            "type": "tool_call",
+        }
+        assert sent["id"].startswith("dispatch_")
+        assert call.kwargs == {"config": CONFIG}
 
     async def test_dict_schema_tool_invokes_with_raw_data(self) -> None:
         tool = _tool(name="MCP_DICT_TOOL", schema={"type": "object"})

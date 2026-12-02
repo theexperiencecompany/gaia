@@ -1,6 +1,6 @@
 """Unit tests for the provider credentials service (app.services.providers).
 
-Covers the contract: Fernet-encrypted JSON payloads in Mongo, DB credential →
+Covers the contract: sealed JSON payloads in Mongo, DB credential →
 env fallback → None resolution with a 60s TTL cache, and invalidate() clearing
 the cache + resetting the LLM registry + aux LLM caches + Redis publish.
 invalidate_locally is the shared pod-local half of that fan-out — it is what
@@ -21,6 +21,9 @@ from app.constants.log_tags import LogTag
 from app.constants.providers import CredentialProviderName, CredentialSource
 from app.core.lazy_loader import providers as provider_registry
 from app.db.redis import redis_cache
+from app.services.envelope import sealing
+from app.services.envelope.cipher import ProviderCredentialCell, UnreadableReason
+from app.services.envelope.sealing import CREDENTIAL_OPENED_AUDIT
 import app.services.providers.provider_credentials_service as service_module
 from app.services.providers.provider_credentials_service import (
     CloudinaryAccount,
@@ -37,6 +40,7 @@ from app.services.providers.provider_credentials_service import (
 )
 from app.services.runtime.config_updates import RUNTIME_CONFIG_CHANNEL
 from app.services.runtime.secrets_store import fernet_key_from
+from tests.credential_helpers import opened, test_data_key as sealing_data_key
 from tests.helpers import captured_wide_event
 
 INSTANCE_SECRET = "test-instance-secret"
@@ -145,13 +149,13 @@ def repo(monkeypatch) -> FakeCredentialsRepo:
 
 
 @pytest.fixture
-def fixed_secret(monkeypatch):
-    """Stub get_instance_secret so no Mongo is touched by these tests."""
+def fixed_secret(monkeypatch, credential_key):
+    """Stub get_instance_secret (the pre-envelope Fernet key) and the data keys, so no Mongo or Postgres is touched."""
 
     async def _fake_get_instance_secret() -> str:
         return INSTANCE_SECRET
 
-    monkeypatch.setattr(service_module, "get_instance_secret", _fake_get_instance_secret)
+    monkeypatch.setattr(sealing, "get_instance_secret", _fake_get_instance_secret)
 
 
 @pytest.fixture
@@ -205,9 +209,9 @@ def clock(monkeypatch):
     return fake_clock
 
 
-def decrypt_payload(ciphertext: str) -> dict[str, Any]:
-    plaintext = Fernet(fernet_key_from(INSTANCE_SECRET)).decrypt(ciphertext.encode())
-    result: dict[str, Any] = json.loads(plaintext)
+def decrypt_payload(provider: str, ciphertext: str) -> dict[str, Any]:
+    cell = ProviderCredentialCell(provider)
+    result: dict[str, Any] = json.loads(opened(cell, ciphertext))
     return result
 
 
@@ -250,14 +254,14 @@ class TestUpsertResolveRoundtrip:
         ciphertext = repo.ciphertexts["gemini"]
         assert "AIzaSUPERSECRET-VALUE" not in ciphertext
         # And what is stored decrypts back to exactly the configured payload.
-        assert decrypt_payload(ciphertext)["api_key"] == "AIzaSUPERSECRET-VALUE"
+        assert decrypt_payload("gemini", ciphertext)["api_key"] == "AIzaSUPERSECRET-VALUE"
 
     async def test_upsert_overwrites_previous_value(self, repo, fixed_secret) -> None:
         await upsert(CredentialProviderName.TAVILY, ProviderConfig(api_key="tvly-old"))
         await upsert(CredentialProviderName.TAVILY, ProviderConfig(api_key="tvly-new"))
 
         assert len(repo.upsert_calls) == 2
-        assert decrypt_payload(repo.ciphertexts["tavily"])["api_key"] == "tvly-new"
+        assert decrypt_payload("tavily", repo.ciphertexts["tavily"])["api_key"] == "tvly-new"
 
     async def test_a_row_written_in_the_typeddict_shape_round_trips_byte_for_byte(
         self, repo, fixed_secret
@@ -277,8 +281,7 @@ class TestUpsertResolveRoundtrip:
         assert config is not None
         await upsert(CredentialProviderName.CUSTOM, config)
 
-        rewritten = fernet.decrypt(repo.ciphertexts["custom"].encode())
-        assert rewritten == json.dumps(legacy).encode()
+        assert decrypt_payload("custom", repo.ciphertexts["custom"]) == legacy
 
     async def test_a_row_predating_the_account_fields_resolves_them_as_none(
         self, repo, fixed_secret
@@ -771,16 +774,20 @@ class TestOperatorFacingFailures:
         async with captured_wide_event() as event:
             await inspect_credential(CredentialProviderName.GEMINI)
 
-        [error] = event["errors"]
-        assert error["msg"] == f"{LogTag.API} Stored provider credential cannot be decrypted"
-        assert error["reason"].startswith("instance secret mismatch (InvalidToken(")
+        [error] = [
+            e
+            for e in event["errors"]
+            if e["msg"] == f"{LogTag.API} Stored provider credential cannot be decrypted"
+        ]
+        assert error["reason"] == UnreadableReason.REJECTED
         assert error["fix"] == "re-enter the provider credentials; the old ciphertext is unreadable"
 
     async def test_a_decrypted_payload_that_is_not_an_object_is_refused(
         self, repo, fixed_secret
     ) -> None:
-        repo.ciphertexts["gemini"] = (
-            Fernet(fernet_key_from(INSTANCE_SECRET)).encrypt(b'["not", "an", "object"]').decode()
+        cell = ProviderCredentialCell("gemini")
+        repo.ciphertexts["gemini"] = sealing_data_key(cell.user_id).seal(
+            cell, '["not", "an", "object"]'
         )
 
         with pytest.raises(ValueError) as refused:
@@ -826,3 +833,44 @@ class TestCacheLifecycle:
         service_module.invalidate_locally(CredentialProviderName.GEMINI)
 
         assert runs == ["ran"]
+
+
+class TestSealedProviderRows:
+    async def test_a_row_is_sealed_to_the_instance_and_its_provider(
+        self, repo, fixed_secret
+    ) -> None:
+        await upsert(CredentialProviderName.GEMINI, ProviderConfig(api_key="AIza-key"))
+        stored = repo.ciphertexts["gemini"]
+
+        assert stored.startswith("v3.1.")
+        repo.ciphertexts["tavily"] = stored
+        assert (await inspect_credential(CredentialProviderName.TAVILY)).source is not (
+            CredentialSource.STORED
+        )
+
+    async def test_every_open_is_audited_with_the_instance_as_actor(
+        self, repo, fixed_secret
+    ) -> None:
+        await upsert(CredentialProviderName.GEMINI, ProviderConfig(api_key="AIza-key"))
+
+        async with captured_wide_event() as event:
+            await inspect_credential(CredentialProviderName.GEMINI)
+
+        [audit] = [a for a in event["audit"] if a["msg"] == CREDENTIAL_OPENED_AUDIT]
+        assert audit["actor"] == "instance"
+        assert audit["provider"] == "gemini"
+        assert audit["outcome"] == "ok"
+        assert audit["purpose"] == "run"
+
+    async def test_a_row_written_under_the_instance_secret_still_opens_and_is_audited_as_fernet(
+        self, repo, fixed_secret
+    ) -> None:
+        legacy = Fernet(fernet_key_from(INSTANCE_SECRET)).encrypt(b'{"api_key": "sk-old"}')
+        repo.ciphertexts["gemini"] = legacy.decode()
+
+        async with captured_wide_event() as event:
+            resolution = await inspect_credential(CredentialProviderName.GEMINI)
+
+        assert resolution.config == ProviderConfig(api_key="sk-old")
+        [audit] = [a for a in event["audit"] if a["msg"] == CREDENTIAL_OPENED_AUDIT]
+        assert audit["format"] == "fernet"

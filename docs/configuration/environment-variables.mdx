@@ -79,7 +79,8 @@ In production and self-host, these are also required:
 | `AGENT_SECRET`              | Voice agent authentication secret                                    |
 | `BOT_SESSION_TOKEN_SECRET`  | Secret for bot session tokens (min 32 chars)                          |
 | `EMAIL_UNSUBSCRIBE_SECRET`  | Secret for signing unsubscribe links                                 |
-| `MCP_ENCRYPTION_KEY`        | Seals stored MCP and connector credentials: 32 bytes of base64, as `Fernet.generate_key()` or `openssl rand -base64 32` make. Never change it once credentials are stored |
+| `CREDENTIAL_ENCRYPTION_KEY`        | The key that wraps each user's data key, which seals their vault items and their MCP and connector credentials: 32 bytes of base64, as `Fernet.generate_key()` or `openssl rand -base64 32` make. Never remove it once secrets are stored; rotate by adding `CREDENTIAL_ENCRYPTION_KEYS`, moving `CREDENTIAL_ENCRYPTION_KEY_ID`, then running `python -m app.scripts.vault_rewrap --apply`. Earlier releases called these `MCP_ENCRYPTION_KEY`, `MCP_ENCRYPTION_KEYS` and `MCP_ENCRYPTION_KEY_ID`; the old names still work and win when both are set, so an install that already has one needs no change |
+| `VAULT_KMS_KEY_ARN`         | GAIA Cloud only: the ARN of one AWS KMS symmetric key that wraps the data keys instead, so the wrapping key never leaves KMS. Needs `VAULT_KMS_ACCESS_KEY_ID` and `VAULT_KMS_SECRET_ACCESS_KEY` for an IAM user allowed only `kms:Encrypt`, `kms:Decrypt` and `kms:GenerateDataKey` on that key. Leave unset on a self-host |
 
 ### Instance & Auth Mode
 
@@ -363,7 +364,7 @@ RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
 AGENT_SECRET=<generated>
 BOT_SESSION_TOKEN_SECRET=<generated>
 EMAIL_UNSUBSCRIBE_SECRET=<generated>
-MCP_ENCRYPTION_KEY=<generated>
+CREDENTIAL_ENCRYPTION_KEY=<generated>
 ```
 
 Everything else is optional. AI provider keys are added at runtime in

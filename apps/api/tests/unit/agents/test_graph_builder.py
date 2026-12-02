@@ -694,6 +694,8 @@ class TestBuildExecutorGraph:
                 "get_user_instructions",
                 "update_user_instructions",
                 "browser_task",
+                "list_vault_items",
+                "request_secret",
                 "create_artifact",
                 "read_run_record",
                 "write_playbook",

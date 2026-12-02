@@ -5,34 +5,22 @@ browser. This mints a short, single-use link they can open in any browser to
 start the OAuth flow for ONE integration — no GAIA login required, because the
 link itself is the credential.
 
-Security properties: a high-entropy opaque code (96-bit, secrets.token_urlsafe)
-testable only via the rate-limited connect-link endpoint (no offline oracle);
-server-side binding, so nothing sensitive travels in the link; single-use via
-atomic GETDEL on first open; a bounded lifetime (CONNECT_LINK_TTL_MINUTES);
-and an endpoint that only redirects into OAuth, never returns data.
+A one-time link (services/one_time_links.py): spent on first use, bounded lifetime
+(CONNECT_LINK_TTL_SECONDS), and its endpoint only redirects into OAuth, never returns data.
 """
 
 from __future__ import annotations
 
-import secrets
-
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.config.settings import settings
-from app.constants.auth import CONNECT_LINK_CODE_BYTES, CONNECT_LINK_TTL_MINUTES
-from app.constants.cache import CONNECT_LINK_PREFIX
-from app.db.redis import get_and_delete_cache, get_cache, set_cache
+from app.constants.one_time_links import CONNECT_LINK_TTL_SECONDS, OneTimeLinkKind
+from app.db.repositories.one_time_links import one_time_link_repository
 from app.db.repositories.users import user_repository
 from app.schemas.integrations.responses import ConnectLinkPreviewResponse
 from app.services.integrations.integration_resolver import IntegrationResolver
+from app.services.one_time_links import mint_link
 from app.utils.email_utils import mask_email
 from shared.py.wide_events import log
-
-CONNECT_LINK_FRONTEND_PATH = "/connect"
-
-
-def _code_key(code: str) -> str:
-    return f"{CONNECT_LINK_PREFIX}:{code}"
 
 
 class ConnectLinkBinding(BaseModel):
@@ -55,19 +43,13 @@ async def build_connect_link_url(
     callers degrade to a generic connect prompt instead of handing out a link
     that can't resolve.
     """
-    code = secrets.token_urlsafe(CONNECT_LINK_CODE_BYTES)
     binding = ConnectLinkBinding(
         user_id=user_id, integration_id=integration_id, account_id=account_id
     )
-    stored = await set_cache(
-        _code_key(code), binding, ttl=CONNECT_LINK_TTL_MINUTES * 60, model=ConnectLinkBinding
-    )
-    if not stored:
+    url = await mint_link(OneTimeLinkKind.CONNECT, binding, CONNECT_LINK_TTL_SECONDS)
+    if url is None:
         log.warning("connect-link: could not store code (Redis unavailable) — generic prompt")
-        return None
-
-    base = settings.FRONTEND_URL.rstrip("/")
-    return f"{base}{CONNECT_LINK_FRONTEND_PATH}/{code}"
+    return url
 
 
 async def resolve_and_consume_connect_code(code: str) -> ConnectLinkBinding | None:
@@ -75,7 +57,9 @@ async def resolve_and_consume_connect_code(code: str) -> ConnectLinkBinding | No
 
     The code is deleted on first read (GETDEL), enforcing single-use.
     """
-    binding = await get_and_delete_cache(_code_key(code), ConnectLinkBinding)
+    binding = await one_time_link_repository.spend(
+        OneTimeLinkKind.CONNECT, code, ConnectLinkBinding
+    )
     if binding is None:
         return None
     log.set(auth={"user_id": binding.user_id, "provider": binding.integration_id})
@@ -84,7 +68,7 @@ async def resolve_and_consume_connect_code(code: str) -> ConnectLinkBinding | No
 
 async def preview_connect_code(code: str) -> ConnectLinkPreviewResponse | None:
     """Describe what a live code connects, without spending it; None for a dead code."""
-    binding = await get_cache(_code_key(code), ConnectLinkBinding)
+    binding = await one_time_link_repository.peek(OneTimeLinkKind.CONNECT, code, ConnectLinkBinding)
     if binding is None:
         return None
     resolved = await IntegrationResolver.resolve(binding.integration_id)

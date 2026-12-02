@@ -1,7 +1,7 @@
 """Per-user encrypted browser login persistence.
 
 A session's Playwright storage_state (cookies plus localStorage) is
-Fernet-encrypted with settings.BROWSER_STATE_ENCRYPTION_KEY and saved per
+sealed under the user's data key, bound to the domain, and saved per
 (user_id, domain) when a session ends, then loaded to seed the next session
 on that domain. Cookie, token and localStorage values are never logged, only
 counts and the domain.
@@ -9,7 +9,6 @@ counts and the domain.
 
 import json
 
-from cryptography.fernet import Fernet, InvalidToken
 from playwright.sync_api import StorageState, StorageStateCookie
 
 from app.config.settings import settings
@@ -18,28 +17,14 @@ from app.constants.log_tags import LogTag
 from app.db.repositories.browser_profiles import browser_profile_repository
 from app.models.browser_models import BrowserLoginProvenance, BrowserProfileDocument
 from app.services.browser.storage_state_types import OriginState
+from app.services.envelope.cipher import (
+    BrowserStateCell,
+    CredentialPurpose,
+    CredentialUnreadableError,
+)
+from app.services.envelope.sealing import audited_open, seal
 from app.utils.sites import host_of, on_site
 from shared.py.wide_events import log
-
-_cipher: Fernet | None = None
-
-
-def _get_cipher() -> Fernet:
-    """Get the Fernet cipher for storage_state encryption (lazy init)."""
-    global _cipher
-    if _cipher is None:
-        key: str | None = settings.BROWSER_STATE_ENCRYPTION_KEY
-        if not key:
-            raise ValueError("BROWSER_STATE_ENCRYPTION_KEY not configured in Infisical")
-        try:
-            # Fernet expects a URL-safe base64-encoded 32-byte key.
-            _cipher = Fernet(key.encode())
-        except Exception as e:
-            raise ValueError(
-                "BROWSER_STATE_ENCRYPTION_KEY is not a valid Fernet key "
-                f"(must be 32 url-safe base64-encoded bytes): {e}"
-            ) from e
-    return _cipher
 
 
 def _cookie_count(state: StorageState) -> int:
@@ -50,13 +35,14 @@ def _origin_count(state: StorageState) -> int:
     return len(state.get("origins", []))
 
 
-def _encrypt_state(state: StorageState) -> str:
-    return _get_cipher().encrypt(json.dumps(state).encode()).decode()
+async def _seal_state(user_id: str, domain: str, state: StorageState) -> str:
+    return await seal(BrowserStateCell(user_id, domain), json.dumps(state))
 
 
-def _decrypt_state(blob: str) -> StorageState:
-    decrypted: StorageState = json.loads(_get_cipher().decrypt(blob.encode()).decode())
-    return decrypted
+async def _open_state(user_id: str, domain: str, blob: str) -> StorageState:
+    plaintext = await audited_open(BrowserStateCell(user_id, domain), blob, CredentialPurpose.RUN)
+    state: StorageState = json.loads(plaintext)
+    return state
 
 
 def _domain_candidates(domain: str) -> list[str]:
@@ -90,9 +76,9 @@ async def load_storage_state(user_id: str, domain: str | None) -> StorageState |
     if record is None:
         return None
     try:
-        state: StorageState = _decrypt_state(record.storage_state_blob)
-    except (InvalidToken, ValueError) as exc:
-        # A key rotation or a restored DB leaves a blob nobody can read again;
+        state: StorageState = await _open_state(user_id, record.domain, record.storage_state_blob)
+    except CredentialUnreadableError as exc:
+        # A lost key or a restored DB leaves a blob nobody can read again;
         # that is "nothing to seed with", exactly what this function already
         # promises, so drop the dead row instead of failing every task forever.
         log.warning(
@@ -128,7 +114,7 @@ async def save_storage_state(
     state: StorageState,
     provenance: BrowserLoginProvenance | None = None,
 ) -> None:
-    """Encrypt and upsert state for user_id plus domain, keeping saved localStorage state does not report.
+    """Seal and upsert state for user_id plus domain, keeping saved localStorage state does not report.
 
     No-op without a user and domain to key on, or when
     settings.BROWSER_PERSIST_LOGINS is off. Only the import path records a
@@ -142,16 +128,16 @@ async def save_storage_state(
     saved = await browser_profile_repository.get_for_domain(user_id, domain)
     if saved is not None:
         try:
-            saved_state: StorageState = _decrypt_state(saved.storage_state_blob)
+            saved_state: StorageState = await _open_state(user_id, domain, saved.storage_state_blob)
             saved_origins = saved_state.get("origins", [])
-        except (InvalidToken, ValueError):
-            # Unreadable under the current key: nothing in it can be kept.
+        except CredentialUnreadableError:
+            # Unreadable: nothing in it can be kept.
             saved_origins = []
         state = StorageState(
             cookies=state.get("cookies", []),
             origins=_merge_origins(saved_origins, state.get("origins", [])),
         )
-    blob = _encrypt_state(state)
+    blob = await _seal_state(user_id, domain, state)
     await browser_profile_repository.upsert_storage_state_blob(user_id, domain, blob, provenance)
     log.info(
         f"{LogTag.BROWSER} Saved browser login",
@@ -179,7 +165,7 @@ def _cookie_applies_to_host(cookie_domain: str, host: str) -> bool:
     cookie_domain = cookie_domain.lower()
     host = host.lower()
     if cookie_domain.startswith("."):
-        return on_site(host, cookie_domain[1:])
+        return on_site(host, cookie_domain[1:], subdomains=True)
     return cookie_domain == host
 
 

@@ -25,9 +25,11 @@ from app.models.short_link_models import LinkSnapshot
 from app.models.user_models import UserDocument
 from app.scripts.delete_user_account import (
     JFS_USERS_ROOT,
+    PG_INVENTORY_TABLES,
     PG_USER_TABLES,
     _build_footprint,
     _chroma_inventory,
+    _delete_data_key,
     _delete_link_content,
     _delete_local_stores,
     _delete_mongo_data,
@@ -43,6 +45,9 @@ from app.scripts.delete_user_account import (
     _run,
     _verify_removal,
 )
+from app.services.envelope import data_keys
+from app.services.envelope.cipher import DataKey
+from tests.fake_db import FakeSession, session_in
 
 UID = "67689b80006f6eec3f6f6df8"
 # Deliberately unnormalized: the footprint must lowercase and strip it.
@@ -252,7 +257,7 @@ class TestMongoInventory:
 class TestPgInventory:
     def test_counts_every_user_table_and_omits_the_empty_ones(self) -> None:
         """Postgres is scanned by the fixed PG_USER_TABLES list, not a catalogue query."""
-        rows = iter([(3,)] + [(0,)] * (len(PG_USER_TABLES) - 1))
+        rows = iter([(3,)] + [(0,)] * (len(PG_INVENTORY_TABLES) - 1))
         cursor = MagicMock()
         cursor.fetchone.side_effect = lambda: next(rows)
         conn = MagicMock()
@@ -260,8 +265,8 @@ class TestPgInventory:
 
         counts = _pg_inventory(conn, UID)
 
-        assert counts == {PG_USER_TABLES[0]: 3}
-        assert cursor.execute.call_count == len(PG_USER_TABLES)
+        assert counts == {PG_INVENTORY_TABLES[0]: 3}
+        assert cursor.execute.call_count == len(PG_INVENTORY_TABLES)
 
     def test_every_query_is_scoped_to_this_user(self) -> None:
         """An unscoped count would report, and the delete pass then act on, other people's rows."""
@@ -274,7 +279,7 @@ class TestPgInventory:
 
         expected = [
             f"SELECT count(*) FROM {table} WHERE user_id = %s"  # noqa: S608 -- expected literal mirrors the hardcoded PG_USER_TABLES query, no user input
-            for table in PG_USER_TABLES
+            for table in PG_INVENTORY_TABLES
         ]
         assert [c.args[0] for c in cursor.execute.call_args_list] == expected
         for c in cursor.execute.call_args_list:
@@ -652,6 +657,39 @@ class TestDeleteNewStores:
         assert _failures == ["link_content:c-1: RuntimeError: bucket down"]
 
 
+class TestDeleteDataKey:
+    async def test_deleting_the_account_drops_the_data_key_from_the_cache_too(self) -> None:
+        d = _footprint()
+        data_keys._cache[d.uid] = DataKey(user_id=d.uid, version=1, secret=bytes(32))
+
+        with session_in("app.services.envelope.data_keys", FakeSession()):
+            await _delete_data_key(d)
+
+        assert d.uid not in data_keys._cache
+
+    async def test_the_users_key_is_deleted_and_the_step_reported(self, capsys: Any) -> None:
+        d = _footprint()
+
+        with patch("app.scripts.delete_user_account.delete_data_key", AsyncMock()) as delete_key:
+            await _delete_data_key(d)
+
+        delete_key.assert_awaited_once_with(d.uid)
+        assert capsys.readouterr().out == "[data_key] deleted\n"
+
+    async def test_a_failure_is_recorded_not_swallowed(self) -> None:
+        d = _footprint()
+        _failures.clear()
+
+        with patch(
+            "app.scripts.delete_user_account.delete_data_key",
+            AsyncMock(side_effect=RuntimeError("db down")),
+        ):
+            await _delete_data_key(d)
+
+        assert _failures == ["data_key: RuntimeError: db down"]
+        _failures.clear()
+
+
 class TestDeletePostgresData:
     def test_user_tables_then_checkpoint_threads_are_deleted_and_committed(self) -> None:
         d = _footprint(conversation_ids=["conv-1"])
@@ -844,6 +882,7 @@ class TestRunGuards:
             "_revoke_external_access",
             "_delete_mongo_data",
             "_delete_postgres_data",
+            "_delete_data_key",
             "_delete_local_stores",
             "_remove_resend_contact",
             "_delete_workos_identity",
@@ -1102,7 +1141,7 @@ async def _run_build_footprint(
     args = argparse.Namespace(email=RAW_EMAIL)
     conn = MagicMock()
     cur = MagicMock()
-    cur.fetchone.side_effect = [(0,)] * len(PG_USER_TABLES)
+    cur.fetchone.side_effect = [(0,)] * len(PG_INVENTORY_TABLES)
     conn.cursor.return_value.__enter__.return_value = cur
 
     composio = MagicMock()
@@ -1366,6 +1405,7 @@ class TestRunExecuteMode:
                 return_value=footprint,
             ),
             patch("app.scripts.delete_user_account.gridfs.GridFSBucket"),
+            patch("app.scripts.delete_user_account.delete_data_key", new_callable=AsyncMock),
             patch("app.scripts.delete_user_account.resend"),
             patch("app.scripts.delete_user_account.settings.RESEND_AUDIENCE_ID", None),
             patch("app.scripts.delete_user_account._mongo_inventory", return_value={}),
@@ -1408,6 +1448,9 @@ class TestRunExecuteMode:
         def postgres_phase(d: Any) -> None:
             order.append(("postgres", d))
 
+        async def data_key_phase(d: Any) -> None:
+            order.append(("data_key", d))
+
         def local_phase(d: Any) -> None:
             order.append(("local", d))
 
@@ -1434,6 +1477,7 @@ class TestRunExecuteMode:
             patch("app.scripts.delete_user_account._revoke_external_access", revoke),
             patch("app.scripts.delete_user_account._delete_mongo_data", mongo_phase),
             patch("app.scripts.delete_user_account._delete_postgres_data", postgres_phase),
+            patch("app.scripts.delete_user_account._delete_data_key", data_key_phase),
             patch("app.scripts.delete_user_account._delete_local_stores", local_phase),
             patch("app.scripts.delete_user_account._remove_resend_contact", resend_phase),
             patch("app.scripts.delete_user_account._delete_workos_identity", workos_phase),
@@ -1449,6 +1493,7 @@ class TestRunExecuteMode:
             "revoke",
             "mongo",
             "postgres",
+            "data_key",
             "local",
             "resend",
             "workos",

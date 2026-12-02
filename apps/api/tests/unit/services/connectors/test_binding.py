@@ -24,7 +24,7 @@ from app.services.connectors.binding import (
     secrets_in_file,
 )
 from app.services.connectors.scripts.gaia_rest import AUTH_ENV, BASE_URL_ENV
-from app.services.connectors.scrub import scrub, secret_pattern
+from app.services.connectors.scrub import SecretMask
 from app.services.connectors.service import build_run_request
 from tests.connector_factories import make_connector_spec
 
@@ -229,9 +229,9 @@ def _gcloud_token_db(access: str, rapt: str) -> bytes:
 def test_each_token_in_a_sqlite_login_file_is_a_secret_of_its_own() -> None:
     access = "ya29.a0AfB_byC1x2Y3z4AbCdEfGhIjKlMnOpQrStUv"  # pragma: allowlist secret
     rapt = "AEjHL4MnOpQrStUvWxYz0123456789AbCd"  # pragma: allowlist secret
-    pattern = secret_pattern(secrets_in_file(_gcloud_token_db(access, rapt)))
+    mask = SecretMask.marking(secrets_in_file(_gcloud_token_db(access, rapt)))
 
-    assert scrub(f"token {access}\nrapt {rapt}\n", pattern) == (
+    assert mask(f"token {access}\nrapt {rapt}\n") == (
         f"token {CONNECTOR_REDACTION}\nrapt {CONNECTOR_REDACTION}\n"
     )
 

@@ -7,6 +7,7 @@ import pytest
 from app.constants.connectors import CONNECTOR_CHAT_CONNECT_TASK
 from app.models.connector_auth import AuthKind, CliLoginAuth, CredentialField, KeyAuth
 from app.models.connector_models import CliConnectorSpec
+from app.schemas.vault import ConnectorKeyTarget
 from app.services.connectors.connect_offer import connector_card_offer, send_connect_link
 
 pytestmark = pytest.mark.unit
@@ -46,7 +47,7 @@ async def test_a_cli_login_connector_starts_the_sign_in_job_for_this_chat() -> N
     with (
         patch(f"{_OFFER}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
         patch(f"{_OFFER}.enqueue_worker_job", AsyncMock()) as enqueue,
-        patch(f"{_OFFER}.tell_key_connect", AsyncMock()) as tell_key,
+        patch(f"{_OFFER}.send_connect_secret_link", AsyncMock()) as send_link,
     ):
         sent = await send_connect_link(
             spec,
@@ -59,14 +60,14 @@ async def test_a_cli_login_connector_starts_the_sign_in_job_for_this_chat() -> N
 
     assert sent == "sign-in link"
     enqueue.assert_awaited_once_with(pool, CONNECTOR_CHAT_CONNECT_TASK, "u1", "conv-1", "flyctl")
-    tell_key.assert_not_awaited()
+    send_link.assert_not_awaited()
 
 
 async def test_a_key_connector_sends_the_key_page_link_once_per_ask() -> None:
     spec = CliConnectorSpec.model_construct(auth=[_key("Token")])
     with (
         patch(f"{_OFFER}.enqueue_worker_job", AsyncMock()) as enqueue,
-        patch(f"{_OFFER}.tell_key_connect", AsyncMock()) as tell_key,
+        patch(f"{_OFFER}.send_connect_secret_link", AsyncMock()) as send_link,
     ):
         sent = await send_connect_link(
             spec,
@@ -78,5 +79,11 @@ async def test_a_key_connector_sends_the_key_page_link_once_per_ask() -> None:
         )
 
     assert sent == "link where they add their key"
-    tell_key.assert_awaited_once_with("conv-1", "u1", "Resend", "stream-1:resend")
+    send_link.assert_awaited_once_with(
+        ConnectorKeyTarget(integration_id="resend"),
+        user_id="u1",
+        conversation_id="conv-1",
+        integration_name="Resend",
+        ask_id="stream-1:resend",
+    )
     enqueue.assert_not_awaited()

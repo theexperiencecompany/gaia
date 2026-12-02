@@ -190,9 +190,14 @@ class TurnReader:
         )
 
     @property
+    def work_ended(self) -> bool:
+        """Whether every piece of work the message started has ended, written up or not."""
+        return not any(item.status in _LIVE_WORK for item in self._work())
+
+    @property
     def settled(self) -> bool:
         work = self._work()
-        if not self.answered or any(item.status in _LIVE_WORK for item in work):
+        if not self.answered or not self.work_ended:
             return False
         narrated = {task for reply in self._written_up() for task in reply.narrates}
         return all(item.task_id in narrated for item in work)

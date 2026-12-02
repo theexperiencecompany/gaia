@@ -48,6 +48,7 @@ tool_fields = [
     "google_docs_data",
     "integration_connection_required",
     "connect_options",
+    "secret_request",
     "integration_list_data",
     "device_onboarding_required",
     "device_approval_required",

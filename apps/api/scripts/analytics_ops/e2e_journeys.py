@@ -7,7 +7,7 @@ through gaia-sim, which runs the shared bot pipeline against the bot API route.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from http import HTTPStatus
@@ -56,7 +56,7 @@ from app.models.workflow_models import (
     TriggerType,
     WorkflowStep,
 )
-from scripts.evals.core.live_chat import TurnReader
+from scripts.evals.core.live_chat import PENDING, TurnReader
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import HeardFrom, OnboardingStep
 from shared.py.conversation_wire import ReplyOutcome
@@ -387,12 +387,17 @@ def artifact(stack: Stack) -> None:
         if not link:
             raise JourneyError("create_artifact left the artifact without a link")
         slug = link["slug"]
+        # GAIA attaches the link at owner access; a reader opens it once the owner widens it.
+        _expect(
+            api.patch(f"/l/{slug}", json={"access": "unlisted"}, headers=stack.browser()),
+            HTTPStatus.OK,
+        )
         _expect(api.get(f"/l/{slug}"), HTTPStatus.OK)
         # the page's open beacon, from a reader who is not the owner
         _expect(api.post("/dev/users", json={"email": ARTIFACT_READER}), HTTPStatus.OK)
         _expect(
             api.post(f"/l/{slug}/opened", headers={DEV_USER_HEADER: ARTIFACT_READER}),
-            HTTPStatus.NO_CONTENT,
+            HTTPStatus.OK,
         )
         _expect(api.get(f"/l/{slug}/pdf"), HTTPStatus.OK)
 
@@ -422,12 +427,12 @@ def link_share(stack: Stack) -> None:
                 f"/l/{slug}/opened",
                 headers={DEV_USER_HEADER: ARTIFACT_READER, "User-Agent": SLACKBOT_USER_AGENT},
             ),
-            HTTPStatus.NO_CONTENT,
+            HTTPStatus.OK,
         )
         for _ in range(2):
             _expect(
                 api.post(f"/l/{slug}/opened", headers={DEV_USER_HEADER: ARTIFACT_READER}),
-                HTTPStatus.NO_CONTENT,
+                HTTPStatus.OK,
             )
         _expect(
             api.patch(
@@ -586,3 +591,143 @@ def bot(stack: Stack, transcript: Path) -> None:
     )
     if result.returncode != 0:
         raise JourneyError(f"gaia-sim exited {result.returncode}: {result.stderr[-1000:]}")
+
+
+VAULT_ITEM = {"name": "Analytics e2e key", "kind": "api_key", "secret": "analytics-e2e-value"}
+
+
+def vault(stack: Stack) -> None:
+    """Save a vault item in settings, replace its value, then delete it."""
+    with stack.client() as api:
+        item = _expect(
+            api.post("/vault/items", json=VAULT_ITEM, headers=stack.browser()),
+            HTTPStatus.CREATED,
+        ).json()
+        path = f"/vault/items/{item['id']}"
+        _expect(
+            api.patch(path, json={"secret": "analytics-e2e-value-2"}, headers=stack.browser()),
+            HTTPStatus.OK,
+        )
+        _expect(api.delete(path, headers=stack.browser()), HTTPStatus.NO_CONTENT)
+
+
+SANDBOX_ITEM = {
+    "name": "Analytics e2e sandbox key",
+    "kind": "api_key",
+    "secret": "sandbox-e2e-value",
+}
+BROWSER_SITE = "analytics-e2e.example.com"
+BROWSER_ITEM = {
+    "name": "Analytics e2e site key",
+    "kind": "api_key",
+    "hosts": [BROWSER_SITE],
+    "secret": "site-e2e-value",
+}
+VAULT_CHAT_TIMEOUT_S = 180.0
+
+
+def _follow(
+    api: httpx.Client,
+    stack: Stack,
+    conversation_id: str,
+    reader: TurnReader,
+    *,
+    after: int,
+    until: Callable[[TurnReader], bool] = lambda reader: reader.done,
+) -> None:
+    """Feed the conversation's events after seq after into reader until it satisfies until."""
+    deadline = time.monotonic() + VAULT_CHAT_TIMEOUT_S
+    with api.stream(
+        "GET",
+        f"/conversations/{conversation_id}/events",
+        params={"after": after},
+        headers=stack.browser(),
+    ) as events:
+        if events.status_code != HTTPStatus.OK:
+            events.read()
+            _expect(events, HTTPStatus.OK)
+        for line in events.iter_lines():
+            if time.monotonic() > deadline:
+                raise JourneyError("the conversation's events did not settle in time")
+            if line.startswith(SSE_DATA_PREFIX):
+                reader.feed(
+                    ConversationEvent.model_validate_json(line.removeprefix(SSE_DATA_PREFIX)).frame
+                )
+            if until(reader):
+                return
+    raise JourneyError("the events stream ended before the turn was done")
+
+
+def _send_and_decide(api: httpx.Client, stack: Stack, conversation_id: str, text: str) -> None:
+    """Send a script that stops at an approval, approve it once, and follow the resumed work to its write-up."""
+    accepted = MessageAccepted.model_validate(
+        _expect(_send(api, stack, conversation_id, text), HTTPStatus.ACCEPTED).json()
+    )
+    reader = TurnReader(text, accepted.message_id, stop_at_approval=True)
+    _follow(api, stack, conversation_id, reader, after=accepted.seq - 1)
+    turn = reader.turn()
+    if not turn.awaiting_approval:
+        raise JourneyError("the script did not stop at an approval")
+    pending = next(seen.approval_id for seen in turn.approvals if seen.outcome == PENDING)
+    _expect(
+        api.post(
+            f"/approvals/{pending}/decision",
+            json={"decision": "approve", "scope": "once"},
+            headers=stack.browser(),
+        ),
+        HTTPStatus.OK,
+    )
+    _follow(
+        api,
+        stack,
+        conversation_id,
+        reader,
+        after=turn.last_seq,
+        until=lambda resumed: resumed.answered and resumed.work_ended,
+    )
+
+
+def vault_in_chat(stack: Stack) -> None:
+    """Have the agent ask for a secret, use one in the sandbox, and take a standing grant on a site; then revoke it."""
+    conversation_id = str(uuid4())
+    with stack.client() as api:
+        for item in (SANDBOX_ITEM, BROWSER_ITEM):
+            _expect(
+                api.post("/vault/items", json=item, headers=stack.browser()), HTTPStatus.CREATED
+            )
+        ask = json.dumps(
+            {"kind": "api_key", "name": "Analytics e2e asked key", "reason": "the e2e asks"}
+        )
+        sent = _expect(
+            _send(api, stack, conversation_id, f"[[tool:request_secret {ask}]][[say:asked]]"),
+            HTTPStatus.ACCEPTED,
+        )
+        asked = MessageAccepted.model_validate(sent.json())
+        reader = TurnReader("", asked.message_id, wait_for_work=False)
+        _follow(api, stack, conversation_id, reader, after=asked.seq - 1)
+        sandbox = json.dumps({"command": "true", "secrets": {"E2E_KEY": SANDBOX_ITEM["name"]}})
+        _send_and_decide(api, stack, conversation_id, f"[[tool:bash {sandbox}]][[say:ran]]")
+        browser = json.dumps(
+            {
+                "task": "open the page",
+                "secrets": {"key": {"item": BROWSER_ITEM["name"], "site": BROWSER_SITE}},
+            }
+        )
+        _send_and_decide(
+            api, stack, conversation_id, f"[[tool:browser_task {browser}]][[say:browsed]]"
+        )
+        items = _expect(api.get("/vault/items", headers=stack.browser()), HTTPStatus.OK).json()[
+            "items"
+        ]
+        grants = [
+            grant["id"]
+            for item in items
+            if item["name"] == BROWSER_ITEM["name"]
+            for grant in item["grants"]
+        ]
+        if len(grants) != 1:
+            raise JourneyError(f"the approved browser use left {len(grants)} grants, not 1")
+        _expect(
+            api.delete(f"/vault/grants/{grants[0]}", headers=stack.browser()),
+            HTTPStatus.NO_CONTENT,
+        )

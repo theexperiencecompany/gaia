@@ -16,6 +16,7 @@ from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import AUTO_ASK_NOTE, HIL_APPROVAL_TIMEOUT_SECONDS, HIL_STATUS_KWARG
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
+from app.constants.vault import VaultItemKind, VaultUseKind
 from app.models import agent_config, hil_models, mail_models
 from app.models.conversation_log_models import ApprovalRequested
 from app.models.hil_models import (
@@ -36,6 +37,7 @@ from app.services.hil.jev_judge import JevIntentJudge
 from app.services.hil.prompts import GATE_ERROR_TEMPLATE
 from app.services.hil.utils import GatedApproval, GatedCall, unpack_tool_call
 from app.services.hil.when import UserClock
+from app.services.vault.consent import Consent
 from app.utils.general_utils import ELLIPSIS
 from app.utils.timezone import Timezone
 from shared.py.approvals import ApprovalOutcome
@@ -137,6 +139,33 @@ class TestLedgerBranch:
         assert ledger.register.await_args.args[0].task_id == "t1"
         (_, _, request), _ = logged_work.await_args
         assert (request.task_id, request.approval_id) == ("t1", "ap_abc1234567")
+
+    async def test_a_vault_items_first_use_is_named_on_the_card_the_user_decides_on(
+        self, logged_work: AsyncMock
+    ) -> None:
+        consent = Consent(
+            item_id="item-1",
+            item_name="Github",
+            kind=VaultItemKind.LOGIN,
+            scope="github.com",
+            use=VaultUseKind.BROWSER,
+        )
+        missing = AsyncMock(return_value=[consent])
+        with (
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
+            patch(f"{MODULE}.approval_ledger_repository", new=_ledger()),
+            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
+            patch(f"{MODULE}.missing_consents", new=missing),
+        ):
+            await gate.decide_tool_call(_gated_request())
+
+        missing.assert_awaited_once_with(USER_ID, "GMAIL_SEND_EMAIL", {"to": "b@x"})
+        (_, _, request), _ = logged_work.await_args
+        assert request.description.details[-1] == ApprovalDetail(
+            label="Uses your saved", value="Github on github.com"
+        )
+        assert request.description.covers_call is False
 
     async def test_a_request_the_log_refuses_leaves_no_ledger_row(
         self, logged_work: AsyncMock

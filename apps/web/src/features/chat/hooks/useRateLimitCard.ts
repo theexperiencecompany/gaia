@@ -1,9 +1,5 @@
 import type { RateLimitCardData } from "@shared/api/generated";
-import {
-  formatFeatureName,
-  formatPlanName,
-  rateLimitResetInfo,
-} from "@shared/utils";
+import { formatPlanName, rateLimitResetInfo } from "@shared/utils";
 
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
@@ -22,14 +18,15 @@ function getSubtitle(
 
 /** Everything the rate-limit card renders is derived from one payload. */
 export function useRateLimitCard(data: RateLimitCardData) {
-  const { feature, plan_required, reset_time, message, current_plan } = data;
+  const { feature_title, plan_required, reset_time, message, current_plan } =
+    data;
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
   const billingEnabled = useDeployment().bills;
   const isUpgradeRequired = !!plan_required;
   // Nothing to upgrade to on the top tier, nor where nothing is sold.
   const showUpgradeNudge = billingEnabled && current_plan !== "pro";
   const resetInfo = rateLimitResetInfo(reset_time);
-  const featureName = formatFeatureName(feature);
+  const featureName = feature_title;
   const planName = formatPlanName(plan_required);
   // The footer is either an "Upgrade to X" CTA or a neutral "View Plans" link.
   // A pro user hitting a daily cap has nothing to upgrade to, so the neutral

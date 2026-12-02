@@ -82,6 +82,7 @@
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/clipboard.ts";
 @source "../../../lib/environment.ts";
+@source "../../../lib/favicon.ts";
 @source "../../../lib/firstInteraction.ts";
 @source "../../../lib/hubPagination.ts";
 @source "../../../lib/idle.ts";
@@ -127,6 +128,7 @@
 @source "../../fonts/geist-mono.ts";
 @source "../../fonts/index.ts";
 @source "../../fonts/inter.ts";
+@source "../../secret/layout.tsx";
 @source "../holo-card.styles.ts";
 @source "../../../components/browser/RecapSlideshow.tsx";
 @source "../../../components/common/MarkdownViewerModal.tsx";
@@ -161,6 +163,9 @@
 @source "../../../components/shared/LetterModal.tsx";
 @source "../../../components/shared/letterMotion.ts";
 @source "../../../components/shared/LinkButton.tsx";
+@source "../../../components/shared/LinkLogoPair.tsx";
+@source "../../../components/shared/LinkPageCard.tsx";
+@source "../../../components/shared/LinkPagePanel.tsx";
 @source "../../../components/shared/LoadError.tsx";
 @source "../../../components/shared/LogoWithContextMenu.tsx";
 @source "../../../components/shared/PanelRow.tsx";
@@ -373,6 +378,7 @@
 @source "../../[locale]/(main)/loading.tsx";
 @source "../../[locale]/artifact-print/page.tsx";
 @source "../../connect/[code]/route.ts";
+@source "../../secret/[code]/page.tsx";
 @source "../../../components/layout/headers/BriefingsHeader.tsx";
 @source "../../../components/layout/headers/CalendarHeader.tsx";
 @source "../../../components/layout/headers/ChatHeader.tsx";
@@ -956,6 +962,21 @@
 @source "../../../features/use-cases/hooks/useScrollContainer.ts";
 @source "../../../features/use-cases/hooks/useUseCaseCategories.ts";
 @source "../../../features/use-cases/utils/toUseCase.ts";
+@source "../../../features/vault/api/vaultApi.ts";
+@source "../../../features/vault/components/SecretLinkPage.tsx";
+@source "../../../features/vault/components/SecretLinkView.tsx";
+@source "../../../features/vault/components/SecretRequestCard.tsx";
+@source "../../../features/vault/components/SecretRequestCardView.tsx";
+@source "../../../features/vault/components/SecretRequestFields.tsx";
+@source "../../../features/vault/components/SecretRequestStatus.tsx";
+@source "../../../features/vault/components/VaultCheckbox.tsx";
+@source "../../../features/vault/components/VaultItemModal.tsx";
+@source "../../../features/vault/components/VaultItemRow.tsx";
+@source "../../../features/vault/components/VaultMark.tsx";
+@source "../../../features/vault/components/VaultSettings.tsx";
+@source "../../../features/vault/hooks/useSecretRequest.ts";
+@source "../../../features/vault/hooks/useVaultItemForm.ts";
+@source "../../../features/vault/hooks/useVaultItems.ts";
 @source "../../../features/wake-word/components/WakeListenerClient.tsx";
 @source "../../../features/wake-word/constants/models.ts";
 @source "../../../features/wake-word/hooks/useHeyGaia.ts";

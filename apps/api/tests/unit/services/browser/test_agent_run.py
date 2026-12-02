@@ -44,7 +44,6 @@ from app.constants.browser import (
 from app.constants.log_tags import LogTag
 from app.schemas.browser import (
     BrowserAction,
-    BrowserTaskSecret,
 )
 from app.services.browser import agent_run as agent_run_mod
 from app.services.browser.agent_run import (
@@ -58,7 +57,7 @@ from app.services.browser.jev import loop as loop_mod
 from app.services.browser.jev.decision import GENERATE
 from app.services.browser.jev.gateway import JevEvaluation
 from app.services.browser.jev.page import EngineScriptError, PageUnresponsive
-from app.services.browser.jev.secrets import RunSecrets
+from app.services.browser.jev.secrets import RunSecrets, TypedSecret
 from app.services.browser.jev.tool import JEV_ACTION
 from app.services.browser.ledger import CallComponent, RunLedger
 from app.services.browser.run_contract import BrowserRunConfig, RunHooks, StepFrame
@@ -182,9 +181,7 @@ class _Harness:
             setup=AgentRunSetup(
                 user_id="user-1",
                 ledger=self.ledger,
-                secrets=RunSecrets(
-                    {"password": BrowserTaskSecret(value=SECRET, site="example.test")}
-                ),
+                secrets=RunSecrets({"password": TypedSecret(value=SECRET, site="example.test")}),
                 resumed_from=resumed_from,
             ),
         )

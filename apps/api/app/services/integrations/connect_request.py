@@ -34,6 +34,7 @@ from app.services.integrations.connect_copy import (
     ConnectPrompt,
     ask_for,
     background_message,
+    renewal_for,
     text_only_message,
     ui_message,
 )
@@ -120,7 +121,6 @@ async def request_integration_connection(
             surface.id, surface.name, user_id, account=account
         )
     expired = await user_integration_repository.is_expired(user_id, integration_id)
-    ask = ask_for(mode, expired, integration_name, account.display_name if account else None)
     source_category = run.source_category if run is not None else None
     adding = mode is ConnectMode.ADD_ACCOUNT
     if not adding and (sibling := await _sibling_already_asked(run, integration_id)):
@@ -130,6 +130,19 @@ async def request_integration_connection(
             f"'{sibling.id}' once it is connected; offer {integration_name} only if the user asks "
             "for it by name."
         )
+    background = run is not None and run.execution_mode == "background"
+    # Only a card shows the provider URL; a chat app gets the connect link, which starts its own flow.
+    shows_card = source_category == SourceCategory.UI.value
+    auth = await standalone_mcp_auth(
+        user_id, integration_id, build_url=shows_card and not background
+    )
+    ask = ask_for(
+        mode,
+        expired,
+        integration_name,
+        account.display_name if account else None,
+        renewal_for(auth.connector),
+    )
     first_ask = await _block_for_run(run, integration_id) if not adding else True
 
     # None means no runnable context at all (e.g. the dev direct-invocation
@@ -160,12 +173,6 @@ async def request_integration_connection(
 
     # Login-required but permanent: the fallback when no single-use link applies.
     integrations_url = f"{settings.FRONTEND_URL.rstrip('/')}/integrations"
-    background = run is not None and run.execution_mode == "background"
-    # Only a card shows the provider URL; a chat app gets the connect link, which starts its own flow.
-    shows_card = source_category == SourceCategory.UI.value
-    auth = await standalone_mcp_auth(
-        user_id, integration_id, build_url=shows_card and not background
-    )
     prompt = ConnectPrompt(
         ask=ask,
         integration_id=integration_id,

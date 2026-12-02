@@ -52,10 +52,18 @@ from shared.py.wide_events import log
 # Shown when the verify call proves the credential but its output names no account.
 _UNNAMED_ACCOUNT = "your account"
 _IDENTITY_MAX_CHARS = 80
+_NUMBER = regex.compile(r"[-+]?[\d.,]+")
 # The pattern comes from a spec anyone may write: a backtracking one must not hold the worker.
 _IDENTITY_REGEX_TIMEOUT_SECONDS = 0.1
 # What the copy calls the credential, by how the user connected.
 _CREDENTIAL_NOUN = {AuthKind.KEY: "key", AuthKind.CLI_LOGIN: "sign-in"}
+
+
+def _account_label(value: object) -> str | None:
+    """Keep a value that can name an account: text, never a number such as a balance or a count."""
+    if not isinstance(value, str) or _NUMBER.fullmatch(value.strip()):
+        return None
+    return value[:_IDENTITY_MAX_CHARS]
 
 
 def extract_identity(extractor: IdentityExtractor, stdout: str) -> str | None:
@@ -72,14 +80,14 @@ def extract_identity(extractor: IdentityExtractor, stdout: str) -> str | None:
                 value = value[int(key)]
             else:
                 return None
-        return str(value)[:_IDENTITY_MAX_CHARS] if isinstance(value, str | int) else None
+        return _account_label(value)
     if extractor.regex:
         try:
             match = regex.search(extractor.regex, stdout, timeout=_IDENTITY_REGEX_TIMEOUT_SECONDS)
         except TimeoutError:
             log.warning(f"{LogTag.INTEGRATION} Connector identity regex timed out")
             return None
-        return match.group(1)[:_IDENTITY_MAX_CHARS] if match else None
+        return _account_label(match.group(1)) if match else None
     return None
 
 

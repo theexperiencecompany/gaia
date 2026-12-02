@@ -67,6 +67,17 @@ def test_a_listed_prefix_does_not_cover_a_longer_unlisted_command() -> None:
     assert (plan.is_write, plan.command_type) == (True, "repo delete")
 
 
+def test_a_topic_command_word_is_read_whole_so_its_read_and_write_forms_stay_apart() -> None:
+    risk = GH.risk.model_copy(update={"read_commands": ["apps:info"]})
+    spec = GH.model_copy(update={"risk": risk})
+
+    read = plan_call(spec, ["apps:info", "--app", "web"])
+    destroy = plan_call(spec, ["apps:destroy", "--app", "web"])
+
+    assert (read.is_write, read.command_type) == (False, "apps:info")
+    assert (destroy.is_write, destroy.command_type) == (True, "apps:destroy")
+
+
 def test_help_is_a_read() -> None:
     assert not plan_call(GH, ["pr", "merge", "--help"]).is_write
 

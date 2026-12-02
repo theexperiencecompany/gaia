@@ -398,6 +398,7 @@ _EXPECTED_CATEGORY_METADATA: dict[str, tuple[str, bool, str | None, bool, bool]]
     "billing": ("general", False, None, False, False),
     "manual": ("general", False, None, False, False),
     "memory": ("general", False, None, False, False),
+    "vault": ("general", False, None, False, False),
     "connectors": ("general", True, "connector", False, False),
     "integrations": ("general", False, None, False, False),
     "instructions": ("general", False, None, False, True),
@@ -475,6 +476,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         support_tool,
         todo_tool,
         tracked_todo_tools,
+        vault_tools,
         weather_tool,
         webpage_tool,
         workflow_tool,
@@ -502,6 +504,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         "billing": {t.name for t in subscription_tool.tools},
         "manual": {t.name for t in manual_tool.tools},
         "memory": {t.name for t in memory_tools.tools},
+        "vault": {t.name for t in vault_tools.tools},
         "connectors": {connector_tools.run_connector.name},
         "integrations": {
             t.name
@@ -1009,6 +1012,7 @@ class TestInitializedCategoryContract:
         "billing": {},
         "manual": {},
         "memory": {},
+        "vault": {},
         "connectors": {"require_integration": True, "integration_name": "connector"},
         "integrations": {},
         "instructions": {"internal": True},

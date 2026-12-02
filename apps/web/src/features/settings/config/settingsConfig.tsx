@@ -8,6 +8,7 @@ import {
   EarthIcon,
   LabsIcon,
   Link04Icon,
+  LockPasswordIcon,
   MessageMultiple02Icon,
   News01Icon,
   NoteEditIcon,
@@ -170,6 +171,13 @@ export const settingsPageItems: SettingsMenuItem[] = [
     label: "Browser",
     icon: AiWebBrowsingIcon,
     href: "/settings/browser",
+    isNew: true,
+  },
+  {
+    key: "vault",
+    label: "Vault",
+    icon: LockPasswordIcon,
+    href: "/settings/vault",
     isNew: true,
   },
   {

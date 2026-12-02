@@ -15,6 +15,8 @@ from app.constants.waits import WaitCondition
 from app.db.repositories.user_integrations import user_integration_repository
 from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
 from app.models.mcp_config import MCPConfig
+from app.schemas.vault import ConnectorKeyTarget, McpTokenTarget
+from app.services.integrations.connect_copy import Ask, Renewal, ask_for
 from app.services.integrations.connect_request import request_integration_connection
 from app.services.integrations.integration_resolver import ResolvedIntegration
 from app.services.integrations.standalone_auth import standalone_mcp_auth
@@ -100,9 +102,25 @@ def _resolved_connector(integration_id: str) -> ResolvedIntegration:
 CHAT_RUN = {"conversation_id": "conv-1", "stream_id": "stream-1"}
 
 
+SECRET_LINK = "https://gaia.example/s/code123"
+
+
 @contextmanager
-def _bot_connector(integration_id: str) -> Iterator[tuple[AsyncMock, AsyncMock]]:
-    """Run a bot chat's ask for a catalog connector, yielding its sign-in job enqueue and key-link send."""
+def _secret_links() -> Iterator[tuple[AsyncMock, AsyncMock]]:
+    """Double the secret request a chat is sent a link to, yielding its open_request and the send."""
+    with (
+        patch(
+            "app.services.vault.request_links.open_request", AsyncMock(return_value="request")
+        ) as open_request,
+        patch("app.services.vault.request_links.link_for", AsyncMock(return_value=SECRET_LINK)),
+        patch("app.services.vault.request_links.tell_secret_link", AsyncMock()) as tell_link,
+    ):
+        yield open_request, tell_link
+
+
+@contextmanager
+def _bot_connector(integration_id: str) -> Iterator[tuple[AsyncMock, AsyncMock, AsyncMock]]:
+    """Run a bot chat's ask for a catalog connector, yielding its sign-in enqueue, secret request and link send."""
     with (
         _graph_run("bot", run_ids=CHAT_RUN),
         patch(
@@ -124,9 +142,9 @@ def _bot_connector(integration_id: str) -> Iterator[tuple[AsyncMock, AsyncMock]]
             AsyncMock(return_value=ANY),
         ),
         patch("app.services.connectors.connect_offer.enqueue_worker_job", AsyncMock()) as enqueue,
-        patch("app.services.connectors.connect_offer.tell_key_connect", AsyncMock()) as tell_key,
+        _secret_links() as (open_request, tell_link),
     ):
-        yield enqueue, tell_key
+        yield enqueue, open_request, tell_link
 
 
 @contextmanager
@@ -388,6 +406,86 @@ class TestExpiredConnectionPrompt:
             "To use Gmail features, please connect your account first."
         )
 
+    @pytest.mark.parametrize(
+        ("connector_id", "name", "card"),
+        [
+            (
+                "resend",
+                "Resend",
+                "Your Resend key stopped working. Paste a new key to keep using it.",
+            ),
+            (
+                "flyctl",
+                "Fly.io CLI",
+                "Your Fly.io CLI connection expired. Sign in again or paste a new key to keep "
+                "using it.",
+            ),
+        ],
+    )
+    async def test_an_expired_connector_is_renewed_the_way_it_connects(
+        self, connector_id: str, name: str, card: str
+    ) -> None:
+        with (
+            _graph_run("ui") as writer,
+            patch.object(user_integration_repository, "is_expired", AsyncMock(return_value=True)),
+            patch(
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
+                AsyncMock(return_value=_resolved_connector(connector_id)),
+            ),
+        ):
+            msg = await request_integration_connection(
+                connector_id, name, "user1", mode=ConnectMode.RECONNECT
+            )
+        assert self._card(writer)["message"] == card
+        assert ("must sign in" in msg) is (connector_id == "flyctl"), msg
+
+    @pytest.mark.parametrize(
+        ("renewal", "ask"),
+        [
+            (
+                Renewal.KEY,
+                Ask(
+                    card="Your Resend key stopped working. Paste a new key to keep using it.",
+                    lead="The user's Resend key stopped working: the provider refuses it, so "
+                    "they must paste a new key. Do NOT tell them to sign in, or to connect Resend "
+                    "for the first time.",
+                    verb="paste a new key for",
+                    gap="the Resend key stopped working",
+                    button="card to paste a new key",
+                ),
+            ),
+            (
+                Renewal.SIGN_IN,
+                Ask(
+                    card="Your Resend connection expired. Sign in again to keep using it.",
+                    lead="The user's Resend connection EXPIRED. They had it connected and the "
+                    "access has since died, so they must sign in again. Do NOT tell them to "
+                    "connect Resend for the first time.",
+                    verb="reconnect",
+                    gap="the Resend connection expired",
+                    button="reconnect button",
+                ),
+            ),
+            (
+                Renewal.SIGN_IN_OR_KEY,
+                Ask(
+                    card="Your Resend connection expired. Sign in again or paste a new key to "
+                    "keep using it.",
+                    lead="The user's Resend connection EXPIRED. They had it connected and the "
+                    "access has since died, so they must sign in again or paste a new key. Do "
+                    "NOT tell them to connect Resend for the first time.",
+                    verb="reconnect",
+                    gap="the Resend connection expired",
+                    button="reconnect button",
+                ),
+            ),
+        ],
+    )
+    def test_an_expiry_is_worded_for_how_the_connection_renews(
+        self, renewal: Renewal, ask: Ask
+    ) -> None:
+        assert ask_for(ConnectMode.RECONNECT, True, "Resend", None, renewal) == ask
+
     @pytest.mark.regression
     async def test_forced_reauthorization_is_presented_as_reconnect_and_mints_a_fresh_link(
         self,
@@ -642,9 +740,18 @@ class TestExactCopyPerBranch:
     async def test_bot_key_connector_has_its_link_sent_in_the_chat_not_an_ask_to_paste_the_key(
         self,
     ) -> None:
-        with _bot_connector("resend") as (enqueue, tell_key):
+        with _bot_connector("resend") as (enqueue, open_request, tell_link):
             msg = await request_integration_connection("resend", "Resend", "user1")
-        tell_key.assert_awaited_once_with("conv-1", "user1", "Resend", "stream-1:resend")
+        open_request.assert_awaited_once_with(
+            "user1",
+            ConnectorKeyTarget(integration_id="resend"),
+            "to connect Resend to GAIA",
+            "conv-1",
+            by_link=True,
+        )
+        tell_link.assert_awaited_once_with(
+            "conv-1", "user1", "Connect Resend", "stream-1:resend", SECRET_LINK
+        )
         enqueue.assert_not_awaited()
         assert msg == (
             "Resend needs to be connected. The link where they add their key is being sent to "
@@ -656,12 +763,13 @@ class TestExactCopyPerBranch:
         )
 
     async def test_bot_signing_in_connector_has_its_sign_in_link_sent_in_the_chat(self) -> None:
-        with _bot_connector("flyctl") as (enqueue, tell_key):
+        with _bot_connector("flyctl") as (enqueue, open_request, tell_link):
             msg = await request_integration_connection("flyctl", "Fly.io CLI", "user1")
         enqueue.assert_awaited_once_with(
             ANY, CONNECTOR_CHAT_CONNECT_TASK, "user1", "conv-1", "flyctl"
         )
-        tell_key.assert_not_awaited()
+        open_request.assert_not_awaited()
+        tell_link.assert_not_awaited()
         assert msg.startswith("Fly.io CLI needs to be connected. The sign-in link is being sent")
 
     async def test_connector_asked_for_with_no_conversation_to_tell_points_at_the_integrations_page(
@@ -778,6 +886,33 @@ class TestExactCopyPerBranch:
             f"ask them to open {_FAKE_FRONTEND}/integrations and enter the API key to connect "
             "PostHog there."
         )
+
+    async def test_bot_token_only_in_a_chat_is_sent_a_link_to_enter_the_token(self) -> None:
+        with (
+            _graph_run("bot", run_ids=CHAT_RUN),
+            patch(
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
+                AsyncMock(return_value=_resolved_mcp("bearer")),
+            ),
+            _secret_links() as (open_request, tell_link),
+        ):
+            msg = await request_integration_connection(
+                "posthog", "PostHog", "user1", mode=ConnectMode.RECONNECT
+            )
+
+        open_request.assert_awaited_once_with(
+            "user1",
+            McpTokenTarget(integration_id="posthog"),
+            "to connect PostHog to GAIA",
+            "conv-1",
+            by_link=True,
+        )
+        tell_link.assert_awaited_once_with(
+            "conv-1", "user1", "Connect PostHog", "stream-1:posthog", SECRET_LINK
+        )
+        assert "The link where they add the API token is being sent to the user" in msg
+        assert "do not call any PostHog tool again this run" in msg
+        assert SECRET_LINK not in msg
 
     async def test_bot_gets_the_connect_link_for_an_oauth_integration(self) -> None:
         with _graph_run("bot"), _mcp_oauth(AsyncMock(return_value=None)):

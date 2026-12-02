@@ -31,6 +31,7 @@ from app.constants.browser import (
 )
 from app.constants.chat import BROWSER_GROUP_PREFIX
 from app.constants.log_tags import LogTag
+from app.constants.vault import VaultUseKind
 from app.models.chat_models import SourceCategory
 from app.models.stream_events import ToolOutputPayload
 from app.models.tool_card_registry import tool_card_data
@@ -66,7 +67,7 @@ from app.services.browser.handoff import (
     fail_handoff,
     reply_address,
 )
-from app.services.browser.jev.secrets import RunSecrets
+from app.services.browser.jev.secrets import RunSecrets, typed_secrets
 from app.services.browser.job_events import JOB_TERMINAL_FRAME, publish_job_event
 from app.services.browser.job_teller import end_job
 from app.services.browser.jobs import (
@@ -94,6 +95,8 @@ from app.services.browser.session import (
 )
 from app.services.browser.tasks import BrowserTaskRecord, record_browser_task
 from app.services.feature_flags import is_enabled
+from app.services.vault.consent import VaultUse, VaultUseRefusedError
+from app.services.vault.resolve import resolve_use
 from app.utils.agent_utils import (
     SubagentStartDetails,
     format_browser_action_entry,
@@ -654,6 +657,20 @@ async def _end_cancelled(request: BrowserJobRequest, emitter: ProgressEmitter) -
     await close_job_feed(request.job_id)
 
 
+async def _run_secrets(request: BrowserJobRequest) -> RunSecrets:
+    """Open the task's vault items for this run, each checked again for its site and consent."""
+    resolved = {
+        alias: await resolve_use(
+            request.user_id,
+            VaultUse(use.item, VaultUseKind.BROWSER, use.site),
+            request.job_id,
+            request.approval_id,
+        )
+        for alias, use in request.secrets.items()
+    }
+    return RunSecrets(typed_secrets(resolved))
+
+
 async def _run_job(
     request: BrowserJobRequest, emitter: ProgressEmitter, ledger: RunLedger
 ) -> BrowserResultSnapshot:
@@ -674,7 +691,7 @@ async def _run_job(
         )
         jev = await is_enabled(FeatureFlag.BROWSER_JEV, request.user_id)
         host_url, fallback_host = hosts_for(engine)
-        secrets = RunSecrets(request.secrets)
+        secrets = await _run_secrets(request)
         async with contextlib.AsyncExitStack() as sessions:
             # Its own stack, so a run handed over to the fallback releases it there and then.
             primary = contextlib.AsyncExitStack()
@@ -741,6 +758,10 @@ async def _run_job(
             )
         await _record_finished_run(request, finished, emitter)
         return result
+    except VaultUseRefusedError as exc:
+        log.warning(f"{LogTag.BROWSER} Browser run refused a vault item", error=str(exc))
+        log.fail(BrowserRunFailure.VAULT_REFUSED)
+        return await _end_on(emitter, BrowserSessionStatus.FAILED, str(exc))
     except BrowserConcurrencyLimit as exc:
         log.warning(f"{LogTag.BROWSER} Browser host at capacity", error=str(exc))
         log.fail(BrowserRunFailure.HOST_AT_CAPACITY)

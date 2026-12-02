@@ -8926,6 +8926,78 @@
         "title": "CreateSubscriptionResponse",
         "type": "object"
       },
+      "CreateVaultItemRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "hosts": {
+            "items": {
+              "maxLength": 253,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Hosts",
+            "type": "array"
+          },
+          "include_subdomains": {
+            "default": false,
+            "description": "Also type it on its hosts' subdomains; off, on each host alone",
+            "title": "Include Subdomains",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/VaultItemKind"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "secret": {
+            "format": "password",
+            "maxLength": 8192,
+            "minLength": 1,
+            "title": "Secret",
+            "type": "string",
+            "writeOnly": true
+          },
+          "totp_seed": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 8192,
+                "minLength": 1,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totp Seed"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "maxLength": 8192,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "required": [
+          "secret",
+          "name",
+          "kind"
+        ],
+        "title": "CreateVaultItemRequest",
+        "type": "object"
+      },
       "CreateWorkflowFromTodoRequest": {
         "description": "Request model for the todo \u2192 workflow migration helper.\n\n``todo_id``/``todo_title`` are optional at the schema level on purpose: the\nendpoint rejects a payload missing either with a 400, and declaring them\nrequired here would turn that into FastAPI's 422 \u2014 a change to the contract\nthe web client already codes against, not a typing fix.",
         "properties": {
@@ -23171,6 +23243,12 @@
             "title": "Feature",
             "type": "string"
           },
+          "feature_title": {
+            "description": "The feature as the user knows it, from the one table of feature names.",
+            "readOnly": true,
+            "title": "Feature Title",
+            "type": "string"
+          },
           "message": {
             "anyOf": [
               {
@@ -23211,7 +23289,8 @@
           "plan_required",
           "reset_time",
           "current_plan",
-          "message"
+          "message",
+          "feature_title"
         ],
         "title": "RateLimitCardData",
         "type": "object"
@@ -25971,6 +26050,199 @@
         "title": "SearchResultsResponse",
         "type": "object"
       },
+      "SecretRequestCard": {
+        "description": "One tool card: stored on messages and log entries, and streamed in frames.\n\nEvery key an emitter stamps is declared, because Pydantic drops undeclared keys on dump.\ndata is open on purpose: each tool owns the JSON its card reads.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SecretRequestPreview"
+          },
+          "mcp_server_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mcp Server Url"
+          },
+          "mcp_ui": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mcp Ui"
+          },
+          "subagent_id": {
+            "title": "Subagent Id",
+            "type": "string"
+          },
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestamp"
+          },
+          "tool_category": {
+            "title": "Tool Category",
+            "type": "string"
+          },
+          "tool_name": {
+            "const": "secret_request",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_name",
+          "data"
+        ],
+        "title": "SecretRequestCard",
+        "type": "object"
+      },
+      "SecretRequestKind": {
+        "description": "What a secret request asks the user for: one page and one link serve all three.",
+        "enum": [
+          "vault_item",
+          "connector_key",
+          "mcp_token"
+        ],
+        "title": "SecretRequestKind",
+        "type": "string"
+      },
+      "SecretRequestOutcome": {
+        "description": "How a save on a secret request ended: saved, or refused with copy for a retry.",
+        "enum": [
+          "saved",
+          "error"
+        ],
+        "title": "SecretRequestOutcome",
+        "type": "string"
+      },
+      "SecretRequestPreview": {
+        "description": "What a secret request page or card shows: whose, what for, where, and the fields to fill.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/CredentialField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "icon_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon Url"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SecretRequestKind"
+          },
+          "new_hosts": {
+            "description": "Hosts this would add to the saved item; added only if the user confirms them",
+            "items": {
+              "type": "string"
+            },
+            "title": "New Hosts",
+            "type": "array"
+          },
+          "purpose": {
+            "description": "One line: what GAIA will use it for and where",
+            "title": "Purpose",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "site": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The host whose icon heads the page",
+            "title": "Site"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "kind",
+          "title",
+          "purpose",
+          "site",
+          "icon_url",
+          "fields",
+          "new_hosts",
+          "expires_at"
+        ],
+        "title": "SecretRequestPreview",
+        "type": "object"
+      },
+      "SecretRequestSaved": {
+        "description": "The outcome of a save: saved, or refused with the copy the page shows for a retry.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SecretRequestOutcome"
+          }
+        },
+        "required": [
+          "status",
+          "error",
+          "item_id"
+        ],
+        "title": "SecretRequestSaved",
+        "type": "object"
+      },
       "SectionBlock": {
         "description": "A lead or items block, stored as the payload section it became (sections[section]).",
         "properties": {
@@ -27939,6 +28211,32 @@
         "title": "SubagentGroupCardData",
         "type": "object"
       },
+      "SubmitSecretRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "add_hosts": {
+            "default": false,
+            "description": "The user confirmed adding every one of the preview's new_hosts",
+            "title": "Add Hosts",
+            "type": "boolean"
+          },
+          "values": {
+            "additionalProperties": {
+              "format": "password",
+              "type": "string",
+              "writeOnly": true
+            },
+            "maxProperties": 16,
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "title": "SubmitSecretRequest",
+        "type": "object"
+      },
       "SubscriptionAction": {
         "description": "What firing a subscription does to its todo.",
         "enum": [
@@ -29050,6 +29348,7 @@
             "reddit_data": "#/components/schemas/RedditDataGroupCard",
             "screenshot_data": "#/components/schemas/ScreenshotDataCard",
             "search_results": "#/components/schemas/SearchResultsGroupCard",
+            "secret_request": "#/components/schemas/SecretRequestCard",
             "send_notification_data": "#/components/schemas/SendNotificationDataCard",
             "subagent_group": "#/components/schemas/SubagentGroupCard",
             "support_ticket_data": "#/components/schemas/SupportTicketDataCard",
@@ -29151,6 +29450,9 @@
           },
           {
             "$ref": "#/components/schemas/ConnectOptionsCard"
+          },
+          {
+            "$ref": "#/components/schemas/SecretRequestCard"
           },
           {
             "$ref": "#/components/schemas/DeviceOnboardingRequiredCard"
@@ -31054,6 +31356,7 @@
             "reddit_data": "#/components/schemas/RedditDataCard",
             "screenshot_data": "#/components/schemas/ScreenshotDataCard",
             "search_results": "#/components/schemas/SearchResultsCard",
+            "secret_request": "#/components/schemas/SecretRequestCard",
             "send_notification_data": "#/components/schemas/SendNotificationDataCard",
             "subagent_group": "#/components/schemas/SubagentGroupCard",
             "support_ticket_data": "#/components/schemas/SupportTicketDataCard",
@@ -31155,6 +31458,9 @@
           },
           {
             "$ref": "#/components/schemas/ConnectOptionsCard"
+          },
+          {
+            "$ref": "#/components/schemas/SecretRequestCard"
           },
           {
             "$ref": "#/components/schemas/DeviceOnboardingRequiredCard"
@@ -33015,6 +33321,97 @@
         "title": "UpdateUserFeatureFlagRequest",
         "type": "object"
       },
+      "UpdateVaultItemRequest": {
+        "additionalProperties": false,
+        "description": "Rename an item, change where it may be used, or replace any of its values.",
+        "properties": {
+          "hosts": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 253,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hosts"
+          },
+          "include_subdomains": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Subdomains"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 8192,
+                "minLength": 1,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret"
+          },
+          "totp_seed": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 8192,
+                "minLength": 1,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totp Seed"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "maxLength": 8192,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "title": "UpdateVaultItemRequest",
+        "type": "object"
+      },
       "UpdateVoiceRequest": {
         "description": "Request body for choosing a voice.",
         "properties": {
@@ -33839,6 +34236,193 @@
           "type"
         ],
         "title": "ValidationIssue",
+        "type": "object"
+      },
+      "VaultFormField": {
+        "description": "One field of a kind's form, whether a new item must fill it, and whether it holds a value.",
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/CredentialField"
+          },
+          "holds_value": {
+            "description": "On an existing item, an empty one keeps what is stored",
+            "title": "Holds Value",
+            "type": "boolean"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "field",
+          "required",
+          "holds_value"
+        ],
+        "title": "VaultFormField",
+        "type": "object"
+      },
+      "VaultGrantResponse": {
+        "description": "A standing consent: the host the user let GAIA type the item on without asking again.",
+        "properties": {
+          "granted_at": {
+            "format": "date-time",
+            "title": "Granted At",
+            "type": "string"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "host",
+          "granted_at"
+        ],
+        "title": "VaultGrantResponse",
+        "type": "object"
+      },
+      "VaultItemKind": {
+        "enum": [
+          "login",
+          "api_key",
+          "note"
+        ],
+        "title": "VaultItemKind",
+        "type": "string"
+      },
+      "VaultItemResponse": {
+        "description": "An item as every surface shows it: what it is and where it is used, never a value.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/VaultGrantResponse"
+            },
+            "title": "Grants",
+            "type": "array"
+          },
+          "has_totp": {
+            "title": "Has Totp",
+            "type": "boolean"
+          },
+          "has_username": {
+            "title": "Has Username",
+            "type": "boolean"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hosts",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "include_subdomains": {
+            "title": "Include Subdomains",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/VaultItemKind"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "secret_updated_at": {
+            "format": "date-time",
+            "title": "Secret Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "hosts",
+          "has_username",
+          "has_totp",
+          "include_subdomains",
+          "created_at",
+          "secret_updated_at",
+          "last_used_at",
+          "grants"
+        ],
+        "title": "VaultItemResponse",
+        "type": "object"
+      },
+      "VaultItemsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VaultItemResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/VaultKindSpec"
+            },
+            "title": "Kinds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "kinds"
+        ],
+        "title": "VaultItemsResponse",
+        "type": "object"
+      },
+      "VaultKindSpec": {
+        "description": "A kind of item as every form shows it: its name and its fields, in order.",
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/VaultFormField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/VaultItemKind"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "fields"
+        ],
+        "title": "VaultKindSpec",
         "type": "object"
       },
       "VerifyPaymentRequest": {
@@ -57809,6 +58393,491 @@
         "summary": "Update User Timezone",
         "tags": [
           "User"
+        ]
+      }
+    },
+    "/api/v1/vault/grants/{grant_id}": {
+      "delete": {
+        "operationId": "vault_revoke_vault_grant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "grant_id",
+            "required": true,
+            "schema": {
+              "title": "Grant Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Revoke Vault Grant",
+        "tags": [
+          "Vault"
+        ]
+      }
+    },
+    "/api/v1/vault/items": {
+      "get": {
+        "operationId": "vault_list_vault_items",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultItemsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "List Vault Items",
+        "tags": [
+          "Vault"
+        ]
+      },
+      "post": {
+        "operationId": "vault_create_vault_item",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVaultItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultItemResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Create Vault Item",
+        "tags": [
+          "Vault"
+        ]
+      }
+    },
+    "/api/v1/vault/items/{item_id}": {
+      "delete": {
+        "operationId": "vault_delete_vault_item",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Delete Vault Item",
+        "tags": [
+          "Vault"
+        ]
+      },
+      "patch": {
+        "operationId": "vault_update_vault_item",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVaultItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultItemResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Update Vault Item",
+        "tags": [
+          "Vault"
+        ]
+      }
+    },
+    "/api/v1/vault/links/{code}": {
+      "get": {
+        "description": "Open a one-time link's request and spend the link; it opens only for the user it was sent to.",
+        "operationId": "vault_open_secret_link",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretRequestPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Open Secret Link",
+        "tags": [
+          "Vault"
+        ]
+      }
+    },
+    "/api/v1/vault/requests/{request_id}": {
+      "get": {
+        "operationId": "vault_get_secret_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretRequestPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Secret Request",
+        "tags": [
+          "Vault"
+        ]
+      },
+      "post": {
+        "operationId": "vault_submit_secret_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitSecretRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretRequestSaved"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Submit Secret Request",
+        "tags": [
+          "Vault"
         ]
       }
     },

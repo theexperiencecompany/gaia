@@ -66,6 +66,7 @@ from tests.helpers import (
 )
 from tests.integration.real.db_fixtures import (
     hil_approvals_collection,
+    isolated_pg_engine,
     mongo_db,
     mongodb_url,
     pg_engine,
@@ -78,6 +79,7 @@ from tests.real_services import mark_real_services
 
 __all__ = [
     "edges",
+    "isolated_pg_engine",
     "hil_approvals_collection",
     "mongo_db",
     "mongodb_url",

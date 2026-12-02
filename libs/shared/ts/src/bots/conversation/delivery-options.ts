@@ -15,6 +15,15 @@ export const STREAMING_DEFAULTS: Record<PlatformName, StreamingOptions> = {
   imessage: { editIntervalMs: 2000, streaming: false, platform: "imessage" },
 };
 
+/** Whether a platform edits a sent message in place; WhatsApp and iMessage send the edit as a new message. */
+export const EDITS_IN_PLACE: Record<PlatformName, boolean> = {
+  discord: true,
+  slack: true,
+  telegram: true,
+  whatsapp: false,
+  imessage: false,
+};
+
 /** The reopen of a platform that sends each message final: no follow there leaves one mid-bubble. */
 export function neverReopened(
   platform: PlatformName,

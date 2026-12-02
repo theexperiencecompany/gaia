@@ -16,6 +16,7 @@ WAIT_MET_SENTENCES = MappingProxyType(
         WaitCondition.WORKFLOW_TRIGGER_CONFIGURED: (
             'The user just finished setting up the trigger of the workflow "{name}".'
         ),
+        WaitCondition.SECRET_SAVED: 'The user just saved "{name}" in their vault.',
     }
 )
 

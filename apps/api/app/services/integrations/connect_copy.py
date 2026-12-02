@@ -4,13 +4,17 @@ UI clients render a connect card, so the text points at it; bots need a link inl
 background run has no user present, so it is told to record the gap and carry on.
 """
 
+from enum import StrEnum
 from typing import NamedTuple
 
 from app.constants.integrations import ACCOUNT_NEEDS_RECONNECT_HINT, ConnectMode
+from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import IntegrationAccount
+from app.schemas.vault import McpTokenTarget
 from app.services.connect_link_service import build_connect_link_url
 from app.services.connectors.connect_offer import send_connect_link
 from app.services.integrations.standalone_auth import StandaloneAuth
+from app.services.vault.request_links import send_connect_secret_link
 
 
 class Ask(NamedTuple):
@@ -23,7 +27,52 @@ class Ask(NamedTuple):
     button: str
 
 
-def ask_for(mode: ConnectMode, expired: bool, name: str, account: str | None) -> Ask:
+class Renewal(StrEnum):
+    """How the user renews a dead connection: the integration's auth methods decide."""
+
+    SIGN_IN = "sign_in"
+    KEY = "key"
+    SIGN_IN_OR_KEY = "sign_in_or_key"
+
+
+def renewal_for(connector: ConnectorSpec | None) -> Renewal:
+    """Renew a connector the way it connects; every other integration signs in again."""
+    if connector is None or connector.key is None:
+        return Renewal.SIGN_IN
+    return Renewal.KEY if connector.cli_login is None else Renewal.SIGN_IN_OR_KEY
+
+
+def _expired_ask(name: str, renewal: Renewal) -> Ask:
+    match renewal:
+        case Renewal.KEY:
+            return Ask(
+                card=f"Your {name} key stopped working. Paste a new key to keep using it.",
+                lead=f"The user's {name} key stopped working: the provider refuses it, so "
+                f"they must paste a new key. Do NOT tell them to sign in, or to connect {name} "
+                "for the first time.",
+                verb="paste a new key for",
+                gap=f"the {name} key stopped working",
+                button="card to paste a new key",
+            )
+        case Renewal.SIGN_IN_OR_KEY:
+            action = "Sign in again or paste a new key"
+            how = "sign in again or paste a new key"
+        case Renewal.SIGN_IN:
+            action, how = "Sign in again", "sign in again"
+    return Ask(
+        card=f"Your {name} connection expired. {action} to keep using it.",
+        lead=f"The user's {name} connection EXPIRED. They had it connected and the "
+        f"access has since died, so they must {how}. Do NOT tell them to connect "
+        f"{name} for the first time.",
+        verb="reconnect",
+        gap=f"the {name} connection expired",
+        button="reconnect button",
+    )
+
+
+def ask_for(
+    mode: ConnectMode, expired: bool, name: str, account: str | None, renewal: Renewal
+) -> Ask:
     """Word the ask for mode: a lost account, another account, a refresh, an expiry or a first connect."""
     if account is not None:
         return Ask(
@@ -54,15 +103,7 @@ def ask_for(mode: ConnectMode, expired: bool, name: str, account: str | None) ->
             button="reconnect button",
         )
     if expired:
-        return Ask(
-            card=f"Your {name} connection expired. Sign in again to keep using it.",
-            lead=f"The user's {name} connection EXPIRED. They had it connected and the "
-            f"access has since died, so they must sign in again. Do NOT tell them to connect "
-            f"{name} for the first time.",
-            verb="reconnect",
-            gap=f"the {name} connection expired",
-            button="reconnect button",
-        )
+        return _expired_ask(name, renewal)
     return Ask(
         card=f"To use {name} features, please connect your account first.",
         lead=f"{name} needs to be connected.",
@@ -164,6 +205,18 @@ def ui_message(prompt: ConnectPrompt) -> str:
 async def text_only_message(prompt: ConnectPrompt) -> str:
     """Inline what a bot user needs: the login-free connect link or the integrations page."""
     ask = prompt.ask
+    if prompt.auth.kind == "token_only" and prompt.conversation_id is not None:
+        await send_connect_secret_link(
+            McpTokenTarget(integration_id=prompt.integration_id),
+            user_id=prompt.user_id,
+            conversation_id=prompt.conversation_id,
+            integration_name=prompt.integration_name,
+            ask_id=prompt.ask_id,
+        )
+        return (
+            f"{ask.lead} The link where they add the API token is being sent to the user in "
+            f"this chat, so {_NO_ASK} Do not repeat the link. {_stop_note(prompt.integration_name)}"
+        )
     if prompt.auth.kind == "token_only":
         return (
             f"{ask.lead} This integration authenticates with an API key, so no standalone "

@@ -11,6 +11,7 @@ from string import Formatter
 
 from pydantic import BaseModel, ConfigDict
 
+from app.constants.browser import JEV_SECRET_MASK
 from app.constants.hil_descriptions import (
     HIL_CHANGE_JOIN,
     HIL_CHANGE_LEAD,
@@ -32,12 +33,15 @@ from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.services.hil.phrasing import capitalise, humanise_key, is_hidden_key, preview
 from app.services.hil.when import UserClock, parse_moment, say_moment
 from app.utils.general_utils import clip_text
+from app.utils.sites import PLACEHOLDER
 
 _Scalar = str | int | float
 # A field key "events[].summary" reads summary from every item of the events list.
 _EACH = "[]."
 _BROWSER_ACTION = "Start a browser task"
 _BROWSER_LEAD_CHARS = 140
+_BASH_TOOL = "bash"
+_BASH_ACTION = "Run a command in your code sandbox"
 
 
 class _BrowserTaskArgs(BaseModel):
@@ -46,6 +50,14 @@ class _BrowserTaskArgs(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     task: str = ""
+
+
+class _BashArgs(BaseModel):
+    """The one bash argument the description reads."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    command: str = ""
 
 
 @dataclass(frozen=True)
@@ -80,6 +92,8 @@ def describe_call(
     """
     if tool_name == "browser_task":
         return _describe_browser_task(args)
+    if tool_name == _BASH_TOOL:
+        return _describe_bash(args)
     spec = _spec(tool_name, args, integration_name)
     facts = _facts(spec, args, clock)
     phrase = _phrase(spec, facts)
@@ -108,6 +122,8 @@ def describe_action(tool_name: str, integration_name: str | None) -> str:
     """Name the kind of action a tool takes, e.g. Send an email, without reading its arguments."""
     if tool_name == "browser_task":
         return _BROWSER_ACTION
+    if tool_name == _BASH_TOOL:
+        return _BASH_ACTION
     return _spec(tool_name, {}, integration_name).action
 
 
@@ -187,7 +203,7 @@ def _change_note(changes: list[ApprovalDetail]) -> str | None:
 
 def _describe_browser_task(args: Mapping[str, object]) -> ApprovalDescription:
     """Describe a browser task by its task text: the first sentence, or a clipped lead."""
-    task = _BrowserTaskArgs.model_validate(args).task.strip()
+    task = PLACEHOLDER.sub(JEV_SECRET_MASK, _BrowserTaskArgs.model_validate(args).task.strip())
     question = f"{HIL_DEFAULT_ASK} {_lower_first(_BROWSER_ACTION)}?"
     if not task:
         return ApprovalDescription(
@@ -207,6 +223,18 @@ def _describe_browser_task(args: Mapping[str, object]) -> ApprovalDescription:
         question=question,
         confirm="start it",
         details=[ApprovalDetail(label="Task", value=preview(task))],
+    )
+
+
+def _describe_bash(args: Mapping[str, object]) -> ApprovalDescription:
+    """Describe a sandbox command by the command itself, whole: the approval runs exactly it."""
+    command = _BashArgs.model_validate(args).command
+    return ApprovalDescription(
+        action=_BASH_ACTION,
+        headline=_BASH_ACTION,
+        question=f"{HIL_DEFAULT_ASK} {_lower_first(_BASH_ACTION)}?",
+        confirm="run it",
+        details=[ApprovalDetail(label="Command", value=command, expandable=True, code=True)],
     )
 
 

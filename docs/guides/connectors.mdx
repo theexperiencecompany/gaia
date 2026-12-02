@@ -1,0 +1,91 @@
+---
+title: "Connectors"
+description: "Connect any service with a CLI, a REST API or an SDK, and let GAIA use it with your own key"
+icon: "terminal"
+---
+
+A connector lets GAIA use a service that has a command-line tool, a REST API or an SDK. You sign in or paste a key once. GAIA keeps it sealed and never shows it to the AI model.
+
+Apps with a GAIA integration, and MCP servers, are covered in [Connecting integrations](/guides/connecting-integrations) and [MCP integrations](/guides/adding-mcp-integrations). Use a connector for everything else.
+
+## Connect one
+
+Ask in chat.
+
+<Steps>
+  <Step title="Ask for it">
+    Say what you want done, for example "list my open GitHub pull requests" or "send this email with Resend". If the service isn't connected, GAIA shows a connect card.
+  </Step>
+  <Step title="Sign in or paste a key">
+    The card names the hosts your key goes to and links to the page where you create one. Paste the key, or follow the sign-in steps.
+  </Step>
+  <Step title="Let it verify">
+    GAIA runs one read-only call to check the key, then shows "Connected as" with the account name. The task that needed it carries on by itself.
+  </Step>
+</Steps>
+
+### Ready-made and drafted
+
+GAIA ships 24 ready-made connectors:
+
+- **CLIs:** GitHub, Stripe, Vercel, Wrangler (Cloudflare), Fly.io, Supabase, AWS, Doppler, Railway, Heroku
+- **REST APIs:** Resend, OpenAI, Cloudflare, Twilio, SendGrid, Postmark, DigitalOcean, Sentry, Render, Hetzner Cloud
+- **SDKs:** OpenAI, Stripe, boto3 (AWS), Resend
+
+If a service isn't on the list, ask GAIA to connect it. GAIA drafts a connector: what to install, where your key goes, which hosts it may reach, which commands only read, and a read-only call that proves the key works. It runs that check before saving, so a bad draft fails instead of being saved. Drafting counts against your [limits](#limits).
+
+### How you sign in
+
+| Method | What you do |
+| --- | --- |
+| A key | Paste it. A service with several parts (an AWS key ID, secret and region) shows one field for each. Some take a whole config file, which you paste or upload. |
+| The CLI's own sign-in | GAIA runs the CLI's login and shows you a link and code. You approve it in your browser. GAIA keeps the files the CLI writes and restores them for each later call. |
+| A code pasted back | Some CLIs show a code in the browser after you approve. Paste it into the card. |
+
+## What runs where
+
+Every call runs in its own throwaway sandbox. The sandbox holds your credential for that one call and is destroyed afterwards.
+
+- **GAIA Cloud:** a fresh sandbox per call. Its network is locked to the hosts the connector names. Private and local addresses are refused.
+- **Self-hosted:** a fresh Docker container per call. See [Connectors and the vault](/self-hosting/connectors-and-vault).
+
+The credential never reaches the AI model. GAIA scrubs it, and every token it can find in a CLI's login file, out of the output before the model reads it.
+
+## Approvals
+
+- **Reads run freely.** A command the connector marks as read-only just runs.
+- **Writes ask.** The first time GAIA wants to change something through a connector, an approval card shows the command. Approve it once, or choose **Always allow** for that kind of change on that connector. Other kinds of change still ask.
+- **Some things always ask.** An SDK script (GAIA can't tell what it does), a long-running call, replacing a connector, and disconnecting one.
+
+## From Telegram and other chat apps
+
+A chat app can't show a connect card, so GAIA sends a short link to a secure page. Open it while signed in to GAIA, paste your key and save. The task resumes on its own.
+
+- The link works once and lasts 30 minutes.
+- It opens only when you are signed in to the account it was sent to.
+- Your key is never typed in the chat.
+
+If the link has been used or has expired, the page says the request is closed. Ask GAIA again.
+
+## Limits
+
+Calls count against your plan.
+
+| | Free | Pro |
+| --- | --- | --- |
+| Connector calls | 20 a day, 200 a month | 1,000 a day, 20,000 a month |
+| Sandbox time | 15 minutes a day, 2.5 hours a month | 4 hours a day, 60 hours a month |
+| New connectors drafted | 5 a day, 150 a month | 50 a day, 1,500 a month |
+| Calls running at once | 1 | 4 |
+
+A call stops after 90 seconds unless GAIA asks for longer, and never runs past 15 minutes.
+
+## Disconnect
+
+Open the connector in the Integrations sidebar and choose **Disconnect**. GAIA confirms first, then forgets your key and the account name. The connector stays in your list so you can connect again, or delete it.
+
+Disconnecting removes the key from GAIA. To make the key itself useless, revoke it in the provider's own settings.
+
+<Tip>
+  Your key is also sealed at rest. See [Security](/security) for what that protects against.
+</Tip>

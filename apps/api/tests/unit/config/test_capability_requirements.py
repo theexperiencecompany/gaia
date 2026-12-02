@@ -10,7 +10,8 @@ from app.config.deployment import DeploymentKind, baseline_profile
 # without them, as it always has; only self-host refuses a missing key.
 PRODUCTION_REQUIRED = frozenset(
     {
-        "AGENT_SECRET", "BLOG_BEARER_TOKEN", "BOT_SESSION_TOKEN_SECRET", "CHROMADB_HOST",
+        "AGENT_SECRET", "BLOG_BEARER_TOKEN", "VAULT_KMS_KEY_ARN",
+        "VAULT_KMS_ACCESS_KEY_ID", "VAULT_KMS_SECRET_ACCESS_KEY", "BOT_SESSION_TOKEN_SECRET", "CHROMADB_HOST",
         "CHROMADB_PORT", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET",
         "CLOUDINARY_CLOUD_NAME", "COMPOSIO_KEY", "COMPOSIO_WEBHOOK_SECRET",
         "DEEPGRAM_API_KEY", "DODO_PAYMENTS_API_KEY", "DODO_WEBHOOK_PAYMENTS_SECRET",
@@ -20,7 +21,7 @@ PRODUCTION_REQUIRED = frozenset(
         "GAIA_BACKEND_URL", "GOOGLE_API_KEY",
         "INTERNAL_API_TOKEN", "JUICEFS_META_URL_TEMPLATE", "LINK_CONTENT_BUCKET", "LIVEKIT_API_KEY",
         "LIVEKIT_API_SECRET",
-        "LIVEKIT_URL", "LLAMA_INDEX_KEY", "MCP_ENCRYPTION_KEY", "MONGO_DB",
+        "LIVEKIT_URL", "LLAMA_INDEX_KEY", "CREDENTIAL_ENCRYPTION_KEY", "MONGO_DB",
         "NOTION_MCP_CLIENT_ID", "NOTION_MCP_CLIENT_SECRET", "OPENAI_API_KEY",
         "OPENROUTER_API_KEY", "OPENWEATHER_API_KEY", "POSTGRES_URL", "R2_ACCESS_KEY",
         "R2_ACCOUNT_ID", "R2_BUCKET", "R2_SECRET_KEY", "RABBITMQ_URL", "REDIS_URL",
@@ -34,7 +35,7 @@ PRODUCTION_REQUIRED = frozenset(
 SELFHOST_REQUIRED = frozenset(
     {
         "AGENT_SECRET", "BOT_SESSION_TOKEN_SECRET", "CHROMADB_HOST", "CHROMADB_PORT",
-        "EMAIL_UNSUBSCRIBE_SECRET", "INTERNAL_API_TOKEN", "MCP_ENCRYPTION_KEY", "MONGO_DB",
+        "EMAIL_UNSUBSCRIBE_SECRET", "INTERNAL_API_TOKEN", "CREDENTIAL_ENCRYPTION_KEY", "MONGO_DB",
         "POSTGRES_URL", "RABBITMQ_URL", "REDIS_URL",
     }
 )  # fmt: skip
@@ -65,7 +66,7 @@ def test_every_real_deployment_needs_the_key_that_seals_stored_credentials(
     kind: DeploymentKind,
 ) -> None:
     """Self-host booted without one, so it could store no MCP token or connector credential."""
-    assert "MCP_ENCRYPTION_KEY" in required_keys(baseline_profile(kind))
+    assert "CREDENTIAL_ENCRYPTION_KEY" in required_keys(baseline_profile(kind))
 
 
 def test_production_requires_exactly_what_it_always_has() -> None:

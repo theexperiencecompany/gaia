@@ -930,6 +930,15 @@ filecache = [
 ]
 
 [[package]]
+name = "cachetools"
+version = "8.0.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/de/4a/e1204e16df86b6381abdba73cde2e59cda5fbedb110400f335c5dd86fade/cachetools-8.0.3.tar.gz", hash = "sha256:79245d0d90464e29355f13658cd769e57d98ed06242d3c6fbd71796ca0938ef9", size = 52573, upload-time = "2026-11-25T20:20:22.608Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/31/48/50e8de023394349623d6065fd4a8d2a52cc5cc06d9ac96d0e765a5bf556c/cachetools-8.0.3-py3-none-any.whl", hash = "sha256:08bc12eeb7c7ab68abbe2d64d07fd7923ff532e32ff04ae27d22add1c5e8a5f9", size = 19606, upload-time = "2026-11-25T20:20:21.354Z" },
+]
+
+[[package]]
 name = "cdp-use"
 version = "1.4.5"
 source = { registry = "https://pypi.org/simple" }
@@ -2203,9 +2212,11 @@ backend = [
     { name = "asyncpg" },
     { name = "authlib" },
     { name = "beautifulsoup4" },
+    { name = "boto3" },
     { name = "browser-use" },
     { name = "bs4" },
     { name = "bubus" },
+    { name = "cachetools" },
     { name = "cdp-use" },
     { name = "chromadb" },
     { name = "cloudinary" },
@@ -2260,6 +2271,7 @@ backend = [
     { name = "pyjwt" },
     { name = "pymongo" },
     { name = "pymupdf" },
+    { name = "pyotp" },
     { name = "python-barcode" },
     { name = "redis" },
     { name = "resend" },
@@ -2382,9 +2394,11 @@ backend = [
     { name = "asyncpg", specifier = ">=0.30.0" },
     { name = "authlib", specifier = ">=1.9.1" },
     { name = "beautifulsoup4", specifier = ">=4.13.5,<5" },
+    { name = "boto3", specifier = ">=1.43.118" },
     { name = "browser-use", specifier = "==0.11.13" },
     { name = "bs4", specifier = "==0.0.2" },
     { name = "bubus", specifier = "==1.5.6" },
+    { name = "cachetools", specifier = ">=6.2.0" },
     { name = "cdp-use", specifier = "==1.4.5" },
     { name = "chromadb", specifier = ">=0.6.3" },
     { name = "cloudinary", specifier = "==1.41.0" },
@@ -2439,6 +2453,7 @@ backend = [
     { name = "pyjwt", specifier = ">=2.15.0" },
     { name = "pymongo", specifier = "==4.18.3" },
     { name = "pymupdf", specifier = ">=1.25.5" },
+    { name = "pyotp", specifier = ">=2.10.0" },
     { name = "python-barcode", specifier = ">=0.16.1" },
     { name = "redis", specifier = "==5.2.1" },
     { name = "resend", specifier = ">=2.10.0" },

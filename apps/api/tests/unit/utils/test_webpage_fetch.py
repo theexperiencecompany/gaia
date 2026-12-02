@@ -21,7 +21,7 @@ from app.utils.webpage_fetch import (
     _fetch_first_success,
     default_fetchers,
 )
-from tests.helpers import InMemoryCredentialStore
+from tests.credential_helpers import InMemoryCredentialStore
 
 
 def _resolver(host_to_ip: dict[str, str]) -> Callable[[str, int], list[str]]:
@@ -81,7 +81,10 @@ async def test_skips_unconfigured_engine() -> None:
 
 
 async def test_raises_when_all_engines_fail() -> None:
-    fetchers = [FakeFetcher("a", result=None), FakeFetcher("b", result=None)]
+    fetchers: list[WebpageFetcher] = [
+        FakeFetcher("a", result=None),
+        FakeFetcher("b", result=None),
+    ]
 
     with pytest.raises(FetchError):
         await _fetch_first_success("https://example.com", fetchers=fetchers)

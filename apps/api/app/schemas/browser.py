@@ -317,13 +317,12 @@ class BrowserImportResponse(BaseModel):
     cookie_count: int
 
 
-class BrowserTaskSecret(BaseModel):
-    """One credential the user gave for a task, and the one site it may be typed on."""
+class BrowserSecretUse(BaseModel):
+    """A vault item a browser task signs in with, and the one site it is typed on there."""
 
-    value: str = Field(description="The credential exactly as the user gave it.")
+    item: str = Field(min_length=1, description="The vault item's name or id")
     site: str = Field(
-        description="The site it belongs to, e.g. github.com: it is typed only there and on "
-        "its subdomains."
+        description="The site it is typed on, e.g. github.com: only there and on its subdomains."
     )
 
     @field_validator("site")

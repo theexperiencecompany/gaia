@@ -41,9 +41,9 @@ def site_of(address: str | None) -> str | None:
     return host.removeprefix(_WWW) if host is not None else None
 
 
-def on_site(host: str, site: str) -> bool:
-    """Whether host is site itself or one of its subdomains, never a lookalike (notgithub.com)."""
-    return host == site or host.endswith(f".{site}")
+def on_site(host: str, site: str, *, subdomains: bool) -> bool:
+    """Whether host is site itself, or with subdomains one of them too; never a lookalike (notgithub.com)."""
+    return host == site or (subdomains and host.endswith(f".{site}"))
 
 
 class UserSites:
@@ -58,4 +58,6 @@ class UserSites:
     def named(self, url: str | None) -> bool:
         """Whether the page at url is on a site the user named."""
         site = site_of(url)
-        return site is not None and any(on_site(site, named) for named in self._sites)
+        return site is not None and any(
+            on_site(site, named, subdomains=True) for named in self._sites
+        )

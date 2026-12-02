@@ -268,7 +268,7 @@ class BrowserTaskRunner:
         """Run the task to completion and return the final result snapshot."""
         await self._emit(
             BrowserSessionSnapshot(
-                task=task,
+                task=self._secrets.redact(task),
                 status=BrowserSessionStatus.RUNNING,
                 session_id=self._session.session_id,
             )
@@ -413,7 +413,7 @@ class BrowserTaskRunner:
         self.used_fallback = True
         await self._emit(
             BrowserSessionSnapshot(
-                task=task,
+                task=self._secrets.redact(task),
                 status=BrowserSessionStatus.RUNNING,
                 session_id=self._session.session_id,
             )

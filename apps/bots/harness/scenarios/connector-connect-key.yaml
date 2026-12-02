@@ -1,6 +1,6 @@
 # "Connect my Resend account" on a chat platform. A key never goes through chat: the
-# conversation gets one message with the link to its web page, where the same connect card
-# takes the key, ahead of the model's own short reply. Before this, the bot sent nothing
+# conversation gets one message with a short, single-use link to a GAIA page that takes the
+# key under the user's own web session, ahead of the model's own short reply. Before this, the bot sent nothing
 # for the connect ask and the run sat waiting for a card no chat platform shows.
 #
 #   mise dev --sim

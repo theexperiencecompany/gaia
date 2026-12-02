@@ -236,6 +236,22 @@ class TestFallback:
     def test_a_browser_task_is_named_as_one_without_its_arguments(self) -> None:
         assert describe_action("browser_task", None) == "Start a browser task"
 
+    def test_a_sandbox_command_is_named_as_one(self) -> None:
+        assert describe_action("bash", None) == "Run a command in your code sandbox"
+
+
+def test_a_sandbox_command_card_shows_the_whole_command_it_will_run() -> None:
+    command = 'curl -s https://api.openai.com/v1/models -H "Authorization: Bearer $K" ' + "x" * 600
+
+    card = describe("bash", {"command": command, "secrets": {"K": "OpenAI"}})
+
+    assert card.headline == "Run a command in your code sandbox"
+    assert card.question == "OK to run a command in your code sandbox?"
+    assert card.confirm == "run it"
+    assert card.details == [
+        ApprovalDetail(label="Command", value=command, expandable=True, code=True)
+    ]
+
 
 class TestWhen:
     @pytest.mark.parametrize(
@@ -297,6 +313,23 @@ class TestBrowserTaskSummary:
                 details=[ApprovalDetail(label="Task", value="Book a flight. Then a hotel.")],
             )
         )
+
+    def test_a_vault_placeholder_reads_as_hidden_not_as_markup(self) -> None:
+        task = (
+            "Type <secret>gh_username</secret> and <secret>gh</secret> into the form. Then log in."
+        )
+
+        description = describe("browser_task", {"task": task})
+
+        assert (
+            description.headline
+            == f"Start a browser task{SEPARATOR}Type [hidden] and [hidden] into the form"
+        )
+        assert description.details == [
+            ApprovalDetail(
+                label="Task", value="Type [hidden] and [hidden] into the form. Then log in."
+            )
+        ]
 
     def test_a_missing_task_argument_falls_back_to_a_generic_line(self) -> None:
         assert headline_of("browser_task", {}) == "Start a browser task"

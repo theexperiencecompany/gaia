@@ -27,10 +27,11 @@ from app.constants.browser import (
     BrowserSessionStatus,
 )
 from app.constants.log_tags import LogTag
+from app.constants.vault import VaultUseKind
 from app.decorators import with_doc, with_rate_limiting
 from app.models.agent_models import agent_configurable
 from app.models.chat_models import ConversationSource
-from app.schemas.browser import BrowserResultSnapshot, BrowserTaskSecret
+from app.schemas.browser import BrowserResultSnapshot, BrowserSecretUse
 from app.schemas.browser_job import (
     BrowserJobFinished,
     BrowserJobRequest,
@@ -38,7 +39,6 @@ from app.schemas.browser_job import (
     BrowserJobStatus,
 )
 from app.services.browser.handoff import reply_address
-from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.job_relay import follow_job_cards, relay_job_cards
 from app.services.browser.job_teller import ending_message
 from app.services.browser.jobs import (
@@ -50,6 +50,7 @@ from app.services.browser.jobs import (
     restore_latest_job,
     set_latest_job,
 )
+from app.services.vault.consent import VaultUse, first_refusal
 from app.templates.docstrings.browser_tool_docs import BROWSER_TASK
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.url_safety import assert_safe_url_shape
@@ -90,6 +91,7 @@ class _RunParams:
     #: The message this turn renders into, which a background run's cards fold into.
     message_id: str | None
     in_background: bool
+    approval_id: str | None
 
 
 class _RunConfigurable(BaseModel):
@@ -105,6 +107,7 @@ class _RunConfigurable(BaseModel):
     source_category: str | None = None
     conversation_source: str | None = None
     bot_message_id: str | None = None
+    approval_id: str | None = None
 
 
 def _run_params(config: RunnableConfig) -> _RunParams:
@@ -122,6 +125,7 @@ def _run_params(config: RunnableConfig) -> _RunParams:
         conversation_source=conv_source,
         message_id=configurable.bot_message_id,
         in_background=runs_in_background(True, agent_configurable(config)),
+        approval_id=configurable.approval_id,
     )
 
 
@@ -131,7 +135,7 @@ def _job_request(
     tool_call_id: str,
     task: str,
     start_url: str | None,
-    secrets: dict[str, BrowserTaskSecret],
+    secrets: dict[str, BrowserSecretUse],
 ) -> BrowserJobRequest:
     return BrowserJobRequest(
         secrets=secrets,
@@ -147,6 +151,7 @@ def _job_request(
         root_request_id=params.root_request_id,
         source_category=params.source_category,
         conversation_source=params.conversation_source,
+        approval_id=params.approval_id,
     )
 
 
@@ -163,11 +168,10 @@ async def browser_task(
         "starts there with the user's saved login for that site.",
     ] = None,
     secrets: Annotated[
-        dict[str, BrowserTaskSecret] | None,
-        "Credentials the user gave for this task (passwords, usernames of accounts), by a short "
-        'name, each with the site it belongs to, e.g. {"password": {"value": "...", "site": '
-        '"github.com"}}. Each is typed only on its site. In the task write <secret>name</secret> '
-        "wherever one is used, never the value.",
+        dict[str, BrowserSecretUse] | None,
+        "Vault items to sign in with, by a short alias, each with the site it is typed on, e.g. "
+        '{"gh": {"item": "GitHub", "site": "github.com"}}. In the task write <secret>gh</secret> '
+        "for its password or key, <secret>gh_username</secret> and <secret>gh_bu_2fa_code</secret>.",
     ] = None,
 ) -> str:
     """Start a browser run as a background job: ack at once, or block until it ends when headless.
@@ -193,16 +197,18 @@ async def browser_task(
             )
             return _UNSAFE_START_URL.format(url=start_url, error=exc)
 
+    uses = [VaultUse(use.item, VaultUseKind.BROWSER, use.site) for use in (secrets or {}).values()]
+    if refused := await first_refusal(params.user_id, uses):
+        log.set_ns("browser", refused="vault_use")
+        return f"Not started: {refused}"
+
     job_id = uuid.uuid4().hex
     holder = await claim_conversation_slot(params.conversation_id, job_id)
     if holder is not None:
         log.set_ns("browser", refused="slot_held", slot_holder=holder)
         return _SLOT_HELD.format(holder=holder)
 
-    given = {name: secret for name, secret in (secrets or {}).items() if secret.value}
-    # The task is the executor's own; a secret value it wrote is put back as its placeholder.
-    task = RunSecrets(given).mask(task)
-    request = _job_request(params, job_id, tool_call_id, task, start_url, given)
+    request = _job_request(params, job_id, tool_call_id, task, start_url, secrets or {})
     await put_job_state(BrowserJobState.of(request, BrowserJobStatus.QUEUED))
     # Findable before a worker can take it, so a stop from the moment it is queued reaches it.
     # A bot run is also reached from the requester's bot chat: its handoffs are answered,

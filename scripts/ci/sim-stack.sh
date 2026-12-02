@@ -127,7 +127,7 @@ cmd_up() {
   # Fixture keys, as tests/offline_env.py provisions them: the auth middleware
   # builds a WorkOS client the bypass never calls, and agent/MCP tokens need a key.
   export WORKOS_API_KEY="sk_test_fake" WORKOS_CLIENT_ID="client_fake" WORKOS_COOKIE_PASSWORD="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-  export MCP_ENCRYPTION_KEY="dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlcw==" # pragma: allowlist secret
+  export CREDENTIAL_ENCRYPTION_KEY="dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlc19vayE=" # pragma: allowlist secret
   export AGENT_SECRET="test-agent-secret-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" # pragma: allowlist secret
   # The bot API key the harness authenticates with, and the bot session token secret.
   export GAIA_BOT_API_KEY="sim-bot-api-key-xxxxxxxxxxxxxxxxxxxxxxxx" # pragma: allowlist secret

@@ -89,6 +89,10 @@ Rules:
   a deprecated SDK function is sent back to you. A rest query goes in the path
   ("/v4/domains?limit=1") or as "--query", "limit=1"; a POST verify (a search
   API) carries its body as "--json", "{...}".
+- verify.identity names the account the card shows: an account label such as
+  an email, login, org or team name, or domain. Never a number, balance,
+  credit or count (remainingCredits is not an account); a path to one is sent
+  back to you. If no verify output names the account, leave identity out.
 - risk.read_commands lists the CLI subcommands that only read ("repo list",
   "api"); risk.write_flags lists flags that turn a read into a write ("-X",
   "--method", "-f"). Anything else asks the user once per kind of change.

@@ -32,6 +32,7 @@ from app.constants.browser import (
     SensitiveCategory,
 )
 from app.constants.log_tags import LogTag
+from app.constants.vault import VaultItemKind, VaultUseKind
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import (
     BrowserAction,
@@ -63,6 +64,8 @@ from app.services.browser.jobs import done_state, put_job_state
 from app.services.browser.ledger import CallComponent, ExecutedAction, RunLedger
 from app.services.browser.runner import BrowserRunConfig, BrowserRunnerCallbacks
 from app.services.browser.tasks import BrowserTaskRecord
+from app.services.vault.consent import VaultUse, VaultUseRefusedError
+from app.services.vault.resolve import ResolvedItem
 from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
@@ -2300,26 +2303,85 @@ async def test_jev_operates_the_run_only_by_the_users_own_choice(
     assert event["browser"]["jev"] is opted_in
 
 
-async def test_a_credential_is_typed_only_on_the_site_named_for_it(
+async def test_a_vault_item_is_typed_only_on_the_site_named_for_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     h = _install(monkeypatch)
+    opened: list[tuple[str, VaultUse, str, str | None]] = []
 
+    async def _resolve(
+        user_id: str, use: VaultUse, run_id: str, approval_id: str | None
+    ) -> ResolvedItem:
+        opened.append((user_id, use, run_id, approval_id))
+        return ResolvedItem(
+            item_id="i1",
+            name="Shop",
+            kind=VaultItemKind.LOGIN,
+            site="shop.test",
+            include_subdomains=False,
+            secret="hunter2",
+        )
+
+    monkeypatch.setattr(jr, "resolve_use", _resolve)
     await _run(
         h,
         _request(
             task="log in with <secret>password</secret>, then open https://mail.test/inbox",
             start_url="https://mail.test/login",
-            secrets={"password": {"value": "hunter2", "site": "shop.test"}},
+            secrets={"password": {"item": "Shop", "site": "shop.test"}},
+            approval_id="ap-7",
         ),
     )
 
+    # The approval the starting call ran under travels with the job to its one use.
+    assert opened == [
+        (USER_ID, VaultUse("Shop", VaultUseKind.BROWSER, "shop.test"), "job-1", "ap-7")
+    ]
     secrets: RunSecrets = h.runner_kwargs["secrets"]
     placeholder = "<secret>password</secret>"
-    assert secrets.value_for(placeholder, "https://shop.test/login") == "hunter2"
+    login = "https://shop.test/login"
+    assert secrets.value_for(placeholder, login, login) == "hunter2"
     # Neither the start page nor a page the task names opens it.
     with pytest.raises(SecretWithheld):
-        secrets.value_for(placeholder, "https://mail.test/login")
+        secrets.value_for(placeholder, "https://mail.test/login", "https://mail.test/login")
+
+
+async def test_a_vault_item_refused_at_its_use_ends_the_run_saying_why(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    h = _install(monkeypatch)
+
+    async def _refuse(
+        user_id: str, use: VaultUse, run_id: str, approval_id: str | None
+    ) -> ResolvedItem:
+        raise VaultUseRefusedError("The user has not approved 'Shop' on shop.test")
+
+    monkeypatch.setattr(jr, "resolve_use", _refuse)
+    told = await _run(
+        h, _request(task="log in", secrets={"password": {"item": "Shop", "site": "shop.test"}})
+    )
+
+    assert "has not approved 'Shop'" in told
+    assert h.runner_kwargs == {}
+
+
+async def test_a_refused_vault_item_is_a_failed_event_with_its_typed_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    h = _install(monkeypatch)
+
+    async def _refuse(
+        user_id: str, use: VaultUse, run_id: str, approval_id: str | None
+    ) -> ResolvedItem:
+        raise VaultUseRefusedError("The user has not approved 'Shop' on shop.test")
+
+    monkeypatch.setattr(jr, "resolve_use", _refuse)
+    event = await _run_event(
+        h, _request(task="log in", secrets={"password": {"item": "Shop", "site": "shop.test"}})
+    )
+
+    assert event["outcome"] == "failed"
+    assert event["reason"] == BrowserRunFailure.VAULT_REFUSED
 
 
 async def test_the_run_hears_this_jobs_messages(monkeypatch: pytest.MonkeyPatch) -> None:
