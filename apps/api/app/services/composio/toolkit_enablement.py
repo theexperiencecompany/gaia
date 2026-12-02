@@ -23,6 +23,7 @@ from composio_client.types.toolkit_retrieve_response import ToolkitRetrieveRespo
 
 from app.agents.tools.core.registry import get_tool_registry
 from app.config.oauth_config import OAUTH_INTEGRATIONS, get_integration_by_id
+from app.config.settings import settings
 from app.constants.cache import ALL_USERS_TOOLS_CACHE_PATTERN
 from app.constants.integrations import MAX_USER_ADDED_TOOLKITS, IntegrationStatus
 from app.constants.log_tags import LogTag
@@ -310,9 +311,26 @@ async def _define_user_toolkit(
     """Create the shared definition for a Composio-managed toolkit; return it and whether this call made it."""
     plan = plan_auth(await _retrieve(toolkit.slug))
     if not plan.composio_managed or plan.scheme is None:
+        # Cloud has no instance store to hold these credentials, so the admin copy
+        # would send a hosted user to a page that does not exist for them.
+        admin_managed = settings.deployment.instance_toolkits
+        log.warning(
+            f"{LogTag.COMPOSIO} Toolkit needs credentials this deployment cannot supply",
+            toolkit=toolkit.slug,
+            deployment=settings.deployment.kind.value,
+            code="composio_toolkit_needs_credentials",
+        )
         raise AppError(
-            message=f"{toolkit.name} needs credentials that only an instance admin can provide",
-            fix="Ask an instance admin to enable it in Settings > Integrations setup",
+            message=(
+                f"{toolkit.name} needs credentials that only an instance admin can provide"
+                if admin_managed
+                else f"{toolkit.name} can't be added as a managed app"
+            ),
+            fix=(
+                "Ask an instance admin to enable it in Settings > Integrations setup"
+                if admin_managed
+                else "Add its MCP server URL instead"
+            ),
             status_code=422,
             code="composio_toolkit_needs_credentials",
         )

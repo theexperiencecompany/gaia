@@ -146,18 +146,24 @@ async def test_a_catalog_integration_hands_off_to_the_connect_step(
     _assert_nothing_written(seams)
 
 
-async def test_a_catalog_integration_wins_over_the_users_server_and_a_toolkit_of_that_name(
+async def test_an_explicit_server_url_wins_over_a_catalog_integration_and_a_toolkit(
     seams: SimpleNamespace,
 ) -> None:
     _user_added(seams, _custom_item(integration_id="int-gmail", name="Gmail"))
     seams.find_toolkit.return_value = SPLITWISE
+    seams.create_connect.return_value = (
+        _integration(integration_id="int-ph", name="Product Hunt"),
+        CustomIntegrationConnectionResult(status=IntegrationStatus.CONNECTED, tools_count=4),
+    )
 
-    outcome = await connect_by_name(USER_ID, "gmail", URL)
+    outcome = await connect_by_name(USER_ID, "Product Hunt", URL)
 
-    assert outcome.integration_id == "gmail"
-    seams.snapshot.assert_not_awaited()
+    assert outcome.kind is ConnectKind.CUSTOM_CONNECTED
+    assert outcome.integration_id == "int-ph"
     seams.find_toolkit.assert_not_awaited()
-    seams.mcp_client.probe_connection.assert_not_awaited()
+    seams.snapshot.assert_not_awaited()
+    seams.step.assert_not_awaited()
+    seams.mcp_client.probe_connection.assert_awaited_once_with(URL)
 
 
 async def test_an_unavailable_integration_is_rejected_as_coming_soon(
@@ -346,7 +352,7 @@ async def test_an_addable_toolkit_is_added_then_connected(seams: SimpleNamespace
     seams.add_toolkit.return_value = _add_result()
     splitwise = GMAIL.model_copy(update={"id": "splitwise", "name": "Splitwise", "origin": "user"})
     with patch(f"{MODULE}.get_integration_by_id", return_value=splitwise) as by_id:
-        outcome = await connect_by_name(USER_ID, "Splitwise", URL, account="work@acme.com")
+        outcome = await connect_by_name(USER_ID, "Splitwise", account="work@acme.com")
 
     assert outcome.kind is ConnectKind.NEEDS_CONNECTION
     assert outcome.integration_id == "splitwise"
@@ -410,7 +416,22 @@ async def test_a_refused_add_is_rejected_with_the_reason(
     seams.step.assert_not_awaited()
 
 
-async def test_a_toolkit_that_needs_credentials_is_rejected_not_asked_for_a_server_url(
+async def test_a_toolkit_needing_admin_credentials_asks_for_a_server_url_on_cloud(
+    seams: SimpleNamespace,
+) -> None:
+    seams.find_toolkit.return_value = SPLITWISE.model_copy(update={"composio_managed": False})
+
+    outcome = await connect_by_name(USER_ID, "Splitwise")
+
+    assert outcome.kind is ConnectKind.NEEDS_SERVER_URL
+    assert "MCP server URL" in outcome.message
+    assert "instance admin" not in outcome.message
+    seams.add_toolkit.assert_not_awaited()
+    seams.step.assert_not_awaited()
+    seams.mcp_client.probe_connection.assert_not_awaited()
+
+
+async def test_a_toolkit_needing_admin_credentials_is_attempted_on_a_self_hosted_instance(
     seams: SimpleNamespace,
 ) -> None:
     seams.find_toolkit.return_value = SPLITWISE.model_copy(update={"composio_managed": False})
@@ -418,13 +439,14 @@ async def test_a_toolkit_that_needs_credentials_is_rejected_not_asked_for_a_serv
         message="Splitwise needs credentials that only an instance admin can provide",
         fix="Ask an instance admin to enable it in Settings > Integrations setup",
     )
-
-    outcome = await connect_by_name(USER_ID, "Splitwise", None)
+    selfhost = SimpleNamespace(deployment=SimpleNamespace(instance_toolkits=True))
+    with patch(f"{MODULE}.settings", selfhost):
+        outcome = await connect_by_name(USER_ID, "Splitwise")
 
     assert outcome.kind is ConnectKind.REJECTED
     assert "only an instance admin can provide" in outcome.message
+    seams.add_toolkit.assert_awaited_once_with(USER_ID, "splitwise")
     seams.step.assert_not_awaited()
-    seams.mcp_client.probe_connection.assert_not_awaited()
 
 
 async def test_a_failure_other_than_a_refusal_propagates_instead_of_falling_back_to_mcp(
@@ -434,7 +456,7 @@ async def test_a_failure_other_than_a_refusal_propagates_instead_of_falling_back
     seams.add_toolkit.side_effect = RuntimeError("composio 503")
 
     with pytest.raises(RuntimeError, match="composio 503"):
-        await connect_by_name(USER_ID, "Splitwise", URL)
+        await connect_by_name(USER_ID, "Splitwise")
 
     seams.mcp_client.probe_connection.assert_not_awaited()
     seams.create_connect.assert_not_awaited()
@@ -444,7 +466,7 @@ async def test_a_composio_lookup_failure_propagates(seams: SimpleNamespace) -> N
     seams.find_toolkit.side_effect = RuntimeError("composio 503")
 
     with pytest.raises(RuntimeError, match="composio 503"):
-        await connect_by_name(USER_ID, "Sentry", URL)
+        await connect_by_name(USER_ID, "Sentry")
 
     seams.mcp_client.probe_connection.assert_not_awaited()
 
@@ -548,7 +570,7 @@ async def test_a_no_auth_server_connects_and_reports_its_tool_count(
     assert outcome.kind is ConnectKind.CUSTOM_CONNECTED
     assert outcome.tools_count == 3
     assert outcome.integration_id == "int-1"
-    assert outcome.message == "Added and connected Sentry (3 tools available)."
+    assert outcome.message == "Added and connected Sentry (3 tools available; id int-1)."
     seams.get_client.assert_awaited_once_with(user_id=USER_ID)
     seams.mcp_client.probe_connection.assert_awaited_once_with(URL)
     seams.repo.find_custom_by_server_url.assert_awaited_once_with(URL, USER_ID)

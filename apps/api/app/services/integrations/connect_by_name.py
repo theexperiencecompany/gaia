@@ -1,11 +1,12 @@
 """Connect an integration by name: decide what is left to do and report it.
 
-A name resolves, in order, to a catalog or user-added toolkit integration, a custom
-MCP server the user already added, an addable Composio toolkit, then (given a
-server URL) a built-in served there or a new custom MCP server. This decides and
-writes; presenting the outcome (the connect card, the message the agent reads)
-belongs to the caller. A secret or an OAuth URL never appears in an outcome: those
-are collected by the secure connect card.
+An explicit server URL resolves first: the user pointed at a server, so neither a
+catalog name nor a Composio toolkit of that name may take the add over. Without
+one, a name resolves in order to a catalog or user-added toolkit integration, a
+custom MCP server the user already added, then an addable Composio toolkit. This
+decides and writes; presenting the outcome (the connect card, the message the
+agent reads) belongs to the caller. A secret or an OAuth URL never appears in an
+outcome: those are collected by the secure connect card.
 """
 
 from typing import cast
@@ -15,6 +16,7 @@ from app.config.oauth_config import (
     get_integration_by_id,
     get_integration_by_server_url,
 )
+from app.config.settings import settings
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
@@ -28,7 +30,7 @@ from app.models.integration_models import (
 from app.models.mcp_config import AuthType, McpProbeResult
 from app.models.oauth_models import OAuthIntegration
 from app.schemas.integrations.responses import MyIntegrationItem
-from app.services.composio.toolkit_catalog import find_toolkit
+from app.services.composio.toolkit_catalog import addable_without_credentials, find_toolkit
 from app.services.composio.toolkit_enablement import add_toolkit_for_user
 from app.services.integrations.connect_steps import connect_step
 from app.services.integrations.custom_crud import (
@@ -178,7 +180,10 @@ async def _create_and_report_custom_server(
             integration_id=integration.integration_id,
             integration_name=integration.name,
             tools_count=count,
-            message=f"Added and connected {integration.name} ({count} tools available).",
+            message=(
+                f"Added and connected {integration.name} ({count} tools available; "
+                f"id {integration.integration_id})."
+            ),
         )
     if connection.status == "requires_oauth":
         return _needs_connection(integration.integration_id, name)
@@ -238,10 +243,14 @@ async def connect_by_name(
 ) -> ConnectOutcome:
     """Resolve a name (and optionally a custom MCP server URL) to a connect outcome.
 
-    Order: a catalog or user-added toolkit integration, the user's own custom server,
-    an addable Composio toolkit, then the server URL. Mode and account are the
-    multi-account contract of connect_integration (connect, add_account, reconnect).
+    An explicit server URL wins over every name lookup. Otherwise: a catalog or
+    user-added toolkit integration, the user's own custom server, then an addable
+    Composio toolkit. Mode and account are the multi-account contract of
+    connect_integration (connect, add_account, reconnect).
     """
+    if server_url is not None:
+        return await _connect_server_url(user_id, name, server_url, mode, account)
+
     integration = find_integration_by_name(name)
     if integration is not None and await _is_in_reach(integration, user_id):
         return await _connect_known(integration, user_id, mode, account)
@@ -252,15 +261,26 @@ async def connect_by_name(
 
     toolkit = await find_toolkit(name)
     if toolkit is not None:
-        return await _add_and_connect_toolkit(user_id, toolkit.slug, toolkit.name, mode, account)
-
-    if server_url is None:
+        # Composio's own app works for any account; one needing its own OAuth app
+        # credentials only a self-host admin can supply, so point a cloud user at
+        # its MCP server URL instead.
+        if addable_without_credentials(toolkit) or settings.deployment.instance_toolkits:
+            return await _add_and_connect_toolkit(
+                user_id, toolkit.slug, toolkit.name, mode, account
+            )
         return ConnectOutcome(
             kind=ConnectKind.NEEDS_SERVER_URL,
-            integration_name=name,
+            integration_name=toolkit.name,
             message=(
-                f"No integration or Composio toolkit matched '{name}', "
-                "and no MCP server URL was given."
+                f"{toolkit.name} can't be added as a managed app on this deployment. "
+                f"Send its MCP server URL and I'll add that instead."
             ),
         )
-    return await _connect_server_url(user_id, name, server_url, mode, account)
+
+    return ConnectOutcome(
+        kind=ConnectKind.NEEDS_SERVER_URL,
+        integration_name=name,
+        message=(
+            f"No integration or Composio toolkit matched '{name}', and no MCP server URL was given."
+        ),
+    )
