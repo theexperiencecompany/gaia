@@ -884,23 +884,34 @@ jobs:
   # :latest is re-pointed exclusively by `deploy.sh retag` after a
   # successful deploy/rollback convergence — ":latest == gated" for these two,
   # ":latest == deployed" for the backend. phase=build never touches :latest.
+  # A run master moved past skips: the tip promotes its own images right after,
+  # and a superseded run must not point :latest at images prod never ran.
   promote-latest:
     if: github.ref == 'refs/heads/master' && inputs.phase == 'deploy' && inputs.gate_result == 'success' && (inputs.web_image_tag != '' || inputs.grafana_image_tag != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      contents: read
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check if superseded by a newer master push
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FRESHNESS_WHAT: ":latest promotion"
+        run: bash scripts/ci/deploy.sh freshness
       - name: Log in to GHCR
+        if: steps.freshness.outputs.stale != 'true'
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Promote gated images to :latest
+        if: steps.freshness.outputs.stale != 'true'
         env:
           WEB_IMAGE_TAG: ${{ inputs.web_image_tag }}
           GRAFANA_IMAGE_TAG: ${{ inputs.grafana_image_tag }}

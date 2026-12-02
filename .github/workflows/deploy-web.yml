@@ -85,19 +85,8 @@ jobs:
         id: freshness
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if ! TIP="$(gh api "repos/${{ github.repository }}/git/ref/heads/master" --jq .object.sha)"; then
-            echo "::error title=Freshness check failed::could not read master tip; nothing was deployed"
-            exit 1
-          fi
-          echo "tip=$TIP" >> "$GITHUB_OUTPUT"
-          if [ "$TIP" != "${GITHUB_SHA}" ]; then
-            echo "stale=true" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Deploy skipped — superseded::${GITHUB_SHA:0:8} is behind master tip ${TIP:0:8}; HEAD will deploy the superset."
-          else
-            echo "stale=false" >> "$GITHUB_OUTPUT"
-          fi
+          FRESHNESS_WHAT: Web deploy
+        run: bash scripts/ci/deploy.sh freshness
 
       - name: Mark deploy start
         if: steps.freshness.outputs.stale != 'true'

@@ -7,6 +7,9 @@
 #                               published to GHCR without it (drift). Writes
 #                               backend_deploy / backend_orphaned to
 #                               $GITHUB_OUTPUT.
+#   freshness                   Is $GITHUB_SHA still master's tip? Writes
+#                               stale / tip to $GITHUB_OUTPUT; only the tip
+#                               writes prod. FRESHNESS_BYPASS=true never skips.
 #   stack                       `docker stack deploy` the production Swarm stack
 #                               from the private gaia-infra checkout at .infra/.
 #   migrate                     Before the rollout, run the release's data
@@ -862,6 +865,35 @@ cmd_verify_alert_rules() {
   ci_ok "deploy verify-alert-rules: the running Grafana image carries exactly the $(wc -l <<< "$expected" | tr -d ' ') rules in $file"
 }
 
+# cmd_freshness — is this run still master's tip? Only the tip writes prod: a
+# run behind it skips, and the tip ships everything it carried. Writes stale
+# (true|false) and tip to $GITHUB_OUTPUT. FRESHNESS_BYPASS=true (an operator's
+# explicit deploy dispatch) is never stale. A failed tip read fails the step,
+# so a deploy never runs on a guess.
+cmd_freshness() {
+  : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
+  : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
+  : "${GITHUB_SHA:?GITHUB_SHA is required}"
+  local what="${FRESHNESS_WHAT:-Deploy}" tip
+  if [[ "${FRESHNESS_BYPASS:-}" == "true" ]]; then
+    echo "stale=false" >> "$GITHUB_OUTPUT"
+    ci_ok "deploy freshness: explicit deploy dispatch, never skipped"
+    return 0
+  fi
+  if ! tip="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/master" --jq .object.sha)"; then
+    echo "::error title=Freshness check failed::could not read master tip; nothing was deployed"
+    return 1
+  fi
+  echo "tip=$tip" >> "$GITHUB_OUTPUT"
+  if [[ "$tip" == "$GITHUB_SHA" ]]; then
+    echo "stale=false" >> "$GITHUB_OUTPUT"
+    ci_ok "deploy freshness: ${GITHUB_SHA:0:8} is master's tip"
+    return 0
+  fi
+  echo "stale=true" >> "$GITHUB_OUTPUT"
+  echo "::notice title=${what} skipped, superseded::${GITHUB_SHA:0:8} is behind master tip ${tip:0:8}; the tip ships everything it carried."
+}
+
 cmd_served_commit() {
   : "${PROD_ORIGIN:?PROD_ORIGIN is required}"
   : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
@@ -981,6 +1013,7 @@ main() {
     notify) cmd_notify "$@" ;;
     failing-checks) cmd_failing_checks "$@" ;;
     served-commit) cmd_served_commit "$@" ;;
+    freshness) cmd_freshness "$@" ;;
     verify-commit) cmd_verify_commit "$@" ;;
     verify-alert-rules) cmd_verify_alert_rules "$@" ;;
     changelog) cmd_changelog "$@" ;;
