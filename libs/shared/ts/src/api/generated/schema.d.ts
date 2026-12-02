@@ -17906,7 +17906,7 @@ export interface components {
          * @description Why a planned browser step is sensitive.
          * @enum {string}
          */
-        SensitiveCategory: "none" | "payment" | "credentials" | "irreversible";
+        SensitiveCategory: "none" | "payment" | "credentials" | "irreversible" | "challenge";
         /**
          * SentNotificationCard
          * @description The send_notification_data card, and what send_notification tells the model it sent.

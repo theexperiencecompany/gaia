@@ -1413,8 +1413,25 @@ def _mint_links(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, str]]:
 
 
 async def _ask_once(h: Harness) -> BrowserResultSnapshot:
-    await h.request_handoff(HandoffRequest(reason="verify"))
+    await h.request_handoff(HandoffRequest(reason="verify", category=SensitiveCategory.CHALLENGE))
     return _result(BrowserSessionStatus.COMPLETED, True, "done")
+
+
+async def test_a_question_the_user_answers_in_chat_mints_no_live_link(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    minted = _mint_links(monkeypatch)
+
+    async def _asks_for_a_value(h: Harness) -> BrowserResultSnapshot:
+        await h.request_handoff(HandoffRequest(reason="What is your phone number?"))
+        return _result(BrowserSessionStatus.COMPLETED, True, "done")
+
+    h = _install(monkeypatch, run_body=_asks_for_a_value)
+
+    await _run(h, _bot_request())
+
+    assert minted == []
+    assert [c["live_view_url"] for c in h.cards if c["kind"] == "handoff"] == [None, None]
 
 
 async def test_a_bot_runs_pending_handoff_card_carries_a_link_minted_for_its_user(
