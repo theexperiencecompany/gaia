@@ -79,8 +79,8 @@ jobs:
       # master TIP deploys. The in-progress deploy (if any) finishes; HEAD runs
       # right after. Concurrent pushes usually share the same pre-batch NX_BASE,
       # so HEAD's web-build contains every skipped run's changes. A newer run
-      # whose detect starts only after this one finishes bases off this green
-      # run instead, so this app's change waits for the next run that touches it.
+      # whose detect starts only after this one finishes still diffs from the
+      # ci/shipped tag, which a skipped run never moves (changes.sh shipped-base).
       - name: Check if superseded by a newer master push
         id: freshness
         env:

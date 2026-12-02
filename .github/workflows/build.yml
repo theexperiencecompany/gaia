@@ -157,6 +157,11 @@ jobs:
         with:
           main-branch-name: master
 
+      # A superseded deploy skips green; base no later than what last shipped.
+      - name: Widen the base to the last shipped commit
+        if: github.ref == 'refs/heads/master'
+        run: bash scripts/ci/changes.sh shipped-base
+
       - name: Setup Node.js + pnpm
         uses: ./.github/actions/setup-node-pnpm
 
@@ -273,6 +278,11 @@ jobs:
         uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
         with:
           main-branch-name: master
+
+      # A superseded deploy skips green; base no later than what last shipped.
+      - name: Widen the base to the last shipped commit
+        if: github.ref == 'refs/heads/master'
+        run: bash scripts/ci/changes.sh shipped-base
 
       - name: Setup Node.js + pnpm
         uses: ./.github/actions/setup-node-pnpm
