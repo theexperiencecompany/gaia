@@ -770,7 +770,8 @@ class WorkspaceCompactionMiddleware(AgentMiddleware):
             if state is None:
                 return 0.0
             window = run_input_window(self.context_window, runtime_configurable(request))
-            return estimate_context_usage(state.get("messages", []), window)
+            # Equivalent under mutation: estimate_context_usage reads a missing list as empty.
+            return estimate_context_usage(state.get("messages", []), window)  # pragma: no mutate
         except Exception as exc:
             # 0.0 reads as "context is empty", which is the one value that stops
             # compaction from ever triggering — never let that happen quietly.

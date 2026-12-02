@@ -31,6 +31,7 @@ from app.constants.llm import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL_NAME,
     DEV_MODEL_OPTIONS,
+    LANE_FIELD_ID,
     OPENROUTER_PROVIDER_ROUTING,
     PAID_COMMS_REASONING,
     PAID_MODEL_NAME,
@@ -470,6 +471,27 @@ class TestSerializationRoundTrip:
         field = "model"
         with pytest.raises((AttributeError, TypeError)):
             setattr(resolved, field, "something-else")
+
+
+class TestRunInputWindow:
+    def _configurable(self, model: str) -> dict[str, object]:
+        lane = ModelLane(
+            provider=LLMProviderName.OPENAI, model=model, reasoning=None, provider_pin=None
+        )
+        return {LANE_FIELD_ID: lane.to_configurable()}
+
+    def test_a_tiered_lane_caps_the_window_at_its_tier(self) -> None:
+        configurable = self._configurable(PAID_MODEL_NAME)
+
+        assert lane_module.run_input_window(DEFAULT_MAX_TOKENS, configurable) == _GPT_6_LUNA_TIER
+
+    def test_a_lane_never_widens_a_smaller_window(self) -> None:
+        configurable = self._configurable(PAID_MODEL_NAME)
+
+        assert lane_module.run_input_window(100_000, configurable) == 100_000
+
+    def test_a_run_with_no_lane_keeps_the_window(self) -> None:
+        assert lane_module.run_input_window(DEFAULT_MAX_TOKENS, {}) == DEFAULT_MAX_TOKENS
 
 
 class TestFallback:
