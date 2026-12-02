@@ -111,6 +111,8 @@ class LLMCallDocument(MongoDocument):
     cached_tokens: int = 0
     output_tokens: int = 0
     reasoning_tokens: int = 0
+    #: Seconds of audio an audio model billed; 0 for every token-priced call.
+    audio_seconds: float = 0.0
     cost_usd: float = 0.0
     #: Whether ``cost_usd`` is what the provider charged or what our price table
     #: guessed. The two disagree by more than 10x per upstream, so coverage of

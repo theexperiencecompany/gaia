@@ -358,6 +358,10 @@ OLLAMA_PLACEHOLDER_API_KEY = "ollama"  # pragma: allowlist secret
 # Image generation outside production, on the operator's OpenAI key. Production
 # runs GAIA's own hosted generator instead (HOSTED_IMAGE_GENERATION_URL).
 OPENAI_IMAGE_MODEL_NAME = "gpt-image-1"
+# Voice-note transcription on the operator's OpenAI key; billed by the second of audio.
+WHISPER_MODEL_NAME: Final = "whisper-1"
+# The ledger label a transcription books under (AIFeature.VOICE_TRANSCRIPTION).
+AUDIO_TRANSCRIPTION_LABEL = "audio_transcription"
 OPENAI_IMAGE_SIZE: Final = "1024x1024"
 HOSTED_IMAGE_GENERATION_URL = "https://generateimage.aryanranderiya1478.workers.dev/"
 IMAGE_GENERATION_TIMEOUT_SECONDS = 1000
