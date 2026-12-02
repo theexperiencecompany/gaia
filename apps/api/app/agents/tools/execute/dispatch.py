@@ -28,6 +28,7 @@ from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
 from app.agents.tools.invocation import ViaExecute, invoke_tool
 from app.constants.execute import (
     TICKET_APPROVE_NAME,
+    TICKET_EXECUTED_RECEIPT,
     TICKET_NAMES,
     TICKET_REVOKE_NAME,
 )
@@ -338,7 +339,8 @@ async def _dispatch_ticket(
             run_config=config,
         )
         text = (
-            f"Executed '{approval_id}' ({result.action}): {result.detail}"
+            TICKET_EXECUTED_RECEIPT.format(approval_id=approval_id, action=result.action)
+            + result.detail
             if result.ok
             else f"Could not run '{approval_id}': {result.detail}"
         )
