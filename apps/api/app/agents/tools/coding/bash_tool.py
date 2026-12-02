@@ -637,7 +637,7 @@ async def _run_foreground(
 ) -> str:
     """Run a command synchronously and stream stdout/stderr chunks, vault values scrubbed."""
     mask = SecretMask.marking(run.vault_env.values())
-    streams = {name: StreamScrubber(mask) for name in ("stdout", "stderr")}
+    out_scrubber, err_scrubber = StreamScrubber(mask), StreamScrubber(mask)
 
     def _emit(stream: str, chunk: str) -> None:
         if not chunk:
@@ -655,10 +655,10 @@ async def _run_foreground(
         )
 
     def _on_stdout(chunk: str) -> None:
-        _emit("stdout", streams["stdout"].feed(chunk))
+        _emit("stdout", out_scrubber.feed(chunk))
 
     def _on_stderr(chunk: str) -> None:
-        _emit("stderr", streams["stderr"].feed(chunk))
+        _emit("stderr", err_scrubber.feed(chunk))
 
     try:
         # `run.timeout` is the e2b server-side deadline; a local asyncio.timeout
@@ -690,8 +690,8 @@ async def _run_foreground(
         raise
 
     _record_bash_exit_code(exit_code, timed_out=False)
-    for name, scrubber in streams.items():
-        _emit(name, scrubber.flush())
+    _emit("stdout", out_scrubber.flush())
+    _emit("stderr", err_scrubber.flush())
     stdout, stderr = mask(stdout), mask(stderr)
 
     await _persist_run_log(sbx, run.run_id, stdout, stderr)

@@ -9,7 +9,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CLI_LOGIN_CELLS } from "@/__tests__/fixtures/connectorCliLogins";
+import { CLI_LOGIN_CELLS } from "@/app/[locale]/dev/connectors/cliLoginFixtures";
 import {
   integrationKeys,
   invalidateIntegrationCaches,

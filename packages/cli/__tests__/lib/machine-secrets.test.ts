@@ -98,7 +98,9 @@ describe("collectMachineSecrets", () => {
   });
 
   it("keeps an install's key under its old name instead of generating a second one", () => {
-    const secrets = collectMachineSecrets("MCP_ENCRYPTION_KEY=already-sealed-under-me\n");
+    const secrets = collectMachineSecrets(
+      "MCP_ENCRYPTION_KEY=already-sealed-under-me\n",
+    );
     expect(secrets).not.toHaveProperty("CREDENTIAL_ENCRYPTION_KEY");
   });
 

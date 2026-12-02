@@ -5,6 +5,7 @@ from typing import Annotated
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import ValidationError
+from pydantic_core import ErrorDetails
 
 from app.constants.chat import SECRET_REQUEST_CARD
 from app.constants.vault import LIST_VAULT_ITEMS_TOOL, REQUEST_SECRET_TOOL
@@ -71,7 +72,8 @@ async def request_secret(
             with_totp=with_totp and kind is VaultItemKind.LOGIN,
         )
     except ValidationError as e:
-        return f"Not asked: {e.errors()[0]['msg']}"
+        refusal: ErrorDetails = e.errors()[0]
+        return f"Not asked: {refusal['msg']}"
     if kind is VaultItemKind.LOGIN and not target.hosts:
         return "Not asked: a login needs the site it signs in to."
     if run.execution_mode == "background":

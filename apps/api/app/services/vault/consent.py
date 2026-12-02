@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
@@ -31,6 +32,13 @@ class VaultUse:
 
     item_ref: str
     use: VaultUseKind
+    site: str | None = None
+
+
+class _NamedBrowserUse(BaseModel):
+    """A browser task's vault use as its call names it, before the tool checks it."""
+
+    item: str = ""
     site: str | None = None
 
 
@@ -66,7 +74,7 @@ def vault_uses(tool_name: str, args: Mapping[str, object]) -> list[VaultUse]:
         return []
     if tool_name == BROWSER_TASK_TOOL:
         return [
-            VaultUse(item_ref=str(use.get("item", "")), use=VaultUseKind.BROWSER, site=_site(use))
+            _browser_use(_NamedBrowserUse.model_validate(use))
             for use in named.values()
             if isinstance(use, Mapping)
         ]
@@ -75,9 +83,9 @@ def vault_uses(tool_name: str, args: Mapping[str, object]) -> list[VaultUse]:
     return []
 
 
-def _site(use: Mapping[str, object]) -> str | None:
-    site = use.get("site")
-    return site_of(site) if isinstance(site, str) else None
+def _browser_use(named: _NamedBrowserUse) -> VaultUse:
+    site = site_of(named.site) if named.site is not None else None
+    return VaultUse(item_ref=named.item, use=VaultUseKind.BROWSER, site=site)
 
 
 def scope_for(item: VaultItem, use: VaultUse) -> str:

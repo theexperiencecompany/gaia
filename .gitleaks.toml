@@ -86,4 +86,11 @@ regexes = [
   '''^AKIASIMKEY0123456789$''',
   '''^SIMSECRET0123456789abcdefghijklmnopqrstuv$''',
   '''^0a1b2c3d-1111-2222-3333-444455556666$''',
+  # The credential key settings tests' made-up base64 keys
+  '''^b2xkLWtleS1vbGQta2V5LW9sZC1rZXktb2xkLWtleTA=$''',
+  '''^bmV3LWtleS1uZXcta2V5LW5ldy1rZXktbmV3LWtleTA=$''',
+  # The made-up password the vault's real-services tests save
+  '''^correct-horse-battery-staple-4242$''',
+  # Not a value: a keyword match on vault/requests.py's `via="secret_request", replaced=existing`
+  '''^replaced=existing$''',
 ]

@@ -128,7 +128,7 @@ async def save_storage_state(
     saved = await browser_profile_repository.get_for_domain(user_id, domain)
     if saved is not None:
         try:
-            saved_state = await _open_state(user_id, domain, saved.storage_state_blob)
+            saved_state: StorageState = await _open_state(user_id, domain, saved.storage_state_blob)
             saved_origins = saved_state.get("origins", [])
         except CredentialUnreadableError:
             # Unreadable: nothing in it can be kept.

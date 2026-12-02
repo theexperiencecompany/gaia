@@ -29,6 +29,7 @@ from app.services.envelope.cipher import (
     parse_token,
     seal_token,
 )
+from app.utils.aws_errors import aws_error_code
 from shared.py.wide_events import log
 
 ENV_KEK = "env"
@@ -142,8 +143,7 @@ class AwsKmsKek:
         try:
             answer: dict[str, object] = getattr(self._client, operation)(**kwargs)
         except ClientError as e:
-            code = e.response.get("Error", {}).get("Code", "unknown")
-            raise KekError(f"AWS KMS refused {operation} ({code})") from None
+            raise KekError(f"AWS KMS refused {operation} ({aws_error_code(e)})") from None
         except BotoCoreError as e:
             raise KekError(f"AWS KMS is unreachable: {type(e).__name__}") from None
         return answer

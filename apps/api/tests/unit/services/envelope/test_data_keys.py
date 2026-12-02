@@ -95,21 +95,26 @@ async def test_a_data_key_wrapped_by_another_kek_is_refused_naming_both() -> Non
     )
 
 
-async def test_the_first_need_makes_a_fresh_key_and_stores_it_wrapped_never_plain() -> None:
-    kek = _Kek()
-    stored = _row(wrapped="placeholder")
-    session = FakeSession()
+class _ReadBackSession(FakeSession):
+    """Holds no key until the insert, then reads back the row the KEK wrapped."""
 
-    async def read_back(
-        model: type, key: str, populate_existing: bool = False
+    def __init__(self, kek: _Kek, stored: UserDataKey) -> None:
+        super().__init__()
+        self._kek, self._stored = kek, stored
+
+    async def get(
+        self, model: type, key: str, populate_existing: bool = False
     ) -> UserDataKey | None:
-        session.gets.append((model, key, populate_existing))
+        self.gets.append((model, key, populate_existing))
         if not populate_existing:
             return None
-        stored.wrapped = f"env.1.{kek.wrapped[0][1].hex()}"
-        return stored
+        self._stored.wrapped = f"env.1.{self._kek.wrapped[0][1].hex()}"
+        return self._stored
 
-    session.get = read_back  # type: ignore[method-assign]
+
+async def test_the_first_need_makes_a_fresh_key_and_stores_it_wrapped_never_plain() -> None:
+    kek = _Kek()
+    session = _ReadBackSession(kek, _row(wrapped="placeholder"))
     with patch(f"{MODULE}.current_kek", return_value=kek), session_in(MODULE, session):
         key = await data_key("u1")
 
