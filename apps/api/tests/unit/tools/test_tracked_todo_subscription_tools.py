@@ -247,6 +247,55 @@ class TestSubscribe:
             in out
         )
 
+    @pytest.mark.parametrize(
+        "expires_at", ["4h", "2026-12-02T16:00:00.400+00:00"], ids=["duration", "sub-second-iso"]
+    )
+    @time_machine.travel(datetime(2026, 12, 2, 12, 0, 0, 500_000, tzinfo=UTC), tick=False)
+    async def test_a_retry_with_the_same_lifetime_is_not_reported_as_different(
+        self, expires_at: str
+    ) -> None:
+        stored = _subscription(max_fires=1, expires_at=datetime(2026, 12, 2, 16, tzinfo=UTC))
+        register = AsyncMock(return_value=(stored, ValidationOutcome(), False))
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                max_fires=1,
+                expires_at=expires_at,
+            )
+
+        assert "nothing new was stored" not in out
+        assert f"Subscription id: {stored.id}" in out
+
+    @pytest.mark.parametrize(
+        ("stored_lifetime", "expires_at"),
+        [
+            ({"max_fires": 2, "expires_at": datetime(2026, 12, 2, 16, tzinfo=UTC)}, "4h"),
+            ({"max_fires": 1}, "4h"),
+            ({"max_fires": 1, "expires_at": datetime(2026, 12, 2, 16, tzinfo=UTC)}, None),
+        ],
+        ids=["another-cap", "no-deadline-stored", "no-deadline-asked"],
+    )
+    @time_machine.travel(datetime(2026, 12, 2, 12, tzinfo=UTC), tick=False)
+    async def test_a_retry_reports_a_watch_that_ends_differently(
+        self, stored_lifetime: dict[str, object], expires_at: str | None
+    ) -> None:
+        stored = _subscription(**stored_lifetime)
+        register = AsyncMock(return_value=(stored, ValidationOutcome(), False))
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                max_fires=1,
+                expires_at=expires_at,
+            )
+
+        assert "nothing new was stored" in out
+
     async def test_a_retry_matching_a_watch_that_ends_differently_says_nothing_was_stored(
         self,
     ) -> None:

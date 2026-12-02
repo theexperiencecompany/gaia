@@ -653,7 +653,7 @@ class TestRegisterALifetime:
 
         h.register.assert_not_awaited()
 
-    async def test_a_retry_whose_deadline_moved_returns_the_stored_watch(self) -> None:
+    async def test_a_retry_whose_deadline_moved_returns_and_re_arms_the_stored_watch(self) -> None:
         deadline = datetime(2030, 1, 1, 23, tzinfo=UTC)
         existing = _subscription(
             trigger_name=ACCOUNT_TRIGGER,
@@ -675,7 +675,7 @@ class TestRegisterALifetime:
 
         assert created is False
         assert subscription.id == existing.id
-        h.arm_expiry.assert_not_awaited()
+        h.arm_expiry.assert_awaited_once_with(TODO_ID, existing)
 
 
 class TestUnregisterSubscription:

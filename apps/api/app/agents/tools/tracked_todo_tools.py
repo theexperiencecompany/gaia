@@ -7,7 +7,7 @@ ordinary file tools; see ``app.services.gaia_task_files``.
 """
 
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, cast
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
@@ -40,6 +40,7 @@ from app.constants.todos import (
     MAX_HOLD_CHECKS,
     MAX_NEXT_CHECK_AHEAD,
     MAX_QUESTION_EXPIRY,
+    NEXT_CHECK_DURATION,
     NoReplyPlan,
     TodoCompleter,
     WaitingOn,
@@ -62,6 +63,8 @@ from app.models.trigger_gate_models import AuthoredGate, GateCondition
 from app.models.trigger_subscription_models import (
     ConditionMatch,
     SubscriptionAction,
+    TriggerSubscription,
+    stored_deadline,
 )
 from app.services.briefing.held import release_on_tell_me_now
 from app.services.integrations.user_integrations import get_connected_integration_ids
@@ -785,6 +788,25 @@ async def list_trigger_fields(
     return render_catalog(trigger_name)
 
 
+def _ends_differently(
+    stored: TriggerSubscription,
+    max_fires: int | None,
+    expires_at: str | None,
+    parsed_expires_at: datetime | None,
+) -> bool:
+    """Whether a retry asked for another lifetime than the watch it matched.
+
+    A duration names no instant, so a retry given one matches any stored deadline.
+    """
+    if stored.max_fires != max_fires:
+        return True
+    if expires_at is None:
+        return stored.expires_at is not None
+    if NEXT_CHECK_DURATION.fullmatch(expires_at.strip()):
+        return stored.expires_at is None
+    return stored.expires_at != stored_deadline(cast(datetime, parsed_expires_at))
+
+
 @tool
 async def subscribe_todo_to_trigger(
     config: RunnableConfig,
@@ -927,8 +949,10 @@ async def subscribe_todo_to_trigger(
         # The catalog rides along on failure so the retry has what it needs.
         return f"Could not subscribe: {e}\n\n{render_catalog(trigger_name)}"
 
-    lifetime = (subscription.max_fires, subscription.expires_at)
-    if not created and (subscription.gate != gate or lifetime != (max_fires, parsed_expires_at)):
+    if not created and (
+        subscription.gate != gate
+        or _ends_differently(subscription, max_fires, expires_at, parsed_expires_at)
+    ):
         runs_on = (
             f"runs only when: {subscription.gate.display_condition}"
             if subscription.gate

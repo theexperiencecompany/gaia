@@ -172,6 +172,11 @@ class SubscriptionCondition(BaseModel):
     value: bool | str | int | float
 
 
+def stored_deadline(value: datetime) -> datetime:
+    """Return a subscription deadline as it is stored: UTC, to the second, whatever the host zone."""
+    return value.astimezone(UTC).replace(microsecond=0)
+
+
 class TriggerSubscription(BaseModel):
     """A tracked todo's standing interest in one trigger."""
 
@@ -231,8 +236,7 @@ class TriggerSubscription(BaseModel):
     @field_validator("expires_at")
     @classmethod
     def _whole_utc_seconds(cls, value: datetime | None) -> datetime | None:
-        """Store the deadline in UTC to the second, whatever zone the caller or the host is in."""
-        return None if value is None else value.astimezone(UTC).replace(microsecond=0)
+        return None if value is None else stored_deadline(value)
 
     @model_validator(mode="after")
     def _persist_defaults(self) -> "TriggerSubscription":
@@ -315,15 +319,11 @@ class TriggerOrigin(BaseModel):
         """Whether GAIA wrote this wake (a met wait, an expired watch) rather than an outside event."""
         return self.trigger_name in GAIA_WAKE_TRIGGERS
 
-    def __setstate__(self, state: dict[Any, Any]) -> None:
+    def __setstate__(self, state: Mapping[str, object]) -> None:
         """Unpickle with defaults for fields added since: ARQ pickles job args, and pydantic skips defaults."""
-        fields = state["__dict__"]
-        defaults = {
-            name: info.get_default(call_default_factory=True)
-            for name, info in type(self).model_fields.items()
-            if name not in fields
-        }
-        super().__setstate__({**state, "__dict__": {**defaults, **fields}})
+        super().__setstate__(dict(state))
+        for name, info in type(self).model_fields.items():
+            self.__dict__.setdefault(name, info.get_default(call_default_factory=True))
 
 
 class SubscriptionExpiredPayload(BaseModel):

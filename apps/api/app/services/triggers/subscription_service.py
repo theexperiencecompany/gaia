@@ -264,6 +264,8 @@ async def store_subscription(
         return None
     if all(sub.id != subscription.id for sub in written.trigger_subscriptions):
         duplicate, *_ = [s for s in written.trigger_subscriptions if _same_watch(s, subscription)]
+        # A retry after a failed arm lands here, so it re-arms; the job id makes it a no-op otherwise.
+        await schedule_expiry(todo.id, duplicate)
         return duplicate, False
     capture(
         UserId(todo.user_id),
