@@ -3,6 +3,7 @@
 from collections.abc import Callable, Mapping
 from contextvars import ContextVar
 import re
+from types import TracebackType
 from typing import Protocol, TypedDict, cast
 
 from loguru import logger as _loguru
@@ -134,6 +135,14 @@ tool_error_returned_to_model: ContextVar[Callable[[BaseException], bool] | None]
 )
 
 
+class _CapturedException(BaseModel):
+    """The part of a capture's hint that holds the exception it captured; other keys are ignored."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    exc_info: tuple[type[BaseException], BaseException, TracebackType | None] | None = None
+
+
 def _drop_tool_errors_returned_to_model(event: Event, hint: Hint) -> Event | None:
     """Drop the error LangchainIntegration captures for a failed tool call its tool node handles.
 
@@ -141,8 +150,10 @@ def _drop_tool_errors_returned_to_model(event: Event, hint: Hint) -> Event | Non
     into a tool result; an error the node lets propagate still fails the run and is sent.
     """
     returned = tool_error_returned_to_model.get()
-    exc_info = hint.get("exc_info")
-    if returned is None or exc_info is None:
+    if returned is None:
+        return event
+    exc_info = _CapturedException.model_validate(hint).exc_info
+    if exc_info is None:
         return event
     trace = _CapturedSpan.model_validate(event).contexts.trace
     if (
