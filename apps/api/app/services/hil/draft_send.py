@@ -45,7 +45,7 @@ def shown_args(call: GatedCall, sent: SentDraft | None) -> Mapping[str, object]:
     """Return the arguments the user is asked about: a readable draft's email in place of its id."""
     if sent is None or sent.draft is None:
         return call.args
-    return sent.draft.model_dump(include=_SHOWN_DRAFT_FIELDS, exclude_defaults=True)
+    return sent.draft.model_dump(include=set(_SHOWN_DRAFT_FIELDS), exclude_defaults=True)
 
 
 def draft_send_call(draft: DraftEmail, summary: str) -> JudgedCall:

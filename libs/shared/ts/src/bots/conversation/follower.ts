@@ -38,7 +38,9 @@ import type {
   ToolTimeline,
   UserItem,
 } from "../../api/generated";
-import { SCREEN_ITEM_KIND } from "../../conversation/entries";
+import { APPROVAL_REQUEST_TOOL_NAME } from "../../chat/approvals";
+import type { ApprovalRequestData } from "../../chat/approvals.types";
+import { LIVE_WORK_STATUS, SCREEN_ITEM_KIND } from "../../conversation/entries";
 import { DISPLAY_STATE, FRAME_KIND } from "../../conversation/frames";
 import type {
   ConversationFrame,
@@ -46,6 +48,13 @@ import type {
   ScreenItem,
 } from "../../conversation/types";
 import { applyFrame, EMPTY_CONVERSATION_VIEW } from "../../conversation/view";
+import {
+  type CardSourceEntry,
+  expandTimelineCard,
+  toolCardsFor,
+} from "../cards/registry";
+import { renderCardText } from "../cards/render-text";
+import type { Card } from "../cards/types";
 import { isChatGone } from "../utils/failure-reasons";
 import { PLATFORM_MARKDOWN } from "../utils/formatters";
 import { createBotLogger, sanitizeErrorForLog } from "../utils/logger";
@@ -71,6 +80,20 @@ import { RATE_LIMIT_TOOL, rateLimitNotices } from "./rate-limit-notice";
 import { ReplyDelivery } from "./reply-delivery";
 
 const logger = createBotLogger("shared", "conversation-follower");
+
+/** Timeline cards already handled by dedicated follower helpers. */
+const SKIP_TIMELINE_CARDS: ReadonlySet<string> = new Set([
+  BROWSER_CARD_TOOL,
+  RATE_LIMIT_TOOL,
+  APPROVAL_REQUEST_TOOL_NAME,
+]);
+
+/** Card types whose payload needs server preparation (connect links, action tokens). */
+const PREPARE_CARD_TOOLS: ReadonlySet<string> = new Set([
+  "integration_connection_required",
+  "email_compose_data",
+  APPROVAL_REQUEST_TOOL_NAME,
+]);
 
 /** Display states during which the user should see GAIA typing. */
 const TYPING_DISPLAYS: ReadonlySet<string> = new Set([
@@ -130,6 +153,8 @@ export class ConversationFollower {
   private readonly limitTold = new Set<string>();
   /** Each work item's browser run, by item id. */
   private readonly browserRuns = new Map<string, BrowserProgress>();
+  /** How many entries of each timeline card have already been rendered or held as history, per item id. */
+  private readonly seenCardCounts = new Map<string, Map<string, number>>();
   /** Items at or below the floor already taken as history. */
   private readonly history = new Set<string>();
   private stopTyping: (() => void) | null = null;
@@ -365,6 +390,18 @@ export class ConversationFollower {
     this.browserRun(item.id).skip(steps);
     // Work that never hit a limit may still hit one when it runs again.
     if (limits > 0) this.limitTold.add(item.id);
+    const counts = this.seenCardCountsFor(item.id);
+    if (held) {
+      for (const [toolName, count] of Object.entries(held)) {
+        counts.set(toolName, count);
+      }
+    } else {
+      for (const { card } of item.timeline.cards) {
+        const current = counts.get(card.tool_name) ?? 0;
+        const delta = Array.isArray(card.data) ? card.data.length : 1;
+        counts.set(card.tool_name, current + delta);
+      }
+    }
     return held !== undefined || item.asked_seq > this.floor;
   }
 
@@ -385,6 +422,12 @@ export class ConversationFollower {
             await this.askApproval();
           await this.browserRun(item.id).render(browserCards(item.timeline));
           await this.tellLimit(item.id, item.timeline);
+          if (!LIVE_WORK_STATUS.has(item.status)) {
+            await this.renderTimelineCards(
+              item.timeline,
+              this.seenCardCountsFor(item.id),
+            );
+          }
           break;
         case SCREEN_ITEM_KIND.NOTICE:
           await this.sendNotice(item);
@@ -445,7 +488,8 @@ export class ConversationFollower {
     const textSent = await this.sendLines(
       imageUrl && !photoSent ? [...lines, imageUrl] : lines,
     );
-    if (photoSent || textSent) this.summary.noticesDelivered += 1;
+    const cardsSent = await this.renderTimelineCards(notice.timeline);
+    if (photoSent || textSent || cardsSent) this.summary.noticesDelivered += 1;
   }
 
   /** Send a notice's image captioned with its first bubble; false when the platform would not take it, so the text and link go instead. */
@@ -508,12 +552,141 @@ export class ConversationFollower {
     const fresh = open.filter(
       ({ approval_id }) => !this.asked.has(approval_id),
     );
+    if (fresh.length === 0) return;
     for (const request of fresh) this.asked.add(request.approval_id);
+    if (this.surface.sendCard) {
+      const approvalsById = new Map<string, ApprovalRequestData>();
+      for (const item of this.view.items) {
+        if (item.kind !== SCREEN_ITEM_KIND.WORK) continue;
+        for (const entry of item.approvals) {
+          approvalsById.set(entry.data.approval_id, entry.data);
+        }
+      }
+      for (const request of fresh) {
+        const data =
+          approvalsById.get(request.approval_id) ??
+          this.approvalEntryData(request);
+        // react-doctor-disable-next-line async-await-in-loop -- approval cards post in request order
+        const delivered = await this.deliverPreparedEntry({
+          tool_name: APPROVAL_REQUEST_TOOL_NAME,
+          data,
+        });
+        if (!delivered) {
+          const { platform } = this.options;
+          // react-doctor-disable-next-line async-await-in-loop -- fallback text prompt stays ordered with cards
+          await this.surface.send(
+            PLATFORM_MARKDOWN[platform](formatApprovalPrompt(open, [request])),
+            null,
+          );
+        }
+      }
+      return;
+    }
     const { platform } = this.options;
     await this.surface.send(
       PLATFORM_MARKDOWN[platform](formatApprovalPrompt(open, fresh)),
       null,
     );
+  }
+
+  private approvalEntryData(request: ApprovalRequested): ApprovalRequestData {
+    return {
+      approval_id: request.approval_id,
+      tool_call_id: request.tool_call_id,
+      gated_tool_name: request.gated_tool_name,
+      integration_name: request.integration_name,
+      description: request.description,
+      args_preview: request.args_preview,
+      status: "waiting",
+      outcome: null,
+      decider: null,
+      action: null,
+      feedback: null,
+      auto_reason: request.auto_reason,
+      asked_at: null,
+      always_asks: request.always_asks,
+    };
+  }
+
+  private seenCardCountsFor(itemId: string): Map<string, number> {
+    let counts = this.seenCardCounts.get(itemId);
+    if (!counts) {
+      counts = new Map();
+      this.seenCardCounts.set(itemId, counts);
+    }
+    return counts;
+  }
+
+  private async renderTimelineCards(
+    timeline: ToolTimeline,
+    seenCounts?: Map<string, number>,
+  ): Promise<boolean> {
+    const skips = new Map(seenCounts);
+    const totals = new Map<string, number>();
+    const entries: CardSourceEntry[] = [];
+    for (const { card } of timeline.cards) {
+      const { tool_name: name, data } = card;
+      if (SKIP_TIMELINE_CARDS.has(name)) continue;
+      if (Array.isArray(data)) {
+        const count = data.length;
+        totals.set(name, (totals.get(name) ?? 0) + count);
+        const skip = skips.get(name) ?? 0;
+        skips.set(name, Math.max(0, skip - count));
+        const fresh = skip > 0 ? data.slice(skip) : data;
+        if (fresh.length === 0) continue;
+        entries.push(...expandTimelineCard({ tool_name: name, data: fresh }));
+      } else {
+        totals.set(name, (totals.get(name) ?? 0) + 1);
+        const skip = skips.get(name) ?? 0;
+        if (skip > 0) {
+          skips.set(name, skip - 1);
+          continue;
+        }
+        entries.push(...expandTimelineCard({ tool_name: name, data }));
+      }
+    }
+    if (seenCounts) {
+      seenCounts.clear();
+      for (const [name, count] of totals) seenCounts.set(name, count);
+    }
+    let delivered = false;
+    for (const entry of entries) {
+      // react-doctor-disable-next-line async-await-in-loop -- cards land on the platform in timeline order
+      if (await this.deliverPreparedEntry(entry)) delivered = true;
+    }
+    return delivered;
+  }
+
+  private async deliverPreparedEntry(entry: CardSourceEntry): Promise<boolean> {
+    let prepared = entry;
+    if (PREPARE_CARD_TOOLS.has(entry.tool_name) && this.surface.prepareCard) {
+      try {
+        prepared = await this.surface.prepareCard(entry, this.conversationId);
+      } catch (error) {
+        if (isChatGone(error)) throw error;
+        logger.warn("card_prepare_failed", sanitizeErrorForLog(error));
+      }
+    }
+    const built = toolCardsFor(prepared);
+    if (built.length === 0) return false;
+    for (const { card } of built) {
+      // react-doctor-disable-next-line async-await-in-loop -- cards built from one entry stay in order
+      await this.deliverCard(card);
+    }
+    return true;
+  }
+
+  private async deliverCard(card: Card): Promise<void> {
+    if (this.surface.sendCard) {
+      try {
+        await this.surface.sendCard(card);
+        return;
+      } catch (error) {
+        if (isChatGone(error)) throw error;
+        logger.warn("card_delivery_failed", sanitizeErrorForLog(error));
+      }
+    }
+    await this.sendLines([renderCardText(card)]);
   }
 
   /** The open reply an attempt streams into, once its item is past the floor; null for history. */
@@ -567,6 +740,7 @@ export class ConversationFollower {
       await this.streamReply(reply);
       await this.sendLines(tail);
     }
+    await this.renderTimelineCards(reply.timeline);
     for (const file of reply.files) {
       // react-doctor-disable-next-line async-await-in-loop -- files follow the reply in the order it attached them
       await this.sendFile(file);

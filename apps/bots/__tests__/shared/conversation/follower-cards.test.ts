@@ -1,0 +1,257 @@
+/**
+ * ConversationFollower card delivery:
+ * - timeline.cards on ReplyItem, NoticeItem, and settled WorkItem (plus held_cards deduplication)
+ * - prepareCard enrichment for integration_connection_required, email_compose_data, approval_request
+ * - interactive approval cards via surface.sendCard vs text fallback via formatApprovalPrompt
+ */
+import {
+  type Card,
+  ConversationFollower,
+  type FollowSurface,
+} from "@gaia/shared/bots";
+import { describe, expect, it, vi } from "vitest";
+import {
+  approvalAsked,
+  groupedTimeline,
+  insertFrame,
+  noticeItem,
+  replyItem,
+  screenFrame,
+  updateFrame,
+  workItem,
+} from "../../../../../libs/shared/ts/src/conversation/testing";
+import {
+  EDITING,
+  feed,
+  NON_EDITING,
+  recorder,
+  sent,
+  startAfter,
+} from "./follower-platform";
+
+function connectionPayload(id: string, name: string) {
+  return {
+    integration_id: id,
+    integration_name: name,
+    category: "productivity",
+    message: `Reconnect ${name} to continue.`,
+    connect_url: null,
+  };
+}
+
+function withCardSurface(
+  base: FollowSurface,
+  cards: Card[],
+  prepareCard?: FollowSurface["prepareCard"],
+): FollowSurface {
+  return {
+    ...base,
+    sendCard: async (card) => {
+      cards.push(card);
+    },
+    prepareCard,
+  };
+}
+
+describe("ConversationFollower card delivery", () => {
+  it("delivers ReplyItem timeline cards after preparing integration connect links", async () => {
+    const { surface: base, calls } = recorder();
+    const cards: Card[] = [];
+    const prepareCard = vi.fn(async (entry) => ({
+      ...entry,
+      data: {
+        ...(entry.data as Record<string, unknown>),
+        connect_url: "https://gaia.test/connect/signed-token",
+        connect_url_valid_minutes: 60,
+        expired: true,
+      },
+    }));
+    const follower = new ConversationFollower(
+      startAfter(0),
+      EDITING,
+      withCardSurface(base, cards, prepareCard),
+      "c1",
+    );
+
+    const timeline = groupedTimeline([
+      {
+        tool_name: "integration_connection_required",
+        data: connectionPayload("posthog", "PostHog"),
+      },
+    ]);
+    await feed(follower, [
+      screenFrame([]),
+      insertFrame({
+        ...replyItem("r1", 2, ["Please reconnect PostHog."], "answered"),
+        timeline,
+      }),
+    ]);
+
+    expect(sent(calls).map((s) => s.text)).toEqual([
+      "Please reconnect PostHog.",
+    ]);
+    expect(prepareCard).toHaveBeenCalledTimes(1);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]?.actions).toEqual([
+      {
+        kind: "link",
+        label: "Reconnect PostHog",
+        url: "https://gaia.test/connect/signed-token",
+      },
+    ]);
+  });
+
+  it("falls back to text lines via sendNotice when sendCard is absent (WhatsApp / iMessage)", async () => {
+    const { surface, calls } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      NON_EDITING,
+      surface,
+      "c1",
+    );
+
+    const timeline = groupedTimeline([
+      {
+        tool_name: "integration_connection_required",
+        data: {
+          ...connectionPayload("dodo", "Dodo Payments"),
+          connect_url: "https://gaia.test/connect/dodo",
+          connect_url_valid_minutes: 60,
+        },
+      },
+    ]);
+    await feed(follower, [
+      screenFrame([]),
+      insertFrame({
+        ...noticeItem("n1", 2, "Needs auth"),
+        timeline,
+      }),
+    ]);
+
+    const notices = calls.filter((c) => c.op === "notice");
+    expect(notices).toHaveLength(2);
+    expect(notices[1]).toEqual({
+      op: "notice",
+      bubbles: [expect.stringContaining("https://gaia.test/connect/dodo")],
+    });
+  });
+
+  it("respects held_cards on resume and only renders newly settled work cards", async () => {
+    const { surface: base } = recorder();
+    const cards: Card[] = [];
+    const follower = new ConversationFollower(
+      startAfter(5),
+      EDITING,
+      withCardSurface(base, cards),
+      "c1",
+    );
+
+    const oldWork = {
+      ...workItem("t1", 3, "completed"),
+      timeline: groupedTimeline([
+        {
+          tool_name: "integration_connection_required",
+          data: connectionPayload("posthog", "PostHog"),
+        },
+      ]),
+    };
+    const updatedWork = {
+      ...oldWork,
+      seq: 6,
+      timeline: groupedTimeline([
+        {
+          tool_name: "integration_connection_required",
+          data: connectionPayload("posthog", "PostHog"),
+        },
+        {
+          tool_name: "integration_connection_required",
+          data: connectionPayload("dodo", "Dodo Payments"),
+        },
+      ]),
+    };
+
+    await feed(follower, [
+      screenFrame([oldWork], 5, {
+        [oldWork.id]: { integration_connection_required: 1 },
+      }),
+      updateFrame(updatedWork, 6),
+    ]);
+
+    expect(cards).toHaveLength(1);
+    expect(cards[0]?.title).toContain("Dodo Payments");
+  });
+
+  it("posts interactive approval cards via sendCard + prepareCard when supported", async () => {
+    const { surface: base, calls } = recorder();
+    const cards: Card[] = [];
+    const prepareCard = vi.fn(async (entry) => ({
+      ...entry,
+      data: {
+        ...(entry.data as Record<string, unknown>),
+        bot_actions: { approve: "tok-approve", deny: "tok-deny" },
+      },
+    }));
+    const follower = new ConversationFollower(
+      startAfter(0),
+      EDITING,
+      withCardSurface(base, cards, prepareCard),
+      "c1",
+    );
+
+    await feed(follower, [
+      screenFrame([]),
+      insertFrame(
+        workItem("t1", 2, "awaiting_approval", [
+          approvalAsked("t1", "appr-1", "Send email to Vee"),
+        ]),
+      ),
+    ]);
+
+    expect(sent(calls)).toEqual([]);
+    expect(prepareCard).toHaveBeenCalledTimes(1);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]?.actions).toEqual([
+      {
+        kind: "invoke",
+        label: "Approve",
+        actionId: "tok-approve",
+        objectKey: "appr-1",
+        style: "primary",
+      },
+      {
+        kind: "invoke",
+        label: "Deny",
+        actionId: "tok-deny",
+        objectKey: "appr-1",
+        style: "danger",
+      },
+      {
+        kind: "reply",
+        label: "Suggest changes",
+        prompt: "revise_approval",
+      },
+    ]);
+  });
+
+  it("uses text formatApprovalPrompt on platforms without sendCard", async () => {
+    const { surface, calls } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      NON_EDITING,
+      surface,
+      "c1",
+    );
+
+    await feed(follower, [
+      screenFrame([]),
+      insertFrame(
+        workItem("t1", 2, "awaiting_approval", [
+          approvalAsked("t1", "appr-1", "Send email to Vee"),
+        ]),
+      ),
+    ]);
+
+    expect(sent(calls)).toHaveLength(1);
+    expect(sent(calls)[0]?.text).toContain("Send email to Vee");
+  });
+});

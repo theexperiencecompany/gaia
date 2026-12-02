@@ -83,7 +83,6 @@ apps/web/src/stores/chatStore.ts:OptimisticMessage=ReplyToMessageData
 apps/web/src/types/features/calendarTypes.ts:GoogleCalendarEvent=GoogleCalendarEventResource
 apps/web/src/types/features/workflowTypes.ts:UseCase=PublicWorkflowCard
 libs/shared/ts/src/bots/types/index.ts:ChatRequest=BotChatRequest
-libs/shared/ts/src/bots/types/index.ts:RichMessage=SupportRequestCreate
 libs/shared/ts/src/chat/types.ts:CalendarDeleteOptions=EventDeleteRequest
 libs/shared/ts/src/chat/types.ts:CalendarEditOptions=EventDeleteRequest
 libs/shared/ts/src/chat/types.ts:CodeChartData=SupportRequestCreate
