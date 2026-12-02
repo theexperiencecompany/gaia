@@ -35,7 +35,6 @@ import {
   hashLogIdentifier,
   htmlToPlainText,
   type IncomingMedia,
-  isPublicHttpsUrl,
   MEDIA_READ_TIMEOUT_MS,
   type MediaKind,
   type OutboundFile,
@@ -65,6 +64,10 @@ const TELEGRAM_PHOTO_MAX_ASPECT_RATIO = 20;
 // Telegram caps media captions (sendPhoto/sendDocument) at 1024 chars; an
 // over-limit caption rejects the whole upload, so the file would never arrive.
 const TELEGRAM_CAPTION_MAX_CHARS = 1024;
+
+function telegramCaption(caption?: string): string | undefined {
+  return caption ? caption.slice(0, TELEGRAM_CAPTION_MAX_CHARS) : undefined;
+}
 
 /** Whether sendPhoto accepts the image; Telegram keeps up to a 2560px copy, so a tall brief stays legible. */
 function fitsTelegramPhoto(data: Buffer): boolean {
@@ -549,11 +552,7 @@ export class TelegramAdapter extends BaseBotAdapter {
     { data, mime, filename, caption }: OutboundFile,
   ): Promise<void> {
     const file = new InputFile(data, filename);
-    const opts = {
-      caption: caption
-        ? caption.slice(0, TELEGRAM_CAPTION_MAX_CHARS)
-        : undefined,
-    };
+    const opts = { caption: telegramCaption(caption) };
     if (mime.startsWith("image/") && fitsTelegramPhoto(data)) {
       await this.bot.api.sendPhoto(destinationId, file, opts);
     } else {
@@ -562,19 +561,18 @@ export class TelegramAdapter extends BaseBotAdapter {
   }
 
   /**
-   * Hands Telegram a public photo's URL to fetch itself, so the bot neither downloads
-   * nor uploads it; false for a URL only this machine reaches, or one Telegram could
-   * not fetch (a 400), which then goes as bytes.
+   * Hands Telegram a photo's URL to fetch itself, so the bot neither downloads nor
+   * uploads it; false when Telegram could not fetch it (a 400, e.g. localhost), which
+   * then goes as bytes.
    */
   protected override async sendPhotoFromUrl(
     destinationId: string,
     url: string,
     caption: string,
   ): Promise<boolean> {
-    if (!(await isPublicHttpsUrl(url))) return false;
     try {
       await this.bot.api.sendPhoto(destinationId, url, {
-        caption: caption.slice(0, TELEGRAM_CAPTION_MAX_CHARS),
+        caption: telegramCaption(caption),
       });
       return true;
     } catch (error) {
