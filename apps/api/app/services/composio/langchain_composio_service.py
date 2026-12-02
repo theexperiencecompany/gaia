@@ -3,6 +3,8 @@
 import asyncio
 from dataclasses import dataclass
 from inspect import Parameter, Signature
+import keyword
+import re
 import types
 import typing as t
 
@@ -38,7 +40,8 @@ from app.utils.errors import IntegrationNotConnectedError
 from app.utils.integration_checker import request_integration_connection
 from shared.py.wide_events import log, log_context
 
-_python_reserved = {"for", "async", "from", "import", "as", "pass", "continue"}
+# A run of characters a Python name cannot hold ("Dropbox-API-Select-User").
+_NON_IDENTIFIER_RUN = re.compile(r"\W+")
 
 # How long the tool wrapper waits on the main loop for the expiry write plus the
 # connect prompt. A timeout only abandons the wait — the coroutine keeps running
@@ -51,14 +54,15 @@ class _JsonSchema(t.TypedDict, total=False):
 
     type: object
     properties: dict[str, "_JsonSchema"]
+    required: list[str]
 
 
 @dataclass(frozen=True)
-class _RenamedKeyword:
-    """A schema property renamed off a Python keyword, with the renames inside it."""
+class _RenamedArgument:
+    """A schema property renamed to a legal Python name, with the renames inside it."""
 
     original: str
-    nested: dict[str, "_RenamedKeyword"]
+    nested: dict[str, "_RenamedArgument"]
 
 
 class _ToolCallTransport(t.TypedDict, total=False):
@@ -158,38 +162,48 @@ def _log_invocation_outcome(
         )
 
 
-def _clean_reserved_keyword(keyword: str) -> str:
-    return f"{keyword}_rs"
+def _python_name(name: str) -> str:
+    """Return name as a legal Python parameter: from -> from_rs, Dropbox-API-Select-User -> Dropbox_API_Select_User."""
+    if keyword.iskeyword(name):
+        return f"{name}_rs"
+    return _NON_IDENTIFIER_RUN.sub("_", name).strip("_")
 
 
-def _substitute_reserved_python_keywords(
+def _substitute_python_argument_names(
     schema: _JsonSchema,
-) -> tuple[_JsonSchema, dict[str, _RenamedKeyword]]:
+) -> tuple[_JsonSchema, dict[str, _RenamedArgument]]:
+    """Rename every property that is not a legal Python name; the map reinstates the originals."""
     if "properties" not in schema:
         return schema, {}
 
-    keywords: dict[str, _RenamedKeyword] = {}
+    renames: dict[str, _RenamedArgument] = {}
     for p_name in list(schema["properties"]):
-        if p_name not in _python_reserved:
+        p_name_clean = _python_name(p_name)
+        if p_name_clean == p_name:
             continue
+        if not p_name_clean.isidentifier() or p_name_clean in schema["properties"]:
+            raise ValueError(
+                f"Composio argument {p_name!r} has no free Python name ({p_name_clean!r})"
+            )
 
         # Unmutated: nested is only ever read as a truth value, where None and {} agree.
-        nested: dict[str, _RenamedKeyword] = {}  # pragma: no mutate
+        nested: dict[str, _RenamedArgument] = {}  # pragma: no mutate
         p_val: _JsonSchema = schema["properties"].pop(p_name)
         if p_val.get("type") == "object":
-            p_val, nested = _substitute_reserved_python_keywords(schema=p_val)
+            p_val, nested = _substitute_python_argument_names(schema=p_val)
 
-        p_name_clean = _clean_reserved_keyword(keyword=p_name)
         schema["properties"][p_name_clean] = p_val
-        keywords[p_name_clean] = _RenamedKeyword(original=p_name, nested=nested)
+        if p_name in schema.get("required", []):
+            schema["required"] = [p_name_clean if r == p_name else r for r in schema["required"]]
+        renames[p_name_clean] = _RenamedArgument(original=p_name, nested=nested)
 
-    return schema, keywords
+    return schema, renames
 
 
-def _reinstate_reserved_python_keywords(
-    request: dict[str, object], keywords: dict[str, _RenamedKeyword]
+def _reinstate_original_argument_names(
+    request: dict[str, object], renames: dict[str, _RenamedArgument]
 ) -> dict[str, object]:
-    for clean_key, renamed in keywords.items():
+    for clean_key, renamed in renames.items():
         if clean_key not in request:
             continue
 
@@ -201,8 +215,8 @@ def _reinstate_reserved_python_keywords(
                 if isinstance(original_value, pydantic.BaseModel)
                 else t.cast(dict[str, object], original_value)
             )
-            original_value = _reinstate_reserved_python_keywords(
-                request=nested_request, keywords=renamed.nested
+            original_value = _reinstate_original_argument_names(
+                request=nested_request, renames=renamed.nested
             )
         request[renamed.original] = original_value
     return request
@@ -354,7 +368,7 @@ class LangchainProvider(
         description: str,
         schema_params: _JsonSchema,
         execute_tool: AgenticProviderExecuteFn,
-        keywords: dict[str, _RenamedKeyword],
+        renames: dict[str, _RenamedArgument],
         toolkit: str | None = None,
     ) -> types.FunctionType:
         def function(**kwargs: object) -> dict[str, object]:
@@ -374,10 +388,7 @@ class LangchainProvider(
             )
             user_id = run_metadata.user_id
 
-            kwargs = _reinstate_reserved_python_keywords(
-                request=kwargs,
-                keywords=keywords,
-            )
+            kwargs = _reinstate_original_argument_names(request=kwargs, renames=renames)
 
             kwargs["__runnable_config__"] = {"metadata": metadata}
 
@@ -438,8 +449,7 @@ class LangchainProvider(
         if self._loop is None:
             self._loop = _running_loop_or_none()
 
-        # Replace reserved python keywords
-        schema_params, keywords = _substitute_reserved_python_keywords(
+        schema_params, renames = _substitute_python_argument_names(
             schema=t.cast(_JsonSchema, tool.input_parameters)
         )
 
@@ -472,7 +482,7 @@ class LangchainProvider(
                     description=tool.description,
                     schema_params=schema_params,
                     execute_tool=execute_tool,
-                    keywords=keywords,
+                    renames=renames,
                     toolkit=getattr(getattr(tool, "toolkit", None), "slug", None),
                 ),
                 handle_tool_error=True,
