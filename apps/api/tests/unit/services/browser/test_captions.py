@@ -2,7 +2,8 @@
 
 import pytest
 
-from app.services.browser.captions import describe_action
+from app.schemas.browser import BrowserAction
+from app.services.browser.captions import burst_caption, caption_from_action_list, describe_action
 
 
 @pytest.mark.parametrize(
@@ -46,8 +47,52 @@ def test_typing_collapses_multiline_text_and_target_onto_one_line() -> None:
 
 def test_an_action_with_a_fixed_verb_uses_its_caption() -> None:
     assert describe_action("scroll", {"down": True}) == "Scrolling"
-    assert describe_action("extract", {}) == "Reading the page"
+    assert describe_action("extract", {}) == "Checking the page"
 
 
-def test_an_action_with_no_caption_is_named_by_its_words() -> None:
-    assert describe_action("switch_tab", {"tab_id": "a1"}) == "switch tab"
+@pytest.mark.parametrize(
+    "internal",
+    ["evaluate", "write_file", "replace_file", "read_file", "save_as_pdf", "screenshot", "new_one"],
+)
+def test_an_internal_or_unknown_action_is_never_named_to_the_user(internal: str) -> None:
+    assert describe_action(internal, {"code": "document.title"}) == "Checking the page"
+
+
+@pytest.mark.parametrize("target", ["Next", "Continue", "next page"])
+def test_clicking_next_reads_as_moving_on(target: str) -> None:
+    assert describe_action("click", {}, target) == "Moving to the next page"
+
+
+def _act(name: str, target: str | None = None, **inputs: object) -> BrowserAction:
+    return BrowserAction(name=name, inputs=inputs, target=target)
+
+
+def test_a_step_filling_several_fields_names_them_once_without_their_values() -> None:
+    caption = caption_from_action_list(
+        [
+            _act("input", "Name", text="Aryan"),
+            _act("input", "Email", text="a@x.test"),
+            _act("input", "Role", text="Founder"),
+        ]
+    )
+
+    assert caption == "Filling Name, Email and Role"
+
+
+def test_a_finishing_step_never_carries_the_agents_own_note() -> None:
+    assert caption_from_action_list([_act("done", text="Task complete - report to user")]) == (
+        "Finished"
+    )
+
+
+def test_a_burst_names_the_fields_it_filled_and_the_option_it_chose() -> None:
+    caption = burst_caption(
+        [
+            _act("input", "Name", text="Aryan"),
+            _act("input", "Email", text="a@x.test"),
+            _act("select_dropdown", text="AI / ML"),
+            _act("click", "Next"),
+        ]
+    )
+
+    assert caption == 'Filled Name and Email, chose "AI / ML", moved to the next page'
