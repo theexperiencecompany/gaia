@@ -123,6 +123,27 @@ class TestSelfHost:
             196,
         )
         assert (doc.agent_name, doc.background) == ("image_generation", True)
+        assert (doc.cached_tokens, doc.reasoning_tokens) == (0, 0)
+
+    async def test_an_image_reply_with_no_usage_is_a_no_usage_error_row(self) -> None:
+        reply = ImagesResponse(created=0, data=[Image(b64_json=base64.b64encode(b"png").decode())])
+        images = SimpleNamespace(generate=AsyncMock(return_value=reply))
+
+        with (
+            patch(f"{_MOD}.resolve", AsyncMock(return_value=_openai("sk-store"))),
+            patch(f"{_MOD}.AsyncOpenAI", MagicMock(return_value=SimpleNamespace(images=images))),
+            patch(
+                "app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock
+            ) as booked,
+            patch.object(llm_calls_repository, "create", new_callable=AsyncMock) as create,
+        ):
+            assert await generate_image("a cat", user_id=USER) == b"png"
+            for _ in range(3):
+                await asyncio.sleep(0)
+
+        booked.assert_not_awaited()
+        doc = create.await_args.args[0]
+        assert (doc.status, doc.error_family, doc.user_id) == ("error", "no_usage", USER)
 
     async def test_an_empty_openai_reply_raises(self) -> None:
         images = SimpleNamespace(generate=AsyncMock(return_value=SimpleNamespace(data=[])))
