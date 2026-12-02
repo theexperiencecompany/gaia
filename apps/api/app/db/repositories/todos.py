@@ -22,6 +22,7 @@ from app.constants.todos import (
     GAIA_TRACKED_LABEL,
     ONBOARDING_LABEL,
     TODO_STATS_LABEL_LIMIT,
+    InboxDeskAsk,
 )
 from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT
 from app.db.repositories.cache import CachePolicy
@@ -674,6 +675,37 @@ class TodosRepository(CachedUserScopedRepository[TodoDocument, TodoUpdate]):
         return await self._apply_raw_update(
             self._scoped_filter(todo_id, user_id),
             {"$addToSet": {"references": {"$each": references}}},
+        )
+
+    async def record_inbox_desk_progress(
+        self,
+        todo_id: str,
+        *,
+        user_id: str,
+        processed_at: Mapping[str, int],
+        asked: Mapping[InboxDeskAsk, str],
+    ) -> TodoDocument | None:
+        """Advance an Inbox desk's account cursors and add the questions it asked; None when no such desk.
+
+        A cursor only moves forward ($max) and an ask keeps its first day ($min), so a stale
+        or repeated write never undoes a later one.
+        """
+        ops: dict[str, dict[str, object]] = {}
+        if processed_at:
+            ops["$max"] = {
+                f"inbox_desk.processed_at.{account}": seconds
+                for account, seconds in processed_at.items()
+            }
+        if asked:
+            ops["$min"] = {f"inbox_desk.asked.{ask.value}": day for ask, day in asked.items()}
+        if not ops:
+            raise ValueError("record_inbox_desk_progress needs a cursor or an ask to record")
+        return await self._apply_raw_update(
+            {
+                **self._scoped_filter(todo_id, user_id),
+                "external_ref.source": ExternalRefSource.INBOX_DESK.value,
+            },
+            ops,
         )
 
     async def add_subtask(

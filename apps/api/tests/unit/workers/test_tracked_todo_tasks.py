@@ -88,6 +88,7 @@ from app.constants.todos import (
     SUBSCRIPTION_EXPIRED_TRIGGER,
     TODO_SCHEDULE_FIRE_GRACE,
     TRIGGER_TODO_FEATURE_KEY,
+    InboxDeskAsk,
     NoReplyPlan,
     TodoActivityEvent,
     TodoWakeKind,
@@ -1036,6 +1037,48 @@ class TestDeliveryContractInThePrompt:
 
         assert prompt.endswith(f"\n\n{DELIVERED_RESULT_RULES}")
         assert DELIVERED_REPORT_FORM not in prompt
+
+    @pytest.mark.regression
+    def test_a_desks_cursor_and_asked_questions_survive_a_canvas_without_them(self) -> None:
+        """Regression: a chat rewrite of Current State dropped the desk's cursor and Asked once line."""
+        desk = ExternalRef(source=ExternalRefSource.INBOX_DESK, id="gmail")
+        state = {
+            "processed_at": {"acct_a": 1796182412},
+            "asked": {InboxDeskAsk.TODOS: "2026-12-02"},
+        }
+        doc = _doc(
+            external_ref=desk, canvas_content="## Current State\n- rewritten", inbox_desk=state
+        )
+
+        prompt = _prompt(doc)
+
+        assert (
+            "- last processed time, by account: acct_a: 1796182412\n- asked once: todos 2026-12-02"
+        ) in prompt
+
+    def test_a_new_desk_is_told_it_has_no_cursor_yet(self) -> None:
+        desk = ExternalRef(source=ExternalRefSource.INBOX_DESK, id="gmail")
+
+        prompt = _prompt(_doc(external_ref=desk))
+
+        assert (
+            f"{todo_prompts.INBOX_DESK_STATE_LABEL}\n- last processed time, by account: none yet"
+            in prompt
+        )
+        assert "- asked once: nothing yet" in prompt
+
+    def test_every_account_cursor_is_listed_in_account_order(self) -> None:
+        desk = ExternalRef(source=ExternalRefSource.INBOX_DESK, id="gmail")
+        state = {"processed_at": {"acct_b": 1796182412, "acct_a": 1796100000}}
+
+        prompt = _prompt(_doc(external_ref=desk, inbox_desk=state))
+
+        assert (
+            "- last processed time, by account: acct_a: 1796100000, acct_b: 1796182412\n"
+        ) in prompt
+
+    def test_only_the_desk_is_given_a_desk_state(self) -> None:
+        assert todo_prompts.INBOX_DESK_STATE_LABEL not in _prompt(_doc())
 
     def test_a_desk_woken_by_a_watch_the_user_asked_for_checks_the_event(self) -> None:
         """New mail reaches the desk only through a watch the user asked for, judged like any fire."""

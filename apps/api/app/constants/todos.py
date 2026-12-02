@@ -435,8 +435,10 @@ INBOX_DESK_SUMMARY_MAX_WORDS: Final[int] = 25
 INBOX_DESK_FYI_MAX_LINES: Final[int] = 5
 # Days a high-confidence pattern must hold before the desk suggests a Gmail change from it.
 INBOX_DESK_SUGGEST_AFTER_DAYS: Final[int] = 3
-# Heads the desk's Current State line naming each question it already asked once.
+# Heads the Current State line older desks kept their asked-once questions on, before Desk state.
 INBOX_DESK_ASKED_ONCE: Final[str] = "Asked once"
+# The one writer of a desk's Desk state: its account cursors and the questions it asked once.
+RECORD_INBOX_DESK_PROGRESS_TOOL: Final[str] = "record_inbox_desk_progress"
 
 
 class InboxDeskAsk(StrEnum):

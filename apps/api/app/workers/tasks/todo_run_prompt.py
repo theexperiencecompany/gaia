@@ -18,6 +18,7 @@ from app.agents.prompts.todo_prompts import (
     GMAIL_THREAD_RUN_GUIDANCE,
     INBOX_DESK_QUIET_HOURS_NOTE,
     INBOX_DESK_RUN_GUIDANCE,
+    INBOX_DESK_STATE_LABEL,
     SANDBOX_RUN_EVENT_GUIDANCE,
     SILENT_RUN_GUIDANCE,
     SUBSCRIPTION_ENDED_WAKE_REASON,
@@ -41,7 +42,12 @@ from app.constants.todos import (
 from app.constants.waits import WAIT_MET_TRIGGER
 from app.constants.workflows import WorkflowDelivery
 from app.models.quiet_hours_models import QuietHours
-from app.models.todo_models import ExternalRefSource, TodoDocument, TodoRunContext
+from app.models.todo_models import (
+    ExternalRefSource,
+    InboxDeskState,
+    TodoDocument,
+    TodoRunContext,
+)
 from app.models.trigger_subscription_models import SubscriptionExpiredPayload, TriggerOrigin
 from app.models.wait_models import WaitMetPayload
 from app.services.agent_lab.lab_runs import SANDBOX_RUN_TRIGGER
@@ -77,6 +83,26 @@ def external_ref_guidance(doc: TodoDocument, context: TodoRunContext) -> str | N
             )
         )
     return "\n".join(parts)
+
+
+def inbox_desk_state(doc: TodoDocument) -> str | None:
+    """Render an Inbox desk's Desk state for its run; None for any other todo."""
+    if doc.external_ref is None or doc.external_ref.source is not ExternalRefSource.INBOX_DESK:
+        return None
+    state = doc.inbox_desk or InboxDeskState()
+    processed = (
+        ", ".join(
+            f"{account}: {seconds}" for account, seconds in sorted(state.processed_at.items())
+        )
+        or "none yet"
+    )
+    # pragma: no mutate start — InboxDeskAsk has one member, so the separator never shows yet
+    asked = ", ".join(f"{ask} {day}" for ask, day in sorted(state.asked.items())) or "nothing yet"
+    # pragma: no mutate end
+    return (
+        f"{INBOX_DESK_STATE_LABEL}\n- last processed time, by account: {processed}\n"
+        f"- asked once: {asked}"
+    )
 
 
 def delivery_guidance(doc: TodoDocument) -> str:
@@ -240,6 +266,8 @@ def build_execution_prompt(
     if doc.observations_content:
         observations = bounded_observations(doc.observations_content)
         prompt_parts.append(f"Observations (observations.md):\n{observations}")
+    if desk_state := inbox_desk_state(doc):
+        prompt_parts.append(desk_state)
     # Next to the canvas: rules the run obeys and the sub-todos it answers for.
     prompt_parts.extend(
         part for part in (context.parent_rules, context.parent_next_run, context.sub_todos) if part
