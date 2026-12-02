@@ -7,6 +7,8 @@ and kept in memory), or an input of a secret's bare name fails and types nothing
 
 Reads: find_elements and search_page results are flagged read-once, or the model
 sees only their count; extract's result carries the page's real title.
+Done: a done claiming success while the page's visible required fields are empty
+fails, naming them.
 Code boxes: when jev is registered, an input into one box of a code split one
 character per box types nothing and points the agent to jev.
 Pinned to browser-use==0.11.13.
@@ -29,7 +31,11 @@ from browser_use.utils import match_url_with_domain_pattern
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 from typing_extensions import override
 
-from app.constants.browser import BROWSER_CODE_BOXES_TO_JEV, BROWSER_CODE_MIN_BOXES
+from app.constants.browser import (
+    BROWSER_CODE_BOXES_TO_JEV,
+    BROWSER_CODE_MIN_BOXES,
+    BROWSER_DONE_REQUIRED_EMPTY,
+)
 from app.services.browser.browser_use_session import GaiaBrowserSession
 from app.services.browser.jev.tool import JEV_ACTION
 from app.utils.sites import PLACEHOLDER
@@ -40,6 +46,8 @@ _SECRET_TYPING_ACTION = "input"  # nosec B105 -- a Browser-Use action name, not 
 _KEYS_ACTION = "send_keys"
 #: The actions whose matches are otherwise summarised away.
 _READ_ACTIONS = frozenset({"find_elements", "search_page"})
+#: The action that ends the run with its answer.
+_DONE_ACTION = "done"
 #: The action that reads a page's content without its title.
 _EXTRACT_ACTION = "extract"
 
@@ -148,6 +156,23 @@ async def _code_boxes(browser_session: BrowserSession, params: object) -> int:
     return count if count >= BROWSER_CODE_MIN_BOXES else 0
 
 
+class _Done(BaseModel):
+    """Browser-Use's done action, read for whether it claims success."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    success: bool = True
+
+
+async def _empty_required(browser_session: BrowserSession, name: str, params: object) -> list[str]:
+    """Return the required fields left empty under a done that claims success; none for any other action."""
+    if name != _DONE_ACTION or not _Done.model_validate(params).success:
+        return []
+    if not isinstance(browser_session, GaiaBrowserSession):
+        return []
+    return await browser_session.empty_required_fields()
+
+
 class GaiaTools(Tools[None]):
     """The run's actions: secrets only where they are typed, and reads shown in full."""
 
@@ -173,6 +198,8 @@ class GaiaTools(Tools[None]):
             and (boxes := await _code_boxes(browser_session, params))
         ):
             return ActionResult(error=BROWSER_CODE_BOXES_TO_JEV.format(count=boxes))
+        if empty := await _empty_required(browser_session, name, params):
+            return ActionResult(error=BROWSER_DONE_REQUIRED_EMPTY.format(fields=", ".join(empty)))
         result = await super().act(
             action=action,
             browser_session=browser_session,

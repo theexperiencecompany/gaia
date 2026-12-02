@@ -63,6 +63,7 @@ class _Page(GaiaBrowserSession):
 
     _title: str | None = PrivateAttr(default=None)
     _elements: dict[int, Any] = PrivateAttr(default_factory=dict)
+    _empty_required: list[str] = PrivateAttr(default_factory=list)
 
     def __init__(
         self, url: str | None, title: str | None = None, elements: dict[int, Any] | None = None
@@ -78,6 +79,9 @@ class _Page(GaiaBrowserSession):
 
     async def get_element_by_index(self, index: int) -> Any:
         return self._elements.get(index)
+
+    async def empty_required_fields(self) -> list[str]:
+        return self._empty_required
 
 
 async def _act(name: str, params: dict[str, Any], page: _Page) -> ActionResult:
@@ -300,4 +304,38 @@ async def test_an_element_the_page_no_longer_has_is_left_to_browser_use(
     result = await _typed(browser_use, {}, 3)
 
     assert result.error is None
+    assert len(browser_use.calls) == 1
+
+
+@pytest.mark.regression
+async def test_a_done_that_claims_success_over_empty_required_fields_is_refused(
+    browser_use: _BrowserUse,
+) -> None:
+    """Regression: page 2 of a form was reported done with phone and city empty, both in memory."""
+    page = _Page("https://example.test/form")
+    page._empty_required = ["Phone", "City"]
+
+    result = await _act("done", {"text": "Filled the form.", "success": True}, page)
+
+    assert browser_use.calls == []
+    assert result.error is not None
+    assert "Phone, City" in result.error
+    assert "missing_value" in result.error
+
+
+@pytest.mark.parametrize(
+    ("params", "empty"),
+    [
+        ({"text": "Could not finish.", "success": False}, ["Phone"]),
+        ({"text": "Filled the form."}, []),
+    ],
+)
+async def test_a_done_with_nothing_required_left_empty_or_no_success_claim_runs(
+    browser_use: _BrowserUse, params: dict[str, Any], empty: list[str]
+) -> None:
+    page = _Page("https://example.test/form")
+    page._empty_required = empty
+
+    await _act("done", params, page)
+
     assert len(browser_use.calls) == 1
