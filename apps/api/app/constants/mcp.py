@@ -18,9 +18,10 @@ OAUTH_BROWSER_NONCE_BYTES = 32
 # OAuth/bearer, so requests without that header are rejected with a bare 401.
 COMPOSIO_MCP_HOST = "backend.composio.dev"
 
-# GAIA-owned Composio MCP server; the previous id was another account's
-# playground server that answered 401 with our key.
-YELP_MCP_SERVER_URL = "https://backend.composio.dev/v3/mcp/b4d96e89-0956-47f5-87f8-7b9be7a7e32b/mcp"
+# A Composio MCP server id belongs to one Composio project; like the catalog's
+# auth config ids, this is production's (any other project's key answers 401).
+# Proven by tests/composio/test_catalog_mcp_servers_live.py.
+YELP_MCP_SERVER_URL = "https://backend.composio.dev/v3/mcp/8e1efded-6b08-4346-a657-92d0b94399e5/mcp"
 
 # Max distinct scopes to drop across re-authorization retries when an auth
 # server rejects scopes with `invalid_scope`. Bounds the retry loop for servers
