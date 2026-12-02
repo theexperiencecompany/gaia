@@ -7,6 +7,7 @@ model; the worker repairs a run that ends without one.
 """
 
 from datetime import datetime, timedelta
+import zlib
 
 from app.constants.todos import (
     MAX_HOLD_CHECK_AHEAD,
@@ -14,6 +15,8 @@ from app.constants.todos import (
     MAX_NEXT_CHECK_AHEAD,
     MAX_QUESTION_EXPIRY,
     MAX_REASKS,
+    OPEN_STATE_REPAIR_CHECK,
+    OPEN_STATE_REPAIR_SPREAD,
     NoReplyPlan,
     WaitingOn,
     WakeReason,
@@ -87,6 +90,12 @@ def next_check_limit(doc: TodoDocument) -> timedelta:
     if doc.if_no_reply is NoReplyPlan.HOLD and doc.hold_checks:
         return MAX_HOLD_CHECK_AHEAD
     return MAX_QUESTION_EXPIRY
+
+
+def parked_check_at(todo_id: str, now: datetime) -> datetime:
+    """When code next looks at a todo it parked: a day out, offset by a stable per-todo share of the spread."""
+    offset = zlib.crc32(todo_id.encode()) % int(OPEN_STATE_REPAIR_SPREAD.total_seconds())
+    return now + OPEN_STATE_REPAIR_CHECK + timedelta(seconds=offset)
 
 
 def open_state_problems(doc: TodoDocument, now: datetime) -> list[str]:

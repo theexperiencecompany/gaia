@@ -127,6 +127,7 @@ from app.models.workflow_models import TriggerType
 from app.services.briefing.run_times import inbox_desk_recurrence
 from app.services.hil.jev_client import decisions_url
 from app.services.providers.provider_credentials_service import ProviderConfig
+from app.services.todos.open_state import parked_check_at
 from app.services.tracked_todo_service import starting_canvas, tracked_todo_service
 from app.services.triggers.batching import MAX_TRIGGER_BATCH_EVENTS
 from app.services.triggers.subscription_dispatch import dispatch_to_subscribed_todos
@@ -1430,6 +1431,28 @@ class TestExecuteTodoWithRetrySuccess:
         assert repaired.await_args.args[1] == next_check
         # The park wrote the retry count with the schedule; no second write follows.
         repo.update.assert_not_awaited()
+
+    @pytest.mark.regression
+    async def test_todos_parked_together_are_spread_out_rather_than_refired_together(self) -> None:
+        """Regression: 119 todos parked in one minute re-fired together nightly, overloading the sidecar."""
+        finished = datetime(2026, 12, 1, 22, 0, 6, tzinfo=UTC)
+        checks: list[datetime] = []
+        for index in range(20):
+            woke = _doc(
+                id=f"6af62a3a337c881f5e3c86{index:02d}",
+                scheduled_at=finished - timedelta(seconds=6),
+                recurrence=None,
+                waiting_on=WaitingOn.EVENT,
+            )
+            with patch(f"{MODULE}.datetime", wraps=datetime) as clock:
+                clock.now.return_value = finished
+                _, repo, _ = await self._run(woke)
+            ((_, payload),) = _schedule_writes(repo)
+            checks.append(payload["scheduled_at"])
+
+        assert min(checks) >= finished + OPEN_STATE_REPAIR_CHECK
+        assert max(checks) - min(checks) >= timedelta(minutes=30)
+        assert len(set(checks)) == len(checks)
 
     async def test_a_one_shot_rescheduled_while_it_ran_keeps_that_schedule_unparked(
         self, repaired: AsyncMock
@@ -3125,7 +3148,7 @@ class TestOneRunPerOccurrence:
         (parked_job,) = await _queued(queue)
         assert parked_job.job_id != moved_job.job_id
         assert row.doc.waiting_on is WaitingOn.UNPLANNED
-        assert row.doc.scheduled_at == moved + OPEN_STATE_REPAIR_CHECK
+        assert row.doc.scheduled_at == parked_check_at("todo-1", moved)
 
     async def test_a_trigger_retry_landing_on_a_scheduled_run_keeps_its_own_job(self, queue):
         """A triggered retry is no scheduled occurrence, so that occurrence's job id must not absorb it."""

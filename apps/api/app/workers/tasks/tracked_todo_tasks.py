@@ -42,7 +42,6 @@ from app.constants.todos import (
     LOCK_TTL_SECONDS,
     MAX_HOLD_CHECKS,
     MAX_RETRY_ATTEMPTS,
-    OPEN_STATE_REPAIR_CHECK,
     PAUSED_RUN_RECHECK,
     RETRY_BACKOFF,
     RUN_LOCK_KEY,
@@ -86,7 +85,7 @@ from app.services.notification_service import notification_service
 from app.services.quiet_hours import get_quiet_hours, message_class
 from app.services.todo_activity import record_todo_activity
 from app.services.todos.inbox_desk import with_desk_notes
-from app.services.todos.open_state import wake_budget_update
+from app.services.todos.open_state import parked_check_at, wake_budget_update
 from app.services.tracked_todo_service import tracked_todo_service
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.triggers.todo_trigger_window import (
@@ -662,7 +661,7 @@ async def _settle_one_shot_run(woke: TodoDocument) -> bool:
         log.warning("tracked_todo.unanswered_hold_closed", todo_id=woke.id)
         return True
     park = settlement is Settlement.PARK_AS_UNPLANNED
-    next_check = datetime.now(UTC) + OPEN_STATE_REPAIR_CHECK if park else None
+    next_check = parked_check_at(woke.id, datetime.now(UTC)) if park else None
     update = (
         TodoUpdate(
             gaia_retry_count=0,

@@ -123,6 +123,8 @@ MAX_REASKS: Final[int] = 1
 MAX_HOLD_CHECKS: Final[int] = 3
 # When a run ends with no next step even after being sent back, code sets one this far out.
 OPEN_STATE_REPAIR_CHECK: Final[timedelta] = timedelta(days=1)
+# Spread of those code-set checks, so todos parked in the same minute don't re-fire in it.
+OPEN_STATE_REPAIR_SPREAD: Final[timedelta] = timedelta(hours=1)
 # How soon a parent waiting on its sub-todos runs after one of them completes.
 SUB_TODO_PARENT_WAKE_DELAY: Final[timedelta] = timedelta(seconds=30)
 
