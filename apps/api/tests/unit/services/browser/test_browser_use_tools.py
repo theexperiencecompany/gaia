@@ -437,3 +437,10 @@ async def test_a_done_with_nothing_required_left_empty_or_no_success_claim_runs(
 
     assert len(browser_use.calls) == 1
     assert asked.reasons == []
+
+
+def test_the_run_offers_no_file_writing_actions_but_keeps_reading_one_back() -> None:
+    offered = GaiaTools(fill_required=_lets_done_stand).registry.registry.actions
+
+    assert offered.keys().isdisjoint({"write_file", "replace_file", "save_as_pdf"})
+    assert {"read_file", "upload_file", "extract"} <= offered.keys()

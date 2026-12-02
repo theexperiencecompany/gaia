@@ -55,3 +55,10 @@ def test_the_slot_lease_outlives_two_missed_heartbeats() -> None:
 def test_the_human_checks_leave_a_forms_next_page_to_the_run() -> None:
     """Regression: the agent took a multi-page form's Next for the submit and stopped (conv 5a9dac9f)."""
     assert "Next, Continue" in BROWSER_HUMAN_CHECKS
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_the_human_checks_never_let_a_choice_be_invented() -> None:
+    """Regression: a required Stage dropdown got Pre-seed with nothing in the task saying so."""
+    assert "a dropdown option, radio button or checkbox" in BROWSER_HUMAN_CHECKS
