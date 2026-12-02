@@ -122,6 +122,7 @@ class LaneConfig(TypedDict):
     model: str | None
     reasoning: OpenRouterReasoning | None
     provider_pin: OpenRouterModelKwargs | None
+    # Derived from model on every read; still written so an older worker can read the lane.
     max_input_tokens: int
 
 
@@ -297,8 +298,8 @@ LLM_CHUNK_IDLE_DEADLINE_SECONDS = 60
 DEFAULT_LLM_TEMPERATURE = 0.1
 
 # Context window of the default model, in input tokens; update whenever
-# DEFAULT_MODEL_NAME changes. Middleware built at graph-build time keeps
-# fractional triggers denominated in THIS window even under a different model.
+# DEFAULT_MODEL_NAME changes. Summarization and compaction measure a run against
+# it capped at the run's model price tier (model_pricing.input_token_budget).
 DEFAULT_MAX_TOKENS = 1_000_000
 # Changing the default model is high blast radius: update DEFAULT_MAX_TOKENS
 # (else fractional-token middleware fails to build) and add a MODEL_PRICING entry.

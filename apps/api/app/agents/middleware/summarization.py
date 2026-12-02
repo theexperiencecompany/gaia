@@ -30,7 +30,7 @@ from langchain_core.messages import (
     get_buffer_string,
 )
 from langchain_core.messages.utils import count_tokens_approximately
-from langchain_core.runnables import RunnableConfig
+from langchain_core.runnables import RunnableConfig, ensure_config
 from langgraph.config import get_config
 from langgraph.runtime import Runtime
 
@@ -43,6 +43,7 @@ from app.agents.context.slots import (
 )
 from app.agents.core.delegation_window import running_turn_start
 from app.agents.llm.client import SILENT_LLM_CONFIG, with_llm_retry
+from app.agents.llm.lane import run_input_window
 from app.agents.middleware.runtime_adapter import GaiaAgentState
 from app.constants.log_tags import LogTag
 from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
@@ -293,6 +294,16 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         except Exception as e:
             log.error(f"{LogTag.AGENT} Archive failed", error_type=type(e).__name__)
         return None
+
+    def _get_profile_limits(self) -> int | None:
+        """Return the model's window, capped at the price tier of the model the current run calls.
+
+        The model here is the graph's: its profile cannot know which model a run's lane picked.
+        """
+        window = super()._get_profile_limits()
+        if window is None:
+            return None
+        return run_input_window(window, agent_configurable(ensure_config()))
 
     def should_fold(self, state: AgentState[object]) -> bool:
         """Return whether the context is large enough to summarize.
