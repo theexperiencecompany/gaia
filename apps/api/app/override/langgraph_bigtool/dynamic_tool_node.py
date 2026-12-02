@@ -31,6 +31,7 @@ from pydantic_core import ErrorDetails
 from app.agents.middleware.executor import MiddlewareExecutor
 from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.agents.tools.invocation import RecordingTool
+from app.config.sentry import tool_error_returned_to_model
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.llm import (
     TOOL_EXECUTION_TIMEOUT_SECONDS,
@@ -43,14 +44,19 @@ from shared.py.analytics.context import analytics_context
 ToolCallExecutor = Callable[[ToolCallRequest], Awaitable[ToolMessage | Command]]
 
 
+def returned_to_model(exc: BaseException) -> bool:
+    """Whether this node hands exc back to the model as a tool result; an interrupt must reach the runtime."""
+    return isinstance(exc, Exception) and not isinstance(exc, GraphBubbleUp)
+
+
 def format_tool_error(exc: Exception) -> str:
     """Uniform error text for a tool call that failed while running, including the exception type.
 
     Arguments are checked before the tool starts, so a ToolInvocationError here wraps a
     ValidationError the running tool raised: it reports that error, never a call that did not run.
     """
-    if isinstance(exc, GraphBubbleUp):
-        # ToolNode hands its wrapper's exceptions here unfiltered; an interrupt must reach the runtime.
+    if not returned_to_model(exc):
+        # ToolNode hands its wrapper's exceptions here unfiltered.
         raise exc
     cause = exc.source if isinstance(exc, ToolInvocationError) else exc
     return f"Error: {type(cause).__name__}: {cause}"
@@ -188,7 +194,11 @@ class DynamicToolNode(ToolNode):
         config: RunnableConfig,
     ) -> ToolMessage | Command | list[Command | ToolMessage]:
         """Run the parent ToolNode's own invocation, with the tool recording its call."""
-        return await super()._execute_tool_async(_recording(request), input_type, config)
+        returned = tool_error_returned_to_model.set(returned_to_model)
+        try:
+            return await super()._execute_tool_async(_recording(request), input_type, config)
+        finally:
+            tool_error_returned_to_model.reset(returned)
 
     def _execute_tool_sync(
         self,
@@ -197,7 +207,11 @@ class DynamicToolNode(ToolNode):
         config: RunnableConfig,
     ) -> ToolMessage | Command | list[Command | ToolMessage]:
         """Sync twin of _execute_tool_async."""
-        return super()._execute_tool_sync(_recording(request), input_type, config)
+        returned = tool_error_returned_to_model.set(returned_to_model)
+        try:
+            return super()._execute_tool_sync(_recording(request), input_type, config)
+        finally:
+            tool_error_returned_to_model.reset(returned)
 
     async def _run_tool_call(
         self, request: ToolCallRequest, execute: ToolCallExecutor
