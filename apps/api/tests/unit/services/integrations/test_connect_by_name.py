@@ -425,6 +425,8 @@ async def test_a_toolkit_needing_admin_credentials_asks_for_a_server_url_on_clou
     outcome = await connect_by_name(USER_ID, "Splitwise")
 
     assert outcome.kind is ConnectKind.NEEDS_SERVER_URL
+    assert outcome.integration_name == "Splitwise"
+    assert outcome.message.startswith("Splitwise ")
     assert "official MCP server endpoint" in outcome.message
     assert "ask the user for the link" in outcome.message
     assert "managed app" not in outcome.message
