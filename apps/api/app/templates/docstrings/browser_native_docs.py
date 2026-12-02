@@ -72,7 +72,9 @@ need the user.
 
 BROWSER_SUBMIT = """
 Click a final step (submit, send, pay, agree to terms, delete) once the user
-approves it. Call it only after every field is filled and checked. index is the
+approves it. Call it only for an element browser_act refused as final, after
+every field is filled and checked; signing in, Next, Search and every other
+click go through browser_act, which never asks the user. index is the
 element's number in the latest snapshot and label its exact text there; if the
 page changed and the element no longer reads label, nothing is clicked. why says
 in one plain sentence what clicking it does, naming any value you guessed
