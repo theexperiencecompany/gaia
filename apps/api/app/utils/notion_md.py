@@ -24,6 +24,7 @@ from app.models.integrations.notion_blocks import (
     NotionTableRow,
     NotionTextContent,
     NotionTextRun,
+    NotionTranscriptionContent,
 )
 
 # =============================================================================
@@ -203,7 +204,7 @@ def _plain_caption(content: NotionBlockContent) -> str:
 
 
 def _block_content(block: NotionBlock) -> NotionBlockContent:
-    return block.content or NotionBlockContent()
+    return block.content_as(NotionBlockContent) or NotionBlockContent()
 
 
 def _parsed_rich_text(block: NotionBlock) -> str:
@@ -234,11 +235,12 @@ def _render_equation(block: NotionBlock, _list_number: int | None) -> str:
 
 def _render_file_like(block: NotionBlock, _list_number: int | None) -> str:
     """Render a video, file or pdf block."""
-    if not block.content:
+    content = block.content_as(NotionBlockContent)
+    if not content:
         return ""
     title = block.type
-    caption = _plain_caption(block.content)
-    link = _file_link(block.content)
+    caption = _plain_caption(content)
+    link = _file_link(content)
     title = caption.strip() or (link.split("/")[-1] if "/" in link else title)
     return _link(title, link)
 
@@ -265,6 +267,11 @@ def _render_child_page(block: NotionBlock, _list_number: int | None) -> str:
 def _render_child_database(block: NotionBlock, _list_number: int | None) -> str:
     title = _block_content(block).title
     return _heading2(title if title is not None else "child_database")
+
+
+def _render_transcription(block: NotionBlock, _list_number: int | None) -> str:
+    content = block.content_as(NotionTranscriptionContent) or NotionTranscriptionContent()
+    return _heading2(rich_text_to_markdown(content.title))
 
 
 def _render_table(_block: NotionBlock, _list_number: int | None) -> str:
@@ -335,6 +342,7 @@ _BLOCK_RENDERERS: dict[str, Callable[[NotionBlock, int | None], str]] = {
     "link_to_page": _render_link_like,
     "child_page": _render_child_page,
     "child_database": _render_child_database,
+    "transcription": _render_transcription,
     "table": _render_table,
     "table_row": _render_table_row,
     "code": _render_code,

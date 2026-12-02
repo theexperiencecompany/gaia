@@ -834,6 +834,37 @@ class TestBlockToMarkdown:
         }
         assert block_to_markdown(_block(block)) == "## child_database"
 
+    @pytest.mark.regression
+    def test_transcription_renders_its_rich_text_title(self) -> None:
+        """Regression for GAIA-BACKEND-474: a meeting-notes block's title is rich text, not a string."""
+        block = {
+            "type": "transcription",
+            "has_children": True,
+            "transcription": {
+                "status": "notes_ready",
+                "is_full_page": True,
+                "children": {
+                    "notes_block_id": "n1",
+                    "summary_block_id": "s1",
+                    "transcript_block_id": "t1",
+                },
+                "title": [
+                    {
+                        "type": "text",
+                        "plain_text": "Ana <> Raj ",
+                        "text": {"content": "Ana <> Raj "},
+                    },
+                    {
+                        "type": "mention",
+                        "plain_text": "2026-11-23T13:00:00.000-08:00",
+                        "annotations": {"bold": True},
+                        "mention": {"type": "date", "date": {"start": "2026-11-23"}},
+                    },
+                ],
+            },
+        }
+        assert block_to_markdown(_block(block)) == "## Ana <> Raj **2026-11-23T13:00:00.000-08:00**"
+
     def test_unknown_block_type_with_rich_text(self) -> None:
         """Unknown types fall through to the default rich_text extraction."""
         block = {
