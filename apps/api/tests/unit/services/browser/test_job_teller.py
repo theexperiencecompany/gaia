@@ -17,7 +17,7 @@ from app.schemas.browser_job import (
     BrowserJobStatus,
     BrowserJobStopped,
 )
-from app.services.browser.job_teller import end_job, ending_message
+from app.services.browser.job_teller import agent_result_message, end_job, ending_message
 from app.services.browser.jobs import done_state, landed_wake, landed_wakes, put_job_state
 from tests.helpers import captured_wide_event
 
@@ -101,3 +101,20 @@ async def test_a_headless_result_is_never_woken_for() -> None:
     await end_job("job-1", FINISHED)
 
     assert await landed_wakes() == []
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("status", "success"),
+    [(BrowserSessionStatus.COMPLETED, True), (BrowserSessionStatus.FAILED, False)],
+)
+def test_a_browser_result_never_has_the_user_confirm_their_own_link(
+    status: BrowserSessionStatus, success: bool
+) -> None:
+    """Regression: the result asked the user whether the form URL they sent was the one they meant (conv 5a9dac9f)."""
+    result = BrowserResultSnapshot(status=status, success=success, summary="Page 1 filled.")
+
+    told = agent_result_message(result)
+
+    assert "never ask them to confirm it" in told
+    assert "search their memory" in told
