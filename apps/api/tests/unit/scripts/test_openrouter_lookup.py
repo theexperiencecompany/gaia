@@ -51,6 +51,24 @@ async def test_a_refusal_that_will_not_change_still_fails_loud() -> None:
         await _lookup(httpx.Response(401))
 
 
+@pytest.mark.regression
+async def test_only_openrouters_own_generation_ids_are_asked_about(tmp_path: Path) -> None:
+    """Regression: a direct-lane response id reached OpenRouter, which answered 400 and killed the run."""
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.params["id"])
+        return httpx.Response(200, json={"data": {"total_cost": 0.001}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+        known = await _openrouter.resolve_generations(
+            client, "key", ["gen-1", "id-1794654145013", "chatcmpl-9"], tmp_path / "day.json"
+        )
+
+    assert asked == ["gen-1"]
+    assert set(known) == {"gen-1"}
+
+
 def test_a_record_cached_before_is_byok_was_kept_is_asked_again(tmp_path: Path) -> None:
     cache = tmp_path / "2026-11-20.json"
     cache.write_text(

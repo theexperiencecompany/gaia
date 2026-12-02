@@ -23,6 +23,9 @@ from shared.py.wide_events import log
 OPENROUTER_URL = "https://openrouter.ai/api/v1/generation"
 _LOOKUP_CONCURRENCY = 5
 _LOOKUP_ATTEMPTS = 4
+# Every generation id OpenRouter issues opens with this; the ledger also keeps other
+# lanes' response ids (a direct OpenAI call's), which OpenRouter answers with a 400.
+OPENROUTER_GENERATION_ID_PREFIX = "gen-"
 # Answers that say "ask again later": OpenRouter's own request timeout and rate limit.
 _RETRY_LATER_STATUSES = frozenset({408, 429})
 
@@ -142,9 +145,13 @@ async def resolve_generations(
     generation_ids: Iterable[str],
     cache_path: Path,
 ) -> dict[str, GenerationRecord | None]:
-    """Resolve every generation id in calls, reusing the day's cache file."""
+    """Resolve every OpenRouter generation id in calls, reusing the day's cache file.
+
+    An id another lane issued is not OpenRouter's to price, so it is never asked about.
+    """
     known = _read_cache(cache_path)
-    todo = sorted({gid for gid in generation_ids if gid} - set(known))
+    ours = {gid for gid in generation_ids if gid.startswith(OPENROUTER_GENERATION_ID_PREFIX)}
+    todo = sorted(ours - set(known))
     if not todo:
         return known
     gate = asyncio.Semaphore(_LOOKUP_CONCURRENCY)
