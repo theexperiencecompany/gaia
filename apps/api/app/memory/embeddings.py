@@ -15,11 +15,13 @@ threading.Lock (not asyncio.Lock) since loading happens inside asyncio.to_thread
 
 import asyncio
 from collections.abc import Awaitable
+import contextlib
 import os
 from pathlib import Path
 import threading
 import time
 from typing import TypeVar, cast
+import weakref
 
 from fastembed import TextEmbedding
 from fastembed.rerank.cross_encoder import TextCrossEncoder
@@ -29,6 +31,7 @@ from pydantic import BaseModel
 from app.constants.memory import (
     BAKED_MODELS_DIR,
     EMBEDDING_MODEL_NAME,
+    EMBEDDING_SIDECAR_BACKGROUND_CONCURRENCY,
     EMBEDDING_SIDECAR_INTERACTIVE_TIMEOUT_SECONDS,
     EMBEDDING_SIDECAR_MAX_BATCH_CHARS,
     EMBEDDING_SIDECAR_MAX_BATCH_TEXTS,
@@ -63,6 +66,11 @@ _reranker_lock = threading.Lock()
 # pooled connections from an old loop are unusable in the new one.
 _http_client: tuple[asyncio.AbstractEventLoop, httpx.AsyncClient] | None = None
 _http_client_lock = threading.Lock()
+
+# Per loop for the same reason: an asyncio.Semaphore binds to the loop it first waits on.
+_background_slots: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
+    weakref.WeakKeyDictionary()
+)
 
 _T = TypeVar("_T")
 _ResponseT = TypeVar("_ResponseT", bound=BaseModel)
@@ -268,6 +276,16 @@ async def _post_with_retry(
     return await client.post(url, json=request.model_dump(), timeout=timeout)
 
 
+def _background_slot() -> asyncio.Semaphore:
+    """Return the running loop's bound on in-flight background sidecar calls."""
+    loop = asyncio.get_running_loop()
+    slots = _background_slots.get(loop)
+    if slots is None:
+        slots = asyncio.Semaphore(EMBEDDING_SIDECAR_BACKGROUND_CONCURRENCY)
+        _background_slots[loop] = slots
+    return slots
+
+
 def _call_budget(interactive: bool) -> tuple[int, float]:
     """(retries, timeout_seconds) for a sidecar call by path criticality."""
     if interactive:
@@ -282,11 +300,13 @@ async def _sidecar_post(
     *,
     interactive: bool = False,
 ) -> _ResponseT:
+    """POST to the sidecar; a background call waits for this process's slot, an interactive one never does."""
     retries, timeout = _call_budget(interactive)
     client = _get_http_client()
-    response = await _post_with_retry(
-        client, f"{_sidecar_url()}{path}", request, retries=retries, timeout=timeout
-    )
+    async with contextlib.nullcontext() if interactive else _background_slot():
+        response = await _post_with_retry(
+            client, f"{_sidecar_url()}{path}", request, retries=retries, timeout=timeout
+        )
     response.raise_for_status()
     return response_model.model_validate(response.json())
 

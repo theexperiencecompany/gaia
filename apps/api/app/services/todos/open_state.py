@@ -7,14 +7,16 @@ model; the worker repairs a run that ends without one.
 """
 
 from datetime import datetime, timedelta
+import zlib
 
 from app.constants.todos import (
-    BLOCKED_RUN_FIRST_CHECK,
+    CODE_SET_CHECK_SPREAD,
     MAX_HOLD_CHECK_AHEAD,
     MAX_HOLD_CHECKS,
     MAX_NEXT_CHECK_AHEAD,
     MAX_QUESTION_EXPIRY,
     MAX_REASKS,
+    OPEN_STATE_REPAIR_CHECK,
     NoReplyPlan,
     WaitingOn,
     WakeReason,
@@ -91,6 +93,18 @@ def next_check_limit(doc: TodoDocument) -> timedelta:
     return MAX_QUESTION_EXPIRY
 
 
+def spread_offset(todo_id: str) -> timedelta:
+    """Return this todo's stable share of CODE_SET_CHECK_SPREAD, added to any check time code picks."""
+    return timedelta(
+        seconds=zlib.crc32(todo_id.encode()) % int(CODE_SET_CHECK_SPREAD.total_seconds())
+    )
+
+
+def parked_check_at(todo_id: str, now: datetime) -> datetime:
+    """Return when code next looks at a todo it parked: a day out, spread per todo."""
+    return now + OPEN_STATE_REPAIR_CHECK + spread_offset(todo_id)
+
+
 def open_state_problems(doc: TodoDocument, now: datetime) -> list[str]:
     """Everything that keeps this todo from having a valid next step; empty when it has one."""
     if doc.completed or doc.pause_reason is not None:
@@ -151,7 +165,7 @@ def _question_problems(doc: TodoDocument) -> list[str]:
     return problems
 
 
-def blocked_wait(report: str, title: str, now: datetime) -> TodoUpdate:
+def blocked_wait(report: str, title: str, check_at: datetime) -> TodoUpdate:
     """Stop a recurring todo whose run is blocked on the user and hold on them, as a one-off question does.
 
     Its hold checks remind them up to MAX_HOLD_CHECKS times, then the todo closes unanswered.
@@ -164,7 +178,7 @@ def blocked_wait(report: str, title: str, now: datetime) -> TodoUpdate:
         default_action=None,
         hold_checks=0,
         gaia_retry_count=0,
-        scheduled_at=now + BLOCKED_RUN_FIRST_CHECK,
+        scheduled_at=check_at,
     )
 
 

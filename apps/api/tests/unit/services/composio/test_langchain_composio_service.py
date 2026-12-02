@@ -25,7 +25,7 @@ class TestObservabilityFailureDoesNotBreakTheToolCall:
             description="Send an email.",
             schema_params={},
             execute_tool=execute_tool,
-            keywords={},
+            renames={},
             toolkit="gmail",
         )
 
@@ -197,6 +197,90 @@ class TestReservedKeywordArguments:
         assert seen["pass"] == {"for": "inbox"}
 
 
+# Dropbox declares its team-member header as an argument; a hyphen is not legal in a Python name.
+HEADER_ARGUMENT_INPUT: dict[str, Any] = {
+    "type": "object",
+    "title": "AddFilePropertiesRequest",
+    "properties": {
+        "Dropbox-API-Select-User": {"type": "string"},
+        "path": {"type": "string"},
+    },
+    "required": ["path"],
+}
+
+
+class TestNonIdentifierArguments:
+    """Regression for GAIA-BACKEND-49D: a Composio argument named like a header must not stop the toolkit loading."""
+
+    def _wrap(self) -> tuple[StructuredTool, dict[str, Any]]:
+        seen: dict[str, Any] = {}
+
+        def execute_tool(slug: str, arguments: dict[Any, Any]) -> dict[Any, Any]:
+            seen.update(arguments)
+            return {"successful": True, "data": {}, "error": None}
+
+        schema = copy.deepcopy(HEADER_ARGUMENT_INPUT)
+        tool = make_composio_tool().model_copy(update={"input_parameters": schema})
+        return LangchainProvider().wrap_tool(tool, execute_tool), seen
+
+    @pytest.mark.regression
+    def test_the_agent_is_offered_a_python_name_for_the_header(self) -> None:
+        wrapped, _ = self._wrap()
+
+        assert set(wrapped.args) == {"Dropbox_API_Select_User", "path"}
+
+    @pytest.mark.regression
+    def test_composio_receives_the_header_under_its_own_name(self) -> None:
+        wrapped, seen = self._wrap()
+
+        wrapped.invoke({"Dropbox_API_Select_User": "dbmid:abc", "path": "/a.txt"})
+
+        assert seen["Dropbox-API-Select-User"] == "dbmid:abc"
+        assert seen["path"] == "/a.txt"
+        assert "Dropbox_API_Select_User" not in seen
+
+    def test_a_required_renamed_argument_stays_required(self) -> None:
+        schema = copy.deepcopy(HEADER_ARGUMENT_INPUT)
+        schema["required"] = ["Dropbox-API-Select-User", "path"]
+        tool = make_composio_tool().model_copy(update={"input_parameters": schema})
+        args_schema = LangchainProvider().wrap_tool(tool, lambda slug, arguments: {}).args_schema
+        assert isinstance(args_schema, type)
+        assert issubclass(args_schema, BaseModel)
+
+        assert sorted(args_schema.model_json_schema()["required"]) == [
+            "Dropbox_API_Select_User",
+            "path",
+        ]
+        with pytest.raises(ValidationError, match="Dropbox_API_Select_User"):
+            args_schema.model_validate({"path": "/a.txt"})
+
+    @pytest.mark.parametrize(
+        ("composio_name", "offered"),
+        [("$top", "top"), ("X-Request-Id", "X_Request_Id"), ("filter.", "filter")],
+    )
+    def test_a_name_with_illegal_edges_is_offered_without_them(
+        self, composio_name: str, offered: str
+    ) -> None:
+        schema = {
+            "type": "object",
+            "title": "ListRequest",
+            "properties": {composio_name: {"type": "string"}},
+        }
+        tool = make_composio_tool().model_copy(update={"input_parameters": schema})
+
+        assert set(LangchainProvider().wrap_tool(tool, lambda slug, arguments: {}).args) == {
+            offered
+        }
+
+    def test_a_renamed_argument_colliding_with_a_real_one_fails_loudly(self) -> None:
+        schema = copy.deepcopy(HEADER_ARGUMENT_INPUT)
+        schema["properties"]["Dropbox_API_Select_User"] = {"type": "string"}
+        tool = make_composio_tool().model_copy(update={"input_parameters": schema})
+
+        with pytest.raises(ValueError, match="Dropbox_API_Select_User"):
+            LangchainProvider().wrap_tool(tool, lambda slug, arguments: {})
+
+
 class TestWhatTheWrapperForwardsAndRecords:
     def _action_func(self, execute_tool: Any) -> Any:
         return LangchainProvider()._wrap_action(
@@ -204,7 +288,7 @@ class TestWhatTheWrapperForwardsAndRecords:
             description="Send an email.",
             schema_params={},
             execute_tool=execute_tool,
-            keywords={},
+            renames={},
             toolkit="gmail",
         )
 

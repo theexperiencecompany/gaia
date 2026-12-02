@@ -26,6 +26,7 @@ from app.services.conversation.work_log import (
     approvals_awaited_by,
     record_approval_requested,
     record_gaia_stop,
+    record_user_stop,
     record_work_carried,
     record_work_finished,
     record_work_started,
@@ -181,6 +182,21 @@ async def test_carried_work_with_no_cause_is_caused_by_everything_logged(rt: Run
     assert (await rt.entries())[-1].entry == WorkStarted(
         id="work:t1", task_id="t1", cause_through=2, cause_from=2, detached=True, exclusive=True
     )
+
+
+@pytest.mark.regression
+async def test_carried_work_in_an_empty_conversation_starts_and_a_later_stop_cancels_it(
+    rt: Runtime,
+) -> None:
+    # Sentry GAIA-BACKEND-49K: a playbook replay into a brand-new workflow conversation.
+    assert await record_work_carried(CONVERSATION, USER, "t1", detached=True, exclusive=True)
+    assert (await rt.entries())[-1].entry == WorkStarted(
+        id="work:t1", task_id="t1", cause_through=0, cause_from=0, detached=True, exclusive=True
+    )
+    assert await record_user_stop(CONVERSATION, USER, "s1") == WorkCancelled(
+        pending_task_ids=["t1"]
+    )
+    assert (await rt.log.state(CONVERSATION, USER)).work == ()
 
 
 async def test_carried_work_answering_a_cause_names_it(rt: Runtime) -> None:

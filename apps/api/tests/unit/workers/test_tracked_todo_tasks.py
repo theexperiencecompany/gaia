@@ -60,13 +60,14 @@ from app.agents.prompts.todo_prompts import (
     WAKE_REASON_TEXT,
 )
 from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
-from app.config.rate_limits import RateLimitPeriod
+from app.config.rate_limits import PRIMARY_METERED_FEATURE, RateLimitPeriod
 from app.constants import todos as todo_constants
 from app.constants.agents import TODO_REARM_TAG, TODO_WAKES_AGAIN_TAG
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.constants.todos import (
     ACTIVITY_PROMPT_TAIL_CHARS,
+    BLOCKED_RUN_FIRST_CHECK,
     CANVAS_PROMPT_MAX_CHARS,
     FAILED_LABEL,
     LOCK_DEFER_BACKOFF,
@@ -100,6 +101,7 @@ from app.models.conversation_log_models import ApprovalDecided, TodoReportForm
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.notification.details_models import TodoFailedNotification
 from app.models.notification.notification_models import (
+    NotificationRequest,
     NotificationSourceEnum,
     NotificationType,
     notification_id,
@@ -127,7 +129,9 @@ from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.workflow_models import TriggerType
 from app.services.briefing.run_times import inbox_desk_recurrence
 from app.services.hil.jev_client import decisions_url
+from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
+from app.services.todos import open_state
 from app.services.tracked_todo_service import starting_canvas, tracked_todo_service
 from app.services.triggers.batching import MAX_TRIGGER_BATCH_EVENTS
 from app.services.triggers.subscription_dispatch import dispatch_to_subscribed_todos
@@ -1024,6 +1028,32 @@ def _monthly_wall() -> CostBudgetExceededException:
     )
 
 
+_MELBOURNE = "Australia/Melbourne"
+
+
+def _wall(reset: datetime) -> CostBudgetExceededException:
+    return CostBudgetExceededException(
+        feature=TRIGGER_TODO_FEATURE_KEY,
+        reset_time=reset,
+        current_plan="pro",
+        message=_MONTHLY_STOP,
+        period=RateLimitPeriod.MONTH,
+    )
+
+
+class _NotifyOncePerId:
+    """notify's contract (tests/contracts/test_notifications_repository.py): a repeated id sends nothing."""
+
+    def __init__(self) -> None:
+        self.sent: list[NotificationRequest] = []
+        self._seen: set[str] = set()
+
+    async def __call__(self, request: NotificationRequest) -> None:
+        if request.id not in self._seen:
+            self._seen.add(request.id)
+            self.sent.append(request)
+
+
 class TestTriggeredExecutionGating:
     """The budget wall and the origin hand-off, on the retry helper."""
 
@@ -1035,11 +1065,13 @@ class TestTriggeredExecutionGating:
     def _origin() -> TriggerOrigin:
         return TriggerOrigin(subscription_id="sub-1", trigger_name="gmail_new_message")
 
-    async def _run(self, origin, budget=None):
+    async def _run(self, origin, budget=None, *, doc=None, tz="UTC", notify=None):
+        doc = doc or _doc()
+        notify = notify or AsyncMock()
         repo = MagicMock()
-        repo.get_by_id = AsyncMock(return_value=_doc())
+        repo.get_by_id = AsyncMock(return_value=doc)
         repo.update = AsyncMock()
-        repo.update_if_scheduled_at = AsyncMock(return_value=_doc())
+        repo.update_if_scheduled_at = AsyncMock(return_value=doc)
         via_agent = AsyncMock(return_value=None)
         budget = budget or AsyncMock()
         with (
@@ -1048,10 +1080,12 @@ class TestTriggeredExecutionGating:
             patch(f"{MODULE}._execute_on_executor", via_agent),
             patch(f"{MODULE}.enforce_cost_budget", budget),
             patch(f"{MODULE}._execute_on_executor", via_agent),
-            patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone="UTC"))),
+            patch.object(notification_service, "notify", notify),
+            patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone=tz))),
             _serving(_pool()),
         ):
             self.result = await _execute_todo_with_retry("todo-1", origin)
+        self.repo = repo
         return budget, via_agent
 
     async def test_a_triggered_run_the_monthly_wall_stops_skips_cleanly_naming_the_reset(
@@ -1077,10 +1111,82 @@ class TestTriggeredExecutionGating:
         assert budget.await_args.args[0] == OWNER_ID
         assert budget.await_args.kwargs["feature_key"] == TRIGGER_TODO_FEATURE_KEY
 
-    async def test_a_scheduled_run_is_not_charged_to_the_trigger_budget(self):
+    async def test_a_scheduled_run_takes_the_cost_wall_under_the_metered_feature(self):
         budget, _ = await self._run(None)
 
-        budget.assert_not_awaited()
+        budget.assert_awaited_once()
+        assert budget.await_args.args[0] == OWNER_ID
+        assert budget.await_args.kwargs["feature_key"] == PRIMARY_METERED_FEATURE
+
+    @pytest.mark.regression
+    async def test_a_scheduled_run_the_monthly_wall_stops_waits_for_the_reset_instead_of_running(
+        self, activity: AsyncMock
+    ):
+        """Regression: 119 capped scheduled runs a night each sent the stop text and were parked for tomorrow."""
+        repo_doc = _doc()
+        _, via_agent = await self._run(None, AsyncMock(side_effect=_monthly_wall()))
+
+        assert self.result == "walled:todo-1"
+        via_agent.assert_not_awaited()
+        assert (TodoActivityEvent.RUN_SKIPPED, f"skipped: {_MONTHLY_STOP}") in _recorded(activity)
+        ((expected, payload),) = _schedule_writes(self.repo)
+        assert expected is not None and abs(expected - repo_doc.scheduled_at) < timedelta(minutes=1)
+        reset = datetime(2099, 12, 1, tzinfo=UTC)
+        assert reset <= payload["scheduled_at"] < reset + timedelta(hours=1)
+
+    async def test_a_walled_recurring_run_moves_to_its_next_occurrence_in_the_owners_zone(self):
+        woke = _doc(recurrence="0 9 * * *", scheduled_at=datetime.now(UTC) - timedelta(minutes=1))
+        await self._run(None, AsyncMock(side_effect=_monthly_wall()), doc=woke, tz="Asia/Kolkata")
+
+        ((_, payload),) = _schedule_writes(self.repo)
+        next_run = payload["scheduled_at"].astimezone(KOLKATA)
+        assert (next_run.hour, next_run.minute) == (9, 0)
+
+    @pytest.mark.regression
+    async def test_a_capped_user_is_told_once_per_window_that_their_todos_are_paused(self):
+        """Regression: a capped user got the stop text once per todo run, 119 messages a morning."""
+        notify = _NotifyOncePerId()
+        # 13:00 UTC on Dec 2 is midnight on Dec 3 in Melbourne: the notice names the user's day.
+        first_window = datetime(2099, 12, 2, 13, 0, tzinfo=UTC)
+        next_window = datetime(2100, 1, 2, 13, 0, tzinfo=UTC)
+        for index in range(119):
+            woke = _doc(id=f"6af62a3a337c881f5e3c8{index:03d}")
+            await self._run(
+                None,
+                AsyncMock(side_effect=_wall(first_window)),
+                doc=woke,
+                tz=_MELBOURNE,
+                notify=notify,
+            )
+            assert len(notify.sent) == 1, (
+                f"after blocked run {index + 1}: {len(notify.sent)} notices"
+            )
+        other_owner = _doc(user_id="6812f0b3c9a14e2b7d5a91d0")
+        await self._run(
+            None,
+            AsyncMock(side_effect=_wall(first_window)),
+            doc=other_owner,
+            tz=_MELBOURNE,
+            notify=notify,
+        )
+        await self._run(
+            None, AsyncMock(side_effect=_wall(next_window)), tz=_MELBOURNE, notify=notify
+        )
+
+        assert len(notify.sent) == 3
+        first, other, renewed = notify.sent
+        assert other.user_id == "6812f0b3c9a14e2b7d5a91d0"
+        assert first.user_id == OWNER_ID
+        assert first.source is NotificationSourceEnum.USAGE_LIMIT
+        assert first.content.title == "Your tracked todos are paused"
+        assert "paused until December 3, when your allowance resets" in first.content.body
+        assert "paused until January 3, when your allowance resets" in renewed.content.body
+
+    async def test_a_wall_that_names_no_reset_fails_loudly_for_its_todo(self):
+        unnamed = CostBudgetExceededException(feature=TRIGGER_TODO_FEATURE_KEY, reset_time=None)
+
+        with pytest.raises(ValueError, match="todo todo-1 without naming when it lifts"):
+            await self._run(None, AsyncMock(side_effect=unnamed))
 
     async def test_the_origin_reaches_the_execution_dispatch(self):
         origin = self._origin()
@@ -1433,6 +1539,28 @@ class TestExecuteTodoWithRetrySuccess:
         # The park wrote the retry count with the schedule; no second write follows.
         repo.update.assert_not_awaited()
 
+    @pytest.mark.regression
+    async def test_todos_parked_together_are_spread_out_rather_than_refired_together(self) -> None:
+        """Regression: 119 todos parked in one minute re-fired together nightly, overloading the sidecar."""
+        finished = datetime(2026, 12, 1, 22, 0, 6, tzinfo=UTC)
+        checks: list[datetime] = []
+        for index in range(20):
+            woke = _doc(
+                id=f"6af62a3a337c881f5e3c86{index:02d}",
+                scheduled_at=finished - timedelta(seconds=6),
+                recurrence=None,
+                waiting_on=WaitingOn.EVENT,
+            )
+            with patch(f"{MODULE}.datetime", wraps=datetime) as clock:
+                clock.now.return_value = finished
+                _, repo, _ = await self._run(woke)
+            ((_, payload),) = _schedule_writes(repo)
+            checks.append(payload["scheduled_at"])
+
+        assert min(checks) >= finished + OPEN_STATE_REPAIR_CHECK
+        assert max(checks) - min(checks) >= timedelta(minutes=30)
+        assert len(set(checks)) == len(checks)
+
     async def test_a_one_shot_rescheduled_while_it_ran_keeps_that_schedule_unparked(
         self, repaired: AsyncMock
     ) -> None:
@@ -1597,16 +1725,31 @@ class TestExecuteTodoWithRetrySuccess:
             reply=ReplyOutcome.ANSWERED,
             blocked=True,
         )
-        result, repo, pool = await self._run(
-            _doc(scheduled_at=anchor, recurrence="35 9 * * 1-6"),
-            run=AsyncMock(return_value=finished),
-        )
+        with patch(
+            "app.services.todo_activity.record_todo_activity", AsyncMock(return_value=True)
+        ) as recorded:
+            result, repo, pool = await self._run(
+                _doc(scheduled_at=anchor, recurrence="35 9 * * 1-6"),
+                run=AsyncMock(return_value=finished),
+            )
 
         assert result == "blocked:todo-1"
+        assert repo.update_if_scheduled_at.await_args.args == ("todo-1", OWNER_ID)
         ((expected, payload),) = _schedule_writes(repo)
         assert expected == anchor
         next_check = payload.pop("scheduled_at")
-        assert next_check > datetime.now(UTC)
+        first_check = datetime.now(UTC) + BLOCKED_RUN_FIRST_CHECK
+        assert first_check - timedelta(minutes=1) < next_check <= first_check
+        by = "by GAIA, after a run only you or the GAIA team can unblock"
+        assert [c.args for c in recorded.await_args_list] == [
+            (
+                "todo-1",
+                OWNER_ID,
+                TodoActivityEvent.SCHEDULED,
+                f"run at {next_check.isoformat()}, {by}",
+            ),
+            ("todo-1", OWNER_ID, TodoActivityEvent.RECURRENCE_CHANGED, f"no longer repeats, {by}"),
+        ]
         assert payload == {
             "recurrence": None,
             "waiting_on": WaitingOn.USER,
@@ -1619,6 +1762,26 @@ class TestExecuteTodoWithRetrySuccess:
         pool.enqueue_job.assert_awaited_once_with(
             "execute_tracked_todo", "todo-1", **_scheduled(next_check), _defer_until=next_check
         )
+
+    async def test_a_blocked_run_with_no_report_asks_under_the_todos_title(self):
+        finished = FinishedTodoRun(
+            run_id="run-1",
+            todo_id="todo-1",
+            user_id=OWNER_ID,
+            conversation_id="conv-1",
+            trigger_type=TriggerType.SCHEDULED_TODO,
+            report_form=TodoReportForm.WRITE_UP,
+            result_text="",
+            write_up="",
+            reply=ReplyOutcome.ANSWERED,
+            blocked=True,
+        )
+        doc = _doc(recurrence="daily", scheduled_at=datetime.now(UTC) - timedelta(minutes=1))
+
+        _result, repo, _pool = await self._run(doc, run=AsyncMock(return_value=finished))
+
+        ((_expected, payload),) = _schedule_writes(repo)
+        assert payload["question"] == doc.title
 
     async def test_a_recurring_run_that_was_not_blocked_keeps_its_recurrence(self):
         anchor = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=1)
@@ -3196,7 +3359,7 @@ class TestOneRunPerOccurrence:
         (parked_job,) = await _queued(queue)
         assert parked_job.job_id != moved_job.job_id
         assert row.doc.waiting_on is WaitingOn.UNPLANNED
-        assert row.doc.scheduled_at == moved + OPEN_STATE_REPAIR_CHECK
+        assert row.doc.scheduled_at == open_state.parked_check_at("todo-1", moved)
 
     async def test_a_trigger_retry_landing_on_a_scheduled_run_keeps_its_own_job(self, queue):
         """A triggered retry is no scheduled occurrence, so that occurrence's job id must not absorb it."""
