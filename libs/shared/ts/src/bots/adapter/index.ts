@@ -7,7 +7,8 @@
  *
  * @module
  */
-export { BaseBotAdapter, type OutboundFile } from "./base";
+export { BaseBotAdapter } from "./base";
 export { BotServer } from "./base-server";
+export type { OutboundFile } from "./outbound-delivery";
 export { runBotProcess } from "./process-lifecycle";
 export { richMessageToMarkdown } from "./rich-renderer";
