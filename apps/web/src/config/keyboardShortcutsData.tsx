@@ -87,20 +87,12 @@ const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
     icon: <Calendar03Icon width={16} height={16} />,
   },
   {
-    id: "goto_todos",
+    id: "goto_tasks",
     keys: "g>t",
-    description: "Go to Todos",
+    description: "Go to Tasks",
     category: "navigation",
-    path: "/todos",
+    path: "/tasks",
     icon: <CheckListIcon width={16} height={16} />,
-  },
-  {
-    id: "goto_workflows",
-    keys: "g>w",
-    description: "Go to Workflows",
-    category: "navigation",
-    path: "/workflows",
-    icon: <ZapIcon width={16} height={16} />,
   },
   {
     id: "goto_chats",

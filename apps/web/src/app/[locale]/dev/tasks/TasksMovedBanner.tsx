@@ -1,0 +1,43 @@
+"use client";
+
+import { Cancel01Icon } from "@icons";
+
+import { GaiaButton } from "@/components/shared/GaiaButton";
+import { useStoredFlag } from "@/hooks/ui/useStoredFlag";
+
+const DISMISSED_KEY = "tasks:moved-banner-dismissed";
+
+/** Tells people who used Todos or Workflows where they went, until they dismiss it. */
+export default function TasksMovedBanner() {
+  const [isDismissed, dismiss] = useStoredFlag(DISMISSED_KEY);
+  if (isDismissed) return null;
+
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-3 rounded-xl bg-zinc-900 py-2.5 pl-4 pr-2.5"
+    >
+      <div className="min-w-0 flex-1 py-1">
+        <p className="text-[15px] font-medium leading-6 text-zinc-100">
+          Todos and Workflows are now Tasks
+        </p>
+        <p className="text-[13px] leading-5 text-zinc-400">
+          Everything you had is here. To-dos are on your plate; workflows and
+          todos GAIA tracks are on GAIA's.
+        </p>
+      </div>
+      <GaiaButton
+        isIconOnly
+        size="sm"
+        variant="quiet"
+        tone="faint"
+        hoverTone="bright"
+        aria-label="Dismiss"
+        onPress={dismiss}
+        className="size-9 min-w-9"
+      >
+        <Cancel01Icon className="size-4" />
+      </GaiaButton>
+    </div>
+  );
+}

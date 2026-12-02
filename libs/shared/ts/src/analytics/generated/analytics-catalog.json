@@ -4821,9 +4821,8 @@
           "destination": {
             "enum": [
               "/dashboard",
-              "/todos",
+              "/tasks",
               "/integrations",
-              "/workflows",
               "/c"
             ],
             "title": "Destination",
@@ -4834,7 +4833,6 @@
               "Home",
               "Tasks",
               "Integrations",
-              "Workflows",
               "Chats"
             ],
             "title": "Label",

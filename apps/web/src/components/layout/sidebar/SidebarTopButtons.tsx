@@ -1,16 +1,15 @@
 "use client";
 
 import type { EventProperties } from "@gaia/shared/analytics/events";
-import { Tooltip } from "@heroui/react";
+import { Chip, Tooltip } from "@heroui/react";
 import {
   // Calendar03Icon, // Temporarily disabled
   CheckListIcon,
   ConnectIcon,
   Home11Icon,
   MessageMultiple02Icon,
-  ZapIcon,
 } from "@icons";
-import React from "react";
+import React, { useEffect } from "react";
 import { ChevronLeft } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { ShortcutKeysDisplay } from "@/config/keyboardShortcuts";
@@ -20,6 +19,7 @@ import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
 import { useProMonthlyPlan } from "@/features/pricing/hooks/useProMonthlyPlan";
 import { toMajorUnits } from "@/features/pricing/utils/money";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
+import { useStoredFlag } from "@/hooks/ui/useStoredFlag";
 import { usePathname } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
@@ -31,7 +31,12 @@ interface SidebarButton {
   route: SidebarNavigation["destination"];
   icon: React.JSX.Element;
   label: SidebarNavigation["label"];
+  /** Shows a "New" chip until the user has opened the page once. */
+  isNew?: boolean;
 }
+
+const TASKS_ROUTE = "/tasks";
+const TASKS_OPENED_KEY = "tasks:nav-opened";
 
 const buttonData: SidebarButton[] = [
   {
@@ -40,19 +45,15 @@ const buttonData: SidebarButton[] = [
     label: "Home",
   },
   {
-    route: "/todos",
+    route: TASKS_ROUTE,
     icon: <CheckListIcon />,
     label: "Tasks",
+    isNew: true,
   },
   {
     route: "/integrations",
     icon: <ConnectIcon />,
     label: "Integrations",
-  },
-  {
-    route: "/workflows",
-    icon: <ZapIcon />,
-    label: "Workflows",
   },
   {
     route: "/c",
@@ -68,6 +69,11 @@ export default function SidebarTopButtons() {
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
   // Self-host instances have no billing — the promo makes no sense there.
   const billingHidden = !useDeployment().bills;
+  const [hasOpenedTasks, markTasksOpened] = useStoredFlag(TASKS_OPENED_KEY);
+  const isOnTasks = pathname === TASKS_ROUTE;
+  useEffect(() => {
+    if (isOnTasks) markTasksOpened();
+  }, [isOnTasks, markTasksOpened]);
 
   const price = monthlyPlan
     ? toMajorUnits(monthlyPlan.amount, monthlyPlan.currency)
@@ -118,7 +124,7 @@ export default function SidebarTopButtons() {
       )}
 
       <div className="flex w-full flex-col gap-0.5">
-        {buttonData.map(({ route, icon, label }) => {
+        {buttonData.map(({ route, icon, label, isNew }) => {
           const shortcut = getNavigationShortcut(route);
 
           return (
@@ -150,6 +156,11 @@ export default function SidebarTopButtons() {
                     <span className="w-[calc(100%-45px)] max-w-[200px] truncate text-left">
                       {label}
                     </span>
+                    {isNew && !hasOpenedTasks && (
+                      <Chip size="sm" variant="soft" color="success">
+                        New
+                      </Chip>
+                    )}
                   </div>
                 </LinkButton>
                 <Tooltip.Content placement="right" offset={1} showArrow>

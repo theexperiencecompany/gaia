@@ -10,9 +10,6 @@ import {
   useState,
 } from "react";
 import RightSidebarPanel from "@/components/layout/sidebar/RightSidebarPanel";
-import RightSidebarSlot, {
-  RightSidebarSlotProvider,
-} from "@/components/layout/sidebar/RightSidebarSlot";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { toast } from "@/lib/toast";
@@ -25,6 +22,7 @@ import type { AskAnswer } from "./TaskAsk";
 import TaskPanel from "./TaskPanel";
 import TaskRow from "./TaskRow";
 import TaskSection from "./TaskSection";
+import TasksMovedBanner from "./TasksMovedBanner";
 import { type Assignee, isRepeating, needOf, type Task } from "./taskModel";
 
 /** Soonest first: overdue, today, upcoming, then tasks with no date. */
@@ -335,125 +333,124 @@ function TasksDemo() {
   );
 
   return (
-    <RightSidebarSlotProvider>
-      <SelectedTask.Provider value={opened?.id}>
-        <div className="dark relative flex h-dvh w-full bg-primary-bg text-zinc-100 selection:bg-[#00364b] selection:text-accent">
-          <main className="min-w-0 flex-1 overflow-y-auto">
-            <div className="mx-auto w-full max-w-[46rem] space-y-11 px-5 pb-32 pt-16">
-              <div className="flex items-center justify-between px-2">
-                <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em] text-white">
-                  Tasks
-                </h1>
-                <div className="flex items-center gap-1">
-                  <LinkButton
-                    href={EXPLORE_PATH}
-                    size="sm"
-                    variant="quiet"
-                    tone="muted"
-                    hoverTone="bright"
-                  >
-                    Explore
-                  </LinkButton>
-                  <NewTaskButton onPick={startNew} />
-                </div>
-              </div>
-
-              {needsYou.length > 0 && (
-                <TaskSection
-                  id="needs-you"
-                  title="Needs you"
-                  count={needsYou.length}
-                  urgent
+    <SelectedTask.Provider value={opened?.id}>
+      <div className="dark relative flex h-full w-full bg-primary-bg text-zinc-100 selection:bg-[#00364b] selection:text-accent">
+        <main className="min-w-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-[46rem] space-y-11 px-5 pb-32 pt-16">
+            <div className="flex items-center justify-between px-2">
+              <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em] text-white">
+                Tasks
+              </h1>
+              <div className="flex items-center gap-1">
+                <LinkButton
+                  href={EXPLORE_PATH}
+                  size="sm"
+                  variant="quiet"
+                  tone="muted"
+                  hoverTone="bright"
                 >
-                  <Rows
-                    tasks={needsYou}
-                    all={tasks}
-                    onToggleDone={toggleDone}
-                    onOpen={open}
-                  />
-                </TaskSection>
-              )}
-
-              {tasks.length === 0 && !creating ? (
-                <p className="px-2 text-[15px] leading-6 text-zinc-500">
-                  No tasks yet. Add one for yourself, or hand one to GAIA.
-                </p>
-              ) : (
-                <>
-                  <OwnerSection
-                    id="mine"
-                    title="On your plate"
-                    emptyLine="Nothing on your plate."
-                    tasks={mine}
-                    all={tasks}
-                    onToggleDone={toggleDone}
-                    onOpen={open}
-                    onNew={() => startNew("you")}
-                    draftRow={
-                      creating === "you" && (
-                        <NewTodoRow
-                          onCreate={(title) => {
-                            const task = { ...blankTask("you"), title };
-                            add(task);
-                            open(task);
-                          }}
-                          onDone={() => setCreating(null)}
-                        />
-                      )
-                    }
-                  />
-                  <OwnerSection
-                    id="gaia"
-                    title="On GAIA's plate"
-                    emptyLine="Nothing on GAIA's plate."
-                    tasks={gaias}
-                    all={tasks}
-                    splitRepeating
-                    onToggleDone={toggleDone}
-                    onOpen={open}
-                    onNew={() => startNew("gaia")}
-                  />
-                </>
-              )}
+                  Explore
+                </LinkButton>
+                <NewTaskButton onPick={startNew} />
+              </div>
             </div>
-          </main>
-          <RightSidebarSlot />
-        </div>
 
-        {(opened || creating === "gaia") && (
-          <RightSidebarPanel
-            mode="sidebar"
-            onClose={() => {
-              setOpenTask(null);
-              setCreating(null);
-            }}
-          >
-            {opened ? (
-              <TaskPanel
-                key={opened.id}
-                task={opened}
-                parent={tasks.find((task) => task.id === opened.parentId)}
-                childTasks={tasks.filter((task) => task.parentId === opened.id)}
-                onChange={replace}
-                onAnswer={answer}
-                onDelete={remove}
-                onOpen={open}
-                onAcceptOffer={acceptOffer}
-                isPublished={published.includes(opened.id)}
-                onPublish={() => publish(opened)}
-                onUnpublish={() => unpublish(opened)}
-              />
-            ) : (
-              <NewGaiaTask
-                onCreate={(task) => {
-                  add(task);
-                  open(task);
-                }}
-              />
+            <TasksMovedBanner />
+
+            {needsYou.length > 0 && (
+              <TaskSection
+                id="needs-you"
+                title="Needs you"
+                count={needsYou.length}
+                urgent
+              >
+                <Rows
+                  tasks={needsYou}
+                  all={tasks}
+                  onToggleDone={toggleDone}
+                  onOpen={open}
+                />
+              </TaskSection>
             )}
-          </RightSidebarPanel>
-        )}
-      </SelectedTask.Provider>
-    </RightSidebarSlotProvider>
+
+            {tasks.length === 0 && !creating ? (
+              <p className="px-2 text-[15px] leading-6 text-zinc-500">
+                No tasks yet. Add one for yourself, or hand one to GAIA.
+              </p>
+            ) : (
+              <>
+                <OwnerSection
+                  id="mine"
+                  title="On your plate"
+                  emptyLine="Nothing on your plate."
+                  tasks={mine}
+                  all={tasks}
+                  onToggleDone={toggleDone}
+                  onOpen={open}
+                  onNew={() => startNew("you")}
+                  draftRow={
+                    creating === "you" && (
+                      <NewTodoRow
+                        onCreate={(title) => {
+                          const task = { ...blankTask("you"), title };
+                          add(task);
+                          open(task);
+                        }}
+                        onDone={() => setCreating(null)}
+                      />
+                    )
+                  }
+                />
+                <OwnerSection
+                  id="gaia"
+                  title="On GAIA's plate"
+                  emptyLine="Nothing on GAIA's plate."
+                  tasks={gaias}
+                  all={tasks}
+                  splitRepeating
+                  onToggleDone={toggleDone}
+                  onOpen={open}
+                  onNew={() => startNew("gaia")}
+                />
+              </>
+            )}
+          </div>
+        </main>
+      </div>
+
+      {(opened || creating === "gaia") && (
+        <RightSidebarPanel
+          mode="sidebar"
+          onClose={() => {
+            setOpenTask(null);
+            setCreating(null);
+          }}
+        >
+          {opened ? (
+            <TaskPanel
+              key={opened.id}
+              task={opened}
+              parent={tasks.find((task) => task.id === opened.parentId)}
+              childTasks={tasks.filter((task) => task.parentId === opened.id)}
+              onChange={replace}
+              onAnswer={answer}
+              onDelete={remove}
+              onOpen={open}
+              onAcceptOffer={acceptOffer}
+              isPublished={published.includes(opened.id)}
+              onPublish={() => publish(opened)}
+              onUnpublish={() => unpublish(opened)}
+            />
+          ) : (
+            <NewGaiaTask
+              onCreate={(task) => {
+                add(task);
+                open(task);
+              }}
+            />
+          )}
+        </RightSidebarPanel>
+      )}
+    </SelectedTask.Provider>
   );
 }

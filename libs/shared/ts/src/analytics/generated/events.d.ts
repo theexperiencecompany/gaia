@@ -957,8 +957,8 @@ export interface EventProperties {
     "href": "/pricing" | "https://docs.heygaia.io";
   };
   "navigation:sidebar_clicked": {
-    "destination": "/dashboard" | "/todos" | "/integrations" | "/workflows" | "/c";
-    "label": "Home" | "Tasks" | "Integrations" | "Workflows" | "Chats";
+    "destination": "/dashboard" | "/tasks" | "/integrations" | "/c";
+    "label": "Home" | "Tasks" | "Integrations" | "Chats";
   };
   "notes:created": {
     "actor": "user" | "agent";

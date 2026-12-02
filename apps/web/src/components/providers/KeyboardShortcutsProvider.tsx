@@ -100,8 +100,7 @@ export default function KeyboardShortcutsProvider({
 
   useHotkeys("g>d", () => routerRef.current.push("/dashboard"), HOTKEY_OPTIONS);
   useHotkeys("g>c", () => routerRef.current.push("/calendar"), HOTKEY_OPTIONS);
-  useHotkeys("g>t", () => routerRef.current.push("/todos"), HOTKEY_OPTIONS);
-  useHotkeys("g>w", () => routerRef.current.push("/workflows"), HOTKEY_OPTIONS);
+  useHotkeys("g>t", () => routerRef.current.push("/tasks"), HOTKEY_OPTIONS);
   useHotkeys(
     "g>h",
     () => {

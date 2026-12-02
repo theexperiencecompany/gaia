@@ -239,6 +239,7 @@
 @source "../../../hooks/ui/useModalKeyboardSubmit.ts";
 @source "../../../hooks/ui/usePlatform.ts";
 @source "../../../hooks/ui/usePlatformDetection.ts";
+@source "../../../hooks/ui/useStoredFlag.ts";
 @source "../../../hooks/ui/useWindowOrigin.ts";
 @source "../../../lib/api/client.ts";
 @source "../../../lib/api/errorCodes.ts";
@@ -952,6 +953,7 @@
 @source "../../[locale]/dev/tasks/demoWatchTasks.ts";
 @source "../../[locale]/dev/tasks/EventPane.tsx";
 @source "../../[locale]/dev/tasks/EventSettings.tsx";
+@source "../../[locale]/dev/tasks/layout.tsx";
 @source "../../[locale]/dev/tasks/MetaChip.tsx";
 @source "../../[locale]/dev/tasks/NewGaiaTask.tsx";
 @source "../../[locale]/dev/tasks/NewTask.tsx";
@@ -973,7 +975,9 @@
 @source "../../[locale]/dev/tasks/TaskRecord.tsx";
 @source "../../[locale]/dev/tasks/TaskRow.tsx";
 @source "../../[locale]/dev/tasks/TaskSection.tsx";
+@source "../../[locale]/dev/tasks/TasksMovedBanner.tsx";
 @source "../../[locale]/dev/tasks/TaskSubtasks.tsx";
+@source "../../[locale]/dev/tasks/useFocusAfterMenu.ts";
 @source "../../[locale]/dev/tasks/WatchIcon.tsx";
 @source "../../[locale]/dev/tasks/watchModel.ts";
 @source "../../[locale]/dev/tasks/WatchPane.tsx";
