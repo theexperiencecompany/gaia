@@ -16,6 +16,8 @@ from pathlib import Path
 import httpx
 from pydantic import BaseModel
 
+from app.constants.llm import OPENROUTER_BYOK_KEY
+from app.services.llm_metering import reported_spend
 from shared.py.wide_events import log
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/generation"
@@ -28,6 +30,26 @@ class GenerationRecord(BaseModel):
 
     total_cost: float = 0.0
     provider_name: str = "unknown"
+    is_byok: bool = False
+    upstream_inference_cost: float | None = None
+
+    def stated_spend(self) -> float | None:
+        """Return what the call cost us, by the one rule a live reply's usage is read by."""
+        return reported_spend(
+            {
+                "cost": self.total_cost,
+                OPENROUTER_BYOK_KEY: self.is_byok,
+                "cost_details": {"upstream_inference_cost": self.upstream_inference_cost},
+            }
+        )
+
+    @property
+    def spend(self) -> float:
+        """What the call cost us; _lookup_generation keeps no record that states none."""
+        spend = self.stated_spend()
+        if spend is None:
+            raise ValueError(f"OpenRouter generation record states no spend: {self!r}")
+        return spend
 
 
 class _Lookup(BaseModel):
@@ -64,6 +86,14 @@ async def _lookup_generation(
             response.raise_for_status()
             data = response.json().get("data")
             record = GenerationRecord.model_validate(data) if data else None
+            if record is not None and record.stated_spend() is None:
+                # A BYOK record without the upstream charge says only what OpenRouter's fee was.
+                log.warning(
+                    "[backfill] generation states no spend",
+                    error_type="openrouter_no_spend",
+                    generation_id=generation_id,
+                )
+                return _Lookup(resolved=True, record=None)
             return _Lookup(resolved=True, record=record)
     log.warning(
         "[backfill] generation lookup exhausted its retries",

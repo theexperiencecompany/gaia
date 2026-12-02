@@ -34,6 +34,7 @@ from app.constants.llm import PROVIDER_NAME_METADATA_KEY
 # Importing the package applies every patch, including this one and the
 # merge-idempotency patch the streamed value depends on.
 from app.patches import openrouter_provider_name_patch as _patch
+from app.services.llm_metering import extract_message_cost
 
 # Reusing the sibling suite's loopback wire rather than adding a third copy of
 # it; `tests/unit/helpers/` already cross-imports it the same way.
@@ -477,3 +478,65 @@ class TestStreaming:
         assert isinstance(merged, AIMessage)
         assert merged.content == "hello"
         assert merged.response_metadata["model_provider"] == "openrouter"
+
+
+# Live usage of a BYOK call (2026-12-02, openai/gpt-6-luna): OpenRouter charged nothing,
+# OpenAI billed our key the upstream_inference_cost.
+_BYOK_USAGE = {
+    "prompt_tokens": 9,
+    "completion_tokens": 5,
+    "total_tokens": 14,
+    "cost": 0,
+    "is_byok": True,
+    "cost_details": {
+        "upstream_inference_cost": 3.4e-06,
+        "upstream_inference_prompt_cost": 9e-07,
+        "upstream_inference_completions_cost": 2.5e-06,
+    },
+}
+
+
+def _byok_turn(usage: dict[str, Any]) -> list[str]:
+    return [*_turn(provider=UPSTREAM), _sse({**_chunk("", provider=UPSTREAM), "usage": usage})]
+
+
+class TestByokSpend:
+    @pytest.mark.regression
+    def test_a_byok_call_is_priced_at_what_the_upstream_billed(self) -> None:
+        """Regression: 49,230 BYOK calls booked $0, as only OpenRouter's own fee was read."""
+        with _ScriptedWire(_byok_turn(_BYOK_USAGE)) as wire:
+            merged = None
+            for chunk in _client(wire.base_url).stream("hi"):
+                merged = chunk if merged is None else merged + chunk
+
+        assert merged is not None
+        assert extract_message_cost(merged) == pytest.approx(3.4e-06)
+
+    def test_a_call_on_openrouters_key_is_priced_once_not_twice(self) -> None:
+        """Off BYOK, upstream_inference_cost repeats the charge already in cost (live: both 1.0321e-05)."""
+        usage = {
+            **_BYOK_USAGE,
+            "cost": 1.0321e-05,
+            "is_byok": False,
+            "cost_details": {
+                "upstream_inference_cost": 1.0321e-05,
+                "upstream_inference_prompt_cost": 7.21e-07,
+                "upstream_inference_completions_cost": 9.6e-06,
+            },
+        }
+        with _ScriptedWire(_byok_turn(usage)) as wire:
+            merged = None
+            for chunk in _client(wire.base_url).stream("hi"):
+                merged = chunk if merged is None else merged + chunk
+
+        assert merged is not None
+        assert extract_message_cost(merged) == pytest.approx(1.0321e-05)
+
+    def test_a_non_streamed_byok_call_carries_the_flag_too(self) -> None:
+        llm = _client("http://127.0.0.1:1/v1")
+        payload = _sdk_result(provider="OpenAI").model_dump(by_alias=True)
+        payload["usage"] = _BYOK_USAGE
+
+        result = llm._create_chat_result(payload)
+
+        assert extract_message_cost(result.generations[0].message) == pytest.approx(3.4e-06)
