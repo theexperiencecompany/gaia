@@ -6,12 +6,14 @@ from typing import Any, NotRequired, TypedDict, TypeVar, Unpack, cast
 
 from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorCollection
+from pydantic import BaseModel, ConfigDict, Field
 from pymongo.errors import OperationFailure
 
 from app.constants.auth import InstanceRole
 from app.constants.briefing import PENDING_BRIEF_ITEM_RETENTION_SECONDS
 from app.constants.browser import BROWSER_PROFILE_TTL_SECONDS
 from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.desk_buckets import EMAIL_VERDICT_TTL_SECONDS
 from app.constants.hil import TOOL_READ_ONLY_VERDICT_TTL
 from app.constants.log_tags import LogTag
@@ -95,16 +97,22 @@ class _DuplicateShapeGroup(TypedDict):
     ids: list[ObjectId]
 
 
-class _McpConfigProjection(TypedDict, total=False):
-    server_url: str | None
+SERVER_URL_BACKFILL_BATCH_SIZE = 500
 
 
-class _ServerUrlBackfillDoc(TypedDict):
+class _McpConfigProjection(BaseModel):
+    server_url: str | None = None
+
+
+class _ServerUrlBackfillRow(BaseModel):
     """The projection _backfill_custom_server_url_keys reads."""
 
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+    id: object = Field(alias="_id")
     integration_id: str
-    created_by: NotRequired[str | None]
-    mcp_config: NotRequired[_McpConfigProjection | None]
+    created_by: str | None = None
+    mcp_config: _McpConfigProjection | None = None
 
 
 class _SlugBackfillDoc(TypedDict):
@@ -1320,6 +1328,18 @@ CUSTOM_SERVER_URL_DEDUP_OPTIONS: IndexOptions = {
 }
 
 
+# One custom connector per creator and provider domain: the backstop behind define_connector's upsert.
+CUSTOM_CONNECTOR_DEDUP_KEYS: IndexKeys = [
+    ("created_by", 1),
+    ("connector_config.provider_domain", 1),
+]
+CUSTOM_CONNECTOR_DEDUP_OPTIONS: IndexOptions = {
+    "unique": True,
+    "name": "custom_connector_provider_unique",
+    "partialFilterExpression": {"source": "custom", "managed_by": MANAGED_BY_CONNECTOR},
+}
+
+
 async def _create_index_safe(
     collection: AsyncIOMotorCollection[DocumentT],
     keys: IndexKeys,
@@ -1517,6 +1537,11 @@ async def create_integration_indexes() -> None:
                 CUSTOM_SERVER_URL_DEDUP_KEYS,
                 **CUSTOM_SERVER_URL_DEDUP_OPTIONS,
             ),
+            _create_index_safe(
+                integrations_collection,
+                CUSTOM_CONNECTOR_DEDUP_KEYS,
+                **CUSTOM_CONNECTOR_DEDUP_OPTIONS,
+            ),
         )
 
         # Backfill slugs for existing public integrations that don't have one
@@ -1534,7 +1559,7 @@ async def create_integration_indexes() -> None:
 async def _backfill_custom_server_url_keys() -> None:
     """Populate the dedup key on custom integrations missing it.
 
-    First writer (by created_at) wins a contested key; losers stay keyless so
+    First writer (by _id) wins a contested key; losers stay keyless so
     they are excluded from the partial unique index — no data loss, and the
     index build can never fail on legacy duplicates. Keyless rows are still
     fully functional (found by id); only URL-dedup skips them.
@@ -1542,38 +1567,42 @@ async def _backfill_custom_server_url_keys() -> None:
     integrations_collection = get_async_collection("integrations")
     try:
         total_backfilled = 0
+        # Batches in _id order (insertion order, so the oldest row claims a key first): a row
+        # that stays keyless (no usable URL, a connector, a contested key's loser) is seen
+        # once, never re-queried.
+        last_id: object | None = None
         while True:
-            cursor = (
-                integrations_collection.find(
-                    {
-                        "source": "custom",
-                        "mcp_config.server_url_normalized": {"$exists": False},
-                    },
+            query: dict[str, object] = {
+                "source": "custom",
+                "mcp_config.server_url_normalized": {"$exists": False},
+            }
+            if last_id is not None:
+                query["_id"] = {"$gt": last_id}
+            raw_batch = (
+                await integrations_collection.find(
+                    query,
                     {
                         "integration_id": 1,
                         "created_by": 1,
                         "mcp_config.server_url": 1,
                     },
                 )
-                .sort("created_at", 1)
-                .limit(500)
+                .sort("_id", 1)
+                .to_list(SERVER_URL_BACKFILL_BATCH_SIZE)
             )
-            docs: list[_ServerUrlBackfillDoc] = cast(
-                list[_ServerUrlBackfillDoc], await cursor.to_list(length=500)
-            )
-            if not docs:
+            if not raw_batch:
                 break
-
-            for doc in docs:
-                mcp_config: _McpConfigProjection = doc.get("mcp_config") or {}
-                raw = mcp_config.get("server_url") or ""
-                key = dedup_server_url_key(raw)
+            batch = [_ServerUrlBackfillRow.model_validate(raw) for raw in raw_batch]
+            last_id = batch[-1].id
+            for doc in batch:
+                mcp_config = doc.mcp_config or _McpConfigProjection()
+                key = dedup_server_url_key(mcp_config.server_url or "")
                 if not key:
                     continue
                 claimed = await integrations_collection.find_one(
                     {
                         "source": "custom",
-                        "created_by": doc.get("created_by"),
+                        "created_by": doc.created_by,
                         "mcp_config.server_url_normalized": key,
                     },
                     {"_id": 1},
@@ -1581,7 +1610,7 @@ async def _backfill_custom_server_url_keys() -> None:
                 if claimed is not None:
                     continue
                 await integrations_collection.update_one(
-                    {"integration_id": doc["integration_id"]},
+                    {"integration_id": doc.integration_id},
                     {"$set": {"mcp_config.server_url_normalized": key}},
                 )
                 total_backfilled += 1
@@ -1679,6 +1708,12 @@ async def create_user_integration_indexes() -> None:
                 user_integrations_collection,
                 [("user_id", 1), ("status", 1)],
                 name="user_status",
+            ),
+            # Everyone who added one integration (user_ids_with_integration): equality, then the distinct key
+            _create_index_safe(
+                user_integrations_collection,
+                [("integration_id", 1), ("user_id", 1)],
+                name="integration_users",
             ),
         )
 

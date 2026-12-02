@@ -26,12 +26,14 @@ from app.agents.tools.execute.dispatch import (
 )
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.config.oauth_config import get_integration_by_id
+from app.constants.connectors import RUN_CONNECTOR_TOOL
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.models.execute_models import DispatchError, DispatchErrorKind
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed, ToolUsed
+from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 from tests.helpers import captured_wide_event
 
 MODULE = "app.agents.tools.execute.dispatch"
@@ -67,7 +69,7 @@ RECONNECT_PROMPT = "A reconnect button has been shown to the user."
 
 @pytest.fixture(autouse=True)
 def reconnect_prompt() -> Iterator[AsyncMock]:
-    """Stand in for the reconnect card; its copy is pinned in test_integration_checker."""
+    """Stand in for the reconnect card; its copy is pinned in test_connect_request."""
     with patch(
         "app.agents.tools.execute.account_choice.request_integration_connection",
         AsyncMock(return_value=RECONNECT_PROMPT),
@@ -1003,6 +1005,24 @@ class TestSuccessReporting:
         assert operation == "record_tool_output_shape"
         assert spawn.call_args.kwargs == {"tool_name": "GMAIL_SEND_EMAIL"}
 
+    async def test_a_tool_that_answers_in_plain_text_carries_no_artifact(self) -> None:
+        tool = _tool()
+        with (
+            patch(
+                f"{MODULE}.resolve_tool",
+                new=AsyncMock(return_value=ResolvedTool(tool.name, tool, is_integration=False)),
+            ),
+            patch(f"{MODULE}.capture"),
+        ):
+            result = await dispatch_tool(
+                user_id=USER_ID,
+                tool_name="GMAIL_SEND_EMAIL",
+                data={"recipient": "a@b.c", "subject": "hi"},
+                config=CONFIG,
+            )
+        assert result.ok is True
+        assert result.artifact is None
+
     async def test_an_honored_ticket_counts_as_an_ok_dispatch(self) -> None:
         before = _dispatched("ok")
         with patch(
@@ -1068,3 +1088,102 @@ class TestArgsValidation:
         assert error["msg"] == "Value error, title is blank"
         assert error["ctx"] == {"error": "title is blank"}
         assert "url" not in error
+
+
+class _RunConnectorArgs(BaseModel):
+    connector_id: str
+    argv: list[str]
+
+
+@pytest.mark.unit
+class TestSandboxConnectorWrites:
+    """A connector write asks the user, and a sandbox script has no one to ask."""
+
+    @pytest.fixture(autouse=True)
+    def gh_connector(self) -> Iterator[None]:
+        spec = make_connector_spec("cli")
+        doc = make_connector_doc("c-1", USER_ID, spec, name="GitHub CLI")
+        with stored_connectors(doc):
+            yield
+
+    async def _dispatch(
+        self, argv: list[str], *, integration_only: bool
+    ) -> tuple[ToolExecutionResult, MagicMock]:
+        tool = _tool(name=RUN_CONNECTOR_TOOL, schema=_RunConnectorArgs)
+        resolved = ResolvedTool(RUN_CONNECTOR_TOOL, tool, is_integration=True)
+        with (
+            patch(f"{MODULE}.resolve_tool", new=AsyncMock(return_value=resolved)),
+            patch(f"{MODULE}.capture"),
+        ):
+            result = await dispatch_tool(
+                user_id=USER_ID,
+                tool_name=RUN_CONNECTOR_TOOL,
+                data={"connector_id": "c-1", "argv": argv},
+                config=CONFIG,
+                space=ToolSpace(integration_only=integration_only),
+            )
+        return result, tool
+
+    async def test_a_write_from_a_sandbox_script_is_refused_before_it_runs(self) -> None:
+        result, tool = await self._dispatch(["pr", "create", "-t", "x"], integration_only=True)
+
+        assert result.ok is False
+        assert result.error == DispatchError(
+            kind=DispatchErrorKind.APPROVAL_REQUIRED,
+            detail=f"'{RUN_CONNECTOR_TOOL}' would change something, which needs the user's approval.",
+            hint="Make this call from the conversation with execute, where the user is asked first.",
+        )
+        tool.ainvoke.assert_not_awaited()
+
+    async def test_a_read_from_a_sandbox_script_runs(self) -> None:
+        result, tool = await self._dispatch(["api", "user"], integration_only=True)
+
+        assert result.ok is True
+        tool.ainvoke.assert_awaited_once()
+
+    async def test_a_write_from_the_conversation_runs_since_the_gate_already_asked(self) -> None:
+        result, tool = await self._dispatch(["pr", "create", "-t", "x"], integration_only=False)
+
+        assert result.ok is True
+        tool.ainvoke.assert_awaited_once()
+
+
+@tool(response_format="content_and_artifact")
+def _with_terminal(query: str) -> tuple[str, dict[str, object]]:
+    """Answer with text and the terminal view that goes with it."""
+    return f"ran {query}", {"command": query, "stdout": "out", "stderr": "", "exit_code": 0}
+
+
+@pytest.mark.unit
+class TestArtifactsSurviveTheProxy:
+    """A tool's artifact (a connector call's terminal view) is on the proxied call's ToolMessage."""
+
+    async def test_the_executor_sees_the_terminal_view_of_a_proxied_connector_call(self) -> None:
+        from app.agents.tools.execute.execute_tool import execute
+
+        resolved = ResolvedTool("_with_terminal", _with_terminal, is_integration=False)
+        with (
+            patch(f"{MODULE}.resolve_tool", new=AsyncMock(return_value=resolved)),
+            patch(f"{MODULE}.capture"),
+        ):
+            message = await execute.ainvoke(
+                {
+                    "type": "tool_call",
+                    "id": "call-1",
+                    "name": "execute",
+                    "args": {
+                        "task_description": "d",
+                        "tool_name": "_with_terminal",
+                        "data": {"query": "stripe get"},
+                    },
+                },
+                config=CONFIG,
+            )
+
+        assert message.content == "ran stripe get"
+        assert message.artifact == {
+            "command": "stripe get",
+            "stdout": "out",
+            "stderr": "",
+            "exit_code": 0,
+        }

@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { makeMyIntegration } from "./fixtures/integration";
 
 const getAccounts = vi.fn();
 const updateAccount = vi.fn();
@@ -35,10 +36,7 @@ vi.mock("@/components/shared/ConfirmationDialog", () => ({
   ConfirmationDialog: () => null,
 }));
 
-import type {
-  IntegrationAccountsResponse,
-  MyIntegrationItem,
-} from "@shared/api/generated";
+import type { IntegrationAccountsResponse } from "@shared/api/generated";
 import { IntegrationAccounts } from "@/components/layout/sidebar/right-variants/integration-sidebar/IntegrationAccounts";
 import { integrationKeys } from "@/features/integrations/api/queryKeys";
 import { useIntegrationAccounts } from "@/features/integrations/hooks/useIntegrationAccounts";
@@ -75,16 +73,13 @@ function accountsResponse(
   };
 }
 
-const gmail: MyIntegrationItem = {
-  id: "gmail",
+const gmail = makeMyIntegration("gmail", {
   name: "Gmail",
   description: "Email",
   category: "communication",
   status: "connected",
-  managedBy: "composio",
-  source: "platform",
-  slug: "gmail",
-};
+  connectionState: "connected",
+});
 
 describe("connected accounts", () => {
   let queryClient: QueryClient;
@@ -130,7 +125,7 @@ describe("connected accounts", () => {
 
     await waitFor(() =>
       expect(onConnect).toHaveBeenCalledExactlyOnceWith("gmail", {
-        accountId: "ca_home",
+        account_id: "ca_home",
       }),
     );
   });

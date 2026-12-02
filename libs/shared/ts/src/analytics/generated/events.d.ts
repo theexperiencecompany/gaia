@@ -68,6 +68,11 @@ export type ServerEventName =
   | "integration:account_renamed"
   | "integration:connect_initiated"
   | "integration:connected"
+  | "integration:connector_call_ran"
+  | "integration:connector_defined"
+  | "integration:connector_login_ended"
+  | "integration:connector_login_started"
+  | "integration:connector_verify_failed"
   | "integration:custom_deleted"
   | "integration:custom_published"
   | "integration:custom_unpublished"
@@ -941,10 +946,58 @@ export interface EventProperties {
     "auth_type"?: "bearer" | "none";
     "source"?: "marketplace" | "workspace";
     "managed_by"?: string;
-    "connection_method"?: "oauth";
+    "connection_method"?: "oauth" | "key" | "cli_login";
     "provider"?: string;
     "is_new_link"?: boolean;
     "is_reconnect"?: boolean;
+  };
+  "integration:connector_call_ran": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "integration_id": string;
+    "kind": "cli" | "rest" | "sdk";
+    "is_write": boolean;
+    "ok": boolean;
+    "failure"?: "auth" | "install" | "timeout" | "runner" | "exit";
+    "duration_ms": number;
+    "output_capped": boolean;
+    "runner": "e2b" | "docker";
+    "ran_long": boolean;
+  };
+  "integration:connector_defined": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "integration_id": string;
+    "kind": "cli" | "rest" | "sdk";
+    "created": boolean;
+    "reach_changed": boolean;
+  };
+  "integration:connector_login_ended": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "integration_id": string;
+    "outcome": "connected" | "failed" | "timed_out" | "cancelled";
+    "duration_ms": number;
+    "failure"?: "exited" | "install" | "runner" | "limit" | "capture_limit" | "nothing_captured" | "refused" | "crashed";
+  };
+  "integration:connector_login_started": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "integration_id": string;
+    "needs_code": boolean;
+  };
+  "integration:connector_verify_failed": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "integration_id": string;
+    "kind": "cli" | "rest" | "sdk";
+    "auth": "key" | "cli_login";
+    "reason": "auth" | "install" | "timeout" | "runner" | "exit";
   };
   "integration:custom_deleted": {
     "actor": "user" | "agent";

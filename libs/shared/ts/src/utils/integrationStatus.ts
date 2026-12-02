@@ -1,27 +1,16 @@
+import type { IntegrationConnectionState } from "../api/generated";
 import type {
   IntegrationConnectionData,
   IntegrationStatusValue,
 } from "../types";
 
-/**
- * How the integrations UI presents one integration's connection state.
- *
- * - `connected` — usable now.
- * - `pending` — added but never authenticated; the action is a retry.
- * - `expired` — was connected and the upstream grant died; the action is a
- *   reconnect, and saying "Connect" here would hide that something broke.
- * - `disconnected` — never connected; the action is a first-time connect.
- */
-export type IntegrationConnectionState =
-  | "connected"
-  | "pending"
-  | "expired"
-  | "disconnected";
+export type { IntegrationConnectionState } from "../api/generated";
 
 /**
- * Collapse the backend status into the states the UI renders. Any value this
- * build does not know — a status the API grew after it shipped — degrades to
- * `disconnected`, so a new state can never render blank or, worse, as usable.
+ * Collapse a bare backend status into a connection state, for a surface that has
+ * only the status (the mobile app). The server sends every integration's own
+ * `connectionState`; read that wherever the integration is at hand. Any value this
+ * build does not know degrades to `disconnected`, so it never renders as usable.
  */
 export function integrationConnectionState(
   status: IntegrationStatusValue | string | undefined,
@@ -52,11 +41,11 @@ export type ConnectionPromptState = IntegrationConnectionState | "add_account";
  */
 export function connectionPromptState(
   prompt: Partial<Pick<IntegrationConnectionData, "expired" | "add_account">>,
-  status: IntegrationStatusValue | string | undefined,
+  state: IntegrationConnectionState | undefined,
 ): ConnectionPromptState {
   if (prompt.expired) return "expired";
   if (prompt.add_account) return "add_account";
-  return integrationConnectionState(status);
+  return state ?? "disconnected";
 }
 
 /** Label for the button that resolves each state. */
@@ -67,6 +56,17 @@ export const CONNECT_ACTION_LABEL: Record<IntegrationConnectionState, string> =
     expired: "Reconnect",
     disconnected: "Connect",
   };
+
+/** Label for the status chip of each state, the same on every surface. */
+export const CONNECTION_STATE_LABEL: Record<
+  IntegrationConnectionState,
+  string
+> = {
+  connected: "Connected",
+  pending: "Not Connected",
+  expired: "Expired",
+  disconnected: "Not Connected",
+};
 
 /** Label for a connection prompt card's button. */
 export const PROMPT_ACTION_LABEL: Record<ConnectionPromptState, string> = {

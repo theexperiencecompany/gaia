@@ -40,6 +40,8 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
             "EMAIL_UNSUBSCRIBE_SECRET",
             # Every real web server is told apart from viewers by it, not only the edge's.
             "INTERNAL_API_TOKEN",
+            # Seals every stored MCP token and connector credential; without it none can be saved.
+            "MCP_ENCRYPTION_KEY",
         ),
     ),
     CapabilityRequirement(
@@ -123,7 +125,6 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
             "GAIA_BACKEND_URL",
             "BLOG_BEARER_TOKEN",
             "SENTRY_DSN",
-            "MCP_ENCRYPTION_KEY",
             "VERCEL_MCP_CLIENT_ID",
             "NOTION_MCP_CLIENT_ID",
             "NOTION_MCP_CLIENT_SECRET",

@@ -4525,7 +4525,11 @@
           "connection_method": {
             "anyOf": [
               {
-                "const": "oauth",
+                "enum": [
+                  "oauth",
+                  "key",
+                  "cli_login"
+                ],
                 "type": "string"
               },
               {
@@ -4577,6 +4581,298 @@
           "integration_id"
         ],
         "title": "IntegrationConnected",
+        "type": "object"
+      }
+    },
+    {
+      "event": "integration:connector_call_ran",
+      "class": "IntegrationConnectorCallRan",
+      "owner": "server",
+      "domain": "integration",
+      "description": "One run_connector call finished in its throwaway runner.",
+      "previous_names": [],
+      "budget_per_user_day": 500,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "One run_connector call finished in its throwaway runner.",
+        "properties": {
+          "integration_id": {
+            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "title": "Integration Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "cli",
+              "rest",
+              "sdk"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "is_write": {
+            "title": "Is Write",
+            "type": "boolean"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auth",
+                  "install",
+                  "timeout",
+                  "runner",
+                  "exit"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Failure"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "output_capped": {
+            "title": "Output Capped",
+            "type": "boolean"
+          },
+          "runner": {
+            "enum": [
+              "e2b",
+              "docker"
+            ],
+            "title": "Runner",
+            "type": "string"
+          },
+          "ran_long": {
+            "title": "Ran Long",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "integration_id",
+          "kind",
+          "is_write",
+          "ok",
+          "duration_ms",
+          "output_capped",
+          "runner",
+          "ran_long"
+        ],
+        "title": "IntegrationConnectorCallRan",
+        "type": "object"
+      }
+    },
+    {
+      "event": "integration:connector_defined",
+      "class": "IntegrationConnectorDefined",
+      "owner": "server",
+      "domain": "integration",
+      "description": "The agent saved a connector (a CLI, REST API or SDK) for the user.",
+      "previous_names": [],
+      "budget_per_user_day": 30,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "The agent saved a connector (a CLI, REST API or SDK) for the user.",
+        "properties": {
+          "integration_id": {
+            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "title": "Integration Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "cli",
+              "rest",
+              "sdk"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
+          "reach_changed": {
+            "title": "Reach Changed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "integration_id",
+          "kind",
+          "created",
+          "reach_changed"
+        ],
+        "title": "IntegrationConnectorDefined",
+        "type": "object"
+      }
+    },
+    {
+      "event": "integration:connector_login_ended",
+      "class": "IntegrationConnectorLoginEnded",
+      "owner": "server",
+      "domain": "integration",
+      "description": "A connector's CLI sign-in, run by GAIA for the user to approve, ended.",
+      "previous_names": [],
+      "budget_per_user_day": 30,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A connector's CLI sign-in, run by GAIA for the user to approve, ended.",
+        "properties": {
+          "integration_id": {
+            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "title": "Integration Id",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "connected",
+              "failed",
+              "timed_out",
+              "cancelled"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "enum": [
+                  "exited",
+                  "install",
+                  "runner",
+                  "limit",
+                  "capture_limit",
+                  "nothing_captured",
+                  "refused",
+                  "crashed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Failure"
+          }
+        },
+        "required": [
+          "integration_id",
+          "outcome",
+          "duration_ms"
+        ],
+        "title": "IntegrationConnectorLoginEnded",
+        "type": "object"
+      }
+    },
+    {
+      "event": "integration:connector_login_started",
+      "class": "IntegrationConnectorLoginStarted",
+      "owner": "server",
+      "domain": "integration",
+      "description": "A connector's CLI printed where to approve its sign-in, and the card showed it to the user.",
+      "previous_names": [],
+      "budget_per_user_day": 30,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A connector's CLI printed where to approve its sign-in, and the card showed it to the user.",
+        "properties": {
+          "integration_id": {
+            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "title": "Integration Id",
+            "type": "string"
+          },
+          "needs_code": {
+            "title": "Needs Code",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "integration_id",
+          "needs_code"
+        ],
+        "title": "IntegrationConnectorLoginStarted",
+        "type": "object"
+      }
+    },
+    {
+      "event": "integration:connector_verify_failed",
+      "class": "IntegrationConnectorVerifyFailed",
+      "owner": "server",
+      "domain": "integration",
+      "description": "A key the user entered, or a CLI sign-in GAIA captured, failed the connector's verify call.",
+      "previous_names": [],
+      "budget_per_user_day": 30,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A key the user entered, or a CLI sign-in GAIA captured, failed the connector's verify call.",
+        "properties": {
+          "integration_id": {
+            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "title": "Integration Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "cli",
+              "rest",
+              "sdk"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "auth": {
+            "enum": [
+              "key",
+              "cli_login"
+            ],
+            "title": "Auth",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "auth",
+              "install",
+              "timeout",
+              "runner",
+              "exit"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "integration_id",
+          "kind",
+          "auth",
+          "reason"
+        ],
+        "title": "IntegrationConnectorVerifyFailed",
         "type": "object"
       }
     },

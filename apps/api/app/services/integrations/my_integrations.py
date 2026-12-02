@@ -8,7 +8,7 @@ tools are fetched on demand via get_integration_tools.
 """
 
 import asyncio
-from typing import TypedDict, cast
+from typing import cast
 
 from app.config.oauth_config import get_integration_by_id
 from app.constants.cache import MY_INTEGRATIONS_SNAPSHOT_KEY, ONE_DAY_TTL
@@ -28,6 +28,9 @@ from app.services.composio.auth_config_resolver import (
     composio_integrations,
     resolve_auth_configs,
 )
+from app.services.connectors.service import spec_is_trusted
+from app.services.connectors.tool_list import build_connector_tool_list
+from app.services.hil.preferences import get_hil_preferences
 from app.services.integrations.integration_connection_service import build_integrations_config
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.integration_status import get_all_integrations_status
@@ -38,13 +41,6 @@ from app.services.integrations.user_integrations import (
 from app.services.tools.tools_service import get_integration_tool_list, get_tool_categories
 from app.utils.errors import create_error
 from shared.py.wide_events import log
-
-
-class _CustomDocVisibility(TypedDict, total=False):
-    """Visibility flags on a dumped custom-integration doc (always present)."""
-
-    is_public: bool | None
-    created_by: str | None
 
 
 async def get_my_integrations(user_id: str) -> MyIntegrationsResponse:
@@ -159,6 +155,7 @@ def _platform_item(
         origin=cfg.origin,
         icon_url=cfg.icon_url,
         tool_count=tool_count,
+        connector=cfg.connector if isinstance(cfg, IntegrationConfigItem) else None,
     )
 
 
@@ -214,6 +211,8 @@ def _build_my_integrations_response(
                 creator=CommunityIntegrationCreator.model_validate(integ.creator)
                 if integ.creator
                 else None,
+                connector=integ.connector,
+                no_longer_published=ui.no_longer_published,
             )
         )
 
@@ -229,15 +228,14 @@ async def get_integration_tools(integration_id: str, user_id: str) -> Integratio
     caller's workspace — so one user can't read another's private MCP tools. Raises
     AppError(403) otherwise.
     """
-    resolved = await IntegrationResolver.resolve(integration_id)
+    resolved = await IntegrationResolver.resolve_for_user(integration_id, user_id)
     if resolved is None:
         return IntegrationToolsResponse(integration_id=integration_id, tools=[], count=0)
 
     if resolved.source == "custom":
-        doc: _CustomDocVisibility = cast(_CustomDocVisibility, resolved.custom_doc or {})
         visible = (
-            bool(doc.get("is_public"))
-            or doc.get("created_by") == user_id
+            resolved.is_public
+            or resolved.created_by == user_id
             or await check_user_has_integration(user_id, integration_id)
         )
         if not visible:
@@ -247,5 +245,19 @@ async def get_integration_tools(integration_id: str, user_id: str) -> Integratio
                 status_code=403,
             )
 
+    if resolved.connector_config is not None:
+        prefs = await get_hil_preferences(user_id)
+        connector_tools = build_connector_tool_list(
+            integration_id,
+            resolved.name,
+            resolved.connector_config,
+            prefs.tool_overrides,
+            trusted=spec_is_trusted(resolved, user_id),
+        )
+        return IntegrationToolsResponse(
+            integration_id=integration_id,
+            connector_tools=connector_tools,
+            count=len(connector_tools),
+        )
     tools = await get_integration_tool_list(integration_id)
     return IntegrationToolsResponse(integration_id=integration_id, tools=tools, count=len(tools))

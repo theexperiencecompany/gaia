@@ -84,6 +84,7 @@ class WorkReport:
     nothing_for_user: bool = False
     image: ImageData | None = None
     awaits_decision: bool = False
+    asked_by_card: bool = False
 
 
 async def record_work_finished(
@@ -112,6 +113,7 @@ async def record_work_finished(
         image=report.image,
         continued_by_decision=continued_by_decision,
         awaits_decision=report.awaits_decision,
+        asked_by_card=report.asked_by_card,
     )
     await accept(runtime_ports(), conversation_id, user_id, entry)
 

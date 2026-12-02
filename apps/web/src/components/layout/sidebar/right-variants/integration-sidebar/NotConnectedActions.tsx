@@ -1,22 +1,25 @@
 "use client";
 
-import { ButtonGroup, Spinner } from "@heroui/react";
+import { Spinner } from "@heroui/react";
 import { ConnectIcon, RedoIcon, RemoveCircleIcon } from "@icons";
+import {
+  CONNECT_ACTION_LABEL,
+  type IntegrationConnectionState,
+} from "@shared/utils";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
 import { RaisedButton } from "@/components/ui/raised-button";
 
-/** The primary connect/retry action. */
+/** The primary connect action; its state picks Connect, Retry or Reconnect. */
 interface ConnectAction {
-  /** Status "created" integrations retry instead of connecting fresh. */
-  showRetry: boolean;
+  state: IntegrationConnectionState;
   isPending: boolean;
   onConnect: () => void;
 }
 
 /**
  * The remove action; presence decides whether the actions collapse into a
- * single connect/retry button or a button group with a remove action.
+ * single connect button or a connect button beside a quiet remove button.
  */
 interface RemoveAction {
   /** "delete" removes a custom integration; "disconnect" revokes access. */
@@ -34,79 +37,75 @@ interface NotConnectedActionsProps {
   remove?: RemoveAction | null;
 }
 
+function ConnectActionIcon({ state }: { state: IntegrationConnectionState }) {
+  return state === "disconnected" ? (
+    <ConnectIcon width={18} height={18} />
+  ) : (
+    <RedoIcon width={18} height={18} />
+  );
+}
+
 /**
- * Actions for a not-yet-connected (or "created") integration: Retry + a remove
- * action when available, otherwise a single Connect/Retry button.
+ * Actions for a not-yet-connected integration: Connect, Retry or Reconnect,
+ * beside a remove action when one is given, otherwise a single button.
  */
 export function NotConnectedActions({
   connect,
   remove = null,
 }: NotConnectedActionsProps) {
-  const connectButtonContent = connect.isPending ? (
-    <>
-      <Spinner size="sm" color="current" />
-      Connecting...
-    </>
-  ) : connect.showRetry ? (
-    <>
-      <RedoIcon width={18} height={18} />
-      Retry
-    </>
-  ) : (
-    <>
-      <ConnectIcon width={18} height={18} />
-      Connect
-    </>
-  );
+  const label = CONNECT_ACTION_LABEL[connect.state];
 
-  if (!connect.showRetry || !remove) {
+  if (!remove) {
     return (
       <RaisedButton
-        color={connect.showRetry ? "#f5a524" : "#00bbff"}
+        color={connect.state === "pending" ? "#f5a524" : "#00bbff"}
         className="font-medium"
         onClick={connect.onConnect}
         disabled={connect.isPending}
       >
-        {connectButtonContent}
+        {connect.isPending ? (
+          <>
+            <Spinner size="sm" color="current" />
+            Connecting...
+          </>
+        ) : (
+          <>
+            <ConnectActionIcon state={connect.state} />
+            {label}
+          </>
+        )}
       </RaisedButton>
     );
   }
 
+  const removePending =
+    remove.kind === "delete"
+      ? remove.isDeletePending
+      : remove.isDisconnectPending;
   return (
-    <ButtonGroup className="w-full" fullWidth>
+    <div className="flex w-full gap-2">
       <GaiaButton
-        className="w-full"
+        className="flex-1"
         onPress={connect.onConnect}
         isPending={connect.isPending}
         isDisabled={connect.isPending}
         variant="warning-soft"
       >
-        {!connect.isPending && <RedoIcon width={18} height={18} />}
-        Retry
+        {!connect.isPending && <ConnectActionIcon state={connect.state} />}
+        {label}
       </GaiaButton>
-      {remove.kind === "delete" ? (
-        <GaiaButton
-          className="w-full"
-          onPress={remove.onDelete}
-          isPending={remove.isDeletePending}
-          isDisabled={remove.isDeletePending}
-          variant="danger-soft"
-        >
-          <RemoveCircleIcon width={18} height={18} className="outline-0!" />
-          {remove.deleteText}
-        </GaiaButton>
-      ) : (
-        <GaiaButton
-          className="w-full"
-          onPress={remove.onDisconnect}
-          isPending={remove.isDisconnectPending}
-          isDisabled={remove.isDisconnectPending}
-          variant="danger-soft"
-        >
-          <RemoveCircleIcon width={18} height={18} className="outline-0!" />
-          {remove.labelText}
-        </GaiaButton>
-      )}
-    </ButtonGroup>
+      <GaiaButton
+        onPress={
+          remove.kind === "delete" ? remove.onDelete : remove.onDisconnect
+        }
+        isPending={removePending}
+        isDisabled={removePending}
+        variant="ghost"
+        tone="muted"
+      >
+        <RemoveCircleIcon width={18} height={18} className="outline-0!" />
+        {remove.kind === "delete" ? remove.deleteText : remove.labelText}
+      </GaiaButton>
+    </div>
   );
 }

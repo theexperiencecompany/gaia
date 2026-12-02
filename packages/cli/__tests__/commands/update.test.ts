@@ -24,6 +24,7 @@ import {
   planReleaseUpdate,
 } from "../../src/commands/update/flow.js";
 import type { UpdateReporter } from "../../src/commands/update/flow.types.js";
+import { parseEnvFileValues } from "../../src/lib/env-writer.js";
 import { readBundleManifest } from "../../src/lib/selfhost-bundle.js";
 import { buildBundle, serveBundles, writeFile } from "../lib/bundle-fixture.js";
 
@@ -129,7 +130,10 @@ describe("gaia update (release mode)", () => {
     expect(exists("infra")).toBe(false);
     expect(exists(".git")).toBe(false);
     expect(exists("apps/api/app/main.py")).toBe(false);
-    expect(read("apps/api/.env")).toBe("INSTANCE_SECRET=keep");
+    // Settings are kept, and a secret the release needs that the install never had is added.
+    const apiEnv = parseEnvFileValues(read("apps/api/.env"));
+    expect(apiEnv.INSTANCE_SECRET).toBe("keep");
+    expect(apiEnv.MCP_ENCRYPTION_KEY).toMatch(/^[A-Za-z0-9_-]{43}=$/);
     expect(read("backups/2026-10-01/mongo.archive")).toBe("data");
     expect(composeEnv()).toMatch(/^GAIA_VERSION=v1\.2\.3$/m);
     expect(pullSelfhostImages).toHaveBeenCalledWith(
@@ -155,7 +159,9 @@ describe("gaia update (release mode)", () => {
 
     expect(read(COMPOSE)).toBe("1.2.4 compose");
     expect(exists(CADDYFILE)).toBe(false);
-    expect(read("apps/api/.env")).toBe("INSTANCE_SECRET=keep");
+    expect(parseEnvFileValues(read("apps/api/.env")).INSTANCE_SECRET).toBe(
+      "keep",
+    );
     expect(composeEnv()).toMatch(/^GAIA_VERSION=v1\.2\.4$/m);
   });
 

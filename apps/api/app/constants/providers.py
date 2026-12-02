@@ -12,6 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from app.constants.integrations import GOOGLE_FAVICON_URL
 from app.constants.llm import (
     AUX_MODEL_NAME,
     CLOUDFLARE_MODEL_NAME,
@@ -153,12 +154,12 @@ class CredentialSource(StrEnum):
 # The lazy-provider registry name; the credential-store provider id is a separate key.
 CLOUDINARY_PROVIDER = "cloudinary"
 
-_FAVICON_SERVICE_URL = "https://www.google.com/s2/favicons?domain={domain}&sz=128"
+_FAVICON_SIZE = 128
 
 
 def favicon_url(domain: str) -> str:
     """Return the brand icon the favicon service serves for a provider's domain."""
-    return _FAVICON_SERVICE_URL.format(domain=domain)
+    return GOOGLE_FAVICON_URL.format(domain=domain, size=_FAVICON_SIZE)
 
 
 class ManagedAt(BaseModel):

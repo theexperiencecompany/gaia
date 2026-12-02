@@ -1,0 +1,8 @@
+{
+  "name": "gaia-connector-lock",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "wrangler": "4.169.0"
+  }
+}

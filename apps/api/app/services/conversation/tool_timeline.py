@@ -16,6 +16,7 @@ from pydantic import JsonValue
 from app.constants.chat import (
     BROWSER_GROUP_PREFIX,
     BROWSER_TASK_TOOL_NAME,
+    CARDS_AFTER_TEXT,
     GROUPED_TOOL_CARDS,
     SUBAGENT_GROUP_TOOL_NAME,
     TOOL_CALLS_CARD,
@@ -70,7 +71,8 @@ def tool_timeline(cards: Sequence[ToolDataEntry]) -> ToolTimeline:
             for key, (kind, data) in _stable_keys(steps, _step_key)
         ),
         cards=tuple(
-            TimelineCard(key=key, card=card) for key, card in _stable_keys(shown, _card_key)
+            TimelineCard(key=key, card=card, after_text=card["tool_name"] in CARDS_AFTER_TEXT)
+            for key, card in _stable_keys(shown, _card_key)
         ),
         progress=_progress(cards),
     )

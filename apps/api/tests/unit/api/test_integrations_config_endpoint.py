@@ -220,6 +220,7 @@ def _error_body(integration_id: str, name: str, error: str) -> dict:
         "toolsCount": None,
         "redirectUrl": None,
         "error": error,
+        "accountLabel": None,
     }
 
 
@@ -253,6 +254,7 @@ class TestConnectIntegration:
             "toolsCount": 3,
             "redirectUrl": None,
             "error": None,
+            "accountLabel": None,
         }
         mock_connect.assert_awaited_once_with(
             user_id=_VALID_UID,
@@ -355,6 +357,7 @@ class TestConnectIntegration:
             "toolsCount": None,
             "redirectUrl": "https://oauth.example.com",
             "error": None,
+            "accountLabel": None,
         }
         mock_connect.assert_awaited_once_with(
             user_id=_VALID_UID,
@@ -381,16 +384,17 @@ class TestConnectIntegration:
 
     async def test_connect_not_found(self, client: AsyncClient) -> None:
         with patch(
-            f"{_MODULE}.IntegrationResolver.resolve",
+            f"{_MODULE}.IntegrationResolver.resolve_for_user",
             new_callable=AsyncMock,
             return_value=None,
-        ):
+        ) as mock_resolve:
             resp = await client.post(
                 f"{API}/connect/nonexistent",
                 json={"redirect_path": "/integrations"},
             )
         assert resp.status_code == 404
         assert resp.json() == {"message": "Integration nonexistent not found"}
+        mock_resolve.assert_awaited_once_with("nonexistent", _VALID_UID)
 
     async def test_connect_unavailable_platform(self, client: AsyncClient) -> None:
         resolved = _resolved("unavailable", managed_by="mcp")

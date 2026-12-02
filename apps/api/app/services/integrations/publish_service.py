@@ -8,13 +8,14 @@ from app.db.chroma.public_integrations_store import (
 )
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.models.integration_models import Integration
 from app.services.integrations.integration_content_fallback import build_fallback_content
 from app.services.integrations.integration_inference_service import (
     infer_integration_category,
     infer_integration_content,
 )
 from app.services.integrations.publish_validator import PublishIntegrationValidator
-from app.services.integrations.user_integrations import invalidate_user_integration_caches
+from app.services.integrations.user_integrations import invalidate_integration_users_caches
 from app.services.public_pages import invalidate_public_pages
 from shared.py.wide_events import log
 
@@ -26,6 +27,20 @@ class PublishError(Exception):
         self.message = message
         self.status_code = status_code
         super().__init__(message)
+
+
+def _refuse_unpublishable_connector(integration: Integration) -> None:
+    """Raise PublishError for a connector reaching past its provider's domains or never verified."""
+    spec = integration.connector_config
+    if spec is None:
+        return
+    if outside := spec.hosts_outside_provider():
+        raise PublishError(
+            f"A published connector may reach only {spec.provider_domain} and its "
+            f"subdomains; remove {', '.join(outside)}"
+        )
+    if integration.connector_verified_at is None:
+        raise PublishError("Connect it once so GAIA can verify it before publishing")
 
 
 async def publish_custom_integration(
@@ -46,6 +61,8 @@ async def publish_custom_integration(
 
     if integration.source != "custom":
         raise PublishError("Only custom integrations can be published")
+
+    _refuse_unpublishable_connector(integration)
 
     if not await user_integration_repository.is_connected(user_id, integration_id):
         raise PublishError("Integration must be connected before publishing")
@@ -116,8 +133,8 @@ async def publish_custom_integration(
 
     # Straight after the write: the integration is public even if indexing below fails.
     await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
-    # is_public / published_at feed the creator's MyIntegrationItem (tools:user:*:my).
-    await invalidate_user_integration_caches(user_id)
+    # is_public feeds every adopter's MyIntegrationItem (tools:user:*:my), the creator's included.
+    await invalidate_integration_users_caches(integration_id)
 
     await index_public_integration(
         integration_id=integration_id,
@@ -154,5 +171,5 @@ async def unpublish_custom_integration(
 
     await remove_public_integration(integration_id)
     await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
-    await invalidate_user_integration_caches(user_id)
+    await invalidate_integration_users_caches(integration_id)
     log.info(f"{LogTag.INTEGRATION} Unpublished integration", integration_id=integration_id)

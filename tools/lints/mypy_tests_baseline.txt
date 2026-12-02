@@ -99,7 +99,6 @@ apps/api/tests/unit/app/test_worker_smoke.py	attr-defined
 apps/api/tests/unit/browser_host/test_cdp_mux.py	attr-defined
 apps/api/tests/unit/browser_host/test_memory.py	attr-defined
 apps/api/tests/unit/browser_host/test_metrics.py	attr-defined
-apps/api/tests/unit/browser_host/test_process.py	attr-defined
 apps/api/tests/unit/browser_host/test_proxy.py	attr-defined
 apps/api/tests/unit/browser_host/test_proxy.py	index
 apps/api/tests/unit/browser_host/test_proxy.py	var-annotated
@@ -160,7 +159,6 @@ apps/api/tests/unit/patches/test_openrouter_cumulative_usage_patch.py	method-ass
 apps/api/tests/unit/patches/test_openrouter_cumulative_usage_patch.py	override
 apps/api/tests/unit/sandbox/test_legacy_workspace_migration.py	attr-defined
 apps/api/tests/unit/sandbox/test_lifecycle_eviction.py	attr-defined
-apps/api/tests/unit/sandbox/test_lifecycle_local.py	attr-defined
 apps/api/tests/unit/sandbox/test_local_sandbox.py	attr-defined
 apps/api/tests/unit/sandbox/test_local_sandbox.py	func-returns-value
 apps/api/tests/unit/sandbox/test_local_sandbox.py	unused-ignore

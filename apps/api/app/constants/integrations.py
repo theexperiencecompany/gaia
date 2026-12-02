@@ -17,6 +17,10 @@ MAX_INTEGRATION_TOOLS_FOR_LLM = 40
 # integrations can truncate find_integrations at all.
 MAX_MY_INTEGRATIONS_RESULTS = 100
 
+# Google's favicon service: the icon an integration falls back to, by registrable domain.
+GOOGLE_FAVICON_URL: Final = "https://www.google.com/s2/favicons?domain={domain}&sz={size}"
+GOOGLE_FAVICON_DEFAULT_SIZE: Final = 256
+
 
 class IntegrationStatus(StrEnum):
     """Connection state of a user's integration, as stored and sent to clients."""
@@ -91,6 +95,19 @@ class ToolsSetup(StrEnum):
     RUNNING = "running"
     READY = "ready"
     FAILED = "failed"
+
+
+class IntegrationConnectionState(StrEnum):
+    """How every surface presents one integration's connection, decided on the server alone."""
+
+    #: Usable now.
+    CONNECTED = "connected"
+    #: Added, but its sign-in never finished; the action is a retry. Never a connector.
+    PENDING = "pending"
+    #: Was connected and its sign-in died; the action is a reconnect.
+    EXPIRED = "expired"
+    #: Never connected; the action is a first connect.
+    DISCONNECTED = "disconnected"
 
 
 class ConnectMode(StrEnum):

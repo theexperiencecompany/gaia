@@ -4,7 +4,7 @@ import {
   SourceCodeCircleIcon,
 } from "@icons";
 import type React from "react";
-import CopyButton from "@/features/chat/components/code-block/CopyButton";
+import CopyButton from "@/components/ui/CopyButton";
 
 interface CodeExecutionOutputProps {
   output?: {
@@ -15,16 +15,12 @@ interface CodeExecutionOutputProps {
   } | null;
   status?: "executing" | "completed" | "error";
   language: string;
-  onCopy: () => void;
-  copied: boolean;
 }
 
 const CodeExecutionOutput: React.FC<CodeExecutionOutputProps> = ({
   output,
   status,
   language,
-  onCopy,
-  copied,
 }) => {
   const getStatusIcon = () => {
     if (status === "executing") {
@@ -62,7 +58,17 @@ const CodeExecutionOutput: React.FC<CodeExecutionOutputProps> = ({
           </span>
         </div>
         {shouldShowCopyButton && (
-          <CopyButton copied={copied} onPress={onCopy} />
+          <CopyButton
+            textToCopy={[
+              output.stdout,
+              output.stderr,
+              ...(output.results ?? []),
+            ]
+              .filter(Boolean)
+              .join("\n")}
+            label="Copy output"
+            variant="ghost"
+          />
         )}
       </div>
 

@@ -10,6 +10,11 @@ from enum import Enum
 
 from pydantic import BaseModel
 
+from app.constants.connectors import (
+    CONNECTOR_CALLS_FEATURE,
+    CONNECTOR_RUNNER_SECONDS_FEATURE,
+    DEFINE_CONNECTOR_FEATURE,
+)
 from app.constants.llm import (
     FREE_DAILY_COST_BUDGET_USD,
     FREE_PER_REQUEST_TOKEN_CEILING,
@@ -273,6 +278,35 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
             description="Run shell commands in the persistent coding sandbox",
         ),
     ),
+    CONNECTOR_CALLS_FEATURE: TieredRateLimits(
+        # Each call is one throwaway runner: an E2B sandbox or a local container.
+        free=RateLimitConfig(day=20, month=200),  # TUNE
+        pro=RateLimitConfig(day=1000, month=20000),
+        info=FeatureInfo(
+            title="Connector Calls",
+            description="Run a CLI, API or SDK call through a connector",
+        ),
+    ),
+    CONNECTOR_RUNNER_SECONDS_FEATURE: TieredRateLimits(
+        # Runner time in seconds, the install and its cache restore included; charged
+        # after each run, so a window is refused once it is already spent.
+        free=RateLimitConfig(day=900, month=9000),  # TUNE — 15 min a day
+        pro=RateLimitConfig(day=14400, month=216000),  # 4 h a day, 60 h a month
+        info=FeatureInfo(
+            title="Connector Runtime",
+            description="Seconds of sandbox time your connector calls used",
+        ),
+        counts_as_activity=False,  # a charge for a call already counted
+    ),
+    DEFINE_CONNECTOR_FEATURE: TieredRateLimits(
+        # Each definition runs its self-check in a runner before anything is saved.
+        free=RateLimitConfig(day=5, month=150),  # TUNE
+        pro=RateLimitConfig(day=50, month=1500),
+        info=FeatureInfo(
+            title="Connector Definitions",
+            description="Define a connector for a service GAIA doesn't ship one for",
+        ),
+    ),
     "workspace_read": TieredRateLimits(
         free=RateLimitConfig(day=500, month=15000),
         pro=RateLimitConfig(day=20000, month=600000),
@@ -414,6 +448,15 @@ def get_feature_limits(feature_key: str) -> TieredRateLimits:
     if feature_key not in FEATURE_LIMITS:
         raise ValueError(f"Unknown feature key: {feature_key}")
     return FEATURE_LIMITS[feature_key]
+
+
+# How many connector runners one user may have running at once.
+CONNECTOR_CONCURRENT_RUNNERS: dict[PlanType, int] = {PlanType.FREE: 1, PlanType.PRO: 4}  # TUNE
+
+
+def connector_concurrent_runners(plan_type: PlanType) -> int:
+    """Return how many connector runners a plan runs at once; an unknown plan gets the free cap."""
+    return CONNECTOR_CONCURRENT_RUNNERS.get(plan_type, CONNECTOR_CONCURRENT_RUNNERS[PlanType.FREE])
 
 
 def get_limits_for_plan(feature_key: str, plan_type: PlanType) -> RateLimitConfig:

@@ -1,0 +1,8 @@
+{
+  "name": "gaia-connector-lock",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "heroku": "11.14.0"
+  }
+}

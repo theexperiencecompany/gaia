@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
+import time_machine
 
 from app.agents.tools.integration_account_tools import rename_integration_account
 from app.db.repositories.user_integrations import UserIntegrationsRepository
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
+from tests.connector_factories import approval_of, make_connector_spec
 
 
 @pytest.fixture
@@ -55,6 +58,41 @@ class TestUserIntegrationsRepository:
         assert await repo.delete_for_user("u", "slack") is True
         assert await repo.exists("u", "slack") is False
 
+    async def test_a_connector_approval_upserts_then_replaces_in_place(self, repo, raw_collection):
+        older = approval_of(make_connector_spec("cli"), name="Older")
+        first_approval = approval_of(make_connector_spec("rest"), name="First")
+        second_approval = approval_of(make_connector_spec("sdk"), name="Second")
+        await repo.create(_ui("other", "weather", approved_connector=older.model_dump()))
+
+        # A non-UTC local zone, so a created_at stamped in local time would not match.
+        with time_machine.travel(
+            datetime(2026, 3, 1, 12, tzinfo=ZoneInfo("Asia/Kolkata")), tick=False
+        ):
+            await repo.set_approved_connector("u", "weather", first_approval)
+        first = await raw_collection.find_one({"user_id": "u", "integration_id": "weather"})
+        await repo.set_approved_connector("u", "weather", second_approval)
+        second = await raw_collection.find_one({"user_id": "u", "integration_id": "weather"})
+
+        assert first is not None and second is not None
+        assert first["approved_connector"]["name"] == "First"
+        assert first["created_at"] == datetime(2026, 3, 1, 6, 30, tzinfo=UTC)
+        assert second["approved_connector"]["name"] == "Second"
+        assert second["created_at"] == first["created_at"]
+        assert second["_id"] == first["_id"]
+        theirs = await repo.get_for_user("other", "weather")
+        assert theirs is not None and theirs.approved_connector == older
+
+    async def test_an_approval_on_a_live_connection_approves_only_that_spec(self, repo):
+        spec = make_connector_spec("rest")
+        await repo.create(_ui("u", "weather", status="connected"))
+
+        await repo.set_approved_connector("u", "weather", approval_of(spec))
+
+        got = await repo.get_for_user("u", "weather")
+        assert got is not None
+        assert got.approves_connector(spec.trust_fingerprint()) is True
+        assert got.approves_connector(make_connector_spec("cli").trust_fingerprint()) is False
+
     async def test_connected_at_roundtrips(self, repo):
         when = datetime.now(UTC) - timedelta(hours=1)
         await repo.create(_ui("u", "gmail", status="connected", connected_at=when))
@@ -79,6 +117,31 @@ class TestUserIntegrationsRepository:
     async def test_is_expired_is_scoped_to_the_user(self, repo):
         await repo.create(_ui("owner", "gmail", status="expired"))
         assert await repo.is_expired("intruder", "gmail") is False
+
+
+class TestApprovedConnectors:
+    async def test_an_approval_round_trips_whole_and_becomes_the_frozen_copy_once_unpublished(
+        self, repo
+    ):
+        approved = approval_of(make_connector_spec("rest"), publisher_id="publisher", name="Resend")
+        approved = approved.model_copy(update={"icon_url": "https://cdn.example.com/resend.png"})
+
+        await repo.set_approved_connector("adopter", "conn-1", approved)
+
+        doc = await repo.get_for_user("adopter", "conn-1")
+        assert doc is not None and doc.created_at is not None
+        assert doc.approved_connector == approved
+        assert doc.frozen_connector(published=False) == approved
+        assert doc.frozen_connector(published=True) is None
+
+    async def test_only_other_users_who_approved_the_connector_keep_it(self, repo):
+        approved = approval_of(make_connector_spec("rest"), publisher_id="publisher")
+        for user_id in ("publisher", "adopter"):
+            await repo.set_approved_connector(user_id, "conn-1", approved)
+        await repo.set_approved_connector("elsewhere", "conn-2", approved)
+        await repo.create(_ui("added-only", "conn-1"))
+
+        assert await repo.user_ids_keeping_connector("conn-1", "publisher") == ["adopter"]
 
 
 class TestSetStatusStamps:

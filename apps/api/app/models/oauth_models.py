@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 from pydantic.alias_generators import to_camel
 from typing_extensions import TypedDict
 
+from app.models.connector_models import ConnectorSpec
 from app.models.mcp_config import (
     AuthType,
     ComposioConfig,
@@ -59,7 +60,7 @@ class IntegrationContent(BaseModel):
     faqs: list[IntegrationFAQ] = []
 
 
-ManagedBy = Literal["composio", "mcp", "internal"]
+ManagedBy = Literal["composio", "mcp", "internal", "connector"]
 IntegrationOrigin = Literal["code", "instance", "user"]
 
 
@@ -84,6 +85,7 @@ class OAuthIntegration(BaseModel):
     managed_by: ManagedBy
     composio_config: ComposioConfig | None = None
     mcp_config: MCPConfig | None = None
+    connector_config: ConnectorSpec | None = None
     # Tool names/slugs this integration's HIL gate treats as destructive (e.g.
     # GMAIL_SEND_EMAIL). None = uncurated: the HIL LLM classifier resolves each
     # tool at gate time and fails closed. A list (possibly empty) = reviewed.
@@ -95,6 +97,15 @@ class OAuthIntegration(BaseModel):
     # "instance": a Composio toolkit this instance's admin enabled; "user": one a user added.
     origin: IntegrationOrigin = "code"
     icon_url: str | None = None
+    # The provider's own domain, set where a catalog connector reaches the same provider.
+    provider_domain: str | None = None
+
+    @property
+    def provider_key(self) -> str:
+        """Name the provider this reaches; integrations sharing it show one connect card per run."""
+        if self.connector_config is not None:
+            return self.connector_config.provider_domain
+        return self.provider_domain or self.id
 
     @model_validator(mode="after")
     def _enforce_composio_invariant(self) -> "OAuthIntegration":
@@ -109,6 +120,10 @@ class OAuthIntegration(BaseModel):
         if self.managed_by == "composio" and self.composio_config is None:
             raise ValueError(
                 f"Integration {self.id!r} has managed_by='composio' but no composio_config."
+            )
+        if (self.managed_by == "connector") != (self.connector_config is not None):
+            raise ValueError(
+                f"Integration {self.id!r}: a connector sets connector_config and nothing else does."
             )
         # Available with an empty auth_config_id would mint Connect Links against
         # an empty Composio config; staged integrations keep available=False. An
@@ -130,7 +145,7 @@ class OAuthIntegration(BaseModel):
         """Whether connecting this integration makes the user authenticate."""
         if self.mcp_config:
             return self.mcp_config.requires_auth
-        return self.composio_config is not None
+        return self.composio_config is not None or self.connector_config is not None
 
     @property
     def auth_type(self) -> AuthType | None:
@@ -139,6 +154,8 @@ class OAuthIntegration(BaseModel):
             return self.mcp_config.auth_type or (
                 "oauth" if self.mcp_config.requires_auth else "none"
             )
+        if self.connector_config:
+            return "bearer"
         return "oauth" if self.composio_config else None
 
 

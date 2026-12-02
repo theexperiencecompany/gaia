@@ -1,17 +1,15 @@
 "use client";
 
-import { Chip, Skeleton } from "@heroui/react";
+import { Skeleton } from "@heroui/react";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import nextDynamic from "next/dynamic";
 import { useState } from "react";
-import { chipVariants } from "@/components/shared/controlVariants";
-import { shapeVariants } from "@/components/shared/shape";
-import { toneVariants } from "@/components/shared/tone";
 import { SidebarContent, SidebarHeader } from "@/components/ui/sidebar";
 import { InstanceSetupCallout } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { IntegrationPermissionsModal } from "@/features/integrations/components/IntegrationPermissionsModal";
 import { IntegrationRelatedWorkflows } from "@/features/integrations/components/IntegrationRelatedWorkflows";
+import { NoLongerPublishedNote } from "@/features/integrations/components/NoLongerPublishedNote";
 import { useIntegrationOwnership } from "@/features/integrations/hooks/useIntegrationOwnership";
 import { useIntegrationPermissions } from "@/features/integrations/hooks/useIntegrationPermissions";
 import { useIntegrationTools } from "@/features/integrations/hooks/useIntegrationTools";
@@ -20,10 +18,13 @@ import type {
   IntegrationConnectOptions,
 } from "@/features/integrations/types";
 import { isSettingUpTools } from "@/features/integrations/utils/catalog";
+import { ConnectorDetails } from "./integration-sidebar/ConnectorDetails";
+import { ConnectorToolList } from "./integration-sidebar/ConnectorToolList";
 import { IntegrationAccounts } from "./integration-sidebar/IntegrationAccounts";
 import { IntegrationActions } from "./integration-sidebar/IntegrationActions";
 import { IntegrationHeaderChips } from "./integration-sidebar/IntegrationHeaderChips";
 import { IntegrationToolsHeading } from "./integration-sidebar/IntegrationToolsHeading";
+import { ToolChip } from "./integration-sidebar/ToolChip";
 
 // Only needed when the instructions modal opens; keeps KaTeX/Streamdown CSS
 // out of the app shell's blocking stylesheets.
@@ -70,6 +71,7 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
   const {
     tools: integrationTools,
     mentionNames: toolMentionNames,
+    connectorTools,
     isLoading: isLoadingTools,
   } = useIntegrationTools(integration, category);
   const { isOwnIntegration, isForkedIntegration } =
@@ -83,8 +85,10 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
   // server says a just-connected integration is still discovering its tools —
   // either way the list is empty and would otherwise flash in.
   const isSettling = isSettingUpTools(integration);
-  const showToolsSkeleton =
-    integrationTools.length === 0 && (isLoadingTools || isSettling);
+  const toolCount = integration.connector
+    ? connectorTools.length
+    : integrationTools.length;
+  const showToolsSkeleton = toolCount === 0 && (isLoadingTools || isSettling);
 
   return (
     <div className="flex h-full max-h-[calc(100vh-60px)] flex-col px-5">
@@ -100,7 +104,6 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
         <div className="mb-0 mt-2 flex flex-col items-start gap-1">
           <IntegrationHeaderChips
             integration={integration}
-            isConnected={isConnected}
             isOwnIntegration={isOwnIntegration}
             isForkedIntegration={isForkedIntegration}
           />
@@ -112,6 +115,7 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
           <p className="text-sm leading-relaxed font-light text-zinc-400">
             {integration.description}
           </p>
+          <NoLongerPublishedNote integration={integration} />
           {integration.origin === "instance" && (
             <p className="rounded-2xl bg-zinc-800 p-3 text-xs text-zinc-400">
               Added from the Composio catalog by this instance&apos;s admin.
@@ -135,6 +139,14 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
           />
         )}
 
+        {integration.connector && (
+          <ConnectorDetails
+            integrationId={integration.id}
+            connector={integration.connector}
+            isConnected={isConnected}
+          />
+        )}
+
         {hasAccounts && (
           <IntegrationAccounts
             integration={integration}
@@ -151,8 +163,8 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
           </div>
         )}
         <IntegrationToolsHeading
-          toolCount={integrationTools.length}
-          isConnected={isConnected}
+          toolCount={toolCount}
+          isConnected={isConnected && !integration.connector}
           showToolsSkeleton={showToolsSkeleton}
           isSettling={isSettling}
           setupFailed={integration.toolsSetup === "failed"}
@@ -161,27 +173,19 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
       </SidebarHeader>
 
       <SidebarContent className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        {connectorTools.length > 0 && (
+          <div className="flex-1 min-h-0 overflow-y-auto pb-2">
+            <ConnectorToolList
+              integrationId={integration.id}
+              tools={connectorTools}
+            />
+          </div>
+        )}
         {integrationTools.length > 0 && (
           <div className="flex-1 min-h-0 overflow-y-auto pb-2">
             <div className="flex flex-wrap gap-2 content-start">
               {integrationTools.map((tool) => (
-                <Chip
-                  key={tool.name}
-                  variant="tertiary"
-                  color="default"
-                  className={shapeVariants({
-                    shape: "pill",
-                    className: chipVariants({
-                      isBordered: true,
-                      className: toneVariants({
-                        tone: "dim",
-                        className: "font-light",
-                      }),
-                    }),
-                  })}
-                >
-                  {tool.label}
-                </Chip>
+                <ToolChip key={tool.name}>{tool.label}</ToolChip>
               ))}
             </div>
           </div>

@@ -7,6 +7,7 @@ import { useCallback, useMemo, useState } from "react";
 import RightSidebarPanel from "@/components/layout/sidebar/RightSidebarPanel";
 import { IntegrationSidebar } from "@/components/layout/sidebar/right-variants/IntegrationSidebar";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { useIntegrationModalActions } from "@/stores/uiStore";
@@ -60,7 +61,7 @@ export default function IntegrationsSidebar() {
   const renderIntegrationItem = useCallback(
     (integration: MyIntegrationItem) => {
       const isConnected = integration.status === "connected";
-      const isCreated = integration.status === "created";
+      const isPending = integration.connectionState === "pending";
       const isPublic = integration.isPublic === true;
 
       return (
@@ -83,7 +84,7 @@ export default function IntegrationsSidebar() {
             />
           </div>
           <div className="flex items-center justify-between w-full">
-            <span className="truncate">{integration.name}</span>
+            <TruncatedText>{integration.name}</TruncatedText>
 
             <div className="flex items-center gap-2">
               {isPublic && (
@@ -92,7 +93,7 @@ export default function IntegrationsSidebar() {
               {isConnected && (
                 <span className="h-1.5 w-1.5 rounded-full bg-success" />
               )}
-              {isCreated && (
+              {isPending && (
                 <span className="h-1.5 w-1.5 rounded-full bg-warning" />
               )}
             </div>

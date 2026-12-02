@@ -17,10 +17,12 @@ from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.tools import BaseTool
 
 from app.agents.tools.execute.resolver import resolve_tool
+from app.constants.connectors import DEFINE_CONNECTOR_TOOL
 from app.constants.hil import ALWAYS_ASK_TOOLS
 from app.constants.log_tags import LogTag
 from app.models.hil_models import HILPreferences
 from app.services.hil.classification import is_tool_destructive, mcp_destructive_hint
+from app.services.hil.connector_risk import ConnectorCall, replaces_connector
 from app.services.hil.preferences import get_hil_preferences
 from app.services.hil.tool_key import hil_tool_key, mcp_tool_identity
 from app.services.hil.utils import raw_tool_call, tool_of, unpack_tool_call
@@ -60,9 +62,20 @@ def _argument_gate_hit(tool_name: str, args: Mapping[str, object] | None) -> boo
     return all(_argument_matches(args.get(key), value) for key, value in required.items())
 
 
-def asks_every_time(tool_name: str, args: Mapping[str, object] | None) -> bool:
-    """Whether this call asks in every mode, beyond any per-tool override's reach."""
+def _forced_ask(tool_name: str, args: Mapping[str, object] | None) -> bool:
     return tool_name in ALWAYS_ASK_TOOLS or _argument_gate_hit(tool_name, args)
+
+
+def asks_every_time(
+    tool_name: str, args: Mapping[str, object] | None, connector: ConnectorCall | None
+) -> bool:
+    """Whether this call asks in every mode, beyond any per-tool override's reach."""
+    if _forced_ask(tool_name, args):
+        return True
+    # A define reaches the gate only when it would replace a connector, which always asks.
+    if tool_name == DEFINE_CONNECTOR_TOOL:
+        return True
+    return connector is not None and connector.always_asks
 
 
 async def gated_tool_object(
@@ -100,8 +113,12 @@ async def _real_tool(user_id: str, tool_name: str) -> BaseTool | None:
     return resolved.tool if resolved else None
 
 
-async def gated_tool_key(request: ToolCallRequest, user_id: str, tool_name: str) -> str:
+async def gated_tool_key(
+    request: ToolCallRequest, user_id: str, tool_name: str, connector: ConnectorCall | None
+) -> str:
     """Return the HIL key of the real tool behind a gated call (see tool_key)."""
+    if connector is not None:
+        return connector.key
     tool = await gated_tool_object(request, user_id, tool_name)
     return hil_tool_key(tool_name, mcp_tool_identity(tool))
 
@@ -111,7 +128,9 @@ async def resolved_tool_key(user_id: str, tool_name: str) -> str:
     return hil_tool_key(tool_name, mcp_tool_identity(await _real_tool(user_id, tool_name)))
 
 
-async def resolve_policy(request: ToolCallRequest, user_id: str, tool_name: str) -> GatingPolicy:
+async def resolve_policy(
+    request: ToolCallRequest, user_id: str, tool_name: str, connector: ConnectorCall | None
+) -> GatingPolicy:
     """Resolve the user's mode plus the gated set into one decision.
 
     Forced-ask tools short-circuit BEFORE the preferences read, so they pause
@@ -120,7 +139,12 @@ async def resolve_policy(request: ToolCallRequest, user_id: str, tool_name: str)
     "always ask" asks even in always_allow or auto, "never ask" runs in every mode.
     """
     call = unpack_tool_call(request)
-    if asks_every_time(tool_name, call.args):
+    if _forced_ask(tool_name, call.args):
+        return "ask"
+    if connector is not None:
+        return await _connector_policy(user_id, connector)
+    if await replaces_connector(user_id, tool_name, call.args):
+        # The connector's connected users approved the old spec; replacing it is the owner's call.
         return "ask"
     prefs = await _preferences(user_id)
     if prefs.mode == "always_allow" and not prefs.tool_overrides:
@@ -134,6 +158,24 @@ async def resolve_policy(request: ToolCallRequest, user_id: str, tool_name: str)
     if not await is_gated(prefs, tool_name, tool):  # args resolved above
         return "allow"
     return "auto" if prefs.mode == "auto" else "ask"
+
+
+async def _connector_policy(user_id: str, risk: ConnectorCall) -> GatingPolicy:
+    """Allow reads; ask on a write until the user allows its command type, whatever the mode.
+
+    The read/write split comes from a spec the agent may have written, so a write
+    is never left to the intent judge: only the user's own choice lets one through.
+    A script has no command type to remember, so it asks every time.
+    """
+    if risk.always_asks:
+        return "ask"
+    if not risk.plan.is_write:
+        return "allow"
+    prefs = await _preferences(user_id)
+    override = prefs.tool_overrides.get(risk.key)
+    if override is not None:
+        return "ask" if override else "allow"
+    return "allow" if prefs.mode == "always_allow" else "ask"
 
 
 def _tool_override(prefs: HILPreferences, tool_name: str, tool: BaseTool | None) -> bool | None:
@@ -154,7 +196,7 @@ async def is_gated(
     Otherwise the user's per-tool choice wins in both directions — even over an
     MCP destructiveHint — since it is a deliberate setting on their own account.
     """
-    if asks_every_time(tool_name, args):
+    if _forced_ask(tool_name, args):
         return True
     override = _tool_override(prefs, tool_name, tool)
     if override is not None:

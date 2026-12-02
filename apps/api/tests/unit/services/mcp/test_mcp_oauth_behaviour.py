@@ -22,6 +22,8 @@ from app.constants.mcp import (
 from app.models.mcp_config import DCRClientRegistration, MCPConfig, OAuthDiscovery
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp import mcp_oauth
+from app.services.mcp.credential_cipher import CredentialPurpose
+from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.mcp_errors import DCRNotSupportedError
 from app.services.mcp.mcp_oauth import (
     _build_oauth_scope_string,
@@ -92,6 +94,15 @@ def _token_store() -> AsyncMock:
     return store
 
 
+@pytest.fixture(autouse=True)
+def dcr_store() -> Iterator[SimpleNamespace]:
+    with (
+        patch.object(DCRRegistrationStore, "get", AsyncMock(return_value=None)) as get,
+        patch.object(DCRRegistrationStore, "store", AsyncMock()) as store,
+    ):
+        yield SimpleNamespace(get=get, store=store)
+
+
 @pytest.fixture
 def http_client() -> Iterator[None]:
     with patch.object(mcp_oauth, "mcp_http_client", lambda: httpx.AsyncClient()):
@@ -100,20 +111,24 @@ def http_client() -> Iterator[None]:
 
 @pytest.mark.unit
 class TestObtainAuthClientId:
-    async def test_stored_dcr_client_is_looked_up_by_integration(self) -> None:
+    async def test_stored_dcr_client_is_looked_up_by_integration(
+        self, dcr_store: SimpleNamespace
+    ) -> None:
         store = _token_store()
-        store.get_dcr_client.return_value = DCRClientRegistration(client_id="stored-id")
+        dcr_store.get.return_value = DCRClientRegistration(client_id="stored-id")
 
         client_id = await _obtain_auth_client_id(
             store, INTEGRATION_ID, _config(), _discovery(), REDIRECT_URI
         )
 
         assert client_id == "stored-id"
-        store.get_dcr_client.assert_awaited_once_with(INTEGRATION_ID)
+        dcr_store.get.assert_awaited_once_with(INTEGRATION_ID, CredentialPurpose.AUTHORIZE)
 
-    async def test_no_source_of_client_id_explains_every_attempt(self) -> None:
+    async def test_no_source_of_client_id_explains_every_attempt(
+        self, dcr_store: SimpleNamespace
+    ) -> None:
         store = _token_store()
-        store.get_dcr_client.return_value = None
+        dcr_store.get.return_value = None
 
         with pytest.raises(ValueError) as raised:
             await _obtain_auth_client_id(
@@ -278,7 +293,7 @@ class TestRegisterClient:
 
     @respx.mock
     async def test_registration_is_stored_as_json_without_unset_fields(
-        self, respx_mock: respx.MockRouter
+        self, respx_mock: respx.MockRouter, dcr_store: SimpleNamespace
     ) -> None:
         respx_mock.post(REGISTRATION_ENDPOINT).respond(
             201, json={"client_id": "registered", "redirect_uris": [REDIRECT_URI]}
@@ -288,12 +303,29 @@ class TestRegisterClient:
         with patch.object(mcp_oauth, "get_frontend_url", return_value="http://localhost:3000"):
             await _register_client(store, INTEGRATION_ID, _metadata(), REDIRECT_URI)
 
-        store.store_dcr_client.assert_awaited_once()
-        integration_id, stored = store.store_dcr_client.await_args.args
+        dcr_store.store.assert_awaited_once()
+        integration_id, stored = dcr_store.store.await_args.args
         assert integration_id == INTEGRATION_ID
         assert stored["client_id"] == "registered"
         assert stored["redirect_uris"] == [REDIRECT_URI]
         assert None not in stored.values()
+
+    @respx.mock
+    async def test_the_registration_is_stored_for_the_user_who_registered(
+        self, respx_mock: respx.MockRouter
+    ) -> None:
+        respx_mock.post(REGISTRATION_ENDPOINT).respond(
+            201, json={"client_id": "registered", "redirect_uris": [REDIRECT_URI]}
+        )
+
+        with (
+            patch.object(mcp_oauth, "get_frontend_url", return_value="http://localhost:3000"),
+            patch.object(mcp_oauth, "DCRRegistrationStore") as registrations,
+        ):
+            registrations.return_value.store = AsyncMock()
+            await _register_client(_token_store(), INTEGRATION_ID, _metadata(), REDIRECT_URI)
+
+        registrations.assert_called_once_with("user-1")
 
     @pytest.mark.parametrize("status", [403, 404, 405])
     @respx.mock
@@ -417,11 +449,11 @@ class TestHandleOauthCallback:
 
     @respx.mock
     async def test_missing_client_id_explains_what_was_tried(
-        self, respx_mock: respx.MockRouter
+        self, respx_mock: respx.MockRouter, dcr_store: SimpleNamespace
     ) -> None:
         flow = _Callback()
         flow.config = _config()
-        flow.store.get_dcr_client.return_value = None
+        dcr_store.get.return_value = None
 
         with pytest.raises(ValueError) as raised:
             await flow.run(respx_mock)

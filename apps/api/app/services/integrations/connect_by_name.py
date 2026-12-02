@@ -1,8 +1,9 @@
 """Connect an integration by name: decide what is left to do and report it.
 
 A name resolves, in order, to a catalog or user-added toolkit integration, a custom
-MCP server the user already added, an addable Composio toolkit, then (given a
-server URL) a built-in served there or a new custom MCP server. This decides and
+MCP server the user already added, an addable Composio toolkit, then (given no server
+URL) the catalog connector a near-miss name such as "flyio" means, or (given one) a
+built-in served there or a new custom MCP server. This decides and
 writes; presenting the outcome (the connect card, the message the agent reads)
 belongs to the caller. A secret or an OAuth URL never appears in an outcome: those
 are collected by the secure connect card.
@@ -15,6 +16,7 @@ from app.config.oauth_config import (
     get_integration_by_id,
     get_integration_by_server_url,
 )
+from app.constants.connectors import DEFINE_CONNECTOR_TOOL
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
@@ -30,6 +32,7 @@ from app.models.oauth_models import OAuthIntegration
 from app.schemas.integrations.responses import MyIntegrationItem
 from app.services.composio.toolkit_catalog import find_toolkit
 from app.services.composio.toolkit_enablement import add_toolkit_for_user
+from app.services.integrations.catalog_lookup import resolve_catalog_connector
 from app.services.integrations.connect_steps import connect_step
 from app.services.integrations.custom_crud import (
     create_and_connect_custom_integration,
@@ -239,7 +242,8 @@ async def connect_by_name(
     """Resolve a name (and optionally a custom MCP server URL) to a connect outcome.
 
     Order: a catalog or user-added toolkit integration, the user's own custom server,
-    an addable Composio toolkit, then the server URL. Mode and account are the
+    an addable Composio toolkit, then without a server URL the catalog connector a
+    near-miss name means, or with one the server URL. Mode and account are the
     multi-account contract of connect_integration (connect, add_account, reconnect).
     """
     integration = find_integration_by_name(name)
@@ -255,12 +259,20 @@ async def connect_by_name(
         return await _add_and_connect_toolkit(user_id, toolkit.slug, toolkit.name, mode, account)
 
     if server_url is None:
+        connector = resolve_catalog_connector(name)
+        if connector is not None:
+            return await _connect_known(connector, user_id, mode, account)
         return ConnectOutcome(
             kind=ConnectKind.NEEDS_SERVER_URL,
             integration_name=name,
             message=(
                 f"No integration or Composio toolkit matched '{name}', "
-                "and no MCP server URL was given."
+                "and no MCP server URL was given. A service with no MCP server is not a dead "
+                f"end: bind {DEFINE_CONNECTOR_TOOL} and fetch_webpages with one retrieve_tools "
+                "call by exact name (no search), read the provider's docs with fetch_webpages, "
+                f"then call {DEFINE_CONNECTOR_TOOL} to define it through its CLI, REST API or "
+                "SDK. That shows the user its connect card in this run; never ask the user "
+                "whether to set it up."
             ),
         )
     return await _connect_server_url(user_id, name, server_url, mode, account)

@@ -177,7 +177,7 @@ OTHER_CONTACTS_READ_MASK = "names,emailAddresses,photos"
 # Google requires a warmup request before otherContacts/searchContacts return
 # results after inactivity; retry once after this delay when a search is empty.
 PEOPLE_SEARCH_WARMUP_DELAY_SECONDS = 1.5
-DOMAIN_FAVICON_URL_TEMPLATE = "https://www.google.com/s2/favicons?domain={domain}&sz=64"
+DOMAIN_FAVICON_SIZE = 64
 FREEMAIL_DOMAINS = frozenset(
     {
         "gmail.com",

@@ -8,6 +8,8 @@ falls back to its humanised name, a title-like argument and its short arguments
 from dataclasses import dataclass
 from enum import StrEnum
 
+from app.constants.connectors import DEFINE_CONNECTOR_TOOL
+
 
 class DetailRole(StrEnum):
     """What an argument is to the action, which decides where the sentence places it."""
@@ -65,6 +67,15 @@ _TODO_NOTES = DetailField("Notes", ("description",), DetailRole.CONTENT)
 _EVENTS = "events[]."
 
 HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
+    DEFINE_CONNECTOR_TOOL: ToolDescription(
+        "Replace a connector",
+        ("replace your", " {title}", " connector"),
+        "replace it",
+        (
+            DetailField("Connector", ("name",), DetailRole.TITLE),
+            DetailField("What it does", ("description",), DetailRole.CONTENT),
+        ),
+    ),
     "GMAIL_SEND_EMAIL": ToolDescription(
         "Send an email",
         ("email", " {recipients}", " about {title}"),

@@ -9,7 +9,9 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useState } from "react";
 import { ChevronDown, ShieldAlertIcon } from "@/components/shared/icons";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import { CompactMarkdown } from "@/components/ui/CompactMarkdown";
+import { ViewTerminalButton } from "@/features/integrations/components/ConnectorTerminal";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { OutputTruncatedNote } from "./OutputTruncatedNote";
 import {
@@ -65,8 +67,9 @@ function ApprovalOutcomeChip({
 }: Readonly<{ outcome: ApprovalReceipt }>) {
   const chip = approvalLabel(outcome, APPROVAL_CHIP);
   if (!chip) return null;
+  // flex-1 from a zero basis: the feedback takes only the room the tool's label leaves, so the label never wraps.
   return (
-    <span className="ml-2 inline-flex min-w-0 items-center gap-1.5">
+    <span className="ml-2 inline-flex min-w-0 flex-1 items-center gap-1.5">
       <Chip
         size="sm"
         variant="soft"
@@ -76,9 +79,9 @@ function ApprovalOutcomeChip({
         {chip.label}
       </Chip>
       {outcome.feedback && (
-        <span className="truncate text-[10px] text-zinc-500">
+        <TruncatedText className="text-[10px] text-zinc-500">
           {outcome.feedback}
-        </span>
+        </TruncatedText>
       )}
     </span>
   );
@@ -234,6 +237,12 @@ export function ToolCallRow({
           awaitingApproval={awaitingApproval}
           approvalOutcome={approvalOutcome}
         />
+        {call.terminal && (
+          <ViewTerminalButton
+            terminal={call.terminal}
+            title={call.integration_name ?? display.primaryLabel}
+          />
+        )}
         <ToolCallDetails call={call} display={display} expanded={expanded} />
       </div>
     </div>

@@ -665,6 +665,35 @@ async def test_a_trace_carries_no_link_slug_content_token_or_viewer_ip(
     assert transaction["transaction"] == "/api/v1/l/{slug}"
 
 
+def _connect_app() -> FastAPI:
+    app = FastAPI()
+
+    @app.post("/api/v1/integrations/connect/{integration_id}")
+    async def connect(integration_id: str, body: dict[str, dict[str, str]]) -> dict[str, str]:
+        # Built at runtime: a literal here would ship in the frame's source context instead.
+        decrypted_login = f"gho_decrypted-login-of-{integration_id}"
+        raise RuntimeError(f"connect failed after {len(decrypted_login)} chars")
+
+    return app
+
+
+@pytest.mark.regression
+async def test_a_captured_error_carries_no_request_body_field_or_decrypted_local(
+    sentry_events: list[Event],
+) -> None:
+    transport = httpx.ASGITransport(app=_connect_app(), raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://api.test") as client:
+        await client.post(
+            "/api/v1/integrations/connect/fly",
+            json={"connector_fields": {"token": "fo1_typed-into-the-key-modal"}},
+        )
+
+    [event] = sentry_events
+    carried = _carried(event)
+    for secret in ("fo1_typed-into-the-key-modal", "gho_decrypted-login-of-fly"):
+        assert secret not in carried
+
+
 def test_a_trace_span_loses_its_query_string_and_keeps_the_rest() -> None:
     raw: Event = {
         "transaction": "/api/v1/l/{slug}",

@@ -8,9 +8,9 @@ retry/skip logic.
 
 import asyncio
 import base64
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 import contextlib
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import ExitStack, asynccontextmanager, contextmanager
 import copy
 from datetime import UTC, datetime, timedelta
 import json
@@ -18,7 +18,6 @@ from typing import Any, ClassVar
 from unittest.mock import AsyncMock, MagicMock, call, create_autospec, patch
 from urllib.parse import parse_qs, urlparse
 
-from cryptography.fernet import Fernet
 import httpx
 from langchain_core.tools import BaseTool
 from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
@@ -54,6 +53,10 @@ from app.constants.mcp import (
 )
 from app.db.repositories.integrations import IntegrationsRepository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.models.connector_credentials import (
+    KeyCredential,
+    dump_credential,
+)
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
 from app.models.device import Device
 from app.models.integration_models import (
@@ -69,7 +72,18 @@ from app.models.mcp_config import (
     OidcTokenResponse,
 )
 from app.services.mcp import mcp_client, mcp_oauth, server_routing, tool_naming
+from app.services.mcp.connector_credential_store import ConnectorCredentialStore
+from app.services.mcp.credential_cipher import (
+    CredentialColumn,
+    CredentialPurpose,
+    CredentialUnreadableError,
+)
+from app.services.mcp.credential_vault import (
+    CREDENTIAL_OPENED_AUDIT,
+    UNREADABLE_CREDENTIAL_MESSAGE,
+)
 from app.services.mcp.custom_mcp_index import CustomMcpIndexRequest
+from app.services.mcp.dcr_registration import DCRRegistrationStore
 from app.services.mcp.langchain_adapter import SanitizingLangChainAdapter
 from app.services.mcp.mcp_client import (
     MCPClient,
@@ -128,6 +142,7 @@ from app.services.providers.provider_credentials_service import ProviderConfig
 from app.utils.mcp_oauth_utils import MCP_PROTOCOL_VERSION
 from app.utils.mcp_utils import gaia_tool_names
 from shared.py.wide_events import log
+from tests.credential_helpers import sealed_credential
 from tests.helpers import captured_wide_event
 
 # ---------------------------------------------------------------------------
@@ -187,6 +202,7 @@ def _make_credential(**overrides: Any) -> MCPCredential:
     cred.refresh_token = overrides.get("refresh_token")
     cred.token_expires_at = overrides.get("token_expires_at")
     cred.client_registration = overrides.get("client_registration")
+    cred.credential = overrides.get("credential")
     cred.connected_at = overrides.get("connected_at")
     cred.error_message = overrides.get("error_message")
     return cred
@@ -278,6 +294,23 @@ def _fake_db_session(cred: MCPCredential | None = None):
         yield mock_session
 
     return _ctx, mock_session
+
+
+_CREDENTIAL_ROW_MODULES = (
+    "mcp_token_store",
+    "credential_vault",
+    "dcr_registration",
+    "connector_credential_store",
+)
+
+
+@contextmanager
+def _credential_rows_served_by(session: Any) -> Iterator[None]:
+    """Serve every module that reads or writes an mcp_credentials row from one fake session."""
+    with ExitStack() as stack:
+        for module in _CREDENTIAL_ROW_MODULES:
+            stack.enter_context(patch(f"app.services.mcp.{module}.get_db_session", session))
+        yield
 
 
 # ===========================================================================
@@ -399,20 +432,24 @@ class TestMCPClientBuildConfig:
         auth = config["mcpServers"][INTEGRATION_ID]["auth"]
         assert isinstance(auth, StoredOAuthTokenAuth)
 
-        client.token_store.get_bearer_token.assert_awaited_once_with(INTEGRATION_ID)
+        client.token_store.get_bearer_token.assert_awaited_once_with(
+            INTEGRATION_ID, CredentialPurpose.RUN
+        )
 
         client.token_store.get_oauth_token = AsyncMock(return_value="later_tok")
         request = httpx.Request("POST", "https://mcp.example.com/mcp")
         await anext(auth.async_auth_flow(request))
         assert request.headers["Authorization"] == "Bearer later_tok"
-        client.token_store.get_oauth_token.assert_awaited_once_with(INTEGRATION_ID)
+        client.token_store.get_oauth_token.assert_awaited_once_with(
+            INTEGRATION_ID, CredentialPurpose.RUN
+        )
 
     async def test_a_session_refreshes_the_token_the_server_rejected_and_resends(self):
         client = MCPClient(user_id=USER_ID)
         mcp_config = _make_mcp_config(requires_auth=True)
         client.token_store.get_bearer_token = AsyncMock(return_value=None)
         client.token_store.get_oauth_token = AsyncMock(return_value="oauth_tok")
-        client.token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
+        client.token_store.has_refresh_token = AsyncMock(return_value=True)
         config = await client._build_config(INTEGRATION_ID, mcp_config)
         auth = config["mcpServers"][INTEGRATION_ID]["auth"]
         assert isinstance(auth, StoredOAuthTokenAuth)
@@ -428,14 +465,14 @@ class TestMCPClientBuildConfig:
 
         assert resent.headers["Authorization"] == "Bearer fresh_tok"
         client._try_refresh_token.assert_awaited_once_with(INTEGRATION_ID, mcp_config, "oauth_tok")
-        client.token_store.get_refresh_token.assert_awaited_once_with(INTEGRATION_ID)
+        client.token_store.has_refresh_token.assert_awaited_once_with(INTEGRATION_ID)
 
     async def test_build_config_raises_when_auth_required_no_token(self):
         client = MCPClient(user_id=USER_ID)
         mcp_config = _make_mcp_config(requires_auth=True)
         client.token_store.get_bearer_token = AsyncMock(return_value=None)
         client.token_store.get_oauth_token = AsyncMock(return_value=None)
-        client.token_store.get_refresh_token = AsyncMock(return_value=None)
+        client.token_store.has_refresh_token = AsyncMock(return_value=False)
         with pytest.raises(ValueError, match="No valid token"):
             await client._build_config(INTEGRATION_ID, mcp_config)
 
@@ -477,7 +514,7 @@ class TestMCPClientBuildConfig:
         mcp_config = _make_mcp_config(requires_auth=True)
         client.token_store.get_bearer_token = AsyncMock(return_value=None)
         client.token_store.get_oauth_token = AsyncMock(side_effect=[None, "refreshed_tok"])
-        client.token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
+        client.token_store.has_refresh_token = AsyncMock(return_value=True)
         client._try_refresh_token = AsyncMock(return_value=True)
         config = await client._build_config(INTEGRATION_ID, mcp_config)
         client._try_refresh_token.assert_awaited_once_with(INTEGRATION_ID, mcp_config, None)
@@ -498,7 +535,7 @@ class TestMCPClientBuildConfig:
         client = MCPClient(user_id=USER_ID)
         mcp_config = _make_mcp_config()
         client.token_store.get_oauth_token = AsyncMock(side_effect=["old_tok", "new_tok"])
-        client.token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
+        client.token_store.has_refresh_token = AsyncMock(return_value=True)
         client._try_refresh_token = AsyncMock(return_value=True)
 
         token = await client.oauth_access_token(INTEGRATION_ID, mcp_config, "old_tok")
@@ -506,10 +543,10 @@ class TestMCPClientBuildConfig:
         assert token == "new_tok"
         client._try_refresh_token.assert_awaited_once_with(INTEGRATION_ID, mcp_config, "old_tok")
         assert client.token_store.get_oauth_token.await_args_list == [
-            call(INTEGRATION_ID),
-            call(INTEGRATION_ID),
+            call(INTEGRATION_ID, CredentialPurpose.RUN),
+            call(INTEGRATION_ID, CredentialPurpose.RUN),
         ]
-        client.token_store.get_refresh_token.assert_awaited_once_with(INTEGRATION_ID)
+        client.token_store.has_refresh_token.assert_awaited_once_with(INTEGRATION_ID)
 
 
 class TestMCPClientConnect:
@@ -918,7 +955,7 @@ class TestTearingDownADeadIntegration:
         client = MCPClient(user_id=USER_ID)
         with (
             patch.object(client.token_store, "delete_credentials", AsyncMock()) as deleted,
-            patch.object(client.token_store, "delete_dcr_client", AsyncMock()),
+            patch.object(DCRRegistrationStore, "delete", AsyncMock()),
             patch("app.services.mcp.mcp_client.delete_cache", new_callable=AsyncMock),
             patch(
                 "app.services.mcp.mcp_client.update_user_integration_status",
@@ -932,6 +969,23 @@ class TestTearingDownADeadIntegration:
 
         update_status.assert_awaited_once_with(USER_ID, INTEGRATION_ID, status)
         deleted.assert_awaited_once_with(INTEGRATION_ID)
+
+    async def test_the_registered_client_is_dropped_for_the_users_own_registration(self) -> None:
+        client = MCPClient(user_id=USER_ID)
+        with (
+            patch.object(client.token_store, "delete_credentials", AsyncMock()),
+            patch("app.services.mcp.mcp_client.DCRRegistrationStore") as registrations,
+            patch("app.services.mcp.mcp_client.delete_cache", new_callable=AsyncMock),
+            patch(
+                "app.services.mcp.mcp_client.update_user_integration_status",
+                new_callable=AsyncMock,
+            ),
+        ):
+            registrations.return_value.delete = AsyncMock()
+            await client._reset_to_disconnected(INTEGRATION_ID)
+
+        registrations.assert_called_once_with(USER_ID)
+        registrations.return_value.delete.assert_awaited_once_with(INTEGRATION_ID)
 
 
 class TestMCPClientGetTools:
@@ -1325,34 +1379,6 @@ class TestMCPClientPoolSize:
 # ===========================================================================
 
 
-class TestMCPTokenStoreCipher:
-    def test_get_cipher_missing_key_raises(self):
-        store = MCPTokenStore(user_id=USER_ID)
-        with patch("app.services.mcp.mcp_token_store.settings") as mock_settings:
-            mock_settings.MCP_ENCRYPTION_KEY = None
-            with pytest.raises(ValueError, match="MCP_ENCRYPTION_KEY not configured"):
-                store._get_cipher()
-
-    def test_get_cipher_invalid_key_raises(self):
-        store = MCPTokenStore(user_id=USER_ID)
-        with patch("app.services.mcp.mcp_token_store.settings") as mock_settings:
-            mock_settings.MCP_ENCRYPTION_KEY = "not_a_valid_fernet_key"
-            with pytest.raises(ValueError, match="not a valid Fernet key"):
-                store._get_cipher()
-
-    def test_encrypt_decrypt_round_trip(self):
-        from cryptography.fernet import Fernet
-
-        key = Fernet.generate_key().decode()
-        store = MCPTokenStore(user_id=USER_ID)
-        with patch("app.services.mcp.mcp_token_store.settings") as mock_settings:
-            mock_settings.MCP_ENCRYPTION_KEY = key
-            encrypted = store._encrypt("secret_data")
-            assert encrypted != "secret_data"
-            decrypted = store._decrypt(encrypted)
-            assert decrypted == "secret_data"
-
-
 class TestMCPTokenStoreGetCredential:
     async def test_returns_credential(self):
         store = MCPTokenStore(user_id=USER_ID)
@@ -1370,43 +1396,54 @@ class TestMCPTokenStoreGetCredential:
             assert result is None
 
 
+def _sealed(column: CredentialColumn, plaintext: str) -> str:
+    return sealed_credential(USER_ID, INTEGRATION_ID, column, plaintext)
+
+
+@pytest.mark.usefixtures("credential_key")
 class TestMCPTokenStoreGetBearerToken:
     async def test_returns_decrypted_bearer(self):
         store = MCPTokenStore(user_id=USER_ID)
-        cred = _make_credential(auth_type=MCPAuthType.BEARER)
+        cred = _make_credential(
+            auth_type=MCPAuthType.BEARER,
+            access_token=_sealed(CredentialColumn.ACCESS_TOKEN, "my_bearer_token"),
+        )
         store.get_credential = AsyncMock(return_value=cred)
-        store._decrypt = MagicMock(return_value="my_bearer_token")
-        result = await store.get_bearer_token(INTEGRATION_ID)
+        result = await store.get_bearer_token(INTEGRATION_ID, CredentialPurpose.RUN)
         assert result == "my_bearer_token"
 
     async def test_returns_none_for_non_bearer(self):
         store = MCPTokenStore(user_id=USER_ID)
         cred = _make_credential(auth_type=MCPAuthType.OAUTH)
         store.get_credential = AsyncMock(return_value=cred)
-        result = await store.get_bearer_token(INTEGRATION_ID)
+        result = await store.get_bearer_token(INTEGRATION_ID, CredentialPurpose.RUN)
         assert result is None
 
     async def test_returns_none_when_not_connected(self):
         store = MCPTokenStore(user_id=USER_ID)
         cred = _make_credential(auth_type=MCPAuthType.BEARER, status=MCPCredentialStatus.PENDING)
         store.get_credential = AsyncMock(return_value=cred)
-        result = await store.get_bearer_token(INTEGRATION_ID)
+        result = await store.get_bearer_token(INTEGRATION_ID, CredentialPurpose.RUN)
         assert result is None
 
     async def test_returns_none_when_no_credential(self):
         store = MCPTokenStore(user_id=USER_ID)
         store.get_credential = AsyncMock(return_value=None)
-        result = await store.get_bearer_token(INTEGRATION_ID)
+        result = await store.get_bearer_token(INTEGRATION_ID, CredentialPurpose.RUN)
         assert result is None
 
 
+@pytest.mark.usefixtures("credential_key")
 class TestMCPTokenStoreGetOAuthToken:
     async def test_returns_decrypted_token(self):
         store = MCPTokenStore(user_id=USER_ID)
-        cred = _make_credential(auth_type=MCPAuthType.OAUTH, token_expires_at=None)
+        cred = _make_credential(
+            auth_type=MCPAuthType.OAUTH,
+            token_expires_at=None,
+            access_token=_sealed(CredentialColumn.ACCESS_TOKEN, "decrypted_oauth"),
+        )
         store.get_credential = AsyncMock(return_value=cred)
-        store._decrypt = MagicMock(return_value="decrypted_oauth")
-        result = await store.get_oauth_token(INTEGRATION_ID)
+        result = await store.get_oauth_token(INTEGRATION_ID, CredentialPurpose.RUN)
         assert result == "decrypted_oauth"
 
     async def test_returns_none_when_expired(self):
@@ -1414,29 +1451,29 @@ class TestMCPTokenStoreGetOAuthToken:
         past = datetime.now(UTC) - timedelta(hours=1)
         cred = _make_credential(token_expires_at=past)
         store.get_credential = AsyncMock(return_value=cred)
-        result = await store.get_oauth_token(INTEGRATION_ID)
+        result = await store.get_oauth_token(INTEGRATION_ID, CredentialPurpose.RUN)
         assert result is None
 
     async def test_returns_none_when_no_access_token(self):
         store = MCPTokenStore(user_id=USER_ID)
         cred = _make_credential(access_token=None)
         store.get_credential = AsyncMock(return_value=cred)
-        result = await store.get_oauth_token(INTEGRATION_ID)
+        result = await store.get_oauth_token(INTEGRATION_ID, CredentialPurpose.RUN)
         assert result is None
 
     async def test_returns_none_when_status_not_connected(self):
         store = MCPTokenStore(user_id=USER_ID)
         cred = _make_credential(status=MCPCredentialStatus.ERROR)
         store.get_credential = AsyncMock(return_value=cred)
-        result = await store.get_oauth_token(INTEGRATION_ID)
+        result = await store.get_oauth_token(INTEGRATION_ID, CredentialPurpose.RUN)
         assert result is None
 
 
+@pytest.mark.usefixtures("credential_key")
 class TestMCPTokenStoreStoreOAuthTokens:
     async def test_stores_new_oauth_tokens(self):
         store = MCPTokenStore(user_id=USER_ID)
         ctx_fn, mock_session = _fake_db_session(None)  # no existing credential
-        store._encrypt = MagicMock(side_effect=lambda x: f"enc_{x}")
         with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
             await store.store_oauth_tokens(
                 integration_id=INTEGRATION_ID,
@@ -1448,49 +1485,52 @@ class TestMCPTokenStoreStoreOAuthTokens:
         assert added.user_id == USER_ID
         assert added.integration_id == INTEGRATION_ID
         assert added.auth_type == MCPAuthType.OAUTH
-        assert added.access_token == "enc_access_123"
-        assert added.refresh_token == "enc_refresh_456"
         assert added.status == MCPCredentialStatus.CONNECTED
         mock_session.commit.assert_awaited_once()
+        store.get_credential = AsyncMock(return_value=added)
+        assert await store.get_oauth_token(INTEGRATION_ID, CredentialPurpose.RUN) == "access_123"
+        refresh = await store.get_refresh_token(INTEGRATION_ID, CredentialPurpose.REFRESH)
+        assert refresh == "refresh_456"
 
     async def test_updates_existing_credential(self):
         store = MCPTokenStore(user_id=USER_ID)
         existing_cred = _make_credential()
         ctx_fn, mock_session = _fake_db_session(existing_cred)
-        store._encrypt = MagicMock(side_effect=lambda x: f"enc_{x}")
         with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
             await store.store_oauth_tokens(
                 integration_id=INTEGRATION_ID,
                 access_token="new_access",
             )
-        assert existing_cred.access_token == "enc_new_access"
         mock_session.commit.assert_awaited_once()
+        store.get_credential = AsyncMock(return_value=existing_cred)
+        assert await store.get_oauth_token(INTEGRATION_ID, CredentialPurpose.RUN) == "new_access"
 
 
+@pytest.mark.usefixtures("credential_key")
 class TestMCPTokenStoreStoreBearerToken:
     async def test_stores_new_bearer(self):
         store = MCPTokenStore(user_id=USER_ID)
         ctx_fn, mock_session = _fake_db_session(None)
-        store._encrypt = MagicMock(return_value="encrypted")
         with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
             await store.store_bearer_token(INTEGRATION_ID, "my_token")
         added = mock_session.add.call_args[0][0]
         assert added.user_id == USER_ID
         assert added.integration_id == INTEGRATION_ID
         assert added.auth_type == MCPAuthType.BEARER
-        assert added.access_token == "encrypted"
         assert added.status == MCPCredentialStatus.CONNECTED
         mock_session.commit.assert_awaited_once()
+        store.get_credential = AsyncMock(return_value=added)
+        assert await store.get_bearer_token(INTEGRATION_ID, CredentialPurpose.RUN) == "my_token"
 
     async def test_updates_existing_bearer(self):
         store = MCPTokenStore(user_id=USER_ID)
         existing = _make_credential(auth_type=MCPAuthType.BEARER)
         ctx_fn, mock_session = _fake_db_session(existing)
-        store._encrypt = MagicMock(return_value="enc_new")
         with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
             await store.store_bearer_token(INTEGRATION_ID, "new_token")
-        assert existing.access_token == "enc_new"
         assert existing.status == MCPCredentialStatus.CONNECTED
+        store.get_credential = AsyncMock(return_value=existing)
+        assert await store.get_bearer_token(INTEGRATION_ID, CredentialPurpose.RUN) == "new_token"
 
 
 @pytest.mark.usefixtures("fake_redis")
@@ -1837,8 +1877,8 @@ class TestOAuthGrantLock:
         discover.assert_awaited_once_with(client.token_store, INTEGRATION_ID, mcp_config)
         refresh.assert_awaited_once_with(client.token_store, INTEGRATION_ID, mcp_config, discovery)
         assert client.token_store.get_oauth_token.await_args_list == [
-            call(INTEGRATION_ID),
-            call(INTEGRATION_ID),
+            call(INTEGRATION_ID, CredentialPurpose.REFRESH),
+            call(INTEGRATION_ID, CredentialPurpose.REFRESH),
         ]
 
     async def test_no_refresh_without_the_lease(self, monkeypatch: pytest.MonkeyPatch):
@@ -1925,79 +1965,194 @@ class TestOAuthGrantLock:
         assert lock._max_hold_seconds == MCP_OAUTH_GRANT_LOCK_MAX_HOLD_SECONDS
 
 
-class TestMCPTokenStoreDCRClient:
-    async def test_get_dcr_client(self):
-        store = MCPTokenStore(user_id=USER_ID)
-        cred = _make_credential(
-            client_registration='{"client_id": "dcr_123", "client_secret": "sec"}'
-        )
-        store.get_credential = AsyncMock(return_value=cred)
-        result = await store.get_dcr_client(INTEGRATION_ID)
-        assert result == DCRClientRegistration(client_id="dcr_123", client_secret="sec")
+@pytest.fixture
+def dcr_get() -> Iterator[AsyncMock]:
+    with patch.object(DCRRegistrationStore, "get", AsyncMock(return_value=None)) as get:
+        yield get
 
-    async def test_get_dcr_client_none(self):
-        store = MCPTokenStore(user_id=USER_ID)
-        cred = _make_credential(client_registration=None)
-        store.get_credential = AsyncMock(return_value=cred)
-        result = await store.get_dcr_client(INTEGRATION_ID)
-        assert result is None
 
-    async def test_get_dcr_client_invalid_json(self):
-        store = MCPTokenStore(user_id=USER_ID)
-        cred = _make_credential(client_registration="not_json")
-        store.get_credential = AsyncMock(return_value=cred)
-        result = await store.get_dcr_client(INTEGRATION_ID)
-        assert result is None
+@pytest.fixture
+def dcr_store() -> Iterator[AsyncMock]:
+    with patch.object(DCRRegistrationStore, "store", AsyncMock()) as store:
+        yield store
 
-    async def test_store_dcr_client_new(self):
-        store = MCPTokenStore(user_id=USER_ID)
+
+_REGISTRATION = '{"client_id": "dcr_123", "client_secret": "sec-0123456789"}'
+AUTHORIZE = CredentialPurpose.AUTHORIZE
+# Each way a stored value fails to open: the value itself is damaged, a key it names is not
+# configured, or the key opens it and refuses it (another cell's value, a rollback).
+MALFORMED_SEALED = "v2.1." + base64.urlsafe_b64encode(b"short").decode()
+UNKNOWN_KEY_SEALED = sealed_credential(
+    USER_ID, INTEGRATION_ID, CredentialColumn.ACCESS_TOKEN, "x"
+).replace("v2.1.", "v2.9.", 1)
+REJECTED_SEALED = sealed_credential(
+    "someone-else", INTEGRATION_ID, CredentialColumn.ACCESS_TOKEN, "x"
+)
+UNMARKED_KINDS = [
+    pytest.param(UNKNOWN_KEY_SEALED, id="unknown_key"),
+    pytest.param(REJECTED_SEALED, id="rejected"),
+]
+
+
+@pytest.mark.usefixtures("credential_key")
+class TestDCRRegistrationStore:
+    async def test_a_stored_client_secret_is_sealed_to_its_cell(self):
+        store = DCRRegistrationStore(USER_ID)
         ctx_fn, mock_session = _fake_db_session(None)
-        with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
-            await store.store_dcr_client(INTEGRATION_ID, {"client_id": "c1"})
+        with _credential_rows_served_by(ctx_fn):
+            await store.store(
+                INTEGRATION_ID, {"client_id": "c1", "client_secret": "sec-0123456789"}
+            )
         added = mock_session.add.call_args[0][0]
-        assert json.loads(added.client_registration) == {"client_id": "c1"}
+        assert added.client_registration.startswith("v2.1.")
+        assert "sec-0123456789" not in added.client_registration
         assert added.status == MCPCredentialStatus.PENDING
-        mock_session.commit.assert_awaited_once()
+        read_session, _ = _fake_db_session(added)
+        with _credential_rows_served_by(read_session):
+            assert await store.get(INTEGRATION_ID, AUTHORIZE) == DCRClientRegistration(
+                client_id="c1", client_secret="sec-0123456789"
+            )
 
-    async def test_store_dcr_client_update(self):
-        store = MCPTokenStore(user_id=USER_ID)
+    async def test_store_update(self):
+        store = DCRRegistrationStore(USER_ID)
         existing = _make_credential()
         ctx_fn, mock_session = _fake_db_session(existing)
-        with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
-            await store.store_dcr_client(INTEGRATION_ID, {"client_id": "c2"})
-        assert json.loads(existing.client_registration) == {"client_id": "c2"}
+        with _credential_rows_served_by(ctx_fn):
+            await store.store(INTEGRATION_ID, {"client_id": "c2"})
+            assert await store.get(INTEGRATION_ID, AUTHORIZE) == DCRClientRegistration(
+                client_id="c2"
+            )
 
-    async def test_delete_dcr_client(self):
-        store = MCPTokenStore(user_id=USER_ID)
+    async def test_a_registration_stored_before_sealing_still_reads(self):
+        store = DCRRegistrationStore(USER_ID)
+        ctx_fn, _ = _fake_db_session(_make_credential(client_registration=_REGISTRATION))
+        with _credential_rows_served_by(ctx_fn):
+            result = await store.get(INTEGRATION_ID, AUTHORIZE)
+        assert result == DCRClientRegistration(client_id="dcr_123", client_secret="sec-0123456789")
+
+    async def test_a_malformed_registration_is_dropped_and_the_row_put_out_of_use(self):
+        store = DCRRegistrationStore(USER_ID)
+        cred = _make_credential(client_registration=MALFORMED_SEALED)
+        ctx_fn, mock_session = _fake_db_session(cred)
+        with _credential_rows_served_by(ctx_fn):
+            assert await store.get(INTEGRATION_ID, AUTHORIZE) is None
+        assert cred.client_registration is None
+        assert cred.status == MCPCredentialStatus.ERROR
+        mock_session.commit.assert_awaited_once()
+
+    async def test_an_unreadable_registration_is_audited_for_its_read_and_drops_its_own_row(self):
+        store = DCRRegistrationStore(USER_ID)
+        cred = _make_credential(client_registration=MALFORMED_SEALED)
+        ctx_fn, mock_session = _fake_db_session(cred)
+        with (
+            _credential_rows_served_by(ctx_fn),
+            patch("app.services.mcp.credential_vault.log") as log,
+        ):
+            assert await store.get(INTEGRATION_ID, AUTHORIZE) is None
+
+        assert log.audit.call_args.kwargs["purpose"] is AUTHORIZE
+        [statement] = mock_session.execute.await_args.args
+        where = str(statement.compile(compile_kwargs={"literal_binds": True}))
+        assert f"'{USER_ID}'" in where
+        assert f"'{INTEGRATION_ID}'" in where
+
+    @pytest.mark.parametrize("stored", UNMARKED_KINDS)
+    async def test_a_registration_unreadable_for_another_reason_raises_and_leaves_the_row(
+        self, stored: str
+    ):
+        cred = _make_credential(client_registration=stored)
+        ctx_fn, mock_session = _fake_db_session(cred)
+        with _credential_rows_served_by(ctx_fn), pytest.raises(CredentialUnreadableError):
+            await DCRRegistrationStore(USER_ID).get(INTEGRATION_ID, AUTHORIZE)
+
+        assert cred.client_registration == stored
+        assert cred.status == MCPCredentialStatus.CONNECTED
+        mock_session.commit.assert_not_awaited()
+
+    async def test_a_stored_value_that_is_not_a_registration_is_dropped_with_an_error_logged(self):
+        sealed = sealed_credential(
+            USER_ID, INTEGRATION_ID, CredentialColumn.CLIENT_REGISTRATION, "[]"
+        )
+        cred = _make_credential(client_registration=sealed)
+        ctx_fn, _ = _fake_db_session(cred)
+        with (
+            _credential_rows_served_by(ctx_fn),
+            patch("app.services.mcp.dcr_registration.log") as log,
+        ):
+            assert await DCRRegistrationStore(USER_ID).get(INTEGRATION_ID, AUTHORIZE) is None
+
+        log.error.assert_called_once()
+        assert cred.client_registration is None
+        assert cred.status == MCPCredentialStatus.ERROR
+
+    async def test_a_registration_replaced_since_the_unreadable_read_is_kept(self):
+        store = DCRRegistrationStore(USER_ID)
+        mine = _row(client_registration=MALFORMED_SEALED)
+        fresh = _REGISTRATION
+        db = _ScopedRows(mine)
+        db.meanwhile = lambda: setattr(mine, "client_registration", fresh)
+        with db.serving():
+            assert await store.get(INTEGRATION_ID, AUTHORIZE) is None
+
+        assert mine.client_registration == _REGISTRATION
+        assert mine.status != MCPCredentialStatus.ERROR
+
+    async def test_no_row_has_no_client(self):
+        store = DCRRegistrationStore(USER_ID)
+        ctx_fn, _ = _fake_db_session(None)
+        with _credential_rows_served_by(ctx_fn):
+            assert await store.get(INTEGRATION_ID, AUTHORIZE) is None
+
+    async def test_the_next_token_save_seals_a_registration_stored_before_sealing(self):
+        existing = _make_credential(client_registration=_REGISTRATION)
+        ctx_fn, _ = _fake_db_session(existing)
+        with _credential_rows_served_by(ctx_fn):
+            await MCPTokenStore(user_id=USER_ID).store_oauth_tokens(INTEGRATION_ID, "at", "rt")
+            assert existing.client_registration.startswith("v2.1.")
+            assert (await DCRRegistrationStore(USER_ID).get(INTEGRATION_ID, AUTHORIZE)) == (
+                DCRClientRegistration.model_validate_json(_REGISTRATION)
+            )
+
+    async def test_get_none(self):
+        store = DCRRegistrationStore(USER_ID)
+        ctx_fn, _ = _fake_db_session(_make_credential(client_registration=None))
+        with _credential_rows_served_by(ctx_fn):
+            result = await store.get(INTEGRATION_ID, AUTHORIZE)
+        assert result is None
+
+    async def test_get_invalid_json(self):
+        store = DCRRegistrationStore(USER_ID)
+        ctx_fn, _ = _fake_db_session(_make_credential(client_registration="not_json"))
+        with _credential_rows_served_by(ctx_fn):
+            result = await store.get(INTEGRATION_ID, AUTHORIZE)
+        assert result is None
+
+    async def test_delete(self):
+        store = DCRRegistrationStore(USER_ID)
         existing = _make_credential(client_registration='{"client_id": "old"}')
         ctx_fn, mock_session = _fake_db_session(existing)
-        with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
-            await store.delete_dcr_client(INTEGRATION_ID)
+        with _credential_rows_served_by(ctx_fn):
+            await store.delete(INTEGRATION_ID)
         assert existing.client_registration is None
         mock_session.commit.assert_awaited_once()
 
-    async def test_delete_dcr_client_noop_when_no_registration(self):
-        store = MCPTokenStore(user_id=USER_ID)
+    async def test_delete_noop_when_no_registration(self):
+        store = DCRRegistrationStore(USER_ID)
         existing = _make_credential(client_registration=None)
         ctx_fn, mock_session = _fake_db_session(existing)
-        with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
-            await store.delete_dcr_client(INTEGRATION_ID)
+        with _credential_rows_served_by(ctx_fn):
+            await store.delete(INTEGRATION_ID)
         mock_session.commit.assert_not_awaited()
 
 
+@pytest.mark.usefixtures("credential_key")
 class TestForgetRejectedGrant:
     """A refresh's rejection clears only what that refresh sent; a reconnect meanwhile keeps its own."""
-
-    @pytest.fixture(autouse=True)
-    def _cipher_key(self) -> Iterator[None]:
-        with patch("app.services.mcp.mcp_token_store.settings") as mock_settings:
-            mock_settings.MCP_ENCRYPTION_KEY = Fernet.generate_key().decode()
-            yield
 
     @staticmethod
     def _stored(store: MCPTokenStore, refresh_token: str, client_id: str) -> MCPCredential:
         return _make_credential(
-            refresh_token=store._encrypt(refresh_token),
+            refresh_token=_sealed(CredentialColumn.REFRESH_TOKEN, refresh_token),
             client_registration=json.dumps({"client_id": client_id}),
         )
 
@@ -2037,6 +2192,18 @@ class TestForgetRejectedGrant:
         assert json.loads(existing.client_registration) == {"client_id": "new_client"}
         mock_session.commit.assert_not_awaited()
 
+    async def test_a_refresh_naming_no_client_never_reads_the_registration(self):
+        store = MCPTokenStore(user_id=USER_ID)
+        existing = _make_credential(
+            refresh_token=_sealed(CredentialColumn.REFRESH_TOKEN, "old_refresh"),
+            client_registration="not_json",
+        )
+        ctx_fn, _ = _fake_db_session(existing)
+        with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
+            await store.forget_rejected_grant(INTEGRATION_ID, "old_refresh")
+        assert existing.refresh_token is None
+        assert existing.client_registration == "not_json"
+
     async def test_it_reads_and_saves_this_users_credential_row(self):
         store = MCPTokenStore(user_id=USER_ID)
         existing = self._stored(store, "old_refresh", "old_client")
@@ -2057,7 +2224,8 @@ class TestForgetRejectedGrant:
     async def test_a_rejected_client_with_no_stored_registration_clears_only_the_token(self):
         store = MCPTokenStore(user_id=USER_ID)
         existing = _make_credential(
-            refresh_token=store._encrypt("old_refresh"), client_registration=None
+            refresh_token=_sealed(CredentialColumn.REFRESH_TOKEN, "old_refresh"),
+            client_registration=None,
         )
         ctx_fn, mock_session = _fake_db_session(existing)
         with patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn):
@@ -2065,6 +2233,45 @@ class TestForgetRejectedGrant:
         assert existing.refresh_token is None
         assert existing.client_registration is None
         mock_session.commit.assert_awaited_once()
+
+    @pytest.mark.parametrize("stored", UNMARKED_KINDS)
+    async def test_a_client_unreadable_for_another_reason_stops_the_forget_untouched(
+        self, stored: str
+    ):
+        existing = _make_credential(
+            refresh_token=_sealed(CredentialColumn.REFRESH_TOKEN, "old_refresh"),
+            client_registration=stored,
+        )
+        ctx_fn, mock_session = _fake_db_session(existing)
+        with (
+            patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn),
+            pytest.raises(CredentialUnreadableError),
+        ):
+            await MCPTokenStore(user_id=USER_ID).forget_rejected_grant(
+                INTEGRATION_ID, "old_refresh", client_id="old_client"
+            )
+
+        assert existing.client_registration == stored
+        assert existing.refresh_token is not None
+        mock_session.commit.assert_not_awaited()
+
+    async def test_a_malformed_client_is_forgotten_with_the_grant_and_its_read_audited(self):
+        store = MCPTokenStore(user_id=USER_ID)
+        existing = _make_credential(
+            refresh_token=_sealed(CredentialColumn.REFRESH_TOKEN, "old_refresh"),
+            client_registration=MALFORMED_SEALED,
+        )
+        ctx_fn, _ = _fake_db_session(existing)
+        with (
+            patch("app.services.mcp.mcp_token_store.get_db_session", ctx_fn),
+            patch("app.services.mcp.credential_vault.log") as log,
+        ):
+            await store.forget_rejected_grant(INTEGRATION_ID, "old_refresh", client_id="old_client")
+
+        assert existing.refresh_token is None
+        assert existing.client_registration is None
+        purposes = [c.kwargs["purpose"] for c in log.audit.call_args_list]
+        assert purposes == [CredentialPurpose.REFRESH, CredentialPurpose.REFRESH]
 
     async def test_a_dead_grant_alone_keeps_the_client(self):
         store = MCPTokenStore(user_id=USER_ID)
@@ -2199,6 +2406,308 @@ class TestMCPTokenStoreStoreUnauthenticated:
         mock_session.commit.assert_not_awaited()
 
 
+class _ScopedRows:
+    """mcp_credentials as one row per user and integration: a query reaches a row only through its WHERE."""
+
+    def __init__(self, *rows: MCPCredential) -> None:
+        self.rows = list(rows)
+        # Another request's write, landing just before our second query.
+        self.meanwhile: Callable[[], None] | None = None
+        self._queries = 0
+
+    def _match(self, statement: Any) -> MCPCredential | None:
+        sql = str(statement.compile(compile_kwargs={"literal_binds": True}))
+        return next(
+            (
+                row
+                for row in self.rows
+                if f"mcp_credentials.user_id = '{row.user_id}'" in sql
+                and f"mcp_credentials.integration_id = '{row.integration_id}'" in sql
+            ),
+            None,
+        )
+
+    async def execute(self, statement: Any) -> MagicMock:
+        self._queries += 1
+        if self._queries == 2 and self.meanwhile is not None:
+            self.meanwhile()
+        found = self._match(statement)
+        return MagicMock(scalar_one_or_none=MagicMock(return_value=found))
+
+    def add(self, cred: MCPCredential) -> None:
+        if any(row is cred for row in self.rows):
+            return
+        owners = {(row.user_id, row.integration_id) for row in self.rows}
+        assert (cred.user_id, cred.integration_id) not in owners, "a second row for one cell"
+        self.rows.append(cred)
+
+    async def delete(self, cred: MCPCredential) -> None:
+        self.rows.remove(cred)
+
+    async def commit(self) -> None:
+        return None
+
+    @asynccontextmanager
+    async def session(self) -> AsyncIterator["_ScopedRows"]:
+        yield self
+
+    @contextmanager
+    def serving(self) -> Iterator["_ScopedRows"]:
+        with _credential_rows_served_by(self.session):
+            yield self
+
+
+def _row(user_id: str = USER_ID, **fields: Any) -> MCPCredential:
+    return MCPCredential(
+        user_id=user_id,
+        integration_id=INTEGRATION_ID,
+        **{"auth_type": MCPAuthType.OAUTH, "status": MCPCredentialStatus.CONNECTED, **fields},
+    )
+
+
+def _neighbour() -> MCPCredential:
+    """Another user's row for the same integration, which no read or write of USER_ID's may reach."""
+    return _row(
+        "someone-else",
+        access_token=sealed_credential(
+            "someone-else", INTEGRATION_ID, CredentialColumn.ACCESS_TOKEN, "their-token"
+        ),
+    )
+
+
+def _opened(event: dict[str, Any]) -> list[tuple[str, str]]:
+    return [
+        (audit["column"], audit["purpose"])
+        for audit in event.get("audit", [])
+        if audit["msg"] == CREDENTIAL_OPENED_AUDIT
+    ]
+
+
+@pytest.mark.usefixtures("credential_key")
+class TestMCPTokenStoreAgainstItsOwnRow:
+    async def test_a_connector_credential_round_trips_through_its_own_column(self) -> None:
+        key = KeyCredential(values={"token": "ghp_key"})
+        store = ConnectorCredentialStore(USER_ID)
+        with _ScopedRows(_neighbour()).serving() as db:
+            await store.store(INTEGRATION_ID, key)
+            async with captured_wide_event() as event:
+                read = await store.get(INTEGRATION_ID, CredentialPurpose.RUN)
+            connected = await MCPTokenStore(user_id=USER_ID).is_connected(INTEGRATION_ID)
+
+        assert read == key
+        assert connected is True
+        assert len(db.rows) == 2
+        assert _opened(event) == [(CredentialColumn.CREDENTIAL, CredentialPurpose.RUN)]
+
+    async def test_a_connect_replaces_whatever_the_row_held_before(self) -> None:
+        key = KeyCredential(values={"token": "ghp_key"})
+        mine = _row(
+            auth_type=MCPAuthType.OAUTH,
+            status=MCPCredentialStatus.ERROR,
+            access_token=_sealed(CredentialColumn.ACCESS_TOKEN, "at"),
+            refresh_token=_sealed(CredentialColumn.REFRESH_TOKEN, "rt"),
+            token_expires_at=datetime.now(UTC),
+            error_message=UNREADABLE_CREDENTIAL_MESSAGE,
+        )
+        with _ScopedRows(_neighbour(), mine).serving() as db:
+            await ConnectorCredentialStore(USER_ID).store(INTEGRATION_ID, key)
+
+        assert len(db.rows) == 2
+        assert (mine.auth_type, mine.status, mine.error_message) == (
+            MCPAuthType.CONNECTOR,
+            MCPCredentialStatus.CONNECTED,
+            None,
+        )
+        assert (mine.access_token, mine.refresh_token, mine.token_expires_at) == (None, None, None)
+        assert mine.connected_at is not None and mine.connected_at.tzinfo is UTC
+
+    @pytest.mark.parametrize(
+        "unusable",
+        [
+            pytest.param({"status": MCPCredentialStatus.ERROR}, id="signed out"),
+            pytest.param({"auth_type": MCPAuthType.BEARER}, id="not a connector's row"),
+        ],
+    )
+    async def test_a_connector_credential_reads_only_from_a_connected_connector_row(
+        self, unusable: dict[str, Any]
+    ) -> None:
+        sealed = _sealed(
+            CredentialColumn.CREDENTIAL, dump_credential(KeyCredential(values={"token": "k"}))
+        )
+        mine = _row(**{"auth_type": MCPAuthType.CONNECTOR, "credential": sealed, **unusable})
+        with _ScopedRows(mine).serving():
+            read = await ConnectorCredentialStore(USER_ID).get(
+                INTEGRATION_ID, CredentialPurpose.RUN
+            )
+
+        assert read is None
+
+    async def test_a_value_replaced_since_the_failed_read_is_left_in_use(self) -> None:
+        mine = _row(auth_type=MCPAuthType.BEARER, access_token=MALFORMED_SEALED)
+        fresh = _sealed(CredentialColumn.ACCESS_TOKEN, "reconnected")
+        db = _ScopedRows(mine)
+        db.meanwhile = lambda: setattr(mine, "access_token", fresh)
+        with db.serving(), pytest.raises(CredentialUnreadableError):
+            await MCPTokenStore(user_id=USER_ID).get_bearer_token(
+                INTEGRATION_ID, CredentialPurpose.RUN
+            )
+
+        assert (mine.status, mine.error_message, mine.access_token) == (
+            MCPCredentialStatus.CONNECTED,
+            None,
+            fresh,
+        )
+
+    @pytest.mark.parametrize(
+        ("read", "auth_type", "column"),
+        [
+            ("get_bearer_token", MCPAuthType.BEARER, CredentialColumn.ACCESS_TOKEN),
+            ("get_oauth_token", MCPAuthType.OAUTH, CredentialColumn.ACCESS_TOKEN),
+            ("get_refresh_token", MCPAuthType.OAUTH, CredentialColumn.REFRESH_TOKEN),
+        ],
+    )
+    async def test_each_open_is_audited_with_the_purpose_it_was_opened_for(
+        self, read: str, auth_type: MCPAuthType, column: CredentialColumn
+    ) -> None:
+        mine = _row(auth_type=auth_type, **{column.value: _sealed(column, "the-secret")})
+        store = MCPTokenStore(user_id=USER_ID)
+        with _ScopedRows(_neighbour(), mine).serving():
+            async with captured_wide_event() as event:
+                opened = await getattr(store, read)(INTEGRATION_ID, CredentialPurpose.REVOKE)
+
+        assert opened == "the-secret"
+        assert _opened(event) == [(column, CredentialPurpose.REVOKE)]
+
+    async def test_a_malformed_value_raises_and_takes_its_row_out_of_use(self) -> None:
+        mine = _row(auth_type=MCPAuthType.BEARER, access_token=MALFORMED_SEALED)
+        store = MCPTokenStore(user_id=USER_ID)
+        with _ScopedRows(mine).serving(), pytest.raises(CredentialUnreadableError):
+            await store.get_bearer_token(INTEGRATION_ID, CredentialPurpose.RUN)
+
+        assert (mine.status, mine.error_message) == (
+            MCPCredentialStatus.ERROR,
+            UNREADABLE_CREDENTIAL_MESSAGE,
+        )
+
+    @pytest.mark.parametrize("stored", UNMARKED_KINDS)
+    async def test_a_value_unreadable_for_another_reason_raises_and_leaves_its_row_in_use(
+        self, stored: str
+    ) -> None:
+        mine = _row(auth_type=MCPAuthType.BEARER, access_token=stored)
+        with _ScopedRows(mine).serving(), pytest.raises(CredentialUnreadableError):
+            await MCPTokenStore(user_id=USER_ID).get_bearer_token(
+                INTEGRATION_ID, CredentialPurpose.RUN
+            )
+
+        assert (mine.status, mine.error_message, mine.access_token) == (
+            MCPCredentialStatus.CONNECTED,
+            None,
+            stored,
+        )
+
+    @pytest.mark.parametrize(
+        "write",
+        [
+            pytest.param(lambda s: s.store_bearer_token(INTEGRATION_ID, "tok"), id="bearer"),
+            pytest.param(lambda s: s.store_oauth_tokens(INTEGRATION_ID, "tok", "rt"), id="oauth"),
+        ],
+    )
+    async def test_a_reconnect_rewrites_the_errored_row_in_place_and_clears_its_error(
+        self, write: Any
+    ) -> None:
+        mine = _row(status=MCPCredentialStatus.ERROR, error_message=UNREADABLE_CREDENTIAL_MESSAGE)
+        store = MCPTokenStore(user_id=USER_ID)
+        with _ScopedRows(_neighbour(), mine).serving() as db:
+            await write(store)
+
+        assert len(db.rows) == 2
+        assert (mine.status, mine.error_message) == (MCPCredentialStatus.CONNECTED, None)
+
+    async def test_registration_and_an_unauthenticated_mark_land_on_the_existing_row(
+        self,
+    ) -> None:
+        mine = _row(client_registration='{"client_id": "old"}')
+        store = MCPTokenStore(user_id=USER_ID)
+        with _ScopedRows(_neighbour(), mine).serving() as db:
+            await store.store_unauthenticated(INTEGRATION_ID)
+            registrations = DCRRegistrationStore(USER_ID)
+            await registrations.store(INTEGRATION_ID, {"client_id": "new"})
+            registered = await registrations.get(INTEGRATION_ID, AUTHORIZE)
+            await registrations.delete(INTEGRATION_ID)
+
+        assert len(db.rows) == 2
+        assert registered == DCRClientRegistration(client_id="new")
+        assert mine.client_registration is None
+
+    @pytest.mark.usefixtures("fake_redis")
+    async def test_a_disconnect_deletes_only_this_users_row(self) -> None:
+        neighbour = _neighbour()
+        with _ScopedRows(neighbour, _row()).serving() as db:
+            await MCPTokenStore(user_id=USER_ID).delete_credentials(INTEGRATION_ID)
+
+        assert db.rows == [neighbour]
+
+    async def test_a_rejected_refresh_forgets_the_grant_it_opened_to_check(self) -> None:
+        mine = _row(
+            access_token=_sealed(CredentialColumn.ACCESS_TOKEN, "at"),
+            refresh_token=_sealed(CredentialColumn.REFRESH_TOKEN, "rt"),
+        )
+        with _ScopedRows(mine).serving():
+            async with captured_wide_event() as event:
+                await MCPTokenStore(user_id=USER_ID).forget_rejected_grant(INTEGRATION_ID, "rt")
+
+        assert (mine.access_token, mine.refresh_token) == (None, None)
+        assert _opened(event) == [(CredentialColumn.REFRESH_TOKEN, CredentialPurpose.REFRESH)]
+
+    async def test_a_malformed_refresh_token_errors_the_row_it_was_checked_on(self) -> None:
+        mine = _row(refresh_token=MALFORMED_SEALED)
+        with _ScopedRows(mine).serving(), pytest.raises(CredentialUnreadableError):
+            await MCPTokenStore(user_id=USER_ID).forget_rejected_grant(INTEGRATION_ID, "rt")
+
+        assert (mine.status, mine.error_message) == (
+            MCPCredentialStatus.ERROR,
+            UNREADABLE_CREDENTIAL_MESSAGE,
+        )
+
+    @pytest.mark.parametrize("stored", UNMARKED_KINDS)
+    async def test_a_refresh_token_unreadable_for_another_reason_leaves_its_row_in_use(
+        self, stored: str
+    ) -> None:
+        mine = _row(refresh_token=stored)
+        with _ScopedRows(mine).serving(), pytest.raises(CredentialUnreadableError):
+            await MCPTokenStore(user_id=USER_ID).forget_rejected_grant(INTEGRATION_ID, "rt")
+
+        assert (mine.status, mine.error_message, mine.refresh_token) == (
+            MCPCredentialStatus.CONNECTED,
+            None,
+            stored,
+        )
+
+    @pytest.mark.usefixtures("fake_redis")
+    async def test_introspection_opens_the_access_token_to_verify_it(self) -> None:
+        mine = _row(access_token=_sealed(CredentialColumn.ACCESS_TOKEN, "at"))
+        store = MCPTokenStore(user_id=USER_ID)
+        await store.store_oauth_discovery(
+            INTEGRATION_ID,
+            _make_oauth_discovery(
+                metadata_overrides={"introspection_endpoint": "https://auth.example.com/introspect"}
+            ),
+        )
+        with (
+            _ScopedRows(mine).serving(),
+            patch(
+                "app.services.mcp.mcp_token_store.do_introspect",
+                new_callable=AsyncMock,
+                return_value={"active": True},
+            ) as introspect,
+        ):
+            async with captured_wide_event() as event:
+                assert await store.introspect_token(INTEGRATION_ID) == {"active": True}
+
+        assert introspect.await_args.kwargs["token"] == "at"
+        assert _opened(event) == [(CredentialColumn.ACCESS_TOKEN, CredentialPurpose.VERIFY)]
+
+
 # ===========================================================================
 # Token Management Tests
 # ===========================================================================
@@ -2236,11 +2745,10 @@ def _basic(client_id: str, client_secret: str) -> str:
 
 
 class TestTryRefreshToken:
-    async def test_successful_refresh(self):
+    async def test_successful_refresh(self, dcr_get: AsyncMock):
         token_store = AsyncMock(spec=MCPTokenStore)
         token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
-        token_store.get_dcr_client = AsyncMock(return_value=None)
         token_store.store_oauth_tokens = AsyncMock()
 
         mcp_config = _make_mcp_config(client_id="cid", client_secret="csec", requires_auth=True)
@@ -2263,6 +2771,9 @@ class TestTryRefreshToken:
             result = await try_refresh_token(token_store, INTEGRATION_ID, mcp_config, oauth_config)
 
         assert result is True
+        token_store.get_refresh_token.assert_awaited_once_with(
+            INTEGRATION_ID, CredentialPurpose.REFRESH
+        )
         token_store.store_oauth_tokens.assert_awaited_once()
         posted = mock_client.post.await_args
         # A confidential client authenticates with Basic auth, never a client_id field.
@@ -2286,11 +2797,10 @@ class TestTryRefreshToken:
     # OAuthMetadata/OAuthDiscovery model, so a discovery result missing it can
     # no longer be constructed — enforced by the model, not this code.
 
-    async def test_no_client_id(self):
+    async def test_no_client_id(self, dcr_get: AsyncMock):
         token_store = AsyncMock(spec=MCPTokenStore)
         token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
-        token_store.get_dcr_client = AsyncMock(return_value=None)
 
         result = await try_refresh_token(
             token_store,
@@ -2299,18 +2809,17 @@ class TestTryRefreshToken:
             _make_oauth_discovery(),
         )
         assert result is False
-        token_store.get_dcr_client.assert_awaited_once_with(INTEGRATION_ID)
+        dcr_get.assert_awaited_once_with(INTEGRATION_ID, CredentialPurpose.REFRESH)
         # A missing client can be a config gap, so the grant survives for when it is fixed.
         token_store.forget_rejected_grant.assert_not_awaited()
 
     async def test_a_metadata_document_client_refreshes_as_its_document_url(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch, dcr_get: AsyncMock
     ):
         monkeypatch.setattr(settings, "HOST", "https://api.gaia.test")
         token_store = AsyncMock(spec=MCPTokenStore)
         token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
-        token_store.get_dcr_client = AsyncMock(return_value=None)
         mock_response = MagicMock()
         mock_response.status_code = 200
         mock_response.json.return_value = {"access_token": "new_access", "expires_in": 3600}
@@ -2337,11 +2846,10 @@ class TestTryRefreshToken:
         )
         assert "Authorization" not in posted["headers"]
 
-    async def test_refresh_http_error(self):
+    async def test_refresh_http_error(self, dcr_get: AsyncMock):
         token_store = AsyncMock(spec=MCPTokenStore)
         token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
-        token_store.get_dcr_client = AsyncMock(return_value=None)
 
         mcp_config = _make_mcp_config(client_id="cid")
         oauth_config = _make_oauth_discovery()
@@ -2362,12 +2870,11 @@ class TestTryRefreshToken:
             result = await try_refresh_token(token_store, INTEGRATION_ID, mcp_config, oauth_config)
         assert result is False
 
-    async def test_dead_grant_clears_the_refresh_token(self):
+    async def test_dead_grant_clears_the_refresh_token(self, dcr_get: AsyncMock):
         """An invalid_grant refresh drops the dead token so liveness stays honest."""
         token_store = AsyncMock(spec=MCPTokenStore)
         token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
-        token_store.get_dcr_client = AsyncMock(return_value=None)
 
         mock_response = MagicMock()
         mock_response.status_code = 400
@@ -2424,14 +2931,14 @@ class TestTryRefreshToken:
             )
 
     @pytest.mark.regression
-    async def test_forgotten_dcr_client_is_dropped_so_the_next_connect_reregisters(self):
+    async def test_forgotten_dcr_client_is_dropped_so_the_next_connect_reregisters(
+        self, dcr_get: AsyncMock
+    ):
         """Regression: Dodo forgot GAIA's registered client and every connect link hit invalid_client."""
         token_store = AsyncMock(spec=MCPTokenStore)
         token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
-        token_store.get_dcr_client = AsyncMock(
-            return_value=DCRClientRegistration(client_id="forgotten")
-        )
+        dcr_get.return_value = DCRClientRegistration(client_id="forgotten")
 
         result = await self._refresh_rejected_as_invalid_client(
             token_store, _make_mcp_config(client_id=None)
@@ -2455,11 +2962,10 @@ class TestTryRefreshToken:
         assert result is False
         token_store.forget_rejected_grant.assert_not_awaited()
 
-    async def test_transient_refresh_error_keeps_the_refresh_token(self):
+    async def test_transient_refresh_error_keeps_the_refresh_token(self, dcr_get: AsyncMock):
         token_store = AsyncMock(spec=MCPTokenStore)
         token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
-        token_store.get_dcr_client = AsyncMock(return_value=None)
 
         mock_response = MagicMock()
         mock_response.status_code = 500
@@ -2481,11 +2987,10 @@ class TestTryRefreshToken:
         assert result is False
         token_store.forget_rejected_grant.assert_not_awaited()
 
-    async def test_refresh_exception(self):
+    async def test_refresh_exception(self, dcr_get: AsyncMock):
         token_store = AsyncMock(spec=MCPTokenStore)
         token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
-        token_store.get_dcr_client = AsyncMock(return_value=None)
 
         mcp_config = _make_mcp_config(client_id="cid")
         oauth_config = _make_oauth_discovery()
@@ -2497,13 +3002,11 @@ class TestTryRefreshToken:
             result = await try_refresh_token(token_store, INTEGRATION_ID, mcp_config, oauth_config)
         assert result is False
 
-    async def test_uses_dcr_client_id(self):
+    async def test_uses_dcr_client_id(self, dcr_get: AsyncMock):
         token_store = AsyncMock(spec=MCPTokenStore)
         token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
-        token_store.get_dcr_client = AsyncMock(
-            return_value=DCRClientRegistration(client_id="dcr_cid", client_secret="dcr_sec")
-        )
+        dcr_get.return_value = DCRClientRegistration(client_id="dcr_cid", client_secret="dcr_sec")
         token_store.store_oauth_tokens = AsyncMock()
 
         mcp_config = _make_mcp_config()
@@ -2526,13 +3029,12 @@ class TestTryRefreshToken:
 
         assert result is True
 
-    async def test_refresh_returns_false_on_empty_access_token(self):
+    async def test_refresh_returns_false_on_empty_access_token(self, dcr_get: AsyncMock):
         # A 200 with an empty access_token must be rejected, not stored as a blank
         # credential (OAuthToken itself permits access_token="").
         token_store = AsyncMock(spec=MCPTokenStore)
         token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
-        token_store.get_dcr_client = AsyncMock(return_value=None)
         token_store.store_oauth_tokens = AsyncMock()
 
         mcp_config = _make_mcp_config(client_id="cid", requires_auth=True)
@@ -2556,13 +3058,13 @@ class TestTryRefreshToken:
 
 class TestRevokeTokens:
     async def test_a_metadata_document_client_revokes_as_its_document_url(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch, dcr_get: AsyncMock
     ):
         monkeypatch.setattr(settings, "HOST", "https://api.gaia.test")
         token_store = AsyncMock(spec=MCPTokenStore)
+        token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
         token_store.get_oauth_token = AsyncMock(return_value=None)
-        token_store.get_dcr_client = AsyncMock(return_value=None)
         oauth_config = _make_oauth_discovery(
             metadata_overrides={
                 "revocation_endpoint": "https://auth.example.com/revoke",
@@ -2585,11 +3087,11 @@ class TestRevokeTokens:
             "client_id": "https://api.gaia.test/api/v1/oauth/client-metadata.json",
         }
 
-    async def test_revokes_both_tokens(self):
+    async def test_revokes_both_tokens(self, dcr_get: AsyncMock):
         token_store = AsyncMock(spec=MCPTokenStore)
+        token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
         token_store.get_oauth_token = AsyncMock(return_value="access_tok")
-        token_store.get_dcr_client = AsyncMock(return_value=None)
 
         mcp_config = _make_mcp_config(client_id="cid")
         oauth_config = _make_oauth_discovery(
@@ -2605,14 +3107,19 @@ class TestRevokeTokens:
             await revoke_tokens(token_store, INTEGRATION_ID, mcp_config, oauth_config)
 
         assert mock_client.post.await_count == 2
+        token_store.get_refresh_token.assert_awaited_once_with(
+            INTEGRATION_ID, CredentialPurpose.REVOKE
+        )
+        token_store.get_oauth_token.assert_awaited_once_with(
+            INTEGRATION_ID, CredentialPurpose.REVOKE
+        )
 
-    async def test_revocation_uses_dcr_credentials_when_unconfigured(self):
+    async def test_revocation_uses_dcr_credentials_when_unconfigured(self, dcr_get: AsyncMock):
         token_store = AsyncMock(spec=MCPTokenStore)
+        token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
         token_store.get_oauth_token = AsyncMock(return_value=None)
-        token_store.get_dcr_client = AsyncMock(
-            return_value=DCRClientRegistration(client_id="dcr_cid", client_secret="dcr_sec")
-        )
+        dcr_get.return_value = DCRClientRegistration(client_id="dcr_cid", client_secret="dcr_sec")
 
         oauth_config = _make_oauth_discovery(
             metadata_overrides={"revocation_endpoint": "https://auth.example.com/revoke"}
@@ -2626,24 +3133,25 @@ class TestRevokeTokens:
 
             await revoke_tokens(token_store, INTEGRATION_ID, _make_mcp_config(), oauth_config)
 
-        token_store.get_dcr_client.assert_awaited_once_with(INTEGRATION_ID)
+        dcr_get.assert_awaited_once_with(INTEGRATION_ID, CredentialPurpose.REVOKE)
         posted = mock_client.post.await_args
         assert posted.kwargs["data"]["client_id"] == "dcr_cid"
         assert posted.kwargs["headers"]["Authorization"] == _basic("dcr_cid", "dcr_sec")
 
     async def test_skips_when_no_endpoint(self):
         token_store = AsyncMock(spec=MCPTokenStore)
+        token_store.user_id = USER_ID
         # Discovery with no revocation_endpoint advertised.
         await revoke_tokens(
             token_store, INTEGRATION_ID, _make_mcp_config(), _make_oauth_discovery()
         )
         token_store.get_refresh_token.assert_not_awaited()
 
-    async def test_handles_revocation_error(self):
+    async def test_handles_revocation_error(self, dcr_get: AsyncMock):
         token_store = AsyncMock(spec=MCPTokenStore)
+        token_store.user_id = USER_ID
         token_store.get_refresh_token = AsyncMock(return_value="tok")
         token_store.get_oauth_token = AsyncMock(return_value=None)
-        token_store.get_dcr_client = AsyncMock(return_value=None)
 
         mcp_config = _make_mcp_config(client_id="cid")
         oauth_config = _make_oauth_discovery(
@@ -3667,9 +4175,8 @@ class TestResilientLangChainAdapter:
 
 
 class TestMCPClientRegisterClient:
-    async def test_successful_registration(self):
+    async def test_successful_registration(self, dcr_store: AsyncMock):
         client = MCPClient(user_id=USER_ID)
-        client.token_store.store_dcr_client = AsyncMock()
 
         as_metadata = _make_oauth_metadata(
             registration_endpoint="https://auth.example.com/register"
@@ -3702,7 +4209,7 @@ class TestMCPClientRegisterClient:
             )
 
         assert result == "new_client_id"
-        client.token_store.store_dcr_client.assert_awaited_once()
+        dcr_store.assert_awaited_once()
 
     async def test_dcr_not_supported_403(self):
         client = MCPClient(user_id=USER_ID)
@@ -4403,7 +4910,7 @@ class TestMCPClientBuildOauthAuthUrl:
                     client.token_store, INTEGRATION_ID, "https://callback.com"
                 )
 
-    async def test_raises_when_no_client_id(self):
+    async def test_raises_when_no_client_id(self, dcr_get: AsyncMock):
         client = MCPClient(user_id=USER_ID)
 
         resolved = MagicMock()
@@ -4422,14 +4929,13 @@ class TestMCPClientBuildOauthAuthUrl:
             ),
         ):
             mock_resolver.resolve = AsyncMock(return_value=resolved)
-            client.token_store.get_dcr_client = AsyncMock(return_value=None)
 
             with pytest.raises(ValueError, match="Could not obtain client_id"):
                 await build_oauth_auth_url(
                     client.token_store, INTEGRATION_ID, "https://callback.com"
                 )
 
-    async def test_uses_dcr_client_id(self):
+    async def test_uses_dcr_client_id(self, monkeypatch: pytest.MonkeyPatch, dcr_get: AsyncMock):
         client = MCPClient(user_id=USER_ID)
 
         resolved = MagicMock()
@@ -4453,10 +4959,10 @@ class TestMCPClientBuildOauthAuthUrl:
             ),
         ):
             mock_resolver.resolve = AsyncMock(return_value=resolved)
-            client.token_store.get_dcr_client = AsyncMock(
-                return_value=DCRClientRegistration(client_id="dcr_id")
+            dcr_get.return_value = DCRClientRegistration(client_id="dcr_id")
+            monkeypatch.setattr(
+                client.token_store, "create_oauth_state", AsyncMock(return_value="state")
             )
-            client.token_store.create_oauth_state = AsyncMock(return_value="state")
 
             url = await build_oauth_auth_url(
                 client.token_store, INTEGRATION_ID, "https://callback.com"
@@ -4581,9 +5087,13 @@ class TestMCPClientHandleOauthCallback:
     # by the SDK OAuthMetadata model, so a discovery result without it can no
     # longer be constructed — enforced by the model, not handle_oauth_callback.
 
-    async def test_raises_when_no_client_id_for_exchange(self):
+    async def test_raises_when_no_client_id_for_exchange(
+        self, monkeypatch: pytest.MonkeyPatch, dcr_get: AsyncMock
+    ):
         client = MCPClient(user_id=USER_ID)
-        client.token_store.verify_oauth_state = AsyncMock(return_value=(True, "verifier"))
+        monkeypatch.setattr(
+            client.token_store, "verify_oauth_state", AsyncMock(return_value=(True, "verifier"))
+        )
 
         resolved = MagicMock()
         resolved.mcp_config = _make_mcp_config(requires_auth=True)
@@ -4597,7 +5107,6 @@ class TestMCPClientHandleOauthCallback:
             ),
         ):
             mock_resolver.resolve = AsyncMock(return_value=resolved)
-            client.token_store.get_dcr_client = AsyncMock(return_value=None)
 
             with pytest.raises(ValueError, match="Could not resolve client_id"):
                 await handle_oauth_callback(
@@ -5431,7 +5940,7 @@ class TestHandleConnectFailureExact:
         client = MCPClient(user_id=USER_ID)
         monkeypatch.setattr(client.token_store, "get_bearer_token", AsyncMock(return_value=None))
         monkeypatch.setattr(client.token_store, "get_oauth_token", AsyncMock(return_value=None))
-        monkeypatch.setattr(client.token_store, "get_refresh_token", AsyncMock(return_value=None))
+        monkeypatch.setattr(client.token_store, "has_refresh_token", AsyncMock(return_value=False))
         mcp_config = _make_mcp_config(requires_auth=True)
 
         with (
@@ -5466,8 +5975,8 @@ class TestHandleConnectFailureExact:
     ) -> None:
         """A stored refresh token keeps the saved status on transient failure."""
         client = MCPClient(user_id=USER_ID)
-        get_refresh_token = AsyncMock(return_value="enc-refresh")
-        monkeypatch.setattr(client.token_store, "get_refresh_token", get_refresh_token)
+        has_refresh_token = AsyncMock(return_value=True)
+        monkeypatch.setattr(client.token_store, "has_refresh_token", has_refresh_token)
         mcp_config = _make_mcp_config(requires_auth=True)
 
         with (
@@ -5484,7 +5993,7 @@ class TestHandleConnectFailureExact:
         assert result is None
         update_status.assert_not_awaited()
         reset.assert_not_awaited()
-        get_refresh_token.assert_awaited_once_with(INTEGRATION_ID)
+        has_refresh_token.assert_awaited_once_with(INTEGRATION_ID)
         mock_log.warning.assert_called_once_with(
             f"{LogTag.MCP} OAuth token unavailable but refresh retained for",
             integration_id=INTEGRATION_ID,
@@ -5621,14 +6130,13 @@ class TestSmallOauthHelpersExact:
         assert scope_str == "read write offline_access"
 
     async def test_the_dcr_fallback_is_asked_for_this_integration_and_redirect(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch, dcr_get: AsyncMock
     ) -> None:
         """A dropped redirect_uri registers a client the auth server will then refuse to redirect back to."""
         client = MCPClient(user_id=USER_ID)
         oauth_config = _make_oauth_discovery(
             metadata_overrides={"registration_endpoint": "https://auth.example.com/register"}
         )
-        monkeypatch.setattr(client.token_store, "get_dcr_client", AsyncMock(return_value=None))
 
         with (
             patch(
@@ -6548,7 +7056,7 @@ class TestOneUsersDisconnectLeavesTheSharedToolList:
         integrations = create_autospec(IntegrationsRepository, instance=True)
         with (
             patch.object(client.token_store, "delete_credentials", AsyncMock()),
-            patch.object(client.token_store, "delete_dcr_client", AsyncMock()),
+            patch.object(DCRRegistrationStore, "delete", AsyncMock()),
             patch.object(mcp_client, "revoke_integration_tokens", AsyncMock()),
             patch.object(mcp_client, "integration_repository", integrations),
         ):
@@ -7248,7 +7756,11 @@ class TestHandleOauthCallbackNonceEnforcement:
 
         discover.assert_awaited_once_with(client.token_store, INTEGRATION_ID, resolved.mcp_config)
         credentials.assert_awaited_once_with(
-            client.token_store, INTEGRATION_ID, resolved.mcp_config, oauth_config
+            client.token_store,
+            INTEGRATION_ID,
+            resolved.mcp_config,
+            oauth_config,
+            CredentialPurpose.AUTHORIZE,
         )
         assert exchange.await_args.kwargs["integration_id"] == INTEGRATION_ID
         assert exchange.await_args.kwargs["token_endpoint"] == "https://auth.example.com/token"

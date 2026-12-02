@@ -51,6 +51,7 @@ from app.services.conversation.work_log import (
     record_approval_decided,
     record_approved_action_ended,
 )
+from app.services.hil.connector_risk import read_connector_call
 from app.services.hil.errors import (
     ApprovalRequestForbiddenError,
     ApprovalRequestNotFoundError,
@@ -108,6 +109,8 @@ class RedeemResult:
     # reason when the ticket could not be honored (already redeemed, wrong
     # owner, stale row). Never None — the caller always has words.
     detail: str
+    # What the tool attached to its result beside the text (a connector call's terminal view).
+    artifact: object | None = None
 
 
 async def decide_ledger(
@@ -128,7 +131,8 @@ async def decide_ledger_card(
 ) -> LedgerDecision:
     """Commit a card tap; an approved "always" tap also stops asking for the tool."""
     row = await _owned_row(approval_id, user_id)
-    if tap.scope == "always_tool" and asks_every_time(row.tool_name, row.args):
+    connector = await read_connector_call(user_id, row.tool_name, row.args)
+    if tap.scope == "always_tool" and asks_every_time(row.tool_name, row.args, connector):
         raise ToolAlwaysAsksError()
     decision = await _commit_decision(
         row, user_id=user_id, kind=tap.decision, feedback=tap.feedback, via="card"
@@ -474,7 +478,13 @@ async def redeem_approved(
             detail=f"Already {actual}; report that instead of retrying.",
         )
     await _settle_terminal(row, action)
-    return RedeemResult(ok=result.ok, approval_id=approval_id, action=action, detail=detail)
+    return RedeemResult(
+        ok=result.ok,
+        approval_id=approval_id,
+        action=action,
+        detail=detail,
+        artifact=result.artifact,
+    )
 
 
 async def _settle_terminal(row: ApprovalLedgerDocument, action: ActionResult) -> None:

@@ -11,6 +11,11 @@ __all__ = [
     "IntegrationAccountRenamed",
     "IntegrationConnectInitiated",
     "IntegrationConnected",
+    "IntegrationConnectorCallRan",
+    "IntegrationConnectorDefined",
+    "IntegrationConnectorLoginEnded",
+    "IntegrationConnectorLoginStarted",
+    "IntegrationConnectorVerifyFailed",
     "IntegrationCustomDeleted",
     "IntegrationCustomPublished",
     "IntegrationCustomUnpublished",
@@ -42,7 +47,8 @@ class IntegrationConnected(ServerEvent):
     auth_type: Literal["bearer", "none"] | None = None
     source: Literal["marketplace", "workspace"] | None = None
     managed_by: Identifier | None = None
-    connection_method: Literal["oauth"] | None = None
+    # A connector connects with a key the user entered or a CLI sign-in they approved.
+    connection_method: Literal["oauth", "key", "cli_login"] | None = None
     provider: Identifier | None = None
     is_new_link: bool | None = None
     # The user signed in again to an account they already had (an expiry or re-auth). A further
@@ -267,3 +273,83 @@ class SkillSearched(WebEvent):
 
     event: ClassVar[str] = "skill:searched"
     budget_per_user_day: ClassVar[int] = 50
+
+
+class IntegrationConnectorDefined(ServerEvent):
+    """The agent saved a connector (a CLI, REST API or SDK) for the user."""
+
+    event: ClassVar[str] = "integration:connector_defined"
+    budget_per_user_day: ClassVar[int] = 30
+
+    integration_id: Identifier
+    kind: Literal["cli", "rest", "sdk"]
+    created: bool
+    # The spec changed what runs with the key or where it goes, so every connected user reconnects.
+    reach_changed: bool
+
+
+class IntegrationConnectorVerifyFailed(ServerEvent):
+    """A key the user entered, or a CLI sign-in GAIA captured, failed the connector's verify call."""
+
+    event: ClassVar[str] = "integration:connector_verify_failed"
+    budget_per_user_day: ClassVar[int] = 30
+
+    integration_id: Identifier
+    kind: Literal["cli", "rest", "sdk"]
+    auth: Literal["key", "cli_login"]
+    reason: Literal["auth", "install", "timeout", "runner", "exit"]
+
+
+class IntegrationConnectorLoginStarted(ServerEvent):
+    """A connector's CLI printed where to approve its sign-in, and the card showed it to the user."""
+
+    event: ClassVar[str] = "integration:connector_login_started"
+    budget_per_user_day: ClassVar[int] = 30
+
+    integration_id: Identifier
+    # The CLI wants a code the provider shows after approval typed back into the card.
+    needs_code: bool
+
+
+class IntegrationConnectorLoginEnded(ServerEvent):
+    """A connector's CLI sign-in, run by GAIA for the user to approve, ended."""
+
+    event: ClassVar[str] = "integration:connector_login_ended"
+    budget_per_user_day: ClassVar[int] = 30
+
+    integration_id: Identifier
+    outcome: Literal["connected", "failed", "timed_out", "cancelled"]
+    duration_ms: int
+    # Why a failed sign-in failed; None for every other outcome.
+    failure: (
+        Literal[
+            "exited",
+            "install",
+            "runner",
+            "limit",
+            "capture_limit",
+            "nothing_captured",
+            "refused",
+            "crashed",
+        ]
+        | None
+    ) = None
+
+
+class IntegrationConnectorCallRan(ServerEvent):
+    """One run_connector call finished in its throwaway runner."""
+
+    event: ClassVar[str] = "integration:connector_call_ran"
+    budget_per_user_day: ClassVar[int] = 500
+
+    integration_id: Identifier
+    kind: Literal["cli", "rest", "sdk"]
+    is_write: bool
+    ok: bool
+    failure: Literal["auth", "install", "timeout", "runner", "exit"] | None = None
+    #: The runner's whole time: the install or its cache restore, then the call.
+    duration_ms: int
+    output_capped: bool
+    runner: Literal["e2b", "docker"]
+    #: The call asked for more than the default time, which the user approved.
+    ran_long: bool

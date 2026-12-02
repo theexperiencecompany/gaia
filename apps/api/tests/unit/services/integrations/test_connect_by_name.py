@@ -69,7 +69,7 @@ def _custom_item(
     )
 
 
-def _integration(integration_id: str = "int-1", name: str = "Sentry") -> SimpleNamespace:
+def _integration(integration_id: str = "int-1", name: str = "Zephyr") -> SimpleNamespace:
     return SimpleNamespace(integration_id=integration_id, name=name)
 
 
@@ -143,6 +143,16 @@ async def test_a_catalog_integration_hands_off_to_the_connect_step(
     assert outcome.integration_name == GMAIL.name
     assert outcome.mode is ConnectMode.CONNECT
     seams.step.assert_awaited_once_with(GMAIL, USER_ID, ConnectMode.CONNECT, None)
+    _assert_nothing_written(seams)
+
+
+async def test_a_near_miss_name_reaches_its_catalog_connector(seams: SimpleNamespace) -> None:
+    outcome = await connect_by_name(USER_ID, "flyio", mode=ConnectMode.ADD_ACCOUNT, account="work")
+
+    assert outcome.kind is ConnectKind.NEEDS_CONNECTION
+    assert outcome.integration_id == "flyctl"
+    connector, *rest = seams.step.await_args.args
+    assert (connector.id, rest) == ("flyctl", [USER_ID, ConnectMode.ADD_ACCOUNT, "work"])
     _assert_nothing_written(seams)
 
 
@@ -444,7 +454,7 @@ async def test_a_composio_lookup_failure_propagates(seams: SimpleNamespace) -> N
     seams.find_toolkit.side_effect = RuntimeError("composio 503")
 
     with pytest.raises(RuntimeError, match="composio 503"):
-        await connect_by_name(USER_ID, "Sentry", URL)
+        await connect_by_name(USER_ID, "Zephyr", URL)
 
     seams.mcp_client.probe_connection.assert_not_awaited()
 
@@ -458,9 +468,19 @@ async def test_no_match_and_no_url_needs_a_server_url(seams: SimpleNamespace) ->
     assert outcome.kind is ConnectKind.NEEDS_SERVER_URL
     assert outcome.integration_name == "Obscure App"
     assert outcome.integration_id is None
-    assert outcome.message == (
+    assert outcome.message.startswith(
         "No integration or Composio toolkit matched 'Obscure App', and no MCP server URL was given."
     )
+    assert "bind define_connector and fetch_webpages" in outcome.message
+    assert "retrieve_tools call by exact name (no search), read the provider's docs" in (
+        outcome.message
+    )
+    assert "docs with fetch_webpages, then call define_connector" in outcome.message
+    assert "through its CLI, REST API or SDK. That shows the user its connect card" in (
+        outcome.message
+    )
+    assert "then call define_connector" in outcome.message
+    assert "never ask the user whether to set it up" in outcome.message
     seams.find_toolkit.assert_awaited_once_with("Obscure App")
     seams.mcp_client.probe_connection.assert_not_awaited()
     _assert_nothing_written(seams)
@@ -473,7 +493,7 @@ async def test_no_match_and_no_url_needs_a_server_url(seams: SimpleNamespace) ->
 async def test_an_unusable_server_url_is_rejected_before_any_write(
     seams: SimpleNamespace, url: str
 ) -> None:
-    outcome = await connect_by_name(USER_ID, "Sentry", url)
+    outcome = await connect_by_name(USER_ID, "Zephyr", url)
 
     assert outcome.kind is ConnectKind.REJECTED
     assert outcome.message.startswith("That server URL can't be used:")
@@ -500,10 +520,10 @@ async def test_a_built_ins_url_resolves_to_the_built_in_not_a_duplicate_custom_s
 async def test_a_server_already_added_at_that_url_is_reused_not_duplicated(
     seams: SimpleNamespace,
 ) -> None:
-    seams.repo.find_custom_by_server_url.return_value = _integration("int-dup", "Sentry")
+    seams.repo.find_custom_by_server_url.return_value = _integration("int-dup", "Zephyr")
     seams.user_repo.is_connected.return_value = True
 
-    outcome = await connect_by_name(USER_ID, "My Sentry", "https://MCP.sentry.dev/mcp/")
+    outcome = await connect_by_name(USER_ID, "My Zephyr", "https://MCP.sentry.dev/mcp/")
 
     assert outcome.kind is ConnectKind.ALREADY_CONNECTED
     assert outcome.integration_id == "int-dup"
@@ -514,9 +534,9 @@ async def test_a_server_already_added_at_that_url_is_reused_not_duplicated(
 
 
 async def test_a_signed_out_server_at_that_url_needs_a_sign_in(seams: SimpleNamespace) -> None:
-    seams.repo.find_custom_by_server_url.return_value = _integration("int-dup", "Sentry")
+    seams.repo.find_custom_by_server_url.return_value = _integration("int-dup", "Zephyr")
 
-    outcome = await connect_by_name(USER_ID, "Sentry", URL)
+    outcome = await connect_by_name(USER_ID, "Zephyr", URL)
 
     assert outcome.kind is ConnectKind.NEEDS_CONNECTION
     assert outcome.integration_id == "int-dup"
@@ -528,7 +548,7 @@ async def test_an_unreachable_server_is_rejected_and_nothing_is_written(
 ) -> None:
     seams.mcp_client.probe_connection.return_value = {"error": "connection refused"}
 
-    outcome = await connect_by_name(USER_ID, "Sentry", URL)
+    outcome = await connect_by_name(USER_ID, "Zephyr", URL)
 
     assert outcome.kind is ConnectKind.REJECTED
     assert outcome.message == "Couldn't reach that MCP server: connection refused"
@@ -539,16 +559,16 @@ async def test_a_no_auth_server_connects_and_reports_its_tool_count(
     seams: SimpleNamespace,
 ) -> None:
     seams.create_connect.return_value = (
-        _integration(name="Sentry"),
+        _integration(name="Zephyr"),
         CustomIntegrationConnectionResult(status=IntegrationStatus.CONNECTED, tools_count=3),
     )
 
-    outcome = await connect_by_name(USER_ID, "Sentry", URL)
+    outcome = await connect_by_name(USER_ID, "Zephyr", URL)
 
     assert outcome.kind is ConnectKind.CUSTOM_CONNECTED
     assert outcome.tools_count == 3
     assert outcome.integration_id == "int-1"
-    assert outcome.message == "Added and connected Sentry (3 tools available)."
+    assert outcome.message == "Added and connected Zephyr (3 tools available)."
     seams.get_client.assert_awaited_once_with(user_id=USER_ID)
     seams.mcp_client.probe_connection.assert_awaited_once_with(URL)
     seams.repo.find_custom_by_server_url.assert_awaited_once_with(URL, USER_ID)
@@ -566,7 +586,7 @@ async def test_a_no_auth_server_without_a_tool_count_reports_zero(seams: SimpleN
         CustomIntegrationConnectionResult(status=IntegrationStatus.CONNECTED),
     )
 
-    outcome = await connect_by_name(USER_ID, "Sentry", URL)
+    outcome = await connect_by_name(USER_ID, "Zephyr", URL)
 
     assert outcome.kind is ConnectKind.CUSTOM_CONNECTED
     assert outcome.tools_count == 0
@@ -583,11 +603,11 @@ async def test_an_oauth_server_needs_a_sign_in_and_never_leaks_the_oauth_url(
         ),
     )
 
-    outcome = await connect_by_name(USER_ID, "Sentry", URL)
+    outcome = await connect_by_name(USER_ID, "Zephyr", URL)
 
     assert outcome.kind is ConnectKind.NEEDS_CONNECTION
     assert outcome.integration_id == "int-oauth"
-    assert outcome.integration_name == "Sentry"
+    assert outcome.integration_name == "Zephyr"
     assert "secret-state-token" not in outcome.model_dump_json()
 
 
@@ -597,7 +617,7 @@ async def test_a_bearer_server_is_created_without_a_token_and_needs_a_sign_in(
     seams.mcp_client.probe_connection.return_value = {"requires_auth": True, "auth_type": "bearer"}
     seams.create.return_value = _integration(integration_id="int-bearer")
 
-    outcome = await connect_by_name(USER_ID, "Sentry", URL)
+    outcome = await connect_by_name(USER_ID, "Zephyr", URL)
 
     assert outcome.kind is ConnectKind.NEEDS_CONNECTION
     assert outcome.integration_id == "int-bearer"
@@ -623,7 +643,7 @@ async def test_the_probed_auth_type_is_carried_only_when_known(
         CustomIntegrationConnectionResult(status=IntegrationStatus.CONNECTED, tools_count=0),
     )
 
-    await connect_by_name(USER_ID, "Sentry", URL)
+    await connect_by_name(USER_ID, "Zephyr", URL)
 
     assert seams.create_connect.await_args.args[1].auth_type == expected
 
@@ -637,7 +657,7 @@ async def test_a_probed_oauth_server_is_created_requiring_auth_with_its_probed_t
         CustomIntegrationConnectionResult(status=IntegrationStatus.CONNECTED, tools_count=1),
     )
 
-    outcome = await connect_by_name(USER_ID, "Sentry", URL)
+    outcome = await connect_by_name(USER_ID, "Zephyr", URL)
 
     assert outcome.kind is ConnectKind.CUSTOM_CONNECTED
     seams.create.assert_not_awaited()
@@ -654,12 +674,12 @@ async def test_a_failed_first_connect_keeps_the_server_and_surfaces_its_id(
         CustomIntegrationConnectionResult(status="failed", error="boom"),
     )
 
-    outcome = await connect_by_name(USER_ID, "Sentry", URL)
+    outcome = await connect_by_name(USER_ID, "Zephyr", URL)
 
     assert outcome.kind is ConnectKind.CUSTOM_FAILED
     assert outcome.integration_id == "int-9"
     assert outcome.message == (
-        "Added Sentry but couldn't connect: boom. "
+        "Added Zephyr but couldn't connect: boom. "
         "It's saved (id int-9); you can ask me to retry connecting it."
     )
 
@@ -672,7 +692,7 @@ async def test_a_failed_first_connect_without_a_reason_says_unknown(
         CustomIntegrationConnectionResult(status="failed"),
     )
 
-    outcome = await connect_by_name(USER_ID, "Sentry", URL)
+    outcome = await connect_by_name(USER_ID, "Zephyr", URL)
 
     assert "couldn't connect: unknown error." in outcome.message
 
@@ -686,7 +706,7 @@ async def test_the_url_is_probed_and_stored_as_given_while_dedup_uses_the_normal
         CustomIntegrationConnectionResult(status=IntegrationStatus.CONNECTED, tools_count=0),
     )
 
-    await connect_by_name(USER_ID, "Sentry", raw)
+    await connect_by_name(USER_ID, "Zephyr", raw)
 
     seams.mcp_client.probe_connection.assert_awaited_once_with(raw)
     seams.repo.find_custom_by_server_url.assert_awaited_once_with(URL, USER_ID)
@@ -698,7 +718,7 @@ async def test_a_no_auth_server_connected_here_is_captured_for_its_owner() -> No
     mcp_client = MagicMock()
     mcp_client.probe_connection = AsyncMock(return_value={})
     mcp_client.connect = AsyncMock(return_value=["a", "b"])
-    created = _integration("int-new", "Sentry")
+    created = _integration("int-new", "Zephyr")
     crud = "app.services.integrations.custom_crud"
     repo = MagicMock()
     repo.find_custom_by_server_url = AsyncMock(return_value=None)
@@ -713,7 +733,7 @@ async def test_a_no_auth_server_connected_here_is_captured_for_its_owner() -> No
     ):
         snapshot.return_value = MyIntegrationsResponse(integrations=[], total=0)
         async with captured_wide_event():
-            outcome = await connect_by_name(USER_ID, "Sentry", URL)
+            outcome = await connect_by_name(USER_ID, "Zephyr", URL)
 
     assert outcome.kind is ConnectKind.CUSTOM_CONNECTED
     assert outcome.tools_count == 2

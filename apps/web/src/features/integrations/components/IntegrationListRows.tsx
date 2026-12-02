@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { chipVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import { integrationsApi } from "@/features/integrations/api/integrationsApi";
 import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
@@ -167,9 +168,9 @@ export function SuggestedIntegrationRow({
               Community
             </Chip>
           </div>
-          <p className="mt-1 line-clamp-2 text-xs text-zinc-400">
+          <TruncatedText lines={2} className="mt-1 text-xs text-zinc-400">
             {suggestion.description}
-          </p>
+          </TruncatedText>
         </div>
       </button>
 

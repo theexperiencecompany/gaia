@@ -17,7 +17,11 @@ import type {
   IntegrationConnectOptions,
   IntegrationStatus,
 } from "../types";
-import { byConnectionStateThenName } from "../utils/catalog";
+import {
+  byConnectionStateThenName,
+  findIntegrationStatus,
+} from "../utils/catalog";
+import { connectOutcomeMessage } from "./useConnectAttempt";
 
 /** The failure's status and machine code for integration:error; never its message, which can echo user input. */
 function integrationFailure(
@@ -53,6 +57,11 @@ export interface UseIntegrationsReturn {
 
   // Actions
   connectIntegration: (
+    integrationId: string,
+    options?: IntegrationConnectOptions,
+  ) => Promise<ConnectIntegrationOutcome>;
+  /** For a caller that shows the connect's progress and outcome itself. */
+  connectIntegrationWithoutToast: (
     integrationId: string,
     options?: IntegrationConnectOptions,
   ) => Promise<ConnectIntegrationOutcome>;
@@ -105,21 +114,33 @@ export const useIntegrations = (): UseIntegrationsReturn => {
 
   // One integration's status, as the server reported it.
   const getIntegrationStatus = useCallback(
-    (integrationId: string): IntegrationStatus | undefined => {
-      const integration = integrationsRef.current.find(
-        (item) => item.id.toLowerCase() === integrationId.toLowerCase(),
-      );
-      if (!integration) return undefined;
-      return {
-        integrationId: integration.id,
-        connected: integration.status === "connected",
-        status: integration.status,
-      };
-    },
+    (integrationId: string): IntegrationStatus | undefined =>
+      findIntegrationStatus(integrationsRef.current, integrationId),
     [],
   );
 
-  // Connect integration
+  // A connect with no toast; the caller shows its own progress and outcome.
+  const connectIntegrationWithoutToast = useCallback(
+    async (
+      integrationId: string,
+      options?: IntegrationConnectOptions,
+    ): Promise<ConnectIntegrationOutcome> => {
+      try {
+        const result = await integrationsApi.connectIntegration(
+          integrationId,
+          options,
+        );
+        if (result.status === "connected")
+          invalidateIntegrationCaches(queryClient);
+        return result;
+      } catch (error) {
+        track("integration:error", integrationFailure(integrationId, error));
+        throw error;
+      }
+    },
+    [queryClient],
+  );
+
   const connectIntegration = useCallback(
     async (
       integrationId: string,
@@ -129,24 +150,22 @@ export const useIntegrations = (): UseIntegrationsReturn => {
         (i) => i.id.toLowerCase() === integrationId.toLowerCase(),
       );
       const integrationName = integration?.name || "Integration";
-
       const toastId = toast.loading(`Connecting to ${integrationName}...`);
 
       try {
-        const result = await integrationsApi.connectIntegration(
+        const result = await connectIntegrationWithoutToast(
           integrationId,
           options,
         );
 
         if (result.status === "connected") {
           toast.success(`Connected to ${result.name}`, { id: toastId });
-          invalidateIntegrationCaches(queryClient);
         } else if (result.status === "redirecting") {
           // OAuth redirect in progress - dismiss toast, browser will navigate
           toast.dismiss(toastId);
         } else {
           // Handle unexpected status (e.g., failed, pending, etc.)
-          toast.error(`Connection failed: ${result.status}`, { id: toastId });
+          toast.error(connectOutcomeMessage(result), { id: toastId });
         }
 
         return result;
@@ -154,11 +173,10 @@ export const useIntegrations = (): UseIntegrationsReturn => {
         toast.error(connectFailureMessage(error, integrationName), {
           id: toastId,
         });
-        track("integration:error", integrationFailure(integrationId, error));
         throw error;
       }
     },
-    [queryClient],
+    [connectIntegrationWithoutToast],
   );
 
   // Disconnect integration
@@ -273,6 +291,7 @@ export const useIntegrations = (): UseIntegrationsReturn => {
     error: error as Error | null,
     getIntegrationStatus,
     connectIntegration,
+    connectIntegrationWithoutToast,
     disconnectIntegration,
     createCustomIntegration,
     deleteCustomIntegration,

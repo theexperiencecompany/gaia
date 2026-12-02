@@ -1,5 +1,6 @@
 """Tests for shared.py.logging — configure_loguru, configure_file_logging, get_contextual_logger, JSON format."""
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 import io
 import json
@@ -190,6 +191,35 @@ class TestConfigureFileLogging:
     def test_accepts_string_path(self, tmp_path: Path, mock_logger: MagicMock):
         configure_file_logging(str(tmp_path))
         assert mock_logger.add.call_count == 4
+
+    @pytest.mark.regression
+    def test_an_error_file_never_writes_a_failing_frames_locals(self, tmp_path: Path):
+        real = logging_mod.logger
+        real_add: Callable[..., int] = real.add
+        added: list[int] = []
+
+        def add(*args: object, **kwargs: object) -> int:
+            added.append(real_add(*args, **kwargs))
+            return added[-1]
+
+        with (
+            patch.dict(LOG_CONFIG, {"format_mode": "text", "diagnose": False}),
+            patch.object(logging_mod, "logger", SimpleNamespace(add=add)),
+        ):
+            configure_file_logging(tmp_path)
+        held = f"gho_decrypted-in-{tmp_path.name}"
+        try:
+            try:
+                raise RuntimeError(f"connect failed after {len(held)} chars")
+            except RuntimeError:
+                real.exception("connect failed")
+        finally:
+            for handler_id in added:
+                real.remove(handler_id)
+
+        written = "".join(p.read_text() for p in tmp_path.glob("errors-*.log"))
+        assert "connect failed" in written
+        assert held not in written
 
 
 # ---------------------------------------------------------------------------

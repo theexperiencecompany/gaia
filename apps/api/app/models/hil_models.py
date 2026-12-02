@@ -115,6 +115,8 @@ class ApprovalDetail(BaseModel):
     value: str
     # Long text (an email body): the web card keeps it behind its details toggle.
     expandable: bool = False
+    # A command line or a script: the web card sets it in monospace.
+    code: bool = False
 
 
 class ApprovalDescription(BaseModel):
@@ -131,6 +133,8 @@ class ApprovalDescription(BaseModel):
     confirm: str
     # Facts the sentence does not already say.
     details: list[ApprovalDetail]
+    # The details already show the whole call, so the card offers no raw-arguments view.
+    covers_call: bool = False
     # On a re-ask after "yes, but change X": the facts that differ from the call the user changed.
     changes: list[ApprovalDetail] = Field(default_factory=list)
     # The same change in words, e.g. Updated priority to high.

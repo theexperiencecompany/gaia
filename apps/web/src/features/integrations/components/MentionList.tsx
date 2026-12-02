@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 
 export interface MentionListHandle {
   onKeyDown: (props: { event: KeyboardEvent }) => boolean;
@@ -91,7 +92,7 @@ export const MentionList = forwardRef<MentionListHandle, MentionListProps>(
                   {renderIcon(name)}
                 </span>
               ) : null}
-              <span className="truncate">{name}</span>
+              <TruncatedText>{name}</TruncatedText>
             </button>
           </li>
         ))}

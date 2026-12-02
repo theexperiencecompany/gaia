@@ -9,7 +9,7 @@ between tiers.
 
 import asyncio
 
-from app.config.oauth_config import find_integration_by_name
+from app.config.oauth_config import find_integration_by_name, get_integration_by_id
 from app.constants.integrations import (
     MAX_INTEGRATION_SEARCH_RESULTS,
     MAX_MY_INTEGRATIONS_RESULTS,
@@ -28,6 +28,7 @@ from app.services.composio.toolkit_catalog import (
     primary_category,
     search_toolkits,
 )
+from app.services.integrations.catalog_lookup import request_words, surface_rank
 from app.services.integrations.community_service import list_community_integrations
 from app.services.integrations.my_integrations import get_my_integrations
 from app.services.providers.provider_credentials_service import (
@@ -70,8 +71,25 @@ def match_integration(items: list[MyIntegrationItem], name: str) -> MyIntegratio
     return next((item for item in by_priority if item.id == platform.id), None)
 
 
-def _own_hit(item: MyIntegrationItem) -> FoundIntegration:
-    return FoundIntegration(
+def _one_per_provider(
+    items: list[MyIntegrationItem], query: str
+) -> list[tuple[MyIntegrationItem, list[str]]]:
+    """Pair the best item per provider for query with the ids of the others it stands for."""
+    words = request_words(query)
+    ranked = sorted(items, key=lambda item: surface_rank(item.id, item.name, words))
+    leads: dict[str, tuple[MyIntegrationItem, list[str]]] = {}
+    for item in ranked:
+        integration = get_integration_by_id(item.id)
+        provider = integration.provider_key if integration else item.id
+        if provider in leads:
+            leads[provider][1].append(item.id)
+        else:
+            leads[provider] = (item, [])
+    return list(leads.values())
+
+
+def _own_hit(item: MyIntegrationItem, alternatives: list[str]) -> FoundIntegration:
+    hit = FoundIntegration(
         id=item.id,
         name=item.name,
         description=one_line(item.description),
@@ -81,6 +99,9 @@ def _own_hit(item: MyIntegrationItem) -> FoundIntegration:
         slug=item.slug,
         icon_url=item.icon_url,
     )
+    if alternatives:
+        hit["alternatives"] = alternatives
+    return hit
 
 
 def _public_hit(item: CommunityIntegrationItem) -> FoundIntegration:
@@ -145,12 +166,16 @@ async def find_integrations(user_id: str, query: str) -> FindIntegrationsResult:
         if item.available
         and matches(f"{item.id} {item.name} {item.category} {item.description}".lower())
     ]
+    # A query names one thing: a provider reachable several ways (its integration, its CLI)
+    # is one hit, the way the request reads, naming the others as alternatives.
+    # Listing everything keeps every integration.
+    own_hits = _one_per_provider(own, query) if query.strip() else [(item, []) for item in own]
     # Connected first: if a cap ever bites, what gets dropped is an integration
     # the user has not set up, never one they can already use.
-    own.sort(key=lambda item: item.status != IntegrationStatus.CONNECTED)
-    own_shown = own[:MAX_MY_INTEGRATIONS_RESULTS]
-    hits = [_own_hit(item) for item in own_shown]
-    truncated = len(own) > len(own_shown)
+    own_hits.sort(key=lambda hit: hit[0].status != IntegrationStatus.CONNECTED)
+    own_shown = own_hits[:MAX_MY_INTEGRATIONS_RESULTS]
+    hits = [_own_hit(item, alternatives) for item, alternatives in own_shown]
+    truncated = len(own_hits) > len(own_shown)
 
     if not query.strip():
         return FindIntegrationsResult(integrations=hits, truncated=truncated, query=query)

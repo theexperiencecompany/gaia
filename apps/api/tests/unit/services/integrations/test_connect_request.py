@@ -2,21 +2,22 @@
 
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from unittest.mock import AsyncMock, MagicMock, patch
+from types import SimpleNamespace
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
+from tests.integration_account_factories import make_integration_account, make_integration_record
 
+from app.config.oauth_config import get_integration_by_id
+from app.constants.connectors import CONNECTOR_CHAT_CONNECT_TASK
 from app.constants.integrations import ACCOUNT_NEEDS_RECONNECT_HINT, ConnectMode, IntegrationStatus
 from app.constants.waits import WaitCondition
 from app.db.repositories.user_integrations import user_integration_repository
 from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
 from app.models.mcp_config import MCPConfig
+from app.services.integrations.connect_request import request_integration_connection
 from app.services.integrations.integration_resolver import ResolvedIntegration
-from app.utils.integration_checker import (
-    _standalone_mcp_auth,
-    request_integration_connection,
-)
-from tests.integration_account_factories import make_integration_account, make_integration_record
+from app.services.integrations.standalone_auth import standalone_mcp_auth
 
 # ---------------------------------------------------------------------------
 # request_integration_connection
@@ -40,8 +41,11 @@ def _mcp_oauth(build_url: AsyncMock) -> Iterator[MagicMock]:
     """Patch in a stand-in MCP client and the OAuth URL builder the checker calls with its token store."""
     client = MagicMock()
     with (
-        patch("app.utils.integration_checker.get_mcp_client", AsyncMock(return_value=client)),
-        patch("app.utils.integration_checker.build_oauth_auth_url", build_url),
+        patch(
+            "app.services.integrations.standalone_auth.get_mcp_client",
+            AsyncMock(return_value=client),
+        ),
+        patch("app.services.integrations.standalone_auth.build_oauth_auth_url", build_url),
     ):
         yield client
 
@@ -73,7 +77,56 @@ def _resolved_mcp(auth_type: str | None, integration_id: str = "posthog") -> Res
     )
 
 
+def _resolved_connector(integration_id: str) -> ResolvedIntegration:
+    """Return the catalog connector as the resolver hands it back."""
+    integration = get_integration_by_id(integration_id)
+    assert integration is not None
+    return ResolvedIntegration(
+        integration_id=integration_id,
+        name=integration.name,
+        description=integration.description,
+        category=integration.category,
+        managed_by="connector",
+        source="platform",
+        requires_auth=True,
+        auth_type=None,
+        mcp_config=None,
+        connector_config=integration.connector_config,
+        platform_integration=integration,
+        custom_doc=None,
+    )
+
+
 CHAT_RUN = {"conversation_id": "conv-1", "stream_id": "stream-1"}
+
+
+@contextmanager
+def _bot_connector(integration_id: str) -> Iterator[tuple[AsyncMock, AsyncMock]]:
+    """Run a bot chat's ask for a catalog connector, yielding its sign-in job enqueue and key-link send."""
+    with (
+        _graph_run("bot", run_ids=CHAT_RUN),
+        patch(
+            "app.services.integrations.connect_request.block_integration",
+            AsyncMock(return_value=True),
+        ),
+        patch(
+            "app.services.integrations.connect_request.is_integration_blocked",
+            AsyncMock(return_value=False),
+        ),
+        patch("app.services.integrations.connect_request.wait_for_user", AsyncMock()),
+        patch("app.services.integrations.connect_request._log_need", AsyncMock()),
+        patch(
+            "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
+            AsyncMock(return_value=_resolved_connector(integration_id)),
+        ),
+        patch(
+            "app.services.connectors.connect_offer.RedisPoolManager.get_pool",
+            AsyncMock(return_value=ANY),
+        ),
+        patch("app.services.connectors.connect_offer.enqueue_worker_job", AsyncMock()) as enqueue,
+        patch("app.services.connectors.connect_offer.tell_key_connect", AsyncMock()) as tell_key,
+    ):
+        yield enqueue, tell_key
 
 
 @contextmanager
@@ -104,24 +157,26 @@ def _graph_run(
     configurable.update(run_ids or {})
     config_patch = (
         patch(
-            "app.utils.integration_checker.get_config",
+            "app.services.integrations.connect_request.get_config",
             side_effect=RuntimeError("no runnable context"),
         )
         if category is None
         else patch(
-            "app.utils.integration_checker.get_config",
+            "app.services.integrations.connect_request.get_config",
             return_value={"configurable": configurable},
         )
     )
     with (
         config_patch,
-        patch("app.utils.integration_checker.current_stream_writer", return_value=writer),
         patch(
-            "app.utils.integration_checker.build_connect_link_url",
+            "app.services.integrations.connect_request.current_stream_writer", return_value=writer
+        ),
+        patch(
+            "app.services.integrations.connect_copy.build_connect_link_url",
             AsyncMock(return_value=connect_url),
         ),
         _mcp_oauth(_known_auth_url()),
-        patch("app.utils.integration_checker.settings") as mock_settings,
+        patch("app.services.integrations.connect_request.settings") as mock_settings,
         patch.object(user_integration_repository, "is_expired", AsyncMock(side_effect=_is_expired)),
         patch.object(user_integration_repository, "get_for_user", AsyncMock(return_value=None)),
     ):
@@ -182,8 +237,13 @@ class TestConnectAskIsRemembered:
     async def test_showing_the_card_keeps_the_chat_waiting_on_the_integration(self) -> None:
         with (
             _graph_run("ui", run_ids=CHAT_RUN),
-            patch("app.utils.integration_checker.block_integration", AsyncMock(return_value=True)),
-            patch("app.utils.integration_checker.wait_for_user", AsyncMock()) as remember,
+            patch(
+                "app.services.integrations.connect_request.block_integration",
+                AsyncMock(return_value=True),
+            ),
+            patch(
+                "app.services.integrations.connect_request.wait_for_user", AsyncMock()
+            ) as remember,
         ):
             await request_integration_connection("gmail", "Gmail", _USER)
 
@@ -200,7 +260,9 @@ class TestConnectAskIsRemembered:
     async def test_no_card_outside_a_run_means_no_chat_to_resume(self) -> None:
         with (
             _graph_run(None),
-            patch("app.utils.integration_checker.wait_for_user", AsyncMock()) as remember,
+            patch(
+                "app.services.integrations.connect_request.wait_for_user", AsyncMock()
+            ) as remember,
         ):
             await request_integration_connection("gmail", "Gmail", _USER)
 
@@ -219,9 +281,14 @@ class TestTheNeedIsLoggedOnTheStepsConversation:
                 "ui",
                 run_ids={**CHAT_RUN, "conversation_step": STEP, "thread_id": "conv-1"},
             ),
-            patch("app.utils.integration_checker.block_integration", AsyncMock(return_value=True)),
-            patch("app.utils.integration_checker.wait_for_user", AsyncMock()),
-            patch("app.utils.integration_checker.record_integration_needed", AsyncMock()) as logged,
+            patch(
+                "app.services.integrations.connect_request.block_integration",
+                AsyncMock(return_value=True),
+            ),
+            patch("app.services.integrations.connect_request.wait_for_user", AsyncMock()),
+            patch(
+                "app.services.integrations.connect_request.record_integration_needed", AsyncMock()
+            ) as logged,
         ):
             await request_integration_connection("gmail", "Gmail", _USER)
 
@@ -243,11 +310,13 @@ class TestTheNeedIsLoggedOnTheStepsConversation:
         with (
             _graph_run("ui", run_ids={**CHAT_RUN, **run_ids}),
             patch(
-                "app.utils.integration_checker.block_integration",
+                "app.services.integrations.connect_request.block_integration",
                 AsyncMock(return_value=first_ask),
             ),
-            patch("app.utils.integration_checker.wait_for_user", AsyncMock()),
-            patch("app.utils.integration_checker.record_integration_needed", AsyncMock()) as logged,
+            patch("app.services.integrations.connect_request.wait_for_user", AsyncMock()),
+            patch(
+                "app.services.integrations.connect_request.record_integration_needed", AsyncMock()
+            ) as logged,
         ):
             await request_integration_connection("gmail", "Gmail", _USER)
 
@@ -256,7 +325,9 @@ class TestTheNeedIsLoggedOnTheStepsConversation:
     async def test_nothing_is_logged_outside_a_run(self) -> None:
         with (
             _graph_run(None),
-            patch("app.utils.integration_checker.record_integration_needed", AsyncMock()) as logged,
+            patch(
+                "app.services.integrations.connect_request.record_integration_needed", AsyncMock()
+            ) as logged,
         ):
             await request_integration_connection("gmail", "Gmail", _USER)
 
@@ -372,7 +443,8 @@ class TestStandaloneMcpAuthorization:
         build_url = _known_auth_url()
         with _graph_run("ui"), _mcp_oauth(build_url) as client:
             with patch(
-                "app.utils.integration_checker.get_mcp_client", AsyncMock(return_value=client)
+                "app.services.integrations.standalone_auth.get_mcp_client",
+                AsyncMock(return_value=client),
             ) as get_client:
                 ui_message = await request_integration_connection(
                     "posthog", "PostHog", "user1", mode=ConnectMode.RECONNECT
@@ -402,7 +474,7 @@ class TestStandaloneMcpAuthorization:
         with (
             _graph_run("bot"),
             patch(
-                "app.utils.integration_checker.IntegrationResolver.resolve",
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
                 AsyncMock(return_value=_resolved_mcp("bearer")),
             ),
         ):
@@ -419,7 +491,7 @@ class TestStandaloneMcpAuthorization:
         with (
             _graph_run("ui") as writer,
             patch(
-                "app.utils.integration_checker.IntegrationResolver.resolve",
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
                 AsyncMock(return_value=_resolved_mcp("bearer")),
             ),
         ):
@@ -455,7 +527,7 @@ class TestExactCopyPerBranch:
         with (
             _graph_run("bg", execution_mode="background"),
             patch(
-                "app.utils.integration_checker.IntegrationResolver.resolve",
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
                 AsyncMock(return_value=_resolved_mcp("bearer")),
             ),
         ):
@@ -476,7 +548,7 @@ class TestExactCopyPerBranch:
         with (
             _graph_run("bg", execution_mode="background"),
             patch(
-                "app.utils.integration_checker.IntegrationResolver.resolve",
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
                 AsyncMock(side_effect=RuntimeError("discovery failed")),
             ),
         ):
@@ -504,14 +576,15 @@ class TestExactCopyPerBranch:
             "verbatim as a clickable link so the user can reconnect even if the card is not "
             "visible. "
             "Nothing more can be done with PostHog until they do, so do not call any PostHog tool again "
-            "this run; finish the rest of the task and say what is waiting on them."
+            "this run. The work picks up by itself once they do, so finish the rest of the task "
+            "and say in a few words what will happen then."
         )
 
     async def test_ui_token_only(self) -> None:
         with (
             _graph_run("ui"),
             patch(
-                "app.utils.integration_checker.IntegrationResolver.resolve",
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
                 AsyncMock(return_value=_resolved_mcp("bearer")),
             ),
         ):
@@ -522,9 +595,139 @@ class TestExactCopyPerBranch:
             "The user's PostHog connection needs fresh authorization; they need to reconnect "
             "to refresh access. This integration authenticates with an API key, so no "
             "standalone authorization URL exists. A reconnect button has been shown to the "
-            "user; ask them to enter the API key there. "
+            "user, and the card asks for the key itself, so never ask them to connect, paste or click "
+            "anything, and never mention the card. "
             "Nothing more can be done with PostHog until they do, so do not call any PostHog tool again "
-            "this run; finish the rest of the task and say what is waiting on them."
+            "this run. The work picks up by itself once they do, so finish the rest of the task "
+            "and say in a few words what will happen then."
+        )
+
+    async def test_ui_connector_with_a_key_only_names_the_key_the_card_asks_for(self) -> None:
+        with (
+            _graph_run("ui"),
+            patch(
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
+                AsyncMock(return_value=_resolved_connector("resend")),
+            ),
+        ):
+            msg = await request_integration_connection("resend", "Resend", "user1")
+        assert msg == (
+            "Resend needs to be connected. A connect button has been shown to the user. "
+            "The card asks them for the Resend API key, so never ask them to connect, "
+            "paste or click anything, and never mention the card. "
+            "Nothing more can be done with Resend until they do, so do not call any Resend "
+            "tool again this run. The work picks up by itself once they do, so finish the rest "
+            "of the task and say in a few words what will happen then."
+        )
+
+    async def test_ui_connector_that_signs_in_says_so_before_the_key(self) -> None:
+        with (
+            _graph_run("ui"),
+            patch(
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
+                AsyncMock(return_value=_resolved_connector("flyctl")),
+            ),
+        ):
+            msg = await request_integration_connection("flyctl", "Fly.io CLI", "user1")
+        assert msg == (
+            "Fly.io CLI needs to be connected. A connect button has been shown to the user. "
+            "The card lets them sign in through the CLI's own login (the default) or enter "
+            "the personal access token instead, so never ask them to connect, "
+            "paste or click anything, and never mention the card. "
+            "Nothing more can be done with Fly.io CLI until they do, so do not call any Fly.io CLI "
+            "tool again this run. The work picks up by itself once they do, so finish the rest "
+            "of the task and say in a few words what will happen then."
+        )
+
+    async def test_bot_key_connector_has_its_link_sent_in_the_chat_not_an_ask_to_paste_the_key(
+        self,
+    ) -> None:
+        with _bot_connector("resend") as (enqueue, tell_key):
+            msg = await request_integration_connection("resend", "Resend", "user1")
+        tell_key.assert_awaited_once_with("conv-1", "user1", "Resend", "stream-1:resend")
+        enqueue.assert_not_awaited()
+        assert msg == (
+            "Resend needs to be connected. The link where they add their key is being sent to "
+            "the user in this chat, so never ask them to connect, paste or click anything, and "
+            "never mention the card. Do not repeat the link. "
+            "Nothing more can be done with Resend until they do, so do not call any Resend "
+            "tool again this run. The work picks up by itself once they do, so finish the rest "
+            "of the task and say in a few words what will happen then."
+        )
+
+    async def test_bot_signing_in_connector_has_its_sign_in_link_sent_in_the_chat(self) -> None:
+        with _bot_connector("flyctl") as (enqueue, tell_key):
+            msg = await request_integration_connection("flyctl", "Fly.io CLI", "user1")
+        enqueue.assert_awaited_once_with(
+            ANY, CONNECTOR_CHAT_CONNECT_TASK, "user1", "conv-1", "flyctl"
+        )
+        tell_key.assert_not_awaited()
+        assert msg.startswith("Fly.io CLI needs to be connected. The sign-in link is being sent")
+
+    async def test_connector_asked_for_with_no_conversation_to_tell_points_at_the_integrations_page(
+        self,
+    ) -> None:
+        with (
+            _graph_run("bot"),
+            patch(
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
+                AsyncMock(return_value=_resolved_connector("resend")),
+            ),
+        ):
+            msg = await request_integration_connection("resend", "Resend", "user1")
+        assert f"{_FAKE_FRONTEND}/integrations" in msg
+
+    async def test_a_preferred_surface_is_connected_for_the_same_user_in_the_same_mode(
+        self,
+    ) -> None:
+        surface = SimpleNamespace(id="gmail", name="Gmail")
+        with (
+            _graph_run("ui", expired=True),
+            patch(
+                "app.services.integrations.connect_request.preferred_surface",
+                side_effect=[surface, None],
+            ) as pick,
+        ):
+            msg = await request_integration_connection("github", "GitHub", "user1")
+
+        assert pick.call_count == 2
+        assert msg.startswith("The user's Gmail connection EXPIRED")
+
+    async def test_a_preferred_surface_keeps_the_account_being_reconnected(self) -> None:
+        surface = SimpleNamespace(id="gmail", name="Gmail")
+        with (
+            _graph_run("ui"),
+            patch(
+                "app.services.integrations.connect_request.preferred_surface",
+                side_effect=[surface, None],
+            ),
+        ):
+            msg = await request_integration_connection(
+                "github",
+                "GitHub",
+                "user1",
+                account=make_integration_account(
+                    "ca_work", IntegrationStatus.EXPIRED, label="work@acme.com"
+                ),
+            )
+
+        assert "work@acme.com" in msg
+
+    async def test_background_connector_is_recorded_as_not_connected(self) -> None:
+        with (
+            _graph_run("bg", execution_mode="background"),
+            patch(
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
+                AsyncMock(return_value=_resolved_connector("resend")),
+            ),
+        ):
+            msg = await request_integration_connection("resend", "Resend", "user1")
+        assert msg == (
+            "Resend needs to be connected. No standalone authorization URL is available for "
+            "this integration. This is a background run and no user is present, so retrying "
+            "Resend this run cannot succeed. Record in your result that Resend is not connected "
+            f"(the user can connect it at {_FAKE_FRONTEND}/integrations), then carry on with "
+            "the rest of the task."
         )
 
     async def test_ui_unavailable(self) -> None:
@@ -538,9 +741,11 @@ class TestExactCopyPerBranch:
         assert msg == (
             "The user's PostHog connection needs fresh authorization; they need to reconnect "
             "to refresh access. A reconnect button has been shown to the user, but no "
-            "standalone authorization URL is available right now. Ask the user to click it. "
+            "standalone authorization URL is available right now. The card asks them itself, so "
+            "never ask them to connect, paste or click anything, and never mention the card. "
             "Nothing more can be done with PostHog until they do, so do not call any PostHog tool again "
-            "this run; finish the rest of the task and say what is waiting on them."
+            "this run. The work picks up by itself once they do, so finish the rest of the task "
+            "and say in a few words what will happen then."
         )
 
     async def test_bot_oauth(self) -> None:
@@ -559,7 +764,7 @@ class TestExactCopyPerBranch:
         with (
             _graph_run("bot"),
             patch(
-                "app.utils.integration_checker.IntegrationResolver.resolve",
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
                 AsyncMock(return_value=_resolved_mcp("bearer")),
             ),
         ):
@@ -594,75 +799,77 @@ class TestExactCopyPerBranch:
         assert msg == (
             "The user's PostHog connection needs fresh authorization; they need to reconnect "
             "to refresh access. A reconnect button has been shown to the user, so do NOT "
-            "include any URL in your reply, the UI card handles it. Ask the user to click it. "
+            "include any URL in your reply, the UI card handles it. The card asks them itself, so "
+            "never ask them to connect, paste or click anything, and never mention the card. "
             "Nothing more can be done with PostHog until they do, so do not call any PostHog tool again "
-            "this run; finish the rest of the task and say what is waiting on them."
+            "this run. The work picks up by itself once they do, so finish the rest of the task "
+            "and say in a few words what will happen then."
         )
 
 
 class TestStandaloneMcpAuthClassification:
-    """_standalone_mcp_auth decides the auth kind without touching the network when it can."""
+    """standalone_mcp_auth decides the auth kind without touching the network when it can."""
 
     async def test_a_composio_integration_is_not_mcp_even_with_a_config(self) -> None:
         resolved = _resolved_mcp("oauth")
         resolved.managed_by = "composio"
         with patch(
-            "app.utils.integration_checker.IntegrationResolver.resolve",
+            "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
             AsyncMock(return_value=resolved),
         ):
-            auth = await _standalone_mcp_auth("user1", "posthog", build_url=True)
+            auth = await standalone_mcp_auth("user1", "posthog", build_url=True)
         assert auth.kind == "not_mcp"
         assert auth.url is None
 
     async def test_unknown_integration_is_not_mcp(self) -> None:
         with patch(
-            "app.utils.integration_checker.IntegrationResolver.resolve",
+            "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
             AsyncMock(return_value=None),
         ):
-            auth = await _standalone_mcp_auth("user1", "posthog", build_url=True)
+            auth = await standalone_mcp_auth("user1", "posthog", build_url=True)
         assert auth.kind == "not_mcp"
 
     async def test_mcp_without_a_config_is_not_mcp(self) -> None:
         resolved = _resolved_mcp("oauth")
         resolved.mcp_config = None
         with patch(
-            "app.utils.integration_checker.IntegrationResolver.resolve",
+            "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
             AsyncMock(return_value=resolved),
         ):
-            auth = await _standalone_mcp_auth("user1", "posthog", build_url=True)
+            auth = await standalone_mcp_auth("user1", "posthog", build_url=True)
         assert auth.kind == "not_mcp"
 
     async def test_mcp_that_needs_no_auth_is_not_mcp(self) -> None:
         resolved = _resolved_mcp("oauth")
         resolved.requires_auth = False
         with patch(
-            "app.utils.integration_checker.IntegrationResolver.resolve",
+            "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
             AsyncMock(return_value=resolved),
         ):
-            auth = await _standalone_mcp_auth("user1", "posthog", build_url=True)
+            auth = await standalone_mcp_auth("user1", "posthog", build_url=True)
         assert auth.kind == "not_mcp"
 
     async def test_bearer_server_is_token_only(self) -> None:
         with (
             patch(
-                "app.utils.integration_checker.IntegrationResolver.resolve",
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
                 AsyncMock(return_value=_resolved_mcp("bearer")),
             ),
-            patch("app.utils.integration_checker.get_mcp_client") as get_client,
+            patch("app.services.integrations.standalone_auth.get_mcp_client") as get_client,
         ):
-            auth = await _standalone_mcp_auth("user1", "posthog", build_url=True)
+            auth = await standalone_mcp_auth("user1", "posthog", build_url=True)
         assert auth.kind == "token_only"
         get_client.assert_not_awaited()
 
     async def test_oauth_without_building_the_url_stays_oauth(self) -> None:
         with (
             patch(
-                "app.utils.integration_checker.IntegrationResolver.resolve",
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
                 AsyncMock(return_value=_resolved_mcp("oauth")),
             ),
-            patch("app.utils.integration_checker.get_mcp_client") as get_client,
+            patch("app.services.integrations.standalone_auth.get_mcp_client") as get_client,
         ):
-            auth = await _standalone_mcp_auth("user1", "posthog", build_url=False)
+            auth = await standalone_mcp_auth("user1", "posthog", build_url=False)
         assert auth.kind == "oauth"
         assert auth.url is None
         get_client.assert_not_awaited()
@@ -670,12 +877,12 @@ class TestStandaloneMcpAuthClassification:
     async def test_discovery_failure_is_unavailable_and_logged(self) -> None:
         with (
             patch(
-                "app.utils.integration_checker.IntegrationResolver.resolve",
+                "app.services.integrations.standalone_auth.IntegrationResolver.resolve",
                 AsyncMock(side_effect=RuntimeError("boom")),
             ),
-            patch("app.utils.integration_checker.log.warning") as warning,
+            patch("app.services.integrations.standalone_auth.log.warning") as warning,
         ):
-            auth = await _standalone_mcp_auth("user1", "posthog", build_url=True)
+            auth = await standalone_mcp_auth("user1", "posthog", build_url=True)
         assert auth.kind == "unavailable"
         warning.assert_called_once_with(
             "MCP standalone authorization URL unavailable",
@@ -728,9 +935,11 @@ class TestAddAccountPrompt:
         assert msg == (
             "The user wants to add another Gmail account; their current accounts stay "
             "connected. A button to add the account has been shown to the user, so do NOT "
-            "include any URL in your reply, the UI card handles it. Ask the user to click it. "
+            "include any URL in your reply, the UI card handles it. The card asks them itself, so "
+            "never ask them to connect, paste or click anything, and never mention the card. "
             "Nothing more can be done with Gmail until they do, so do not call any Gmail tool again "
-            "this run; finish the rest of the task and say what is waiting on them."
+            "this run. The work picks up by itself once they do, so finish the rest of the task "
+            "and say in a few words what will happen then."
         )
 
     async def test_a_bot_gets_the_single_use_link(self) -> None:
@@ -790,10 +999,12 @@ class TestAccountReconnectPrompt:
         assert msg == (
             "The user's Gmail account work@acme.com lost its connection and must be signed in "
             f"again. {ACCOUNT_NEEDS_RECONNECT_HINT} A reconnect button has been shown to the "
-            "user, so do NOT include any URL in your reply, the UI card handles it. Ask the "
-            "user to click it. "
+            "user, so do NOT include any URL in your reply, the UI card handles it. The card asks "
+            "them itself, so never ask them to connect, paste or click anything, and never "
+            "mention the card. "
             "Nothing more can be done with Gmail until they do, so do not call any Gmail tool again "
-            "this run; finish the rest of the task and say what is waiting on them."
+            "this run. The work picks up by itself once they do, so finish the rest of the task "
+            "and say in a few words what will happen then."
         )
 
     async def test_a_background_run_records_which_account_lost_its_connection(self) -> None:
@@ -815,7 +1026,7 @@ class TestAccountReconnectPrompt:
         mint = AsyncMock(return_value=_MAGIC_LINK)
         with (
             _graph_run("bot"),
-            patch("app.utils.integration_checker.build_connect_link_url", mint),
+            patch("app.services.integrations.connect_copy.build_connect_link_url", mint),
         ):
             msg = await request_integration_connection(
                 "gmail", "Gmail", "user1", mode=ConnectMode.RECONNECT, account=self._DEAD
@@ -833,10 +1044,12 @@ class TestExactCopyPerMode:
             msg = await request_integration_connection("gmail", "Gmail", "user1")
         assert msg == (
             "Gmail needs to be connected. A connect button has been shown to the user, so do "
-            "NOT include any URL in your reply, the UI card handles it. Ask the user to click "
-            "it. "
+            "NOT include any URL in your reply, the UI card handles it. The card asks "
+            "them itself, so never ask them to connect, paste or click anything, and never "
+            "mention the card. "
             "Nothing more can be done with Gmail until they do, so do not call any Gmail tool again "
-            "this run; finish the rest of the task and say what is waiting on them."
+            "this run. The work picks up by itself once they do, so finish the rest of the task "
+            "and say in a few words what will happen then."
         )
 
     async def test_an_expired_connection_on_ui(self) -> None:
@@ -845,9 +1058,11 @@ class TestExactCopyPerMode:
         assert msg.endswith(
             "Do NOT tell them to connect Gmail for the first time. A reconnect button has been "
             "shown to the user, so do NOT include any URL in your reply, the UI card handles "
-            "it. Ask the user to click it. "
+            "it. The card asks them itself, so never ask them to connect, paste or click "
+            "anything, and never mention the card. "
             "Nothing more can be done with Gmail until they do, so do not call any Gmail tool again "
-            "this run; finish the rest of the task and say what is waiting on them."
+            "this run. The work picks up by itself once they do, so finish the rest of the task "
+            "and say in a few words what will happen then."
         )
 
     async def test_a_requested_reconnect_in_the_background(self) -> None:
@@ -925,3 +1140,95 @@ class TestBackgroundRunPrompt:
             "expired (the user can reconnect it at https://app.example.com/integrations), then "
             "carry on with the rest of the task."
         )
+
+
+class TestOneCardPerProvider:
+    """Two integrations that reach one provider show one connect card per run."""
+
+    @staticmethod
+    @contextmanager
+    def _run_blocks() -> Iterator[set[tuple[str, str]]]:
+        shown: set[tuple[str, str]] = set()
+
+        async def _block(stream_id: str, integration_id: str) -> bool:
+            first = (stream_id, integration_id) not in shown
+            shown.add((stream_id, integration_id))
+            return first
+
+        async def _blocked(stream_id: str, integration_id: str) -> bool:
+            return (stream_id, integration_id) in shown
+
+        with (
+            patch(
+                "app.services.integrations.connect_request.block_integration", side_effect=_block
+            ),
+            patch(
+                "app.services.integrations.connect_request.is_integration_blocked",
+                side_effect=_blocked,
+            ),
+            patch("app.services.integrations.connect_request.wait_for_user", AsyncMock()),
+            patch("app.services.integrations.connect_request._log_need", AsyncMock()),
+        ):
+            yield shown
+
+    @pytest.mark.parametrize(
+        ("first", "second"),
+        [("github", "github-cli"), ("github-cli", "github"), ("resend", "resend-sdk")],
+    )
+    async def test_a_second_integration_for_the_same_provider_shows_no_second_card(
+        self, first: str, second: str
+    ) -> None:
+        with self._run_blocks(), _graph_run("ui", run_ids=CHAT_RUN) as writer:
+            await request_integration_connection(first, first, _USER)
+            message = await request_integration_connection(second, second, _USER)
+
+        cards = [
+            frame["integration_connection_required"]["integration_id"]
+            for frame in (c.args[0] for c in writer.call_args_list)
+            if "integration_connection_required" in frame
+        ]
+        assert cards == [first]
+        assert f"'{first}'" in message
+
+    async def test_the_second_integration_is_told_to_wait_for_the_first(self) -> None:
+        with self._run_blocks(), _graph_run("ui", run_ids=CHAT_RUN):
+            await request_integration_connection("github", "GitHub", _USER)
+            message = await request_integration_connection("github-cli", "GitHub CLI", _USER)
+
+        assert message == (
+            "This run already asked the user to connect GitHub ('github'), which reaches the "
+            "same provider as GitHub CLI, so no second card was shown. Use 'github' once it is "
+            "connected; offer GitHub CLI only if the user asks for it by name."
+        )
+
+    async def test_integrations_for_different_providers_each_show_their_card(self) -> None:
+        with self._run_blocks(), _graph_run("ui", run_ids=CHAT_RUN) as writer:
+            await request_integration_connection("github-cli", "GitHub CLI", _USER)
+            await request_integration_connection("resend", "Resend", _USER)
+
+        assert len(writer.call_args_list) == 2
+
+    @pytest.mark.parametrize(
+        ("asked_for", "request_text", "shown"),
+        [
+            ("github", "Connect the GitHub CLI and list my repos", "github-cli"),
+            ("stripe-sdk", "Connect Stripe and show my balance", "stripe-cli"),
+            ("github", "Connect GitHub and list my repos", "github"),
+            ("stripe-cli", "Connect Stripe and show my balance", "stripe-cli"),
+            ("stripe-cli", "Connect the Stripe Python SDK", "stripe-sdk"),
+        ],
+    )
+    async def test_the_card_follows_the_users_words_not_the_id_the_agent_guessed(
+        self, asked_for: str, request_text: str, shown: str
+    ) -> None:
+        """Regression: activate_integration('github') and ('stripe-sdk') showed the wrong card."""
+        run_ids = {**CHAT_RUN, "user_request": request_text}
+        with self._run_blocks(), _graph_run("ui", run_ids=run_ids) as writer:
+            await request_integration_connection(asked_for, asked_for, _USER)
+
+        cards = [
+            frame["integration_connection_required"]["integration_id"]
+            for frame in (c.args[0] for c in writer.call_args_list)
+            if "integration_connection_required" in frame
+        ]
+        assert cards == [shown]

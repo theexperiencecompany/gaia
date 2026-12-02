@@ -380,6 +380,41 @@ export default function TextBubble({
     return { approvalOutcomeByToolCallId: outcomes };
   }, [approvals]);
 
+  const renderCard = (
+    { key: entryKey, card }: (typeof cards)[number],
+    index: number,
+  ) => {
+    const toolName = card.tool_name;
+
+    if (toolName === "todo_progress") {
+      const data = getTypedData(card, "todo_progress");
+      return data ? (
+        <ChatItemBoundary
+          key={`${baseId}-tool-${entryKey}`}
+          item={toolName}
+          messageId={message_id}
+          resetKey={data}
+        >
+          <TodoProgressSection todo_progress={data} isStreaming={loading} />
+        </ChatItemBoundary>
+      ) : null;
+    }
+
+    const typedData = getTypedData(card, toolName);
+    if (!typedData) return null;
+
+    return (
+      <ChatItemBoundary
+        key={`${baseId}-tool-${entryKey}`}
+        item={toolName}
+        messageId={message_id}
+        resetKey={typedData}
+      >
+        {renderTool(toolName, typedData, index)}
+      </ChatItemBoundary>
+    );
+  };
+
   return (
     <>
       {steps.length > 0 && (
@@ -398,37 +433,9 @@ export default function TextBubble({
         </ChatItemBoundary>
       )}
 
-      {cards.map(({ key: entryKey, card }, index) => {
-        const toolName = card.tool_name;
-
-        if (toolName === "todo_progress") {
-          const data = getTypedData(card, "todo_progress");
-          return data ? (
-            <ChatItemBoundary
-              key={`${baseId}-tool-${entryKey}`}
-              item={toolName}
-              messageId={message_id}
-              resetKey={data}
-            >
-              <TodoProgressSection todo_progress={data} isStreaming={loading} />
-            </ChatItemBoundary>
-          ) : null;
-        }
-
-        const typedData = getTypedData(card, toolName);
-        if (!typedData) return null;
-
-        return (
-          <ChatItemBoundary
-            key={`${baseId}-tool-${entryKey}`}
-            item={toolName}
-            messageId={message_id}
-            resetKey={typedData}
-          >
-            {renderTool(toolName, typedData, index)}
-          </ChatItemBoundary>
-        );
-      })}
+      {cards.map((entry, index) =>
+        entry.after_text ? null : renderCard(entry, index),
+      )}
 
       {shouldShowTextBubble(text, isConvoSystemGenerated, systemPurpose) &&
         // Mid-stream a reply can have no bubbles yet, which would flash an empty bubble + tail.
@@ -501,6 +508,10 @@ export default function TextBubble({
             </ChatItemBoundary>
           );
         })()}
+
+      {cards.map((entry, index) =>
+        entry.after_text ? renderCard(entry, index) : null,
+      )}
 
       {/* Every errored turn surfaces its failure and a retry. With no text this
           IS the message (a quiet error bubble, so reloads don't show an empty

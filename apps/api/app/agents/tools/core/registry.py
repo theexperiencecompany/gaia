@@ -7,6 +7,7 @@ from langchain_core.tools import BaseTool
 
 from app.config.oauth_config import all_integrations
 from app.config.settings import settings
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.models.oauth_models import OAuthIntegration
@@ -333,6 +334,7 @@ class ToolRegistry:
             account_tools,
             artifact_tool,
             browser_tool,
+            connector_tools,
             context_tool,
             desktop_tools,
             download_tool,
@@ -462,13 +464,26 @@ class ToolRegistry:
         self._add_category(
             "memory", tools=memory_tools.tools, risk=CategoryRisk(destructive_tools=set())
         )
+        # run_connector is execute-routed and gated per call by hil/policy (reads never ask).
+        self._add_category(
+            "connectors",
+            tools=[connector_tools.run_connector],
+            options=CategoryOptions(
+                require_integration=True, integration_name=MANAGED_BY_CONNECTOR
+            ),
+            risk=CategoryRisk(destructive_tools=set()),
+        )
         self._add_category(
             "integrations",
-            tools=[*integration_tool.tools, *integration_account_tools.tools],
+            tools=[
+                *integration_tool.tools,
+                *integration_account_tools.tools,
+                connector_tools.define_connector,
+            ],
             risk=CategoryRisk(
-                # approve_device_pairing and disconnect_integration ask in every HIL mode
-                # (ALWAYS_ASK_TOOLS). A catalog connect needs no approval, since the user's
-                # own sign-in is the consent; a server_url connect always asks (policy.py).
+                # approve_device_pairing and disconnect_integration are ALWAYS_ASK_TOOLS; a catalog
+                # connect needs no approval, a server_url connect asks (policy.py), and a define
+                # that replaces a connector asks (hil/policy).
                 destructive_tools=set(),
             ),
         )

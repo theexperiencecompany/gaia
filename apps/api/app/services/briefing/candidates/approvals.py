@@ -3,10 +3,11 @@
 An approval a tracked todo parked on is that todo's, already a candidate.
 """
 
-from collections.abc import Collection
+import asyncio
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
-from app.config.oauth_config import get_integration_by_id, get_integration_by_tool_slug
+from app.config.oauth_config import get_integration_by_tool_slug
 from app.config.settings import settings
 from app.constants.briefing import GAIA_APP_NAME, GAIA_SOURCE, BriefAction
 from app.constants.chat import CONVERSATION_PATH
@@ -19,20 +20,44 @@ from app.models.brief_candidate_models import (
 )
 from app.models.brief_item_models import ItemState
 from app.models.hil_models import ApprovalLedgerDocument
-from app.services.hil.tool_key import parse_hil_tool_key
+from app.services.hil.tool_key import ConnectorCommand, parse_hil_tool_key
+from app.services.integrations.integration_resolver import (
+    IntegrationResolver,
+    ResolvedIntegration,
+)
 
 
-def _ledger_app(row: ApprovalLedgerDocument) -> tuple[str, str]:
-    """Name the app a ledger approval acts in, read off its tool; GAIA's own tools are GAIA's."""
+def _scoped_integration_id(row: ApprovalLedgerDocument) -> str | None:
+    """Return the integration a ledger approval's scoped tool key names; None for a bare tool."""
     identity = parse_hil_tool_key(row.tool_key) if row.tool_key else None
-    integration = (
-        get_integration_by_id(identity.integration_id)
-        if identity is not None
-        else get_integration_by_tool_slug(row.tool_name)
+    if identity is None:
+        return None
+    return (
+        identity.connector_id if isinstance(identity, ConnectorCommand) else identity.integration_id
     )
+
+
+def _ledger_app(
+    row: ApprovalLedgerDocument, resolved: Mapping[str, ResolvedIntegration | None]
+) -> tuple[str, str]:
+    """Name the app a ledger approval acts in, read off its tool; GAIA's own tools are GAIA's."""
+    integration_id = _scoped_integration_id(row)
+    if integration_id is None:
+        platform = get_integration_by_tool_slug(row.tool_name)
+        return (platform.id, platform.name) if platform else (GAIA_SOURCE, GAIA_APP_NAME)
+    integration = resolved[integration_id]
     if integration is None:
         return GAIA_SOURCE, GAIA_APP_NAME
-    return integration.id, integration.name
+    return integration.integration_id, integration.name
+
+
+async def _resolve_apps(
+    rows: Sequence[ApprovalLedgerDocument],
+) -> dict[str, ResolvedIntegration | None]:
+    """Resolve each distinct integration the rows name once, however many approvals name it."""
+    ids = sorted({i for row in rows if (i := _scoped_integration_id(row)) is not None})
+    resolved = await asyncio.gather(*(IntegrationResolver.resolve(i) for i in ids))
+    return dict(zip(ids, resolved, strict=True))  # pragma: no mutate — gather returns one per id
 
 
 @dataclass(frozen=True)
@@ -66,10 +91,14 @@ async def approval_candidates(
 ) -> list[BriefCandidate]:
     """Return every approval still waiting on the user that no tracked todo already stands for."""
     candidates: list[BriefCandidate] = []
-    for row in await approval_ledger_repository.list_pending_for_user(user_id):
-        if row.owner_id and row.owner_id in covered_todo_ids:
-            continue
-        source, app = _ledger_app(row)
+    rows = [
+        row
+        for row in await approval_ledger_repository.list_pending_for_user(user_id)
+        if not (row.owner_id and row.owner_id in covered_todo_ids)
+    ]
+    resolved = await _resolve_apps(rows)
+    for row in rows:
+        source, app = _ledger_app(row, resolved)
         candidates.append(
             _candidate(
                 source,

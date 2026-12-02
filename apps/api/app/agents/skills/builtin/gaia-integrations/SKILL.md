@@ -104,7 +104,7 @@ Results to expect, and what to do:
   MCP endpoint with `web_search_tool` (bind it with
   `retrieve_tools(exact_tool_names=["web_search_tool"])`), then call again with
   the same name and `server_url`. Never guess a URL. If no official endpoint
-  exists, say so instead of inventing one.
+  exists, define the service as a connector instead (see "Kinds of connection").
 - **Rejected**: the app is unavailable, cannot be added by a user, or the URL is
   unsafe or unreachable. Relay the reason; do not retry the same input.
 - **Custom server added**: connected with its tool count, or saved but failed to
@@ -118,6 +118,13 @@ servers that need one are handed to a secure form on the card.
 
 - **Catalog, built-in and Composio apps**: connect by name only.
 - **Custom MCP servers**: name plus a verified `server_url`, as above.
+- **Connectors** (any CLI, REST API or SDK): the catalog ships ready-made ones, found by
+  `find_integrations` and connected by name like any app (a near-miss name such as
+  "flyio" reaches its connector). For a service with neither an integration nor an MCP
+  server, bind `define_connector` and `fetch_webpages` with one `retrieve_tools` call by
+  exact name, read the provider's docs, then call `define_connector`. It shows the user
+  its connect card in the same run: never ask whether to set it up. A hit's
+  `alternatives` lists other ways to reach the same provider; connect the hit itself.
 - **Device MCP servers** (on the user's own computer): not connected through
   `connect_integration`. `list_devices` shows paired machines and the servers
   they expose; an online, synced server is activated like any other
@@ -151,8 +158,8 @@ not persisted. See skill `gaia-custom-instructions`.
 
 ## Failures and edge cases
 
-- Unknown app and no official MCP server: say so plainly; do not fabricate a URL
-  or claim it is connected.
+- Unknown app and no official MCP server: do not fabricate a URL or claim it is
+  connected; define it as a connector if it has a CLI, REST API or SDK.
 - `expired` means it was connected and the grant died: reconnect, do not connect
   it as new.
 - `created` means added but never authorized: treat it as not connected.

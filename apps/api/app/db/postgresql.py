@@ -72,7 +72,29 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("bridge_device_mcp_servers", "kind", "varchar(20) NOT NULL DEFAULT 'stdio'"),
     ("bridge_devices", "client", "varchar(20)"),
     ("memory_vectors", "updated_at", "timestamptz NOT NULL DEFAULT now()"),
+    ("mcp_credentials", "credential", "text"),
 )
+
+# Values added to a native enum type that already exists (create_all never ALTERs a type).
+# The schema is migrated at startup, not by Alembic, and Postgres cannot use a new enum value in
+# the transaction that adds it, so each value is added here ahead of any row that uses it.
+_ADDED_ENUM_VALUES: tuple[tuple[str, str], ...] = (("mcpauthtype", "connector"),)
+
+
+def _ensure_added_enum_values(connection: Connection) -> None:
+    """Add enum values declared on a model but missing from an existing type; idempotent."""
+    preparer = connection.dialect.identifier_preparer
+    for type_name, value in _ADDED_ENUM_VALUES:
+        exists = connection.execute(
+            text("SELECT 1 FROM pg_type WHERE typname = :name"), {"name": type_name}
+        ).scalar()
+        if not exists:
+            continue
+        # DDL, not text(): a type name and a label can never be bind parameters. Both come
+        # from the whitelist above, never input.
+        connection.execute(
+            DDL(f"ALTER TYPE {preparer.quote(type_name)} ADD VALUE IF NOT EXISTS '{value}'")
+        )
 
 
 def _ensure_added_columns(connection: Connection) -> None:
@@ -80,18 +102,20 @@ def _ensure_added_columns(connection: Connection) -> None:
 
     Idempotent — a fresh database already has them from create_all, and a
     re-run finds them present. Existing rows take the column's DEFAULT, which
-    is why every NOT NULL entry declares one.
+    is why every NOT NULL entry declares one. A table this process has no model
+    for, so create_all made none, is left for the process that does.
     """
     preparer = connection.dialect.identifier_preparer
     for table, column, definition in _ADDED_COLUMNS:
-        exists = connection.execute(
+        table_exists, column_exists = connection.execute(
             text(
-                "SELECT 1 FROM information_schema.columns "
-                "WHERE table_name = :table AND column_name = :column"
+                "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = :table), "
+                "EXISTS (SELECT 1 FROM information_schema.columns "
+                "WHERE table_name = :table AND column_name = :column)"
             ),
             {"table": table, "column": column},
-        ).scalar()
-        if exists:
+        ).one()
+        if not table_exists or column_exists:
             continue
         # DDL, not text(): identifiers can never be bind parameters. Table,
         # column and definition all come from the whitelist above, never input.
@@ -139,6 +163,7 @@ async def bootstrap_schema(conn: AsyncConnection) -> None:
     )
     await conn.run_sync(Base.metadata.create_all)
     await conn.run_sync(_ensure_added_columns)
+    await conn.run_sync(_ensure_added_enum_values)
     await conn.run_sync(_ensure_timestamptz_columns)
 
 

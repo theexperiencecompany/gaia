@@ -76,8 +76,13 @@ export function deriveToolCallDisplay(
 ): ToolCallDisplay {
   // The skill label wins over any backend-provided custom message.
   const skillLabel = skillToolLabel(call);
+  // A finished call has its output; the server words it in the past tense when it has such a label.
+  const finishedLabel = call.output == null ? null : call.finished_message;
   const primaryLabel =
-    skillLabel || call.message || formatToolName(call.tool_name);
+    skillLabel ||
+    finishedLabel ||
+    call.message ||
+    formatToolName(call.tool_name);
   const integrationLabel =
     call.integration_name || categoryLabel(call.tool_category);
   // `show_category === false` means the backend sent a curated, user-facing label;
@@ -95,7 +100,9 @@ export function deriveToolCallDisplay(
     !!call.inputs &&
     typeof call.inputs === "object" &&
     Object.keys(call.inputs).length > 0;
-  const hasOutput = !!call.output && call.output.trim().length > 0;
+  // A call with a terminal shows its output there, not as the model's raw JSON.
+  const hasOutput =
+    !call.terminal && !!call.output && call.output.trim().length > 0;
   return {
     skillLabel,
     primaryLabel,

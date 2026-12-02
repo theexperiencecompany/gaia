@@ -65,11 +65,12 @@ export default function IntegrationsPage() {
   const clearSelection = useCallback(() => setSelectedIntegrationId(null), []);
   const [isSupportModalOpen, setIsSupportModalOpen] = useState(false);
 
-  // Bearer-token connect modal (MCP `status=bearer_required` flow).
+  // Credential connect modal (`status=bearer_required`): an MCP token or a connector's fields.
   const bearer = useBearerTokenModal({
-    connect: (id, token) => integrationsApi.addIntegration(id, token),
-    onConnected: (_id, result) => {
-      toast.success(`Connected to ${result.name}`);
+    connect: (id, credentials) =>
+      integrationsApi.addIntegration(id, credentials),
+    onConnected: ({ integrationName }) => {
+      toast.success(`Connected to ${integrationName}`);
       invalidateIntegrationCaches(queryClient);
     },
   });
@@ -134,7 +135,16 @@ export default function IntegrationsPage() {
       // Open the sidebar for the freshly-connected integration; it settles when its tools land.
       markPending(integrationId);
     },
-    onBearerRequired: (integrationId, name) => bearer.open(integrationId, name),
+    onBearerRequired: (integrationId, name) => {
+      const integration = integrations.find((i) => i.id === integrationId);
+      if (!integration) {
+        toast.error(
+          `Couldn't open the connect form for ${name}. Refresh and try again.`,
+        );
+        return;
+      }
+      bearer.open(integration);
+    },
     onFailed: (error) =>
       toast.error(`Connection failed: ${error || "Unknown error"}`),
     onOpen: (integrationId, { refresh }) => {
@@ -147,9 +157,7 @@ export default function IntegrationsPage() {
       }
     },
     onConnectRequested: (integrationId, accountId) => {
-      void connectIntegration(integrationId, {
-        accountId: accountId ?? undefined,
-      });
+      void connectIntegration(integrationId, { account_id: accountId });
     },
     onConnectLinkFailed: (reason) => {
       const messages: Partial<Record<string, string>> =
@@ -257,7 +265,9 @@ export default function IntegrationsPage() {
         onClose={bearer.close}
         integrationId={bearer.integrationId}
         integrationName={bearer.integrationName}
+        methods={bearer.methods}
         onSubmit={bearer.submit}
+        onSignedIn={bearer.signedIn}
       />
     </div>
   );

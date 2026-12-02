@@ -1,5 +1,6 @@
 """Integration connection service - handles connect/disconnect logic."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TypedDict, Unpack
 
@@ -11,6 +12,7 @@ from app.config.oauth_config import (
     all_integrations,
     get_integration_by_id,
 )
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import (
     MAX_ACCOUNTS_PER_INTEGRATION,
     NOT_SET_UP_ON_INSTANCE,
@@ -19,6 +21,9 @@ from app.constants.integrations import (
 from app.constants.log_tags import LogTag
 from app.db.repositories.errors import RepositoryError
 from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
+from app.models.connector_cards import (
+    ConnectorCardInfo,
+)
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from app.models.integrations.composio import ComposioConnectLink
 from app.models.mcp_config import McpAuthChallenge, McpProbeResult
@@ -32,6 +37,7 @@ from app.schemas.integrations.responses import (
 from app.services.composio.auth_config_resolver import auth_config_id_for
 from app.services.composio.composio_service import get_composio_service
 from app.services.composio.error_detail import AuthConfigNotFoundError, composio_error_fields
+from app.services.connectors.connect import connect_connector, disconnect_connector
 from app.services.integrations.custom_crud import delete_custom_integration
 from app.services.integrations.hook_registry import emit_disconnected
 from app.services.integrations.integration_accounts import at_account_limit, get_account_record
@@ -89,6 +95,11 @@ def build_integrations_config() -> IntegrationsConfigResponse:
                 slug=integration.id,  # Platform integrations use ID as slug
                 origin=integration.origin,
                 icon_url=integration.icon_url,
+                connector=(
+                    ConnectorCardInfo.from_spec(integration.connector_config, from_catalog=True)
+                    if integration.connector_config
+                    else None
+                ),
             )
         )
     return IntegrationsConfigResponse(integrations=integration_configs)
@@ -457,6 +468,7 @@ async def initiate_integration_connection(
     *,
     redirect_path: str = "/integrations",
     bearer_token: str | None = None,
+    connector_fields: Mapping[str, str] | None = None,
     reconnect_account_id: str | None = None,
 ) -> ConnectIntegrationResponse:
     """Start a resolved integration's connect flow; shared by POST /connect and /connect-link.
@@ -504,6 +516,8 @@ async def initiate_integration_connection(
                 redirect_path=redirect_path,
                 reconnect_account_id=reconnect_account_id,
             )
+        if resolved.managed_by == MANAGED_BY_CONNECTOR:
+            return await connect_connector(user_id, integration_id, connector_fields)
         return _error(f"Unsupported integration type: {resolved.managed_by}")
     except AuthConfigNotFoundError as e:
         log.error(
@@ -528,11 +542,19 @@ async def initiate_integration_connection(
 async def disconnect_integration(user_id: str, integration_id: str) -> IntegrationSuccessResponse:
     """Disconnect an integration for the user."""
     log.set(integration={"provider": integration_id, "action": "disconnect"})
-    resolved = await IntegrationResolver.resolve(integration_id)
+    resolved = await IntegrationResolver.resolve_for_user(integration_id, user_id)
     if not resolved:
         raise ValueError(f"Integration {integration_id} not found")
 
-    if resolved.source == "custom":
+    if resolved.managed_by == MANAGED_BY_CONNECTOR:
+        await disconnect_connector(user_id, integration_id)
+        # A catalog one lists without a record; nobody can add a withdrawn one again; a custom one stays.
+        if resolved.source == "platform" or resolved.no_longer_published:
+            await remove_user_integration(user_id, integration_id)
+        else:
+            await update_user_integration_status(user_id, integration_id, IntegrationStatus.CREATED)
+
+    elif resolved.source == "custom":
         mcp_client = await get_mcp_client(user_id=user_id)
         await mcp_client.disconnect(integration_id)
         await remove_user_integration(user_id, integration_id)
@@ -576,21 +598,23 @@ async def disconnect_integration(user_id: str, integration_id: str) -> Integrati
 
 
 async def remove_from_workspace(user_id: str, integration_id: str) -> bool:
-    """Remove an integration from the workspace, revoking its Composio accounts when it has any."""
+    """Remove an integration from the workspace, revoking its accounts first when it has any."""
     record = await get_account_record(user_id, integration_id)
-    if record is not None and record.accounts:
-        await disconnect_integration(user_id, integration_id)
-        return True
-    return await remove_user_integration(user_id, integration_id)
+    if record is None or not record.accounts:
+        return await remove_user_integration(user_id, integration_id)
+    await disconnect_integration(user_id, integration_id)
+    # A disconnect keeps a custom integration's row to reconnect; removing it must not.
+    await remove_user_integration(user_id, integration_id)
+    return True
 
 
 async def _invalidate_caches(user_id: str, integration_id: str, managed_by: ManagedBy) -> None:
     """Invalidate relevant caches after disconnect."""
     # Determine whether to delete record or set status to "created"
-    if managed_by == "mcp":
-        # MCP integrations: record already deleted in main disconnect logic
+    if managed_by in ("mcp", MANAGED_BY_CONNECTOR):
         log.info(
-            f"{LogTag.INTEGRATION} MCP integration record removed", integration_id=integration_id
+            f"{LogTag.INTEGRATION} Disconnect already settled the record",
+            integration_id=integration_id,
         )
     else:
         # Check if it's a platform integration (defined in oauth_config.py)

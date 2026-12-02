@@ -418,9 +418,13 @@ cmd_regression_proof() {
   # verdict.py parses each changed file for its marked tests (decorator, class,
   # pytestmark, pytest.param), so only the tests that claim to pin a bug run, and
   # an unrelated file's collection error cannot abort the lane.
+  # A moved test keeps the marks it already proved: its base copy is the file it was moved from.
+  local renames base_path
+  renames="$(git -C "$REPO_ROOT" diff --diff-filter=R --name-status "$BASE"...HEAD -- 'apps/api/tests/test_*.py' 'apps/api/tests/**/test_*.py')"
   for f in "${changed[@]}"; do
     base_copy="$(mktemp -p "$BASE_COPIES")"
-    if git -C "$REPO_ROOT" show "$BASE:$f" > "$base_copy" 2>/dev/null; then
+    base_path="$(awk -F'\t' -v new="$f" '$3 == new { print $2 }' <<< "$renames")"
+    if git -C "$REPO_ROOT" show "$BASE:${base_path:-$f}" > "$base_copy" 2>/dev/null; then
       select_args+=("$API_DIR/${f#apps/api/}" "$base_copy")
     else
       select_args+=("$API_DIR/${f#apps/api/}" "$base_copy.missing")

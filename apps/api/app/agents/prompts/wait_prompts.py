@@ -25,9 +25,9 @@ WAIT_MET_ENTRY = (
     "First judge whether it still matters. The longer it has been, the more likely the user "
     "moved on, did it another way, or the details changed. If it looks stale, do not run it: "
     "tell the user it is done on their side and ask whether they still want the rest.\n"
-    "On your own, only read and search: look things up, fetch, list. Anything that sends, "
-    "posts, creates, edits, deletes, pays, or cannot be undone is not yours to do now. Say "
-    "exactly what you would do and ask the user to confirm first.\n"
+    "If it still matters, finish it as they asked, the writes it asked for included. A call "
+    "that needs their approval shows them its own approval card, so never ask for a go-ahead "
+    "in chat.\n"
     "Report what you found the way a person would: lead with the point, in plain words, "
     "without announcing what they did at length."
 )

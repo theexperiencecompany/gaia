@@ -2,10 +2,7 @@
 
 import { ButtonGroup, Skeleton, Tooltip } from "@heroui/react";
 import { Copy01Icon, LinkSquare02Icon } from "@icons";
-import {
-  CONNECT_ACTION_LABEL,
-  integrationConnectionState,
-} from "@shared/utils";
+import { CONNECT_ACTION_LABEL } from "@shared/utils";
 import { useEffect, useMemo, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { HoloCardEditor } from "@/components/ui/holo-card/HoloCardEditor";
@@ -24,9 +21,8 @@ export default function ProfileCardSettings() {
   const [holoCardData, setHoloCardData] = useState<HoloCardData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const { connectIntegration, getIntegrationStatus } = useIntegrations();
-  const gmailState = integrationConnectionState(
-    getIntegrationStatus("gmail")?.status,
-  );
+  const gmailState =
+    getIntegrationStatus("gmail")?.connectionState ?? "disconnected";
 
   useEffect(() => {
     const fetchData = async () => {

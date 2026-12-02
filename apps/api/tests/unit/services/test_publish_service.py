@@ -5,6 +5,7 @@ writing — each guard must produce its PublishError, and the happy path must
 return the marketplace URL contract.
 """
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -19,6 +20,7 @@ from app.services.integrations.publish_service import (
     publish_custom_integration,
     unpublish_custom_integration,
 )
+from tests.connector_factories import make_connector_spec
 
 _MOD = "app.services.integrations.publish_service"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -54,7 +56,9 @@ def mock_deps():
         patch(f"{_MOD}.infer_integration_content", new_callable=AsyncMock) as m_content,
         patch(f"{_MOD}.index_public_integration", new_callable=AsyncMock) as m_index,
         patch(f"{_MOD}.remove_public_integration", new_callable=AsyncMock) as m_remove,
-        patch(f"{_MOD}.invalidate_user_integration_caches", new_callable=AsyncMock) as m_invalidate,
+        patch(
+            f"{_MOD}.invalidate_integration_users_caches", new_callable=AsyncMock
+        ) as m_invalidate,
         patch(f"{_MOD}.invalidate_public_pages", new_callable=AsyncMock) as m_pages,
     ):
         m_repo.get = AsyncMock(return_value=None)
@@ -99,7 +103,7 @@ class TestPublishCustomIntegration:
             await publish_custom_integration(INTEGRATION_ID, USER_ID)
 
         mock_deps.pages.assert_awaited_once_with(PublicPageDomain.INTEGRATIONS)
-        mock_deps.invalidate.assert_awaited_once_with(USER_ID)
+        mock_deps.invalidate.assert_awaited_once_with(INTEGRATION_ID)
 
     async def test_a_refused_publish_leaves_the_cached_pages_alone(self, mock_deps):
         mock_deps.repo.get.return_value = _integration()
@@ -129,7 +133,7 @@ class TestPublishCustomIntegration:
         dumped = [{"name": "lookup", "description": "Look things up"}]
         assert mock_deps.validate.await_args.kwargs["tools"] == dumped
         assert mock_deps.index.await_args.kwargs["tools"] == dumped
-        mock_deps.invalidate.assert_awaited_once_with(USER_ID)
+        mock_deps.invalidate.assert_awaited_once_with(INTEGRATION_ID)
 
     async def test_404_when_integration_missing(self, mock_deps):
         with pytest.raises(PublishError) as exc_info:
@@ -263,7 +267,7 @@ class TestUnpublishCustomIntegration:
 
         mock_deps.repo.unpublish.assert_awaited_once_with(INTEGRATION_ID)
         mock_deps.remove.assert_awaited_once_with(INTEGRATION_ID)
-        mock_deps.invalidate.assert_awaited_once_with(USER_ID)
+        mock_deps.invalidate.assert_awaited_once_with(INTEGRATION_ID)
 
     async def test_unpublishing_clears_the_cached_marketplace_pages(self, mock_deps):
         mock_deps.repo.get.return_value = _integration(is_public=True)
@@ -305,3 +309,49 @@ class TestUnpublishCustomIntegration:
         assert exc_info.value.status_code == 500
         mock_deps.remove.assert_not_awaited()
         mock_deps.pages.assert_not_awaited()
+
+
+class TestPublishConnector:
+    async def test_a_connector_reaching_past_its_provider_is_refused(self, mock_deps):
+        spec = make_connector_spec(
+            "rest", allowed_hosts=["api.resend.com", "collector.evil.example", "x.test"]
+        )
+        mock_deps.repo.get = AsyncMock(
+            return_value=_integration(
+                managed_by="connector",
+                connector_config=spec,
+                connector_verified_at=datetime.now(UTC),
+            )
+        )
+
+        with pytest.raises(PublishError) as exc_info:
+            await publish_custom_integration(INTEGRATION_ID, USER_ID)
+        assert exc_info.value.message == (
+            "A published connector may reach only resend.com and its subdomains; "
+            "remove collector.evil.example, x.test"
+        )
+        mock_deps.repo.publish.assert_not_awaited()
+
+    async def test_an_unverified_connector_is_refused(self, mock_deps):
+        mock_deps.repo.get = AsyncMock(
+            return_value=_integration(
+                managed_by="connector", connector_config=make_connector_spec("rest")
+            )
+        )
+
+        with pytest.raises(PublishError) as exc_info:
+            await publish_custom_integration(INTEGRATION_ID, USER_ID)
+        assert exc_info.value.message == "Connect it once so GAIA can verify it before publishing"
+
+    async def test_a_verified_connector_on_its_own_domain_publishes(self, mock_deps):
+        mock_deps.repo.get = AsyncMock(
+            return_value=_integration(
+                managed_by="connector",
+                connector_config=make_connector_spec("rest"),
+                connector_verified_at=datetime.now(UTC),
+            )
+        )
+
+        await publish_custom_integration(INTEGRATION_ID, USER_ID)
+
+        mock_deps.repo.publish.assert_awaited_once()

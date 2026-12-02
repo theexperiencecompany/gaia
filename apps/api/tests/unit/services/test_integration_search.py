@@ -427,3 +427,75 @@ class TestFindIntegrations:
 
         with pytest.raises(RuntimeError, match="marketplace down"):
             await find_integrations(USER, "expense")
+
+
+class TestOneHitPerProvider:
+    """Integrations reaching one provider come back as one hit, the rest named as alternatives."""
+
+    async def test_the_better_ranked_one_leads_and_names_the_other(self, seams: _Seams) -> None:
+        seams.mine = [
+            _mine("github-cli", name="GitHub CLI", description="source control gh"),
+            _mine("github", name="GitHub", description="source control repos"),
+            _mine("notion", name="Notion", description="source control pages"),
+        ]
+
+        result = await find_integrations(USER, "source control")
+
+        by_id = {hit["id"]: hit for hit in result["integrations"]}
+        assert list(by_id) == ["github-cli", "notion"]
+        assert by_id["github-cli"]["alternatives"] == ["github"]
+        assert "alternatives" not in by_id["notion"]
+
+    async def test_a_surface_named_only_by_its_display_name_ranks_first(
+        self, seams: _Seams
+    ) -> None:
+        seams.mine = [
+            _mine("ghtool", name="Tool", description="a hub cli"),
+            _mine("hubx", name="Hub CLI", description="gh"),
+        ]
+
+        result = await find_integrations(USER, "hub cli")
+
+        assert [hit["id"] for hit in result["integrations"]] == ["hubx", "ghtool"]
+
+    async def test_a_named_surface_wins_over_the_sibling_ranked_first(self, seams: _Seams) -> None:
+        seams.mine = [
+            _mine("github", name="GitHub", description="repos"),
+            _mine("github-cli", name="GitHub CLI", description="gh"),
+        ]
+
+        result = await find_integrations(USER, "github cli")
+
+        assert [hit["id"] for hit in result["integrations"]] == ["github-cli"]
+        assert result["integrations"][0]["alternatives"] == ["github"]
+
+    async def test_a_catalogue_id_wins_over_the_connector_ranked_first(self, seams: _Seams) -> None:
+        seams.mine = [
+            _mine("github-cli", name="GitHub CLI", description="gh"),
+            _mine("github", name="GitHub", description="repos"),
+        ]
+
+        result = await find_integrations(USER, "github")
+
+        assert [hit["id"] for hit in result["integrations"]] == ["github"]
+        assert result["integrations"][0]["alternatives"] == ["github-cli"]
+
+    async def test_with_no_surface_named_the_sibling_that_signs_in_leads_a_key_only_one(
+        self, seams: _Seams
+    ) -> None:
+        seams.mine = [
+            _mine("stripe-sdk", name="Stripe Python SDK", description="payments"),
+            _mine("stripe-cli", name="Stripe CLI", description="payments"),
+        ]
+
+        result = await find_integrations(USER, "payments")
+
+        assert [hit["id"] for hit in result["integrations"]] == ["stripe-cli"]
+        assert result["integrations"][0]["alternatives"] == ["stripe-sdk"]
+
+    async def test_listing_everything_keeps_every_sibling(self, seams: _Seams) -> None:
+        seams.mine = [_mine("github"), _mine("github-cli")]
+
+        result = await find_integrations(USER, "")
+
+        assert sorted(hit["id"] for hit in result["integrations"]) == ["github", "github-cli"]

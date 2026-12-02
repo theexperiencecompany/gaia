@@ -26,7 +26,8 @@ export function useAddIntegration(integration: PublicIntegrationResponse) {
   };
 
   const bearer = useBearerTokenModal({
-    connect: (id, token) => integrationsApi.addIntegration(id, token),
+    connect: (id, credentials) =>
+      integrationsApi.addIntegration(id, credentials),
     onConnected: () => {
       toast.success(`Successfully added ${integration.name}!`);
       setIsAdded(true);
@@ -74,7 +75,11 @@ export function useAddIntegration(integration: PublicIntegrationResponse) {
 
       if (result.status === "bearer_required") {
         toast.dismiss(loadingToast);
-        bearer.open(integration.integrationId, integration.name);
+        bearer.open({
+          id: integration.integrationId,
+          name: integration.name,
+          connectMethods: integration.connectMethods,
+        });
         setIsAdding(false);
         return;
       }

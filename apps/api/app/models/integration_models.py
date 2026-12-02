@@ -10,11 +10,12 @@ This module defines Pydantic models for:
 from datetime import UTC, datetime
 from enum import StrEnum
 import secrets
-from typing import Literal, TypedDict, cast
+from typing import Literal, NotRequired, Protocol, TypedDict, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
+from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR, RUN_CONNECTOR_TOOL
 from app.constants.integrations import (
     INTEGRATION_ACCOUNT_ID_PREFIX,
     ConnectMode,
@@ -22,6 +23,13 @@ from app.constants.integrations import (
     ToolsSetup,
 )
 from app.helpers.slug_helpers import generate_integration_slug
+from app.models.connector_cards import (
+    ConnectorCardInfo,
+)
+from app.models.connector_models import (
+    ConnectorSpec,
+    StoredConnectorSpec,
+)
 from app.models.document_models import MongoDocument, UserScopedDocument
 from app.models.mcp_config import AuthType, MCPConfig
 from app.models.oauth_models import IntegrationContent, ManagedBy, OAuthIntegration
@@ -162,18 +170,18 @@ class Integration(MongoDocument):
     # Management and source
     managed_by: ManagedBy = Field(..., description="Which system manages the integration")
     source: Literal["platform", "custom"] = Field(
-        "custom", description="Platform (from code) or custom (user-created)"
+        default="custom", description="Platform (from code) or custom (user-created)"
     )
 
     # Visibility and ownership
-    is_public: bool = Field(False, description="Visible in public marketplace")
-    created_by: str | None = Field(None, description="User ID for custom integrations")
+    is_public: bool = Field(default=False, description="Visible in public marketplace")
+    created_by: str | None = Field(default=None, description="User ID for custom integrations")
 
     # Publishing metadata
     published_at: datetime | None = Field(
-        None, description="When integration was published to marketplace"
+        default=None, description="When integration was published to marketplace"
     )
-    clone_count: int = Field(0, description="Number of times this integration was cloned")
+    clone_count: int = Field(default=0, description="Number of times this integration was cloned")
     # Human-readable unique slug, written at publish time (and by the slug backfill);
     # absent until published. Creator info (name/picture) is not stored here — it is
     # joined from the users collection at read time (see IntegrationWithCreator).
@@ -182,6 +190,9 @@ class Integration(MongoDocument):
     # Configuration (one of these based on managed_by)
     mcp_config: MCPConfig | None = None
     composio_config: ComposioConfigDoc | None = None
+    connector_config: StoredConnectorSpec | None = None
+    # When a verify call last proved this connector's spec works; cleared when its spec changes (trust_fingerprint).
+    connector_verified_at: datetime | None = None
 
     # Legacy top-level auth mirror: mcp_config is authoritative, these duplicate
     # its flags for older documents (IntegrationResolver reconciles and self-heals
@@ -193,9 +204,11 @@ class Integration(MongoDocument):
     tools: list[StoredIntegrationTool] = Field(
         default_factory=list, description="Tool list for frontend display only"
     )
-    icon_url: str | None = Field(None, description="Favicon URL fetched from MCP server subdomain")
-    display_priority: int = Field(0, description="Higher priority shows first")
-    is_featured: bool = Field(False, description="Show in featured section")
+    icon_url: str | None = Field(
+        default=None, description="Favicon URL fetched from MCP server subdomain"
+    )
+    display_priority: int = Field(default=0, description="Higher priority shows first")
+    is_featured: bool = Field(default=False, description="Show in featured section")
 
     # LLM-generated marketplace detail content (use cases, how-it-works, FAQs).
     # Generated at publish time; absent until then (frontend falls back to generic copy).
@@ -211,7 +224,68 @@ class Integration(MongoDocument):
         """Coerce None to 0 for clone_count."""
         return v if v is not None else 0
 
+    def connector_card(self) -> ConnectorCardInfo | None:
+        """What this connector's connect card shows; None for an MCP or Composio integration."""
+        if self.connector_config is None:
+            return None
+        return ConnectorCardInfo.from_spec(  # pragma: no mutate — None reads as False
+            self.connector_config, from_catalog=False
+        )
+
     model_config = ConfigDict(extra="ignore", json_encoders={datetime: lambda v: v.isoformat()})
+
+
+class _Shared(Protocol):
+    @property
+    def source(self) -> str: ...
+    @property
+    def connector_config(self) -> ConnectorSpec | None: ...
+    @property
+    def created_by(self) -> str | None: ...
+    @property
+    def is_public(self) -> bool: ...
+
+
+def withdrawn_for(integration: _Shared, user_id: str) -> bool:
+    """Say whether this is a connector someone else published and no longer publishes."""
+    return (
+        integration.source == "custom"
+        and integration.connector_config is not None
+        and integration.created_by != user_id
+        and not integration.is_public
+    )
+
+
+def connector_tools(spec: ConnectorSpec) -> list[StoredIntegrationTool]:
+    """The one tool every connector lists: run_connector, described by what the spec can do."""
+    return [StoredIntegrationTool(name=RUN_CONNECTOR_TOOL, description=spec.capability)]
+
+
+class ApprovedConnector(BaseModel):
+    """The connector a user's connect approved, kept whole so it outlives its publisher's copy."""
+
+    name: str
+    description: str
+    icon_url: str | None = None
+    # None for a catalog connector: GAIA publishes those and never withdraws one.
+    publisher_id: str | None = None
+    spec: StoredConnectorSpec
+
+    def as_integration(self, integration_id: str) -> Integration:
+        """Read the approved copy as the connector it was, private to the user who kept it."""
+        return Integration(
+            integration_id=integration_id,
+            name=self.name,
+            description=self.description,
+            category=CONNECTOR_CATEGORY,
+            managed_by=MANAGED_BY_CONNECTOR,
+            created_by=self.publisher_id,
+            connector_config=self.spec,
+            requires_auth=True,
+            auth_type="bearer",
+            tools=connector_tools(self.spec),
+            icon_url=self.icon_url,
+        )
 
 
 class IntegrationUpdate(BaseModel):
@@ -227,6 +301,8 @@ class IntegrationUpdate(BaseModel):
     description: str | None = None
     is_public: bool | None = None
     mcp_config: MCPConfig | None = None
+    connector_config: ConnectorSpec | None = None
+    connector_verified_at: datetime | None = None
     updated_at: datetime | None = None
 
 
@@ -324,6 +400,26 @@ class UserIntegrationDocument(UserScopedDocument):
     # GAIA id of the one tools act as when the caller names none.
     accounts: list[IntegrationAccount] = Field(default_factory=list)
     primary_account_id: str | None = None
+    # A connector only: the connector as the user's connect approved it.
+    approved_connector: ApprovedConnector | None = None
+
+    def approves_connector(self, fingerprint: str) -> bool:
+        """Say whether this connection is live and its connect approved the spec with this fingerprint."""
+        return (
+            self.status == IntegrationStatus.CONNECTED
+            and self.approved_connector is not None
+            and self.approved_connector.spec.trust_fingerprint() == fingerprint
+        )
+
+    def frozen_connector(self, published: bool) -> ApprovedConnector | None:
+        """Return the approved copy this user runs once its publisher stopped publishing it.
+
+        None for a catalog connector, the user's own, or one its publisher still publishes.
+        """
+        approved = self.approved_connector
+        if approved is None or approved.publisher_id in (None, self.user_id) or published:
+            return None
+        return approved
 
     def find_account(self, account_id: str) -> IntegrationAccount | None:
         """The account GAIA knows by account_id."""
@@ -413,6 +509,7 @@ class IntegrationResponse(BaseModel):
     slug: str | None = None
     # Creator info (populated via aggregation from users collection)
     creator: dict[str, str | None] | None = None
+    connector: ConnectorCardInfo | None = None
 
     @field_validator("clone_count", mode="before")
     @classmethod
@@ -429,6 +526,9 @@ class IntegrationResponse(BaseModel):
         if integration.mcp_config:
             requires_auth = integration.mcp_config.requires_auth
             auth_type = integration.mcp_config.auth_type or ("oauth" if requires_auth else "none")
+        elif integration.connector_config:
+            requires_auth = True
+            auth_type = "bearer"
 
         # Compute slug at runtime (not stored in DB)
         slug = generate_integration_slug(
@@ -454,6 +554,7 @@ class IntegrationResponse(BaseModel):
             published_at=integration.published_at,
             clone_count=integration.clone_count or 0,
             slug=slug,
+            connector=integration.connector_card(),
         )
 
     @classmethod
@@ -496,6 +597,8 @@ class UserIntegrationResponse(BaseModel):
     connected_at: datetime | None = None
     expired_at: datetime | None = None
     tools_setup: ToolsSetup | None = None
+    # A connector someone else published and no longer publishes; the user keeps their approved copy.
+    no_longer_published: bool = False
 
     # Hydrated integration details
     integration: IntegrationResponse
@@ -516,40 +619,6 @@ class UserIntegrationsListResponse(BaseModel):
     total: int = 0
 
 
-class ConnectIntegrationRequest(BaseModel):
-    """Request to connect an integration."""
-
-    redirect_path: str = Field(
-        default="/integrations",
-        description="Frontend path to redirect after OAuth completes",
-    )
-    bearer_token: str | None = Field(None)
-
-
-class ConnectIntegrationResponse(BaseModel):
-    """
-    Unified response for integration connection.
-
-    Frontend handles response based on status:
-    - connected: Integration is ready to use
-    - redirect: OAuth required, frontend should redirect to url
-    - error: Connection failed
-    """
-
-    status: Literal["connected", "redirect", "error"]
-    integration_id: str
-    message: str | None = None
-
-    # For status="connected"
-    tools_count: int | None = None
-
-    # For status="redirect"
-    redirect_url: str | None = None
-
-    # For status="error"
-    error: str | None = None
-
-
 # TypedDicts for integration tool LLM responses
 
 IntegrationFindSource = Literal["platform", "custom", "public", "composio"]
@@ -568,6 +637,8 @@ class FoundIntegration(TypedDict):
     status: IntegrationFindStatus
     slug: str | None
     icon_url: str | None
+    # Other integrations for the same provider; the hit above is the one to connect.
+    alternatives: NotRequired[list[str]]
 
 
 class FindIntegrationsResult(TypedDict):

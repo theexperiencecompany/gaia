@@ -14,7 +14,7 @@ import pytest
 import respx
 
 from app.constants.email import (
-    DOMAIN_FAVICON_URL_TEMPLATE,
+    DOMAIN_FAVICON_SIZE,
     EMAIL_PROFILE_CACHE_KEY_TEMPLATE,
     GOOGLE_CONTACTS_SOURCE_NAME,
     GRAVATAR_PROFILE_URL_TEMPLATE,
@@ -25,6 +25,7 @@ from app.constants.email import (
     PEOPLE_SEARCH_ENDPOINT,
     PEOPLE_SEARCH_READ_MASK,
 )
+from app.constants.integrations import GOOGLE_FAVICON_URL
 from app.models.composio_schemas.google_people import GooglePerson, GooglePersonPhoto
 from app.models.search_models import URLResponse
 from app.services.composio.proxy_client import ProxyRequest
@@ -204,7 +205,9 @@ class TestFetchEmailProfile:
 
         response = await fetch_email_profile(USER_ID, "alice@acme-corp.com")
 
-        assert response.favicon == DOMAIN_FAVICON_URL_TEMPLATE.format(domain="acme-corp.com")
+        assert response.favicon == GOOGLE_FAVICON_URL.format(
+            domain="acme-corp.com", size=DOMAIN_FAVICON_SIZE
+        )
         assert response.website_name is None
         assert response.title is None
 
@@ -417,7 +420,9 @@ class TestDomainFaviconProfile:
         profile = _domain_favicon_profile("alice@acme-corp.com")
 
         assert profile is not None
-        assert profile.favicon == DOMAIN_FAVICON_URL_TEMPLATE.format(domain="acme-corp.com")
+        assert profile.favicon == GOOGLE_FAVICON_URL.format(
+            domain="acme-corp.com", size=DOMAIN_FAVICON_SIZE
+        )
 
 
 _GRAVATAR_URL = GRAVATAR_PROFILE_URL_TEMPLATE.format(

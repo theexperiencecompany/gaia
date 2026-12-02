@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 
 from bson import ObjectId
 from chromadb.api import ClientAPI
+from pymongo.errors import OperationFailure
 import pytest
 
 from app.config.settings import settings
@@ -30,6 +31,7 @@ from app.scripts.delete_user_account import (
     _delete_link_content,
     _delete_local_stores,
     _delete_mongo_data,
+    _delete_owned_integrations,
     _delete_postgres_data,
     _delete_workos_identity,
     _failures,
@@ -164,6 +166,20 @@ class TestMongoInventory:
         assert counts == {"users": 3}
         db.users.count_documents.assert_called_once_with({"_id": ObjectId(UID)})
 
+    def test_system_collections_are_not_counted(self) -> None:
+        db = MagicMock()
+        db.list_collection_names.return_value = ["system.profile", "todos"]
+        per_collection = {"system.profile": MagicMock(), "todos": MagicMock()}
+        db.__getitem__.side_effect = per_collection.__getitem__
+        per_collection["system.profile"].count_documents.return_value = 4
+        per_collection["todos"].count_documents.return_value = 2
+
+        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket") as bucket_cls:
+            bucket_cls.return_value.find.return_value = []
+            counts = _mongo_inventory(db, UID, "user@example.com")
+
+        assert counts == {"todos": 2}
+
     def test_full_inventory_shape(self) -> None:
         """Covers fs.* via gridfs, plain collections by user_id, and support_requests by the $or over id and email."""
         email = "user@example.com"
@@ -213,6 +229,23 @@ class TestMongoInventory:
         )
         bucket_cls.assert_called_once_with(db)
         bucket_cls.return_value.find.assert_called_once_with({"metadata.user_id": UID})
+
+    def test_integrations_count_the_users_links_plus_the_custom_ones_they_created(self) -> None:
+        db = MagicMock()
+        db.list_collection_names.return_value = ["integrations"]
+        integrations = MagicMock()
+        integrations.count_documents.side_effect = [1, 2]
+        db.__getitem__.side_effect = {"integrations": integrations}.__getitem__
+
+        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket") as bucket_cls:
+            bucket_cls.return_value.find.return_value = []
+            counts = _mongo_inventory(db, UID, "user@example.com")
+
+        assert counts == {"integrations": 3}
+        assert integrations.count_documents.call_args_list == [
+            call({"user_id": UID}),
+            call({"source": "custom", "created_by": UID}),
+        ]
 
 
 @pytest.mark.unit
@@ -281,6 +314,7 @@ def _footprint(**overrides: Any) -> Any:
         "jfs_path": JFS_USERS_ROOT / UID,
         "link_snapshots": [],
         "edition_keys": [],
+        "owned_integration_ids": [],
     }
     defaults.update(overrides)
     return _Footprint(**defaults)
@@ -364,6 +398,39 @@ class TestDeleteMongoData:
         # ...and the users doc is removed by its ObjectId, last.
         users.delete_one.assert_called_once_with(object_id_filter(UID))
         assert "[mongo] todos: deleted 3" in capsys.readouterr().out
+
+    def test_system_collections_are_never_swept(self) -> None:
+        """A database with the profiler on lists system.profile, which no user may write."""
+        d = _footprint()
+        profile = MagicMock()
+        profile.delete_many.side_effect = OperationFailure("not authorized", code=13)
+        todos = MagicMock()
+        todos.delete_many.return_value.deleted_count = 1
+        cols = {"system.profile": profile, "todos": todos}
+        d.db.__getitem__.side_effect = cols.__getitem__
+        d.db.users.delete_one.return_value.deleted_count = 1
+        d.db.list_collection_names.return_value = ["system.profile", "todos", "users"]
+
+        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket"):
+            _delete_mongo_data(d)
+
+        profile.delete_many.assert_not_called()
+        todos.delete_many.assert_called_once_with({"user_id": UID})
+        assert _failures == []
+
+    def test_the_raw_sweep_leaves_owned_integrations_to_their_cascade(self) -> None:
+        d = _footprint()
+        integrations = MagicMock()
+        integrations.delete_many.return_value.deleted_count = 0
+        users = MagicMock()
+        users.delete_one.return_value.deleted_count = 1
+        d.db.__getitem__.side_effect = lambda name: users if name == "users" else integrations
+        d.db.list_collection_names.return_value = ["integrations"]
+
+        with patch("app.scripts.delete_user_account.gridfs.GridFSBucket"):
+            _delete_mongo_data(d)
+
+        integrations.delete_many.assert_called_once_with({"user_id": UID})
 
     def test_support_requests_are_deleted_by_email_too(self, capsys: Any) -> None:
         d = _footprint()
@@ -473,6 +540,36 @@ class TestDeleteMongoData:
 
         assert len(_failures) == 1
         assert _failures[0].startswith("mongo:")
+
+
+@pytest.mark.unit
+class TestDeleteOwnedIntegrations:
+    async def test_owned_custom_integrations_go_through_the_owner_cascade(
+        self, capsys: Any
+    ) -> None:
+        d = _footprint(owned_integration_ids=["mcp-1", "conn-1"])
+        with patch(
+            "app.scripts.delete_user_account.delete_custom_integration",
+            AsyncMock(return_value=True),
+        ) as cascade:
+            await _delete_owned_integrations(d)
+
+        assert cascade.await_args_list == [call(UID, "mcp-1"), call(UID, "conn-1")]
+        assert capsys.readouterr().out.splitlines() == [
+            "[integrations] deleted mcp-1 and its other users' links",
+            "[integrations] deleted conn-1 and its other users' links",
+        ]
+
+    async def test_a_failed_cascade_is_recorded_and_the_rest_still_run(self) -> None:
+        d = _footprint(owned_integration_ids=["boom", "conn-1"])
+        with patch(
+            "app.scripts.delete_user_account.delete_custom_integration",
+            AsyncMock(side_effect=[RuntimeError("chroma down"), True]),
+        ) as cascade:
+            await _delete_owned_integrations(d)
+
+        assert cascade.await_count == 2
+        assert _failures == ["integrations:boom: RuntimeError: chroma down"]
 
 
 class TestDeleteNewStores:
@@ -1172,6 +1269,26 @@ class TestBuildFootprint:
     async def test_aborts_when_the_jfs_path_escapes_the_users_root(self) -> None:
         with pytest.raises(SystemExit, match="refusing to touch"):
             await _run_build_footprint(MagicMock(), _user_doc(), uid="../escape")
+
+    async def test_collects_the_custom_integrations_the_user_created(self, capsys: Any) -> None:
+        db = MagicMock()
+        db.integrations.distinct.return_value = ["conn-1"]
+
+        d, _ = await _run_build_footprint(db, _user_doc())
+
+        db.integrations.distinct.assert_called_once_with(
+            "integration_id", {"source": "custom", "created_by": UID}
+        )
+        assert d.owned_integration_ids == ["conn-1"]
+        assert "custom integrations created: ['conn-1']" in capsys.readouterr().out.splitlines()
+
+    async def test_a_user_who_created_no_integrations_prints_none(self, capsys: Any) -> None:
+        db = MagicMock()
+        db.integrations.distinct.return_value = []
+
+        await _run_build_footprint(db, _user_doc())
+
+        assert "custom integrations created: none" in capsys.readouterr().out.splitlines()
 
 
 @pytest.mark.unit

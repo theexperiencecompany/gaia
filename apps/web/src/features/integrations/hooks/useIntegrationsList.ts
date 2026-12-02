@@ -1,10 +1,7 @@
 import type { MyIntegrationItem } from "@shared/api/generated";
-import {
-  INTEGRATION_STATE_ORDER,
-  integrationConnectionState,
-} from "@shared/utils";
 import { useMemo } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import { byConnectionStateThenName } from "@/features/integrations/utils/catalog";
 import {
   ALL_CATEGORIES,
   getUniqueCategories,
@@ -83,16 +80,7 @@ export function useIntegrationsList({
       const items = filteredIntegrations.filter((i) => i.category === category);
       grouped[category] = searchQuery.trim()
         ? items
-        : items.toSorted((a, b) => {
-            // Needs-attention (expired, pending) first, then connected
-            const orderA =
-              INTEGRATION_STATE_ORDER[integrationConnectionState(a.status)];
-            const orderB =
-              INTEGRATION_STATE_ORDER[integrationConnectionState(b.status)];
-            if (orderA !== orderB) return orderA - orderB;
-            // Then alphabetically
-            return a.name.localeCompare(b.name);
-          });
+        : items.toSorted(byConnectionStateThenName);
     }
 
     return grouped;

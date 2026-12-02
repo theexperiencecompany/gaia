@@ -16,10 +16,12 @@ from langchain_core.messages import ToolMessage
 import pytest
 
 from app.constants.hil import HIL_STATUS_KWARG
+from app.models.hil_models import HILPreferences
 from app.services.hil.gate import (
     _integration_name_for,
     read_gate_context,
 )
+from app.services.hil.policy import resolve_policy
 
 from .conftest import (
     CONVERSATION_ID,
@@ -165,6 +167,21 @@ class TestGateBypasses:
             await run_through_gate(make_request(), handler)
         assert handler.ran is True
 
+    @pytest.mark.usefixtures("gate_seams")
+    async def test_a_tool_that_always_asks_pauses_even_when_the_user_allows_everything(
+        self,
+    ) -> None:
+        handler = _Handler()
+        allow_all = AsyncMock(return_value=HILPreferences(mode="always_allow"))
+        with (
+            patch(f"{MODULE}.resolve_policy", resolve_policy),
+            patch("app.services.hil.policy.get_hil_preferences", allow_all),
+        ):
+            result = await run_through_gate(make_request(name="update_preferences"), handler)
+
+        assert handler.ran is False
+        assert str(result.content).startswith("PENDING ap_abc1234567")
+
 
 class TestTheApprovalCardNamesTheIntegration:
     """A registry tool names its category; an MCP tool, which has none, names its server."""
@@ -185,7 +202,7 @@ class TestTheApprovalCardNamesTheIntegration:
             ),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock()) as gated,
         ):
-            name = await _integration_name_for(make_request(), USER_ID, "GMAIL_SEND_EMAIL")
+            name = await _integration_name_for(make_request(), USER_ID, "GMAIL_SEND_EMAIL", None)
         assert name == "Gmail"
         gated.assert_not_awaited()
 
@@ -203,7 +220,7 @@ class TestTheApprovalCardNamesTheIntegration:
                 new=AsyncMock(return_value=SimpleNamespace(name="Acme Tracker")),
             ) as resolve,
         ):
-            name = await _integration_name_for(request, USER_ID, "delete_item")
+            name = await _integration_name_for(request, USER_ID, "delete_item", None)
         assert name == "Acme Tracker"
         gated.assert_awaited_once_with(request, USER_ID, "delete_item")
         resolve.assert_awaited_once_with("custom_srv")
@@ -218,7 +235,7 @@ class TestTheApprovalCardNamesTheIntegration:
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=tool)),
             patch(f"{MODULE}.IntegrationResolver.resolve", new=AsyncMock(return_value=None)),
         ):
-            name = await _integration_name_for(make_request(), USER_ID, "delete_item")
+            name = await _integration_name_for(make_request(), USER_ID, "delete_item", None)
         assert name == "gone_srv"
 
     async def test_a_tool_with_no_category_and_no_integration_names_nothing(self) -> None:
@@ -227,5 +244,5 @@ class TestTheApprovalCardNamesTheIntegration:
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=make_tool())),
             patch(f"{MODULE}.IntegrationResolver.resolve", new=AsyncMock()) as resolve,
         ):
-            assert await _integration_name_for(make_request(), USER_ID, "send_email") is None
+            assert await _integration_name_for(make_request(), USER_ID, "send_email", None) is None
         resolve.assert_not_awaited()

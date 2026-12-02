@@ -62,4 +62,28 @@ regexes = [
   '''^dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlcw==$''',
   # gitleaks also reports the key's base64-decoded text
   '''^test_encryption_key_32_bytes$''',
+  # The connector scrub and REST helper tests' made-up keys: scrubbing is proven on key-shaped text
+  '''^re_live_9f8e7d6c5b4a3210fedcba$''',
+  '''^sk-live-0123456789$''',
+  # The made-up Algolia key the catalog's REST account tests connect with
+  '''^6be0576ff61c053d5f9a3225e2a90f76$''',
+  # Made-up gh tokens and an AWS secret in the connector auth tests and the dev gallery's card
+  '''^gho_16C7e42F292c6912E7710c838347Ae178B4a$''',
+  # the github-oauth rule matches its first 40 characters
+  '''^gho_ZZZZe42F292c6912E7710c838347Ae17FRESH?$''',
+  '''^ghp_0123456789abcdefABCDEF0123456789$''',
+  '''^wJalr/K7MDENG/bPxRfiCY$''',
+  # The made-up hex token a binding test scrubs from a YAML login file
+  '''^abcdef0123456789abcdef0123$''',
+  # The made-up DCR client secret and Google access token the credential sealing tests seal
+  '''^sec-0123456789$''',
+  '''^ya29\.a0AfB_byC1x2Y3z4AbCdEfGhIjKlMnOpQrStUv$''',
+  # The provider simulator's made-up keys (tools/provider-sim/fixtures.py) and the AWS secret its
+  # e2e cases sign with (apps/api/tests/e2e/connectors/cases.py): the sim accepts exactly these
+  '''^ghp_simtoken0123456789abcdefghijklmnopqr$''',
+  # the gitlab-pat rule matches its first 20 characters after the prefix
+  '''^glpat-simtoken0123456789ab$''',
+  '''^AKIASIMKEY0123456789$''',
+  '''^SIMSECRET0123456789abcdefghijklmnopqrstuv$''',
+  '''^0a1b2c3d-1111-2222-3333-444455556666$''',
 ]

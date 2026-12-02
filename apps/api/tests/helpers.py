@@ -789,6 +789,10 @@ class WideEventRecorder:
         return matches[0]
 
 
+# The credential store's key in tests (the credential_key fixture): the hermetic env's is no 32-byte key.
+TEST_CREDENTIAL_KEY = Fernet.generate_key().decode()
+
+
 @contextmanager
 def emitted_log_records() -> Iterator[list[dict[str, Any]]]:
     """Collect every record the real loguru sink is handed, as the JSON sink serializes it."""

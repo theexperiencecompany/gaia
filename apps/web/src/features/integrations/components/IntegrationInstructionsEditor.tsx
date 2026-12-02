@@ -5,6 +5,7 @@ import { NoteEditIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { useState } from "react";
 import { ChevronRight } from "@/components/shared/icons";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import { useInstructions } from "@/features/instructions";
 import { instructionsPreview } from "@/features/integrations/utils/instructionsPreview";
 
@@ -55,7 +56,9 @@ export const IntegrationInstructionsEditor = ({
           <p className="text-sm font-medium text-zinc-100">
             Custom instructions
           </p>
-          <p className="truncate text-xs text-zinc-500">{subtitle}</p>
+          <TruncatedText className="text-xs text-zinc-500">
+            {subtitle}
+          </TruncatedText>
         </div>
         <ChevronRight className="size-4 shrink-0 text-zinc-500 transition-transform group-hover:translate-x-0.5" />
       </button>

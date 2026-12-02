@@ -742,7 +742,7 @@ class TestDisconnectIntegration:
     async def test_disconnect_unknown_integration_raises(self) -> None:
         """Disconnecting a non-existent integration raises ValueError."""
 
-        with patch.object(IntegrationResolver, "resolve", AsyncMock(return_value=None)):
+        with patch.object(IntegrationResolver, "resolve_for_user", AsyncMock(return_value=None)):
             with pytest.raises(ValueError, match="not found"):
                 await disconnect_integration(USER_ID, "nonexistent_integration")
 
@@ -1128,7 +1128,7 @@ class TestOAuthConfigHelpers:
             assert integration.id, f"Integration missing id: {integration}"
             assert integration.name, f"Integration {integration.id} missing name"
             assert integration.provider, f"Integration {integration.id} missing provider"
-            assert integration.managed_by in ("composio", "mcp", "internal"), (
+            assert integration.managed_by in ("composio", "mcp", "internal", "connector"), (
                 f"Integration {integration.id} has invalid managed_by: {integration.managed_by}"
             )
 

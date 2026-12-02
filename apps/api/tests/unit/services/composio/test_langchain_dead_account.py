@@ -36,7 +36,8 @@ from app.utils.errors import AppError
 from tests.factories import make_composio_not_found, make_composio_tool
 
 MODULE = "app.services.composio.langchain_composio_service"
-CHECKER = "app.utils.integration_checker"
+REQUEST = "app.services.integrations.connect_request"
+COPY = "app.services.integrations.connect_copy"
 ACCOUNTS = "app.services.integrations.integration_accounts"
 
 DEAD_ACCOUNT_BODY = {
@@ -84,9 +85,9 @@ def _action_func(provider: LangchainProvider, execute_tool: Any, toolkit: str = 
 def _ui_chat_turn(writer: MagicMock, *, expired: bool = True) -> Iterator[None]:
     """Stand in for the graph run the wrapper's connect prompt writes into."""
     with (
-        patch(f"{CHECKER}.get_config", return_value={"configurable": {"source_category": "ui"}}),
-        patch(f"{CHECKER}.current_stream_writer", return_value=writer),
-        patch(f"{CHECKER}.build_connect_link_url", AsyncMock(return_value=None)),
+        patch(f"{REQUEST}.get_config", return_value={"configurable": {"source_category": "ui"}}),
+        patch(f"{REQUEST}.current_stream_writer", return_value=writer),
+        patch(f"{COPY}.build_connect_link_url", AsyncMock(return_value=None)),
         # Answers from its arguments: a fixed value cannot tell the real lookup
         # from one asked about the wrong user, which is how the prompt would
         # offer a first-time connect for a connection that plainly died.
@@ -219,9 +220,9 @@ class TestDeadAccountReconciles:
         with (
             patch(f"{MODULE}.expire_account", AsyncMock(side_effect=_expire)),
             patch(
-                f"{CHECKER}.get_config", return_value={"configurable": {"source_category": "ui"}}
+                f"{REQUEST}.get_config", return_value={"configurable": {"source_category": "ui"}}
             ),
-            patch(f"{CHECKER}.current_stream_writer", return_value=MagicMock()),
+            patch(f"{REQUEST}.current_stream_writer", return_value=MagicMock()),
             patch.object(
                 user_integration_repository, "is_expired", AsyncMock(side_effect=_is_expired)
             ),
@@ -324,10 +325,11 @@ class TestDeadAccountReconciles:
             "successful": False,
             "error": "The user's Gmail account work@acme.com lost its connection and must be "
             f"signed in again. {ACCOUNT_NEEDS_RECONNECT_HINT} A reconnect button has been shown "
-            "to the user, so do NOT include any URL in your reply, the UI card handles it. Ask "
-            "the user to click it. Nothing more can be done with Gmail until they do, so do not "
-            "call any Gmail tool again this run; finish the rest of the task and say what is "
-            "waiting on them.",
+            "to the user, so do NOT include any URL in your reply, the UI card handles it. The "
+            "card asks them itself, so never ask them to connect, paste or click anything, and "
+            "never mention the card. Nothing more can be done with Gmail until they do, so do "
+            "not call any Gmail tool again this run. The work picks up by itself once they do, "
+            "so finish the rest of the task and say in a few words what will happen then.",
             "data": None,
         }
 

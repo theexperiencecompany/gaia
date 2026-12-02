@@ -25,10 +25,15 @@ import type { PublicIntegrationResponse } from "@/features/integrations/types";
 const harness = vi.hoisted(() => ({
   invalidateIntegrationCaches: vi.fn(),
   bearerOptions: [] as Array<{
-    onConnected: (
+    connect: (
       id: string,
-      result: { status: string; name?: string },
-    ) => void;
+      credentials: { bearer_token?: string; connector_fields?: object },
+    ) => Promise<unknown>;
+    onConnected: (connected: {
+      integrationId: string;
+      integrationName: string;
+      accountLabel: string | null;
+    }) => void;
   }>,
 }));
 
@@ -61,9 +66,11 @@ vi.mock("@/features/integrations/hooks/useBearerTokenModal", () => ({
       isOpen: false,
       integrationId: "",
       integrationName: "",
+      connector: null,
       open: vi.fn(),
       close: vi.fn(),
       submit: vi.fn(),
+      signedIn: vi.fn(),
     };
   },
 }));
@@ -166,7 +173,11 @@ describe("a connect the user makes refreshes the integration caches", () => {
     );
 
     act(() =>
-      lastBearerOptions()?.onConnected("deepwiki", { status: "connected" }),
+      lastBearerOptions()?.onConnected({
+        integrationId: "deepwiki",
+        integrationName: "DeepWiki",
+        accountLabel: null,
+      }),
     );
 
     expect(harness.invalidateIntegrationCaches).toHaveBeenCalledTimes(1);
@@ -176,16 +187,17 @@ describe("a connect the user makes refreshes the integration caches", () => {
     render(<IntegrationsPage />, { wrapper: withQueryClient });
 
     act(() =>
-      lastBearerOptions()?.onConnected("deepwiki", {
-        status: "connected",
-        name: "DeepWiki",
+      lastBearerOptions()?.onConnected({
+        integrationId: "deepwiki",
+        integrationName: "DeepWiki",
+        accountLabel: null,
       }),
     );
 
     expect(harness.invalidateIntegrationCaches).toHaveBeenCalledTimes(1);
   });
 
-  it("the integration sidebar's bearer modal success", () => {
+  it("the integration sidebar's bearer modal success", async () => {
     render(
       <IntegrationActions
         integration={
@@ -201,8 +213,10 @@ describe("a connect the user makes refreshes the integration caches", () => {
       { wrapper: withQueryClient },
     );
 
-    act(() =>
-      lastBearerOptions()?.onConnected("deepwiki", { status: "connected" }),
+    await act(() =>
+      lastBearerOptions()?.connect("deepwiki", {
+        connector_fields: { api_key: "dw_key" },
+      }),
     );
 
     expect(harness.invalidateIntegrationCaches).toHaveBeenCalledTimes(1);

@@ -53,6 +53,7 @@ from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, JsonValue
 
+from app.models.connector_terminal import ConnectorTerminal
 from app.models.hil_models import ApprovalDescription
 from app.schemas.common import ResponseModel
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, ApprovalStatus
@@ -77,6 +78,12 @@ class ToolCallsDataEntryData(ResponseModel):
     #: Set when the output was cut: how many characters the tool returned.
     output_original_length: int | None = Field(
         default=None, exclude_if=lambda length: length is None
+    )
+    #: What `message` says once the call has its output, e.g. "Ran a connector command" for "Running a connector command".
+    finished_message: str | None = Field(default=None, exclude_if=lambda title: title is None)
+    #: A connector call's command and output, for the terminal view.
+    terminal: ConnectorTerminal | None = Field(
+        default=None, exclude_if=lambda terminal: terminal is None
     )
 
 
@@ -134,6 +141,7 @@ class ToolOutputPayload(BaseModel):
     tool_call_id: str
     output: str
     subagent_id: str | None = None
+    terminal: ConnectorTerminal | None = None
 
 
 class MessageBoundaryPayload(BaseModel):

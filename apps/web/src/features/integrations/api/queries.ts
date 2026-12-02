@@ -6,7 +6,7 @@ import { integrationKeys, toolKeys } from "./queryKeys";
 
 /**
  * The integration and tool reads, keyed once. A server push
- * (integration_status_update) invalidates them; nothing re-reads on a timer.
+ * (integration_status_update) invalidates them.
  */
 export const integrationQueries = {
   mine: () =>

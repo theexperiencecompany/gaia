@@ -36,7 +36,9 @@ from app.agents.core.subagents.integration_resolution import (
     is_per_user_mcp,
 )
 from app.agents.core.subagents.integration_target import (
+    ConnectorTarget,
     CustomMcpSubagent,
+    IntegrationTarget,
     get_integration_target,
 )
 from app.agents.core.subagents.provider_subagents import register_integration_tools
@@ -46,6 +48,7 @@ from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.core.retrieval import render_preload_block, split_startup_tools
 from app.agents.workspace.system_docs import integration_skills_block
 from app.config.oauth_config import get_integration_by_id
+from app.constants.connectors import RUN_CONNECTOR_TOOL
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.integrations import ConnectMode
 from app.constants.log_tags import LogTag
@@ -53,12 +56,16 @@ from app.constants.mcp import CUSTOM_MCP_AGENT_NAME_PREFIX, MCP_PRELOAD_ALL_MAX
 from app.db.repositories.integrations import integration_repository
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.subagent_models import Subagent
+from app.services.connectors.credentials import connection_approves
+from app.services.connectors.service import ConnectorNotFoundError, load_connector
+from app.services.connectors.usage import render_connector_usage
+from app.services.integrations.catalog_lookup import catalog_connectors_named
+from app.services.integrations.connect_request import request_integration_connection
 from app.services.integrations.integration_accounts import get_account_record
 from app.services.integrations.user_integrations import check_user_has_integration
 from app.services.mcp.mcp_client import get_mcp_client
 from app.services.mcp.mcp_errors import MCP_SIGNED_OUT_ERRORS
 from app.services.user_instructions_service import get_instructions
-from app.utils.integration_checker import request_integration_connection
 from shared.py.wide_events import log
 
 #: Tool call id prefix of the activations a spawn is started with (see preload_integrations).
@@ -109,7 +116,7 @@ class ActivatedTools:
     preload_capped: bool = False
 
 
-def _display_name(target: Subagent | CustomMcpSubagent) -> str:
+def _display_name(target: IntegrationTarget) -> str:
     if isinstance(target, CustomMcpSubagent):
         return target.name or target.id
     return target.name
@@ -184,8 +191,7 @@ async def _activate_mcp_tools(user_id: str, target: Subagent | CustomMcpSubagent
     tools = await (await get_mcp_client(user_id)).ensure_connected(target.id)
     preload = _mcp_preload_names(target, tools)
     docs = await _render_preload(target.id, user_id, preload)
-    # `>=` is equivalent: at len == MAX every tool is preloaded, so `not preload` is False.
-    over_cap = len(tools) > MCP_PRELOAD_ALL_MAX  # pragma: no mutate
+    over_cap = len(tools) > MCP_PRELOAD_ALL_MAX  # pragma: no mutate — `>=` too: at MAX all preload
     return ActivatedTools(
         total=len(tools),
         bind=[],
@@ -236,8 +242,16 @@ async def _has_several_accounts(integration_id: str, user_id: str | None) -> boo
     return record is not None and len(record.accounts) > 1
 
 
-async def _overview_section(target: Subagent | CustomMcpSubagent) -> str:
-    """Return a custom MCP's own description, or a platform integration's reframed operating notes."""
+async def _overview_section(target: IntegrationTarget, user_id: str | None) -> str:
+    """Return a custom integration's own notes, or a platform integration's reframed operating notes."""
+    if isinstance(target, ConnectorTarget):
+        if not user_id:
+            return ""
+        try:
+            connector, spec = await load_connector(user_id, target.id)
+        except ConnectorNotFoundError:
+            return ""
+        return render_connector_usage(connector, spec, user_id)
     if isinstance(target, CustomMcpSubagent):
         doc = await integration_repository.get(target.id)
         if not (doc and doc.description):
@@ -249,17 +263,17 @@ async def _overview_section(target: Subagent | CustomMcpSubagent) -> str:
     return f"## {target.id}: how it works\n{notes}"
 
 
-def _agent_name(target: Subagent | CustomMcpSubagent) -> str:
-    if isinstance(target, CustomMcpSubagent):
+def _agent_name(target: IntegrationTarget) -> str:
+    if isinstance(target, CustomMcpSubagent | ConnectorTarget):
         return f"{CUSTOM_MCP_AGENT_NAME_PREFIX}{target.id}"
     return target.config.agent_name
 
 
 async def _context_sections(
-    target: Subagent | CustomMcpSubagent, user_id: str | None, several_accounts: bool
+    target: IntegrationTarget, user_id: str | None, several_accounts: bool
 ) -> AsyncIterator[str]:
     """Yield each enrichment section in reply order; an empty string means the section has nothing."""
-    yield await _overview_section(target)
+    yield await _overview_section(target, user_id)
     if user_id:
         instructions = await get_instructions(user_id, target.id)
         if instructions:
@@ -277,7 +291,7 @@ async def _context_sections(
 
 
 async def _activation_context(
-    target: Subagent | CustomMcpSubagent, user_id: str | None, several_accounts: bool
+    target: IntegrationTarget, user_id: str | None, several_accounts: bool
 ) -> str:
     """Best-effort enrichment prose; a store failure keeps the sections gathered so far.
 
@@ -306,8 +320,7 @@ async def _stamp_activation(
     # Later retrieve_tools discovery searches this namespace too, so the tools
     # beyond the preloaded subset stay reachable from this run.
     if not (activated.bind or activated.preload or activated.total):
-        # The header reads stamped only when one of these is non-empty.
-        return False  # pragma: no mutate
+        return False  # pragma: no mutate — the header reads stamped only past this guard
     conversation_id = configurable.get("conversation_id")
     if not conversation_id:
         log.warning(
@@ -372,11 +385,29 @@ def _activation_header(integration_id: str, activated: ActivatedTools, stamped: 
     return " ".join(header_parts) + "\n\n"
 
 
-def _registry_backed(target: Subagent | CustomMcpSubagent) -> Subagent | None:
-    """Target when its tools live in the global registry; None when its MCP server issues them per user."""
-    if isinstance(target, CustomMcpSubagent) or is_per_user_mcp(target):
+def _registry_backed(target: IntegrationTarget) -> Subagent | None:
+    """Target when its tools live in the global registry; None for a connector or a per-user MCP server."""
+    if isinstance(target, CustomMcpSubagent | ConnectorTarget) or is_per_user_mcp(target):
         return None
     return target
+
+
+async def _activate_connector(target: ConnectorTarget, user_id: str | None) -> ActivatedTools | str:
+    """Gate a connector on the user's approval of its current spec, then preload run_connector's schema."""
+    # A catalog connector is everyone's to connect; a custom one only its owner's or a published one's adopter.
+    if not user_id or (
+        target.source != "platform" and not await check_user_has_integration(user_id, target.id)
+    ):
+        return f"Unknown integration '{target.id}'."
+    try:
+        _, spec = await load_connector(user_id, target.id)
+    except ConnectorNotFoundError:
+        return f"Unknown integration '{target.id}'."
+    if not await connection_approves(user_id, target.id, spec):
+        return await request_integration_connection(target.id, target.name, user_id)
+    preload = [RUN_CONNECTOR_TOOL]
+    docs = await _render_preload(target.id, user_id, preload)
+    return ActivatedTools(total=len(preload), bind=[], preload=preload, docs=docs)
 
 
 async def _not_added_by(target: Subagent, user_id: str) -> bool:
@@ -386,28 +417,35 @@ async def _not_added_by(target: Subagent, user_id: str) -> bool:
     return not await check_user_has_integration(user_id, target.id)
 
 
-async def _connect_and_activate(
+async def _connect_and_activate_per_user_mcp(
     target: Subagent | CustomMcpSubagent, user_id: str | None
 ) -> ActivatedTools | str:
+    """Activate a server that issues its tools per user; they run via execute, not the registry."""
+    if not user_id:
+        return f"'{target.id}' needs a signed-in user, so it cannot be activated in this run."
+    # A custom MCP is private to whoever added it: anyone else gets the same
+    # answer as for an id that does not exist, so ids cannot be probed.
+    if isinstance(target, CustomMcpSubagent) and not await check_user_has_integration(
+        user_id, target.id
+    ):
+        return f"Unknown integration '{target.id}'."
+    if connect_prompt := await check_mcp_connection(target.id, user_id):
+        return connect_prompt
+    try:
+        return await _activate_mcp_tools(user_id, target)
+    except _MCP_ACTIVATION_ERRORS as e:
+        return await _mcp_failure_text(target, user_id, e)
+
+
+async def _connect_and_activate(
+    target: IntegrationTarget, user_id: str | None
+) -> ActivatedTools | str:
     """Activate target's tools, or return the reply text when it cannot be activated."""
+    if isinstance(target, ConnectorTarget):
+        return await _activate_connector(target, user_id)
     registry_target = _registry_backed(target)
     if registry_target is None:
-        # The server issues these tools per user: they never enter the global
-        # registry, so they are connected in the user's MCP client and run via execute.
-        if not user_id:
-            return f"'{target.id}' needs a signed-in user, so it cannot be activated in this run."
-        # A custom MCP is private to whoever added it: anyone else gets the same
-        # answer as for an id that does not exist, so ids cannot be probed.
-        if isinstance(target, CustomMcpSubagent) and not await check_user_has_integration(
-            user_id, target.id
-        ):
-            return f"Unknown integration '{target.id}'."
-        if connect_prompt := await check_mcp_connection(target.id, user_id):
-            return connect_prompt
-        try:
-            return await _activate_mcp_tools(user_id, target)
-        except _MCP_ACTIVATION_ERRORS as e:
-            return await _mcp_failure_text(target, user_id, e)
+        return await _connect_and_activate_per_user_mcp(target, user_id)
     # A toolkit another user added is instance-wide, but only an add (connect_integration)
     # puts it on this user's account, with the cap and the row that go with it.
     if user_id and await _not_added_by(registry_target, user_id):
@@ -484,7 +522,13 @@ async def load_integration(
     if target is None:
         log.set(activation={"integration": integration_id})
         log.warning(f"{LogTag.AGENT} Activation requested for unknown integration")
-        return IntegrationLoad(text=f"Unknown integration '{integration_id}'.")
+        shipped = catalog_connectors_named(integration_id)
+        hint = (
+            " GAIA ships: " + ", ".join(f"'{i.id}' ({i.name})" for i in shipped) + "."
+            if shipped
+            else ""
+        )
+        return IntegrationLoad(text=f"Unknown integration '{integration_id}'.{hint}")
 
     if _still_active(history, target.id):
         log.set(activation={"integration": target.id, "already_active": True})

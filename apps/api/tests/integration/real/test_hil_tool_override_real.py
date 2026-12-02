@@ -49,7 +49,7 @@ async def _policy(user_id: str, *, destructive: bool) -> str:
         new=AsyncMock(return_value=destructive),
     ):
         request = make_request(name=TOOL, tool=make_tool(name=TOOL))
-        return await resolve_policy(request, user_id, TOOL)
+        return await resolve_policy(request, user_id, TOOL, None)
 
 
 @pytest.mark.parametrize("mode", ["always_allow", "always_ask", "auto"])

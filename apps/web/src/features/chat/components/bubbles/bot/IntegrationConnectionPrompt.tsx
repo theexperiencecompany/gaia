@@ -1,18 +1,27 @@
-import { Chip, Input, Spinner } from "@heroui/react";
-import { AlertCircleIcon } from "@icons";
+import { Chip, Spinner } from "@heroui/react";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import {
   type ConnectionPromptState,
   connectionPromptState,
   PROMPT_ACTION_LABEL,
 } from "@shared/utils";
-import CollapsibleListWrapper from "@/components/shared/CollapsibleListWrapper";
-import { inputVariants } from "@/components/shared/controlVariants";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { TruncatedText } from "@/components/shared/TruncatedText";
+import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
+import { ConnectorConnect } from "@/features/integrations/components/ConnectorConnect";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { IntegrationStatusChip } from "@/features/integrations/components/IntegrationStatusChip";
+import { useIsSigningIn } from "@/features/integrations/hooks/useCliLogin";
 import { useInlineIntegrationConnect } from "@/features/integrations/hooks/useInlineIntegrationConnect";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
-import type { IntegrationConnectionData } from "@/features/integrations/types";
+import { usePrimaryAccountName } from "@/features/integrations/hooks/usePrimaryAccountName";
+import type {
+  IntegrationConnectionData,
+  KeyCredentials,
+} from "@/features/integrations/types";
+import { connectedAsLabel } from "@/utils/connectedAsLabel";
 
 interface IntegrationConnectionPromptProps {
   integration_connection_required: IntegrationConnectionData;
@@ -27,98 +36,92 @@ interface IntegrationConnectCardProps {
   reconnectAccountId?: string;
 }
 
-function StatusChip({
-  isConnected,
-  failed,
-  state,
+/** The line under the name: who it connected as, its tools once connected, else what it does. */
+function cardSubtitle(
+  integration: MyIntegrationItem,
+  isConnected: boolean,
+  toolsCount: number | null,
+  accountLabel: string | null,
+): string {
+  if (isConnected && accountLabel) return connectedAsLabel(accountLabel);
+  if (isConnected && toolsCount != null) return `${toolsCount} tools available`;
+  return integration.connector?.capability ?? integration.description;
+}
+
+const SUBTITLE_CLASS_NAME = "text-xs font-light text-zinc-400";
+
+/** A connected connector's subtitle read from its stored account, as after a reload. */
+function StoredAccountSubtitle({
+  integrationId,
+  fallback,
 }: {
-  isConnected: boolean;
-  failed: boolean;
-  state: ConnectionPromptState;
+  integrationId: string;
+  fallback: string;
 }) {
-  // Adding an account leaves the integration connected while the card asks for more.
-  if (isConnected || (state === "add_account" && !failed)) {
-    return (
-      <Chip size="sm" variant="soft" color="success">
-        Connected
-      </Chip>
-    );
-  }
-  const isDanger = failed || state === "expired";
+  const { name } = usePrimaryAccountName(integrationId);
   return (
-    <Chip size="sm" variant="soft" color={isDanger ? "danger" : "warning"}>
-      {failed
-        ? "Failed"
-        : state === "expired"
-          ? "Disconnected"
-          : "Not Connected"}
-    </Chip>
+    <TruncatedText lines={2} className={SUBTITLE_CLASS_NAME}>
+      {name ? connectedAsLabel(name) : fallback}
+    </TruncatedText>
   );
 }
 
 interface InlineConnectActionProps {
-  message: string;
-  error: string | undefined;
+  integration: MyIntegrationItem;
+  problem: string | null;
   failed: boolean;
   state: ConnectionPromptState;
-  needsBearerToken: boolean;
-  token: string;
-  setToken: (value: string) => void;
+  takesCredential: boolean;
+  error: string | null;
   connecting: boolean;
-  connect: (token?: string) => void;
+  connect: (credentials?: KeyCredentials) => void;
+  signedIn: (accountLabel: string) => void;
 }
 
 function InlineConnectAction({
-  message,
-  error,
+  integration,
+  problem,
   failed,
   state,
-  needsBearerToken,
-  token,
-  setToken,
+  takesCredential,
+  error,
   connecting,
   connect,
+  signedIn,
 }: InlineConnectActionProps) {
-  const isDanger = failed || state === "expired";
   return (
-    <div className="flex w-full flex-col gap-2">
-      <div className="flex w-fit items-center gap-2 rounded-xl bg-warning-100/10 p-3">
-        <AlertCircleIcon
-          className="mt-0.5 shrink-0 text-warning-500"
-          size={16}
-        />
-        <p className="text-xs text-warning-700 dark:text-warning-400">
-          {failed ? error : message}
-        </p>
-      </div>
-
-      <div className="flex items-center gap-2">
-        {needsBearerToken && (
-          <Input
-            type="password"
-            className={inputVariants({ size: "sm", className: "max-w-xs" })}
-            placeholder="Paste API token"
-            autoComplete="off"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            disabled={connecting}
-          />
-        )}
-        <GaiaButton
-          variant={isDanger ? "danger-soft" : "primary"}
+    <div className="flex w-full flex-col gap-2.5">
+      {problem && <p className="text-xs text-danger-400">{problem}</p>}
+      {takesCredential ? (
+        <ConnectorConnect
+          integrationId={integration.id}
+          integrationName={integration.name}
+          methods={integration.connectMethods}
+          connector={integration.connector ?? null}
+          size="sm"
+          submitLabel={PROMPT_ACTION_LABEL[state]}
           isPending={connecting}
-          isDisabled={needsBearerToken && !token.trim()}
-          onPress={() => connect(needsBearerToken ? token : undefined)}
-        >
-          {failed ? "Retry" : PROMPT_ACTION_LABEL[state]}
-        </GaiaButton>
-      </div>
+          error={failed ? error : null}
+          onSubmitKey={connect}
+          onSignedIn={signedIn}
+        />
+      ) : (
+        <div className="flex">
+          <GaiaButton
+            variant="primary"
+            isPending={connecting}
+            onPress={() => connect()}
+          >
+            {PROMPT_ACTION_LABEL[state]}
+          </GaiaButton>
+        </div>
+      )}
     </div>
   );
 }
 
-// Owns the inline connect flow so the token stays local component state, cleared
-// on success — never a chat message, a tool argument, or persisted anywhere.
+// Owns the inline connect flow; the credential stays in the card's form, never a
+// chat message, a tool argument, or persisted anywhere.
 function IntegrationConnectCard({
   integration,
   message,
@@ -127,25 +130,41 @@ function IntegrationConnectCard({
   connectedAccounts,
   reconnectAccountId,
 }: IntegrationConnectCardProps) {
-  const { phase, token, setToken, toolsCount, error, connect } =
+  const signingIn = useIsSigningIn(integration.id);
+  const { phase, toolsCount, accountLabel, error, connect, signedIn } =
     useInlineIntegrationConnect(integration.id, reconnectAccountId);
 
   const state = connectionPromptState(
     { expired, add_account: addAccount },
-    integration.status,
+    integration.connectionState,
   );
   const isConnected = phase === "connected" || state === "connected";
   const isAvailable = integration.source === "custom" || integration.available;
-  // Bearer/API-key servers collect their token in-card; the value is POSTed
-  // straight to the API and never enters chat or the LLM.
-  const needsBearerToken = Boolean(
-    integration.authType === "bearer" && integration.requiresAuth,
+  const connector = integration.connector ?? null;
+  const subtitle = cardSubtitle(
+    integration,
+    isConnected,
+    toolsCount,
+    accountLabel,
   );
+  // A connector, or an MCP server behind a bearer token, takes its credential in-card;
+  // the value is POSTed straight to the API and never enters chat or the LLM.
+  const takesCredential =
+    connector !== null ||
+    Boolean(integration.authType === "bearer" && integration.requiresAuth);
   const connecting = phase === "connecting";
   const failed = phase === "failed";
+  // Only a real problem gets words: the refusal (the key form shows its own), or the account that lost its connection.
+  const problem = failed
+    ? takesCredential
+      ? null
+      : (error ?? null)
+    : state === "expired"
+      ? message
+      : null;
 
   return (
-    <div className="w-fit max-w-2xl rounded-3xl bg-zinc-800/50 p-4 text-white">
+    <div className="w-full max-w-md rounded-2xl bg-zinc-800 p-4 text-white">
       <div className="flex flex-col gap-3">
         <div className="flex items-start gap-3">
           <div className="shrink-0 pt-0.5">
@@ -157,19 +176,29 @@ function IntegrationConnectCard({
             />
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium">{integration.name}</span>
-              <StatusChip
-                isConnected={isConnected}
-                failed={failed}
-                state={state}
+            <div className="flex min-w-0 items-center gap-2">
+              <TruncatedText className="text-sm font-medium">
+                {integration.name}
+              </TruncatedText>
+              <IntegrationStatusChip
+                // Adding an account leaves the integration connected while the card asks for more.
+                state={
+                  isConnected || state === "add_account" ? "connected" : state
+                }
+                failed={failed && !isConnected}
+                connecting={signingIn && !isConnected}
               />
             </div>
-            <p className="text-xs font-light text-zinc-400">
-              {isConnected && toolsCount != null
-                ? `${toolsCount} tools available`
-                : integration.description}
-            </p>
+            {connector && isConnected && !accountLabel ? (
+              <StoredAccountSubtitle
+                integrationId={integration.id}
+                fallback={subtitle}
+              />
+            ) : (
+              <TruncatedText lines={2} className={SUBTITLE_CLASS_NAME}>
+                {subtitle}
+              </TruncatedText>
+            )}
           </div>
         </div>
 
@@ -188,15 +217,15 @@ function IntegrationConnectCard({
 
         {!isConnected && isAvailable && (
           <InlineConnectAction
-            message={message}
-            error={error}
+            integration={integration}
+            problem={problem}
             failed={failed}
             state={state}
-            needsBearerToken={needsBearerToken}
-            token={token}
-            setToken={setToken}
+            takesCredential={takesCredential}
+            error={error ?? null}
             connecting={connecting}
             connect={connect}
+            signedIn={signedIn}
           />
         )}
       </div>
@@ -216,48 +245,32 @@ export default function IntegrationConnectionPrompt({
     reconnect_account,
     integration_name,
   } = integration_connection_required;
-  const { integrations } = useIntegrations();
+  const queryClient = useQueryClient();
+  const { integrations, isPending } = useIntegrations();
   const integration = integrations.find((i) => i.id === integration_id);
+  // A connector the agent defined this turn is newer than the loaded list.
+  const missing = !isPending && !integration;
+  useEffect(() => {
+    if (missing) invalidateIntegrationCaches(queryClient);
+  }, [missing, queryClient]);
 
-  return (
-    <CollapsibleListWrapper
-      icon={
-        <IntegrationIcon
-          integrationId={integration_id}
-          iconUrl={integration?.iconUrl}
-          category={integration?.category}
-          size={22}
-        />
-      }
-      count={1}
-      label={
-        expired
-          ? "Reconnect Required"
-          : add_account
-            ? "Add Account"
-            : "Integration Required"
-      }
-      isCollapsible={true}
-    >
-      {integration ? (
-        <IntegrationConnectCard
-          integration={integration}
-          message={message}
-          expired={expired}
-          addAccount={add_account}
-          connectedAccounts={connected_accounts}
-          reconnectAccountId={reconnect_account?.id}
-        />
-      ) : (
-        // Catalog still loading: header from the streamed name + spinner, rather
-        // than flashing empty until the integrations snapshot resolves.
-        <div className="flex w-fit items-center gap-3 rounded-3xl bg-zinc-800/50 p-4 text-white">
-          <Spinner size="sm" />
-          <span className="text-sm font-medium">
-            {integration_name ?? "Integration"}
-          </span>
-        </div>
-      )}
-    </CollapsibleListWrapper>
+  return integration ? (
+    <IntegrationConnectCard
+      integration={integration}
+      message={message}
+      expired={expired}
+      addAccount={add_account}
+      connectedAccounts={connected_accounts}
+      reconnectAccountId={reconnect_account?.id}
+    />
+  ) : (
+    // Catalog still loading: the streamed name + spinner, rather than flashing
+    // empty until the integrations snapshot resolves.
+    <div className="flex w-full max-w-md items-center gap-3 rounded-2xl bg-zinc-800 p-4 text-white">
+      <Spinner size="sm" />
+      <TruncatedText className="text-sm font-medium">
+        {integration_name ?? "Integration"}
+      </TruncatedText>
+    </div>
   );
 }

@@ -60,9 +60,13 @@ const BODILESS_STATUSES = new Set([204, 205, 304]);
 /** Non-2xx responses, keyed to the axios error that produced them. */
 const transportFailures = new WeakMap<Response, unknown>();
 
-/** The axios payload as a body the Response constructor accepts. */
+/**
+ * The axios payload as a body the Response constructor accepts. A JSON `null` stays
+ * the body "null": dropped, a nullable route would resolve `undefined`, which
+ * react-query rejects as query data.
+ */
 function toBodyInit(data: unknown): BodyInit | null {
-  if (data === undefined || data === null) return null;
+  if (data === undefined) return null;
   return typeof data === "string" ? data : JSON.stringify(data);
 }
 

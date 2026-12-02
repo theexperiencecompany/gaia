@@ -13,6 +13,7 @@ from app.constants.integrations import IntegrationStatus, ToolsSetup
 from app.db.repositories.cache import CachePolicy
 from app.db.repositories.cached_base import CachedUserScopedRepository, cached_query
 from app.models.integration_models import (
+    ApprovedConnector,
     IntegrationAccount,
     UserIntegrationDocument,
     UserIntegrationUpdate,
@@ -122,6 +123,19 @@ class UserIntegrationsRepository(
         doc = await self._apply_raw_update(query, {"$set": {"tools_setup": state}})
         return doc is not None
 
+    async def set_approved_connector(
+        self, user_id: str, integration_id: str, approved: ApprovedConnector
+    ) -> None:
+        """Record the connector the user's connect approved; a later spec asks again."""
+        await self._apply_raw_update(
+            {"user_id": user_id, "integration_id": integration_id},
+            {
+                "$set": {"approved_connector": approved.model_dump()},
+                "$setOnInsert": {"created_at": datetime.now(UTC)},
+            },
+            upsert=True,
+        )
+
     async def save_accounts(
         self,
         user_id: str,
@@ -199,6 +213,17 @@ class UserIntegrationsRepository(
     async def user_ids_with_integration(self, integration_id: str) -> list[str]:
         """Every user_id that has added integration_id (cross-user fan-out for cache-bust/cleanup)."""
         return await self._distinct("user_id", {"integration_id": integration_id})
+
+    async def user_ids_keeping_connector(self, integration_id: str, publisher_id: str) -> list[str]:
+        """Every user other than the publisher whose connect approved this connector, so they keep a copy."""
+        return await self._distinct(
+            "user_id",
+            {
+                "integration_id": integration_id,
+                "user_id": {"$ne": publisher_id},
+                "approved_connector": {"$ne": None},
+            },
+        )
 
 
 user_integration_repository = UserIntegrationsRepository()

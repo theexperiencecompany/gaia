@@ -122,7 +122,9 @@ export function IntegrationDetailClient({
         onClose={add.bearer.close}
         integrationId={add.bearer.integrationId}
         integrationName={add.bearer.integrationName}
+        methods={add.bearer.methods}
         onSubmit={add.bearer.submit}
+        onSignedIn={add.bearer.signedIn}
       />
     </div>
   );

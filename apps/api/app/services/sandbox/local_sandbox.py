@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from encodings.utf_8 import IncrementalDecoder
 import errno
+from functools import partial
 import hashlib
 import io
 import os
@@ -82,8 +83,15 @@ __all__ = [
     "NotFoundException",
     "TimeoutException",
     "container_name_for",
+    "ensure_sandbox_image",
+    "ensure_sandbox_network",
     "get_local_sandbox",
+    "hardened_run_args",
     "pop_local_sandbox",
+    "pump_stream",
+    "remove_container",
+    "run_docker",
+    "spawn_process",
 ]
 
 # Marker in coreutils' error output that maps to e2b's NotFoundException.
@@ -134,6 +142,14 @@ def _tar_bytes(name: str, content: bytes) -> bytes:
         info.uid, info.gid = os.getuid(), os.getgid()
         tar.addfile(info, io.BytesIO(content))
     return buffer.getvalue()
+
+
+async def pump_stream(stream: asyncio.StreamReader, deliver: Callable[[str], None]) -> None:
+    """Read a stream to its end, handing on each decoded piece; a character split across reads decodes whole."""
+    decoder = IncrementalDecoder(errors="replace")
+    while chunk := await stream.read(_STREAM_CHUNK_BYTES):
+        deliver(decoder.decode(chunk))
+    deliver(decoder.decode(b"", final=True))
 
 
 def _deliver(text: str, parts: list[str], callback: Callable[[str], None] | None) -> None:
@@ -228,7 +244,40 @@ def _make_mount_sources(user_id: str) -> None:
             (user_root / nested).mkdir(exist_ok=True)
 
 
-async def _spawn_process(
+def hardened_run_args(
+    *, memory: str, pids: int, memory_swap: str | None = None, cpus: str | None = None
+) -> list[str]:
+    """Return the docker run flags every GAIA container takes: no capabilities, no privilege gain, bounded memory and pids."""
+    return [
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--memory",
+        memory,
+        *(("--memory-swap", memory_swap) if memory_swap else ()),
+        "--pids-limit",
+        str(pids),
+        *(("--cpus", cpus) if cpus else ()),
+    ]
+
+
+async def remove_container(name: str) -> bool:
+    """Force-remove a container; False, never an error, when it is already gone."""
+    rc, stdout, stderr = await run_docker("rm", "-f", name)
+    if rc == 0:
+        # Docker 29 exits 0 for a forced remove of a missing container, silently or
+        # with "No such container"; only an actual removal echoes the name.
+        if stdout.decode(errors="replace").strip() != name:
+            log.info(f"{LogTag.SANDBOX} local container already gone", container=name)
+            return False
+        return True
+    if any(m in stderr.lower() for m in _MISSING_CONTAINER_MARKERS):
+        return False
+    raise LocalSandboxError(f"docker rm failed for {name}: {stderr.strip()}")
+
+
+async def spawn_process(
     argv: list[str], *, stdin: bytes | None = None
 ) -> asyncio.subprocess.Process:
     """Spawn a host subprocess. Single seam tests patch instead of real Docker."""
@@ -239,6 +288,44 @@ async def _spawn_process(
         stderr=asyncio.subprocess.PIPE,
         start_new_session=True,
     )
+
+
+async def run_docker(*args: str, stdin: bytes | None = None) -> tuple[int, bytes, str]:
+    """Run docker with the given args on the host and return exit code and output."""
+    proc = await spawn_process(["docker", *args], stdin=stdin)
+    stdout, stderr = await proc.communicate(stdin)
+    return proc.returncode or 0, stdout, stderr.decode(errors="replace")
+
+
+async def ensure_sandbox_network() -> None:
+    """Create the isolated sandbox bridge network unless an earlier start did."""
+    rc, _, stderr = await run_docker(
+        "network",
+        "create",
+        "--driver",
+        "bridge",
+        "--opt",
+        LOCAL_SANDBOX_NETWORK_ICC_OPTION,
+        LOCAL_SANDBOX_NETWORK,
+    )
+    if rc != 0 and _NETWORK_EXISTS_MARKER not in stderr:
+        raise LocalSandboxError(
+            f"docker network create failed for {LOCAL_SANDBOX_NETWORK}: {stderr.strip()}"
+        )
+
+
+async def ensure_sandbox_image() -> None:
+    """Build the sandbox image on the host daemon unless an earlier create did."""
+    rc, _, _ = await run_docker("image", "inspect", "--format", "{{.Id}}", LOCAL_SANDBOX_IMAGE)
+    if rc == 0:
+        return
+    build_args = [arg for value in _IMAGE_BUILD_ARGS for arg in ("--build-arg", value)]
+    rc, _, stderr = await run_docker(
+        "build", "--tag", LOCAL_SANDBOX_IMAGE, *build_args, "-", stdin=_DOCKERFILE
+    )
+    if rc != 0:
+        raise LocalSandboxError(f"docker build failed for {LOCAL_SANDBOX_IMAGE}: {stderr.strip()}")
+    log.info(f"{LogTag.SANDBOX} built the local sandbox image", image=LOCAL_SANDBOX_IMAGE)
 
 
 class LocalDockerSandbox:
@@ -272,12 +359,6 @@ class LocalDockerSandbox:
 
     # ── low-level docker plumbing ────────────────────────────────────────
 
-    async def _run_docker(self, *args: str, stdin: bytes | None = None) -> tuple[int, bytes, str]:
-        """Run docker with the given args on the host and return exit code and output."""
-        proc = await _spawn_process(["docker", *args], stdin=stdin)
-        stdout, stderr = await proc.communicate(stdin)
-        return proc.returncode or 0, stdout, stderr.decode(errors="replace")
-
     async def _exec_argv(
         self,
         cmd_args: list[str],
@@ -298,12 +379,12 @@ class LocalDockerSandbox:
 
     async def _exec_capture(self, cmd_args: list[str]) -> tuple[int, bytes, str]:
         """Run a command inside the container, capturing (exit_code, stdout, stderr)."""
-        return await self._run_docker(*await self._exec_argv(cmd_args))
+        return await run_docker(*await self._exec_argv(cmd_args))
 
     # ── container lifecycle ──────────────────────────────────────────────
 
     async def _container_state(self) -> _ContainerState:
-        rc, stdout, stderr = await self._run_docker(
+        rc, stdout, stderr = await run_docker(
             "container",
             "inspect",
             "-f",
@@ -331,45 +412,16 @@ class LocalDockerSandbox:
         await ensure_user_skills_dir(self.user_id)
         await asyncio.to_thread(_make_mount_sources, self.user_id)
 
-    async def _ensure_network(self) -> None:
-        """Create the isolated sandbox bridge network unless an earlier start did."""
-        rc, _, stderr = await self._run_docker(
-            "network",
-            "create",
-            "--driver",
-            "bridge",
-            "--opt",
-            LOCAL_SANDBOX_NETWORK_ICC_OPTION,
-            LOCAL_SANDBOX_NETWORK,
-        )
-        if rc != 0 and _NETWORK_EXISTS_MARKER not in stderr:
-            raise LocalSandboxError(
-                f"docker network create failed for {LOCAL_SANDBOX_NETWORK}: {stderr.strip()}"
-            )
-
-    async def _ensure_image(self) -> None:
-        """Build the sandbox image on the host daemon unless an earlier create did."""
-        rc, _, _ = await self._run_docker("image", "inspect", "--format", "{{.Id}}", self.image)
-        if rc == 0:
-            return
-        build_args = [arg for value in _IMAGE_BUILD_ARGS for arg in ("--build-arg", value)]
-        rc, _, stderr = await self._run_docker(
-            "build", "--tag", self.image, *build_args, "-", stdin=_DOCKERFILE
-        )
-        if rc != 0:
-            raise LocalSandboxError(f"docker build failed for {self.image}: {stderr.strip()}")
-        log.info(f"{LogTag.SANDBOX} built the local sandbox image", image=self.image)
-
     async def _create_container(self) -> tuple[int, str]:
-        await self._ensure_image()
+        await ensure_sandbox_image()
         await self._prepare_workspace()
-        await self._ensure_network()
+        await ensure_sandbox_network()
         mount_args = [
             arg
             for mount in _workspace_mounts(self.user_id)
             for arg in ("--mount", _mount_arg(mount))
         ]
-        rc, _, stderr = await self._run_docker(
+        rc, _, stderr = await run_docker(
             "run",
             "-d",
             "--name",
@@ -383,18 +435,12 @@ class LocalDockerSandbox:
             LOCAL_SANDBOX_NETWORK,
             "--add-host",
             LOCAL_SANDBOX_HOST_GATEWAY,
-            "--memory",
-            LOCAL_SANDBOX_MEMORY_LIMIT,
-            "--memory-swap",
-            LOCAL_SANDBOX_MEMORY_SWAP_LIMIT,
-            "--pids-limit",
-            str(LOCAL_SANDBOX_PIDS_LIMIT),
-            "--cpus",
-            LOCAL_SANDBOX_CPUS,
-            "--cap-drop",
-            "ALL",
-            "--security-opt",
-            "no-new-privileges",
+            *hardened_run_args(
+                memory=LOCAL_SANDBOX_MEMORY_LIMIT,
+                memory_swap=LOCAL_SANDBOX_MEMORY_SWAP_LIMIT,
+                pids=LOCAL_SANDBOX_PIDS_LIMIT,
+                cpus=LOCAL_SANDBOX_CPUS,
+            ),
             # Same uid as the API, so files either side creates stay writable by both.
             "--user",
             f"{os.getuid()}:{os.getgid()}",
@@ -430,7 +476,7 @@ class LocalDockerSandbox:
                 state = _MISSING_CONTAINER
             if not state.running:
                 if state.exists:
-                    rc, _, stderr = await self._run_docker("start", self.container_name)
+                    rc, _, stderr = await run_docker("start", self.container_name)
                     action = "start"
                 else:
                     rc, stderr = await self._create_container()
@@ -480,7 +526,7 @@ class LocalDockerSandbox:
 
     async def pause(self) -> None:
         """Stop the container (its files survive on the workspace volume)."""
-        rc, _, stderr = await self._run_docker("stop", self.container_name)
+        rc, _, stderr = await run_docker("stop", self.container_name)
         if rc != 0:
             raise LocalSandboxError(
                 f"docker stop failed for {self.container_name}: {stderr.strip()}"
@@ -488,21 +534,7 @@ class LocalDockerSandbox:
 
     async def kill(self) -> bool:
         """Force-remove the container. False (never raises) if already gone."""
-        rc, stdout, stderr = await self._run_docker("rm", "-f", self.container_name)
-        if rc == 0:
-            # Docker 29 exits 0 for a forced remove of a missing container, silently or
-            # with "No such container"; only an actual removal echoes the name.
-            removed = stdout.decode(errors="replace").strip() == self.container_name
-            if not removed:
-                log.info(
-                    f"{LogTag.SANDBOX} local container already gone",
-                    container=self.container_name,
-                )
-                return False
-            return True
-        if any(m in stderr.lower() for m in _MISSING_CONTAINER_MARKERS):
-            return False
-        raise LocalSandboxError(f"docker rm failed for {self.container_name}: {stderr.strip()}")
+        return await remove_container(self.container_name)
 
     # ── commands ─────────────────────────────────────────────────────────
 
@@ -571,27 +603,20 @@ class LocalDockerSandbox:
         argv = ["docker", *await self._exec_argv(shell, user=user, envs=envs, cwd=cwd)]
         loop = asyncio.get_running_loop()
         started = loop.time()
-        proc = await _spawn_process(argv)
-        # _spawn_process always pipes both streams; this only narrows the types.
+        proc = await spawn_process(argv)
+        # spawn_process always pipes both streams; this only narrows the types.
         assert proc.stdout is not None and proc.stderr is not None  # pragma: no mutate
 
         stdout_parts: list[str] = []
         stderr_parts: list[str] = []
 
-        async def pump(
-            stream: asyncio.StreamReader,
-            parts: list[str],
-            callback: Callable[[str], None] | None,
-        ) -> None:
-            # Incremental, so a multi-byte character split across two reads decodes whole.
-            decoder = IncrementalDecoder(errors="replace")
-            while chunk := await stream.read(_STREAM_CHUNK_BYTES):
-                _deliver(decoder.decode(chunk), parts, callback)
-            _deliver(decoder.decode(b"", final=True), parts, callback)
-
         pumps = [
-            asyncio.create_task(pump(proc.stdout, stdout_parts, on_stdout)),
-            asyncio.create_task(pump(proc.stderr, stderr_parts, on_stderr)),
+            asyncio.create_task(
+                pump_stream(proc.stdout, partial(_deliver, parts=stdout_parts, callback=on_stdout))
+            ),
+            asyncio.create_task(
+                pump_stream(proc.stderr, partial(_deliver, parts=stderr_parts, callback=on_stderr))
+            ),
         ]
         waiter = asyncio.create_task(proc.wait())
         host_deadline = (
@@ -672,7 +697,7 @@ class LocalDockerSandbox:
                 _raise_filetool_error("files.write(mkdir)", parent, exit_code, stderr)
             # docker cp is a host-side command (not an exec): stream the tar in
             # on stdin and unpack it straight into the parent directory.
-            exit_code, _, stderr = await sbx._run_docker(
+            exit_code, _, stderr = await run_docker(
                 "cp",
                 "--archive",
                 "-",

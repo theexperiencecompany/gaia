@@ -1,23 +1,18 @@
-"""
-MCP Token Store - PostgreSQL-based credential storage.
+"""MCP credential rows in PostgreSQL, their sealed columns read and written through the credential vault.
 
-Stores MCP credentials encrypted in PostgreSQL instead of filesystem.
-Follows same patterns as Composio for parity.
+Every write seals in the current format, so a legacy Fernet value is replaced on its row's next
+save.
 """
 
-from collections.abc import Mapping
 from datetime import UTC, datetime
 import hashlib
 import hmac
-import json
 import secrets
 from typing import cast
 
-from cryptography.fernet import Fernet
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import Select, select
 
-from app.config.settings import settings
 from app.constants.cache import (
     OAUTH_DISCOVERY_PREFIX,
     OAUTH_DISCOVERY_TTL,
@@ -39,11 +34,22 @@ from app.db.postgresql import get_db_session
 from app.db.redis import delete_cache, get_and_delete_cache, get_cache, set_cache
 from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
 from app.models.mcp_config import (
-    DCRClientRegistration,
     OAuthDiscovery,
     OAuthPendingState,
     OAuthStateOwner,
 )
+from app.services.mcp.credential_cipher import (
+    CredentialColumn,
+    CredentialPurpose,
+    CredentialUnreadableError,
+)
+from app.services.mcp.credential_vault import (
+    CredentialVault,
+    credential_row,
+    is_damaged,
+    mark_errored,
+)
+from app.services.mcp.dcr_registration import open_registration, seal_legacy_registration
 from app.utils.mcp_oauth_utils import TokenIntrospectionResponse, introspect_token as do_introspect
 from app.utils.redis_lock import DistributedLock
 from shared.py.wide_events import log
@@ -125,6 +131,8 @@ def _is_credential_usable(cred: MCPCredential | None) -> bool:
         return True
     if cred.auth_type == MCPAuthType.BEARER:
         return bool(cred.access_token)
+    if cred.auth_type == MCPAuthType.CONNECTOR:
+        return bool(cred.credential)
     if cred.refresh_token:
         return True
     expires_at = cred.token_expires_at
@@ -138,55 +146,29 @@ class MCPTokenStore:
 
     def __init__(self, user_id: str):
         self.user_id = user_id
-        self._cipher: Fernet | None = None
+        self._vault = CredentialVault(user_id)
 
-    def _get_cipher(self) -> Fernet:
-        """Get Fernet cipher from Infisical secret (lazy init)."""
-        if self._cipher is None:
-            key = getattr(settings, "MCP_ENCRYPTION_KEY", None)
-            if not key:
-                raise ValueError("MCP_ENCRYPTION_KEY not configured in Infisical")
-            try:
-                # Fernet expects a URL-safe base64-encoded 32-byte key
-                self._cipher = Fernet(key.encode())
-            except Exception as e:
-                raise ValueError(
-                    f"MCP_ENCRYPTION_KEY is not a valid Fernet key (must be 32 url-safe base64-encoded bytes): {e}"
-                ) from e
-        return self._cipher
-
-    def _encrypt(self, data: str) -> str:
-        """Encrypt sensitive data."""
-        return self._get_cipher().encrypt(data.encode()).decode()
-
-    def _decrypt(self, data: str) -> str:
-        """Decrypt sensitive data."""
-        return self._get_cipher().decrypt(data.encode()).decode()
+    def _row(self, integration_id: str) -> Select[tuple[MCPCredential]]:
+        return credential_row(self.user_id, integration_id)
 
     async def get_credential(self, integration_id: str) -> MCPCredential | None:
         """Get stored credential for integration."""
         async with get_db_session() as session:
-            result = await session.execute(
-                select(MCPCredential).where(
-                    MCPCredential.user_id == self.user_id,
-                    MCPCredential.integration_id == integration_id,
-                )
-            )
+            result = await session.execute(self._row(integration_id))
             return result.scalar_one_or_none()
 
-    async def get_bearer_token(self, integration_id: str) -> str | None:
+    async def get_bearer_token(self, integration_id: str, purpose: CredentialPurpose) -> str | None:
         """Get decrypted bearer token."""
         cred = await self.get_credential(integration_id)
         if (
             cred
-            and cred.access_token
             and cred.status == MCPCredentialStatus.CONNECTED
             and cred.auth_type == MCPAuthType.BEARER
         ):
-            return self._decrypt(cred.access_token)
+            return await self._vault.read(cred, CredentialColumn.ACCESS_TOKEN, purpose)
         return None
 
-    async def get_oauth_token(self, integration_id: str) -> str | None:
+    async def get_oauth_token(self, integration_id: str, purpose: CredentialPurpose) -> str | None:
         """Get decrypted OAuth access token if not expired."""
         cred = await self.get_credential(integration_id)
         if not cred:
@@ -215,29 +197,29 @@ class MCPTokenStore:
             log.warning(f"{LogTag.MCP} OAuth token expired for", integration_id=integration_id)
             return None
 
-        log.debug(f"{LogTag.MCP} Returning decrypted OAuth token", integration_id=integration_id)
-        return self._decrypt(cred.access_token)
+        return await self._vault.read(cred, CredentialColumn.ACCESS_TOKEN, purpose)
 
-    async def get_refresh_token(self, integration_id: str) -> str | None:
+    async def get_refresh_token(
+        self, integration_id: str, purpose: CredentialPurpose
+    ) -> str | None:
         """Get decrypted refresh token."""
         cred = await self.get_credential(integration_id)
-        if cred and cred.refresh_token:
-            return self._decrypt(cred.refresh_token)
-        return None
+        if cred is None:
+            return None
+        return await self._vault.read(cred, CredentialColumn.REFRESH_TOKEN, purpose)
+
+    async def has_refresh_token(self, integration_id: str) -> bool:
+        """Say whether a refresh token is stored, without opening it."""
+        cred = await self.get_credential(integration_id)
+        return cred is not None and bool(cred.refresh_token)
 
     async def store_bearer_token(self, integration_id: str, token: str) -> None:
         """Store encrypted bearer token."""
-        encrypted = self._encrypt(token)
+        encrypted = self._vault.seal(integration_id, CredentialColumn.ACCESS_TOKEN, token)
         now = datetime.now(UTC)
 
         async with get_db_session() as session:
-            # Query within this session
-            result = await session.execute(
-                select(MCPCredential).where(
-                    MCPCredential.user_id == self.user_id,
-                    MCPCredential.integration_id == integration_id,
-                )
-            )
+            result = await session.execute(self._row(integration_id))
             cred: MCPCredential | None = result.scalar_one_or_none()
 
             if cred:
@@ -267,27 +249,29 @@ class MCPTokenStore:
         expires_at: datetime | None = None,
     ) -> None:
         """Store encrypted OAuth tokens."""
-        encrypted_access = self._encrypt(access_token)
-        encrypted_refresh = self._encrypt(refresh_token) if refresh_token else None
+        encrypted_access = self._vault.seal(
+            integration_id, CredentialColumn.ACCESS_TOKEN, access_token
+        )
+        encrypted_refresh = (
+            self._vault.seal(integration_id, CredentialColumn.REFRESH_TOKEN, refresh_token)
+            if refresh_token
+            else None
+        )
         now = datetime.now(UTC)
 
         async with get_db_session() as session:
-            # Query within this session
-            result = await session.execute(
-                select(MCPCredential).where(
-                    MCPCredential.user_id == self.user_id,
-                    MCPCredential.integration_id == integration_id,
-                )
-            )
+            result = await session.execute(self._row(integration_id))
             cred: MCPCredential | None = result.scalar_one_or_none()
 
             if cred:
                 cred.access_token = encrypted_access
                 cred.refresh_token = encrypted_refresh
                 cred.token_expires_at = expires_at
+                seal_legacy_registration(self._vault, cred)
                 # Set status to connected so get_oauth_token() can retrieve it
                 cred.status = MCPCredentialStatus.CONNECTED
                 cred.connected_at = now
+                cred.error_message = None
                 session.add(cred)
             else:
                 cred = MCPCredential(
@@ -311,13 +295,7 @@ class MCPTokenStore:
         Connection status is managed in MongoDB user_integrations, not here.
         """
         async with get_db_session() as session:
-            # Query within this session
-            result = await session.execute(
-                select(MCPCredential).where(
-                    MCPCredential.user_id == self.user_id,
-                    MCPCredential.integration_id == integration_id,
-                )
-            )
+            result = await session.execute(self._row(integration_id))
             cred = result.scalar_one_or_none()
 
             if not cred:
@@ -398,12 +376,7 @@ class MCPTokenStore:
         """Delete credentials for integration (disconnect), after any refresh in flight has stored."""
         # A disconnect must win even when the lease cannot be taken; hold() logs that case.
         async with self.grant_lock(integration_id).hold(), get_db_session() as session:
-            result = await session.execute(
-                select(MCPCredential).where(
-                    MCPCredential.user_id == self.user_id,
-                    MCPCredential.integration_id == integration_id,
-                )
-            )
+            result = await session.execute(self._row(integration_id))
             cred = result.scalar_one_or_none()
             if cred:
                 await session.delete(cred)
@@ -420,26 +393,38 @@ class MCPTokenStore:
         refresh sent, so a reconnect that stored new credentials meanwhile keeps them.
         """
         async with get_db_session() as session:
-            result = await session.execute(
-                select(MCPCredential)
-                .where(
-                    MCPCredential.user_id == self.user_id,
-                    MCPCredential.integration_id == integration_id,
-                )
-                .with_for_update()
-            )
+            result = await session.execute(self._row(integration_id).with_for_update())
             cred = result.scalar_one_or_none()
             if not cred or not cred.refresh_token:
                 return
-            if self._decrypt(cred.refresh_token) != refresh_token:
+            cell = self._vault.cell(integration_id, CredentialColumn.REFRESH_TOKEN)
+            try:
+                stored_refresh = self._vault.open(
+                    cell, cred.refresh_token, CredentialPurpose.REFRESH
+                )
+            except CredentialUnreadableError as e:
+                if is_damaged(e):
+                    # Marked here, under the row lock this session holds.
+                    mark_errored(cred)
+                    await session.commit()
+                raise
+            if stored_refresh != refresh_token:
                 return
+            forget_client = False
+            if client_id is not None and cred.client_registration:
+                try:
+                    registered = open_registration(self._vault, cred, CredentialPurpose.REFRESH)
+                except CredentialUnreadableError as e:
+                    if not is_damaged(e):
+                        raise
+                    # Audited and logged by the open; a damaged client is no client to keep.
+                    registered = None
+                forget_client = registered is None or registered.client_id == client_id
             cred.access_token = None
             cred.refresh_token = None
             cred.token_expires_at = None
-            if client_id is not None and cred.client_registration:
-                stored = DCRClientRegistration.model_validate_json(cred.client_registration)
-                if stored.client_id == client_id:
-                    cred.client_registration = None
+            if forget_client:
+                cred.client_registration = None
             session.add(cred)
             await session.commit()
             log.info(
@@ -476,70 +461,6 @@ class MCPTokenStore:
             integration_id: _is_credential_usable(creds.get(integration_id))
             for integration_id in integration_ids
         }
-
-    async def get_dcr_client(self, integration_id: str) -> DCRClientRegistration | None:
-        """Get stored DCR client registration."""
-        cred = await self.get_credential(integration_id)
-        if cred and cred.client_registration:
-            try:
-                # Written by store_dcr_client from an RFC 7591 registration
-                # response; only the credential fields are ever read back.
-                return DCRClientRegistration.model_validate_json(cred.client_registration)
-            except ValidationError:
-                return None
-        return None
-
-    async def delete_dcr_client(self, integration_id: str) -> None:
-        """Delete stored DCR client registration.
-
-        Clears the client_registration field so the next OAuth flow
-        performs fresh Dynamic Client Registration instead of reusing
-        a potentially revoked/invalid client_id.
-        """
-        async with get_db_session() as session:
-            result = await session.execute(
-                select(MCPCredential).where(
-                    MCPCredential.user_id == self.user_id,
-                    MCPCredential.integration_id == integration_id,
-                )
-            )
-            cred = result.scalar_one_or_none()
-            if cred and cred.client_registration:
-                cred.client_registration = None
-                session.add(cred)
-                await session.commit()
-                log.info(f"{LogTag.MCP} Deleted DCR client for", integration_id=integration_id)
-
-    async def store_dcr_client(self, integration_id: str, dcr_data: Mapping[str, object]) -> None:
-        """Store DCR client registration from dynamic registration.
-
-        The whole RFC 7591 response is persisted verbatim — servers return
-        arbitrary extra metadata alongside the credentials — so the write side
-        stays an open JSON object. Reads go through DCRClientRegistration.
-        """
-        async with get_db_session() as session:
-            result = await session.execute(
-                select(MCPCredential).where(
-                    MCPCredential.user_id == self.user_id,
-                    MCPCredential.integration_id == integration_id,
-                )
-            )
-            cred = result.scalar_one_or_none()
-
-            if cred:
-                cred.client_registration = json.dumps(dict(dcr_data))
-                session.add(cred)
-            else:
-                cred = MCPCredential(
-                    user_id=self.user_id,
-                    integration_id=integration_id,
-                    auth_type=MCPAuthType.OAUTH,
-                    status=MCPCredentialStatus.PENDING,
-                    client_registration=json.dumps(dict(dcr_data)),
-                )
-                session.add(cred)
-            await session.commit()
-            log.info(f"{LogTag.MCP} Stored DCR client for", integration_id=integration_id)
 
     async def store_oauth_discovery(self, integration_id: str, discovery: OAuthDiscovery) -> None:
         """Cache OAuth discovery data in Redis for 24 hours.
@@ -624,7 +545,7 @@ class MCPTokenStore:
         if not introspection_endpoint:
             return None
 
-        access_token = await self.get_oauth_token(integration_id)
+        access_token = await self.get_oauth_token(integration_id, CredentialPurpose.VERIFY)
         if not access_token:
             return None
 

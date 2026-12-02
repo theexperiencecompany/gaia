@@ -423,6 +423,24 @@ class TestExecuteSubagentStream:
         assert call_data["tool_output"]["tool_call_id"] == "tc-1"
 
     @pytest.mark.asyncio
+    async def test_a_connector_call_streams_the_terminal_its_tool_attached(self):
+        terminal = {"command": "gh auth status", "stdout": "ok", "stderr": "", "exit_code": 0}
+        tool_msg = ToolMessage(content="ok", tool_call_id="tc-1", artifact=terminal)
+        stream_writer = MagicMock()
+
+        async def _fake_astream(*args, **kwargs):
+            yield ("messages", (tool_msg, {}))
+
+        mock_graph = _graph_with_an_empty_thread()
+        mock_graph.astream = _fake_astream
+        ctx = _make_ctx(subagent_graph=mock_graph)
+
+        with patch("app.agents.core.subagents.subagent_runner.log"):
+            await execute_subagent_stream(ctx, stream_writer=stream_writer)
+
+        assert stream_writer.call_args[0][0]["tool_output"]["terminal"] == terminal
+
+    @pytest.mark.asyncio
     async def test_tool_message_content_not_truncated(self):
         """tool_output streams the full content without truncation."""
         long_content = "x" * 5000

@@ -193,6 +193,8 @@ COOLIFY_SECRETS = {
     "SANDBOX_EXECUTE_TOKEN_SECRET": "${SERVICE_PASSWORD_64_SANDBOXEXECUTETOKEN}",
     "INSTANCE_SECRET": "${SERVICE_PASSWORD_64_INSTANCE}",
     "INTERNAL_API_TOKEN": "${SERVICE_PASSWORD_64_INTERNALAPI}",
+    # base64 of 32 random bytes: the API's key ring decodes it as a Fernet key.
+    "MCP_ENCRYPTION_KEY": "${SERVICE_REALBASE64_32_MCPENCRYPTION}",
 }
 
 #: What `gaia up` writes into apps/api/.env for a self-host install, with the

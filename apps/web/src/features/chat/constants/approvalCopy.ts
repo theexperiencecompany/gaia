@@ -10,7 +10,7 @@ function inSentence(action: string): string {
 
 export const APPROVAL_COPY = {
   needsApproval: "Needs your OK",
-  inIntegration: (integration: string) => ` in ${integration}`,
+  inIntegration: (integration: string) => `in ${integration}`,
   reconfirmApprove: "Yes, still approve",
   back: "Back",
   showAllDetails: "Show all details",

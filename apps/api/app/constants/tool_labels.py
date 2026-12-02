@@ -140,6 +140,8 @@ TOOL_DISPLAY_NAMES: dict[str, str] = {
     # ── Native: integrations ───────────────────────────────────────────
     "find_integrations": "Finding integrations",
     "connect_integration": "Connecting the integration",
+    "run_connector": "Running a connector command",
+    "define_connector": "Setting up the connector",
     "disconnect_integration": "Disconnecting the account",
     "set_primary_integration_account": "Changing the primary account",
     "rename_integration_account": "Naming the account",
@@ -167,6 +169,12 @@ TOOL_DISPLAY_NAMES: dict[str, str] = {
     "read": "Reading a file",
     "write": "Writing a file",
     "edit": "Editing a file",
+}
+
+# What a connector call's label says once it has its output; every other tool keeps its one label.
+FINISHED_TOOL_DISPLAY_NAMES: dict[str, str] = {
+    "run_connector": "Ran a connector command",
+    "define_connector": "Set up the connector",
 }
 
 # Tokens that carry no meaning in a user-facing label. "TOOL"/"TOOLS" are the

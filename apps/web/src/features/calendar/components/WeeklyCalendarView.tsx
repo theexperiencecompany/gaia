@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  CONNECT_ACTION_LABEL,
-  integrationConnectionState,
-} from "@shared/utils";
+import { CONNECT_ACTION_LABEL } from "@shared/utils";
 import type React from "react";
 import { useMemo } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -33,9 +30,8 @@ const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
     useSharedCalendar();
 
   const { getIntegrationStatus, connectIntegration } = useIntegrations();
-  const calendarState = integrationConnectionState(
-    getIntegrationStatus("googlecalendar")?.status,
-  );
+  const calendarState =
+    getIntegrationStatus("googlecalendar")?.connectionState ?? "disconnected";
   const isCalendarConnected = calendarState === "connected";
   const connectLabel = CONNECT_ACTION_LABEL[calendarState];
 

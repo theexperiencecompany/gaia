@@ -291,6 +291,7 @@ export type {
 } from "./utils";
 export {
   CONNECT_ACTION_LABEL,
+  CONNECTION_STATE_LABEL,
   connectionPromptState,
   decidedEnd,
   dispatchOpenUIAction,

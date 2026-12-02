@@ -8,12 +8,12 @@ from app.constants.log_tags import LogTag
 from app.models.agent_config import ComposioAccountSelection
 from app.models.execute_models import AccountChoice, DispatchError, DispatchErrorKind
 from app.models.integration_models import UserIntegrationDocument
+from app.services.integrations.connect_request import request_integration_connection
 from app.services.integrations.integration_accounts import (
     get_account_record,
     match_account,
     primary_account,
 )
-from app.utils.integration_checker import request_integration_connection
 from shared.py.analytics.catalog.agents import ToolUsed
 from shared.py.wide_events import log
 

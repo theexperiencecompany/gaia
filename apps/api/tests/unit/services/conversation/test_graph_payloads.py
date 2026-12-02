@@ -193,6 +193,17 @@ async def test_an_mcp_app_result_produces_its_card_with_the_served_ui_resource()
     assert [(o.tool_call_id, o.output) for o in outputs] == [("call-1", '{"temp": 31}')]
 
 
+async def test_a_tool_result_streams_the_terminal_its_tool_attached() -> None:
+    terminal = {"command": "gh auth status", "stdout": "ok", "stderr": "", "exit_code": 0}
+    message = ToolMessage(content="ok", tool_call_id="call-1", artifact=terminal)
+
+    payloads = await _stream([_ANNOUNCE, ((), "messages", (message, _NODE_RUN))], None)
+
+    [output] = [p.tool_output for p in payloads if isinstance(p, ToolOutputEvent)]
+    assert output.terminal is not None
+    assert output.terminal.model_dump() == terminal
+
+
 async def test_a_resource_without_its_own_csp_or_permissions_keeps_the_declared_ones() -> None:
     payloads, _fetch = await _run_app(_mcp_entry(), _HTML, _result("ok"))
 

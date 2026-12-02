@@ -1,8 +1,8 @@
-"""Behaviour tests for custom_crud's creator-side delete cascade."""
+"""Behaviour tests for custom_crud's creator-side insert, update and delete."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
@@ -11,8 +11,10 @@ from app.constants.public_pages import PublicPageDomain
 from app.models.integration_models import UpdateCustomIntegrationRequest
 from app.services.integrations.custom_crud import (
     _delete_owned_integration,
+    insert_custom_integration,
     update_custom_integration,
 )
+from tests.connector_factories import make_connector_doc, make_connector_spec
 
 pytestmark = pytest.mark.unit
 
@@ -31,6 +33,10 @@ def _delete_seams(invalidate: AsyncMock) -> Iterator[MagicMock]:
         patch(f"{_MODULE}.integration_repository.delete_custom", AsyncMock(return_value=True)),
         patch(
             f"{_MODULE}.user_integration_repository.user_ids_with_integration",
+            AsyncMock(return_value=[]),
+        ),
+        patch(
+            f"{_MODULE}.user_integration_repository.user_ids_keeping_connector",
             AsyncMock(return_value=[]),
         ),
         patch(f"{_MODULE}.drop_local_sessions", AsyncMock()),
@@ -105,6 +111,44 @@ class TestDeleteOwnedIntegration:
 
         assert calls == [("delete", "int-1", "user-1")]
 
+    async def test_deleting_a_connector_spares_the_adopters_who_approved_it(self) -> None:
+        doc = make_connector_doc("conn-1", "owner", make_connector_spec("cli"))
+
+        async def keeping(integration_id: str, owner_id: str) -> list[str]:
+            return ["adopter"] if (integration_id, owner_id) == ("conn-1", "owner") else []
+
+        session = MagicMock(execute=AsyncMock(), commit=AsyncMock())
+        db_context = MagicMock()
+        db_context.__aenter__ = AsyncMock(return_value=session)
+        db_context.__aexit__ = AsyncMock(return_value=False)
+        remove, bust = AsyncMock(), AsyncMock()
+        with (
+            _delete_seams(AsyncMock()),
+            patch(
+                f"{_MODULE}.user_integration_repository.user_ids_keeping_connector",
+                AsyncMock(side_effect=keeping),
+            ),
+            patch(
+                f"{_MODULE}.user_integration_repository.user_ids_with_integration",
+                AsyncMock(return_value=["owner", "adopter", "leaver"]),
+            ),
+            patch(f"{_MODULE}.get_db_session", return_value=db_context),
+            patch(f"{_MODULE}.remove_user_integration", remove),
+            patch(f"{_MODULE}.invalidate_user_integration_caches", bust),
+        ):
+            deleted = await _delete_owned_integration(doc, "owner", "conn-1")
+
+        assert deleted is True
+        assert [c.args for c in remove.await_args_list] == [
+            ("owner", "conn-1"),
+            ("leaver", "conn-1"),
+        ]
+        [statement] = [c.args[0] for c in session.execute.await_args_list]
+        compiled = str(statement.compile(compile_kwargs={"literal_binds": True}))
+        assert "mcp_credentials.integration_id = 'conn-1'" in compiled
+        assert "mcp_credentials.user_id NOT IN ('adopter')" in compiled
+        bust.assert_awaited_once_with("adopter")
+
     async def test_a_delete_that_removed_nothing_leaves_the_marketplace_alone(self) -> None:
         doc = MagicMock(is_public=True, category="custom")
         doc.mcp_config = None
@@ -169,3 +213,50 @@ class TestUpdateCustomIntegrationClearsThePublicPages:
             )
 
         invalidate_pages.assert_not_awaited()
+
+
+class TestInsertCustomIntegration:
+    async def test_a_failed_workspace_add_deletes_the_stored_row_and_reraises(self) -> None:
+        doc = make_connector_doc("weather-abc", "user-1", make_connector_spec())
+        with (
+            patch(f"{_MODULE}.integration_repository") as repo,
+            patch(
+                f"{_MODULE}.add_user_integration",
+                AsyncMock(side_effect=RuntimeError("postgres down")),
+            ),
+            patch(f"{_MODULE}.log"),
+        ):
+            repo.create = AsyncMock()
+            repo.delete = AsyncMock()
+            with pytest.raises(RuntimeError, match="postgres down"):
+                await insert_custom_integration("user-1", doc)
+
+        repo.create.assert_awaited_once_with(doc)
+        repo.delete.assert_awaited_once_with("weather-abc")
+
+
+class TestUpdateCustomIntegrationBustsConnectedUsersCaches:
+    @pytest.mark.parametrize(
+        ("request_body", "busted"),
+        [
+            pytest.param({"name": "Renamed"}, True, id="name"),
+            pytest.param({"description": "New words"}, True, id="description"),
+            pytest.param({"server_url": "https://example.com/v2"}, False, id="server url only"),
+        ],
+    )
+    async def test_only_a_catalog_field_edit_busts_them(
+        self, request_body: dict[str, str], busted: bool
+    ) -> None:
+        with (
+            patch(f"{_MODULE}.integration_repository") as repo,
+            patch(f"{_MODULE}.invalidate_integration_users_caches", AsyncMock()) as bust,
+        ):
+            repo.get_custom_for_user = AsyncMock(
+                return_value=MagicMock(is_public=False, mcp_config=None)
+            )
+            repo.update = AsyncMock(return_value=MagicMock(is_public=False))
+            await update_custom_integration(
+                "user-1", "int-1", UpdateCustomIntegrationRequest.model_validate(request_body)
+            )
+
+        assert bust.await_args_list == ([call("int-1")] if busted else [])

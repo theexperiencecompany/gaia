@@ -124,7 +124,7 @@ function IntegrationListSection({
     <CollapsibleListWrapper
       icon={<ConnectIcon size={20} />}
       count={integrations.length}
-      label="Integrations"
+      label="Integration"
       isCollapsible={true}
     >
       <div className="w-full max-w-2xl rounded-3xl bg-zinc-800 p-4 text-white">

@@ -9,7 +9,7 @@ open_public_http_url applies the guard across a redirect chain.
 assert_endpoint_url_allowed / assert_endpoint_url_shape guard an endpoint
 someone configured on purpose (an MCP server, a model provider): the caller
 passes allow_private from the deployment, and link-local and metadata
-addresses and URLs carrying credentials stay refused regardless.
+addresses (NEVER_DIALED_RANGES) and URLs carrying credentials stay refused regardless.
 endpoint_http_client runs that check before every request it sends.
 assert_may_carry_credentials: a token travels over https, or plain http to the LAN only.
 """
@@ -72,12 +72,26 @@ def _assert_ip_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None
 _METADATA_HOSTNAMES = frozenset({"metadata.google.internal", "metadata"})
 
 
+#: Never dialed, whatever the deployment allows: "this network", link-local (cloud metadata at
+#: 169.254.169.254), AWS's IPv6 metadata address, the unspecified address. The docker egress
+#: proxy refuses the same ranges at dial time.
+NEVER_DIALED_RANGES = (
+    "0.0.0.0/8",
+    "169.254.0.0/16",
+    "::/128",
+    "fe80::/10",
+    "fd00:ec2::254/128",
+)
+_NEVER_DIALED_NETWORKS = tuple(ipaddress.ip_network(net) for net in NEVER_DIALED_RANGES)
+
+
 def _assert_ip_allowed(
     ip: ipaddress.IPv4Address | ipaddress.IPv6Address, *, allow_private: bool
 ) -> None:
-    # An IPv4-mapped IPv6 address answers these as its IPv4 address does (3.12.4+).
-    if ip.is_link_local or ip.is_multicast or ip.is_unspecified:
-        raise ValueError(f"refusing to connect to link-local or reserved address {ip}")
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    if ip.is_multicast or any(ip in network for network in _NEVER_DIALED_NETWORKS):
+        raise ValueError(f"refusing to connect to a link-local, metadata or reserved address {ip}")
     if not allow_private:
         _assert_ip_public(ip)
 

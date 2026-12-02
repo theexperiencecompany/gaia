@@ -85,10 +85,12 @@ PARAMETERS:
   before anything connects, so you do not need to ask separately.
 
 HOW EACH NAME IS RESOLVED (in order):
-1. A built-in GAIA integration or one the user already added, connected or not.
+1. A built-in GAIA integration (including ready-made connectors) or one the user already
+   added, connected or not.
 2. A custom MCP server the user already added.
 3. An app in Composio's catalog; it is added to the account for the user to authorize.
-4. With `server_url`: a built-in integration served at that URL, else a custom MCP server there.
+4. Without `server_url`: the ready-made connector a near-miss name means ("flyio" is flyctl).
+   With `server_url`: a built-in integration served at that URL, else a custom MCP server there.
 
 RETURN VALUE (plain text, one line per app):
 - already connected: nothing more to do. For another account, call again with
@@ -98,7 +100,9 @@ RETURN VALUE (plain text, one line per app):
   background runs) the result contains a link; relay it as written.
 - a server URL is needed: no app matched. Use web_search_tool / fetch_webpages to find the
   vendor's official MCP endpoint, then call this tool again with the name and `server_url`.
-  NEVER guess the URL.
+  NEVER guess the URL. A service with no MCP server is still connectable: bind define_connector
+  and fetch_webpages with one retrieve_tools call by exact name, read the provider's docs, then
+  define it through its CLI, REST API or SDK with define_connector.
 - rejected: the app is unavailable, cannot be added by a user (an instance admin must provide
   its credentials), or the URL is unsafe or unreachable; the message says why.
 - custom server added: connected with its tool count, or saved but could not connect.

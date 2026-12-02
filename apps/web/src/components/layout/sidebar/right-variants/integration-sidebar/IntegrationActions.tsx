@@ -2,19 +2,18 @@
 
 import { RemoveCircleIcon, Unlink04Icon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
-import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
-import { integrationsApi } from "@/features/integrations/api/integrationsApi";
-import { invalidateIntegrationCaches } from "@/features/integrations/api/queryKeys";
 import { BearerTokenModal } from "@/features/integrations/components/BearerTokenModal";
 import { useBearerTokenModal } from "@/features/integrations/hooks/useBearerTokenModal";
 import { useIntegrationOwnership } from "@/features/integrations/hooks/useIntegrationOwnership";
+import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import type { ConnectIntegrationOutcome } from "@/features/integrations/types";
 import { copyText } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
+import { connectedAsLabel } from "@/utils/connectedAsLabel";
 import { ConnectedActions } from "./ConnectedActions";
 import { NotConnectedActions } from "./NotConnectedActions";
 
@@ -42,11 +41,14 @@ function getDisconnectDialogCopy(
   isCustom: boolean,
   isOwnIntegration: boolean,
   isConnected: boolean,
+  noLongerPublished: boolean,
 ): DialogCopy {
   if (isCustom) {
     const message = isOwnIntegration
       ? `Remove ${name}? This permanently deletes the integration and its tools, and can't be undone.`
-      : `Remove ${name} from your workspace? You can add it again from the marketplace later.`;
+      : noLongerPublished
+        ? `Remove ${name} from your workspace? Its creator no longer publishes it, so you can't add it again.`
+        : `Remove ${name} from your workspace? You can add it again from the marketplace later.`;
     return { title: "Remove Integration", message, confirmText: "Remove" };
   }
   if (!isConnected) {
@@ -176,12 +178,14 @@ export function IntegrationActions({
   onPublish,
   onUnpublish,
 }: IntegrationActionsProps) {
-  const queryClient = useQueryClient();
   const { isOwnIntegration, isForkedIntegration } =
     useIntegrationOwnership(integration);
 
-  const showRetry = integration.status === "created";
+  const connectionState = integration.connectionState;
+  // Only an integration in the user's workspace can be removed while not connected.
+  const inWorkspace = integration.status === "created";
   const isCustom = integration.source === "custom";
+  const { disconnectRemoves } = integration;
 
   const [showDisconnectDialog, setShowDisconnectDialog] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -191,12 +195,15 @@ export function IntegrationActions({
   const [isConnecting, setIsConnecting] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
 
+  const { connectIntegrationWithoutToast } = useIntegrations();
   const bearer = useBearerTokenModal({
-    connect: (id, token) =>
-      integrationsApi.connectIntegration(id, { bearerToken: token }),
-    onConnected: () => {
-      toast.success(`Connected to ${integration.name}`);
-      invalidateIntegrationCaches(queryClient);
+    connect: connectIntegrationWithoutToast,
+    onConnected: ({ accountLabel }) => {
+      toast.success(
+        accountLabel
+          ? connectedAsLabel(accountLabel)
+          : `Connected to ${integration.name}`,
+      );
     },
   });
 
@@ -216,9 +223,10 @@ export function IntegrationActions({
   // A not-yet-connected (created) integration is "removed", not "disconnected".
   const disconnectCopy = getDisconnectDialogCopy(
     integration.name,
-    isCustom,
+    disconnectRemoves,
     isOwnIntegration,
     isConnected,
+    integration.noLongerPublished ?? false,
   );
   const deleteCopy = getDeleteDialogCopy(integration.name, isForkedIntegration);
   const publishCopy = getPublishDialogCopy(
@@ -226,14 +234,14 @@ export function IntegrationActions({
     integration.isPublic,
   );
 
-  const disconnectIcon = getDisconnectIcon(isCustom);
+  const disconnectIcon = getDisconnectIcon(disconnectRemoves);
 
   const handleConnect = async () => {
     if (isConnected || isConnecting) return;
 
     // For bearer-auth integrations, show modal instead of direct connect.
     if (usesBearerAuth(integration)) {
-      bearer.open(integration.id, integration.name);
+      bearer.open(integration);
       return;
     }
 
@@ -314,12 +322,12 @@ export function IntegrationActions({
       {!isConnected ? (
         <NotConnectedActions
           connect={{
-            showRetry,
+            state: connectionState,
             isPending: isConnecting,
             onConnect: handleConnect,
           }}
           remove={
-            showDeleteButton || onDisconnect
+            inWorkspace && (showDeleteButton || onDisconnect)
               ? {
                   kind: showDeleteButton ? "delete" : "disconnect",
                   deleteText: deleteCopy.confirmText,
@@ -392,7 +400,10 @@ export function IntegrationActions({
         onClose={bearer.close}
         integrationId={bearer.integrationId}
         integrationName={bearer.integrationName}
+        methods={bearer.methods}
+        connector={bearer.connector}
         onSubmit={bearer.submit}
+        onSignedIn={bearer.signedIn}
       />
     </>
   );

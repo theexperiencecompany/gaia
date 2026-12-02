@@ -10,6 +10,7 @@ from app.api.v1.middleware.rate_limiter import limiter
 from app.config.settings import settings
 from app.constants.auth import AUDIT_ACTOR_UNAUTHENTICATED
 from app.constants.cache import OAUTH_STATE_TTL
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import MANAGED_BY_MCP
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
@@ -141,7 +142,7 @@ async def connect_integration_endpoint(
         user={"id": user_id},
         integration={"id": integration_id},
     )
-    resolved = await IntegrationResolver.resolve(integration_id)
+    resolved = await IntegrationResolver.resolve_for_user(integration_id, user_id)
     if not resolved:
         raise HTTPException(status_code=404, detail=f"Integration {integration_id} not found")
 
@@ -164,16 +165,17 @@ async def connect_integration_endpoint(
         user_id,
         resolved,
         redirect_path=request.redirect_path,
-        bearer_token=request.bearer_token,
+        bearer_token=request.mcp_token,
+        connector_fields=request.connector_fields,
         reconnect_account_id=request.account_id,
     )
     if result.status == "error":
         log.set(outcome="error")
         return result
     log.set(outcome="success")
-    if result.status == "connected":
-        # OAuth-managed connects complete at their callback; only a direct
-        # (no-auth / bearer) connect finishes here.
+    if result.status == "connected" and resolved.managed_by != MANAGED_BY_CONNECTOR:
+        # OAuth-managed connects complete at their callback and a connector's where its
+        # verify call passes; only a direct (no-auth / bearer) connect finishes here.
         capture(
             UserId(user_id),
             IntegrationConnected(integration_id=integration_id, managed_by=resolved.managed_by),

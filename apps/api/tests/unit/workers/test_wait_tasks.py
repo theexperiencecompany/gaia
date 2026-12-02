@@ -119,7 +119,9 @@ class TestResumeWaiter:
         assert seams.deliver.await_args.kwargs == {"tag": AgentTag.WAIT_MET}
         assert entry.startswith("The user just connected Gmail.")
         assert "72h5m ago" in entry
-        assert "only read and search" in entry
+        # The task goes on as the user asked; a gated write asks on its own approval card.
+        assert "approval card" in entry
+        assert "only read and search" not in entry
         seams.capture.assert_called_once_with(
             UserId(USER),
             WaitResumed(

@@ -7,6 +7,7 @@ from pydantic import TypeAdapter
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.config.oauth_config import all_integrations
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.db.chroma.public_integrations_store import search_public_integrations
@@ -35,8 +36,9 @@ from app.schemas.integrations.responses import (
 )
 from app.services.analytics_service import capture
 from app.services.integrations.integration_connection_service import (
-    connect_mcp_integration,
+    initiate_integration_connection,
 )
+from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.user_integrations import add_user_integration
 from app.services.mcp.mcp_tools_service import get_integration_tools
 from app.services.workflow.service import ensure_public_workflow_slug
@@ -172,35 +174,37 @@ async def add_public_integration(
                 integration_id=integration_id,
             )
 
-        mcp_config = original.mcp_config
-        server_url = mcp_config.server_url if mcp_config else None
-        requires_auth = mcp_config.requires_auth if mcp_config else False
-        auth_type = mcp_config.auth_type if mcp_config else None
+        resolved = await IntegrationResolver.resolve(integration_id)
+        if resolved is None:
+            raise HTTPException(status_code=404, detail="Integration not found")
 
-        # For bearer auth without token provided, return bearer_required status
-        if auth_type == "bearer" and requires_auth and not request.bearer_token:
+        # A connector's credential is its key fields (or a sign-in the card runs); an MCP server's a token.
+        given = (
+            request.connector_fields
+            if resolved.managed_by == MANAGED_BY_CONNECTOR
+            else request.mcp_token
+        )
+        if resolved.auth_type == "bearer" and resolved.requires_auth and not given:
             return AddIntegrationResponse(
                 integration_id=integration_id,
                 name=integration_name,
                 status="error",
                 error="bearer_required",
-                message="Bearer token required for this integration",
+                message="Credentials required for this integration",
             )
 
-        connect_result = await connect_mcp_integration(
-            user_id=user_id,
-            integration_id=integration_id,
-            integration_name=integration_name,
-            requires_auth=requires_auth,
+        connect_result = await initiate_integration_connection(
+            user_id,
+            resolved,
             redirect_path=request.redirect_path,
-            server_url=server_url,
-            is_platform=False,
-            bearer_token=request.bearer_token,
+            bearer_token=request.mcp_token,
+            connector_fields=request.connector_fields,
         )
 
         log.set(integration_name=integration_name)
         log.set(outcome="success")
-        if connect_result.status == "connected":
+        # A connector's connect is captured where its verify call passes.
+        if connect_result.status == "connected" and resolved.managed_by != MANAGED_BY_CONNECTOR:
             capture(
                 UserId(user_id),
                 IntegrationConnected(integration_id=integration_id, source="marketplace"),

@@ -22,6 +22,7 @@ import time
 from e2b import AsyncSandbox
 
 from app.config.settings import settings
+from app.constants.connectors import DEFAULT_E2B_CONNECTOR_TEMPLATE
 from app.constants.log_tags import LogTag
 from app.constants.providers import CredentialProviderName
 from app.constants.sandbox import (
@@ -167,6 +168,13 @@ async def init_sandbox_pool() -> SandboxPool:
             "E2B is not configured (no stored credential and no E2B_API_KEY): "
             "hosted sandboxes are unavailable. On self-host, coding tools "
             "fall back to the local Docker backend."
+        )
+    elif settings.E2B_CONNECTOR_TEMPLATE == DEFAULT_E2B_CONNECTOR_TEMPLATE:
+        log.warning(
+            f"{LogTag.SANDBOX} connector calls run on the stock E2B template, so each one "
+            "downloads its CLI first; build one with `mise connectors:template` "
+            "and set E2B_CONNECTOR_TEMPLATE",
+            e2b_template_id=settings.E2B_CONNECTOR_TEMPLATE,
         )
     return _pool_singleton
 

@@ -41,6 +41,7 @@ import tests.offline_env  # isort: skip  # noqa: F401 -- imported for its side e
 # pulling in app.config.settings which instantiates settings at import
 # time; without ENV set first it boots as production and fails.
 from app.config.posthog import init_posthog
+from app.config.settings import settings
 from app.core.lazy_loader import MissingKeyStrategy, providers
 from app.db.redis import redis_cache
 from app.models.payment_models import (
@@ -53,6 +54,7 @@ from app.utils.concurrency import reset_captured_loop
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import AnalyticsContext, analytics_context
+from tests.helpers import TEST_CREDENTIAL_KEY
 
 # Hermetic by default (USE_REAL_SERVICES=0): a bare local run stays offline
 # via the global _get_mongodb_instance mock. CI sets USE_REAL_SERVICES=1 so
@@ -343,6 +345,14 @@ def _no_arq_pool_carryover() -> Iterator[None]:
     """Forget the process ARQ pool a test built; its connections belong to that test's loop, which closes."""
     yield
     RedisPoolManager._pool = None
+
+
+@pytest.fixture
+def credential_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give the credential store a key ring of one key, TEST_CREDENTIAL_KEY, as id 1 and current."""
+    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY", TEST_CREDENTIAL_KEY)
+    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEYS", {})
+    monkeypatch.setattr(settings, "MCP_ENCRYPTION_KEY_ID", 1)
 
 
 @pytest.fixture
