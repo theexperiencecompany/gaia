@@ -79,6 +79,15 @@ async def test_a_login_read_joins_what_arrived_then_reads_none_once_it_exited() 
     assert await output.read(timeout=5) is None
 
 
+async def test_a_running_login_read_joins_every_piece_queued_so_far() -> None:
+    output = LoginOutput()
+    output.add("Enter code ")
+    output.add("ABCD-1234")
+
+    assert await output.read(timeout=1) == "Enter code ABCD-1234"
+    assert await output.read(timeout=0.01) == ""
+
+
 async def test_a_login_that_exited_with_nothing_more_to_say_reads_none() -> None:
     output = LoginOutput()
     output.close()
