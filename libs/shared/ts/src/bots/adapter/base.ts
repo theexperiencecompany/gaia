@@ -449,6 +449,41 @@ export abstract class BaseBotAdapter {
     );
   }
 
+  /**
+   * Delivers a photo the API serves at `url`, such as a browser step's screenshot:
+   * by URL where the platform fetches it itself, else downloaded and uploaded.
+   */
+  private async deliverPhoto(
+    destinationId: string,
+    url: string,
+    caption: string,
+    isChannel: boolean,
+  ): Promise<void> {
+    const sent = await retryTransientPlatformCall(() =>
+      this.sendPhotoFromUrl(destinationId, url, caption),
+    );
+    if (sent) return;
+    await this.deliverOutboundFile(
+      destinationId,
+      { url, filename: urlFilename(url), content_type: null, caption },
+      isChannel,
+      retryTransientPlatformCall,
+    );
+  }
+
+  /**
+   * Sends a photo the platform downloads from `url` itself, sparing the bot the
+   * download and re-upload; false when it will not, so the bytes go instead. This
+   * default is for platforms that take no photo by URL.
+   */
+  protected sendPhotoFromUrl(
+    _destinationId: string,
+    _url: string,
+    _caption: string,
+  ): Promise<boolean> {
+    return Promise.resolve(false);
+  }
+
   /** Uploads one fetched artifact through the platform's SDK. */
   protected abstract sendOutboundFile(
     destinationId: string,
@@ -928,17 +963,7 @@ export abstract class BaseBotAdapter {
           )
         : sendNotice,
       sendPhoto: (url: string, caption: string) =>
-        this.deliverOutboundFile(
-          platformUserId,
-          {
-            url,
-            filename: urlFilename(url),
-            content_type: null,
-            caption,
-          },
-          false,
-          retryTransientPlatformCall,
-        ),
+        this.deliverPhoto(platformUserId, url, caption, false),
     };
     const { gaia } = this;
     return {
@@ -968,17 +993,7 @@ export abstract class BaseBotAdapter {
         ),
       sendNotice,
       sendPhoto: (url, caption) =>
-        this.deliverOutboundFile(
-          destination,
-          {
-            url,
-            filename: urlFilename(url),
-            content_type: null,
-            caption,
-          },
-          isChannel,
-          retryTransientPlatformCall,
-        ),
+        this.deliverPhoto(destination, url, caption, isChannel),
       react: async (platformMessageId, emoji, replaces) => {
         const outcome = await surface.react(platformMessageId, emoji, replaces);
         if (outcome === REACTION_OUTCOME.ATTACHED) {

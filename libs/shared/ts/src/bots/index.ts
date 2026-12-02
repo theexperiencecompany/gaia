@@ -175,6 +175,7 @@ export {
   hashLogIdentifier,
   htmlToPlainText,
   initialDeliveryState,
+  isPublicHttpsUrl,
   isTableRow,
   isTableSeparator,
   LIVE_PREVIEW_SHARE,

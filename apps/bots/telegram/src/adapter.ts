@@ -35,6 +35,7 @@ import {
   hashLogIdentifier,
   htmlToPlainText,
   type IncomingMedia,
+  isPublicHttpsUrl,
   MEDIA_READ_TIMEOUT_MS,
   type MediaKind,
   type OutboundFile,
@@ -557,6 +558,33 @@ export class TelegramAdapter extends BaseBotAdapter {
       await this.bot.api.sendPhoto(destinationId, file, opts);
     } else {
       await this.bot.api.sendDocument(destinationId, file, opts);
+    }
+  }
+
+  /**
+   * Hands Telegram a public photo's URL to fetch itself, so the bot neither downloads
+   * nor uploads it; false for a URL only this machine reaches, or one Telegram could
+   * not fetch (a 400), which then goes as bytes.
+   */
+  protected override async sendPhotoFromUrl(
+    destinationId: string,
+    url: string,
+    caption: string,
+  ): Promise<boolean> {
+    if (!(await isPublicHttpsUrl(url))) return false;
+    try {
+      await this.bot.api.sendPhoto(destinationId, url, {
+        caption: caption.slice(0, TELEGRAM_CAPTION_MAX_CHARS),
+      });
+      return true;
+    } catch (error) {
+      if (!(error instanceof GrammyError && error.error_code === 400))
+        throw error;
+      this.adapterLogger.warn(
+        "telegram_photo_url_refused",
+        sanitizeErrorForLog(error),
+      );
+      return false;
     }
   }
 
