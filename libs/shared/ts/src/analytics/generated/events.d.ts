@@ -19,7 +19,6 @@ export type ServerEventName =
   | "briefing:postmarks_viewed"
   | "briefing:provisioned"
   | "briefing:sent"
-  | "browser:engine_switched"
   | "browser:handoff_resolved"
   | "browser:import_token_minted"
   | "browser:logins_imported"
@@ -494,14 +493,6 @@ export interface EventProperties {
     "composition_salvaged": boolean;
     "voice_salvaged": boolean;
   };
-  "browser:engine_switched": {
-    "actor": "user" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
-    "reason": string;
-    "engine": string;
-    "host"?: string;
-  };
   "browser:handoff_resolved": {
     "actor": "user" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
@@ -526,13 +517,9 @@ export interface EventProperties {
     "actor": "user" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
-    "status": string;
-    "success": boolean;
     "steps": number;
-    "actions": number;
     "duration_ms": number;
-    "source": string;
-    "engine_fallback": boolean;
+    "source"?: string;
   };
   "calendar:event_created": {
     "actor": "user" | "agent";
@@ -722,7 +709,6 @@ export interface EventProperties {
     "pending_tasks": number;
     "subagents": number;
     "approvals": number;
-    "browser_jobs": number;
   };
   "cta:get_started_clicked": {
     "location"?: "chat_demo";

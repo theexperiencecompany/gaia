@@ -28,6 +28,8 @@ class NativeBrowserRecord(BaseModel):
     fortress: bool
     start_domain: str | None = None
     login_domains: list[str] = Field(default_factory=list)
+    #: Epoch seconds browser_open opened it at, for the run's duration.
+    opened_at: float
     #: Cards shown so far: the next step card's index.
     steps: int = 0
     #: Every step photo's URL, in order, for the recap.

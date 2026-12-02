@@ -1,4 +1,4 @@
-"""The browser run's two chat models: which endpoint each talks to, at what effort, and that every call is metered and hedged."""
+"""The browser's text model: which endpoint it talks to, at what effort, and that every call is metered and hedged."""
 
 from __future__ import annotations
 
@@ -15,15 +15,12 @@ import pytest
 
 from app.agents.llm.dev_lane import CustomEndpoint
 from app.config.settings import settings
-from app.constants.browser import (
-    BROWSER_AGENT_OPENROUTER_KEY_MISSING,
-    JEV_TEXT_OPENROUTER_KEY_MISSING,
-)
+from app.constants.browser import JEV_TEXT_OPENROUTER_KEY_MISSING
 from app.constants.llm import DEV_LLM_BROWSER_HEADERS, DevLLMApi
 from app.services.browser import llm as llm_mod
 from app.services.browser.exceptions import BrowserUnavailableError
 from app.services.browser.ledger import CallComponent, RunLedger
-from app.services.browser.llm import MeteredChatModel, build_agent_llm, build_text_model
+from app.services.browser.llm import MeteredChatModel, build_text_model
 
 pytestmark = pytest.mark.unit
 
@@ -37,7 +34,6 @@ _ENDPOINT = CustomEndpoint(
 )
 _OPENROUTER_KEY = "sk-or-x"
 _OPENROUTER_URL = "https://openrouter.ai/api/v1"
-_AGENT_MODEL = "vendor/model-x"
 
 
 def _inner(model: MeteredChatModel) -> ChatOpenAI:
@@ -47,7 +43,7 @@ def _inner(model: MeteredChatModel) -> ChatOpenAI:
 
 
 def _on_dev(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Force the dev lane: both models go to its endpoint."""
+    """Force the dev lane: the model goes to its endpoint."""
     monkeypatch.setattr(llm_mod, "custom_lane_forced", lambda: True)
     monkeypatch.setattr(llm_mod, "custom_endpoint", lambda: _ENDPOINT)
 
@@ -55,12 +51,6 @@ def _on_dev(monkeypatch: pytest.MonkeyPatch) -> None:
 def _on_openrouter(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(llm_mod, "custom_lane_forced", lambda: False)
     monkeypatch.setattr(settings, "OPENROUTER_API_KEY", _OPENROUTER_KEY)
-    monkeypatch.setattr(settings, "BROWSER_AGENT_MODEL", _AGENT_MODEL)
-    monkeypatch.setattr(settings, "BROWSER_AGENT_REASONING_EFFORT", "medium")
-
-
-async def _agent(ledger: RunLedger) -> MeteredChatModel:
-    return build_agent_llm(ledger)
 
 
 async def _text(ledger: RunLedger) -> MeteredChatModel:
@@ -73,25 +63,6 @@ _Build = Callable[[RunLedger], Awaitable[MeteredChatModel]]
 @pytest.mark.parametrize(
     ("setup", "build", "expected"),
     [
-        pytest.param(
-            _on_dev,
-            _agent,
-            (
-                "gpt-6-luna",
-                "sk-dev",
-                "https://dev-llm.test/v1",
-                DEV_LLM_BROWSER_HEADERS,
-                8192,
-                "low",
-            ),
-            id="agent-on-the-dev-endpoint",
-        ),
-        pytest.param(
-            _on_openrouter,
-            _agent,
-            (_AGENT_MODEL, _OPENROUTER_KEY, _OPENROUTER_URL, None, 8192, "medium"),
-            id="agent-on-its-own-setting-whatever-the-users-lane",
-        ),
         pytest.param(
             _on_dev,
             _text,
@@ -142,7 +113,7 @@ async def test_each_model_talks_to_its_lanes_endpoint_with_its_cap_and_effort(
 
 
 @pytest.mark.regression
-@pytest.mark.parametrize("build", [_agent, _text], ids=["agent", "text"])
+@pytest.mark.parametrize("build", [_text], ids=["text"])
 async def test_on_opencode_each_model_names_its_own_session(
     monkeypatch: pytest.MonkeyPatch, build: _Build
 ) -> None:
@@ -159,8 +130,8 @@ async def test_on_opencode_each_model_names_its_own_session(
 
 @pytest.mark.parametrize(
     ("build", "missing"),
-    [(_agent, BROWSER_AGENT_OPENROUTER_KEY_MISSING), (_text, JEV_TEXT_OPENROUTER_KEY_MISSING)],
-    ids=["agent", "text"],
+    [(_text, JEV_TEXT_OPENROUTER_KEY_MISSING)],
+    ids=["text"],
 )
 async def test_without_the_openrouter_key_each_model_refuses_with_the_reason(
     monkeypatch: pytest.MonkeyPatch, build: _Build, missing: str
@@ -289,11 +260,8 @@ async def _settle(coro: Awaitable[_T]) -> asyncio.Future[_T]:
 
 @pytest.mark.parametrize(
     ("build", "hedge_setting", "component"),
-    [
-        (_agent, "BROWSER_AGENT_HEDGE_SECONDS", CallComponent.AGENT),
-        (_text, "JEV_TEXT_HEDGE_SECONDS", CallComponent.TEXT),
-    ],
-    ids=["agent", "text"],
+    [(_text, "JEV_TEXT_HEDGE_SECONDS", CallComponent.TEXT)],
+    ids=["text"],
 )
 async def test_a_stalled_call_is_hedged_after_the_models_own_delay_and_metered_once(
     monkeypatch: pytest.MonkeyPatch, build: _Build, hedge_setting: str, component: CallComponent
@@ -318,7 +286,7 @@ async def test_a_hedged_call_that_lost_is_metered_once_it_lands(
 ) -> None:
     """The provider bills the request it already took, answered or not."""
     _on_openrouter(monkeypatch)
-    monkeypatch.setattr(llm_mod, "BROWSER_AGENT_HEDGE_SECONDS", 0.01)
+    monkeypatch.setattr(llm_mod, "JEV_TEXT_HEDGE_SECONDS", 0.01)
     release = asyncio.Event()
     requests = 0
 
@@ -335,7 +303,7 @@ async def test_a_hedged_call_that_lost_is_metered_once_it_lands(
     monkeypatch.setattr(ChatOpenAI, "ainvoke", _first_is_late)
     landed = asyncio.Event()
     ledger = RunLedger(on_call=lambda call: landed.set() if call.output_tokens == 9 else None)
-    model = build_agent_llm(ledger)
+    model = build_text_model(ledger)
 
     task = await _settle(model.ainvoke([]))
     release.set()
@@ -349,11 +317,11 @@ async def test_a_call_nothing_answers_gives_up_at_the_llm_deadline(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _on_openrouter(monkeypatch)
-    monkeypatch.setattr(llm_mod, "BROWSER_AGENT_HEDGE_SECONDS", 0.01)
-    monkeypatch.setattr(llm_mod, "BROWSER_AGENT_LLM_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(llm_mod, "JEV_TEXT_HEDGE_SECONDS", 0.01)
+    monkeypatch.setattr(llm_mod, "BROWSER_MODEL_LLM_TIMEOUT_SECONDS", 0.05)
     monkeypatch.setattr(ChatOpenAI, "ainvoke", _Provider(stall_every_call=True))
     ledger = RunLedger()
-    model = build_agent_llm(ledger)
+    model = build_text_model(ledger)
 
     task = await _settle(model.ainvoke([]))
 

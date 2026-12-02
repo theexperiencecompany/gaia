@@ -34,7 +34,6 @@ from app.models.stream_events import (
     ToolCallsDataEntryData,
 )
 from app.models.tool_card_registry import tool_card_data
-from app.services.browser.captions import describe_action
 from app.services.mcp.mcp_client import get_mcp_client, mcp_tool_owner
 from shared.py.conversation_wire import ToolDataEntry
 from shared.py.wide_events import log
@@ -257,44 +256,6 @@ async def format_tool_call_entry(
     )
 
 
-def format_browser_action_entry(
-    *,
-    name: str,
-    inputs: dict[str, object],
-    target: str | None,
-    subagent_id: str,
-    tool_call_id: str,
-) -> ToolDataEntry:
-    """Format one browser-agent action as a tool_calls_data entry.
-
-    The browser agent runs its own loop inside the browser_task tool, so its
-    actions never pass through the graph's tool node and cannot be formatted by
-    format_tool_call_entry. Tagging them with subagent_id is what nests them
-    under the run's "Browser" group in the chat thread.
-    """
-    return ToolDataEntry(
-        tool_name=TOOL_CALLS_CARD,
-        tool_category=BROWSER_TOOL_CATEGORY,
-        data=tool_card_data(
-            TOOL_CALLS_CARD,
-            ToolCallsDataEntryData(
-                tool_name=name,
-                tool_category=BROWSER_TOOL_CATEGORY,
-                message=describe_action(name, inputs, target),
-                show_category=False,
-                tool_call_id=tool_call_id,
-                inputs=inputs,
-                icon_url=None,
-                integration_name=None,
-            ),
-        ),
-        timestamp=datetime.now(UTC).isoformat(),
-        mcp_ui=None,
-        mcp_server_url=None,
-        subagent_id=subagent_id,
-    )
-
-
 # Special tools with custom display names and categories
 # Format: (category, display_name, show_category)
 _SPECIAL_TOOLS: dict[str, tuple[str, str, bool]] = {
@@ -303,7 +264,6 @@ _SPECIAL_TOOLS: dict[str, tuple[str, str, bool]] = {
     "cancel_executor": ("cancel_executor", "Stopping that", False),
     "browser_step_done": (BROWSER_TOOL_CATEGORY, "Continuing the browser task", False),
     "stop_browser_task": (BROWSER_TOOL_CATEGORY, "Stopping the browser task", False),
-    "tell_browser_task": (BROWSER_TOOL_CATEGORY, "Telling the browser task", False),
     "spawn_subagent": ("spawn_subagent", "Working on part of it", False),
     ACTIVATE_INTEGRATION_TOOL_NAME: ("integrations", "Connecting to your app", False),
     "plan_tasks": ("plan_tasks", "Planning", False),

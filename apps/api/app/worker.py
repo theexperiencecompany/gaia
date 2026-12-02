@@ -31,7 +31,6 @@ from app.constants.todos import (
 from app.constants.user_activity import REACTIVATE_USER_MAX_TRIES, REACTIVATE_USER_TASK
 from app.constants.waits import RESUME_WAITER_MAX_TRIES, RESUME_WAITER_TASK
 import app.patches  # noqa: F401 -- applies monkeypatches on import; must run before the patched SDKs are used
-from app.workers.browser_worker import browser_reaper_cron
 from app.workers.config.worker_settings import WorkerFunction, WorkerSettings
 from app.workers.lifecycle import shutdown, startup
 from app.workers.task_envelope import arq_task
@@ -255,9 +254,6 @@ WorkerSettings.cron_jobs = [
     # Every minute: a reply whose turn died mid-stream reads as failed, not in progress forever.
     # Every 15s: a step-run conversation a dead process left is answered, and its lost work reported.
     conversation_sweep_cron(),
-    # Every few seconds: a browser job whose worker died is ended, and a result no
-    # run was woken for is told, within moments rather than a lock's TTL.
-    browser_reaper_cron(),
     cron(
         _cleanup_expired_reminders,
         hour=0,  # At midnight

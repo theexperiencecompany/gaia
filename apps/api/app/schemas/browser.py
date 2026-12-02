@@ -14,7 +14,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.constants.browser import (
     BrowserEventKind,
     BrowserSessionStatus,
-    EngineFailure,
     HandoffDecision,
     HandoffStatus,
     SensitiveCategory,
@@ -51,19 +50,6 @@ class BrowserAction(BaseModel):
     # the bare index), so a caption states what was really touched, not what
     # the model claimed it would touch.
     target: str | None = None
-
-
-class BrowserActionOutput(BaseModel):
-    """The result text of one executed browser action, by its position in the step.
-
-    A step's action rows show what the agent *called*; this carries what each
-    call *returned* (extracted text, or an error) so the tool thread can show the
-    outcome, not just the attempt. Positional because it is matched back to the
-    action row the mirror already emitted for the same step and position.
-    """
-
-    position: int
-    output: str
 
 
 class BrowserStepSnapshot(BaseModel):
@@ -129,8 +115,6 @@ class HandoffRecord(BaseModel):
     status: HandoffStatus
     user_id: str
     conversation_id: str
-    #: The browser job paused on it: a stop said in reply stops this job, never another at the address.
-    job_id: str
     reason: str = ""
     # Optional free-text note the user sends back when continuing ("just grab the
     # photo, skip the login"). Delivered to the agent as guidance on resume.
@@ -140,11 +124,10 @@ class HandoffRecord(BaseModel):
 
 
 class NewHandoff(BaseModel):
-    """A handoff a run is about to pause on: its job and owner, why, and where a chat reply answers it."""
+    """A handoff the executor is about to pause on: its owner, why, and where a chat reply answers it."""
 
     model_config = ConfigDict(frozen=True)
 
-    job_id: str
     user_id: str
     conversation_id: str
     reason: str = ""
@@ -159,8 +142,6 @@ class HandoffOutcome(BaseModel):
     message: str | None = None
     #: The note replaces the task: only comms' browser_step_done says so, never a plain note.
     redirect: bool = False
-    #: Why a FAILED handoff failed.
-    cause: EngineFailure | None = None
 
 
 class LiveCodeRecord(BaseModel):
@@ -215,29 +196,6 @@ class LiveViewTokenResponse(BaseModel):
 
     token: str
     expires_in: int = Field(description="Seconds until the token expires.")
-
-
-class BrowserTaskFrame(BaseModel):
-    """One recap frame: a step screenshot plus what the agent was doing."""
-
-    url: str
-    caption: str | None = None
-
-
-class BrowserTaskResponse(BaseModel):
-    """One row in the user's browser task history (settings)."""
-
-    id: str
-    task: str
-    status: BrowserSessionStatus
-    success: bool
-    steps: int
-    created_at: datetime | None
-    conversation_id: str
-    source: str
-    frames: list[BrowserTaskFrame] = Field(
-        description="Recap frames (screenshot + caption), in order."
-    )
 
 
 class BrowserLoginResponse(BaseModel):

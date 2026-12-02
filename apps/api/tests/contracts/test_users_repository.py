@@ -512,17 +512,17 @@ class TestSettingsWrites:
         created = await repo.create(make_user())
         assert (await repo.get(created.id)).feature_flags is None
         assert await repo.set_feature_flag(created.id, FeatureFlag.CODE_MODE, False)
-        assert await repo.set_feature_flag(created.id, FeatureFlag.BROWSER_OBSCURA, True)
+        assert await repo.set_feature_flag(created.id, FeatureFlag.AGENT_LAB, True)
         assert (await repo.get(created.id)).feature_flags == {
             FeatureFlag.CODE_MODE: False,
-            FeatureFlag.BROWSER_OBSCURA: True,
+            FeatureFlag.AGENT_LAB: True,
         }
-        await repo.set_feature_flag(created.id, FeatureFlag.BROWSER_OBSCURA, False)
+        await repo.set_feature_flag(created.id, FeatureFlag.AGENT_LAB, False)
         assert (await repo.get(created.id)).feature_flags == {
             FeatureFlag.CODE_MODE: False,
-            FeatureFlag.BROWSER_OBSCURA: False,
+            FeatureFlag.AGENT_LAB: False,
         }
-        assert await repo.set_feature_flag("0" * 24, FeatureFlag.BROWSER_OBSCURA, True) is False
+        assert await repo.set_feature_flag("0" * 24, FeatureFlag.AGENT_LAB, True) is False
 
 
 class TestUserCounts:

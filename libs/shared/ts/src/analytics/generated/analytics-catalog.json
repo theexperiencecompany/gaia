@@ -1735,52 +1735,6 @@
       }
     },
     {
-      "event": "browser:engine_switched",
-      "class": "BrowserEngineSwitched",
-      "owner": "server",
-      "domain": "browser",
-      "description": "The agent moved an Obscura run to Chrome: the sites where the fast engine falls short.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "The agent moved an Obscura run to Chrome: the sites where the fast engine falls short.",
-        "properties": {
-          "reason": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Reason",
-            "type": "string"
-          },
-          "engine": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Engine",
-            "type": "string"
-          },
-          "host": {
-            "anyOf": [
-              {
-                "pattern": "^[^\\s@/]{1,253}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Host"
-          }
-        },
-        "required": [
-          "reason",
-          "engine"
-        ],
-        "title": "BrowserEngineSwitched",
-        "type": "object"
-      }
-    },
-    {
       "event": "browser:handoff_resolved",
       "class": "BrowserHandoffResolved",
       "owner": "server",
@@ -1879,30 +1833,17 @@
       "class": "BrowserTaskFinished",
       "owner": "server",
       "domain": "browser",
-      "description": "A browser run finished; captured at the end, never on start, so attempts never count as successes.",
+      "description": "The executor closed a browser it drove; captured once its result card shows, never on open.",
       "previous_names": [],
       "budget_per_user_day": 50,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A browser run finished; captured at the end, never on start, so attempts never count as successes.",
+        "description": "The executor closed a browser it drove; captured once its result card shows, never on open.",
         "properties": {
-          "status": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Status",
-            "type": "string"
-          },
-          "success": {
-            "title": "Success",
-            "type": "boolean"
-          },
           "steps": {
             "title": "Steps",
-            "type": "integer"
-          },
-          "actions": {
-            "title": "Actions",
             "type": "integer"
           },
           "duration_ms": {
@@ -1910,23 +1851,22 @@
             "type": "integer"
           },
           "source": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Source",
-            "type": "string"
-          },
-          "engine_fallback": {
-            "title": "Engine Fallback",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source"
           }
         },
         "required": [
-          "status",
-          "success",
           "steps",
-          "actions",
-          "duration_ms",
-          "source",
-          "engine_fallback"
+          "duration_ms"
         ],
         "title": "BrowserTaskFinished",
         "type": "object"
@@ -3133,18 +3073,13 @@
           "approvals": {
             "title": "Approvals",
             "type": "integer"
-          },
-          "browser_jobs": {
-            "title": "Browser Jobs",
-            "type": "integer"
           }
         },
         "required": [
           "executor_stopped",
           "pending_tasks",
           "subagents",
-          "approvals",
-          "browser_jobs"
+          "approvals"
         ],
         "title": "ChatWorkStopped",
         "type": "object"

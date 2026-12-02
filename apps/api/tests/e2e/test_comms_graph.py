@@ -42,12 +42,9 @@ from app.agents.context.tiers import AgentTier
 from app.constants.browser import HandoffStatus
 from app.models.agent_config import StepTurnRef
 from app.schemas.browser import NewHandoff
-from app.schemas.browser_job import BrowserJobStatus
 from app.services.browser.handoff import create_pending_handoff, get_handoff
-from app.services.browser.jobs import put_job_state, set_latest_job
 from app.utils.multimodal import extract_text_content
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
-from tests.browser_factories import make_browser_job_state
 from tests.e2e._harness.graph_run import (
     AGENT_NODE,
     REJECT_NODE,
@@ -94,10 +91,9 @@ class TestCommsToolSurface:
             # worker tier.
             "find_integrations",
             "search_public_workflows",
-            # What the user says to a browser task already running.
+            # What the user says to a browser step waiting on them.
             "browser_step_done",
             "stop_browser_task",
-            "tell_browser_task",
         ],
     )
     async def test_the_comms_tools_are_bound_from_the_start(self, tool: str):
@@ -196,16 +192,9 @@ class TestBrowserTaskReply:
         async with comms_graph(
             [call("browser_step_done", {}, call_id="b1"), "Carrying on."]
         ) as graph:
-            await set_latest_job("conv-browser", "job-1")
-            await put_job_state(
-                make_browser_job_state(
-                    "job-1", status=BrowserJobStatus.RUNNING, task="book a table"
-                )
-            )
             await create_pending_handoff(
                 "h1",
                 NewHandoff(
-                    job_id="job-1",
                     user_id="u-1",
                     conversation_id="conv-browser",
                     reason="Sign in to opentable.com",

@@ -116,7 +116,6 @@ UNCOVERED: dict[str, Gap] = {
     "short_link:reported": Gap.NOT_WRITTEN,
     "short_link:taken_down": Gap.NOT_WRITTEN,
     "bot:audio_transcribed": Gap.EXTERNAL_PROVIDER,
-    "browser:engine_switched": Gap.EXTERNAL_PROVIDER,
     "browser:handoff_resolved": Gap.EXTERNAL_PROVIDER,
     "browser:logins_imported": Gap.EXTERNAL_PROVIDER,
     "browser:task_finished": Gap.EXTERNAL_PROVIDER,

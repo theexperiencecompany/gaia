@@ -215,7 +215,6 @@ HIL_EXEMPT_TOOLS: frozenset[str] = frozenset(
         "cancel_executor",
         "browser_step_done",
         "stop_browser_task",
-        "tell_browser_task",
         "spawn_subagent",
         "approve",
         "revoke",

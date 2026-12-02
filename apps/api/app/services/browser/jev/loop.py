@@ -10,6 +10,7 @@ so a navigation that interrupts it cannot erase it.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 import json
 from time import perf_counter
@@ -83,9 +84,11 @@ from app.services.browser.ledger import (
     ModelCall,
     RunLedger,
 )
-from app.services.browser.run_contract import FlagFn
 from app.utils.url_safety import HTTP_SCHEMES
 from shared.py.wide_events import log
+
+#: Whether something is waiting (a stop, a user message); asked between Jev decisions.
+FlagFn = Callable[[], Awaitable[bool]]
 
 #: Why a burst ended, and what the agent is told about it.
 _Ending = tuple[JevStop, str]

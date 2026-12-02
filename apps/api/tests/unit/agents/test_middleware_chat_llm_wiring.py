@@ -22,7 +22,6 @@ from pydantic import Field
 
 from app.agents.middleware.accounting import LLMAccountingMiddleware
 from app.agents.middleware.browser_snapshots import BrowserSnapshotTrimMiddleware
-from app.agents.middleware.browser_toolset import BrowserToolsetMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
 from app.agents.middleware.factory import (
@@ -514,7 +513,6 @@ class TestExecutorStackComposition:
             WorkspaceCompactionMiddleware,
             MediaDescriptionMiddleware,
             LoopGuardMiddleware,
-            BrowserToolsetMiddleware,
             BrowserSnapshotTrimMiddleware,
         ]
 

@@ -1,4 +1,4 @@
-"""Stop a conversation's background work: the executor run, its inbox, subagents, approvals, browser jobs, replays.
+"""Stop a conversation's background work: the executor run, its inbox, subagents, approvals, replays.
 
 cancel_named_work cancels exactly the tasks it is given: a logged Stop's CancelWork
 names the work it covers, and the cancel_executor tool names the one task the user means.
@@ -12,13 +12,11 @@ from app.agents.core.background.executor_queue import decode_raw_item, parse_loc
 from app.agents.core.background.run_stop import request_stop
 from app.agents.core.background.running_registry import RunningSubagents, stop_stream
 from app.constants.agents import PLAYBOOK_REPLAY_STREAM_ID_PREFIX
-from app.constants.browser import BrowserStopOutcome
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.models.agent_models import RunningSubagent
 from app.models.work_cancel_models import WorkCancelled
-from app.services.browser.job_stop import stop_named_jobs, stop_run_jobs
 from app.services.hil.ledger_decide import cancel_ledger_approvals
 from shared.py.wide_events import log
 
@@ -40,13 +38,10 @@ async def cancel_named_work(
     running_task_id = parse_lock_value(lock_value)[1] if lock_value else None
     named = running_task_id is not None and running_task_id in task_ids
     subagents: list[RunningSubagent] = []
-    browser_jobs: dict[str, BrowserStopOutcome] = {}
     if named and lock_value is not None:
         subagents = (await _stop_running_executor(conversation_id, lock_value))[1]
-        browser_jobs = await stop_run_jobs(conversation_id)
-    # Detached work is logged under its own stream: a background subagent's, or a browser job's relay.
+    # Detached work is logged under its own stream: a background subagent's.
     subagents.extend(await RunningSubagents(conversation_id).stop_streams(task_ids))
-    browser_jobs.update(await stop_named_jobs(task_ids))
     replays = await _stop_named_replays(task_ids)
     # Only once a running named task is gone: closing first would let it ask again.
     approvals = await _close_approvals(conversation_id, user_id, approval_ids)
@@ -57,7 +52,6 @@ async def cancel_named_work(
         pending_task_ids=await inbox.discard(set(task_ids)),
         subagent_ids=[subagent.subagent_id for subagent in subagents],
         approval_ids=approvals,
-        browser_jobs=browser_jobs,
         replay_ids=replays,
     )
     await _settle(conversation_id, work, redirect)
@@ -124,5 +118,4 @@ async def _settle(conversation_id: str, work: WorkCancelled, redirect: str | Non
         pending=len(work.pending_task_ids),
         subagents=len(work.subagent_ids),
         approvals=len(work.approval_ids),
-        browser_jobs=len(work.browser_jobs),
     )

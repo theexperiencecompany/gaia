@@ -9,8 +9,11 @@ from app.db.repositories.bot_sessions import bot_session_repository
 from app.models.user_models import AuthenticatedUser
 from app.models.work_cancel_models import ConversationStopResponse, WorkCancelled
 from app.services.bot_service import BotService
-from app.services.browser.handoff import bot_chat_address
-from app.services.browser.job_stop import requester_chat, stop_chat_jobs
+from app.services.browser.handoff import (
+    bot_chat_address,
+    cancel_handoff,
+    get_pending_handoff_for_reply,
+)
 from app.services.conversation_stop_service import press_stop, stop_conversation
 
 
@@ -29,13 +32,16 @@ async def _session_conversation(
     return None if current is None else current.conversation_id
 
 
-async def _stop_runs_answering_to_dm(
+async def _stop_step_answering_to_dm(
     platform: str, user: AuthenticatedUser, *, is_dm: bool
 ) -> None:
-    """Stop the browser runs that answer to the user's DM: one started in a group sends its prompts there."""
-    requester = requester_chat(user.user_id, ConversationSource.coerce(platform)) if is_dm else None
-    if requester is not None:
-        await stop_chat_jobs(bot_chat_address(requester.source, requester.user_id), requester)
+    """Cancel the browser step that waits on the user's DM: one started in a group asks there."""
+    source = ConversationSource.coerce(platform)
+    if not is_dm or source is None:
+        return
+    handoff_id = await get_pending_handoff_for_reply(bot_chat_address(source, user.user_id))
+    if handoff_id is not None:
+        await cancel_handoff(handoff_id)
 
 
 async def stop_bot_session(
@@ -50,7 +56,7 @@ async def stop_bot_session(
     conversation_id = await _session_conversation(
         platform, platform_user_id, channel_id, is_dm=is_dm
     )
-    await _stop_runs_answering_to_dm(platform, user, is_dm=is_dm)
+    await _stop_step_answering_to_dm(platform, user, is_dm=is_dm)
     if conversation_id is None:
         return ConversationStopResponse(work=WorkCancelled())
     return await press_stop(conversation_id, user.user_id)
@@ -70,7 +76,7 @@ async def reset_bot_session(
     )
     # Work left running in a conversation the user has left keeps reporting into it.
     # Not press_stop: /new is its own action, counted as bot:session_reset.
-    await _stop_runs_answering_to_dm(platform, user, is_dm=is_dm)
+    await _stop_step_answering_to_dm(platform, user, is_dm=is_dm)
     if conversation_id is not None:
         await stop_conversation(conversation_id, user.user_id)
     return await BotService.reset_session(platform, platform_user_id, channel_id, user, is_dm=is_dm)

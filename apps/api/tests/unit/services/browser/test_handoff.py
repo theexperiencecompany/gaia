@@ -5,7 +5,7 @@ import asyncio
 import fakeredis.aioredis
 import pytest
 
-from app.constants.browser import EngineFailure, HandoffDecision, HandoffStatus
+from app.constants.browser import HandoffDecision, HandoffStatus
 from app.constants.chat import ConversationSource
 from app.schemas.browser import NewHandoff
 from app.services.browser import handoff as handoff_mod
@@ -36,7 +36,7 @@ async def test_the_first_decision_is_the_one_of_record(events: list[tuple[object
     """Card, chat reply and a stop can all reach one handoff; only the first decides it, and a late one hears that decision."""
     await handoff_mod.create_pending_handoff(
         "h1",
-        NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-1", reply_to="conv-1"),
+        NewHandoff(user_id=USER_ID, conversation_id="conv-1", reply_to="conv-1"),
     )
 
     first = await handoff_mod.resolve_handoff("h1", HandoffDecision.CANCEL, USER_ID, "first")
@@ -54,7 +54,7 @@ async def test_the_first_decision_is_the_one_of_record(events: list[tuple[object
 
 async def test_only_its_owner_decides_a_handoff() -> None:
     await handoff_mod.create_pending_handoff(
-        "h2", NewHandoff(job_id="job-1", user_id="owner", conversation_id="conv-2")
+        "h2", NewHandoff(user_id="owner", conversation_id="conv-2")
     )
 
     with pytest.raises(BrowserHandoffNotOwned, match="^Not authorized to resolve this handoff$"):
@@ -70,7 +70,7 @@ async def test_a_bare_continue_carries_no_note_and_a_bare_handoff_no_reason_or_a
     redis: fakeredis.aioredis.FakeRedis,
 ) -> None:
     await handoff_mod.create_pending_handoff(
-        "h2b", NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-2b")
+        "h2b", NewHandoff(user_id=USER_ID, conversation_id="conv-2b")
     )
     assert await redis.keys("browser:handoff:reply:*") == []
 
@@ -86,7 +86,7 @@ async def test_the_wait_wakes_on_the_decision_with_its_note_and_redirect() -> No
     """The waiting run is woken by the settle itself, an hour-long window notwithstanding, and gets the note it was sent with."""
     await handoff_mod.create_pending_handoff(
         "h3",
-        NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-3", reply_to="conv-3"),
+        NewHandoff(user_id=USER_ID, conversation_id="conv-3", reply_to="conv-3"),
     )
     waiter = asyncio.create_task(handoff_mod.await_handoff("h3", timeout_seconds=3600))
     await asyncio.sleep(0)
@@ -108,7 +108,7 @@ async def test_a_lapsed_wait_settles_timeout_and_a_later_decision_is_late() -> N
     """The run gave up; a continue now must not read as accepted, nor leave the chat looking paused."""
     await handoff_mod.create_pending_handoff(
         "h4",
-        NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-4", reply_to="conv-4"),
+        NewHandoff(user_id=USER_ID, conversation_id="conv-4", reply_to="conv-4"),
     )
 
     async with captured_wide_event() as event:
@@ -123,41 +123,36 @@ async def test_a_lapsed_wait_settles_timeout_and_a_later_decision_is_late() -> N
     assert await handoff_mod.get_pending_handoff_for_reply("conv-4") is None
 
 
-async def test_a_stop_and_a_lost_browser_settle_it_and_close_its_live_link() -> None:
+async def test_a_stop_settles_it_and_closes_its_live_link() -> None:
     """Settled, nobody is to act in that browser any more: its bot link stops opening it."""
     await handoff_mod.create_pending_handoff(
-        "h5", NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-5")
+        "h5", NewHandoff(user_id=USER_ID, conversation_id="conv-5")
     )
     code = await mint_live_code("sess-5", USER_ID, "h5")
-    await handoff_mod.create_pending_handoff(
-        "h6", NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-6")
-    )
 
     assert await handoff_mod.cancel_handoff("h5") is HandoffStatus.CANCELLED
-    assert await handoff_mod.fail_handoff("h6", EngineFailure.SESSION_GONE) is HandoffStatus.FAILED
     assert await resolve_live_code(code) is None
     async with captured_wide_event() as event:
-        outcome = await handoff_mod.await_handoff("h6", timeout_seconds=1)
-    assert (outcome.status, outcome.cause) == (HandoffStatus.FAILED, EngineFailure.SESSION_GONE)
+        outcome = await handoff_mod.await_handoff("h5", timeout_seconds=1)
+    assert outcome.status is HandoffStatus.CANCELLED
     # A decision, not a lapse: nothing timed out.
     assert event.get("warnings", []) == []
     # The decision of record stands against a later settle.
-    assert await handoff_mod.cancel_handoff("h6") is HandoffStatus.FAILED
+    assert (
+        await handoff_mod.resolve_handoff("h5", HandoffDecision.CONTINUE, USER_ID, None)
+        is HandoffStatus.CANCELLED
+    )
 
 
 async def test_settling_an_older_handoff_leaves_a_newer_ones_reply_address() -> None:
     """A bot address is shared by the user's runs: the older run ending must not deafen the newer one's prompt."""
     await handoff_mod.create_pending_handoff(
         "old",
-        NewHandoff(
-            job_id="job-1", user_id=USER_ID, conversation_id="conv-a", reply_to="telegram:user-1"
-        ),
+        NewHandoff(user_id=USER_ID, conversation_id="conv-a", reply_to="telegram:user-1"),
     )
     await handoff_mod.create_pending_handoff(
         "new",
-        NewHandoff(
-            job_id="job-1", user_id=USER_ID, conversation_id="conv-b", reply_to="telegram:user-1"
-        ),
+        NewHandoff(user_id=USER_ID, conversation_id="conv-b", reply_to="telegram:user-1"),
     )
 
     await handoff_mod.cancel_handoff("old")
@@ -174,7 +169,7 @@ async def test_everything_a_handoff_writes_lapses_with_the_job(
 ) -> None:
     await handoff_mod.create_pending_handoff(
         "h9",
-        NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-9", reply_to="conv-9"),
+        NewHandoff(user_id=USER_ID, conversation_id="conv-9", reply_to="conv-9"),
     )
     reply_ttl = await redis.ttl("browser:handoff:reply:conv-9")
 
@@ -214,7 +209,7 @@ async def test_a_handoff_that_was_never_stored_fails_loud(
         BrowserUnavailableError, match=r"^Could not persist handoff h8 \(storage unavailable\)\.$"
     ):
         await handoff_mod.create_pending_handoff(
-            "h8", NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-8")
+            "h8", NewHandoff(user_id=USER_ID, conversation_id="conv-8")
         )
 
 
@@ -223,7 +218,7 @@ async def test_a_decision_whose_marker_never_landed_fails_loud(
 ) -> None:
     """Told the decision was taken when it was never stored, the run would wait out its window."""
     await handoff_mod.create_pending_handoff(
-        "h10", NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-10")
+        "h10", NewHandoff(user_id=USER_ID, conversation_id="conv-10")
     )
 
     async def _write_fails(*_args: object, **_kwargs: object) -> bool:

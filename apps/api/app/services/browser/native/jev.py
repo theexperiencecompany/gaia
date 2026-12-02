@@ -10,8 +10,10 @@ from __future__ import annotations
 
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.run_stop import stop_requested
+from app.constants.browser import JEV_GOAL_QUOTES_A_NAME
 from app.constants.log_tags import LogTag
 from app.services.browser.captions import burst_caption
+from app.services.browser.jev.decision import literals
 from app.services.browser.jev.gateway import open_jev_client
 from app.services.browser.jev.loop import BurstContext, JevRunner
 from app.services.browser.jev.page import FinalStepWithheld, PageAction, WithholdFn
@@ -62,6 +64,9 @@ def _context(browser: NativeBrowser) -> BurstContext:
 
 async def fill(browser: NativeBrowser, goal: str, done_when: str) -> str:
     """Run one Jev burst on the current page, show it as one step card, and return Jev's report."""
+    if untagged := sorted(set(browser.secrets.names).intersection(literals(goal))):
+        # Jev would type the name itself: a goal names a secret only by its placeholder.
+        return JEV_GOAL_QUOTES_A_NAME.format(names=", ".join(untagged))
     if browser.jev_client is None:
         browser.jev_client = await browser.scope.enter_async_context(open_jev_client())
     runner = JevRunner(

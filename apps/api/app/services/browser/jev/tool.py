@@ -1,63 +1,14 @@
-"""Jev as a Browser-Use action: the agent hands it a single-page objective, Jev drives, the agent reads what it did.
+"""What a Jev burst looks like to the executor: its steps as card actions, and the report it reads.
 
-JEV_DESCRIPTION is the one statement of what Jev does and does not do; the
-agent's role, the docs and ARCHITECTURE.md point to it. The run starts with
-this action as the Agent's initial action, so the first burst costs no agent
-model call. The result the agent reads is written from the burst's own record:
-every action, where Jev ended and why, and that page's text.
+The report is written from the burst's own record: every action, where Jev
+ended and why, and that page's text.
 """
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Sequence
-from typing import Protocol
-
-from browser_use import Tools
-from browser_use.agent.views import ActionResult
-from pydantic import BaseModel, Field
-
-from app.constants.browser import (
-    JEV_GOAL_QUOTES_A_NAME,
-    JEV_REPORT_PAGE_TEXT_CHARS,
-    JevOperation,
-    JevStop,
-)
+from app.constants.browser import JEV_REPORT_PAGE_TEXT_CHARS, JevOperation, JevStop
 from app.schemas.browser import BrowserAction
-from app.services.browser.jev.decision import literals
 from app.services.browser.jev.loop import BurstResult, JevStep
-
-#: Emits one card for a finished burst: its caption source, and the page it ended on.
-BurstEmitFn = Callable[[list[BrowserAction], str, str], Awaitable[None]]
-#: Moves the run to the full browser, returning what the agent reads of the move.
-EngineGapFn = Callable[[], Awaitable[str]]
-
-
-class Bursts(Protocol):
-    """What the agent's jev action runs: one burst per goal, on the run's tab."""
-
-    async def burst(self, goal: str, done_when: str, start_url: str | None) -> BurstResult: ...
-
-
-#: Builds the burst runner, on the Agent's browser session, at the first burst.
-RunnerFactory = Callable[[], Bursts]
-
-JEV_ACTION = "jev"
-
-#: What Jev is, for the agent that calls it: the one place this is said.
-JEV_DESCRIPTION = (
-    "Hand Jev, the fast page operator, one single-page objective. Jev clicks, types, selects, "
-    "presses Enter, scrolls and waits (~1 s per step) on the page the browser is on, or on "
-    "start_url, and only goes forward: it never goes back and never opens an address. It stops "
-    "once done_when is visibly true on the page it is on, or when it is stuck, then reports "
-    "every action (with each clicked link's URL), why it stopped, and the visible text of the "
-    "page it ended on. Jev only operates controls: it cannot read, summarise, count or compare "
-    "content, and it does not move between pages you already know; do those yourself "
-    "(navigate, extract, find_elements). goal says what to do, self-contained, quoting every "
-    "value to type. done_when says what that one page shows once the goal is done (the page "
-    "says the form was sent; the results for the query are listed). When the browser is on a "
-    "blank tab, pass start_url. Never give Jev the same goal again after it made no progress "
-    "on it."
-)
 
 # Jev's steps as the Browser-Use actions the card and the thread already know how to name.
 _STEP_ACTION = {
@@ -105,19 +56,6 @@ _STOP_MEANING = {
         "user to approve it with browser_submit."
     ),
 }
-
-
-class JevParams(BaseModel):
-    goal: str = Field(
-        description="What Jev should achieve on one page, self-contained, with every value quoted."
-    )
-    done_when: str = Field(
-        description="What that page shows once the goal is done; all Jev judges DONE on."
-    )
-    start_url: str | None = Field(
-        default=None,
-        description="Open this page first; omit to start where the browser is (never a blank tab).",
-    )
 
 
 def step_action(step: JevStep) -> BrowserAction:
@@ -169,50 +107,3 @@ def report(result: BurstResult) -> str:
     else:
         lines.append("Actions: none.")
     return "\n".join([*lines, *_page_lines(result)])
-
-
-class JevDelegate:
-    """The agent's handle on Jev for one run: one runner, built at the first burst.
-
-    On an engine the run can leave, a burst whose own script hit a feature the
-    engine lacks moves the run to the full browser, as an engine that stopped
-    answering does: the page is not at fault, so nobody is asked what to do.
-    """
-
-    def __init__(
-        self,
-        *,
-        runner_for: RunnerFactory,
-        emit: BurstEmitFn,
-        on_engine_gap: EngineGapFn | None = None,
-        secret_names: Sequence[str] = (),
-    ) -> None:
-        self._runner_for = runner_for
-        self._emit = emit
-        self._on_engine_gap = on_engine_gap
-        self._secret_names = frozenset(secret_names)
-        self._runner: Bursts | None = None
-
-    async def run(self, params: JevParams) -> ActionResult:
-        if untagged := sorted(self._secret_names.intersection(literals(params.goal))):
-            # Jev would type the name itself: a goal names a secret only by its placeholder.
-            return ActionResult(error=JEV_GOAL_QUOTES_A_NAME.format(names=", ".join(untagged)))
-        if self._runner is None:
-            self._runner = self._runner_for()
-        result = await self._runner.burst(params.goal, params.done_when, params.start_url)
-        if result.steps:
-            await self._emit([step_action(step) for step in result.steps], result.url, result.title)
-        text = report(result)
-        if result.stop is JevStop.ENGINE_SCRIPT_ERROR and self._on_engine_gap is not None:
-            text = f"{text}\n{await self._on_engine_gap()}"
-        return ActionResult(extracted_content=text, long_term_memory=text)
-
-
-def register_jev(tools: Tools[None], delegate: JevDelegate) -> None:
-    """Register the jev action on the agent's tools."""
-
-    @tools.action(JEV_DESCRIPTION, param_model=JevParams)
-    async def jev(params: JevParams) -> ActionResult:
-        return await delegate.run(params)
-
-    del jev

@@ -1,16 +1,14 @@
-"""The agent's jev action: one card per burst that acted, and a report of what Jev did and saw."""
+"""What a Jev burst looks like to the executor: its steps as card actions, and the report it reads."""
 
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any
-from unittest.mock import AsyncMock
 
 import pytest
 
-from app.constants.browser import JEV_GOAL_QUOTES_A_NAME, JevOperation, JevStop
+from app.constants.browser import JevOperation, JevStop
 from app.services.browser.jev.loop import BurstResult, JevStep
-from app.services.browser.jev.tool import JevDelegate, JevParams, report
+from app.services.browser.jev.tool import report, step_action
 
 pytestmark = pytest.mark.unit
 
@@ -41,80 +39,6 @@ def _burst(stop: JevStop, *steps: JevStep) -> BurstResult:
     )
 
 
-class _Runner:
-    def __init__(self, *results: BurstResult) -> None:
-        self._results = list(results)
-        self.goals: list[str] = []
-        self.done_whens: list[str] = []
-        self.start_urls: list[str | None] = []
-
-    async def burst(self, goal: str, done_when: str, start_url: str | None) -> BurstResult:
-        self.goals.append(goal)
-        self.done_whens.append(done_when)
-        self.start_urls.append(start_url)
-        return self._results.pop(0)
-
-
-def _delegate(runner: _Runner) -> tuple[JevDelegate, list[Any]]:
-    emitted: list[Any] = []
-
-    async def _emit(actions: Any, url: str, title: str) -> None:
-        emitted.append((actions, url))
-
-    return JevDelegate(runner_for=lambda: runner, emit=_emit), emitted
-
-
-@pytest.mark.parametrize("movable", [True, False])
-async def test_a_script_the_engine_cannot_run_moves_the_run_where_it_can_move(
-    movable: bool,
-) -> None:
-    """On the fast engine a missing DOM feature is the engine's failure: the run moves, nobody is asked."""
-    moves: list[str] = []
-
-    async def _move() -> str:
-        moves.append("full browser")
-        return "Moving this task to the full browser."
-
-    delegate = JevDelegate(
-        runner_for=lambda: _Runner(_burst(JevStop.ENGINE_SCRIPT_ERROR)),
-        emit=AsyncMock(),
-        on_engine_gap=_move if movable else None,
-    )
-
-    result = await delegate.run(JevParams(goal="search", done_when="results show"))
-
-    assert moves == (["full browser"] if movable else [])
-    assert ("Moving this task to the full browser." in (result.extracted_content or "")) is movable
-
-
-async def test_a_goal_quoting_a_secrets_name_is_refused_before_jev_types_it() -> None:
-    """The agent re-goaled Jev with password "password": Jev would have typed the word itself."""
-    runner = _Runner(_burst(JevStop.DONE))
-    delegate = JevDelegate(
-        runner_for=lambda: runner, emit=AsyncMock(), secret_names=["password", "username"]
-    )
-
-    refused = await delegate.run(
-        JevParams(goal='log in as "username" with password "password"', done_when="signed in")
-    )
-    tagged = await delegate.run(
-        JevParams(goal="log in with <secret>password</secret>", done_when="signed in")
-    )
-
-    assert refused.error == JEV_GOAL_QUOTES_A_NAME.format(names="password, username")
-    assert runner.goals == ["log in with <secret>password</secret>"]
-    assert tagged.error is None
-
-
-async def test_a_burst_that_acted_gets_one_card_with_its_actions() -> None:
-    delegate, emitted = _delegate(_Runner(_burst(JevStop.DONE, _step(page_changed=True))))
-
-    await delegate.run(JevParams(goal="go next", done_when="next is open"))
-
-    [(actions, url)] = emitted
-    assert (len(actions), url) == (1, "https://site.test/b")
-
-
 def test_the_report_names_each_action_its_target_and_the_page_jev_ended_on() -> None:
     text = report(_burst(JevStop.DONE, _step(page_changed=True)))
 
@@ -123,19 +47,6 @@ def test_the_report_names_each_action_its_target_and_the_page_jev_ended_on() -> 
     assert "1. CLICK Next [#next-btn] -> https://site.test/b (page changed)" in text
     assert "Now on: B (https://site.test/b)" in text
     assert "visible text of B" in text
-
-
-async def test_the_agent_reads_the_report_now_and_keeps_it_for_later_steps() -> None:
-    runner = _Runner(_burst(JevStop.DONE, _step(page_changed=True)))
-    delegate, _ = _delegate(runner)
-
-    result = await delegate.run(
-        JevParams(goal="go next", done_when="next is open", start_url="https://site.test/a")
-    )
-
-    assert (runner.done_whens, runner.start_urls) == (["next is open"], ["https://site.test/a"])
-    expected = report(_burst(JevStop.DONE, _step(page_changed=True)))
-    assert (result.extracted_content, result.long_term_memory) == (expected, expected)
 
 
 @pytest.mark.parametrize(
@@ -163,14 +74,11 @@ async def test_the_agent_reads_the_report_now_and_keeps_it_for_later_steps() -> 
         ),
     ],
 )
-async def test_each_jev_step_is_shown_on_the_card_as_the_action_it_was(
+def test_each_jev_step_is_shown_on_the_card_as_the_action_it_was(
     step: JevStep, name: str, inputs: dict[str, str], target: str | None
 ) -> None:
-    delegate, emitted = _delegate(_Runner(_burst(JevStop.DONE, step)))
+    action = step_action(step)
 
-    await delegate.run(JevParams(goal="go", done_when="gone"))
-
-    [([action], _)] = emitted
     assert (action.name, action.inputs, action.target) == (name, inputs, target)
 
 

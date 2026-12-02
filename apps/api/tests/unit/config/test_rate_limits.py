@@ -190,7 +190,7 @@ class TestFeatureLimits:
         "integration_publish",
         "integration_clone",
         "imessage_registration",
-        "browser_task",
+        "browser_automation",
         "account_platform_connect",
     ]
 

@@ -32,7 +32,6 @@ from app.constants.bot import (
     GAIA_CLOUD_TELEGRAM_BOT_USERNAME,
     GAIA_CLOUD_WHATSAPP_NUMBER,
 )
-from app.constants.browser import BrowserAgentEffort
 from app.constants.email import BRIEF_SENDER, brief_sender
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.files import S3AddressingStyle
@@ -284,34 +283,9 @@ class Settings(BrowserHostSettings):
     # deepseek-v4-flash answers a URL/value prompt in ~1.5-5s with minimal
     # reasoning (measured 2026-09-22); forcing reasoning off made it return null.
     BROWSER_USE_JEV_TEXT_MODEL: str = "deepseek/deepseek-v4-flash-0731"
-    # The browser agent's model, the same for every user whatever their chat lane: it
-    # steers and signs off while Jev does the stepping. Served by OpenRouter.
-    BROWSER_AGENT_MODEL: str = "deepseek/deepseek-v4-flash-0731"
-    BROWSER_AGENT_REASONING_EFFORT: BrowserAgentEffort = "low"
-    # Browser-Use's flash mode: the agent writes only its memory and actions, no evaluation of
-    # its last step and no next goal or plan. Browser-Use turns it on only for its own trained
-    # model; on ours the agent stopped noticing it was looping (38 steps on GitHub's code page).
-    BROWSER_AGENT_FLASH_MODE: bool = False
-
-    # Hard limits — everything is bounded so no browser task can run away. The
-    # agent's step count is only Browser-Use's required backstop: a run ends on
-    # the agent's finish or its time and cost budgets.
-    BROWSER_USE_MAX_STEPS: int = 100
-    BROWSER_USE_MAX_ACTIONS_PER_STEP: int = 5
-    BROWSER_USE_TASK_TIMEOUT_SECONDS: int = 600
-    # How long a paused run waits for the user's handoff step (a login, a CAPTCHA).
-    # The one source: the job deadline, its TTLs and the relay's wait all derive
-    # from it (job_lifetime.py); resolving sooner resumes at once.
+    # How long a browser step handed to the user (a login, a CAPTCHA) waits for them.
+    # The handoff's keys and live-view codes derive from it; resolving sooner resumes at once.
     BROWSER_USE_HANDOFF_TIMEOUT_SECONDS: int = 600
-    # Active work budget for a single step. A handoff waits after its step ends,
-    # outside this budget, so a step is never killed while the user completes one.
-    BROWSER_USE_STEP_TIMEOUT_SECONDS: int = 180
-    # Stream per-step screenshots into the chat card / bot messages.
-    BROWSER_USE_STREAM_SCREENSHOTS: bool = True
-
-    # There is no automatic CAPTCHA solver: when set, the agent gets an action to
-    # hand a CAPTCHA to the user, who solves it in live-view before it continues.
-    BROWSER_USE_SOLVE_CAPTCHA: bool = True
 
     # --- Browser host (gaia-browser-host, our own low-RAM Chromium host) ---
 

@@ -24,9 +24,6 @@ class FeatureFlag(StrEnum):
     CODE_MODE = "CODE_MODE"
     TRIGGER_GATES = "TRIGGER_GATES"
     AGENT_LAB = "AGENT_LAB"
-    BROWSER_OBSCURA = "BROWSER_OBSCURA"
-    BROWSER_JEV = "BROWSER_JEV"
-    BROWSER_NATIVE = "BROWSER_NATIVE"
 
 
 # A separate boolean flag, not a value of the rollout flag: stored choices beat the
@@ -38,7 +35,7 @@ KILL_SWITCH_REASON = "Paused for everyone while we fix a problem. Your choice is
 
 
 def kill_switch_key(flag: FeatureFlag) -> str:
-    """Return the dashboard key that forces a user-facing flag off for everyone (BROWSER_OBSCURA_KILL)."""
+    """Return the dashboard key that forces a user-facing flag off for everyone (<FLAG>_KILL)."""
     return f"{flag.value}{KILL_SWITCH_SUFFIX}"
 
 
@@ -90,51 +87,5 @@ FEATURE_FLAGS: dict[FeatureFlag, FlagSpec] = {
             "(see ENABLE_AGENT_LAB)."
         ),
         default=lambda: settings.ENABLE_AGENT_LAB,
-    ),
-    FeatureFlag.BROWSER_OBSCURA: FlagSpec(
-        description=(
-            "Browser tasks run on the self-hosted Obscura engine instead of Chrome; "
-            "a task Obscura cannot finish falls back to Chrome."
-        ),
-        default=lambda: False,
-        user_toggle=UserToggle(
-            label="Obscura browser engine",
-            description=(
-                "Run browser tasks on Obscura, a lighter self-hosted engine. It may "
-                "break on some sites; when it does, GAIA falls back to Chrome."
-            ),
-            stage=FeatureStage.EXPERIMENTAL,
-        ),
-    ),
-    FeatureFlag.BROWSER_JEV: FlagSpec(
-        description=(
-            "Browser tasks hand single-page objectives to Jev, the fast page operator, "
-            "with its burst as the run's first action; off runs the Browser-Use agent alone."
-        ),
-        default=lambda: False,
-        user_toggle=UserToggle(
-            label="Jev page operator",
-            description=(
-                "Let Jev, a faster page operator, fill forms and click through pages during "
-                "browser tasks. It may misread some pages."
-            ),
-            stage=FeatureStage.EXPERIMENTAL,
-        ),
-    ),
-    FeatureFlag.BROWSER_NATIVE: FlagSpec(
-        description=(
-            "The executor drives the browser itself (open, snapshot, act by element, Jev for "
-            "single-page fills), with memory and the conversation in its own context; off hands "
-            "a written brief to the Browser-Use agent in the worker."
-        ),
-        default=lambda: False,
-        user_toggle=UserToggle(
-            label="GAIA drives the browser",
-            description=(
-                "GAIA works the browser step by step itself instead of handing the task to a "
-                "separate browser agent. Final submits, payments and deletes still ask you first."
-            ),
-            stage=FeatureStage.EXPERIMENTAL,
-        ),
     ),
 }

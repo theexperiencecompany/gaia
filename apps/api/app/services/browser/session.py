@@ -38,17 +38,9 @@ from app.utils.sites import host_of
 from shared.py.wide_events import log
 
 
-def hosts_for(engine: BrowserEngine) -> tuple[str, str | None]:
-    """Return the host a run that wants engine opens on, and the Chrome host behind it.
-
-    BROWSER_FALLBACK_HOST_URL, when set, is a Chrome host. BROWSER_HOST_URL is the
-    primary, whichever engine it runs; its sessions report that engine. Chrome is
-    the default engine, Obscura an opt-in one.
-    """
-    chrome_host = settings.BROWSER_FALLBACK_HOST_URL
-    if engine is BrowserEngine.OBSCURA:
-        return settings.BROWSER_HOST_URL, chrome_host
-    return chrome_host or settings.BROWSER_HOST_URL, None
+def chrome_host_url() -> str:
+    """Return the Chrome host a browser opens on: BROWSER_FALLBACK_HOST_URL when set, else the primary host."""
+    return settings.BROWSER_FALLBACK_HOST_URL or settings.BROWSER_HOST_URL
 
 
 @dataclass(slots=True)
