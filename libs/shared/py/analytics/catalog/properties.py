@@ -21,10 +21,10 @@ class IdKind:
 ObjectIdStr = Annotated[str, StringConstraints(pattern=r"^[0-9a-fA-F]{24}$"), IdKind("object_id")]
 
 #: A machine identifier: a uuid, a slug, a tool name, a flag key, an OpenRouter alias
-#: ("~vendor/model-latest"). No whitespace, no "@".
+#: ("~vendor/model-latest"), a base64 platform message id ("wamid.HBg...AA="). No whitespace, no "@".
 Identifier = Annotated[
     str,
-    StringConstraints(pattern=r"^[A-Za-z0-9_.:/#+~\-]{1,256}$"),
+    StringConstraints(pattern=r"^[A-Za-z0-9_.:/#+~=\-]{1,256}$"),
     IdKind("identifier"),
 ]
 
@@ -32,7 +32,7 @@ Identifier = Annotated[
 #: ("@cf/vendor/model"). "@" is legal only first, so an email still fails.
 ModelId = Annotated[
     str,
-    StringConstraints(pattern=r"^@?[A-Za-z0-9_.:/#+~\-]{1,256}$"),
+    StringConstraints(pattern=r"^@?[A-Za-z0-9_.:/#+~=\-]{1,256}$"),
     IdKind("model_id"),
 ]
 
