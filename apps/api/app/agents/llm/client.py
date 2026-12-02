@@ -3,6 +3,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import cache, partial
+import hashlib
 import time
 from typing import Any, Literal, TypedDict, TypeVar, cast
 from urllib.parse import urlparse
@@ -86,7 +87,10 @@ from app.constants.llm import (
     MODEL_KWARGS_FIELD_ID,
     OLLAMA_PLACEHOLDER_API_KEY,
     OPENAI_MAX_OUTPUT_TOKENS,
+    OPENAI_PROMPT_CACHE_KEY_MAX_CHARS,
     OPENAI_REASONING_EFFORT,
+    OPENCODE_HOST,
+    OPENCODE_SESSION_HEADER,
     OPENROUTER_APP_CATEGORIES,
     OPENROUTER_APP_TITLE,
     OPENROUTER_DEV_APP_TITLE,
@@ -1145,6 +1149,43 @@ def _is_openai_wire(runnable: Runnable) -> bool:
     return _is_default_or_host(base, "api.openai.com")
 
 
+def _is_opencode_wire(runnable: Runnable) -> bool:
+    """Whether runnable calls OpenCode's gateway, which routes a request only by its session header."""
+    client = _wire_client(runnable)
+    return (
+        isinstance(client, ChatOpenAI)
+        and urlparse(str(client.openai_api_base or "")).hostname == OPENCODE_HOST
+    )
+
+
+def _fit_openai_cache_key(key: str) -> str:
+    """Return key, or its sha256 hex digest (64 characters) when OpenAI's limit would reject it.
+
+    A digest of the same key is the same digest, so the chain still lands on one cache.
+    """
+    if len(key) <= OPENAI_PROMPT_CACHE_KEY_MAX_CHARS:
+        return key
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def bind_sticky_session(runnable: Runnable, key: str | None) -> Runnable:
+    """Bind key as the sticky-routing session in the one form runnable's endpoint speaks; unchanged when it speaks none.
+
+    Bound, not passed in config: a config value is dropped before the wire, a bind
+    survives bind_tools. Each form goes only to the client that understands it:
+    any other endpoint rejects the unknown field and fails the call.
+    """
+    if not key:
+        return runnable
+    if _is_openrouter_wire(runnable):
+        return runnable.bind(session_id=key)
+    if _is_openai_wire(runnable):
+        return runnable.bind(prompt_cache_key=_fit_openai_cache_key(key))
+    if _is_opencode_wire(runnable):
+        return runnable.bind(extra_headers={OPENCODE_SESSION_HEADER: key})
+    return runnable
+
+
 def _primary_leg(
     label: str, provider: LLMProviderName | None, primary: Runnable
 ) -> dict[str, object]:
@@ -1204,9 +1245,6 @@ def _resolve_fallback(
 
     Re-raises primary_error when no fallback is available.
     """
-    # ``session_id`` is BOUND, not passed in config: the config value is dropped before
-    # the wire, while a bind survives bind_tools. Only onto an OpenRouter-wire fallback --
-    # Google's client rejects unknown kwargs and would raise on the outage path itself.
     resolved = _materialize_fallback(fallback)
     leg = _primary_leg(label, provider, primary)
     if resolved is None:
@@ -1223,8 +1261,7 @@ def _resolve_fallback(
         **failed_call_fields(primary_error),
     )
     requested = _requested_model(resolved)
-    if session_id and _is_openrouter_wire(resolved):
-        resolved = resolved.bind(session_id=session_id)
+    resolved = bind_sticky_session(resolved, session_id)
     return with_llm_retry(resolved), requested, resolved
 
 
@@ -2040,10 +2077,7 @@ def _structured_runnable(
         options.use, temperature=options.temperature, reasoning=options.reasoning, exclude=exclude
     )
     structured = structured_runnable(model, schema, held=options.schema_held)
-    session_id = _sticky_session_id(config, auxiliary=True)
-    if session_id and _is_openrouter_wire(structured):
-        structured = structured.bind(session_id=session_id)
-    return structured
+    return bind_sticky_session(structured, _sticky_session_id(config, auxiliary=True))
 
 
 def _structured_fallback(

@@ -7,7 +7,6 @@ Type/lint errors here are expected: adapted from an external library.
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 import dataclasses
-import hashlib
 import math
 from typing import Any, cast
 
@@ -43,9 +42,8 @@ from pydantic import TypeAdapter
 from app.agents.core.outcome_review import leaves_a_todo_asleep, outcome_unbacked
 from app.agents.llm.client import (
     LLMInvokeOptions,
-    _is_openai_wire,
-    _is_openrouter_wire,
     ainvoke_llm,
+    bind_sticky_session,
     invoke_llm,
 )
 from app.agents.llm.lane import ModelLane
@@ -68,7 +66,6 @@ from app.constants.llm import (
     COMPLETION_NUDGE_MESSAGE,
     LANE_FIELD_ID,
     MAX_COMPLETION_NUDGES,
-    OPENAI_PROMPT_CACHE_KEY_MAX_CHARS,
     RECURSION_WRAPUP_MIN_STEPS,
     RECURSION_WRAPUP_REMAINING_FRACTION,
 )
@@ -181,24 +178,7 @@ def _bind_session_id(
     byte-identical resend of comms' own request still hit 99.9% seconds later.
     """
     # Must run AFTER bind_tools, which rebuilds the runnable and drops outer bindings.
-    # Each key goes only to the client that speaks it, judged by the real client rather
-    # than the configured provider: any other endpoint rejects it and fails the call.
-    key = _agent_sticky_key(model_configurations, agent_name)
-    if key and _is_openrouter_wire(llm_with_tools):
-        return llm_with_tools.bind(session_id=key)
-    if key and _is_openai_wire(llm_with_tools):
-        return llm_with_tools.bind(prompt_cache_key=_fit_openai_cache_key(key))
-    return llm_with_tools
-
-
-def _fit_openai_cache_key(key: str) -> str:
-    """Return key, or its sha256 hex digest (64 characters) when OpenAI's limit would reject it.
-
-    A digest of the same key is the same digest, so the chain still lands on one cache.
-    """
-    if len(key) <= OPENAI_PROMPT_CACHE_KEY_MAX_CHARS:
-        return key
-    return hashlib.sha256(key.encode()).hexdigest()
+    return bind_sticky_session(llm_with_tools, _agent_sticky_key(model_configurations, agent_name))
 
 
 def _agent_sticky_key(

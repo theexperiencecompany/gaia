@@ -1212,6 +1212,23 @@ class TestBindSessionId:
         assert isinstance(bound, RunnableBinding)
         assert "session_id" not in bound.kwargs
 
+    @pytest.mark.regression
+    def test_an_opencode_client_gets_the_sticky_key_as_its_session_header(self) -> None:
+        """OpenCode's gateway 400s MissingSessionID on a request without x-opencode-session."""
+        opencode = ChatOpenAI(
+            model="deepseek-v4.1-flash",
+            api_key=SecretStr("sk-test"),
+            base_url="https://opencode.ai/zen/go/v1",
+        ).bind_tools([])
+
+        bound = _bind_session_id(
+            opencode, {"provider": LLMProviderName.CUSTOM, "session_id": "conv-1"}, "executor_agent"
+        )
+
+        assert isinstance(bound, RunnableBinding)
+        assert bound.kwargs["extra_headers"] == {"x-opencode-session": "conv-1-executor_agent"}
+        assert "prompt_cache_key" not in bound.kwargs
+
     @pytest.mark.asyncio
     @pytest.mark.parametrize("agent", ["comms_agent", "executor_agent"])
     async def test_a_real_model_call_carries_the_agent_s_own_key(self, agent: str) -> None:
