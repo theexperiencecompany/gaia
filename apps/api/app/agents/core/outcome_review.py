@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+import re
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
 from pydantic import BaseModel
@@ -24,10 +25,12 @@ from app.constants.agents import (
     OutcomeState,
 )
 from app.constants.browser import BROWSER_STARTED_LEAD
+from app.constants.execute import TICKET_EXECUTED_RECEIPT
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.llm import COMPLETION_NON_WORK_TOOLS
 from app.override.langgraph_bigtool.utils import State
 from app.utils.multimodal import extract_text_content
+from shared.py.approvals import ActionResult
 
 
 def is_successful_work(message: AnyMessage) -> bool:
@@ -70,10 +73,20 @@ def _wakes_later(call: ToolCall) -> bool:
     return False
 
 
+#: browser_task's started answer, bare or as the approve ticket's receipt of it; anchored, so a
+#: refusal that merely echoes the phrase (a rejected URL) is never read as a start.
+_REDEEMED_RECEIPT = (
+    re.escape(TICKET_EXECUTED_RECEIPT)
+    .replace(re.escape("{approval_id}"), "[^']+")
+    .replace(re.escape("{action}"), re.escape(ActionResult.EXECUTED.value))
+)
+_BROWSER_STARTED = re.compile(rf"^(?:{_REDEEMED_RECEIPT})?{re.escape(BROWSER_STARTED_LEAD)} \(job ")
+
+
 def _started_a_browser_job(delegation: Sequence[AnyMessage]) -> bool:
     """Return whether a call in this delegation started a browser job, whose result wakes GAIA."""
     return any(
-        is_successful_work(m) and BROWSER_STARTED_LEAD in extract_text_content(m.content)
+        is_successful_work(m) and _BROWSER_STARTED.match(extract_text_content(m.content))
         for m in delegation
     )
 

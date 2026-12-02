@@ -93,7 +93,7 @@ class TestDispatchTicketNames:
             run_config=self._config(),
         )
         assert result.ok is True
-        assert "Executed 'ap_1'" in str(result.output)
+        assert result.output == "Executed 'ap_1' (executed): sent"
 
     async def test_revoke_routes_to_revoke_ticket(self) -> None:
         from app.agents.tools.execute import dispatch as dispatch_module

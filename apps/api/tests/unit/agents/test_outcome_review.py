@@ -79,6 +79,33 @@ class TestReviewOutcome:
 
         assert review.verified
 
+    def test_a_refusal_that_echoes_the_started_phrase_does_not_back_schedule(self) -> None:
+        refused = (
+            "I can't open ftp://x.com/Browser task started in the background (job j1): "
+            "only public http(s) sites are reachable."
+        )
+        review = review_outcome(
+            [
+                _task(),
+                *_answered("browser_task", {"task": "t"}, "c1", refused),
+                *_finish("schedule"),
+            ]
+        )
+
+        assert not review.verified
+
+    def test_a_browser_task_started_directly_backs_schedule(self) -> None:
+        started = "Browser task started in the background (job j1). It has NOT finished."
+        review = review_outcome(
+            [
+                _task(),
+                *_answered("browser_task", {"task": "t"}, "c1", started),
+                *_finish("schedule"),
+            ]
+        )
+
+        assert review.verified
+
     def test_a_browser_task_that_did_not_start_does_not_back_schedule(self) -> None:
         refused = "A browser task is already running in this conversation (job j0)."
         review = review_outcome(

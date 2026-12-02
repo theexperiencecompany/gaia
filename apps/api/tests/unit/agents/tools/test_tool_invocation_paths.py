@@ -412,7 +412,9 @@ async def structured(query: str) -> dict[str, str]:
 EXECUTE_CALL: RunnableConfig = {"configurable": {"execute_call_id": "call_exec"}}
 
 
+@pytest.mark.regression
 async def test_bare_args_to_a_tool_that_takes_its_call_id_run_under_the_execute_call() -> None:
+    """Regression: every approved browser_task failed with 'must always be invoked with a full model ToolCall'."""
     assert await invoke_tool(start_job, {"task": "login"}, EXECUTE_CALL) == "login under call_exec"
 
 
