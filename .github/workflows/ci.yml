@@ -400,6 +400,7 @@ jobs:
       # Tag-pinned so CI and `mise install` (mise.toml [tools]) run one binary.
       - name: Install ratchet
         if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-node'], 'ci:guidance-lint')
+        shell: bash
         env:
           RATCHET_VERSION: v0.1.4
         run: |
