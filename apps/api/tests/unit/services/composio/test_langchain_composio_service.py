@@ -198,7 +198,7 @@ class TestReservedKeywordArguments:
 
 
 # Dropbox declares its team-member header as an argument; a hyphen is not legal in a Python name.
-HEADER_ARGUMENT_INPUT = {
+HEADER_ARGUMENT_INPUT: dict[str, Any] = {
     "type": "object",
     "title": "AddFilePropertiesRequest",
     "properties": {
@@ -247,8 +247,30 @@ class TestNonIdentifierArguments:
         assert isinstance(args_schema, type)
         assert issubclass(args_schema, BaseModel)
 
+        assert sorted(args_schema.model_json_schema()["required"]) == [
+            "Dropbox_API_Select_User",
+            "path",
+        ]
         with pytest.raises(ValidationError, match="Dropbox_API_Select_User"):
             args_schema.model_validate({"path": "/a.txt"})
+
+    @pytest.mark.parametrize(
+        ("composio_name", "offered"),
+        [("$top", "top"), ("X-Request-Id", "X_Request_Id"), ("filter.", "filter")],
+    )
+    def test_a_name_with_illegal_edges_is_offered_without_them(
+        self, composio_name: str, offered: str
+    ) -> None:
+        schema = {
+            "type": "object",
+            "title": "ListRequest",
+            "properties": {composio_name: {"type": "string"}},
+        }
+        tool = make_composio_tool().model_copy(update={"input_parameters": schema})
+
+        assert set(LangchainProvider().wrap_tool(tool, lambda slug, arguments: {}).args) == {
+            offered
+        }
 
     def test_a_renamed_argument_colliding_with_a_real_one_fails_loudly(self) -> None:
         schema = copy.deepcopy(HEADER_ARGUMENT_INPUT)
