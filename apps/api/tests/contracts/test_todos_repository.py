@@ -1053,6 +1053,14 @@ class TestTodosRepository(UserScopedRepositoryContract):
         assert stored.inbox_desk.processed_at == {"acct_a": 200, "acct_b": 70}
         assert stored.inbox_desk.asked == first
 
+    async def test_a_desk_write_with_nothing_to_record_is_refused(self, repo, make_doc):
+        with pytest.raises(ValueError) as refused:
+            await repo.record_inbox_desk_progress(
+                "desk-1", user_id="user-1", processed_at={}, asked={}
+            )
+
+        assert str(refused.value) == "record_inbox_desk_progress needs a cursor or an ask to record"
+
     async def test_only_an_inbox_desk_records_desk_progress(self, repo, make_doc):
         todo = await repo.create(make_doc())
 

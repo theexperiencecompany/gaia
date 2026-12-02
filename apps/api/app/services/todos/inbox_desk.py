@@ -117,7 +117,7 @@ async def _with_asked_once_carried(desk: TodoDocument) -> TodoDocument:
     """Carry the questions an older desk noted on its canvas "Asked once:" line into its Desk state."""
     if desk.inbox_desk is not None and desk.inbox_desk.asked:
         return desk
-    line = _ASKED_ONCE_LINE.search(desk.canvas_content or "")
+    line = _ASKED_ONCE_LINE.search(desk.canvas_content) if desk.canvas_content else None
     if line is None:
         return desk
     asked = {

@@ -36,7 +36,15 @@ async def record_inbox_desk_progress(
         return f"Not recorded: {', '.join(bad)} is not a Gmail account id."
     if not accounts and asked is None:
         return "Not recorded: give processed_at, asked or both."
-    today = datetime.now(UTC).date().isoformat()
+    now = datetime.now(UTC)
+    # A cursor only moves forward, so one past now (milliseconds, say) would freeze the account.
+    if bad_times := [
+        f"{account}: {seconds}"
+        for account, seconds in accounts.items()
+        if not 0 <= seconds <= now.timestamp()
+    ]:
+        return f"Not recorded: {', '.join(bad_times)} is not a past time in Unix seconds."
+    today = now.date().isoformat()
     recorded = await todo_repository.record_inbox_desk_progress(
         todo_id,
         user_id=get_user_id(config),

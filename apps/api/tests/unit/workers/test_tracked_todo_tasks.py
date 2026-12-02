@@ -926,6 +926,16 @@ class TestDeliveryContractInThePrompt:
         )
         assert "- asked once: nothing yet" in prompt
 
+    def test_every_account_cursor_is_listed_in_account_order(self) -> None:
+        desk = ExternalRef(source=ExternalRefSource.INBOX_DESK, id="gmail")
+        state = {"processed_at": {"acct_b": 1796182412, "acct_a": 1796100000}}
+
+        prompt = _prompt(_doc(external_ref=desk, inbox_desk=state))
+
+        assert (
+            "- last processed time, by account: acct_a: 1796100000, acct_b: 1796182412\n"
+        ) in prompt
+
     def test_only_the_desk_is_given_a_desk_state(self) -> None:
         assert todo_prompts.INBOX_DESK_STATE_LABEL not in _prompt(_doc())
 

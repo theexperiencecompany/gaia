@@ -91,7 +91,9 @@ def inbox_desk_state(doc: TodoDocument) -> str | None:
         )
         or "none yet"
     )
+    # pragma: no mutate start — InboxDeskAsk has one member, so the separator never shows yet
     asked = ", ".join(f"{ask} {day}" for ask, day in sorted(state.asked.items())) or "nothing yet"
+    # pragma: no mutate end
     return (
         f"{INBOX_DESK_STATE_LABEL}\n- last processed time, by account: {processed}\n"
         f"- asked once: {asked}"

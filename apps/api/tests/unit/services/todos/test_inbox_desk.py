@@ -444,6 +444,13 @@ def _note_writes() -> AsyncMock:
     return writes
 
 
+def _progress_writes() -> AsyncMock:
+    """Return the desk-state write the stored fixture patched in."""
+    writes = todo_repository.record_inbox_desk_progress
+    assert isinstance(writes, AsyncMock)
+    return writes
+
+
 OLD_DESK_CANVAS = starting_canvas(INBOX_DESK_TITLE, [INBOX_DESK_DELIVERY_RULE])
 
 
@@ -620,7 +627,27 @@ async def test_an_older_desks_asked_once_line_moves_into_its_desk_state_once(
     await inbox_desk.with_desk_notes(ready)
 
     assert ready.inbox_desk == InboxDeskState(asked={InboxDeskAsk.TODOS: "2026-11-28"})
-    assert todo_repository.record_inbox_desk_progress.await_count == 1
+    _progress_writes().assert_awaited_once_with(
+        DESK_ID, user_id=USER_ID, processed_at={}, asked={InboxDeskAsk.TODOS: "2026-11-28"}
+    )
+
+
+async def test_a_desk_gone_while_its_asked_questions_are_carried_fails_loud(
+    stored: dict[str, TodoDocument],
+) -> None:
+    canvas = OLD_DESK_CANVAS.replace(
+        "## Current State\n", "## Current State\n- Asked once: todos 2026-11-28.\n"
+    )
+    stored[DESK_ID] = _desk(canvas_content=canvas, updated_at=STAMP)
+    _progress_writes().side_effect = None
+    _progress_writes().return_value = None
+
+    with pytest.raises(LookupError) as gone:
+        await inbox_desk.with_desk_notes(stored[DESK_ID])
+
+    assert str(gone.value) == (
+        f"Inbox desk {DESK_ID} vanished while its asked questions were carried"
+    )
 
 
 @pytest.mark.parametrize(
