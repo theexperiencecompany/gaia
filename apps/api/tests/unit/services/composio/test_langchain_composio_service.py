@@ -281,6 +281,46 @@ class TestNonIdentifierArguments:
             LangchainProvider().wrap_tool(tool, lambda slug, arguments: {})
 
 
+def _tool_with_argument(slug: str, argument: str) -> Any:
+    schema = {
+        "type": "object",
+        "title": f"{slug.title()}Request",
+        "properties": {argument: {"type": "string"}, "path": {"type": "string"}},
+    }
+    return make_composio_tool(slug=slug).model_copy(update={"input_parameters": schema})
+
+
+class TestOneUnwrappableToolLeavesItsToolkitLoaded:
+    """After #2054, one tool whose argument has no Python name raised while the toolkit loaded, taking every tool down."""
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize("argument", ["1st-page", "2fa_code"], ids=["renamed", "unchanged"])
+    def test_the_rest_of_the_toolkit_loads_and_the_tool_is_named_in_one_error(
+        self, argument: str
+    ) -> None:
+        good = _tool_with_argument("DROPBOX_LIST_FOLDER", "Dropbox-API-Select-User")
+        bad = _tool_with_argument("DROPBOX_GET_PAGE", argument)
+
+        with patch(f"{MODULE}.log") as log_seam:
+            wrapped = LangchainProvider().wrap_tools([bad, good], lambda slug, arguments: {})
+
+        assert [t.name for t in wrapped] == ["DROPBOX_LIST_FOLDER"]
+        log_seam.error.assert_called_once()
+        fields = log_seam.error.call_args.kwargs
+        assert (fields["tool_slug"], fields["toolkit"]) == ("DROPBOX_GET_PAGE", "gmail")
+        assert repr(argument) in fields["reason"]
+
+    def test_a_colliding_argument_leaves_only_its_own_tool_out(self) -> None:
+        good = _tool_with_argument("DROPBOX_LIST_FOLDER", "path_rs")
+        bad = _tool_with_argument("DROPBOX_GET_PAGE", "path!")
+
+        with patch(f"{MODULE}.log") as log_seam:
+            wrapped = LangchainProvider().wrap_tools([good, bad], lambda slug, arguments: {})
+
+        assert [t.name for t in wrapped] == ["DROPBOX_LIST_FOLDER"]
+        assert "'path!'" in log_seam.error.call_args.kwargs["reason"]
+
+
 class TestWhatTheWrapperForwardsAndRecords:
     def _action_func(self, execute_tool: Any) -> Any:
         return LangchainProvider()._wrap_action(
