@@ -83,7 +83,7 @@ class TestApiGenerateImage:
                 "app.services.image_service.do_prompt_no_stream",
                 new_callable=AsyncMock,
                 return_value=PromptResponse(response="enhanced artistic sunset"),
-            ),
+            ) as refine,
             patch(
                 "app.services.image_service.generate_image",
                 new_callable=AsyncMock,
@@ -96,6 +96,8 @@ class TestApiGenerateImage:
         ):
             result = await api_generate_image("sunset", "user-1", improve_prompt=True)
 
+        assert "sunset" in refine.call_args.kwargs["prompt"]
+        assert refine.call_args.kwargs["user_id"] == "user-1"
         assert result.url == "https://cdn.example.com/image.png"
         assert result.prompt == "sunset"
         assert result.improved_prompt is not None

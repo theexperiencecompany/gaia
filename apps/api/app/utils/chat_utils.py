@@ -42,8 +42,9 @@ async def _generate_description_from_message(
     last_message: MessageDict | None,
     selectedTool: str | None,
     selectedWorkflow: SelectedWorkflowData | None,
+    user_id: str,
 ) -> str:
-    """Generate a conversation description from message context."""
+    """Generate a conversation description from message context, metered to user_id."""
     user_message = (
         _TurnContent.model_validate(last_message).content
         if last_message
@@ -59,6 +60,7 @@ async def _generate_description_from_message(
                 selectedTool=selectedTool,
                 workflow_context=workflow_context,
             ),
+            user_id=user_id,
         )
 
         return response.response.replace('"', "").strip()
@@ -81,7 +83,7 @@ async def generate_and_update_description(
 ) -> str:
     """Generate a description for an existing conversation and update it."""
     description = await _generate_description_from_message(
-        last_message, selectedTool, selectedWorkflow
+        last_message, selectedTool, selectedWorkflow, user.user_id
     )
 
     try:
@@ -99,13 +101,15 @@ async def generate_and_update_description(
 
 async def do_prompt_no_stream(
     prompt: str,
+    *,
+    user_id: str,
     system_prompt: str | None = None,
 ) -> PromptResponse:
-    """Execute a single LLM prompt without streaming; returns the AI's reply."""
+    """Execute a single LLM prompt without streaming, metered to user_id; returns the AI's reply."""
     messages: list[AnyMessage] = [SystemMessage(content=system_prompt)] if system_prompt else []
     messages.append(HumanMessage(content=prompt))
 
-    response = await chatbot(messages)
+    response = await chatbot(messages, user_id=user_id)
 
     # BaseMessage.text handles both plain-string and list-of-blocks content uniformly.
     ai_message = _ChatbotReply.model_validate(response).messages[0]
