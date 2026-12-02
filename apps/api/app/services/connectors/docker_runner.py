@@ -457,10 +457,7 @@ def _install_rules(request: RunRequest) -> EgressRules:
     """Return what an install may reach: its registries, or any public host for a script's downloads."""
     if install_is_open(request.install):
         return EgressRules(
-            (),  # pragma: no mutate — with any_host the proxy never reads the hosts
-            plain_http=True,
-            any_host=True,
-            denied_ranges=CONNECTOR_NON_PUBLIC_RANGES,
+            plain_http=True, any_host=True, denied_ranges=CONNECTOR_NON_PUBLIC_RANGES
         )
     return EgressRules(request.install_hosts, plain_http=True)
 

@@ -63,7 +63,7 @@ def host_pattern(host: str) -> str:
 class EgressRules:
     """What one proxy lets through: CONNECT to port 443 of the hosts, and what widens or guards that."""
 
-    hosts: tuple[str, ...]
+    hosts: tuple[str, ...] = ()
     # Also a GET or HEAD to the hosts on port 80, for apt's registries.
     plain_http: bool = False
     # A script install: any host, not only the named ones.
