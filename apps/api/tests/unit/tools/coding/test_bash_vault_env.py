@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.runnables import RunnableConfig
 
-from app.agents.tools.coding.bash_tool import bash
+from app.agents.tools.coding.bash_tool import build_bash_tool
 from app.constants.connectors import CONNECTOR_REDACTION
 from app.constants.vault import VaultItemKind, VaultUseKind
 from app.services.vault.consent import VaultUse, VaultUseRefusedError
@@ -53,7 +53,7 @@ async def _bash(sbx: AsyncMock, args: dict[str, Any], resolve: AsyncMock) -> str
         patch(f"{MODULE}.resolve_use", new=resolve),
         patch(f"{MODULE}.safe_emit"),
     ):
-        return await bash.ainvoke(args, config=CONFIG)
+        return await build_bash_tool().ainvoke(args, config=CONFIG)
 
 
 async def test_each_var_is_set_from_its_item_opened_under_this_calls_approval() -> None:
@@ -64,7 +64,7 @@ async def test_each_var_is_set_from_its_item_opened_under_this_calls_approval() 
         patch(f"{MODULE}.resolve_use", new=resolve),
         patch(f"{MODULE}.safe_emit") as emit,
     ):
-        await bash.ainvoke(
+        await build_bash_tool().ainvoke(
             {"command": "env", "secrets": {"OPENAI_API_KEY": "OpenAI"}}, config=CONFIG
         )
 
@@ -154,13 +154,14 @@ async def test_an_item_the_user_has_not_approved_ends_the_call_saying_why() -> N
 async def test_a_value_the_command_prints_is_masked_in_each_stream_and_in_the_result() -> None:
     sbx = _sbx()
     emitted: list[dict[str, Any]] = []
+    # Longer than the tail a scrubber holds back, so each chunk streams while the command runs.
+    printed_out = "o" * 500 + f"key={OPENAI_KEY}\n"
+    printed_err = "e" * 500 + f"warn {OPENAI_KEY}\n"
 
     async def run(command: str, **kwargs: Any) -> SimpleNamespace:
-        kwargs["on_stdout"](f"key={OPENAI_KEY}\n")
-        kwargs["on_stderr"](f"warn {OPENAI_KEY}\n")
-        return SimpleNamespace(
-            exit_code=0, stdout=f"key={OPENAI_KEY}\n", stderr=f"warn {OPENAI_KEY}\n"
-        )
+        kwargs["on_stdout"](printed_out)
+        kwargs["on_stderr"](printed_err)
+        return SimpleNamespace(exit_code=0, stdout=printed_out, stderr=printed_err)
 
     sbx.commands.run = AsyncMock(side_effect=run)
     with (
@@ -168,7 +169,7 @@ async def test_a_value_the_command_prints_is_masked_in_each_stream_and_in_the_re
         patch(f"{MODULE}.resolve_use", new=AsyncMock(return_value=_item(OPENAI_KEY))),
         patch(f"{MODULE}.safe_emit", side_effect=lambda payload, **_: emitted.append(payload)),
     ):
-        told = await bash.ainvoke(
+        told = await build_bash_tool().ainvoke(
             {"command": "env", "secrets": {"OPENAI_API_KEY": "OpenAI"}}, config=CONFIG
         )
 
@@ -178,11 +179,10 @@ async def test_a_value_the_command_prints_is_masked_in_each_stream_and_in_the_re
         if data["status"] == "running":
             streamed[data["stream"]] += data["chunk"]
     assert streamed == {
-        "stdout": f"key={CONNECTOR_REDACTION}\n",
-        "stderr": f"warn {CONNECTOR_REDACTION}\n",
+        "stdout": "o" * 500 + f"key={CONNECTOR_REDACTION}\n",
+        "stderr": "e" * 500 + f"warn {CONNECTOR_REDACTION}\n",
     }
     assert OPENAI_KEY not in told
     assert told == (
-        f"exit_code: 0\n\nstdout:\nkey={CONNECTOR_REDACTION}\n\n\n"
-        f"stderr:\nwarn {CONNECTOR_REDACTION}\n"
+        f"exit_code: 0\n\nstdout:\n{streamed['stdout']}\n\nstderr:\n{streamed['stderr']}"
     )
