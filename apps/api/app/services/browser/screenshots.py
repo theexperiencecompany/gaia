@@ -33,8 +33,6 @@ from shared.py.wide_events import log
 
 _UPLOAD_TIMEOUT_SECONDS = 15
 _CONTENT_TYPE = "image/jpeg"
-_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-_JPEG_SIGNATURE = b"\xff\xd8"
 
 
 class _S3Putter(Protocol):
@@ -99,11 +97,7 @@ def _publishable_jpeg(image: bytes) -> bytes:
 
 async def publish_step_screenshot(image: bytes, session_id: str, index: int) -> str | None:
     """Publish one step screenshot as a JPEG and return the URL that serves it, or None."""
-    jpeg = (
-        await asyncio.to_thread(_publishable_jpeg, image)
-        if image.startswith((_PNG_SIGNATURE, _JPEG_SIGNATURE))
-        else image
-    )
+    jpeg = await asyncio.to_thread(_publishable_jpeg, image)
     size_bytes = len(jpeg)
     started = perf_counter()
     base = _r2_public_base()

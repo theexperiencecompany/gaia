@@ -545,10 +545,8 @@ JEV_SETTLE_MAX_SECONDS = 2.0
 #: The longest a read waits for a document still parsing (a script in its head not yet
 #: arrived) to fire DOMContentLoaded: the time a site gets to answer before a load is stopped.
 JEV_PARSE_WAIT_SECONDS = BROWSER_LOAD_STALL_SECONDS
-#: The JPEG quality Jev captures a step's page at, before it is published.
-BROWSER_STEP_CAPTURE_QUALITY = 70
-#: Every published step photo is at most this wide; one re-encoded to fit (a PNG, a wider JPEG)
-#: is saved at this quality. Measured on 1280x800 pages: 33-46% fewer bytes than full width at
+#: Every published step photo is a JPEG at most this wide, at this quality: Jev captures it so,
+#: and a frame that is not (Browser-Use's PNG) is re-encoded once. Measured on 1280x800 pages: 33-46% fewer bytes than full width at
 #: q70 (Wikipedia 151 KB to 89 KB, Hacker News 109 KB to 66 KB), body text still legible.
 BROWSER_STEP_PHOTO_MAX_WIDTH = 1024
 BROWSER_STEP_PHOTO_QUALITY = 60
