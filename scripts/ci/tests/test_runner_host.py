@@ -278,10 +278,6 @@ def test_a_superseded_master_run_is_force_cancelled_so_its_always_jobs_never_run
         pytest.param(
             {"name": "trigger-build / trigger-deploy / deploy", "status": "in_progress"}, id="swarm"
         ),
-        # Between deployment-plan finishing and the Swarm deploy starting.
-        pytest.param(
-            {"name": "trigger-build / trigger-deploy / deploy", "status": "queued"}, id="next"
-        ),
     ],
 )
 def test_a_superseded_master_run_mid_deploy_is_left_to_finish(
@@ -429,3 +425,33 @@ def test_an_unreadable_queue_cancels_nothing_and_fails(github: FakeGitHub, queue
     assert proc.returncode == 1
     assert "::error::" in proc.stderr
     assert cancelled_runs(github) == []
+
+
+@pytest.mark.parametrize("status", ["queued", "waiting", "pending"])
+def test_a_superseded_deploy_no_runner_picked_up_is_cancelled(
+    github: FakeGitHub, status: str
+) -> None:
+    """A deploy still waiting for a runner wrote nothing; leaving it holds the deploy lock against HEAD."""
+    github.on(
+        "GET",
+        r"/actions/workflows/ci.yml/runs$",
+        Reply(200, {"workflow_runs": [{"id": 90, "status": "in_progress"}]}),
+    )
+    github.on(
+        "GET",
+        r"/runs/90/jobs$",
+        Reply(200, {"jobs": [{"name": "deploy-web / deploy-production", "status": status}]}),
+    )
+    github.on("POST", r"/runs/\d+/force-cancel$", Reply(202, {}))
+    proc = run_runner(
+        "cancel-superseded",
+        env=github.env(
+            GITHUB_RUN_ID="100",
+            GITHUB_WORKFLOW_REF="theexperiencecompany/gaia/.github/workflows/ci.yml@refs/heads/master",
+            GITHUB_REF_NAME="master",
+            GITHUB_EVENT_NAME="push",
+        ),
+    )
+    assert proc.returncode == 0, proc.stderr
+    posts = [r.path for r in github.requests if r.method == "POST"]
+    assert posts == ["/repos/theexperiencecompany/gaia/actions/runs/90/force-cancel"]
