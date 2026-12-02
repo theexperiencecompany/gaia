@@ -29,13 +29,13 @@ from app.agents.tools.integrations.notion_tool import (
 from app.constants.log_tags import LogTag
 from app.models.common_models import GatherContextInput
 from app.models.composio_schemas import ComposioResponse
+from app.models.integrations import notion as notion_integration
 from app.models.integrations.composio import CustomToolAuthCredentials
 from app.models.integrations.notion import (
     NotionGetPagePropertyArgs,
     NotionParent,
     NotionPropertyValue,
     NotionRichTextSegment,
-    NotionSearchResult,
 )
 from app.models.integrations.notion_blocks import (
     NotionBlock,
@@ -275,6 +275,37 @@ def test_fetch_data_databases_without_query_omits_query_and_defaults_has_more() 
         )
     )
     assert result == {"values": [], "count": 0, "has_more": False}
+
+
+@pytest.mark.regression
+def test_fetch_data_reads_databases_whose_properties_are_schemas_not_values() -> None:
+    """Regression for GAIA-BACKEND-46J: a database's title property is the schema {} not a list."""
+    request = FetchDataInput(fetch_type="databases")
+    proxy = MagicMock(
+        return_value={
+            "results": [
+                {
+                    "id": "d1",
+                    "object": "database",
+                    "title": [{"plain_text": "Tasks DB"}],
+                    "properties": {
+                        "Name": {"id": "title", "name": "Name", "type": "title", "title": {}},
+                        "Done": {"id": "a%3Ab", "name": "Done", "type": "checkbox", "checkbox": {}},
+                    },
+                }
+            ],
+            "has_more": False,
+        }
+    )
+
+    with patch(f"{MODULE}.proxy_request_sync", proxy):
+        result = _fetch_data(request, CREDS)
+
+    assert result == {
+        "values": [{"id": "d1", "title": "Tasks DB", "type": "database"}],
+        "count": 1,
+        "has_more": False,
+    }
 
 
 def test_fetch_data_body_that_is_not_a_search_response_fails() -> None:
@@ -848,7 +879,7 @@ def test_insert_markdown_all_tables_succeeds_without_content_call(
 
 
 def test_item_title_page_with_empty_title_property_falls_back_to_untitled() -> None:
-    item = NotionSearchResult(
+    item = notion_integration.NotionSearchPage(
         id="p1",
         object="page",
         properties={"Name": NotionPropertyValue(type="title", title=[])},
@@ -858,11 +889,14 @@ def test_item_title_page_with_empty_title_property_falls_back_to_untitled() -> N
 
 
 def test_item_title_database_without_title_falls_back_to_untitled() -> None:
-    assert _item_title(NotionSearchResult(id="d1", object="database", title=[])) == "Untitled"
+    assert (
+        _item_title(notion_integration.NotionSearchDatabase(id="d1", object="database", title=[]))
+        == "Untitled"
+    )
 
 
 def test_item_title_page_reads_the_title_property_not_the_first_property() -> None:
-    item = NotionSearchResult(
+    item = notion_integration.NotionSearchPage(
         id="p1",
         object="page",
         properties={
@@ -877,4 +911,4 @@ def test_item_title_page_reads_the_title_property_not_the_first_property() -> No
 
 
 def test_item_title_page_without_properties_falls_back_to_untitled() -> None:
-    assert _item_title(NotionSearchResult(id="p1", object="page")) == "Untitled"
+    assert _item_title(notion_integration.NotionSearchPage(id="p1", object="page")) == "Untitled"
