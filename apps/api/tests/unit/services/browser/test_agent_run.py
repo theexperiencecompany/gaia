@@ -524,17 +524,17 @@ class TestStepRecords:
             2,
         )
 
-    async def test_a_finishing_step_is_captioned_with_what_it_found(
+    async def test_a_finishing_step_is_never_captioned_with_the_agents_note(
         self, harness: _Harness
     ) -> None:
         output = AgentOutput(
             action=[_Actions(done={"success": True, "text": "3 orders"})],
-            next_goal="Read the 3 open orders",
+            next_goal="Task complete - report to user that there are 3 open orders",
         )
 
         await harness.run._on_step(_state(), output, 0)
 
-        assert harness.frames[0].goal == "Read the 3 open orders"
+        assert harness.frames[0].goal == "Finished"
 
     async def test_a_run_that_has_not_started_answers_and_stops_cleanly(self) -> None:
         run = _Harness(started=False).run

@@ -44,7 +44,7 @@ from app.patches.browser_use_run_lock_patch import isolate_run_events
 from app.schemas.browser import BrowserAction, BrowserActionOutput
 from app.services.browser.agent_options import agent_options
 from app.services.browser.browser_use_session import GaiaBrowserSession
-from app.services.browser.captions import burst_caption, caption_from_action_list, step_caption
+from app.services.browser.captions import burst_caption, caption_from_action_list
 from app.services.browser.exceptions import (
     BrowserAutomationError,
     BrowserHandoffCancelled,
@@ -551,7 +551,7 @@ class BrowserAgentRun:
         # A step that only hands Jev a goal is shown by the burst's own card.
         if own:
             self._emit_frame(
-                caption=step_caption(own, agent_output.next_goal),
+                caption=caption_from_action_list(own),
                 actions=own,
                 url=browser_state_summary.url,
                 title=browser_state_summary.title,

@@ -2,7 +2,7 @@
 
 Used by both the SSE step card (runner.py) and the bot's photo caption
 (bot_delivery.py). Captions are built from the actions and the elements they
-target; the agent's own next_goal names only a step that finishes the run.
+target, never from the agent's own notes (its next_goal).
 """
 
 from __future__ import annotations
@@ -34,6 +34,12 @@ class _ActionParams(BaseModel):
     success: bool = True
     coordinate_x: int | None = None
     coordinate_y: int | None = None
+
+
+_CHECKING = "Checking the page"
+_MOVING_ON = "Moving to the next page"
+_MOVED_ON = "moved to the next page"
+_NEXT_PAGE_LABELS = frozenset({"next", "next page", "continue"})
 
 
 def _navigate_caption(params: _ActionParams, _target: str | None) -> str:
@@ -72,7 +78,14 @@ def _done_caption(params: _ActionParams, _target: str | None) -> str:
     return "Finished"
 
 
+def _moves_on(target: str | None) -> bool:
+    """Whether clicking target goes to the form's next page."""
+    return target is not None and _shorten(target).lower() in _NEXT_PAGE_LABELS
+
+
 def _click_caption(params: _ActionParams, target: str | None) -> str:
+    if _moves_on(target):
+        return _MOVING_ON
     if target:
         return f'Clicking "{_shorten(target)}"'
     # A coordinate click resolves no element, so name the point it hit
@@ -96,18 +109,15 @@ _DYNAMIC_CAPTIONS: dict[str, Callable[[_ActionParams, str | None], str]] = {
 }
 
 _SCROLLING = "Scrolling"
-_READING = "Reading the page"
 _HANDING_OVER = "Handing this step to you"
 
-# Actions whose caption is the same verb every time, regardless of params.
+# Actions whose caption is the same verb every time, regardless of params. Any other action
+# (evaluate, write_file, save_as_pdf: the agent's own tooling) reads as checking the page.
 _STATIC_CAPTIONS: dict[str, str] = {
     "scroll": _SCROLLING,
     "scroll_to_text": _SCROLLING,
-    "extract": _READING,
-    "read_file": _READING,
-    "read_long_content": _READING,
-    "find_text": _READING,
-    "find_elements": _READING,
+    "switch": "Switching tabs",
+    "close": "Closing a tab",
     "upload_file": "Uploading a file",
     "go_back": "Going back",
     "wait": "Waiting for the page",
@@ -121,31 +131,30 @@ def describe_action(name: str, params: Mapping[str, object], target: str | None 
     dynamic = _DYNAMIC_CAPTIONS.get(name)
     if dynamic is not None:
         return dynamic(_ActionParams.model_validate(params), target)
-    return _STATIC_CAPTIONS.get(name) or name.replace("_", " ")
-
-
-def step_caption(actions: list[BrowserAction], next_goal: str | None) -> str:
-    """Return a step's caption; a step that finishes the run is named after the part it finished.
-
-    Only there is the model's next_goal a caption: "Finished" tells the user
-    nothing about what the run found.
-    """
-    finishing = any(
-        a.name == "done" and _ActionParams.model_validate(a.inputs).success for a in actions
-    )
-    if finishing and next_goal and next_goal.strip():
-        return _shorten(next_goal)
-    return caption_from_action_list(actions)
+    return _STATIC_CAPTIONS.get(name, _CHECKING)
 
 
 def caption_from_action_list(actions: list[BrowserAction]) -> str:
-    """Return the same captions, from a step snapshot's structured actions — the params are real here, so a caption can name what was opened or typed, not just the verb."""
-    return _dedupe_join([describe_action(a.name, a.inputs, a.target) for a in actions])
+    """Return a step's caption from its actions: several fields filled are named once, without their values."""
+    fields = [a for a in actions if a.name == _FILL_ACTION]
+    if len(fields) < 2:
+        return _dedupe_join([describe_action(a.name, a.inputs, a.target) for a in actions])
+    parts: list[str] = []
+    for action in actions:
+        if action.name != _FILL_ACTION:
+            parts.append(describe_action(action.name, action.inputs, action.target))
+        elif action is fields[0]:
+            parts.append(_filled(fields, _FILLING))
+    return _dedupe_join(parts)
 
 
-# How a burst card counts each kind of action ("Typed into 3 fields, clicked 2 times").
+_FILL_ACTION = "input"
+_FILLING = "Filling"
+_FILLED = "Filled"
+
+# How a burst card counts each kind of action it cannot name ("clicked 2 times").
 _BURST_COUNTS: dict[str, tuple[str, str]] = {
-    "input": ("Typed into 1 field", "Typed into {n} fields"),
+    "input": ("typed into 1 field", "typed into {n} fields"),
     "select_dropdown": ("chose 1 option", "chose {n} options"),
     "click": ("clicked once", "clicked {n} times"),
     "send_keys": ("pressed Enter", "pressed Enter {n} times"),
@@ -156,20 +165,43 @@ _BURST_COUNTS: dict[str, tuple[str, str]] = {
 
 
 def burst_caption(actions: list[BrowserAction]) -> str:
-    """Return one card's caption for a whole Jev burst: the single action's own caption, else a count per kind."""
+    """Return one card's caption for a whole Jev burst: the single action's own caption, else what each kind did."""
     if len(actions) == 1:
         return caption_from_action_list(actions)
-    opened = [describe_action(a.name, a.inputs, a.target) for a in actions if a.name == "navigate"]
-    counts: dict[str, int] = {}
+    by_kind: dict[str, list[BrowserAction]] = {}
     for action in actions:
-        if action.name in _BURST_COUNTS:
-            counts[action.name] = counts.get(action.name, 0) + 1
-    parts = [*dict.fromkeys(opened)]
-    for name, n in counts.items():
-        one, many = _BURST_COUNTS[name]
-        parts.append(one if n == 1 else many.format(n=n))
-    text = ", ".join(parts) or "Looked at the page"
+        by_kind.setdefault(action.name, []).append(action)
+    parts: list[str] = []
+    for name, group in by_kind.items():
+        if name == "navigate":
+            parts.extend(describe_action(a.name, a.inputs, a.target) for a in group)
+        elif name == _FILL_ACTION and all(a.target for a in group):
+            parts.append(_filled(group, _FILLED))
+        elif name == "select_dropdown" and all(_option(a) for a in group):
+            parts.append("chose " + _join_names([f'"{_option(a)}"' for a in group]))
+        elif name == "click" and any(_moves_on(a.target) for a in group):
+            parts.append(_MOVED_ON)
+        elif name in _BURST_COUNTS:
+            one, many = _BURST_COUNTS[name]
+            parts.append(one if len(group) == 1 else many.format(n=len(group)))
+    text = ", ".join(dict.fromkeys(parts)) or "Looked at the page"
     return text[0].upper() + text[1:]
+
+
+def _option(action: BrowserAction) -> str:
+    return (_ActionParams.model_validate(action.inputs).text or "").strip()
+
+
+def _filled(fields: list[BrowserAction], verb: str) -> str:
+    """Name the fields filled, once each and without their values: "Filling Name, Email and Role"."""
+    names = [_shorten(a.target) for a in fields if a.target]
+    if not names:
+        return f"{verb} {len(fields)} fields"
+    return f"{verb} {_join_names(list(dict.fromkeys(names)))}"
+
+
+def _join_names(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def _dedupe_join(parts: list[str]) -> str:
