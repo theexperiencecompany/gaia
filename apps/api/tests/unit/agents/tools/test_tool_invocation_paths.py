@@ -22,7 +22,7 @@ from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import InjectedToolCallId, tool
+from langchain_core.tools import InjectedToolCallId, StructuredTool, tool
 from langgraph.prebuilt import InjectedState
 from langgraph.runtime import Runtime
 from langgraph.types import Command
@@ -433,3 +433,41 @@ async def test_bare_args_to_a_tool_that_takes_its_call_id_fail_loud_outside_an_e
 ):
     with pytest.raises(ValueError, match="InjectedToolCallId"):
         await invoke_tool(start_job, {"task": "login"}, {"configurable": {}})
+
+
+async def test_the_full_tool_call_names_the_tool_and_keeps_the_run_config() -> None:
+    sent: list[tuple[object, object]] = []
+    real = StructuredTool.ainvoke
+
+    async def spy(self: StructuredTool, input: Any, config: Any = None, **kwargs: Any) -> Any:  # noqa: A002 -- BaseTool's own parameter name
+        sent.append((input, config))
+        return await real(self, input, config, **kwargs)
+
+    with patch.object(StructuredTool, "ainvoke", spy):
+        await invoke_tool(start_job, {"task": "login"}, EXECUTE_CALL)
+
+    assert sent == [
+        (
+            {
+                "name": "start_job",
+                "args": {"task": "login"},
+                "id": "call_exec",
+                "type": "tool_call",
+            },
+            EXECUTE_CALL,
+        )
+    ]
+
+
+async def test_a_tool_with_a_json_schema_runs_on_bare_args_under_an_execute_call() -> None:
+    async def answer(query: str) -> dict[str, str]:
+        return {"answer": query}
+
+    json_schema_tool = StructuredTool.from_function(
+        coroutine=answer,
+        name="json_schema_tool",
+        description="A tool whose schema is plain JSON schema, as some MCP adapters build.",
+        args_schema={"type": "object", "properties": {"query": {"type": "string"}}},
+    )
+
+    assert await invoke_tool(json_schema_tool, {"query": "q"}, EXECUTE_CALL) == {"answer": "q"}

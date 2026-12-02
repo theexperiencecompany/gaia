@@ -90,7 +90,7 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
             data=data,
             config={
                 **config,
-                "configurable": {**config.get("configurable", {}), "execute_call_id": tool_call_id},
+                "configurable": {**config["configurable"], "execute_call_id": tool_call_id},
             },
             account=account,
             space=ToolSpace(tool_names=None if scoped_tools is None else set(scoped_tools)),

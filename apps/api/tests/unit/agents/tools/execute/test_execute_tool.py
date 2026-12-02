@@ -296,6 +296,7 @@ class TestExecuteToolCall:
                 make_tool_call(
                     "execute",
                     {"task_description": "d", "tool_name": "GMAIL_SEND_EMAIL", "data": {"to": "a"}},
+                    "call_x",
                 ),
                 config=CONFIG,
             )
@@ -303,7 +304,19 @@ class TestExecuteToolCall:
         assert kwargs["user_id"] == USER_ID
         assert kwargs["tool_name"] == "GMAIL_SEND_EMAIL"
         assert kwargs["data"] == {"to": "a"}
-        assert kwargs["config"]["configurable"]["user_id"] == USER_ID
+        assert kwargs["config"]["configurable"] == {"user_id": USER_ID, "execute_call_id": "call_x"}
+
+    async def test_a_run_with_no_configurable_still_dispatches_under_its_execute_call(self) -> None:
+        with patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch:
+            await execute.ainvoke(
+                make_tool_call(
+                    "execute",
+                    {"task_description": "d", "tool_name": "GMAIL_SEND_EMAIL", "data": {}},
+                    "call_x",
+                ),
+                config={},
+            )
+        assert dispatch.await_args.kwargs["config"]["configurable"] == {"execute_call_id": "call_x"}
 
     @pytest.mark.regression
     async def test_data_sent_as_a_json_encoded_object_is_dispatched_as_that_object(self) -> None:
