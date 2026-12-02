@@ -23,7 +23,7 @@ from app.models.hil_models import (
     ApprovalLedgerDocument,
     ApprovalProposal,
 )
-from app.services.hil import gate, intent, prompts
+from app.services.hil import draft_send, gate, intent, prompts
 from app.services.hil.describe import describe_call
 from app.services.hil.fingerprint import approval_fingerprint
 from app.services.hil.intent import (
@@ -62,6 +62,7 @@ from .conftest import (
 )
 
 MODULE = "app.services.hil.gate"
+DRAFT_SEND = "app.services.hil.draft_send"
 
 
 @pytest.fixture(autouse=True)
@@ -883,7 +884,7 @@ class TestLedgerAutoMode:
         )
         reader = AsyncMock(return_value=draft)
 
-        with patch(f"{MODULE}.read_gmail_draft", new=reader):
+        with patch(f"{DRAFT_SEND}.read_gmail_draft", new=reader):
             await gate.decide_tool_call(
                 gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77"})
             )
@@ -902,7 +903,10 @@ class TestLedgerAutoMode:
             sender="Dhruv <work@acme.com>"
         )
         assert call.tool_schema is None
-        assert call.summary == "Send your saved draft"
+        assert (
+            call.summary
+            == "Send your saved draft to vee@fund.com about \u201cRe: GAIA pitch deck\u201d"
+        )
         assert call.grounded_targets == ("vee@fund.com", "work@acme.com")
 
     async def test_a_draft_send_reads_the_draft_from_the_account_it_sends_as(
@@ -917,7 +921,7 @@ class TestLedgerAutoMode:
             "account": GATED_ACCOUNT,
         }
 
-        with patch(f"{MODULE}.read_gmail_draft", new=reader):
+        with patch(f"{DRAFT_SEND}.read_gmail_draft", new=reader):
             await gate.decide_tool_call(gated_request(name=EXECUTE_TOOL_NAME, args=proxy_args))
 
         reader.assert_awaited_once_with(USER_ID, "r-77", account=GATED_ACCOUNT)
@@ -928,7 +932,7 @@ class TestLedgerAutoMode:
         gate_seams.policy.return_value = "auto"
         reader = AsyncMock(side_effect=LookupError("Gmail returned draft r-77 without its message"))
 
-        with patch(f"{MODULE}.read_gmail_draft", new=reader):
+        with patch(f"{DRAFT_SEND}.read_gmail_draft", new=reader):
             result = await gate.decide_tool_call(
                 gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77"})
             )
@@ -945,14 +949,56 @@ class TestLedgerAutoMode:
         request = gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77"})
         context = gate.read_gate_context(request)
         assert context is not None
+        call = unpack_tool_call(request)
         reader = AsyncMock(side_effect=LookupError("Gmail returned draft r-77 without its message"))
 
-        with patch(f"{MODULE}.read_gmail_draft", new=reader):
-            decision = await gate._judge(
-                request, context, unpack_tool_call(request), "Send your saved draft"
+        with patch(f"{DRAFT_SEND}.read_gmail_draft", new=reader):
+            sent = await draft_send.read_sent_draft(USER_ID, call)
+        decision = await gate._judge(request, context, call, "Send your saved draft", sent)
+
+        assert sent == draft_send.SentDraft(None)
+        assert decision.outcome == "ask"
+
+    async def test_a_draft_send_asks_about_the_email_the_draft_holds_not_its_id(
+        self, gate_seams: GateSeams
+    ) -> None:
+        draft = mail_models.DraftEmail(
+            sender="Dhruv <work@acme.com>",
+            to=["vee@fund.com"],
+            cc=["aryan@heygaia.io"],
+            subject="Re: GAIA pitch deck",
+            body="Hi Vee, the deck is attached.",
+        )
+
+        with patch(f"{DRAFT_SEND}.read_gmail_draft", new=AsyncMock(return_value=draft)):
+            await gate.decide_tool_call(
+                gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77"})
             )
 
-        assert decision.outcome == "ask"
+        asked = gate_seams.requested.await_args.args[2].description
+        assert (
+            asked.question
+            == "OK to send your saved draft to vee@fund.com about \u201cRe: GAIA pitch deck\u201d?"
+        )
+        assert [(d.label, d.value) for d in asked.details] == [
+            ("Cc", "aryan@heygaia.io"),
+            ("Message", "\u201cHi Vee, the deck is attached.\u201d"),
+        ]
+        assert "r-77" not in asked.model_dump_json()
+
+    async def test_a_draft_gmail_cannot_read_is_still_asked_about(
+        self, gate_seams: GateSeams
+    ) -> None:
+        reader = AsyncMock(side_effect=LookupError("Gmail returned draft r-77 without its message"))
+
+        with patch(f"{DRAFT_SEND}.read_gmail_draft", new=reader):
+            await gate.decide_tool_call(
+                gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77"})
+            )
+
+        asked = gate_seams.requested.await_args.args[2].description
+        assert asked.question == "OK to send your saved draft?"
+        gate_seams.ledger.register.assert_awaited_once()
 
     async def test_a_draft_send_naming_no_draft_asks_without_reading_gmail(
         self, gate_seams: GateSeams
@@ -960,7 +1006,7 @@ class TestLedgerAutoMode:
         gate_seams.policy.return_value = "auto"
         reader = AsyncMock()
 
-        with patch(f"{MODULE}.read_gmail_draft", new=reader):
+        with patch(f"{DRAFT_SEND}.read_gmail_draft", new=reader):
             await gate.decide_tool_call(gated_request(name="GMAIL_SEND_DRAFT", args={}))
 
         reader.assert_not_awaited()
@@ -1119,7 +1165,11 @@ class TestLedgerAutoMode:
         gate_seams.gated_tool.return_value = None
 
         decision = await gate._judge(
-            gated_request(name="some_server_tool"), _JUDGED_RUN, _call("some_server_tool"), "Do it"
+            gated_request(name="some_server_tool"),
+            _JUDGED_RUN,
+            _call("some_server_tool"),
+            "Do it",
+            None,
         )
 
         assert decision == IntentDecision("ask", gate._TOOL_UNRESOLVED_REASON)
@@ -1131,7 +1181,7 @@ class TestLedgerAutoMode:
     ) -> None:
         gate_seams.instructions.side_effect = ConnectionError("mongo down")
 
-        decision = await gate._judge(gated_request(), _JUDGED_RUN, _call(GATED_TOOL), "Email")
+        decision = await gate._judge(gated_request(), _JUDGED_RUN, _call(GATED_TOOL), "Email", None)
 
         assert decision == IntentDecision("ask", gate._INSTRUCTIONS_UNREADABLE_REASON)
         gate_seams.judge.assert_not_awaited()
