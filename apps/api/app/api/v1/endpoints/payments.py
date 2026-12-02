@@ -315,6 +315,16 @@ async def handle_dodo_webhook(
             )
             raise HTTPException(status_code=503, detail=result.message)
 
+        if result.status == WebhookProcessingStatus.DEFERRED:
+            # Any non-2xx makes Dodo redeliver; 409, not 5xx: GAIA is healthy, the delivery is early.
+            log.warning(
+                f"{LogTag.PAYMENT} Webhook deferred; asking Dodo to redeliver once the activation lands",
+                event_type=result.event_type,
+                processing_status=result.status,
+                failure_reason=result.message,
+            )
+            raise HTTPException(status_code=409, detail=result.message)
+
         if result.status == WebhookProcessingStatus.ABANDONED:
             # Acknowledged, because a retry cannot land it — but at the level
             # that gets it looked at: this is a paid user GAIA could not

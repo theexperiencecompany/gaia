@@ -30,6 +30,7 @@ from app.models.todo_models import TodoModel
 
 FINDING_KINDS = [
     "Today",
+    "Standing work",
     "FYI",
     "Noticed",
     "Suggested",
@@ -253,17 +254,18 @@ def test_the_brief_lists_the_sub_todos_so_the_findings_never_repeat_them() -> No
 
 def test_each_yes_the_desk_needs_is_asked_once_and_never_again() -> None:
     findings = "\n".join(_step(BRIEFING_STEP))
-    asked = todo_constants.INBOX_DESK_ASKED_ONCE
+    tool = todo_constants.RECORD_INBOX_DESK_PROGRESS_TOOL
 
     for ask in todo_constants.InboxDeskAsk:
         assert f"{ask}: when" in findings
     assert (
-        f'Ask it only while no Standing rule settles it and Current State\'s "{asked}:" line '
-        "does not name it, then add its name and today's date to that line"
+        "Ask it only while no Standing rule settles it and your Desk state does not list it as "
+        f'asked, then record it with {tool}(asked="<its name>")'
     ) in findings
     assert "Never ask it again." in findings
-    assert f'edit your canvas.md only for step 6 and the "{asked}:" line' in (
-        INBOX_DESK_RUN_GUIDANCE
+    assert (
+        f"never edit your canvas.md: your Desk state is kept by GAIA, written only with {tool}"
+        in (INBOX_DESK_RUN_GUIDANCE)
     )
 
 
@@ -524,7 +526,13 @@ def test_every_gmail_account_is_worked_and_keeps_its_own_cursor() -> None:
     ) in guidance
     assert "Spawn every account's mail subagent" in _step(FETCH_STEP)[0]
     assert "pass account=<account id> to every Gmail call" in todo_prompts.INBOX_DESK_MAIL_TASK
-    assert "holds the last processed time of each Gmail account, under its id" in guidance
+    assert "your Desk state holds the last processed time of each Gmail account, under its id" in (
+        guidance
+    )
+    assert (
+        "call it with processed_at mapping each account id to the fetched_at its subagent returned"
+        in "\n".join(_step(CURSOR_STEP))
+    )
     thread_step = "\n".join(_step(THREAD_TODO_STEP))
     assert "gmail_account=<its account id>" in thread_step
     assert "the line the user's morning brief lists it by, gmail_thread_id" in thread_step
@@ -866,3 +874,17 @@ def test_the_thread_contract_keeps_an_action_todo_undrafted_until_the_thread_sho
 
     assert f"{ACTION_NEEDED_LABEL} (the user must act themselves" in guidance
     assert f"An {ACTION_NEEDED_LABEL} todo gets no draft and no follow-up" in guidance
+
+
+@pytest.mark.regression
+def test_the_users_standing_rules_reach_the_subagent_that_reads_the_mail() -> None:
+    """Regression: a desk told to review its Follow Ups label and draft by 10:00 only triaged new mail."""
+    rules_step = _mail_step("f")
+
+    assert "<the desk's Standing rules word for word, or none>" in rules_step
+    assert "carry out each one that asks for work on this account's mail" in rules_step
+    assert "rule: <the Standing rule, in a few words> | <" in todo_prompts.INBOX_DESK_MAIL_TASK
+    assert "The Standing rules are every line of canvas.md's Standing rules" in (
+        "\n".join(_step(FETCH_STEP))
+    )
+    assert "one line per rule line a subagent returned" in _briefing_line("Standing work")

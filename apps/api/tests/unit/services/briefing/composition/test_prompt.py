@@ -2,6 +2,7 @@
 
 from datetime import UTC, date, datetime
 
+import pytest
 from tests.briefing_helpers import unfenced, user_clock
 
 from app.agents.prompts.brief_composition_prompts import (
@@ -12,7 +13,13 @@ from app.agents.prompts.brief_composition_prompts import (
     NO_CRITERIA,
     WEEKLY_FRAME,
 )
-from app.constants.briefing import BriefAction, BriefOutcome
+from app.constants.briefing import (
+    BRIEF_ITEM_DETAIL_MAX_CHARS,
+    BRIEF_ITEM_TITLE_MAX_CHARS,
+    BriefAction,
+    BriefOutcome,
+)
+from app.models.brief_composition_models import ComposedItem
 from app.services.briefing.composition.prompt import composition_prompt
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext
 from app.services.briefing.fact_pool.render import context_block
@@ -95,3 +102,12 @@ class TestUntrustedData:
 
         assert prompt.count(_INJECTION) == 2
         assert _INJECTION not in unfenced(prompt)
+
+
+@pytest.mark.regression
+def test_the_schema_the_composer_answers_to_states_each_items_length_limit() -> None:
+    """Sentry GAIA-BACKEND-48G: the limit sat only in the prose; the field the model fills never said it."""
+    fields = ComposedItem.model_json_schema()["properties"]
+
+    assert f"at most {BRIEF_ITEM_TITLE_MAX_CHARS} characters" in fields["title"]["description"]
+    assert f"at most {BRIEF_ITEM_DETAIL_MAX_CHARS} characters" in fields["detail"]["description"]

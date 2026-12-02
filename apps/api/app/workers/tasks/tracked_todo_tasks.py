@@ -37,6 +37,7 @@ from app.config.rate_limits import PRIMARY_METERED_FEATURE
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.constants.todos import (
+    BLOCKED_RUN_FIRST_CHECK,
     EXECUTE_TRACKED_TODO_TASK,
     FAILED_LABEL,
     LOCK_DEFER_BACKOFF,
@@ -46,6 +47,7 @@ from app.constants.todos import (
     PAUSED_RUN_RECHECK,
     RETRY_BACKOFF,
     RUN_LOCK_KEY,
+    SUBSCRIPTION_EXPIRED_TRIGGER,
     TODO_ANCHORED_RECURRENCES,
     TODO_INTERVAL_RECURRENCES,
     TODO_RUN_FINISH_MAX_TRIES,
@@ -73,7 +75,7 @@ from app.models.notification.notification_models import (
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import ExternalRefSource, TodoDocument, TodoUpdate
 from app.models.todo_wake_models import TodoRunWake
-from app.models.trigger_subscription_models import TriggerOrigin
+from app.models.trigger_subscription_models import SubscriptionExpiredPayload, TriggerOrigin
 from app.models.user_models import AuthenticatedUser
 from app.models.workflow_models import TriggerType
 from app.services.analytics_service import capture
@@ -84,9 +86,14 @@ from app.services.hil.ticket import approval_ticket
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.notification_service import notification_service
 from app.services.quiet_hours import get_quiet_hours, message_class
-from app.services.todo_activity import record_todo_activity
+from app.services.todo_activity import record_field_changes, record_todo_activity
 from app.services.todos.inbox_desk import with_desk_notes
-from app.services.todos.open_state import parked_check_at, spread_offset, wake_budget_update
+from app.services.todos.open_state import (
+    blocked_wait,
+    parked_check_at,
+    spread_offset,
+    wake_budget_update,
+)
 from app.services.tracked_todo_service import tracked_todo_service
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.triggers.todo_trigger_window import (
@@ -183,11 +190,8 @@ async def execute_tracked_todo(
     if not acquired:
         return await _handle_held_lock(todo_id, origin, coalesced or [])
 
-    # The run is its schedule's or its trigger's (a window drain included), whoever armed it.
-    is_trigger_run = origin is not None or trigger_window is not None
-    fired_by = worker_context(Trigger.INTEGRATION_TRIGGER if is_trigger_run else Trigger.SCHEDULE)
     try:
-        with analytics_context(fired_by):
+        with analytics_context(worker_context(_fired_by(origin, coalesced, trigger_window))):
             if origin is None and trigger_window is None:
                 return await _execute_todo_with_retry(
                     todo_id, None, parse_occurrence_stamp(scheduled_for, todo_id)
@@ -200,6 +204,20 @@ async def execute_tracked_todo(
             return await _execute_todo_with_retry(todo_id, first, coalesced=rest)
     finally:
         await _release_run_lock(pool, todo_id)
+
+
+def _fired_by(
+    origin: TriggerOrigin | None,
+    coalesced: Sequence[TriggerOrigin] | None,
+    trigger_window: int | None,
+) -> Trigger:
+    """Attribute a run to the trigger that woke it (a window drain included), else to its schedule or a deadline."""
+    wakes = [origin, *(coalesced or [])] if origin is not None else []
+    if trigger_window is None and all(
+        w.trigger_name == SUBSCRIPTION_EXPIRED_TRIGGER for w in wakes
+    ):
+        return Trigger.SCHEDULE
+    return Trigger.INTEGRATION_TRIGGER
 
 
 async def _defer_drain(todo_id: str, trigger_window: int) -> str | None:
@@ -354,8 +372,9 @@ async def _execute_todo_with_retry(
     user_data, user_tz = owner
 
     outcome = "success"
+    finished: FinishedTodoRun | None = None
     try:
-        await _execute_on_executor(
+        finished = await _execute_on_executor(
             doc, user_data=user_data, user_tz=user_tz, origin=origin, coalesced=coalesced
         )
     except ExecutorBusyError:
@@ -378,14 +397,30 @@ async def _execute_todo_with_retry(
         await _mark_todo_failed(todo_id, user_id, doc)
         return f"failed:{todo_id} (max retries reached)"
 
-    # The run is delivered: a failure queueing what follows must not run it again.
-    # A watch firing is not the todo's schedule, so only a scheduled run moves it on.
-    advanced = origin is None and await _advance_schedule(doc, user_tz.value)
+    return await _after_the_run(doc, user_tz.value, origin, finished, outcome)
+
+
+async def _after_the_run(
+    doc: TodoDocument,
+    user_tz: str,
+    origin: TriggerOrigin | None,
+    finished: FinishedTodoRun | None,
+    outcome: str,
+) -> str:
+    """Move a delivered run's todo on: its next occurrence, or onto the user when it is blocked on them.
+
+    The run is delivered, so a failure queueing what follows must not run it again. A watch
+    firing is not the todo's schedule, so only a scheduled run moves it on.
+    """
+    if origin is None and doc.recurrence and finished is not None and finished.blocked:
+        await _wait_on_the_user(doc, finished)
+        return f"blocked:{doc.id}"
+    advanced = origin is None and await _advance_schedule(doc, user_tz)
     if not advanced:
         await todo_repository.update(
-            todo_id, user_id=user_id, update=TodoUpdate(gaia_retry_count=0)
+            doc.id, user_id=doc.user_id, update=TodoUpdate(gaia_retry_count=0)
         )
-    return f"{outcome}:{todo_id}"
+    return f"{outcome}:{doc.id}"
 
 
 async def _begin_run(
@@ -650,6 +685,22 @@ async def _advance_schedule(
     return True
 
 
+async def _wait_on_the_user(doc: TodoDocument, finished: FinishedTodoRun) -> None:
+    """Stop repeating a todo only the user or the team can unblock, and hold on the user instead."""
+    check_at = datetime.now(UTC) + BLOCKED_RUN_FIRST_CHECK
+    update = blocked_wait(finished.result_text, doc.title, check_at)
+    held = await todo_repository.update_if_scheduled_at(
+        doc.id, doc.user_id, expected=doc.scheduled_at, update=update
+    )
+    if held is None:
+        # The run or the user set a new time while it ran; that plan stands.
+        log.info("tracked_todo.rescheduled_during_run", todo_id=doc.id)
+        return
+    await tracked_todo_service.schedule_execution(doc.id, check_at)
+    await record_field_changes(doc.id, doc.user_id, update, by=_BLOCKED_BY)
+    log.warning("tracked_todo.blocked_on_user", todo_id=doc.id, recurrence=doc.recurrence)
+
+
 async def _record_open_state_repair(woke: TodoDocument, next_check: datetime) -> None:
     """Say loudly, in the todo's activity, the log and analytics, that code had to park it."""
     await record_todo_activity(
@@ -709,6 +760,8 @@ async def _settle_one_shot_run(woke: TodoDocument) -> bool:
         await _record_open_state_repair(woke, next_check)
     return True
 
+
+_BLOCKED_BY = "GAIA, after a run only you or the GAIA team can unblock"
 
 # Todos whose every run reads Gmail: the desk triages it, a thread todo fetches its thread.
 _GMAIL_REF_SOURCES = frozenset({ExternalRefSource.INBOX_DESK, ExternalRefSource.GMAIL_THREAD})
@@ -789,8 +842,8 @@ def _fires_current_schedule(doc: TodoDocument, armed_for: datetime | None) -> bo
     return occurrence_stamp(doc.scheduled_at) == occurrence_stamp(armed_for)
 
 
-def _event_names(origin: TriggerOrigin, coalesced: Sequence[TriggerOrigin]) -> list[str]:
-    return sorted({event.trigger_name for event in [origin, *coalesced]})
+def _event_names(wakes: Sequence[TriggerOrigin]) -> list[str]:
+    return sorted({wake.trigger_name for wake in wakes})
 
 
 def _woken_by(origin: TriggerOrigin | None, coalesced: Sequence[TriggerOrigin]) -> str:
@@ -799,7 +852,7 @@ def _woken_by(origin: TriggerOrigin | None, coalesced: Sequence[TriggerOrigin]) 
         return "scheduled run"
     if not coalesced:
         return f"run on {origin.trigger_name}"
-    names = ", ".join(_event_names(origin, coalesced))
+    names = ", ".join(_event_names([origin, *coalesced]))
     return f"run on {1 + len(coalesced)} events ({names})"
 
 
@@ -819,10 +872,26 @@ def _wake(origin: TriggerOrigin | None, coalesced: Sequence[TriggerOrigin]) -> T
             trigger_names=[],
             approval_summary=None,
         )
+    wakes = [origin, *coalesced]
+    events = [wake for wake in wakes if not wake.written_by_gaia]
+    if events:
+        return TodoRunWake(
+            kind=TodoWakeKind.TRIGGER, trigger_names=_event_names(events), approval_summary=None
+        )
+    expired = sorted(
+        {
+            SubscriptionExpiredPayload.model_validate(wake.payload).trigger_name
+            for wake in wakes
+            if wake.trigger_name == SUBSCRIPTION_EXPIRED_TRIGGER
+        }
+    )
+    if expired:
+        return TodoRunWake(
+            kind=TodoWakeKind.WATCH_EXPIRED, trigger_names=expired, approval_summary=None
+        )
+    # A met wait has no wake kind of its own yet, so the user sees its trigger name.
     return TodoRunWake(
-        kind=TodoWakeKind.TRIGGER,
-        trigger_names=_event_names(origin, coalesced),
-        approval_summary=None,
+        kind=TodoWakeKind.TRIGGER, trigger_names=_event_names(wakes), approval_summary=None
     )
 
 
@@ -858,8 +927,11 @@ async def _execute_on_executor(
     user_tz: Timezone,
     origin: TriggerOrigin | None = None,
     coalesced: Sequence[TriggerOrigin] = (),
-) -> None:
-    """Run the todo on the executor; its delivery step writes the finish entry and any message."""
+) -> FinishedTodoRun | None:
+    """Run the todo on the executor and return what it finished as; None when it parked on an approval.
+
+    Its delivery step writes the finish entry and any message.
+    """
     if origin is None and doc.gaia_retry_count == 0 and (spend := wake_budget_update(doc)):
         # The expiry's budget is spent before the run, so a retry of this same run doesn't spend it again.
         spent = await todo_repository.update(doc.id, user_id=doc.user_id, update=spend)
@@ -883,7 +955,7 @@ async def _execute_on_executor(
     conversation_id = await get_or_create_todo_conversation(doc.user_id, todo_id, doc.title)
     woken_by = _woken_by(origin, coalesced)
     try:
-        await run_todo_on_executor(
+        finished = await run_todo_on_executor(
             TodoRunRequest(
                 user=user_data,
                 todo_run=_todo_run(
@@ -927,6 +999,7 @@ async def _execute_on_executor(
         )
         raise
     log.info("tracked_todo.run_completed", todo_id=todo_id)
+    return finished
 
 
 class _ResumeJob(NamedTuple):

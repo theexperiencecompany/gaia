@@ -207,6 +207,7 @@
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";
 @source "../../../../../../libs/shared/ts/src/todos/store.ts";
+@source "../../../../../../libs/shared/ts/src/todos/subscriptionLifetime.ts";
 @source "../../../../../../libs/shared/ts/src/todos/tracked.ts";
 @source "../../../../../../libs/shared/ts/src/todos/workflowStatus.ts";
 @source "../../../../../../libs/shared/ts/src/tool-utils/calendar-date-utils.ts";

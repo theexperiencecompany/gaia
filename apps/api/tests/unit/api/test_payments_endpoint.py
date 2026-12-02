@@ -8,6 +8,7 @@ Tests cover:
 - POST /api/v1/payments/webhooks/dodo
 """
 
+from datetime import UTC, datetime
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -861,6 +862,54 @@ class TestDodoWebhook:
         claims.record_outcome.assert_not_awaited()
         subs.create.assert_not_awaited()
 
+    @pytest.mark.regression
+    async def test_a_renewal_that_beats_its_activation_is_sent_back_without_an_error(
+        self, client: AsyncClient
+    ):
+        """Sentry GAIA-BACKEND-44T/44V: Dodo delivers subscription.renewed just before subscription.active at checkout."""
+        early = _make_webhook_event("subscription.renewed", SUBSCRIPTION_DATA_PAYLOAD)
+        early["timestamp"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        payload = json.dumps(early)
+
+        with (
+            patch(
+                "app.services.payments.payment_webhook_service.payment_webhook_service.verify_webhook_signature",
+                return_value=True,
+            ),
+            patch(
+                "app.services.payments.payment_webhook_service.processed_webhook_repository"
+            ) as claims,
+            patch("app.services.payments.subscription_events.subscription_repository") as subs,
+            patch("app.api.v1.endpoints.payments.log") as mock_log,
+        ):
+            claims.claim = AsyncMock(return_value=True)
+            claims.record_outcome = AsyncMock()
+            claims.release = AsyncMock()
+            subs.get_by_dodo_id = AsyncMock(return_value=None)
+
+            response = await client.post(
+                WEBHOOK_URL,
+                content=payload,
+                headers={
+                    "content-type": "application/json",
+                    "webhook-id": "wh_renew_early",
+                    "webhook-timestamp": "1234567890",
+                    "webhook-signature": "v1,sig_abc",
+                },
+            )
+
+        assert response.status_code == 409
+        assert response.json()["message"] == "Subscription not activated yet"
+        claims.release.assert_awaited_once_with("wh_renew_early")
+        claims.record_outcome.assert_not_awaited()
+        mock_log.error.assert_not_called()
+        mock_log.warning.assert_called_once_with(
+            f"{LogTag.PAYMENT} Webhook deferred; asking Dodo to redeliver once the activation lands",
+            event_type="subscription.renewed",
+            processing_status="deferred",
+            failure_reason="Subscription not activated yet",
+        )
+
     async def test_an_abandoned_delivery_is_acknowledged_and_logged_as_an_error(
         self, client: AsyncClient
     ):
@@ -906,7 +955,8 @@ class TestDodoWebhook:
         )
 
     @pytest.mark.parametrize(
-        ("status", "code"), [("processed", 200), ("failed", 503), ("abandoned", 200)]
+        ("status", "code"),
+        [("processed", 200), ("failed", 503), ("deferred", 409), ("abandoned", 200)],
     )
     async def test_a_delivery_counts_under_the_status_it_was_processed_to(
         self, client: AsyncClient, status: str, code: int
@@ -1015,6 +1065,7 @@ class TestDodoWebhook:
             ("processed",),
             ("ignored",),
             ("failed",),
+            ("deferred",),
             ("abandoned",),
             ("invalid_signature",),
             ("error",),

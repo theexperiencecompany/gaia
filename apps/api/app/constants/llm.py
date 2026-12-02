@@ -147,6 +147,10 @@ DEFAULT_LLM_PROVIDER = OPENROUTER_PROVIDER
 # call ("Baidu", "StreamLake", ...), unlike model_provider (LangChain-owned,
 # stamped with the aggregator's own name). Set by openrouter_provider_name_patch.
 PROVIDER_NAME_METADATA_KEY = "provider_name"
+# Whether an OpenRouter call ran on our own provider key (BYOK): then its cost is only
+# OpenRouter's fee and the upstream bills cost_details.upstream_inference_cost. The usage
+# key, and the response_metadata key openrouter_provider_name_patch copies it to.
+OPENROUTER_BYOK_KEY = "is_byok"
 # The response_metadata flag on the reply the budget wall writes in place of a
 # model call; the accounting middleware meters nothing for a reply carrying it.
 BUDGET_STOP_METADATA_KEY = "budget_stop"

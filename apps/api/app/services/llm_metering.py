@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import math
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
 
 from google.genai.errors import ServerError as GeminiServerError
 from langchain_core.messages import AIMessage
@@ -44,6 +44,7 @@ from openrouter.errors import (
 from app.agents.llm.exceptions import LLMStreamStallError
 from app.config.model_pricing import calculate_audio_cost, calculate_token_cost
 from app.constants.llm import (
+    OPENROUTER_BYOK_KEY,
     OPENROUTER_PROVIDER,
     PROVIDER_NAME_METADATA_KEY,
     UNKNOWN_MODEL_NAME,
@@ -542,22 +543,40 @@ def extract_message_usage(message: AIMessage) -> TokenUsage:
 
 
 def extract_message_cost(message: AIMessage) -> float | None:
-    """Return what OpenRouter says this call actually cost, or None if it did not say.
+    """Return what this call actually cost per OpenRouter, or None if it did not say.
 
     Populated only when the request carries usage: {"include": true}; other
     lanes (direct Gemini, sim) never set it and fall back to table pricing.
-    Zero is a real answer (free routes exist); missing, unparseable,
-    negative, or non-finite (inf/nan parse cleanly) returns None.
     """
-    resp_meta = message.response_metadata or {}
-    raw = resp_meta.get("cost")
+    return reported_spend(message.response_metadata or {})
+
+
+def reported_spend(usage: Mapping[str, object]) -> float | None:
+    """Return the spend an OpenRouter usage report states, or None when it states none.
+
+    Zero is a real answer (free routes exist). On BYOK, cost is only OpenRouter's
+    fee and the upstream bills our key cost_details.upstream_inference_cost, so the
+    spend is both, and a BYOK report without that charge states no spend at all.
+    """
+    cost = _usd(usage.get("cost"))
+    if cost is None or usage.get(OPENROUTER_BYOK_KEY) is not True:
+        return cost
+    details = usage.get("cost_details")
+    upstream = (
+        _usd(details.get("upstream_inference_cost")) if isinstance(details, Mapping) else None
+    )
+    return None if upstream is None else cost + upstream
+
+
+def _usd(raw: object) -> float | None:
+    """Parse a reported dollar figure; missing, unparseable, negative or non-finite is None."""
     if raw is None:
         return None
     try:
-        cost = float(raw)
+        value = float(cast(str | float, raw))
     except (TypeError, ValueError):
         return None
-    return cost if math.isfinite(cost) and cost >= 0.0 else None
+    return value if math.isfinite(value) and value >= 0.0 else None
 
 
 def extract_message_model(message: AIMessage) -> str:

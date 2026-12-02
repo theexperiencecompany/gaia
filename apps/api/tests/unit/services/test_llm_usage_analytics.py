@@ -19,6 +19,7 @@ from app.constants.briefing import (
     BRIEF_VOICE_LABEL,
 )
 from app.constants.llm import DEFAULT_MODEL_NAME
+from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import SCOUT_AGENT_NAME
 from app.db.repositories.llm_calls import LLMCallDocument
 from app.services.analytics_service import AIFeature
@@ -124,8 +125,38 @@ def _label_taking_functions(trees: dict[Path, ast.Module]) -> set[str]:
     return forwarding
 
 
+def _module_string_constants(trees: dict[Path, ast.Module]) -> dict[str, str]:
+    """Map every module-level NAME = "literal" in app to its value, so a label passed by name resolves."""
+    constants: dict[str, str] = {}
+    for tree in trees.values():
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and len(node.targets) == 1:
+                target, value = node.targets[0], node.value
+            elif isinstance(node, ast.AnnAssign):
+                target, value = node.target, node.value
+            else:
+                continue
+            if isinstance(target, ast.Name) and isinstance(value, ast.Constant):
+                if isinstance(value.value, str):
+                    constants[target.id] = value.value
+    return constants
+
+
+def _label_of(call: ast.Call, constants: dict[str, str]) -> str | None:
+    """Return the label a call passes as a literal or a module constant; None when it passes neither."""
+    for kw in call.keywords:
+        if kw.arg != "label":
+            continue
+        if isinstance(kw.value, ast.Constant):
+            assert isinstance(kw.value.value, str), f"non-string label constant: {kw.value.value!r}"
+            return kw.value.value
+        if isinstance(kw.value, ast.Name):
+            return constants.get(kw.value.id)
+    return None
+
+
 def test_every_label_the_codebase_passes_has_a_feature() -> None:
-    """Walk the real call sites, forwarding helpers included, so an unmapped label fails here."""
+    """Walk the real call sites, forwarding helpers and labels named by a constant included."""
     app = Path(__file__).resolve().parents[3] / "app"
     trees: dict[Path, ast.Module] = {}
     for path in app.rglob("*.py"):
@@ -135,22 +166,24 @@ def test_every_label_the_codebase_passes_has_a_feature() -> None:
             continue
 
     targets = _METERED_CALLS | _label_taking_functions(trees)
-    unmapped: set[str] = set()
-    for tree in trees.values():
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            name = getattr(node.func, "id", "") or getattr(node.func, "attr", "")
-            if name not in targets:
-                continue
-            for kw in node.keywords:
-                if kw.arg == "label" and isinstance(kw.value, ast.Constant):
-                    label = kw.value.value
-                    assert isinstance(label, str), f"non-string label constant: {label!r}"
-                    if feature_for_label(label) is AIFeature.UNATTRIBUTED:
-                        unmapped.add(label)
+    constants = _module_string_constants(trees)
+    calls = [
+        node
+        for tree in trees.values()
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and (getattr(node.func, "id", "") or getattr(node.func, "attr", "")) in targets
+    ]
+    labels = {label for call in calls if (label := _label_of(call, constants)) is not None}
+    unmapped = {label for label in labels if feature_for_label(label) is AIFeature.UNATTRIBUTED}
 
     assert not unmapped, f"labels no AIFeature member claims: {sorted(unmapped)}"
+
+
+@pytest.mark.regression
+def test_the_day_zero_hello_is_onboarding_spend() -> None:
+    """Regression: its label reached the ledger unmapped, logging llm_call_unmapped_label per call."""
+    assert feature_for_label(DAY_ZERO_HELLO_TASK) is AIFeature.ONBOARDING
 
 
 @pytest.mark.parametrize(

@@ -411,7 +411,8 @@ class TestRetryThenFailLoud:
             [(2, BriefOutcome.FINISHED)],
         )
         assert model.await_count == 2
-        [salvaged] = event["errors"]
+        assert "errors" not in event
+        [salvaged] = [e for e in event["warnings"] if e["msg"] == "briefing.checked_call_salvaged"]
         assert (salvaged["msg"], salvaged["call"]) == (
             "briefing.checked_call_salvaged",
             "composition",

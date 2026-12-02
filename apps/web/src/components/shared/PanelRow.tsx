@@ -14,6 +14,8 @@ interface PanelRowContentProps {
   /** Quiet detail just before the chevron, such as a count or a spinner. */
   end?: ReactNode;
   isMuted?: boolean;
+  /** The chevron saying the row opens something; off for a row that only informs. */
+  hasDisclosure?: boolean;
 }
 
 /** What a panel row shows: icon, label, an optional one-line summary, and a disclosure chevron. */
@@ -23,6 +25,7 @@ export function PanelRowContent({
   summary,
   end,
   isMuted = false,
+  hasDisclosure = true,
 }: PanelRowContentProps) {
   return (
     <>
@@ -49,7 +52,9 @@ export function PanelRowContent({
           {end}
         </span>
       )}
-      <ChevronRight className="size-4 shrink-0 text-zinc-500" />
+      {hasDisclosure && (
+        <ChevronRight className="size-4 shrink-0 text-zinc-500" />
+      )}
     </>
   );
 }

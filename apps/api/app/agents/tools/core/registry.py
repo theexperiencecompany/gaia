@@ -340,6 +340,7 @@ class ToolRegistry:
             finish_task_tool,
             flowchart_tool,
             image_tool,
+            inbox_desk_tools,
             instructions_tools,
             integration_account_tools,
             integration_tool,
@@ -390,7 +391,7 @@ class ToolRegistry:
         )  # pragma: no mutate -- closing paren is whitespace-only (AST-equivalent)
         self._add_category(
             "tracked_todos",
-            tools=[*tracked_todo_tools.tools],
+            tools=[*tracked_todo_tools.tools, *inbox_desk_tools.tools],
             options=CategoryOptions(space="tasks"),
             risk=CategoryRisk(destructive_tools=set()),
         )
