@@ -43,9 +43,10 @@ def standing_rules_changed(before: str | None, after: str | None) -> bool:
 
 
 def _rule_lines(canvas: str | None) -> list[str]:
-    body = section_body(canvas, CANVAS_STANDING_RULES_SECTION) or ""
-    without_comments = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
-    return [line.strip() for line in without_comments.splitlines() if line.strip()]
+    body = section_body(canvas, CANVAS_STANDING_RULES_SECTION)
+    if body is None:
+        return []
+    return [line.strip() for line in body.splitlines() if line.strip()]
 
 
 def bounded_canvas(canvas: str) -> str:

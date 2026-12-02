@@ -354,15 +354,22 @@ async def test_write_forwards_exact_args_to_task_file_router() -> None:
 
 async def test_a_background_run_writes_its_notes_as_a_background_writer() -> None:
     """The Standing-rules guard keys on this: a background run has no user in it."""
-    background = {
-        **CONFIG,
-        "configurable": {**CONFIG["configurable"], "execution_mode": "background"},
+    background: RunnableConfig = {
+        "configurable": {
+            "user_id": USER_ID,
+            "conversation_id": SESSION_ID,
+            "execution_mode": "background",
+        },
+        "metadata": {"user_id": USER_ID, "conversation_id": SESSION_ID},
     }
-    with (
-        patch(f"{MODULE}._maybe_write_task_file", AsyncMock(return_value="ok")) as mock_router,
-    ):
+    with patch(f"{MODULE}._maybe_write_task_file", AsyncMock(return_value="ok")) as mock_router:
         await write.ainvoke({"path": "scratch/notes.md", "content": "hi"}, config=background)
 
-    assert mock_router.await_args.args[1] == gaia_task_files.NoteWriter(
-        user_id=USER_ID, background=True
+    mock_router.assert_awaited_once_with(
+        "sessions/conv-1/scratch/notes.md",
+        gaia_task_files.NoteWriter(user_id=USER_ID, background=True),
+        "hi",
+        SCRATCH_PATH,
+        2,
+        SESSION_ID,
     )

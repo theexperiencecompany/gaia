@@ -3,6 +3,8 @@
 The coding tools use it so canvas.md / activity.md live on the todo doc, not on disk.
 """
 
+from __future__ import annotations
+
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -17,7 +19,6 @@ from app.services.gaia_task_files import (
     GaiaTaskFile,
     GaiaTaskPathError,
     NoteConflictError,
-    NoteWriter,
     RootFile,
     TaskFile,
     read_file,
@@ -45,9 +46,10 @@ OBSERVATIONS = (
     "- conclusion: GitHub notifications — low priority\n- confidence: medium\n"
 )
 
-# A user's own chat turn, and a run of theirs with nobody in it.
-CHAT_TURN = NoteWriter(user_id=USER_ID, background=False)
-BACKGROUND_RUN = NoteWriter(user_id=USER_ID, background=True)
+
+def _writer(*, background: bool = False) -> gaia_task_files.NoteWriter:
+    """Name the writer: the user's own chat turn, or with background=True a run with nobody in it."""
+    return gaia_task_files.NoteWriter(user_id=USER_ID, background=background)
 
 
 def _doc(**overrides: object) -> TodoDocument:
@@ -239,7 +241,7 @@ class TestWriteFile:
         canvas, activity, syslog = writers
         doc = _doc()
 
-        result = await write_file(TaskFile(doc, GaiaTaskFile.CANVAS), CHAT_TURN, VALID_CANVAS)
+        result = await write_file(TaskFile(doc, GaiaTaskFile.CANVAS), _writer(), VALID_CANVAS)
 
         assert result is None
         canvas.assert_awaited_once_with(
@@ -260,7 +262,7 @@ class TestWriteFile:
 
         await write_file(
             TaskFile(_doc(), GaiaTaskFile.CANVAS),
-            CHAT_TURN,
+            _writer(),
             "# new\n\n## Key Details\nk\n",
         )
 
@@ -283,7 +285,7 @@ class TestWriteFile:
     async def test_a_canvas_carrying_a_log_or_a_repeat_is_refused(self, writers, body, problem):
         canvas, _activity, syslog = writers
 
-        refusal = await write_file(TaskFile(_doc(), GaiaTaskFile.CANVAS), CHAT_TURN, body)
+        refusal = await write_file(TaskFile(_doc(), GaiaTaskFile.CANVAS), _writer(), body)
 
         assert refusal is not None and problem in refusal
         canvas.assert_not_awaited()
@@ -299,7 +301,7 @@ class TestWriteFile:
 
         refusal = await write_file(
             TaskFile(_doc(canvas_content=VALID_CANVAS), GaiaTaskFile.CANVAS),
-            BACKGROUND_RUN,
+            _writer(background=True),
             body,
         )
 
@@ -308,17 +310,20 @@ class TestWriteFile:
         syslog.assert_not_awaited()
 
     async def test_a_background_run_may_rewrite_the_rest_of_the_canvas(self, writers):
+        """The stored rule is kept word for word, so only the Current State moved."""
         canvas, _activity, _syslog = writers
-        body = VALID_CANVAS.replace("## Current State\n", "## Current State\n- retried\n")
+        stored = VALID_CANVAS.replace(
+            "## Standing rules\n", "## Standing rules\n- 2026-11-30: reply in English\n"
+        )
+        body = stored.replace("## Current State\n", "## Current State\n- retried\n")
+        doc = _doc(canvas_content=stored)
 
         refusal = await write_file(
-            TaskFile(_doc(canvas_content=VALID_CANVAS), GaiaTaskFile.CANVAS),
-            BACKGROUND_RUN,
-            body,
+            TaskFile(doc, GaiaTaskFile.CANVAS), _writer(background=True), body
         )
 
         assert refusal is None
-        canvas.assert_awaited_once()
+        canvas.assert_awaited_once_with(TODO_ID, USER_ID, body, expected_updated_at=doc.updated_at)
 
     async def test_a_chat_turn_records_the_users_rule(self, writers):
         canvas, _activity, _syslog = writers
@@ -328,7 +333,7 @@ class TestWriteFile:
 
         refusal = await write_file(
             TaskFile(_doc(canvas_content=VALID_CANVAS), GaiaTaskFile.CANVAS),
-            CHAT_TURN,
+            _writer(),
             body,
         )
 
@@ -340,7 +345,7 @@ class TestWriteFile:
         rules = "r" * (todo_constants.STANDING_RULES_MAX_CHARS + 1)
         body = VALID_CANVAS.replace("## Standing rules\n", f"## Standing rules\n{rules}\n")
 
-        refusal = await write_file(TaskFile(_doc(), GaiaTaskFile.CANVAS), CHAT_TURN, body)
+        refusal = await write_file(TaskFile(_doc(), GaiaTaskFile.CANVAS), _writer(), body)
 
         assert refusal is not None and 'shorten "## Standing rules"' in refusal
         canvas.assert_not_awaited()
@@ -349,7 +354,7 @@ class TestWriteFile:
     async def test_a_canvas_refusal_says_every_problem_and_the_shape_to_keep(self, writers):
         body = VALID_CANVAS + "\n## Learnings\nagain\n\n### 2026-09-26 research\n- found\n"
 
-        refusal = await write_file(TaskFile(_doc(), GaiaTaskFile.CANVAS), CHAT_TURN, body)
+        refusal = await write_file(TaskFile(_doc(), GaiaTaskFile.CANVAS), _writer(), body)
 
         assert refusal == (
             'Error: canvas.md was not saved: merge the 2 "## Learnings" sections into one; '
@@ -359,7 +364,7 @@ class TestWriteFile:
         )
 
     async def test_an_activity_refusal_says_how_to_append(self, writers):
-        refusal = await write_file(TaskFile(_doc(), GaiaTaskFile.ACTIVITY), CHAT_TURN, "- replaced")
+        refusal = await write_file(TaskFile(_doc(), GaiaTaskFile.ACTIVITY), _writer(), "- replaced")
 
         assert refusal == (
             "Error: activity.md is append-only. Keep every existing entry exactly as it is and "
@@ -372,7 +377,7 @@ class TestWriteFile:
         doc = _doc(activity_content="- 2026-09-01T09:00:00+00:00 started\n")
         appended = "- 2026-09-01T09:00:00+00:00 started\n- 2026-09-02T10:00:00+00:00 replied"
 
-        assert await write_file(TaskFile(doc, GaiaTaskFile.ACTIVITY), CHAT_TURN, appended) is None
+        assert await write_file(TaskFile(doc, GaiaTaskFile.ACTIVITY), _writer(), appended) is None
         activity.assert_awaited_once()
 
     async def test_an_append_to_a_log_that_opens_on_a_blank_line_keeps_it(
@@ -384,7 +389,7 @@ class TestWriteFile:
         doc = _doc(activity_content="\n- 2026-09-01T09:00:00+00:00 started\n")
         appended = "\n- 2026-09-01T09:00:00+00:00 started\n- 2026-09-02T10:00:00+00:00 replied"
 
-        assert await write_file(TaskFile(doc, GaiaTaskFile.ACTIVITY), CHAT_TURN, appended) is None
+        assert await write_file(TaskFile(doc, GaiaTaskFile.ACTIVITY), _writer(), appended) is None
         activity.assert_awaited_once_with(
             TODO_ID, USER_ID, appended, expected_updated_at=doc.updated_at
         )
@@ -394,7 +399,7 @@ class TestWriteFile:
         doc = _doc()
         appended = f"{doc.activity_content}\n- 2026-09-02T10:00:00+00:00 replied"
 
-        assert await write_file(TaskFile(doc, GaiaTaskFile.ACTIVITY), CHAT_TURN, appended) is None
+        assert await write_file(TaskFile(doc, GaiaTaskFile.ACTIVITY), _writer(), appended) is None
         activity.assert_awaited_once_with(
             TODO_ID, USER_ID, appended, expected_updated_at=doc.updated_at
         )
@@ -406,7 +411,7 @@ class TestWriteFile:
         doc = _doc(activity_content=None)
         first = "- 2026-09-02T10:00:00+00:00 started"
 
-        assert await write_file(TaskFile(doc, GaiaTaskFile.ACTIVITY), CHAT_TURN, first) is None
+        assert await write_file(TaskFile(doc, GaiaTaskFile.ACTIVITY), _writer(), first) is None
         activity.assert_awaited_once_with(
             TODO_ID, USER_ID, first, expected_updated_at=doc.updated_at
         )
@@ -422,7 +427,7 @@ class TestWriteFile:
 
         await write_file(
             TaskFile(doc, GaiaTaskFile.ACTIVITY),
-            CHAT_TURN,
+            _writer(),
             f"{RUN_STARTED}\n{RUN_FINISHED}\n{RUN_STARTED}\n{RUN_FINISHED}\n{mine}",
         )
 
@@ -437,7 +442,7 @@ class TestWriteFile:
 
         result = await write_file(
             TaskFile(doc, GaiaTaskFile.ACTIVITY),
-            CHAT_TURN,
+            _writer(),
             f"{doc.activity_content}\n{RUN_FINISHED}",
         )
 
@@ -455,7 +460,7 @@ class TestWriteFile:
 
         await write_file(
             TaskFile(doc, GaiaTaskFile.ACTIVITY),
-            CHAT_TURN,
+            _writer(),
             f"{RUN_STARTED}\n{mine}\n{mine}",
         )
 
@@ -469,7 +474,7 @@ class TestWriteFile:
         doc = _doc(activity_content="### 2026-09-30\n- nothing new")
         appended = f"{doc.activity_content}\n### 2026-10-01\n- nothing new"
 
-        await write_file(TaskFile(doc, GaiaTaskFile.ACTIVITY), CHAT_TURN, appended)
+        await write_file(TaskFile(doc, GaiaTaskFile.ACTIVITY), _writer(), appended)
 
         assert activity.await_args.args[2] == appended
 
@@ -486,7 +491,7 @@ class TestWriteFile:
         """A read-then-write that missed an entry code appended in between used to erase it."""
         _canvas, activity, _syslog = writers
 
-        refusal = await write_file(TaskFile(_doc(), GaiaTaskFile.ACTIVITY), CHAT_TURN, rewrite)
+        refusal = await write_file(TaskFile(_doc(), GaiaTaskFile.ACTIVITY), _writer(), rewrite)
 
         assert refusal is not None and "append-only" in refusal
         activity.assert_not_awaited()
@@ -501,7 +506,7 @@ class TestWriteFile:
         ) as observations:
             result = await write_file(
                 TaskFile(doc, GaiaTaskFile.OBSERVATIONS),
-                CHAT_TURN,
+                _writer(),
                 OBSERVATIONS,
             )
 
@@ -522,10 +527,10 @@ class TestWriteFile:
 
         body = "o" * (OBSERVATIONS_MAX_CHARS + 1)
         with patch(f"{_MOD}.write_observations", new_callable=AsyncMock) as observations:
-            refusal = await write_file(TaskFile(_doc(), GaiaTaskFile.OBSERVATIONS), CHAT_TURN, body)
+            refusal = await write_file(TaskFile(_doc(), GaiaTaskFile.OBSERVATIONS), _writer(), body)
             at_cap = await write_file(
                 TaskFile(_doc(), GaiaTaskFile.OBSERVATIONS),
-                CHAT_TURN,
+                _writer(),
                 body[:-1],
             )
 
@@ -541,7 +546,7 @@ class TestWriteFile:
     async def test_system_files_are_refused(self, writers, filename):
         canvas, activity, syslog = writers
 
-        refusal = await write_file(TaskFile(_doc(), filename), CHAT_TURN, "x")
+        refusal = await write_file(TaskFile(_doc(), filename), _writer(), "x")
 
         assert refusal is not None
         assert filename.value in refusal
@@ -554,7 +559,7 @@ class TestWriteFile:
         syslog.assert_not_awaited()
 
     async def test_root_index_is_refused(self, writers):
-        refusal = await write_file(RootFile("index.md"), CHAT_TURN, "x")
+        refusal = await write_file(RootFile("index.md"), _writer(), "x")
 
         assert refusal is not None and "generated" in refusal
 
@@ -563,7 +568,7 @@ class TestWriteFile:
         canvas.return_value = False
         mock_repo.get.return_value = None
 
-        refusal = await write_file(TaskFile(_doc(), GaiaTaskFile.CANVAS), CHAT_TURN, VALID_CANVAS)
+        refusal = await write_file(TaskFile(_doc(), GaiaTaskFile.CANVAS), _writer(), VALID_CANVAS)
 
         assert refusal is not None and "no longer exists" in refusal
         # The re-read must look up THIS todo for THIS user to tell deletion
@@ -577,7 +582,7 @@ class TestWriteFile:
         mock_repo.get.return_value = _doc()
 
         with pytest.raises(NoteConflictError) as exc:
-            await write_file(TaskFile(_doc(), GaiaTaskFile.CANVAS), CHAT_TURN, VALID_CANVAS)
+            await write_file(TaskFile(_doc(), GaiaTaskFile.CANVAS), _writer(), VALID_CANVAS)
 
         # The conflict carries the todo id so a re-appliable caller knows what
         # to re-resolve.
@@ -590,7 +595,7 @@ class TestWriteFile:
 
         with patch(f"{_MOD}.log") as mock_log:
             result = await write_file(
-                TaskFile(_doc(), GaiaTaskFile.CANVAS), CHAT_TURN, VALID_CANVAS
+                TaskFile(_doc(), GaiaTaskFile.CANVAS), _writer(), VALID_CANVAS
             )
 
         assert result is None

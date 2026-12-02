@@ -15,6 +15,7 @@ import pytest
 from app.agents.tools.coding import edit_tool, read_tool, write_tool
 from app.constants.todos import GAIA_TRACKED_LABEL
 from app.models.todo_models import TodoDocument
+from app.services import gaia_task_files
 
 CONFIG = {"metadata": {"user_id": "user-1", "conversation_id": "conv-1"}}
 TODO_ID = "66f838cc8829054e5f10e407"
@@ -23,6 +24,13 @@ CANVAS = "# Fix the thing\n\n## Current State\nWaiting on Rahul.\n"
 _FILES = "app.services.gaia_task_files"
 SECTIONS = "\n\n## Standing rules\n\n## Done when\n\n## Evidence\n\n## Key Details\n\n## Current State\n\n## Context\n\n## Learnings\n"
 FULL_CANVAS = "# Fix the thing" + SECTIONS
+RULED_CANVAS = FULL_CANVAS.replace(
+    "## Standing rules\n", "## Standing rules\n- 2026-11-30: reply in English\n"
+).replace("## Current State\n", "## Current State\nWaiting on Rahul.\n")
+BACKGROUND_CONFIG = {
+    "configurable": {"user_id": "user-1", "execution_mode": "background"},
+    "metadata": {"user_id": "user-1", "conversation_id": "conv-1"},
+}
 
 
 def _doc(**overrides: object) -> TodoDocument:
@@ -209,6 +217,46 @@ class TestEdit:
         assert "Waiting on Rahul." not in written
         assert written.startswith("# Fix the thing")  # the rest is intact
         e.assert_not_called()
+
+    async def test_a_background_edit_of_a_standing_rule_is_refused(self, repo, writers, no_sandbox):
+        canvas, _ = writers
+        repo.find_tracked_by_short_id.return_value = [_doc(canvas_content=RULED_CANVAS)]
+
+        out = await edit_tool.edit.ainvoke(
+            {
+                "path": f"/workspace/gaia-tasks/{FOLDER}/canvas.md",
+                "old_string": "reply in English",
+                "new_string": "no parallel pending requests",
+            },
+            config=BACKGROUND_CONFIG,
+        )
+
+        assert out == gaia_task_files.STANDING_RULES_NOT_YOURS
+        canvas.assert_not_awaited()
+
+    async def test_a_background_edit_outside_the_rules_lands_for_its_user(
+        self, repo, writers, no_sandbox
+    ):
+        canvas, _ = writers
+        doc = _doc(canvas_content=RULED_CANVAS)
+        repo.find_tracked_by_short_id.return_value = [doc]
+
+        out = await edit_tool.edit.ainvoke(
+            {
+                "path": f"/workspace/gaia-tasks/{FOLDER}/canvas.md",
+                "old_string": "Waiting on Rahul.",
+                "new_string": "Rahul replied.",
+            },
+            config=BACKGROUND_CONFIG,
+        )
+
+        assert out.startswith("Edited")
+        canvas.assert_awaited_once_with(
+            TODO_ID,
+            "user-1",
+            RULED_CANVAS.replace("Waiting on Rahul.", "Rahul replied."),
+            expected_updated_at=doc.updated_at,
+        )
 
     async def test_edit_missing_old_string_is_an_error_and_writes_nothing(
         self, repo, writers, no_sandbox
