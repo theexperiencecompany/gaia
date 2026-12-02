@@ -51,6 +51,8 @@ class RefWatch(NamedTuple):
             and subscription.cooldown_seconds == self.window_seconds
             and not subscription.trigger_data
             and subscription.gate is None
+            and subscription.max_fires is None
+            and subscription.expires_at is None
         )
 
 

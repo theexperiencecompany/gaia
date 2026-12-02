@@ -1,5 +1,7 @@
 """Which stored subscription is exactly the watch GAIA keeps on a thread todo's own thread."""
 
+from datetime import UTC, datetime
+
 import pytest
 
 from app.constants.triggers import DEFAULT_COOLDOWN_SECONDS, GMAIL_NEW_MESSAGE_TRIGGER_NAME
@@ -54,6 +56,8 @@ def test_the_watch_gaia_stores_is_recognised_as_its_own() -> None:
         {"match": ConditionMatch.ANY},
         {"cooldown_seconds": DEFAULT_COOLDOWN_SECONDS + 1},
         {"trigger_data": {"label": "reports"}},
+        {"max_fires": 1},
+        {"expires_at": datetime(2026, 12, 9, tzinfo=UTC)},
         {
             "conditions": [
                 ON_THREAD,
@@ -63,7 +67,16 @@ def test_the_watch_gaia_stores_is_recognised_as_its_own() -> None:
             ]
         },
     ],
-    ids=["account", "action", "match", "cooldown", "trigger_data", "extra_condition"],
+    ids=[
+        "account",
+        "action",
+        "match",
+        "cooldown",
+        "trigger_data",
+        "max_fires",
+        "expires_at",
+        "extra_condition",
+    ],
 )
 def test_a_watch_differing_in_one_setting_is_a_second_watch(change: dict[str, object]) -> None:
     other = _own_watch().model_copy(update=change)
