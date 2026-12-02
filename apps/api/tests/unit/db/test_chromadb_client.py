@@ -196,8 +196,10 @@ class TestChromaClientGetLangchainClientLoaderBody:
         mock_settings.CHROMADB_HOST = "localhost"
         mock_settings.CHROMADB_PORT = 8000
 
+        embeddings = MagicMock()
+
         async def _aget_outer(name: str) -> Any:
-            return MagicMock()
+            return embeddings if name == "google_embeddings" else MagicMock()
 
         mock_providers.aget = AsyncMock(side_effect=_aget_outer)
         mock_providers.register = MagicMock()
@@ -222,6 +224,11 @@ class TestChromaClientGetLangchainClientLoaderBody:
         result = await loader_func()
 
         assert result is mock_chroma_instance
+        mock_chroma.assert_called_once_with(
+            client=mock_constructor_client,
+            collection_name="some_new_collection",
+            embedding_function=embeddings,
+        )
         # get_or_create: a list-then-create pair raced between processes that
         # share one Chroma (xdist workers on a CI lane) and the second create
         # failed with "Collection [...] already exists".
