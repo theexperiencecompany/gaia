@@ -28,7 +28,6 @@ PRO_LANE = ModelLane(
     model="deepseek/deepseek-v4-flash-0731",
     reasoning={"effort": "low"},
     provider_pin={"provider": {"only": ["deepseek"]}},
-    max_input_tokens=1_000_000,
 )
 
 

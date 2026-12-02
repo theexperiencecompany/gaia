@@ -1361,7 +1361,6 @@ _SERVING_LANE = ModelLane(
     model="deepseek/deepseek-v4-flash-0731",
     reasoning=None,
     provider_pin=None,
-    max_input_tokens=DEFAULT_MAX_TOKENS,
 )
 
 

@@ -35,6 +35,7 @@ from langchain_core.messages import (
 from langgraph.types import Command
 
 from app.agents.llm.client import SILENT_LLM_CONFIG
+from app.agents.llm.lane import run_input_window
 from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.agents.workspace.offload import (
     OffloadInfo,
@@ -768,7 +769,8 @@ class WorkspaceCompactionMiddleware(AgentMiddleware):
             state: _ToolBindingState | None = request.state
             if state is None:
                 return 0.0
-            return estimate_context_usage(state.get("messages", []), self.context_window)
+            window = run_input_window(self.context_window, runtime_configurable(request))
+            return estimate_context_usage(state.get("messages", []), window)
         except Exception as exc:
             # 0.0 reads as "context is empty", which is the one value that stops
             # compaction from ever triggering — never let that happen quietly.
