@@ -40,6 +40,15 @@ class LLMProviderKey(StrEnum):
     CLOUDFLARE = "cloudflare_llm"
 
 
+class BackgroundCostChannel(StrEnum):
+    """The channel a metered call books under when no user surface started it (resolve_channel)."""
+
+    WORKFLOW = "workflow"
+    #: A tracked todo GAIA works on by itself, in the todo's own chat.
+    TODO = "todo"
+    SYSTEM = "system"
+
+
 class ModelUse(StrEnum):
     """What a one-shot model call is for; resolve_model maps it to a provider, model and routing."""
 
