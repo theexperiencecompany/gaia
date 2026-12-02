@@ -36,7 +36,6 @@ import {
   assertIsPublicHttpsUrl,
   fetchPublicAsset,
   isNonPublicAddress,
-  isPublicHttpsUrl,
   PUBLIC_FETCH_TIMEOUT_MS,
 } from "./public-fetch";
 
@@ -107,17 +106,6 @@ describe("assertIsPublicHttpsUrl", () => {
     await expect(
       assertIsPublicHttpsUrl("https://res.cloudinary.com/x"),
     ).resolves.toBeUndefined();
-  });
-});
-
-describe("isPublicHttpsUrl", () => {
-  it.each([
-    ["https://example.com/shot.jpg", true],
-    ["http://localhost:8000/api/v1/browser/shots/c/1.jpg", false],
-    ["https://localhost/shot.jpg", false],
-    ["https://internal.local/shot.jpg", false],
-  ])("says whether a third party could fetch %s", async (url, reachable) => {
-    expect(await isPublicHttpsUrl(url)).toBe(reachable);
   });
 });
 

@@ -196,17 +196,6 @@ export async function assertIsPublicHttpsUrl(url: string): Promise<void> {
   assertPublicResolvedAddresses(lookedUp);
 }
 
-/** Whether a third party (a platform fetching a photo) could reach url: https on a public address. */
-export async function isPublicHttpsUrl(url: string): Promise<boolean> {
-  try {
-    await assertIsPublicHttpsUrl(url);
-    return true;
-  } catch (error) {
-    if (error instanceof PublicFetchError) return false;
-    throw error;
-  }
-}
-
 /**
  * Fetch an https asset with the SSRF guard applied on every redirect hop.
  *
