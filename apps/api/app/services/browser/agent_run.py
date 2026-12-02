@@ -318,11 +318,13 @@ class BrowserAgentRun:
                 if self._hooks.switch_engine is not None
                 else None
             )
+            missing_values = MissingValueLookup(self._user_id, self._takeover)
             tools = build_browser_tools(
                 solve_captcha=self._config.solve_captcha,
                 user_sites=UserSites(task, self._config.start_url, self._secrets.sites),
                 handle_takeover=self._takeover,
-                handle_missing_value=MissingValueLookup(self._user_id, self._takeover),
+                handle_missing_value=missing_values,
+                handle_required_fields=missing_values.fill_required,
                 handle_engine_switch=switch_engine,
             )
             if self._config.jev:

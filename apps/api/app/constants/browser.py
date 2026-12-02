@@ -558,12 +558,12 @@ BROWSER_ENGINE_RESUMED_NOTE = (
 )
 #: What a handoff action answers: the wait runs once the step ends, outside its step budget.
 BROWSER_ANSWER_AFTER_STEP = "Asked. The answer arrives before your next step."
-#: The refusal of a done that claims success while required fields on the page are empty.
+#: What a done claiming success reads while required fields on the page are empty.
 BROWSER_DONE_REQUIRED_EMPTY = (
-    "Not done: these required fields on this page are still empty: {fields}. Fill each from "
-    "the task, or call request_human_takeover with category missing_value and that field's "
-    "label for each one the task gives no value for."
+    "Not done: these required fields on this page are still empty: {fields}."
 )
+#: The user's ask for the required fields their memory does not answer.
+BROWSER_REQUIRED_FIELDS_ASK = "Fill in {fields} on this page. After that I'll finish the form."
 #: How many of the user's memories a missing field's lookup hands the agent.
 BROWSER_MISSING_VALUE_RECALL_LIMIT = 5
 #: The agent's answer when the user's memory holds a confident match for a missing field.
