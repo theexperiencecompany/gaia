@@ -874,11 +874,10 @@ async def subscribe_todo_to_trigger(
     """
     user_id = get_user_id(config)
 
-    arg_errors: list[str] = []
-    parsed_expires_at: datetime | None = None
-    if expires_at is not None:
-        parsed_expires_at, expiry_error = parse_next_check(expires_at, "expires_at")
-        arg_errors += [expiry_error] if expiry_error else []
+    parsed_expires_at, expiry_error = (
+        parse_next_check(expires_at, "expires_at") if expires_at is not None else (None, None)
+    )
+    arg_errors = [expiry_error] if expiry_error else []
     parsed_action = parse_action(action)
     if parsed_action is None:
         valid = ", ".join(a.value for a in SubscriptionAction)
@@ -887,7 +886,8 @@ async def subscribe_todo_to_trigger(
     if parsed_match is None:
         valid = ", ".join(m.value for m in ConditionMatch)
         arg_errors.append(f"Error: '{match}' is not a valid match mode. Valid modes: {valid}.")
-    if arg_errors or parsed_action is None or parsed_match is None:
+    # The None checks only narrow types: each None above already added an error.
+    if arg_errors or parsed_action is None or parsed_match is None:  # pragma: no mutate
         return "\n".join(arg_errors)
 
     parsed_conditions, condition_error = parse_conditions(conditions or [])

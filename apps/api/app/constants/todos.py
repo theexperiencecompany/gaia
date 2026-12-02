@@ -97,6 +97,10 @@ NEXT_CHECK_DURATION_UNITS: Final[dict[str, timedelta]] = {
     "d": timedelta(days=1),
     "w": timedelta(weeks=1),
 }
+# How the agent may write a future time, told back whenever it gives one GAIA cannot use.
+FUTURE_TIME_FORMAT_HINT: Final[str] = (
+    "Pass an ISO datetime with offset, or a duration like '4h', '3d', '1w'."
+)
 
 
 class WakeReason(StrEnum):

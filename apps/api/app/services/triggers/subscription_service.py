@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
-from app.constants.todos import TodoActivityEvent
+from app.constants.todos import FUTURE_TIME_FORMAT_HINT, TodoActivityEvent
 from app.db.repositories.todos import todo_repository
 from app.models.todo_models import TodoDocument
 from app.models.trigger_gate_models import TriggerGate
@@ -161,8 +161,8 @@ async def register_subscription(
     if subscription.expired(datetime.now(UTC)):
         raise _fail(
             "expired_lifetime",
-            f"expires_at {subscription.expires_at:%Y-%m-%dT%H:%M:%SZ} has already passed; give a "
-            "later ISO datetime with the user's timezone offset, or a duration from now ('4h').",
+            f"expires_at {subscription.expires_at:%Y-%m-%dT%H:%M:%SZ} has already passed. "
+            f"{FUTURE_TIME_FORMAT_HINT}",
         )
 
     try:

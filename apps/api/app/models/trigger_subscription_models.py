@@ -231,7 +231,7 @@ class TriggerSubscription(BaseModel):
     @field_validator("expires_at")
     @classmethod
     def _whole_utc_seconds(cls, value: datetime | None) -> datetime | None:
-        """Store the deadline in UTC to the second, as Mongo and the expiry job's id both read it."""
+        """Store the deadline in UTC to the second, whatever zone the caller or the host is in."""
         return None if value is None else value.astimezone(UTC).replace(microsecond=0)
 
     @model_validator(mode="after")

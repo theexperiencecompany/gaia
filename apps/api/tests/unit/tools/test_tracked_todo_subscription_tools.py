@@ -276,9 +276,10 @@ class TestSubscribe:
                 expires_at="tonight",
             )
 
-        assert "expires_at" in out
-        assert "'explode' is not a valid action" in out
-        assert "'some' is not a valid match mode" in out
+        expiry, action, match = out.split("\n")
+        assert expiry.startswith("Error: invalid expires_at format 'tonight'.")
+        assert action.startswith("Error: 'explode' is not a valid action")
+        assert match.startswith("Error: 'some' is not a valid match mode")
         register.assert_not_awaited()
 
     @time_machine.travel(datetime(2026, 12, 2, 12, tzinfo=UTC), tick=False)

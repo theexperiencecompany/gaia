@@ -13,13 +13,13 @@ from app.constants.todos import (
     EXECUTE_TRACKED_TODO_TASK,
     EXPIRE_TRIGGER_SUBSCRIPTION_TASK,
     SUBSCRIPTION_EXPIRED_TRIGGER,
+    TRIGGER_EXPIRY_SWEEP_LIMIT,
 )
 from app.models.todo_models import TodoDocument
 from app.models.trigger_subscription_models import (
     ConditionOperator,
     SubscriptionAction,
     SubscriptionCondition,
-    SubscriptionExpiredPayload,
     SubscriptionResolution,
     TriggerSubscription,
     TriggerSubscriptionStatus,
@@ -109,6 +109,7 @@ class TestAWatchThatNeverFired:
 
         assert await _expire() == "woke:sub-1"
 
+        seams.repo.get_by_id.assert_awaited_once_with(TODO_ID)
         (job,) = await seams.queue.queued_jobs()
         assert job.function == EXECUTE_TRACKED_TODO_TASK
         assert job.job_id == "trigger_expiry_run:sub-1"
@@ -116,13 +117,11 @@ class TestAWatchThatNeverFired:
         assert todo_id == TODO_ID
         assert origin.trigger_name == SUBSCRIPTION_EXPIRED_TRIGGER
         assert origin.subscription_id == "sub-1"
-        assert SubscriptionExpiredPayload.model_validate(origin.payload) == (
-            SubscriptionExpiredPayload(
-                trigger_name="gmail_new_message",
-                conditions="sender contains acme.com",
-                expired_at=DEADLINE,
-            )
-        )
+        assert origin.payload == {
+            "trigger_name": "gmail_new_message",
+            "conditions": "sender contains acme.com",
+            "expired_at": "2026-12-02T17:30:00Z",
+        }
         seams.unregister.assert_awaited_once_with(
             TODO_ID, USER_ID, "sub-1", reason="its deadline passed"
         )
@@ -260,17 +259,21 @@ class TestTheSafetyNet:
         repo.list_with_expired_subscriptions.return_value = [
             _todo(
                 _watch(),
+                _watch(id="sub-2"),
                 _watch(id="sub-recent", expires_at=DEADLINE + timedelta(minutes=58)),
                 _watch(id="sub-open", expires_at=None),
             )
         ]
 
-        assert await safety_net_expire_trigger_subscriptions({}) == "armed:1"
+        assert await safety_net_expire_trigger_subscriptions({}) == "armed:2"
 
-        (job,) = await arq_queue.queued_jobs()
-        assert job.job_id == "trigger_expiry:sub-1"
-        assert repo.list_with_expired_subscriptions.await_args.kwargs["before"] == (
-            DEADLINE + timedelta(minutes=55)
+        jobs = await arq_queue.queued_jobs()
+        assert sorted((job.job_id, job.args) for job in jobs) == [
+            ("trigger_expiry:sub-1", (TODO_ID, "sub-1")),
+            ("trigger_expiry:sub-2", (TODO_ID, "sub-2")),
+        ]
+        repo.list_with_expired_subscriptions.assert_awaited_once_with(
+            before=DEADLINE + timedelta(minutes=55), limit=TRIGGER_EXPIRY_SWEEP_LIMIT
         )
 
     async def test_an_expiry_still_queued_is_not_armed_twice(self, repo, arq_queue) -> None:

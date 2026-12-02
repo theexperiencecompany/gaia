@@ -62,6 +62,7 @@ from app.agents.prompts.todo_prompts import (
     TRIGGERED_RELEVANCE_GUIDANCE,
     WAKE_REASON_TEXT,
 )
+from app.agents.prompts.wait_prompts import WAIT_MET_WAKE_REASON
 from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
 from app.config.rate_limits import RateLimitPeriod
 from app.constants import todos as todo_constants
@@ -698,12 +699,10 @@ class TestTriggeredExecutionPrompt:
         prompt = _prompt(_doc(title="Chase Acme"), origin=origin)
 
         opening = prompt.split("UNTRUSTED", 1)[0]
-        assert (
-            SUBSCRIPTION_LAST_FIRE_NOTE.format(
-                trigger_name="gmail_new_message", subscription_id="sub-1"
-            )
-            in opening
+        note = SUBSCRIPTION_LAST_FIRE_NOTE.format(
+            trigger_name="gmail_new_message", subscription_id="sub-1"
         )
+        assert f"Execute this task: Chase Acme\n\n{note}\n\n" in opening
 
     def test_a_fire_that_is_not_the_last_says_nothing_about_ending(self) -> None:
         prompt = _prompt(_doc(title="Chase Acme"), origin=_GMAIL_ORIGIN)
@@ -2287,7 +2286,8 @@ class TestBuildExecutionPrompt:
 
         prompt = _prompt(_doc(trigger_subscriptions=[watch]), origin=origin)
 
-        assert (TODO_REARM_TAG in prompt) is rearm
+        assert (TODO_REARM_BRIEF.format(why=WAIT_MET_WAKE_REASON) in prompt) is rearm
+        assert (TODO_WAKES_AGAIN_TAG in prompt) is not rearm
 
     @pytest.mark.parametrize(
         ("fields", "reason"),
@@ -3908,6 +3908,23 @@ class TestExecuteOnExecutor:
             kind=TodoWakeKind.WATCH_EXPIRED,
             trigger_names=["gmail_new_message"],
             approval_summary=None,
+        )
+
+    async def test_a_met_wait_names_its_own_trigger(self):
+        wait = TriggerOrigin(
+            subscription_id="w1", trigger_name=WAIT_MET_TRIGGER, payload={"message": "Done."}
+        )
+        p1, p2, p3 = self._patches()
+        with p1, p2, p3:
+            await _execute_on_executor(
+                _doc(),
+                user_tz=Timezone.utc(),
+                user_data=AuthenticatedUser(user_id=OWNER_ID),
+                origin=wait,
+            )
+
+        assert self._request().todo_run.wake == TodoRunWake(
+            kind=TodoWakeKind.TRIGGER, trigger_names=[WAIT_MET_TRIGGER], approval_summary=None
         )
 
     @pytest.mark.parametrize("expiry_first", [True, False], ids=["expiry-woke-it", "expiry-held"])

@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 import pytest
 import time_machine
 
-from app.constants.todos import BLOCKING_LABEL, TodoActivityEvent
+from app.constants.todos import BLOCKING_LABEL, FUTURE_TIME_FORMAT_HINT, TodoActivityEvent
 from app.constants.trigger_gates import GateAuthor, SystemGatePreset
 from app.models.todo_models import TodoDocument
 from app.models.trigger_configs import CalendarEventStartingSoonConfig
@@ -627,8 +627,12 @@ class TestRegisterALifetime:
 
     @time_machine.travel(datetime(2026, 12, 2, 12, tzinfo=UTC), tick=False)
     async def test_a_deadline_already_past_is_refused_before_composio(self) -> None:
-        with _Harness(_todo(), []) as h, pytest.raises(SubscriptionError, match="already passed"):
+        with _Harness(_todo(), []) as h, pytest.raises(SubscriptionError) as refused:
             await self._register(expires_at=datetime(2026, 12, 2, 12, tzinfo=UTC))
+
+        assert str(refused.value) == (
+            f"expires_at 2026-12-02T12:00:00Z has already passed. {FUTURE_TIME_FORMAT_HINT}"
+        )
 
         h.register.assert_not_awaited()
         h.add.assert_not_awaited()

@@ -699,19 +699,19 @@ class TestLifetime:
         deps.capture.assert_not_called()
         deps.unregister.assert_not_awaited()
 
-    async def test_the_claim_carries_the_watchs_own_cap(self, deps) -> None:
+    async def test_the_claim_carries_the_watchs_cap_and_the_current_time(self, deps) -> None:
         sub = _subscription(max_fires=3)
         deps.repo.find_active_by_user_and_trigger.return_value = [
             _todo(trigger_subscriptions=[sub])
         ]
 
-        await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {})
+        now = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
+        with time_machine.travel(now, tick=False):
+            await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {})
 
-        claim = deps.repo.claim_subscription_fire.await_args
-        assert claim.args == (TODO_ID,)
-        assert claim.kwargs["user_id"] == USER_ID
-        assert claim.kwargs["subscription_id"] == sub.id
-        assert claim.kwargs["max_fires"] == 3
+        deps.repo.claim_subscription_fire.assert_awaited_once_with(
+            TODO_ID, user_id=USER_ID, subscription_id=sub.id, max_fires=3, now=now
+        )
 
     async def test_the_last_fire_runs_with_its_note_then_deletes_the_watch(self, deps) -> None:
         sub = _subscription(max_fires=2)
