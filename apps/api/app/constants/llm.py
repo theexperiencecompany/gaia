@@ -356,8 +356,11 @@ OLLAMA_DEFAULT_MODEL_NAME = "llama3.2"
 OLLAMA_PLACEHOLDER_API_KEY = "ollama"  # pragma: allowlist secret
 
 # Image generation outside production, on the operator's OpenAI key. Production
-# runs GAIA's own hosted generator instead (HOSTED_IMAGE_GENERATION_URL).
-OPENAI_IMAGE_MODEL_NAME = "gpt-image-1"
+# runs GAIA's own hosted generator instead (HOSTED_IMAGE_GENERATION_URL). OpenAI
+# shuts gpt-image-2 down 2027-02-10 (successor: gpt-image-2.6-sunburst / -flare).
+OPENAI_IMAGE_MODEL_NAME = "gpt-image-2"
+# The ledger label an image generation books under (AIFeature.IMAGE_GENERATION).
+IMAGE_GENERATION_LABEL = "image_generation"
 OPENAI_IMAGE_SIZE: Final = "1024x1024"
 HOSTED_IMAGE_GENERATION_URL = "https://generateimage.aryanranderiya1478.workers.dev/"
 IMAGE_GENERATION_TIMEOUT_SECONDS = 1000

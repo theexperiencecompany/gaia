@@ -9,12 +9,14 @@ from app.agents.prompts.image_prompts import IMAGE_TO_TEXT_PROMPT
 from app.config.settings import settings
 from app.constants.llm import (
     HOSTED_IMAGE_GENERATION_URL,
+    IMAGE_GENERATION_LABEL,
     IMAGE_GENERATION_TIMEOUT_SECONDS,
     OPENAI_IMAGE_MODEL_NAME,
     OPENAI_IMAGE_SIZE,
 )
 from app.constants.media import MAX_IMAGE_FILE_BYTES
 from app.constants.providers import CredentialProviderName
+from app.services.llm_metering import LLMCallContext, TokenUsage, record_llm_call
 from app.services.providers.provider_credentials_service import ProviderConfig, resolve
 from app.utils.image_codec import ImageCodec, InvalidImageError
 
@@ -29,11 +31,11 @@ class ImageGenerationNotConfiguredError(RuntimeError):
     """No image generator can serve this instance: outside production, no OpenAI key."""
 
 
-async def generate_image(imageprompt: str) -> bytes:
+async def generate_image(imageprompt: str, *, user_id: str) -> bytes:
     """Generate an image: GAIA's hosted generator in production, the operator's OpenAI key elsewhere.
 
-    Raises ImageGenerationNotConfiguredError without an OpenAI key outside
-    production; provider failures propagate.
+    An OpenAI image is metered to user_id and never charged. Raises
+    ImageGenerationNotConfiguredError without an OpenAI key outside production.
     """
     if settings.deployment.hosted_models:
         response = await http_async_client.post(
@@ -50,6 +52,20 @@ async def generate_image(imageprompt: str) -> bytes:
     encoded = result.data[0].b64_json if result.data else None
     if not encoded:
         raise ValueError("OpenAI image generation returned no image data")
+    usage = result.usage
+    await record_llm_call(
+        user_id=user_id,
+        model_name=OPENAI_IMAGE_MODEL_NAME,
+        usage=TokenUsage(
+            input_tokens=usage.input_tokens if usage else 0,
+            output_tokens=usage.output_tokens if usage else 0,
+            cached_tokens=0,
+            reasoning_tokens=0,
+        ),
+        context=LLMCallContext(
+            agent_name=IMAGE_GENERATION_LABEL, background=True, charge_to_budget=False
+        ),
+    )
     return base64.b64decode(encoded)
 
 
