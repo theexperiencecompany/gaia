@@ -91,6 +91,7 @@ from app.override.langgraph_bigtool.utils import (
     NUDGE_CONTINUE_NODE,
     REMAINING_STEPS_KEY,
     State,
+    StateUpdate,
     dedupe_str_list,
     dedupe_tool_bindings,
     format_selected_tools,
@@ -132,10 +133,7 @@ class _AgentDeps:
 
 def _fallback_config(config: RunnableConfig, lane: "ModelLane") -> RunnableConfig:
     """Config rebound onto lane — the config the fallback attempt runs under."""
-    return cast(
-        RunnableConfig,
-        {**config, "configurable": lane.rebind(config.get("configurable") or {})},
-    )
+    return {**config, "configurable": lane.rebind(config.get("configurable") or {})}
 
 
 def _with_tools(model: Runnable, tools: Sequence[BaseTool | dict[str, Any]]) -> Runnable:
@@ -367,7 +365,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
     middleware_executor = deps.middleware_executor
     pre_model_hooks = deps.pre_model_hooks
 
-    def call_model(state: State, config: RunnableConfig, *, store: BaseStore) -> State:
+    def call_model(state: State, config: RunnableConfig, *, store: BaseStore) -> StateUpdate:
         state = sync_execute_hooks(pre_model_hooks, state, config, store)
         tombstones = pop_pruned_tombstones(state)
         injected = pop_injected_messages(state)
@@ -407,9 +405,9 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
                 *injected,
                 _finalize_model_response(response, deps.agent_name),
             ]
-        }  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
+        }
 
-    async def acall_model(state: State, config: RunnableConfig, *, store: BaseStore) -> State:
+    async def acall_model(state: State, config: RunnableConfig, *, store: BaseStore) -> StateUpdate:
         """Async model invocation with middleware support."""
         state = await execute_hooks(pre_model_hooks, state, config, store)
         tombstones = pop_pruned_tombstones(state)
@@ -484,7 +482,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
                 updated_state, config, store
             )
 
-        return _after_model_result(tombstones, injected, response, updated_state, middleware_writes)  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
+        return _after_model_result(tombstones, injected, response, updated_state, middleware_writes)
 
     return RunnableCallable(call_model, acall_model)
 
@@ -567,7 +565,7 @@ async def _through_loop_guard(
 def _select_tools_node(deps: _AgentDeps) -> RunnableCallable | Callable[..., Any]:
     def select_tools(
         tool_calls: list[dict[str, Any]], config: RunnableConfig, *, store: BaseStore
-    ) -> State:
+    ) -> StateUpdate:
         if deps.retrieve_tools is None:
             raise RuntimeError("retrieve_tools is disabled and select_tools should not be called")
 
@@ -587,11 +585,11 @@ def _select_tools_node(deps: _AgentDeps) -> RunnableCallable | Callable[..., Any
 
         tool_messages, _ = format_selected_tools(response_tools, deps.tool_registry, response_texts)  # type: ignore[arg-type]  # tool-registry element types are wider than the helper's narrowed params
         _, bind_ids = format_selected_tools(selected_tools, deps.tool_registry)  # type: ignore[arg-type]  # tool-registry element types are wider than the helper's narrowed params
-        return {"messages": tool_messages, "selected_tool_ids": bind_ids}  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
+        return {"messages": tool_messages, "selected_tool_ids": bind_ids}
 
     async def aselect_tools(
         tool_calls: list[dict[str, Any]], config: RunnableConfig, *, store: BaseStore
-    ) -> State:
+    ) -> StateUpdate:
         """Async twin of select_tools — resolve retrieve_tools calls into bindings.
 
         Each call passes through the stack's loop guard: retrieve_tools never
@@ -637,7 +635,7 @@ def _select_tools_node(deps: _AgentDeps) -> RunnableCallable | Callable[..., Any
 
         # A call the guard blocked never ran, so it binds nothing.
         _, bind_ids = format_selected_tools(selected_tools, deps.tool_registry)  # type: ignore[arg-type]  # tool-registry element types are wider than the helper's narrowed params
-        return {"messages": tool_messages, "selected_tool_ids": bind_ids}  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
+        return {"messages": tool_messages, "selected_tool_ids": bind_ids}
 
     select_tools_node: RunnableCallable | Callable[..., Any]
     if deps.retrieve_tools_function is not None and deps.retrieve_tools_coroutine is not None:
@@ -661,19 +659,19 @@ def _select_tools_node(deps: _AgentDeps) -> RunnableCallable | Callable[..., Any
 def _end_graph_hooks_node(end_graph_hooks: list[HookType]) -> RunnableCallable:
     def execute_end_graph_hooks_node(
         state: State, config: RunnableConfig, *, store: BaseStore
-    ) -> State:
+    ) -> StateUpdate:
         return changed_hook_keys(state, sync_execute_hooks(end_graph_hooks, state, config, store))
 
     async def aexecute_end_graph_hooks_node(
         state: State, config: RunnableConfig, *, store: BaseStore
-    ) -> State:
+    ) -> StateUpdate:
         """Run the end-graph hooks; persist only the keys they actually changed."""
         return changed_hook_keys(state, await execute_hooks(end_graph_hooks, state, config, store))
 
     return RunnableCallable(execute_end_graph_hooks_node, aexecute_end_graph_hooks_node)
 
 
-def reject_unbound_tools(tool_calls: list[dict[str, Any]], *, store: BaseStore) -> State:  # noqa: ARG001 -- langgraph injects store positionally at graph-execution time
+def reject_unbound_tools(tool_calls: list[dict[str, Any]], *, store: BaseStore) -> StateUpdate:  # noqa: ARG001 -- langgraph injects store positionally at graph-execution time
     """Return error ToolMessages for tool calls that were not bound."""
     messages = [
         ToolMessage(
@@ -687,15 +685,15 @@ def reject_unbound_tools(tool_calls: list[dict[str, Any]], *, store: BaseStore) 
         )
         for call in tool_calls
     ]
-    return {"messages": messages}  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
+    return {"messages": messages}
 
 
-async def areject_unbound_tools(tool_calls: list[dict[str, Any]], *, store: BaseStore) -> State:
+async def areject_unbound_tools(tool_calls: list[dict[str, Any]], *, store: BaseStore) -> StateUpdate:
     """Async twin of reject_unbound_tools for the async graph path."""
     return reject_unbound_tools(tool_calls, store=store)
 
 
-def finish_task_node(tool_calls: list[ToolCall], *, store: BaseStore) -> State:  # noqa: ARG001 -- langgraph injects store positionally at graph-execution time
+def finish_task_node(tool_calls: list[ToolCall], *, store: BaseStore) -> StateUpdate:  # noqa: ARG001 -- langgraph injects store positionally at graph-execution time
     """Answer each finish_task call with its result as the tool message."""
     messages = []
     for call in tool_calls:
@@ -709,10 +707,10 @@ def finish_task_node(tool_calls: list[ToolCall], *, store: BaseStore) -> State: 
                 name=FINISH_TASK_NAME,
             )
         )
-    return {"messages": messages}  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
+    return {"messages": messages}
 
 
-async def afinish_task_node(tool_calls: list[ToolCall], *, store: BaseStore) -> State:
+async def afinish_task_node(tool_calls: list[ToolCall], *, store: BaseStore) -> StateUpdate:
     """Async twin of finish_task_node for the async graph path."""
     return finish_task_node(tool_calls, store=store)
 
@@ -752,7 +750,7 @@ def _after_finish_task(exit_node: str) -> Callable[[State], str]:
     return route
 
 
-def nudge_continue_node(state: State) -> State:
+def nudge_continue_node(state: State) -> StateUpdate:
     """Append the nudge that sends the agent back to work before it may finish."""
     # The message IS the tally: completion_nudges_spent / playbook_nudges_spent
     # count these back out of the current delegation, so there is no counter
@@ -762,7 +760,7 @@ def nudge_continue_node(state: State) -> State:
         if _owes_playbook_decision(state)
         else COMPLETION_NUDGE_MESSAGE
     )
-    return State(messages=[HumanMessage(content=content)])
+    return {"messages": [HumanMessage(content=content)]}
 
 
 def _last_tool_calling_message(state: State) -> AIMessage | None:

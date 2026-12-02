@@ -223,7 +223,7 @@ async def _get_session_for_server(client: MCPSessionHost, server_url: str) -> Cl
     # mcp_use ships no py.typed marker, so mypy treats its whole surface as
     # Any; BaseConnector.client_session is genuinely typed ClientSession | None
     # in its source (verified), narrowed to non-None by the check above.
-    return cast(ClientSession, client_session)
+    return client_session
 
 
 async def list_resources_on_server(

@@ -1,5 +1,4 @@
 import secrets
-from typing import cast
 from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
@@ -122,7 +121,7 @@ async def _get_and_delete_mobile_redirect(state: str) -> str | None:
     # RedisCache.client is an untyped property (app/db/redis.py), so .get() resolves
     # to Any; the client is constructed with decode_responses=True, so this is a
     # str (or None) by construction.
-    return cast(str | None, uri)
+    return uri
 
 
 @router.get("/login/workos/mobile")

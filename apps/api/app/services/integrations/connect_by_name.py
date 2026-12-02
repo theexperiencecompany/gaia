@@ -9,7 +9,6 @@ agent reads) belongs to the caller. A secret or an OAuth URL never appears in an
 outcome: those are collected by the secure connect card.
 """
 
-from typing import cast
 
 from app.config.oauth_config import (
     find_integration_by_name,
@@ -26,7 +25,7 @@ from app.models.integration_models import (
     ConnectOutcome,
     CreateCustomIntegrationRequest,
 )
-from app.models.mcp_config import AuthType, McpProbeResult
+from app.models.mcp_config import McpProbeResult
 from app.models.oauth_models import OAuthIntegration
 from app.schemas.integrations.responses import MyIntegrationItem
 from app.services.composio.toolkit_catalog import addable_without_credentials, find_toolkit
@@ -162,9 +161,7 @@ async def _create_and_report_custom_server(
         )
         return _needs_connection(integration.integration_id, name)
 
-    resolved_type = cast(
-        AuthType | None, probed_type if probed_type in _PROBED_AUTH_TYPES else None
-    )
+    resolved_type = probed_type if probed_type in _PROBED_AUTH_TYPES else None
     integration, connection = await create_and_connect_custom_integration(
         user_id,
         CreateCustomIntegrationRequest(

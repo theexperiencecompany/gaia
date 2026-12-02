@@ -8,12 +8,9 @@ from typing import Union, cast
 from langchain_core.runnables import RunnableConfig
 from langgraph.store.base import BaseStore
 
-from app.override.langgraph_bigtool.utils import State
+from app.override.langgraph_bigtool.utils import State, StateUpdate
 
-HookType = Union[
-    Callable[[State, RunnableConfig, BaseStore], State],
-    Callable[[State, RunnableConfig, BaseStore], Awaitable[State]],
-]
+HookType = Callable[[State, RunnableConfig, BaseStore], Union[State, Awaitable[State]]]
 
 
 async def execute_hooks(
@@ -28,30 +25,24 @@ async def execute_hooks(
 
     for hook in hooks:
         result = hook(state, config, store)
-        if inspect.iscoroutine(result):
-            state = await result
-        else:
-            state = result  # type: ignore[assignment]  # inspect.iscoroutine() can't narrow HookType union; sync branch yields State
+        state = await result if inspect.isawaitable(result) else result
     return state
 
 
-def changed_hook_keys(before: State, after: State) -> State:
+def changed_hook_keys(before: State, after: State) -> StateUpdate:
     """Return the keys the hook chain changed, by identity.
 
     Echoing an unchanged channel re-serializes the full message list into
     the checkpoint on every run.
     """
     if after is before:
-        return cast("State", {})
+        return {}
     before_dict = cast("dict[str, object]", before)
-    return cast(
-        "State",
-        {
-            key: value
-            for key, value in after.items()
-            if key not in before_dict or before_dict[key] is not value
-        },
-    )
+    return {
+        key: value
+        for key, value in after.items()
+        if key not in before_dict or before_dict[key] is not value
+    }
 
 
 def sync_execute_hooks(

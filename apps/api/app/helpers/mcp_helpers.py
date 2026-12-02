@@ -7,7 +7,6 @@ Contains helper functions for MCP operations:
 """
 
 import ipaddress
-from typing import cast
 
 import httpx
 
@@ -20,7 +19,7 @@ _LOOPBACK_HOSTNAMES = frozenset({"localhost", "localhost.localdomain"})
 
 def get_api_base_url() -> str:
     """Get the backend API base URL for callbacks."""
-    return cast(str, settings.HOST)
+    return settings.HOST
 
 
 def get_mcp_oauth_redirect_uri() -> str:

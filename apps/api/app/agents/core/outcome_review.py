@@ -212,4 +212,4 @@ def leaves_a_todo_asleep(state: State) -> bool:
 
 def review_run(messages: Sequence[AnyMessage]) -> OutcomeReview:
     """Review the delegation that ended a finished executor thread."""
-    return review_outcome(current_delegation(State(messages=list(messages))))
+    return review_outcome(current_delegation({"messages": list(messages)}))

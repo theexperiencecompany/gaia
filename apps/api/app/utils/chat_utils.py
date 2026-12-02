@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 
 from langchain_core.messages import AnyMessage, BaseMessage, HumanMessage, SystemMessage
-from langsmith import traceable
 from pydantic import BaseModel, ConfigDict
 
 from app.agents.llm.chatbot import chatbot
@@ -12,6 +11,7 @@ from app.models.user_models import AuthenticatedUser
 from app.services.conversation_service import (
     update_conversation_description,
 )
+from app.utils.tracing import traceable
 from shared.py.wide_events import log
 
 

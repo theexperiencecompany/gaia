@@ -94,7 +94,7 @@ class _CachedRepository(_BaseRepository[TDoc, TUpdate], abstract=True):
         scope = self._filter_scope(extra_filter)
         cached = await get_cache(policy.entity_key(scope, doc_id), model=self.document_model)
         if cached is not None:
-            return cast(TDoc, cached)
+            return cached
         version = await read_entity_version(policy, scope, doc_id)
         doc = await super()._fetch(doc_id, extra_filter)
         if doc is not None and version is not None:

@@ -156,11 +156,11 @@ def _capped_card(card: ToolDataEntry, budget: _Budget) -> ToolDataEntry | None:
     if name == TOOL_CALLS_CARD:
         if not isinstance(data, list):
             call = _capped_call(data, budget)
-            return None if _is_empty_thinking(call) else cast(ToolDataEntry, {**card, "data": call})
+            return None if _is_empty_thinking(call) else {**card, "data": call}
         capped = _capped_calls(data, budget)
-        return cast(ToolDataEntry, {**card, "data": capped}) if capped or not data else None
+        return {**card, "data": capped} if capped or not data else None
     if name == SUBAGENT_GROUP_TOOL_NAME and isinstance(data, dict):
-        return cast(ToolDataEntry, {**card, "data": _capped_group(data, budget)})
+        return {**card, "data": _capped_group(data, budget)}
     return card
 
 
@@ -252,7 +252,7 @@ def coalesced_thinking(cards: Iterable[ToolDataEntry]) -> tuple[ToolDataEntry, .
     for card in cards:
         data = card["data"]
         if card["tool_name"] == SUBAGENT_GROUP_TOOL_NAME and isinstance(data, dict):
-            merged.append(cast(ToolDataEntry, {**card, "data": _merged_group(data)}))
+            merged.append({**card, "data": _merged_group(data)})
             continue
         last = merged[-1] if merged else None
         step = _thinking_step(card)
@@ -261,7 +261,7 @@ def coalesced_thinking(cards: Iterable[ToolDataEntry]) -> tuple[ToolDataEntry, .
             merged.append(card)
             continue
         (both,) = merged_thinking([held, step])
-        merged[-1] = cast(ToolDataEntry, {**last, "data": both})
+        merged[-1] = {**last, "data": both}
     return tuple(merged)
 
 
@@ -271,7 +271,7 @@ def _subagent(card: ToolDataEntry) -> str | None:
 
 def _copy(card: ToolDataEntry) -> ToolDataEntry:
     data = card["data"]
-    return cast(ToolDataEntry, {**card, "data": dict(data) if isinstance(data, dict) else data})
+    return {**card, "data": dict(data) if isinstance(data, dict) else data}
 
 
 def _refs(card: ToolDataEntry) -> _CardRefs:
@@ -347,7 +347,7 @@ def _take_output(cards: list[ToolDataEntry], output: ToolOutputPayload) -> None:
         data = card["data"]
         if isinstance(data, dict) and _refs(card).tool_call_id == output.tool_call_id:
             field = "tool_result" if card["tool_name"] == MCP_APP_CARD else "output"
-            cards[index] = cast(ToolDataEntry, {**card, "data": {**data, field: output.output}})
+            cards[index] = {**card, "data": {**data, field: output.output}}
 
 
 def _with_output(call: object, output: ToolOutputPayload) -> object:
@@ -390,7 +390,7 @@ def _take_reasoning(cards: list[ToolDataEntry], content: str, subagent_id: str |
         and isinstance(steps[-1], dict)
         and "reasoning" in steps[-1]
     ):
-        cards[-1] = cast(ToolDataEntry, {**last, "data": _with_reasoning(list(steps), content)})
+        cards[-1] = {**last, "data": _with_reasoning(list(steps), content)}
         return
     cards.append(
         {

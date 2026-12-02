@@ -21,7 +21,6 @@ from typing import NamedTuple
 from uuid import uuid4
 
 from langgraph.errors import GraphRecursionError
-from langsmith import traceable
 
 from app.agents.core.background.confirmation_gate import record_confirmation_asked
 from app.agents.core.background.executor_capture import (
@@ -101,6 +100,7 @@ from app.services.latency_metrics import (
 )
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
+from app.utils.tracing import traceable
 from shared.py.analytics.catalog.agents import AgentRunStarted
 from shared.py.analytics.context import analytics_context
 from shared.py.conversation_wire import ToolDataEntry

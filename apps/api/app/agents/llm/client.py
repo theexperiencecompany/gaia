@@ -1556,7 +1556,7 @@ def metered_config(user_id: str) -> RunnableConfig:
     budget. Callers already forwarding a graph config (carries
     configurable.user_id) don't need this.
     """
-    return cast(RunnableConfig, {"configurable": {"user_id": user_id}})
+    return {"configurable": {"user_id": user_id}}
 
 
 def silent_metered_config(user_id: str) -> RunnableConfig:
@@ -1566,10 +1566,7 @@ def silent_metered_config(user_id: str) -> RunnableConfig:
     specific user. Both halves matter: without silent, structured output leaks
     into the chat as a bot message; without user_id, COGS lands on nobody.
     """
-    return cast(
-        RunnableConfig,
-        {**SILENT_LLM_CONFIG, **metered_config(user_id)},
-    )
+    return {**SILENT_LLM_CONFIG, **metered_config(user_id)}
 
 
 class _TokenUsageOutput(TypedDict, total=False):

@@ -91,7 +91,7 @@ def _namespace_equals(namespace: str) -> Where:
     cast is a stub limitation: chromadb's Where alias keys the operator dict by
     Literal["$eq", ...], so mypy widens the nested literal and rejects a bare str.
     """
-    return cast(Where, {"namespace": {"$eq": namespace}})
+    return {"namespace": {"$eq": namespace}}
 
 
 def _compute_tool_hash(tool: IndexableTool) -> str:

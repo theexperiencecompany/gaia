@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from langchain_core.messages import AnyMessage, HumanMessage
+from langgraph.graph.message import MessagesState
 
 from app.agents.context.slots import (
     TIME_CONTEXT_MARKER,
@@ -23,7 +24,6 @@ from app.constants.agents import (
     leading_agent_tag,
 )
 from app.constants.llm import COMPLETION_NUDGE_MESSAGE
-from app.override.langgraph_bigtool.utils import State
 from app.utils.multimodal import extract_text_content
 
 
@@ -70,7 +70,7 @@ def running_turn_start(messages: Sequence[AnyMessage]) -> int | None:
     return None
 
 
-def current_delegation(state: State) -> list[AnyMessage]:
+def current_delegation(state: MessagesState) -> list[AnyMessage]:
     """Return the messages belonging to the delegation that is running right now.
 
     The executor keeps ONE thread per conversation, so a whole-history scan

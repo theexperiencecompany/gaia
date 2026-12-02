@@ -1,7 +1,7 @@
 """Helper functions for LangGraph bigtool tool selection formatting and type definitions."""
 
-from collections.abc import Sequence
-from typing import Annotated, Final, NotRequired, TypedDict, cast
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Any, Final, NotRequired, TypedDict, cast
 
 from langchain_core.messages import (
     AnyMessage,
@@ -89,6 +89,16 @@ class State(_BigtoolState):
     remaining_steps: RemainingSteps
 
 
+#: A node's or hook's partial write to the graph state.
+#:
+#: LangGraph merges whatever channels the returned mapping names, so a node
+#: writes only what it changed and a full `State` exists only inside the graph.
+#: Per-channel types live on `State`; they are not restated here because the
+#: channels are invariant lists (`list[ToolMessage]` is not `list[AnyMessage]`),
+#: so a per-key TypedDict would reject every correct write.
+StateUpdate = dict[str, Any]
+
+
 #: State's managed countdown: LangGraph injects it into node input but it is no
 #: channel, so a node update must never write it back.
 REMAINING_STEPS_KEY: Final = "remaining_steps"
@@ -165,23 +175,23 @@ def dedupe_tool_bindings(tools: Sequence[BaseTool]) -> list[BaseTool]:
 
 
 def format_selected_tools(
-    selected_tools: dict,
-    tool_registry: dict[str, BaseTool],
-    response_texts: dict[str, str] | None = None,
+    selected_tools: Mapping[str, Sequence[str]],
+    tool_registry: Mapping[str, BaseTool],
+    response_texts: Mapping[str, str] | None = None,
 ) -> tuple[list[ToolMessage], list[str]]:
     """Format selected tools into a ToolMessage, tolerating ids not in the registry (e.g. subagent: prefixed).
 
     Uses response_texts verbatim when present, skipping the rendered tool_names list.
     """
-    tool_messages = []
-    tool_ids = []
+    tool_messages: list[ToolMessage] = []
+    tool_ids: list[str] = []
 
     for tool_call_id, batch in selected_tools.items():
         if response_texts and (rendered := response_texts.get(tool_call_id)):
             tool_messages.append(ToolMessage(rendered, tool_call_id=tool_call_id))
             tool_ids.extend(batch)
             continue
-        tool_names = []
+        tool_names: list[str] = []
         for result in batch:
             # Handle tools that exist in registry
             if result in tool_registry:

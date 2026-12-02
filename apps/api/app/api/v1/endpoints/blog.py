@@ -34,7 +34,7 @@ async def get_blogs(
         log.set(outcome="success")
         # Cacheable erases the wrapped function's return type (Callable[..., Awaitable[Any]]);
         # search_blogs is declared -> list[BlogPost], so this is correct by construction.
-        return cast(list[BlogPost], results)
+        return results
     results = await BlogService.get_all_blogs(
         page=page, limit=limit, include_content=include_content
     )
