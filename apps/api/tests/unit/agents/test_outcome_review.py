@@ -17,6 +17,7 @@ from app.agents.prompts import todo_prompts
 from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
 from app.agents.tools.finish_task_tool import finish_task
 from app.constants.agents import OutcomeState
+from app.constants.browser import BROWSER_STARTED_ACK
 from app.constants.general import FINISH_TASK_NAME
 
 pytestmark = pytest.mark.unit
@@ -51,7 +52,45 @@ def _task() -> HumanMessage:
     return HumanMessage(content="remind me friday about the visa documents")
 
 
+def _answered(name: str, args: dict[str, Any], call_id: str, content: str) -> list[AnyMessage]:
+    return [
+        AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": call_id}]),
+        ToolMessage(content=content, tool_call_id=call_id, name=name, status="success"),
+    ]
+
+
 class TestReviewOutcome:
+    @pytest.mark.regression
+    def test_a_redeemed_approval_that_started_a_browser_job_backs_schedule(self) -> None:
+        """Regression: after an approved browser task started, the run had no outcome that fit and told the user to retry."""
+        started = f"Executed 'ap_1' (executed): {BROWSER_STARTED_ACK.format(job_id='j1')}"
+        review = review_outcome(
+            [
+                _task(),
+                *_answered(
+                    "execute", {"tool_name": "approve", "data": {"id": "ap_1"}}, "c1", started
+                ),
+                *_finish("schedule"),
+            ]
+        )
+
+        assert review.verified
+
+    def test_a_browser_task_that_did_not_start_does_not_back_schedule(self) -> None:
+        refused = "A browser task is already running in this conversation (job j0)."
+        review = review_outcome(
+            [
+                _task(),
+                *_answered("browser_task", {"task": "t"}, "c1", refused),
+                *_finish("schedule"),
+            ]
+        )
+
+        assert review == OutcomeReview(
+            OutcomeState.SCHEDULE,
+            "schedule was declared but no tracked todo was scheduled to wake GAIA",
+        )
+
     def test_no_declared_outcome_is_never_verified(self) -> None:
         review = review_outcome([_task(), *_call("create_todo", {}, "c1"), *_finish(None)])
 

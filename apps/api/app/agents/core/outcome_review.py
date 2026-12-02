@@ -23,6 +23,7 @@ from app.constants.agents import (
     TODO_WAKES_AGAIN_TAG,
     OutcomeState,
 )
+from app.constants.browser import BROWSER_STARTED_LEAD
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.llm import COMPLETION_NON_WORK_TOOLS
 from app.override.langgraph_bigtool.utils import State
@@ -67,6 +68,14 @@ def _wakes_later(call: ToolCall) -> bool:
     if name in OUTCOME_TRACKED_TODO_TOOLS:
         return any(args.get(key) for key in OUTCOME_SCHEDULE_ARGS)
     return False
+
+
+def _started_a_browser_job(delegation: Sequence[AnyMessage]) -> bool:
+    """Return whether a call in this delegation started a browser job, whose result wakes GAIA."""
+    return any(
+        is_successful_work(m) and BROWSER_STARTED_LEAD in extract_text_content(m.content)
+        for m in delegation
+    )
 
 
 def _keeps_a_todo_awake(call: ToolCall) -> bool:
@@ -168,6 +177,7 @@ def _unbacked(declared: OutcomeState | None, delegation: Sequence[AnyMessage]) -
         declared is OutcomeState.SCHEDULE
         and not _briefed_with(delegation, TODO_WAKES_AGAIN_TAG)
         and not any(_wakes_later(c) for c in calls)
+        and not _started_a_browser_job(delegation)
     ):
         return "schedule was declared but no tracked todo was scheduled to wake GAIA"
     if declared is OutcomeState.SUBSCRIBE and not any(

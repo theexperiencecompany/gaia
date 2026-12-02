@@ -6,7 +6,6 @@ import pytest
 
 from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_DETAILS,
-    HIL_DESCRIPTION_PREVIEW_CHARS,
 )
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
 from app.services.hil.describe import describe_action, describe_call
@@ -82,12 +81,12 @@ class TestEmail:
 
         assert detail.value == quoted("2026-11-17")
 
-    def test_long_content_is_previewed_with_an_ellipsis(self) -> None:
+    def test_long_content_is_kept_whole_so_every_surface_shows_what_is_approved(self) -> None:
         details = describe("GMAIL_SEND_EMAIL", {"body": "word " * 100}, "Gmail").details
 
-        preview = details[0].value
-        assert preview.endswith(f"{ELLIPSIS}{CLOSE}")
-        assert len(preview) == HIL_DESCRIPTION_PREVIEW_CHARS + len(ELLIPSIS) + 2
+        assert details[0] == ApprovalDetail(
+            label=details[0].label, value=quoted(("word " * 100).strip()), expandable=True
+        )
 
     def test_a_long_recipient_list_is_capped_with_a_count(self) -> None:
         to = [f"p{i}@x.com" for i in range(7)]
@@ -294,9 +293,24 @@ class TestBrowserTaskSummary:
                 headline=f"Start a browser task{SEPARATOR}Book a flight",
                 question="OK to start a browser task?",
                 confirm="start it",
-                details=[ApprovalDetail(label="Task", value="Book a flight. Then a hotel.")],
+                details=[
+                    ApprovalDetail(
+                        label="Task", value="Book a flight. Then a hotel.", expandable=True
+                    )
+                ],
             )
         )
+
+    @pytest.mark.regression
+    def test_a_long_task_is_shown_whole_where_the_user_approves_it(self) -> None:
+        """Regression: WhatsApp and Telegram showed the task cut at 100 characters, so the user approved what they could not read."""
+        task = (
+            "Sign in to the user's Wellfound account starting from the exact Wellfound login "
+            "page provided. If login or verification appears, pause for the user to finish it."
+        )
+        [detail] = describe("browser_task", {"task": task}).details
+
+        assert detail == ApprovalDetail(label="Task", value=task, expandable=True)
 
     def test_a_missing_task_argument_falls_back_to_a_generic_line(self) -> None:
         assert headline_of("browser_task", {}) == "Start a browser task"
