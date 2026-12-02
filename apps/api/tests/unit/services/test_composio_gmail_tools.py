@@ -464,6 +464,12 @@ class TestFetchInputsModelsSend:
         )
         assert thread.fields == ["id", "threadId", "from"]
 
+    @pytest.mark.regression
+    def test_the_desk_bucket_the_mail_prompt_names_is_a_field_a_fetch_may_ask_for(self):
+        # Sentry GAIA-BACKEND-46R: Inbox desk runs listed "bucket" in fields and were refused.
+        request = FetchMessagesInput.model_validate({"fields": ["id", "subject", "bucket"]})
+        assert request.fields == ["id", "subject", "bucket"]
+
     def test_an_unknown_field_is_still_refused(self):
         with pytest.raises(ValueError, match="isImportant"):
             FetchMessagesInput.model_validate({"fields": ["from", "isImportant"]})
