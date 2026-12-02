@@ -133,6 +133,7 @@ jobs:
         uses: ./.github/actions/select-runner
         with:
           blacksmith-label: ${{ vars.CI_BLACKSMITH_LABEL }}
+          blacksmith-light-label: ${{ vars.CI_BLACKSMITH_LIGHT_LABEL }}
           hosted-queue-threshold: ${{ vars.CI_HOSTED_QUEUE_THRESHOLD }}
           runner-label: ${{ inputs.runner_label || 'gaia-home' }}
           force-home: ${{ inputs.force_home && 'true' || 'false' }}
@@ -178,7 +179,8 @@ jobs:
   # the reuse plan, and (full tier) the mutation plan.
   detect:
     needs: [select-runner]
-    runs-on: ${{ fromJSON(needs.select-runner.outputs.light) }}
+    # A master push starts the deploy path here: CI_DEPLOY_RUNNER (build.yml).
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.CI_DEPLOY_RUNNER) || fromJSON(needs.select-runner.outputs.light) }}
     # 15, not 5: the first install after a lockfile/layout change on a persistent
     # workspace converts the whole node_modules tree (one-time, >5 min).
     timeout-minutes: 15
@@ -1748,7 +1750,7 @@ jobs:
     concurrency:
       group: deploy-usercontent-worker
       cancel-in-progress: false
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     environment: production
     permissions:

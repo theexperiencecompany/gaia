@@ -39,7 +39,8 @@
       ],
       "metadata": {
         "ci": {
-          "job": "bot-harness-e2e"
+          "job": "bot-harness-e2e",
+          "events": ["merge_group", "push", "workflow_dispatch"]
         }
       }
     },
