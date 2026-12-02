@@ -384,7 +384,24 @@ async def test_required_fields_memory_lacks_go_to_the_user_in_one_handoff(
     assert BROWSER_ANSWER_AFTER_STEP in result.error
 
 
-async def test_a_second_done_over_fields_already_handled_proceeds(
+async def test_a_field_memory_answered_but_left_empty_goes_to_the_user_next(
+    browser_use: _BrowserUse,
+) -> None:
+    """The e2e run: memory had a hit for Phone, the agent typed nothing and its next done passed."""
+    asked = _Asked()
+    lookup = MissingValueLookup("user-1", asked)
+    recall = _recall({"Phone": "Aryan's phone is +91 98765 43210"})
+
+    with patch("app.services.browser.missing_value.memory_engine.recall", recall):
+        await _done_over(["Phone"], lookup)
+        second = await _done_over(["Phone"], lookup)
+
+    assert recall.await_count == 1
+    assert asked.reasons == [BROWSER_REQUIRED_FIELDS_ASK.format(fields="Phone")]
+    assert second.error is not None
+
+
+async def test_a_done_over_fields_the_user_was_already_asked_for_proceeds(
     browser_use: _BrowserUse,
 ) -> None:
     asked = _Asked()
