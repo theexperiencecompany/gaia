@@ -207,3 +207,25 @@ def test_switch_role_with_aria_label_is_agree() -> None:
 
 def test_an_agree_button_is_agree() -> None:
     assert classify_click(page_element(_button("I agree to the Terms"))) is IrreversibleKind.AGREE
+
+
+def test_a_submit_input_in_a_long_form_is_a_submit() -> None:
+    submit = _form(_node("input", {"type": "submit", "value": "Done"}), _fields(6))
+    assert classify_click(page_element(submit)) is IrreversibleKind.SUBMIT
+
+
+def test_a_text_input_in_a_long_form_is_not_a_submit() -> None:
+    field = _form(_node("input", {"type": "text", "aria-label": "Done"}), _fields(6))
+    assert classify_click(page_element(field)) is None
+
+
+def test_an_explicit_submit_button_in_a_long_form_is_a_submit() -> None:
+    button = _form(_button("Done", {"type": "submit"}), _fields(6))
+    assert classify_click(page_element(button)) is IrreversibleKind.SUBMIT
+
+
+@pytest.mark.parametrize("text", ["I agree to receive the newsletter", "Read the privacy policy"])
+def test_a_box_that_names_only_consent_or_only_terms_is_not_agree(text: str) -> None:
+    box = _node("input", {"type": "checkbox"})
+    _node("label", None, [box, _text(text)])
+    assert classify_click(page_element(box)) is None
