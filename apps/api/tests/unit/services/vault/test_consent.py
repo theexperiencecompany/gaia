@@ -11,6 +11,7 @@ from app.services.vault.consent import (
     VaultUse,
     VaultUseRefusedError,
     first_refusal,
+    missing_consents,
     scope_for,
     vault_uses,
     with_consents,
@@ -183,6 +184,66 @@ async def test_the_first_use_that_can_never_go_ahead_is_named_and_none_means_all
     )
     assert {user_id for user_id, _ in asked} == {"u1"}
     assert {ref for _, ref in asked} == {"GitHub", "Nope"}
+
+
+async def test_a_use_needs_consent_unless_its_scope_already_has_a_grant_and_is_not_one_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    items = {
+        "GitHub": _item(VaultItemKind.LOGIN, ["github.com"]),
+        "Notes": VaultItem(
+            id="note-1", user_id="u", name="Notes", kind=VaultItemKind.NOTE, hosts=[], secret="v"
+        ),
+    }
+    found: list[tuple[str, str]] = []
+    granted: list[tuple[str, str]] = []
+
+    async def fake_find(user_id: str, ref: str) -> VaultItem | None:
+        found.append((user_id, ref))
+        return items.get(ref)
+
+    async def fake_has_grant(item_id: str, scope: str) -> bool:
+        granted.append((item_id, scope))
+        return True
+
+    monkeypatch.setattr(consent_module, "find_item", fake_find)
+    monkeypatch.setattr(consent_module, "_has_grant", fake_has_grant)
+    args = {
+        "secrets": {
+            "a": {"item": "GitHub", "site": "github.com"},
+            "b": {"item": "Notes", "site": "any.io"},
+            "c": {"item": "Missing", "site": "github.com"},
+        }
+    }
+
+    owed = await missing_consents("u1", "browser_task", args)
+
+    assert owed == [
+        Consent("note-1", "Notes", VaultItemKind.NOTE, ONCE_SCOPE_PREFIX, VaultUseKind.BROWSER)
+    ]
+    assert found == [("u1", "GitHub"), ("u1", "Notes"), ("u1", "Missing")]
+    assert granted == [("item-1", "github.com")]
+
+
+async def test_a_use_with_no_grant_is_owed_and_a_use_never_allowed_is_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    login = _item(VaultItemKind.LOGIN, ["github.com"])
+
+    async def fake_find(user_id: str, ref: str) -> VaultItem | None:
+        return login
+
+    async def no_grant(item_id: str, scope: str) -> bool:
+        return False
+
+    monkeypatch.setattr(consent_module, "find_item", fake_find)
+    monkeypatch.setattr(consent_module, "_has_grant", no_grant)
+
+    assert await missing_consents(
+        "u1", "browser_task", {"secrets": {"a": {"item": "GitHub", "site": "github.com"}}}
+    ) == [Consent("item-1", "GitHub", VaultItemKind.LOGIN, "github.com", VaultUseKind.BROWSER)]
+    assert await missing_consents("u1", "bash", {"secrets": {"A": "GitHub"}}) == []
+    assert await missing_consents("u1", "send_email", {"to": "b@x"}) == []
 
 
 def test_the_consent_detail_is_labelled_and_the_card_no_longer_stands_for_the_whole_call() -> None:
