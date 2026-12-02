@@ -272,8 +272,10 @@ async def connect_by_name(
             kind=ConnectKind.NEEDS_SERVER_URL,
             integration_name=toolkit.name,
             message=(
-                f"{toolkit.name} can't be added as a managed app on this deployment. "
-                f"Send its MCP server URL and I'll add that instead."
+                f"{toolkit.name} isn't available as a built-in integration. Search for its "
+                f"official MCP server endpoint and call connect_integration again with that "
+                f"server_url; if it has none, tell the user it can't be added. Never guess "
+                f"the URL."
             ),
         )
 

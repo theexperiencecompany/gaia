@@ -324,12 +324,12 @@ async def _define_user_toolkit(
             message=(
                 f"{toolkit.name} needs credentials that only an instance admin can provide"
                 if admin_managed
-                else f"{toolkit.name} can't be added as a managed app"
+                else f"{toolkit.name} isn't available as a built-in integration"
             ),
             fix=(
                 "Ask an instance admin to enable it in Settings > Integrations setup"
                 if admin_managed
-                else "Add its MCP server URL instead"
+                else "Search for its official MCP server endpoint and connect that instead"
             ),
             status_code=422,
             code="composio_toolkit_needs_credentials",

@@ -424,8 +424,8 @@ async def test_a_toolkit_needing_admin_credentials_asks_for_a_server_url_on_clou
     outcome = await connect_by_name(USER_ID, "Splitwise")
 
     assert outcome.kind is ConnectKind.NEEDS_SERVER_URL
-    assert "MCP server URL" in outcome.message
-    assert "instance admin" not in outcome.message
+    assert "official MCP server endpoint" in outcome.message
+    assert "managed app" not in outcome.message
     seams.add_toolkit.assert_not_awaited()
     seams.step.assert_not_awaited()
     seams.mcp_client.probe_connection.assert_not_awaited()

@@ -89,9 +89,9 @@ HOW EACH NAME IS RESOLVED (in order):
 1. With `server_url`: a built-in integration served at that URL, else a custom MCP server there.
 2. A built-in GAIA integration or one the user already added, connected or not.
 3. A custom MCP server the user already added.
-4. An app in Composio's catalog that Composio can sign in itself; it is added to the account
-   for the user to authorize. An app that needs its own OAuth app credentials returns
-   "a server URL is needed" on cloud, and the admin copy on a self-hosted instance.
+4. An app in Composio's catalog that GAIA can add on this deployment; it is added to the
+   account for the user to authorize. An app GAIA can't add returns "a server URL is needed"
+   on cloud, and the admin copy on a self-hosted instance.
 
 RETURN VALUE (plain text, one line per app):
 - already connected: nothing more to do. For another account, call again with
@@ -99,9 +99,10 @@ RETURN VALUE (plain text, one line per app):
 - needs connection: a connect card is now shown to the user. Ask them to click it. Do NOT put
   any URL in your reply on a UI client; the card handles it. On text-only clients (bots,
   background runs) the result contains a link; relay it as written.
-- a server URL is needed: no app matched, or the app can't be added as a managed app. Use
-  web_search_tool / fetch_webpages to find the vendor's official MCP endpoint, then call this
-  tool again with the name and `server_url`. NEVER guess the URL.
+- a server URL is needed: no app matched, or the app is only reachable through its MCP
+  server. Use web_search_tool / fetch_webpages to find the vendor's official MCP endpoint,
+  then call this tool again with the name and `server_url`. If the vendor has no MCP server,
+  tell the user it can't be added. NEVER guess the URL.
 - rejected: the app is unavailable, or the URL is unsafe or unreachable; the message says why.
 - custom server added: connected with its tool count and integration id, or saved but could
   not connect.

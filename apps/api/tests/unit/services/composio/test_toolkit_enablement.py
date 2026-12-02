@@ -764,8 +764,8 @@ async def test_a_toolkit_needing_instance_credentials_names_the_mcp_route_on_clo
         await add_toolkit_for_user(U1, "coda")
 
     assert raised.value == AppError(
-        message="Coda can't be added as a managed app",
-        fix="Add its MCP server URL instead",
+        message="Coda isn't available as a built-in integration",
+        fix="Search for its official MCP server endpoint and connect that instead",
         status_code=422,
         code="composio_toolkit_needs_credentials",
     )
