@@ -217,9 +217,10 @@ class WorkStarted(_Entry):
 
     kind: Literal[EntryKind.WORK_STARTED] = EntryKind.WORK_STARTED
     task_id: str
-    cause_through: int = Field(ge=1)
+    # 0: carried work started in an empty conversation, caused by nothing logged before it.
+    cause_through: int = Field(ge=0)
     # The oldest seq of the inputs it answers, where its reply's quote looks from; 1 on older work.
-    cause_from: int = Field(default=1, ge=1)
+    cause_from: int = Field(default=1, ge=0)
     answers: tuple[str, ...] = ()
     # The live task this one was handed to while it ran; the two finish, and stop, as one.
     joins: str | None = None
@@ -444,7 +445,7 @@ class LiveWork(BaseModel):
 
     task_id: str
     cause_through: int
-    cause_from: int = Field(default=1, ge=1)
+    cause_from: int = Field(default=1, ge=0)
     answers: tuple[str, ...]
     # In the order they were asked: with work in start order, the order a reply numbers them.
     pending_approvals: tuple[str, ...]
@@ -468,7 +469,7 @@ class FinishedWork(BaseModel):
     seq: int = Field(ge=1)
     task_id: str
     cause_through: int
-    cause_from: int = Field(default=1, ge=1)
+    cause_from: int = Field(default=1, ge=0)
     answers: tuple[str, ...]
     # Approvals the work asked that the user answered before its result reached them.
     decided_approvals: tuple[str, ...] = ()

@@ -79,6 +79,7 @@ from tests.unit.services.conversation.log_helpers import (
     finished,
     logged,
     notice,
+    stop,
     todo_woke,
     user,
 )
@@ -644,6 +645,18 @@ def test_a_todo_or_workflow_run_done_while_its_approval_waits_still_asks_for_it(
     assert work.kind is ScreenItemKind.WORK
     assert [request.approval_id for request in work.asking] == ["a1"]
     assert [card.data.status for card in work.approvals] == [ApprovalStatus.WAITING]
+
+
+@pytest.mark.regression
+def test_work_started_in_an_empty_conversation_is_stopped_only_by_a_stop() -> None:
+    started = WorkStarted(id="work:t1", task_id="t1", cause_through=0, cause_from=0)
+    log = [logged(1, started), logged(2, asked("ask:a1", "t1", "a1"))]
+
+    [work] = project_screen(CONVERSATION_ID, log, TEST_FILE_LINKS)
+    assert [card.data.status for card in work.approvals] == [ApprovalStatus.WAITING]
+
+    [work] = project_screen(CONVERSATION_ID, [*log, logged(3, stop("s1"))], TEST_FILE_LINKS)
+    assert [card.data.status for card in work.approvals] == [ApprovalStatus.CANCELLED]
 
 
 def test_an_approval_reads_expired_once_the_log_moves_past_its_time() -> None:
