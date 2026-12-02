@@ -2488,7 +2488,8 @@ async def test_a_replay_holds_its_conversation_against_fires_and_a_stop_cancels_
         "run_playbook",
         "GMAIL_FETCH_EMAILS",
     ]
-    assert await rig.of(WorkflowFired) == []
+    # Only the replay's own fire: the one refused beside it was never logged.
+    assert [fire.id for fire in await rig.of(WorkflowFired)] == ["workflow:exec_replay:replay"]
 
 
 @dataclass
