@@ -19785,10 +19785,10 @@ export interface components {
         };
         /**
          * TodoWakeKind
-         * @description What woke a tracked todo's run: its schedule, a watched event, or an approval it waited on.
+         * @description What woke a tracked todo's run: its schedule, a watched event, an approval, or a watch ending unmet.
          * @enum {string}
          */
-        TodoWakeKind: "schedule" | "trigger" | "approval";
+        TodoWakeKind: "schedule" | "trigger" | "approval" | "watch_expired";
         /**
          * TodoWokeItem
          * @description What woke a tracked todo's run; its write-up is its own item.
@@ -20253,6 +20253,17 @@ export interface components {
              */
             created_at: string;
             /**
+             * Expires At
+             * @description When the subscription ends, in UTC; None for never
+             */
+            expires_at: string | null;
+            /**
+             * Fire Count
+             * @description Fires so far; written only by the atomic fire claim
+             * @default 0
+             */
+            fire_count: number;
+            /**
              * Gate
              * @description The check a fired event must pass before an EXECUTE subscription runs
              */
@@ -20264,6 +20275,11 @@ export interface components {
              * @default all
              */
             match: components["schemas"]["ConditionMatch"];
+            /**
+             * Max Fires
+             * @description The subscription ends after this many fires; None for no limit
+             */
+            max_fires: number | null;
             resolution: components["schemas"]["SubscriptionResolution"];
             /** @default active */
             status: components["schemas"]["TriggerSubscriptionStatus"];

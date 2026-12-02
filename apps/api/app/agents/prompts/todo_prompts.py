@@ -209,6 +209,31 @@ TRIGGERED_RELEVANCE_GUIDANCE = (
     "a subject token), then note what you tightened and why."
 )
 
+# Added to a trigger run when this fire spent its subscription's max_fires.
+SUBSCRIPTION_LAST_FIRE_NOTE = (
+    "This was the last fire of the {trigger_name} subscription ({subscription_id}); it is "
+    "now over and has been deleted."
+)
+
+# Opens the run that wakes a todo whose subscription reached its deadline without ever firing.
+SUBSCRIPTION_EXPIRED_NOTE = (
+    "The subscription '{trigger_name} when {conditions}' expired at {expired_at} without its "
+    "condition being met. It has been deleted. Decide what, if anything, to tell the user "
+    "or do next."
+)
+
+# Why a run woke when the watch that woke it has ended; the note at the top says how.
+SUBSCRIPTION_ENDED_WAKE_REASON = (
+    "The watch that woke this run has ended, as the note at the top says, so it will not "
+    "wake this todo again."
+)
+
+# Why a run woke when the watch that woke it is gone, or ends at its deadline without a wake.
+SUBSCRIPTION_ENDING_WAKE_REASON = (
+    "A watch woke this run, but it is gone or ends quietly at its deadline now that it has "
+    "fired, so it may not wake this todo again."
+)
+
 
 # Heads the Standing rules a sub-todo's run inherits from its parent: the user's
 # instructions, not past experience.

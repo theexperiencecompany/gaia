@@ -11,8 +11,9 @@ from enum import StrEnum
 from typing import Any
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.constants.todos import GAIA_WAKE_TRIGGERS
 from app.models.trigger_gate_models import QuietHoursBypass, TriggerGate, TriggerGateView
 from app.schemas.common import ResponseModel
 
@@ -211,7 +212,27 @@ class TriggerSubscription(BaseModel):
         description="The check a fired event must pass before an EXECUTE subscription runs",
     )
     status: TriggerSubscriptionStatus = TriggerSubscriptionStatus.ACTIVE
+    max_fires: int | None = Field(
+        default=None,
+        ge=1,
+        description="The subscription ends after this many fires; None for no limit",
+    )
+    expires_at: AwareDatetime | None = Field(
+        default=None,
+        description="When the subscription ends, in UTC; None for never",
+    )
+    fire_count: int = Field(
+        default=0,
+        ge=0,
+        description="Fires so far; written only by the atomic fire claim",
+    )
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @field_validator("expires_at")
+    @classmethod
+    def _whole_utc_seconds(cls, value: datetime | None) -> datetime | None:
+        """Store the deadline in UTC to the second, as Mongo and the expiry job's id both read it."""
+        return None if value is None else value.astimezone(UTC).replace(microsecond=0)
 
     @model_validator(mode="after")
     def _persist_defaults(self) -> "TriggerSubscription":
@@ -226,6 +247,24 @@ class TriggerSubscription(BaseModel):
         """
         self.__pydantic_fields_set__.update(type(self).model_fields.keys())
         return self
+
+    def expired(self, now: datetime) -> bool:
+        """Whether the deadline has passed at now."""
+        return self.expires_at is not None and self.expires_at <= now
+
+    @property
+    def assures_a_wake(self) -> bool:
+        """Whether the watch cannot end silently: no deadline, or unfired so its expiry wakes the todo."""
+        return self.expires_at is None or self.fire_count == 0
+
+    @property
+    def conditions_text(self) -> str:
+        """The conditions as one line the agent reads."""
+        joiner = " OR " if self.match is ConditionMatch.ANY else " AND "
+        return (
+            joiner.join(f"{c.field_name} {c.operator} {c.value}" for c in self.conditions)
+            or "any event"
+        )
 
     @model_validator(mode="after")
     def _gate_only_on_a_run(self) -> "TriggerSubscription":
@@ -266,6 +305,35 @@ class TriggerOrigin(BaseModel):
         default=None,
         description="Why this run interrupts the user's quiet hours, when its gate let it through",
     )
+    final_fire: bool = Field(
+        default=False,
+        description="This fire spent the subscription's max_fires, so the subscription is gone",
+    )
+
+    @property
+    def written_by_gaia(self) -> bool:
+        """Whether GAIA wrote this wake (a met wait, an expired watch) rather than an outside event."""
+        return self.trigger_name in GAIA_WAKE_TRIGGERS
+
+    def __setstate__(self, state: dict[Any, Any]) -> None:
+        """Unpickle with defaults for fields added since: ARQ pickles job args, and pydantic skips defaults."""
+        fields = state["__dict__"]
+        defaults = {
+            name: info.get_default(call_default_factory=True)
+            for name, info in type(self).model_fields.items()
+            if name not in fields
+        }
+        super().__setstate__({**state, "__dict__": {**defaults, **fields}})
+
+
+class SubscriptionExpiredPayload(BaseModel):
+    """What the expiry wake of a never-fired subscription tells the run."""
+
+    model_config = ConfigDict(frozen=True)
+
+    trigger_name: str
+    conditions: str = Field(description="The conditions, as the run reads a watch")
+    expired_at: AwareDatetime
 
 
 class ConditionArgs(BaseModel):

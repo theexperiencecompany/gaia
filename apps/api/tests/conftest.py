@@ -18,6 +18,7 @@ import re
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from arq.connections import ArqRedis
 import fakeredis.aioredis
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
@@ -364,6 +365,16 @@ async def fake_redis(
     yield client
     await client.flushall()
     await client.connection_pool.disconnect()
+
+
+@pytest.fixture
+async def arq_queue() -> AsyncIterator[ArqRedis]:
+    """Serve a real ArqRedis on fakeredis, so job-id dedupe and each job's time are as in production."""
+    server = fakeredis.aioredis.FakeRedis()
+    pool = ArqRedis(pool_or_conn=server.connection_pool)
+    with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
+        yield pool
+    await server.aclose()
 
 
 @pytest.fixture(scope="session", autouse=True)

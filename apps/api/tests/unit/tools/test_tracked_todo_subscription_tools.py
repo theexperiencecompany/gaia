@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, patch
 from langchain_core.runnables import RunnableConfig
 from pydantic import ValidationError
 import pytest
+import time_machine
 
 from app.agents.core.graph_builder import build_graph
 from app.agents.tools import tracked_todo_tools
@@ -218,6 +219,101 @@ class TestSubscribe:
 
         assert register.await_args.kwargs["gate"] == gate
 
+    async def test_a_one_shot_watch_is_registered_with_its_cap_and_deadline(self) -> None:
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                max_fires=1,
+                expires_at="2099-12-02T23:00:00+05:30",
+            )
+
+        assert register.await_args.kwargs["max_fires"] == 1
+        assert register.await_args.kwargs["expires_at"] == datetime(2099, 12, 2, 17, 30, tzinfo=UTC)
+
+    async def test_the_reply_says_how_the_new_watch_ends(self) -> None:
+        stored = _subscription(max_fires=1, expires_at=datetime(2099, 12, 2, 17, 30, tzinfo=UTC))
+        register = AsyncMock(return_value=(stored, ValidationOutcome(), True))
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(), todo_id=TODO_ID, trigger_name=GMAIL, action="execute", max_fires=1
+            )
+
+        assert (
+            f"Subscription id: {stored.id} [fired 0 of 1 times; ends 2099-12-02T17:30:00+00:00]"
+            in out
+        )
+
+    async def test_a_retry_matching_a_watch_that_ends_differently_says_nothing_was_stored(
+        self,
+    ) -> None:
+        stored = _subscription(expires_at=datetime(2099, 12, 2, 17, 30, tzinfo=UTC))
+        register = AsyncMock(return_value=(stored, ValidationOutcome(), False))
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                expires_at="2099-12-02T17:30:04+00:00",
+            )
+
+        assert "nothing new was stored" in out
+        assert "unsubscribe it and subscribe again" in out
+
+    async def test_every_bad_argument_is_reported_at_once(self) -> None:
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="explode",
+                match="some",
+                expires_at="tonight",
+            )
+
+        assert "expires_at" in out
+        assert "'explode' is not a valid action" in out
+        assert "'some' is not a valid match mode" in out
+        register.assert_not_awaited()
+
+    @time_machine.travel(datetime(2026, 12, 2, 12, tzinfo=UTC), tick=False)
+    async def test_a_deadline_given_as_a_duration_counts_from_now(self) -> None:
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                expires_at="4h",
+            )
+
+        assert register.await_args.kwargs["expires_at"] == datetime(2026, 12, 2, 16, tzinfo=UTC)
+
+    @pytest.mark.parametrize(
+        "expires_at", ["2020-01-01T00:00:00+00:00", "2099-12-02T23:00", "tonight"]
+    )
+    async def test_a_deadline_it_cannot_honour_is_refused_before_registering(
+        self, expires_at: str
+    ) -> None:
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                expires_at=expires_at,
+            )
+
+        assert out.startswith("Error:")
+        register.assert_not_awaited()
+
     async def test_a_condition_the_existing_twin_watch_lacks_is_reported_as_not_stored(
         self,
     ) -> None:
@@ -235,7 +331,8 @@ class TestSubscribe:
         assert out == (
             f"Todo {TODO_ID} already watches {GMAIL} with these settings "
             f"(subscription id: {twin.id}), so nothing new was stored and it still runs on "
-            "every event. To change its runs_only_when, unsubscribe it and subscribe again."
+            "every event. To change its runs_only_when, max_fires or expires_at, unsubscribe it "
+            "and subscribe again."
         )
 
     async def test_a_twin_watch_with_the_same_condition_reports_the_watch(self) -> None:
@@ -746,6 +843,18 @@ class TestFormatSubscriptionLines:
         (line,) = format_subscription_lines(_todo(trigger_subscriptions=[sub]))
 
         assert line == f"Watching {GMAIL} -> execute when any event (subscription: {sub.id})"
+
+    def test_a_watch_that_ends_says_how_far_along_it_is(self) -> None:
+        sub = _subscription(
+            max_fires=3, fire_count=2, expires_at=datetime(2026, 12, 2, 17, 30, tzinfo=UTC)
+        )
+        (line,) = format_subscription_lines(_todo(trigger_subscriptions=[sub]))
+
+        assert line == (
+            f"Watching {GMAIL} -> execute when any event"
+            " [fired 2 of 3 times; ends 2026-12-02T17:30:00+00:00]"
+            f" (subscription: {sub.id})"
+        )
 
 
 class TestFormatTrackedTodoFull:
