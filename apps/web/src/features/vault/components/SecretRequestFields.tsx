@@ -6,7 +6,7 @@ import { ConnectorKeyForm } from "@/features/integrations/components/ConnectorKe
 import { VaultCheckbox } from "./VaultCheckbox";
 
 /** The quiet line under every secret form: what GAIA does with the value, and what it never does. */
-export const SECRET_STORAGE_NOTE =
+export const VAULT_STORAGE_NOTE =
   "Stored encrypted. GAIA can use it but never shows it.";
 
 interface SecretRequestFieldsProps {
@@ -49,7 +49,7 @@ export function SecretRequestFields({
         size={size}
         autoFocus={size === "md"}
       />
-      <p className="text-xs text-zinc-500">{SECRET_STORAGE_NOTE}</p>
+      <p className="text-xs text-zinc-500">{VAULT_STORAGE_NOTE}</p>
     </div>
   );
 }

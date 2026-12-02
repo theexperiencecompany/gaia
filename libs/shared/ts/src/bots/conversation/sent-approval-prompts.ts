@@ -61,10 +61,10 @@ export class SentApprovalPrompts {
         throw new Error(`approval ${approval_id} left asking with no ending`);
       return status;
     };
-    const settled = this.prompts.filter(({ fresh }) =>
-      fresh.every(({ approval_id }) => !waiting.has(approval_id)),
-    );
-    this.prompts = this.prompts.filter((prompt) => !settled.includes(prompt));
+    const isSettled = ({ fresh }: SentPrompt): boolean =>
+      fresh.every(({ approval_id }) => !waiting.has(approval_id));
+    const settled = this.prompts.filter(isSettled);
+    this.prompts = this.prompts.filter((prompt) => !isSettled(prompt));
     for (const { message, open, fresh } of settled) {
       const told =
         EDITS_IN_PLACE[this.platform] ||

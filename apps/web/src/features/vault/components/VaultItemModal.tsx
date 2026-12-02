@@ -13,7 +13,7 @@ import { tabsVariants } from "@/components/shared/tabsVariants";
 import { CredentialInput } from "@/features/integrations/components/CredentialInput";
 
 import { useVaultItemForm } from "../hooks/useVaultItemForm";
-import { SECRET_STORAGE_NOTE } from "./SecretRequestFields";
+import { VAULT_STORAGE_NOTE } from "./SecretRequestFields";
 import { VaultCheckbox } from "./VaultCheckbox";
 
 const kindTabs = tabsVariants({ variant: "solid", size: "sm", panel: "flush" });
@@ -125,7 +125,7 @@ function VaultItemFormBody({
             Also use it on its subdomains (off: only on {form.values.site})
           </VaultCheckbox>
         )}
-        <p className="text-xs text-zinc-500">{SECRET_STORAGE_NOTE}</p>
+        <p className="text-xs text-zinc-500">{VAULT_STORAGE_NOTE}</p>
       </Modal.Body>
       <Modal.Footer>
         <GaiaButton
