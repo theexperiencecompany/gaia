@@ -17,6 +17,7 @@ from app.constants.browser_native import (
     HANDOFF_COMPLETED,
     HANDOFF_COMPLETED_WITH_NOTE,
     HANDOFF_NOT_COMPLETED,
+    NATIVE_WAIT_PREFIX,
     NativeHandoffKind,
 )
 from app.models.chat_models import SourceCategory
@@ -44,8 +45,8 @@ async def hand_over(browser: NativeBrowser, reason: str, kind: NativeHandoffKind
     owner = browser.owner
     category = _CATEGORY[kind]
     handoff_id = uuid.uuid4().hex
-    #: What a stop settles: the wait is recorded under its own id, as a job's is.
-    wait_id = f"native-{handoff_id}"
+    # Recorded as a job's wait, so comms' stop_browser_task (stop_job) settles it.
+    wait_id = f"{NATIVE_WAIT_PREFIX}{handoff_id}"
     url = await browser.driver.url()
     if category is SensitiveCategory.CREDENTIALS:
         # Asked to sign in here, so no login is held for this site yet.

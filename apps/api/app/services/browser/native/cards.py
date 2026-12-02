@@ -32,9 +32,6 @@ from app.utils.background_tasks import spawn_background_task
 from shared.py.conversation_wire import ToolDataEntry
 from shared.py.wide_events import log
 
-#: Each browser's last pending card publish, which the next one waits on.
-_PENDING: dict[str, asyncio.Task[None]] = {}
-
 
 def _show(card: BrowserCardSnapshot) -> None:
     entry = ToolDataEntry(
@@ -82,7 +79,7 @@ def show_step(
 ) -> None:
     """Show one step, its photo published in the background after the browser's earlier cards."""
     index = browser.next_step()
-    previous = _PENDING.get(browser.host.session_id)
+    previous = browser.card_publish
     writer = current_stream_writer()
     card = BrowserStepSnapshot(
         index=index,
@@ -118,14 +115,13 @@ def show_step(
         )
         writer({"tool_data": entry})
 
-    _PENDING[browser.host.session_id] = spawn_background_task(publish(), name="native_step_card")
+    browser.card_publish = spawn_background_task(publish(), name="native_step_card")
 
 
 async def flush(browser: NativeBrowser) -> None:
     """Wait until every card the browser has shown so far is out."""
-    pending = _PENDING.pop(browser.host.session_id, None)
-    if pending is not None:
-        await asyncio.wait([pending])
+    if browser.card_publish is not None:
+        await asyncio.wait([browser.card_publish])
 
 
 async def show_result(browser: NativeBrowser, summary: str) -> None:

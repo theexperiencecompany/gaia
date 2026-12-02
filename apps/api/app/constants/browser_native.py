@@ -46,6 +46,8 @@ BROWSER_NATIVE_MAX_TABS = 8
 BROWSER_NATIVE_SHOT_WIDTH = 1024
 BROWSER_NATIVE_SHOT_QUALITY = 60
 
+#: The job id a native handoff's wait is recorded under.
+NATIVE_WAIT_PREFIX = "native-"
 #: The analytics/metering agent name of the native browser's own model calls (Jev, page reads).
 BROWSER_NATIVE_AGENT_NAME = "browser_native"
 

@@ -300,6 +300,13 @@ function go() {{
             for key, value in request.query_params.multi_items()
         )
 
+    def _summary(self, request: Request) -> str:
+        """Return the values the earlier pages sent, as a review page lists them."""
+        return "".join(
+            f"<dt>{html.escape(key)}</dt><dd>{html.escape(value)}</dd>"
+            for key, value in request.query_params.multi_items()
+        )
+
     async def _apply_contact(self, request: Request) -> Response:
         return _page(
             "Apply: contact",
@@ -332,6 +339,7 @@ function go() {{
         return _page(
             "Apply: review",
             f"""<h1>Job application</h1><h2>Step 3 of 3: Review</h2>
+<dl>{self._summary(request)}</dl>
 <form method="post" action="{APPLY_SUBMIT}">{self._carried(request)}
 <label>Why this role <textarea name="why" rows="4" required></textarea></label>
 <label><input type="checkbox" name="consent" value="yes" required>

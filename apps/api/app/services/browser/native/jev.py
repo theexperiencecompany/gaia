@@ -8,6 +8,8 @@ does: the burst stops there and the executor asks the user.
 
 from __future__ import annotations
 
+from app.agents.core.background.executor_channel import ExecutorInbox
+from app.agents.core.background.run_stop import stop_requested
 from app.constants.log_tags import LogTag
 from app.services.browser.captions import burst_caption
 from app.services.browser.jev.gateway import open_jev_client
@@ -38,32 +40,37 @@ def _withhold(browser: NativeBrowser) -> WithholdFn:
     return withhold
 
 
-async def _never() -> bool:
-    """Answer Jev's stop and user-message checks: the executor cancels a burst's call, and reads messages itself."""
-    return False
+def _context(browser: NativeBrowser) -> BurstContext:
+    """Return what a burst shares with the executor run: a stop of the run stops it, a user message waiting for the executor ends it."""
+    owner = browser.owner
+    inbox = ExecutorInbox(owner.conversation_id)
 
+    async def stop_asked() -> bool:
+        return owner.stream_id is not None and await stop_requested(owner.stream_id)
 
-async def _runner(browser: NativeBrowser) -> JevRunner:
-    client = await browser.scope.enter_async_context(open_jev_client())
-    return JevRunner(
-        page=browser.driver.jev_page(_withhold(browser)),
-        client=client,
-        text_model=build_text_model(browser.ledger),
-        run=BurstContext(
-            ledger=browser.ledger,
-            secrets=browser.secrets,
-            stalls=browser.driver.stalls,
-            should_stop=_never,
-            user_waiting=_never,
-        ),
+    async def user_waiting() -> bool:
+        return await inbox.count() > 0
+
+    return BurstContext(
+        ledger=browser.ledger,
+        secrets=browser.secrets,
+        stalls=browser.driver.stalls,
+        should_stop=stop_asked,
+        user_waiting=user_waiting,
     )
 
 
 async def fill(browser: NativeBrowser, goal: str, done_when: str) -> str:
     """Run one Jev burst on the current page, show it as one step card, and return Jev's report."""
-    if browser.jev is None:
-        browser.jev = await _runner(browser)
-    result = await browser.jev.burst(goal, done_when, None)
+    if browser.jev_client is None:
+        browser.jev_client = await browser.scope.enter_async_context(open_jev_client())
+    runner = JevRunner(
+        page=browser.driver.jev_page(_withhold(browser)),
+        client=browser.jev_client,
+        text_model=build_text_model(browser.ledger),
+        run=_context(browser),
+    )
+    result = await runner.burst(goal, done_when, None)
     log.info(
         f"{LogTag.BROWSER} Native Jev burst", stop=result.stop.value, actions=len(result.steps)
     )

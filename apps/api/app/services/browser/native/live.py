@@ -22,7 +22,7 @@ from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserTaskSecret
 from app.services.browser import host_client
 from app.services.browser.exceptions import BrowserSessionGone, BrowserUnavailableError
-from app.services.browser.jev.loop import JevRunner
+from app.services.browser.jev.gateway import JevDecider
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.ledger import ModelCall, RunLedger
 from app.services.browser.metering import meter_call
@@ -35,6 +35,7 @@ from app.services.browser.native.store import (
 )
 from app.services.browser.session import (
     BrowserHostSession,
+    engine_failure,
     hosts_for,
     open_host_session,
     release_host_session,
@@ -52,6 +53,8 @@ class BrowserOwner:
     root_request_id: str | None = None
     #: Where the conversation lives: a bot's handoff is answered from the user's bot chat.
     source: ConversationSource | None = None
+    #: The executor run calling: a stop asked of it stops a Jev burst too.
+    stream_id: str | None = None
 
 
 @dataclass
@@ -70,8 +73,10 @@ class NativeBrowser:
     guesses: dict[str, str] = field(default_factory=dict)
     #: Whether this process has taken a snapshot, so element numbers mean something here.
     snapshotted: bool = False
-    #: Jev's burst runner on this browser, built at its first burst.
-    jev: JevRunner | None = None
+    #: Jev's decisions client, opened at the browser's first burst and closed with it.
+    jev_client: JevDecider | None = None
+    #: The newest step card still publishing; the next one waits on it, so cards stay in order.
+    card_publish: asyncio.Task[None] | None = None
     #: What the browser opens lazily (Jev's decisions client) is closed with.
     scope: AsyncExitStack = field(default_factory=AsyncExitStack)
 
@@ -139,19 +144,17 @@ async def attached_browser(owner: BrowserOwner) -> NativeBrowser | None:
         return live
     if live is not None:
         await _drop(live)
-    try:
-        return await _connect(owner, _host_session(record), record)
-    except BrowserUnavailableError:
-        raise
-    except Exception as exc:
-        # The context is gone from its host (its lease lapsed, the host restarted): nothing to reattach to.
+    host = _host_session(record)
+    # The host is the one witness of whether the context outlived this process.
+    if (failure := await engine_failure(host)) is not None:
         log.warning(
-            f"{LogTag.BROWSER} Live browser not reattached; its record is dropped",
-            error_type=type(exc).__name__,
+            f"{LogTag.BROWSER} Live browser gone from its host; its record is dropped",
+            failure=failure.value,
             browser={"session_id": record.session_id, "operation": "native_reattach"},
         )
         await delete_record(owner.conversation_id)
         return None
+    return await _connect(owner, host, record)
 
 
 async def open_browser(
@@ -234,11 +237,4 @@ async def _drop(browser: NativeBrowser) -> None:
     if _LIVE.get(browser.owner.conversation_id) is browser:
         del _LIVE[browser.owner.conversation_id]
     await browser.scope.aclose()
-    try:
-        await browser.driver.disconnect()
-    except Exception as exc:
-        # The connection may already be gone with its context; nothing is left to stop.
-        log.warning(
-            f"{LogTag.BROWSER} Live browser connection not stopped cleanly",
-            error_type=type(exc).__name__,
-        )
+    await browser.driver.disconnect()

@@ -56,13 +56,18 @@ from shared.py.wide_events import log
 
 def _owner(config: RunnableConfig) -> BrowserOwner:
     configurable = agent_configurable(config)
+    user_id = configurable.get("user_id")
+    # The user's conversation, never the executor's derived thread: a handoff is
+    # answered by a reply arriving on the conversation id.
+    conversation_id = configurable.get("conversation_id") or configurable.get("thread_id")
+    if not user_id or not conversation_id:
+        raise ValueError("A browser tool ran with no user or conversation in its config.")
     return BrowserOwner(
-        user_id=configurable.get("user_id") or "",
-        # The user's conversation, never the executor's derived thread: a handoff is
-        # answered by a reply arriving on the conversation id.
-        conversation_id=configurable.get("conversation_id") or configurable.get("thread_id") or "",
+        user_id=user_id,
+        conversation_id=conversation_id,
         root_request_id=configurable.get("root_request_id"),
         source=ConversationSource.coerce(configurable.get("conversation_source")),
+        stream_id=configurable.get("stream_id"),
     )
 
 
