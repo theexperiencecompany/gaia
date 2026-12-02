@@ -6,6 +6,7 @@ snapshot refresh, and aux-cache resets.
 """
 
 import asyncio
+from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any, ClassVar, cast
 from unittest.mock import AsyncMock
@@ -20,9 +21,11 @@ from app.agents.llm.client import (
     _build_gemini_one_shot,
     _get_available_providers,
     _sim_llm,
+    init_cloudflare_llm,
     init_custom_llm,
     init_gemini_llm,
     init_ollama_llm,
+    init_openai_llm,
     init_openrouter_llm,
     memory_lane_available,
     refresh_provider_configs,
@@ -34,6 +37,7 @@ from app.agents.llm.exceptions import LLMNotConfiguredError
 from app.agents.llm.types import LLMProviderName
 from app.constants.llm import DEFAULT_LLM_TEMPERATURE, DEFAULT_MAX_TOKENS, ModelUse
 from app.constants.providers import CredentialProviderName
+from app.core.lazy_loader import LazyLoader
 from app.services.providers import provider_credentials_service as service
 from app.services.providers.provider_credentials_service import ProviderConfig
 from tests.helpers import captured_wide_event
@@ -169,6 +173,32 @@ class TestOllamaInit:
         monkeypatch.setattr(client_module, "_sim_llm", lambda temperature=0.0: sentinel)
 
         assert init_ollama_llm().loader_func() is sentinel
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "register",
+    [
+        init_gemini_llm,
+        init_openrouter_llm,
+        init_ollama_llm,
+        init_custom_llm,
+        init_openai_llm,
+        init_cloudflare_llm,
+    ],
+)
+async def test_a_provider_with_nothing_configured_is_skipped_not_failed(
+    register: Callable[[], LazyLoader[object]],
+) -> None:
+    """Sentry GAIA-BACKEND-44C: the startup warmup loaded the unconfigured Ollama lane and logged its refusal at error."""
+    async with captured_wide_event() as event:
+        loader = register()
+        available = loader.is_available()
+        built = loader.get()
+
+    assert available is False
+    assert built is None
+    assert "errors" not in event
 
 
 # ---------------------------------------------------------------------------

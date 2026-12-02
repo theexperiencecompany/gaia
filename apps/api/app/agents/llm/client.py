@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from functools import cache
@@ -292,6 +292,15 @@ NO_PROVIDER_CONFIGURED_MESSAGE = (
 )
 
 
+def _configured_check(provider: LLMProviderName) -> Callable[[list[object]], bool]:
+    """Return a lazy loader's availability check for provider: the provider_configured every lane reads.
+
+    Without it a loader with no required keys always looked available, so the startup warmup
+    built every unconfigured lane and logged its "not configured" refusal as a failure.
+    """
+    return lambda _required: provider_configured(provider)
+
+
 async def refresh_provider_configs() -> None:
     """Resolve every credential-backed provider, so sync readers see the store without awaiting.
 
@@ -417,6 +426,7 @@ def _openrouter_wire_configurables(llm: ChatOpenRouter) -> LanguageModelLike:
 @lazy_provider(
     name=LLMProviderKey.GEMINI,
     required_keys=[],
+    validate_values_func=_configured_check(LLMProviderName.GEMINI),
     strategy=MissingKeyStrategy.WARN,
     warning_message="Google API key not configured. Models provided by Google Gemini will not work.",
 )
@@ -469,6 +479,7 @@ def _app_attribution() -> _AppAttribution:
 @lazy_provider(
     name=LLMProviderKey.OPENROUTER,
     required_keys=[],
+    validate_values_func=_configured_check(LLMProviderName.OPENROUTER),
     strategy=MissingKeyStrategy.WARN,
     warning_message="OpenRouter API key not configured. Models provided via OpenRouter (Grok, etc.) will not work.",
 )
@@ -517,6 +528,7 @@ def init_openrouter_llm() -> LanguageModelLike:
 @lazy_provider(
     name=LLMProviderKey.OLLAMA,
     required_keys=[],
+    validate_values_func=_configured_check(LLMProviderName.OLLAMA),
     strategy=MissingKeyStrategy.WARN,
     warning_message="Ollama endpoint not configured. Models provided by Ollama will not work.",
 )
@@ -546,6 +558,7 @@ def init_ollama_llm() -> LanguageModelLike:
 @lazy_provider(
     name=LLMProviderKey.CUSTOM,
     required_keys=[],
+    validate_values_func=_configured_check(LLMProviderName.CUSTOM),
     strategy=MissingKeyStrategy.WARN,
     warning_message="DEV_LLM_BASE_URL / DEV_LLM_API_KEY / DEV_LLM_MODEL not configured. The custom dev LLM endpoint will not work.",
 )
@@ -575,6 +588,7 @@ def _ollama_openai_url(config: ProviderConfig) -> str:
 @lazy_provider(
     name=LLMProviderKey.OPENAI,
     required_keys=[],
+    validate_values_func=_configured_check(LLMProviderName.OPENAI),
     strategy=MissingKeyStrategy.WARN,
     warning_message="OpenAI API key not configured. Every lane takes the next configured provider.",
 )
@@ -611,6 +625,7 @@ def _cloudflare_openai_url(config: ProviderConfig) -> str:
 @lazy_provider(
     name=LLMProviderKey.CLOUDFLARE,
     required_keys=[],
+    validate_values_func=_configured_check(LLMProviderName.CLOUDFLARE),
     strategy=MissingKeyStrategy.WARN,
     warning_message="Cloudflare Workers AI not configured. Every lane keeps its usual provider.",
 )
