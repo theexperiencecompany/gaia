@@ -223,7 +223,7 @@ def price_event(event: LedgerEvent, record: GenerationRecord | None) -> Priced:
     table has never heard of, because a missing rate is not a free call.
     """
     if record is not None:
-        return Priced(cost=record.total_cost, source="generation")
+        return Priced(cost=record.spend, source="generation")
     if event.cost_source == "provider":
         return Priced(cost=event.logged_cost, source="provider")
     if event.model not in MODEL_PRICING:

@@ -1,9 +1,8 @@
 import asyncio
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import cache, partial
-import math
 import time
 from typing import Any, Literal, TypedDict, TypeVar, cast
 from urllib.parse import urlparse
@@ -126,6 +125,7 @@ from app.services.llm_metering import (
     extract_message_provider,
     record_failed_llm_call,
     record_llm_call,
+    reported_spend,
     resolve_channel,
 )
 from app.services.providers.provider_credentials_service import (
@@ -1606,15 +1606,12 @@ def _reported_cost(response: LLMResult) -> float | None:
     """
     llm_output: _LLMOutput = cast(_LLMOutput, response.llm_output or {})
     token_usage: _TokenUsageOutput = llm_output.get("token_usage") or {}
-    for candidate in (llm_output.get("cost"), token_usage.get("cost")):
-        if candidate is not None:
-            # A price that won't parse, is negative, or non-finite is skipped
-            # rather than failing an already-succeeded call — the next shape
-            # (then the table) answers instead.
-            with suppress(TypeError, ValueError):
-                parsed = float(cast(str | float, candidate))
-                if math.isfinite(parsed) and parsed >= 0.0:
-                    return parsed
+    # An unparseable price is skipped rather than failing an already-succeeded call:
+    # the next shape (then the table) answers instead.
+    for usage in (llm_output, token_usage):
+        spend = reported_spend(cast(Mapping[str, object], usage))
+        if spend is not None:
+            return spend
     for generations in response.generations:
         for generation in generations:
             message = getattr(generation, "message", None)

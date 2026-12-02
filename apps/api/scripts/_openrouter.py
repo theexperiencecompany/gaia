@@ -16,11 +16,15 @@ from pathlib import Path
 import httpx
 from pydantic import BaseModel
 
+from app.constants.llm import OPENROUTER_BYOK_KEY
+from app.services.llm_metering import reported_spend
 from shared.py.wide_events import log
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/generation"
 _LOOKUP_CONCURRENCY = 5
 _LOOKUP_ATTEMPTS = 4
+# Answers that say "ask again later": OpenRouter's own request timeout and rate limit.
+_RETRY_LATER_STATUSES = frozenset({408, 429})
 
 
 class GenerationRecord(BaseModel):
@@ -28,6 +32,26 @@ class GenerationRecord(BaseModel):
 
     total_cost: float = 0.0
     provider_name: str = "unknown"
+    is_byok: bool = False
+    upstream_inference_cost: float | None = None
+
+    def stated_spend(self) -> float | None:
+        """Return what the call cost us, by the one rule a live reply's usage is read by."""
+        return reported_spend(
+            {
+                "cost": self.total_cost,
+                OPENROUTER_BYOK_KEY: self.is_byok,
+                "cost_details": {"upstream_inference_cost": self.upstream_inference_cost},
+            }
+        )
+
+    @property
+    def spend(self) -> float:
+        """What the call cost us; _lookup_generation keeps no record that states none."""
+        spend = self.stated_spend()
+        if spend is None:
+            raise ValueError(f"OpenRouter generation record states no spend: {self!r}")
+        return spend
 
 
 class _Lookup(BaseModel):
@@ -43,7 +67,7 @@ class _Lookup(BaseModel):
 async def _lookup_generation(
     client: httpx.AsyncClient, api_key: str, generation_id: str, gate: asyncio.Semaphore
 ) -> _Lookup:
-    """Ask OpenRouter what one generation really cost, with backoff on 429/5xx."""
+    """Ask OpenRouter what one generation really cost, with backoff on 408/429/5xx."""
     async with gate:
         for attempt in range(_LOOKUP_ATTEMPTS):
             try:
@@ -55,7 +79,7 @@ async def _lookup_generation(
             except httpx.HTTPError:
                 await asyncio.sleep(0.8 * (attempt + 1))
                 continue
-            if response.status_code == 429 or response.status_code >= 500:
+            if response.status_code in _RETRY_LATER_STATUSES or response.status_code >= 500:
                 await asyncio.sleep(1.2 * (attempt + 1))
                 continue
             if response.status_code == 404:
@@ -64,6 +88,14 @@ async def _lookup_generation(
             response.raise_for_status()
             data = response.json().get("data")
             record = GenerationRecord.model_validate(data) if data else None
+            if record is not None and record.stated_spend() is None:
+                # A BYOK record without the upstream charge says only what OpenRouter's fee was.
+                log.warning(
+                    "[backfill] generation states no spend",
+                    error_type="openrouter_no_spend",
+                    generation_id=generation_id,
+                )
+                return _Lookup(resolved=True, record=None)
             return _Lookup(resolved=True, record=record)
     log.warning(
         "[backfill] generation lookup exhausted its retries",
@@ -74,11 +106,14 @@ async def _lookup_generation(
 
 
 def _read_cache(path: Path) -> dict[str, GenerationRecord | None]:
+    """Load the cached records; one cached before records kept is_byok is dropped, to be asked again."""
     if not path.exists():
         return {}
     raw = json.loads(path.read_text())
     return {
-        key: GenerationRecord.model_validate(value) if value else None for key, value in raw.items()
+        key: GenerationRecord.model_validate(value) if value else None
+        for key, value in raw.items()
+        if not value or OPENROUTER_BYOK_KEY in value
     }
 
 
