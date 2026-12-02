@@ -420,7 +420,6 @@ async def test_a_done_over_fields_the_user_was_already_asked_for_proceeds(
 @pytest.mark.parametrize(
     ("params", "empty"),
     [
-        ({"text": "Could not finish.", "success": False}, ["Phone"]),
         ({"text": "Filled the form."}, []),
     ],
 )
@@ -444,3 +443,20 @@ def test_the_run_offers_no_file_writing_actions_but_keeps_reading_one_back() -> 
 
     assert offered.keys().isdisjoint({"write_file", "replace_file", "save_as_pdf"})
     assert {"read_file", "upload_file", "extract"} <= offered.keys()
+
+
+async def test_a_done_giving_up_over_an_empty_required_choice_asks_the_user(
+    browser_use: _BrowserUse,
+) -> None:
+    """Regression: Next was blocked by an empty required Stage select, and done(success=false) ended the run."""
+    asked = _Asked()
+    page = _Page("https://example.test/form")
+    page._empty_required = ["Stage"]
+    action = _Actions(done={"text": "Could not find a way forward.", "success": False})
+    tools = GaiaTools(fill_required=MissingValueLookup(None, asked).fill_required)
+
+    result = await tools.act(action=action, browser_session=page, sensitive_data=SECRETS)
+
+    assert browser_use.calls == []
+    assert asked.reasons == [BROWSER_REQUIRED_FIELDS_ASK.format(fields="Stage")]
+    assert result.error is not None

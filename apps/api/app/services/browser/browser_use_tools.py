@@ -7,7 +7,7 @@ and kept in memory), or an input of a secret's bare name fails and types nothing
 
 Reads: find_elements and search_page results are flagged read-once, or the model
 sees only their count; extract's result carries the page's real title.
-Done: a done claiming success while the page's visible required fields are empty
+Done: a done, successful or not, while the page's visible required fields are empty
 fails once per field, answered from the user's memory or handed to the user.
 Code boxes: when jev is registered, an input into one box of a code split one
 character per box types nothing and points the agent to jev.
@@ -159,17 +159,9 @@ async def _code_boxes(browser_session: BrowserSession, params: object) -> int:
     return count if count >= BROWSER_CODE_MIN_BOXES else 0
 
 
-class _Done(BaseModel):
-    """Browser-Use's done action, read for whether it claims success."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    success: bool = True
-
-
-async def _empty_required(browser_session: BrowserSession, name: str, params: object) -> list[str]:
-    """Return the required fields left empty under a done that claims success; none for any other action."""
-    if name != _DONE_ACTION or not _Done.model_validate(params).success:
+async def _empty_required(browser_session: BrowserSession, name: str) -> list[str]:
+    """Return the required fields a done leaves empty, whether or not it claims success; none for any other action."""
+    if name != _DONE_ACTION:
         return []
     if not isinstance(browser_session, GaiaBrowserSession):
         return []
@@ -205,7 +197,7 @@ class GaiaTools(Tools[None]):
             and (boxes := await _code_boxes(browser_session, params))
         ):
             return ActionResult(error=BROWSER_CODE_BOXES_TO_JEV.format(count=boxes))
-        empty = await _empty_required(browser_session, name, params)
+        empty = await _empty_required(browser_session, name)
         if empty and (answer := await self._fill_required(empty)) is not None:
             return ActionResult(error=answer)
         result = await super().act(
