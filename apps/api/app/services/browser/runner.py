@@ -40,8 +40,6 @@ from app.constants.browser import (
     BROWSER_RUN_STOPPED_SUMMARY,
     BROWSER_RUN_WALL_CLOCK_SUMMARY,
     BROWSER_RUN_WORK_BUDGET_SUMMARY,
-    BROWSER_STALL_NOTE,
-    BROWSER_STALL_NOTE_AFTER_SECONDS,
     MAX_HANDOFFS_PER_TASK,
     BrowserRunFailure,
     BrowserSessionStatus,
@@ -90,9 +88,6 @@ from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserEngineSwitched
 from shared.py.wide_events import log
-
-# How often the stall watcher looks; a fraction of the note delay, not a knob.
-_STALL_POLL_SECONDS = 1.0
 
 EmitFn = Callable[[BrowserCardSnapshot], Awaitable[None]]
 RequestHandoffFn = Callable[[HandoffRequest, BrowserHostSession], Awaitable[HandoffOutcome]]
@@ -224,10 +219,7 @@ class BrowserTaskRunner:
         # set lets _finish() flush them before the result (see _record_step / _finish).
         self._emit_lock = asyncio.Lock()
         self._emit_tasks: set[asyncio.Task[Any]] = set()
-        self._last_frame_at = perf_counter()
-        # None reads as falsy exactly like False.
-        self._stall_noted = False  # pragma: no mutate
-        # Waiting on the user is not a stall; the watcher stands down.
+        # Waiting on the user, which the work budget does not count.
         self._waiting_on_someone = False  # pragma: no mutate
         self._agent_run = self._build_agent_run()
 
@@ -274,54 +266,48 @@ class BrowserTaskRunner:
             )
         )
 
-        stall_watch = spawn_background_task(self._watch_for_stalls(), name="browser_stall_watch")
         try:
-            try:
-                outcome = await asyncio.wait_for(
-                    self._execute(task), timeout=self._wall_clock_timeout
+            outcome = await asyncio.wait_for(self._execute(task), timeout=self._wall_clock_timeout)
+        except TimeoutError:
+            self._agent_run.stop()
+            return await self._finish_unanswered(
+                RunEnd(
+                    BrowserSessionStatus.FAILED,
+                    BROWSER_RUN_WALL_CLOCK_SUMMARY.format(seconds=self._wall_clock_timeout),
+                    BrowserRunFailure.TASK_TIMEOUT,
                 )
-            except TimeoutError:
-                self._agent_run.stop()
-                return await self._finish_unanswered(
-                    RunEnd(
-                        BrowserSessionStatus.FAILED,
-                        BROWSER_RUN_WALL_CLOCK_SUMMARY.format(seconds=self._wall_clock_timeout),
-                        BrowserRunFailure.TASK_TIMEOUT,
-                    )
-                )
-            except BrowserUnavailableError:
-                raise
-            except Exception as exc:
-                if not self._agent_run.connected:
-                    # The host made the session but the agent never attached: almost
-                    # always the host's CDP proxy is not reachable from here.
-                    log.error(
-                        f"{LogTag.BROWSER} Browser agent could not attach over CDP",
-                        error_type=type(exc).__name__,
-                        error=str(exc),
-                        hint=BROWSER_CDP_ATTACH_HINT,
-                        browser={"session_id": self._session.session_id},
-                    )
-                    raise BrowserUnavailableError(BROWSER_CDP_ATTACH_FAILED) from exc
-                # An unexpected failure must not leave the card RUNNING; the
-                # exception is for the logs, the user reads a fixed line.
+            )
+        except BrowserUnavailableError:
+            raise
+        except Exception as exc:
+            if not self._agent_run.connected:
+                # The host made the session but the agent never attached: almost
+                # always the host's CDP proxy is not reachable from here.
                 log.error(
-                    f"{LogTag.BROWSER} Browser agent failed unexpectedly",
+                    f"{LogTag.BROWSER} Browser agent could not attach over CDP",
                     error_type=type(exc).__name__,
                     error=str(exc),
+                    hint=BROWSER_CDP_ATTACH_HINT,
                     browser={"session_id": self._session.session_id},
                 )
-                return await self._finish(
-                    RunEnd(
-                        BrowserSessionStatus.FAILED,
-                        BROWSER_RUN_CRASHED_SUMMARY,
-                        BrowserRunFailure.RUN_CRASHED,
-                    )
+                raise BrowserUnavailableError(BROWSER_CDP_ATTACH_FAILED) from exc
+            # An unexpected failure must not leave the card RUNNING; the
+            # exception is for the logs, the user reads a fixed line.
+            log.error(
+                f"{LogTag.BROWSER} Browser agent failed unexpectedly",
+                error_type=type(exc).__name__,
+                error=str(exc),
+                browser={"session_id": self._session.session_id},
+            )
+            return await self._finish(
+                RunEnd(
+                    BrowserSessionStatus.FAILED,
+                    BROWSER_RUN_CRASHED_SUMMARY,
+                    BrowserRunFailure.RUN_CRASHED,
                 )
+            )
 
-            return await self._finish_after_execute(outcome)
-        finally:
-            stall_watch.cancel()
+        return await self._finish_after_execute(outcome)
 
     async def _execute(self, task: str) -> RunOutcome:
         """Run the agent; finish on the fallback engine, once, when the primary engine failed under the run.
@@ -496,7 +482,7 @@ class BrowserTaskRunner:
 
     @contextmanager
     def _waiting(self) -> Iterator[None]:
-        """Wait on the user: no stall note meanwhile, and the work budget does not run."""
+        """Wait on the user: the work budget does not run meanwhile."""
         self._waiting_on_someone = True
         since = perf_counter()
         try:
@@ -504,8 +490,7 @@ class BrowserTaskRunner:
         finally:
             # None reads as falsy exactly like False.
             self._waiting_on_someone = False  # pragma: no mutate
-            self._last_frame_at = perf_counter()
-            self._waited += self._last_frame_at - since
+            self._waited += perf_counter() - since
 
     async def _take_user_messages(self) -> list[str]:
         """Take what the user said mid-task, kept for the result too: the reply weighs what they said last."""
@@ -573,21 +558,6 @@ class BrowserTaskRunner:
         if await self._should_stop():
             raise BrowserHandoffCancelled(BROWSER_RUN_STOPPED_SUMMARY)
 
-    async def _watch_for_stalls(self) -> None:
-        """Say once, per silence, how long no frame has shown."""
-        while True:
-            await asyncio.sleep(_STALL_POLL_SECONDS)
-            quiet_for = perf_counter() - self._last_frame_at
-            if (
-                self._note is None
-                or self._waiting_on_someone
-                or self._stall_noted
-                or quiet_for < BROWSER_STALL_NOTE_AFTER_SECONDS
-            ):
-                continue
-            self._stall_noted = True
-            await self._note(BROWSER_STALL_NOTE.format(seconds=int(quiet_for)))
-
     def _record_step(self, frame: StepFrame) -> None:
         """Emit one executed step off the agent loop's critical path.
 
@@ -596,9 +566,6 @@ class BrowserTaskRunner:
         keeps emits ordered and _finish() flushes them before the result.
         """
         self._last_step = frame.index
-        self._last_frame_at = perf_counter()
-        # None reads as falsy exactly like False.
-        self._stall_noted = False  # pragma: no mutate
         self._emit_tasks.add(
             spawn_background_task(self._emit_step(frame), name="browser_step_emit")
         )

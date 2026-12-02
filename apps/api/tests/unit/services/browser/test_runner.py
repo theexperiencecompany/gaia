@@ -1,4 +1,4 @@
-"""The runner's invariants: budgets, handoff limits, the stall note, the recap, metering and engine moves.
+"""The runner's invariants: budgets, handoff limits, the recap, metering and engine moves.
 
 The journeys through the whole job (cards on the stream, bot photos, handoff
 notes, a dead engine's fallback, a login carried across engines) are
@@ -13,7 +13,6 @@ import asyncio
 from collections.abc import Awaitable, Callable
 import contextlib
 from dataclasses import replace
-import re
 from typing import Any, ClassVar
 from unittest.mock import AsyncMock
 
@@ -35,7 +34,6 @@ from app.constants.browser import (
     BROWSER_RUN_SESSION_LOST_SUMMARY,
     BROWSER_RUN_STOPPED_SUMMARY,
     BROWSER_RUN_WALL_CLOCK_SUMMARY,
-    BROWSER_STALL_NOTE,
     MAX_HANDOFFS_PER_TASK,
     BrowserEngine,
     BrowserRunFailure,
@@ -362,56 +360,6 @@ async def test_a_timed_out_handoff_fails_the_run_even_when_browser_use_swallows_
 
 
 # ---------------------------------------------------------------------------
-# The stall note: once per silence, re-armed by the next step, never during a wait
-# ---------------------------------------------------------------------------
-
-
-async def test_each_silence_gets_one_note(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(runner_mod, "_STALL_POLL_SECONDS", 0.01)
-    monkeypatch.setattr(runner_mod, "BROWSER_STALL_NOTE_AFTER_SECONDS", 0.05)
-
-    async def _slow(run: _ScriptedRun) -> RunOutcome:
-        run.step(1)
-        await asyncio.sleep(0.3)
-        run.step(2)
-        await asyncio.sleep(0.3)
-        return RunOutcome(success=True, summary="done")
-
-    note = AsyncMock()
-    await _run(_runner(_slow, note=note)[0])
-
-    said = [call.args[0] for call in note.await_args_list]
-    # the seconds figure is wall-clock and rounds to 1 on a loaded runner
-    stall_note = re.compile(re.escape(BROWSER_STALL_NOTE).replace(re.escape("{seconds}"), r"\d+"))
-    assert len(said) == 2
-    assert all(stall_note.fullmatch(line) for line in said)
-
-
-async def test_waiting_on_the_user_is_not_a_stall(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(runner_mod, "_STALL_POLL_SECONDS", 0.01)
-    monkeypatch.setattr(runner_mod, "BROWSER_STALL_NOTE_AFTER_SECONDS", 0.05)
-
-    async def _hands_over(run: _ScriptedRun) -> RunOutcome:
-        run.step(1)
-        await run.hooks.takeover("Sign in", SensitiveCategory.CREDENTIALS)
-        return RunOutcome(success=True, summary="done")
-
-    runner, _ = _runner(_hands_over, note=(note := AsyncMock()))
-
-    async def _slow_user(request: HandoffRequest, session: BrowserHostSession) -> HandoffOutcome:
-        await asyncio.sleep(0.3)
-        return HandoffOutcome(status=HandoffStatus.COMPLETED)
-
-    runner._request_handoff = _slow_user
-
-    await _run(runner)
-
-    note.assert_not_awaited()
-
-
-# ---------------------------------------------------------------------------
 # The recap and the metering
 # ---------------------------------------------------------------------------
 
@@ -713,7 +661,7 @@ async def test_background_work_is_named_for_the_logs(monkeypatch: pytest.MonkeyP
 
     await _run(runner)
 
-    assert set(names) == {"browser_stall_watch", "browser_step_emit", "browser_meter_call"}
+    assert set(names) == {"browser_step_emit", "browser_meter_call"}
 
 
 # ---------------------------------------------------------------------------
@@ -914,46 +862,6 @@ async def test_the_cost_budget_is_read_for_this_user_and_request(
     await _run(_runner(_checks, user_id=OTHER_USER_ID)[0])
 
     check.assert_awaited_with(OTHER_USER_ID, None, "req-1")
-
-
-async def test_a_run_silent_from_its_start_gets_the_stall_note(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    clock = [0.0]
-    monkeypatch.setattr(runner_mod, "perf_counter", lambda: clock[0])
-    monkeypatch.setattr(runner_mod, "_STALL_POLL_SECONDS", 0.01)
-    monkeypatch.setattr(runner_mod, "BROWSER_STALL_NOTE_AFTER_SECONDS", 5.0)
-
-    async def _silent(run: _ScriptedRun) -> RunOutcome:
-        # Exactly the threshold of silence is a stall.
-        clock[0] = 5.0
-        await asyncio.sleep(0.1)
-        return RunOutcome(True, "booked")
-
-    note = AsyncMock()
-    await _run(_runner(_silent, note=note)[0])
-
-    note.assert_awaited_once_with(BROWSER_STALL_NOTE.format(seconds=5))
-
-
-async def test_steps_arriving_in_time_are_never_a_stall(monkeypatch: pytest.MonkeyPatch) -> None:
-    clock = [0.0]
-    monkeypatch.setattr(runner_mod, "perf_counter", lambda: clock[0])
-    monkeypatch.setattr(runner_mod, "_STALL_POLL_SECONDS", 0.01)
-    monkeypatch.setattr(runner_mod, "BROWSER_STALL_NOTE_AFTER_SECONDS", 5.0)
-
-    async def _steady(run: _ScriptedRun) -> RunOutcome:
-        # Each gap is just under the threshold, and the run as a whole is far over it.
-        for n in range(1, 6):
-            run.step(n)
-            clock[0] += 4.9
-            await asyncio.sleep(0.05)
-        return RunOutcome(True, "booked")
-
-    note = AsyncMock()
-    await _run(_runner(_steady, note=note)[0])
-
-    note.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------
