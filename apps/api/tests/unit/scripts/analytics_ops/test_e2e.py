@@ -241,6 +241,15 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ),
     ("artifact:created", {**AGENT_WEB, **ARTIFACT_CREATED}),
     (
+        "short_link:access_changed",
+        {
+            **WEB,
+            "target_type": "openui_artifact",
+            "from_access": "owner",
+            "to_access": "unlisted",
+        },
+    ),
+    (
         "short_link:opened",
         {
             **WEB_SERVER,
@@ -319,6 +328,11 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ("vault:item_saved", {**WEB, "kind": "api_key", "via": "settings", "replaced": False}),
     ("vault:item_saved", {**WEB, "kind": "api_key", "via": "settings", "replaced": True}),
     ("vault:item_deleted", {**WEB, "kind": "api_key"}),
+    ("vault:item_saved", {**WEB, "kind": "api_key", "via": "settings", "replaced": False}),
+    ("vault:item_saved", {**WEB, "kind": "api_key", "via": "settings", "replaced": False}),
+    ("vault:secret_requested", {**AGENT_WEB, "kind": "vault_item", "by_link": False}),
+    ("vault:secret_used", {**AGENT_WEB, "kind": "api_key", "use": "sandbox"}),
+    ("vault:grant_revoked", {**WEB, "kind": "api_key"}),
 ]
 
 
@@ -435,6 +449,12 @@ def test_an_unexpected_catalog_event_on_the_user_fails() -> None:
     failures = _judge([*CLEAN, ("todo:created", WEB)])
 
     assert failures == [f"unexpected todo:created at t{len(CLEAN)} on {USER}"]
+
+
+def test_an_event_with_a_stated_reason_not_to_be_asserted_is_not_unexpected() -> None:
+    failures = _judge([*CLEAN, ("feature_flag:evaluated", WEB)])
+
+    assert failures == []
 
 
 def test_a_stray_event_on_another_distinct_id_fails_and_is_printed(

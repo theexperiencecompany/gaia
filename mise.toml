@@ -442,8 +442,8 @@ export DEV_USER="delivered+analytics-e2e@resend.dev"
 export ANALYTICS_MONGO_URI="${ANALYTICS_MONGO_URI:-mongodb://localhost:27017}"
 api="http://localhost:${API_PORT:-8000}"
 
-# No web, and no seed: the paywall journey needs the user free, and onboarding mints it.
-bash scripts/dev/sim-stack.sh up --no-web --no-seed
+# The artifact journey's PDF export prints the web app's artifact-print page. No seed: the paywall journey needs the user free, and onboarding mints it.
+bash scripts/dev/sim-stack.sh up --no-seed
 root="$PWD"
 trap 'bash "$root/scripts/dev/sim-stack.sh" down' EXIT INT TERM
 
