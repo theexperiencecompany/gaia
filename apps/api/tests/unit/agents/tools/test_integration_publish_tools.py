@@ -5,8 +5,14 @@ from unittest.mock import AsyncMock, patch
 from langchain_core.runnables.config import RunnableConfig
 import pytest
 
-from app.agents.tools.integration_tool import publish_integration, unpublish_integration
+from app.agents.tools.integration_tool import (
+    _publish_integration,
+    _unpublish_integration,
+    publish_integration,
+    unpublish_integration,
+)
 from app.services.integrations.publish_service import PublishError
+from app.utils.errors import AppError
 
 MODULE = "app.agents.tools.integration_tool"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -60,3 +66,41 @@ async def test_unpublish_confirms_and_reaches_the_service() -> None:
 
     unpublish.assert_awaited_once_with(INTEGRATION_ID, USER_ID)
     assert result == "Unpublished. It is no longer listed in the community marketplace."
+
+
+async def test_publish_refusal_keeps_the_service_status_and_message() -> None:
+    with patch(
+        f"{MODULE}.publish_custom_integration",
+        AsyncMock(side_effect=PublishError("You can only publish integrations you created", 403)),
+    ):
+        with pytest.raises(AppError) as raised:
+            await _publish_integration(USER_ID, INTEGRATION_ID)
+
+    assert raised.value.message == "You can only publish integrations you created"
+    assert raised.value.status_code == 403
+
+
+async def test_unpublish_refusal_keeps_the_service_status_and_message() -> None:
+    with patch(
+        f"{MODULE}.unpublish_custom_integration",
+        AsyncMock(side_effect=PublishError("Integration is not currently published", 400)),
+    ):
+        with pytest.raises(AppError) as raised:
+            await _unpublish_integration(USER_ID, INTEGRATION_ID)
+
+    assert raised.value.message == "Integration is not currently published"
+    assert raised.value.status_code == 400
+
+
+async def test_publish_strips_a_trailing_slash_and_keeps_any_other_last_character() -> None:
+    with (
+        patch(
+            f"{MODULE}.publish_custom_integration",
+            AsyncMock(return_value="/marketplace/product-hunt"),
+        ),
+        patch(f"{MODULE}.settings") as settings,
+    ):
+        settings.FRONTEND_URL = "https://heygaia.io/X/"
+        result = await _publish_integration(USER_ID, INTEGRATION_ID)
+
+    assert result.endswith("at https://heygaia.io/X/marketplace/product-hunt")
