@@ -178,7 +178,6 @@ apps/api/tests/unit/services/browser/test_capability_code.py	assignment
 apps/api/tests/unit/services/browser/test_capability_code.py	attr-defined
 apps/api/tests/unit/services/browser/test_handoff.py	attr-defined
 apps/api/tests/unit/services/browser/test_job_stop.py	attr-defined
-apps/api/tests/unit/services/browser/test_job_teller.py	arg-type
 apps/api/tests/unit/services/browser/test_jobs.py	arg-type
 apps/api/tests/unit/services/browser/test_jobs.py	assignment
 apps/api/tests/unit/services/browser/test_jobs.py	method-assign

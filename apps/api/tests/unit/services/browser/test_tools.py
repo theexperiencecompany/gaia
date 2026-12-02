@@ -1,7 +1,9 @@
 """Tests for the custom Browser-Use actions — registration, defaults, and the exact reason/category values handed to the takeover seam."""
 
 from collections.abc import Awaitable, Callable
+import re
 
+from browser_use.tools.registry.views import ActionModel
 from pydantic import ValidationError
 import pytest
 
@@ -10,6 +12,7 @@ from app.constants.browser import (
     EngineSwitchReason,
     SensitiveCategory,
 )
+from app.services.browser.browser_use_session import GaiaBrowserSession
 from app.services.browser.tools import build_browser_tools
 from app.utils.sites import UserSites
 
@@ -325,7 +328,47 @@ def test_a_missing_value_takeover_must_name_its_field() -> None:
         handle_required_fields=_no_fill,
     )
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(
+        ValidationError,
+        match=re.escape(
+            "Value error, a missing_value takeover names the missing field in `field` ["
+        ),
+    ):
         _get_action(tools, "request_human_takeover").param_model(
             reason="Enter your profile URL.", category="missing_value"
         )
+
+
+class _DoneStep(ActionModel):
+    """An agent step that names Browser-Use's done action."""
+
+    done: dict[str, object] | None = None
+
+
+async def test_a_done_over_empty_required_fields_reaches_the_runs_handler(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    handled: list[list[str]] = []
+
+    async def _fill(fields: list[str]) -> str | None:
+        handled.append(fields)
+        return "looked them up"
+
+    async def _empty(self: GaiaBrowserSession) -> list[str]:
+        return ["Phone"]
+
+    monkeypatch.setattr(GaiaBrowserSession, "empty_required_fields", _empty)
+    tools = build_browser_tools(
+        user_sites=SITES,
+        solve_captcha=False,
+        handle_takeover=_FakeTakeover(),
+        handle_missing_value=_no_lookup,
+        handle_required_fields=_fill,
+    )
+    page = GaiaBrowserSession(cdp_url="ws://host.test/x", user_id=None, fortress=False)
+    done = _DoneStep(done={"text": "Filled.", "success": True})
+
+    result = await tools.act(action=done, browser_session=page)
+
+    assert handled == [["Phone"]]
+    assert result.error == "looked them up"

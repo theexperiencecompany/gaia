@@ -6,6 +6,7 @@ import pytest
 
 from app.constants.browser import (
     BROWSER_DONE_REQUIRED_EMPTY,
+    BROWSER_MISSING_VALUE_ALREADY_ASKED,
     BROWSER_MISSING_VALUE_RECALL_LIMIT,
     BROWSER_MISSING_VALUE_RECALLED,
     BROWSER_REQUIRED_FIELDS_ASK,
@@ -142,4 +143,16 @@ async def test_a_field_the_agent_already_asked_the_user_for_lets_the_done_stand(
         told = await lookup.fill_required([FIELD])
 
     assert told is None
+    assert asked.calls == [(REASON, SensitiveCategory.NONE)]
+
+
+async def test_a_field_the_user_was_already_asked_for_is_not_asked_again() -> None:
+    asked = _Asked()
+
+    with patch("app.services.browser.missing_value.memory_engine.recall", _knowing({})):
+        lookup = MissingValueLookup("user-1", asked)
+        await lookup(REASON, FIELD)
+        again = await lookup(REASON, FIELD)
+
+    assert again == BROWSER_MISSING_VALUE_ALREADY_ASKED.format(field=FIELD)
     assert asked.calls == [(REASON, SensitiveCategory.NONE)]

@@ -27,8 +27,16 @@ _DEFAULT_SEED = 0x5EED
 # Browser-Use waits 3 s same-domain, 8 s cross-domain for a load event that may never come;
 # measured, that wait was 8.5 s of a 21 s time-to-first-action. StalledLoads tells the agent.
 _MAX_READINESS_WAIT_SECONDS = 4.0
-# The labels of the page's visible, enabled, required form controls a user has left empty.
+# The labels of the visible, enabled, required controls left empty in a form the run has
+# started filling (one with a typed value or a ticked box); an untouched form is not the task's.
 _EMPTY_REQUIRED_FIELDS_SCRIPT = """(() => {
+  const controls = [...document.querySelectorAll('input, select, textarea')]
+    .filter(el => el.type !== 'hidden' && !el.disabled);
+  const owner = el => el.form || document;
+  const ticks = el => el.type === 'checkbox' || el.type === 'radio';
+  const typed = el => el.tagName !== 'SELECT' && !ticks(el) &&
+    !['button', 'submit', 'reset', 'image'].includes(el.type) && String(el.value || '').trim();
+  const started = new Set(controls.filter(el => typed(el) || (ticks(el) && el.checked)).map(owner));
   const required = el => el.required || el.getAttribute('aria-required') === 'true';
   const shown = el => {
     const box = el.getBoundingClientRect();
@@ -38,14 +46,15 @@ _EMPTY_REQUIRED_FIELDS_SCRIPT = """(() => {
   const empty = el => {
     if (el.type === 'checkbox') return !el.checked;
     if (el.type === 'radio') {
-      return !document.querySelector(`input[type=radio][name="${CSS.escape(el.name)}"]:checked`);
+      return !controls.some(r => r.type === 'radio' && r.name === el.name &&
+        owner(r) === owner(el) && r.checked);
     }
     return !String(el.value || '').trim();
   };
   const label = el => ((el.labels && el.labels[0] && el.labels[0].innerText) ||
     el.getAttribute('aria-label') || el.placeholder || el.name || el.id || el.tagName).trim();
-  const fields = [...document.querySelectorAll('input, select, textarea')]
-    .filter(el => el.type !== 'hidden' && !el.disabled && required(el) && shown(el) && empty(el));
+  const fields = controls
+    .filter(el => started.has(owner(el)) && required(el) && shown(el) && empty(el));
   return [...new Set(fields.map(label))];
 })()"""
 _LABELS: TypeAdapter[list[str]] = TypeAdapter(list[str])

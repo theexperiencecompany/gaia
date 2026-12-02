@@ -212,3 +212,41 @@ async def test_a_page_that_does_not_answer_keeps_the_tabs_label(
         "[BROWSER] Page title not read",
         "ValueError",
     )
+
+
+async def test_the_empty_required_fields_are_read_off_the_focused_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    evaluate = AsyncMock(return_value={"result": {"value": ["Phone", "Stage"]}})
+    focuses: list[bool] = []
+
+    async def _pooled(self: GaiaBrowserSession, focus: bool = True) -> Any:
+        focuses.append(focus)
+        runtime = SimpleNamespace(evaluate=evaluate)
+        return SimpleNamespace(
+            session_id="sess-1", cdp_client=SimpleNamespace(send=SimpleNamespace(Runtime=runtime))
+        )
+
+    monkeypatch.setattr(GaiaBrowserSession, "get_or_create_cdp_session", _pooled)
+
+    fields = await _session().empty_required_fields()
+
+    assert fields == ["Phone", "Stage"]
+    assert focuses == [False]
+    assert evaluate.await_args.kwargs == {
+        "params": {"expression": session_mod._EMPTY_REQUIRED_FIELDS_SCRIPT, "returnByValue": True},
+        "session_id": "sess-1",
+    }
+
+
+async def test_a_page_answering_no_field_list_fails_loud(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _pooled(self: GaiaBrowserSession, focus: bool = True) -> Any:
+        runtime = SimpleNamespace(evaluate=AsyncMock(return_value={"result": {}}))
+        return SimpleNamespace(
+            session_id="s", cdp_client=SimpleNamespace(send=SimpleNamespace(Runtime=runtime))
+        )
+
+    monkeypatch.setattr(GaiaBrowserSession, "get_or_create_cdp_session", _pooled)
+
+    with pytest.raises(ValueError):
+        await _session().empty_required_fields()
