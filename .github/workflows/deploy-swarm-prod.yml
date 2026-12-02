@@ -75,6 +75,12 @@ on:
         required: false
         default: ""
         type: string
+      # Set when an operator dispatched build.yml with deployment_mode=deploy:
+      # never skip as superseded, even if master moved during the run.
+      manual_deploy:
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: swarm-prod-${{ github.ref }}
@@ -102,7 +108,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Latest-wins for backend deploys. The workflow-level concurrency group
+      # serializes deploys (never overlap, never cancel mid-stack-deploy).
+      # Queued stale runs skip here before joining the tailnet: only master TIP
+      # writes prod. An explicit deploy dispatch (swarm action=deploy, or
+      # build.yml deployment_mode=deploy) is an operator remedy and never skips;
+      # a ci.yml dispatch is automatic and is guarded like a push.
+      - name: Check if superseded by a newer master push
+        id: freshness
+        if: inputs.action == 'deploy'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FRESHNESS_WHAT: Backend deploy
+          FRESHNESS_BYPASS: ${{ inputs.manual_deploy || github.event.inputs.action == 'deploy' }}
+        run: bash scripts/ci/deploy.sh freshness
+
       - name: Checkout gaia-infra (private)
+        if: steps.freshness.outputs.stale != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: theexperiencecompany/gaia-infra
@@ -112,6 +134,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Docker Swarm context
+        if: steps.freshness.outputs.stale != 'true'
         uses: ./.github/actions/setup-swarm-context
         with:
           tailscale_oauth_client_id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -120,6 +143,7 @@ jobs:
           ssh_user: ${{ secrets.PROD_VM_SSH_USER }}
 
       - name: Log in to GHCR
+        if: steps.freshness.outputs.stale != 'true'
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           registry: ghcr.io
@@ -129,7 +153,7 @@ jobs:
       # Scopes the success message's change list; a prod too broken to answer
       # is exactly when a fix must still deploy, so this only warns.
       - name: Record the commit prod serves now
-        if: inputs.action == 'deploy'
+        if: inputs.action == 'deploy' && steps.freshness.outputs.stale != 'true'
         id: before
         run: bash scripts/ci/deploy.sh served-commit
 
@@ -141,13 +165,14 @@ jobs:
       # only when it finds some are the old writers stopped for the catch-up,
       # and the rollout below starts them on the new image.
       - name: Migrate before the rollout
-        if: inputs.action == 'deploy'
+        if: inputs.action == 'deploy' && steps.freshness.outputs.stale != 'true'
         id: migrate
         env:
           GAIA_IMAGE_TAG: ${{ inputs.apps_image_tag }}
         run: bash scripts/ci/deploy.sh migrate
 
       - name: ${{ inputs.action == 'verify' && 'Render the stack (verify only)' || 'Deploy stack' }}
+        if: steps.freshness.outputs.stale != 'true'
         env:
           # Pin the stack to this run's immutable tags. Empty values fall
           # through to the compose file's ${VAR:-latest} defaults, i.e. the
@@ -161,7 +186,7 @@ jobs:
         run: bash scripts/ci/deploy.sh "$STACK_ACTION"
 
       - name: Wait for convergence
-        if: inputs.action == 'deploy'
+        if: inputs.action == 'deploy' && steps.freshness.outputs.stale != 'true'
         id: converge
         env:
           BOTS_IMAGE_TAG: ${{ inputs.bots_image_tag }}
@@ -188,7 +213,7 @@ jobs:
       # Converged only proves the tasks are Running; this proves they run the
       # image this deploy meant to ship, before :latest is moved onto it.
       - name: Verify prod serves the deployed commit
-        if: inputs.action == 'deploy'
+        if: inputs.action == 'deploy' && steps.freshness.outputs.stale != 'true'
         id: verify
         env:
           APPS_IMAGE_TAG: ${{ inputs.apps_image_tag }}
@@ -198,14 +223,14 @@ jobs:
       # The image bakes the rules in at build time; this catches a build that
       # shipped a different rule set than the repo's alert-rules.yaml.
       - name: Verify Grafana serves the repo's alert rules
-        if: inputs.action == 'deploy' && inputs.grafana_image_tag != ''
+        if: inputs.action == 'deploy' && steps.freshness.outputs.stale != 'true' && inputs.grafana_image_tag != ''
         run: bash scripts/ci/deploy.sh verify-alert-rules
 
       # Only after convergence proved the deploy healthy does :latest move —
       # this is what makes :latest "what prod runs" instead of "what was last
       # built". A failed deploy leaves :latest on the previous good images.
       - name: Point :latest at the deployed images
-        if: success() && inputs.action == 'deploy' && (inputs.apps_image_tag != '' || inputs.bots_image_tag != '' || inputs.grafana_image_tag != '')
+        if: success() && inputs.action == 'deploy' && steps.freshness.outputs.stale != 'true' && (inputs.apps_image_tag != '' || inputs.bots_image_tag != '' || inputs.grafana_image_tag != '')
         env:
           APPS_IMAGE_TAG: ${{ inputs.apps_image_tag }}
           BOTS_IMAGE_TAG: ${{ inputs.bots_image_tag }}
@@ -219,12 +244,12 @@ jobs:
       # nothing about a visitor: a public read that 5xxs, 429s or now wants auth
       # passes every check above, so this reads prod from outside, anonymously.
       - name: Smoke-test prod as an anonymous visitor
-        if: inputs.action == 'deploy'
+        if: inputs.action == 'deploy' && steps.freshness.outputs.stale != 'true'
         id: smoke
         run: bash scripts/ci/deploy.sh smoke
 
       - name: Push deploy annotation to Loki
-        if: success() && inputs.action == 'deploy'
+        if: success() && inputs.action == 'deploy' && steps.freshness.outputs.stale != 'true'
         env:
           LOKI_PUSH_URL: ${{ secrets.LOKI_PUSH_URL }}
         run: |
@@ -244,7 +269,7 @@ jobs:
       # Feeds the success message only; continue-on-error like the sends, so a
       # GitHub API hiccup cannot fail a deploy that already verified.
       - name: List the deployed changes
-        if: success() && inputs.action == 'deploy'
+        if: success() && inputs.action == 'deploy' && steps.freshness.outputs.stale != 'true'
         id: changelog
         continue-on-error: true
         env:
@@ -258,7 +283,7 @@ jobs:
       # the send steps only: the message is fully logged by the script either
       # way, and a dropped webhook must not repaint an otherwise-decided run.
       - name: Notify — deploy succeeded
-        if: success() && inputs.action == 'deploy'
+        if: success() && inputs.action == 'deploy' && steps.freshness.outputs.stale != 'true'
         continue-on-error: true
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
@@ -400,10 +425,16 @@ jobs:
           STATE: deploy_failed
           SUBJECT: a step failed outside convergence
           IMPACT: unchanged — the failure came before or after the rollout.
-          CAUSE: image pull, auth or config failed; the run log names the step
+          CAUSE: the failed step in this run (freshness check, image pull, auth, or config)
           ACTION: read the failed step in this run.
           CLEARS_WHEN: a green master run deploys
         run: bash scripts/ci/deploy.sh notify
+
+      - name: Report skipped superseded backend deploy
+        if: steps.freshness.outputs.stale == 'true'
+        run: |
+          echo "### ⏭️ Backend deploy skipped — superseded by ${{ steps.freshness.outputs.tip }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "This run is behind master tip; HEAD, or the next green run that touches this app, deploys the superset. No prod write." >> "$GITHUB_STEP_SUMMARY"
 
   rollback:
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'rollback'

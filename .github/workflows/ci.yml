@@ -256,6 +256,11 @@ jobs:
         with:
           main-branch-name: master
 
+      # A superseded deploy skips green; base no later than what last shipped.
+      - name: Widen the base to the last shipped commit
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: bash scripts/ci/changes.sh shipped-base
+
       - name: Validate release manifest
         run: node scripts/ci/release.mjs validate-manifest
 
@@ -1760,3 +1765,25 @@ jobs:
         run: |
           pnpm --filter ./apps/usercontent-worker exec wrangler deploy --config wrangler.jsonc \
             --tag "${GITHUB_SHA::7}" --message "GitHub Actions: ${GITHUB_ACTOR} run ${GITHUB_RUN_ID}"
+
+  # ── Master only: record that this commit shipped ──────────────────────────
+  # Moves the ci/shipped tag that detect's base never passes (changes.sh
+  # shipped-base). Only a green push run that is still master's tip marks: a
+  # superseded run skipped its deploys, and not marking only widens the next
+  # run's base, never loses a change.
+  mark-shipped:
+    needs: [quality-gate, build-images, trigger-build, web-build, deploy-web, deploy-usercontent-worker]
+    if: ${{ always() && github.ref == 'refs/heads/master' && github.event_name == 'push' && needs.quality-gate.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - name: Mark this commit shipped
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/changes.sh mark-shipped
