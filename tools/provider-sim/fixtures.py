@@ -36,7 +36,7 @@ KEYS: dict[str, str] = {
     "firecrawl": "fc-simkey0123456789abcdefghij",
     "plausible": "simplausiblekey0123456789abcdefghij",
     "kapso": "simkapsotoken0123456789abcdefghij",
-    "gitlab": "sim-gitlab-token-0123456789abcdef",
+    "gitlab": "glpat-simtoken0123456789abcdef",
 }
 TWILIO_SID = "ACsim0123456789abcdef0123456789ab"
 # How long a long-polling sign-in waits for the test's approval before giving up.
