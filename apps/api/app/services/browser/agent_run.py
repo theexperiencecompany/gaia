@@ -586,7 +586,8 @@ class BrowserAgentRun:
         # A step _on_step saw has its card already (or Jev's burst card stands for it).
         step, self._step = self._step, None
         if step is None:
-            if any(result.error for result in results):
+            # A step a stop cut short did not fail: the stop's own reply says what happened.
+            if any(result.error for result in results) and not await self._hooks.should_stop():
                 self._emit_frame(
                     caption=STEP_ERROR_CAPTION,
                     actions=[],

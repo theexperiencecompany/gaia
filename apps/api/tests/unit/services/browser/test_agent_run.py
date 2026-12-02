@@ -260,6 +260,18 @@ class TestCards:
         assert harness.frames[1].photo == "c2hvdA=="
         assert harness.outputs[-1] == (3, ["confirmed"])
 
+    async def test_the_step_a_stop_cut_short_is_not_shown_as_a_failure(
+        self, harness: _Harness
+    ) -> None:
+        async def _stopping() -> bool:
+            return True
+
+        harness.run._hooks = replace(harness.run._hooks, should_stop=_stopping)
+
+        await harness.end(_result(error="Agent was interrupted"))
+
+        assert harness.frames == []
+
     async def test_a_step_that_errored_after_its_card_is_not_shown_twice(
         self, harness: _Harness
     ) -> None:
