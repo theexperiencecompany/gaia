@@ -381,6 +381,21 @@ def test_a_workflow_run_is_its_own_channel() -> None:
     assert resolve_channel({"source_category": "bg", "workflow_id": "wf-1"}) == "workflow"
 
 
+@pytest.mark.regression
+def test_a_tracked_todo_run_is_its_own_channel() -> None:
+    """Regression: tracked-todo runs carry no surface, so 78% of executor spend booked as "system"."""
+    assert resolve_channel({"source_category": "bg", "active_todo_id": "todo-1"}) == "todo"
+
+
+def test_a_turn_in_a_todo_chat_keeps_its_surface() -> None:
+    """The user typing in a todo's chat came from a surface; only the run with none is todo spend."""
+    assert resolve_channel({"conversation_source": "web", "active_todo_id": "todo-1"}) == "web"
+
+
+def test_a_workflow_run_on_a_todo_stays_workflow_spend() -> None:
+    assert resolve_channel({"workflow_id": "wf-1", "active_todo_id": "todo-1"}) == "workflow"
+
+
 def test_other_background_work_is_system() -> None:
     assert resolve_channel({"source_category": "bg"}) == "system"
 
