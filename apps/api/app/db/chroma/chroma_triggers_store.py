@@ -14,7 +14,7 @@ from langgraph.store.base import PutOp
 
 from app.agents.tools.core.store import embedding_dims
 from app.config.oauth_config import all_integrations
-from app.constants.chroma import CHROMA_TRIGGERS_STORE_COLLECTION
+from app.constants.chroma import CHROMA_TRIGGERS_STORE_COLLECTION, ChromaProviderKey
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.db.chroma.chromadb import ChromaClient
@@ -238,7 +238,7 @@ async def initialize_chroma_triggers_store() -> ChromaStore:
     # Registered by init_embeddings() in app/agents/tools/core/store.py —
     # Google when a key exists, LOCAL fastembed on a bare self-host. The
     # two backends have different vector sizes; the instance declares its own.
-    embeddings = await providers.aget("google_embeddings")
+    embeddings = await providers.aget(ChromaProviderKey.EMBEDDINGS)
 
     if embeddings is None:
         raise RuntimeError("Embeddings not available for triggers store")

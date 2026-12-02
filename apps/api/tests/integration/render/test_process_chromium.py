@@ -1,6 +1,8 @@
 """The process browser against real Chromium: one launch, a context per render, a new launch once it dies."""
 
 import asyncio
+from collections.abc import Callable
+import gc
 import os
 import signal
 
@@ -87,3 +89,46 @@ async def test_a_browser_past_its_age_whose_driver_died_is_replaced(
 
     assert rendered.image.startswith(b"\x89PNG")
     assert await _render_browser() is not dead
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+async def test_a_dead_driver_is_retired_at_once_and_leaves_no_unread_error() -> None:
+    """Sentry GAIA-BACKEND-43Z: the driver's death landed in a future nothing read, logged once it was collected."""
+    loop = asyncio.get_running_loop()
+    unread: list[dict[str, object]] = []
+    previous = loop.get_exception_handler()
+    loop.set_exception_handler(lambda _loop, context: unread.append(context))
+    try:
+        dead = await _render_browser()
+        launch = chromium_module._chromium._current
+        assert launch is not None
+        _kill_driver(launch.playwright)
+        await _until(lambda: launch.driver_error is not None)
+
+        rendered = await render_html_to_image("<p>after the driver died</p>")
+        # Dropped so the dead launch, and every future it held, is collected below.
+        launch = None
+        await _collected()
+    finally:
+        loop.set_exception_handler(previous)
+
+    assert rendered.image.startswith(b"\x89PNG")
+    assert await _render_browser() is not dead
+    assert unread == []
+
+
+async def _until(condition: Callable[[], bool], timeout: float = 10.0) -> None:
+    """Poll condition on the loop until it holds; fail naming the deadline when it never does."""
+    deadline = asyncio.get_running_loop().time() + timeout
+    while not condition():
+        if asyncio.get_running_loop().time() > deadline:
+            pytest.fail(f"condition still false after {timeout}s")
+        await asyncio.sleep(0.05)
+
+
+async def _collected() -> None:
+    """Collect garbage and let the loop run the handlers a collected future schedules."""
+    for _ in range(3):
+        gc.collect()
+        await asyncio.sleep(0)

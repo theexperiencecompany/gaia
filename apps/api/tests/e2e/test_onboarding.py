@@ -26,7 +26,6 @@ from unittest.mock import AsyncMock, patch
 from arq.connections import ArqRedis
 from arq.constants import abort_jobs_ss, default_queue_name, job_key_prefix
 from arq.jobs import Job
-import fakeredis.aioredis
 from fastapi import BackgroundTasks
 from httpx import AsyncClient
 import pytest
@@ -61,7 +60,6 @@ from app.services.integrations.integration_account_lifecycle import AccountConne
 from app.services.oauth.oauth_service import handle_oauth_connection
 from app.services.onboarding.intelligence_job import personalization_job_id
 from app.services.onboarding.intelligence_service import holo_card_url
-from app.utils.redis_utils import RedisPoolManager
 from app.workers.tasks.onboarding_tasks import process_onboarding_intelligence_task
 from tests.conftest import FAKE_USER
 
@@ -358,22 +356,6 @@ def users() -> _UserStore:
     return store
 
 
-@pytest.fixture
-async def arq_pool() -> Any:
-    """Install a real ArqRedis on fakeredis as the process pool.
-
-    Real arq rather than a mock because job liveness is a branch of the code
-    under test: the personalization slot aborts an in-flight job on reset.
-    """
-    fake = fakeredis.aioredis.FakeRedis()
-    pool = ArqRedis(connection_pool=fake.connection_pool)
-    previous = RedisPoolManager._pool
-    RedisPoolManager._pool = pool
-    yield pool
-    RedisPoolManager._pool = previous
-    await fake.aclose()
-
-
 def _enter_persistence_patches(stack: ExitStack, users: _UserStore, externals: _Externals) -> None:
     """Every write the flow makes, routed into users/externals instead of Mongo."""
 
@@ -535,7 +517,7 @@ def _enter_external_service_patches(stack: ExitStack, externals: _Externals) -> 
 def world(
     users: _UserStore,
     externals: _Externals,
-    arq_pool: ArqRedis,
+    arq_queue: ArqRedis,
 ) -> Iterator[None]:
     """Wire the store, the socket and every external service into the real flow."""
     with ExitStack() as stack:
@@ -631,12 +613,12 @@ class TestSubmittingTheFormIsCompletion:
         assert externals.briefings_provisioned == [USER_ID]
 
     async def test_no_job_is_queued_and_only_the_opener_is_seeded(
-        self, client: AsyncClient, arq_pool: ArqRedis, externals: _Externals
+        self, client: AsyncClient, arq_queue: ArqRedis, externals: _Externals
     ):
         """The pipeline and holo card are Gmail's to earn; only GAIA's own opener seeds here."""
         await complete_submit(client)
 
-        assert await queued_job_names(arq_pool) == []
+        assert await queued_job_names(arq_queue) == []
         assert seeded_descriptions(externals) == [GETTING_STARTED_DESCRIPTION]
 
     async def test_the_seeded_opener_is_recorded_on_its_own_field(
@@ -663,7 +645,7 @@ class TestSubmittingTheFormIsCompletion:
         assert users.docs[USER_ID]["timezone"] == "Europe/London"
 
     async def test_a_replayed_submit_returns_the_stored_user_unchanged(
-        self, client: AsyncClient, arq_pool: ArqRedis
+        self, client: AsyncClient, arq_queue: ArqRedis
     ):
         """An error on a retried request would strand a user whose first POST already landed."""
         await complete_submit(client)
@@ -673,7 +655,7 @@ class TestSubmittingTheFormIsCompletion:
         assert response.status_code == 200
         assert response.json()["user"]["user_id"] == USER_ID
         assert response.json()["user"]["onboarding"]["preferences"]["profession"] == "Lawyer"
-        assert await queued_job_names(arq_pool) == []
+        assert await queued_job_names(arq_queue) == []
 
     async def test_the_status_endpoint_reports_the_user_as_onboarded(self, client: AsyncClient):
         await complete_submit(client)
@@ -698,12 +680,12 @@ class TestSubmittingTheFormIsCompletion:
 
 class TestConnectingGmailEarnsThePersonalization:
     @pytest.fixture(autouse=True)
-    async def _run(self, client: AsyncClient, arq_pool: ArqRedis, externals: _Externals):
+    async def _run(self, client: AsyncClient, arq_queue: ArqRedis, externals: _Externals):
         externals.inbox = [_gmail_message(i) for i in range(6)]
         externals.sent_emails = [_sent_email(i) for i in range(8)]
         await complete_submit(client)
         await connect_gmail()
-        self.ran = await run_queued_jobs(arq_pool)
+        self.ran = await run_queued_jobs(arq_queue)
 
     async def test_connecting_gmail_is_what_runs_the_pipeline(self):
         """A second personalization job here would rebuild the card and re-announce it."""
@@ -780,7 +762,7 @@ class TestThePipelineRunsAtMostOnce:
     async def test_a_reconnect_queues_ingestion_instead_of_a_second_pipeline(
         self,
         client: AsyncClient,
-        arq_pool: ArqRedis,
+        arq_queue: ArqRedis,
         externals: _Externals,
         users: _UserStore,
     ):
@@ -789,17 +771,17 @@ class TestThePipelineRunsAtMostOnce:
         externals.sent_emails = [_sent_email(i) for i in range(8)]
         await complete_submit(client)
         await connect_gmail()
-        await run_queued_jobs(arq_pool)
+        await run_queued_jobs(arq_queue)
         seeded_after_first = list(externals.seeded_conversations)
 
         await connect_gmail()
 
-        assert await queued_job_names(arq_pool) == [MEMORY_TASK]
+        assert await queued_job_names(arq_queue) == [MEMORY_TASK]
         assert externals.seeded_conversations == seeded_after_first
         assert users.onboarding_of(USER_ID)[HOLO_CONVERSATION_ID_FIELD]
 
     async def test_a_legacy_user_who_already_has_a_card_is_not_re_run(
-        self, client: AsyncClient, arq_pool: ArqRedis, users: _UserStore
+        self, client: AsyncClient, arq_queue: ArqRedis, users: _UserStore
     ):
         """Pre-relocation users carry a house field and no marker; treating them as new duplicates the card."""
         await complete_submit(client)
@@ -807,10 +789,10 @@ class TestThePipelineRunsAtMostOnce:
 
         await connect_gmail()
 
-        assert await queued_job_names(arq_pool) == [MEMORY_TASK]
+        assert await queued_job_names(arq_queue) == [MEMORY_TASK]
 
     async def test_a_queued_job_that_lost_the_race_does_nothing(
-        self, client: AsyncClient, arq_pool: ArqRedis, externals: _Externals, users: _UserStore
+        self, client: AsyncClient, arq_queue: ArqRedis, externals: _Externals, users: _UserStore
     ):
         """A queued job can outlive a connect that already completed the pipeline; it must re-check."""
         externals.inbox = [_gmail_message(0)]
@@ -818,7 +800,7 @@ class TestThePipelineRunsAtMostOnce:
         await connect_gmail()
         users.docs[USER_ID]["onboarding"][GMAIL_PERSONALIZATION_MARKER] = datetime.now(UTC)
 
-        await run_queued_jobs(arq_pool)
+        await run_queued_jobs(arq_queue)
 
         assert seeded_descriptions(externals) == [GETTING_STARTED_DESCRIPTION]
         assert externals.notifications == []
@@ -826,7 +808,7 @@ class TestThePipelineRunsAtMostOnce:
 
 class TestGmailIsNotActuallyConnected:
     async def test_the_pipeline_aborts_without_claiming_it_ran(
-        self, client: AsyncClient, arq_pool: ArqRedis, externals: _Externals, users: _UserStore
+        self, client: AsyncClient, arq_queue: ArqRedis, externals: _Externals, users: _UserStore
     ):
         """Composio, not the callback, is the authority on the connection when the job runs."""
         externals.has_gmail = False
@@ -834,7 +816,7 @@ class TestGmailIsNotActuallyConnected:
         await connect_gmail()
 
         # The connect handler enqueues optimistically; the job itself checks.
-        await run_queued_jobs(arq_pool)
+        await run_queued_jobs(arq_queue)
 
         onboarding = users.onboarding_of(USER_ID)
         assert GMAIL_PERSONALIZATION_MARKER not in onboarding
@@ -845,7 +827,7 @@ class TestThePipelineDegrades:
     async def test_a_style_model_outage_still_delivers_the_card(
         self,
         client: AsyncClient,
-        arq_pool: ArqRedis,
+        arq_queue: ArqRedis,
         externals: _Externals,
         users: _UserStore,
     ):
@@ -856,7 +838,7 @@ class TestThePipelineDegrades:
 
         await complete_submit(client)
         await connect_gmail()
-        await run_queued_jobs(arq_pool)
+        await run_queued_jobs(arq_queue)
 
         assert "writing_style" not in users.onboarding_of(USER_ID)
         assert users.onboarding_of(USER_ID)["personality_phrase"] == HOLO_PHRASE
@@ -866,7 +848,7 @@ class TestThePipelineDegrades:
         ]
 
     async def test_an_empty_sent_folder_learns_no_style_and_still_triages(
-        self, client: AsyncClient, arq_pool: ArqRedis, externals: _Externals, users: _UserStore
+        self, client: AsyncClient, arq_queue: ArqRedis, externals: _Externals, users: _UserStore
     ):
         """An empty sent folder learns no style and still runs the triage."""
         externals.inbox = [_gmail_message(i) for i in range(4)]
@@ -874,13 +856,13 @@ class TestThePipelineDegrades:
 
         await complete_submit(client)
         await connect_gmail()
-        await run_queued_jobs(arq_pool)
+        await run_queued_jobs(arq_queue)
 
         assert "writing_style" not in users.onboarding_of(USER_ID)
         assert "triage_summary" in users.onboarding_of(USER_ID)
 
     async def test_a_failed_seed_still_marks_the_pipeline_as_run(
-        self, client: AsyncClient, arq_pool: ArqRedis, externals: _Externals, users: _UserStore
+        self, client: AsyncClient, arq_queue: ArqRedis, externals: _Externals, users: _UserStore
     ):
         """A failed conversation write must not lose the marker and re-run the whole inbox scan."""
         externals.inbox = [_gmail_message(0)]
@@ -888,7 +870,7 @@ class TestThePipelineDegrades:
 
         await complete_submit(client)
         await connect_gmail()
-        await run_queued_jobs(arq_pool)
+        await run_queued_jobs(arq_queue)
 
         onboarding = users.onboarding_of(USER_ID)
         assert onboarding[GMAIL_PERSONALIZATION_MARKER]
@@ -901,7 +883,7 @@ class TestThePipelineDegrades:
 
 
 @pytest.fixture
-async def personalized(client: AsyncClient, arq_pool: ArqRedis, externals: _Externals) -> None:
+async def personalized(client: AsyncClient, arq_queue: ArqRedis, externals: _Externals) -> None:
     externals.integrations_connected = ["slack", "notion"]
     externals.memories_cleared = 7
     externals.todos_purged = 3
@@ -910,7 +892,7 @@ async def personalized(client: AsyncClient, arq_pool: ArqRedis, externals: _Exte
     externals.sent_emails = [_sent_email(i) for i in range(8)]
     await complete_submit(client)
     await connect_gmail()
-    await run_queued_jobs(arq_pool)
+    await run_queued_jobs(arq_queue)
 
 
 class TestResettingOnboarding:
@@ -970,7 +952,7 @@ class TestResettingOnboarding:
         assert externals.disconnected == ["slack", "notion"]
 
     async def test_a_live_pipeline_is_aborted_before_the_document_is_wiped(
-        self, client: AsyncClient, arq_pool: ArqRedis, users: _UserStore
+        self, client: AsyncClient, arq_queue: ArqRedis, users: _UserStore
     ):
         """A job surviving the reset would keep writing to the socket and re-mark the wiped document."""
         await complete_submit(client)
@@ -978,7 +960,7 @@ class TestResettingOnboarding:
 
         await client.post(RESET)
 
-        aborted = await arq_pool.zrange(abort_jobs_ss, 0, -1)
+        aborted = await arq_queue.zrange(abort_jobs_ss, 0, -1)
         assert [raw.decode() if isinstance(raw, bytes) else raw for raw in aborted] == [
             personalization_job_id(USER_ID)
         ]
@@ -1017,7 +999,7 @@ class TestTheRescueCronOnlyPicksUpTheGenuinelyStuck:
     """
 
     async def test_a_user_whose_pipeline_already_ran_is_never_re_queued(
-        self, client: AsyncClient, arq_pool: ArqRedis, users: _UserStore, personalized: None
+        self, client: AsyncClient, arq_queue: ArqRedis, users: _UserStore, personalized: None
     ):
         from app.workers.tasks.cleanup_tasks import cleanup_stuck_personalization
 
@@ -1031,4 +1013,4 @@ class TestTheRescueCronOnlyPicksUpTheGenuinelyStuck:
             result = await cleanup_stuck_personalization({}, max_age_minutes=30)
 
         assert "0 re-queued" in result
-        assert await queued_job_names(arq_pool) == []
+        assert await queued_job_names(arq_queue) == []

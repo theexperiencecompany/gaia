@@ -13,6 +13,7 @@ from app.constants.chroma import (
     GEMINI_EMBED_QUERY_RETRY_MIN_SECONDS,
     GEMINI_EMBEDDING_DIMS,
     GEMINI_EMBEDDING_MODEL,
+    ChromaProviderKey,
 )
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
@@ -64,7 +65,7 @@ class RetryingGeminiEmbeddings(GoogleGenerativeAIEmbeddings):
 
 
 @lazy_provider(
-    name="google_embeddings",
+    name=ChromaProviderKey.EMBEDDINGS,
     required_keys=[],
     strategy=MissingKeyStrategy.WARN,
     auto_initialize=False,

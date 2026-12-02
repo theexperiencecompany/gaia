@@ -22,7 +22,7 @@ from chromadb.api.types import GetResult
 from langchain_core.embeddings import Embeddings
 from pydantic import BaseModel, Field, field_validator
 
-from app.constants.chroma import GAIA_KNOWLEDGE_SNAPSHOT_TTL_SECONDS
+from app.constants.chroma import GAIA_KNOWLEDGE_SNAPSHOT_TTL_SECONDS, ChromaProviderKey
 from app.core.lazy_loader import providers
 from app.db.chroma.chromadb import ChromaClient
 from app.utils.log_identifiers import user_text_shape
@@ -237,7 +237,7 @@ class GaiaKnowledgeService:
         if not documents:
             return _Snapshot(docs=(), unit_vectors=())
 
-        embeddings = cast(Embeddings, await providers.aget("google_embeddings"))
+        embeddings = cast(Embeddings, await providers.aget(ChromaProviderKey.EMBEDDINGS))
         vectors = await embeddings.aembed_documents(list(documents))
 
         docs: list[_CorpusDoc] = []
@@ -255,7 +255,7 @@ class GaiaKnowledgeService:
         return _Snapshot(docs=tuple(docs), unit_vectors=tuple(unit_vectors))
 
     async def _embed_query(self, query: str) -> tuple[float, ...]:
-        embeddings = cast(Embeddings, await providers.aget("google_embeddings"))
+        embeddings = cast(Embeddings, await providers.aget(ChromaProviderKey.EMBEDDINGS))
         vector = list(await embeddings.aembed_query(query))
         return _normalized(vector)
 

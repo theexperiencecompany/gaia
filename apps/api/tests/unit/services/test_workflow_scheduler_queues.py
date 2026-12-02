@@ -108,9 +108,11 @@ async def test_a_brief_due_sooner_than_the_lead_runs_its_scouts_itself(
     assert event["workflow"]["run_ahead"] == "too_close"
 
 
-async def test_a_brief_fire_already_enqueued_enqueues_no_second_refresh(
+@pytest.mark.regression
+async def test_a_fire_already_enqueued_is_armed_and_enqueues_no_second_refresh(
     scheduler: WorkflowScheduler,
 ) -> None:
+    """Sentry GAIA-BACKEND-48X: activating a just-created workflow re-armed its occurrence and logged a failure."""
     _pool(scheduler).enqueue_job.return_value = None
     with (
         time_machine.travel(_NOW, tick=False),
@@ -119,9 +121,13 @@ async def test_a_brief_fire_already_enqueued_enqueues_no_second_refresh(
             AsyncMock(return_value=_stored(DAILY_BRIEFING_WORKFLOW_KEY)),
         ),
     ):
-        armed = await scheduler.schedule_workflow_execution("wf_1", _NOW + timedelta(hours=2))
+        async with captured_wide_event() as event:
+            armed = await scheduler.schedule_workflow_execution("wf_1", _NOW + timedelta(hours=2))
 
-    assert armed is False
+    assert armed is True
+    assert event["scheduler_enqueue"] == "already_enqueued"
+    assert "errors" not in event
+    assert "warnings" not in event
     assert [job for job, _, _ in _jobs(scheduler)] == [EXECUTE_WORKFLOW_TASK]
 
 

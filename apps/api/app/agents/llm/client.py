@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from functools import cache
+from functools import cache, partial
 import time
 from typing import Any, Literal, TypedDict, TypeVar, cast
 from urllib.parse import urlparse
@@ -292,6 +292,16 @@ NO_PROVIDER_CONFIGURED_MESSAGE = (
 )
 
 
+def provider_configured(provider_name: LLMProviderName) -> bool:
+    """Report whether provider_name can serve a request under the active runtime config."""
+    if settings.GAIA_SIM_MODE and provider_name not in OVERRIDE_PROVIDERS:
+        # Every loader returns _sim_llm, so every lane is usable; the override
+        # reroutes every role, so it stays the operator's choice even here.
+        return True
+    credential = CredentialProviderName(provider_name)
+    return is_usable(credential, resolved_config(credential))
+
+
 async def refresh_provider_configs() -> None:
     """Resolve every credential-backed provider, so sync readers see the store without awaiting.
 
@@ -417,6 +427,7 @@ def _openrouter_wire_configurables(llm: ChatOpenRouter) -> LanguageModelLike:
 @lazy_provider(
     name=LLMProviderKey.GEMINI,
     required_keys=[],
+    validate_values_func=partial(provider_configured, LLMProviderName.GEMINI),
     strategy=MissingKeyStrategy.WARN,
     warning_message="Google API key not configured. Models provided by Google Gemini will not work.",
 )
@@ -469,6 +480,7 @@ def _app_attribution() -> _AppAttribution:
 @lazy_provider(
     name=LLMProviderKey.OPENROUTER,
     required_keys=[],
+    validate_values_func=partial(provider_configured, LLMProviderName.OPENROUTER),
     strategy=MissingKeyStrategy.WARN,
     warning_message="OpenRouter API key not configured. Models provided via OpenRouter (Grok, etc.) will not work.",
 )
@@ -517,6 +529,7 @@ def init_openrouter_llm() -> LanguageModelLike:
 @lazy_provider(
     name=LLMProviderKey.OLLAMA,
     required_keys=[],
+    validate_values_func=partial(provider_configured, LLMProviderName.OLLAMA),
     strategy=MissingKeyStrategy.WARN,
     warning_message="Ollama endpoint not configured. Models provided by Ollama will not work.",
 )
@@ -546,6 +559,7 @@ def init_ollama_llm() -> LanguageModelLike:
 @lazy_provider(
     name=LLMProviderKey.CUSTOM,
     required_keys=[],
+    validate_values_func=partial(provider_configured, LLMProviderName.CUSTOM),
     strategy=MissingKeyStrategy.WARN,
     warning_message="DEV_LLM_BASE_URL / DEV_LLM_API_KEY / DEV_LLM_MODEL not configured. The custom dev LLM endpoint will not work.",
 )
@@ -575,6 +589,7 @@ def _ollama_openai_url(config: ProviderConfig) -> str:
 @lazy_provider(
     name=LLMProviderKey.OPENAI,
     required_keys=[],
+    validate_values_func=partial(provider_configured, LLMProviderName.OPENAI),
     strategy=MissingKeyStrategy.WARN,
     warning_message="OpenAI API key not configured. Every lane takes the next configured provider.",
 )
@@ -611,6 +626,7 @@ def _cloudflare_openai_url(config: ProviderConfig) -> str:
 @lazy_provider(
     name=LLMProviderKey.CLOUDFLARE,
     required_keys=[],
+    validate_values_func=partial(provider_configured, LLMProviderName.CLOUDFLARE),
     strategy=MissingKeyStrategy.WARN,
     warning_message="Cloudflare Workers AI not configured. Every lane keeps its usual provider.",
 )
@@ -708,16 +724,6 @@ def _get_available_providers() -> dict[LLMProviderName, ProviderLLM]:
             available[provider_name] = instance
 
     return available
-
-
-def provider_configured(provider_name: LLMProviderName) -> bool:
-    """Report whether provider_name can serve a request under the active runtime config."""
-    if settings.GAIA_SIM_MODE and provider_name not in OVERRIDE_PROVIDERS:
-        # Every loader returns _sim_llm, so every lane is usable; the override
-        # reroutes every role, so it stays the operator's choice even here.
-        return True
-    credential = CredentialProviderName(provider_name)
-    return is_usable(credential, resolved_config(credential))
 
 
 def chat_routes() -> list[tuple[LLMProviderName, str]]:
