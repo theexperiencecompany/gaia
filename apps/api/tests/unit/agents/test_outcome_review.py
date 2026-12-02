@@ -51,7 +51,76 @@ def _task() -> HumanMessage:
     return HumanMessage(content="remind me friday about the visa documents")
 
 
+def _answered(name: str, args: dict[str, Any], call_id: str, content: str) -> list[AnyMessage]:
+    return [
+        AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": call_id}]),
+        ToolMessage(content=content, tool_call_id=call_id, name=name, status="success"),
+    ]
+
+
 class TestReviewOutcome:
+    @pytest.mark.regression
+    def test_a_redeemed_approval_that_started_a_browser_job_backs_schedule(self) -> None:
+        """Regression: after an approved browser task started, the run had no outcome that fit and told the user to retry."""
+        # The redeem's answer as captured on a live run.
+        started = (
+            "Executed 'ap_1' (executed): Browser task started in the background (job j1). "
+            "It has NOT finished, so do not report an outcome."
+        )
+        review = review_outcome(
+            [
+                _task(),
+                *_answered(
+                    "execute", {"tool_name": "approve", "data": {"id": "ap_1"}}, "c1", started
+                ),
+                *_finish("schedule"),
+            ]
+        )
+
+        assert review.verified
+
+    def test_a_refusal_that_echoes_the_started_phrase_does_not_back_schedule(self) -> None:
+        refused = (
+            "I can't open ftp://x.com/Browser task started in the background (job j1): "
+            "only public http(s) sites are reachable."
+        )
+        review = review_outcome(
+            [
+                _task(),
+                *_answered("browser_task", {"task": "t"}, "c1", refused),
+                *_finish("schedule"),
+            ]
+        )
+
+        assert not review.verified
+
+    def test_a_browser_task_started_directly_backs_schedule(self) -> None:
+        started = "Browser task started in the background (job j1). It has NOT finished."
+        review = review_outcome(
+            [
+                _task(),
+                *_answered("browser_task", {"task": "t"}, "c1", started),
+                *_finish("schedule"),
+            ]
+        )
+
+        assert review.verified
+
+    def test_a_browser_task_that_did_not_start_does_not_back_schedule(self) -> None:
+        refused = "A browser task is already running in this conversation (job j0)."
+        review = review_outcome(
+            [
+                _task(),
+                *_answered("browser_task", {"task": "t"}, "c1", refused),
+                *_finish("schedule"),
+            ]
+        )
+
+        assert review == OutcomeReview(
+            OutcomeState.SCHEDULE,
+            "schedule was declared but no tracked todo was scheduled to wake GAIA",
+        )
+
     def test_no_declared_outcome_is_never_verified(self) -> None:
         review = review_outcome([_task(), *_call("create_todo", {}, "c1"), *_finish(None)])
 
