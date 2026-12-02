@@ -1,6 +1,7 @@
 """Sentry configuration for error tracking and performance monitoring."""
 
 from collections.abc import Callable, Mapping
+from contextvars import ContextVar
 import re
 from typing import Protocol, TypedDict, cast
 
@@ -126,6 +127,33 @@ def _drop_llm_attempt_errors(event: Event, _hint: Hint) -> Event | None:
     return event
 
 
+# Set by a tool node around each tool it runs to what it returns to the model as a tool
+# result; the run never fails on such an error, so it is the model's to handle, not Sentry's.
+tool_error_returned_to_model: ContextVar[Callable[[BaseException], bool] | None] = ContextVar(
+    "tool_error_returned_to_model", default=None
+)
+
+
+def _drop_tool_errors_returned_to_model(event: Event, hint: Hint) -> Event | None:
+    """Drop the error LangchainIntegration captures for a failed tool call its tool node handles.
+
+    The integration captures every exception that leaves a tool, before the node turns it
+    into a tool result; an error the node lets propagate still fails the run and is sent.
+    """
+    returned = tool_error_returned_to_model.get()
+    exc_info = hint.get("exc_info")
+    if returned is None or exc_info is None:
+        return event
+    trace = _CapturedSpan.model_validate(event).contexts.trace
+    if (
+        trace.origin == LangchainIntegration.origin
+        and trace.op == OP.GEN_AI_EXECUTE_TOOL
+        and returned(exc_info[1])
+    ):
+        return None
+    return event
+
+
 # Anything a message can vary on: ids, numbers and URLs. Stripping them makes two
 # reports of one failure share a fingerprint instead of opening an issue each.
 _MESSAGE_VARIABLES = re.compile(
@@ -218,8 +246,11 @@ def _attribute_user(event: Event) -> None:
 
 
 def _before_send(event: Event, hint: Hint) -> Event | None:
-    """Decide every event's fate: drop retried LLM attempts, then scrub, group and attribute it."""
+    """Decide every event's fate: drop retried LLM attempts and handled tool errors, then scrub, group and attribute it."""
     event = _drop_llm_attempt_errors(event, hint)
+    if event is None:
+        return None
+    event = _drop_tool_errors_returned_to_model(event, hint)
     if event is None:
         return None
     event = scrub_request(event)
