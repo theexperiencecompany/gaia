@@ -59,7 +59,7 @@ from app.agents.prompts.todo_prompts import (
     WAKE_REASON_TEXT,
 )
 from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
-from app.config.rate_limits import RateLimitPeriod
+from app.config.rate_limits import PRIMARY_METERED_FEATURE, RateLimitPeriod
 from app.constants import todos as todo_constants
 from app.constants.agents import TODO_REARM_TAG, TODO_WAKES_AGAIN_TAG
 from app.constants.integrations import GMAIL_INTEGRATION_ID
@@ -127,7 +127,7 @@ from app.models.workflow_models import TriggerType
 from app.services.briefing.run_times import inbox_desk_recurrence
 from app.services.hil.jev_client import decisions_url
 from app.services.providers.provider_credentials_service import ProviderConfig
-from app.services.todos.open_state import parked_check_at
+from app.services.todos import open_state
 from app.services.tracked_todo_service import starting_canvas, tracked_todo_service
 from app.services.triggers.batching import MAX_TRIGGER_BATCH_EVENTS
 from app.services.triggers.subscription_dispatch import dispatch_to_subscribed_todos
@@ -1034,11 +1034,12 @@ class TestTriggeredExecutionGating:
     def _origin() -> TriggerOrigin:
         return TriggerOrigin(subscription_id="sub-1", trigger_name="gmail_new_message")
 
-    async def _run(self, origin, budget=None):
+    async def _run(self, origin, budget=None, *, doc=None, tz="UTC"):
+        doc = doc or _doc()
         repo = MagicMock()
-        repo.get_by_id = AsyncMock(return_value=_doc())
+        repo.get_by_id = AsyncMock(return_value=doc)
         repo.update = AsyncMock()
-        repo.update_if_scheduled_at = AsyncMock(return_value=_doc())
+        repo.update_if_scheduled_at = AsyncMock(return_value=doc)
         via_agent = AsyncMock()
         budget = budget or AsyncMock()
         with (
@@ -1047,10 +1048,11 @@ class TestTriggeredExecutionGating:
             patch(f"{MODULE}._execute_on_executor", via_agent),
             patch(f"{MODULE}.enforce_cost_budget", budget),
             patch(f"{MODULE}._execute_on_executor", via_agent),
-            patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone="UTC"))),
+            patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone=tz))),
             _serving(_pool()),
         ):
             self.result = await _execute_todo_with_retry("todo-1", origin)
+        self.repo = repo
         return budget, via_agent
 
     async def test_a_triggered_run_the_monthly_wall_stops_skips_cleanly_naming_the_reset(
@@ -1076,10 +1078,42 @@ class TestTriggeredExecutionGating:
         assert budget.await_args.args[0] == OWNER_ID
         assert budget.await_args.kwargs["feature_key"] == TRIGGER_TODO_FEATURE_KEY
 
-    async def test_a_scheduled_run_is_not_charged_to_the_trigger_budget(self):
+    async def test_a_scheduled_run_takes_the_cost_wall_under_the_metered_feature(self):
         budget, _ = await self._run(None)
 
-        budget.assert_not_awaited()
+        budget.assert_awaited_once()
+        assert budget.await_args.args[0] == OWNER_ID
+        assert budget.await_args.kwargs["feature_key"] == PRIMARY_METERED_FEATURE
+
+    @pytest.mark.regression
+    async def test_a_scheduled_run_the_monthly_wall_stops_waits_for_the_reset_instead_of_running(
+        self, activity: AsyncMock
+    ):
+        """Regression: 119 capped scheduled runs a night each sent the stop text and were parked for tomorrow."""
+        repo_doc = _doc()
+        _, via_agent = await self._run(None, AsyncMock(side_effect=_monthly_wall()))
+
+        assert self.result == "walled:todo-1"
+        via_agent.assert_not_awaited()
+        assert (TodoActivityEvent.RUN_SKIPPED, f"skipped: {_MONTHLY_STOP}") in _recorded(activity)
+        ((expected, payload),) = _schedule_writes(self.repo)
+        assert expected is not None and abs(expected - repo_doc.scheduled_at) < timedelta(minutes=1)
+        reset = datetime(2099, 12, 1, tzinfo=UTC)
+        assert reset <= payload["scheduled_at"] < reset + timedelta(hours=1)
+
+    async def test_a_walled_recurring_run_moves_to_its_next_occurrence_in_the_owners_zone(self):
+        woke = _doc(recurrence="0 9 * * *", scheduled_at=datetime.now(UTC) - timedelta(minutes=1))
+        await self._run(None, AsyncMock(side_effect=_monthly_wall()), doc=woke, tz="Asia/Kolkata")
+
+        ((_, payload),) = _schedule_writes(self.repo)
+        next_run = payload["scheduled_at"].astimezone(KOLKATA)
+        assert (next_run.hour, next_run.minute) == (9, 0)
+
+    async def test_a_wall_that_names_no_reset_fails_loudly_for_its_todo(self):
+        unnamed = CostBudgetExceededException(feature=TRIGGER_TODO_FEATURE_KEY, reset_time=None)
+
+        with pytest.raises(ValueError, match="todo todo-1 without naming when it lifts"):
+            await self._run(None, AsyncMock(side_effect=unnamed))
 
     async def test_the_origin_reaches_the_execution_dispatch(self):
         origin = self._origin()
@@ -3148,7 +3182,7 @@ class TestOneRunPerOccurrence:
         (parked_job,) = await _queued(queue)
         assert parked_job.job_id != moved_job.job_id
         assert row.doc.waiting_on is WaitingOn.UNPLANNED
-        assert row.doc.scheduled_at == parked_check_at("todo-1", moved)
+        assert row.doc.scheduled_at == open_state.parked_check_at("todo-1", moved)
 
     async def test_a_trigger_retry_landing_on_a_scheduled_run_keeps_its_own_job(self, queue):
         """A triggered retry is no scheduled occurrence, so that occurrence's job id must not absorb it."""
