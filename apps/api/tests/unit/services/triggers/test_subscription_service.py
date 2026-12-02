@@ -269,7 +269,7 @@ class TestRegisterSubscription:
             field_name="thread_id", operator=ConditionOperator.EQUALS, value="1a22fe57d29a9be1"
         )
         with _Harness(_todo(external_ref=thread), []) as h:
-            with pytest.raises(SubscriptionError, match="GAIA already watches it for this todo"):
+            with pytest.raises(SubscriptionError) as refused:
                 await register_subscription(
                     todo_id=TODO_ID,
                     user_id=USER_ID,
@@ -279,6 +279,10 @@ class TestRegisterSubscription:
                     gate=AuthoredGate(condition="The reports arrive.", author=GateAuthor.GAIA),
                 )
 
+        assert str(refused.value) == (
+            f"Todo {TODO_ID} owns gmail_thread 1a22fe57d29a9be1 and GAIA already watches it "
+            "for this todo, waking it on every message there; nothing new was stored."
+        )
         h.register.assert_not_awaited()
         h.add.assert_not_awaited()
 

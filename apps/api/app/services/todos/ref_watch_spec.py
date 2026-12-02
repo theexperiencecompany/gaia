@@ -1,6 +1,6 @@
 """The one watch a todo about an outside object keeps on it, owned by GAIA rather than any run."""
 
-from typing import NamedTuple
+from typing import NamedTuple, assert_never
 
 from app.constants.triggers import (
     DEFAULT_COOLDOWN_SECONDS,
@@ -69,3 +69,4 @@ def ref_watch(ref: ExternalRef) -> RefWatch | None:
             )
         case ExternalRefSource.INBOX_DESK:
             return None
+    assert_never(ref.source)  # pragma: no mutate — unreachable while every source has a case
