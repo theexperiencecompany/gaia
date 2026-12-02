@@ -30,6 +30,7 @@ from app.models.todo_models import TodoModel
 
 FINDING_KINDS = [
     "Today",
+    "Standing work",
     "FYI",
     "Noticed",
     "Suggested",
@@ -873,3 +874,17 @@ def test_the_thread_contract_keeps_an_action_todo_undrafted_until_the_thread_sho
 
     assert f"{ACTION_NEEDED_LABEL} (the user must act themselves" in guidance
     assert f"An {ACTION_NEEDED_LABEL} todo gets no draft and no follow-up" in guidance
+
+
+@pytest.mark.regression
+def test_the_users_standing_rules_reach_the_subagent_that_reads_the_mail() -> None:
+    """Regression: a desk told to review its Follow Ups label and draft by 10:00 only triaged new mail."""
+    rules_step = _mail_step("f")
+
+    assert "<the desk's Standing rules word for word, or none>" in rules_step
+    assert "carry out each one that asks for work on this account's mail" in rules_step
+    assert "rule: <the Standing rule, in a few words> | <" in todo_prompts.INBOX_DESK_MAIL_TASK
+    assert "The Standing rules are every line of canvas.md's Standing rules" in (
+        "\n".join(_step(FETCH_STEP))
+    )
+    assert "one line per rule line a subagent returned" in _briefing_line("Standing work")
