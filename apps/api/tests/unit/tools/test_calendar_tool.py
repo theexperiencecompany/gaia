@@ -874,13 +874,15 @@ class TestGetEvent:
         with patch(f"{MODULE}.proxy_request_sync", side_effect=side_effect):
             out = tools["CUSTOM_GET_EVENT"](
                 GetEventInput(
-                    events=[EventReference(event_id="ok"), EventReference(event_id="missing")]
+                    events=[EventReference(event_id="missing"), EventReference(event_id="ok")]
                 ),
                 EXECUTE_REQUEST,
                 AUTH,
             )
 
-        assert len(out["events"]) == 1
+        assert out["events"] == [
+            {"event_id": "ok", "calendar_id": "primary", "event": {"id": "ok"}}
+        ]
         assert out["not_found"] == [{"event_id": "missing", "calendar_id": "primary"}]
         assert out["errors"] == []
 
@@ -1048,17 +1050,24 @@ class TestDeleteEvent:
         def side_effect(request: ProxyRequest) -> None:
             if request.endpoint.endswith("locked"):
                 raise AppError(message="Forbidden", why="read-only calendar", status_code=403)
+            if request.endpoint.endswith("gone"):
+                raise AppError(message="Gone", why="deleted", status_code=410)
 
         with patch(f"{MODULE}.proxy_request_sync", side_effect=side_effect):
             out = tools["CUSTOM_DELETE_EVENT"](
                 DeleteEventInput(
-                    events=[EventReference(event_id="ok"), EventReference(event_id="locked")]
+                    events=[
+                        EventReference(event_id="gone"),
+                        EventReference(event_id="ok"),
+                        EventReference(event_id="locked"),
+                    ]
                 ),
                 EXECUTE_REQUEST,
                 AUTH,
             )
 
         assert out["deleted"] == [{"event_id": "ok", "calendar_id": "primary"}]
+        assert out["not_found"] == [{"event_id": "gone", "calendar_id": "primary"}]
         assert out["errors"] == [
             {
                 "event_id": "locked",
@@ -1066,6 +1075,33 @@ class TestDeleteEvent:
                 "error": "Failed to delete: Forbidden",
             }
         ]
+
+    def test_a_gone_event_beside_a_failed_delete_is_a_partial_result(self, tools) -> None:
+        def side_effect(request: ProxyRequest) -> None:
+            if request.endpoint.endswith("locked"):
+                raise AppError(message="Forbidden", why="read-only calendar", status_code=403)
+            raise AppError(message="Gone", why="deleted", status_code=404)
+
+        with patch(f"{MODULE}.proxy_request_sync", side_effect=side_effect):
+            out = tools["CUSTOM_DELETE_EVENT"](
+                DeleteEventInput(
+                    events=[EventReference(event_id="gone"), EventReference(event_id="locked")]
+                ),
+                EXECUTE_REQUEST,
+                AUTH,
+            )
+
+        assert out == {
+            "deleted": [],
+            "not_found": [{"event_id": "gone", "calendar_id": "primary"}],
+            "errors": [
+                {
+                    "event_id": "locked",
+                    "calendar_id": "primary",
+                    "error": "Failed to delete: Forbidden",
+                }
+            ],
+        }
 
     @pytest.mark.regression
     @pytest.mark.parametrize("status", [404, 410])
