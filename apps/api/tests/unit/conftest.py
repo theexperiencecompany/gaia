@@ -16,6 +16,8 @@ from sentry_sdk.types import Event
 from app.agents.core.background import session as stream_session
 from app.config.sentry import init_sentry
 from app.config.settings import settings
+from app.constants.chat import ConversationSource
+from app.db.repositories.conversations import conversation_repository
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation import runtime as conversation_runtime_module
 from app.services.providers import provider_credentials_service
@@ -53,6 +55,15 @@ def _isolate_stream_registries() -> Iterator[None]:
     yield
     stream_session._sessions.clear()
     stream_session._abandoned.clear()
+
+
+@pytest.fixture
+def stored_conversation_source() -> Iterator[AsyncMock]:
+    """Answer a conversation's stored surface (Telegram) without Mongo; set return_value to change it."""
+    with patch.object(
+        conversation_repository, "get_source", AsyncMock(return_value=ConversationSource.TELEGRAM)
+    ) as get_source:
+        yield get_source
 
 
 @pytest.fixture
