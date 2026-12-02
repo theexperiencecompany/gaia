@@ -28,28 +28,54 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     notification_id,
 )
+from app.models.user_models import UserDocument
+from app.models.workflow_models import WorkflowDocument
 from app.services.briefing import wind_down
+from app.services.briefing.clock import resolve_clock
 from app.services.briefing.formats import opening_line
 from app.services.briefing.lookback import compute_winback_state
 from app.services.notification_service import notification_service
 from shared.py.wide_events import log
 
 
-async def brief_will_carry(user_id: str) -> bool:
-    """Whether a daily brief will run to carry a held result.
+async def _carrying_brief(user_id: str) -> tuple[WorkflowDocument, UserDocument] | None:
+    """Return the daily brief's workflow and its user when a brief will run to carry a held result.
 
-    Not while its workflow is off, the loop is wound down, or a winback is backing off: each run skips before it reads the held.
+    None while its workflow is off, the loop is wound down, or a winback is backing off: each run skips before it reads the held.
     """
     workflow = await workflow_repository.find_system_workflow(user_id, DAILY_BRIEFING_WORKFLOW_KEY)
     if workflow is None or not workflow.activated:
-        return False
+        return None
     user = await user_repository.get(user_id)
     if user is None:
         raise LookupError(f"Daily brief workflow {workflow.id} belongs to no user {user_id}")
     state = await briefing_state_repository.state_for(user_id)
     if await wind_down.is_wound_down(state):
+        return None
+    if (await compute_winback_state(user)).should_back_off:
+        return None
+    return workflow, user
+
+
+async def brief_will_carry(user_id: str) -> bool:
+    """Whether a daily brief will run to carry a held result."""
+    return await _carrying_brief(user_id) is not None
+
+
+async def brief_carries_today(user_id: str) -> bool:
+    """Whether a daily brief that carries held results still runs today, on the user's clock.
+
+    Once today's has gone, the next one brings a result a day late.
+    """
+    carrying = await _carrying_brief(user_id)
+    if carrying is None:
         return False
-    return not (await compute_winback_state(user)).should_back_off
+    workflow, user = carrying
+    next_run = workflow.trigger_config.next_run
+    if next_run is None:
+        raise LookupError(f"Daily brief workflow {workflow.id} has no next run")
+    clock = resolve_clock(user.timezone)
+    return clock.day_of(next_run) == clock.today
 
 
 async def release_after_daily_run(user_id: str, outcome: BriefingRunOutcome) -> None:

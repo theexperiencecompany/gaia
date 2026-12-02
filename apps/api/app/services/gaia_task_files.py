@@ -16,7 +16,11 @@ from enum import StrEnum
 from app.constants.todos import CANVAS_SECTIONS, GAIA_TRACKED_LABEL, OBSERVATIONS_MAX_CHARS
 from app.db.repositories.todos import todo_repository
 from app.models.todo_models import TodoDocument
-from app.services.canvas_markdown import canvas_problems, with_missing_sections
+from app.services.canvas_markdown import (
+    canvas_problems,
+    standing_rules_changed,
+    with_missing_sections,
+)
 from app.services.gaia_tasks_fs import fetch_active_projections, project_gaia_task
 from app.services.storage._vfs_common import INDEX_FILENAME, meta_body
 from app.services.storage.gaia_tasks_vfs import (
@@ -146,6 +150,22 @@ async def read_file(ref: GaiaTaskPath, user_id: str) -> str:
             return meta_body(projection["meta"])
 
 
+@dataclass(frozen=True)
+class NoteWriter:
+    """Who writes a notes file: the user it belongs to, and whether that user is in the run."""
+
+    user_id: str
+    background: bool
+
+
+# Standing rules hold only the user's own words, and no user is in a background run.
+STANDING_RULES_NOT_YOURS = (
+    "Error: canvas.md was not saved: this run changed its Standing rules, which hold only "
+    "what the user said and are written only from their own turn. Keep the Standing rules "
+    "exactly as they were and put what you concluded under Context or Current State."
+)
+
+
 def write_refusal(ref: GaiaTaskPath) -> str | None:
     """Why this path cannot be written, or None when it can."""
     if isinstance(ref, RootFile):
@@ -204,34 +224,45 @@ def _unwritten_activity(stored: str, content: str) -> str | None:
     return current + appended if appended.strip() else None
 
 
-async def write_file(ref: GaiaTaskPath, user_id: str, content: str) -> str | None:
-    """Persist a write to a notes file; return a refusal message on failure, None otherwise."""
+async def write_file(ref: GaiaTaskPath, writer: NoteWriter, content: str) -> str | None:
+    """Persist a write to a notes file; return a refusal message on failure, None otherwise.
+
+    A background run has no user in it, so it can never change canvas.md's Standing rules.
+    """
     refusal = write_refusal(ref)
     if refusal is not None or not isinstance(ref, TaskFile):
         return refusal
     if refusal := _content_refusal(ref, content):
         return refusal
+    if (
+        writer.background
+        and ref.filename is GaiaTaskFile.CANVAS
+        and standing_rules_changed(ref.todo.canvas_content, content)
+    ):
+        return STANDING_RULES_NOT_YOURS
     if ref.filename is GaiaTaskFile.CANVAS:
         content = with_missing_sections(content)
-        writer = write_canvas
+        store = write_canvas
     elif ref.filename is GaiaTaskFile.ACTIVITY:
         unwritten = _unwritten_activity(ref.todo.activity_content or "", content)
         if unwritten is None:
             return None
         content = unwritten
-        writer = write_activity
+        store = write_activity
     else:
-        writer = write_observations
-    if not await writer(ref.todo.id, user_id, content, expected_updated_at=ref.todo.updated_at):
+        store = write_observations
+    if not await store(
+        ref.todo.id, writer.user_id, content, expected_updated_at=ref.todo.updated_at
+    ):
         # The guarded write matched nothing: either the todo is gone or a
         # concurrent writer moved the revision. Re-read to tell them apart.
-        if await todo_repository.get(ref.todo.id, user_id=user_id) is None:
+        if await todo_repository.get(ref.todo.id, user_id=writer.user_id) is None:
             return f"Error: tracked todo {ref.todo.id} no longer exists."
         raise NoteConflictError(ref.todo.id)
     try:
         await tracked_todo_service.system_log(
             todo_id=ref.todo.id,
-            user_id=user_id,
+            user_id=writer.user_id,
             event_type="CANVAS_UPDATED",
             details=f"Agent wrote {ref.filename.value} ({len(content)} chars)",
         )
@@ -240,13 +271,15 @@ async def write_file(ref: GaiaTaskPath, user_id: str, content: str) -> str | Non
             "gaia task audit log failed",
             error_type=type(e).__name__,
             todo_id=ref.todo.id,
-            user_id=user_id,
+            user_id=writer.user_id,
             exc_info=True,
         )
     return None
 
 
 __all__ = [
+    "STANDING_RULES_NOT_YOURS",
+    "NoteWriter",
     "GaiaTaskFile",
     "GaiaTaskPath",
     "GaiaTaskPathError",

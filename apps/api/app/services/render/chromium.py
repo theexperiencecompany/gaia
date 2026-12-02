@@ -3,7 +3,9 @@
 The browser launches on first use, is replaced once it dies or reaches CHROMIUM_RECYCLE_AGE_SECONDS,
 closes after CHROMIUM_IDLE_CLOSE_SECONDS with no render, and is closed by close_chromium on API
 and worker shutdown. A browser that cannot open a context is dead, even while it reports itself
-connected (its driver was killed), so it is replaced and the render asks the new one once. Every render gets its own browser context, so nothing a page stores outlives
+connected (its driver was killed), so it is replaced and the render asks the new one once; a
+driver's death is also read off its transport the moment it happens, so the next render replaces
+it before asking. Every render gets its own browser context, so nothing a page stores outlives
 it, and at most CHROMIUM_MAX_CONCURRENT_RENDERS run at once.
 """
 
@@ -43,10 +45,28 @@ class _Launch:
     browser: Browser
     launched_at: float = field(default_factory=time.monotonic)
     renders: int = 0
+    #: Why the driver died, once it has; read off its transport the moment it happens.
+    driver_error: str | None = None
+
+    def __post_init__(self) -> None:
+        # The driver's death lands in this transport future, which Playwright reads only during
+        # start(); unread, it is logged as "Future exception was never retrieved" once collected.
+        driver_error: asyncio.Future[None] = (
+            self.playwright._impl_obj._connection._transport.on_error_future
+        )
+        driver_error.add_done_callback(self._on_driver_error)
+
+    def _on_driver_error(self, driver_error: asyncio.Future[None]) -> None:
+        if not driver_error.cancelled():
+            self.driver_error = str(driver_error.exception())
 
     def usable(self) -> bool:
         age = time.monotonic() - self.launched_at
-        return self.browser.is_connected() and age < CHROMIUM_RECYCLE_AGE_SECONDS
+        return (
+            self.driver_error is None
+            and self.browser.is_connected()
+            and age < CHROMIUM_RECYCLE_AGE_SECONDS
+        )
 
     async def close(self) -> None:
         # Stopping the driver closes its browser; Browser.close raises once the driver is dead.
@@ -68,6 +88,11 @@ class _ProcessChromium:
         async with self._launching:
             current = self._current
             if current is None or not current.usable():
+                if current is not None and current.driver_error is not None:
+                    log.warning(
+                        f"{LogTag.BROWSER} Render browser's driver died; replacing it",
+                        error=current.driver_error,
+                    )
                 self._current = None
                 if current is not None and current.renders == 0:
                     await current.close()

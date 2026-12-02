@@ -72,7 +72,7 @@ def _run_two_threaded_lock_race(
         entered_loader.set()
         assert release_loader.wait(timeout=5)
 
-    loader = LazyLoader(
+    loader: LazyLoader[None] = LazyLoader(
         blocking_loader,
         is_global_context=True,
         strategy=MissingKeyStrategy.SILENT,
@@ -152,7 +152,7 @@ class TestLazyLoaderInit:
         loader = LazyLoader(
             lambda: 1,
             required_keys=["a"],
-            validate_values_func=lambda keys: True,
+            validate_values_func=lambda: True,
             strategy=MissingKeyStrategy.SILENT,
         )
         assert loader.is_available() is True
@@ -161,7 +161,7 @@ class TestLazyLoaderInit:
         loader = LazyLoader(
             lambda: 1,
             required_keys=["a"],
-            validate_values_func=lambda keys: False,
+            validate_values_func=lambda: False,
             strategy=MissingKeyStrategy.SILENT,
         )
         assert loader.is_available() is False
@@ -241,7 +241,7 @@ class TestLazyLoaderSyncGet:
         loader = LazyLoader(
             lambda: 1,
             required_keys=["a"],
-            validate_values_func=lambda keys: False,
+            validate_values_func=lambda: False,
             strategy=MissingKeyStrategy.ERROR,
         )
         with pytest.raises(ConfigurationError, match="validation failed"):
@@ -251,7 +251,7 @@ class TestLazyLoaderSyncGet:
         loader = LazyLoader(
             lambda: 1,
             required_keys=["a"],
-            validate_values_func=lambda keys: False,
+            validate_values_func=lambda: False,
             strategy=MissingKeyStrategy.WARN,
         )
         assert loader.get() is None
@@ -330,6 +330,21 @@ class TestLazyLoaderAsyncGet:
         result = await loader.aget()
         assert result == 77
         assert loader.is_initialized()
+
+    @pytest.mark.parametrize("configured", [True, False])
+    async def test_aget_async_loader_runs_only_when_its_validator_passes(
+        self, configured: bool
+    ) -> None:
+        async def async_loader() -> int:
+            return 77
+
+        loader: LazyLoader[int] = LazyLoader(
+            async_loader,
+            validate_values_func=lambda: configured,
+            strategy=MissingKeyStrategy.WARN,
+        )
+        assert await loader.aget() == (77 if configured else None)
+        assert loader.is_initialized() is configured
 
     async def test_aget_async_global_context(self):
         async def async_global():
@@ -657,7 +672,7 @@ class TestCheckAvailabilityAndWarn:
             LazyLoader(
                 lambda: 1,
                 required_keys=["a"],
-                validate_values_func=lambda keys: False,
+                validate_values_func=lambda: False,
                 strategy=MissingKeyStrategy.WARN,
                 provider_name="test_prov",
             )
