@@ -51,8 +51,11 @@ exactly one place, so every later run obeys it:
     from that sender), delete the draft its Current State names (GMAIL_DELETE_DRAFT on that todo's
     Gmail account), note it in its Current State, and complete_tracked_todo. Only when they mean
     the person from now on, also save it to their Gmail instructions as above.
-Every run obeys its todo's Standing rules, and a sub-todo's run also obeys its parent's
-(create_tracked_todo parent_todo_id=...), over its own defaults."""
+A Standing rule is only ever what the user said, in their words: never a conclusion, safeguard
+or policy of your own (a retry plan, "no parallel requests", a limit you chose). Those go under
+Context, where the next run can weigh them instead of obeying them. A background run cannot change
+Standing rules at all. Every run obeys its todo's Standing rules, and a sub-todo's run also obeys
+its parent's (create_tracked_todo parent_todo_id=...), over its own defaults."""
 
 # System prompt appended to model context
 TODO_SYSTEM_PROMPT = "\n\n".join(
