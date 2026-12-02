@@ -15,6 +15,7 @@ from app.constants.browser import BROWSER_TOOL_CATEGORY
 from app.constants.cache import CUSTOM_INT_METADATA_CACHE_PREFIX, CUSTOM_INT_METADATA_TTL
 from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.integration_models import Integration
+from app.schemas.browser import BrowserAction
 from app.services.composio.instance_toolkits import build_toolkit_integration
 from app.services.mcp.mcp_client import McpToolOwner
 from app.utils.agent_utils import (
@@ -209,9 +210,7 @@ class TestFormatBrowserActionEntry:
         before = datetime.now(UTC)
 
         entry = format_browser_action_entry(
-            name="navigate",
-            inputs=inputs,
-            target=None,
+            BrowserAction(name="navigate", inputs=inputs, target=None),
             subagent_id="sub-1",
             tool_call_id="tc-1",
         )
@@ -244,9 +243,7 @@ class TestFormatBrowserActionEntry:
         target = "Search box"
 
         entry = format_browser_action_entry(
-            name="input",
-            inputs=inputs,
-            target=target,
+            BrowserAction(name="input", inputs=inputs, target=target),
             subagent_id="sub-2",
             tool_call_id="tc-2",
         )

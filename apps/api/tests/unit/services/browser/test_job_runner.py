@@ -1387,9 +1387,8 @@ async def test_history_records_step_captions_and_uploaded_screenshots_in_order(
     )
 
     # Awaited, never spawned: in the worker the task body is the lifetime, so a
-    # fire-and-forget history write can be cut off by process exit. Only the
-    # shielded ending runs as a task, and the job awaits it.
-    assert h.spawn_names == ["browser_job_ending"]
+    # fire-and-forget history write can be cut off by process exit.
+    assert h.spawn_names == []
     (call,) = h.record_calls
     assert call["record"] == BrowserTaskRecord(
         user_id=USER_ID,

@@ -23,7 +23,7 @@ from typing import Protocol, cast
 
 import boto3
 from botocore.config import Config
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from app.config.settings import settings
 from app.constants.browser import BROWSER_STEP_PHOTO_MAX_WIDTH, BROWSER_STEP_PHOTO_QUALITY
@@ -97,7 +97,16 @@ def _publishable_jpeg(image: bytes) -> bytes:
 
 async def publish_step_screenshot(image: bytes, session_id: str, index: int) -> str | None:
     """Publish one step screenshot as a JPEG and return the URL that serves it, or None."""
-    jpeg = await asyncio.to_thread(_publishable_jpeg, image)
+    try:
+        jpeg = await asyncio.to_thread(_publishable_jpeg, image)
+    except UnidentifiedImageError:
+        # The step still goes out, without a photo: its caption and actions are the progress.
+        log.warning(
+            f"{LogTag.BROWSER} Browser step photo is no image; the step shows none",
+            step=index,
+            size_bytes=len(image),
+        )
+        return None
     size_bytes = len(jpeg)
     started = perf_counter()
     base = _r2_public_base()

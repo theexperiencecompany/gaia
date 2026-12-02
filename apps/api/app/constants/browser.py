@@ -174,8 +174,6 @@ class BrowserLoginSource(StrEnum):
     IMPORT = "import"
 
 
-# Defined here rather than beside JevOperation because BROWSER_HUMAN_CHECKS
-# below interpolates it at import time.
 class BrowserUseAction(StrEnum):
     """The Browser-Use actions GAIA reads by name: to caption them, to guard what they type or read."""
 
@@ -198,6 +196,8 @@ class BrowserUseAction(StrEnum):
     DONE = "done"
 
 
+# Defined here rather than beside JevOperation because BROWSER_HUMAN_CHECKS
+# below interpolates it at import time.
 class BrowserHandoffAction(StrEnum):
     """The actions GAIA registers with Browser-Use to hand a step to the human."""
 
@@ -443,6 +443,11 @@ BROWSER_AGENT_FAST_ENGINE_NOTE = (
 BROWSER_TAKEOVER_DONE_NOTE = (
     "The user says they finished that step in the live browser. If the page still asks "
     "for it, hand it to them again."
+)
+#: What the agent reads when the user went on from a question without answering it.
+BROWSER_QUESTION_UNANSWERED_NOTE = (
+    "The user went on without giving that value. Leave the field empty if the form allows "
+    "it; otherwise stop and say which value is missing."
 )
 #: How a run's result reads when the runner, not the agent, ended it.
 BROWSER_RUN_WALL_CLOCK_SUMMARY = "Browser task timed out after {seconds}s."

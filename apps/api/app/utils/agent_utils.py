@@ -259,10 +259,8 @@ async def format_tool_call_entry(
 
 
 def format_browser_action_entry(
+    action: BrowserAction,
     *,
-    name: str,
-    inputs: dict[str, object],
-    target: str | None,
     subagent_id: str,
     tool_call_id: str,
 ) -> ToolDataEntry:
@@ -279,14 +277,12 @@ def format_browser_action_entry(
         data=tool_card_data(
             TOOL_CALLS_CARD,
             ToolCallsDataEntryData(
-                tool_name=name,
+                tool_name=action.name,
                 tool_category=BROWSER_TOOL_CATEGORY,
-                message=caption(
-                    [BrowserAction(name=name, inputs=inputs, target=target)], Tense.PRESENT
-                ),
+                message=caption([action], Tense.PRESENT),
                 show_category=False,
                 tool_call_id=tool_call_id,
-                inputs=inputs,
+                inputs=action.inputs,
                 icon_url=None,
                 integration_name=None,
             ),

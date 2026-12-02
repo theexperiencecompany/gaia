@@ -32,6 +32,7 @@ import pytest
 from app.constants.browser import (
     BROWSER_AGENT_FAST_ENGINE_NOTE,
     BROWSER_ENGINE_RESUMED_NOTE,
+    BROWSER_QUESTION_UNANSWERED_NOTE,
     BROWSER_TAKEOVER_DONE_NOTE,
     JEV_SECRET_NAME_TYPED,
     BrowserEngine,
@@ -1067,6 +1068,28 @@ class TestTools:
 
         assert recall.await_args.args == ("user-1", "Phone")
         assert asked == [("Enter your phone.", "none")]
+
+    async def test_a_question_the_user_went_on_from_is_read_as_unanswered(
+        self, harness: _Harness
+    ) -> None:
+        async def _went_on(ask: HandoffRequest) -> str | None:
+            return None
+
+        harness.run._hooks = replace(harness.run._hooks, takeover=_went_on)
+        await harness.run.execute("fill the form")
+        agent = _Agent.built[-1]
+
+        with patch(
+            "app.services.browser.missing_value.memory_engine.recall",
+            AsyncMock(return_value=MemorySearchResult()),
+        ):
+            await agent.act(
+                "request_human_takeover",
+                {"reason": "Enter your phone.", "category": "missing_value", "field": "Phone"},
+            )
+        await harness.run._on_step_end(agent)
+
+        assert agent.state.last_result[-1].long_term_memory == BROWSER_QUESTION_UNANSWERED_NOTE
 
     async def test_a_handoff_that_ends_the_run_reaches_the_agent_as_an_error(
         self, harness: _Harness

@@ -34,11 +34,13 @@ from pydantic import BaseModel, TypeAdapter
 from app.constants.browser import (
     BROWSER_ANSWER_AFTER_STEP,
     BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS,
+    BROWSER_QUESTION_UNANSWERED_NOTE,
     BROWSER_RUN_FOUND_MAX_CHARS,
     BROWSER_TAKEOVER_DONE_NOTE,
     BrowserRunFailure,
     BrowserUseAction,
     EngineSwitchReason,
+    HandoffMode,
 )
 from app.constants.log_tags import LogTag
 from app.patches.browser_use_run_lock_patch import isolate_run_events
@@ -81,6 +83,11 @@ _LABEL_ATTRIBUTES = ("aria-label", "value", "title", "placeholder", "alt", "name
 _FIELD_LABEL_ATTRIBUTES = ("aria-label", "title", "placeholder", "name", "id")
 
 _OUTPUT_MAX_CHARS = 1000
+#: What the agent reads when the user settled a handoff without a word: done on the page, or a question left unanswered.
+_WENT_ON_WITHOUT_A_NOTE: dict[HandoffMode, str] = {
+    HandoffMode.TAKE_OVER: BROWSER_TAKEOVER_DONE_NOTE,
+    HandoffMode.REPLY: BROWSER_QUESTION_UNANSWERED_NOTE,
+}
 
 
 class _ActionInputs(TypedDict, total=False):
@@ -480,7 +487,7 @@ class BrowserAgentRun:
 
     async def _user_note(self, ask: HandoffRequest) -> str:
         note = await self._hooks.takeover(ask)
-        return note or BROWSER_TAKEOVER_DONE_NOTE
+        return note or _WENT_ON_WITHOUT_A_NOTE[ask.mode]
 
     async def _photo(self) -> str | None:
         """Photograph the page as it is now, or None when photos are off or it does not answer: a card never fails its step."""

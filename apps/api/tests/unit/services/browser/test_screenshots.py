@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 
 import boto3
 import fakeredis
-from PIL import Image, UnidentifiedImageError
+from PIL import Image
 import pytest
 
 from app.config.settings import settings
@@ -255,9 +255,13 @@ class TestPublishStepScreenshot:
         assert url is not None
         assert await _read_back(url, 1) == small.getvalue()
 
-    async def test_bytes_that_are_no_image_fail_loudly(self, no_r2, redis_backend):
-        with pytest.raises(UnidentifiedImageError):
-            await shots.publish_step_screenshot(b"not an image", "c1", 1)
+    async def test_bytes_that_are_no_image_publish_no_photo_and_say_so(self, no_r2, redis_backend):
+        async with captured_wide_event() as event:
+            assert await shots.publish_step_screenshot(b"not an image", "c1", 1) is None
+
+        [warning] = event["warnings"]
+        assert (warning["step"], warning["size_bytes"]) == (1, len(b"not an image"))
+        assert await redis_backend.keys() == []
 
     async def test_a_frame_redis_did_not_take_returns_none_and_no_photo(self, no_r2, no_redis):
         assert await shots.publish_step_screenshot(_JPEG, "c1", 1) is None

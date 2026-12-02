@@ -7,9 +7,9 @@
 """
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.constants.browser import (
     BrowserEventKind,
@@ -198,6 +198,13 @@ class HandoffRequest(BaseModel):
     category: SensitiveCategory
     mode: HandoffMode
     reason: str
+
+    @model_validator(mode="after")
+    def _a_question_is_not_sensitive(self) -> Self:
+        """Refuse a payment, sign-in or irreversible step asked as a question: those happen on the page."""
+        if self.mode is HandoffMode.REPLY and self.category is not SensitiveCategory.NONE:
+            raise ValueError(f"a {self.category.value} step is taken over, never asked as a reply")
+        return self
 
 
 class HandoffDecisionRequest(BaseModel):
