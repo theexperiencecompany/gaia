@@ -16,7 +16,7 @@ from PIL import Image
 import pytest
 
 from app.config.settings import settings
-from app.constants.browser import BROWSER_STEP_PHOTO_QUALITY
+from app.constants.browser import BROWSER_STEP_PHOTO_MAX_WIDTH, BROWSER_STEP_PHOTO_QUALITY
 from app.db.redis import redis_cache
 from app.services.browser import screenshots as shots, shot_store
 from tests.helpers import captured_wide_event
@@ -214,6 +214,33 @@ class TestPublishStepScreenshot:
         assert url is not None
         # The same JPEG, at the same quality, as every other step photo.
         assert await _read_back(url, 1) == expected.getvalue()
+
+    @pytest.mark.parametrize("captured_as", ["PNG", "JPEG"])
+    async def test_a_full_viewport_photo_is_published_at_the_capped_width(
+        self, no_r2, redis_backend, captured_as: str
+    ):
+        page = BytesIO()
+        Image.new("RGB", (1280, 800), (20, 120, 200)).save(page, format=captured_as)
+
+        url = await shots.publish_step_screenshot(page.getvalue(), "c1", 1)
+
+        assert url is not None
+        with Image.open(BytesIO(await _read_back(url, 1))) as published:
+            assert (published.format, published.size) == (
+                "JPEG",
+                (BROWSER_STEP_PHOTO_MAX_WIDTH, 640),
+            )
+
+    async def test_a_jpeg_already_within_the_cap_is_published_unchanged(self, no_r2, redis_backend):
+        small = BytesIO()
+        Image.new("RGB", (BROWSER_STEP_PHOTO_MAX_WIDTH, 500), (9, 9, 9)).save(
+            small, format="JPEG", quality=90
+        )
+
+        url = await shots.publish_step_screenshot(small.getvalue(), "c1", 1)
+
+        assert url is not None
+        assert await _read_back(url, 1) == small.getvalue()
 
     async def test_a_frame_redis_did_not_take_returns_none_and_no_photo(self, no_r2, no_redis):
         assert await shots.publish_step_screenshot(b"x", "c1", 1) is None

@@ -13,7 +13,7 @@ from browser_use.browser.session import BrowserSession
 import pytest
 
 from app.constants.browser import (
-    BROWSER_STEP_PHOTO_QUALITY,
+    BROWSER_STEP_CAPTURE_QUALITY,
     JEV_SETTLE_MAX_SECONDS,
     JEV_WAIT_SECONDS,
     BrowserEngine,
@@ -744,7 +744,7 @@ async def test_a_step_photo_is_a_jpeg_of_the_one_step_photo_quality() -> None:
     page, _ = _page(tab)
 
     assert await page.screenshot() == "c2hvdA=="
-    assert tab.shots == [{"format": "jpeg", "quality": BROWSER_STEP_PHOTO_QUALITY}]
+    assert tab.shots == [{"format": "jpeg", "quality": BROWSER_STEP_CAPTURE_QUALITY}]
 
 
 async def test_a_step_photo_the_tab_never_takes_names_the_screenshot_call(
