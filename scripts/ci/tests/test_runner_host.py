@@ -278,6 +278,9 @@ def test_a_superseded_master_run_is_force_cancelled_so_its_always_jobs_never_run
         pytest.param(
             {"name": "trigger-build / trigger-deploy / deploy", "status": "in_progress"}, id="swarm"
         ),
+        pytest.param(
+            {"name": "deploy-usercontent-worker", "status": "in_progress"}, id="usercontent"
+        ),
     ],
 )
 def test_a_superseded_master_run_mid_deploy_is_left_to_finish(

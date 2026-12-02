@@ -422,9 +422,18 @@ SHIPPED_TAG=ci/shipped
 cmd_shipped_base() {
   local base shipped widened
   base="$(git rev-parse --verify "${NX_BASE:?NX_BASE is required (nrwl/nx-set-shas)}^{commit}")"
-  if ! git fetch -q --no-tags origin "+refs/tags/${SHIPPED_TAG}:refs/tags/${SHIPPED_TAG}" 2>/dev/null; then
-    echo "::warning title=No shipped mark::could not fetch ${SHIPPED_TAG} (none yet, or the fetch failed); keeping NX_BASE=${base}"
+  # Only a confirmed missing tag (ls-remote exit 2: the first run) keeps the
+  # base. A failed read fails detect: guessing would let a run that skipped a
+  # change move the mark past it for good.
+  local rc=0
+  git ls-remote --exit-code origin "refs/tags/${SHIPPED_TAG}" >/dev/null || rc=$?
+  if ((rc == 2)); then
+    echo "::warning title=No shipped mark::${SHIPPED_TAG} does not exist yet; keeping NX_BASE=${base}"
     return 0
+  fi
+  if ((rc != 0)) || ! git fetch -q --no-tags origin "+refs/tags/${SHIPPED_TAG}:refs/tags/${SHIPPED_TAG}"; then
+    echo "::error title=Shipped mark unreadable::could not read ${SHIPPED_TAG} from origin; refusing to guess the base"
+    return 1
   fi
   shipped="$(git rev-parse --verify "refs/tags/${SHIPPED_TAG}^{commit}")"
   if ! git merge-base --is-ancestor "$shipped" HEAD; then

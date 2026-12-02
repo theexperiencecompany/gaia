@@ -746,7 +746,7 @@ def _cancel(gh: GitHub, repo: str, run_id: int, why: str) -> None:
 # made the newer run wait behind a deploy that would only skip as superseded
 # (an 18 min hosted-runner wait on 2026-12-02). The newer run deploys after a
 # running one, queued behind the deploy jobs' own concurrency groups.
-DEPLOY_JOB_PREFIXES = ("deploy-web", "trigger-build")
+DEPLOY_JOB_PREFIXES = ("deploy-web", "trigger-build", "deploy-usercontent-worker")
 
 
 def _deploying(gh: GitHub, repo: str, run_id: int) -> bool:

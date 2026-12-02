@@ -588,3 +588,12 @@ def test_shipped_base_ignores_a_mark_off_this_history(repo: Path, tmp_path: Path
     result, env = _shipped_base(repo, tmp_path, base)
     assert result.returncode == 0, result.stderr
     assert env == ""
+
+
+def test_shipped_base_fails_when_the_mark_cannot_be_read(repo: Path, tmp_path: Path) -> None:
+    base = _commit(repo, "base")
+    _git(repo, "remote", "set-url", "origin", str(tmp_path / "unreachable.git"))
+    result, env = _shipped_base(repo, tmp_path, base)
+    assert result.returncode != 0
+    assert "Shipped mark unreadable" in result.stdout
+    assert env == ""
