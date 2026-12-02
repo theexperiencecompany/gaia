@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import TypeVar
 
@@ -138,6 +139,22 @@ async def test_each_model_talks_to_its_lanes_endpoint_with_its_cap_and_effort(
     # Listed as a reasoning model, or Browser-Use never sends the effort at all.
     assert (inner.reasoning_models, inner.reasoning_effort) == ([model_name], effort)
     assert model.model == model_name
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("build", [_agent, _text], ids=["agent", "text"])
+async def test_on_opencode_each_model_names_its_own_session(
+    monkeypatch: pytest.MonkeyPatch, build: _Build
+) -> None:
+    """OpenCode's gateway 400s MissingSessionID on a request without x-opencode-session (2026-12-03)."""
+    opencode = replace(_ENDPOINT, base_url="https://opencode.ai/zen/go/v1")
+    monkeypatch.setattr(llm_mod, "custom_lane_forced", lambda: True)
+    monkeypatch.setattr(llm_mod, "custom_endpoint", lambda: opencode)
+
+    first, second = _inner(await build(RunLedger())), _inner(await build(RunLedger()))
+
+    sessions = [model.default_headers["x-opencode-session"] for model in (first, second)]
+    assert all(sessions) and sessions[0] != sessions[1]
 
 
 @pytest.mark.parametrize(

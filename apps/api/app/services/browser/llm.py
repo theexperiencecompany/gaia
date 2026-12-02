@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from time import perf_counter
 from typing import TypeVar, overload
+import uuid
 
 from browser_use import ChatOpenAI
 from browser_use.llm.base import BaseChatModel
@@ -18,7 +19,7 @@ from browser_use.llm.views import ChatInvokeCompletion, ChatInvokeUsage
 from pydantic import BaseModel
 from pydantic_core import CoreSchema, core_schema
 
-from app.agents.llm.dev_lane import custom_endpoint, custom_lane_forced
+from app.agents.llm.dev_lane import custom_endpoint, custom_lane_forced, session_headers
 from app.config.settings import settings
 from app.constants.browser import (
     BROWSER_AGENT_HEDGE_SECONDS,
@@ -149,6 +150,11 @@ def _openai_wire_model(
     )
 
 
+def _lane_headers(base_url: str) -> dict[str, str]:
+    """Return the forced dev lane's headers: its browser User-Agent, and a session of this model's own where the endpoint routes by one."""
+    return {**DEV_LLM_BROWSER_HEADERS, **session_headers(base_url, uuid.uuid4().hex)}
+
+
 def build_agent_llm(ledger: RunLedger) -> MeteredChatModel:
     """Return the Browser-Use agent's model: BROWSER_AGENT_MODEL over OpenRouter, or the forced dev lane's endpoint.
 
@@ -160,7 +166,7 @@ def build_agent_llm(ledger: RunLedger) -> MeteredChatModel:
             model=endpoint.model,
             api_key=endpoint.api_key,
             base_url=endpoint.base_url,
-            default_headers=DEV_LLM_BROWSER_HEADERS,
+            default_headers=_lane_headers(endpoint.base_url),
             max_completion_tokens=_AGENT_MAX_COMPLETION_TOKENS,
             reasoning_effort=settings.BROWSER_AGENT_REASONING_EFFORT,
         )
@@ -186,7 +192,7 @@ def build_text_model(ledger: RunLedger) -> MeteredChatModel:
             model=endpoint.model,
             api_key=endpoint.api_key,
             base_url=endpoint.base_url,
-            default_headers=DEV_LLM_BROWSER_HEADERS,
+            default_headers=_lane_headers(endpoint.base_url),
             max_completion_tokens=_TEXT_MAX_COMPLETION_TOKENS,
             reasoning_effort=OPENAI_REASONING_EFFORT[_TEXT_REASONING],
         )

@@ -39,6 +39,7 @@ from app.agents.llm.dev_lane import (
     build_custom_chat_model,
     custom_endpoint,
     custom_lane_forced,
+    routes_by_session,
 )
 from app.agents.llm.exceptions import (
     LLM_FALLBACK_EXCEPTIONS,
@@ -89,7 +90,6 @@ from app.constants.llm import (
     OPENAI_MAX_OUTPUT_TOKENS,
     OPENAI_PROMPT_CACHE_KEY_MAX_CHARS,
     OPENAI_REASONING_EFFORT,
-    OPENCODE_HOST,
     OPENCODE_SESSION_HEADER,
     OPENROUTER_APP_CATEGORIES,
     OPENROUTER_APP_TITLE,
@@ -1152,10 +1152,7 @@ def _is_openai_wire(runnable: Runnable) -> bool:
 def _is_opencode_wire(runnable: Runnable) -> bool:
     """Whether runnable calls OpenCode's gateway, which routes a request only by its session header."""
     client = _wire_client(runnable)
-    return (
-        isinstance(client, ChatOpenAI)
-        and urlparse(str(client.openai_api_base or "")).hostname == OPENCODE_HOST
-    )
+    return isinstance(client, ChatOpenAI) and routes_by_session(client.openai_api_base)
 
 
 def _fit_openai_cache_key(key: str) -> str:

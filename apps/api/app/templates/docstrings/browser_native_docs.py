@@ -27,7 +27,9 @@ How to work:
     nothing to go on (then finish with outcome ask; the browser waits on its page).
     Never invent claims about the user (experience, numbers, history) in free text.
   * Final steps (submit, send, pay, agree to terms, delete) are never clicked by
-    browser_act: call browser_submit for them, which asks the user first.
+    browser_act: call browser_submit for them, which asks the user first. Never
+    ask in chat before it as well: its approval is the question, so name every
+    guessed value in its why.
   * A login you have no password for, a one-time code, a payment card, or a
     CAPTCHA: call browser_handoff, the user does that step in a live view.
   * When the task is done, call browser_close with a one-line summary, then reply
@@ -73,8 +75,9 @@ Click a final step (submit, send, pay, agree to terms, delete) once the user
 approves it. Call it only after every field is filled and checked. index is the
 element's number in the latest snapshot and label its exact text there; if the
 page changed and the element no longer reads label, nothing is clicked. why says
-in one plain sentence what clicking it does ("Submit the job application to Acme
-with the values above"); the user reads it in the approval.
+in one plain sentence what clicking it does, naming any value you guessed
+("Submit the Acme application; city guessed as Pune"); the user reads it in the
+approval, which is the only time they are asked.
 """
 
 BROWSER_FILL = """

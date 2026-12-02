@@ -9,6 +9,7 @@ no fallback to another provider. Production never reads the switch.
 
 from dataclasses import dataclass
 from functools import cache
+from urllib.parse import urlparse
 
 import httpx
 from langchain_openai import ChatOpenAI
@@ -24,6 +25,8 @@ from app.constants.llm import (
     DEV_LLM_READ_TIMEOUT_SECONDS,
     DEV_MODEL_OPTIONS,
     OPENAI_REASONING_EFFORT,
+    OPENCODE_HOST,
+    OPENCODE_SESSION_HEADER,
     DevLLMApi,
     DevModelOption,
     LLMProviderName,
@@ -139,3 +142,13 @@ def build_custom_chat_model(
     # time and raises without one; an arbitrary endpoint has no curated profile.
     llm.profile = {"max_input_tokens": DEFAULT_MAX_TOKENS}
     return llm
+
+
+def routes_by_session(base_url: str | None) -> bool:
+    """Whether base_url is OpenCode's gateway, which refuses a request with no session header."""
+    return urlparse(base_url or "").hostname == OPENCODE_HOST
+
+
+def session_headers(base_url: str | None, session: str) -> dict[str, str]:
+    """Return the header that names session to an endpoint that routes by it; none for any other."""
+    return {OPENCODE_SESSION_HEADER: session} if routes_by_session(base_url) else {}
