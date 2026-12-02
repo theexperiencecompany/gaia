@@ -112,6 +112,8 @@ class FinishedTodoRun(BaseModel):
     reply: ReplyOutcome
     #: The run's own finish_task declaration: result_text is its record, not a message.
     nothing_for_user: bool = False
+    #: The run declared itself blocked on what only the user or the GAIA team can fix.
+    blocked: bool = False
     #: URGENT when an event the trigger gate let through quiet hours woke the run.
     #: Defaulted for a job queued before the class was carried.
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE

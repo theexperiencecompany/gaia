@@ -294,6 +294,8 @@ class WorkFinished(_Entry):
     continued_by_decision: bool = False
     # The run ended asking the user to decide.
     awaits_decision: bool = False
+    # The run ended blocked on what only the user or the GAIA team can fix.
+    blocked: bool = False
 
     @property
     def left_to_decision(self) -> bool:

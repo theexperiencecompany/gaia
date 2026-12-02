@@ -651,6 +651,7 @@ async def _log_work_finished(
                 nothing_for_user=review.nothing_for_user,
                 image=published.image,
                 awaits_decision=review.declared is OutcomeState.ASK,
+                blocked=review.declared is OutcomeState.BLOCKED,
             ),
             continued_by_decision=run.active_todo_id is None and run.workflow_execution_id is None,
         )

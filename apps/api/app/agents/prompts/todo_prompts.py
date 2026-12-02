@@ -240,7 +240,11 @@ TODO_WAKES_AGAIN_BRIEF = (
     f"{TODO_WAKES_AGAIN_TAG}\n"
     "This todo wakes you again on its own (its recurrence, or the watch that woke this run), "
     "so it needs no new check. Do this run's part once, then end it: complete_tracked_todo "
-    "when Done when is met, otherwise finish_task with outcome schedule."
+    "when Done when is met, otherwise finish_task with outcome schedule. When only the user "
+    "or the GAIA team can clear what stops it (an approval or a sign-in only they can give, an "
+    "error in GAIA's own tools), never just try again next time: finish_task with outcome "
+    "blocked, result saying in one line what they need to do. GAIA then stops repeating this "
+    "todo and holds on their answer."
 )
 
 # What woke a scheduled run, by WakeReason; filled with the todo's own fields.

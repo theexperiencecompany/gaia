@@ -121,6 +121,8 @@ MAX_HOLD_CHECK_AHEAD: Final[timedelta] = timedelta(days=31)
 # One re-ask per todo, ever; three hold checks with no answer and the todo closes.
 MAX_REASKS: Final[int] = 1
 MAX_HOLD_CHECKS: Final[int] = 3
+# When a recurring run ends blocked on the user, its first reminder comes this far out.
+BLOCKED_RUN_FIRST_CHECK: Final[timedelta] = timedelta(days=2)
 # When a run ends with no next step even after being sent back, code sets one this far out.
 OPEN_STATE_REPAIR_CHECK: Final[timedelta] = timedelta(days=1)
 # How soon a parent waiting on its sub-todos runs after one of them completes.
