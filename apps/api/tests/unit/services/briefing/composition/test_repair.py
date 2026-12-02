@@ -5,7 +5,12 @@ from datetime import UTC, date, datetime
 import pytest
 from tests.briefing_helpers import user_clock
 
-from app.constants.briefing import BriefAction, BriefOutcome
+from app.constants.briefing import (
+    BRIEF_ITEM_DETAIL_MAX_CHARS,
+    BRIEF_ITEM_TITLE_MAX_CHARS,
+    BriefAction,
+    BriefOutcome,
+)
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
 from app.models.brief_composition_models import (
     BriefComposition,
@@ -386,9 +391,9 @@ class TestSalvage:
         )
 
     def test_an_item_that_breaks_its_contract_is_dropped_and_the_rest_kept(self) -> None:
-        long = _item(2, title="A title far longer than any brief item may carry on a page")
+        sideless = _item(2, action=None, outcome=None)
 
-        kept = salvaged(_of(_group(_item(1), long), NOTE), MANY, pool_values(MANY))
+        kept = salvaged(_of(_group(_item(1), sideless), NOTE), MANY, pool_values(MANY))
 
         assert kept == _of(
             ComposedItems(
@@ -396,6 +401,34 @@ class TestSalvage:
             ),
             NOTE,
         )
+
+    @pytest.mark.regression
+    def test_an_item_whose_only_fault_is_a_long_title_is_kept_under_a_shortened_one(
+        self,
+    ) -> None:
+        """Sentry GAIA-BACKEND-48G: a 51-character title past the last attempt dropped an item that needed the user."""
+        long = _item(2, title="Priya sent over three offsite venues for your picks")
+        assert len(long.title) == BRIEF_ITEM_TITLE_MAX_CHARS + 1
+
+        kept = salvaged(_of(_group(_item(1), long), NOTE), MANY, pool_values(MANY))
+
+        assert kept == _of(
+            _group(_item(1), _item(2, title="Priya sent over three offsite venues for your…")), NOTE
+        )
+
+    @pytest.mark.regression
+    def test_a_long_detail_is_shortened_not_the_item_dropped(self) -> None:
+        detail = "Lena needs it before the Thursday review so the launch page can go out on time"
+        long = _item(2).model_copy(update={"detail": detail + " and the press list too"})
+
+        kept = salvaged(_of(_group(_item(1), long), NOTE), MANY, pool_values(MANY))
+
+        (group, _) = kept.blocks
+        assert isinstance(group, ComposedItems)
+        (_, shortened) = group.items
+        assert shortened.detail is not None
+        assert len(shortened.detail) <= BRIEF_ITEM_DETAIL_MAX_CHARS
+        assert shortened.detail == detail + "…"
 
     def test_a_composition_with_nothing_that_holds_is_built_from_the_pool(self) -> None:
         pool = _pool(_candidate("Sync job"))
