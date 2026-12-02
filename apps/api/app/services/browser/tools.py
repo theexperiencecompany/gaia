@@ -26,7 +26,7 @@ from app.constants.browser import (
     SensitiveCategory,
     TakeoverKind,
 )
-from app.services.browser.browser_use_tools import GaiaTools
+from app.services.browser.browser_use_tools import GaiaTools, RequiredFieldsFn
 from app.utils.sites import UserSites, host_of
 
 TakeoverFn = Callable[[str, SensitiveCategory], Awaitable[str]]
@@ -70,16 +70,16 @@ def build_browser_tools(
     user_sites: UserSites,
     handle_takeover: TakeoverFn,
     handle_missing_value: MissingValueFn,
+    handle_required_fields: RequiredFieldsFn,
     handle_engine_switch: EngineSwitchFn | None = None,
 ) -> Tools[None]:
     """Build the Browser-Use Tools the agent can call during a run.
 
-    Each handler returns the text the agent reads as the action's result;
-    handle_missing_value answers a missing field, from the user's memory when it can;
-    handle_engine_switch, given only on the fast engine, moves the run to the
-    full browser.
+    Each handler returns the text the agent reads as the action's result: missing values
+    and a done's empty required fields go to the memory lookup; handle_engine_switch,
+    given only on the fast engine, moves the run to the full browser.
     """
-    tools: Tools[None] = GaiaTools()
+    tools: Tools[None] = GaiaTools(fill_required=handle_required_fields)
 
     # Registered by function name; BrowserHandoffAction.REQUEST_HUMAN_TAKEOVER must spell it the same.
     @tools.action(

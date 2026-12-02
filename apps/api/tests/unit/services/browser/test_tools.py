@@ -32,6 +32,10 @@ async def _no_lookup(reason: str, field: str) -> str:
     raise AssertionError(f"looked up {field!r}")
 
 
+async def _no_fill(fields: list[str]) -> str | None:
+    raise AssertionError(f"filled {fields!r}")
+
+
 class _FakeLookup:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
@@ -69,6 +73,7 @@ def test_registers_takeover_action_only_when_captcha_disabled() -> None:
         solve_captcha=False,
         handle_takeover=takeover,
         handle_missing_value=_no_lookup,
+        handle_required_fields=_no_fill,
     )
 
     actions = tools.registry.registry.actions
@@ -84,6 +89,7 @@ def test_registers_both_actions_when_captcha_enabled() -> None:
         solve_captcha=True,
         handle_takeover=takeover,
         handle_missing_value=_no_lookup,
+        handle_required_fields=_no_fill,
     )
 
     actions = tools.registry.registry.actions
@@ -98,6 +104,7 @@ def test_a_takeover_needs_one_of_the_known_categories(arguments: dict[str, str])
         solve_captcha=False,
         handle_takeover=_FakeTakeover(),
         handle_missing_value=_no_lookup,
+        handle_required_fields=_no_fill,
     )
 
     with pytest.raises(ValidationError):
@@ -114,6 +121,7 @@ async def test_takeover_passes_explicit_category_through_unchanged() -> None:
         solve_captcha=False,
         handle_takeover=takeover,
         handle_missing_value=_no_lookup,
+        handle_required_fields=_no_fill,
     )
 
     result = await _call_action(
@@ -131,6 +139,7 @@ def test_the_model_is_never_offered_none_as_a_takeover_category() -> None:
         solve_captcha=False,
         handle_takeover=_FakeTakeover(),
         handle_missing_value=_no_lookup,
+        handle_required_fields=_no_fill,
     )
     schema = _get_action(tools, "request_human_takeover").param_model.model_json_schema()
     offered = {value for definition in schema["$defs"].values() for value in definition["enum"]}
@@ -154,6 +163,7 @@ async def test_a_takeover_reaches_the_handoff_as_its_sensitive_category(
         solve_captcha=False,
         handle_takeover=takeover,
         handle_missing_value=_no_lookup,
+        handle_required_fields=_no_fill,
     )
 
     await _call_action(tools, "request_human_takeover", reason="Sign in to claim.", category=kind)
@@ -173,6 +183,7 @@ async def test_takeover_propagates_cancellation_from_seam() -> None:
         solve_captcha=False,
         handle_takeover=raising_takeover,
         handle_missing_value=_no_lookup,
+        handle_required_fields=_no_fill,
     )
 
     with pytest.raises(_Cancelled):
@@ -189,6 +200,7 @@ async def test_captcha_action_always_uses_none_category() -> None:
         solve_captcha=True,
         handle_takeover=takeover,
         handle_missing_value=_no_lookup,
+        handle_required_fields=_no_fill,
     )
 
     result = await _call_action(
@@ -211,6 +223,7 @@ async def test_a_captcha_on_a_site_the_user_never_named_is_skipped_without_askin
         solve_captcha=True,
         handle_takeover=takeover,
         handle_missing_value=_no_lookup,
+        handle_required_fields=_no_fill,
         handle_engine_switch=switch,
     )
 
@@ -229,6 +242,7 @@ async def test_a_captcha_on_the_fast_engine_is_tried_in_the_full_browser_before_
         solve_captcha=True,
         handle_takeover=takeover,
         handle_missing_value=_no_lookup,
+        handle_required_fields=_no_fill,
         handle_engine_switch=switch,
     )
 
@@ -255,6 +269,7 @@ def test_a_run_on_chrome_is_never_offered_the_full_browser() -> None:
         solve_captcha=False,
         handle_takeover=_FakeTakeover(),
         handle_missing_value=_no_lookup,
+        handle_required_fields=_no_fill,
     )
 
     assert "continue_in_full_browser" not in tools.registry.registry.actions
@@ -267,6 +282,7 @@ async def test_a_run_on_the_fast_engine_can_move_to_the_full_browser_naming_why(
         solve_captcha=False,
         handle_takeover=_FakeTakeover(),
         handle_missing_value=_no_lookup,
+        handle_required_fields=_no_fill,
         handle_engine_switch=switch,
     )
 
@@ -280,7 +296,11 @@ async def test_a_run_on_the_fast_engine_can_move_to_the_full_browser_naming_why(
 async def test_a_missing_value_goes_to_the_lookup_with_its_field() -> None:
     takeover, lookup = _FakeTakeover(), _FakeLookup()
     tools = build_browser_tools(
-        user_sites=SITES, solve_captcha=False, handle_takeover=takeover, handle_missing_value=lookup
+        user_sites=SITES,
+        solve_captcha=False,
+        handle_takeover=takeover,
+        handle_missing_value=lookup,
+        handle_required_fields=_no_fill,
     )
 
     answer = await _call_action(
@@ -302,6 +322,7 @@ def test_a_missing_value_takeover_must_name_its_field() -> None:
         solve_captcha=False,
         handle_takeover=_FakeTakeover(),
         handle_missing_value=_no_lookup,
+        handle_required_fields=_no_fill,
     )
 
     with pytest.raises(ValidationError):
