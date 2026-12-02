@@ -122,7 +122,7 @@ async def _run_async(
     so the caller gets the plain output it would have had from bare args.
     """
     tool_call_id = read_agent_configurable(config).execute_call_id
-    is_graph_call = tool_input.get("type") == GRAPH_TOOL_CALL_TYPE
+    is_graph_call = _CallMarker.model_validate(dict(tool_input)).type == GRAPH_TOOL_CALL_TYPE
     if tool_call_id is None or is_graph_call or not _takes_call_id(tool):
         return await tool.ainvoke(dict(tool_input), config=config)
     output = await tool.ainvoke(
@@ -277,6 +277,14 @@ class _GraphToolCall(BaseModel):
     type: str | None = None
     id: str | None = None
     args: dict[str, object] = Field(default_factory=dict)
+
+
+class _CallMarker(BaseModel):
+    """Only the key that marks a graph ToolCall; any value is accepted, so bare args never fail it."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    type: object = None
 
 
 class _CommandUpdate(BaseModel):

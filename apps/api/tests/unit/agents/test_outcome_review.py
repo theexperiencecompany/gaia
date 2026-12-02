@@ -17,7 +17,6 @@ from app.agents.prompts import todo_prompts
 from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
 from app.agents.tools.finish_task_tool import finish_task
 from app.constants.agents import OutcomeState
-from app.constants.browser import BROWSER_STARTED_ACK
 from app.constants.general import FINISH_TASK_NAME
 
 pytestmark = pytest.mark.unit
@@ -63,7 +62,11 @@ class TestReviewOutcome:
     @pytest.mark.regression
     def test_a_redeemed_approval_that_started_a_browser_job_backs_schedule(self) -> None:
         """Regression: after an approved browser task started, the run had no outcome that fit and told the user to retry."""
-        started = f"Executed 'ap_1' (executed): {BROWSER_STARTED_ACK.format(job_id='j1')}"
+        # The redeem's answer as captured on a live run.
+        started = (
+            "Executed 'ap_1' (executed): Browser task started in the background (job j1). "
+            "It has NOT finished, so do not report an outcome."
+        )
         review = review_outcome(
             [
                 _task(),
