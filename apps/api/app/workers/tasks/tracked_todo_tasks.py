@@ -37,6 +37,7 @@ from app.config.rate_limits import PRIMARY_METERED_FEATURE
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.constants.todos import (
+    BLOCKED_RUN_FIRST_CHECK,
     EXECUTE_TRACKED_TODO_TASK,
     FAILED_LABEL,
     LOCK_DEFER_BACKOFF,
@@ -85,9 +86,14 @@ from app.services.hil.ticket import approval_ticket
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.notification_service import notification_service
 from app.services.quiet_hours import get_quiet_hours, message_class
-from app.services.todo_activity import record_todo_activity
+from app.services.todo_activity import record_field_changes, record_todo_activity
 from app.services.todos.inbox_desk import with_desk_notes
-from app.services.todos.open_state import parked_check_at, spread_offset, wake_budget_update
+from app.services.todos.open_state import (
+    blocked_wait,
+    parked_check_at,
+    spread_offset,
+    wake_budget_update,
+)
 from app.services.tracked_todo_service import tracked_todo_service
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.triggers.todo_trigger_window import (
@@ -366,8 +372,9 @@ async def _execute_todo_with_retry(
     user_data, user_tz = owner
 
     outcome = "success"
+    finished: FinishedTodoRun | None = None
     try:
-        await _execute_on_executor(
+        finished = await _execute_on_executor(
             doc, user_data=user_data, user_tz=user_tz, origin=origin, coalesced=coalesced
         )
     except ExecutorBusyError:
@@ -390,14 +397,30 @@ async def _execute_todo_with_retry(
         await _mark_todo_failed(todo_id, user_id, doc)
         return f"failed:{todo_id} (max retries reached)"
 
-    # The run is delivered: a failure queueing what follows must not run it again.
-    # A watch firing is not the todo's schedule, so only a scheduled run moves it on.
-    advanced = origin is None and await _advance_schedule(doc, user_tz.value)
+    return await _after_the_run(doc, user_tz.value, origin, finished, outcome)
+
+
+async def _after_the_run(
+    doc: TodoDocument,
+    user_tz: str,
+    origin: TriggerOrigin | None,
+    finished: FinishedTodoRun | None,
+    outcome: str,
+) -> str:
+    """Move a delivered run's todo on: its next occurrence, or onto the user when it is blocked on them.
+
+    The run is delivered, so a failure queueing what follows must not run it again. A watch
+    firing is not the todo's schedule, so only a scheduled run moves it on.
+    """
+    if origin is None and doc.recurrence and finished is not None and finished.blocked:
+        await _wait_on_the_user(doc, finished)
+        return f"blocked:{doc.id}"
+    advanced = origin is None and await _advance_schedule(doc, user_tz)
     if not advanced:
         await todo_repository.update(
-            todo_id, user_id=user_id, update=TodoUpdate(gaia_retry_count=0)
+            doc.id, user_id=doc.user_id, update=TodoUpdate(gaia_retry_count=0)
         )
-    return f"{outcome}:{todo_id}"
+    return f"{outcome}:{doc.id}"
 
 
 async def _begin_run(
@@ -662,6 +685,22 @@ async def _advance_schedule(
     return True
 
 
+async def _wait_on_the_user(doc: TodoDocument, finished: FinishedTodoRun) -> None:
+    """Stop repeating a todo only the user or the team can unblock, and hold on the user instead."""
+    check_at = datetime.now(UTC) + BLOCKED_RUN_FIRST_CHECK
+    update = blocked_wait(finished.result_text, doc.title, check_at)
+    held = await todo_repository.update_if_scheduled_at(
+        doc.id, doc.user_id, expected=doc.scheduled_at, update=update
+    )
+    if held is None:
+        # The run or the user set a new time while it ran; that plan stands.
+        log.info("tracked_todo.rescheduled_during_run", todo_id=doc.id)
+        return
+    await tracked_todo_service.schedule_execution(doc.id, check_at)
+    await record_field_changes(doc.id, doc.user_id, update, by=_BLOCKED_BY)
+    log.warning("tracked_todo.blocked_on_user", todo_id=doc.id, recurrence=doc.recurrence)
+
+
 async def _record_open_state_repair(woke: TodoDocument, next_check: datetime) -> None:
     """Say loudly, in the todo's activity, the log and analytics, that code had to park it."""
     await record_todo_activity(
@@ -721,6 +760,8 @@ async def _settle_one_shot_run(woke: TodoDocument) -> bool:
         await _record_open_state_repair(woke, next_check)
     return True
 
+
+_BLOCKED_BY = "GAIA, after a run only you or the GAIA team can unblock"
 
 # Todos whose every run reads Gmail: the desk triages it, a thread todo fetches its thread.
 _GMAIL_REF_SOURCES = frozenset({ExternalRefSource.INBOX_DESK, ExternalRefSource.GMAIL_THREAD})
@@ -886,8 +927,11 @@ async def _execute_on_executor(
     user_tz: Timezone,
     origin: TriggerOrigin | None = None,
     coalesced: Sequence[TriggerOrigin] = (),
-) -> None:
-    """Run the todo on the executor; its delivery step writes the finish entry and any message."""
+) -> FinishedTodoRun | None:
+    """Run the todo on the executor and return what it finished as; None when it parked on an approval.
+
+    Its delivery step writes the finish entry and any message.
+    """
     if origin is None and doc.gaia_retry_count == 0 and (spend := wake_budget_update(doc)):
         # The expiry's budget is spent before the run, so a retry of this same run doesn't spend it again.
         spent = await todo_repository.update(doc.id, user_id=doc.user_id, update=spend)
@@ -911,7 +955,7 @@ async def _execute_on_executor(
     conversation_id = await get_or_create_todo_conversation(doc.user_id, todo_id, doc.title)
     woken_by = _woken_by(origin, coalesced)
     try:
-        await run_todo_on_executor(
+        finished = await run_todo_on_executor(
             TodoRunRequest(
                 user=user_data,
                 todo_run=_todo_run(
@@ -955,6 +999,7 @@ async def _execute_on_executor(
         )
         raise
     log.info("tracked_todo.run_completed", todo_id=todo_id)
+    return finished
 
 
 class _ResumeJob(NamedTuple):

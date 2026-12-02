@@ -22,6 +22,7 @@ from app.constants.todos import (
     WakeReason,
 )
 from app.models.todo_models import TodoDocument, TodoUpdate
+from app.services.briefing.formats import opening_line
 from app.services.todos.errors import OpenStateError
 
 # A duration resolved at parse time lands a moment under its limit by validation time.
@@ -162,6 +163,23 @@ def _question_problems(doc: TodoDocument) -> list[str]:
             "Pick 'proceed' with a default_action, or 'hold'."
         )
     return problems
+
+
+def blocked_wait(report: str, title: str, check_at: datetime) -> TodoUpdate:
+    """Stop a recurring todo whose run is blocked on the user and hold on them, as a one-off question does.
+
+    Its hold checks remind them up to MAX_HOLD_CHECKS times, then the todo closes unanswered.
+    """
+    return TodoUpdate(
+        recurrence=None,
+        waiting_on=WaitingOn.USER,
+        question=opening_line(report) or title,
+        if_no_reply=NoReplyPlan.HOLD,
+        default_action=None,
+        hold_checks=0,
+        gaia_retry_count=0,
+        scheduled_at=check_at,
+    )
 
 
 def wake_budget_update(doc: TodoDocument) -> TodoUpdate | None:

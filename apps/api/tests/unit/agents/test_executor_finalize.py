@@ -1341,3 +1341,25 @@ class TestStartingACarryRun:
         task_id = prepare.await_args.args[3]
         carried.assert_awaited_once_with("conv-1", USER_ID, task_id, Continuing("t-asked"))
         spawn.assert_called_once_with(prepared, "conv-1")
+
+
+@pytest.mark.parametrize(
+    ("declared", "blocked"),
+    [(OutcomeState.BLOCKED, True), (OutcomeState.ASK, False), (OutcomeState.SCHEDULE, False)],
+)
+async def test_only_a_run_that_declared_itself_blocked_is_logged_blocked(
+    declared: OutcomeState, blocked: bool
+) -> None:
+    """A recurring todo stops repeating on this word, so no other outcome may carry it."""
+    finished = er.TerminalOutcome(
+        result_text="report",
+        result_type="final",
+        was_cancelled=False,
+        review=OutcomeReview(declared, None),
+    )
+    with (
+        patch.object(er, "record_work_finished", new_callable=AsyncMock) as record,
+        patch.object(er, "work_cards", new=AsyncMock(return_value=FoldedCards())),
+    ):
+        await er._log_work_finished(_run(RunKind.LIVE), finished, cut=None)
+    assert record.await_args.args[4].blocked is blocked

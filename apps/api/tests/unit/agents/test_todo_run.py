@@ -26,6 +26,7 @@ from app.agents.core.background.todo_run import (
     _todo_run_configurable,
     run_todo_on_executor,
 )
+from app.agents.core.background.todo_run_delivery import FinishedTodoRun
 from app.agents.llm.lane import AgentRole
 from app.constants.cache import BACKGROUND_EXECUTOR_WAIT_TIMEOUT
 from app.constants.log_tags import LogTag
@@ -262,7 +263,7 @@ class TestACancelledJob:
     """A worker shutting down cancels the job: its shielded run must not outlive it holding the chat."""
 
     @staticmethod
-    async def _cancelled_mid_call(run: _RunMidCall) -> asyncio.Task[None]:
+    async def _cancelled_mid_call(run: _RunMidCall) -> asyncio.Task[FinishedTodoRun | None]:
         job = asyncio.create_task(run_todo_on_executor(REQUEST))
         await run.mid_call.wait()
         job.cancel()
@@ -616,6 +617,14 @@ class TestTheFinishedRunsFields:
             "user-1",
         )
         assert (finished.conversation_id, finished.trigger_type) == ("run-conv", RUN.trigger_type)
+
+    def test_it_carries_the_runs_own_word_that_it_is_blocked(self) -> None:
+        done = _done("t1")
+        stuck = done.work[0].model_copy(update={"blocked": True})
+
+        finished = _finished_run(REQUEST, "t1", EntryOutcome(done.settled, done.reply, (stuck,)))
+
+        assert finished.blocked is True
 
     def test_work_that_never_finished_fails_the_run_saying_so(self) -> None:
         done = _done("t1")
