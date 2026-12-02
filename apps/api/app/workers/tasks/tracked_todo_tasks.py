@@ -46,6 +46,7 @@ from app.constants.todos import (
     PAUSED_RUN_RECHECK,
     RETRY_BACKOFF,
     RUN_LOCK_KEY,
+    SUBSCRIPTION_EXPIRED_TRIGGER,
     TODO_ANCHORED_RECURRENCES,
     TODO_INTERVAL_RECURRENCES,
     TODO_RUN_FINISH_MAX_TRIES,
@@ -73,7 +74,7 @@ from app.models.notification.notification_models import (
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import ExternalRefSource, TodoDocument, TodoUpdate
 from app.models.todo_wake_models import TodoRunWake
-from app.models.trigger_subscription_models import TriggerOrigin
+from app.models.trigger_subscription_models import SubscriptionExpiredPayload, TriggerOrigin
 from app.models.user_models import AuthenticatedUser
 from app.models.workflow_models import TriggerType
 from app.services.analytics_service import capture
@@ -183,11 +184,8 @@ async def execute_tracked_todo(
     if not acquired:
         return await _handle_held_lock(todo_id, origin, coalesced or [])
 
-    # The run is its schedule's or its trigger's (a window drain included), whoever armed it.
-    is_trigger_run = origin is not None or trigger_window is not None
-    fired_by = worker_context(Trigger.INTEGRATION_TRIGGER if is_trigger_run else Trigger.SCHEDULE)
     try:
-        with analytics_context(fired_by):
+        with analytics_context(worker_context(_fired_by(origin, coalesced, trigger_window))):
             if origin is None and trigger_window is None:
                 return await _execute_todo_with_retry(
                     todo_id, None, parse_occurrence_stamp(scheduled_for, todo_id)
@@ -200,6 +198,20 @@ async def execute_tracked_todo(
             return await _execute_todo_with_retry(todo_id, first, coalesced=rest)
     finally:
         await _release_run_lock(pool, todo_id)
+
+
+def _fired_by(
+    origin: TriggerOrigin | None,
+    coalesced: Sequence[TriggerOrigin] | None,
+    trigger_window: int | None,
+) -> Trigger:
+    """Attribute a run to the trigger that woke it (a window drain included), else to its schedule or a deadline."""
+    wakes = [origin, *(coalesced or [])] if origin is not None else []
+    if trigger_window is None and all(
+        w.trigger_name == SUBSCRIPTION_EXPIRED_TRIGGER for w in wakes
+    ):
+        return Trigger.SCHEDULE
+    return Trigger.INTEGRATION_TRIGGER
 
 
 async def _defer_drain(todo_id: str, trigger_window: int) -> str | None:
@@ -789,8 +801,8 @@ def _fires_current_schedule(doc: TodoDocument, armed_for: datetime | None) -> bo
     return occurrence_stamp(doc.scheduled_at) == occurrence_stamp(armed_for)
 
 
-def _event_names(origin: TriggerOrigin, coalesced: Sequence[TriggerOrigin]) -> list[str]:
-    return sorted({event.trigger_name for event in [origin, *coalesced]})
+def _event_names(wakes: Sequence[TriggerOrigin]) -> list[str]:
+    return sorted({wake.trigger_name for wake in wakes})
 
 
 def _woken_by(origin: TriggerOrigin | None, coalesced: Sequence[TriggerOrigin]) -> str:
@@ -799,7 +811,7 @@ def _woken_by(origin: TriggerOrigin | None, coalesced: Sequence[TriggerOrigin]) 
         return "scheduled run"
     if not coalesced:
         return f"run on {origin.trigger_name}"
-    names = ", ".join(_event_names(origin, coalesced))
+    names = ", ".join(_event_names([origin, *coalesced]))
     return f"run on {1 + len(coalesced)} events ({names})"
 
 
@@ -819,10 +831,26 @@ def _wake(origin: TriggerOrigin | None, coalesced: Sequence[TriggerOrigin]) -> T
             trigger_names=[],
             approval_summary=None,
         )
+    wakes = [origin, *coalesced]
+    events = [wake for wake in wakes if not wake.written_by_gaia]
+    if events:
+        return TodoRunWake(
+            kind=TodoWakeKind.TRIGGER, trigger_names=_event_names(events), approval_summary=None
+        )
+    expired = sorted(
+        {
+            SubscriptionExpiredPayload.model_validate(wake.payload).trigger_name
+            for wake in wakes
+            if wake.trigger_name == SUBSCRIPTION_EXPIRED_TRIGGER
+        }
+    )
+    if expired:
+        return TodoRunWake(
+            kind=TodoWakeKind.WATCH_EXPIRED, trigger_names=expired, approval_summary=None
+        )
+    # A met wait has no wake kind of its own yet, so the user sees its trigger name.
     return TodoRunWake(
-        kind=TodoWakeKind.TRIGGER,
-        trigger_names=_event_names(origin, coalesced),
-        approval_summary=None,
+        kind=TodoWakeKind.TRIGGER, trigger_names=_event_names(wakes), approval_summary=None
     )
 
 

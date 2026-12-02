@@ -159,6 +159,7 @@ UNCOVERED: dict[str, Gap] = {
     "todos:ref_reopened": Gap.BACKGROUND,
     "todos:subscription_failed": Gap.BACKGROUND,
     "todos:subscription_registered": Gap.BACKGROUND,
+    "todos:trigger_expired": Gap.BACKGROUND,
     "briefing:day_zero_hello_sent": Gap.BACKGROUND,
     "briefing:provisioned": Gap.BACKGROUND,
     "notification:agent_sent": Gap.NOT_DRIVABLE,  # no journey's sim script calls send_notification

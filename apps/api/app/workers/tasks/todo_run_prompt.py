@@ -20,6 +20,10 @@ from app.agents.prompts.todo_prompts import (
     INBOX_DESK_RUN_GUIDANCE,
     SANDBOX_RUN_EVENT_GUIDANCE,
     SILENT_RUN_GUIDANCE,
+    SUBSCRIPTION_ENDED_WAKE_REASON,
+    SUBSCRIPTION_ENDING_WAKE_REASON,
+    SUBSCRIPTION_EXPIRED_NOTE,
+    SUBSCRIPTION_LAST_FIRE_NOTE,
     TODO_ID_LINE,
     TODO_REARM_BRIEF,
     TODO_WAKES_AGAIN_BRIEF,
@@ -31,13 +35,14 @@ from app.constants.todos import (
     ACTIVITY_PROMPT_TAIL_CHARS,
     MAX_HOLD_CHECK_AHEAD,
     MAX_HOLD_CHECKS,
+    SUBSCRIPTION_EXPIRED_TRIGGER,
     TRIGGER_EVENTS_PROMPT_MAX_CHARS,
 )
 from app.constants.waits import WAIT_MET_TRIGGER
 from app.constants.workflows import WorkflowDelivery
 from app.models.quiet_hours_models import QuietHours
 from app.models.todo_models import ExternalRefSource, TodoDocument, TodoRunContext
-from app.models.trigger_subscription_models import TriggerOrigin
+from app.models.trigger_subscription_models import SubscriptionExpiredPayload, TriggerOrigin
 from app.models.wait_models import WaitMetPayload
 from app.services.agent_lab.lab_runs import SANDBOX_RUN_TRIGGER
 from app.services.canvas_markdown import bounded_canvas
@@ -96,6 +101,28 @@ def _quiet_hours_note(
     return QUIET_HOURS_BYPASS_NOTE.format(reason=bypass.reason)
 
 
+def _gaia_note(wake: TriggerOrigin, local_now: datetime) -> str:
+    """Render a wake GAIA wrote: what the user did, or a watch that expired unmet."""
+    if wake.trigger_name == WAIT_MET_TRIGGER:
+        return WaitMetPayload.model_validate(wake.payload).message
+    expired = SubscriptionExpiredPayload.model_validate(wake.payload)
+    local = expired.expired_at.astimezone(local_now.tzinfo)
+    return SUBSCRIPTION_EXPIRED_NOTE.format(
+        trigger_name=expired.trigger_name,
+        conditions=expired.conditions,
+        expired_at=f"{local:%Y-%m-%d %H:%M} the user's time",
+    )
+
+
+def ended_watches(wakes: Sequence[TriggerOrigin]) -> frozenset[str]:
+    """Return the subscriptions this run's wakes ended: by their last fire, or by expiring."""
+    return frozenset(
+        wake.subscription_id
+        for wake in wakes
+        if wake.final_fire or wake.trigger_name == SUBSCRIPTION_EXPIRED_TRIGGER
+    )
+
+
 def opening_parts(
     doc: TodoDocument,
     origin: TriggerOrigin | None,
@@ -105,18 +132,14 @@ def opening_parts(
 ) -> list[str]:
     """Open the run prompt with what woke it; trigger payloads share one untrusted fence.
 
-    A wait-met wake is GAIA's own note on what the user did, so it is guidance outside the fence.
+    A wake GAIA wrote (a met wait, an expired watch) is guidance outside the fence.
     """
     title = doc.title
     if origin is None:
         return [f"Execute the following scheduled task: {title}"]
     wakes = [origin, *coalesced]
-    notes = [
-        WaitMetPayload.model_validate(wake.payload).message
-        for wake in wakes
-        if wake.trigger_name == WAIT_MET_TRIGGER
-    ]
-    events = [wake for wake in wakes if wake.trigger_name != WAIT_MET_TRIGGER]
+    notes = [_gaia_note(wake, local_now) for wake in wakes if wake.written_by_gaia]
+    events = [wake for wake in wakes if not wake.written_by_gaia]
     if not events:
         return [*notes, f"The task: {title}"]
     return [*notes, *_event_parts(doc, events[0], events[1:], local_now, quiet_hours)]
@@ -137,7 +160,10 @@ def _event_parts(
         opening = f"Events you were watching fired. Execute this task: {title}"
         label = f"{1 + len(coalesced)} triggering events"
         events_json = json.dumps(
-            [event.model_dump(exclude={"quiet_hours_bypass"}) for event in [origin, *coalesced]],
+            [
+                event.model_dump(exclude={"quiet_hours_bypass", "final_fire"})
+                for event in [origin, *coalesced]
+            ],
             indent=2,
             default=str,
         )
@@ -145,6 +171,15 @@ def _event_parts(
         opening = f"An event you were watching just fired. Execute this task: {title}"
         label = f"Triggering event ({origin.trigger_name})"
         events_json = json.dumps(origin.payload, indent=2, default=str)
+    last_fires = [
+        SUBSCRIPTION_LAST_FIRE_NOTE.format(
+            trigger_name=event.trigger_name, subscription_id=event.subscription_id
+        )
+        for event in [origin, *coalesced]
+        if event.final_fire
+    ]
+    if last_fires:
+        opening = "\n\n".join([opening, *last_fires])
     if bypass_note is not None:
         opening = f"{opening}\n\n{bypass_note}"
     elif (
@@ -218,18 +253,34 @@ def build_execution_prompt(
         prompt_parts.append(f"{label}:\n{tail}")
     if context.learnings:
         prompt_parts.append(context.learnings)
-    # Only a recurrence or a watch wakes the todo again; a met wait is a one-off like a scheduled check.
-    watched = origin is not None and any(
-        wake.trigger_name != WAIT_MET_TRIGGER for wake in [origin, *coalesced]
-    )
-    # A wait-met run of a todo that also has a watch still has that watch to wake it.
-    if doc.recurrence or watched or (origin is not None and not doc.runs_once):
-        prompt_parts.append(TODO_WAKES_AGAIN_BRIEF)
-    else:
-        why = wake_text(doc) if origin is None else WAIT_MET_WAKE_REASON
-        prompt_parts.append(TODO_REARM_BRIEF.format(why=why))
+    prompt_parts.append(_wake_brief(doc, origin, coalesced))
     prompt_parts.append(delivery_guidance(doc))
     return "\n\n".join(prompt_parts)
+
+
+def _wake_brief(
+    doc: TodoDocument, origin: TriggerOrigin | None, coalesced: Sequence[TriggerOrigin]
+) -> str:
+    """Say whether something is sure to wake the todo again, or this run must close it or set a check.
+
+    Only a recurrence or a watch that cannot end silently does; a met wait is a one-off like a
+    scheduled check, and a watch this run's wake ended is gone, deleted or not yet.
+    """
+    if doc.recurrence:
+        return TODO_WAKES_AGAIN_BRIEF
+    if origin is None:
+        return TODO_REARM_BRIEF.format(why=wake_text(doc))
+    wakes = [origin, *coalesced]
+    ended = ended_watches(wakes)
+    if any(s.assures_a_wake and s.id not in ended for s in doc.trigger_subscriptions):
+        return TODO_WAKES_AGAIN_BRIEF
+    if ended:
+        why = SUBSCRIPTION_ENDED_WAKE_REASON
+    elif any(not wake.written_by_gaia for wake in wakes):
+        why = SUBSCRIPTION_ENDING_WAKE_REASON
+    else:
+        why = WAIT_MET_WAKE_REASON
+    return TODO_REARM_BRIEF.format(why=why)
 
 
 def wake_text(doc: TodoDocument) -> str:
