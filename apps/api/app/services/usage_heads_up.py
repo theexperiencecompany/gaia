@@ -1,4 +1,6 @@
-"""The one-time in-app heads-up before a pro user's monthly allowance runs out."""
+"""Usage-allowance notices, each sent at most once per user per allowance window."""
+
+from datetime import datetime
 
 from app.constants.cache import COST_BUDGET_NEAR_NOTIFIED_KEY
 from app.constants.llm import MONTHLY_BUDGET_TTL_SECONDS
@@ -12,7 +14,10 @@ from app.models.notification.notification_models import (
 )
 from app.services.cost_budget import format_reset_date, monthly_allowance_window
 from app.services.notification_service import notification_service
+from app.utils.timezone import Timezone
 from shared.py.wide_events import log
+
+_TODOS_PAUSED_KIND = "todos_paused"
 
 
 async def notify_monthly_heads_up_once(user_id: str) -> None:
@@ -46,3 +51,19 @@ async def notify_monthly_heads_up_once(user_id: str) -> None:
             error=str(e),
             error_type=type(e).__name__,
         )
+
+
+async def notify_tracked_todos_paused(user_id: str, reset_at: datetime, user_tz: Timezone) -> None:
+    """Tell the user their tracked todos wait for the reset; keyed on the reset, so once per window."""
+    reset = format_reset_date(reset_at.astimezone(user_tz.tzinfo))
+    await notification_service.notify(
+        NotificationRequest(
+            id=notification_id(user_id, _TODOS_PAUSED_KIND, str(int(reset_at.timestamp()))),
+            user_id=user_id,
+            source=NotificationSourceEnum.USAGE_LIMIT,
+            content=NotificationContent(
+                title="Your tracked todos are paused",
+                body=f"Your tracked todos are paused until {reset}, when your allowance resets.",
+            ),
+        )
+    )
