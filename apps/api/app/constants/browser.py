@@ -176,6 +176,28 @@ class BrowserLoginSource(StrEnum):
 
 # Defined here rather than beside JevOperation because BROWSER_HUMAN_CHECKS
 # below interpolates it at import time.
+class BrowserUseAction(StrEnum):
+    """The Browser-Use actions GAIA reads by name: to caption them, to guard what they type or read."""
+
+    NAVIGATE = "navigate"
+    SEARCH = "search"
+    SEARCH_PAGE = "search_page"
+    CLICK = "click"
+    INPUT = "input"
+    SEND_KEYS = "send_keys"
+    SELECT_DROPDOWN = "select_dropdown"
+    SCROLL = "scroll"
+    SCROLL_TO_TEXT = "scroll_to_text"
+    GO_BACK = "go_back"
+    WAIT = "wait"
+    UPLOAD_FILE = "upload_file"
+    SWITCH = "switch"
+    CLOSE = "close"
+    EXTRACT = "extract"
+    FIND_ELEMENTS = "find_elements"
+    DONE = "done"
+
+
 class BrowserHandoffAction(StrEnum):
     """The actions GAIA registers with Browser-Use to hand a step to the human."""
 
@@ -523,8 +545,6 @@ JEV_SETTLE_MAX_SECONDS = 2.0
 #: The longest a read waits for a document still parsing (a script in its head not yet
 #: arrived) to fire DOMContentLoaded: the time a site gets to answer before a load is stopped.
 JEV_PARSE_WAIT_SECONDS = BROWSER_LOAD_STALL_SECONDS
-#: Browser-Use's action that types into a field.
-BROWSER_USE_INPUT_ACTION = "input"
 #: The JPEG quality Jev captures a step's page at, before it is published.
 BROWSER_STEP_CAPTURE_QUALITY = 70
 #: Every published step photo is at most this wide; one re-encoded to fit (a PNG, a wider JPEG)

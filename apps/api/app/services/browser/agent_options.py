@@ -24,13 +24,11 @@ from app.constants.browser import (
     BROWSER_HUMAN_CHECKS,
     JEV_FIRST_BURST_DONE_WHEN,
     JEV_FIRST_BURST_GOAL,
+    BrowserUseAction,
 )
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.jev.tool import JEV_ACTION, JevParams
 from app.services.browser.run_contract import BrowserRunConfig
-
-#: Browser-Use's own action that opens an address (registered by function name).
-_NAVIGATE_ACTION = "navigate"
 
 #: Browser-Use's initial_actions: each action's name to its params, as the action's model dumps them.
 InitialActions = list[dict[str, dict[str, object]]]
@@ -107,4 +105,4 @@ def _initial_actions(task: str, config: BrowserRunConfig) -> InitialActions | No
                 ).model_dump()
             }
         ]
-    return [{_NAVIGATE_ACTION: NavigateAction(url=config.start_url).model_dump()}]
+    return [{BrowserUseAction.NAVIGATE: NavigateAction(url=config.start_url).model_dump()}]

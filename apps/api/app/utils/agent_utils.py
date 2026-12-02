@@ -34,7 +34,8 @@ from app.models.stream_events import (
     ToolCallsDataEntryData,
 )
 from app.models.tool_card_registry import tool_card_data
-from app.services.browser.captions import describe_action
+from app.schemas.browser import BrowserAction
+from app.services.browser.captions import Tense, caption
 from app.services.mcp.mcp_client import get_mcp_client, mcp_tool_owner
 from shared.py.conversation_wire import ToolDataEntry
 from shared.py.wide_events import log
@@ -280,7 +281,9 @@ def format_browser_action_entry(
             ToolCallsDataEntryData(
                 tool_name=name,
                 tool_category=BROWSER_TOOL_CATEGORY,
-                message=describe_action(name, inputs, target),
+                message=caption(
+                    [BrowserAction(name=name, inputs=inputs, target=target)], Tense.PRESENT
+                ),
                 show_category=False,
                 tool_call_id=tool_call_id,
                 inputs=inputs,
