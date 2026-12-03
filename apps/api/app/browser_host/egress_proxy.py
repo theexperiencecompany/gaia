@@ -222,7 +222,7 @@ class EgressProxy:
         refusing its credential fails at startup instead of browsing direct.
         """
         authority = EGRESS_PROBE_AUTHORITY.encode()
-        request = _join_head(
+        probe = _join_head(
             b"CONNECT " + authority + b" HTTP/1.1",
             [b"Host: " + authority, *_credential_fields(self._upstream)],
         )
@@ -230,7 +230,7 @@ class EgressProxy:
             async with asyncio.timeout(_ANSWER_TIMEOUT_SECONDS):
                 reader, writer = await self._dial()
                 try:
-                    writer.write(request)
+                    writer.write(probe)
                     await writer.drain()
                     status = _status_of(await reader.readuntil(_HEAD_END))
                 finally:
@@ -269,8 +269,8 @@ class EgressProxy:
             ConnectionError,
         ):
             return
-        request = proxy_request(head, self._upstream)
-        if request is None:
+        outgoing = proxy_request(head, self._upstream)
+        if outgoing is None:
             to_client.write(_BAD_REQUEST)
             return
         try:
@@ -285,10 +285,10 @@ class EgressProxy:
             to_client.write(_BAD_GATEWAY)
             return
         try:
-            to_upstream.write(request.head)
+            to_upstream.write(outgoing.head)
             # The body goes up while the answer is awaited: a POST's answer follows its body.
             await pump_until_first_close(
-                _pipe(client, to_upstream), self._answer(upstream, to_client, request.tunnel)
+                _pipe(client, to_upstream), self._answer(upstream, to_client, outgoing.tunnel)
             )
         except (
             asyncio.IncompleteReadError,
