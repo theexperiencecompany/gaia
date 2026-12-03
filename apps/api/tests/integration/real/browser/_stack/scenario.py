@@ -98,6 +98,15 @@ class Play:
         marker = self._script(turns)
         return await self._say(f"{text} [[tool:browser_snapshot {{}}]] {marker}")
 
+    async def heard(self, said: str, conversation_id: str) -> None:
+        """Wait for the conversation to go quiet, driven having said its scripted reply matching said.
+
+        A real model's prose is never judged: there the scenario checks what the site and the server saw.
+        """
+        if self.driven:
+            await wait_for(self.dm, said, timeout=RUN_SECONDS)
+        await self.stack.settled(conversation_id)
+
     async def leave(self) -> None:
         """Stop what the user's chat still runs, so a scenario that gave up answers into no later one's wait."""
         if self.conversation_id is None:
