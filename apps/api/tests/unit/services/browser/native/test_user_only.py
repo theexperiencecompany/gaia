@@ -5,6 +5,7 @@ import pytest
 from app.constants.browser_native import (
     ALREADY_ON_PAGE,
     GOING_IN_CIRCLES,
+    PAGE_HELD,
     PAGE_STATE_REVISITS,
     SECURITY_WARNING_UNNAMED,
     USER_ONLY_REFUSED,
@@ -13,7 +14,13 @@ from app.constants.browser_native import (
 from app.schemas.browser import BrowserSecret
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native.actions import open_page, run_steps
-from app.services.browser.native.driver.page import FormField, PageElement, PageForm, SignInPage
+from app.services.browser.native.driver.page import (
+    BlockingField,
+    FormField,
+    PageElement,
+    PageForm,
+    SignInPage,
+)
 from app.services.browser.native.live import BrowserOwner
 from app.services.browser.native.steps import Click, Navigate, Press, Type
 from app.services.browser.native.user_only import Typed, user_only_step
@@ -314,3 +321,46 @@ async def test_opening_the_same_page_again_and_again_stops_going_in_circles() ->
     assert said[PAGE_STATE_REVISITS - 1][-1] == circling
     assert said[-1] == [circling]
     assert len(driver.acted) == PAGE_STATE_REVISITS
+
+
+async def test_the_same_action_that_changes_nothing_stops_going_in_circles() -> None:
+    """Regression: the real model clicked Next five times on a form whose required city was empty."""
+    next_button = element("Next", tag="button", input_type="submit")
+    driver = FakeDriver({1: next_button}, url="https://shop.test/apply")
+    browser = native_browser(driver)
+
+    said = [
+        await run_steps(browser, [Click(action="click", index=1)])
+        for _ in range(PAGE_STATE_REVISITS + 1)
+    ]
+
+    circling = GOING_IN_CIRCLES.format(page=browser.record.task, count=PAGE_STATE_REVISITS)
+    assert said[PAGE_STATE_REVISITS - 1][-1] == circling
+    assert said[-1] == [circling]
+    assert len(driver.acted) == PAGE_STATE_REVISITS
+
+
+async def test_a_step_held_by_the_page_s_validation_names_the_field_that_holds_it() -> None:
+    next_button = element("Next", tag="button", input_type="submit")
+    driver = FakeDriver({1: next_button}, url="https://shop.test/apply")
+    driver.blocking = [
+        BlockingField(label="City", missing=True, message="Please fill out this field."),
+        BlockingField(label="Email", missing=False, message="Please include an '@'."),
+    ]
+
+    lines = await run_steps(native_browser(driver), [Click(action="click", index=1)])
+
+    assert lines[-1] == PAGE_HELD.format(
+        fields="required field City is empty; Email: Please include an '@'."
+    )
+
+
+async def test_a_step_that_moves_on_names_no_field() -> None:
+    next_button = element("Next", tag="button", input_type="submit")
+    driver = FakeDriver({1: next_button}, url="https://shop.test/apply")
+    driver.moves["click"] = "https://shop.test/apply/2"
+    driver.blocking = [BlockingField(label="City", missing=True, message="")]
+
+    lines = await run_steps(native_browser(driver), [Click(action="click", index=1)])
+
+    assert not any("did not move" in line for line in lines)

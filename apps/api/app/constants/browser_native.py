@@ -205,6 +205,12 @@ USER_ONLY_REFUSED: dict[UserOnlyStep, str] = {
 ALREADY_ON_PAGE = (
     "The browser is already on {url}; it was not reloaded, so what its fields hold is kept."
 )
+#: What browser_act adds when a click or Enter left the page where it was and the page's own
+#: validation holds fields: what blocks the step, so the next move fills them (a marked guess).
+PAGE_HELD = "The page did not move: {fields}."
+#: How one held field reads in PAGE_HELD: required and empty, or the page's own message.
+PAGE_HELD_MISSING = "required field {label} is empty"
+PAGE_HELD_INVALID = "{label}: {message}"
 #: How many times a run may reach one page state (URL and field values) before it is going in circles.
 PAGE_STATE_REVISITS = 3
 GOING_IN_CIRCLES = (

@@ -164,6 +164,19 @@ _RESTORE_FIELDS_FUNCTION = f"""(fields) => {{
   }}
   return restored;
 }}"""
+# Every visible field the page's own validation holds: the browser's :invalid (required,
+# pattern, type) or aria-invalid, each with its label, whether it is required and empty,
+# and the browser's validation message.
+BLOCKING_FIELDS_SCRIPT = f"""(() => {{
+  {_CONTROLS}
+  return controls()
+    .filter(el => (el.willValidate && !el.checkValidity()) || el.getAttribute('aria-invalid') === 'true')
+    .map(el => ({{
+      label: label(el),
+      missing: el.required && !(el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value),
+      message: el.validationMessage || '',
+    }}));
+}})()"""
 # The page's sign-in state: its first password field, whether it is empty or marked
 # invalid, and the text of any alert or error element in that field's form.
 SIGN_IN_PAGE_SCRIPT = """(() => {
@@ -201,6 +214,18 @@ class PageForm(BaseModel):
     fields: tuple[FormField, ...]
     frames: int
     default_button: PageElement | None
+
+
+class BlockingField(BaseModel):
+    """A field the page's own validation holds a submit on (BLOCKING_FIELDS_SCRIPT)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    label: str
+    #: Required and empty.
+    missing: bool
+    #: The browser's own validation message, or the page's error text beside an aria-invalid field.
+    message: str
 
 
 class SignInPage(BaseModel):
@@ -267,6 +292,7 @@ class FieldValue(BaseModel):
 
 
 _FIELD_VALUES: TypeAdapter[list[FieldValue]] = TypeAdapter(list[FieldValue])
+_BLOCKING_FIELDS: TypeAdapter[list[BlockingField]] = TypeAdapter(list[BlockingField])
 _RESTORED: TypeAdapter[int] = TypeAdapter(int)
 
 
@@ -356,6 +382,10 @@ class PageDriver:
         values = _FIELD_VALUES.validate_python(await self.tab.evaluate(_FIELD_VALUES_SCRIPT))
         held = "|".join(f"{value.label}={value.value}" for value in values)
         return f"{await self.url()}#{hashlib.sha256(held.encode()).hexdigest()[:16]}"
+
+    async def blocking_fields(self) -> list[BlockingField]:
+        """Read the fields the page's own validation holds a submit on (BLOCKING_FIELDS_SCRIPT)."""
+        return _BLOCKING_FIELDS.validate_python(await self.tab.evaluate(BLOCKING_FIELDS_SCRIPT))
 
     async def sign_in_page(self) -> SignInPage:
         """Read the page's sign-in state (SIGN_IN_PAGE_SCRIPT): its password field and any error beside it."""

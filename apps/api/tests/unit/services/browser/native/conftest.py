@@ -9,6 +9,7 @@ from app.constants.browser import BrowserEngine
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native.driver.page import (
     ActionOutcome,
+    BlockingField,
     FieldValue,
     FormField,
     PageDriver,
@@ -121,8 +122,13 @@ class FakeDriver:
         self.signing_in = SignInPage(
             password_field=False, password_empty=False, password_invalid=False, alert=""
         )
+        #: The fields the page's own validation holds a submit on, as blocking_fields reads them.
+        self.blocking: list[BlockingField] = []
         #: The numbered field each numbered <label> stands for.
         self.label_fields: dict[int, int] = {}
+
+    async def blocking_fields(self) -> list[BlockingField]:
+        return list(self.blocking)
 
     async def page_state(self) -> str:
         return f"{self.current_url}#{self.form_state}"

@@ -13,6 +13,7 @@ import contextlib
 from pathlib import Path
 
 from playwright.async_api import Error as PlaywrightError, Page, async_playwright
+from pydantic import TypeAdapter
 import pytest
 import pytest_asyncio
 from starlette.applications import Starlette
@@ -22,9 +23,11 @@ from starlette.routing import Route
 
 from app.constants.browser_native import IrreversibleKind, UserOnlyStep
 from app.services.browser.native.driver.page import (
+    BLOCKING_FIELDS_SCRIPT,
     FACTS,
     FOCUSED_FACTS_SCRIPT,
     SIGN_IN_PAGE_SCRIPT,
+    BlockingField,
     PageElement,
     SignInPage,
 )
@@ -199,3 +202,18 @@ async def test_a_wrong_password_answered_in_place_reads_as_refused(page: Page) -
     assert sign_in_refused(before, moved=False) is None
     assert sign_in_refused(after, moved=False) is True
     assert INPLACE_LOGIN_ERROR in after.alert
+
+
+async def test_a_required_field_left_empty_is_what_holds_the_form(page: Page) -> None:
+    await page.set_content(
+        "<form action=/apply/2><label>Full name <input name=name required></label>"
+        "<label>City <input name=city required></label><button>Next</button></form>"
+    )
+    await page.fill("input[name=name]", "Ada Lovelace")
+    await page.click("button")
+
+    held = TypeAdapter(list[BlockingField]).validate_python(
+        await page.evaluate(BLOCKING_FIELDS_SCRIPT)
+    )
+
+    assert [(field.label, field.missing) for field in held] == [("City", True)]

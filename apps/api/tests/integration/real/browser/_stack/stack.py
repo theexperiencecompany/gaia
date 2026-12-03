@@ -429,12 +429,19 @@ class BrowserStack:
         raise AssertionError(f"{conversation_id} never went quiet within {timeout}s\n{self.logs()}")
 
     async def _work_open(self, conversation_id: str) -> bool:
-        """Whether the conversation log holds work started that has not finished."""
+        """Whether the conversation log holds work started that has not finished; detached work (a subagent, a replay) logs no finish."""
         if self.mongo is None:
             raise RuntimeError("the stack's Mongo client is made when it starts")
         entries = self.mongo.get_collection(CONVERSATION_ENTRIES_COLLECTION)
         started = await entries.distinct(
-            "task_id", {"conversation_id": conversation_id, "kind": EntryKind.WORK_STARTED.value}
+            "task_id",
+            {
+                "conversation_id": conversation_id,
+                "kind": EntryKind.WORK_STARTED.value,
+                "detached": {"$ne": True},
+                # Work that joined a running task finishes with it.
+                "joins": None,
+            },
         )
         finished = await entries.distinct(
             "task_id", {"conversation_id": conversation_id, "kind": EntryKind.WORK_FINISHED.value}

@@ -18,6 +18,9 @@ from app.constants.browser_native import (
     IRREVERSIBLE_REFUSED,
     NO_SNAPSHOT_YET,
     PAGE_CHANGED_STOP,
+    PAGE_HELD,
+    PAGE_HELD_INVALID,
+    PAGE_HELD_MISSING,
     PAGE_STATE_REVISITS,
     SECURITY_WARNING_UNNAMED,
     UNKNOWN_ELEMENT,
@@ -27,7 +30,7 @@ from app.constants.browser_native import (
 from app.schemas.browser import BrowserAction
 from app.services.browser.native.approval import SubmitApproval, approved_index
 from app.services.browser.native.cards import photograph, show_step
-from app.services.browser.native.driver.page import PageElement
+from app.services.browser.native.driver.page import BlockingField, PageElement
 from app.services.browser.native.irreversible import (
     Gesture,
     final_kind,
@@ -167,14 +170,47 @@ async def _settle_sign_ins(browser: NativeBrowser, *, moved: bool) -> None:
     record.typed_secrets = []
 
 
-async def _going_in_circles(browser: NativeBrowser) -> str | None:
-    """Count this run's arrival at the page's state; say the run is going in circles once it repeats too often."""
+def _count_visit(browser: NativeBrowser, key: str) -> str | None:
+    """Count key once more in this run; say the run is going in circles once it repeats too often."""
     record, run = browser.record, browser.owner.stream_id
     if record.visits_run != run:
         record.visits_run, record.visits = run, {}
-    state = await browser.driver.page_state()
-    record.visits[state] = record.visits.get(state, 0) + 1
-    return _circles_said(browser, record.visits[state])
+    record.visits[key] = record.visits.get(key, 0) + 1
+    return _circles_said(browser, record.visits[key])
+
+
+async def _going_in_circles(browser: NativeBrowser) -> str | None:
+    """Count this run's arrival at the page's state; say the run is going in circles once it repeats too often."""
+    return _count_visit(browser, await browser.driver.page_state())
+
+
+def _commits(step: BrowserStep) -> bool:
+    """Whether the step asks the page to go on: a click, or Enter pressed."""
+    return isinstance(step, Click) or (
+        isinstance(step, Press) and Gesture.ENTER in pressed_gestures(step.keys)
+    )
+
+
+def _held_by(fields: list[BlockingField]) -> str:
+    said = [
+        PAGE_HELD_MISSING.format(label=field.label)
+        if field.missing
+        else PAGE_HELD_INVALID.format(label=field.label, message=field.message)
+        for field in fields
+    ]
+    return PAGE_HELD.format(fields="; ".join(said))
+
+
+async def _held(browser: NativeBrowser, step: BrowserStep, before: str) -> str | None:
+    """Judge a step that left the page where it was: going in circles when it changed nothing again, else the fields that hold it."""
+    if await browser.driver.page_state() == before:
+        stuck = _count_visit(browser, f"{step.model_dump_json()}@{before}")
+        if stuck is not None:
+            return stuck
+    if not _commits(step):
+        return None
+    blocking = await browser.driver.blocking_fields()
+    return _held_by(blocking) if blocking else None
 
 
 def _already_circling(browser: NativeBrowser) -> str | None:
@@ -228,13 +264,13 @@ async def _refusal(
 
 
 async def _stop_after(
-    browser: NativeBrowser, step: BrowserStep, performed: _Performed, remaining: int
+    browser: NativeBrowser, step: BrowserStep, performed: _Performed, before: str, remaining: int
 ) -> str | None:
-    """Judge a step that ran: settle a sign-in it answered, and say why the sequence stops here; None to go on."""
+    """Judge a step that ran from the page state before it: settle a sign-in it answered, and say why the sequence stops here; None to go on."""
     if not isinstance(step, Type):
         await _settle_sign_ins(browser, moved=performed.moved)
     if not performed.moved:
-        return None
+        return await _held(browser, step, before)
     if (circling := await _going_in_circles(browser)) is not None:
         return circling
     return PAGE_CHANGED_STOP.format(count=remaining) if remaining else None
@@ -255,11 +291,13 @@ async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[st
         if (refused := await _refusal(browser, step, element)) is not None:
             lines.append(f"{position}. {refused}")
             break
+        before = await browser.driver.page_state()
         performed = await _perform(browser, step, element)
         lines.append(f"{position}. {performed.line}")
         if performed.failed:
             break
-        if (stop := await _stop_after(browser, step, performed, len(steps) - position)) is not None:
+        remaining = len(steps) - position
+        if (stop := await _stop_after(browser, step, performed, before, remaining)) is not None:
             lines.append(stop)
             break
     return lines
