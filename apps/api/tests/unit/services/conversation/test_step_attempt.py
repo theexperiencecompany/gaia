@@ -186,3 +186,11 @@ def test_a_run_that_showed_nothing_saves_a_fresh_reply_narrating_the_work_it_ans
 
     assert (reply.id, reply.reply_id, reply.attempt_id) == ("run:reply", "r1", "run")
     assert (reply.text, reply.narrates) == ("t1 is done", ("t1",))
+
+
+def test_a_run_that_showed_nothing_saves_its_reply_without_a_turn_ending_call_written_as_text() -> (
+    None
+):
+    reply, holds = final_reply(_attempt(None), Replied("Understood.\nanswered([1])"))
+
+    assert (reply.text, holds) == ("Understood.", True)
