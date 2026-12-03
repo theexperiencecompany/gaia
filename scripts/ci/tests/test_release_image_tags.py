@@ -35,7 +35,19 @@ def workspace(tmp_path: Path) -> Path:
     stub = bin_dir / "docker"
     stub.write_text(DOCKER_STUB)
     stub.chmod(0o755)
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(tmp_path)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "head"], check=True)
     return tmp_path
+
+
+def _head_short(workspace: Path) -> str:
+    return subprocess.run(
+        ["git", "-C", str(workspace), "rev-parse", "--short=7", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
 
 
 def _resolve(workspace: Path, *, scheme: str, local_tags: list[str]) -> dict[str, str]:
@@ -64,18 +76,33 @@ def _resolve(workspace: Path, *, scheme: str, local_tags: list[str]) -> dict[str
 
 
 def test_a_master_run_resolves_its_production_tag(workspace: Path) -> None:
-    outputs = _resolve(workspace, scheme="production", local_tags=["latest", "2610.13.716f03d"])
+    tag = f"2610.13.{_head_short(workspace)}"
+    outputs = _resolve(workspace, scheme="production", local_tags=["latest", tag])
 
-    assert outputs["apps_tag"] == "2610.13.716f03d"
+    assert outputs["apps_tag"] == tag
 
 
 def test_a_branch_run_resolves_its_develop_tag(workspace: Path) -> None:
-    outputs = _resolve(workspace, scheme="develop", local_tags=["latest", "develop-716f03d"])
+    tag = f"develop-{_head_short(workspace)}"
+    outputs = _resolve(workspace, scheme="develop", local_tags=["latest", tag])
 
-    assert outputs["apps_tag"] == "develop-716f03d"
+    assert outputs["apps_tag"] == tag
+
+
+def test_a_runner_keeping_earlier_runs_images_resolves_this_commits_tag(workspace: Path) -> None:
+    tag = f"2612.03.{_head_short(workspace)}"
+    outputs = _resolve(
+        workspace,
+        scheme="production",
+        local_tags=["latest", "2612.02.1674234", tag, "2612.02.d600454"],
+    )
+
+    assert outputs["apps_tag"] == tag
 
 
 def test_a_group_not_released_this_run_resolves_empty(workspace: Path) -> None:
-    outputs = _resolve(workspace, scheme="develop", local_tags=["develop-716f03d"])
+    outputs = _resolve(
+        workspace, scheme="develop", local_tags=[f"develop-{_head_short(workspace)}"]
+    )
 
     assert outputs["bots_tag"] == ""
