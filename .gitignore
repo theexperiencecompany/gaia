@@ -216,7 +216,6 @@ apps/api/.grimp_cache/
 
 .nx/migrate-runs
 .e2e/results/
-.e2e/cache/
 .e2e/sessions/
 .e2e/report.json
 .e2e/ai-trace.json

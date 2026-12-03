@@ -17,7 +17,13 @@ const WEB_PORT = process.env.WEB_PORT ?? "3000";
 
 export default {
   projectId: "gaia-web",
-  tests: ["tests/**/*.e2e.ts"],
+  // The dev-stack suite only. `tests/<suite>/` holds the specialized suites,
+  // each with its own e2e.<suite>.config.ts and stack.
+  tests: [
+    "tests/*.e2e.ts",
+    "tests/agent/**/*.e2e.ts",
+    "tests/flows/**/*.e2e.ts",
+  ],
   targets: [
     {
       name: "web",

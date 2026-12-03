@@ -198,6 +198,9 @@ jobs:
       # event payload names a stack's trunk — see scripts/ci/changes.sh), or
       # the commit a merge group was built on.
       base_ref: ${{ steps.base.outputs.base_ref }}
+      # Whether the deterministic e2e lane's paths changed (its own scope step
+      # below; the suite sits in no nx project, so `jobs` cannot carry it).
+      e2e_agentic: ${{ steps.e2e.outputs.run }}
       # What nx says this change reaches (changes.sh affected): every affected
       # task, as <project>:<target>; the ci.yml jobs with a check to run on this
       # event (each target's metadata.ci.job); and each such job's tasks.
@@ -253,6 +256,39 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: bash scripts/ci/changes.sh base
+
+      # The e2e suite lives in tests/ and its config at the root, in no nx
+      # project, so `nx affected` can never reach the e2e-agentic lane: a PR
+      # that only edits a spec would not run it. Gate on the paths that can
+      # change what it runs instead. The durable fix is a noop
+      # `ci:e2e-agentic` target in tools/ci/project.json naming these inputs,
+      # as `ci:web-bundle` does for web-build; this then becomes
+      # `contains(fromJSON(needs.detect.outputs.jobs), 'e2e-agentic')`.
+      - name: Scope the deterministic e2e lane
+        id: e2e
+        env:
+          GAIA_PR_BASE: ${{ steps.base.outputs.base_ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run=false
+          # stderr silenced: "no base" is the normal answer on a push or a
+          # dispatch, not a fault. The -n also covers it: an empty base must
+          # never reach the diff as "...HEAD", which resolves to HEAD and hides
+          # every change.
+          if base="$(bash scripts/ci/changes.sh base-rev 2>/dev/null)" && [ -n "$base" ]; then
+            changed="$(git diff --name-only --diff-filter=ACMR "${base}...HEAD")"
+            # The app under test, the API and shared libraries it drives, the
+            # sim stack that boots it, the suite and its config, and this lane's
+            # own workflow so a change to it runs on its own PR.
+            if grep -Eq '^(apps/web/|apps/api/|libs/shared/(ts|py)/|scripts/ci/sim-stack\.sh$|tools/llm-stub/|tests/|e2e\.config\.ts$|\.github/workflows/e2e-agentic\.yml$)' <<<"$changed"; then
+              run=true
+            fi
+          else
+            # No base in CI (push, dispatch): every lane scans the whole tree.
+            run=true
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
 
       - uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
         with:
@@ -1137,9 +1173,10 @@ jobs:
 
   # ── web-e2e-screen: the chat recorded at every DOM change, on the sim stack ─
   # The API, ARQ worker and web dev server against the scripted LLM stub
-  # (scripts/ci/sim-stack.sh), driven by web:e2e-screen. GitHub-hosted: the
-  # stack binds fixed ports and the dev user's Redis keys, which the box's
-  # shared services and parallel runners cannot give one job alone.
+  # (scripts/ci/sim-stack.sh), driven by the e2e screen family
+  # (`e2e run --tag screen`). GitHub-hosted: the stack binds fixed ports and
+  # the dev user's Redis keys, which the box's shared services and parallel
+  # runners cannot give one job alone.
   # Sharded, each shard on its own stack: one job ran the specs and the bot
   # scenarios back to back in ~33 min (12.7 + 12.5 of it the two suites, run
   # 45053628480), so it alone set every PR's time to green. A shard pays ~4 min
@@ -1163,7 +1200,7 @@ jobs:
       # gate counts, and each step's verdict is a sub-unit of it.
       LANE: ${{ github.job }}/shard-${{ matrix.shard }}
       SUITE: web:e2e-screen
-      SUITE_PATH: apps/web/
+      SUITE_PATH: tests/
     permissions:
       contents: read
     steps: &sim-e2e-steps
@@ -1171,9 +1208,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-python-test-env
-      - name: Install Chromium for Playwright
+      - name: Install the e2e browser
         if: env.SUITE == 'web:e2e-screen'
-        run: bash scripts/ci/browser.sh install-playwright
+        run: pnpm exec e2e-web install chromium --with-deps
       - name: Boot the sim stack
         env:
           OUT_DIR: ${{ env.SIM_STACK_LOGS }}
@@ -1196,8 +1233,9 @@ jobs:
         with:
           name: ${{ github.job }}-shard-${{ matrix.shard }}
           path: |
-            apps/web/test-results
-            apps/web/playwright-report
+            .e2e/results
+            .e2e/report.html
+            .e2e/report.json
             apps/bots/harness/test-results
             ${{ env.SIM_STACK_LOGS }}
           if-no-files-found: warn
@@ -1240,6 +1278,19 @@ jobs:
     permissions:
       contents: read
     steps: *sim-e2e-steps
+
+  # ── e2e-agentic: the deterministic suite, no model calls ─────────────────
+  # The e2e framework suite in tests/ against the same sim stack, gated on the
+  # paths detect's `Scope the deterministic e2e lane` step names (the suite is
+  # in no nx project, so `jobs` cannot select it). A verified master push skips
+  # it: the merge queue already ran it on this commit.
+  e2e-agentic:
+    needs: [detect]
+    if: ${{ !cancelled() && needs.detect.outputs.tier != 'verified' && needs.detect.outputs.e2e_agentic == 'true' }}
+    uses: ./.github/workflows/e2e-agentic.yml
+    permissions:
+      contents: read
+      pull-requests: write # the sticky PR comment from @e2e-dev/github
 
   # ── Coverage gate — wherever the whole suite runs, off the slices' path ───
   # A PR HAS NO COVERAGE GATE, deliberately: its slices run a test-impact
@@ -1582,6 +1633,7 @@ jobs:
       - selfhost-e2e
       - web-e2e-screen
       - bot-harness-e2e
+      - e2e-agentic
       # changelog-sync deliberately excluded: non-blocking, it opens a fix PR.
     # Required status check: it must report in seconds, so it rides the same
     # control-plane runner as the dispatcher, and it never waits on anything.
@@ -1625,7 +1677,7 @@ jobs:
           # the family the shards report under and how many detect planned, so
           # a shard cancelled before its upload cannot be spoken for by another.
           EXPECT: >-
-            select-runner@result-only=${{ needs.select-runner.result }},detect=${{ needs.detect.result }},probe@result-only=${{ needs.probe.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},lint-mixed=${{ needs.lint-mixed.result }},python-audit=${{ needs.python-audit.result }},ts-build-test=${{ needs.ts-build-test.result }},scan=${{ needs.scan.result }},obscura-bin=${{ needs.obscura-bin.result }},test-python=${{ needs.test-python.result }},test-python-engines@test-python/browser=${{ needs.test-python-engines.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*2=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*2=${{ needs.bot-harness-e2e.result }}
+            select-runner@result-only=${{ needs.select-runner.result }},detect=${{ needs.detect.result }},probe@result-only=${{ needs.probe.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},lint-mixed=${{ needs.lint-mixed.result }},python-audit=${{ needs.python-audit.result }},ts-build-test=${{ needs.ts-build-test.result }},scan=${{ needs.scan.result }},obscura-bin=${{ needs.obscura-bin.result }},test-python=${{ needs.test-python.result }},test-python-engines@test-python/browser=${{ needs.test-python-engines.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*2=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*2=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
         run: python3 scripts/ci/verdict.py consolidate "$RUNNER_TEMP/verdicts" --expect "$EXPECT" --out "$RUNNER_TEMP/gate-verdict"
       # Its own directory: the one above holds every lane's verdict, which this
       # job does not own.

@@ -108,14 +108,16 @@
     "e2e-screen": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "E2E_SIM=1 pnpm exec playwright test e2e/screen-",
-        "cwd": "{projectRoot}"
+        "command": "E2E_SIM=1 pnpm exec e2e run --tag screen",
+        "cwd": "{workspaceRoot}"
       },
       "cache": false,
       "inputs": [
         "default",
         "^production",
         "simStack",
+        "{workspaceRoot}/tests/**",
+        "{workspaceRoot}/e2e.config.ts",
         {
           "externalDependencies": []
         }

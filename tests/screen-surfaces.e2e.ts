@@ -1,18 +1,28 @@
-import { expect, type Page, type Request, test } from "@playwright/test";
-import { API_BASE_URL, devUser, SIM_ENABLED, sendMessage } from "./harness";
+import type { BrowserTab } from "@e2e-dev/web";
+import { test } from "@e2e-dev/web";
+import { expect } from "e2e";
+import {
+  API_BASE_URL,
+  devUser,
+  SIM_ENABLED,
+  sendMessage,
+  type View,
+} from "./support/harness";
 import {
   answerInEach,
   askBefore,
   conversationIdOf,
   seedInAppNotification,
-} from "./screen-fixtures";
+} from "./support/screen-fixtures";
 import {
+  captureErrors,
   currentScreen,
   expectScreenOnlyGrew,
+  pageErrors,
   recordScreen,
   type ScreenItem,
   settledScreen,
-} from "./screen-timeline";
+} from "./support/screen-timeline";
 
 /**
  * Every surface that shows a conversation item outside the chat (pins, search,
@@ -27,16 +37,18 @@ const CONVERSATION_URL = /\/c\/[0-9a-f-]{36}/;
 const marker = (name: string) => `${name}${Date.now().toString(36)}`;
 
 async function chatTurn(
-  page: Page,
+  view: View,
   text: string,
   lastLine: string,
 ): Promise<ScreenItem[]> {
-  await recordScreen(page);
-  await page.goto("/c");
-  await sendMessage(page, text);
-  await expect(page).toHaveURL(CONVERSATION_URL, { timeout: TURN_MS });
-  const live = await settledScreen(page, lastLine, TURN_MS);
-  await expectScreenOnlyGrew(page);
+  await recordScreen(view);
+  await view.app.open("/c");
+  await sendMessage(view, text);
+  await expect(view.browser).toHaveURL(CONVERSATION_URL, {
+    timeout: TURN_MS,
+  });
+  const live = await settledScreen(view, lastLine, TURN_MS);
+  await expectScreenOnlyGrew(view);
   return live;
 }
 
@@ -50,32 +62,37 @@ const replyTo = (live: ScreenItem[], line: string): ScreenItem => {
 };
 
 /** The unread count beside the header's notification bell. */
-function unreadBadge(page: Page): Promise<number> {
-  return page.evaluate(() => {
+async function unreadBadge(view: View, tab?: BrowserTab): Promise<number> {
+  if (tab) await tab.activate();
+  return view.browser.evaluate(() => {
     const bell = document.querySelector('[aria-label="Notifications"]');
     return Number(bell?.textContent?.replace(/\D/g, "") || 0);
   });
 }
 
-test.describe("screen surfaces", () => {
-  test.skip(
-    !SIM_ENABLED,
-    "Requires the sim stack (`mise dev --sim`, E2E_SIM=1).",
-  );
-  test.setTimeout(4 * TURN_MS);
+test.describe("screen surfaces", {
+  tags: ["screen"],
+  skip: SIM_ENABLED
+    ? false
+    : "Requires the sim stack (`mise dev --sim`, E2E_SIM=1).",
+  timeout: 4 * TURN_MS,
+}, () => {
   test.beforeEach(async () => askBefore([]));
 
   test("a pinned reply on the pins page reads exactly as the chat item", async ({
-    page,
+    app,
+    screen,
+    browser,
   }) => {
+    const view = { app, screen, browser };
     const word = marker("pinme");
     const live = await chatTurn(
-      page,
+      view,
       `pin this [[say:${word} is pinned.]]`,
       `${word} is pinned.`,
     );
     const reply = replyTo(live, `${word} is pinned.`);
-    const conversationId = conversationIdOf(page.url());
+    const conversationId = conversationIdOf(await browser.url());
     const pinned = await fetch(
       `${API_BASE_URL}/conversations/${conversationId}/messages/${reply.id}/pin`,
       {
@@ -86,17 +103,20 @@ test.describe("screen surfaces", () => {
     );
     expect(pinned.ok, await pinned.text()).toBe(true);
 
-    await page.goto("/pins");
-    // The sidebar links the conversation under the same words; the pin card links the reply.
-    const card = page.locator(`a[href*="messageId=${reply.id}"]`);
+    await app.open("/pins");
+    // Screen item ids repeat across conversations (`1.1:reply`), so the card
+    // that links this reply is the one that also names this conversation.
+    const card = browser.locator(
+      `a[href*="messageId=${reply.id}"][href*="/c/${conversationId}"]`,
+    );
     await expect(card).toHaveCount(1, { timeout: TURN_MS });
     await expect(card).toContainText(reply.text);
     await card.click();
-    await expect(page).toHaveURL(new RegExp(`/c/${conversationId}`));
+    await expect(browser).toHaveURL(new RegExp(`/c/${conversationId}`));
     await expect
       .poll(
         async () =>
-          (await currentScreen(page)).find((i) => i.id === reply.id)?.text,
+          (await currentScreen(view)).find((i) => i.id === reply.id)?.text,
         {
           timeout: TURN_MS,
         },
@@ -104,16 +124,21 @@ test.describe("screen surfaces", () => {
       .toBe(reply.text);
   });
 
-  test("a search hit is the chat item it names", async ({ page }) => {
+  test("a search hit is the chat item it names", async ({
+    app,
+    screen,
+    browser,
+  }) => {
+    const view = { app, screen, browser };
     const word = marker("findme");
     const live = await chatTurn(
-      page,
+      view,
       `remember ${word} [[say:Noted.]]`,
       "Noted.",
     );
     const asked = live.find((i) => i.kind === "user");
     if (!asked) throw new Error("no user item");
-    const conversationId = conversationIdOf(page.url());
+    const conversationId = conversationIdOf(await browser.url());
 
     const response = await fetch(`${API_BASE_URL}/search?query=${word}`);
     expect(response.ok).toBe(true);
@@ -124,22 +149,24 @@ test.describe("screen surfaces", () => {
       [conversationId, asked.id],
     ]);
 
-    await page.goto("/c");
+    await app.open("/c");
     // The command menu is a lazy chunk; a click before it loads opens nothing.
-    const searchBox = page.getByPlaceholder("Search or run a command...");
+    const searchBox = screen.getByPlaceholder("Search or run a command...", {
+      exact: false,
+    });
     await expect(async () => {
-      await page.getByRole("button", { name: "Search", exact: true }).click();
+      await screen.getByRole("button", { name: "Search", exact: true }).click();
       await expect(searchBox).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: TURN_MS });
     await searchBox.fill(word);
-    const hit = page.getByRole("option").filter({ hasText: word });
+    const hit = screen.getByRole("option").filter({ hasText: word });
     await expect(hit).toHaveCount(1, { timeout: TURN_MS });
     await hit.click();
-    await expect(page).toHaveURL(new RegExp(`/c/${conversationId}`));
+    await expect(browser).toHaveURL(new RegExp(`/c/${conversationId}`));
     await expect
       .poll(
         async () =>
-          (await currentScreen(page)).find((i) => i.id === asked.id)?.text,
+          (await currentScreen(view)).find((i) => i.id === asked.id)?.text,
         {
           timeout: TURN_MS,
         },
@@ -148,39 +175,41 @@ test.describe("screen surfaces", () => {
   });
 
   test("the conversation list shows a new message without polling", async ({
-    page,
+    app,
+    screen,
+    browser,
   }) => {
-    const listReads: Request[] = [];
-    page.on("request", (request) => {
-      if (
-        /\/api\/v1\/conversations(\?|$)/.test(request.url()) &&
-        request.method() === "GET"
-      ) {
-        listReads.push(request);
-      }
-    });
+    const view = { app, screen, browser };
+    const listReads: string[] = [];
+    await browser.route(
+      { method: "GET", url: /\/api\/v1\/conversations(\?|$)/ },
+      async (route) => {
+        listReads.push(route.request.url);
+        await route.fallback();
+      },
+    );
     const word = marker("listed");
-    await recordScreen(page);
-    await page.goto("/c");
+    await recordScreen(view);
+    await app.open("/c");
     await expect(
-      page.getByRole("link", { name: "Create new chat" }),
+      screen.getByRole("link", { name: "Create new chat", exact: false }),
     ).toBeVisible({
       timeout: TURN_MS,
     });
-    await sendMessage(page, `${word} [[say:Listed.]]`);
-    await expect(page).toHaveURL(CONVERSATION_URL, { timeout: TURN_MS });
-    const conversationId = conversationIdOf(page.url());
-    const row = page.locator(`a[href$="/c/${conversationId}"]`);
+    await sendMessage(view, `${word} [[say:Listed.]]`);
+    await expect(browser).toHaveURL(CONVERSATION_URL, { timeout: TURN_MS });
+    const conversationId = conversationIdOf(await browser.url());
+    const row = browser.locator(`a[href$="/c/${conversationId}"]`);
     await expect(
       row.first(),
       "the new conversation joins the list",
     ).toBeVisible({
       timeout: TURN_MS,
     });
-    await settledScreen(page, "Listed.", TURN_MS);
+    await settledScreen(view, "Listed.", TURN_MS);
     // An idle page that re-reads the list is polling; hold still long enough to see one.
     const readsWhenIdle = listReads.length;
-    await page.waitForTimeout(20_000);
+    await new Promise((resolve) => setTimeout(resolve, 20_000));
     expect(listReads.length - readsWhenIdle, "an idle list does not poll").toBe(
       0,
     );
@@ -188,40 +217,47 @@ test.describe("screen surfaces", () => {
 
   // Every load used to log "Maximum update depth exceeded" once ~26 cached conversations synced at once.
   test("a page load that syncs many changed conversations lists them without a render loop", async ({
-    page,
+    app,
+    screen,
+    browser,
   }) => {
+    const view = { app, screen, browser };
     const ids = Array.from({ length: 30 }, () => crypto.randomUUID());
     await answerInEach(ids, marker("cached"));
     const syncs: number[] = [];
-    page.on("response", (response) => {
-      if (response.url().endsWith("/conversations/batch-sync"))
-        syncs.push(response.status());
+    await browser.route(/\/conversations\/batch-sync$/, async (route) => {
+      const response = await route.fetch();
+      syncs.push(response.status);
+      await route.fulfill({
+        status: response.status,
+        headers: response.headers,
+        body: await response.body(),
+      });
     });
-    const newest = page.locator(`a[href$="/c/${ids[ids.length - 1]}"]`).first();
-    await page.goto("/c");
+    const newest = browser
+      .locator(`a[href$="/c/${ids[ids.length - 1]}"]`)
+      .first();
+    await app.open("/c");
     await expect(newest, "the conversations are listed").toBeVisible({
       timeout: TURN_MS,
     });
     // Each conversation changes while the page is away; the next load syncs all of them.
-    await page.goto("about:blank");
+    await app.open(new URL(API_BASE_URL).origin);
     await answerInEach(ids, marker("changed"));
-    const errors: string[] = [];
-    page.on("console", (message) => {
-      if (message.type() === "error") errors.push(message.text());
-    });
-    page.on("pageerror", (error) => errors.push(error.message));
+    await captureErrors(view);
     const syncsBefore = syncs.length;
-    await page.goto("/c");
+    await app.open("/c");
     await expect(newest).toBeVisible({ timeout: TURN_MS });
     await expect
       .poll(() => syncs.length, { timeout: TURN_MS })
       .toBeGreaterThan(syncsBefore);
     // Let the sync land in the store before reading the console.
-    await page.waitForTimeout(5_000);
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
     expect(
       syncs.filter((status) => status !== 200),
       "every sync answered",
     ).toEqual([]);
+    const errors = await pageErrors(view);
     expect(
       errors.filter((error) => /Maximum update depth/.test(error)),
       "no render loop on load",
@@ -229,25 +265,35 @@ test.describe("screen surfaces", () => {
   });
 
   test("reading a notification in one tab clears it in the other", async ({
+    app,
+    screen,
     browser,
   }) => {
-    const first = await (await browser.newContext()).newPage();
-    const second = await (await browser.newContext()).newPage();
+    const view = { app, screen, browser };
     seedInAppNotification(devUser(), marker("notify"));
-    await first.goto("/c");
-    await second.goto("/c");
+    await app.open("/c");
+    const firstTab = browser.tabs()[0];
+    const secondTab = await browser.newTab();
+    await app.open("/c");
     await expect
-      .poll(() => unreadBadge(first), { timeout: TURN_MS })
+      .poll(() => unreadBadge(view, firstTab), { timeout: TURN_MS })
       .toBeGreaterThan(0);
     await expect
-      .poll(() => unreadBadge(second), { timeout: TURN_MS })
+      .poll(() => unreadBadge(view, secondTab), { timeout: TURN_MS })
       .toBeGreaterThan(0);
 
-    await first.getByRole("button", { name: "Notifications" }).click();
-    await first.getByRole("button", { name: "Mark all as read" }).click();
-    await expect.poll(() => unreadBadge(first), { timeout: TURN_MS }).toBe(0);
+    await firstTab.activate();
+    await screen
+      .getByRole("button", { name: "Notifications", exact: false })
+      .click();
+    await screen
+      .getByRole("button", { name: "Mark all as read", exact: false })
+      .click();
     await expect
-      .poll(() => unreadBadge(second), {
+      .poll(() => unreadBadge(view, firstTab), { timeout: TURN_MS })
+      .toBe(0);
+    await expect
+      .poll(() => unreadBadge(view, secondTab), {
         timeout: TURN_MS,
         message: "the other tab clears live",
       })
@@ -255,36 +301,55 @@ test.describe("screen surfaces", () => {
   });
 
   test("a todo created in chat shows its workflow generation outcome live", async ({
-    page,
+    app,
+    screen,
+    browser,
   }) => {
+    const view = { app, screen, browser };
     const title = marker("wf");
     await chatTurn(
-      page,
+      view,
       `[[tool:create_todo {"title":"${title}"}]] [[say:Todo made.]]`,
       "Todo made.",
     );
-    await page.goto("/todos");
-    await page.getByRole("button", { name: `Open todo ${title}` }).click();
+    await app.open("/todos");
+    await screen
+      .getByRole("button", { name: `Open todo ${title}`, exact: false })
+      .click();
     await expect(
-      page.getByRole("heading", { level: 1, name: title }),
+      screen.getByRole("heading", {
+        level: 1,
+        name: title,
+        exact: false,
+      }),
     ).toBeVisible({
       timeout: TURN_MS,
     });
-    await expect(page.getByText("Suggested Workflow")).toBeVisible({
+    await expect(
+      screen.getByText("Suggested Workflow", { exact: false }),
+    ).toBeVisible({
       timeout: TURN_MS,
     });
-    await page.getByRole("button", { name: "Generate Workflow" }).click();
-    await expect(page.getByText("Generating...")).toBeVisible({
+    await screen
+      .getByRole("button", { name: "Generate Workflow", exact: false })
+      .click();
+    await expect(
+      screen.getByText("Generating...", { exact: false }),
+    ).toBeVisible({
       timeout: TURN_MS,
     });
     // The scripted model cannot write a GeneratedWorkflow, so generation ends failed
     // under sim; what this pins is that the worker's outcome reaches the open page live.
     await expect(
-      page
+      screen
         .getByRole("button", { name: "Regenerate", exact: true })
-        .or(page.getByText("Generation failed. Try again?")),
+        .or(
+          screen.getByText("Generation failed. Try again?", { exact: false }),
+        ),
       "the generation outcome is pushed to the open todo",
     ).toBeVisible({ timeout: TURN_MS });
-    await expect(page.getByText("Generating...")).toHaveCount(0);
+    await expect(
+      screen.getByText("Generating...", { exact: false }),
+    ).toHaveCount(0);
   });
 });

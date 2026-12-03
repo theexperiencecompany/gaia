@@ -13,11 +13,7 @@ The split matters:
 | Agent goal | `agent.act` | first run, then replay | authoring and self-healing |
 | Agent judgment | `agent.assert`, `waitFor`, `extract` | always | local checks, not the gate |
 
-**CI runs locator tests only** (`--exclude-tag agent --strict-cache`). Agent
-steps are an authoring tool: run them locally with a model, commit the recording
-from `.e2e/cache`, and CI replays it with zero model calls. That is the same
-deterministic release gate as `apps/web/playwright.config.ts`, with the option to
-let an agent absorb UI churn while you write the test.
+**CI runs the deterministic suite and the committed agent recording** (`--strict-cache`). A recorded `agent.act` step replays with zero model calls; a stale recording fails loudly instead of calling a model. Author new agent flows locally with a model, commit the recording from `.e2e/cache`, and CI replays it. That is the same deterministic release gate as the Playwright suite, with the option to let an agent absorb UI churn while you write the test.
 
 ## Run it
 
@@ -32,16 +28,16 @@ mise dev --agent   # dev auth bypass + the real app LLM
 Then:
 
 ```bash
-mise run e2e:agentic          # every test (agent-tagged ones need a model)
-mise run e2e:agentic:agent    # only agent-authored flows
+mise run e2e:agentic          # the deterministic gate (the agent flow replays)
+mise run e2e:agentic:agent    # record or refresh the agent flow's cache
 pnpm exec e2e run tests/smoke.e2e.ts
 pnpm exec e2e list
 pnpm exec e2e explore 'explore /todos like a first-time user'
 ```
 
 The suite reads `.env.worktree`, so it talks to this worktree's web and API
-ports. Seeded data: run `SEED_TODOS=5 SEED_POSTMARKS=0 mise run seed` (the sim
-stack seeds the user but not todos).
+ports. Every test creates the data it needs through the shared fixtures, so
+there is no seed step beyond the dev user the stack mints.
 
 `SEED_POSTMARKS=0` is required locally: the dev seed's 12 postmarks create a
 short link, which 503s without the R2 link bucket.
@@ -78,33 +74,39 @@ works; `gpt-6-luna` and `kimi-k3` are good alternatives.
 1. `mise dev --sim` (or `--agent`).
 2. `mise run e2e:agentic:agent` — the step runs live, the test ends with a
    locator assertion, and the actions are written to `.e2e/cache/`.
-3. Remove the `agent` tag from the test.
-4. `pnpm exec e2e cache ls`, review the recording (typed values are stored
+3. `pnpm exec e2e cache ls`, review the recording (typed values are stored
    verbatim), then commit `.e2e/cache/`.
-5. CI replays it under `--strict-cache`: zero model calls, and a stale
+4. CI replays it under `--strict-cache`: zero model calls, and a stale
    recording fails loudly instead of silently calling a model.
 
-Keep agent steps narrow (one goal, one screen). A recording that captures a
-transient toast or a changing count hands off to the agent on replay
-(`end-mismatch`); the fix is to split the goal, not to widen the cache.
+Keep agent steps narrow. Do not put the dialog open or the submit inside
+`agent.act`: the open hides the list, and the changing "N tasks" label becomes a
+strict end anchor that can never replay. The recording should end on a stable
+screen. A recording that captures a transient toast or a count hands off on
+replay (`end-mismatch`); split the goal instead of widening the cache.
 
 ## Layout
 
 ```
 e2e.config.ts            targets, model, timeouts (one worker: shared dev user)
-tests/smoke.e2e.ts       locator-only app shell + viewport
-tests/todos.e2e.ts       locator-only seeded list
-tests/agent/*.e2e.ts     agent-authored flows, tag: agent
-tests/support/model.ts   OpenCode Go model
+tests/smoke.e2e.ts       locator-only app shell, routes + HTTP status, viewport
+tests/todos.e2e.ts       seeded list, delete with neighbor, filtered views
+tests/fixtures.e2e.ts    proves the shared todo fixture
+tests/screen-*.e2e.ts    the chat timeline family (E2E_SIM=1)
+tests/flows/*.e2e.ts     workflows, calendar, settings
+tests/agent/*.e2e.ts     the agent-authored flow and its committed replay
+tests/support/           fixtures, chat harness, timeline, model
+e2e.{parity,worker,visual,selfhost}.config.ts  the specialized stacks
 ```
 
 ## CI
 
 `.github/workflows/e2e-agentic.yml` boots the sim stack with
-`scripts/ci/sim-stack.sh`, seeds the todo list, installs e2e's pinned Chromium,
-and runs `pnpm exec e2e run --exclude-tag agent --strict-cache`. It needs no
-model secret. Reports land in `.e2e/report.json`, `.e2e/junit.xml`,
-`.e2e/report.html`, and `.e2e/results/`.
+`scripts/ci/sim-stack.sh` (`E2E_SIM=1`), installs e2e's
+pinned Chromium, and runs `pnpm exec e2e run --strict-cache`. It needs no
+model secret: the committed agent recording replays with zero calls. Reports
+land in `.e2e/report.json`, `.e2e/junit.xml`, `.e2e/report.html`, and
+`.e2e/results/`.
 
 ## Migrating the Playwright suite
 
@@ -115,7 +117,7 @@ collide), so a spec moves only after it is green in Playwright.
 
 | Playwright config | Tests | Decision |
 | --- | ---: | --- |
-| `playwright.config.ts` (dev stack) | 52 | move the green flows; see below |
+| `playwright.config.ts` (dev stack) | 52 | **moved**: 32 screen + 12 shell/todos + 5 flows; 2 stale specs deleted |
 | `playwright.selfhost.config.ts` | 7 | stays: `gaia up` infrastructure journey |
 | `playwright.worker.config.ts` | 3 | stays: built-worker output |
 | `playwright.visual.config.ts` | 20 | stays: pixel baselines on the built worker |
@@ -126,14 +128,14 @@ Dev-stack breakdown and status on this branch:
 | Spec | Tests | Status | Decision |
 | --- | ---: | --- | --- |
 | `app-shell.spec.ts` | 6 | green | **moved** to `tests/smoke.e2e.ts` |
-| `smoke.spec.ts` | 3 | green | **moved** (`/c`, composer); the sim-chat test stays until the chat stack is ported |
-| `todos.spec.ts` | 3 | green | **moved** (seeded list); the filtered-view tests move next |
-| `harness.spec.ts` | 6 | green | move to **vitest**: it tests DOM helpers, not the app |
-| `connect-link.spec.ts` | 1 | **red today** (preview returns `invalid_or_expired_link`) | fix the test/fixture first |
-| `integration-tool-chips.spec.ts` | 1 | **red today** | fix first; it is a computed-style check, not a user flow |
-| `screen-over-time.spec.ts` | 22 | heavy sim stack | later: needs the `page.evaluate` recorders ported |
-| `screen-during-work.spec.ts` | 4 | heavy sim stack | later, same |
-| `screen-surfaces.spec.ts` | 6 | heavy sim stack | later, same |
+| `smoke.spec.ts` | 3 | green | **moved** (`/c`, composer); the scripted chat is covered by `screen-over-time.e2e.ts` |
+| `todos.spec.ts` | 3 | green | **moved**: create-render-delete through the shared fixture, plus `/todos/completed` and `/todos/today` |
+| `harness.spec.ts` | 6 | green | **moved**: the 5 timing rules live in `conversationObservation.test.ts` (vitest); the DOM-only bubble helper test was dropped because the screen suite reads real bubbles |
+| `connect-link.spec.ts` | 1 | **red today** (preview returns `invalid_or_expired_link`) | **deleted**: stale. The single-use code rule is covered by `test_connect_link_service.py`; the page needs a valid-code fixture before it earns an e2e test |
+| `integration-tool-chips.spec.ts` | 1 | **red today** | **deleted**: stale. It asserts v2 computed styles that the v3 chip migration replaced; the parity harness owns style drift |
+| `screen-over-time.spec.ts` | 22 | sim stack | **moved**: `tests/screen-over-time.e2e.ts`, 22/22 in 4m20s |
+| `screen-during-work.spec.ts` | 4 | sim stack | **moved**: `tests/screen-during-work.e2e.ts`, 4/4 in 1m39s |
+| `screen-surfaces.spec.ts` | 6 | sim stack | **moved**: `tests/screen-surfaces.e2e.ts`, 6/6 in 1m30s |
 
 What does not move, and why:
 
@@ -145,6 +147,25 @@ What does not move, and why:
 - **Harness helpers**: pure DOM logic belongs in vitest, where it runs in
   milliseconds.
 - **Red specs**: never port a test that fails today; porting hides the bug.
+
+## New flows (no Playwright equivalent)
+
+These earn their place by pinning a real regression, not by mirroring a route.
+
+| Flow | Test | Why it matters |
+| --- | --- | --- |
+| Workflows | create, wait for the card, reload, assert it survives; cleanup | the create path and list persistence |
+| Workflows | run a one-step workflow, assert the scripted reply and title in chat | the run hand-off into chat |
+| Settings | toggle an experimental flag, reload, assert it stuck; restore | settings persistence |
+| Onboarding | mint a fresh user, answer the three questions, poll the saved profile; delete the user | the onboarding answers reach the server |
+| Briefings | open the newest brief from the archive, then its `/brief/<id>` page | the flagship brief archive and shareable page |
+| Instructions | save a custom instruction, reload, assert it stuck; restore | instructions shape every reply |
+| Memory | add a memory, reload, assert it stuck, then forget it | GAIA's core promise is that it remembers |
+| Calendar | **blocked**: the app calls `notFound()`, `/calendar` is a 404 | remove from `MAIN_ROUTES`; add a test when the page ships |
+| Checkout | **blocked**: `GET /payments/plans` returns `[]`, no Dodo keys | add a completion test when billing is enabled |
+
+The sim stub cannot satisfy `GeneratedWorkflow.steps`, so the create test pins
+create and persistence only, not step generation.
 
 ## Cost and time (measured on a warm stack)
 
