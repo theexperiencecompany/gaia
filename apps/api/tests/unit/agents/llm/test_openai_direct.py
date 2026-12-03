@@ -8,6 +8,7 @@ import json
 import httpx
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 from pydantic import SecretStr
+import pytest
 
 from app.agents.llm.openai_direct import ChatOpenAIDirect
 from app.models.conversation_frame_models import MessageBoundaryEvent, ResponseEvent, StreamPayload
@@ -51,6 +52,17 @@ def test_a_reasoning_request_goes_to_responses_without_the_chat_settings() -> No
     assert payload["max_output_tokens"] == 64_000
     assert "temperature" not in payload
     assert "reasoning_effort" not in payload
+
+
+@pytest.mark.parametrize("reasoning", [None, {"effort": "medium"}])
+def test_openai_stores_no_request_and_thinking_replays_without_storage(
+    reasoning: dict[str, str] | None,
+) -> None:
+    """Comms and every agent lane: OpenAI keeps nothing, so earlier reasoning travels encrypted."""
+    payload = _payload(_client(reasoning))
+
+    assert payload["store"] is False
+    assert payload["include"] == ["reasoning.encrypted_content"]
 
 
 def test_call_arguments_reach_the_request() -> None:

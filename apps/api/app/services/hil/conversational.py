@@ -1,24 +1,23 @@
-"""Resolve pending HIL approvals from a bot user's next chat reply.
+"""Resolve pending HIL approvals from a bot user's next chat reply; web uses the decision endpoint.
 
-BUTTON-LESS CHANNELS ONLY: the conversation step's approval replies
-(HilApprovalReplies) invoke this for messaging-platform bots alone;
-web/mobile/desktop resolve via POST /approvals/{id}/decision instead.
-
-A reply approves (a yes with a change approves with the change as feedback, so
-the work makes the call again with it), denies, or is a new request (the approvals stay pending and the
-message runs). Several pending approvals decide per item: unnamed items deny on
-an exclusive reply and stay pending on a partial one. A reply in the prompt's own
-grammar ("yes", "no", "yes 1 and 3") decides with no model (reply_grammar.py);
-anything else goes to JEV (jev_reply.py). Fails safe: a classifier error leaves
-the approvals pending and the message runs as a new one, never approves.
+A reply approves (a change rides as feedback), denies, or is a new request that runs while
+the approvals stay pending. A reply in the prompt's grammar ("yes", "no", "yes 1 and 3")
+decides with no model (reply_grammar.py); anything else goes to JEV, and a classifier error
+leaves everything pending. A separate-turn consent never reaches JEV: only a plain reply as
+the very next message, inside CONSENT_REPLY_WINDOW and naming it when several wait, answers
+it, and any other message lapses it, so a forwarded or pasted "stop asking" never consents.
 """
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import assert_never
 
 from app.constants.hil import (
+    CONSENT_LAPSED_FEEDBACK,
+    CONSENT_REPLY_WINDOW,
     HIL_CLASSIFIER_HISTORY_TURNS,
+    SEPARATE_TURN_CONSENT_TOOLS,
     ApprovalDecision,
     ReplyChoice,
 )
@@ -92,6 +91,21 @@ async def resolve_pending_from_message(
     when the reply is a new request (they stay pending); None when it decided nothing.
     """
     pending = await pending_approvals(conversation_id, user_id)
+    consents = [item for item in pending if item.row.tool_name in SEPARATE_TURN_CONSENT_TOOLS]
+    if consents:
+        plain = read_plain_reply(message, {item.number for item in pending})
+        if plain is not None:
+            return await _apply_decisions(pending, user_id, _consent_decisions(plain, pending))
+        # Anything but a plain answer lapses the question; the message runs as a new one.
+        await _apply_decisions(
+            consents,
+            user_id,
+            [
+                BatchItemDecision(index=place, action="deny", feedback=CONSENT_LAPSED_FEEDBACK)
+                for place in range(1, len(consents) + 1)
+            ],
+        )
+        pending = [item for item in pending if item not in consents]
     if not pending:
         return None
     if len(pending) == 1:
@@ -144,6 +158,24 @@ async def _resolve_batch(
             return ApprovalReplyOutcome(action="unrelated")
         decisions = result.decisions
     return await _apply_decisions(pending, user_id, decisions)
+
+
+def _consent_decisions(
+    plain: PlainReply, pending: list[PendingApproval]
+) -> list[BatchItemDecision]:
+    """Apply a plain reply; a consent it does not name while others wait, or one past its window, lapses."""
+    now = datetime.now(UTC)
+    decisions = _plain_decisions(plain, pending)
+    for decision in decisions:
+        row = pending[decision.index - 1].row
+        if row.tool_name not in SEPARATE_TURN_CONSENT_TOOLS:
+            continue
+        named = pending[decision.index - 1].number in plain.items or len(pending) == 1
+        asked = row.created_at
+        fresh = asked is not None and now - asked <= CONSENT_REPLY_WINDOW
+        if decision.action == "approve" and not (named and fresh):
+            decision.action, decision.feedback = "deny", CONSENT_LAPSED_FEEDBACK
+    return decisions
 
 
 def _plain_decisions(plain: PlainReply, pending: list[PendingApproval]) -> list[BatchItemDecision]:

@@ -3951,14 +3951,14 @@
       "class": "HilDecisionSubmitted",
       "owner": "server",
       "domain": "hil",
-      "description": "A gated call was decided: a committed ledger decision, or one approved with no card (auto mode's judge, or the user's own words this turn).",
+      "description": "A gated call was decided: a committed ledger decision, or auto mode's judge settling it with no card.",
       "previous_names": [],
       "budget_per_user_day": 10,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A gated call was decided: a committed ledger decision, or one approved with no card (auto mode's judge, or the user's own words this turn).",
+        "description": "A gated call was decided: a committed ledger decision, or auto mode's judge settling it with no card.",
         "properties": {
           "decision": {
             "enum": [

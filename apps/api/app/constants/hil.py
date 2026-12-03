@@ -345,8 +345,19 @@ STANDING_PERMISSION_SAVED = (
     "Standing permission {id} saved: {covers} runs without asking {where}. Confirm it to the "
     "user in one line and tell them to say 'ask me again' to undo it."
 )
-#: The fewest words a user's same-turn consent quotes: a bare "yes" or "ok" consents to nothing named.
-CONSENT_MIN_WORDS = 3
+#: The tools whose yes must be the user's own next message, never text a run can carry in:
+#: a forwarded email or a pasted page can say "stop asking", and a button-less reply is all
+#: that separates the user from it. A card's button still decides them.
+SEPARATE_TURN_CONSENT_TOOLS: Final[frozenset[str]] = frozenset(
+    {GRANT_STANDING_PERMISSION_TOOL, REVOKE_STANDING_PERMISSION_TOOL, UPDATE_USER_INSTRUCTIONS_TOOL}
+)
+#: How long a separate-turn consent question waits for its typed yes.
+CONSENT_REPLY_WINDOW = timedelta(minutes=10)
+#: The reason a separate-turn consent question lapsed, told to the work that asked it.
+CONSENT_LAPSED_FEEDBACK = (
+    "Not confirmed: the user's next message was not a plain yes to this question, so nothing "
+    "changed. Ask again only if they still want it."
+)
 
 #: GAIA's own tools that ask in every HIL mode, past any per-tool override and with nothing
 #: else readable: each changes what the agent may do later or what the user's account is,

@@ -90,7 +90,6 @@ from app.services.hil.prompts import (
     READ_ONLY_REFUSAL_TEMPLATE,
 )
 from app.services.hil.read_only import is_read_only
-from app.services.hil.said_this_turn import said_this_turn
 from app.services.hil.standing_permissions import permissions_reaching
 from app.services.hil.tool_key import hil_tool_key, mcp_tool_identity
 from app.services.hil.utils import (
@@ -111,11 +110,7 @@ from app.services.user_instructions_service import get_all_instructions
 from app.utils.general_utils import clip_text
 from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
-from shared.py.analytics.catalog.hil import (
-    HilDecisionSubmitted,
-    HilDecisionVia,
-    HilStandingScope,
-)
+from shared.py.analytics.catalog.hil import HilDecisionSubmitted, HilStandingScope
 from shared.py.approvals import ApprovalOutcome
 from shared.py.wide_events import log
 
@@ -201,8 +196,6 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
 
     if policy == "allow":
         return None
-    if policy == "ask" and await _consented_in_words(context, call):
-        return None
     if configurable.get("read_only"):
         log.info(
             f"{LogTag.HIL} Read-only run refused a call that needs approval",
@@ -213,54 +206,6 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
             call, READ_ONLY_GATED_REFUSAL_TEMPLATE.format(tool=call.name), "denied"
         )
     return await _decide_ledger(request, context, call, policy)
-
-
-async def _consented_in_words(context: GateContext, call: GatedCall) -> bool:
-    """Return whether the user's own words this turn consent to the call; unreadable, it asks."""
-    try:
-        consented = await said_this_turn(
-            call.name,
-            call.args,
-            user_id=context.user_id,
-            conversation_id=context.conversation_id,
-            stream_id=context.stream_id,
-        )
-    except Exception as e:  # an approval gate must fail closed: the call gets its card
-        log.warning(
-            f"{LogTag.HIL} same-turn consent unreadable; asking",
-            tool_name=call.name,
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        return False
-    if consented:
-        log.audit(
-            "gated call consented in the user's own words",
-            actor=context.user_id,
-            tool_name=call.name,
-        )
-        _capture_approved_without_card(context.user_id, call.name, "chat")
-    return consented
-
-
-def _capture_approved_without_card(
-    user_id: str,
-    tool_name: str,
-    via: HilDecisionVia,
-    standing_scope: PermissionScope | None = None,
-) -> None:
-    """Record a gated call approved with no card and no ledger row: this event is its only record."""
-    capture(
-        UserId(user_id),
-        HilDecisionSubmitted(
-            decision=ApprovalOutcome.APPROVED,
-            tool_name=tool_name,
-            via=via,
-            standing_scope=None
-            if standing_scope is None
-            else _STANDING_SCOPE_EVENT[standing_scope],
-        ),
-    )
 
 
 async def _decide_ledger(
@@ -561,7 +506,18 @@ async def _judge(
         ),
     )
     if decision.outcome == "accept":
-        _capture_approved_without_card(context.user_id, call.name, "auto", decision.standing_scope)
+        # An auto-run call has no card and no ledger row; this is its only record.
+        capture(
+            UserId(context.user_id),
+            HilDecisionSubmitted(
+                decision=ApprovalOutcome.APPROVED,
+                tool_name=call.name,
+                via="auto",
+                standing_scope=None
+                if decision.standing_scope is None
+                else _STANDING_SCOPE_EVENT[decision.standing_scope],
+            ),
+        )
     return decision
 
 

@@ -26814,7 +26814,7 @@
         "type": "object"
       },
       "StandingPermission": {
-        "description": "A permission the user granted, on a card or in their own words, to run calls without asking.\n\nTASK reaches only runs of todo_id; APP reaches every run. It names one tool or one\nintegration. grant is the user's words, the only text the judge reads to match a call.",
+        "description": "A permission the user granted, on a card or by a plain yes as their next message, to run calls without asking.\n\nTASK reaches only runs of todo_id; APP reaches every run. It names one tool or one\nintegration. grant is the user's words, the only text the judge reads to match a call.",
         "properties": {
           "grant": {
             "maxLength": 500,

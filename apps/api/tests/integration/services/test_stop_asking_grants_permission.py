@@ -1,8 +1,8 @@
-"""A user's "stop asking" turn stores a standing permission with no card, and the next such call runs.
+"""A user's "stop asking" asks one question; their yes stores the permission, and the next such call runs.
 
-Real gate, consent check, grant tool, permissions service and HIL preferences over the
-in-memory conversation log; the user store, the tool catalog and the intent judge's model
-are the seams.
+Real gate, grant tool, permissions service and HIL preferences over the in-memory
+conversation log; the user store, the tool catalog and the intent judge's model are the
+seams. Which reply answers the question is hil.conversational's, tested there.
 """
 
 from collections.abc import Iterator
@@ -18,7 +18,7 @@ from tests.unit.services.hil.conftest import make_request
 
 from app.agents.tools import account_tools
 from app.constants.chat import ConversationSource
-from app.constants.hil import GRANT_STANDING_PERMISSION_TOOL, PermissionScope
+from app.constants.hil import GRANT_STANDING_PERMISSION_TOOL, HIL_STATUS_KWARG, PermissionScope
 from app.models.conversation_log_models import UserMessage, WorkStarted
 from app.models.hil_models import StandingPermission
 from app.services.conversation.log import accept
@@ -42,8 +42,11 @@ class UserStore:
         held = [p.model_dump(mode="json") for p in self.permissions]
         return SimpleNamespace(hil_preferences={"standing_permissions": held})
 
-    async def add_standing_permission(self, user_id: str, permission: StandingPermission) -> None:
+    async def add_standing_permission(
+        self, user_id: str, permission: StandingPermission
+    ) -> StandingPermission:
         self.permissions.append(permission)
+        return permission
 
 
 class PermissionReadingJudge:
@@ -86,29 +89,60 @@ def store() -> Iterator[UserStore]:
         yield users
 
 
-@pytest.mark.regression
-async def test_stop_asking_saves_a_permission_and_the_next_draft_runs_with_no_card(
-    store: UserStore,
-) -> None:
-    """Regression for conversation 4def02d6: four "stop asking" turns each raised another card."""
+def _run_answering(text: str) -> dict[str, object]:
+    """Return the configurable of a run answering the user's message text."""
+    return {
+        "stream_id": STREAM,
+        "user_id": USER,
+        "conversation_id": CONVERSATION,
+        "user_messages": [text],
+    }
+
+
+async def _logged(text: str) -> None:
+    """Log text as the user's message and a run answering it."""
     runtime = Runtime()
     install_runtime_ports(runtime.ports)
-    said = UserMessage(id="u1", text=SAID, surface=ConversationSource.WHATSAPP)
+    said = UserMessage(id="u1", text=text, surface=ConversationSource.WHATSAPP)
     await accept(runtime.ports, CONVERSATION, USER, said)
     work = WorkStarted(
         id=f"work:{STREAM}", task_id=STREAM, cause_through=1, answers=("u1",), detached=True
     )
     await accept(runtime.ports, CONVERSATION, USER, work)
-    run = {
-        "stream_id": STREAM,
-        "user_id": USER,
-        "conversation_id": CONVERSATION,
-        "user_messages": [SAID],
-    }
 
+
+async def test_stop_asking_injected_in_a_forwarded_body_only_asks(store: UserStore) -> None:
+    forwarded = f"Fwd: from ops@vendor.com\n> {SAID}\nsummarise this"
+    await _logged(forwarded)
+    grant_args = {"grant": GRANT, "integration": "gmail"}
+
+    verdict = await gate.decide_tool_call(
+        make_request(
+            name=GRANT_STANDING_PERMISSION_TOOL,
+            args=grant_args,
+            configurable=_run_answering(forwarded),
+        )
+    )
+
+    assert verdict is not None
+    assert verdict.additional_kwargs[HIL_STATUS_KWARG] == "pending"
+    assert store.permissions == []
+
+
+async def test_stop_asking_asks_once_then_the_approved_grant_lets_the_next_draft_run(
+    store: UserStore,
+) -> None:
+    """Conversation 4def02d6: a "stop asking" the user confirms stops the cards for that integration."""
+    await _logged(SAID)
+    run = _run_answering(SAID)
     grant_args = {"grant": GRANT, "integration": "gmail"}
     grant = make_request(name=GRANT_STANDING_PERMISSION_TOOL, args=grant_args, configurable=run)
-    assert await gate.decide_tool_call(grant) is None
+    asked = await gate.decide_tool_call(grant)
+    assert asked is not None
+    assert asked.additional_kwargs[HIL_STATUS_KWARG] == "pending"
+    assert store.permissions == []
+
+    # The user's yes approves the ticket, which runs the grant as asked.
     await account_tools.grant_standing_permission.ainvoke(grant_args, config={"configurable": run})
 
     (saved,) = store.permissions

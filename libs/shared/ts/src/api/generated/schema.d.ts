@@ -18477,7 +18477,7 @@ export interface components {
         };
         /**
          * StandingPermission
-         * @description A permission the user granted, on a card or in their own words, to run calls without asking.
+         * @description A permission the user granted, on a card or by a plain yes as their next message, to run calls without asking.
          *
          *     TASK reaches only runs of todo_id; APP reaches every run. It names one tool or one
          *     integration. grant is the user's words, the only text the judge reads to match a call.

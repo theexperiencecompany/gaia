@@ -13,9 +13,9 @@ from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessageChunk, BaseMessage
 from langchain_core.outputs import ChatGenerationChunk, ChatResult
 from langchain_openai import ChatOpenAI
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from app.constants.llm import OPENAI_AGENT_MAX_OUTPUT_TOKENS
+from app.constants.llm import OPENAI_AGENT_MAX_OUTPUT_TOKENS, OPENAI_ENCRYPTED_REASONING
 
 _Phase = Literal["commentary", "final_answer"]
 
@@ -124,6 +124,9 @@ class ChatOpenAIDirect(ChatOpenAI):
     """OpenAI's Responses API; a lane that sets reasoning gets the agent output cap."""
 
     use_responses_api: bool | None = True
+    # OpenAI keeps no request; a thinking lane's earlier reasoning comes back encrypted instead.
+    store: bool | None = False
+    include: list[str] | None = Field(default_factory=lambda: [OPENAI_ENCRYPTED_REASONING])
 
     def _get_request_payload(
         self,

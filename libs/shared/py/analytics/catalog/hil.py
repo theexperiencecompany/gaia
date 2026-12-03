@@ -46,7 +46,7 @@ HilStandingScope = Literal["task", "app"]
 
 
 class HilDecisionSubmitted(ServerEvent):
-    """A gated call was decided: a committed ledger decision, or one approved with no card (auto mode's judge, or the user's own words this turn)."""
+    """A gated call was decided: a committed ledger decision, or auto mode's judge settling it with no card."""
 
     event: ClassVar[str] = "hil:decision_submitted"
     budget_per_user_day: ClassVar[int] = 10

@@ -396,6 +396,8 @@ OPENAI_MAX_OUTPUT_TOKENS = 16_000
 OPENAI_AGENT_MODEL_NAME: Final = "gpt-6-luna"
 # Reasoning tokens count against this cap; matches the OpenRouter agent cap.
 OPENAI_AGENT_MAX_OUTPUT_TOKENS = 64_000
+# The Responses include that returns reasoning encrypted, replayable with store off.
+OPENAI_ENCRYPTED_REASONING = "reasoning.encrypted_content"
 # create_artifact's own lane, direct to OpenAI: no reasoning keeps the first component on
 # screen in about 2.6 s (prototype bench, .agents/plans/artifacts-openui.md).
 ARTIFACT_MODEL_NAME: Final = "gpt-6-luna"

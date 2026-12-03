@@ -2,7 +2,8 @@
 
 A TASK permission reaches only the runs of the todo it was granted in; an APP permission
 reaches every run. Each names one tool or one integration, is granted on an approval card or
-by the user's own words this turn (said_this_turn), and never reaches a tool that always asks.
+by a plain yes as the user's next message (hil.conversational), and never reaches a tool that
+always asks.
 """
 
 from uuid import uuid4
