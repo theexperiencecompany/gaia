@@ -19,9 +19,9 @@ class BrowserTaskFinished(ServerEvent):
     event: ClassVar[str] = "browser:task_finished"
     budget_per_user_day: ClassVar[int] = 50
 
-    #: How it ended, as its result card shows: completed, failed or cancelled.
+    #: How its task stands: completed, failed, cancelled, or paused to reopen when the user answers.
     outcome: Identifier
-    #: Why it was released: closed by the executor, its run failed, a Stop, idle, its host lost it.
+    #: Why it was released: closed, run_failed, stopped, idle, host_gone, paused or capped.
     reason: Identifier
     #: Step cards the browser showed.
     steps: int

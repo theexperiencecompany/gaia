@@ -23,6 +23,7 @@ from app.constants.browser_native import (
     BROWSER_NATIVE_IDLE_SECONDS,
     BROWSER_NATIVE_RECORD_PREFIX,
     BROWSER_NATIVE_RELEASE_GRACE_SECONDS,
+    BROWSER_NATIVE_USER_PREFIX,
 )
 from app.constants.chat import ConversationSource
 from app.db.redis import redis_cache
@@ -71,14 +72,27 @@ class NativeBrowserRecord(BaseModel):
     #: The executor's run ended waiting on the user (an ask or an approval).
     awaiting_user: bool = False
 
+    def waiting_on_user(self) -> bool:
+        """Whether the executor waits on the user's word: an ask, an approval, a handoff."""
+        return self.awaiting_user or self.handoff is not None
+
     def window_seconds(self) -> int:
         """How long the browser waits for its next use: the user's answer, or the idle window."""
-        waiting = self.awaiting_user or self.handoff is not None
-        return BROWSER_NATIVE_AWAIT_USER_SECONDS if waiting else BROWSER_NATIVE_IDLE_SECONDS
+        if self.waiting_on_user():
+            return BROWSER_NATIVE_AWAIT_USER_SECONDS
+        return BROWSER_NATIVE_IDLE_SECONDS
+
+    def last_used(self) -> float:
+        """Epoch seconds of the browser's last write, its deadline less its window."""
+        return self.deadline - self.window_seconds()
 
 
 def _key(conversation_id: str) -> str:
     return f"{BROWSER_NATIVE_RECORD_PREFIX}{conversation_id}"
+
+
+def _user_key(user_id: str) -> str:
+    return f"{BROWSER_NATIVE_USER_PREFIX}{user_id}"
 
 
 async def save_record(conversation_id: str, record: NativeBrowserRecord) -> None:
@@ -104,6 +118,8 @@ async def save_record(conversation_id: str, record: NativeBrowserRecord) -> None
         pipe.multi()
         pipe.set(key, written.model_dump_json(), ex=ttl)
         pipe.set(registry_key(record.host.session_id), entry.model_dump_json(), ex=ttl)
+        pipe.sadd(_user_key(record.user_id), conversation_id)
+        pipe.expire(_user_key(record.user_id), ttl)
         try:
             await pipe.execute()
         except WatchError as raced:
@@ -128,4 +144,17 @@ async def take_record(conversation_id: str) -> NativeBrowserRecord | None:
         return None
     record = NativeBrowserRecord.model_validate_json(raw)
     await redis_cache.client.delete(registry_key(record.host.session_id))
+    await redis_cache.client.srem(_user_key(record.user_id), conversation_id)
     return record
+
+
+async def user_records(user_id: str) -> dict[str, NativeBrowserRecord]:
+    """Return the user's live browsers by conversation, forgetting the ones whose record lapsed."""
+    records: dict[str, NativeBrowserRecord] = {}
+    for conversation_id in await redis_cache.client.smembers(_user_key(user_id)):
+        record = await load_record(conversation_id)
+        if record is None:
+            await redis_cache.client.srem(_user_key(user_id), conversation_id)
+        else:
+            records[conversation_id] = record
+    return records

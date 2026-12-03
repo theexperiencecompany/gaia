@@ -80,7 +80,7 @@ def _owner(config: RunnableConfig) -> BrowserOwner:
 
 
 def _answer(lines: list[str], browser: NativeBrowser, snapshot: str) -> str:
-    return "\n".join([*lines, *guessed_lines(browser), snapshot])
+    return browser.said("\n".join([*lines, *guessed_lines(browser), snapshot]))
 
 
 @tool(NativeBrowserTool.OPEN)
@@ -129,7 +129,7 @@ async def browser_snapshot(config: RunnableConfig) -> str:
     async with browser.lock:
         snapshot = await take_snapshot(browser)
         await browser.touch()
-    return snapshot
+    return browser.said(snapshot)
 
 
 @tool(NativeBrowserTool.ACT)
@@ -206,7 +206,7 @@ async def browser_read(config: RunnableConfig, query: str) -> str:
     async with browser.lock:
         content = await read_page(browser, query)
         await browser.touch()
-    return content
+    return browser.said(content)
 
 
 @tool(NativeBrowserTool.HANDOFF)

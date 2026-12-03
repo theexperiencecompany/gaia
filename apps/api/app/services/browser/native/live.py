@@ -5,7 +5,9 @@ process keeps its Browser-Use session in memory; any other process reattaches
 over the Redis record (store.py), and when Redis holds a newer record than
 this process's copy, Redis wins: the copy and its connection are dropped. A
 renewer holds the host lease while the record lives and releases the browser
-once its deadline passes. Every release, whoever asks for it (browser_close,
+once its deadline passes: paused (kept to reopen where it was) when it waited on
+the user, else closed. A user holds at most BROWSER_NATIVE_MAX_LIVE_PER_USER
+browsers; opening another closes their oldest idle one. Every release, whoever asks for it (browser_close,
 a run's end, a Stop, the idle window, the host losing it), goes through
 end_browser, which takes the record so exactly one release runs. A process
 that dies leaves the context to the host's own lease.
@@ -21,11 +23,17 @@ from dataclasses import dataclass, field
 import time
 from typing import TypeVar
 
+from app.agents.core.background.executor_queue import get_lock_holder
 from app.constants.browser import BROWSER_SESSION_LEASE_RENEW_SECONDS
 from app.constants.browser_native import (
     BROWSER_NATIVE_AGENT_NAME,
+    BROWSER_NATIVE_MAX_LIVE_PER_USER,
+    BROWSER_RESUMED,
+    BROWSER_RESUMED_NOTHING_FILLED,
+    BROWSER_RESUMED_PASSWORDS,
     SECRETS_NOT_HELD,
     SECRETS_UNKNOWN,
+    TOO_MANY_BROWSERS,
     BrowserEnd,
 )
 from app.constants.log_tags import LogTag
@@ -34,6 +42,7 @@ from app.models.conversation_log_models import WorkOutcome
 from app.schemas.browser import BrowserTaskSecret
 from app.services.browser import host_client
 from app.services.browser.exceptions import (
+    BrowserConcurrencyLimit,
     BrowserRecordStale,
     BrowserSessionGone,
     BrowserUnavailableError,
@@ -42,14 +51,17 @@ from app.services.browser.jev.gateway import JevDecider
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.ledger import ModelCall, RunLedger
 from app.services.browser.metering import meter_call
-from app.services.browser.native.driver import PageDriver
+from app.services.browser.native.driver import PASSWORD_SET, PageDriver
 from app.services.browser.native.ending import Ending, finish
+from app.services.browser.native.paused import PausedBrowser, save_paused, take_paused
 from app.services.browser.native.sinks import CardSink, notice_sink, work_sink
+from app.services.browser.native.steps import Navigate
 from app.services.browser.native.store import (
     NativeBrowserRecord,
     load_record,
     save_record,
     take_record,
+    user_records,
 )
 from app.services.browser.session import (
     BrowserHostSession,
@@ -99,6 +111,8 @@ class NativeBrowser:
     card_publish: asyncio.Task[None] | None = None
     #: What the browser opens lazily (Jev's decisions client) is closed with.
     scope: AsyncExitStack = field(default_factory=AsyncExitStack)
+    #: Said to the executor with the next tool result: the browser was reopened from its pause.
+    resume_note: str | None = None
 
     def __post_init__(self) -> None:
         self.ledger.on_call = self._meter
@@ -119,6 +133,11 @@ class NativeBrowser:
         """Take the next step card's index."""
         self.record.steps += 1
         return self.record.steps
+
+    def said(self, text: str) -> str:
+        """Return a tool result, led once by what the executor must hear first: the browser was reopened."""
+        note, self.resume_note = self.resume_note, None
+        return text if note is None else f"{note}\n{text}"
 
     def unusable_secrets(self, text: str) -> str | None:
         """Say why text's placeholders cannot be typed by this process; None when every one can."""
@@ -178,7 +197,8 @@ async def attached_browser(owner: BrowserOwner) -> NativeBrowser | None:
         # Gone, or moved on in another process: Redis wins, and this copy's element numbers go with it.
         await _drop(live)
     if record is None:
-        return None
+        paused = await take_paused(owner.conversation_id)
+        return None if paused is None else await _resume(owner, paused)
     # The host is the one witness of whether the context outlived this process.
     if (failure := await engine_failure(record.host)) is not None:
         log.warning(
@@ -214,6 +234,7 @@ async def open_browser(
 
 
 async def _open(owner: BrowserOwner, start_url: str, task: str) -> NativeBrowser:
+    await _make_room(owner.user_id)
     host = await open_host_session(
         user_id=owner.user_id, host_url=chrome_host_url(), start_url=start_url
     )
@@ -231,6 +252,41 @@ async def _open(owner: BrowserOwner, start_url: str, task: str) -> NativeBrowser
         await take_record(owner.conversation_id)
         await release_host_session(host, owner.user_id)
         raise
+
+
+async def _make_room(user_id: str) -> None:
+    """Close the user's oldest idle browser when they hold the most they may; refuse when none is idle."""
+    records = await user_records(user_id)
+    if len(records) < BROWSER_NATIVE_MAX_LIVE_PER_USER:
+        return
+    # Idle: no executor run holds its conversation, so nothing is driving it.
+    idle = [(cid, record) for cid, record in records.items() if await get_lock_holder(cid) is None]
+    if not idle:
+        raise BrowserConcurrencyLimit(TOO_MANY_BROWSERS.format(limit=len(records)))
+    oldest, _ = min(idle, key=lambda item: item[1].last_used())
+    await _end_unattended(oldest, user_id, BrowserEnd.CAPPED)
+
+
+async def _resume(owner: BrowserOwner, paused: PausedBrowser) -> NativeBrowser:
+    """Reopen a paused browser on its page with its fields put back, telling the executor so with its next result."""
+    if paused.user_id != owner.user_id:
+        raise BrowserUnavailableError("This conversation's browser belongs to another user.")
+    opening = Navigate(action="navigate", url=paused.url)
+    browser = await _open(owner, paused.url, paused.task)
+    browser.record.guesses = dict(paused.guesses)
+    browser.record.secret_names = list(paused.secret_names)
+    navigated = await browser.driver.act(opening.browser_use, opening.browser_use_params(), None)
+    if navigated.error:
+        raise BrowserUnavailableError(f"Could not reopen {paused.url}: {navigated.error}")
+    fillable = [field for field in paused.fields if field.value != PASSWORD_SET]
+    await browser.driver.restore_fields(fillable)
+    filled = "; ".join(f"{field.label} = {field.value}" for field in fillable)
+    passwords = BROWSER_RESUMED_PASSWORDS if len(fillable) < len(paused.fields) else ""
+    browser.resume_note = BROWSER_RESUMED.format(
+        url=paused.url, filled=(filled or BROWSER_RESUMED_NOTHING_FILLED) + passwords
+    )
+    await browser.touch()
+    return browser
 
 
 async def update_record(
@@ -317,7 +373,10 @@ async def _hold(browser: NativeBrowser) -> None:
                 f"{LogTag.BROWSER} Live browser unused past its window; releasing it",
                 browser={"session_id": browser.host.session_id, "operation": "native_idle"},
             )
-            await _end_unattended(conversation_id, record.user_id, BrowserEnd.IDLE)
+            if record.waiting_on_user():
+                await _pause(browser, record)
+            else:
+                await _end_unattended(conversation_id, record.user_id, BrowserEnd.IDLE)
             return
         try:
             await host_client.renew_session_lease(browser.host.session_id, browser.host.host_url)
@@ -337,9 +396,31 @@ async def _hold(browser: NativeBrowser) -> None:
             )
 
 
-async def _end_unattended(conversation_id: str, user_id: str, end: BrowserEnd) -> None:
-    """Release a browser no run is reporting on: its card goes to the chat as a notice."""
-    await end_browser(conversation_id, Ending.of(end), notice_sink(conversation_id, user_id))
+async def _pause(browser: NativeBrowser, record: NativeBrowserRecord) -> None:
+    """Release a browser that waited on the user too long, keeping what reopens it where it was."""
+    conversation_id = browser.owner.conversation_id
+    try:
+        page = await browser.driver.read()
+    except Exception:
+        # A page that cannot be read cannot be reopened as it was: the browser is gone.
+        await _end_unattended(conversation_id, record.user_id, BrowserEnd.HOST_GONE)
+        raise
+    paused = PausedBrowser(
+        user_id=record.user_id,
+        task=record.task,
+        source=record.source,
+        url=page.url,
+        fields=list(page.field_values),
+        guesses=record.guesses,
+        secret_names=record.secret_names,
+    )
+    if await _end_unattended(conversation_id, record.user_id, BrowserEnd.PAUSED):
+        await save_paused(conversation_id, paused)
+
+
+async def _end_unattended(conversation_id: str, user_id: str, end: BrowserEnd) -> bool:
+    """Release a browser no run is reporting on: its card goes to the chat as a notice; False when none was open."""
+    return await end_browser(conversation_id, Ending.of(end), notice_sink(conversation_id, user_id))
 
 
 async def _drop(browser: NativeBrowser) -> None:

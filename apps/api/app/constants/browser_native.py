@@ -3,7 +3,6 @@
 from enum import StrEnum
 
 from app.constants.browser import BROWSER_SESSION_LEASE_RENEW_SECONDS, BrowserSessionStatus
-from app.constants.hil import HIL_APPROVAL_TIMEOUT_SECONDS
 
 
 class NativeBrowserTool(StrEnum):
@@ -38,8 +37,16 @@ SNAPSHOT_END_MARKER = "</page>"
 #: A live browser no tool call has touched for this long is released, its logins saved.
 BROWSER_NATIVE_IDLE_SECONDS = 15 * 60
 #: While the executor waits on the user (an approval, an ask, a handoff) the browser
-#: waits as long as the approval it may be waiting on can still be decided.
-BROWSER_NATIVE_AWAIT_USER_SECONDS = HIL_APPROVAL_TIMEOUT_SECONDS
+#: holds its context this long; then it is paused, to be reopened where it was.
+BROWSER_NATIVE_AWAIT_USER_SECONDS = 30 * 60
+#: How long a paused browser can still be reopened where it was.
+BROWSER_NATIVE_PAUSED_SECONDS = 24 * 3600
+#: Redis key of a conversation's paused browser.
+BROWSER_NATIVE_PAUSED_PREFIX = "browser:native:paused:"
+#: Redis key of the set of conversations a user has a live browser in.
+BROWSER_NATIVE_USER_PREFIX = "browser:native:user:"
+#: Live browsers one user may hold; opening another closes their oldest idle one.
+BROWSER_NATIVE_MAX_LIVE_PER_USER = 2
 #: A record outlives its deadline by this much, so its holder (checking once a lease
 #: renewal) always finds it past due and releases it instead of finding it gone.
 BROWSER_NATIVE_RELEASE_GRACE_SECONDS = int(3 * BROWSER_SESSION_LEASE_RENEW_SECONDS)
@@ -51,6 +58,8 @@ BROWSER_NATIVE_NOTICE_ORIGIN = "browser"
 BROWSER_NATIVE_RECORD_PREFIX = "browser:native:"
 #: How much of Browser-Use's element list one snapshot carries.
 BROWSER_NATIVE_ELEMENTS_MAX_CHARS = 40_000
+#: How much of one field's value a snapshot shows.
+BROWSER_NATIVE_FIELD_VALUE_CHARS = 80
 #: How many filled fields a snapshot's "Filled now" line names.
 BROWSER_NATIVE_MAX_FIELD_VALUES = 40
 #: How many tabs a snapshot lists by id.
@@ -101,6 +110,13 @@ SECRETS_NOT_HELD = (
     "secret values. Pass the secrets again in this call's secrets, then retry; nothing was typed."
 )
 SECRETS_UNKNOWN = "{names} names no secret you gave this browser; nothing was typed."
+BROWSER_RESUMED = (
+    "This browser was paused while it waited on the user and is reopened on {url}, its "
+    "fields re-filled ({filled}). Take a browser_snapshot before acting: element numbers are new."
+)
+BROWSER_RESUMED_NOTHING_FILLED = "none"
+BROWSER_RESUMED_PASSWORDS = "; type any password again, it is never kept"
+TOO_MANY_BROWSERS = "You already have {limit} browsers working in other chats; one must finish before another opens."
 PAGE_NOT_READ = "The page could not be read: {error}"
 
 
@@ -120,15 +136,37 @@ class BrowserEnd(StrEnum):
     STOPPED = "stopped"
     IDLE = "idle"
     HOST_GONE = "host_gone"
+    #: It waited on the user past BROWSER_NATIVE_AWAIT_USER_SECONDS; it reopens when they answer.
+    PAUSED = "paused"
+    #: The user opened one browser too many; this, their oldest idle one, made room.
+    CAPPED = "capped"
 
 
-#: The result status each ending shows.
-BROWSER_END_STATUS: dict[BrowserEnd, BrowserSessionStatus] = {
-    BrowserEnd.CLOSED: BrowserSessionStatus.COMPLETED,
-    BrowserEnd.RUN_FAILED: BrowserSessionStatus.FAILED,
-    BrowserEnd.STOPPED: BrowserSessionStatus.CANCELLED,
-    BrowserEnd.IDLE: BrowserSessionStatus.CANCELLED,
-    BrowserEnd.HOST_GONE: BrowserSessionStatus.FAILED,
+class BrowserOutcome(StrEnum):
+    """How a released browser's task stands: what the analytics event says."""
+
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+    PAUSED = "paused"
+
+
+BROWSER_END_OUTCOME: dict[BrowserEnd, BrowserOutcome] = {
+    BrowserEnd.CLOSED: BrowserOutcome.COMPLETED,
+    BrowserEnd.RUN_FAILED: BrowserOutcome.FAILED,
+    BrowserEnd.STOPPED: BrowserOutcome.CANCELLED,
+    BrowserEnd.IDLE: BrowserOutcome.CANCELLED,
+    BrowserEnd.HOST_GONE: BrowserOutcome.FAILED,
+    BrowserEnd.PAUSED: BrowserOutcome.PAUSED,
+    BrowserEnd.CAPPED: BrowserOutcome.CANCELLED,
+}
+#: The result card's status for each outcome. Shipped clients know only these statuses,
+#: so a paused browser's card reads stopped and its summary says it reopens.
+BROWSER_OUTCOME_STATUS: dict[BrowserOutcome, BrowserSessionStatus] = {
+    BrowserOutcome.COMPLETED: BrowserSessionStatus.COMPLETED,
+    BrowserOutcome.FAILED: BrowserSessionStatus.FAILED,
+    BrowserOutcome.CANCELLED: BrowserSessionStatus.CANCELLED,
+    BrowserOutcome.PAUSED: BrowserSessionStatus.CANCELLED,
 }
 #: What the result card says of an ending the executor did not summarise itself.
 BROWSER_END_SUMMARY: dict[BrowserEnd, str] = {
@@ -136,4 +174,6 @@ BROWSER_END_SUMMARY: dict[BrowserEnd, str] = {
     BrowserEnd.STOPPED: "Stopped the browser.",
     BrowserEnd.IDLE: "Closed the browser: nothing used it for a while.",
     BrowserEnd.HOST_GONE: "The browser closed on its own.",
+    BrowserEnd.PAUSED: "Paused the browser while it waits on you; it reopens on the same page when you answer.",
+    BrowserEnd.CAPPED: "Closed this browser to make room for a new one.",
 }

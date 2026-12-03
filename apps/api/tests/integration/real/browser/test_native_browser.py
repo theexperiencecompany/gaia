@@ -13,11 +13,17 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import uuid
 
 import pytest
 
-from app.constants.browser_native import BROWSER_END_SUMMARY, BrowserEnd
+from app.constants.browser_native import (
+    BROWSER_END_SUMMARY,
+    BROWSER_NATIVE_RECORD_PREFIX,
+    BrowserEnd,
+)
+from app.db.redis import redis_cache
 from app.services.browser.native.store import load_record
 from app.services.browser.registry import get_session_entry
 from tests.integration.real.browser._stack.fake_models import ExecutorCall, JevMove, Text, Ticket
@@ -372,3 +378,69 @@ async def test_a_stop_while_the_browser_waits_on_the_user_closes_it_with_a_stopp
     # Released through the one path: its record and live-view registration are gone.
     assert await load_record(reply.conversation_id) is None
     assert await get_session_entry(waiting.host.session_id) is None
+
+
+async def test_a_browser_paused_while_it_waited_reopens_with_its_form_filled_and_carries_on(
+    stack: BrowserStack,
+) -> None:
+    """A browser waiting on the user past its window gives its context back and reopens where it was."""
+    user = await stack.new_user()
+    dm = await stack.watch(user.telegram_id)
+    first, second = _marker(), _marker()
+    apply = stack.site.url("/apply")
+    question = "Which city should go on the application?"
+    stack.models.script_executor(
+        first,
+        [
+            ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply}),
+            _act(
+                {"action": "type", "index": Text("Full name"), "text": "Aryan Randeriya"},
+                {"action": "type", "index": Text("Email"), "text": "aryan@example.com"},
+            ),
+            ExecutorCall(
+                "browser_handoff",
+                {"reason": question, "kind": "verification", "mode": "reply"},
+            ),
+            question,
+        ],
+    )
+    stack.models.script_executor(
+        second,
+        [
+            ExecutorCall("browser_snapshot", {}),
+            _act(
+                {"action": "type", "index": Text("City"), "text": "Pune"},
+                {"action": "click", "index": Text("Next")},
+            ),
+            ExecutorCall("browser_close", {"summary": "Filled the first page."}),
+            "On to the role details.",
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Apply for the engineer role", apply, first))
+    await wait_for(dm, question, timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+    # The user does not answer within the window: its deadline passes.
+    waiting = await load_record(reply.conversation_id)
+    assert waiting is not None and waiting.waiting_on_user()
+    waiting.deadline = time.time() - 1
+    await redis_cache.client.set(
+        f"{BROWSER_NATIVE_RECORD_PREFIX}{reply.conversation_id}",
+        waiting.model_dump_json(),
+        keepttl=True,
+    )
+    await wait_for(dm, re.escape(BROWSER_END_SUMMARY[BrowserEnd.PAUSED]), timeout=RUN_SECONDS)
+    assert await load_record(reply.conversation_id) is None
+
+    await stack.say(user, f"Pune [[tool:browser_snapshot {{}}]] {second}")
+    await wait_for(dm, "On to the role details.", timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    reopened, moved_on, *_ = stack.models.executor_results[second]
+    # Reopened on the same page with the values typed before the pause back in their fields.
+    assert "reopened on" in reopened
+    assert "Full name = Aryan Randeriya" in reopened.split("<page>", 1)[1]
+    assert "Email = aryan@example.com" in reopened.split("<page>", 1)[1]
+    # And the task carried on from there, onto the form's next page.
+    assert "Role" in moved_on

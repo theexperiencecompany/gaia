@@ -70,24 +70,53 @@ _ENTER_TARGET_SCRIPT = f"""(() => {{ {_FACTS}
     label: button ? facts(button).label : ''}};
 }})()"""
 _FILES_PREFIX = "gaia-native-browser-"
-#: How much of one field's value a snapshot shows.
-_FIELD_VALUE_CHARS = 80
-# Every visible, enabled control holding a value or a tick, labelled as a person reads it.
-_FIELD_VALUES_SCRIPT = f"""(() => {{
-  const shown = el => {{ const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; }};
+# Every visible, enabled form control, each labelled as a person reads it.
+_CONTROLS = """const shown = el => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
   const label = el => ((el.labels && el.labels[0] && el.labels[0].innerText) ||
     el.getAttribute('aria-label') || el.placeholder || el.name || el.id || el.tagName).trim();
-  return [...document.querySelectorAll('input, select, textarea')]
-    .filter(el => el.type !== 'hidden' && !el.disabled && shown(el))
+  const controls = () => [...document.querySelectorAll('input, select, textarea')]
+    .filter(el => el.type !== 'hidden' && !el.disabled && shown(el));"""
+#: The value a snapshot shows for a password field that holds one; it is never read back.
+PASSWORD_SET = "(set)"  # nosec B105 -- the stand-in a snapshot shows, not a credential
+# Every control holding a value or a tick.
+_FIELD_VALUES_SCRIPT = f"""(() => {{
+  {_CONTROLS}
+  return controls()
     .map(el => {{
       const tick = el.type === 'checkbox' || el.type === 'radio';
       const value = tick ? (el.checked ? 'ticked' : '') :
         el.tagName === 'SELECT' ? (el.selectedOptions[0] ? el.selectedOptions[0].text : '') :
-        (el.type === 'password' && el.value ? '(set)' : el.value);
-      return {{label: label(el), value: String(value || '').slice(0, {_FIELD_VALUE_CHARS})}};
+        (el.type === 'password' && el.value ? '{PASSWORD_SET}' : el.value);
+      return {{label: label(el), value: String(value || '')}};
     }})
     .filter(field => field.value);
 }})()"""
+# Put recorded values back into the controls labelled the same, as typing would; return how many.
+# A ticked box or radio is clicked, a select takes the option of that text, a password is skipped.
+_RESTORE_FIELDS_FUNCTION = f"""(fields) => {{
+  {_CONTROLS}
+  const free = controls();
+  let restored = 0;
+  for (const field of fields) {{
+    const at = free.findIndex(el => label(el) === field.label);
+    if (at < 0 || field.value === '{PASSWORD_SET}') continue;
+    const [el] = free.splice(at, 1);
+    if (el.type === 'checkbox' || el.type === 'radio') {{
+      if (!el.checked) el.click();
+    }} else if (el.tagName === 'SELECT') {{
+      const option = [...el.options].find(o => o.text === field.value);
+      if (!option) continue;
+      el.value = option.value;
+    }} else {{
+      const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
+      Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(el, field.value);
+    }}
+    el.dispatchEvent(new Event('input', {{bubbles: true}}));
+    el.dispatchEvent(new Event('change', {{bubbles: true}}));
+    restored += 1;
+  }}
+  return restored;
+}}"""
 #: A tab's id as the switch and close actions take it: Browser-Use's last four of the target id.
 _TAB_ID_CHARS = 4
 
@@ -128,6 +157,7 @@ class FieldValue(BaseModel):
 
 
 _FIELD_VALUES: TypeAdapter[list[FieldValue]] = TypeAdapter(list[FieldValue])
+_RESTORED: TypeAdapter[int] = TypeAdapter(int)
 
 
 @dataclass(frozen=True)
@@ -278,6 +308,19 @@ class PageDriver:
         )
         result: RemoteObject = reply["result"]
         return result.get("value")
+
+    async def restore_fields(self, fields: list[FieldValue]) -> int:
+        """Put recorded field values back on this page by their labels, as typing would; return how many landed."""
+        cdp = await self._session.get_or_create_cdp_session(focus=False)
+        reply: EvaluateReturns = await cdp.cdp_client.send.Runtime.evaluate(
+            params={
+                "expression": f"({_RESTORE_FIELDS_FUNCTION})({_FIELD_VALUES.dump_json(fields).decode()})",
+                "returnByValue": True,
+            },
+            session_id=cdp.session_id,
+        )
+        result: RemoteObject = reply["result"]
+        return _RESTORED.validate_python(result.get("value"))
 
     async def photograph(self) -> bytes:
         """Capture the visible page scaled to the step-photo width, as JPEG."""

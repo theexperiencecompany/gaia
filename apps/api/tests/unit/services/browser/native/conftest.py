@@ -10,6 +10,7 @@ from app.services.browser.jev.page import WithholdFn
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native.driver import (
     ActionOutcome,
+    FieldValue,
     PageDriver,
     PageElement,
     PageRead,
@@ -83,6 +84,8 @@ class FakeDriver:
         self.acted: list[tuple[str, dict[str, object], object]] = []
         self.readers: list[object] = []
         self.disconnected = False
+        #: The field values put back on the page, as restore_fields was given them.
+        self.restored: list[FieldValue] = []
         #: Elements Jev's own snapshot numbered, by node.
         self.jev_targets: dict[int, PageElement] = {}
         #: The withhold Jev's tab was opened with; the tab itself is this driver.
@@ -137,6 +140,10 @@ class FakeDriver:
     def jev_page(self, withhold: WithholdFn) -> FakeDriver:
         self.withhold = withhold
         return self
+
+    async def restore_fields(self, fields: list[FieldValue]) -> int:
+        self.restored.extend(fields)
+        return len(fields)
 
     async def disconnect(self) -> None:
         self.disconnected = True

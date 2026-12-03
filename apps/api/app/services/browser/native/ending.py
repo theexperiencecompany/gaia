@@ -10,7 +10,12 @@ from dataclasses import dataclass
 import time
 
 from app.constants.browser import BrowserSessionStatus
-from app.constants.browser_native import BROWSER_END_STATUS, BROWSER_END_SUMMARY, BrowserEnd
+from app.constants.browser_native import (
+    BROWSER_END_OUTCOME,
+    BROWSER_END_SUMMARY,
+    BROWSER_OUTCOME_STATUS,
+    BrowserEnd,
+)
 from app.constants.log_tags import LogTag
 from app.models.chat_models import SourceCategory
 from app.schemas.browser import BrowserResultSnapshot
@@ -46,7 +51,8 @@ async def finish(
     if record.handoff is not None:
         await revoke_handoff_live_code(record.handoff.handoff_id)
     await release_host_session(record.host, record.user_id)
-    status = BROWSER_END_STATUS[ending.end]
+    outcome = BROWSER_END_OUTCOME[ending.end]
+    status = BROWSER_OUTCOME_STATUS[outcome]
     result = BrowserResultSnapshot(
         status=status,
         success=status is BrowserSessionStatus.COMPLETED,
@@ -66,7 +72,7 @@ async def finish(
     capture(
         UserId(record.user_id),
         BrowserTaskFinished(
-            outcome=status.value,
+            outcome=outcome.value,
             reason=ending.end.value,
             steps=record.steps,
             duration_ms=round((time.time() - record.opened_at) * 1000),

@@ -1434,7 +1434,7 @@ describe("a browser run on a work item", () => {
       {
         op: "dm",
         bubbles: [
-          `Sign in to finish the booking.\n\nOpen the live browser: ${LINK}\nReply here when you're done, or tell me to stop.`,
+          `Sign in to finish the booking.\n\nOpen the live browser: ${LINK}\nPress Done on the live page when you're done, or reply in the group that asked.`,
         ],
       },
       { op: "dm", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },

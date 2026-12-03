@@ -1,5 +1,5 @@
 from collections.abc import Coroutine, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import time
 from typing import cast
 
@@ -12,12 +12,17 @@ from app.constants.browser_native import (
     BROWSER_NATIVE_AGENT_NAME,
     BrowserEnd,
 )
+from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.models.conversation_log_models import WorkOutcome
 from app.schemas.browser import BrowserResultSnapshot, BrowserTaskFrame, BrowserTaskSecret
-from app.services.browser.exceptions import BrowserRecordStale, BrowserUnavailableError
+from app.services.browser.exceptions import (
+    BrowserConcurrencyLimit,
+    BrowserRecordStale,
+    BrowserUnavailableError,
+)
 from app.services.browser.ledger import CallComponent, ModelCall
 from app.services.browser.native import ending, live
-from app.services.browser.native.driver import PageDriver
+from app.services.browser.native.driver import FieldValue, PageDriver
 from app.services.browser.native.ending import Ending
 from app.services.browser.native.live import (
     BrowserOwner,
@@ -28,6 +33,7 @@ from app.services.browser.native.live import (
     open_browser,
     update_record,
 )
+from app.services.browser.native.paused import PausedBrowser, save_paused, take_paused
 from app.services.browser.native.sinks import CardSink
 from app.services.browser.native.store import (
     NativeBrowserRecord,
@@ -41,6 +47,7 @@ from shared.py.analytics.catalog.browser import BrowserTaskFinished
 from shared.py.conversation_wire import ToolDataEntry
 from tests.unit.services.browser.conftest import FakeHostClient
 from tests.unit.services.browser.native.conftest import (
+    PAGE,
     FakeDriver,
     host_session,
     native_browser,
@@ -635,3 +642,157 @@ async def test_a_browser_this_process_no_longer_holds_is_not_renewed(
     await live._hold(browser)
     assert renewer.renewals == []
     assert host.released == []
+
+
+# --- pausing and reopening -----------------------------------------------------------
+
+
+def _waiting(saved: NativeBrowserRecord) -> None:
+    saved.awaiting_user = True
+    saved.guesses["City"] = "Pune"
+    saved.secret_names = ["pw"]
+
+
+async def test_a_browser_waiting_on_the_user_past_its_window_is_paused_with_what_reopens_it(
+    host: _Host, renewer: _Renewals
+) -> None:
+    """A browser waiting on the user held its Chrome context for hours, then closed losing the form."""
+    browser = await _open()
+    await update_record("c1", _waiting)
+    host.drivers[0].page = replace(
+        PAGE,
+        url="https://shop.test/apply",
+        field_values=(
+            FieldValue(label="Full name", value="Ada"),
+            FieldValue(label="Password", value="(set)"),
+        ),
+    )
+    renewer.expire_after = 1
+    await live._hold(browser)
+    assert await load_record("c1") is None
+    assert [released[:2] for released in host.released] == [("s1", _USER)]
+    [shown] = host.shown
+    assert (shown.sink, shown.card.status, shown.words) == (
+        f"notice:c1:{_USER}",
+        BrowserSessionStatus.CANCELLED,
+        BROWSER_END_SUMMARY[BrowserEnd.PAUSED],
+    )
+    [event] = host.events
+    assert isinstance(event, BrowserTaskFinished)
+    assert (event.outcome, event.reason) == ("paused", "paused")
+    paused = await take_paused("c1")
+    assert paused == PausedBrowser(
+        user_id=_USER,
+        task=_TASK,
+        source=None,
+        url="https://shop.test/apply",
+        fields=[
+            FieldValue(label="Full name", value="Ada"),
+            FieldValue(label="Password", value="(set)"),
+        ],
+        guesses={"City": "Pune"},
+        secret_names=["pw"],
+    )
+
+
+async def test_an_idle_browser_past_its_window_is_closed_and_not_kept(
+    host: _Host, renewer: _Renewals
+) -> None:
+    browser = await _open()
+    renewer.expire_after = 1
+    await live._hold(browser)
+    assert host.shown[0].words == BROWSER_END_SUMMARY[BrowserEnd.IDLE]
+    assert await take_paused("c1") is None
+
+
+async def test_the_next_browser_tool_reopens_a_paused_browser_where_it_was(host: _Host) -> None:
+    await save_paused(
+        "c1",
+        PausedBrowser(
+            user_id=_USER,
+            task=_TASK,
+            source=None,
+            url="https://shop.test/apply",
+            fields=[
+                FieldValue(label="Full name", value="Ada"),
+                FieldValue(label="Password", value="(set)"),
+            ],
+            guesses={"City": "Pune"},
+            secret_names=["pw"],
+        ),
+    )
+    browser = await attached_browser(_OWNER)
+    assert browser is not None
+    assert host.opened[0]["start_url"] == "https://shop.test/apply"
+    driver = host.drivers[0]
+    assert driver.acted[0][:2] == ("navigate", {"url": "https://shop.test/apply", "new_tab": False})
+    assert driver.restored == [FieldValue(label="Full name", value="Ada")]
+    assert (browser.record.guesses, browser.record.secret_names) == ({"City": "Pune"}, ["pw"])
+    assert not browser.snapshotted
+    told = browser.said("snapshot")
+    assert "reopened on https://shop.test/apply" in told and "Full name = Ada" in told
+    assert "password again" in told and told.endswith("\nsnapshot")
+    assert browser.said("snapshot") == "snapshot"
+    assert await take_paused("c1") is None
+    assert await load_record("c1") is not None
+
+
+async def test_another_users_paused_browser_is_refused(host: _Host) -> None:
+    await save_paused(
+        "c1",
+        PausedBrowser(
+            user_id="65a1b2c3d4e5f6a7b8c9d0ff", task=_TASK, source=None, url="https://shop.test/"
+        ),
+    )
+    with pytest.raises(BrowserUnavailableError):
+        await attached_browser(_OWNER)
+    assert host.opened == []
+
+
+# --- at most two live browsers per user --------------------------------------------
+
+
+async def _elsewhere(conversation_id: str, session_id: str) -> None:
+    await save_record(conversation_id, record(session_id, _USER))
+
+
+async def test_a_third_browser_closes_the_users_oldest_idle_one(
+    host: _Host, fake_redis: fakeredis.aioredis.FakeRedis
+) -> None:
+    """A user could hold any number of Chrome contexts at once."""
+    await _elsewhere("c-busy", "s-busy")
+    await _elsewhere("c-old", "s-old")
+    await _elsewhere("c-new", "s-new")
+    # The oldest of all, but its executor run holds the conversation: it is being driven.
+    await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}c-busy", "stream:task")
+
+    await _open()
+
+    assert await load_record("c-old") is None
+    assert await load_record("c-busy") is not None
+    assert await load_record("c-new") is not None
+    assert [(s.sink, s.words) for s in host.shown] == [
+        (f"notice:c-old:{_USER}", BROWSER_END_SUMMARY[BrowserEnd.CAPPED])
+    ]
+    assert await load_record("c1") is not None
+
+
+async def test_with_two_browsers_both_busy_a_third_is_refused(
+    host: _Host, fake_redis: fakeredis.aioredis.FakeRedis
+) -> None:
+    for conversation_id in ("c2", "c3"):
+        await _elsewhere(conversation_id, f"s-{conversation_id}")
+        await fake_redis.set(f"{EXECUTOR_BUSY_PREFIX}{conversation_id}", "stream:task")
+
+    with pytest.raises(BrowserConcurrencyLimit):
+        await _open()
+
+    assert host.opened == []
+    assert host.shown == []
+
+
+async def test_one_other_browser_leaves_room_for_a_second(host: _Host) -> None:
+    await _elsewhere("c2", "s-c2")
+    await _open()
+    assert await load_record("c2") is not None
+    assert host.shown == []
