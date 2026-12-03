@@ -208,13 +208,15 @@ cmd_plan() {
   echo "  docker-release result: $DOCKER_RELEASE_RESULT (images_published=$BACKEND_IMAGES_PUBLISHED)"
 }
 
-# _stack_images_exist <rendered stack> — every image the stack names is in the
-# registry, or die naming each missing ref before any service is touched.
+# _stack_images_exist <rendered stack> — every image of ours the stack names is
+# in the registry, or die naming each missing ref before any service is touched.
+# Third-party images are pinned and immutable, and probing them would spend
+# Docker Hub's anonymous pull budget on every deploy.
 _stack_images_exist() {
   local images image missing=""
   images=$(yq '.services[].image' <<< "$1" | sort -u) || ci_die "deploy stack: cannot read the images from the rendered stack"
   while IFS= read -r image; do
-    [[ -n "$image" ]] || continue
+    [[ "$image" == "$GHCR_NAMESPACE/"* ]] || continue
     docker manifest inspect "$image" > /dev/null 2>&1 || missing+="  $image"$'\n'
   done <<< "$images"
   [[ -z "$missing" ]] || ci_die "deploy stack: images missing from the registry, nothing was rolled out:"$'\n'"${missing%$'\n'}"
