@@ -22,6 +22,7 @@ from app.constants.browser_native import (
 )
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserTaskSecret
+from app.services.browser.native import cards
 from app.services.browser.native.live import BrowserOwner, NativeBrowser
 from app.services.browser.native.steps import BrowserStep, Click, Navigate, Scroll
 from app.services.browser.native.store import load_record
@@ -146,8 +147,8 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
         "capture": capture,
     }.items():
         monkeypatch.setattr(tools, name, seam)
-    monkeypatch.setattr(tools.cards, "show_session", show_session)
-    monkeypatch.setattr(tools.cards, "show_result", show_result)
+    monkeypatch.setattr(cards, "show_session", show_session)
+    monkeypatch.setattr(cards, "show_result", show_result)
     return seen
 
 
