@@ -281,3 +281,13 @@ def test_adjacent_calls_streaming_with_no_space_between_them_are_never_shown() -
     assert before.shown == "Done."
     assert after.shown.startswith(before.shown)
     assert after.text == "Done.\nMore."
+
+
+def test_a_call_streaming_right_after_a_closed_tag_is_never_shown() -> None:
+    note = ECHOED_NOTE.rstrip("\n")
+    before = ReplyText().take(ResponseEvent(response=f"Done. {note}answered([1"))
+    after = before.take(ResponseEvent(response="])\nMore."))
+
+    assert before.shown == "Done."
+    assert after.shown.startswith(before.shown)
+    assert after.text == "Done.\nMore."

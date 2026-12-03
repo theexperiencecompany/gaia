@@ -84,7 +84,7 @@ class _PreambleHold:
                     self._phase_by_index[text.index] = text.phase
                 if (phase := self._phase_by_index.get(text.index)) is not None:
                     phases.add(phase)
-                    if text.text:
+                    if text.text.strip():
                         worded.add(phase)
         return phases, worded
 
@@ -122,7 +122,7 @@ def _text_phase(block: object) -> _Phase | None:
 def _said(block: object, phase: _Phase) -> bool:
     """Return whether block is text in phase that carries words."""
     text = _text_block(block)
-    return text is not None and text.phase == phase and bool(text.text)
+    return text is not None and text.phase == phase and bool(text.text.strip())
 
 
 class ChatOpenAIDirect(ChatOpenAI):

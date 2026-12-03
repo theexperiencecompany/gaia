@@ -120,3 +120,13 @@ def test_a_joined_value_with_one_broken_address_reaches_composio_unchanged() -> 
 
     assert arguments["recipient_email"] == "a@x.in, b@"
     assert "extra_recipients" not in arguments
+
+
+def test_an_address_the_parser_would_repair_reaches_composio_unchanged() -> None:
+    arguments = _run(
+        "GMAIL_SEND_EMAIL",
+        {"recipient_email": "a@x.in, b@exa mple.com", "subject": "s", "body": "b"},
+    )
+
+    assert arguments["recipient_email"] == "a@x.in, b@exa mple.com"
+    assert "extra_recipients" not in arguments

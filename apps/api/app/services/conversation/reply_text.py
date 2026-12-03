@@ -135,8 +135,10 @@ class ReplyText:
             return self.text
         open_message = shown_so_far(self.raw[self.message_start :])
         open_message = open_message[: unfinished_path_start(open_message)]
+        # The tail is read on the text a client sees: a closed tag is gone, so a call may follow it.
+        visible = _strip_internal_agent_tags(open_message)
         return _joined_bubbles(
-            self.raw[: self.message_start] + open_message[: _agent_tag_tail_start(open_message)]
+            self.raw[: self.message_start] + visible[: _agent_tag_tail_start(visible)]
         )
 
 

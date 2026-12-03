@@ -14,6 +14,7 @@ from app.agents.llm.openai_direct import ChatOpenAIDirect
 from app.models.conversation_frame_models import MessageBoundaryEvent, ResponseEvent, StreamPayload
 from app.models.short_link_models import RecordTarget, ShortLinkTargetType
 from app.models.stream_events import MessageBoundaryPayload
+from app.patches.openai_reasoning_done_patch import apply as apply_reasoning_done
 from app.services.conversation.graph_payloads import GraphStreamState, payloads_for_stream_event
 from app.services.links.placeholders import link_placeholder
 from app.utils.multimodal import extract_text_content
@@ -386,3 +387,51 @@ async def test_an_unstreamed_replaced_preamble_leaves_the_generation_text_too() 
 
     (generation,) = result.generations[0]
     assert generation.text == _ACK
+
+
+async def test_a_blank_final_answer_does_not_replace_a_worded_preamble() -> None:
+    streamed, merged = await _read(
+        _stream(_message(0, "commentary", "Let me look."), _message(1, "final_answer", " \n"))
+    )
+
+    assert streamed.strip() == "Let me look."
+    assert extract_text_content(merged.content).strip() == "Let me look."
+
+
+async def test_an_unstreamed_blank_final_answer_does_not_replace_a_worded_preamble() -> None:
+    reply = await _unstreamed(
+        _message(0, "commentary", "Let me look."), _message(1, "final_answer", " \n")
+    ).ainvoke([HumanMessage("hi")])
+
+    assert extract_text_content(reply.content).strip() == "Let me look."
+
+
+def _reasoning_streamed(output_index: int) -> tuple[list[dict[str, object]], dict]:
+    """Build a streamed reasoning item: partial encrypted content when added, whole when done."""
+    item = {"id": f"rs_{output_index}", "type": "reasoning", "summary": []}
+    done = {**item, "encrypted_content": "whole-reasoning"}
+    events: list[dict[str, object]] = [
+        {
+            "type": "response.output_item.added",
+            "output_index": output_index,
+            "item": {**item, "encrypted_content": "partial"},
+        },
+        {"type": "response.output_item.done", "output_index": output_index, "item": done},
+    ]
+    return events, done
+
+
+async def test_a_thinking_lane_replays_its_reasoning_as_completed_not_as_first_sent() -> None:
+    """Regression: with store off, replay carried the reasoning item's partial encrypted content."""
+    apply_reasoning_done()
+    _streamed, merged = await _read(_stream(_reasoning_streamed(0), _call(1)))
+
+    (reasoning,) = [
+        b for b in merged.content if isinstance(b, dict) and b.get("type") == "reasoning"
+    ]
+    assert reasoning["encrypted_content"] == "whole-reasoning"
+    replay = _client({"effort": "medium"})._get_request_payload(
+        [HumanMessage("hi"), AIMessage(content=merged.content, tool_calls=merged.tool_calls)]
+    )
+    assert "whole-reasoning" in str(replay["input"])
+    assert "partial" not in str(replay["input"])

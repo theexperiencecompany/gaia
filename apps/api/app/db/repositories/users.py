@@ -63,6 +63,7 @@ from app.models.user_models import (
     UserUpdate,
 )
 from app.utils.email_utils import canonical_email
+from app.utils.errors import AppError
 from shared.py.analytics.catalog.onboarding import OnboardingStep
 
 _SOCIAL_PROFILES_FIELD = "onboarding.social_profiles"
@@ -441,10 +442,16 @@ class UserRepository(CachedMongoRepository[UserDocument, UserUpdate]):
             {"$set": {f"{_STANDING_PERMISSIONS_FIELD}.$[same].grant": permission.grant}},
             array_filters=[{f"same.{key}": value for key, value in permission.reach().items()}],
         )
-        held = HILPreferences(**((user.hil_preferences if user else None) or {}))
+        if user is None:
+            raise LookupError(f"no user {user_id} to hold a standing permission")
+        held = HILPreferences(**(user.hil_preferences or {}))
         same = next((p for p in held.standing_permissions if p.reach() == permission.reach()), None)
         if same is None:
-            raise LookupError(f"no user {user_id} to hold a standing permission")
+            raise AppError(
+                message="That permission was removed while it was being saved",
+                fix="Ask the user to confirm it again if they still want it",
+                status_code=409,
+            )
         return same
 
     async def remove_standing_permission(

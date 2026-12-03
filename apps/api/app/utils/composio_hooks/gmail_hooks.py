@@ -366,7 +366,10 @@ def _split_addresses(entry: str) -> list[str]:
         return [entry]
     pairs = getaddresses([_SEMICOLON_OUTSIDE_QUOTES.sub(",", entry)])
     # A part that failed to parse comes back with an empty or partial mailbox: keep it all whole.
-    if not pairs or any(not _whole_mailbox(mailbox) for _name, mailbox in pairs):
+    # A mailbox the parser repaired (a space dropped from a domain) is not what was written.
+    if not pairs or any(
+        not _whole_mailbox(mailbox) or mailbox not in entry for _name, mailbox in pairs
+    ):
         return [entry]
     return [formataddr(pair) for pair in pairs]
 

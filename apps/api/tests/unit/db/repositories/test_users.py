@@ -34,6 +34,7 @@ from app.models import hil_models
 from app.models.quiet_hours_models import QuietHours
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import OnboardingPreferences, StartingJobs, UserDocument
+from app.utils.errors import AppError
 from shared.py.analytics.catalog.onboarding import OnboardingStep
 from tests.helpers import captured_wide_event
 
@@ -523,6 +524,21 @@ class TestStandingPermissions:
                 }
             ]
         }
+
+    async def test_a_grant_whose_match_was_revoked_meanwhile_says_so(self) -> None:
+        repo = UserRepository()
+        permission = hil_models.StandingPermission(
+            id="sp_1",
+            scope=hil_constants.PermissionScope.APP,
+            integration="gmail",
+            grant="never ask me for gmail",
+        )
+        without = UserDocument(id=USER_ID, hil_preferences={"standing_permissions": []})
+        with (
+            patch.object(repo, "_apply_raw_update", new=AsyncMock(side_effect=[None, without])),
+            pytest.raises(AppError, match="removed while it was being saved"),
+        ):
+            await repo.add_standing_permission(USER_ID, permission)
 
     async def test_a_grant_for_no_user_fails_loud(self) -> None:
         repo = UserRepository()
