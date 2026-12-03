@@ -43,7 +43,6 @@ from app.models.conversation_frame_models import ResponseEvent, ToolDataEvent
 from app.models.conversation_log_models import (
     Batch,
     Entry,
-    IntegrationConnected,
     LoggedEntry,
     Reply,
     ReplySettled,
@@ -86,6 +85,7 @@ from tests.unit.services.conversation.log_helpers import (
     notice,
     stop,
     user,
+    wait_met,
     workflow_run,
 )
 from tests.unit.services.conversation.runtime_doubles import Runtime
@@ -689,14 +689,7 @@ async def test_a_message_absorbed_into_the_attempt_joins_what_the_approval_judge
         ((finished("f1", "t1"),), False),
         ((finished("f1", "t1"), user("u2")), True),
         ((fired("w1"),), True),
-        (
-            (
-                IntegrationConnected(
-                    id="c1", needed_id="n1", integration_id="gm", integration_name="Gmail"
-                ),
-            ),
-            True,
-        ),
+        ((wait_met("c1"),), True),
     ],
 )
 def test_only_an_attempt_answering_a_request_may_start_work(

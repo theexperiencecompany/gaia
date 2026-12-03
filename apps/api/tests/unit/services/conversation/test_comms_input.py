@@ -3,22 +3,23 @@
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 
 from app.agents.core.interruption import INTERRUPTION_MARKER, INTERRUPTION_SOURCE
+from app.agents.prompts.wait_prompts import wait_met_entry
 from app.constants.conversation import (
     ABSORBED_NOTE,
     BARGE_IN_NOTE,
-    INTEGRATION_CONNECTED_NOTE,
     LOG_SEQ,
     NOTICE_DELIVERED_NOTE,
     REACTION_NOTE,
     SERVER_RESTART_NOTE,
+    WAIT_MET_NOTE,
     WORK_DONE_NOTE,
     WORK_UNFINISHED_NOTE,
     WORKFLOW_RUN_REQUEST,
 )
+from app.constants.waits import WaitCondition
 from app.models.chat_models import ReactionBy
 from app.models.conversation_log_models import (
     Batch,
-    IntegrationConnected,
     LoggedEntry,
     Reaction,
     Reply,
@@ -42,6 +43,7 @@ from tests.unit.services.conversation.log_helpers import (
     settled,
     stop,
     user,
+    wait_met,
 )
 
 
@@ -232,12 +234,10 @@ def test_a_works_report_and_its_reviews_note_read_as_two_paragraphs() -> None:
     assert message.content == WORK_DONE_NOTE.format(report="report\n\nthe review adds this")
 
 
-def test_a_connected_integration_tells_the_model_to_carry_on() -> None:
-    connected = IntegrationConnected(
-        id="ic1", integration_id="gmail", integration_name="Gmail", needed_id="in1"
-    )
-    [note] = entry_messages(logged(4, connected))
-    assert note.content == INTEGRATION_CONNECTED_NOTE.format(integration="Gmail")
+def test_a_met_wait_tells_the_model_what_the_user_did_and_how_long_ago_it_asked() -> None:
+    [note] = entry_messages(logged(4, wait_met("wm1")))
+    entry = wait_met_entry(WaitCondition.INTEGRATION_CONNECTED, "Gmail", "1h0m")
+    assert note.content == WAIT_MET_NOTE.format(entry=entry)
 
 
 def test_a_thread_holding_the_stops_own_marker_does_not_say_it_again() -> None:
