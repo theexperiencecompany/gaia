@@ -703,6 +703,15 @@ export function evaluateAssertion(
       `expected ${assertion.bubbleCount} bubble(s), got ${sends.length}`,
     );
   }
+  const replies = events.filter((e) => e.type === "send");
+  if (
+    assertion.replyCount !== undefined &&
+    replies.length !== assertion.replyCount
+  ) {
+    failures.push(
+      `expected ${assertion.replyCount} text reply bubble(s), got ${replies.length}`,
+    );
+  }
   if (
     assertion.minBubbles !== undefined &&
     sends.length < assertion.minBubbles
