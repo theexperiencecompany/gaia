@@ -222,6 +222,13 @@ class TestAStaleExpiryDoesNothing:
 
 
 class TestScheduleExpiry:
+    @pytest.fixture(autouse=True)
+    def _before_the_deadline(self) -> Iterator[None]:
+        # DEADLINE is a fixed instant; without freezing the clock the fixture is
+        # simply "the past" by now, and arq's defer refuses a negative TTL.
+        with time_machine.travel(DEADLINE - timedelta(minutes=5), tick=False):
+            yield
+
     async def test_the_job_is_armed_for_the_deadline_under_its_own_id(self, arq_queue) -> None:
         assert await schedule_expiry(TODO_ID, _watch()) is True
 
