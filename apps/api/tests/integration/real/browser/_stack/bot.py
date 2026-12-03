@@ -152,9 +152,15 @@ class SimBot:
             )
 
     async def drained(self, timeout: float) -> bool:
-        """Whether the bot has shown everything: no conversation answering, nothing left on its queue."""
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            settled = await client.post(f"{self._control}/settle")
+        """Whether the bot has shown everything within timeout: no conversation answering, nothing left on its queue.
+
+        Its settle waits as long as a conversation answers, so one still answering at timeout is False.
+        """
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                settled = await client.post(f"{self._control}/settle")
+        except httpx.ReadTimeout:
+            return False
         if settled.status_code != 200:
             raise AssertionError(f"the bot failed to settle: {settled.text}\n{self.tail()}")
         connection = await aio_pika.connect(self._rabbitmq_url)
