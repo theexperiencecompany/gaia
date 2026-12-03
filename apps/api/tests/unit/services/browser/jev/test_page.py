@@ -9,7 +9,6 @@ import json
 from types import SimpleNamespace
 from typing import Any, cast
 
-from browser_use.browser.session import BrowserSession
 import pytest
 
 from app.constants.browser import (
@@ -21,17 +20,22 @@ from app.constants.log_tags import LogTag
 from app.services.browser.jev import page as page_mod
 from app.services.browser.jev.page import (
     Covered,
-    EngineScriptError,
     FieldUnfocused,
     JevPage,
     PageAction,
     PageLoading,
-    PageScriptError,
     PageState,
+)
+from app.services.browser.native.driver import cdp as cdp_mod, tab as tab_mod
+from app.services.browser.native.driver.cdp import (
+    EngineScriptError,
+    PageScriptError,
     PageUnresponsive,
     StalePage,
     TabUnavailable,
 )
+from app.services.browser.native.driver.session import GaiaBrowserSession
+from app.services.browser.native.driver.tab import CdpTab
 from tests.helpers import captured_wide_event
 
 pytestmark = pytest.mark.unit
@@ -263,7 +267,7 @@ class _Tab:
 
 
 class _Browser:
-    """The Browser-Use session JevPage drives: its page session and tab switching."""
+    """The Browser-Use session the tab Jev drives is on: its page session and tab switching."""
 
     def __init__(self, tab: _Tab) -> None:
         self._tab = tab
@@ -271,7 +275,8 @@ class _Browser:
         self.switched: list[str] = []
         self.event_bus = SimpleNamespace(dispatch=self._dispatch)
 
-    async def get_or_create_cdp_session(self) -> Any:
+    async def get_or_create_cdp_session(self, *, focus: bool) -> Any:
+        assert focus is False
         if self._tab.hangs == "session":
             await asyncio.Event().wait()
         if self._tab.hangs == "gone":
@@ -291,7 +296,8 @@ def _page(
     tab: _Tab, engine: BrowserEngine = BrowserEngine.CHROMIUM, **browser: Any
 ) -> tuple[JevPage, _Browser]:
     session = _Browser(tab, **browser)
-    return JevPage(cast("BrowserSession", session), engine, _takes_every_action), session
+    tab_on = CdpTab(cast("GaiaBrowserSession", session), engine)
+    return JevPage(tab_on, _takes_every_action), session
 
 
 # --- reading the page --------------------------------------------------------------------
@@ -575,7 +581,7 @@ async def test_typing_replaces_the_focused_fields_text_with_real_keys_and_reads_
         # A key the US layout has no code for goes as its text alone.
         {"type": "keyDown", "key": "é", "text": "é"},
         {"type": "keyUp", "key": "é"},
-        *page_mod._ENTER,
+        *tab_mod._ENTER,
     ]
 
 
@@ -630,8 +636,8 @@ async def test_the_page_scrolls_over_its_column_and_an_inner_area_where_the_page
     assert tab.mouse == [
         {
             "type": "mouseWheel",
-            "x": page_mod._WHEEL_X,
-            "y": page_mod._WHEEL_Y,
+            "x": tab_mod._WHEEL_X,
+            "y": tab_mod._WHEEL_Y,
             "deltaX": 0,
             "deltaY": 560,
         },
@@ -683,7 +689,7 @@ async def test_a_tab_the_clicked_tab_opened_is_followed_and_one_another_tab_open
 async def test_a_call_the_tab_never_answers_raises_and_names_the_call(
     monkeypatch: pytest.MonkeyPatch, hangs: str, action: PageAction | None
 ) -> None:
-    monkeypatch.setattr(page_mod, "JEV_CDP_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(cdp_mod, "BROWSER_CDP_TIMEOUT_SECONDS", 0.01)
     page, _ = _page(_Tab(hangs=hangs, act={8: {"x": 1, "y": 1}, 7: {"focused": True}}))
 
     async with captured_wide_event() as event:

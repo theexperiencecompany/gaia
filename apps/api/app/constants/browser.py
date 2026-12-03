@@ -18,9 +18,6 @@ from typing import Literal
 # Tool identity
 # ---------------------------------------------------------------------------
 BROWSER_TOOL_CATEGORY = "browser"
-#: Browser-Use's file-writing actions: no task needs them, and each costs a step shown to the
-#: user. read_file stays: a long extract is saved to a file the agent reads back with it.
-BROWSER_EXCLUDED_ACTIONS = ("write_file", "replace_file", "save_as_pdf")
 
 
 class BrowserEngine(StrEnum):
@@ -123,23 +120,17 @@ class BrowserUseAction(StrEnum):
     """The Browser-Use actions GAIA runs by name: each executor step's, and the page read's."""
 
     NAVIGATE = "navigate"
-    SEARCH = "search"
-    SEARCH_PAGE = "search_page"
     CLICK = "click"
     INPUT = "input"
     SEND_KEYS = "send_keys"
     SELECT_DROPDOWN = "select_dropdown"
     DROPDOWN_OPTIONS = "dropdown_options"
     SCROLL = "scroll"
-    SCROLL_TO_TEXT = "scroll_to_text"
     GO_BACK = "go_back"
     WAIT = "wait"
-    UPLOAD_FILE = "upload_file"
     SWITCH = "switch"
     CLOSE = "close"
     EXTRACT = "extract"
-    FIND_ELEMENTS = "find_elements"
-    DONE = "done"
 
 
 # --- Redis handoff bridge ---
@@ -294,9 +285,9 @@ JEV_STALE_LIMIT = 3
 JEV_COVERED_LIMIT = 2
 #: Snapshot reads while a navigation replaces the document; Chrome holds each until the new one commits.
 JEV_OBSERVE_ATTEMPTS = 50
-#: Longest any one of Jev's CDP calls may take; a page or session that does not answer
-#: ends the burst instead of holding it until the task's budget runs out.
-JEV_CDP_TIMEOUT_SECONDS = 20.0
+#: Longest any one CDP call on a page may take; a page or session that does not answer
+#: ends the call (and a Jev burst) instead of holding it until the task's budget runs out.
+BROWSER_CDP_TIMEOUT_SECONDS = 20.0
 #: The longest an explicit WAIT waits for the page to change at all.
 JEV_WAIT_SECONDS = 1.0
 #: The longest the read after an input waits for its requests to finish and the DOM to go quiet:

@@ -1,9 +1,9 @@
-"""The one adapter between the executor-native browser and Browser-Use: every browser_use import of the native path is here.
+"""PageDriver: one live browser's Browser-Use session, driven in GAIA's own shapes.
 
-The rest of the native package works on GAIA's own shapes (PageElement,
-PageRead, ActionOutcome). Browser-Use's BrowserSession (as GaiaBrowserSession),
-its DOM serializer and selector map, and its action registry (as GaiaTools) do
-the work underneath. Pinned to browser-use==0.11.13.
+The rest of the native package works on PageElement, PageRead and ActionOutcome.
+Browser-Use's BrowserSession (as GaiaBrowserSession), its DOM serializer and
+selector map, and its action registry do the work underneath; Jev drives the
+same session through the driver's CdpTab. Pinned to browser-use==0.11.13.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import tempfile
 from browser_use.browser.events import BrowserConnectedEvent
 from browser_use.browser.views import BrowserStateSummary
 from browser_use.filesystem.file_system import FileSystem
+from browser_use.tools.service import Tools
 from cdp_use.cdp.dom.commands import ResolveNodeReturns
 from cdp_use.cdp.page.commands import (
     CaptureScreenshotParameters,
@@ -24,18 +25,22 @@ from cdp_use.cdp.page.commands import (
     GetLayoutMetricsReturns,
 )
 from cdp_use.cdp.page.types import VisualViewport
-from cdp_use.cdp.runtime.commands import CallFunctionOnReturns, EvaluateReturns
+from cdp_use.cdp.runtime.commands import CallFunctionOnReturns
 from cdp_use.cdp.runtime.types import RemoteObject
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
-from app.constants.browser import BrowserEngine
+from app.constants.browser import BrowserEngine, BrowserUseAction
 from app.constants.browser_native import BROWSER_NATIVE_SHOT_QUALITY, BROWSER_NATIVE_SHOT_WIDTH
 from app.patches.browser_use_run_lock_patch import isolate_run_events
-from app.services.browser.browser_use_session import GaiaBrowserSession
-from app.services.browser.browser_use_tools import GaiaTools, SensitiveData
-from app.services.browser.jev.page import JevPage, WithholdFn
-from app.services.browser.llm import MeteredChatModel
-from app.services.browser.stalled_loads import StalledLoads
+from app.services.browser.native.driver.chat_model import MeteredChatModel
+from app.services.browser.native.driver.secret_guard import (
+    SensitiveData,
+    focused_url,
+    secret_refusal,
+)
+from app.services.browser.native.driver.session import GaiaBrowserSession
+from app.services.browser.native.driver.stalled_loads import StalledLoads
+from app.services.browser.native.driver.tab import CdpTab
 
 # One in-page reading of an element for a click by number, a Jev click and an Enter press.
 # A form is substantial with a textarea, an email/tel/file field, or more than 3 fields.
@@ -175,11 +180,12 @@ class PageDriver:
 
     def __init__(self, session: GaiaBrowserSession, engine: BrowserEngine) -> None:
         self._session = session
-        self._engine = engine
-        self._tools = GaiaTools()
+        self._tools: Tools[None] = Tools()
         #: Where Browser-Use's page reads (extract) keep what they read; removed on disconnect.
         self._files = FileSystem(tempfile.mkdtemp(prefix=_FILES_PREFIX), create_default_files=False)
         self.stalls = StalledLoads(session)
+        #: The focused tab as Jev drives it, over this session.
+        self.tab = CdpTab(session, engine)
 
     @classmethod
     async def connect(
@@ -208,7 +214,7 @@ class PageDriver:
     async def read(self) -> PageRead:
         """Read the page and number its elements: later element lookups refer to this read."""
         state = await self._session.get_browser_state_summary(include_screenshot=False)
-        values = _FIELD_VALUES.validate_python(await self.evaluate(_FIELD_VALUES_SCRIPT))
+        values = _FIELD_VALUES.validate_python(await self.tab.evaluate(_FIELD_VALUES_SCRIPT))
         return _page_read(state, values)
 
     async def element(self, index: int) -> PageElement | None:
@@ -234,13 +240,13 @@ class PageDriver:
 
     async def enter_target(self) -> PageElement | None:
         """Read what Enter in the focused field would press: its form's default submit; None outside a form."""
-        return _PAGE_ELEMENT.validate_python(await self.evaluate(_ENTER_TARGET_SCRIPT))
+        return _PAGE_ELEMENT.validate_python(await self.tab.evaluate(_ENTER_TARGET_SCRIPT))
 
     async def jev_target(self, node: int) -> PageElement | None:
         """Read the element Jev's own snapshot numbered node."""
         # Jev's own snapshot keeps the elements it numbered in window.__jevFast.nodes (jev/snapshot.js).
         script = "(() => { " + _FACTS + f" return facts(window.__jevFast?.nodes.get({node})); }})()"
-        return _PAGE_ELEMENT.validate_python(await self.evaluate(script))
+        return _PAGE_ELEMENT.validate_python(await self.tab.evaluate(script))
 
     async def act(
         self,
@@ -250,16 +256,28 @@ class PageDriver:
         *,
         reader: MeteredChatModel | None = None,
     ) -> ActionOutcome:
-        """Run one Browser-Use action by its registry name; reader is the model a page read (extract) uses."""
+        """Run one Browser-Use action by its registry name; reader is the model a page read (extract) uses.
+
+        Secret values reach input alone, on their own site (secret_guard); an extract's
+        result carries the page's real title, which the markdown it reads lacks.
+        """
+        secrets = sensitive_data or {}
+        if refused := secret_refusal(name, params, secrets, focused_url(self._session)):
+            return ActionOutcome(error=refused, content=None)
         model = self._tools.registry.create_action_model()
         result = await self._tools.act(
             action=model(**{name: dict(params)}),
             browser_session=self._session,
             page_extraction_llm=reader,
-            sensitive_data=sensitive_data,
+            sensitive_data=secrets if name == BrowserUseAction.INPUT else None,
             file_system=self._files,
         )
-        return ActionOutcome(error=result.error, content=result.extracted_content)
+        content = result.extracted_content
+        # Asked for the title, extract said "Not available".
+        if name == BrowserUseAction.EXTRACT and not result.error and content:
+            if title := await self._session.document_title():
+                content = f"<page_title>\n{title}\n</page_title>\n{content}"
+        return ActionOutcome(error=result.error, content=content)
 
     async def url(self) -> str:
         return await self._session.get_current_page_url()
@@ -269,15 +287,6 @@ class PageDriver:
 
     async def title(self) -> str | None:
         return await self._session.document_title()
-
-    async def evaluate(self, expression: str) -> object:
-        """Return a page expression's value, by value."""
-        cdp = await self._session.get_or_create_cdp_session(focus=False)
-        reply: EvaluateReturns = await cdp.cdp_client.send.Runtime.evaluate(
-            params={"expression": expression, "returnByValue": True}, session_id=cdp.session_id
-        )
-        result: RemoteObject = reply["result"]
-        return result.get("value")
 
     async def photograph(self) -> bytes:
         """Capture the visible page scaled to the step-photo width, as JPEG."""
@@ -301,7 +310,3 @@ class PageDriver:
             params=params, session_id=cdp.session_id
         )
         return base64.b64decode(reply["data"])
-
-    def jev_page(self, withhold: WithholdFn) -> JevPage:
-        """Return the tab as Jev observes and drives it on this connection, withhold vetting each action."""
-        return JevPage(self._session, self._engine, withhold)

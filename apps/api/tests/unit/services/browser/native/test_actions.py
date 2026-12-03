@@ -13,7 +13,7 @@ from app.schemas.browser import BrowserAction, BrowserTaskSecret
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native import actions
 from app.services.browser.native.actions import enter_submits, guessed_lines, run_steps
-from app.services.browser.native.driver import ActionOutcome, PageElement
+from app.services.browser.native.driver.page import ActionOutcome, PageElement
 from app.services.browser.native.irreversible import IrreversibleKind
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import Click, Press, Scroll, Tense, Type, caption

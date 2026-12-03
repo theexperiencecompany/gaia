@@ -9,7 +9,7 @@ from app.constants.browser_native import (
 )
 from app.schemas.browser import BrowserTaskSecret
 from app.services.browser.jev.secrets import RunSecrets
-from app.services.browser.native.driver import FieldValue, Tab
+from app.services.browser.native.driver.page import FieldValue, Tab
 from app.services.browser.native.snapshot import render_snapshot, take_snapshot
 from tests.unit.services.browser.native.conftest import PAGE, FakeDriver, native_browser
 

@@ -1,7 +1,8 @@
 """The browser's own chat model: Jev's tiny text model, which also reads pages for the executor.
 
 A Browser-Use chat model (OpenAI wire, which OpenRouter and the dev endpoint
-both speak), and every call it makes is metered as it lands.
+both speak), and every call it makes is metered as it lands. Browser-Use's extract
+reads a page through it; Jev asks it for one structured answer (answer).
 """
 
 from __future__ import annotations
@@ -12,7 +13,8 @@ import uuid
 
 from browser_use import ChatOpenAI
 from browser_use.llm.base import BaseChatModel
-from browser_use.llm.messages import BaseMessage
+from browser_use.llm.exceptions import ModelError
+from browser_use.llm.messages import BaseMessage, SystemMessage, UserMessage
 from browser_use.llm.views import ChatInvokeCompletion, ChatInvokeUsage
 from pydantic import BaseModel
 from pydantic_core import CoreSchema, core_schema
@@ -31,7 +33,7 @@ from app.constants.llm import (
     OPENROUTER_REASONING_EFFORT,
     ReasoningLevel,
 )
-from app.services.browser.exceptions import BrowserUnavailableError
+from app.services.browser.exceptions import BrowserAutomationError, BrowserUnavailableError
 from app.services.browser.hedge import first_answer
 from app.services.browser.metering import MeterFn, ModelCall
 
@@ -45,6 +47,10 @@ _TEXT_MAX_COMPLETION_TOKENS = 4096
 _TEXT_REASONING = ReasoningLevel.LIGHT
 
 
+class TextModelError(BrowserAutomationError):
+    """The provider failed a call outright (an error answer, a rate limit): no answer came."""
+
+
 class MeteredChatModel:
     """A Browser-Use chat model that hedges its slow tail and meters each call.
 
@@ -54,6 +60,7 @@ class MeteredChatModel:
     losing request is billed too, so it is recorded once it lands.
     """
 
+    # BaseChatModel's protocol declares it; only Browser-Use's own Agent reads it.
     _verified_api_keys = True
 
     def __init__(self, inner: BaseChatModel, meter: MeterFn, hedge_after: float) -> None:
@@ -100,6 +107,15 @@ class MeteredChatModel:
         )
         self._record(result.usage)
         return result
+
+    async def answer(self, system: str, user: str, output_format: type[T]) -> T:
+        """Return the model's one structured answer to user under system; TextModelError when the provider fails it."""
+        messages: list[BaseMessage] = [SystemMessage(content=system), UserMessage(content=user)]
+        try:
+            completion = await self.ainvoke(messages, output_format)
+        except ModelError as exc:
+            raise TextModelError(type(exc).__name__) from exc
+        return completion.completion
 
     def _record(self, usage: ChatInvokeUsage | None) -> None:
         self._meter(

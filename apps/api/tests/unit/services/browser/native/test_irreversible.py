@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.services.browser.native.driver import PageElement
+from app.services.browser.native.driver.page import PageElement
 from app.services.browser.native.irreversible import IrreversibleKind, classify_click
 
 _PLAIN: dict[str, str | bool | tuple[str, ...]] = {

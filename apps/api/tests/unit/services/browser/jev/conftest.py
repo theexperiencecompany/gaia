@@ -8,7 +8,8 @@ from typing import Any
 from app.constants.browser import JevOperation
 from app.services.browser.jev.decision import Decision
 from app.services.browser.jev.gateway import JevEvaluation
-from app.services.browser.jev.page import PageAction, PageState, StalePage
+from app.services.browser.jev.page import PageAction, PageState
+from app.services.browser.native.driver.cdp import StalePage
 
 BUTTON = PageAction(id="e1", node=1, kind="click", label="Next", role="button", value="")
 FIELD = PageAction(id="e2", node=2, kind="fill", label="Name", role="textbox", value="")

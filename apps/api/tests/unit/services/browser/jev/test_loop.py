@@ -10,9 +10,6 @@ import json
 from typing import Any
 from unittest.mock import MagicMock
 
-from browser_use.llm.exceptions import ModelError
-from browser_use.llm.messages import BaseMessage
-from browser_use.llm.views import ChatInvokeCompletion
 import pytest
 
 from app.constants.browser import (
@@ -44,18 +41,21 @@ from app.services.browser.jev.gateway import (
 from app.services.browser.jev.loop import BurstContext, BurstResult, JevRunner, JevStep
 from app.services.browser.jev.page import (
     Covered,
-    EngineScriptError,
     FieldUnfocused,
     PageAction,
     PageLoading,
-    PageScriptError,
     PageState,
+)
+from app.services.browser.jev.secrets import RunSecrets
+from app.services.browser.metering import ModelCall
+from app.services.browser.native.driver.cdp import (
+    EngineScriptError,
+    PageScriptError,
     PageUnresponsive,
     StalePage,
     TabUnavailable,
 )
-from app.services.browser.jev.secrets import RunSecrets
-from app.services.browser.metering import ModelCall
+from app.services.browser.native.driver.chat_model import TextModelError
 from tests.helpers import captured_wide_event
 from tests.unit.services.browser.jev.conftest import (
     BUTTON,
@@ -162,18 +162,19 @@ class _TextModel:
         self._text = text
         self._hangs = hangs
         self._raises = raises
-        self.asked: list[tuple[list[BaseMessage], type[loop_mod._TextValue]]] = []
+        #: Each question: its system prompt, its user message and the answer's shape.
+        self.asked: list[tuple[str, str, type[loop_mod._TextValue]]] = []
 
-    async def ainvoke(
-        self, messages: list[BaseMessage], output_format: type[loop_mod._TextValue]
-    ) -> ChatInvokeCompletion[loop_mod._TextValue]:
-        self.asked.append((messages, output_format))
+    async def answer(
+        self, system: str, user: str, output_format: type[loop_mod._TextValue]
+    ) -> loop_mod._TextValue:
+        self.asked.append((system, user, output_format))
         if self._hangs:
             await asyncio.Event().wait()
         if self._raises is not None:
             raise self._raises
         text = self._text.pop(0) if isinstance(self._text, list) else self._text
-        return ChatInvokeCompletion(completion=output_format(text=text), usage=None)
+        return output_format(text=text)
 
 
 @dataclass
@@ -551,7 +552,7 @@ async def test_a_burst_sets_a_dropdown_and_types_what_each_field_takes(
     # A blank written value is no value.
     assert result.stop is JevStop.NEEDS_INPUT
     assert len(text_model.asked) == 2
-    asked = json.loads(str(text_model.asked[0][0][1].content))
+    asked = json.loads(text_model.asked[0][1])
     assert run.jev.optioned == [
         (run.runner._client, "https://site.test/a", "sign up as the first programmer", [], MASKED)
     ]
@@ -650,7 +651,7 @@ async def test_a_gateway_failure_choosing_a_value_ends_the_burst_with_its_steps(
     ("text_model", "failure"),
     [
         (_TextModel(hangs=True), "TimeoutError"),
-        (_TextModel(raises=ModelError("busy")), "ModelError"),
+        (_TextModel(raises=TextModelError("ModelProviderError")), "TextModelError"),
     ],
 )
 async def test_a_value_the_text_model_never_writes_ends_the_burst_with_nothing_typed(
@@ -809,7 +810,8 @@ async def test_no_secret_reaches_jev_or_the_text_model_and_a_masked_address_stil
         [f"https://pay.test/?u={MASKED}", "https://site.test/slow"],
     )
 
-    sent = [*jev.sent, *(message.content for message in text_model.asked[0][0])]
+    system, user, _ = text_model.asked[0]
+    sent = [*jev.sent, system, user]
     assert len(jev.sent) == 4
     assert not [request for request in sent if SECRET[:7] in request]
     assert SECRET[:7] not in repr(result)

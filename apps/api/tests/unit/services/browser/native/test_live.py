@@ -11,7 +11,7 @@ from app.schemas.browser import BrowserTaskSecret
 from app.services.browser.exceptions import BrowserUnavailableError
 from app.services.browser.metering import ModelCall
 from app.services.browser.native import live
-from app.services.browser.native.driver import PageDriver
+from app.services.browser.native.driver.page import PageDriver
 from app.services.browser.native.live import (
     BrowserOwner,
     NativeBrowser,

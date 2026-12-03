@@ -8,7 +8,7 @@ from the element's own label and its page context (driver.PageElement).
 from enum import StrEnum
 import re
 
-from app.services.browser.native.driver import PageElement
+from app.services.browser.native.driver.page import PageElement
 
 LINK_TAG = "a"
 BUTTON_TAG = "button"

@@ -12,8 +12,8 @@ import pytest
 
 from app.browser_host.stealth import build_stealth_script
 from app.constants.browser import BROWSER_VIEWPORT_HEIGHT, BROWSER_VIEWPORT_WIDTH
-from app.services.browser import browser_use_session as session_mod
-from app.services.browser.browser_use_session import GaiaBrowserSession, seed_for_user
+from app.services.browser.native.driver import session as session_mod
+from app.services.browser.native.driver.session import GaiaBrowserSession, seed_for_user
 from tests.helpers import captured_wide_event
 
 pytestmark = pytest.mark.unit
@@ -184,7 +184,9 @@ async def test_the_agents_tab_is_titled_from_its_document(monkeypatch: pytest.Mo
 
     assert await _tab_title(monkeypatch) == "Example Domain"
     # Read without taking focus from the run's tab.
-    assert reads == [(False, {"expression": "document.title", "returnByValue": True}, "s1")]
+    assert reads == [
+        (False, {"expression": "document.title", "returnByValue": True, "awaitPromise": True}, "s1")
+    ]
     assert await _tab_title(monkeypatch, focused="T2") == "example.com"
 
 

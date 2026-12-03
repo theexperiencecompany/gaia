@@ -10,8 +10,8 @@ from typing import Any, cast
 from browser_use.browser.events import BrowserConnectedEvent
 import pytest
 
-from app.services.browser import stalled_loads
-from app.services.browser.stalled_loads import StalledLoads
+from app.services.browser.native.driver import stalled_loads
+from app.services.browser.native.driver.stalled_loads import StalledLoads
 from tests.helpers import captured_wide_event
 
 TAB = "TAB-1"

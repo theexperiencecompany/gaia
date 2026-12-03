@@ -6,9 +6,8 @@ from collections.abc import Mapping
 from typing import cast
 
 from app.constants.browser import BrowserEngine
-from app.services.browser.jev.page import WithholdFn
 from app.services.browser.jev.secrets import RunSecrets
-from app.services.browser.native.driver import (
+from app.services.browser.native.driver.page import (
     ActionOutcome,
     PageDriver,
     PageElement,
@@ -70,23 +69,21 @@ class FakeDriver:
     ) -> None:
         self.elements = dict(elements or {})
         self.current_url = url
-        self.tab = "AB12"
+        self.focused = "AB12"
+        #: Stands in for the CdpTab Jev drives; fill hands it to JevPage untouched.
+        self.tab: object = object()
         self.page = page or PAGE
         self.outcomes: dict[str, ActionOutcome] = {}
         self.moves: dict[str, str] = {}
         self.switches: dict[str, str] = {}
-        self.evaluated: object = None
         #: What Enter in the focused field would press; None outside a form.
         self.enter: PageElement | None = None
-        self.expressions: list[str] = []
         self.photo: bytes | Exception = b"jpeg"
         self.acted: list[tuple[str, dict[str, object], object]] = []
         self.readers: list[object] = []
         self.disconnected = False
         #: Elements Jev's own snapshot numbered, by node.
         self.jev_targets: dict[int, PageElement] = {}
-        #: The withhold Jev's tab was opened with; the tab itself is this driver.
-        self.withhold: WithholdFn | None = None
         self.stalls: object = object()
 
     async def element(self, index: int) -> PageElement | None:
@@ -104,24 +101,20 @@ class FakeDriver:
         self.readers.append(reader)
         if name in self.moves:
             self.current_url = self.moves[name]
-        self.tab = self.switches.get(name, self.tab)
+        self.focused = self.switches.get(name, self.focused)
         return self.outcomes.get(name, ActionOutcome(error=None, content=None))
 
     async def url(self) -> str:
         return self.current_url
 
     def focused_tab(self) -> str | None:
-        return self.tab
+        return self.focused
 
     async def title(self) -> str | None:
         return "Cart"
 
     async def enter_target(self) -> PageElement | None:
         return self.enter
-
-    async def evaluate(self, expression: str) -> object:
-        self.expressions.append(expression)
-        return self.evaluated
 
     async def photograph(self) -> bytes:
         if isinstance(self.photo, Exception):
@@ -133,10 +126,6 @@ class FakeDriver:
 
     async def jev_target(self, node: int) -> PageElement | None:
         return self.jev_targets.get(node)
-
-    def jev_page(self, withhold: WithholdFn) -> FakeDriver:
-        self.withhold = withhold
-        return self
 
     async def disconnect(self) -> None:
         self.disconnected = True

@@ -15,11 +15,11 @@ from app.constants.log_tags import LogTag
 from app.services.browser.jev.decision import literals
 from app.services.browser.jev.gateway import open_jev_client
 from app.services.browser.jev.loop import BurstContext, JevRunner
-from app.services.browser.jev.page import FinalStepWithheld, PageAction, WithholdFn
+from app.services.browser.jev.page import FinalStepWithheld, JevPage, PageAction, WithholdFn
 from app.services.browser.jev.tool import report, step_action
-from app.services.browser.llm import build_text_model
 from app.services.browser.native.actions import enter_submits
 from app.services.browser.native.cards import photograph, show_step
+from app.services.browser.native.driver.chat_model import build_text_model
 from app.services.browser.native.irreversible import IrreversibleKind, classify_click
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import Tense, caption
@@ -71,7 +71,7 @@ async def fill(browser: NativeBrowser, goal: str, done_when: str) -> str:
     if browser.jev_client is None:
         browser.jev_client = await browser.scope.enter_async_context(open_jev_client())
     runner = JevRunner(
-        page=browser.driver.jev_page(_withhold(browser)),
+        page=JevPage(browser.driver.tab, _withhold(browser)),
         client=browser.jev_client,
         text_model=build_text_model(browser.meter),
         run=_context(browser),

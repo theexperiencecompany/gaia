@@ -1,6 +1,7 @@
 import base64
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 import pathlib
+from types import SimpleNamespace
 from typing import cast
 
 from browser_use.agent.views import ActionResult
@@ -10,15 +11,15 @@ from browser_use.dom.views import EnhancedDOMTreeNode, SerializedDOMState
 import pytest
 
 from app.constants.browser import BrowserEngine
-from app.services.browser.browser_use_session import GaiaBrowserSession
-from app.services.browser.jev.page import JevPage, PageAction
-from app.services.browser.llm import MeteredChatModel
-from app.services.browser.native import driver as driver_mod
-from app.services.browser.native.driver import (
+from app.services.browser.native.driver import page as driver_mod
+from app.services.browser.native.driver.chat_model import MeteredChatModel
+from app.services.browser.native.driver.page import (
     FieldValue,
     PageDriver,
     _page_read,
 )
+from app.services.browser.native.driver.session import GaiaBrowserSession
+from app.services.browser.native.driver.tab import CdpTab
 
 # --- _page_read ------------------------------------------------------------------
 
@@ -76,6 +77,9 @@ def test_a_page_with_no_viewport_height_says_no_scroll(info: PageInfo | None) ->
 
 # --- PageDriver over a fake Browser-Use session ----------------------------------
 
+SECRETS: dict[str, str | dict[str, str]] = {"https://shop.test": {"pw": "hunter2"}}
+READ = "<url>\nhttps://shop.test\n</url>\n<result>\nDocument page title: Not available\n</result>"
+
 
 class _Bus:
     def __init__(self) -> None:
@@ -86,16 +90,25 @@ class _Bus:
 
 
 class _Send:
-    """CDP's send namespace: Runtime.evaluate, Page.getLayoutMetrics and Page.captureScreenshot."""
+    """CDP's send namespace: the page's evaluate, focus emulation, page events and a capture."""
 
     def __init__(self, session: "_FakeSession") -> None:
         self.Runtime = self
         self.Page = self
+        self.Emulation = self
         self._session = session
 
     async def evaluate(self, *, params: dict[str, object], session_id: str) -> dict[str, object]:
         self._session.sent.append(("evaluate", params, session_id))
-        return {"result": {"value": self._session.value}}
+        return {"result": {"type": "object", "value": self._session.value}}
+
+    async def setFocusEmulationEnabled(
+        self, *, params: dict[str, object], session_id: str
+    ) -> dict[str, object]:
+        return {}
+
+    async def enable(self, *, session_id: str) -> dict[str, object]:
+        return {}
 
     async def getLayoutMetrics(self, *, session_id: str) -> dict[str, object]:
         self._session.sent.append(("metrics", {}, session_id))
@@ -108,10 +121,22 @@ class _Send:
         return {"data": base64.b64encode(b"jpeg-bytes").decode()}
 
 
+class _Listen:
+    """CDP's register namespace: every handler a tab registers, by method."""
+
+    def __getattr__(self, domain: str) -> SimpleNamespace:
+        return SimpleNamespace(targetCreated=_ignore, domContentEventFired=_ignore)
+
+
+def _ignore(handler: object) -> None:
+    del handler
+
+
 class _CDP:
     def __init__(self, session: "_FakeSession") -> None:
         self.session_id = "cdp-1"
-        self.cdp_client = type("Client", (), {"send": _Send(session)})()
+        self.target_id = "TARGET00AB12"
+        self.cdp_client = SimpleNamespace(send=_Send(session), register=_Listen())
 
 
 class _FakeSession:
@@ -123,8 +148,11 @@ class _FakeSession:
         self.started = False
         self.stopped = False
         self.agent_focus_target_id = "TARGET00AB12"
+        tabs = {"TARGET00AB12": SimpleNamespace(url="https://shop.test/cart")}
+        self.session_manager = SimpleNamespace(get_target=tabs.get)
         self.nodes: dict[int, EnhancedDOMTreeNode] = {}
         self.value: object = None
+        self.title: str | None = "Cart"
         self.viewport: dict[str, float] = {}
         self.sent: list[tuple[str, dict[str, object], str]] = []
         self.focus: list[bool] = []
@@ -152,8 +180,8 @@ class _FakeSession:
     async def get_current_page_url(self) -> str:
         return "https://shop.test/cart"
 
-    async def document_title(self) -> str:
-        return "Cart"
+    async def document_title(self) -> str | None:
+        return self.title
 
     async def get_or_create_cdp_session(self, *, focus: bool) -> _CDP:
         self.focus.append(focus)
@@ -178,12 +206,10 @@ async def test_connect_starts_a_session_on_the_context_with_its_load_watch(
     assert session.event_bus.handlers == {BrowserConnectedEvent: driver.stalls.attach}
     await driver.stalls.attach(cast(BrowserConnectedEvent, None))
     assert len(session.registered) == 5
-    assert driver.jev_page(_let_through)._engine is BrowserEngine.OBSCURA
+    assert isinstance(driver.tab, CdpTab)
+    assert driver.tab._browser is session
+    assert driver.tab._engine is BrowserEngine.OBSCURA
     await driver.disconnect()
-
-
-async def _let_through(action: PageAction) -> None:
-    del action
 
 
 def test_a_driver_keeps_its_page_reads_in_an_empty_folder_of_its_own() -> None:
@@ -206,45 +232,111 @@ async def test_disconnect_stops_the_session_its_load_watch_and_removes_its_files
     assert not pathlib.Path(files).exists()
 
 
-async def test_read_numbers_the_page_and_reads_its_filled_fields() -> None:
+async def test_read_numbers_the_page_and_reads_its_filled_fields_through_the_tab() -> None:
     driver, session = _driver()
     session.value = [{"label": "Name", "value": "Ada"}]
     page = await driver.read()
     assert page.field_values == (FieldValue(label="Name", value="Ada"),)
-    [(_, params, _)] = session.sent
+    [(_, params, session_id)] = session.sent
     assert "querySelectorAll('input, select, textarea')" in str(params["expression"])
+    # The one evaluate: by value, a promise awaited, on the focused tab without taking focus.
+    assert (params["returnByValue"], params["awaitPromise"], session_id) == (True, True, "cdp-1")
+    assert set(session.focus) == {False}
     assert page.url == "https://shop.test/cart"
     await driver.disconnect()
+
+
+class _Registry:
+    """Browser-Use's own act: records what it was asked to run and answers with result."""
+
+    def __init__(self, result: ActionResult) -> None:
+        self.calls: list[dict[str, object]] = []
+        self.result = result
+
+    async def act(self, **kwargs: object) -> ActionResult:
+        self.calls.append(kwargs)
+        return self.result
+
+
+def _registry(
+    monkeypatch: pytest.MonkeyPatch, driver: PageDriver, result: ActionResult | None = None
+) -> _Registry:
+    registry = _Registry(result or ActionResult())
+    monkeypatch.setattr(driver._tools, "act", registry.act)
+    return registry
 
 
 async def test_act_runs_the_named_registry_action_with_the_drivers_files(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     driver, session = _driver()
-    calls: list[dict[str, object]] = []
-
-    async def act(**kwargs: object) -> ActionResult:
-        calls.append(kwargs)
-        return ActionResult(error="boom", extracted_content="read")
-
-    monkeypatch.setattr(driver._tools, "act", act)
+    registry = _registry(monkeypatch, driver, ActionResult(error="boom", extracted_content="read"))
     reader = cast(MeteredChatModel, object())
-    outcome = await driver.act("click", {"index": 3}, {"x": "y"}, reader=reader)
+    outcome = await driver.act("click", {"index": 3}, SECRETS, reader=reader)
     assert (outcome.error, outcome.content) == ("boom", "read")
-    [call] = calls
+    [call] = registry.calls
     action = call["action"]
     assert hasattr(action, "model_dump")
     assert action.model_dump(exclude_unset=True) == {"click": {"index": 3}}
     assert call["browser_session"] is session
     assert call["page_extraction_llm"] is reader
-    assert call["sensitive_data"] == {"x": "y"}
+    # Only input is given secret values: every other action keeps the placeholder.
+    assert call["sensitive_data"] is None
     assert call["file_system"] is driver._files
     await driver.disconnect()
 
 
-def test_the_drivers_actions_have_no_done_action() -> None:
+async def test_an_input_gets_the_secret_values_on_its_site(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     driver, _ = _driver()
-    assert "done" not in driver._tools.registry.registry.actions
+    registry = _registry(monkeypatch, driver)
+    await driver.act("input", {"index": 3, "text": "<secret>pw</secret>"}, SECRETS)
+    [call] = registry.calls
+    assert call["sensitive_data"] == SECRETS
+    await driver.disconnect()
+
+
+async def test_an_action_the_secret_guard_refuses_never_reaches_browser_use(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    driver, _ = _driver()
+    registry = _registry(monkeypatch, driver)
+    outcome = await driver.act("send_keys", {"keys": "<secret>pw</secret>"}, SECRETS)
+    assert registry.calls == []
+    assert outcome.error == "pw is typed only into its field, never as keys; nothing was typed."
+    assert outcome.content is None
+    await driver.disconnect()
+
+
+async def test_an_extract_carries_the_pages_real_title(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The page's markdown has no <title>: asked for it, extract said "Not available"."""
+    driver, session = _driver()
+    _registry(monkeypatch, driver, ActionResult(extracted_content=READ))
+    titled = await driver.act("extract", {"query": "title"}, None)
+    session.title = None
+    untitled = await driver.act("extract", {"query": "title"}, None)
+    assert titled.content == f"<page_title>\nCart\n</page_title>\n{READ}"
+    assert untitled.content == READ
+    await driver.disconnect()
+
+
+@pytest.mark.parametrize(
+    ("name", "params", "result"),
+    [
+        ("click", {"index": 1}, ActionResult(extracted_content="Clicked First result")),
+        ("extract", {"query": "a"}, ActionResult(extracted_content=READ, error="page changed")),
+        ("extract", {"query": "a"}, ActionResult(extracted_content=None)),
+    ],
+)
+async def test_any_other_result_is_left_as_browser_use_gave_it(
+    monkeypatch: pytest.MonkeyPatch, name: str, params: dict[str, object], result: ActionResult
+) -> None:
+    driver, _ = _driver()
+    _registry(monkeypatch, driver, result)
+    outcome = await driver.act(name, params, None)
+    assert (outcome.error, outcome.content) == (result.error, result.extracted_content)
+    await driver.disconnect()
 
 
 async def test_url_focused_tab_and_title_are_the_sessions() -> None:
@@ -252,15 +344,6 @@ async def test_url_focused_tab_and_title_are_the_sessions() -> None:
     assert await driver.url() == "https://shop.test/cart"
     assert driver.focused_tab() == "TARGET00AB12"
     assert await driver.title() == "Cart"
-    await driver.disconnect()
-
-
-async def test_evaluate_returns_the_expressions_value_by_value() -> None:
-    driver, session = _driver()
-    session.value = 42
-    assert await driver.evaluate("1 + 41") == 42
-    assert session.sent == [("evaluate", {"expression": "1 + 41", "returnByValue": True}, "cdp-1")]
-    assert session.focus == [False]
     await driver.disconnect()
 
 
@@ -283,19 +366,4 @@ async def test_photograph_captures_the_viewport_scaled_to_the_shot_width(
     )
     assert session.sent[0] == ("metrics", {}, "cdp-1")
     assert session.focus == [False]
-    await driver.disconnect()
-
-
-async def test_jev_page_drives_this_session_with_the_given_withhold() -> None:
-    driver, session = _driver()
-
-    async def withhold(action: PageAction) -> None:
-        del action
-
-    check: Callable[[PageAction], Awaitable[None]] = withhold
-    page = driver.jev_page(check)
-    assert isinstance(page, JevPage)
-    assert page._browser is session
-    assert page._engine is BrowserEngine.CHROMIUM
-    assert page._withhold is check
     await driver.disconnect()

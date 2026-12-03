@@ -4,7 +4,7 @@ from app.schemas.browser import BrowserTaskSecret
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.metering import MeterFn
 from app.services.browser.native import read
-from app.services.browser.native.driver import ActionOutcome
+from app.services.browser.native.driver.page import ActionOutcome
 from app.services.browser.native.read import read_page
 from tests.unit.services.browser.native.conftest import FakeDriver, native_browser
 

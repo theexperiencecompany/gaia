@@ -17,7 +17,7 @@ from app.constants.browser_native import (
 )
 from app.schemas.browser import BrowserAction
 from app.services.browser.native.cards import photograph, show_step
-from app.services.browser.native.driver import PageElement
+from app.services.browser.native.driver.page import PageElement
 from app.services.browser.native.irreversible import (
     IrreversibleKind,
     classify_click,

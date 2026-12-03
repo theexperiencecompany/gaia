@@ -16,7 +16,7 @@ from app.constants.browser_native import (
     SNAPSHOT_MARKER,
 )
 from app.services.browser.jev.secrets import RunSecrets
-from app.services.browser.native.driver import PageRead
+from app.services.browser.native.driver.page import PageRead
 from app.services.browser.native.live import NativeBrowser
 
 _TAB_TITLE_CHARS = 40

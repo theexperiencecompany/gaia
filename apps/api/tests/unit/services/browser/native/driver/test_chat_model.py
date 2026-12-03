@@ -9,7 +9,8 @@ from types import SimpleNamespace
 from typing import TypeVar
 
 from browser_use import ChatOpenAI
-from browser_use.llm.messages import BaseMessage, UserMessage
+from browser_use.llm.exceptions import ModelProviderError
+from browser_use.llm.messages import BaseMessage, SystemMessage, UserMessage
 from pydantic import BaseModel
 import pytest
 
@@ -17,10 +18,14 @@ from app.agents.llm.dev_lane import CustomEndpoint
 from app.config.settings import settings
 from app.constants.browser import JEV_TEXT_OPENROUTER_KEY_MISSING
 from app.constants.llm import DEV_LLM_BROWSER_HEADERS, DevLLMApi
-from app.services.browser import llm as llm_mod
 from app.services.browser.exceptions import BrowserUnavailableError
-from app.services.browser.llm import MeteredChatModel, build_text_model
 from app.services.browser.metering import ModelCall
+from app.services.browser.native.driver import chat_model as llm_mod
+from app.services.browser.native.driver.chat_model import (
+    MeteredChatModel,
+    TextModelError,
+    build_text_model,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -227,6 +232,30 @@ async def test_the_call_reaches_the_provider_exactly_as_the_agent_made_it() -> N
     await _metered(inner, []).ainvoke(messages, _Plan, session_id="s-1")
 
     assert inner.received == [(messages, _Plan, {"session_id": "s-1"})]
+
+
+async def test_an_answer_is_the_models_structured_reply_to_one_system_and_user_message() -> None:
+    inner = _Inner(_usage(5, 1))
+    metered: list[ModelCall] = []
+
+    answer = await _metered(inner, metered).answer("write a value", "{}", _Plan)
+
+    assert answer == "ok"
+    [(messages, output_format, _)] = inner.received
+    assert messages == [SystemMessage(content="write a value"), UserMessage(content="{}")]
+    assert output_format is _Plan
+    assert len(metered) == 1
+
+
+async def test_a_provider_failure_is_a_text_model_error_naming_it() -> None:
+    class _Failing(_Inner):
+        async def ainvoke(
+            self, messages: list[object], output_format: object = None, **kwargs: object
+        ) -> _Completion:
+            raise ModelProviderError("busy")
+
+    with pytest.raises(TextModelError, match="^ModelProviderError$"):
+        await _metered(_Failing(None), []).answer("s", "u", _Plan)
 
 
 class _Provider:

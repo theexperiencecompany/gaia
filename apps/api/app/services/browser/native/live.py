@@ -28,7 +28,7 @@ from app.services.browser.exceptions import BrowserSessionGone, BrowserUnavailab
 from app.services.browser.jev.gateway import JevDecider
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.metering import ModelCall, meter_call
-from app.services.browser.native.driver import PageDriver
+from app.services.browser.native.driver.page import PageDriver
 from app.services.browser.native.store import (
     NativeBrowserRecord,
     delete_record,

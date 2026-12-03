@@ -1,6 +1,6 @@
-"""GaiaBrowserSession: Browser-Use's session as a run drives it, with GAIA's stealth, load wait and tab titles.
+"""GaiaBrowserSession: Browser-Use's session as a live browser drives it, with GAIA's stealth, load wait and tab titles.
 
-Each change is an override of one BrowserSession method, made on the run's own
+Each change is an override of one BrowserSession method, made on the browser's own
 session (no process-wide patch, nothing done at import). Pinned to
 browser-use==0.11.13; an override whose method moved fails loudly at its super() call.
 Fortress fingerprints itself in C++, so its pages get no stealth script.
@@ -12,14 +12,14 @@ import hashlib
 
 from browser_use.browser.session import BrowserSession, CDPSession
 from browser_use.browser.views import TabInfo
-from cdp_use.cdp.runtime.commands import EvaluateReturns
-from cdp_use.cdp.runtime.types import RemoteObject
 from pydantic import PrivateAttr
 from typing_extensions import override
 
 from app.browser_host.stealth import build_stealth_script
 from app.constants.browser import BROWSER_VIEWPORT_HEIGHT, BROWSER_VIEWPORT_WIDTH
 from app.constants.log_tags import LogTag
+from app.services.browser.exceptions import BrowserAutomationError
+from app.services.browser.native.driver.cdp import evaluate
 from shared.py.wide_events import log
 
 #: A run with no user still presents one consistent device, never a random one per call.
@@ -27,6 +27,7 @@ _DEFAULT_SEED = 0x5EED
 # Browser-Use waits 3 s same-domain, 8 s cross-domain for a load event that may never come;
 # measured, that wait was 8.5 s of a 21 s time-to-first-action. StalledLoads tells the agent.
 _MAX_READINESS_WAIT_SECONDS = 4.0
+_TITLE = "document.title"
 
 
 def seed_for_user(user_id: str | None) -> int:
@@ -112,14 +113,9 @@ class GaiaBrowserSession(BrowserSession):
     async def document_title(self) -> str | None:
         """Return the focused page's document.title, or None when it has none or does not answer."""
         try:
-            cdp = await self.get_or_create_cdp_session(focus=False)
-            reply: EvaluateReturns = await cdp.cdp_client.send.Runtime.evaluate(
-                params={"expression": "document.title", "returnByValue": True},
-                session_id=cdp.session_id,
-            )
-        except (RuntimeError, TimeoutError, ValueError) as exc:
+            title = await evaluate(await self.get_or_create_cdp_session(focus=False), _TITLE)
+        except (BrowserAutomationError, ValueError) as exc:
             # A page navigating away or detached answers no read; the label stands.
             log.warning(f"{LogTag.BROWSER} Page title not read", error_type=type(exc).__name__)
             return None
-        result: RemoteObject = reply["result"]
-        return str(result.get("value") or "").strip() or None
+        return str(title or "").strip() or None

@@ -16,9 +16,6 @@ import json
 from typing import Protocol
 from urllib.parse import urlsplit
 
-from browser_use.llm.exceptions import ModelError
-from browser_use.llm.messages import BaseMessage, SystemMessage, UserMessage
-from browser_use.llm.views import ChatInvokeCompletion
 from pydantic import BaseModel, Field
 
 from app.constants.browser import (
@@ -54,17 +51,12 @@ from app.services.browser.jev.decision import (
 from app.services.browser.jev.gateway import JevDecider, JevEvaluation, JevGatewayError
 from app.services.browser.jev.page import (
     Covered,
-    EngineScriptError,
     FieldUnfocused,
     FinalStepWithheld,
     Frame,
     PageAction,
     PageLoading,
-    PageScriptError,
     PageState,
-    PageUnresponsive,
-    StalePage,
-    TabUnavailable,
     controls,
     typed_text,
 )
@@ -76,6 +68,14 @@ from app.services.browser.jev.secrets import (
     is_placeholder,
 )
 from app.services.browser.metering import MeterFn, ModelCall
+from app.services.browser.native.driver.cdp import (
+    EngineScriptError,
+    PageScriptError,
+    PageUnresponsive,
+    StalePage,
+    TabUnavailable,
+)
+from app.services.browser.native.driver.chat_model import TextModelError
 from app.utils.url_safety import HTTP_SCHEMES
 from shared.py.wide_events import log
 
@@ -136,9 +136,9 @@ class JevTab(Protocol):
 class ValueWriter(Protocol):
     """The tiny model as Jev asks it: one structured answer."""
 
-    async def ainvoke(
-        self, messages: list[BaseMessage], output_format: type[_TextValue]
-    ) -> ChatInvokeCompletion[_TextValue]: ...
+    async def answer(
+        self, system: str, user: str, output_format: type[_TextValue]
+    ) -> _TextValue: ...
 
 
 class LoadStalls(Protocol):
@@ -515,18 +515,15 @@ class JevRunner:
         if self._pending_text is not None and self._pending_text[0] == masked:
             return self._pending_text[1]
         try:
-            completion = await asyncio.wait_for(
-                self._text_model.ainvoke(
-                    [SystemMessage(content=TEXT_VALUE), UserMessage(content=masked)],
-                    output_format=_TextValue,
-                ),
+            written = await asyncio.wait_for(
+                self._text_model.answer(TEXT_VALUE, masked, _TextValue),
                 timeout=JEV_TEXT_TIMEOUT_SECONDS,
             )
-        except (TimeoutError, ModelError) as exc:
+        except (TimeoutError, TextModelError) as exc:
             raise JevDecisionError(
                 f"The value could not be written ({type(exc).__name__})."
             ) from exc
-        value = completion.completion.text
+        value = written.text
         if value and holds_placeholder(value):
             # A secret is typed only as itself, on its own site, never inside a written value.
             raise JevDecisionError(JEV_SECRET_WRITTEN)
