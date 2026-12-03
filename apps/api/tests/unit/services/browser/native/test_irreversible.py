@@ -393,3 +393,8 @@ def test_enter_in_a_password_field_signs_in_and_is_never_final(label: str) -> No
 
 def test_verify_off_a_sign_in_form_is_still_judged_by_its_words() -> None:
     assert _click(_button("Verify and submit", substantial=True)) is IrreversibleKind.SUBMIT
+
+
+@pytest.mark.parametrize("label", ["Continue and agree to the terms", "Next: accept terms"])
+def test_a_consent_label_behind_a_safe_prefix_is_agree(label: str) -> None:
+    assert _click(_button(label)) is IrreversibleKind.AGREE

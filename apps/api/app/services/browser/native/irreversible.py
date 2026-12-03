@@ -180,7 +180,9 @@ def _is_safe(label: str, form: PageForm | None = None) -> bool:
 
 def _label_kind(label: str, form: PageForm | None = None) -> IrreversibleKind | None:
     normalised = _normalise(label)
-    kinds = _STRONG if _is_safe(label, form) else _STRONG + _WEAK
+    # A consent outranks a safe prefix: "Continue and agree to the terms" accepts them.
+    weighed = _is_consent(label) or not _is_safe(label, form)
+    kinds = _STRONG + _WEAK if weighed else _STRONG
     return next((kind for kind in kinds if _PATTERNS[kind].search(normalised)), None)
 
 
