@@ -339,6 +339,14 @@ WRITE_INTENT_TOKENS: Final[frozenset[str]] = frozenset(
 # The agent's tools for the user's standing permissions; each grant or revoke always asks.
 GRANT_STANDING_PERMISSION_TOOL = "grant_standing_permission"
 REVOKE_STANDING_PERMISSION_TOOL = "revoke_standing_permission"
+UPDATE_USER_INSTRUCTIONS_TOOL = "update_user_instructions"
+#: What a saved standing permission tells the agent: confirm it in one line, with the undo.
+STANDING_PERMISSION_SAVED = (
+    "Standing permission {id} saved: {covers} runs without asking {where}. Confirm it to the "
+    "user in one line and tell them to say 'ask me again' to undo it."
+)
+#: The fewest words a user's same-turn consent quotes: a bare "yes" or "ok" consents to nothing named.
+CONSENT_MIN_WORDS = 3
 
 #: GAIA's own tools that ask in every HIL mode, past any per-tool override and with nothing
 #: else readable: each changes what the agent may do later or what the user's account is,
@@ -353,7 +361,7 @@ ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
         DISCONNECT_INTEGRATION_TOOL,
         PUBLISH_INTEGRATION_TOOL,
         UNPUBLISH_INTEGRATION_TOOL,
-        "update_user_instructions",
+        UPDATE_USER_INSTRUCTIONS_TOOL,
         "update_integration_instructions",
         "set_approval_rule",
         GRANT_STANDING_PERMISSION_TOOL,

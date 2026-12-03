@@ -1,8 +1,8 @@
 """Standing permissions: the user's own grant to run calls without asking.
 
 A TASK permission reaches only the runs of the todo it was granted in; an APP permission
-reaches every run. Each names one tool or one integration, is granted only on an approval
-card (its tools always ask), and never reaches a tool that always asks.
+reaches every run. Each names one tool or one integration, is granted on an approval card or
+by the user's own words this turn (said_this_turn), and never reaches a tool that always asks.
 """
 
 from uuid import uuid4

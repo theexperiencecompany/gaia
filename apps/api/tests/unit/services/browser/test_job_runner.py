@@ -51,7 +51,12 @@ from app.schemas.browser_job import (
     BrowserJobStatus,
     BrowserJobStopped,
 )
-from app.services.browser import host_client, job_runner as jr, job_teller as teller
+from app.services.browser import (
+    handoff_notify,
+    host_client,
+    job_runner as jr,
+    job_teller as teller,
+)
 from app.services.browser.exceptions import (
     BrowserConcurrencyLimit,
     BrowserSessionGone,
@@ -63,6 +68,7 @@ from app.services.browser.jobs import done_state, put_job_state
 from app.services.browser.ledger import CallComponent, ExecutedAction, RunLedger
 from app.services.browser.runner import BrowserRunConfig, BrowserRunnerCallbacks
 from app.services.browser.tasks import BrowserTaskRecord
+from app.services.delivery.chat_channel import ChatChannel
 from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
@@ -427,6 +433,8 @@ def _install(
     monkeypatch.setattr(settings, "BROWSER_HOST_URL", PRIMARY_HOST)
     monkeypatch.setattr(settings, "BROWSER_FALLBACK_HOST_URL", None)
     monkeypatch.setattr(jr, "publish_frame_to_job", h.publish)
+    # A run asked in a chat someone follows: nothing is sent to a chat app besides the card.
+    monkeypatch.setattr(jr, "unwatched_chat", AsyncMock(return_value=None))
 
     async def _put_state(state: BrowserJobState) -> None:
         h.states.append(state)
@@ -1385,6 +1393,32 @@ async def test_a_bot_runs_pending_handoff_card_carries_a_link_minted_for_its_use
     ]
     assert handoffs[0]["session_id"] == session_id
     assert handoffs[0]["handoff_id"] == handoff_id
+
+
+@pytest.mark.regression
+async def test_a_background_runs_handoff_reaches_the_users_chat_app_and_is_answered_there(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression for todo 6b0ef047: a todo run's CAPTCHA handoff showed only in its background chat, and timed out."""
+    minted = _mint_links(monkeypatch)
+    whatsapp = ChatChannel(
+        source=ConversationSource.WHATSAPP, platform_user_id="918884557494", basis="priority"
+    )
+    h = _install(monkeypatch, run_body=_ask_once)
+    reached = AsyncMock(return_value=whatsapp)
+    monkeypatch.setattr(jr, "unwatched_chat", reached)
+    notify = AsyncMock()
+    monkeypatch.setattr(handoff_notify.notification_service, "notify", notify)
+
+    await _run(h, _request(conversation_id="bg-todo", source_category="bg"))
+
+    reached.assert_awaited_once_with(USER_ID, "bg-todo")
+    ((handoff_id, created),) = h.handoffs_created
+    assert created.reply_to == f"whatsapp:{USER_ID}"
+    assert minted == [("sess-1", USER_ID, handoff_id)]
+    (sent,) = [c.args[0] for c in notify.await_args_list]
+    assert [c.channel_type for c in sent.channels] == ["push", "whatsapp"]
+    assert f"https://gaia.test/live/{handoff_id}" in (sent.message or "")
 
 
 async def test_a_web_runs_handoff_mints_no_link(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2388,7 +2422,9 @@ async def test_the_card_a_run_ends_on_is_its_ending_of_record(
             else BrowserJobStopped()
         )
 
-    emitter = jr.ProgressEmitter(_publish, jr.BrowserThreadMirror(_publish, "tc-1"), None, _record)
+    emitter = jr.ProgressEmitter(
+        _publish, jr.BrowserThreadMirror(_publish, "tc-1"), None, _record, None
+    )
     answer = BrowserResultSnapshot(
         status=BrowserSessionStatus.COMPLETED, success=True, summary="Booked.", replay_url="r"
     )
@@ -2410,7 +2446,7 @@ async def test_a_jobs_result_card_records_its_ending_with_the_result_to_tell() -
         status=BrowserSessionStatus.COMPLETED, success=True, summary="ok"
     )
 
-    await jr._emitter_for(request).emit(answer)
+    await jr._emitter_for(request, None).emit(answer)
 
     # The feed was never closed: the record alone gives every reader the result.
     assert await done_state("job-9") == BrowserJobFinished(result=answer)

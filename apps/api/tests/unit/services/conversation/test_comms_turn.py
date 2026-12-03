@@ -521,6 +521,26 @@ async def test_finished_work_tells_the_reply_what_the_user_already_answered_on_e
     ]
 
 
+async def test_finished_work_that_carried_out_an_approval_is_reported_not_silenced(
+    seams: Seams,
+) -> None:
+    """Regression for conversation 4def02d6: an approved instruction change was saved, then the reply stayed silent."""
+    work = FinishedWork(
+        seq=6, task_id="t1", cause_through=1, answers=(), decided_approvals=("ap1",)
+    )
+    seams.log.state.return_value = fold([])[0].model_copy(update={"finished_work": (work,)})
+    row = _ledger_row("ap1", "Change your saved instructions", ApprovalOutcome.APPROVED)
+    with patch(f"{MODULE}.approval_ledger_repository") as ledger:
+        ledger.get_by_approval_id = AsyncMock(return_value=row)
+        turn = await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
+
+    (note, _clock) = turn.closing
+    told = str(note.content).lower()
+    assert "change your saved instructions: approved" in told
+    assert "silent" not in told
+    assert "report" in told
+
+
 async def test_finished_work_with_nothing_answered_gets_no_answered_note(seams: Seams) -> None:
     work = FinishedWork(seq=6, task_id="t1", cause_through=1, answers=())
     seams.log.state.return_value = fold([])[0].model_copy(update={"finished_work": (work,)})

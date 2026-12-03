@@ -96,8 +96,8 @@ WORK_DONE_NOTE = (
 #: Names what the user already answered of what finished work asked; one DECIDED_APPROVAL_LINE each.
 DECIDED_APPROVALS_NOTE = (
     "[Before this result reached the user, they already answered these requests from the work:\n"
-    "{decisions}\nNever ask them about these again. Tell the user only what else the result "
-    "holds; if it holds nothing else, stay silent.]"
+    "{decisions}\nNever ask them about these again. They have heard only that it was starting, "
+    "so report the result, including how what they approved turned out.]"
 )
 DECIDED_APPROVAL_LINE = "- {summary}: {outcome}"
 #: Names the cards finished work put on the app screen; one WORK_CARD_LINE per card kind follows.

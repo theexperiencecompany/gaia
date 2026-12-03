@@ -66,6 +66,7 @@ from app.services.browser.handoff import (
     fail_handoff,
     reply_address,
 )
+from app.services.browser.handoff_notify import notify_handoff_pending
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.job_events import JOB_TERMINAL_FRAME, publish_job_event
 from app.services.browser.job_teller import end_job
@@ -93,6 +94,8 @@ from app.services.browser.session import (
     browser_session,
 )
 from app.services.browser.tasks import BrowserTaskRecord, record_browser_task
+from app.services.delivery.chat_channel import ChatChannel
+from app.services.delivery.unwatched import unwatched_chat
 from app.services.feature_flags import is_enabled
 from app.utils.agent_utils import (
     SubagentStartDetails,
@@ -232,10 +235,10 @@ class BrowserThreadMirror:
         self._group_id = None  # pragma: no mutate
 
 
-def _live_view_owner(request: BrowserJobRequest) -> str | None:
-    """Return who a bot-asked run's hand-off link is minted for; None for a run asked on the web, which has the live view."""
-    is_bot = request.source_category == SourceCategory.BOT.value
-    return request.user_id if is_bot and request.user_id else None
+def _live_view_owner(request: BrowserJobRequest, reach: ChatChannel | None) -> str | None:
+    """Return who a hand-off link is minted for: a run asked in a bot or reaching a chat app; None on the web, which has the live view."""
+    in_chat_app = request.source_category == SourceCategory.BOT.value or reach is not None
+    return request.user_id if in_chat_app and request.user_id else None
 
 
 class ProgressEmitter:
@@ -252,11 +255,14 @@ class ProgressEmitter:
         thread_mirror: BrowserThreadMirror,
         live_view_owner: str | None,
         record_finished: RecordFinishedFn,
+        reach: ChatChannel | None,
     ) -> None:
         self._publish = publish
         self._record_finished = record_finished
         self.thread_mirror = thread_mirror
         self._live_view_owner = live_view_owner
+        #: The chat app a background run's hand-off is sent to, since nobody follows its chat.
+        self._reach = reach
         #: The newest session card, which a note to the user is shown on.
         self._session: BrowserSessionSnapshot | None = None
         # Captions for the recap ("what's going on" per step), keyed by step index.
@@ -302,6 +308,10 @@ class ProgressEmitter:
                 snapshot.session_id, self._live_view_owner, snapshot.handoff_id
             )
             snapshot = snapshot.model_copy(update={"live_view_url": link})
+            if self._reach is not None:
+                await notify_handoff_pending(
+                    self._live_view_owner, snapshot.handoff_id, snapshot.reason, link, self._reach
+                )
         await self._publish({BROWSER_TASK_EVENT: tool_card_data(BROWSER_TASK_EVENT, snapshot)})
         if isinstance(snapshot, BrowserResultSnapshot):
             # Only once it is on the feed: a stop's abort before then must still end the run on it.
@@ -377,6 +387,7 @@ async def _run_handoff(
     *,
     emit: Callable[[BrowserCardSnapshot], Awaitable[None]],
     request: BrowserJobRequest,
+    reach: ChatChannel | None,
 ) -> HandoffOutcome:
     """Pause the run and hand the user a live view to complete the step themselves.
 
@@ -398,8 +409,11 @@ async def _run_handoff(
             user_id=request.user_id,
             conversation_id=request.conversation_id,
             reason=req.reason,
+            # A background run's ask goes to the user's chat app, so their reply there answers it.
             reply_to=reply_address(
-                request.conversation_id, request.user_id, request.conversation_source
+                request.conversation_id,
+                request.user_id,
+                request.conversation_source or (reach.source if reach else None),
             ),
         ),
     )
@@ -597,19 +611,20 @@ async def _record_finished(
     return await end_job(request.job_id, BrowserJobFinished(result=result))
 
 
-def _emitter_for(request: BrowserJobRequest) -> ProgressEmitter:
+def _emitter_for(request: BrowserJobRequest, reach: ChatChannel | None) -> ProgressEmitter:
     emit_frame = partial(publish_frame_to_job, request.job_id)
     return ProgressEmitter(
         emit_frame,
         BrowserThreadMirror(emit_frame, request.tool_call_id),
-        _live_view_owner(request),
+        _live_view_owner(request, reach),
         partial(_record_finished, request),
+        reach,
     )
 
 
 async def end_lost_job(state: BrowserJobState, summary: str) -> BrowserResultSnapshot:
     """End a job whose worker died on a failed card, as its own run would have: told, its group closed, its feed ended."""
-    emitter = _emitter_for(state.request)
+    emitter = _emitter_for(state.request, None)
     if state.running_since is not None:
         emitter.thread_mirror.reopen(state.running_since)
     result = await _end_on(emitter, BrowserSessionStatus.FAILED, summary)
@@ -619,7 +634,7 @@ async def end_lost_job(state: BrowserJobState, summary: str) -> BrowserResultSna
 
 async def refuse_browser_job(request: BrowserJobRequest, summary: str) -> BrowserResultSnapshot:
     """End a job that must not run at all on a failure card, told like any ending."""
-    result = await _end_on(_emitter_for(request), BrowserSessionStatus.FAILED, summary)
+    result = await _end_on(_emitter_for(request, None), BrowserSessionStatus.FAILED, summary)
     await close_job_feed(request.job_id)
     return result
 
@@ -633,9 +648,10 @@ async def execute_browser_job(
     included (a stop's abort, or the worker shutting down), which then propagates.
     A caller that reads the run's ledger (the browser eval) passes its own.
     """
-    emitter = _emitter_for(request)
+    reach = await unwatched_chat(request.user_id, request.conversation_id)
+    emitter = _emitter_for(request, reach)
     try:
-        result = await _run_job(request, emitter, ledger or RunLedger())
+        result = await _run_job(request, emitter, ledger or RunLedger(), reach)
     except asyncio.CancelledError:
         log.fail(BrowserRunFailure.CANCELLED)
         # Nobody holds a tool call to hear this; without it the card stays RUNNING forever.
@@ -655,7 +671,10 @@ async def _end_cancelled(request: BrowserJobRequest, emitter: ProgressEmitter) -
 
 
 async def _run_job(
-    request: BrowserJobRequest, emitter: ProgressEmitter, ledger: RunLedger
+    request: BrowserJobRequest,
+    emitter: ProgressEmitter,
+    ledger: RunLedger,
+    reach: ChatChannel | None,
 ) -> BrowserResultSnapshot:
     """Open the browser and run the task; every failure becomes a terminal result card here."""
     if await job_cancel_requested(request.job_id):
@@ -701,7 +720,9 @@ async def _run_job(
                 callbacks=BrowserRunnerCallbacks(
                     ledger=ledger,
                     emit=emitter.emit,
-                    request_handoff=partial(_run_handoff, emit=emitter.emit, request=request),
+                    request_handoff=partial(
+                        _run_handoff, emit=emitter.emit, request=request, reach=reach
+                    ),
                     # Only a run the host put on Obscura has anywhere to move to.
                     open_fallback_session=(
                         partial(
