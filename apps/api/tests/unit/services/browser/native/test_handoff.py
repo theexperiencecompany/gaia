@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable, Coroutine
 
 import fakeredis.aioredis
 import pytest
@@ -28,7 +28,7 @@ from app.services.browser.native.store import load_record
 from tests.unit.services.browser.native.conftest import FakeDriver, native_browser
 
 _USER = "6812f0b3c9a14e2b7d5a91cc"
-Decide = Callable[[str], Awaitable[None]]
+Decide = Callable[[str], Coroutine[object, object, None]]
 
 
 class _Shown:

@@ -146,7 +146,7 @@ def build_custom_chat_model(
 
 def routes_by_session(base_url: str | None) -> bool:
     """Whether base_url is OpenCode's gateway, which refuses a request with no session header."""
-    return urlparse(base_url or "").hostname == OPENCODE_HOST
+    return base_url is not None and urlparse(base_url).hostname == OPENCODE_HOST
 
 
 def session_headers(base_url: str | None, session: str) -> dict[str, str]:
