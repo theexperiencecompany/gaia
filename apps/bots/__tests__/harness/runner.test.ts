@@ -107,6 +107,13 @@ describe("evaluateAssertion — cards", () => {
     ).toEqual([]);
   });
 
+  it("counts only text replies in replyCount, whatever cards the tools posted", () => {
+    expect(evaluateAssertion(events, { replyCount: 1 })).toEqual([]);
+    expect(evaluateAssertion(events, { replyCount: 2 })).toEqual([
+      "expected 2 text reply bubble(s), got 1",
+    ]);
+  });
+
   it("checks excluded text against a card too", () => {
     expect(
       evaluateAssertion(events, { excludes: ["Want me to"] }),
