@@ -1,6 +1,10 @@
-import type { BrowserLoginResponse } from "@shared/api/generated";
+import type {
+  BrowserLoginResponse,
+  BrowserTaskResponse,
+} from "@shared/api/generated";
 import type { BrowserSessionStatus } from "@/types/features/browserTaskTypes";
 
+export type BrowserTask = BrowserTaskResponse;
 export type SavedBrowserLogin = BrowserLoginResponse;
 
 /** Where a browser card's live browser is shown, and so what "open" does. */
