@@ -233,10 +233,10 @@ def test_a_works_report_and_its_reviews_note_read_as_two_paragraphs() -> None:
 
 def test_a_met_wait_tells_the_model_what_the_user_did_and_how_long_ago_it_asked() -> None:
     [note] = entry_messages(logged(4, wait_met("wm1")))
-    assert note.content.startswith(
+    assert note.text.startswith(
         "[The user just connected Gmail. You asked them to do this 1h0m ago"
     )
-    assert note.content.endswith("\nThe user did not type a message.]")
+    assert note.text.endswith("\nThe user did not type a message.]")
 
 
 def test_a_thread_holding_the_stops_own_marker_does_not_say_it_again() -> None:
