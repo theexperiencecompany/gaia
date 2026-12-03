@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from app.constants.browser_native import SUBMIT_NOT_FINAL
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.hil_models import HILPreferences
 from app.services.browser.native import approval
@@ -71,11 +72,23 @@ async def test_a_page_that_left_the_site_reads_no_kind(monkeypatch: pytest.Monke
     assert await _kind() is None
 
 
-async def test_an_element_the_rules_call_harmless_reads_no_kind(
+async def test_a_login_the_model_sent_to_submit_asks_nothing_in_any_mode(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _live(monkeypatch, _snapshotted({4: element("Done", tag="button", input_type="")}))
-    assert await _kind({**_ARGS, "label": "Done"}) is None
+    """A sign-in is never final: approval is for what cannot be undone."""
+    _live(monkeypatch, _snapshotted({4: element("Login", tag="button", input_type="submit")}))
+    args = {**_ARGS, "label": "Login"}
+    request = await stamped_request(
+        make_request(name=_SUBMIT, args=args, tool=make_tool(name=_SUBMIT))
+    )
+    asking = HILPreferences.model_validate({"mode": "always_ask"})
+
+    async def preferences(user_id: str) -> HILPreferences:
+        return asking
+
+    monkeypatch.setattr("app.services.hil.policy.get_hil_preferences", preferences)
+    assert unpack_tool_call(request).args["kind"] == SUBMIT_NOT_FINAL
+    assert await resolve_policy(request, USER_ID, _SUBMIT) == "allow"
 
 
 async def test_a_page_that_fails_to_answer_reads_no_kind(monkeypatch: pytest.MonkeyPatch) -> None:

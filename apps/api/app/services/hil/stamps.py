@@ -2,9 +2,10 @@
 
 browser_submit's kind is what the click commits (pay, delete, submit, ...), read
 off the live element by irreversible.py; the gate asks by it and keys the user's
-rules by it. Whatever the model wrote there is replaced. A kind that cannot be
-read (no browser, no such element, a page that moved, an error) is None, which
-asks every time (policy.ARGUMENT_GATED_TOOLS): the gate fails closed. The same
+rules by it. Whatever the model wrote there is replaced. An element the rules
+call harmless (a Login, a Next) stamps SUBMIT_NOT_FINAL, which asks nothing. A
+kind that cannot be read (no browser, no such element, a page that moved, an
+error) is None, which asks every time: the gate fails closed. The same
 stamp is taken again when an approved call is redeemed, so a page that changed
 since the user was asked runs nothing.
 """
@@ -14,7 +15,7 @@ from collections.abc import Mapping
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolCall
 
-from app.constants.browser_native import NativeBrowserTool
+from app.constants.browser_native import SUBMIT_NOT_FINAL, NativeBrowserTool
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.log_tags import LogTag
 from app.services.browser.native.approval import SubmitApproval, submit_kind
@@ -39,7 +40,7 @@ async def _submit_kind(args: Mapping[str, object], owner: BrowserOwner) -> str |
             error_type=type(exc).__name__,
         )
         return None
-    return None if kind is None else kind.value
+    return SUBMIT_NOT_FINAL if kind is None else kind.value
 
 
 async def stamped(

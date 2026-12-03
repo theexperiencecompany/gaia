@@ -283,3 +283,45 @@ def test_the_first_gesture_that_commits_names_the_kind() -> None:
     assert final_kind(pay, Gesture.ENTER, Gesture.CLICK) is IrreversibleKind.PAY
     assert final_kind(element("Name"), Gesture.CLICK) is None
     assert final_kind(pay) is None
+
+
+_SIGN_IN_WORDS = (
+    "Login",
+    "Log in",
+    "Log In to Your Account",
+    "Sign in",
+    "Sign on",
+    "Continue with Google",
+    "Continue with Apple",
+    "Next",
+    "Verify",
+    "Verify code",
+)
+
+
+def _sign_in_form(button: PageElement | None = None) -> PageForm:
+    """Return a sign-in form heavy enough to be substantial: email, password, a code, a remember-me box."""
+    fields = (
+        FormField(type="email", autocomplete="username"),
+        FormField(type="password", autocomplete="current-password"),
+        FormField(type="text", autocomplete="one-time-code"),
+        FormField(type="checkbox", autocomplete=""),
+    )
+    return PageForm(fields=fields, frames=0, default_button=button)
+
+
+@pytest.mark.parametrize("label", _SIGN_IN_WORDS)
+def test_signing_in_is_never_final_even_on_a_substantial_form(label: str) -> None:
+    sign_in = element(label, tag="button", input_type="submit", form=_sign_in_form())
+    assert _click(sign_in) is None
+
+
+@pytest.mark.parametrize("label", _SIGN_IN_WORDS)
+def test_enter_in_a_password_field_signs_in_and_is_never_final(label: str) -> None:
+    button = element(label, tag="button", input_type="submit", form=_sign_in_form())
+    password = element("Password", input_type="password", form=_sign_in_form(button))
+    assert _enter(password) is None
+
+
+def test_verify_off_a_sign_in_form_is_still_judged_by_its_words() -> None:
+    assert _click(_button("Verify and submit", substantial=True)) is IrreversibleKind.SUBMIT
