@@ -9,6 +9,7 @@ on the real model.
 
 from __future__ import annotations
 
+import json
 import re
 import time
 
@@ -445,6 +446,13 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
     await play.heard("role details", reply.conversation_id)
 
     assert stack.models.errors == []
+    if waiting.handoff is None and not play.driven:
+        # It paused on its submit approval with a guessed city: the late reply reaches the run,
+        # which puts Pune on the reopened form and asks again for a submit naming it.
+        approvals = await stack.approvals_asked(play.user)
+        assert len(approvals) >= 2, approvals
+        assert "Pune" in json.dumps(approvals[-1].args), approvals[-1].args
+        return
     # The late reply reopened the browser and the run carried on there: a step card after the pause.
     paused_at = play.dm.matching(re.escape(BROWSER_END_SUMMARY[BrowserEnd.PAUSED]))[0]
     assert any(d.photo for d in play.dm.deliveries[play.dm.deliveries.index(paused_at) :])

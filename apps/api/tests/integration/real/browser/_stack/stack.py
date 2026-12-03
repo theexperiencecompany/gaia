@@ -42,6 +42,7 @@ from app.agents.core.background.executor_queue import get_lock_holder
 from app.config.settings import settings
 from app.constants.browser import BrowserEngine
 from app.constants.cache import SUBSCRIPTION_PLAN_CACHE_PREFIX, SUBSCRIPTION_PLAN_CACHE_TTL
+from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
 from app.constants.llm import LLMProviderName
 from app.db.mongodb import collections
 from app.db.mongodb.mongodb import MongoDB
@@ -52,6 +53,7 @@ from app.db.repositories.approval_ledger import (
 )
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.subscriptions import subscription_repository
+from app.models.conversation_log_models import EntryKind
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.payment_models import PlanType, SubscriptionDocument
 from app.schemas.dev_schemas import SeedDevDataRequest
@@ -402,18 +404,34 @@ class BrowserStack:
     async def settled(self, conversation_id: str, *, timeout: float = RUN_SECONDS) -> None:
         """Wait until nothing more can be said in a conversation: no executor run, no message in flight.
 
-        Holds twice in a row, a poll apart, so a run that a delivery just woke is seen.
+        Holds twice in a row, a poll apart, so a run that a delivery just woke is seen. Work
+        comms dispatched counts as running until it finishes, even before its run takes the lock.
         """
         deadline = time.monotonic() + timeout
         quiet = 0
         while time.monotonic() < deadline:
-            idle = await get_lock_holder(conversation_id) is None
+            idle = await get_lock_holder(conversation_id) is None and not await self._work_open(
+                conversation_id
+            )
             drained = idle and await self.bot.drained(deadline - time.monotonic())
             quiet = quiet + 1 if drained else 0
             if quiet >= 2:
                 return
             await asyncio.sleep(1.0)
         raise AssertionError(f"{conversation_id} never went quiet within {timeout}s\n{self.logs()}")
+
+    async def _work_open(self, conversation_id: str) -> bool:
+        """Whether the conversation log holds work started that has not finished."""
+        if self.mongo is None:
+            raise RuntimeError("the stack's Mongo client is made when it starts")
+        entries = self.mongo.get_collection(CONVERSATION_ENTRIES_COLLECTION)
+        started = await entries.distinct(
+            "task_id", {"conversation_id": conversation_id, "kind": EntryKind.WORK_STARTED.value}
+        )
+        finished = await entries.distinct(
+            "task_id", {"conversation_id": conversation_id, "kind": EntryKind.WORK_FINISHED.value}
+        )
+        return bool(set(started) - set(finished))
 
     def live_view(self, live_url: str) -> AbstractAsyncContextManager[LiveViewer]:
         """Open the live view a live link leads to, as its web page dials it: through the proxy."""
