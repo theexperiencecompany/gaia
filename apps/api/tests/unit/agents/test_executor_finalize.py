@@ -21,7 +21,6 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
-from langgraph.errors import GraphRecursionError
 from prometheus_client import REGISTRY
 import pytest
 
@@ -59,7 +58,6 @@ from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.executor import (
     EXECUTOR_CARRY_TASK,
     EXECUTOR_CRASH_MESSAGE,
-    EXECUTOR_STEP_LIMIT_MESSAGE,
     INBOX_ENTRY_ID,
     INTERRUPTION_NOTICE,
 )
@@ -1019,27 +1017,13 @@ class TestARunHandsFinalizeWhatItProduced:
         )
         assert (warning["conversation_id"], warning["task_id"]) == ("conv-1", "task-1")
 
-    @pytest.mark.parametrize(
-        ("execute", "delivered"),
-        [
-            (
-                AsyncMock(side_effect=RuntimeError("graph exploded")),
-                (EXECUTOR_CRASH_MESSAGE, "error"),
-            ),
-            (
-                AsyncMock(side_effect=GraphRecursionError("too deep")),
-                (EXECUTOR_STEP_LIMIT_MESSAGE, "error"),
-            ),
-        ],
-        ids=["crash", "recursion-limit"],
-    )
     async def test_a_run_that_failed_after_setup_carries_the_work_handed_to_it(
-        self, fake_redis: Any, execute: AsyncMock, delivered: tuple[str, str]
+        self, fake_redis: Any
     ) -> None:
-        with self._lifecycle(execute=execute) as h:
+        with self._lifecycle(execute=AsyncMock(side_effect=RuntimeError("graph exploded"))) as h:
             await self._drive(inbox_ids=("e1",))
 
-        assert self._delivered(h.deliver) == delivered
+        assert self._delivered(h.deliver) == (EXECUTOR_CRASH_MESSAGE, "error")
         h.spawn.assert_called_once()
         assert h.spawn.call_args.args[0].task == EXECUTOR_CARRY_TASK
 

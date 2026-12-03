@@ -22,8 +22,6 @@ from app.models.conversation_log_models import (
     CommsPhase,
     ConversationState,
     Entry,
-    IntegrationConnected,
-    IntegrationNeeded,
     LoggedEntry,
     Rejected,
     Reply,
@@ -51,6 +49,7 @@ from tests.unit.services.conversation.log_helpers import (
     stop,
     todo_woke,
     user,
+    wait_met,
 )
 from tests.unit.services.conversation.runtime_doubles import (
     CONVERSATION,
@@ -474,10 +473,7 @@ def _every_kind() -> list[Entry]:
         fired("wf"),
         todo_woke("tw"),
         notice("n"),
-        IntegrationNeeded(id="in", integration_id="gmail", integration_name="Gmail"),
-        IntegrationConnected(
-            id="ic", integration_id="gmail", integration_name="Gmail", needed_id="in"
-        ),
+        wait_met("wm"),
         stop("st"),
     ]
 

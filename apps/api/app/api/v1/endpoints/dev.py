@@ -7,7 +7,6 @@ is mounted by ``create_app`` only when ``ENV == development`` and
 """
 
 from fastapi import APIRouter, File, Form, Header, UploadFile, status
-from langgraph.errors import GraphRecursionError
 
 from app.constants.briefing import (
     BriefingKind,
@@ -99,24 +98,16 @@ async def attach_dev_conversation_file(
 async def run_executor(payload: RunDevAgentRequest) -> DevAgentRunResponse:
     """Run the executor agent directly with a task, skipping the comms agent."""
     log.set(dev={"operation": "run_executor", "email": payload.email})
-    try:
-        result = await run_executor_direct(
-            payload.email, payload.task, payload.conversation_id, payload.model
-        )
-    except GraphRecursionError as e:
-        # The agent looped without converging — a result about the agent, not
-        # a server fault. Raising 500 let callers classify it as infrastructure
-        # and drop it from accuracy, flattering the agent's worst outcome.
-        log.set(dev={"converged": False, "reason": str(e)[:200]})
-        return DevAgentRunResponse(
-            user_id="",
-            conversation_id=payload.conversation_id or "",
-            thread_id="",
-            agent="executor_agent",
-            message=f"agent did not converge: {e}",
-            converged=False,
-        )
-    log.set(dev={"user_id": result.user_id, "thread_id": result.thread_id})
+    result = await run_executor_direct(
+        payload.email, payload.task, payload.conversation_id, payload.model
+    )
+    log.set(
+        dev={
+            "user_id": result.user_id,
+            "thread_id": result.thread_id,
+            "converged": result.converged,
+        }
+    )
     return result
 
 

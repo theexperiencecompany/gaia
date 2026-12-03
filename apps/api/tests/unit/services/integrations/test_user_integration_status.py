@@ -114,40 +114,17 @@ class TestPublishConnected:
 
         report.assert_awaited_once_with("user-1", WaitCondition.INTEGRATION_CONNECTED, "gmail")
 
-    async def test_a_connect_continues_the_conversations_waiting_on_it(self) -> None:
+    async def test_a_connect_tells_open_clients_to_reread_the_integration(self) -> None:
         with (
-            patch(f"{MODULE}.schedule_user_integrations_sync"),
+            _connect_seams(AsyncMock(), AsyncMock()),
             patch(f"{MODULE}.websocket_manager.announce", AsyncMock()) as announce,
-            patch(f"{MODULE}.continue_after_connect", AsyncMock()) as carry_on,
-            patch(f"{MODULE}.report_wait_met", AsyncMock()),
         ):
             await publish_connected("user-1", "gmail")
 
-        carry_on.assert_awaited_once_with("user-1", "gmail")
         announce.assert_awaited_once_with(
             "user-1",
             {"type": INTEGRATION_STATUS_UPDATE_EVENT, "data": {"integration_id": "gmail"}},
         )
-
-    async def test_a_failed_continue_is_logged_and_still_meets_the_wait(self) -> None:
-        with (
-            patch(f"{MODULE}.schedule_user_integrations_sync"),
-            patch(f"{MODULE}.websocket_manager.announce", AsyncMock()),
-            patch(
-                f"{MODULE}.continue_after_connect", AsyncMock(side_effect=RuntimeError("log down"))
-            ),
-            patch(f"{MODULE}.report_wait_met", AsyncMock()) as report,
-            patch(f"{MODULE}.log") as log,
-        ):
-            await publish_connected("user-1", "gmail")
-
-        log.error.assert_called_once_with(
-            f"{LogTag.INTEGRATION} Failed to continue conversations waiting on the connect",
-            integration_id="gmail",
-            error="log down",
-            error_type="RuntimeError",
-        )
-        report.assert_awaited_once_with("user-1", WaitCondition.INTEGRATION_CONNECTED, "gmail")
 
 
 class TestUpdateUserIntegrationStatus:
@@ -155,7 +132,7 @@ class TestUpdateUserIntegrationStatus:
         with (
             patch(f"{MODULE}.user_integration_repository.set_status", AsyncMock(return_value=True)),
             patch(f"{MODULE}.websocket_manager.announce", AsyncMock()) as announce,
-            patch(f"{MODULE}.continue_after_connect", AsyncMock()) as carry_on,
+            patch(f"{MODULE}.report_wait_met", AsyncMock()) as report,
         ):
             updated = await update_user_integration_status(
                 "user-1", "gmail", IntegrationStatus.EXPIRED
@@ -166,4 +143,4 @@ class TestUpdateUserIntegrationStatus:
             "user-1",
             {"type": INTEGRATION_STATUS_UPDATE_EVENT, "data": {"integration_id": "gmail"}},
         )
-        carry_on.assert_not_awaited()
+        report.assert_not_awaited()
