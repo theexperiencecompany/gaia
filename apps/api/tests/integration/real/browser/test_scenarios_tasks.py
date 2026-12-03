@@ -20,6 +20,7 @@ from app.constants.browser_native import (
     GUESSED_VALUES_HEADER,
     NativeBrowserTool,
 )
+from app.db.repositories.browser_tasks import browser_task_repository
 from app.services.browser.native.store import load_record
 from app.services.hil.preferences import update_hil_preferences
 from tests.integration.real.browser._stack.fake_models import ExecutorCall, Text, Ticket
@@ -293,6 +294,57 @@ async def test_a_stop_while_the_browser_works_closes_it_with_one_message_and_one
     assert await load_record(reply.conversation_id) is None
     if play.driven:
         assert not play.dm.matching("Still filling the form")
+
+
+@scenario(
+    "stop after a yes",
+    "A stop right after the user approved the submit ends the work: the form is never "
+    "reopened, refilled or sent",
+)
+async def test_a_stop_after_a_yes_the_run_had_not_read_sends_nothing_and_reopens_nothing(
+    play: Play, stack: BrowserStack
+) -> None:
+    await stack.ask_every_approval(play.user)
+    apply = stack.site.url("/apply")
+    opened = ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply})
+    filled = _application(city_guessed=False, why="Send your application.", ending="Sent.")
+    # Past the submit the run keeps working, so the yes waits in its inbox; the turns after
+    # the wait are what a run woken by that yes once did: reopen the form and fill it again.
+    turns = [
+        opened,
+        *filled[1:5],
+        act({"action": "wait", "seconds": _WAIT_SECONDS}),
+        opened,
+        *filled[1:5],
+        "The application is filled in again; I'll send it once you approve.",
+    ]
+    reply = await play.ask(
+        f"Apply for the engineer role: {_NAME}, {_EMAIL}, I live in {_CITY}, 3-5 years, "
+        "open to remote, I build agents.",
+        apply,
+        turns,
+    )
+    approval_id = await stack.pending_approval(play.user, NativeBrowserTool.SUBMIT)
+    await play.answer("yes")
+
+    async def approved() -> bool:
+        rows = await stack.approvals_asked(play.user)
+        return any(r.approval_id == approval_id and r.outcome is not None for r in rows)
+
+    deadline = time.monotonic() + RUN_SECONDS
+    while not await approved():
+        assert time.monotonic() < deadline, "the yes was never decided"
+        await asyncio.sleep(_POLL_SECONDS)
+    executor_steps = stack.models.calls_for(play.markers[0], "executor")
+    await stack.stop_command(play.user)
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    assert stack.site.posts_to(APPLY_SUBMIT) == []
+    assert len(await browser_task_repository.list_recent_for_user(play.user.user_id)) == 1
+    if play.driven:
+        assert stack.models.calls_for(play.markers[0], "executor") == executor_steps
+    assert [a.approval_id for a in await stack.approvals_asked(play.user)] == [approval_id]
 
 
 @scenario(
