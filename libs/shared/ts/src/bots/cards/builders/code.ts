@@ -25,7 +25,7 @@ function outputText(data: CodeData): string {
 export function buildCodeCards(data: CodeData): Card[] {
   const code = data.code?.trim();
   const output = outputText(data);
-  const error = (data.error ?? data.output?.error)?.trim();
+  const error = data.error?.trim() || data.output?.error?.trim();
   const blocks: CardBlock[] = [];
   if (code) {
     blocks.push({

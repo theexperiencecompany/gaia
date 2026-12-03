@@ -659,6 +659,15 @@ describe("formatBotError", () => {
     expect(result).toContain("Something went wrong");
   });
 
+  it("preserves underscores in URLs while stripping prose _italics_ for iMessage", () => {
+    const out = convertToImessageText(
+      "Check [this _draft_](https://example.com/_draft_/file_a) and _note_.",
+    );
+    expect(out).toBe(
+      "Check this draft (https://example.com/_draft_/file_a) and note.",
+    );
+  });
+
   afterAll(() => {
     consoleSpy.mockRestore();
   });

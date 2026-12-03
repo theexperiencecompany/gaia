@@ -96,10 +96,15 @@ describe("rate_limit_data card", () => {
   it("names the feature and links the upgrade when one applies", () => {
     const card = postedCard({
       tool_name: "rate_limit_data",
-      data: { ...rateLimit, upgrade_url: "https://heygaia.io/checkout/x" },
+      data: {
+        ...rateLimit,
+        feature: "deep_research",
+        message: undefined,
+        upgrade_url: "https://heygaia.io/checkout/x",
+      },
     });
     expect(renderCardText(card)).toContain(
-      "You've reached your Deep research limit.",
+      "You've reached your Deep Research limit.",
     );
     expect(card.actions).toEqual([
       {
@@ -181,6 +186,73 @@ describe("approval_request card", () => {
     expect(receipt?.title).toBe("Approved");
     expect(receipt?.status).toEqual({ label: "Approved", tone: "success" });
     expect(receipt?.actions).toEqual([]);
+  });
+
+  it("puts the reply instruction in a block when an approval has no buttons", () => {
+    const card = postedCard(approval("waiting"));
+    expect(card.actions).toEqual([]);
+    expect(card.textHint).toBeUndefined();
+    const blockTexts = card.blocks
+      .filter((b) => b.kind === "text")
+      .map((b) => b.markdown);
+    expect(blockTexts.some((t) => t.includes("Reply **yes** to approve"))).toBe(
+      true,
+    );
+    const rendered = renderCardText(card);
+    expect(rendered.match(/Reply \*\*yes\*\* to approve/g)).toHaveLength(1);
+  });
+});
+
+describe("code_data card", () => {
+  it("falls back to output.error when data.error is blank", () => {
+    const card = postedCard({
+      tool_name: "code_data",
+      data: {
+        status: "error",
+        code: "1/0",
+        error: "   ",
+        output: { error: "ZeroDivisionError" },
+      },
+    });
+    expect(card.title).toBe("Code failed");
+    expect(renderCardText(card)).toContain("ZeroDivisionError");
+  });
+});
+
+describe("email_thread_data card", () => {
+  it("skips whitespace-only content.text to read html or snippet", () => {
+    const card = postedCard({
+      tool_name: "email_thread_data",
+      data: {
+        subject: "Update",
+        messages: [
+          {
+            from: "vee@fund.com",
+            content: { text: "   \n ", html: "<p>Real HTML body</p>" },
+            snippet: "fallback",
+          },
+        ],
+      },
+    });
+    expect(renderCardText(card)).toContain("Real HTML body");
+  });
+});
+
+describe("workflow_draft card", () => {
+  it("renders the create instruction as a native text block without duplicating textHint", () => {
+    const card = postedCard({
+      tool_name: "workflow_draft",
+      data: {
+        suggested_title: "Daily Digest",
+        trigger_type: "manual",
+        prompt: "Summarize inbox",
+      },
+    });
+    expect(card.textHint).toBeUndefined();
+    const rendered = renderCardText(card);
+    expect(rendered.match(/Reply \*\*create\*\* to set it up/g)).toHaveLength(
+      1,
+    );
   });
 });
 

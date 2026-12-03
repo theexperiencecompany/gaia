@@ -28,7 +28,11 @@ from app.agents.tools.execute.dispatch import (
 )
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.general import EXECUTOR_THREAD_PREFIX
-from app.constants.hil import DECISION_HANDOFF_LEASE, DECISION_OUTCOME, ApprovalDecision
+from app.constants.hil import (
+    DECISION_HANDOFF_LEASE,
+    DECISION_OUTCOME,
+    ApprovalDecision,
+)
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
@@ -51,6 +55,7 @@ from app.services.conversation.work_log import (
     record_approval_decided,
     record_approved_action_ended,
 )
+from app.services.hil.draft_send import draft_digest
 from app.services.hil.errors import (
     ApprovalRequestForbiddenError,
     ApprovalRequestNotFoundError,
@@ -62,6 +67,7 @@ from app.services.hil.policy import asks_every_time, resolved_tool_key
 from app.services.hil.preferences import set_tool_override
 from app.services.hil.resume import record_owner_deny, resume_owner_after_approval
 from app.services.hil.ticket import amend_instruction, approval_ticket
+from app.services.mail.draft_reader import read_gmail_draft
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import (
     ApprovalDecided as ApprovalDecidedEvent,
@@ -415,6 +421,10 @@ async def redeem_approved(
             action=now.action,
             detail=f"Already {now.standing}; report that instead of retrying.",
         )
+    if isinstance(row.approved_draft_digest, str):
+        mismatch = await _verify_approved_draft(approval_id, row)
+        if mismatch is not None:
+            return mismatch
     try:
         result = await dispatch_tool(
             user_id=row.user_id or None,
@@ -475,6 +485,31 @@ async def redeem_approved(
         )
     await _settle_terminal(row, action)
     return RedeemResult(ok=result.ok, approval_id=approval_id, action=action, detail=detail)
+
+
+async def _verify_approved_draft(
+    approval_id: str, row: ApprovalLedgerDocument
+) -> RedeemResult | None:
+    """Refuse to send a draft whose content changed or became unreadable after approval."""
+    draft_id = str(row.args.get("draft_id", ""))
+    try:
+        current = await read_gmail_draft(row.user_id, draft_id, account=row.account)
+    except Exception as e:
+        reason = f"Could not verify the approved draft before sending ({type(e).__name__}: {e})."
+    else:
+        if draft_digest(current) == row.approved_draft_digest:
+            return None
+        reason = "The draft changed after it was approved; ask for approval again before sending."
+    log.warning(
+        f"{LogTag.HIL} Refused draft send after post-approval change",
+        approval_id=approval_id,
+        draft_id=draft_id,
+    )
+    await approval_ledger_repository.finish_action(approval_id, ActionResult.FAILED)
+    await _settle_terminal(row, ActionResult.FAILED)
+    return RedeemResult(
+        ok=False, approval_id=approval_id, action=ActionResult.FAILED, detail=reason
+    )
 
 
 async def _settle_terminal(row: ApprovalLedgerDocument, action: ActionResult) -> None:

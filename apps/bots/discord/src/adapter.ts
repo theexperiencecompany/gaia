@@ -195,10 +195,26 @@ export class DiscordAdapter extends BaseBotAdapter {
         // "Suggest changes": ask; the answer is an ordinary message in this chat.
         const prompt = decodeCardReplyData(interaction.customId);
         if (prompt) {
-          await interaction.reply({
-            content: CARD_REPLY_PROMPTS[prompt],
-            flags: MessageFlags.Ephemeral,
-          });
+          await withWideEvent(
+            "card_reply_prompt",
+            {
+              platform: this.platform,
+              component: "adapter",
+              user_hash: hashLogIdentifier(interaction.user.id),
+              channel_hash: hashLogIdentifier(interaction.channelId),
+            },
+            async () => {
+              try {
+                await interaction.reply({
+                  content: CARD_REPLY_PROMPTS[prompt],
+                  flags: MessageFlags.Ephemeral,
+                });
+              } catch (error) {
+                wideLog.error("card_reply_prompt_failed", undefined, error);
+                wideLog.fail("card_reply_prompt_failed");
+              }
+            },
+          );
           return;
         }
         const actionId = decodeCardActionData(interaction.customId);
@@ -215,13 +231,20 @@ export class DiscordAdapter extends BaseBotAdapter {
             await interaction.deferUpdate();
           },
           show: async (result) => {
-            if (result.card) {
-              await interaction.editReply(renderDiscordCard(result.card));
-            }
             await interaction.followUp({
               content: result.message,
               flags: MessageFlags.Ephemeral,
             });
+            if (result.card) {
+              try {
+                await interaction.editReply(renderDiscordCard(result.card));
+              } catch (error) {
+                wideLog.warning(
+                  "card_redraw_failed",
+                  sanitizeErrorForLog(error),
+                );
+              }
+            }
           },
         });
       }

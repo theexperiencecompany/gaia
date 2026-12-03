@@ -134,13 +134,16 @@ function pendingCard(data: BotApproval): Card {
     blocks.push({ kind: "text", markdown: `_${change_note}_` });
   }
   blocks.push(...argumentBlocks(data));
+  if (decisions.length === 0) {
+    blocks.push({ kind: "text", markdown: DECISION_HINT });
+  }
   return {
     title: headline,
     accent: "warning",
     status: { label: "Needs approval", tone: "warning" },
     blocks,
     actions: decisions.length > 0 ? [...decisions, REVISE_ACTION] : [],
-    textHint: DECISION_HINT,
+    ...(decisions.length > 0 ? { textHint: DECISION_HINT } : {}),
     footer: pendingFooter(data),
     actionIds: heldActionIds(data),
   };

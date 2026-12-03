@@ -8,6 +8,7 @@ import {
   type BotLogger,
   CARD_REPLY_PROMPTS,
   type Card,
+  chunkResponse,
   decodeCardActionData,
   decodeCardReplyData,
   type GaiaClient,
@@ -123,7 +124,7 @@ export async function deliverTelegramCard(
  * back to the card's text, so the user still gets it; anything else (network,
  * rate limit) re-throws to the normal failure path.
  */
-export async function sendTelegramRichCard(
+async function sendTelegramRichCard(
   ctx: TelegramCardContext,
   chatId: number | string,
   card: Card,
@@ -134,9 +135,17 @@ export async function sendTelegramRichCard(
     if (!(error instanceof GrammyError) || error.error_code !== 400)
       throw error;
     ctx.logger.warn("telegram_rich_card_fallback", sanitizeErrorForLog(error));
-    return ctx.sendHtmlText(
-      chatId,
-      renderForPlatform(renderCardText(card), "telegram"),
-    );
+    const render = (text: string) => renderForPlatform(text, ctx.platform);
+    const chunks = chunkResponse(
+      renderCardText(card),
+      ctx.platform,
+      render,
+    ).map(render);
+    if (chunks.length === 0) return ctx.sendHtmlText(chatId, "");
+    let last!: Pick<Message, "message_id">;
+    for (const html of chunks) {
+      last = await ctx.sendHtmlText(chatId, html);
+    }
+    return last;
   }
 }

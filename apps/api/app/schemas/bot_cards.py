@@ -5,6 +5,7 @@ from enum import StrEnum
 from pydantic import BaseModel, Field, JsonValue
 
 from app.constants.chat import ConversationSource
+from app.schemas.common import ResponseModel
 
 
 class BotCardEntry(BaseModel):
@@ -24,7 +25,7 @@ class BotCardPrepareRequest(BaseModel):
     data: JsonValue = None
 
 
-class BotCardPrepareResponse(BaseModel):
+class BotCardPrepareResponse(ResponseModel):
     """Prepared card entry ready for a bot renderer."""
 
     tool_name: str
@@ -48,7 +49,7 @@ class BotCardActionOutcome(StrEnum):
     FAILED = "failed"
 
 
-class BotCardActionResult(BaseModel):
+class BotCardActionResult(ResponseModel):
     """What the bot shows after a tap: the outcome, a short user-facing line, and the card to redraw."""
 
     outcome: BotCardActionOutcome

@@ -202,4 +202,11 @@ describe("widgetState", () => {
       s: { l: "Not approved", t: "danger" },
     });
   });
+
+  it("includes card.author in widget markup", () => {
+    const widget = renderCardWidget(
+      makeCard({ author: { name: "Dhruv <Profile>" } }),
+    );
+    expect(widget?.html).toContain("Dhruv &lt;Profile&gt;");
+  });
 });

@@ -45,13 +45,13 @@ export function buildWorkflowDraftCards(draft: WorkflowDraftPayload): Card[] {
       cite: INSTRUCTIONS_CITE,
     });
   }
+  blocks.push({ kind: "text", markdown: CREATE_HINT });
   return [
     {
       title: DRAFT_TITLE,
       accent: "warning",
       blocks,
       actions: [],
-      textHint: CREATE_HINT,
     },
   ];
 }

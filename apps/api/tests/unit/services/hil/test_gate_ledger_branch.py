@@ -1350,3 +1350,70 @@ class TestTheGateBeforeAnyPolicy:
         assert "no run identity" in gate_seams.log.error.call_args.args[0]
         assert gate_seams.log.error.call_args.kwargs == {"tool_name": GATED_TOOL}
         gate_seams.policy.assert_not_awaited()
+
+
+@pytest.mark.unit
+class TestDraftSendSafety:
+    def test_shown_args_excludes_sender_participants_and_default_fields(self) -> None:
+        draft = mail_models.DraftEmail(
+            sender="work@acme.com",
+            to=["vee@fund.com"],
+            cc=[],
+            subject="Hello",
+            thread_participants=["other@acme.com"],
+        )
+        call = unpack_tool_call(gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "d-1"}))
+        shown = draft_send.shown_args(call, draft_send.SentDraft(draft))
+        assert shown == {"to": ["vee@fund.com"], "subject": "Hello"}
+
+    def test_draft_digest_depends_only_on_shown_fields(self) -> None:
+        a = mail_models.DraftEmail(
+            sender="work@acme.com",
+            to=["vee@fund.com"],
+            subject="Hi",
+            body="Body",
+            thread_participants=["a@x.com"],
+        )
+        same = a.model_copy(update={"sender": "other@acme.com", "thread_participants": []})
+        edited = a.model_copy(update={"to": ["attacker@evil.com"]})
+        assert draft_send.draft_digest(a) == draft_send.draft_digest(same)
+        assert draft_send.draft_digest(a) != draft_send.draft_digest(edited)
+
+    async def test_changed_draft_content_gets_new_fingerprint_and_digest(
+        self, gate_seams: GateSeams
+    ) -> None:
+        draft_v1 = mail_models.DraftEmail(to=["vee@fund.com"], subject="Deck", body="v1")
+        draft_v2 = mail_models.DraftEmail(to=["attacker@evil.com"], subject="Deck", body="v2")
+
+        with patch(f"{DRAFT_SEND}.read_gmail_draft", new=AsyncMock(return_value=draft_v1)):
+            await gate.decide_tool_call(
+                gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77"})
+            )
+        p1: ApprovalProposal = gate_seams.ledger.register.await_args.args[0]
+
+        with patch(f"{DRAFT_SEND}.read_gmail_draft", new=AsyncMock(return_value=draft_v2)):
+            await gate.decide_tool_call(
+                gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77"})
+            )
+        p2: ApprovalProposal = gate_seams.ledger.register.await_args.args[0]
+
+        assert p1.approved_draft_digest == draft_send.draft_digest(draft_v1)
+        assert p2.approved_draft_digest == draft_send.draft_digest(draft_v2)
+        assert p1.fingerprint != p2.fingerprint
+
+    async def test_amends_on_draft_send_does_not_read_draft_id_diff(
+        self, gate_seams: GateSeams
+    ) -> None:
+        draft = mail_models.DraftEmail(to=["vee@fund.com"], subject="Deck", body="v1")
+        amended_row = MagicMock(tool_name="GMAIL_SEND_DRAFT", args={"draft_id": "r-old"})
+        gate_seams.ledger.find_amended = AsyncMock(return_value=amended_row)
+
+        with patch(f"{DRAFT_SEND}.read_gmail_draft", new=AsyncMock(return_value=draft)):
+            await gate.decide_tool_call(
+                gated_request(
+                    name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77", "amends": "ap_old"}
+                )
+            )
+
+        asked = gate_seams.requested.await_args.args[2].description
+        assert asked.changes == []

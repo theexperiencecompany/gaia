@@ -439,6 +439,7 @@ export class HarnessAdapter extends BaseBotAdapter {
       ...(this.emulation.supportsEdit
         ? {
             sendCard: (card: Card): Promise<void> => {
+              this.refuseDuringOutage("send");
               this.recordCard(card);
               return Promise.resolve();
             },

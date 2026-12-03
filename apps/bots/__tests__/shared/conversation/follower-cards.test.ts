@@ -254,4 +254,36 @@ describe("ConversationFollower card delivery", () => {
     expect(sent(calls)).toHaveLength(1);
     expect(sent(calls)[0]?.text).toContain("Send email to Vee");
   });
+
+  it("keeps reply instructions on native approval cards even when prepareCard fails", async () => {
+    const { surface: base } = recorder();
+    const cards: Card[] = [];
+    const prepareCard = vi.fn(async () => {
+      throw new Error("redis down");
+    });
+    const follower = new ConversationFollower(
+      startAfter(0),
+      EDITING,
+      withCardSurface(base, cards, prepareCard),
+      "c1",
+    );
+
+    await feed(follower, [
+      screenFrame([]),
+      insertFrame(
+        workItem("t1", 2, "awaiting_approval", [
+          approvalAsked("t1", "appr-1", "Send email to Vee"),
+        ]),
+      ),
+    ]);
+
+    expect(cards).toHaveLength(1);
+    expect(cards[0]?.actions).toEqual([]);
+    expect(
+      cards[0]?.blocks.some(
+        (b) =>
+          b.kind === "text" && b.markdown.includes("Reply **yes** to approve"),
+      ),
+    ).toBe(true);
+  });
 });

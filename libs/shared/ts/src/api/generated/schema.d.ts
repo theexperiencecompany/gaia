@@ -7542,7 +7542,7 @@ export interface components {
          * @description What the bot shows after a tap: the outcome, a short user-facing line, and the card to redraw.
          */
         BotCardActionResult: {
-            card?: components["schemas"]["BotCardEntry"] | null;
+            card: components["schemas"]["BotCardEntry"] | null;
             /** Message */
             message: string;
             outcome: components["schemas"]["BotCardActionOutcome"];
@@ -7575,7 +7575,7 @@ export interface components {
          * @description Prepared card entry ready for a bot renderer.
          */
         BotCardPrepareResponse: {
-            data?: components["schemas"]["JsonValue"];
+            data: components["schemas"]["JsonValue"];
             /** Tool Name */
             tool_name: string;
         };

@@ -182,6 +182,7 @@ function markup(card: Card): string {
   const parts = [
     `<div id="c">`,
     badge(card.status),
+    card.author ? `<div class="m">${escapeHtml(card.author.name)}</div>` : "",
     card.title ? `<h1>${escapeHtml(card.title)}</h1>` : "",
     ...card.blocks.map(renderBlock),
     actions(card),

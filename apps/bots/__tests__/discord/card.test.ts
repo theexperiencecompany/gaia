@@ -126,4 +126,18 @@ describe("renderDiscordCard — link buttons", () => {
   it("sends no rows when the card has no actions", () => {
     expect(renderDiscordCard(makeCard()).components).toEqual([]);
   });
+
+  it("clamps oversized embed fields to Discord's 1024-character limit", () => {
+    const longTo = Array.from(
+      { length: 80 },
+      (_, i) => `user${i}@example.com`,
+    ).join(", ");
+    const data = embedJson(
+      makeCard({
+        blocks: [{ kind: "fields", fields: [{ label: "To", value: longTo }] }],
+      }),
+    );
+    expect(data.fields?.[0]?.value.length).toBeLessThanOrEqual(1024);
+    expect(data.fields?.[0]?.value.endsWith("…")).toBe(true);
+  });
 });

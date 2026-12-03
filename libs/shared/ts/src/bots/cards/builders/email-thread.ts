@@ -18,14 +18,14 @@ type BotEmailThreadData = EmailThreadData & { subject?: string | null };
 
 function messageText(message: EmailThreadMessage): string {
   const { content } = message;
-  const contentText = typeof content === "string" ? content : content?.text;
+  const contentText = (
+    typeof content === "string" ? content : content?.text
+  )?.trim();
   const contentHtml = typeof content === "string" ? undefined : content?.html;
-  const text =
-    contentText ||
-    htmlToPlainText(contentHtml || message.body || "") ||
-    message.snippet ||
-    "";
-  return truncateText(text.trim(), MESSAGE_PREVIEW_MAX);
+  const plainHtml = htmlToPlainText(contentHtml || message.body || "").trim();
+  const snippet = message.snippet?.trim() ?? "";
+  const text = contentText || plainHtml || snippet;
+  return truncateText(text, MESSAGE_PREVIEW_MAX);
 }
 
 function messageQuote(message: BotEmailThreadMessage): CardQuoteBlock | null {

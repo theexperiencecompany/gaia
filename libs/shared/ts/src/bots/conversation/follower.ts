@@ -488,6 +488,7 @@ export class ConversationFollower {
     const textSent = await this.sendLines(
       imageUrl && !photoSent ? [...lines, imageUrl] : lines,
     );
+    // react-doctor-disable-next-line server-sequential-independent-await -- notice text bubbles must land before its timeline cards
     const cardsSent = await this.renderTimelineCards(notice.timeline);
     if (photoSent || textSent || cardsSent) this.summary.noticesDelivered += 1;
   }

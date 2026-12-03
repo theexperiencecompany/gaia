@@ -97,6 +97,31 @@ async def spend_card_action(action_id: str) -> None:
     await redis_cache.delete(_key(action_id))
 
 
+async def claim_card_action(action_id: str) -> tuple[CardAction | None, int]:
+    """Claim a single-use action atomically before running a non-idempotent send.
+
+    Returns the action and its remaining TTL when this caller won, or
+    (None, 0) if the action expired or another tap claimed it first.
+    """
+    key = _key(action_id)
+    remaining = await redis_cache.ttl_seconds(key)
+    stored = await redis_cache.get_and_delete(key, _StoredCardAction)
+    if stored is None:
+        return None, 0
+    ttl = remaining if remaining is not None and remaining > 0 else BOT_CARD_ACTION_TTL
+    return stored.action, ttl
+
+
+async def restore_card_action(action_id: str, action: CardAction, ttl: int) -> None:
+    """Put a claimed action back after a failed send so the user can retry it."""
+    await redis_cache.set(
+        _key(action_id),
+        _StoredCardAction(action=action),
+        ttl=ttl if ttl > 0 else BOT_CARD_ACTION_TTL,
+        model=_StoredCardAction,
+    )
+
+
 class _StoredCard(BaseModel):
     entry: BotCardEntry
 

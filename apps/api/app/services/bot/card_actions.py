@@ -15,14 +15,15 @@ from app.constants.chat import ConversationSource
 from app.constants.log_tags import LogTag
 from app.schemas.bot_cards import BotCardActionOutcome, BotCardActionResult, BotCardEntry
 from app.schemas.hil_schemas import ApprovalDecisionRequest
-from app.services.analytics_service import capture
 from app.services.bot.card_action_store import (
     ApprovalCardAction,
     CardAction,
     CardActionKind,
     SendEmailCardAction,
+    claim_card_action,
     load_card,
     load_card_action,
+    restore_card_action,
     spend_card_action,
     store_card,
 )
@@ -33,8 +34,6 @@ from app.services.hil.errors import (
 )
 from app.services.hil.ledger_decide import decide_ledger_card
 from app.services.mail.mail_service import EmailContent, send_draft, send_email
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.mail import EmailReplied, EmailSent
 from shared.py.wide_events import log
 
 _EXPIRED = BotCardActionResult(
@@ -55,15 +54,40 @@ async def perform_card_action(
         return _EXPIRED
 
     log.set(bot_card_action={"kind": action.kind.value, "platform": platform.value})
-    result, state_override = await _perform(action)
+    if isinstance(action, SendEmailCardAction):
+        return await _perform_send_email(action_id, action)
+
+    result, state_override = await _decide_approval(action)
     log.set_ns("bot_card_action", outcome=result.outcome.value)
     if result.outcome is BotCardActionOutcome.FAILED:
         return result
 
     await spend_card_action(action_id)
+    # Only redraw the card when we know the decided outcome; otherwise leave it untouched.
+    if result.outcome is BotCardActionOutcome.ALREADY_DONE and state_override is None:
+        return result
     card = await _settle_stored_card(
         action, action_id, result.outcome, state_override=state_override
     )
+    return result.model_copy(update={"card": card})
+
+
+async def _perform_send_email(action_id: str, expected: SendEmailCardAction) -> BotCardActionResult:
+    """Claim the send token atomically before sending, restoring it if sending fails."""
+    claimed, ttl = await claim_card_action(action_id)
+    if not isinstance(claimed, SendEmailCardAction) or claimed.user_id != expected.user_id:
+        log.set_ns("bot_card_action", outcome=BotCardActionOutcome.EXPIRED.value)
+        return _EXPIRED
+    try:
+        result = await _send_email(claimed)
+    except Exception:
+        await restore_card_action(action_id, claimed, ttl)
+        raise
+    log.set_ns("bot_card_action", outcome=result.outcome.value)
+    if result.outcome is BotCardActionOutcome.FAILED:
+        await restore_card_action(action_id, claimed, ttl)
+        return result
+    card = await _settle_stored_card(claimed, action_id, result.outcome)
     return result.model_copy(update={"card": card})
 
 
@@ -83,16 +107,6 @@ async def _settle_stored_card(
     return settled
 
 
-async def _perform(
-    action: CardAction,
-) -> tuple[BotCardActionResult, Mapping[str, JsonValue] | None]:
-    match action:
-        case ApprovalCardAction():
-            return await _decide_approval(action)
-        case SendEmailCardAction():
-            return await _send_email(action), None
-
-
 async def _decide_approval(
     action: ApprovalCardAction,
 ) -> tuple[BotCardActionResult, Mapping[str, JsonValue] | None]:
@@ -103,7 +117,7 @@ async def _decide_approval(
         outcome = await decide_ledger_card(
             action.approval_id,
             user_id=action.user_id,
-            tap=ApprovalDecisionRequest(decision=decision, feedback=None),
+            tap=ApprovalDecisionRequest(decision=decision),
         )
     except (ApprovalRequestNotFoundError, ApprovalRequestForbiddenError):
         return (
@@ -157,16 +171,6 @@ async def _send_email(action: SendEmailCardAction) -> BotCardActionResult:
             outcome=BotCardActionOutcome.FAILED,
             message="Couldn't send the email. Try again, or send it from GAIA.",
         )
-    capture(UserId(action.user_id), _email_sent_event(action))
     return BotCardActionResult(
         outcome=BotCardActionOutcome.DONE, message=f"Email sent to {', '.join(action.to)}."
     )
-
-
-def _email_sent_event(action: SendEmailCardAction) -> EmailSent | EmailReplied:
-    """Name the send as the web card's routes do: a stored draft, a reply, or a new email."""
-    if action.draft_id:
-        return EmailSent()
-    if action.thread_id:
-        return EmailReplied(has_attachments=False, attachment_count=0)
-    return EmailSent(has_attachments=False, attachment_count=0)

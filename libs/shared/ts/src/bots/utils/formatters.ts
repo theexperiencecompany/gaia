@@ -371,6 +371,25 @@ export function convertToWhatsAppMarkdown(text: string): string {
   );
 }
 
+const URL_SPAN_PATTERN = /(https?:\/\/[^\s)>\]]+)/g;
+
+function stripEmphasisOutsideUrls(segment: string): string {
+  return segment
+    .split(URL_SPAN_PATTERN)
+    .map((part, index) =>
+      index % 2 === 1
+        ? part
+        : part
+            // Italics only where they are emphasis: never snake_case, a URL's `_`, or `2 * 3`.
+            .replaceAll(
+              /(^|[^\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])/gm,
+              "$1$2",
+            )
+            .replaceAll(/(^|\W)_(?!\s)([^_\n]+?)(?<!\s)_(?!\w)/gm, "$1$2"),
+    )
+    .join("");
+}
+
 /**
  * iMessage renders no markup at all, so every markdown construct degrades to
  * plain text: emphasis markers are stripped, links become `label (url)`,
@@ -379,18 +398,16 @@ export function convertToWhatsAppMarkdown(text: string): string {
  */
 export function convertToImessageText(text: string): string {
   return applyOutsideCodeBlocks(text, (segment) =>
-    segment
-      .replaceAll(/^#{1,6}[ \t]+(\S[^\n]*)$/gm, "$1")
-      .replaceAll(/^[-_*]{3,}$/gm, "")
-      .replaceAll(/\*\*\*([^*\n]+)\*\*\*/g, "$1")
-      .replaceAll(/\*\*([^*\n]+)\*\*/g, "$1")
-      .replaceAll(/`([^`\n]+)`/g, "$1")
-      .replaceAll(/\[([^\]]{1,500})\]\(([^)]{1,2048})\)/g, "$1 ($2)")
-      .replaceAll(/^([ \t]*)[*\-+][ \t]+/gm, "$1• ")
-      // Italics only where they are emphasis: never snake_case, a URL's `_`, or `2 * 3`.
-      .replaceAll(/(^|[^\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])/gm, "$1$2")
-      .replaceAll(/(^|\W)_(?!\s)([^_\n]+?)(?<!\s)_(?!\w)/gm, "$1$2")
-      .replaceAll(/^>[ \t]*/gm, ""),
+    stripEmphasisOutsideUrls(
+      segment
+        .replaceAll(/^#{1,6}[ \t]+(\S[^\n]*)$/gm, "$1")
+        .replaceAll(/^[-_*]{3,}$/gm, "")
+        .replaceAll(/\*\*\*([^*\n]+)\*\*\*/g, "$1")
+        .replaceAll(/\*\*([^*\n]+)\*\*/g, "$1")
+        .replaceAll(/`([^`\n]+)`/g, "$1")
+        .replaceAll(/\[([^\]]{1,500})\]\(([^)]{1,2048})\)/g, "$1 ($2)")
+        .replaceAll(/^([ \t]*)[*\-+][ \t]+/gm, "$1• "),
+    ).replaceAll(/^>[ \t]*/gm, ""),
   );
 }
 

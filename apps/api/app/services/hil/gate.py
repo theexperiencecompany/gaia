@@ -56,7 +56,13 @@ from app.services.hil.bridge import (
     announce_approval,
 )
 from app.services.hil.describe import describe_call
-from app.services.hil.draft_send import SentDraft, draft_send_call, read_sent_draft, shown_args
+from app.services.hil.draft_send import (
+    SentDraft,
+    draft_digest,
+    draft_send_call,
+    read_sent_draft,
+    shown_args,
+)
 from app.services.hil.errors import ApprovalRequestNotFoundError
 from app.services.hil.fingerprint import approval_fingerprint
 from app.services.hil.intent import (
@@ -223,7 +229,12 @@ async def _decide_ledger(
         invalid = await _invalid_args_message(request, context.user_id, call)
         if invalid is not None:
             return invalid
-        fingerprint = approval_fingerprint(call.name, call.args, call.account)
+        approved_draft_digest = (
+            draft_digest(sent.draft) if sent is not None and sent.draft is not None else None
+        )
+        fingerprint = approval_fingerprint(
+            call.name, call.args, call.account, draft_hash=approved_draft_digest
+        )
         live = await approval_ledger_repository.find_live(fingerprint, context.conversation_id)
         if live is not None:
             return _live_envelope_message(call, context, live)
@@ -241,13 +252,17 @@ async def _decide_ledger(
             else None
         )
         # A draft send's earlier ask held only the draft's id, so no change can be read off it.
-        amends_same = amended is not None and amended.tool_name == call.name and sent is None
+        amended_args = (
+            amended.args
+            if amended is not None and amended.tool_name == call.name and sent is None
+            else None
+        )
         description = describe_call(
             call.name,
             shown_args(call, sent),
             integration_name,
             call.account,
-            amended_args=amended.args if amended is not None and amends_same else None,
+            amended_args=amended_args,
             clock=_user_clock(request),
         )
         summary = description.headline
@@ -271,6 +286,7 @@ async def _decide_ledger(
             proposing_run_id=context.stream_id,
             owner_run_type=context.owner_run_type,
             owner_id=context.owner_id,
+            approved_draft_digest=approved_draft_digest,
             task_id=task_id,
         )
         # Asked in the log first: a ledger row exists only for a request the log holds, and a

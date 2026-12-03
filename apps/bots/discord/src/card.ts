@@ -37,6 +37,17 @@ const BUTTONS_PER_ROW = 5;
 const MAX_ACTION_ROWS = 5;
 /** Discord rejects a button label longer than this. */
 const BUTTON_LABEL_MAX = 80;
+/** Discord's per-field caps inside an embed (`EmbedBuilder` throws above these). */
+const EMBED_TITLE_MAX = 256;
+const EMBED_DESCRIPTION_MAX = 4096;
+const EMBED_FIELD_NAME_MAX = 256;
+const EMBED_FIELD_VALUE_MAX = 1024;
+const EMBED_FOOTER_MAX = 2048;
+
+function clampEmbedText(text: string, maxLength: number): string {
+  if (text.length <= maxLength) return text;
+  return `${text.slice(0, maxLength - 1)}…`;
+}
 
 /** Approve / Send / Done read as go-ahead green, as on Telegram. */
 const INVOKE_BUTTON_STYLE: Record<CardInvokeStyle, ButtonStyle> = {
@@ -50,7 +61,7 @@ export type DiscordCard = Required<
 
 function buildEmbed(card: Card): EmbedBuilder {
   const embed = new EmbedBuilder();
-  if (card.title) embed.setTitle(card.title);
+  if (card.title) embed.setTitle(clampEmbedText(card.title, EMBED_TITLE_MAX));
   const description = card.blocks
     .flatMap((block) => {
       if (block.kind === "text") return [block.markdown];
@@ -60,13 +71,15 @@ function buildEmbed(card: Card): EmbedBuilder {
       return [];
     })
     .join("\n\n");
-  if (description) embed.setDescription(description);
+  if (description) {
+    embed.setDescription(clampEmbedText(description, EMBED_DESCRIPTION_MAX));
+  }
   for (const block of card.blocks) {
     if (block.kind !== "fields") continue;
     embed.addFields(
       block.fields.map((field) => ({
-        name: field.label,
-        value: field.value,
+        name: clampEmbedText(field.label, EMBED_FIELD_NAME_MAX),
+        value: clampEmbedText(field.value, EMBED_FIELD_VALUE_MAX),
         inline: field.inline ?? false,
       })),
     );
@@ -75,7 +88,9 @@ function buildEmbed(card: Card): EmbedBuilder {
   const image = card.blocks.find((block) => block.kind === "image");
   if (image) embed.setImage(image.url);
   if (card.accent) embed.setColor(ACCENT_COLOR[card.accent]);
-  if (card.footer) embed.setFooter({ text: card.footer });
+  if (card.footer) {
+    embed.setFooter({ text: clampEmbedText(card.footer, EMBED_FOOTER_MAX) });
+  }
   if (card.timestamp) embed.setTimestamp();
   if (card.thumbnailUrl) embed.setThumbnail(card.thumbnailUrl);
   if (card.author) {

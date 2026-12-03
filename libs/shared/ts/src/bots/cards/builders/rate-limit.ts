@@ -1,4 +1,5 @@
 import type { RateLimitData } from "../../../chat/types";
+import { formatFeatureName } from "../../../utils/formatters";
 import type { Card } from "../types";
 
 const UNNAMED_FEATURE = "this feature";
@@ -10,7 +11,7 @@ export function buildRateLimitCards(
   data: RateLimitData & { upgrade_url?: string | null },
 ): Card[] {
   const feature = data.feature
-    ? data.feature.replaceAll("_", " ")
+    ? formatFeatureName(data.feature)
     : UNNAMED_FEATURE;
   const message =
     data.message ??

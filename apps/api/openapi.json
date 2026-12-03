@@ -2819,7 +2819,8 @@
         },
         "required": [
           "outcome",
-          "message"
+          "message",
+          "card"
         ],
         "title": "BotCardActionResult",
         "type": "object"
@@ -2895,7 +2896,8 @@
           }
         },
         "required": [
-          "tool_name"
+          "tool_name",
+          "data"
         ],
         "title": "BotCardPrepareResponse",
         "type": "object"

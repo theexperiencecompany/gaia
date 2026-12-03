@@ -18,9 +18,6 @@ import type { Card } from "./types";
 const CARD_TAP_FAILED_MESSAGE =
   "Something went wrong with that button. Please try again.";
 
-/** How a tap ended, as the API reports it ("failed" when the API could not be reached). */
-export type CardTapOutcome = BotCardActionResult["outcome"];
-
 export type CardTapResult = Omit<BotCardActionResult, "card"> & {
   /** The tapped card after settlement, to replace the message; `null` leaves it as-is. */
   card: Card | null;
