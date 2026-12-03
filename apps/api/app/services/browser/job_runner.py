@@ -400,7 +400,8 @@ async def _run_handoff(
             error_type=type(exc).__name__,
             browser={"session_id": session.session_id, "operation": "handoff_page"},
         )
-        page = None
+        # "" names no host either, exactly as None does.
+        page = None  # pragma: no mutate
     # Where the run waits on the user: an unattended run there is held back until they answer.
     host = host_of(page)
     emitter.handoff_domain = registrable_domain(host) if host else None
