@@ -83,7 +83,7 @@
   group: "area"
 - name: "ci"
   color: "A7D1F7"
-  description: "Set when the PR changes .github, scripts/ci or tools/ci"
+  description: "Set when the PR changes repo tooling: .github, scripts/, tools/ or agent skills"
   group: "area"
 - name: "docs"
   color: "C9E2FA"

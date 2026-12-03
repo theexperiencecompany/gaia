@@ -200,7 +200,7 @@ Exactly one `size:` label. Generated files and lockfiles do not count.
 | `desktop` | `apps/desktop` |
 | `cli` | `packages/cli`, including the self-host bundle and installer |
 | `infra` | `infra/docker` and deploy configuration |
-| `ci` | `.github`, `scripts/ci`, `tools/ci` |
+| `ci` | repo tooling: `.github`, `scripts/`, `tools/`, `.agents/skills` |
 | `docs` | `docs/` |
 
 ### Flags
