@@ -97,6 +97,8 @@ _RECIPIENT_EMAIL_TOOLS = ("GMAIL_SEND_EMAIL", "GMAIL_CREATE_EMAIL_DRAFT", "GMAIL
 _ADDRESS_LIST_PARAMS = (_EXTRA_RECIPIENTS_PARAM, "cc", "bcc")
 _ADDRESS_SEPARATORS = (",", ";")
 # A semicolon followed by an even number of quotes: a separator, not part of a quoted name.
+# One local part and one domain, nothing blank: what a parsed part holds when it parsed.
+_MAILBOX = re.compile(r"[^@\s]+@[^@\s]+")
 _SEMICOLON_OUTSIDE_QUOTES = re.compile(r';(?=(?:[^"]*"[^"]*")*[^"]*\Z)')
 _PAGE_SIZE_PARAM = "page_size"
 _DEFAULT_CONTACTS_PAGE_SIZE = 50
@@ -370,8 +372,7 @@ def _split_addresses(entry: str) -> list[str]:
 
 
 def _whole_mailbox(mailbox: str) -> bool:
-    local, _at, domain = mailbox.partition("@")
-    return bool(local and domain)
+    return _MAILBOX.fullmatch(mailbox) is not None
 
 
 def _compose_card(

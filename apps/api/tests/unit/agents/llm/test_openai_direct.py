@@ -365,10 +365,13 @@ async def test_a_held_preamble_still_shows_the_stream_alive() -> None:
         _stream(_message(0, "commentary", "Let me look."), _message(1, "final_answer", _ACK))
     )
     before_answer = 0
+    ids: set[str | None] = set()
     async for chunk in client.astream([HumanMessage("hi")]):
+        ids.add(chunk.id)
         if chunk.text:
             break
         before_answer += 1
+    assert ids == {"resp_1"}
 
     # response.created, then one for each of the commentary's four events while it is held.
     assert before_answer >= 5

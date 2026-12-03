@@ -534,3 +534,4 @@ class TestASeparateTurnConsent:
             ("ap_mail", "approve"),
             ("ap_grant", "deny"),
         ]
+        assert _decided(decide)[1][2] == hil_constants.CONSENT_LAPSED_FEEDBACK

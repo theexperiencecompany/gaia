@@ -106,10 +106,10 @@ def _without_replaced_preamble(result: ChatResult) -> ChatResult:
         blocks = generation.message.content
         if any(_said(block, "final_answer") for block in blocks):
             kept = [block for block in blocks if _text_phase(block) != "commentary"]
-            # Rebuilt, not reassigned: a generation's text is derived from its message once.
+            # Rebuilt, not reassigned: a generation's text is derived from its message once, and a
+            # Responses result sets no generation_info to carry over.
             result.generations[place] = ChatGeneration(
                 message=generation.message.model_copy(update={"content": kept}),
-                generation_info=generation.generation_info,
             )
     return result
 
