@@ -31,7 +31,6 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from app.constants.browser import BrowserEngine, BrowserUseAction
 from app.constants.browser_native import BROWSER_NATIVE_SHOT_QUALITY, BROWSER_NATIVE_SHOT_WIDTH
-from app.patches.browser_use_run_lock_patch import isolate_run_events
 from app.services.browser.native.driver.chat_model import MeteredChatModel
 from app.services.browser.native.driver.secret_guard import (
     SensitiveData,
@@ -191,8 +190,7 @@ class PageDriver:
     async def connect(
         cls, *, cdp_url: str, user_id: str, fortress: bool, engine: BrowserEngine
     ) -> PageDriver:
-        """Attach to the host context over CDP, its event buses on a lock of their own."""
-        isolate_run_events()
+        """Attach to the host context over CDP, its load watch listening on every (re)connect."""
         driver = cls(
             GaiaBrowserSession(cdp_url=cdp_url, user_id=user_id, fortress=fortress), engine
         )

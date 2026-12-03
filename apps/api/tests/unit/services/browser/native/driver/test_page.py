@@ -1,13 +1,16 @@
+import asyncio
 import base64
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 import pathlib
 from types import SimpleNamespace
 from typing import cast
+import weakref
 
 from browser_use.agent.views import ActionResult
 from browser_use.browser.events import BrowserConnectedEvent
 from browser_use.browser.views import BrowserStateSummary, PageInfo, TabInfo
 from browser_use.dom.views import EnhancedDOMTreeNode, SerializedDOMState
+from bubus import BaseEvent, EventBus
 import pytest
 
 from app.constants.browser import BrowserEngine
@@ -191,6 +194,89 @@ class _FakeSession:
 def _driver(session: _FakeSession | None = None) -> tuple[PageDriver, _FakeSession]:
     fake = session or _FakeSession()
     return PageDriver(cast(GaiaBrowserSession, fake), BrowserEngine.CHROMIUM), fake
+
+
+class SlowStep(BaseEvent[None]):
+    pass
+
+
+class NextStep(BaseEvent[None]):
+    pass
+
+
+class OuterStep(BaseEvent[None]):
+    pass
+
+
+class InnerStep(BaseEvent[None]):
+    pass
+
+
+class _LiveBusSession(_FakeSession):
+    """A session whose start, as Browser-Use's does, puts its own event bus to work."""
+
+    def __init__(self, **kwargs: object) -> None:
+        super().__init__(**kwargs)
+        self.bus = EventBus(name=f"Browser{len(EventBus.all_instances)}")
+
+    async def start(self) -> None:
+        self.bus.on(InnerStep, lambda event: None)
+        await self.bus.dispatch(InnerStep())
+
+
+class _OtherBrowserFirst(weakref.WeakSet[EventBus]):
+    """bubus's registry of buses, iterated newest first: a WeakSet promises no order."""
+
+    def __iter__(self) -> Iterator[EventBus]:
+        return iter(sorted(super().__iter__(), key=lambda bus: bus.name, reverse=True))
+
+
+async def test_one_browsers_handlers_never_run_beside_each_other_when_another_awaits_a_child_event(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A per-browser bubus lock let the awaiting browser drain the other's queue beside its running handler."""
+    monkeypatch.setattr(EventBus, "all_instances", _OtherBrowserFirst())
+    monkeypatch.setattr(driver_mod, "GaiaBrowserSession", _LiveBusSession)
+
+    async def connect() -> _LiveBusSession:
+        driver = await PageDriver.connect(
+            cdp_url="ws://host/cdp", user_id="u1", fortress=True, engine=BrowserEngine.CHROMIUM
+        )
+        return cast(_LiveBusSession, driver._session)
+
+    # Each browser connects in a tool call of its own, as the executor's are.
+    first, second = [await asyncio.create_task(connect()) for _ in range(2)]
+    release, queued = asyncio.Event(), asyncio.Event()
+    running: list[str] = []
+    beside: list[list[str]] = []
+
+    async def slow(event: SlowStep) -> None:
+        running.append("slow")
+        await release.wait()
+        running.remove("slow")
+
+    async def after(event: NextStep) -> None:
+        beside.append(list(running))
+
+    async def outer(event: OuterStep) -> None:
+        await queued.wait()
+        await first.bus.dispatch(InnerStep())
+
+    second.bus.on(SlowStep, slow)
+    second.bus.on(NextStep, after)
+    first.bus.on(OuterStep, outer)
+    second.bus.dispatch(SlowStep())
+    awaiting = first.bus.dispatch(OuterStep())
+    await asyncio.sleep(0.05)
+    finished = second.bus.dispatch(NextStep())
+    queued.set()
+    await asyncio.sleep(0.05)
+    release.set()
+    await asyncio.wait_for(asyncio.gather(awaiting, finished), timeout=5)
+    for session in (first, second):
+        await session.bus.stop()
+
+    assert beside == [[]]
 
 
 async def test_connect_starts_a_session_on_the_context_with_its_load_watch(
