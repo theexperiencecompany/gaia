@@ -9,6 +9,7 @@ for customizing tool descriptions and defaults.
 from collections.abc import Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
+from email.utils import formataddr, getaddresses
 from typing import TypedDict, TypeVar
 
 from composio.types import Tool, ToolExecuteParams, ToolExecutionResponse
@@ -89,6 +90,11 @@ _SUBJECT_PARAM = "subject"
 _USER_ID_PARAM = "user_id"
 _RECIPIENT_EMAIL_PARAM = "recipient_email"
 _TO_PARAM = "to"
+_EXTRA_RECIPIENTS_PARAM = "extra_recipients"
+# The compose tools whose recipient_email Composio takes as one address, the rest as lists.
+_RECIPIENT_EMAIL_TOOLS = ("GMAIL_SEND_EMAIL", "GMAIL_CREATE_EMAIL_DRAFT", "GMAIL_REPLY_TO_THREAD")
+_ADDRESS_LIST_PARAMS = (_EXTRA_RECIPIENTS_PARAM, "cc", "bcc")
+_ADDRESS_SEPARATORS = (",", ";")
 _PAGE_SIZE_PARAM = "page_size"
 _DEFAULT_CONTACTS_PAGE_SIZE = 50
 
@@ -283,8 +289,38 @@ def _normalize_compose_body(arguments: dict[str, object]) -> None:
     arguments[_IS_HTML_PARAM] = True
 
 
+def _normalize_compose_recipients(tool: str, arguments: dict[str, object]) -> None:
+    """Give Composio one address per recipient entry, in place.
+
+    recipient_email takes one address (a comma-joined one fails "Invalid email format"), so the
+    rest of a joined recipient_email or to lead extra_recipients; cc, bcc and extra_recipients
+    become lists.
+    """
+    if tool not in _RECIPIENT_EMAIL_TOOLS:
+        return
+    compose = GmailComposeArguments.model_validate(arguments)
+    for param in _ADDRESS_LIST_PARAMS:
+        if param in arguments:
+            arguments[param] = _address_list(getattr(compose, param))
+    if _RECIPIENT_EMAIL_PARAM in arguments:
+        addresses = _address_list(compose.recipient_email)
+    elif _TO_PARAM in arguments:
+        addresses = _address_list(compose.to)
+        log.info(GMAIL_TO_MAPPED_LOG, tool=tool)  # pragma: no mutate
+    else:
+        return
+    if not addresses:
+        return
+    arguments[_RECIPIENT_EMAIL_PARAM] = addresses[0]
+    if len(addresses) > 1:
+        arguments[_EXTRA_RECIPIENTS_PARAM] = [
+            *addresses[1:],
+            *_address_list(compose.extra_recipients),
+        ]
+
+
 def _compose_recipient_ready(tool: str, arguments: dict[str, object]) -> bool:
-    """Map to -> recipient_email and confirm a SEND/DRAFT call is streamable.
+    """Confirm a SEND/DRAFT call is streamable.
 
     Non-compose tools (reply/forward) are always ready. Returns False (and logs) when
     a SEND/DRAFT call is missing a recipient or any content, so streaming is skipped.
@@ -292,9 +328,6 @@ def _compose_recipient_ready(tool: str, arguments: dict[str, object]) -> bool:
     if tool not in ("GMAIL_SEND_EMAIL", "GMAIL_CREATE_EMAIL_DRAFT"):
         return True
     compose = GmailComposeArguments.model_validate(arguments)
-    if _TO_PARAM in arguments and _RECIPIENT_EMAIL_PARAM not in arguments:
-        arguments[_RECIPIENT_EMAIL_PARAM] = compose.to
-        log.info(GMAIL_TO_MAPPED_LOG, tool=tool)  # pragma: no mutate
     has_recipient = bool(compose.recipient_email or compose.to or compose.cc or compose.bcc)
     has_content = bool(compose.subject or compose.body)
     if not has_recipient or not has_content:
@@ -315,10 +348,22 @@ def _compose_recipients(tool: str, compose: GmailComposeArguments) -> list[str]:
 
 
 def _address_list(value: list[str] | str | None) -> list[str]:
-    """Return a recipient field as a list: the model may send one address as a bare string."""
+    """Return a recipient field as one address per entry: the model may send a bare or joined string."""
     if value is None:
         return []
-    return [value] if isinstance(value, str) else value
+    entries = [value] if isinstance(value, str) else value
+    return [address for entry in entries for address in _split_addresses(entry)]
+
+
+def _split_addresses(entry: str) -> list[str]:
+    """Split a comma- or semicolon-joined address string; one that does not parse stays whole for Composio to reject."""
+    if not any(separator in entry for separator in _ADDRESS_SEPARATORS):
+        return [entry]
+    pairs = getaddresses([entry.replace(";", ",")])
+    addresses = [formataddr(pair) for pair in pairs if pair[1]]
+    if not addresses or any("@" not in address for address in addresses):
+        return [entry]
+    return addresses
 
 
 def _compose_card(
@@ -381,6 +426,7 @@ def gmail_compose_before_hook(
         # tool only through the write-back.
         arguments = ComposioToolCall.model_validate(params).arguments
         _normalize_compose_body(arguments)
+        _normalize_compose_recipients(tool, arguments)
         params["arguments"] = arguments
         # Drop any card a previous draft call in this context left held, so an
         # aborted run can never have its card streamed by a later one.

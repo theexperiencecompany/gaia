@@ -347,6 +347,35 @@ async def _deliver_verdict_task(
     )
 
 
+# How an approved action ended, in the words a redeem of its spent ticket reports.
+_ENDED_ACTION: dict[ActionResult, str] = {
+    ActionResult.EXECUTED: "its call ran",
+    ActionResult.FAILED: "its call failed",
+    ActionResult.UNKNOWN: "its call may or may not have run",
+}
+
+
+def _finished_detail(action: ActionResult) -> str:
+    """Say an ended action's approval is finished, so a retry proposes a fresh call instead of waiting on it."""
+    caution = (
+        " Check first whether it landed when doing it twice would harm."
+        if action is ActionResult.UNKNOWN
+        else ""
+    )
+    return (
+        f"This approval is finished: {_ENDED_ACTION[action]}, and this id never runs again. "
+        "Nothing is pending on it. When the work still needs the action, make the call again: "
+        f"that is a new request the user approves afresh.{caution}"
+    )
+
+
+def _spent_detail(action: ActionResult | None, standing: str) -> str:
+    """Tell the model where a ticket it cannot redeem stands; an ended action reads finished."""
+    if action is not None and action in _ENDED_ACTION:
+        return _finished_detail(action)
+    return f"Already {standing}; report that instead of retrying."
+
+
 def _redeem_refusal(
     row: ApprovalLedgerDocument, decided: ApprovalDecided | None, caller: str
 ) -> RedeemResult | None:
@@ -356,7 +385,7 @@ def _redeem_refusal(
             ok=False,
             approval_id=row.approval_id,
             action=None if decided is None else decided.action,
-            detail=f"Already {_standing(decided)}; report that instead of retrying.",
+            detail=_spent_detail(None if decided is None else decided.action, _standing(decided)),
         )
     if decided_status(decided) is ApprovalStatus.APPROVED_WITH_CHANGE:
         return RedeemResult(
@@ -413,7 +442,7 @@ async def redeem_approved(
             ok=False,
             approval_id=approval_id,
             action=now.action,
-            detail=f"Already {now.standing}; report that instead of retrying.",
+            detail=_spent_detail(now.action, now.standing),
         )
     try:
         result = await dispatch_tool(
@@ -435,7 +464,10 @@ async def redeem_approved(
         )
         await _settle_terminal(row, ActionResult.UNKNOWN)
         return RedeemResult(
-            ok=False, approval_id=approval_id, action=ActionResult.UNKNOWN, detail=cause
+            ok=False,
+            approval_id=approval_id,
+            action=ActionResult.UNKNOWN,
+            detail=f"{cause}. {_finished_detail(ActionResult.UNKNOWN)}",
         )
     if (
         not result.ok
@@ -444,7 +476,7 @@ async def redeem_approved(
     ):
         action, detail = (
             ActionResult.UNKNOWN,
-            "provider timed out; may or may not have run — never auto-retried",
+            "provider timed out; never auto-retried. " + _finished_detail(ActionResult.UNKNOWN),
         )
     elif result.ok:
         action, detail = ActionResult.EXECUTED, str(result.output)
@@ -471,7 +503,7 @@ async def redeem_approved(
             ok=False,
             approval_id=approval_id,
             action=live.action,
-            detail=f"Already {actual}; report that instead of retrying.",
+            detail=_spent_detail(live.action, actual),
         )
     await _settle_terminal(row, action)
     return RedeemResult(ok=result.ok, approval_id=approval_id, action=action, detail=detail)
@@ -712,8 +744,8 @@ async def reconcile_conversation_ledger(conversation_id: str) -> None:
             await _wake_agent(
                 stalled,
                 "UNKNOWN",
-                "stalled execution reconciled; never retried. The action may or may not "
-                "have run — verify before re-proposing, never blind-retry.",
+                "stalled execution reconciled; never retried. "
+                + _finished_detail(ActionResult.UNKNOWN),
             )
 
 
