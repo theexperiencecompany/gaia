@@ -17,6 +17,7 @@ from app.constants.browser_native import (
     GUESSED_VALUES_HEADER,
     NO_BROWSER_OPEN,
     SUBMIT_LABEL_CHANGED,
+    SUBMIT_SITE_CHANGED,
     UNSAFE_URL,
     NativeHandoffKind,
 )
@@ -268,7 +269,10 @@ class TestNoBrowserOpen:
         [
             (tools.browser_snapshot, {}),
             (tools.browser_act, {"steps": [{"action": "click", "index": 1}]}),
-            (tools.browser_submit, {"index": 1, "label": "Pay", "why": "It pays."}),
+            (
+                tools.browser_submit,
+                {"index": 1, "label": "Pay", "site": "shop.test", "why": "It pays."},
+            ),
             (tools.browser_fill, {"goal": "fill it", "done_when": "filled"}),
             (tools.browser_read, {"query": "the total"}),
             (tools.browser_handoff, {"reason": "sign in", "kind": "sign_in"}),
@@ -293,7 +297,7 @@ class TestBrowserTools:
     async def test_act_runs_the_steps_unapproved_and_says_the_guesses(
         self, native: _Native
     ) -> None:
-        native.browser.guesses["Size"] = "M"
+        native.browser.record.guesses["Size"] = "M"
 
         answer = await _call(
             tools.browser_act,
@@ -308,23 +312,37 @@ class TestBrowserTools:
 
     async def test_submit_clicks_the_approved_element(self, native: _Native) -> None:
         answer = await _call(
-            tools.browser_submit, {"index": 1, "label": " Pay ", "why": "It pays $8."}
+            tools.browser_submit,
+            {"index": 1, "label": " Pay ", "site": "www.shop.test", "why": "It pays $8."},
         )
 
         assert answer == f"Clicked [1] Pay\n{_SNAPSHOT}"
         assert native.ran == [([Click(action="click", index=1)], True)]
         assert await _touched(native)
 
+    async def test_submit_refuses_a_page_that_left_the_approved_site(self, native: _Native) -> None:
+        answer = await _call(
+            tools.browser_submit,
+            {"index": 1, "label": "Pay", "site": "pay.test", "why": "It pays."},
+        )
+
+        assert answer == SUBMIT_SITE_CHANGED.format(site="pay.test", actual="shop.test")
+        assert native.ran == []
+
     async def test_submit_refuses_an_element_whose_label_changed(self, native: _Native) -> None:
         answer = await _call(
-            tools.browser_submit, {"index": 1, "label": "Cancel", "why": "It cancels."}
+            tools.browser_submit,
+            {"index": 1, "label": "Cancel", "site": "shop.test", "why": "It cancels."},
         )
 
         assert answer == SUBMIT_LABEL_CHANGED.format(index=1, actual="Pay", label="Cancel")
         assert native.ran == []
 
     async def test_submit_refuses_an_element_that_is_gone(self, native: _Native) -> None:
-        answer = await _call(tools.browser_submit, {"index": 9, "label": "Pay", "why": "It pays."})
+        answer = await _call(
+            tools.browser_submit,
+            {"index": 9, "label": "Pay", "site": "shop.test", "why": "It pays."},
+        )
 
         assert answer == SUBMIT_LABEL_CHANGED.format(index=9, actual="", label="Pay")
         assert native.ran == []
@@ -363,7 +381,7 @@ class TestBrowserClose:
             user_id=_USER, conversation_id="c1", source=ConversationSource.TELEGRAM
         )
         native.browser = native.open_browser = native_browser(owner=owner)
-        native.browser.guesses["Size"] = "M"
+        native.browser.record.guesses["Size"] = "M"
         native.browser.record.steps = 4
         native.browser.record.opened_at = 10.0
 

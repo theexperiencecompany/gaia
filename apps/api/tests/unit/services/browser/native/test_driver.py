@@ -4,7 +4,7 @@ import pathlib
 from typing import cast
 
 from browser_use.agent.views import ActionResult
-from browser_use.browser.events import BrowserConnectedEvent, NavigationCompleteEvent
+from browser_use.browser.events import BrowserConnectedEvent
 from browser_use.browser.views import BrowserStateSummary, PageInfo, TabInfo
 from browser_use.dom.views import EnhancedDOMTreeNode, SerializedDOMState
 import pytest
@@ -175,10 +175,7 @@ async def test_connect_starts_a_session_on_the_context_with_its_load_watch(
     session = cast(_FakeSession, driver._session)
     assert session.kwargs == {"cdp_url": "ws://host/cdp/s1", "user_id": "u1", "fortress": True}
     assert session.started
-    assert session.event_bus.handlers == {
-        BrowserConnectedEvent: driver.stalls.attach,
-        NavigationCompleteEvent: driver.stalls.on_navigation_complete,
-    }
+    assert session.event_bus.handlers == {BrowserConnectedEvent: driver.stalls.attach}
     await driver.stalls.attach(cast(BrowserConnectedEvent, None))
     assert len(session.registered) == 5
     assert driver.jev_page(_let_through)._engine is BrowserEngine.OBSCURA

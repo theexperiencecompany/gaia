@@ -18,7 +18,6 @@ import pytest
 from app.constants.browser import (
     JEV_BURST_MAX_ACTIONS,
     JEV_SECRET_DIFFERS,
-    JEV_SECRET_MASK,
     JEV_SECRET_NAME_TYPED,
     JEV_SECRET_WRITTEN,
     JEV_STALE_LIMIT,
@@ -57,9 +56,7 @@ from app.services.browser.jev.page import (
 )
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.ledger import (
-    BurstRecord,
     CallComponent,
-    ExecutedAction,
     ModelCall,
     RunLedger,
 )
@@ -902,35 +899,6 @@ async def test_a_secret_is_typed_into_the_page_and_never_into_what_the_agent_rea
     assert (result.url, result.text) == (f"https://site.test/b?pw={MASKED}", f"welcome {MASKED}")
 
 
-async def test_each_burst_lands_in_the_run_ledger_as_the_agent_reads_it_with_secrets_masked(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    landed = page_state(url=f"https://site.test/b?pw={SECRET}")
-    run = _run(
-        monkeypatch,
-        FakePage(page_state(), landed),
-        decision(JevOperation.TYPE_TEXT, PASSWORD),
-        decision(JevOperation.DONE),
-        value=MASKED,
-        secrets=_secrets(),
-    )
-
-    result = await run.burst(f"log in with {MASKED}", done_when="the account page shows")
-
-    assert run.ledger.bursts == [
-        BurstRecord(
-            goal=f"log in with {MASKED}",
-            done_when="the account page shows",
-            stop=JevStop.DONE.value,
-            detail=result.detail,
-            actions=(result.steps[0].describe(),),
-            url=f"https://site.test/b?pw={MASKED}",
-        )
-    ]
-    assert f'= "{MASKED}"' in run.ledger.bursts[0].actions[0]
-    assert SECRET not in repr(run.ledger.bursts)
-
-
 async def test_a_password_field_holding_something_else_never_shows_what(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1138,7 +1106,7 @@ async def test_a_click_that_opens_a_tab_continues_on_that_tab(
     assert result.steps[0].page_changed is True
 
 
-async def test_every_jev_call_and_action_lands_in_the_run_ledger_with_secrets_hidden(
+async def test_every_jev_call_lands_in_the_run_ledger(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     pay = PageAction(id="e1", node=1, kind="click", label=f"Pay {SECRET}", role="button")
@@ -1166,9 +1134,4 @@ async def test_every_jev_call_and_action_lands_in_the_run_ledger_with_secrets_hi
         ModelCall(CallComponent.JEV, "openrouter", "jev", 1000, 0, 0, None),
         ModelCall(CallComponent.JEV, "openrouter", "jev", 1000, 0, 0, None),
         ModelCall(CallComponent.JEV, "openrouter", "jev", 1000, 0, 0, None),
-    ]
-    assert run.ledger.actions == [
-        ExecutedAction(CallComponent.JEV, f"CLICK Pay {JEV_SECRET_MASK}", 1000),
-        # Choosing the value was part of typing it.
-        ExecutedAction(CallComponent.JEV, "TYPE_TEXT Name", 3000),
     ]

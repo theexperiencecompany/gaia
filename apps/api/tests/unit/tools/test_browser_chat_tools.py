@@ -13,7 +13,7 @@ import pytest
 
 from app.agents.tools import browser_chat_tools as chat_tools
 from app.agents.tools.browser_chat_tools import browser_step_done, stop_browser_task
-from app.constants.browser import HandoffStatus
+from app.constants.browser import HandoffDecision, HandoffStatus
 from app.constants.chat import ConversationSource
 from app.schemas.browser import NewHandoff
 from app.services.browser.handoff import (
@@ -22,6 +22,7 @@ from app.services.browser.handoff import (
     cancel_handoff,
     create_pending_handoff,
     get_handoff,
+    resolve_handoff,
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved
@@ -176,7 +177,7 @@ class TestStopBrowserTask:
         await _paused("h-1", CONVERSATION)
 
         async def _finished_first(handoff_id: str) -> HandoffStatus:
-            await chat_tools.resolve_handoff(handoff_id, chat_tools.HandoffDecision.CONTINUE, USER)
+            await resolve_handoff(handoff_id, HandoffDecision.CONTINUE, USER)
             return await cancel_handoff(handoff_id)
 
         monkeypatch.setattr(chat_tools, "cancel_handoff", _finished_first)

@@ -136,7 +136,6 @@ _REDIS_COMMAND_RESULTS: dict[str, object] = {
     "hset": 1,
     "hgetall": {},
     "publish": 0,
-    "xadd": "0-0",
     "xread": [],
     "eval": None,
 }

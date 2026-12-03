@@ -8,8 +8,6 @@ browser_submit. Every step that ran shows its own step card.
 
 from __future__ import annotations
 
-from time import perf_counter
-
 from app.constants.browser_native import (
     GUESSED_VALUES_HEADER,
     IRREVERSIBLE_REFUSED,
@@ -19,7 +17,6 @@ from app.constants.browser_native import (
 )
 from app.schemas.browser import BrowserAction
 from app.services.browser.captions import describe_action
-from app.services.browser.ledger import CallComponent, ExecutedAction
 from app.services.browser.native.cards import photograph, show_step
 from app.services.browser.native.driver import PageElement
 from app.services.browser.native.irreversible import (
@@ -88,16 +85,8 @@ async def run_steps(
             break
         name, params = step.browser_use, step.browser_use_params()
         before = (await driver.url(), driver.focused_tab())
-        started = perf_counter()
         outcome = await driver.act(name, params, browser.secrets.sensitive_data() or None)
         described = describe_action(name, params, label)
-        browser.ledger.executed(
-            ExecutedAction(
-                component=CallComponent.AGENT,
-                description=described,
-                duration_ms=round((perf_counter() - started) * 1000),
-            )
-        )
         if isinstance(step, Type) and element is not None and element.input_type == _PASSWORD_TYPE:
             browser.secrets.learn(step.text)
         url = await driver.url()

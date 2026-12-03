@@ -2031,7 +2031,6 @@ async def test_a_handoff_decided_by_its_button_continues_the_conversation(
     await create_pending_handoff(
         "h1",
         NewHandoff(
-            job_id="job-1",
             user_id=rig.user_id,
             conversation_id=rig.conversation_id,
             reason="Sign in",

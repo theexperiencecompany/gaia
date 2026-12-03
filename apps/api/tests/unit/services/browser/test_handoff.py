@@ -7,6 +7,7 @@ import pytest
 
 from app.constants.browser import HandoffDecision, HandoffStatus
 from app.constants.chat import ConversationSource
+from app.db.redis import redis_cache
 from app.schemas.browser import NewHandoff
 from app.services.browser import handoff as handoff_mod
 from app.services.browser.exceptions import BrowserHandoffNotOwned, BrowserUnavailableError
@@ -204,7 +205,7 @@ async def test_a_handoff_that_was_never_stored_fails_loud(
     async def _write_fails(*_args: object, **_kwargs: object) -> bool:
         return False
 
-    monkeypatch.setattr(handoff_mod.redis_cache, "set", _write_fails)
+    monkeypatch.setattr(redis_cache, "set", _write_fails)
     with pytest.raises(
         BrowserUnavailableError, match=r"^Could not persist handoff h8 \(storage unavailable\)\.$"
     ):
@@ -224,6 +225,6 @@ async def test_a_decision_whose_marker_never_landed_fails_loud(
     async def _write_fails(*_args: object, **_kwargs: object) -> bool:
         return False
 
-    monkeypatch.setattr(handoff_mod.redis_cache, "set_if_absent", _write_fails)
+    monkeypatch.setattr(redis_cache, "set_if_absent", _write_fails)
     with pytest.raises(BrowserUnavailableError, match="h10"):
         await handoff_mod.cancel_handoff("h10")

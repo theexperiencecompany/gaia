@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import shutil
 import tempfile
 
-from browser_use.browser.events import BrowserConnectedEvent, NavigationCompleteEvent
+from browser_use.browser.events import BrowserConnectedEvent
 from browser_use.browser.views import BrowserStateSummary
 from browser_use.filesystem.file_system import FileSystem
 from cdp_use.cdp.dom.commands import ResolveNodeReturns
@@ -192,7 +192,6 @@ class PageDriver:
         )
         bus = driver._session.event_bus
         bus.on(BrowserConnectedEvent, driver.stalls.attach)
-        bus.on(NavigationCompleteEvent, driver.stalls.on_navigation_complete)
         try:
             await driver._session.start()
         except BaseException:

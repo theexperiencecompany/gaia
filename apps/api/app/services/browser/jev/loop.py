@@ -77,9 +77,7 @@ from app.services.browser.jev.secrets import (
     is_placeholder,
 )
 from app.services.browser.ledger import (
-    BurstRecord,
     CallComponent,
-    ExecutedAction,
     ModelCall,
     RunLedger,
 )
@@ -305,16 +303,6 @@ class JevRunner:
             stop, detail = JevStop.FINAL_STEP, str(exc)
         log.info(f"{LogTag.BROWSER} Jev burst ended", stop=stop.value, actions=len(state.steps))
         result = self._result(state, stop, detail)
-        self._ledger.burst_ended(
-            BurstRecord(
-                goal=result.goal,
-                done_when=result.done_when,
-                stop=result.stop.value,
-                detail=result.detail,
-                actions=tuple(step.describe() for step in result.steps),
-                url=result.url,
-            )
-        )
         return result
 
     def _result(self, state: _Burst, stop: JevStop, detail: str) -> BurstResult:
@@ -367,7 +355,6 @@ class JevRunner:
         operation = decision.operation
         if operation in (JevOperation.DONE, JevOperation.BLOCKED):
             return await self._conclude(state, operation)
-        started = perf_counter()
         try:
             performed = await self._perform(state, decision)
         except Covered:
@@ -379,13 +366,13 @@ class JevRunner:
         except FieldUnfocused as exc:
             # The click that should have focused the field was sent; the step says what it did.
             if decision.target is not None:
-                self._record(state, decision, self._named(decision.target), started)
+                self._record(state, decision, self._named(decision.target))
             return JevStop.FIELD_UNFOCUSED, str(exc)
         if not isinstance(performed, _Performed):
             return performed
         state.stale = state.covered = 0
         before = state.current
-        step = self._record(state, decision, performed, started)
+        step = self._record(state, decision, performed)
         # Recorded before observing: a navigation interrupting the read must not erase the action.
         state.page = await self._page.observe()
         # A person follows the tab a click opens; the read above waited for the click to settle.
@@ -460,18 +447,9 @@ class JevRunner:
             else json.dumps(self._secrets.mask(held))
         )
 
-    def _record(
-        self, state: _Burst, decision: Decision, performed: _Performed, started: float
-    ) -> JevStep:
-        """Record an executed action in the ledger and the burst, before the page is read again."""
+    def _record(self, state: _Burst, decision: Decision, performed: _Performed) -> JevStep:
+        """Record an executed action in the burst, before the page is read again."""
         operation = decision.operation
-        self._ledger.executed(
-            ExecutedAction(
-                component=CallComponent.JEV,
-                description=self._secrets.redact(f"{operation.value} {performed.label}"),
-                duration_ms=_elapsed_ms(started),
-            )
-        )
         step = JevStep(
             operation=operation,
             label=performed.label,

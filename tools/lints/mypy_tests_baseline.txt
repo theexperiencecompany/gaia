@@ -161,7 +161,6 @@ apps/api/tests/unit/schemas/mcp/test_requests.py	call-arg
 apps/api/tests/unit/schemas/mcp/test_responses.py	arg-type
 apps/api/tests/unit/schemas/mcp/test_responses.py	call-arg
 apps/api/tests/unit/schemas/mcp/test_responses.py	list-item
-apps/api/tests/unit/schemas/test_browser_job.py	call-overload
 apps/api/tests/unit/scripts/analytics_ops/test_backfill_paid_status.py	index
 apps/api/tests/unit/scripts/analytics_ops/test_merge_email_persons.py	attr-defined
 apps/api/tests/unit/scripts/analytics_ops/test_merge_email_persons.py	index
@@ -176,14 +175,7 @@ apps/api/tests/unit/services/browser/jev/test_gateway.py	attr-defined
 apps/api/tests/unit/services/browser/test_capability_code.py	arg-type
 apps/api/tests/unit/services/browser/test_capability_code.py	assignment
 apps/api/tests/unit/services/browser/test_capability_code.py	attr-defined
-apps/api/tests/unit/services/browser/test_handoff.py	attr-defined
-apps/api/tests/unit/services/browser/test_job_stop.py	attr-defined
-apps/api/tests/unit/services/browser/test_jobs.py	arg-type
-apps/api/tests/unit/services/browser/test_jobs.py	assignment
-apps/api/tests/unit/services/browser/test_jobs.py	method-assign
 apps/api/tests/unit/services/browser/test_profiles.py	arg-type
-apps/api/tests/unit/services/browser/test_registry.py	attr-defined
-apps/api/tests/unit/services/browser/test_stalled_loads.py	arg-type
 apps/api/tests/unit/services/browser/test_storage_persistence.py	arg-type
 apps/api/tests/unit/services/browser/test_storage_persistence.py	attr-defined
 apps/api/tests/unit/services/browser/test_storage_persistence.py	list-item
@@ -286,8 +278,6 @@ apps/api/tests/unit/utils/test_schema_fixes.py	arg-type
 apps/api/tests/unit/utils/test_schema_fixes.py	index
 apps/api/tests/unit/utils/test_schema_fixes.py	operator
 apps/api/tests/unit/utils/test_webpage_fetch.py	arg-type
-apps/api/tests/unit/workers/test_browser_worker.py	arg-type
-apps/api/tests/unit/workers/test_browser_worker.py	attr-defined
 apps/api/tests/unit/workers/test_checkpoint_retention_tasks.py	arg-type
 apps/api/tests/unit/workers/test_cleanup_tasks.py	arg-type
 apps/api/tests/unit/workers/test_memory_sweep_tasks.py	attr-defined

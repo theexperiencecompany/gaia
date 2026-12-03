@@ -94,11 +94,6 @@ class RunSecrets:
     def names(self) -> list[str]:
         return list(self._values)
 
-    @property
-    def sites(self) -> list[str]:
-        """The site each secret is typed on: sites the user named for the task."""
-        return [secret.site for secret in self._secrets.values()]
-
     def refuse_a_name(self, typed: str) -> None:
         """Raise SecretWithheld when typed is a secret's name: its value comes only from its placeholder."""
         name = typed.strip()

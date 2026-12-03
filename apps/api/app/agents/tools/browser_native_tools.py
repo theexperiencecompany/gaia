@@ -58,7 +58,7 @@ from app.templates.docstrings.browser_native_docs import (
     BROWSER_SNAPSHOT,
     BROWSER_SUBMIT,
 )
-from app.utils.sites import host_of
+from app.utils.sites import site_of
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
 from shared.py.wide_events import log
@@ -161,9 +161,9 @@ async def browser_submit(
         return NO_BROWSER_OPEN
     async with browser.lock:
         # The approval showed label and site: click only if the page still matches both.
-        host = host_of(await browser.driver.url()) or ""
-        if host != (host_of(site) or ""):
-            return SUBMIT_SITE_CHANGED.format(site=site, actual=host)
+        actual = site_of(await browser.driver.url())
+        if actual is None or actual != site_of(site):
+            return SUBMIT_SITE_CHANGED.format(site=site, actual=actual)
         element = await browser.driver.element(index)
         if element is None or element.label.strip() != label.strip():
             actual = element.label if element is not None else ""

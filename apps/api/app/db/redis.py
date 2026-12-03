@@ -176,10 +176,6 @@ class AsyncRedisCommands(Protocol):
         """HDEL — returns how many named fields were removed."""
         ...
 
-    async def hsetnx(self, name: str, key: str, value: str) -> int:
-        """HSETNX — 1 when the field was set, 0 when it already held a value."""
-        ...
-
     async def hget(self, name: str, key: str) -> str | None:
         """HGET — None for a missing key or field."""
         ...
@@ -202,17 +198,6 @@ class AsyncRedisCommands(Protocol):
 
     async def publish(self, channel: str, message: str) -> int:
         """PUBLISH — returns the number of subscribers that received it."""
-        ...
-
-    async def xadd(
-        self,
-        name: str,
-        fields: Mapping[str, str],
-        *,
-        maxlen: int | None = None,
-        approximate: bool = True,
-    ) -> str:
-        """XADD — returns the new entry's stream id."""
         ...
 
     async def xrange(self, name: str, start: str, end: str, /) -> list[tuple[str, dict[str, str]]]:

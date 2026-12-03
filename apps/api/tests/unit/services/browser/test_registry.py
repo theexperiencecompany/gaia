@@ -12,6 +12,7 @@ import fakeredis
 import pytest
 
 from app.constants.browser import BROWSER_SESSION_REGISTRY_TTL_SECONDS
+from app.db.redis import redis_cache
 from app.services.browser import registry as reg
 from app.services.browser.registry import SessionRegistryEntry
 from tests.helpers import captured_wide_event
@@ -134,7 +135,7 @@ async def test_an_entry_read_back_through_redis_is_a_typed_registry_entry(
     # Real serialization, not the dict fake above: the entry crosses Redis as
     # JSON, and only the read's model turns it back into something with .owner.
     client = fakeredis.aioredis.FakeRedis(decode_responses=True)
-    monkeypatch.setattr(reg.redis_cache, "redis", client)
+    monkeypatch.setattr(redis_cache, "redis", client)
 
     await reg.register_session("s20", "user-20", live_ws="ws://live/20")
     entry = await reg.get_session_entry("s20")

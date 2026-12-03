@@ -8,9 +8,6 @@ page to load, then stops; a shown page still loading is cut short, and said so.
 
 A form submission is never stopped: the server may already be acting on it.
 Chrome names one in Page.frameRequestedNavigation before it starts (2026-10-02).
-
-It also tells the agent when the capped readiness wait (GaiaBrowserSession's
-_navigate_and_wait) went on before a page finished loading.
 """
 
 from __future__ import annotations
@@ -24,13 +21,12 @@ from app.constants.browser import (
     BROWSER_LOAD_STALLED_CUT_SHORT_NOTE,
     BROWSER_LOAD_STALLED_NOTE,
     BROWSER_LOAD_STOP_TIMEOUT_SECONDS,
-    BROWSER_LOAD_UNFINISHED_NOTE,
 )
 from app.constants.log_tags import LogTag
 from shared.py.wide_events import log
 
 if TYPE_CHECKING:
-    from browser_use.browser.events import BrowserConnectedEvent, NavigationCompleteEvent
+    from browser_use.browser.events import BrowserConnectedEvent
     from browser_use.browser.session import BrowserSession
     from cdp_use.cdp.page.events import (
         FrameNavigatedEvent,
@@ -67,10 +63,6 @@ class StalledLoads:
         self._timers: dict[str, asyncio.Task[None]] = {}
         #: Tab -> the URL its page asked to submit a form to, until that load ends.
         self._form_submissions: dict[str, str] = {}
-        #: Tab -> the URL of its top-level load, until the tab reports it stopped loading.
-        self._loading: dict[str, str] = {}
-        #: Tab -> a load Browser-Use stopped waiting on before it finished.
-        self._unfinished: dict[str, str] = {}
         #: Tab -> the document it shows while that document is still loading.
         self._showing: dict[str, _ShownPage] = {}
         self._stalled: list[str] = []
@@ -89,17 +81,6 @@ class StalledLoads:
         """Return what stalled since the last call, as notes a model reads."""
         stalled, self._stalled = self._stalled, []
         return stalled
-
-    def on_navigation_complete(self, event: NavigationCompleteEvent) -> None:
-        """Note a navigation Browser-Use called done while its tab was still loading."""
-        url = self._loading.get(event.target_id)
-        if url is not None and event.error_message is None:
-            self._unfinished[event.target_id] = url
-
-    def take_unfinished(self) -> list[str]:
-        """Return, as notes a model reads, every load Browser-Use stopped waiting on that is still going."""
-        unfinished, self._unfinished = self._unfinished, {}
-        return [BROWSER_LOAD_UNFINISHED_NOTE.format(url=url) for url in unfinished.values()]
 
     def close(self) -> None:
         """Drop every pending timer; the session is ending."""
@@ -123,7 +104,6 @@ class StalledLoads:
         ):
             return
         self._cancel(tab)
-        self._loading[tab] = event["url"]
         if (
             event["navigationType"] == _RESTORE_WITH_POST
             or self._form_submissions.get(tab) == event["url"]
@@ -150,8 +130,6 @@ class StalledLoads:
         del session_id
         tab = event["frameId"]
         self._answered(tab)
-        self._loading.pop(tab, None)
-        self._unfinished.pop(tab, None)
         self._shown_page_loaded(tab)
 
     def _shown_page_loaded(self, tab: str | None) -> None:

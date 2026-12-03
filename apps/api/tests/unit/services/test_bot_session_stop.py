@@ -170,7 +170,7 @@ class TestReset:
 
 
 @pytest.fixture
-def pending_handoff(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[AsyncMock, AsyncMock]]:
+def pending_handoff(monkeypatch: pytest.MonkeyPatch) -> tuple[AsyncMock, AsyncMock]:
     """Stand in for the handoff waiting on the user's DM reply, and its cancel."""
     lookup = AsyncMock(return_value="handoff-1")
     cancel = AsyncMock()

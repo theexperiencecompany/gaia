@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
+from browser_use.browser.events import BrowserConnectedEvent
 import pytest
 
 from app.services.browser import stalled_loads
@@ -65,7 +66,7 @@ async def watched(monkeypatch: pytest.MonkeyPatch) -> tuple[StalledLoads, _FakeC
     monkeypatch.setattr(stalled_loads, "BROWSER_LOAD_STALL_SECONDS", 0)
     client = _FakeClient()
     guard = StalledLoads(_browser(client))
-    await guard.attach(SimpleNamespace())
+    await guard.attach(cast(BrowserConnectedEvent, None))
     return guard, client
 
 
@@ -240,28 +241,6 @@ class TestStalledLoads:
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    ("finished", "error", "told"),
-    [(False, None, True), (True, None, False), (False, "net::ERR_ABORTED", False)],
-)
-async def test_the_agent_hears_of_a_load_the_browser_stopped_waiting_on_while_it_still_runs(
-    watched: tuple[StalledLoads, _FakeClient], finished: bool, error: str | None, told: bool
-) -> None:
-    guard, client = watched
-    _start(client, "S1")
-    client.handlers["committed"]({"frame": {"id": TAB, "url": SHOWN}, "type": "Navigation"}, "S1")
-    guard.on_navigation_complete(SimpleNamespace(target_id=TAB, error_message=error))
-    if finished:
-        client.handlers["stopped"]({"frameId": TAB}, "S1")
-
-    notes = guard.take_unfinished()
-
-    assert [("http://example.com:81/" in note) for note in notes] == ([True] if told else [])
-    assert guard.take_unfinished() == []
-    assert guard.take() == []
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(
     ("reason", "kind"),
     [
         ("formSubmissionPost", "differentDocument"),
@@ -306,22 +285,6 @@ async def test_a_form_submission_mark_ends_with_its_navigation(
     await _settle()
 
     assert client.stopped == ["S1"]
-
-
-@pytest.mark.unit
-async def test_a_load_that_finished_before_browser_use_called_it_done_is_not_reported(
-    watched: tuple[StalledLoads, _FakeClient],
-) -> None:
-    guard, client = watched
-    _start(client, "S1")
-    client.handlers["committed"]({"frame": {"id": TAB, "url": SHOWN}, "type": "Navigation"}, "S1")
-    client.handlers["stopped"]({"frameId": TAB}, "S1")
-    # A child frame that stops loading was never a tab's load.
-    client.handlers["stopped"]({"frameId": "IFRAME-1"}, "S1")
-
-    guard.on_navigation_complete(SimpleNamespace(target_id=TAB, error_message=None))
-
-    assert guard.take_unfinished() == []
 
 
 @pytest.mark.unit

@@ -3,7 +3,6 @@
 * ``BrowserCardSnapshot`` union — the ``browser_task_data`` SSE card payloads
   the runner streams (session header, per-step timeline, live-view handoff
   prompt, final result). The frontend folds the accumulated array by ``kind``.
-* ``HandoffRequest`` — internal runner→tool contract for a mid-run handoff.
 """
 
 from datetime import datetime
@@ -163,18 +162,6 @@ class ReplayRecord(BaseModel):
 
     session_id: str
     shots: list[str]
-
-
-# ---------------------------------------------------------------------------
-# Internal runner→tool contract
-# ---------------------------------------------------------------------------
-
-
-class HandoffRequest(BaseModel):
-    """The runner asks the tool to hand off to the human for a sensitive step."""
-
-    category: SensitiveCategory = SensitiveCategory.NONE
-    reason: str
 
 
 class HandoffDecisionRequest(BaseModel):

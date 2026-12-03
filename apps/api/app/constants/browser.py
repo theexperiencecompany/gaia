@@ -194,11 +194,6 @@ BROWSER_LOAD_STALLED_CUT_SHORT_NOTE = (
     "tab stayed on, {page}, had not finished loading either and was stopped with it, so its "
     "scripts may not have run: open it again before using it."
 )
-#: What the agent reads about a page Browser-Use read before its load had finished.
-BROWSER_LOAD_UNFINISHED_NOTE = (
-    "{url} had not finished loading (its load event had not fired) when the browser stopped "
-    "waiting for it, so the step went on with the page as it was then."
-)
 # The longest one browser model call may take.
 BROWSER_MODEL_LLM_TIMEOUT_SECONDS = 180
 

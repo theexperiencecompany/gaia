@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from itertools import count
 
 import pytest
 
@@ -13,7 +12,6 @@ from app.constants.browser_native import (
 from app.schemas.browser import BrowserAction, BrowserTaskSecret
 from app.services.browser.captions import describe_action
 from app.services.browser.jev.secrets import RunSecrets
-from app.services.browser.ledger import CallComponent, ExecutedAction
 from app.services.browser.native import actions
 from app.services.browser.native.actions import enter_submits, guessed_lines, run_steps
 from app.services.browser.native.driver import ActionOutcome, PageElement
@@ -52,10 +50,8 @@ def shown(monkeypatch: pytest.MonkeyPatch) -> list[_Shown]:
     async def photograph(browser: NativeBrowser) -> bytes | None:
         return b"photo-of-" + (await browser.driver.url()).encode()
 
-    ticks = count()
     monkeypatch.setattr(actions, "show_step", show_step)
     monkeypatch.setattr(actions, "photograph", photograph)
-    monkeypatch.setattr(actions, "perf_counter", lambda: 1 + next(ticks) * 0.75)
     return cards
 
 
@@ -125,9 +121,6 @@ async def test_a_step_shows_its_card_and_is_recorded_in_the_ledger(shown: list[_
             title="Cart",
             photo=b"photo-of-https://shop.test/cart?typed",
         )
-    ]
-    assert browser.ledger.actions == [
-        ExecutedAction(component=CallComponent.AGENT, description=described, duration_ms=750)
     ]
 
 

@@ -67,7 +67,7 @@ class _Seams:
 
     result: BurstResult = field(default_factory=lambda: _result([]))
     runners: list[dict[str, object]] = field(default_factory=list)
-    bursts: list[tuple[str, str, str | None]] = field(default_factory=list)
+    bursts: list[tuple[str, str]] = field(default_factory=list)
     opened: int = 0
     closed: int = 0
     ledgers: list[RunLedger] = field(default_factory=list)
@@ -89,8 +89,8 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> _Seams:
         def __init__(self, **kwargs: object) -> None:
             seen.runners.append(kwargs)
 
-        async def burst(self, goal: str, done_when: str, start_url: str | None) -> BurstResult:
-            seen.bursts.append((goal, done_when, start_url))
+        async def burst(self, goal: str, done_when: str) -> BurstResult:
+            seen.bursts.append((goal, done_when))
             return seen.result
 
     @asynccontextmanager
@@ -142,7 +142,7 @@ class TestFill:
         answer = await jev.fill(browser, "add the blue mug", "the mug is in the cart")
 
         assert answer == report(seams.result)
-        assert seams.bursts == [("add the blue mug", "the mug is in the cart", None)]
+        assert seams.bursts == [("add the blue mug", "the mug is in the cart")]
         runner = seams.runners[0]
         assert runner["page"] is driver
         assert runner["client"] is _CLIENT
