@@ -131,6 +131,19 @@ class TestCreateConversationService:
         assert document.user_id == USER_ID
         assert document.conversation_id == "conv_abc"
         assert document.description == "Test Chat"
+        assert document.artifacts_unseeded is False
+
+    async def test_a_recreated_conversation_owes_a_seed_in_the_same_write(
+        self, mock_repo, test_user
+    ):
+        mock_repo.create.return_value = _document()
+        conversation = ConversationModel(
+            conversation_id="conv_abc", description="Test Chat", source=ConversationSource.WEB
+        )
+
+        await create_conversation_service(conversation, test_user, artifacts_unseeded=True)
+
+        assert mock_repo.create.call_args[0][0].artifacts_unseeded is True
 
     async def test_raises_403_when_no_user_id(self, mock_repo):
         with pytest.raises(HTTPException) as exc_info:

@@ -39,6 +39,14 @@ repos:
         priority: 0
       - id: check-case-conflict
         priority: 0
+      # The CLAUDE.md <-> AGENTS.md pairs (23 of them) are symlinks; nothing else
+      # in CI covers them (claude-view-symlink covers both `.claude/` views). These two
+      # catch the two ways a file link dies: its target is deleted, or the link is
+      # replaced by a regular file — what a `cp -r` over `.claude/` does.
+      - id: check-symlinks
+        priority: 0
+      - id: destroyed-symlinks
+        priority: 0
       - id: detect-private-key
         priority: 0
 
@@ -172,9 +180,9 @@ repos:
         pass_filenames: false
         always_run: true
 
-      - id: skills-symlink
-        name: .claude/skills stays a symlink to .agents/skills
-        entry: mise exec -- node scripts/ci/checks.mjs skills-symlink
+      - id: claude-view-symlink
+        name: .claude/skills and .claude/rules stay symlinks to their .agents twins
+        entry: mise exec -- node scripts/ci/checks.mjs claude-view-symlink
         language: system
         pass_filenames: false
         files: ^\.(claude|agents)/

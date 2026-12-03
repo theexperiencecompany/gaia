@@ -1,0 +1,38 @@
+name: PR labels
+
+# `PR labels` checks that the labels an agent set agree with the PR's Merge
+# readiness checklist (scripts/ci/pr.py check). Its own workflow, not a job of
+# ci.yml or pr-title.yml: it must re-run on `labeled`/`unlabeled`, and ci.yml
+# must not run on any edit (a run there replaces the commit's real rows with
+# "Skipped"; see pr-title.yml).
+#
+# Fork-safe: it reads the event payload only, with a read-only token and no
+# secrets. Not a required check yet; the merge_group trigger is here so it can
+# become one without the queue waiting on it forever.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  pr-labels:
+    name: PR labels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Pass in the merge queue (the labels were checked on the PR)
+        if: github.event_name == 'merge_group'
+        run: echo "Merge group - every queued PR passed this check before it could be queued." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Labels agree with the Merge readiness checklist
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/ci/pr.py check
