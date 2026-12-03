@@ -210,6 +210,36 @@ def test_a_boundary_inside_a_nested_helper_is_credited(tmp_path: Path) -> None:
     assert entry.checks["wide-event"].message == ""
 
 
+_WEBSOCKET_BOUNDARY_SOURCE = """\
+from fastapi import FastAPI, WebSocket
+from shared.py.wide_events import log_context
+
+app = FastAPI()
+
+
+def _ws_event(session_id: str):
+    return log_context("ws", browser={"session_id": session_id})
+
+
+@app.websocket("/live/{session_id}")
+async def live(websocket: WebSocket, session_id: str) -> None:
+    async with _ws_event(session_id):
+        await websocket.accept()
+
+
+@app.websocket("/bare/{session_id}")
+async def bare(websocket: WebSocket, session_id: str) -> None:
+    await websocket.accept()
+"""
+
+
+def test_a_websocket_whose_boundary_opens_in_a_module_helper_is_credited(tmp_path: Path) -> None:
+    path = _write(tmp_path, "app/ws_boundary.py", _WEBSOCKET_BOUNDARY_SOURCE)
+    entries = _by_name(scan([path], FIELDS, frozenset(), {}, {}))
+    assert _status(entries["live"], "wide-event") == "pass"
+    assert _status(entries["bare"], "wide-event") != "pass"
+
+
 # --------------------------------------------------------------------------- #
 # route paths — resolved through the whole include_router chain
 #
