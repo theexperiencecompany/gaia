@@ -68,6 +68,16 @@ def mock_merge_repo() -> Iterator[MagicMock]:
 
 
 @pytest.fixture
+def mock_adopt() -> Iterator[AsyncMock]:
+    """Patch artifact adoption so the recreation path's call is observable."""
+    with patch(
+        "app.services.bot_service.adopt_existing_artifacts", new_callable=AsyncMock
+    ) as mock_fn:
+        mock_fn.return_value = 1
+        yield mock_fn
+
+
+@pytest.fixture
 def sample_user() -> AuthenticatedUser:
     """Provide a sample user with id, email and name for session tests."""
     return AuthenticatedUser(
@@ -255,6 +265,7 @@ class TestGetOrCreateSession:
         mock_bot_repo: MagicMock,
         mock_conversations: MagicMock,
         mock_create_conversation: AsyncMock,
+        mock_adopt: AsyncMock,
         sample_user: AuthenticatedUser,
     ) -> None:
         """A deleted conversation is recreated with the SAME id — never a new one — so the thread isn't forked."""
@@ -274,6 +285,7 @@ class TestGetOrCreateSession:
         mock_bot_repo: MagicMock,
         mock_conversations: MagicMock,
         mock_create_conversation: AsyncMock,
+        mock_adopt: AsyncMock,
         sample_user: AuthenticatedUser,
     ) -> None:
         """Recreation must not mint a conversation_id that differs from the one stored on the session."""
@@ -301,6 +313,38 @@ class TestGetOrCreateSession:
         call_args = mock_create_conversation.call_args
         conversation_model = call_args[0][0]
         assert conversation_model.description == "Telegram Chat"
+
+    async def test_a_recreated_doc_adopts_its_on_disk_artifacts(
+        self,
+        mock_bot_repo: MagicMock,
+        mock_conversations: MagicMock,
+        mock_create_conversation: AsyncMock,
+        mock_adopt: AsyncMock,
+        sample_user: AuthenticatedUser,
+    ) -> None:
+        """A recreated doc starts with an empty registry while the session's old files remain on disk."""
+        mock_bot_repo.claim_session = AsyncMock(return_value=_session("conv-deleted"))
+        mock_conversations.exists = AsyncMock(return_value=False)
+
+        await BotService.get_or_create_session("telegram", "user123", None, sample_user)
+
+        mock_adopt.assert_awaited_once_with(sample_user.user_id, "conv-deleted")
+
+    async def test_a_brand_new_session_adopts_nothing(
+        self,
+        mock_bot_repo: MagicMock,
+        mock_conversations: MagicMock,
+        mock_create_conversation: AsyncMock,
+        mock_adopt: AsyncMock,
+        sample_user: AuthenticatedUser,
+    ) -> None:
+        """A first-message session has written no files yet, so there is nothing to adopt."""
+        mock_bot_repo.claim_session = AsyncMock(side_effect=self._claim_insert)
+        mock_conversations.exists = AsyncMock(return_value=False)
+
+        await BotService.get_or_create_session("telegram", "user123", None, sample_user)
+
+        mock_adopt.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------

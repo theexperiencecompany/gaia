@@ -34,9 +34,16 @@ async def reconcile_artifacts(
             error_type=type(error).__name__,
         )
         return ()
-    entries: list[ArtifactRegistryEntry] = await conversation_repository.list_artifacts(
+    entries, unseeded = await conversation_repository.artifacts_state(
         conversation_id, user_id=user_id
     )
+    if unseeded:
+        # The doc was recreated while the workspace was unreadable. Record what is on
+        # disk now, silently: carding it would re-send files from months ago.
+        await conversation_repository.set_artifacts(
+            conversation_id, user_id=user_id, entries=_registry(listed)
+        )
+        return ()
     registry = {entry["path"]: entry for entry in entries}
     carded = {
         ArtifactCard.model_validate(card["data"]).path
@@ -76,3 +83,33 @@ def _registered(
         content_type=info.content_type,
         updated_at=datetime.now(UTC).isoformat(),
     )
+
+
+def _registry(listed: Sequence[ArtifactInfo]) -> list[ArtifactRegistryEntry]:
+    """Registry entries for the listed files, each treated as unknown so no inline body is assumed."""
+    return [_registered(None, info) for info in listed]
+
+
+async def adopt_existing_artifacts(user_id: str, conversation_id: str) -> int:
+    """Record the session's current artifacts/ files as the registry without emitting cards.
+
+    Only files already on disk become known, so genuinely new files stay cardable.
+    Returns how many files were adopted.
+    """
+    try:
+        listed = await list_artifacts(user_id, conversation_id)
+    except JuiceFSUnavailable as error:
+        # Keep the seed owed, or the next finished work would card every old file.
+        await conversation_repository.mark_artifacts_unseeded(conversation_id, user_id=user_id)
+        log.warning(
+            "workspace storage offline; artifacts not adopted",
+            conversation_id=conversation_id,
+            error_type=type(error).__name__,
+        )
+        return 0
+    if not listed:
+        return 0
+    await conversation_repository.set_artifacts(
+        conversation_id, user_id=user_id, entries=_registry(listed)
+    )
+    return len(listed)

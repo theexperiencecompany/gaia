@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 import os
 from pathlib import Path
@@ -10,7 +11,10 @@ import pytest
 
 from app.constants.chat import ARTIFACT_CARD
 from app.db.repositories.conversations import conversation_repository
-from app.services.conversation.work_artifacts import reconcile_artifacts
+from app.services.conversation.work_artifacts import (
+    adopt_existing_artifacts,
+    reconcile_artifacts,
+)
 from app.services.storage import JuiceFSUnavailable
 from app.services.storage.sessions import artifacts as artifacts_module
 from shared.py.conversation_wire import ToolDataEntry
@@ -19,17 +23,27 @@ from tests.unit.services.conversation.test_conversation_log_contract import UID
 
 
 @pytest.fixture
-def tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conversation: str) -> Path:
-    """Point the conversation's session artifacts/ at a temp dir and return it; any other session is empty."""
+def session_base(tmp_path: Path, conversation: str) -> Callable[[str, str], Path]:
+    """Point the conversation's session dir at a temp dir; any other session resolves to an empty one."""
     elsewhere = tmp_path / "elsewhere"
     (elsewhere / "artifacts").mkdir(parents=True)
     (tmp_path / "artifacts").mkdir()
 
-    def session_base(user_id: str, conversation_id: str) -> Path:
+    def resolve(user_id: str, conversation_id: str) -> Path:
         return tmp_path if (user_id, conversation_id) == (UID, conversation) else elsewhere
 
+    return resolve
+
+
+@pytest.fixture
+def tree(
+    session_base: Callable[[str, str], Path],
+    monkeypatch: pytest.MonkeyPatch,
+    conversation: str,
+) -> Path:
+    """Install the temp-dir session resolver and return the conversation's artifacts/ dir."""
     monkeypatch.setattr(artifacts_module, "session_base", session_base)
-    return tmp_path / "artifacts"
+    return session_base(UID, conversation) / "artifacts"
 
 
 def _write(tree: Path, name: str, body: str, mtime: float) -> None:
@@ -45,6 +59,10 @@ def _shown(cards: tuple[ToolDataEntry, ...], conversation: str) -> list[tuple[st
 
 def _carded(path: str) -> ToolDataEntry:
     return ToolDataEntry(tool_name=ARTIFACT_CARD, data={"event": "upsert", "path": path})
+
+
+def _offline_session_base(_user_id: str, _conversation_id: str) -> Path:
+    raise JuiceFSUnavailable("mount missing")
 
 
 async def test_a_file_no_tool_carded_gets_a_card_once(conversation: str, tree: Path) -> None:
@@ -77,10 +95,7 @@ async def test_an_unchanged_file_keeps_its_registry_entry(conversation: str, tre
 async def test_offline_storage_reconciles_nothing_and_says_so(
     conversation: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def offline(_user_id: str, _conversation_id: str) -> Path:
-        raise JuiceFSUnavailable("mount missing")
-
-    monkeypatch.setattr(artifacts_module, "session_base", offline)
+    monkeypatch.setattr(artifacts_module, "session_base", _offline_session_base)
 
     async with captured_wide_event() as event:
         assert await reconcile_artifacts(UID, conversation, []) == ()
@@ -129,3 +144,78 @@ async def test_a_deleted_file_gets_a_remove_card_and_leaves_the_registry(
     ]
     registry = await conversation_repository.list_artifacts(conversation, user_id=UID)
     assert [entry["path"] for entry in registry] == ["final.txt"]
+
+
+@pytest.mark.regression
+async def test_recreated_doc_adopts_old_files_without_resending_them(
+    conversation: str, tree: Path
+) -> None:
+    """Recreated doc: old files are adopted silently, new files still card once."""
+    _write(tree, "old-report.csv", "a,b", 1_000.0)
+    assert _shown(await reconcile_artifacts(UID, conversation, []), conversation) == [
+        ("upsert", "old-report.csv")
+    ]
+
+    # Simulate the doc recreation: same conversation id, empty registry, files persist.
+    await conversation_repository.set_artifacts(conversation, user_id=UID, entries=[])
+
+    assert await adopt_existing_artifacts(UID, conversation) == 1
+    assert await reconcile_artifacts(UID, conversation, []) == ()
+
+    # A genuinely new file after the adoption is still carded exactly once.
+    _write(tree, "new-report.csv", "c,d", 2_000.0)
+    assert _shown(await reconcile_artifacts(UID, conversation, []), conversation) == [
+        ("upsert", "new-report.csv")
+    ]
+    assert await reconcile_artifacts(UID, conversation, []) == ()
+
+
+async def test_adopt_is_a_noop_when_no_files_on_disk(conversation: str, tree: Path) -> None:
+    assert await adopt_existing_artifacts(UID, conversation) == 0
+    assert await conversation_repository.list_artifacts(conversation, user_id=UID) == []
+
+
+async def test_adopt_offline_storage_keeps_the_seed_owed_and_says_so(
+    conversation: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(artifacts_module, "session_base", _offline_session_base)
+
+    async with captured_wide_event() as event:
+        assert await adopt_existing_artifacts(UID, conversation) == 0
+    assert event["warnings"] == [
+        {
+            "msg": "workspace storage offline; artifacts not adopted",
+            "conversation_id": conversation,
+            "error_type": "JuiceFSUnavailable",
+        }
+    ]
+    assert await conversation_repository.artifacts_state(conversation, user_id=UID) == ([], True)
+
+
+async def test_an_offline_adoption_is_retried_before_the_next_reconcile(
+    conversation: str,
+    tree: Path,
+    session_base: Callable[[str, str], Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A recreation during a storage outage must not card the old files once storage returns."""
+    _write(tree, "old-report.csv", "a,b", 1_000.0)
+    monkeypatch.setattr(artifacts_module, "session_base", _offline_session_base)
+
+    assert await adopt_existing_artifacts(UID, conversation) == 0
+
+    monkeypatch.setattr(artifacts_module, "session_base", session_base)
+
+    assert await reconcile_artifacts(UID, conversation, []) == ()
+    entries, unseeded = await conversation_repository.artifacts_state(conversation, user_id=UID)
+    assert [entry["path"] for entry in entries] == ["old-report.csv"]
+    assert unseeded is False
+    assert await reconcile_artifacts(UID, conversation, []) == ()
+
+
+async def test_artifacts_state_of_a_missing_conversation_is_empty_and_not_unseeded(
+    conversation: str,
+) -> None:
+    assert await conversation_repository.artifacts_state(
+        f"{conversation}-missing", user_id=UID
+    ) == ([], False)

@@ -280,20 +280,37 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
                     }
                 )
 
+    async def artifacts_state(
+        self, conversation_id: str, *, user_id: str
+    ) -> tuple[list[ArtifactRegistryEntry], bool]:
+        """Return the artifact registry and whether a recreation still owes it a seed from disk."""
+        document = await self._find_one({"conversation_id": conversation_id, "user_id": user_id})
+        if document is None:
+            return [], False
+        return list(document.artifacts), document.artifacts_unseeded
+
     async def list_artifacts(
         self, conversation_id: str, *, user_id: str
     ) -> list[ArtifactRegistryEntry]:
         """Return the conversation's artifact registry, or an empty list when it has none."""
-        document = await self._find_one({"conversation_id": conversation_id, "user_id": user_id})
-        return list(document.artifacts) if document else []
+        entries, _ = await self.artifacts_state(conversation_id, user_id=user_id)
+        return entries
 
     async def set_artifacts(
         self, conversation_id: str, *, user_id: str, entries: Sequence[ArtifactRegistryEntry]
     ) -> None:
-        """Replace the conversation's artifact registry; its list row and updatedAt are untouched."""
+        """Replace the conversation's artifact registry and clear its unseeded mark; the list row and updatedAt are untouched."""
         owned = {"conversation_id": conversation_id, "user_id": user_id}
-        update = {"$set": {"artifacts": list(entries)}}
+        update: dict[str, dict[str, object]] = {
+            "$set": {"artifacts": list(entries)},
+            "$unset": {"artifacts_unseeded": ""},
+        }
         await self._apply_raw_update_unfetched(owned, update)
+
+    async def mark_artifacts_unseeded(self, conversation_id: str, *, user_id: str) -> None:
+        """Record that the registry could not be read from disk, so the next finished work seeds it instead of carding."""
+        owned = {"conversation_id": conversation_id, "user_id": user_id}
+        await self._apply_raw_update_unfetched(owned, {"$set": {"artifacts_unseeded": True}})
 
     # ---- targeted / projected reads ----
 
