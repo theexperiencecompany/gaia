@@ -505,9 +505,25 @@ class TestStandingPermissions:
         )
         with (
             patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=None)),
-            patch.object(repo, "get", new=AsyncMock(return_value=user)),
+            patch.object(repo, "get", new=AsyncMock(return_value=user)) as read,
         ):
             assert await repo.add_standing_permission(USER_ID, again) == held
+        read.assert_awaited_once_with(USER_ID)
+
+    async def test_a_grant_for_no_user_fails_loud(self) -> None:
+        repo = UserRepository()
+        permission = hil_models.StandingPermission(
+            id="sp_1",
+            scope=hil_constants.PermissionScope.APP,
+            integration="gmail",
+            grant="never ask me for gmail",
+        )
+        with (
+            patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=None)),
+            patch.object(repo, "get", new=AsyncMock(return_value=None)),
+            pytest.raises(LookupError, match=f"^no user {USER_ID} to hold a standing permission$"),
+        ):
+            await repo.add_standing_permission(USER_ID, permission)
 
     async def test_removing_pulls_by_id_and_returns_the_permission_it_removed(self) -> None:
         held = hil_models.StandingPermission(

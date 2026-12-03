@@ -1490,12 +1490,21 @@ async def test_a_failed_reach_lookup_still_ends_the_job_on_its_card(
 ) -> None:
     h = _install(monkeypatch)
     monkeypatch.setattr(jr, "unwatched_chat", AsyncMock(side_effect=RuntimeError("mongo down")))
+    fake_log = MagicMock()
+    monkeypatch.setattr(jr, "log", fake_log)
 
     await _run(h, _request())
 
     assert h.cards[-1]["status"] == "failed"
     assert h.cards[-1]["summary"] == BROWSER_JOB_CRASHED_SUMMARY
     assert h.feed_signals[-1] == JOB_TERMINAL_FRAME
+    fake_log.error.assert_called_once_with(
+        f"{LogTag.BROWSER} Browser job crashed",
+        error_type="RuntimeError",
+        error="mongo down",
+        browser={"job_id": "job-1"},
+        exc_info=True,
+    )
 
 
 async def test_a_chat_apps_handoff_ask_is_written_by_the_api(
