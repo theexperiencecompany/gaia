@@ -41,6 +41,7 @@ from app.constants.llm import (
     HELPER_MAX_OUTPUT_TOKENS,
     LLM_INVOKE_TIMEOUT_SECONDS,
     LLM_RETRY_MAX_ATTEMPTS,
+    OPENCODE_SESSION_HEADER,
     DevLLMApi,
     ModelUse,
     ReasoningLevel,
@@ -541,3 +542,20 @@ class TestTheEndpointsHttpClients:
                 await llm.ainvoke("hi")
 
         assert route.calls.last.request.headers["user-agent"] == _BROWSER_USER_AGENT
+
+
+class TestSessionRouting:
+    @pytest.mark.parametrize(
+        "base_url", ["https://opencode.ai/zen/v1", "http://opencode.ai:8080/v1"]
+    )
+    def test_opencodes_gateway_is_told_the_session(self, base_url: str) -> None:
+        assert dev_lane.routes_by_session(base_url) is True
+        assert dev_lane.session_headers(base_url, "conv-1") == {OPENCODE_SESSION_HEADER: "conv-1"}
+
+    @pytest.mark.parametrize(
+        "base_url",
+        [_BASE_URL, "https://api.opencode.ai/v1", "https://dev.test/opencode.ai", "", None],
+    )
+    def test_any_other_endpoint_gets_no_session_header(self, base_url: str | None) -> None:
+        assert dev_lane.routes_by_session(base_url) is False
+        assert dev_lane.session_headers(base_url, "conv-1") == {}
