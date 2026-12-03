@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 import re
 
 from app.constants.agents import AGENT_TAG_NAMES_PATTERN, AgentTag
+from app.constants.comms import TURN_ENDING_TOOL_NAMES
 from app.models.conversation_frame_models import MessageBoundaryEvent, ResponseEvent
 from app.utils.errors import ShownTextTakenBackError
 from app.utils.file_links import FileLinks, unfinished_path_start
@@ -35,15 +36,54 @@ _AGENT_TAG_TAIL_PATTERN = re.compile(
 )
 
 
+_TURN_ENDING_NAMES = "|".join(sorted(TURN_ENDING_TOOL_NAMES))
+
+_TOOL_CALL = rf"(?:{_TURN_ENDING_NAMES})\([^()\n]*\)[ \t]*"
+
+#: A turn-ending tool call the model wrote as text instead of calling it, ending its line:
+#: alone on the line (taken with its newline) or after the line's words (eol keeps the newline).
+_TOOL_CALL_ECHO_PATTERN = re.compile(
+    rf"^[ \t]*{_TOOL_CALL}(?:\n|\Z)|(?<=\S)[ \t]+{_TOOL_CALL}(?P<eol>\n|\Z)", re.MULTILINE
+)
+
+#: The end of streamed text that may still become such a call: "answ", "answered([3", "answered([31])".
+_TOOL_CALL_TAIL_PATTERN = re.compile(
+    r"(?:^|(?<=\s))(?:"
+    + "|".join(
+        sorted(
+            {
+                re.escape(name[:end])
+                for name in TURN_ENDING_TOOL_NAMES
+                for end in range(1, len(name) + 1)
+            }
+        )
+    )
+    + rf"|(?:{_TURN_ENDING_NAMES})\([^()\n]*\)?[ \t]*)\Z"
+)
+
+
 def _strip_internal_agent_tags(text: str) -> str:
     """Remove every internal payload a model echoed into user-facing text, framing and body alike."""
     return _AGENT_PAYLOAD_PATTERN.sub("", text)
 
 
+def _bubbles(text: str) -> list[str]:
+    """Split text into the bubbles a client is shown, without any internal marker the model echoed."""
+    bubbles = (
+        _TOOL_CALL_ECHO_PATTERN.sub(lambda echo: echo["eol"] or "", bubble).strip()
+        for bubble in split_message_bubbles(_strip_internal_agent_tags(text))
+    )
+    return [bubble for bubble in bubbles if bubble]
+
+
 def _agent_tag_tail_start(text: str) -> int:
-    """Return where streamed text may still be writing an internal tag; len(text) when it is not."""
-    found = _AGENT_TAG_TAIL_PATTERN.search(text)
-    return found.start() if found else len(text)
+    """Return where streamed text may still be writing an internal tag or call; len(text) when it is not."""
+    starts = [
+        found.start()
+        for pattern in (_AGENT_TAG_TAIL_PATTERN, _TOOL_CALL_TAIL_PATTERN)
+        if (found := pattern.search(text))
+    ]
+    return min(starts, default=len(text))
 
 
 @dataclass(frozen=True)
@@ -97,12 +137,12 @@ class ReplyText:
 
 
 def _joined_bubbles(raw: str) -> str:
-    return NEW_MESSAGE_BREAKER.join(split_message_bubbles(_strip_internal_agent_tags(raw)))
+    return NEW_MESSAGE_BREAKER.join(_bubbles(raw))
 
 
 def screen_bubbles(text: str, conversation_id: str, links: FileLinks) -> tuple[str, ...]:
-    """Return the bubbles every client shows for a reply's text, live or settled: sandbox paths resolved, then split."""
-    return tuple(split_message_bubbles(links.resolve(text, conversation_id)))
+    """Return the bubbles every client shows for a reply's text, live or settled: sandbox paths resolved, then split, internal markers gone."""
+    return tuple(_bubbles(links.resolve(text, conversation_id)))
 
 
 def bubble_deltas(shown: Sequence[str], now: Sequence[str]) -> list[BubbleTextDelta]:

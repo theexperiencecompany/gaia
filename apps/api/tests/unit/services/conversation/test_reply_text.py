@@ -207,3 +207,58 @@ def test_a_kept_message_left_inside_a_note_hides_nothing_after_it() -> None:
 
     assert reply.text == f"Status.{NEW_MESSAGE_BREAKER}Hello."
     assert reply.shown == reply.text
+
+
+@pytest.mark.parametrize(
+    ("written", "stored"),
+    [
+        ("Understood, drafts only.\nanswered([31])", "Understood, drafts only."),
+        ("Noted.\nanswered([44])\nYour exact rule is saved.", "Noted.\nYour exact rule is saved."),
+        ("Done. answered([3, 4])\nAnything else?", "Done.\nAnything else?"),
+        ("Nothing new.\n  stay_silent(reason='no-op', message_ids=[7])  ", "Nothing new."),
+        ('Nice.\nreact("👍", 9)', "Nice."),
+    ],
+)
+def test_a_turn_ending_call_written_as_text_never_reaches_the_reply(
+    written: str, stored: str
+) -> None:
+    """Regression: answered([n]) written as text went out to WhatsApp word for word."""
+    reply = ReplyText().take(ResponseEvent(response=written))
+
+    assert reply.text == stored
+    assert reply.shown == stored
+
+
+@pytest.mark.parametrize("into_call", [1, 3, 8, 10, 13])
+def test_a_turn_ending_call_still_streaming_is_never_shown(into_call: int) -> None:
+    said = "Understood.\n"
+    streamed = f"{said}answered([31])\nMore."
+    before = ReplyText().take(ResponseEvent(response=streamed[: len(said) + into_call]))
+    after = before.take(ResponseEvent(response=streamed[len(said) + into_call :]))
+
+    assert before.shown == "Understood."
+    assert after.shown.startswith(before.shown)
+    assert after.text == "Understood.\nMore."
+
+
+@pytest.mark.parametrize(
+    "prose",
+    [
+        "I answered (briefly) yesterday.",
+        "Call react(props) to render it, then answered([1]) logs it.",
+        "It was reactive.",
+        "Stay silent(ly) for now.",
+    ],
+)
+def test_a_lookalike_of_a_turn_ending_call_is_ordinary_text(prose: str) -> None:
+    reply = ReplyText().take(ResponseEvent(response=prose))
+
+    assert reply.text == prose
+    assert reply.shown == prose
+
+
+def test_every_client_is_shown_a_reply_without_a_turn_ending_call_written_as_text() -> None:
+    """The bubbles a bot sends are these, for a stored reply or notice that still holds the call."""
+    assert screen_bubbles(
+        "Understood.\nanswered([31])<NEW_MESSAGE_BREAK>Next.", "c1", TEST_FILE_LINKS
+    ) == ("Understood.", "Next.")
