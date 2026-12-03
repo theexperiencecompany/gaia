@@ -80,6 +80,7 @@ class TestStopConversation:
                 "subagent_ids": [],
                 "approval_ids": [APPROVAL, LEDGER_APPROVAL],
                 "replay_ids": [],
+                "browser_closed": False,
             },
         }
         # Everything is the logged Stop's to cancel, and it is stubbed here: nothing else moved.
