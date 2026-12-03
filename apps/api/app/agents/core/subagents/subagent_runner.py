@@ -46,6 +46,7 @@ from app.constants.agents import (
     IRREVERSIBLE_APPROVED_BRIEF,
     IRREVERSIBLE_UNAPPROVED_BRIEF,
     NO_ANSWER_NOTICE,
+    STEP_LIMIT_STOP_NOTICE,
     TIME_HORIZON_BRIEF,
     AgentTag,
     wrap_agent_payload,
@@ -56,7 +57,11 @@ from app.constants.general import (
     FINISH_TASK_NAME,
 )
 from app.constants.graphs import GraphName
-from app.constants.llm import BUDGET_STOP_METADATA_KEY, EXECUTOR_RECURSION_LIMIT
+from app.constants.llm import (
+    BUDGET_STOP_METADATA_KEY,
+    EXECUTOR_RECURSION_LIMIT,
+    STEP_LIMIT_STOP_METADATA_KEY,
+)
 from app.constants.log_tags import LogTag
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentThread, build_agent_config
 from app.helpers.message_helpers import (
@@ -267,6 +272,8 @@ class _StreamRun:
     finish_result: str | None = None
     #: The budget wall's stop text: it answers in place of a model, so no token streams it.
     budget_stop: str | None = None
+    #: The model answered under the step-limit wrap-up notice: the answer is partial.
+    step_limit_stop: bool = False
     held: HeldReplies = field(default_factory=HeldReplies)
     emitted_tool_calls: set[str] = field(default_factory=set)
     tool_ran: bool = False
@@ -339,11 +346,15 @@ def _process_messages_payload(
             run.stream_writer({"tool_output": tool_output_payload.model_dump(exclude_none=True)})
 
 
-def _note_budget_stop(run: _StreamRun, messages: Sequence[AnyMessage]) -> None:
-    """Keep the budget wall's stop text: it answers in place of a model, so no token streams it."""
+def _note_forced_stops(run: _StreamRun, messages: Sequence[AnyMessage]) -> None:
+    """Keep the budget wall's stop text (no token streams it) and whether the step limit forced an answer."""
     for msg in messages:
-        if isinstance(msg, AIMessage) and msg.response_metadata.get(BUDGET_STOP_METADATA_KEY):
+        if not isinstance(msg, AIMessage):
+            continue
+        if msg.response_metadata.get(BUDGET_STOP_METADATA_KEY):
             run.budget_stop = extract_text_content(msg.content)
+        if msg.response_metadata.get(STEP_LIMIT_STOP_METADATA_KEY):
+            run.step_limit_stop = True
 
 
 async def _process_updates_payload(run: _StreamRun, payload: dict[str, object]) -> None:
@@ -361,7 +372,7 @@ async def _process_updates_payload(run: _StreamRun, payload: dict[str, object]) 
         # streams them as partial chunks. Captured for the call record.
         if isinstance(state_update, dict):
             agent_update: _MessagesChannel = cast(_MessagesChannel, state_update)
-            _note_budget_stop(run, agent_update.get("messages", []))
+            _note_forced_stops(run, agent_update.get("messages", []))
             announcing = [
                 msg for msg in agent_update.get("messages", []) if getattr(msg, "tool_calls", None)
             ]
@@ -411,6 +422,12 @@ def _finalize_run(run: _StreamRun) -> SubagentOutcome:
         )
     else:
         final_message = run.complete_message
+    # The executor is nobody's delegate: only a delegated run's answer is headed for its delegator.
+    stopped_at_step_limit = (
+        run.step_limit_stop and run.ctx.integration_id != EXECUTOR_INTEGRATION_ID
+    )
+    if stopped_at_step_limit:
+        final_message = f"{STEP_LIMIT_STOP_NOTICE.format(name=f'The {run.ctx.agent_name} run')}\n{final_message}"
     initial_state: SubagentInitialState = run.ctx.initial_state
     log.set(
         subagent={
@@ -418,6 +435,7 @@ def _finalize_run(run: _StreamRun) -> SubagentOutcome:
             "provider": run.ctx.integration_id,
             "response_length": len(final_message),
             "messages_count": len(initial_state.get("messages", [])),
+            "stopped_at_step_limit": stopped_at_step_limit,
         }
     )
     return SubagentOutcome(text=final_message, run_messages=tuple(run.run_messages))

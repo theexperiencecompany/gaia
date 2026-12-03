@@ -17,7 +17,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 from langchain_core.language_models import LanguageModelLike
-from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool, tool
 from langgraph.checkpoint.memory import InMemorySaver
@@ -30,6 +30,7 @@ from app.agents.core.subagents.spawn_agent import get_spawn_graph
 from app.agents.middleware.factory import SubagentStackOptions, create_subagent_middleware
 from app.agents.middleware.subagent import SubagentMiddleware, SubagentMiddlewareConfig
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
+from app.constants.agents import STEP_LIMIT_STOP_HEAD
 from app.constants.general import FINISH_TASK_NAME
 from app.models.agent_models import AnyAgentMiddleware
 from tests.helpers import PassthroughFakeLLM
@@ -69,7 +70,8 @@ class MailPassFakeLLM(PassthroughFakeLLM):
         if any(WRAP_UP_MARKER in str(getattr(m, "content", "")) for m in messages):
             self.saw_wrap_up = True
             self.reported = "partial: ran out of steps"
-            return AIMessage(content=self.reported)
+            # A chunk, as a streaming model's text reaches the runner; a whole AIMessage never does.
+            return AIMessageChunk(content=self.reported)
         stage = sum(1 for m in messages if isinstance(m, AIMessage) and m.tool_calls)
         calls = self._turn(stage)
         if calls[0]["name"] == FINISH_TASK_NAME:
@@ -118,8 +120,17 @@ def _mail_tools() -> dict[str, Any]:
     }
 
 
-async def _run_mail_pass(llm: MailPassFakeLLM) -> list[ToolMessage]:
-    """Run one blocking spawn; return the spawn thread's tool results."""
+class EndlessExtraWorkFakeLLM(MailPassFakeLLM):
+    """Walks the mail pass, then keeps reading threads as an unbounded Standing rule would."""
+
+    def _turn(self, stage: int) -> list[dict[str, Any]]:
+        if stage < 5:
+            return super()._turn(stage)
+        return [{"name": "GMAIL_FETCH_THREAD", "args": {"thread_ids": [f"follow-up-{stage}"]}}]
+
+
+async def _run_mail_pass(llm: MailPassFakeLLM) -> tuple[list[ToolMessage], str]:
+    """Run one blocking spawn; return the spawn thread's tool results and what the spawn returned."""
     saver = InMemorySaver()
     tools = _mail_tools()
     holder: dict[str, Any] = {}
@@ -199,7 +210,7 @@ async def _run_mail_pass(llm: MailPassFakeLLM) -> list[ToolMessage]:
         ),
         patch("app.services.hil.preferences.user_repository.get", AsyncMock(return_value=None)),
     ):
-        await spawn.coroutine(
+        returned = await spawn.coroutine(
             task="Inbox desk mail pass for Gmail account acct-1.",
             tool_call_id="tc-mail",
             selected_tool_ids=[],
@@ -209,7 +220,9 @@ async def _run_mail_pass(llm: MailPassFakeLLM) -> list[ToolMessage]:
         snapshot = await holder["graph"].aget_state(
             {"configurable": {"thread_id": f"spawn_{conv}_tc-mail"}}
         )
-    return [m for m in snapshot.values["messages"] if isinstance(m, ToolMessage)]
+    answer = returned.update["messages"][0].content
+    tool_results = [m for m in snapshot.values["messages"] if isinstance(m, ToolMessage)]
+    return tool_results, answer
 
 
 @pytest.fixture(autouse=True)
@@ -223,10 +236,25 @@ async def test_a_mail_pass_reads_and_drafts_every_thread_within_its_budget(
 ) -> None:
     llm = MailPassFakeLLM(thread_count)
 
-    results = await _run_mail_pass(llm)
+    results, answer = await _run_mail_pass(llm)
 
     assert not llm.saw_wrap_up, "the pass was told to stop before it finished"
+    assert not answer.startswith(STEP_LIMIT_STOP_HEAD)
     drafts = [m for m in results if m.name == "GMAIL_CREATE_EMAIL_DRAFT"]
     assert len(drafts) == thread_count
     assert llm.reported is not None
     assert llm.reported.count("thread: ") == thread_count
+
+
+@pytest.mark.regression
+async def test_a_pass_cut_off_by_its_step_limit_says_so_on_its_first_line() -> None:
+    """Regression: desk passes that ran out of steps read as finished, so nothing surfaced it."""
+    llm = EndlessExtraWorkFakeLLM(3)
+
+    results, answer = await _run_mail_pass(llm)
+
+    assert llm.saw_wrap_up
+    assert len([m for m in results if m.name == "GMAIL_CREATE_EMAIL_DRAFT"]) == 3
+    first_line, rest = answer.split("\n", 1)
+    assert first_line.startswith(STEP_LIMIT_STOP_HEAD)
+    assert rest == "partial: ran out of steps"

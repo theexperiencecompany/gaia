@@ -71,6 +71,7 @@ from app.constants.llm import (
     OPENAI_PROMPT_CACHE_KEY_MAX_CHARS,
     RECURSION_WRAPUP_MIN_STEPS,
     RECURSION_WRAPUP_REMAINING_FRACTION,
+    STEP_LIMIT_STOP_METADATA_KEY,
 )
 from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable, agent_configurable
@@ -251,13 +252,8 @@ def _build_retrieve_tools(
     return retrieve_tools, get_store_arg(retrieve_tools)
 
 
-def _maybe_inject_wrapup(state: State, config: RunnableConfig) -> State:
-    """Tell the model to answer now once its remaining steps reach the wrap-up window.
-
-    A trailing HumanMessage (Gemini drops trailing SystemMessages) on each model
-    call in the window, never persisted: the executor thread spans delegations,
-    and a stored notice would greet the next one.
-    """
+def _in_wrapup_window(state: State, config: RunnableConfig) -> bool:
+    """Whether the run's remaining steps have reached the wrap-up window."""
     remaining = state.get(REMAINING_STEPS_KEY)
     # LangGraph strips a limit equal to its default from the node's config.
     recursion_limit = config.get("recursion_limit", DEFAULT_RECURSION_LIMIT)
@@ -265,8 +261,20 @@ def _maybe_inject_wrapup(state: State, config: RunnableConfig) -> State:
         RECURSION_WRAPUP_MIN_STEPS,
         math.ceil(recursion_limit * RECURSION_WRAPUP_REMAINING_FRACTION),
     )
-    if not isinstance(remaining, int) or remaining > threshold:
+    return isinstance(remaining, int) and remaining <= threshold
+
+
+def _maybe_inject_wrapup(state: State, config: RunnableConfig) -> State:
+    """Tell the model to answer now once its remaining steps reach the wrap-up window.
+
+    A trailing HumanMessage (Gemini drops trailing SystemMessages) on each model
+    call in the window, never persisted: the executor thread spans delegations,
+    and a stored notice would greet the next one.
+    """
+    if not _in_wrapup_window(state, config):
         return state
+    remaining = state.get(REMAINING_STEPS_KEY)
+    recursion_limit = config.get("recursion_limit", DEFAULT_RECURSION_LIMIT)
     log.info(
         f"{LogTag.AGENT} Recursion wrap-up notice shown",
         remaining_steps=remaining,
@@ -320,7 +328,12 @@ def _stored_comms_content(content: MessageContent) -> MessageContent:
     return [block for block in content if isinstance(block, dict) and block.get("type") != "text"]
 
 
-def _finalize_model_response(response: AIMessage, agent_name: str) -> AIMessage:
+def _finalize_model_response(
+    response: AIMessage, agent_name: str, *, under_wrapup: bool
+) -> AIMessage:
+    if under_wrapup:
+        # Stamped so whoever reads the run can tell an answer the step limit forced from a finished one.
+        response.response_metadata[STEP_LIMIT_STOP_METADATA_KEY] = True
     if agent_name == COMMS_AGENT_NAME:
         response.content = _stored_comms_content(response.content)
 
@@ -387,6 +400,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
             _with_tools(_llm, tools_to_bind), model_configurations, deps.agent_name
         )
         prepared = _prepare_fallback(llm, tools_to_bind, model_configurations)
+        under_wrapup = _in_wrapup_window(state, config)
         state = _maybe_inject_wrapup(state, config)
         response = invoke_llm(
             llm_with_tools,
@@ -405,7 +419,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
             "messages": [
                 *tombstones,
                 *injected,
-                _finalize_model_response(response, deps.agent_name),
+                _finalize_model_response(response, deps.agent_name, under_wrapup=under_wrapup),
             ]
         }  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
 
@@ -423,6 +437,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
             # no mutate: _after_model_result folds None and [] alike (`or []`).
             middleware_writes = []  # pragma: no mutate
 
+        under_wrapup = _in_wrapup_window(state, config)
         state = _maybe_inject_wrapup(state, config)
 
         # The raw bag goes back to LangChain untouched (it owns the keys it
@@ -472,7 +487,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
         else:
             response = await invoke_fn(state["messages"], tools_to_bind)
 
-        response = _finalize_model_response(response, deps.agent_name)
+        response = _finalize_model_response(response, deps.agent_name, under_wrapup=under_wrapup)
 
         # Build updated state with response for after_model hooks
         updated_state: State = dict(state)  # type: ignore[assignment]  # langgraph state schema fields are typed loosely upstream
