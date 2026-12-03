@@ -47,8 +47,9 @@ from app.constants.browser import (
 from app.models.agent_models import InboxEntry
 from app.models.hil_models import HILPreferences
 from app.schemas.browser_job import BrowserJobRequest
+from app.services.browser.browser_use_tools import RequiredFieldsFn
 from app.services.browser.exceptions import BrowserSessionGone
-from app.services.browser.tools import EngineSwitchFn, TakeoverFn
+from app.services.browser.tools import EngineSwitchFn, MissingValueFn, TakeoverFn
 from app.services.conversation.work_log import WorkReport
 from app.services.outbound_delivery import OutboundResult
 from app.workers.tasks import browser_tasks
@@ -670,6 +671,8 @@ def _tools_of(double: BrowserDouble) -> Callable[..., object]:
         solve_captcha: bool,
         user_sites: object,
         handle_takeover: TakeoverFn,
+        handle_missing_value: MissingValueFn,
+        handle_required_fields: RequiredFieldsFn,
         handle_engine_switch: EngineSwitchFn | None = None,
     ) -> object:
         double.takeover = handle_takeover
