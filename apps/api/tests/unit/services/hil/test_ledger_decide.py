@@ -2490,7 +2490,8 @@ class TestDraftSendVerificationAtRedeem:
         assert mock_log.warning.call_args.kwargs["draft_id"] == ""
         assert res.ok is False
         assert res.action == ActionResult.UNKNOWN
-        assert "Already unknown" in res.detail
+        # A reconciled UNKNOWN is an ended action: it reads finished, so a retry asks afresh.
+        assert res.detail.startswith(UNKNOWN_FINISHED)
 
     async def test_refuses_send_when_draft_unreadable_at_redeem(self) -> None:
         from app.models.mail_models import DraftEmail
