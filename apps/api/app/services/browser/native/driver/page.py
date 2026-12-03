@@ -12,6 +12,7 @@ import asyncio
 import base64
 from collections.abc import Mapping
 from dataclasses import dataclass
+import hashlib
 import shutil
 import tempfile
 
@@ -84,6 +85,9 @@ FACTS = """const facts = (e, withDefault = true) => {
       return marks;
     })(),
     error_code: text(e.ownerDocument.querySelector('.error-code, #error-code')),
+    autocomplete: attr(e, 'autocomplete').toLowerCase(),
+    inputmode: attr(e, 'inputmode').toLowerCase(),
+    max_length: field && e.maxLength > 0 ? e.maxLength : 0,
     form: form && {
       fields: [...form.querySelectorAll('input, select, textarea')].map(f => ({
         type: f.tagName === 'INPUT' ? (attr(f, 'type').toLowerCase() || 'text') : f.tagName.toLowerCase(),
@@ -160,6 +164,7 @@ _RESTORE_FIELDS_FUNCTION = f"""(fields) => {{
   }}
   return restored;
 }}"""
+_PASSWORD_FIELD_SCRIPT = "!!document.querySelector('input[type=password]')"  # nosec B105 -- a selector
 #: A tab's id as the switch and close actions take it: Browser-Use's last four of the target id.
 _TAB_ID_CHARS = 4
 
@@ -208,6 +213,12 @@ class PageElement(BaseModel):
     ancestry: tuple[str, ...]
     #: The code the browser's own error page shows (NET::ERR_CERT_AUTHORITY_INVALID), "" elsewhere.
     error_code: str
+    #: Its own autocomplete hint (one-time-code, current-password, ...), lower-cased.
+    autocomplete: str
+    #: Its inputmode (numeric for a code field), lower-cased.
+    inputmode: str
+    #: A field's maxlength, 0 when it sets none.
+    max_length: int
     form: PageForm | None
 
 
@@ -312,6 +323,16 @@ class PageDriver:
         state = await self._session.get_browser_state_summary(include_screenshot=False)
         values = _FIELD_VALUES.validate_python(await self.tab.evaluate(_FIELD_VALUES_SCRIPT))
         return _page_read(state, values)
+
+    async def page_state(self) -> str:
+        """Return the page as a state: its URL and what its fields hold, so a revisit reads the same."""
+        values = _FIELD_VALUES.validate_python(await self.tab.evaluate(_FIELD_VALUES_SCRIPT))
+        held = "|".join(f"{value.label}={value.value}" for value in values)
+        return f"{await self.url()}#{hashlib.sha256(held.encode()).hexdigest()[:16]}"
+
+    async def shows_password_field(self) -> bool:
+        """Whether the page holds a password field: a sign-in page, or one that came back."""
+        return bool(await self.tab.evaluate(_PASSWORD_FIELD_SCRIPT))
 
     async def element(self, index: int) -> PageElement | None:
         """Read element [index] of the latest read off the page; None when the read has no such number."""

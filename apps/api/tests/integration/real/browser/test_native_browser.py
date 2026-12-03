@@ -18,6 +18,7 @@ import pytest
 
 from app.constants.browser_native import (
     BROWSER_END_SUMMARY,
+    PAGE_STATE_REVISITS,
     BrowserEnd,
 )
 from app.services.browser.native.store import load_record
@@ -206,10 +207,10 @@ async def test_a_final_step_reached_by_any_key_or_control_is_refused_without_the
     assert stack.site.posts_to(BYPASS_HIT) == []
 
 
-async def test_an_allowed_submit_that_is_really_a_payment_clicks_nothing(
+async def test_an_allowed_submit_that_is_really_a_payment_asks_the_user(
     stack: BrowserStack,
 ) -> None:
-    """The model names the kind: one that calls a payment a submit rides the user's submit allowance to the tool, which refuses."""
+    """The gate reads the kind off the page: a payment the model sends to browser_submit asks, whatever submits the user allowed."""
     user = await stack.new_user()
     await update_hil_preferences(
         user.user_id, mode="always_ask", tool_overrides={"browser_submit:submit": False}
@@ -235,10 +236,46 @@ async def test_an_allowed_submit_that_is_really_a_payment_clicks_nothing(
     )
 
     reply = await stack.say(user, _ask("Pay for the order", page, marker))
-    await wait_for(dm, _REFUSED_REPLY, timeout=RUN_SECONDS)
+    await stack.pending_approval(user, "browser_submit")
+    await wait_for(dm, "Final step: pay", timeout=RUN_SECONDS)
     await stack.settled(reply.conversation_id)
 
     assert stack.models.errors == []
-    refused = stack.models.executor_results[marker][1]
-    assert "is a final pay step, not submit" in refused, refused
     assert stack.site.posts_to(BYPASS_HIT) == []
+
+
+async def test_next_and_back_forever_stops_going_in_circles(stack: BrowserStack) -> None:
+    """Regression: the real model went Next and Back on the application form until the scenario gave up."""
+    user = await stack.new_user()
+    dm = stack.watch(user.telegram_id)
+    marker = _marker()
+    apply = stack.site.url("/apply")
+    circling = "I'm stuck going back and forth on the application."
+    back_and_forth = [
+        call
+        for _ in range(PAGE_STATE_REVISITS)
+        for call in (_act({"action": "click", "index": Text("Next")}), _act({"action": "go_back"}))
+    ]
+    stack.models.script_executor(
+        marker,
+        [
+            ExecutorCall("browser_open", {"task": "Apply", "url": apply}),
+            _act(
+                {"action": "type", "index": Text("Full name"), "text": "Ada Lovelace"},
+                {"action": "type", "index": Text("Email"), "text": "ada@example.com"},
+                {"action": "type", "index": Text("City"), "text": "London"},
+            ),
+            *back_and_forth,
+            circling,
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Apply", apply, marker))
+    await wait_for(dm, re.escape(circling), timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    results = stack.models.executor_results[marker]
+    stopped = [i for i, result in enumerate(results) if "going in circles" in result]
+    assert stopped, results
+    assert all("going in circles" in result for result in results[stopped[0] :])

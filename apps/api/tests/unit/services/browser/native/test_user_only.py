@@ -3,14 +3,19 @@ from __future__ import annotations
 import pytest
 
 from app.constants.browser_native import (
+    GOING_IN_CIRCLES,
+    PAGE_STATE_REVISITS,
     SECURITY_WARNING_UNNAMED,
     USER_ONLY_REFUSED,
     UserOnlyStep,
 )
+from app.schemas.browser import BrowserSecret
+from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native.actions import run_steps
 from app.services.browser.native.driver.page import FormField, PageElement, PageForm
+from app.services.browser.native.live import BrowserOwner
 from app.services.browser.native.steps import Click, Press, Type
-from app.services.browser.native.user_only import user_only_step
+from app.services.browser.native.user_only import Typed, user_only_step
 from tests.unit.services.browser.native.conftest import FakeDriver, element, native_browser
 
 _SIGN_IN = PageForm(
@@ -19,6 +24,7 @@ _SIGN_IN = PageForm(
     default_button=None,
 )
 _CERT_ERROR = "NET::ERR_CERT_AUTHORITY_INVALID"
+_GUESS = Typed(guessed=True, from_user=False, refused_secret=False)
 
 
 def _checkbox(*texts: str) -> PageElement:
@@ -74,7 +80,7 @@ def test_anything_on_the_browser_s_security_warning_is_never_the_executor_s() ->
     [element("Password", input_type="password"), element("Username", form=_SIGN_IN)],
 )
 def test_a_sign_in_field_is_never_typed_from_a_guess(field: PageElement) -> None:
-    assert user_only_step(field, typed_guess=True) is UserOnlyStep.GUESSED_SIGN_IN
+    assert user_only_step(field, _GUESS) is UserOnlyStep.GUESSED_SIGN_IN
     assert user_only_step(field) is None
 
 
@@ -88,7 +94,7 @@ def test_a_sign_in_field_is_never_typed_from_a_guess(field: PageElement) -> None
     ],
 )
 def test_an_ordinary_step_is_the_executor_s(ordinary: PageElement) -> None:
-    assert user_only_step(ordinary, typed_guess=True) is None
+    assert user_only_step(ordinary, _GUESS) is None
 
 
 async def test_browser_act_refuses_the_robot_box_and_points_to_a_captcha_handoff() -> None:
@@ -132,3 +138,107 @@ async def test_a_guessed_username_is_not_typed() -> None:
     )
     assert "Never guess an account" in lines[0]
     assert driver.acted == []
+
+
+_CODE = element("Code").model_copy(update={"inputmode": "numeric"})
+_PASSWORD = element("Password", input_type="password", form=_SIGN_IN)
+_SIGN_IN_BUTTON = element("Sign in", tag="button", input_type="submit", form=_SIGN_IN)
+_REFUSED = "<secret>password</secret>"
+_SECRETS_GIVEN = {"password": BrowserSecret(value="hunter22", site="shop.test")}
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        _CODE,
+        element("Verification code").model_copy(update={"max_length": 6}),
+        element("").model_copy(update={"autocomplete": "one-time-code"}),
+        element("Enter OTP").model_copy(update={"inputmode": "numeric"}),
+    ],
+)
+def test_a_one_time_code_the_user_never_gave_is_theirs_to_type(field: PageElement) -> None:
+    unsaid = Typed(guessed=False, from_user=False, refused_secret=False)
+    said = Typed(guessed=False, from_user=True, refused_secret=False)
+    assert user_only_step(field, unsaid) is UserOnlyStep.ONE_TIME_CODE
+    assert user_only_step(field, said) is None
+
+
+def test_a_long_free_text_field_named_code_is_not_a_one_time_code() -> None:
+    promo = element("Promo code")
+    assert (
+        user_only_step(promo, Typed(guessed=False, from_user=False, refused_secret=False)) is None
+    )
+
+
+async def test_a_guessed_code_is_not_typed_and_the_users_own_is() -> None:
+    driver = FakeDriver({3: _CODE})
+    owner = BrowserOwner(user_id="u1", conversation_id="c1", said_by_user=("the code is 482913",))
+    browser = native_browser(driver, owner=owner)
+
+    guessed = await run_steps(browser, [Type(action="type", index=3, text="123456")])
+    given = await run_steps(browser, [Type(action="type", index=3, text="482913")])
+
+    assert "Never guess a code" in guessed[0]
+    assert [params["text"] for _, params, _ in driver.acted] == ["482913"]
+    assert "Never guess a code" not in given[0]
+
+
+async def test_a_password_the_site_refused_is_never_sent_again() -> None:
+    driver = FakeDriver({4: _PASSWORD, 5: _SIGN_IN_BUTTON}, url="https://shop.test/login")
+    driver.moves["click"] = "https://shop.test/login?error=1"
+    driver.password_field = True
+    browser = native_browser(driver, secrets=RunSecrets(_SECRETS_GIVEN))
+
+    await run_steps(
+        browser,
+        [Type(action="type", index=4, text=_REFUSED), Click(action="click", index=5)],
+    )
+    again = await run_steps(browser, [Type(action="type", index=4, text=_REFUSED)])
+
+    assert "refused that password" in again[0]
+    assert [name for name, _, _ in driver.acted] == ["input", "click"]
+
+
+async def test_a_password_the_site_took_may_be_typed_again_later() -> None:
+    driver = FakeDriver({4: _PASSWORD, 5: _SIGN_IN_BUTTON}, url="https://shop.test/login")
+    driver.moves["click"] = "https://shop.test/account"
+    browser = native_browser(driver, secrets=RunSecrets(_SECRETS_GIVEN))
+
+    await run_steps(
+        browser,
+        [Type(action="type", index=4, text=_REFUSED), Click(action="click", index=5)],
+    )
+    again = await run_steps(browser, [Type(action="type", index=4, text=_REFUSED)])
+
+    assert "refused" not in again[0]
+    assert browser.record.refused_secrets == []
+
+
+async def test_next_and_back_forever_stops_going_in_circles() -> None:
+    next_button = element("Next", tag="button", input_type="submit")
+    driver = FakeDriver({1: next_button}, url="https://shop.test/apply")
+    browser = native_browser(driver)
+    pages = ["https://shop.test/apply/2", "https://shop.test/apply"]
+    said: list[list[str]] = []
+    for turn in range(2 * PAGE_STATE_REVISITS):
+        driver.moves["click"] = pages[turn % 2]
+        said.append(await run_steps(browser, [Click(action="click", index=1)]))
+
+    circling = GOING_IN_CIRCLES.format(page=browser.record.task, count=PAGE_STATE_REVISITS)
+    assert said[2 * PAGE_STATE_REVISITS - 2][-1] == circling
+    assert said[-1] == [circling]
+    assert len(driver.acted) == 2 * PAGE_STATE_REVISITS - 1
+
+
+async def test_a_new_run_starts_counting_afresh() -> None:
+    next_button = element("Next", tag="button", input_type="submit")
+    driver = FakeDriver({1: next_button}, url="https://shop.test/apply")
+    driver.moves["click"] = "https://shop.test/apply/2"
+    browser = native_browser(driver, owner=BrowserOwner("u1", "c1", stream_id="run-1"))
+    for _ in range(PAGE_STATE_REVISITS - 1):
+        await run_steps(browser, [Click(action="click", index=1)])
+    browser.owner = BrowserOwner("u1", "c1", stream_id="run-2")
+
+    lines = await run_steps(browser, [Click(action="click", index=1)])
+
+    assert "going in circles" not in lines[-1]

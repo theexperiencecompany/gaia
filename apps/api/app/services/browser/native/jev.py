@@ -17,6 +17,7 @@ from app.services.browser.jev.gateway import open_jev_client
 from app.services.browser.jev.loop import BurstContext, JevRunner
 from app.services.browser.jev.page import FinalStepWithheld, JevPage, PageAction, WithholdFn
 from app.services.browser.jev.tool import report, step_action
+from app.services.browser.native.actions import typed_value
 from app.services.browser.native.cards import photograph, show_step
 from app.services.browser.native.driver.chat_model import build_text_model
 from app.services.browser.native.driver.page import PageElement
@@ -49,7 +50,8 @@ def _withhold(browser: NativeBrowser) -> WithholdFn:
     async def withhold(action: PageAction, text: str | None) -> None:
         gestures = _gestures(action, text)
         target = await _target(browser, action) if gestures else None
-        if target is not None and (why := user_only_step(target)) is not None:
+        typed = typed_value(browser, text, guessed=False) if text is not None else None
+        if target is not None and (why := user_only_step(target, typed)) is not None:
             raise FinalStepWithheld(f'"{action["label"]}" is the user\'s own step ({why.value})')
         kind = final_kind(target, *gestures) if target is not None else None
         if kind is not None:

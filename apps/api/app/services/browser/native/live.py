@@ -90,6 +90,8 @@ class BrowserOwner:
     source: ConversationSource | None = None
     #: The executor run calling: a stop asked of it stops a Jev burst too.
     stream_id: str | None = None
+    #: The user's own recent words, verbatim: a value found in them is theirs, not a guess.
+    said_by_user: tuple[str, ...] = ()
 
 
 @dataclass

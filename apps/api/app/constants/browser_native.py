@@ -165,6 +165,10 @@ class UserOnlyStep(StrEnum):
     SECURITY_WARNING = "security_warning"
     #: A username or password typed from a guess: a sign-in is the user's, or uses what they gave.
     GUESSED_SIGN_IN = "guessed_sign_in"
+    #: A secret typed again after the site refused it: the user checks their password.
+    REFUSED_SECRET = "refused_secret"  # nosec B105 -- a step name, not a credential
+    #: A one-time code the user never gave: only they have it.
+    ONE_TIME_CODE = "one_time_code"
 
 
 #: What browser_act says of a step it refused as the user's own, and nothing after it ran.
@@ -179,12 +183,31 @@ USER_ONLY_REFUSED: dict[UserOnlyStep, str] = {
         "touched, and nothing after it ran. Never proceed past it. End the run and tell the "
         "user plainly that the site failed the browser's security check, quoting {error}."
     ),
+    UserOnlyStep.REFUSED_SECRET: (
+        "The site refused that password once already: [{index}] ({label}) was not typed, and "
+        "nothing after it ran. Never retry it. End the run telling the user plainly that the "
+        "site said the sign-in failed, or call browser_handoff(kind='sign_in', "
+        "mode='take_over') so they sign in themselves."
+    ),
+    UserOnlyStep.ONE_TIME_CODE: (
+        "[{index}] ({label}) takes a one-time code, and the user never gave this one: nothing "
+        "was typed, and nothing after it ran. Never guess a code: call "
+        "browser_handoff(kind='verification', mode='take_over') so they type it, or ask "
+        "them for it."
+    ),
     UserOnlyStep.GUESSED_SIGN_IN: (
         "[{index}] ({label}) is a sign-in field and the value was a guess: nothing was typed, "
         "and nothing after it ran. Never guess an account: type only what the user gave, or "
         "call browser_handoff(kind='sign_in', mode='take_over') so they sign in themselves."
     ),
 }
+#: How many times a run may reach one page state (URL and field values) before it is going in circles.
+PAGE_STATE_REVISITS = 3
+GOING_IN_CIRCLES = (
+    "I'm going in circles on {page}: the browser came back to the same page with the same "
+    "values {count} times, so nothing more runs on it in this run. End the run and tell the "
+    "user plainly where it is stuck."
+)
 #: What a security warning is called when its page shows no error code.
 SECURITY_WARNING_UNNAMED = "an untrusted connection"
 

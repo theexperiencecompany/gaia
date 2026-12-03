@@ -74,6 +74,14 @@ class NativeBrowserRecord(BaseModel):
     frames: list[BrowserTaskFrame] = Field(default_factory=list)
     #: Field label -> value the executor guessed, said in every result until it reports them.
     guesses: dict[str, str] = Field(default_factory=dict)
+    #: Secrets typed into a password field whose sign-in has not answered yet.
+    typed_secrets: list[str] = Field(default_factory=list)
+    #: Secrets a site refused: a sign-in page came back after they were sent.
+    refused_secrets: list[str] = Field(default_factory=list)
+    #: The executor run whose page states visits counts; a new run starts the count afresh.
+    visits_run: str | None = None
+    #: How often each page state (URL and field values) was reached in visits_run.
+    visits: dict[str, int] = Field(default_factory=dict)
     #: The names of the secrets the executor gave; their values stay in the process given them.
     secret_names: list[str] = Field(default_factory=list)
     handoff: PendingHandoff | None = None

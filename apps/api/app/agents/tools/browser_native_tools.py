@@ -82,6 +82,10 @@ def _owner(config: RunnableConfig) -> BrowserOwner:
         root_request_id=configurable.get("root_request_id"),
         source=ConversationSource.coerce(configurable.get("conversation_source")),
         stream_id=configurable.get("stream_id"),
+        said_by_user=(
+            *(configurable.get("user_messages") or []),
+            *filter(None, [configurable.get("user_request")]),
+        ),
     )
 
 

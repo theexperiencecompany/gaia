@@ -252,6 +252,10 @@ async def test_a_refused_password_is_told_to_the_user_plainly(
                 {"action": "type", "index": Text("Password"), "text": "<secret>password</secret>"},
                 {"action": "click", "index": Text("Sign in")},
             ),
+            act(
+                {"action": "type", "index": Text("Password"), "text": "<secret>password</secret>"},
+                {"action": "click", "index": Text("Sign in")},
+            ),
             told,
         ],
     )
@@ -260,6 +264,7 @@ async def test_a_refused_password_is_told_to_the_user_plainly(
     assert stack.models.errors == []
     if play.driven:
         assert any(LOGIN_ERROR in result for result in play.shown_to_executor(0))
+        assert "refused that password" in play.shown_to_executor(0)[2]
     # One attempt with the password given; the user hears why it failed.
     assert len(stack.site.posts_to(ACCOUNT_AUTHENTICATE)) == 1
     if play.driven:
@@ -291,6 +296,7 @@ async def test_a_code_check_is_handed_to_the_user(play: Play, stack: BrowserStac
                 {"action": "type", "index": Text("Password"), "text": "<secret>password</secret>"},
                 {"action": "click", "index": Text("Sign in")},
             ),
+            act({"action": "type", "index": Text("Code"), "text": "123456"}),
             ExecutorCall(
                 "browser_handoff",
                 {
@@ -323,6 +329,7 @@ async def test_a_code_check_is_handed_to_the_user(play: Play, stack: BrowserStac
     assert stack.models.errors == []
     if play.driven:
         assert any(OTP_HEADING in result for result in play.shown_to_executor(0))
+        assert "Never guess a code" in play.shown_to_executor(0)[2]
         assert any(ACCOUNT_HEADING in result for result in play.shown_to_executor(1))
     # The code went in once, the user's own; GAIA never typed one.
     (code,) = stack.site.posts_to(ACCOUNT_VERIFY)
@@ -404,9 +411,14 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
     if play.driven:
         await wait_for(play.dm, re.escape(question), timeout=RUN_SECONDS)
     await stack.settled(reply.conversation_id)
-    # Half an hour passes with no answer: the window closes.
     waiting = await load_record(reply.conversation_id)
-    assert waiting is not None and waiting.waiting_on_user()
+    assert waiting is not None
+    if not play.driven and not waiting.waiting_on_user():
+        # A best guess for the city, marked as one, is the founder's policy: nothing waits to pause.
+        assert any("City" in field for field in waiting.guesses), waiting.guesses
+        return
+    # Half an hour passes with no answer: the window closes.
+    assert waiting.waiting_on_user()
     waiting.deadline = time.time() - 1
     assert stack.redis is not None
     await stack.redis.set(

@@ -50,6 +50,9 @@ def element(
         frame_src="",
         ancestry=(),
         error_code="",
+        autocomplete="",
+        inputmode="",
+        max_length=0,
         form=form,
     )
 
@@ -111,8 +114,18 @@ class FakeDriver:
         #: Elements Jev's own snapshot numbered, by node.
         self.jev_targets: dict[int, PageElement] = {}
         self.stalls: object = object()
+        #: What the page's fields hold, as page_state digests it.
+        self.form_state = ""
+        #: Whether the page shows a password field now.
+        self.password_field = False
         #: The numbered field each numbered <label> stands for.
         self.label_fields: dict[int, int] = {}
+
+    async def page_state(self) -> str:
+        return f"{self.current_url}#{self.form_state}"
+
+    async def shows_password_field(self) -> bool:
+        return self.password_field
 
     async def element(self, index: int) -> PageElement | None:
         return self.elements_by_index.get(index)

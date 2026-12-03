@@ -12,10 +12,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.constants.browser_native import (
+    GOING_IN_CIRCLES,
     GUESSED_VALUES_HEADER,
     IRREVERSIBLE_REFUSED,
     NO_SNAPSHOT_YET,
     PAGE_CHANGED_STOP,
+    PAGE_STATE_REVISITS,
     SECURITY_WARNING_UNNAMED,
     UNKNOWN_ELEMENT,
     USER_ONLY_REFUSED,
@@ -43,7 +45,8 @@ from app.services.browser.native.steps import (
     guessed_value,
     step_index,
 )
-from app.services.browser.native.user_only import user_only_step
+from app.services.browser.native.user_only import Typed, user_only_step
+from app.utils.sites import PLACEHOLDER
 
 _PASSWORD_TYPE = "password"  # nosec B105 -- an <input> type, not a credential
 _RESULT_MAX_CHARS = 600
@@ -118,6 +121,8 @@ async def _perform(
     described = caption([action], Tense.PAST)
     if isinstance(step, Type) and element is not None and element.input_type == _PASSWORD_TYPE:
         browser.secrets.learn(step.text)
+        sent = PLACEHOLDER.findall(step.text)
+        browser.record.typed_secrets = sorted({*browser.record.typed_secrets, *sent})
     url = await driver.url()
     show_step(
         browser,
@@ -137,6 +142,43 @@ async def _perform(
     return _Performed(f"{described}{detail}", failed=False, moved=moved)
 
 
+def typed_value(browser: NativeBrowser, text: str, *, guessed: bool) -> Typed:
+    """Read what typing text puts in: a guess, the user's own words or secret, or a secret a site refused."""
+    names = set(PLACEHOLDER.findall(text))
+    value = text.strip()
+    return Typed(
+        guessed=guessed,
+        from_user=bool(names) or any(value in said for said in browser.owner.said_by_user),
+        refused_secret=bool(names.intersection(browser.record.refused_secrets)),
+    )
+
+
+async def _settle_sign_ins(browser: NativeBrowser) -> None:
+    """After the page moved, judge the secrets just sent: a sign-in page coming back refused them."""
+    record = browser.record
+    if not record.typed_secrets:
+        return
+    if await browser.driver.shows_password_field():
+        record.refused_secrets = sorted({*record.refused_secrets, *record.typed_secrets})
+    record.typed_secrets = []
+
+
+async def _going_in_circles(browser: NativeBrowser) -> str | None:
+    """Count this run's arrival at the page's state; say the run is going in circles once it repeats too often."""
+    record, run = browser.record, browser.owner.stream_id
+    if record.visits_run != run:
+        record.visits_run, record.visits = run, {}
+    state = await browser.driver.page_state()
+    record.visits[state] = record.visits.get(state, 0) + 1
+    return _circles_said(browser, record.visits[state])
+
+
+def _circles_said(browser: NativeBrowser, count: int) -> str | None:
+    if count < PAGE_STATE_REVISITS:
+        return None
+    return GOING_IN_CIRCLES.format(page=browser.record.task, count=count)
+
+
 async def _users_own(
     browser: NativeBrowser, step: BrowserStep, element: PageElement | None
 ) -> str | None:
@@ -148,7 +190,10 @@ async def _users_own(
     )
     if reached is None:
         return None
-    why = user_only_step(reached, typed_guess=guessed_value(step) is not None)
+    why = user_only_step(
+        reached,
+        typed_value(browser, step.text, guessed=step.guessed) if isinstance(step, Type) else None,
+    )
     if why is None:
         return None
     return USER_ONLY_REFUSED[why].format(
@@ -161,6 +206,10 @@ async def _users_own(
 async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[str]:
     """Run steps in order until one fails, the page changes, or one is final or the user's own; say what each did."""
     lines: list[str] = []
+    record = browser.record
+    if record.visits_run == browser.owner.stream_id and record.visits:
+        if (circling := _circles_said(browser, max(record.visits.values()))) is not None:
+            return [circling]
     for position, asked in enumerate(steps, 1):
         step = await _on_its_field(browser, asked)
         try:
@@ -183,6 +232,11 @@ async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[st
         remaining = len(steps) - position
         if performed.failed:
             break
+        if performed.moved:
+            await _settle_sign_ins(browser)
+            if (circling := await _going_in_circles(browser)) is not None:
+                lines.append(circling)
+                break
         if remaining and performed.moved:
             lines.append(PAGE_CHANGED_STOP.format(count=remaining))
             break

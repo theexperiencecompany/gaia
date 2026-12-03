@@ -3,11 +3,14 @@
 A human check (a CAPTCHA widget, its frame, an "I'm not a robot" box) is the
 user's to pass; the browser's own security warning (a certificate error, a
 Safe Browsing page) is never clicked through; a sign-in field is never typed
-from a guess. Decided from the page's raw facts (driver.page.PageElement), as
+from a guess; a password the site refused is never sent again; a one-time code
+is typed only when the user gave it. Decided from the page's raw facts (driver.page.PageElement), as
 irreversible.py decides final steps: browser_act refuses such a step and says
 what to do instead, and Jev withholds it.
 """
 
+from dataclasses import dataclass
+import re
 from urllib.parse import urlsplit
 
 from app.constants.browser_native import UserOnlyStep
@@ -39,6 +42,23 @@ HUMAN_CHECK_PHRASES = (
     "captcha",
 )
 PASSWORD_TYPE = "password"  # nosec B105 -- an <input> type, not a credential
+#: The autocomplete hint a one-time-code field carries.
+ONE_TIME_CODE_AUTOCOMPLETE = "one-time-code"
+#: What a code field's label says (Code, OTP, Verification code, 2FA code, Security code).
+_CODE_LABEL = re.compile(r"\b(?:code|otp|one[- ]time|verification|2fa|passcode)\b", re.IGNORECASE)
+#: The inputmodes a code field types in.
+CODE_INPUTMODES = frozenset({"numeric", "decimal"})
+#: A field this short with a code label holds a code, not a sentence.
+CODE_MAX_LENGTH = 10
+
+
+@dataclass(frozen=True)
+class Typed:
+    """What a typing step puts in: a guess, words the user said, or a secret the site refused."""
+
+    guessed: bool
+    from_user: bool
+    refused_secret: bool
 
 
 def _from_widget_host(url: str) -> bool:
@@ -67,15 +87,28 @@ def _is_sign_in_field(element: PageElement) -> bool:
     return element.tag in FIELD_TAGS and signs_in(element.form)
 
 
-def user_only_step(element: PageElement, *, typed_guess: bool = False) -> UserOnlyStep | None:
-    """Return why reaching the element is the user's step alone; None when the executor may.
+def is_one_time_code_field(element: PageElement) -> bool:
+    """Whether the field takes a one-time code: its autocomplete says so, or a code label on a short numeric field."""
+    if element.autocomplete == ONE_TIME_CODE_AUTOCOMPLETE:
+        return True
+    short = element.inputmode in CODE_INPUTMODES or 0 < element.max_length <= CODE_MAX_LENGTH
+    return element.tag in FIELD_TAGS and short and bool(_CODE_LABEL.search(element.label))
 
-    typed_guess is whether the step types a value the executor guessed.
-    """
+
+def _typing_step(element: PageElement, typed: Typed) -> UserOnlyStep | None:
+    if typed.refused_secret and element.input_type == PASSWORD_TYPE:
+        return UserOnlyStep.REFUSED_SECRET
+    if typed.guessed and _is_sign_in_field(element):
+        return UserOnlyStep.GUESSED_SIGN_IN
+    if not typed.from_user and is_one_time_code_field(element):
+        return UserOnlyStep.ONE_TIME_CODE
+    return None
+
+
+def user_only_step(element: PageElement, typed: Typed | None = None) -> UserOnlyStep | None:
+    """Return why reaching the element (typing typed into it, for a typing step) is the user's step alone; None when the executor may."""
     if is_security_warning(element):
         return UserOnlyStep.SECURITY_WARNING
     if _is_human_check(element):
         return UserOnlyStep.HUMAN_CHECK
-    if typed_guess and _is_sign_in_field(element):
-        return UserOnlyStep.GUESSED_SIGN_IN
-    return None
+    return _typing_step(element, typed) if typed is not None else None
