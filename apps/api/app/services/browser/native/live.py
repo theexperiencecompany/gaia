@@ -17,8 +17,8 @@ from __future__ import annotations
 
 import asyncio
 from collections import defaultdict
-from collections.abc import Awaitable, Callable
-from contextlib import AsyncExitStack
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
 import time
 from typing import TypeVar
@@ -150,6 +150,14 @@ class NativeBrowser:
         self.record.awaiting_user = False
         self.record.secret_names = sorted({*self.record.secret_names, *self.secrets.names})
         await save_record(self.owner.conversation_id, self.record)
+
+    @asynccontextmanager
+    async def in_use(self) -> AsyncIterator[NativeBrowser]:
+        """Hold the browser for one tool call, saved afterwards unless that call released it."""
+        async with self.lock:
+            yield self
+            if _LIVE.get(self.owner.conversation_id) is self:
+                await self.touch()
 
 
 #: This process's live browsers, by conversation.

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+import re
 
 import fakeredis.aioredis
 from langchain_core.runnables.config import RunnableConfig
@@ -21,11 +22,14 @@ from app.constants.browser_native import (
     SUBMIT_SITE_CHANGED,
     UNSAFE_URL,
     BrowserEnd,
+    IrreversibleKind,
     NativeHandoffKind,
 )
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserTaskSecret
-from app.services.browser.native import cards
+from app.services.browser.exceptions import BrowserNotOpen
+from app.services.browser.native import cards, live
+from app.services.browser.native.approval import SubmitApproval, approved_index
 from app.services.browser.native.ending import Ending
 from app.services.browser.native.live import BrowserOwner, NativeBrowser
 from app.services.browser.native.sinks import CardSink
@@ -52,7 +56,8 @@ class _Native:
     opened: list[tuple[str, str, dict[str, BrowserTaskSecret]]] = field(default_factory=list)
     charges: list[Callable[[], Awaitable[None]]] = field(default_factory=list)
     charged: list[tuple[str, str]] = field(default_factory=list)
-    ran: list[tuple[list[BrowserStep], bool]] = field(default_factory=list)
+    ran: list[list[BrowserStep]] = field(default_factory=list)
+    clicked: list[SubmitApproval] = field(default_factory=list)
     step_lines: list[str] = field(default_factory=lambda: ["Clicked [1] Pay"])
     snapshots: int = 0
     filled: list[tuple[str, str]] = field(default_factory=list)
@@ -72,6 +77,8 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
     )
     seen.open_browser = seen.browser
     seen.browser.snapshotted = True
+    # Open in this process, as open_browser leaves it: each call saves it afterwards.
+    monkeypatch.setattr(live, "_LIVE", {seen.browser.owner.conversation_id: seen.browser})
 
     def mine(browser: NativeBrowser) -> None:
         assert browser is seen.browser
@@ -96,12 +103,16 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
     async def enforce_tiered_limit(user_id: str, feature: str) -> None:
         seen.charged.append((user_id, feature))
 
-    async def run_steps(
-        browser: NativeBrowser, steps: list[BrowserStep], *, approved: bool = False
-    ) -> list[str]:
+    async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[str]:
         mine(browser)
-        seen.ran.append((steps, approved))
+        seen.ran.append(steps)
         return seen.step_lines
+
+    async def click_approved(browser: NativeBrowser, approval: SubmitApproval) -> str:
+        mine(browser)
+        await approved_index(browser, approval)
+        seen.clicked.append(approval)
+        return seen.step_lines[0]
 
     async def take_snapshot(browser: NativeBrowser) -> str:
         mine(browser)
@@ -138,6 +149,7 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
         "attached_browser": attached_browser,
         "enforce_tiered_limit": enforce_tiered_limit,
         "run_steps": run_steps,
+        "click_approved": click_approved,
         "take_snapshot": take_snapshot,
         "fill": fill,
         "read_page": read_page,
@@ -175,7 +187,8 @@ class TestOwner:
             }
         }
 
-        await _call(tools.browser_snapshot, {}, config)
+        with pytest.raises(BrowserNotOpen):  # the fixture's browser is the plain owner's
+            await _call(tools.browser_snapshot, {}, config)
 
         assert native.owners == [
             BrowserOwner(
@@ -223,7 +236,7 @@ class TestBrowserOpen:
         assert native.opened == [(_SAFE_URL, "buy the mug", secrets)]
         assert native.owners[0].user_id == _USER
         assert native.sessions_shown == ["buy the mug"]
-        assert native.ran == [([Navigate(action="navigate", url=_SAFE_URL)], False)]
+        assert native.ran == [[Navigate(action="navigate", url=_SAFE_URL)]]
         assert native.snapshots == 1
         assert await _touched(native)
 
@@ -282,7 +295,8 @@ class TestNoBrowserOpen:
     ) -> None:
         native.open_browser = None
 
-        assert await _call(tool, args) == NO_BROWSER_OPEN
+        with pytest.raises(BrowserNotOpen, match=re.escape(NO_BROWSER_OPEN)):
+            await _call(tool, args)
         assert (native.ran, native.snapshots, native.ended) == ([], 0, [])
         assert not await _touched(native)
 
@@ -303,9 +317,7 @@ class TestBrowserTools:
         )
 
         assert answer == f"Clicked [1] Pay\n{GUESSED_VALUES_HEADER}\n- Size: M\n{_SNAPSHOT}"
-        assert native.ran == [
-            ([Click(action="click", index=1), Scroll(action="scroll", down=True)], False)
-        ]
+        assert native.ran == [[Click(action="click", index=1), Scroll(action="scroll", down=True)]]
         assert await _touched(native)
 
     async def test_submit_clicks_the_approved_element(self, native: _Native) -> None:
@@ -321,7 +333,9 @@ class TestBrowserTools:
         )
 
         assert answer == f"Clicked [1] Pay\n{_SNAPSHOT}"
-        assert native.ran == [([Click(action="click", index=1)], True)]
+        assert native.clicked == [
+            SubmitApproval(index=1, label=" Pay ", site="www.shop.test", kind=IrreversibleKind.PAY)
+        ]
         assert await _touched(native)
 
     async def test_submit_refuses_a_page_that_left_the_approved_site(self, native: _Native) -> None:
@@ -331,7 +345,7 @@ class TestBrowserTools:
         )
 
         assert answer == SUBMIT_SITE_CHANGED.format(site="pay.test", actual="shop.test")
-        assert native.ran == []
+        assert native.clicked == []
 
     async def test_submit_refuses_an_element_whose_label_changed(self, native: _Native) -> None:
         answer = await _call(
@@ -346,7 +360,7 @@ class TestBrowserTools:
         )
 
         assert answer == SUBMIT_LABEL_CHANGED.format(index=1, actual="Pay", label="Cancel")
-        assert native.ran == []
+        assert native.clicked == []
 
     async def test_submit_refuses_an_element_that_is_gone(self, native: _Native) -> None:
         answer = await _call(
@@ -355,7 +369,7 @@ class TestBrowserTools:
         )
 
         assert answer == SUBMIT_LABEL_CHANGED.format(index=9, actual="", label="Pay")
-        assert native.ran == []
+        assert native.clicked == []
 
     async def test_submit_refuses_an_approval_of_a_lesser_kind(self, native: _Native) -> None:
         answer = await _call(
@@ -366,7 +380,7 @@ class TestBrowserTools:
         assert answer == SUBMIT_KIND_CHANGED.format(
             index=1, label="Pay", actual="pay", kind="submit"
         )
-        assert native.ran == []
+        assert native.clicked == []
 
     async def test_fill_answers_with_jevs_report_and_the_page(self, native: _Native) -> None:
         answer = await _call(tools.browser_fill, {"goal": "fill the address", "done_when": "set"})

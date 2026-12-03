@@ -8,11 +8,13 @@ from app.constants.browser_native import (
     NO_SNAPSHOT_YET,
     PAGE_CHANGED_STOP,
     UNKNOWN_ELEMENT,
+    IrreversibleKind,
 )
 from app.schemas.browser import BrowserAction, BrowserTaskSecret
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native import actions
-from app.services.browser.native.actions import guessed_lines, run_steps
+from app.services.browser.native.actions import click_approved, guessed_lines, run_steps
+from app.services.browser.native.approval import SubmitApproval
 from app.services.browser.native.driver.page import ActionOutcome, PageElement
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import Click, Press, Scroll, Select, Tense, Type, caption
@@ -100,7 +102,10 @@ async def test_a_final_click_is_refused_and_nothing_after_it_runs(shown: list[_S
 
 async def test_an_approved_final_click_runs(shown: list[_Shown]) -> None:
     driver = FakeDriver({3: _PAY})
-    lines = await run_steps(native_browser(driver), [Click(action="click", index=3)], approved=True)
+    browser = native_browser(driver)
+    browser.snapshotted = True
+    approval = SubmitApproval(index=3, label="Pay $20", site="shop.test", kind=IrreversibleKind.PAY)
+    lines = [await click_approved(browser, approval)]
     assert driver.acted == [("click", {"index": 3}, None)]
     assert lines == [
         f"1. {caption([BrowserAction(name='click', inputs={'index': 3}, target='Pay $20')], Tense.PAST)}"

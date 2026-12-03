@@ -3,10 +3,13 @@
 A sequence stops at the first failure, at the first page change (later numbers
 belong to the old page, Browser-Use's multi_act rule), and before any step
 irreversible.py calls final: that one is the user's to approve through
-browser_submit. Every step that ran shows its own step card.
+browser_submit, which clicks it with click_approved. Every step that ran shows
+its own step card.
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 from app.constants.browser_native import (
     GUESSED_VALUES_HEADER,
@@ -17,6 +20,7 @@ from app.constants.browser_native import (
     IrreversibleKind,
 )
 from app.schemas.browser import BrowserAction
+from app.services.browser.native.approval import SubmitApproval, approved_index
 from app.services.browser.native.cards import photograph, show_step
 from app.services.browser.native.driver.page import PageElement
 from app.services.browser.native.irreversible import (
@@ -62,60 +66,99 @@ def _shorten(text: str) -> str:
     return collapsed[: _RESULT_MAX_CHARS - 1] + "…"
 
 
-async def run_steps(
-    browser: NativeBrowser, steps: list[BrowserStep], *, approved: bool = False
-) -> list[str]:
-    """Run steps in order until one fails, the page changes or a final step is not approved; say what each did."""
+class _Unrunnable(Exception):
+    """A step that cannot run here: a secret this process does not hold, or a number the page lacks."""
+
+
+async def _target(browser: NativeBrowser, step: BrowserStep) -> PageElement | None:
+    """Return the element the step acts on, None for a step on none; raise _Unrunnable when it cannot run."""
+    if (unusable := browser.unusable_secrets(step.model_dump_json())) is not None:
+        raise _Unrunnable(unusable)
+    index = step_index(step)
+    if index is None:
+        return None
+    element = await browser.driver.element(index)
+    if element is None:
+        raise _Unrunnable(
+            UNKNOWN_ELEMENT.format(index=index) if browser.snapshotted else NO_SNAPSHOT_YET
+        )
+    return element
+
+
+@dataclass(frozen=True)
+class _Performed:
+    """What one step did: the line the executor reads, whether it failed, whether it left the page."""
+
+    line: str
+    failed: bool
+    moved: bool
+
+
+async def _perform(
+    browser: NativeBrowser, step: BrowserStep, element: PageElement | None
+) -> _Performed:
+    """Run one step through Browser-Use's own action and show its step card."""
     driver = browser.driver
+    label = element.label if element is not None else None
+    name, params = step.browser_use, step.browser_use_params()
+    before = (await driver.url(), driver.focused_tab())
+    outcome = await driver.act(name, params, browser.secrets.sensitive_data() or None)
+    action = BrowserAction(name=name, inputs=params, target=label)
+    described = caption([action], Tense.PAST)
+    if isinstance(step, Type) and element is not None and element.input_type == _PASSWORD_TYPE:
+        browser.secrets.learn(step.text)
+    url = await driver.url()
+    show_step(
+        browser,
+        caption=described,
+        actions=[action],
+        url=url,
+        title=await driver.title(),
+        photo=await photograph(browser),
+    )
+    moved = (url, driver.focused_tab()) != before
+    if outcome.error:
+        failure = browser.secrets.mask(_shorten(outcome.error))
+        return _Performed(f"{described}: failed: {failure}", failed=True, moved=moved)
+    if (guess := guessed_value(step)) is not None:
+        browser.record.guesses[label or f"[{step_index(step)}]"] = guess
+    detail = f": {browser.secrets.mask(_shorten(outcome.content))}" if outcome.content else ""
+    return _Performed(f"{described}{detail}", failed=False, moved=moved)
+
+
+async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[str]:
+    """Run steps in order until one fails, the page changes or one is final; say what each did."""
     lines: list[str] = []
     for position, step in enumerate(steps, 1):
-        if (unusable := browser.unusable_secrets(step.model_dump_json())) is not None:
-            lines.append(f"{position}. {unusable}")
+        try:
+            element = await _target(browser, step)
+        except _Unrunnable as unrunnable:
+            lines.append(f"{position}. {unrunnable}")
             break
-        index = step_index(step)
-        element = await driver.element(index) if index is not None else None
-        if index is not None and element is None:
-            missing = (
-                UNKNOWN_ELEMENT.format(index=index) if browser.snapshotted else NO_SNAPSHOT_YET
+        if (kind := await _final_kind(browser, step, element)) is not None:
+            label = element.label if element is not None else ""
+            refused = IRREVERSIBLE_REFUSED.format(
+                index=step_index(step), label=label, kind=kind.value
             )
-            lines.append(f"{position}. {missing}")
-            break
-        label = element.label if element is not None else None
-        kind = None if approved else await _final_kind(browser, step, element)
-        if kind is not None:
-            refused = IRREVERSIBLE_REFUSED.format(index=index, label=label or "", kind=kind.value)
             lines.append(f"{position}. {refused}")
             break
-        name, params = step.browser_use, step.browser_use_params()
-        before = (await driver.url(), driver.focused_tab())
-        outcome = await driver.act(name, params, browser.secrets.sensitive_data() or None)
-        action = BrowserAction(name=name, inputs=params, target=label)
-        described = caption([action], Tense.PAST)
-        if isinstance(step, Type) and element is not None and element.input_type == _PASSWORD_TYPE:
-            browser.secrets.learn(step.text)
-        url = await driver.url()
-        show_step(
-            browser,
-            caption=described,
-            actions=[action],
-            url=url,
-            title=await driver.title(),
-            photo=await photograph(browser),
-        )
-        if outcome.error:
-            lines.append(
-                f"{position}. {described}: failed: {browser.secrets.mask(_shorten(outcome.error))}"
-            )
-            break
-        detail = f": {browser.secrets.mask(_shorten(outcome.content))}" if outcome.content else ""
-        lines.append(f"{position}. {described}{detail}")
-        if (guess := guessed_value(step)) is not None:
-            browser.record.guesses[label or f"[{index}]"] = guess
+        performed = await _perform(browser, step, element)
+        lines.append(f"{position}. {performed.line}")
         remaining = len(steps) - position
-        if remaining and (url, driver.focused_tab()) != before:
+        if performed.failed:
+            break
+        if remaining and performed.moved:
             lines.append(PAGE_CHANGED_STOP.format(count=remaining))
             break
     return lines
+
+
+async def click_approved(browser: NativeBrowser, approval: SubmitApproval) -> str:
+    """Click the final element the user approved, once the live page still shows it; raise ApprovalNoLongerHolds otherwise."""
+    index = await approved_index(browser, approval)
+    step = Click(action="click", index=index)
+    performed = await _perform(browser, step, await _target(browser, step))
+    return f"1. {performed.line}"
 
 
 def guessed_lines(browser: NativeBrowser) -> list[str]:

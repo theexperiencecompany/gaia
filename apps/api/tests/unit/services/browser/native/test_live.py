@@ -327,6 +327,27 @@ async def test_touch_saves_the_secret_names_never_their_values_and_ends_a_wait(
     assert (saved.secret_names, saved.awaiting_user) == (["pw"], False)
 
 
+async def test_a_tool_call_saves_its_browser_afterwards(
+    monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
+) -> None:
+    browser = native_browser()
+    monkeypatch.setattr(live, "_LIVE", {"c1": browser})
+    async with browser.in_use():
+        browser.record.guesses["City"] = "Pune"
+    saved = await load_record("c1")
+    assert saved is not None and saved.guesses == {"City": "Pune"}
+
+
+async def test_a_tool_call_that_released_its_browser_never_saves_it_back(
+    monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
+) -> None:
+    browser = native_browser()
+    monkeypatch.setattr(live, "_LIVE", {"c1": browser})
+    async with browser.in_use():
+        live._LIVE.pop("c1")
+    assert await load_record("c1") is None
+
+
 def test_each_step_card_takes_the_next_index() -> None:
     browser = native_browser()
     assert [browser.next_step(), browser.next_step()] == [1, 2]

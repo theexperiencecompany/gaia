@@ -1,13 +1,15 @@
 """The executor's own browser tools: it drives a live browser call by call.
 
-Each call reaches the conversation's one live browser (services/browser/native),
-runs under its lock, and answers with what happened plus the page's snapshot,
+Each call holds the conversation's one live browser (services/browser/native) in
+one frame, _driving, and answers with what happened plus the page's snapshot,
 of which the executor's context keeps only the newest. browser_submit is the
 one destructive tool: the approval system asks the user before it runs.
 """
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from functools import partial
 from typing import Annotated
 
@@ -32,13 +34,10 @@ from app.decorators.rate_limiting import enforce_tiered_limit
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserTaskSecret
+from app.services.browser.exceptions import BrowserNotOpen
 from app.services.browser.native import cards
-from app.services.browser.native.actions import guessed_lines, run_steps
-from app.services.browser.native.approval import (
-    ApprovalNoLongerHolds,
-    SubmitApproval,
-    approved_index,
-)
+from app.services.browser.native.actions import click_approved, guessed_lines, run_steps
+from app.services.browser.native.approval import ApprovalNoLongerHolds, SubmitApproval
 from app.services.browser.native.ending import Ending
 from app.services.browser.native.handoff import hand_over
 from app.services.browser.native.jev import fill
@@ -52,7 +51,7 @@ from app.services.browser.native.live import (
 from app.services.browser.native.read import read_page
 from app.services.browser.native.sinks import stream_sink
 from app.services.browser.native.snapshot import take_snapshot
-from app.services.browser.native.steps import BrowserStep, Click, Navigate
+from app.services.browser.native.steps import BrowserStep, Navigate
 from app.templates.docstrings.browser_native_docs import (
     BROWSER_ACT,
     BROWSER_CLOSE,
@@ -86,6 +85,16 @@ def _answer(lines: list[str], browser: NativeBrowser, snapshot: str) -> str:
     return browser.said("\n".join([*lines, *guessed_lines(browser), snapshot]))
 
 
+@asynccontextmanager
+async def _driving(config: RunnableConfig) -> AsyncIterator[NativeBrowser]:
+    """Hold the conversation's open browser for one tool call; raise BrowserNotOpen when there is none."""
+    browser = await attached_browser(_owner(config))
+    if browser is None:
+        raise BrowserNotOpen(NO_BROWSER_OPEN)
+    async with browser.in_use():
+        yield browser
+
+
 @tool(NativeBrowserTool.OPEN)
 @with_doc(BROWSER_OPEN)
 async def browser_open(
@@ -114,24 +123,19 @@ async def browser_open(
             "created": created,
         }
     )
-    async with browser.lock:
+    async with browser.in_use():
         if created:
             cards.show_session(browser, task)
         lines = await run_steps(browser, [opening])
         snapshot = await take_snapshot(browser)
-        await browser.touch()
     return _answer(lines, browser, snapshot)
 
 
 @tool(NativeBrowserTool.SNAPSHOT)
 @with_doc(BROWSER_SNAPSHOT)
 async def browser_snapshot(config: RunnableConfig) -> str:
-    browser = await attached_browser(_owner(config))
-    if browser is None:
-        return NO_BROWSER_OPEN
-    async with browser.lock:
+    async with _driving(config) as browser:
         snapshot = await take_snapshot(browser)
-        await browser.touch()
     return browser.said(snapshot)
 
 
@@ -142,14 +146,10 @@ async def browser_act(
     steps: list[BrowserStep],
     secrets: dict[str, BrowserTaskSecret] | None = None,
 ) -> str:
-    browser = await attached_browser(_owner(config))
-    if browser is None:
-        return NO_BROWSER_OPEN
-    browser.secrets.add(secrets or {})
-    async with browser.lock:
+    async with _driving(config) as browser:
+        browser.secrets.add(secrets or {})
         lines = await run_steps(browser, steps)
         snapshot = await take_snapshot(browser)
-        await browser.touch()
     return _answer(lines, browser, snapshot)
 
 
@@ -164,19 +164,14 @@ async def browser_submit(
     why: Annotated[str, "One plain sentence the user reads: what clicking it does."],
 ) -> str:
     del why  # what the user read in the approval; the click itself needs only the element
-    browser = await attached_browser(_owner(config))
-    if browser is None:
-        return NO_BROWSER_OPEN
     approval = SubmitApproval(index=index, label=label, site=site, kind=kind)
-    async with browser.lock:
+    async with _driving(config) as browser:
         try:
-            approved = await approved_index(browser, approval)
+            clicked = await click_approved(browser, approval)
         except ApprovalNoLongerHolds as left:
             return str(left)
-        lines = await run_steps(browser, [Click(action="click", index=approved)], approved=True)
         snapshot = await take_snapshot(browser)
-        await browser.touch()
-    return _answer(lines, browser, snapshot)
+    return _answer([clicked], browser, snapshot)
 
 
 @tool(NativeBrowserTool.FILL)
@@ -187,26 +182,18 @@ async def browser_fill(
     done_when: str,
     secrets: dict[str, BrowserTaskSecret] | None = None,
 ) -> str:
-    browser = await attached_browser(_owner(config))
-    if browser is None:
-        return NO_BROWSER_OPEN
-    browser.secrets.add(secrets or {})
-    async with browser.lock:
+    async with _driving(config) as browser:
+        browser.secrets.add(secrets or {})
         burst = await fill(browser, goal, done_when)
         snapshot = await take_snapshot(browser)
-        await browser.touch()
     return _answer([burst], browser, snapshot)
 
 
 @tool(NativeBrowserTool.READ)
 @with_doc(BROWSER_READ)
 async def browser_read(config: RunnableConfig, query: str) -> str:
-    browser = await attached_browser(_owner(config))
-    if browser is None:
-        return NO_BROWSER_OPEN
-    async with browser.lock:
+    async with _driving(config) as browser:
         content = await read_page(browser, query)
-        await browser.touch()
     return browser.said(content)
 
 
@@ -215,24 +202,17 @@ async def browser_read(config: RunnableConfig, query: str) -> str:
 async def browser_handoff(
     config: RunnableConfig, reason: str, kind: NativeHandoffKind, mode: HandoffMode
 ) -> str:
-    browser = await attached_browser(_owner(config))
-    if browser is None:
-        return NO_BROWSER_OPEN
-    async with browser.lock:
+    async with _driving(config) as browser:
         return await hand_over(browser, reason, kind, mode)
 
 
 @tool(NativeBrowserTool.CLOSE)
 @with_doc(BROWSER_CLOSE)
 async def browser_close(config: RunnableConfig, summary: str) -> str:
-    owner = _owner(config)
-    browser = await attached_browser(owner)
-    if browser is None:
-        return NO_BROWSER_OPEN
-    async with browser.lock:
+    async with _driving(config) as browser:
         guessed = guessed_lines(browser)
         ending = Ending(BrowserEnd.CLOSED, browser.secrets.redact(summary))
-        await end_browser(owner.conversation_id, ending, stream_sink())
+        await end_browser(browser.owner.conversation_id, ending, stream_sink())
     return "\n".join([BROWSER_CLOSED, *guessed])
 
 

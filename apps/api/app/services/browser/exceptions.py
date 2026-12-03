@@ -24,6 +24,10 @@ class BrowserRecordStale(BrowserUnavailableError):
         self.conversation_id = conversation_id
 
 
+class BrowserNotOpen(BrowserAutomationError):
+    """A browser tool ran in a conversation with no browser open: browser_open comes first."""
+
+
 class BrowserConcurrencyLimit(BrowserAutomationError):
     """Too many browser sessions are already running for this deployment."""
 
