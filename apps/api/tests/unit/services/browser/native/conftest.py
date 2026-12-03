@@ -105,9 +105,14 @@ class FakeDriver:
         #: Elements Jev's own snapshot numbered, by node.
         self.jev_targets: dict[int, PageElement] = {}
         self.stalls: object = object()
+        #: The numbered field each numbered <label> stands for.
+        self.label_fields: dict[int, int] = {}
 
     async def element(self, index: int) -> PageElement | None:
         return self.elements_by_index.get(index)
+
+    async def labelled_field(self, index: int) -> int:
+        return self.label_fields.get(index, index)
 
     async def act(
         self,

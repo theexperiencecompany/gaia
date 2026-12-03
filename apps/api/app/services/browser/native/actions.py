@@ -70,6 +70,13 @@ class _Unrunnable(Exception):
     """A step that cannot run here: a secret this process does not hold, or a number the page lacks."""
 
 
+async def _on_its_field(browser: NativeBrowser, step: BrowserStep) -> BrowserStep:
+    """Return a typing step on a label as one on the field it stands for: Browser-Use clears the node it types into."""
+    if not isinstance(step, Type):
+        return step
+    return step.model_copy(update={"index": await browser.driver.labelled_field(step.index)})
+
+
 async def _target(browser: NativeBrowser, step: BrowserStep) -> PageElement | None:
     """Return the element the step acts on, None for a step on none; raise _Unrunnable when it cannot run."""
     if (unusable := browser.unusable_secrets(step.model_dump_json())) is not None:
@@ -129,7 +136,8 @@ async def _perform(
 async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[str]:
     """Run steps in order until one fails, the page changes or one is final; say what each did."""
     lines: list[str] = []
-    for position, step in enumerate(steps, 1):
+    for position, asked in enumerate(steps, 1):
+        step = await _on_its_field(browser, asked)
         try:
             element = await _target(browser, step)
         except _Unrunnable as unrunnable:

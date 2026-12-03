@@ -257,6 +257,17 @@ async def test_a_guessed_value_is_recorded_under_its_field(shown: list[_Shown]) 
     assert guessed_lines(browser) == [GUESSED_VALUES_HEADER, "- Name: Ada", "- [2]: 42"]
 
 
+async def test_typing_on_a_label_replaces_what_its_field_holds(shown: list[_Shown]) -> None:
+    # Browser-Use clears the node it is given; a label holds no text, so a retyped value was appended.
+    driver = FakeDriver({18: element("Email", tag="label", input_type=""), 3: element("Email")})
+    driver.label_fields[18] = 3
+    lines = await run_steps(
+        native_browser(driver), [Type(action="type", index=18, text="ada@work.test")]
+    )
+    assert [(name, params["index"]) for name, params, _ in driver.acted] == [("input", 3)]
+    assert lines == ["1. Filled Email"]
+
+
 def test_no_guesses_say_nothing() -> None:
     assert guessed_lines(native_browser()) == []
 
