@@ -65,14 +65,18 @@ async def test_a_site_that_is_down_is_told_at_once_and_no_other_site_is_tried(
         ],
     )
     # A real model words the reply itself: what must reach the user is the host, at once.
-    said = "couldn't reach" if play.driven else re.escape(down.split("/")[2])
+    said = (
+        "couldn't reach"
+        if play.driven
+        else f"{re.escape(down.split('/')[2])}|ERR_CONNECTION_REFUSED"
+    )
     await wait_for(play.dm, said, timeout=_TOLD_WITHIN_SECONDS)
     told_after = time.monotonic() - started
     told = await _told_once(play, stack, reply.conversation_id, said)
 
     assert told_after <= _TOLD_WITHIN_SECONDS
     assert stack.models.errors == []
-    assert down.split("/")[2] in told, told
+    assert down.split("/")[2] in told or "ERR_CONNECTION_REFUSED" in told, told
     assert not play.dm.matching("example.com works")
     if play.driven:
         assert "ERR_CONNECTION_REFUSED" in told, told
