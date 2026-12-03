@@ -1,8 +1,8 @@
 """Pick a waiter back up once the user did what GAIA asked, from the job report_wait_met queued.
 
-Each WaiterKind resumes its own way: a chat's executor is handed the news, a tracked todo
-gets a run, a workflow gets a run. Every one is told the same thing: what was done, how
-long ago it was asked, and to stay read-only until the user confirms anything else.
+Each WaiterKind resumes its own way: a chat logs the news on its conversation and answers,
+a tracked todo gets a run, a workflow gets a run. Every one is told the same thing: what was
+done, how long ago it was asked, and to stay read-only until the user confirms anything else.
 """
 
 from collections.abc import Awaitable, Callable
@@ -11,10 +11,8 @@ from types import MappingProxyType
 
 from arq import Retry
 
-from app.agents.core.background.executor_runner import deliver_to_executor
-from app.agents.prompts.wait_prompts import WAIT_MET_ENTRY, WAIT_MET_SENTENCES
+from app.agents.prompts.wait_prompts import wait_met_entry
 from app.agents.tools.run_record import unblock_integration
-from app.constants.agents import AgentTag
 from app.constants.log_tags import LogTag
 from app.constants.todos import EXECUTE_TRACKED_TODO_TASK
 from app.constants.waits import (
@@ -26,10 +24,13 @@ from app.constants.waits import (
     WaiterKind,
 )
 from app.db.repositories.waits import wait_repository
+from app.models.conversation_log_models import WaitMet
 from app.models.trigger_subscription_models import TriggerOrigin
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitDocument, WaitMetPayload
 from app.services.analytics_service import capture
+from app.services.conversation.log import accept
+from app.services.conversation.runtime import runtime_ports
 from app.services.workflow.queue_service import WorkflowQueueService
 from app.utils.auth_utils import require_owner
 from app.utils.redis_utils import RedisPoolManager
@@ -45,8 +46,15 @@ class WorkflowNotQueuedError(RuntimeError):
     """A workflow waiter's run could not be queued; the job fails so the loss is seen."""
 
 
-async def _resume_chat(wait: WaitDocument, user: AuthenticatedUser, entry: str) -> None:
-    await deliver_to_executor(wait.waiter_id, user, entry, tag=AgentTag.WAIT_MET)
+async def _resume_chat(wait: WaitDocument, user: AuthenticatedUser, _entry: str) -> None:
+    # Logged on the chat, it wakes the step like a message: the user hears back at once.
+    met = WaitMet(
+        id=f"wait_met:{wait.id}:{wait.created_at.isoformat()}",
+        condition=wait.condition,
+        subject_name=wait.subject_name,
+        asked_at=wait.created_at,
+    )
+    await accept(runtime_ports(), wait.waiter_id, user.user_id, met)
 
 
 async def _resume_todo(wait: WaitDocument, _user: AuthenticatedUser, entry: str) -> None:
@@ -84,10 +92,7 @@ async def _resume(wait: WaitDocument) -> None:
     # The asking run blocked the integration after its card; if it is still live it must be able to use it now.
     if wait.condition is WaitCondition.INTEGRATION_CONNECTED and wait.stream_id:
         await unblock_integration(wait.stream_id, wait.subject_id)
-    entry = WAIT_MET_ENTRY.format(
-        met=WAIT_MET_SENTENCES[wait.condition].format(name=wait.subject_name),
-        age=age_since(wait.created_at),
-    )
+    entry = wait_met_entry(wait.condition, wait.subject_name, age_since(wait.created_at))
     await _RESUMERS[wait.waiter](wait, user, entry)
 
 

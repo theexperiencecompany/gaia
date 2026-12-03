@@ -19,7 +19,6 @@ from app.core.websocket_manager import websocket_manager
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.user_integrations import user_integration_repository
 from app.decorators.caching import CacheInvalidator
-from app.services.conversation.integration_log import continue_after_connect
 from app.services.integrations.hook_registry import emit_connected
 from app.services.integrations.user_integrations import invalidate_user_integration_caches
 from app.services.integrations_fs import schedule_user_integrations_sync
@@ -40,17 +39,6 @@ async def publish_connected(user_id: str, integration_id: str) -> None:
     schedule_user_integrations_sync(user_id)
     await emit_connected(user_id, integration_id)
     await announce_integration_changed(user_id, integration_id)
-
-    # Best-effort: the connect itself already succeeded.
-    try:
-        await continue_after_connect(user_id, integration_id)
-    except Exception as e:
-        log.error(
-            f"{LogTag.INTEGRATION} Failed to continue conversations waiting on the connect",
-            integration_id=integration_id,
-            error=str(e),
-            error_type=type(e).__name__,
-        )
     await report_wait_met(user_id, WaitCondition.INTEGRATION_CONNECTED, integration_id)
 
 

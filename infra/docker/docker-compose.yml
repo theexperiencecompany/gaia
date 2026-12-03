@@ -842,6 +842,8 @@ services:
       # host renders attacker-controlled pages in-container, so a page could
       # otherwise hit the control plane on localhost. Empty in dev is allowed.
       BROWSER_HOST_KEY: ${BROWSER_HOST_KEY:-}
+      # http://[user:password@]host:port every engine browses through; empty: direct.
+      BROWSER_HOST_EGRESS_PROXY: ${BROWSER_HOST_EGRESS_PROXY:-}
     # No published ports — internal network only. Deliberately NOT on gaia_network:
     # the datastores must not be resolvable from the browser (see SECURITY above).
     networks:
@@ -886,6 +888,8 @@ services:
       FORTRESS_LANGUAGES: ${FORTRESS_LANGUAGES:-}
       # Fortress's license, passed through; the pinned release runs its strongest engine without it too.
       TILION_LICENSE_KEY: ${TILION_LICENSE_KEY:-}
+      # http://[user:password@]host:port every engine browses through; empty: direct.
+      BROWSER_HOST_EGRESS_PROXY: ${BROWSER_HOST_EGRESS_PROXY:-}
     networks:
       - gaia_browser_net
     # Chromium writes its shared memory to /tmp (--disable-dev-shm-usage), so /dev/shm

@@ -163,7 +163,7 @@ async def build_executor_graph(
         ),
     )
 
-    # Wire SubagentMiddleware with LLM and full tool registry
+    # Wire SubagentMiddleware with the full tool registry
     subagent_mw = next(
         (mw for mw in middleware if isinstance(mw, SubagentMiddleware)),
         None,
@@ -173,7 +173,6 @@ async def build_executor_graph(
             f"{LogTag.AGENT} SubagentMiddleware not found in middleware stack; spawn_subagent will be unavailable"
         )
     else:
-        subagent_mw.set_llm(chat_llm)
         subagent_mw.set_tools(registry=tool_dict)
         subagent_mw.set_store(store)
         subagent_mw.set_spawn_graph_provider(get_spawn_graph)

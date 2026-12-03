@@ -23,6 +23,7 @@ import pytest
 from app.agents.middleware.loop_guard import _UNKNOWN_RUN, LoopGuardMiddleware, _RunCounters
 from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.llm import (
+    LOOP_GUARD_PROGRESS_KWARG,
     LOOP_GUARD_STOP_IDENTICAL,
     LOOP_GUARD_STOP_REPEAT,
     LOOP_GUARD_STOP_SAME_TOOL,
@@ -204,7 +205,7 @@ async def test_successful_result_is_returned_unmodified() -> None:
     result = await _wrap(mw, _request(args={"q": "different"}), _succeeding())
 
     assert result.content == "ok"
-    assert result.additional_kwargs == {}
+    assert result.additional_kwargs == {LOOP_GUARD_PROGRESS_KWARG: True}
 
 
 async def test_non_tool_message_result_passes_through_and_clears_the_streak() -> None:
@@ -232,7 +233,7 @@ async def test_a_successful_tool_message_never_feeds_the_counters() -> None:
 # --- hard stop ---------------------------------------------------------------- #
 
 
-async def test_warn_only_mode_never_blocks_execution() -> None:
+async def test_an_interactive_run_is_never_failure_stopped() -> None:
     executed = 0
 
     async def handler(_request: ToolCallRequest) -> ToolMessage:
@@ -241,9 +242,9 @@ async def test_warn_only_mode_never_blocks_execution() -> None:
         return ToolMessage(content="boom", tool_call_id="call-1", name="search", status="error")
 
     mw = LoopGuardMiddleware()
-    total = LOOP_GUARD_STOP_IDENTICAL + LOOP_GUARD_STOP_SAME_TOOL + 3
-    for _ in range(total):
-        result = await _wrap(mw, _request(), handler)
+    total = LOOP_GUARD_STOP_SAME_TOOL + 3
+    for i in range(total):
+        result = await _wrap(mw, _request(args={"q": str(i)}), handler)
         assert "loop_guard_stopped" not in result.additional_kwargs
     assert executed == total
 
@@ -710,7 +711,7 @@ async def test_a_background_run_hard_stops_identical_failures() -> None:
     assert f"already failed {LOOP_GUARD_STOP_IDENTICAL} times" in results[-1].content
 
 
-async def test_an_interactive_run_only_ever_warns() -> None:
+async def test_an_interactive_run_is_stopped_on_an_identical_repeat_too() -> None:
     executed = 0
 
     async def handler(_request: ToolCallRequest) -> ToolMessage:
@@ -719,12 +720,29 @@ async def test_an_interactive_run_only_ever_warns() -> None:
         return ToolMessage(content="ok", tool_call_id="call-1", name="search")
 
     mw = LoopGuardMiddleware()
-    total = LOOP_GUARD_STOP_REPEAT + 3
-    for _ in range(total):
-        result = await _wrap(mw, _request(execution_mode="interactive"), handler)
-        assert "loop_guard_stopped" not in result.additional_kwargs
-    assert executed == total
-    assert result.additional_kwargs["loop_guard_warned"] is True
+    results = [
+        await _wrap(mw, _request(execution_mode="interactive"), handler)
+        for _ in range(LOOP_GUARD_STOP_REPEAT)
+    ]
+
+    assert executed == LOOP_GUARD_STOP_REPEAT - 1
+    assert results[-1].additional_kwargs["loop_guard_stopped"] is True
+
+
+async def test_only_a_new_call_with_a_new_result_is_progress() -> None:
+    mw = LoopGuardMiddleware()
+
+    first = await _wrap(mw, _request(args={"page": 1}), _succeeding("page one"))
+    repeated = await _wrap(mw, _request(args={"page": 1}), _succeeding("page one"))
+    same_result = await _wrap(mw, _request(args={"page": 2}), _succeeding("page one"))
+    failed = await _wrap(mw, _request(args={"page": 3}), _failing())
+    fresh = await _wrap(mw, _request(args={"page": 4}), _succeeding("page four"))
+
+    stamped = [
+        LOOP_GUARD_PROGRESS_KWARG in m.additional_kwargs
+        for m in (first, repeated, same_result, failed, fresh)
+    ]
+    assert stamped == [True, False, False, False, True]
 
 
 @pytest.mark.regression
@@ -785,3 +803,26 @@ async def test_a_successful_body_with_an_empty_error_field_is_not_a_failure() ->
             _succeeding(body, name="GMAIL_SEND_EMAIL"),
         )
         assert "loop_guard_stopped" not in result.additional_kwargs
+
+
+async def test_the_same_result_from_another_tool_is_still_progress() -> None:
+    mw = LoopGuardMiddleware()
+
+    first = await _wrap(mw, _request(name="search"), _succeeding("ok", name="search"))
+    other = await _wrap(mw, _request(name="lookup"), _succeeding("ok", name="lookup"))
+
+    stamped = [LOOP_GUARD_PROGRESS_KWARG in m.additional_kwargs for m in (first, other)]
+    assert stamped == [True, True]
+
+
+async def test_a_command_wrapped_result_is_stamped_as_progress() -> None:
+    """spawn_subagent answers with a Command; a run that only spawns still makes progress."""
+    mw = LoopGuardMiddleware()
+    message = ToolMessage(content="spawned", tool_call_id="call-1", name="spawn_subagent")
+
+    async def handler(_request: ToolCallRequest) -> Command[Any]:
+        return Command(update={"messages": [message]})
+
+    await mw.awrap_tool_call(_request(name="spawn_subagent"), handler)
+
+    assert message.additional_kwargs == {LOOP_GUARD_PROGRESS_KWARG: True}

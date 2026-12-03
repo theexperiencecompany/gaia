@@ -252,12 +252,15 @@ def _build_retrieve_tools(
 
 
 def _maybe_inject_wrapup(state: State, config: RunnableConfig) -> State:
-    """Tell the model to answer now once its remaining steps reach the wrap-up window.
+    """Tell a capped run's model to answer now once its remaining steps reach the wrap-up window.
 
     A trailing HumanMessage (Gemini drops trailing SystemMessages) on each model
     call in the window, never persisted: the executor thread spans delegations,
-    and a stored notice would greet the next one.
+    and a stored notice would greet the next one. A segmented run continues past
+    its limit, so it is never told.
     """
+    if agent_configurable(config).get("segmented"):
+        return state
     remaining = state.get(REMAINING_STEPS_KEY)
     # LangGraph strips a limit equal to its default from the node's config.
     recursion_limit = config.get("recursion_limit", DEFAULT_RECURSION_LIMIT)
@@ -837,16 +840,18 @@ def _dispatch_tools(deps: _AgentDeps, state: State) -> list[Send]:
 def _should_continue(deps: _AgentDeps) -> Callable[..., str | Send | list[Send]]:
     def should_continue(
         state: State,
+        config: RunnableConfig,
         *,
         store: BaseStore,  # noqa: ARG001 -- langgraph injects store positionally at graph-execution time
     ) -> str | Send | list[Send]:
         messages = state["messages"]
         last_message = messages[-1]
         if not isinstance(last_message, AIMessage) or not last_message.tool_calls:
-            # Plain-text end. For require_finish_to_end (the executor), nudge once
-            # and loop instead of ending early when work looks unfinished, bounded
-            # by MAX_COMPLETION_NUDGES. Comms never opts in and ends normally.
-            if deps.require_finish_to_end and (
+            # Plain-text end. The executor (require_finish_to_end) is nudged once when work
+            # looks unfinished; comms, and a winding-down run's report, end here.
+            if (
+                deps.require_finish_to_end and not agent_configurable(config).get("winding_down")
+            ) and (
                 _owes_playbook_decision(state)
                 or (
                     completion_nudges_spent(state) < MAX_COMPLETION_NUDGES
