@@ -34,7 +34,6 @@ def _burst(stop: JevStop, *steps: JevStep) -> BurstResult:
         steps=list(steps),
         url="https://site.test/b",
         title="B",
-        text="visible text of B",
         hidden_frames=[],
     )
 
@@ -46,7 +45,6 @@ def test_the_report_names_each_action_its_target_and_the_page_jev_ended_on() -> 
     assert "Stopped: done. why" in text
     assert "1. CLICK Next [#next-btn] -> https://site.test/b (page changed)" in text
     assert "Now on: B (https://site.test/b)" in text
-    assert "visible text of B" in text
 
 
 @pytest.mark.parametrize(
@@ -92,9 +90,8 @@ def test_a_burst_with_no_actions_reports_so_and_what_it_could_not_see() -> None:
         "Stopped: blocked. why Jev found nothing on this page that advances the goal.\n"
         "Actions: none.\n"
         "Now on: B (https://site.test/b)\n"
-        "Visible text of this page, verbatim:\nvisible text of B\n"
-        "Frames on this page Jev could not read (another site's, or still loading; their "
-        "text is not above): " + ", ".join(f"https://ads.test/{n}" for n in range(5))
+        "Frames on this page Jev could not read (another site's, or still loading): "
+        + ", ".join(f"https://ads.test/{n}" for n in range(5))
     )
 
 
@@ -105,7 +102,7 @@ def test_each_action_line_says_what_it_targeted_set_typed_and_whether_the_page_c
         JevStep(JevOperation.SELECT, "Size", "", "", None, "u", True, option="Large"),
         JevStep(JevOperation.SCROLL_DOWN, "Scroll down", "", "", None, "u", None),
     ]
-    result = replace(_burst(JevStop.DONE, *steps), text="", omitted_controls=12)
+    result = replace(_burst(JevStop.DONE, *steps), omitted_controls=12)
 
     lines = report(result).split("\n")
 
@@ -117,9 +114,7 @@ def test_each_action_line_says_what_it_targeted_set_typed_and_whether_the_page_c
         "  4. SCROLL_DOWN Scroll down",
     ]
     assert lines[8] == "Now on: B (https://site.test/b)"
-    # An empty read is said: an agent once filled the silence with a frame's tag name.
-    assert lines[9] == "Jev read no visible text on this page."
-    assert lines[10] == (
+    assert lines[9] == (
         "This page has 12 more controls than Jev reads; it saw only the first ones in the "
         "page's order."
     )

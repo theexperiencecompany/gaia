@@ -260,8 +260,6 @@ class JevStop(StrEnum):
 JEV_MAX_ELEMENTS = 120
 JEV_GATEWAY_TIMEOUT_SECONDS = 8.0
 JEV_GATEWAY_MAX_ATTEMPTS = 3
-#: How much of the final page's visible text a burst report hands the agent.
-JEV_REPORT_PAGE_TEXT_CHARS = 2000
 JEV_RECENT_ACTIONS = 10
 #: One burst's bounds, from jev-ultrafast: actions, unchanged non-wait actions in a
 #: row, and consecutive stale or covered targets before the agent takes over.
