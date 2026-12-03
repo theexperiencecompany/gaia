@@ -38,7 +38,7 @@ import type {
   ToolTimeline,
   UserItem,
 } from "../../api/generated";
-import { SCREEN_ITEM_KIND } from "../../conversation/entries";
+import { SCREEN_ITEM_KIND, WORK_STATUS } from "../../conversation/entries";
 import { DISPLAY_STATE, FRAME_KIND } from "../../conversation/frames";
 import type {
   ConversationFrame,
@@ -56,6 +56,7 @@ import {
   BROWSER_CARD_TOOL,
   BrowserProgress,
   browserCards,
+  browserStillOpen,
 } from "./browser-progress";
 import type {
   DeliveryCursor,
@@ -210,12 +211,26 @@ export class ConversationFollower {
     );
   }
 
-  /** Idle, and every posted message answered or stopped. */
+  /** Idle, every posted message answered or stopped, and no stopped run's browser still on its way to its recap. */
   get finished(): boolean {
     return (
       this.stated &&
       this.view.display === DISPLAY_STATE.IDLE &&
-      [...this.expected].every((seq) => seq <= this.view.head)
+      [...this.expected].every((seq) => seq <= this.view.head) &&
+      !this.browserClosing
+    );
+  }
+
+  /**
+   * A Stop logs idle before its effects release the browser, so the run it stopped still shows
+   * the browser open; its result card and its end arrive on the item after the idle.
+   */
+  private get browserClosing(): boolean {
+    return this.view.items.some(
+      (item) =>
+        item.kind === SCREEN_ITEM_KIND.WORK &&
+        item.status === WORK_STATUS.RUNNING &&
+        browserStillOpen(browserCards(item.timeline)),
     );
   }
 

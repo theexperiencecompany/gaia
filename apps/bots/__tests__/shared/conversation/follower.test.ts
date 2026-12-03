@@ -1481,6 +1481,61 @@ describe("a browser run on a work item", () => {
     await expect(feed(follower, frames)).rejects.toThrow("chat not found");
     expect(follower.deliveryFailed).toBe(true);
   });
+
+  it("follows a stopped run's open browser to its recap, past the idle the stop logs first", async () => {
+    const { surface, calls } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      NON_EDITING,
+      surface,
+      "c1",
+    );
+    follower.expect(1);
+    const cancelled = (cards: ReturnType<typeof browserCard>[]) => ({
+      ...workItem("t1", 2, "cancelled"),
+      timeline: groupedTimeline(cards),
+    });
+
+    // The Stop is logged before its effects release the browser: idle while the run still shows it open.
+    await feed(follower, [
+      screenFrame([inbound("u1", 1, "11"), running([session, step])]),
+      stateFrame(3, "idle"),
+    ]);
+    expect(follower.finished).toBe(false);
+
+    await feed(follower, [
+      updateFrame(running([session, step, result])),
+      updateFrame(cancelled([session, step, result])),
+    ]);
+    expect(follower.finished).toBe(true);
+    expect(calls.filter((call) => call.op === "notice")).toEqual([
+      { op: "notice", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
+    ]);
+  });
+
+  it("ends at idle when a finished run keeps its browser open for the next one", async () => {
+    const { surface } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      NON_EDITING,
+      surface,
+      "c1",
+    );
+    follower.expect(1);
+
+    await feed(follower, [
+      screenFrame([
+        inbound("u1", 1, "11"),
+        {
+          ...workItem("t1", 2, "done"),
+          timeline: groupedTimeline([session, step]),
+        },
+      ]),
+      stateFrame(3, "idle"),
+    ]);
+
+    expect(follower.finished).toBe(true);
+  });
 });
 
 describe("the follower's typing indicator", () => {
