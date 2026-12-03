@@ -1,13 +1,17 @@
 """One whole browser stack, and the handles a scenario drives it by.
 
-The API (where the executor drives the browser) and two browser hosts (Chrome,
-and Obscura) are child processes; the models and the two-origin fixture site are
-local servers in this process; the outbound Telegram queue is read
-as transcripts. A scenario talks to it the way the Telegram bot does: messages
-to /api/v1/bot/messages, followed on the conversation's events stream, and /stop
-to /api/v1/bot/reset-session. What a user
-opens (the live view, its Done and Cancel, recaps) goes through the self-host
-Caddy in front of the API, so it works only where a deployed proxy forwards it.
+The API (where the executor drives the browser), two browser hosts (Chrome,
+and Obscura) and the real Telegram bot pipeline (gaia-sim serve, bot.py) are
+child processes; the models and the two-origin fixture site are local servers
+in this process. A scenario talks to it the way a Telegram user does: each
+message and /stop goes through the bot, and what the bot shows each chat is
+read as transcripts. What a user opens (the live view, its Done and Cancel,
+recaps) goes through the self-host Caddy in front of the API, so it works only
+where a deployed proxy forwards it.
+
+With real_models the API calls the models the environment names (DEV_LLM_* for
+the OpenCode lane, the provider keys) instead of the fake ones: a scenario's
+scripted executor turns are then never read.
 """
 
 from __future__ import annotations
@@ -34,7 +38,6 @@ from cryptography.fernet import Fernet
 import httpx
 import pytest
 from redis.asyncio import Redis
-from scripts.evals.core.live_chat import TurnReader, follow
 
 from app.agents.core.background.executor_queue import get_lock_holder
 from app.config.settings import settings
@@ -45,19 +48,19 @@ from app.db.mongodb import collections
 from app.db.mongodb.mongodb import MongoDB
 from app.db.redis import AsyncRedisCommands, redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.subscriptions import subscription_repository
-from app.models.conversation_send_models import ActiveBotConversation, BotMessageAccepted
 from app.models.payment_models import PlanType, SubscriptionDocument
 from app.schemas.dev_schemas import SeedDevDataRequest
+from app.services.bot_service import BotService
 from app.services.dev_service import mint_dev_user, seed_dev_data
 from app.services.hil.preferences import update_hil_preferences
 from app.utils.redis_utils import RedisPoolManager
-from shared.py.conversation_wire import ReplyOutcome
 from tests.helpers import pick_free_port, worker_mongo_db_name, worker_redis_url
+from tests.integration.real.browser._stack.bot import SimBot
 from tests.integration.real.browser._stack.fake_models import FakeModels
 from tests.integration.real.browser._stack.fixture_site import FixtureSite
 from tests.integration.real.browser._stack.live_viewer import LiveViewer
-from tests.integration.real.browser._stack.observe import OutboundObserver
 from tests.integration.real.browser._stack.processes import (
     BrowserHost,
     StackProcess,
@@ -106,19 +109,18 @@ class BotUser:
 
 @dataclass(frozen=True)
 class BotReply:
-    """What one posted message was answered with: its text, and the conversation it ran in."""
+    """Where one message the user sent went: the conversation it runs in."""
 
-    text: str
-    conversation_id: str | None
-    error: str | None
+    conversation_id: str
 
 
 class BrowserStack:
     """The whole browser path, wired together and observable."""
 
-    def __init__(self, log_dir: Path, progress: Progress) -> None:
+    def __init__(self, log_dir: Path, progress: Progress, *, real_models: bool = False) -> None:
         self.log_dir = log_dir
         self.progress = progress
+        self.real_models = real_models
         self.site = FixtureSite()
         self.models = FakeModels()
         self.redis_url = worker_redis_url(settings.REDIS_URL or "redis://localhost:6379/0")
@@ -131,8 +133,13 @@ class BrowserStack:
         self.host_key = secrets.token_hex(16)
         #: Encrypts the logins a run saves, as production's key does.
         self.state_key = Fernet.generate_key().decode()
-        self.observer = OutboundObserver(
-            settings.RABBITMQ_URL, progress, self.api_url, self._bot_headers
+        # The bot reaches the API where a step photo's URL points: the public origin (HOST).
+        self.bot = SimBot(
+            api_url=self.public_url,
+            frontend_url=self.public_url,
+            bot_key=_BOT_KEY,
+            rabbitmq_url=settings.RABBITMQ_URL,
+            log_dir=log_dir,
         )
         self.tls: FixtureTls | None = None
         self.chrome: BrowserHost | None = None
@@ -197,7 +204,7 @@ class BrowserStack:
             ),
         )
         await self._lend_the_app_this_loops_clients()
-        await self.observer.start()
+        await self._phase("the bot serves", self.bot.start())
         say("ready")
 
     async def _phase(self, what: str, waiting: Awaitable[None]) -> None:
@@ -231,7 +238,7 @@ class BrowserStack:
             await redis.set(_CLAIM_KEY, holder, ex=_CLAIM_SECONDS)
 
     async def stop(self) -> None:
-        await self.observer.stop()
+        await self.bot.stop()
         processes = (
             self.proxy,
             self.api,
@@ -264,7 +271,7 @@ class BrowserStack:
             self.chrome.process if self.chrome else None,
             self.obscura.process if self.obscura else None,
         ]
-        return "\n".join(p.tail() for p in processes if p is not None)
+        return "\n".join([*(p.tail() for p in processes if p is not None), self.bot.tail()])
 
     def _app_environment(self) -> dict[str, str]:
         """Return what the API needs beyond the test process's own environment."""
@@ -275,6 +282,19 @@ class BrowserStack:
             "REDIS_URL": self.redis_url,
             "MONGO_DB_NAME": self.mongo_db_name,
             "RABBITMQ_URL": settings.RABBITMQ_URL,
+            **({} if self.real_models else self._fake_model_environment()),
+            "BROWSER_HOST_URL": self.obscura.url,
+            "BROWSER_HOST_KEY": self.host_key,
+            "BROWSER_FALLBACK_HOST_URL": self.chrome.url,
+            "HOST": self.public_url,
+            "GAIA_BOT_API_KEY": _BOT_KEY,
+            "BOT_SESSION_TOKEN_SECRET": _BOT_SESSION_SECRET,
+            "BROWSER_STATE_ENCRYPTION_KEY": self.state_key,
+        }
+
+    def _fake_model_environment(self) -> dict[str, str]:
+        """Point every model the API calls (the dev lane, Jev's provider, Gemini's embeddings) at the fake models."""
+        return {
             "DEV_DEFAULT_MODEL": LLMProviderName.CUSTOM.value,
             "DEV_LLM_BASE_URL": self.models.base_url,
             "DEV_LLM_API_KEY": _FAKE_KEY,
@@ -284,13 +304,6 @@ class BrowserStack:
             "OPENROUTER_API_KEY": _FAKE_KEY,
             "BROWSER_JEV_PROVIDER": "openrouter",
             "GOOGLE_GEMINI_BASE_URL": self.models.gemini_base_url,
-            "BROWSER_HOST_URL": self.obscura.url,
-            "BROWSER_HOST_KEY": self.host_key,
-            "BROWSER_FALLBACK_HOST_URL": self.chrome.url,
-            "HOST": self.public_url,
-            "GAIA_BOT_API_KEY": _BOT_KEY,
-            "BOT_SESSION_TOKEN_SECRET": _BOT_SESSION_SECRET,
-            "BROWSER_STATE_ENCRYPTION_KEY": self.state_key,
         }
 
     async def _lend_the_app_this_loops_clients(self) -> None:
@@ -318,76 +331,22 @@ class BrowserStack:
         await _make_pro(user.id)
         return BotUser(user_id=user.id, telegram_id=seeded.platform_user_ids[_TELEGRAM])
 
-    async def watch(self, destination_id: str) -> Transcript:
-        return await self.observer.watch(destination_id)
+    def watch(self, destination_id: str) -> Transcript:
+        """Return what the bot shows the chat from now on; call before anything is sent there."""
+        return self.bot.watch(destination_id)
 
     async def say(self, user: BotUser, text: str, *, channel_id: str | None = None) -> BotReply:
-        """Send one message as the Telegram bot would, and read the turn's reply."""
-        body = {
-            "message": text,
-            "platform": _TELEGRAM,
-            "platform_user_id": user.telegram_id,
-            "channel_id": channel_id,
-            "is_dm": channel_id is None,
-        }
-        # The events stream sends a keepalive, so a reply that never comes is bounded as a whole.
-        async with (
-            asyncio.timeout(RUN_SECONDS),
-            httpx.AsyncClient(
-                base_url=self.api_url,
-                headers=self._bot_headers(user.telegram_id),
-                timeout=RUN_SECONDS,
-            ) as client,
-        ):
-            posted = await client.post("/api/v1/bot/messages", json=body)
-            if posted.status_code != 202:
-                raise AssertionError(f"bot/messages answered {posted.status_code}: {posted.text}")
-            accepted = BotMessageAccepted.model_validate(posted.json())
-            # The bot follows the conversation for the chat from the server's cursor, as it does on every post.
-            self.observer.follow(
-                ActiveBotConversation(
-                    conversation_id=accepted.conversation_id,
-                    platform_user_id=user.telegram_id,
-                    channel_id=channel_id,
-                    is_dm=channel_id is None,
-                    after_seq=accepted.after_seq,
-                    partial_reply=accepted.partial_reply,
-                ),
-                expect=accepted.seq,
-            )
-            reader = TurnReader(text, accepted.message_id, wait_for_work=False)
-            await follow(
-                client, self.api_url, accepted.conversation_id, reader, after=accepted.seq - 1
-            )
-        turn = reader.turn()
-        return BotReply(
-            text=turn.reply,
-            conversation_id=accepted.conversation_id,
-            error="reply_failed" if turn.outcome is ReplyOutcome.FAILED else None,
-        )
+        """Send one message through the bot, as the user types it into Telegram; returns once it is posted."""
+        await self.bot.send(user.telegram_id, text, channel_id)
+        session_key = BotService.build_session_key(_TELEGRAM, user.telegram_id, channel_id)
+        session = await bot_session_repository.get_by_session_key(session_key)
+        if session is None:
+            raise AssertionError(f"the bot posted {text!r} into no session ({session_key})")
+        return BotReply(conversation_id=session.conversation_id)
 
     async def stop_command(self, user: BotUser, *, channel_id: str | None = None) -> None:
-        """Send /stop the way the bot does: stop that chat's conversation, keeping its session."""
-        async with httpx.AsyncClient(base_url=self.api_url, timeout=30) as client:
-            response = await client.post(
-                "/api/v1/bot/stop",
-                json={
-                    "platform": _TELEGRAM,
-                    "platform_user_id": user.telegram_id,
-                    "channel_id": channel_id,
-                    "is_dm": channel_id is None,
-                },
-                headers=self._bot_headers(user.telegram_id),
-            )
-            if response.status_code != 200:
-                raise AssertionError(f"bot/stop answered {response.status_code}: {response.text}")
-
-    def _bot_headers(self, telegram_id: str) -> dict[str, str]:
-        return {
-            "X-Bot-API-Key": _BOT_KEY,
-            "X-Bot-Platform": _TELEGRAM,
-            "X-Bot-Platform-User-Id": telegram_id,
-        }
+        """Send /stop through the bot, as the user does: it stops that chat's conversation."""
+        await self.bot.send(user.telegram_id, "/stop", channel_id)
 
     async def ask_every_approval(self, user: BotUser) -> None:
         """Set the user's approvals to always ask, so a gated call waits on their word."""
@@ -416,7 +375,8 @@ class BrowserStack:
         quiet = 0
         while time.monotonic() < deadline:
             idle = await get_lock_holder(conversation_id) is None
-            quiet = quiet + 1 if idle and await self.observer.drained(conversation_id) else 0
+            drained = idle and await self.bot.drained(deadline - time.monotonic())
+            quiet = quiet + 1 if drained else 0
             if quiet >= 2:
                 return
             await asyncio.sleep(1.0)
