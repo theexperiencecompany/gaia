@@ -30,21 +30,21 @@ class TestListRecentForUser:
         )
 
 
-class TestLatestOnSite:
-    async def test_reads_this_users_newest_task_that_started_on_the_site(self) -> None:
+class TestLatestHandoffOn:
+    async def test_reads_this_users_newest_task_that_handed_over_on_the_domain(self) -> None:
         repo = BrowserTasksRepository()
         newest = object()
         with patch.object(repo, "_find", new=AsyncMock(return_value=[newest])) as find:
-            found = await repo.latest_on_site("user-1", "shopify.com")
+            found = await repo.latest_handoff_on("user-1", "shopify.com")
 
         assert found is newest
         find.assert_awaited_once_with(
-            {"user_id": "user-1", "start_site": "shopify.com"},
+            {"user_id": "user-1", "handoff_domain": "shopify.com"},
             sort=[("created_at", -1)],
             limit=1,
         )
 
-    async def test_a_site_with_no_task_yet_has_none(self) -> None:
+    async def test_a_domain_with_no_handoff_yet_has_none(self) -> None:
         repo = BrowserTasksRepository()
         with patch.object(repo, "_find", new=AsyncMock(return_value=[])):
-            assert await repo.latest_on_site("user-1", "shopify.com") is None
+            assert await repo.latest_handoff_on("user-1", "shopify.com") is None

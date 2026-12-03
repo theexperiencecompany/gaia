@@ -421,9 +421,17 @@ async def test_a_done_that_left_the_user_signed_out_is_asked_again_and_saves_not
     assert saves == []
 
 
+SHOPIFY_SIGN_IN = ScriptedStep(
+    actions=[],
+    url="https://accounts.shopify.com/lookup",
+    takeover=("Sign in to your Shopify admin.", "sign_in"),
+)
+
+
 async def _todo_run(world: JobWorld, todo_chat: str, order: str) -> Any:
-    """Run one scheduled todo's executor in its own chat, starting a browser task on the shop's admin."""
-    start = call("browser_task", {"task": f"review order {order}", "start_url": LOGIN_URL}, "b1")
+    """Run one scheduled todo's executor in its own chat; its browser task names the shop's admin, with no start page."""
+    task = f"Review order {order} in the admin at admin.shopify.com/store/indiquehair"
+    start = call("browser_task", {"task": task}, "b1")
     async with executor_graph([RETRIEVE, start, "Done."]) as graph:
         run = await run_graph(
             graph,
@@ -449,13 +457,13 @@ def _asks(world: JobWorld) -> int:
     )
 
 
-async def test_two_todos_on_a_site_waiting_on_the_user_ask_once_and_both_run_after_a_login(
+async def test_two_todos_naming_a_domain_waiting_on_the_user_ask_once_and_both_run_after_a_login(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Regression: todos kept starting the same Shopify run after each unanswered sign-in; the user is now asked once per site."""
+    """Regression: todos with no start page kept starting the same Shopify run after each unanswered sign-in; the user is now asked once per domain."""
     monkeypatch.setattr(settings, "BROWSER_USE_HANDOFF_TIMEOUT_SECONDS", 1)
 
-    async with browser_job_world(STREAM, steps=[SIGN_IN, BOOK_SIGNED_IN]) as world:
+    async with browser_job_world(STREAM, steps=[SHOPIFY_SIGN_IN, BOOK_SIGNED_IN]) as world:
         await _todo_run(world, "todo-chat-143623", "143623")
         held_back = await _todo_run(world, "todo-chat-144339", "144339")
         asks_while_blocked = _asks(world)
@@ -467,11 +475,12 @@ async def test_two_todos_on_a_site_waiting_on_the_user_ask_once_and_both_run_aft
 
     [blocked, *_] = world.history
     assert blocked.failure is BrowserRunFailure.HANDOFF_TIMEOUT
-    assert blocked.start_site == "example.test"
+    assert blocked.handoff_domain == "shopify.com"
+    assert world.enqueued[0].start_url is None
     assert asks_while_blocked == 1
     assert runs_while_blocked == 1
     assert held_back.result_for("browser_task") == browser_tool._BLOCKED_RERUN.format(
-        site="example.test"
+        site="shopify.com"
     )
     assert len(world.enqueued) == 3
 

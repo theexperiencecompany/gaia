@@ -78,10 +78,13 @@ async def _saved_profile_for(user_id: str, domain: str) -> BrowserProfileDocumen
     return None
 
 
-async def saved_login_at(user_id: str, domain: str) -> datetime | None:
-    """Return when the login a run on domain would load was last saved, or None when it has none."""
-    record = await _saved_profile_for(user_id, domain)
-    return None if record is None else record.updated_at
+async def last_login_saved_on(user_id: str, domain: str) -> datetime | None:
+    """Return when the user last saved a login on domain or any of its subdomains, or None when they have none."""
+    profiles = await browser_profile_repository.list_for_user(user_id)
+    return max(
+        (p.updated_at for p in profiles if p.updated_at and on_site(p.domain, domain)),
+        default=None,
+    )
 
 
 async def load_storage_state(user_id: str, domain: str | None) -> StorageState | None:

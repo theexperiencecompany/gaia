@@ -393,17 +393,17 @@ class JobWorld:
         self.history.append(kept)
         return kept
 
-    async def saved_login_at(self, user_id: str, domain: str) -> datetime | None:
+    async def last_login_saved_on(self, user_id: str, domain: str) -> datetime | None:
         """Return when the user's login was last saved, the one login this world holds."""
         return self.login_saved_at
 
-    async def latest_on_site(self, user_id: str, site: str) -> BrowserTaskDocument | None:
-        """Return the user's newest recorded run that started on site, as the repository answers it."""
+    async def latest_handoff_on(self, user_id: str, domain: str) -> BrowserTaskDocument | None:
+        """Return the user's newest recorded run that handed over on domain, as the repository answers it."""
         return next(
             (
                 doc
                 for doc in reversed(self.history)
-                if doc.user_id == user_id and doc.start_site == site
+                if doc.user_id == user_id and doc.handoff_domain == domain
             ),
             None,
         )
@@ -541,10 +541,10 @@ async def browser_job_world(
         patch("app.services.browser.job_runner.record_browser_task", world.record_browser_task),
         patch("app.services.browser.tasks.browser_task_repository.create", world.keep_task),
         patch(
-            "app.services.browser.tasks.browser_task_repository.latest_on_site",
-            world.latest_on_site,
+            "app.services.browser.tasks.browser_task_repository.latest_handoff_on",
+            world.latest_handoff_on,
         ),
-        patch("app.services.browser.tasks.saved_login_at", world.saved_login_at),
+        patch("app.services.browser.tasks.last_login_saved_on", world.last_login_saved_on),
         patch("app.services.browser.job_runner.capture", MagicMock()),
         patch("app.services.browser.agent_run.build_browser_tools", _tools_of(double)),
         patch(

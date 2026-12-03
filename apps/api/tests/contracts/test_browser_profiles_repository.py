@@ -170,19 +170,21 @@ class TestStoragePersistence:
         assert deleted == 1
         assert await storage_persistence.load_storage_state(user, "example.com") is None
 
-    async def test_saved_login_at_is_when_this_users_login_for_the_site_was_saved(
+    async def test_last_login_saved_on_reads_this_users_logins_on_the_domain_and_its_subdomains(
         self, repo, encryption_key
     ):
-        """A subdomain's run loads the parent domain's login, and only its own user's."""
+        """A sign-in saved under accounts.shopify.com frees shopify.com; another user's never does."""
         user = f"u-{uuid.uuid4().hex}"
-        await repo.upsert_storage_state_blob(user, "shopify.com", "blob")
-        saved = await repo.get_for_domain(user, "shopify.com")
+        await repo.upsert_storage_state_blob(user, "notshopify.com", "blob")
+        await repo.upsert_storage_state_blob(user, "accounts.shopify.com", "blob")
+        saved = await repo.get_for_domain(user, "accounts.shopify.com")
         assert saved is not None
+        assert saved.updated_at is not None
 
-        assert await storage_persistence.saved_login_at(user, "admin.shopify.com") == (
+        assert await storage_persistence.last_login_saved_on(user, "shopify.com") == (
             saved.updated_at
         )
-        assert saved.updated_at is not None
         assert (
-            await storage_persistence.saved_login_at(f"u-{uuid.uuid4().hex}", "shopify.com") is None
+            await storage_persistence.last_login_saved_on(f"u-{uuid.uuid4().hex}", "shopify.com")
+            is None
         )

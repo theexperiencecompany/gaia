@@ -471,7 +471,6 @@ def _install(
         result: BrowserResultSnapshot,
         *,
         actions: int,
-        failure: BrowserRunFailure | None = None,
         step_goals: list[str] | None = None,
         step_screenshots: list[str] | None = None,
     ) -> Any:
@@ -480,7 +479,6 @@ def _install(
                 "record": record,
                 "result": result,
                 "actions": actions,
-                "failure": failure,
                 "step_goals": step_goals,
                 "step_screenshots": step_screenshots,
             }
@@ -1303,9 +1301,7 @@ async def test_history_records_step_captions_and_uploaded_screenshots_in_order(
         task="book a table",
         session_id="sess-1",
         source="web",
-        start_url="https://resy.com",
     )
-    assert call["failure"] is None
     assert call["result"] == _result(BrowserSessionStatus.COMPLETED, True, "done", steps=4)
     assert call["step_goals"] == ["open", "", "submit", "done"]
     assert call["step_screenshots"] == ["https://cdn/1.png", "", "", "http://cdn/4.png"]
@@ -1349,7 +1345,7 @@ async def test_history_is_recorded_for_a_failed_run_too(
     out = await _run(h, _request(task="x"))
     assert h.record_calls[0]["result"].status == BrowserSessionStatus.FAILED
     # Kept on the record: a later unattended run reads why this one stopped.
-    assert h.record_calls[0]["failure"] is BrowserRunFailure.GOAL_NOT_ACHIEVED
+    assert h.record_calls[0]["record"].failure is BrowserRunFailure.GOAL_NOT_ACHIEVED
     assert out == _failed_message("blocked")
 
 
@@ -1415,6 +1411,45 @@ async def test_the_session_the_run_opened_is_logged_onto_the_wide_event(
 
     logged = [call.kwargs["browser"] for call in fake_log.set.call_args_list]
     assert {"session_id": "sess-1"} in logged
+
+
+async def test_the_record_names_the_domain_of_the_page_a_handoff_was_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An unattended run naming any shopify.com host is later held back on it, start page or not."""
+
+    async def body(h: Harness) -> BrowserResultSnapshot:
+        await h.request_handoff(HandoffRequest(reason="Solve the check"))
+        return _result(BrowserSessionStatus.FAILED, False, "blocked")
+
+    h = _install(monkeypatch, run_body=body)
+    monkeypatch.setattr(
+        host_client,
+        "get_session",
+        AsyncMock(return_value=MagicMock(url="https://accounts.shopify.com/lookup")),
+    )
+
+    await _run(h, _request(task="x"))
+
+    assert h.record_calls[0]["record"].handoff_domain == "shopify.com"
+
+
+async def test_a_handoff_whose_page_cannot_be_read_still_asks_and_holds_no_domain(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def body(h: Harness) -> BrowserResultSnapshot:
+        await h.request_handoff(HandoffRequest(reason="Solve the check"))
+        return _result(BrowserSessionStatus.COMPLETED, True, "done")
+
+    h = _install(monkeypatch, run_body=body)
+    monkeypatch.setattr(
+        host_client, "get_session", AsyncMock(side_effect=BrowserUnavailableError("503"))
+    )
+
+    await _run(h, _request(task="x"))
+
+    assert [c["status"] for c in h.cards if c["kind"] == "handoff"][0] == "pending"
+    assert h.record_calls[0]["record"].handoff_domain is None
 
 
 async def test_a_completed_login_takeover_marks_the_session_worth_saving(

@@ -213,7 +213,7 @@ async def browser_task(
         log.set_ns("browser", refused="private_target", private_host=host)
         return _PRIVATE_TARGET.format(host=host, address=address)
     blocked_site = (
-        await site_waiting_on_user(params.user_id, start_url) if params.unattended else None
+        await site_waiting_on_user(params.user_id, task, start_url) if params.unattended else None
     )
     if blocked_site is not None:
         log.set_ns("browser", refused="site_waiting_on_user", blocked_site=blocked_site)

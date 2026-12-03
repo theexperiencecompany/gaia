@@ -289,12 +289,12 @@ async def test_a_start_url_resolving_to_a_private_network_is_refused(
 
 def _site_waiting(
     monkeypatch: pytest.MonkeyPatch, site: str | None
-) -> list[tuple[str, str | None]]:
+) -> list[tuple[str, str, str | None]]:
     """Answer the waiting-site check with site, recording each question it was asked."""
-    asked: list[tuple[str, str | None]] = []
+    asked: list[tuple[str, str, str | None]] = []
 
-    async def _site_waiting_on_user(user_id: str, start_url: str | None) -> str | None:
-        asked.append((user_id, start_url))
+    async def _site_waiting_on_user(user_id: str, task: str, start_url: str | None) -> str | None:
+        asked.append((user_id, task, start_url))
         return site
 
     monkeypatch.setattr(tool_mod, "site_waiting_on_user", _site_waiting_on_user)
@@ -306,7 +306,7 @@ async def test_an_unattended_run_on_a_site_still_waiting_on_the_user_is_refused(
 ) -> None:
     """Regression: todos re-ran the same Shopify run after every unanswered sign-in; the user is asked once per site."""
     recorder = _install(monkeypatch)
-    asked = _site_waiting(monkeypatch, "admin.shopify.com")
+    asked = _site_waiting(monkeypatch, "shopify.com")
 
     async with captured_wide_event() as event:
         out = await _start(
@@ -317,12 +317,18 @@ async def test_an_unattended_run_on_a_site_still_waiting_on_the_user_is_refused(
             config=HEADLESS_CONFIG,
         )
 
-    assert asked == [("u1", "https://admin.shopify.com/store/indiquehair/orders/1")]
-    assert out == tool_mod._BLOCKED_RERUN.format(site="admin.shopify.com")
+    assert asked == [
+        (
+            "u1",
+            "Review order 143623 in the indiquehair Shopify admin",
+            "https://admin.shopify.com/store/indiquehair/orders/1",
+        )
+    ]
+    assert out == tool_mod._BLOCKED_RERUN.format(site="shopify.com")
     assert recorder.claims == []
     assert recorder.enqueued == []
     assert event["browser"]["refused"] == "site_waiting_on_user"
-    assert event["browser"]["blocked_site"] == "admin.shopify.com"
+    assert event["browser"]["blocked_site"] == "shopify.com"
 
 
 async def test_a_run_the_user_is_present_for_is_never_held_back_by_an_earlier_block(
@@ -330,7 +336,7 @@ async def test_a_run_the_user_is_present_for_is_never_held_back_by_an_earlier_bl
 ) -> None:
     """With the user in the turn a handoff gets answered, which is exactly what changed."""
     recorder = _install(monkeypatch)
-    asked = _site_waiting(monkeypatch, "admin.shopify.com")
+    asked = _site_waiting(monkeypatch, "shopify.com")
 
     await _start(
         {"task": "Review the order", "start_url": "https://admin.shopify.com/store/x/orders/1"},

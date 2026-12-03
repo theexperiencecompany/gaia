@@ -2,7 +2,15 @@
 
 import pytest
 
-from app.utils.sites import PLACEHOLDER, UserSites, host_of, on_site, site_of, written_hosts
+from app.utils.sites import (
+    PLACEHOLDER,
+    UserSites,
+    host_of,
+    on_site,
+    registrable_domain,
+    site_of,
+    written_hosts,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -84,6 +92,25 @@ def test_a_page_is_on_a_named_site_only_when_the_task_named_it(
 
 def test_a_task_that_names_no_site_names_none() -> None:
     assert UserSites("find a cheap flight", None, ()).named("https://flights.test/") is False
+
+
+@pytest.mark.parametrize(
+    ("host", "domain"),
+    [
+        ("accounts.shopify.com", "shopify.com"),
+        ("admin.shopify.com", "shopify.com"),
+        ("shop.example.co.uk", "example.co.uk"),
+        # github.io is a public suffix: each user's pages are their own domain.
+        ("ada.github.io", "ada.github.io"),
+        ("co.uk", None),
+        ("127.0.0.1", None),
+        ("localhost", None),
+    ],
+)
+def test_registrable_domain_is_one_label_under_the_public_suffix(
+    host: str, domain: str | None
+) -> None:
+    assert registrable_domain(host) == domain
 
 
 def test_written_hosts_reads_every_host_lowercased_in_order() -> None:
