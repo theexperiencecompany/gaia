@@ -14,13 +14,12 @@ from app.models.conversation_log_models import (
     SYNCED_KINDS,
     CommsPhase,
     Entry,
-    IntegrationNeeded,
     LoggedEntry,
     Rejected,
 )
 from app.services.conversation.reducer import reduce
 from tests.contracts.conftest import HeldFlushes
-from tests.unit.services.conversation.log_helpers import notice, user
+from tests.unit.services.conversation.log_helpers import notice, user, wait_met
 from tests.unit.services.conversation.test_conversation_log_contract import UID
 
 pytestmark = pytest.mark.usefixtures("entries_collection")
@@ -153,7 +152,7 @@ async def test_a_commit_on_a_head_with_no_state_does_not_land_once_state_appears
 async def test_an_unread_commit_marks_the_row_and_advances_its_sync_clock(
     conversation: str, raw_collection: Any, held: HeldFlushes
 ) -> None:
-    need = IntegrationNeeded(id="n1", integration_id="gmail", integration_name="Gmail")
+    need = wait_met("n1")
     assert need.kind not in SYNCED_KINDS
     before = await raw_collection.find_one({"conversation_id": conversation})
 
@@ -189,7 +188,7 @@ async def test_a_synced_entry_advances_the_sync_clock_without_marking_the_row_un
 async def test_a_quiet_commit_of_an_unsynced_entry_leaves_the_row_as_it_was(
     conversation: str, raw_collection: Any, held: HeldFlushes
 ) -> None:
-    need = IntegrationNeeded(id="n1", integration_id="gmail", integration_name="Gmail")
+    need = wait_met("n1")
     before = await raw_collection.find_one({"conversation_id": conversation})
 
     assert await _commit(conversation, need)

@@ -6,14 +6,15 @@ lifecycle across crawls is what these assert.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from app.browser_host.obscura_launch import LaunchedEngine
+from app.config.settings import settings
 from app.utils import crawl4ai_utils, crawl_obscura
+from shared.py.wide_events import log
 
 pytestmark = pytest.mark.unit
 
@@ -32,7 +33,7 @@ class _Engines:
         self.stopped: list[int] = []
         self.rss: dict[int, float] = {}
 
-    async def launch(self) -> LaunchedEngine:
+    async def launch(self, *, egress_proxy: str | None) -> LaunchedEngine:
         port = 9000 + len(self.launched)
         engine = LaunchedEngine(proc=cast(Any, _Proc(port)), port=port, ws_url=f"ws://{port}")
         self.launched.append(engine)
@@ -43,12 +44,12 @@ class _Engines:
 
 
 @pytest.fixture
-def engines(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Engines]:
+def engines(monkeypatch: pytest.MonkeyPatch) -> _Engines:
     fake = _Engines()
     monkeypatch.setattr(crawl_obscura, "launch_obscura", fake.launch)
     monkeypatch.setattr(crawl_obscura, "stop_process", fake.stop)
     monkeypatch.setattr(crawl_obscura, "process_tree_rss_mb", lambda pid: fake.rss.get(pid, 100.0))
-    monkeypatch.setattr(crawl_obscura.settings, "BROWSER_ENGINE_RECYCLE_MB", 1000)
+    monkeypatch.setattr(settings, "BROWSER_ENGINE_RECYCLE_MB", 1000)
     monkeypatch.setattr(crawl_obscura, "_current", None)
     monkeypatch.setattr(crawl_obscura, "_draining", set())
     return fake
@@ -75,7 +76,7 @@ async def test_a_bloated_engine_drains_its_crawls_while_a_fresh_one_takes_new_on
     engines: _Engines, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     warning = MagicMock()
-    monkeypatch.setattr(crawl_obscura.log, "warning", warning)
+    monkeypatch.setattr(log, "warning", warning)
     async with crawl_obscura.crawl_obscura():
         long_crawl = crawl_obscura.crawl_obscura()
         assert await long_crawl.__aenter__() == "http://127.0.0.1:9000"
@@ -97,7 +98,7 @@ async def test_a_bloated_engine_drains_its_crawls_while_a_fresh_one_takes_new_on
 async def test_an_engine_within_its_limit_or_unmeasured_keeps_serving(
     engines: _Engines, monkeypatch: pytest.MonkeyPatch, limit: int | None, rss: float | None
 ) -> None:
-    monkeypatch.setattr(crawl_obscura.settings, "BROWSER_ENGINE_RECYCLE_MB", limit)
+    monkeypatch.setattr(settings, "BROWSER_ENGINE_RECYCLE_MB", limit)
     monkeypatch.setattr(crawl_obscura, "process_tree_rss_mb", lambda pid: rss)
 
     async with crawl_obscura.crawl_obscura():

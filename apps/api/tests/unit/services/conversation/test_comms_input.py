@@ -6,7 +6,6 @@ from app.agents.core.interruption import INTERRUPTION_MARKER, INTERRUPTION_SOURC
 from app.constants.conversation import (
     ABSORBED_NOTE,
     BARGE_IN_NOTE,
-    INTEGRATION_CONNECTED_NOTE,
     LOG_SEQ,
     NOTICE_DELIVERED_NOTE,
     REACTION_NOTE,
@@ -18,7 +17,6 @@ from app.constants.conversation import (
 from app.models.chat_models import ReactionBy
 from app.models.conversation_log_models import (
     Batch,
-    IntegrationConnected,
     LoggedEntry,
     Reaction,
     Reply,
@@ -42,6 +40,7 @@ from tests.unit.services.conversation.log_helpers import (
     settled,
     stop,
     user,
+    wait_met,
 )
 
 
@@ -232,12 +231,12 @@ def test_a_works_report_and_its_reviews_note_read_as_two_paragraphs() -> None:
     assert message.content == WORK_DONE_NOTE.format(report="report\n\nthe review adds this")
 
 
-def test_a_connected_integration_tells_the_model_to_carry_on() -> None:
-    connected = IntegrationConnected(
-        id="ic1", integration_id="gmail", integration_name="Gmail", needed_id="in1"
+def test_a_met_wait_tells_the_model_what_the_user_did_and_how_long_ago_it_asked() -> None:
+    [note] = entry_messages(logged(4, wait_met("wm1")))
+    assert note.text.startswith(
+        "[The user just connected Gmail. You asked them to do this 1h0m ago"
     )
-    [note] = entry_messages(logged(4, connected))
-    assert note.content == INTEGRATION_CONNECTED_NOTE.format(integration="Gmail")
+    assert note.text.endswith("\nThe user did not type a message.]")
 
 
 def test_a_thread_holding_the_stops_own_marker_does_not_say_it_again() -> None:

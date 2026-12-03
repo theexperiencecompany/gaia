@@ -114,10 +114,7 @@ WORK_UNFINISHED_NOTE = (
 )
 # What a workflow turn asks, before its steps and trigger reframe it.
 WORKFLOW_RUN_REQUEST = "Execute workflow: {title}"
-INTEGRATION_CONNECTED_NOTE = (
-    "[The user just connected {integration}. Carry on with the work that was waiting on it; "
-    "the user did not type a message.]"
-)
+WAIT_MET_NOTE = "[{entry}\nThe user did not type a message.]"
 BARGE_IN_NOTE = (
     "[The user spoke over your reply and heard only this much of it: {heard}\n"
     "They did not hear the rest, so do not assume they know it.]"
@@ -185,8 +182,6 @@ APPROVAL_EXPIRY_GRACE = timedelta(minutes=5)
 APPROVAL_REGISTER_GRACE = timedelta(minutes=1)
 # How long a shutting-down process lets its running conversation steps finish.
 STEP_DRAIN_GRACE_SECONDS = 20.0
-# How far back a connect looks for work waiting on that integration.
-INTEGRATION_NEED_WINDOW = timedelta(days=1)
 
 # The WebSocket push a user's clients get after a change to a conversation's list row
 # (title, last activity, unread, star), so the conversation list re-syncs.
