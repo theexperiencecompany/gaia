@@ -92,6 +92,24 @@ async def test_the_next_run_is_told_the_work_was_stopped_and_what_to_do_instead(
     assert entries[-1][1] == "do gmail instead"
 
 
+async def test_a_decision_waiting_for_the_stopped_run_goes_with_it(
+    no_approvals: ApprovalSeams,
+) -> None:
+    """Regression for the s11 stop scenario: the yes's ticket outlived the stop and a new run redid the form."""
+    await seed_live_work(CONVERSATION)
+    inbox = ExecutorInbox(CONVERSATION)
+    await inbox.append("ticket", "APPROVAL_READY ap_1", continues=EXECUTOR_TASK)
+    await inbox.append("other-ticket", "APPROVAL_READY ap_2", continues="another-task")
+
+    work = await cancel_named_work(CONVERSATION, USER, [EXECUTOR_TASK], approval_ids=[])
+
+    left = [
+        entry.id for entry in await inbox.read() if entry.tag is not AgentTag.EXECUTOR_INTERRUPTED
+    ]
+    assert left == ["queued-task", "other-ticket"]
+    assert work.pending_task_ids == []
+
+
 async def test_approvals_close_even_when_no_run_holds_the_lock(
     pending_approvals: ApprovalSeams,
 ) -> None:

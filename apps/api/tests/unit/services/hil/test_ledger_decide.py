@@ -178,6 +178,18 @@ def logged_decisions() -> Iterator[dict[str, ApprovalDecided]]:
         yield decided
 
 
+@pytest.fixture(autouse=True)
+def stopped_after_deciding() -> Iterator[set[str]]:
+    """Serve which approvals a Stop logged after their decision covers; a test adds the ones the user stopped."""
+    stopped: set[str] = set()
+
+    async def _stopped(conversation_id: str, user_id: str, approval_id: str) -> bool:
+        return approval_id in stopped
+
+    with patch(f"{MODULE}.stopped_since_decided", new=AsyncMock(side_effect=_stopped)):
+        yield stopped
+
+
 def _row(**overrides: Any) -> MagicMock:
     row = MagicMock()
     row.approval_id = "ap_abc"
@@ -997,6 +1009,50 @@ class TestApproveResumesBackgroundOwner:
 
         deliver.assert_awaited_once_with(row, logged_decisions["ap_abc"])
         resume.assert_not_awaited()
+
+    async def test_a_yes_the_user_stopped_before_its_hand_off_wakes_nothing(
+        self, stopped_after_deciding: set[str]
+    ) -> None:
+        from app.services.hil import ledger_decide
+        from app.services.hil.ledger_decide import decide_ledger
+
+        stopped_after_deciding.add("ap_abc")
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=_repo(_row())),
+            patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()) as deliver,
+            patch.object(ledger_decide, "resume_owner_after_approval", new=AsyncMock()) as resume,
+        ):
+            outcome = await decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
+
+        assert outcome.committed is True
+        deliver.assert_not_awaited()
+        resume.assert_not_awaited()
+
+    async def test_a_ticket_whose_work_was_stopped_after_the_yes_runs_nothing(
+        self, stopped_after_deciding: set[str]
+    ) -> None:
+        from app.services.hil import ledger_decide
+        from app.services.hil.ledger_decide import redeem_approved
+
+        stopped_after_deciding.add("ap_abc")
+        repo = _repo(_row(outcome=ApprovalOutcome.APPROVED, action=None))
+        repo.claim_executing = AsyncMock(return_value=True)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+        ):
+            result = await redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="executor_conv-1",
+                run_config=RUN_CONFIG,
+            )
+
+        assert (result.ok, result.action) == (False, None)
+        assert "stopped" in result.detail
+        dispatch.assert_not_awaited()
+        repo.claim_executing.assert_not_awaited()
 
     async def test_deny_records_todo_skip_and_resumes_nothing(self) -> None:
         from app.services.hil import ledger_decide
