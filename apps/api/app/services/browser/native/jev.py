@@ -21,7 +21,7 @@ from app.services.browser.jev.tool import report, step_action
 from app.services.browser.llm import build_text_model
 from app.services.browser.native.actions import enter_submits
 from app.services.browser.native.cards import photograph, show_step
-from app.services.browser.native.irreversible import IrreversibleKind, classify_label
+from app.services.browser.native.irreversible import IrreversibleKind, classify_click
 from app.services.browser.native.live import NativeBrowser
 from shared.py.wide_events import log
 
@@ -32,8 +32,9 @@ _ENTER = "enter"
 def _withhold(browser: NativeBrowser) -> WithholdFn:
     async def withhold(action: PageAction) -> None:
         kind: IrreversibleKind | None = None
-        if action["kind"] == _CLICK:
-            kind = classify_label(action["label"])
+        if action["kind"] == _CLICK and "node" in action:
+            target = await browser.driver.jev_target(action["node"])
+            kind = classify_click(target) if target is not None else None
         elif action["kind"] == _ENTER:
             kind = await enter_submits(browser)
         if kind is not None:

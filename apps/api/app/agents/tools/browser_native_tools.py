@@ -13,6 +13,7 @@ from typing import Annotated
 
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import tool
+from pydantic import ValidationError
 
 from app.constants.browser_native import (
     BROWSER_CLOSED,
@@ -52,7 +53,6 @@ from app.templates.docstrings.browser_native_docs import (
     BROWSER_SNAPSHOT,
     BROWSER_SUBMIT,
 )
-from app.utils.url_safety import assert_safe_url_shape
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
 from shared.py.wide_events import log
@@ -89,11 +89,10 @@ async def browser_open(
     secrets: dict[str, BrowserTaskSecret] | None = None,
 ) -> str:
     try:
-        assert_safe_url_shape(url)
-    except ValueError as exc:
-        return UNSAFE_URL.format(url=url, error=exc)
-    given = {name: secret for name, secret in (secrets or {}).items() if secret.value}
-    browser, created = await open_browser(_owner(config), url, given)
+        opening = Navigate(action="navigate", url=url)
+    except ValidationError as exc:
+        return UNSAFE_URL.format(url=url, error=exc.errors()[0]["msg"])
+    browser, created = await open_browser(_owner(config), url, secrets or {})
     log.set(
         browser={
             "operation": "native_open",
@@ -104,7 +103,7 @@ async def browser_open(
     async with browser.lock:
         if created:
             cards.show_session(browser, task)
-        lines = await run_steps(browser, [Navigate(action="navigate", url=url)])
+        lines = await run_steps(browser, [opening])
         snapshot = await take_snapshot(browser)
         await browser.touch()
     return _answer(lines, browser, snapshot)

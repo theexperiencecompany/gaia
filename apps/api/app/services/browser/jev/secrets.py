@@ -79,6 +79,7 @@ class RunSecrets:
         self._secrets: dict[str, BrowserTaskSecret] = {}
         #: Values the run typed into a password field that the task never named a secret.
         self._typed: set[str] = set()
+        self._mask_typed = _masked(self._typed)
         self.add(secrets)
 
     def add(self, secrets: dict[str, BrowserTaskSecret]) -> None:
@@ -123,8 +124,8 @@ class RunSecrets:
         return secret.value
 
     def mask(self, text: str) -> str:
-        """Replace every secret value in text with its placeholder, for text a model reads."""
-        return self._mask(text)
+        """Replace every secret value in text with its placeholder (a typed password with the mask), for text a model reads."""
+        return self._mask_typed(self._mask(text))
 
     def excerpt(self, text: str, cut: bool) -> str:
         """Mask text that was cut at its end: a value the cut split leaves no prefix behind."""
@@ -147,6 +148,7 @@ class RunSecrets:
             return
         self._typed.add(typed)
         self._redact = _masked([*self._values.values(), *self._typed])
+        self._mask_typed = _masked(self._typed)
 
     def redact(self, text: str) -> str:
         """Replace every secret value and placeholder with the mask, for text a person reads."""

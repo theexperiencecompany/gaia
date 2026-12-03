@@ -250,8 +250,10 @@ def create_executor_middleware(
         # The executor is the tier that spawns, so enablement is not the caller's to choose.
         subagent=replace(subagent or SubagentStackOptions(), enabled=True),
         context=ContextOptions(
-            # A page snapshot is read whole; only the newest stays (BrowserSnapshotTrimMiddleware).
+            # A page snapshot is read whole and only the newest reaches the model
+            # (BrowserSnapshotTrimMiddleware), so neither compaction nor the fold count weighs them.
             compaction_excluded_tools=CODING_TOOL_NAMES | SPAWN_SUBAGENT_TOOL | SNAPSHOT_TOOLS,
+            summarization_excluded_tools=set(SNAPSHOT_TOOLS),
         ),
     )
     return [*stack, BrowserSnapshotTrimMiddleware()]

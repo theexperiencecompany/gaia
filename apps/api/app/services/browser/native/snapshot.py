@@ -3,7 +3,7 @@
 The numbers are Browser-Use's selector map (driver.PageRead.elements), so an
 action by number resolves the way its own agent's would. The whole snapshot sits
 between SNAPSHOT_MARKER tags: the executor's context keeps only the newest one
-(snapshot_trim.py).
+(agents/middleware/browser_snapshots.py).
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from app.services.browser.native.driver import PageRead
 from app.services.browser.native.live import NativeBrowser
 
 _TAB_TITLE_CHARS = 40
+_ESCAPED_END = SNAPSHOT_END_MARKER.replace("<", "&lt;")
 
 
 def _scroll_line(page: PageRead) -> str | None:
@@ -51,7 +52,6 @@ def render_snapshot(page: PageRead, secrets: RunSecrets) -> str:
     if len(elements) > BROWSER_NATIVE_ELEMENTS_MAX_CHARS:
         elements = elements[:BROWSER_NATIVE_ELEMENTS_MAX_CHARS] + "\n[more elements below: scroll]"
     lines = [
-        SNAPSHOT_MARKER,
         f"Title: {page.title}",
         f"URL: {page.url}",
         *(line for line in (_tabs_line(page), _scroll_line(page)) if line),
@@ -59,9 +59,10 @@ def render_snapshot(page: PageRead, secrets: RunSecrets) -> str:
         *_values_line(page),
         "Elements ([n] is the number to act on; indented lines belong to the element above):",
         elements or "(no interactive elements: the page may still be loading)",
-        SNAPSHOT_END_MARKER,
     ]
-    return secrets.mask("\n".join(lines))
+    # The page's own text never closes the tag: it stays data, and the trim stubs it whole.
+    body = "\n".join(lines).replace(SNAPSHOT_END_MARKER, _ESCAPED_END)
+    return secrets.mask(f"{SNAPSHOT_MARKER}\n{body}\n{SNAPSHOT_END_MARKER}")
 
 
 async def take_snapshot(browser: NativeBrowser) -> str:

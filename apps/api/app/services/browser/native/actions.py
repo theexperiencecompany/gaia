@@ -10,8 +10,6 @@ from __future__ import annotations
 
 from time import perf_counter
 
-from pydantic import BaseModel, TypeAdapter
-
 from app.constants.browser_native import (
     GUESSED_VALUES_HEADER,
     IRREVERSIBLE_REFUSED,
@@ -27,7 +25,6 @@ from app.services.browser.native.driver import PageElement
 from app.services.browser.native.irreversible import (
     IrreversibleKind,
     classify_click,
-    classify_label,
 )
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import (
@@ -39,42 +36,16 @@ from app.services.browser.native.steps import (
     step_index,
 )
 
-#: The key whose press submits the focused field's form.
-_ENTER = "Enter"
+#: The key whose press submits the focused field's form, as a casefolded key name.
+_ENTER = "enter"
 _PASSWORD_TYPE = "password"  # nosec B105 -- an <input> type, not a credential
 _RESULT_MAX_CHARS = 600
-# The focused field's form: its default button's label, and how many fields it has.
-_ENTER_TARGET_SCRIPT = """(() => {
-  const el = document.activeElement;
-  const form = el && el.form;
-  if (!form || el.tagName === 'TEXTAREA') return null;
-  const button = form.querySelector(
-    'button[type=submit], button:not([type]), input[type=submit], input[type=image]');
-  const label = button ? (button.innerText || button.value ||
-    button.getAttribute('aria-label') || '').trim() : '';
-  const fields = form.querySelectorAll('input:not([type=hidden]), select, textarea').length;
-  return {label, fields};
-})()"""
-#: A form this small (a search box, a code field) submits nothing final on Enter.
-_SHORT_FORM_FIELDS = 3
-
-
-class _EnterTarget(BaseModel):
-    label: str
-    fields: int
-
-
-_ENTER_TARGET: TypeAdapter[_EnterTarget | None] = TypeAdapter(_EnterTarget | None)
 
 
 async def enter_submits(browser: NativeBrowser) -> IrreversibleKind | None:
-    """Classify what Enter in the focused field would submit: its form's default button."""
-    target = _ENTER_TARGET.validate_python(await browser.driver.evaluate(_ENTER_TARGET_SCRIPT))
-    if target is None:
-        return None
-    if target.label:
-        return classify_label(target.label)
-    return IrreversibleKind.SUBMIT if target.fields > _SHORT_FORM_FIELDS else None
+    """Classify what Enter in the focused field would press: its form's default submit."""
+    target = await browser.driver.enter_target()
+    return classify_click(target) if target is not None else None
 
 
 async def _final_kind(
@@ -82,7 +53,7 @@ async def _final_kind(
 ) -> IrreversibleKind | None:
     if isinstance(step, Click) and element is not None:
         return classify_click(element)
-    if isinstance(step, Press) and _ENTER in step.keys:
+    if isinstance(step, Press) and _ENTER in step.keys.casefold():
         return await enter_submits(browser)
     return None
 

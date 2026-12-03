@@ -142,11 +142,6 @@ def _is_submit_control(element: PageElement) -> bool:
     return element.tag == BUTTON_TAG and element.input_type in ("", "submit")
 
 
-def classify_label(label: str) -> IrreversibleKind | None:
-    """Classify a submit control by its label alone, for Enter presses."""
-    return _label_kind(label)
-
-
 def _classify_click(element: PageElement) -> IrreversibleKind | None:
     kind = _label_kind(element.label)
     if element.tag == LINK_TAG:

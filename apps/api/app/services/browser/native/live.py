@@ -12,6 +12,7 @@ more than BROWSER_SESSION_LEASE_SECONDS.
 from __future__ import annotations
 
 import asyncio
+from collections import defaultdict
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 import time
@@ -105,6 +106,8 @@ class NativeBrowser:
 
 #: This process's live browsers, by conversation.
 _LIVE: dict[str, NativeBrowser] = {}
+#: One open at a time per conversation in this process.
+_OPENING: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
 def _host_session(record: NativeBrowserRecord) -> BrowserHostSession:
@@ -162,6 +165,14 @@ async def open_browser(
     owner: BrowserOwner, start_url: str, secrets: dict[str, BrowserTaskSecret]
 ) -> tuple[NativeBrowser, bool]:
     """Return the conversation's live browser, opening one seeded for start_url's site when none is; True when it was opened now."""
+    # Two opens in one model turn would otherwise both find none and open two contexts.
+    async with _OPENING[owner.conversation_id]:
+        return await _open(owner, start_url, secrets)
+
+
+async def _open(
+    owner: BrowserOwner, start_url: str, secrets: dict[str, BrowserTaskSecret]
+) -> tuple[NativeBrowser, bool]:
     browser = await attached_browser(owner)
     created = browser is None
     if browser is None:
@@ -230,8 +241,10 @@ async def _hold(browser: NativeBrowser) -> None:
 
 
 async def _release(browser: NativeBrowser) -> None:
-    await _drop(browser)
-    await release_host_session(browser.host, browser.owner.user_id)
+    try:
+        await _drop(browser)
+    finally:
+        await release_host_session(browser.host, browser.owner.user_id)
 
 
 async def _drop(browser: NativeBrowser) -> None:

@@ -49,8 +49,13 @@ async def save_record(conversation_id: str, record: NativeBrowserRecord) -> None
 
 
 async def load_record(conversation_id: str) -> NativeBrowserRecord | None:
-    """Return the conversation's live browser, or None when none is open or it went idle."""
-    return await redis_cache.get(_key(conversation_id), model=NativeBrowserRecord)
+    """Return the conversation's live browser, or None when none is open or it went idle.
+
+    Read off the client itself, so a Redis failure raises: read as "no record", it
+    released a healthy browser and opened a second one.
+    """
+    raw = await redis_cache.client.get(_key(conversation_id))
+    return None if raw is None else NativeBrowserRecord.model_validate_json(raw)
 
 
 async def delete_record(conversation_id: str) -> None:

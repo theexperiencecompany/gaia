@@ -558,7 +558,10 @@ class TestExecutorStackComposition:
                 excluded_tools={"handoff"},
                 tool_runtime_config=runtime,
             ),
-            "context": ContextOptions(compaction_excluded_tools=EXECUTOR_COMPACTION_EXCLUSIONS),
+            "context": ContextOptions(
+                compaction_excluded_tools=EXECUTOR_COMPACTION_EXCLUSIONS,
+                summarization_excluded_tools=set(SNAPSHOT_TOOLS),
+            ),
         }
 
 

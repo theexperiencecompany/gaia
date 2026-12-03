@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from typing import Annotated, ClassVar, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.utils.url_safety import assert_safe_url_shape
 
 _GUESSED = Field(
     default=False,
@@ -85,6 +87,13 @@ class Navigate(_Step):
     action: Literal["navigate"]
     url: str
     new_tab: bool = False
+
+    @field_validator("url")
+    @classmethod
+    def _public_http(cls, url: str) -> str:
+        """Refuse a non-http(s) or private address: the one gate for every page the executor opens."""
+        assert_safe_url_shape(url)
+        return url
 
 
 class SwitchTab(_Step):

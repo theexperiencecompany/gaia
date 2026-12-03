@@ -16,12 +16,12 @@ import tempfile
 
 from browser_use.browser.events import BrowserConnectedEvent, NavigationCompleteEvent
 from browser_use.browser.views import BrowserStateSummary
-from browser_use.dom.views import EnhancedDOMTreeNode, NodeType
 from browser_use.filesystem.file_system import FileSystem
+from cdp_use.cdp.dom.commands import ResolveNodeReturns
 from cdp_use.cdp.page.commands import CaptureScreenshotParameters, GetLayoutMetricsReturns
-from cdp_use.cdp.runtime.commands import EvaluateReturns
+from cdp_use.cdp.runtime.commands import CallFunctionOnReturns, EvaluateReturns
 from cdp_use.cdp.runtime.types import RemoteObject
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from app.constants.browser import BrowserEngine
 from app.constants.browser_native import BROWSER_NATIVE_SHOT_QUALITY, BROWSER_NATIVE_SHOT_WIDTH
@@ -32,19 +32,38 @@ from app.services.browser.jev.page import JevPage, WithholdFn
 from app.services.browser.llm import MeteredChatModel
 from app.services.browser.stalled_loads import StalledLoads
 
-_FORM_TAG = "form"
-_LABEL_TAG = "label"
-_TEXTAREA_TAG = "textarea"
-_SELECT_TAG = "select"
-_INPUT_TAG = "input"
-_NON_FIELD_INPUT_TYPES = frozenset({"hidden", "submit", "image", "button", "reset"})
-#: A form with one of these is more than a search box.
-_HEAVY_FIELD_INPUT_TYPES = frozenset({"email", "tel", "file"})
-#: Up to this many fields, a form with no heavy field is a short one (a search, a code).
-_SHORT_FORM_MAX_FIELDS = 3
-#: Attributes worth naming an otherwise-unlabelled control by, in the order a person would
-#: recognise it. `value` covers <input type="submit" value="Submit">.
-_LABEL_ATTRIBUTES = ("aria-label", "value", "title", "placeholder", "alt", "name", "id")
+# One in-page reading of an element for a click by number, a Jev click and an Enter press.
+# A form is substantial with a textarea, an email/tel/file field, or more than 3 fields.
+_FACTS = """const facts = (e) => {
+  if (!e) return null;
+  const text = el => ((el && (el.innerText || el.textContent)) || '').trim();
+  const type = (e.getAttribute('type') || '').toLowerCase();
+  const form = e.form || e.closest('form');
+  const fields = form ? [...form.querySelectorAll('input, select, textarea')].filter(f =>
+    !['hidden', 'submit', 'image', 'button', 'reset'].includes((f.getAttribute('type') || '').toLowerCase())) : [];
+  const heavy = fields.some(f => f.tagName === 'TEXTAREA' ||
+    ['email', 'tel', 'file'].includes((f.getAttribute('type') || '').toLowerCase()));
+  return {
+    tag: e.tagName.toLowerCase(),
+    input_type: type,
+    role: (e.getAttribute('role') || '').toLowerCase(),
+    label: (e.getAttribute('aria-label') || text(e) || e.value || e.title || '').trim(),
+    toggle_texts: [e.getAttribute('aria-label'), ...[...(e.labels || [])].map(text),
+      text(e.closest('label'))].filter(Boolean),
+    in_form: !!form,
+    substantial_form: !!form && (heavy || fields.length > 3),
+  };
+};"""
+_ELEMENT_FACTS_FUNCTION = f"function() {{ {_FACTS} return facts(this); }}"
+# Enter in a field submits its form through the form's default button; a textarea takes the newline.
+_ENTER_TARGET_SCRIPT = f"""(() => {{ {_FACTS}
+  const field = document.activeElement;
+  if (!field || !field.form || field.tagName === 'TEXTAREA') return null;
+  const button = field.form.querySelector(
+    'button[type=submit], button:not([type]), input[type=submit], input[type=image]');
+  return {{...facts(field), tag: 'button', input_type: 'submit', role: '', toggle_texts: [],
+    label: button ? facts(button).label : ''}};
+}})()"""
 _FILES_PREFIX = "gaia-native-browser-"
 #: How much of one field's value a snapshot shows.
 _FIELD_VALUE_CHARS = 80
@@ -68,9 +87,10 @@ _FIELD_VALUES_SCRIPT = f"""(() => {{
 _TAB_ID_CHARS = 4
 
 
-@dataclass(frozen=True)
-class PageElement:
-    """One numbered element of the latest snapshot, as the irreversibility rules read it."""
+class PageElement(BaseModel):
+    """One element as the irreversibility rules read it, from the page itself (_FACTS)."""
+
+    model_config = ConfigDict(frozen=True)
 
     tag: str
     #: Lower-cased type attribute ("" when absent).
@@ -78,12 +98,14 @@ class PageElement:
     #: Lower-cased role attribute ("" when absent).
     role: str
     label: str
-    #: The texts that may label a checkbox or switch: its aria-label and name, an enclosing
-    #: <label>, a sibling <label> for it.
+    #: The texts that may label a checkbox or switch: its aria-label, its <label>s.
     toggle_texts: tuple[str, ...]
-    #: Whether it sits in a form, and whether that form is more than a short one (a search box).
     in_form: bool
+    #: Whether its form is more than a short one (a search box, a code field).
     substantial_form: bool
+
+
+_PAGE_ELEMENT: TypeAdapter[PageElement | None] = TypeAdapter(PageElement | None)
 
 
 @dataclass(frozen=True)
@@ -123,83 +145,6 @@ class PageRead:
 class ActionOutcome:
     error: str | None
     content: str | None
-
-
-def element_label(node: EnhancedDOMTreeNode) -> str | None:
-    """Return the element's accessible name, else its visible text, else a labelling attribute, else its tag."""
-    candidates = [
-        node.ax_node.name if node.ax_node else None,
-        node.get_meaningful_text_for_llm(),
-        *(node.attributes.get(attr) for attr in _LABEL_ATTRIBUTES),
-    ]
-    for candidate in candidates:
-        text = (candidate or "").strip()
-        if text:
-            return text
-    return node.node_name.strip().lower() or None
-
-
-def _attribute(node: EnhancedDOMTreeNode, name: str) -> str:
-    return (node.attributes.get(name) or "").lower()
-
-
-def _descendants(node: EnhancedDOMTreeNode) -> list[EnhancedDOMTreeNode]:
-    found: list[EnhancedDOMTreeNode] = []
-    for child in node.children_and_shadow_roots:
-        found.append(child)
-        found.extend(_descendants(child))
-    return found
-
-
-def _ancestor(node: EnhancedDOMTreeNode, tag: str) -> EnhancedDOMTreeNode | None:
-    ancestor = node.parent_node
-    while ancestor is not None and ancestor.tag_name != tag:
-        ancestor = ancestor.parent_node
-    return ancestor
-
-
-def _is_substantial(form: EnhancedDOMTreeNode) -> bool:
-    fields = 0
-    for element in _descendants(form):
-        if element.node_type != NodeType.ELEMENT_NODE:
-            continue
-        kind = _attribute(element, "type")
-        is_input = element.tag_name == _INPUT_TAG
-        if element.tag_name == _TEXTAREA_TAG or (is_input and kind in _HEAVY_FIELD_INPUT_TYPES):
-            return True
-        if element.tag_name == _SELECT_TAG or (is_input and kind not in _NON_FIELD_INPUT_TYPES):
-            fields += 1
-    return fields > _SHORT_FORM_MAX_FIELDS
-
-
-def _toggle_texts(node: EnhancedDOMTreeNode) -> tuple[str, ...]:
-    texts = [node.attributes.get("aria-label") or ""]
-    if node.ax_node is not None and node.ax_node.name:
-        texts.append(node.ax_node.name)
-    if (label := _ancestor(node, _LABEL_TAG)) is not None:
-        texts.append(label.get_all_children_text())
-    if node.parent_node is not None:
-        own_id = node.attributes.get("id")
-        texts.extend(
-            sibling.get_all_children_text()
-            for sibling in node.parent_node.children_and_shadow_roots
-            if sibling.tag_name == _LABEL_TAG and sibling.attributes.get("for") in (None, own_id)
-        )
-    return tuple(text for text in texts if text)
-
-
-def page_element(node: EnhancedDOMTreeNode) -> PageElement:
-    """Read the element and its page context into GAIA's shape."""
-    form = _ancestor(node, _FORM_TAG)
-    return PageElement(
-        tag=node.tag_name,
-        input_type=_attribute(node, "type"),
-        role=_attribute(node, "role"),
-        label=element_label(node) or "",
-        toggle_texts=_toggle_texts(node),
-        in_form=form is not None,
-        substantial_form=form is not None and _is_substantial(form),
-    )
 
 
 def _page_read(state: BrowserStateSummary, field_values: list[FieldValue]) -> PageRead:
@@ -259,8 +204,33 @@ class PageDriver:
         return _page_read(state, values)
 
     async def element(self, index: int) -> PageElement | None:
+        """Read element [index] of the latest read off the page; None when the read has no such number."""
         node = await self._session.get_element_by_index(index)
-        return page_element(node) if node is not None else None
+        if node is None:
+            return None
+        cdp = await self._session.get_or_create_cdp_session(target_id=node.target_id, focus=False)
+        resolved: ResolveNodeReturns = await cdp.cdp_client.send.DOM.resolveNode(
+            params={"backendNodeId": node.backend_node_id}, session_id=cdp.session_id
+        )
+        reply: CallFunctionOnReturns = await cdp.cdp_client.send.Runtime.callFunctionOn(
+            params={
+                "functionDeclaration": _ELEMENT_FACTS_FUNCTION,
+                "objectId": resolved["object"]["objectId"],
+                "returnByValue": True,
+            },
+            session_id=cdp.session_id,
+        )
+        return _PAGE_ELEMENT.validate_python(reply["result"].get("value"))
+
+    async def enter_target(self) -> PageElement | None:
+        """Read what Enter in the focused field would press: its form's default submit; None outside a form."""
+        return _PAGE_ELEMENT.validate_python(await self.evaluate(_ENTER_TARGET_SCRIPT))
+
+    async def jev_target(self, node: int) -> PageElement | None:
+        """Read the element Jev's own snapshot numbered node."""
+        # Jev's own snapshot keeps the elements it numbered in window.__jevFast.nodes (jev/snapshot.js).
+        script = "(() => { " + _FACTS + f" return facts(window.__jevFast?.nodes.get({node})); }})()"
+        return _PAGE_ELEMENT.validate_python(await self.evaluate(script))
 
     async def act(
         self,
