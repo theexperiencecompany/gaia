@@ -166,9 +166,10 @@ def native_browser(
     owner: BrowserOwner | None = None,
     secrets: RunSecrets | None = None,
 ) -> NativeBrowser:
+    owner = owner or BrowserOwner(user_id="u1", conversation_id="c1")
     return NativeBrowser(
-        owner=owner or BrowserOwner(user_id="u1", conversation_id="c1"),
-        record=record(),
+        owner=owner,
+        record=record(user_id=owner.user_id),
         driver=cast(PageDriver, driver or FakeDriver()),
         secrets=secrets or RunSecrets({}),
     )

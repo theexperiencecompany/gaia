@@ -2,9 +2,10 @@
 
 browser_handoff only shows the card and records the handoff on the browser's
 record: the executor's run then ends with an ask, and the browser waits on the
-user as long as an ask may (store.py). Their Done on the card, or a reply in
-chat, starts a normal executor run on the same browser; a Stop on the card is a
-Stop of the conversation, which releases it. A sign-in the user finishes is
+user as long as an ask may (store.py). Their Done on the card settles it here,
+a reply in chat when the run it starts reaches the browser (live.py); either
+way a normal executor run carries on on the same browser. A Stop on the card is
+a Stop of the conversation, which releases it. A sign-in the user finishes is
 saved for that site when the browser is released.
 """
 
@@ -14,7 +15,6 @@ import uuid
 
 from app.config.settings import settings
 from app.constants.browser import (
-    HANDOFF_DECISION_STATUS,
     HandoffDecision,
     HandoffMode,
     HandoffStatus,
@@ -60,7 +60,7 @@ async def hand_over(
         owner.source is not None and SourceCategory.from_source(owner.source) is SourceCategory.BOT
     )
     browser.record.handoff = PendingHandoff(
-        handoff_id=handoff_id, category=category, mode=mode, url=url
+        handoff_id=handoff_id, category=category, mode=mode, url=url, asked_by=owner.stream_id
     )
     await browser.touch()
     show_handoff(
@@ -90,15 +90,8 @@ async def settle_handoff(
     """Settle the browser's waiting handoff with decision; None when the browser no longer waits on it."""
 
     def settle(record: NativeBrowserRecord) -> HandoffStatus | None:
-        handoff = record.handoff
-        if handoff is None or handoff.handoff_id != handoff_id:
+        if record.handoff is None or record.handoff.handoff_id != handoff_id:
             return None
-        if (
-            decision is HandoffDecision.CONTINUE
-            and handoff.category is SensitiveCategory.CREDENTIALS
-        ):
-            record.host.mark_authenticated(handoff.url)
-        record.handoff = None
-        return HANDOFF_DECISION_STATUS[decision]
+        return record.settle_handoff(decision)
 
     return await update_record(conversation_id, settle)

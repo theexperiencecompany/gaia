@@ -17,7 +17,13 @@ import time
 from pydantic import BaseModel, Field
 from redis.exceptions import WatchError
 
-from app.constants.browser import HandoffMode, SensitiveCategory
+from app.constants.browser import (
+    HANDOFF_DECISION_STATUS,
+    HandoffDecision,
+    HandoffMode,
+    HandoffStatus,
+    SensitiveCategory,
+)
 from app.constants.browser_native import (
     BROWSER_NATIVE_AWAIT_USER_SECONDS,
     BROWSER_NATIVE_IDLE_SECONDS,
@@ -41,6 +47,8 @@ class PendingHandoff(BaseModel):
     mode: HandoffMode
     #: The page it was handed over on, whose site a finished sign-in is saved under.
     url: str
+    #: The executor run that asked; any later run reaching the browser acts on the user's answer.
+    asked_by: str | None = None
 
 
 class NativeBrowserRecord(BaseModel):
@@ -71,6 +79,19 @@ class NativeBrowserRecord(BaseModel):
     handoff: PendingHandoff | None = None
     #: The executor's run ended waiting on the user (an ask or an approval).
     awaiting_user: bool = False
+
+    def settle_handoff(self, decision: HandoffDecision) -> HandoffStatus:
+        """Clear the waiting hand-off as the user decided; a sign-in they carried on from is saved for its site on release."""
+        handoff = self.handoff
+        if handoff is None:
+            raise ValueError("No hand-off waits on the user to settle.")
+        if (
+            decision is HandoffDecision.CONTINUE
+            and handoff.category is SensitiveCategory.CREDENTIALS
+        ):
+            self.host.mark_authenticated(handoff.url)
+        self.handoff = None
+        return HANDOFF_DECISION_STATUS[decision]
 
     def waiting_on_user(self) -> bool:
         """Whether the executor waits on the user's word: an ask, an approval, a handoff."""
