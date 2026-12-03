@@ -601,7 +601,7 @@ class TestPerformCardAction:
             ),
             patch(
                 "app.services.bot.card_actions.send_draft",
-                new=AsyncMock(return_value=SimpleNamespace(successful=False, error="smtp down")),
+                new=AsyncMock(return_value=GmailToolResult(successful=False, error="smtp down")),
             ),
         ):
             res = await perform_card_action("tok-send", _UID, ConversationSource.TELEGRAM)
@@ -629,7 +629,7 @@ class TestPerformCardAction:
             ),
             patch(
                 "app.services.bot.card_actions.send_draft",
-                new=AsyncMock(return_value=SimpleNamespace(successful=False, error="smtp down")),
+                new=AsyncMock(return_value=GmailToolResult(successful=False, error="smtp down")),
             ),
             patch(
                 "app.services.bot.card_actions.load_card",
@@ -654,6 +654,57 @@ class TestPerformCardAction:
             state_override=None,
         )
         store.assert_awaited_once_with("card-2", unrestorable.card)
+
+    async def test_a_send_that_may_have_gone_out_keeps_the_button_spent(self) -> None:
+        action = SendEmailCardAction(
+            kind=CardActionKind.SEND_EMAIL,
+            to=["vee@vc.com"],
+            subject_line="Deck",
+            body="Hi",
+            draft_id="d-1",
+            user_id=_UID,
+            conversation_id="c1",
+            card_id="card-2",
+            subject="x",
+        )
+        stored_card = BotCardEntry(
+            tool_name="email_compose_data",
+            data=[{"to": ["vee@vc.com"], BOT_ACTIONS_KEY: {"send": "tok-send"}}],
+        )
+        with (
+            patch(
+                "app.services.bot.card_actions.load_card_action", new=AsyncMock(return_value=action)
+            ),
+            patch(
+                "app.services.bot.card_actions.claim_card_action",
+                new=AsyncMock(return_value=(action, 420)),
+            ),
+            patch("app.services.bot.card_actions.restore_card_action", new=AsyncMock()) as restore,
+            patch(
+                "app.services.bot.card_actions.send_draft",
+                new=AsyncMock(
+                    return_value=GmailToolResult(
+                        successful=False, error="read timeout", outcome_unknown=True
+                    )
+                ),
+            ),
+            patch(
+                "app.services.bot.card_actions.load_card", new=AsyncMock(return_value=stored_card)
+            ),
+            patch("app.services.bot.card_actions.store_card", new=AsyncMock()) as store,
+        ):
+            res = await perform_card_action("tok-send", _UID, ConversationSource.TELEGRAM)
+
+        restore.assert_not_awaited()
+        assert res.outcome is BotCardActionOutcome.FAILED
+        assert res.message == (
+            "Couldn't confirm the email was sent. Check your Sent folder before sending it again."
+        )
+        assert res.card == BotCardEntry(
+            tool_name="email_compose_data",
+            data=[{"to": ["vee@vc.com"], BOT_TAPPED_KEY: "tok-send"}],
+        )
+        store.assert_awaited_once_with("card-2", res.card)
 
     async def test_send_claim_checks_kind_ownership_and_restores_on_exception(self) -> None:
         action = SendEmailCardAction(
@@ -727,7 +778,7 @@ class TestPerformCardAction:
             ) as claim,
             patch(
                 "app.services.bot.card_actions.send_draft",
-                new=AsyncMock(return_value=SimpleNamespace(successful=True, error=None)),
+                new=AsyncMock(return_value=GmailToolResult(successful=True, error=None)),
             ) as draft_send_mock,
             patch("app.services.bot.card_actions.restore_card_action", new=AsyncMock()) as restore,
             patch(

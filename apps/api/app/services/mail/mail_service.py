@@ -71,12 +71,10 @@ async def invoke_gmail_tool(
     different argument set, and Composio validates it against the tool's own schema.
     use_schema_modifier is passed through to get_gmail_tool.
     """
+    tool = get_gmail_tool(tool_name, user_id, use_schema_modifier=use_schema_modifier)
+    if not tool:
+        return GmailToolResult(error=f"Tool {tool_name} not found", successful=False)
     try:
-        tool = get_gmail_tool(tool_name, user_id, use_schema_modifier=use_schema_modifier)
-
-        if not tool:
-            return GmailToolResult(error=f"Tool {tool_name} not found", successful=False)
-
         result = await invoke_tool(tool, parameters)
         # A tool's output is typed Any (arbitrary tool output); this is the
         # provider boundary, so validate Composio's response before it travels on.
@@ -89,7 +87,7 @@ async def invoke_gmail_tool(
             error=str(e),
             error_type=type(e).__name__,
         )
-        return GmailToolResult(error=str(e), successful=False)
+        return GmailToolResult(error=str(e), successful=False, outcome_unknown=True)
 
 
 def _process_attachments(attachments: list[UploadFile], tool_name: str) -> list[ComposioAttachment]:
@@ -288,7 +286,7 @@ async def send_draft(user_id: str, draft_id: str) -> GmailToolResult:
             return result
         log.error(f"{LogTag.MAIL} Error from GMAIL_SEND_DRAFT", error=result.error)
         log.set_ns("mail", success=False)
-        return GmailToolResult(error=result.error, successful=False)
+        return result
 
     except Exception as error:
         log.error(

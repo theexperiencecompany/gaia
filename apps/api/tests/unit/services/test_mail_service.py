@@ -149,6 +149,7 @@ class TestInvokeGmailTool:
         result = await invoke_gmail_tool(USER_ID, "GMAIL_NONEXISTENT", {})
 
         assert result.successful is False
+        assert result.outcome_unknown is False
         assert result.error is not None
         assert "GMAIL_NONEXISTENT" in result.error
 
@@ -160,8 +161,19 @@ class TestInvokeGmailTool:
         result = await invoke_gmail_tool(USER_ID, "GMAIL_SEND_EMAIL", {})
 
         assert result.successful is False
+        assert result.outcome_unknown is True
         assert result.error is not None
         assert "network timeout" in result.error
+
+    async def test_a_failure_gmail_reported_is_a_known_outcome(self, mock_composio_service):
+        fake_tool = AsyncMock()
+        fake_tool.ainvoke = AsyncMock(return_value={"successful": False, "error": "bad address"})
+        mock_composio_service.get_tool.return_value = fake_tool
+
+        result = await invoke_gmail_tool(USER_ID, "GMAIL_SEND_EMAIL", {})
+
+        assert result.successful is False
+        assert result.outcome_unknown is False
 
 
 # ---------------------------------------------------------------------------
@@ -654,6 +666,16 @@ class TestSendDraft:
         result = await send_draft(USER_ID, "draft1")
 
         assert result.successful is False
+
+    async def test_an_unknown_outcome_reaches_the_caller(self, mock_invoke_gmail_tool):
+        mock_invoke_gmail_tool.return_value = GmailToolResult(
+            successful=False, error="timeout", outcome_unknown=True
+        )
+
+        result = await send_draft(USER_ID, "draft1")
+
+        assert result.successful is False
+        assert result.outcome_unknown is True
 
 
 class TestSendEmailParamPins:

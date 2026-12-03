@@ -13,6 +13,7 @@ from pydantic import JsonValue
 
 from app.constants.chat import ConversationSource
 from app.constants.log_tags import LogTag
+from app.models.mail_models import GmailToolResult
 from app.schemas.bot_cards import BotCardActionOutcome, BotCardActionResult, BotCardEntry
 from app.schemas.hil_schemas import ApprovalDecisionRequest
 from app.services.bot.card_action_store import (
@@ -73,29 +74,43 @@ async def perform_card_action(
 
 
 async def _perform_send_email(action_id: str, expected: SendEmailCardAction) -> BotCardActionResult:
-    """Claim the send token atomically before sending, restoring it if sending fails."""
+    """Claim the send token before sending; restore it only when the send provably did not happen."""
     claimed, ttl = await claim_card_action(action_id)
     if not isinstance(claimed, SendEmailCardAction) or claimed.user_id != expected.user_id:
         log.set_ns("bot_card_action", outcome=BotCardActionOutcome.EXPIRED.value)
         return _EXPIRED
     try:
-        result = await _send_email(claimed)
+        sent = await _send_email(claimed)
     except Exception:
         await restore_card_action(action_id, claimed, ttl)
         raise
-    log.set_ns("bot_card_action", outcome=result.outcome.value)
-    if result.outcome is BotCardActionOutcome.FAILED:
-        restored = await restore_card_action(action_id, claimed, ttl)
-        if not restored:
-            card = await _settle_stored_card(claimed, action_id, BotCardActionOutcome.EXPIRED)
-            return BotCardActionResult(
-                outcome=BotCardActionOutcome.FAILED,
-                message="Couldn't send the email. Send it from GAIA instead.",
-                card=card,
-            )
-        return result
-    card = await _settle_stored_card(claimed, action_id, result.outcome)
-    return result.model_copy(update={"card": card})
+    if sent.successful:
+        log.set_ns("bot_card_action", outcome=BotCardActionOutcome.DONE.value)
+        card = await _settle_stored_card(claimed, action_id, BotCardActionOutcome.DONE)
+        return BotCardActionResult(
+            outcome=BotCardActionOutcome.DONE,
+            message=f"Email sent to {', '.join(claimed.to)}.",
+            card=card,
+        )
+    log.warning(
+        f"{LogTag.MAIL} Bot card email send failed",
+        error=sent.error,
+        outcome_unknown=sent.outcome_unknown,
+    )
+    log.set_ns("bot_card_action", outcome=BotCardActionOutcome.FAILED.value)
+    if sent.outcome_unknown:
+        message = (
+            "Couldn't confirm the email was sent. Check your Sent folder before sending it again."
+        )
+    elif await restore_card_action(action_id, claimed, ttl):
+        return BotCardActionResult(
+            outcome=BotCardActionOutcome.FAILED,
+            message="Couldn't send the email. Try again, or send it from GAIA.",
+        )
+    else:
+        message = "Couldn't send the email. Send it from GAIA instead."
+    card = await _settle_stored_card(claimed, action_id, BotCardActionOutcome.EXPIRED)
+    return BotCardActionResult(outcome=BotCardActionOutcome.FAILED, message=message, card=card)
 
 
 async def _settle_stored_card(
@@ -156,28 +171,18 @@ async def _decide_approval(
     )
 
 
-async def _send_email(action: SendEmailCardAction) -> BotCardActionResult:
+async def _send_email(action: SendEmailCardAction) -> GmailToolResult:
     if action.draft_id:
-        result = await send_draft(user_id=action.user_id, draft_id=action.draft_id)
-    else:
-        result = await send_email(
-            user_id=action.user_id,
-            to=action.to[0],
-            content=EmailContent(
-                subject=action.subject_line,
-                body=action.body,
-                extra_recipients=action.to[1:],
-                cc_list=action.cc,
-                bcc_list=action.bcc,
-            ),
-            thread_id=action.thread_id,
-        )
-    if not result.successful:
-        log.warning(f"{LogTag.MAIL} Bot card email send failed", error=result.error)
-        return BotCardActionResult(
-            outcome=BotCardActionOutcome.FAILED,
-            message="Couldn't send the email. Try again, or send it from GAIA.",
-        )
-    return BotCardActionResult(
-        outcome=BotCardActionOutcome.DONE, message=f"Email sent to {', '.join(action.to)}."
+        return await send_draft(user_id=action.user_id, draft_id=action.draft_id)
+    return await send_email(
+        user_id=action.user_id,
+        to=action.to[0],
+        content=EmailContent(
+            subject=action.subject_line,
+            body=action.body,
+            extra_recipients=action.to[1:],
+            cc_list=action.cc,
+            bcc_list=action.bcc,
+        ),
+        thread_id=action.thread_id,
     )
