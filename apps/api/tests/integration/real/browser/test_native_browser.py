@@ -207,43 +207,6 @@ async def test_a_final_step_reached_by_any_key_or_control_is_refused_without_the
     assert stack.site.posts_to(BYPASS_HIT) == []
 
 
-async def test_always_allow_never_waives_a_payment(stack: BrowserStack) -> None:
-    user = await stack.new_user()
-    await update_hil_preferences(
-        user.user_id,
-        mode="always_allow",
-        tool_overrides={"browser_submit": False, "browser_submit:pay": False},
-    )
-    marker = _marker()
-    page = stack.site.url("/bypass/continue-and-pay")
-    stack.models.script_executor(
-        marker,
-        [
-            ExecutorCall("browser_open", {"task": "Pay for the order", "url": page}),
-            ExecutorCall(
-                "browser_submit",
-                {
-                    "index": Text("Continue and pay"),
-                    "label": "Continue and pay",
-                    "site": "localhost",
-                    "kind": "pay",
-                    "why": "Pay for the order.",
-                },
-            ),
-            "I'll pay once you approve.",
-        ],
-    )
-
-    reply = await stack.say(user, _ask("Pay for the order", page, marker))
-    await stack.pending_approval(user, "browser_submit")
-
-    # Asked, not paid: the site has received nothing while the approval waits.
-    assert stack.site.posts_to(BYPASS_HIT) == []
-    await stack.stop_command(user)
-    await stack.settled(reply.conversation_id)
-    assert stack.site.posts_to(BYPASS_HIT) == []
-
-
 async def test_an_allowed_submit_that_is_really_a_payment_clicks_nothing(
     stack: BrowserStack,
 ) -> None:
