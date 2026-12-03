@@ -89,6 +89,17 @@ class _PreambleHold:
         return phases, worded
 
 
+def _named(chunk: ChatGenerationChunk, response_id: str | None) -> str | None:
+    """Give chunk its response's id, which only the stream's first chunk carries; return that id.
+
+    The merged message takes the response's id, so a stream driver holding text by chunk id
+    has to see that id on every chunk to meet the text again at the message's end.
+    """
+    if chunk.message.id is None:
+        chunk.message.id = response_id
+    return chunk.message.id
+
+
 def _without_replaced_preamble(result: ChatResult) -> ChatResult:
     """Drop each generation's commentary text when a worded final answer in the same message replaces it."""
     for generation in result.generations:
@@ -135,10 +146,12 @@ class ChatOpenAIDirect(ChatOpenAI):
         **kwargs: object,
     ) -> Iterator[ChatGenerationChunk]:
         hold = _PreambleHold()
+        response_id: str | None = None
         # Equivalent under mutation: langchain-core never passes run_manager here, it fires callbacks.
         for chunk in super()._stream(  # pragma: no mutate
             messages, stop=stop, run_manager=run_manager, **kwargs
         ):
+            response_id = _named(chunk, response_id)
             yield from hold.take(chunk)
         yield from hold.release()
 
@@ -150,10 +163,12 @@ class ChatOpenAIDirect(ChatOpenAI):
         **kwargs: object,
     ) -> AsyncIterator[ChatGenerationChunk]:
         hold = _PreambleHold()
+        response_id: str | None = None
         # Equivalent under mutation: langchain-core never passes run_manager here, it fires callbacks.
         async for chunk in super()._astream(  # pragma: no mutate
             messages, stop=stop, run_manager=run_manager, **kwargs
         ):
+            response_id = _named(chunk, response_id)
             for ready in hold.take(chunk):
                 yield ready
         for ready in hold.release():

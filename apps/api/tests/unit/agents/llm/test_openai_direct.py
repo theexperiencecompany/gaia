@@ -6,10 +6,15 @@ from collections.abc import Callable
 import json
 
 import httpx
-from langchain_core.messages import AIMessageChunk, HumanMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 from pydantic import SecretStr
 
 from app.agents.llm.openai_direct import ChatOpenAIDirect
+from app.models.conversation_frame_models import MessageBoundaryEvent, ResponseEvent, StreamPayload
+from app.models.short_link_models import RecordTarget, ShortLinkTargetType
+from app.models.stream_events import MessageBoundaryPayload
+from app.services.conversation.graph_payloads import GraphStreamState, payloads_for_stream_event
+from app.services.links.placeholders import link_placeholder
 from app.utils.multimodal import extract_text_content
 
 _ACK = "I’m checking Gmail now and preparing whatever is missing, draft-only."
@@ -233,3 +238,52 @@ async def test_a_lone_final_answer_streams_as_it_arrives() -> None:
 
     assert streamed == _ACK
     assert extract_text_content(merged.content) == _ACK
+
+
+def _streaming_client(events: list[dict[str, object]]) -> ChatOpenAIDirect:
+    return ChatOpenAIDirect(
+        model="gpt-5.6-luna",
+        reasoning_effort="none",
+        streaming=True,
+        api_key=SecretStr("sk-test"),
+        http_async_client=httpx.AsyncClient(transport=httpx.MockTransport(_wire(events))),
+    )
+
+
+async def test_every_streamed_chunk_carries_the_id_its_message_ends_with() -> None:
+    """Regression: only response.created named the response, so text held by chunk id never met its message."""
+    client = _streaming_client(_stream(_message(0, "final_answer", _ACK)))
+    chunks = [chunk async for chunk in client.astream([HumanMessage("hi")])]
+    merged = chunks[0]
+    for chunk in chunks[1:]:
+        merged = merged + chunk
+
+    assert {chunk.id for chunk in chunks} == {merged.id}
+    assert merged.response_metadata["id"] == "resp_1"
+
+
+async def test_a_reply_ending_on_a_link_is_said_before_its_message_closes() -> None:
+    placeholder = link_placeholder(
+        RecordTarget(type=ShortLinkTargetType.OPENUI_ARTIFACT, id="art_1")
+    )
+    client = _streaming_client(_stream(_message(0, "final_answer", f"Open {placeholder}")))
+    state = GraphStreamState()
+    node_run = {"langgraph_checkpoint_ns": "agent:1"}
+    payloads: list[StreamPayload] = []
+    merged: AIMessageChunk | None = None
+    async for chunk in client.astream([HumanMessage("hi")]):
+        merged = chunk if merged is None else merged + chunk
+        event = ((), "messages", (chunk, node_run))
+        payloads += [p async for p in payloads_for_stream_event(event, state, True, None, None)]
+    assert merged is not None
+    closing = AIMessage(id=merged.id, content=merged.content)
+    node_end = ((), "updates", {"agent": {"messages": [closing]}})
+    payloads += [p async for p in payloads_for_stream_event(node_end, state, True, None, None)]
+
+    *said, closed = payloads
+    assert closed == MessageBoundaryEvent(
+        message_boundary=MessageBoundaryPayload(message_id=merged.id or "")
+    )
+    assert "".join(p.response for p in said if isinstance(p, ResponseEvent)) == (
+        f"Open {placeholder}"
+    )
