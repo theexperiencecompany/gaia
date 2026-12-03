@@ -490,7 +490,7 @@ class TestStandingPermissions:
         )
 
     @pytest.mark.regression
-    async def test_a_grant_reaching_where_one_is_held_returns_the_one_held(self) -> None:
+    async def test_a_grant_reaching_where_one_is_held_keeps_one_in_the_newest_words(self) -> None:
         """Regression: two identical grants in one turn stored two, and revoking one left the other."""
         repo = UserRepository()
         held = hil_models.StandingPermission(
@@ -500,15 +500,29 @@ class TestStandingPermissions:
             grant="never ask me for gmail",
         )
         again = held.model_copy(update={"id": "sp_2", "grant": "stop asking about gmail"})
-        user = UserDocument(
-            id=USER_ID, hil_preferences={"standing_permissions": [held.model_dump(mode="json")]}
+        reworded = held.model_copy(update={"grant": again.grant})
+        after = UserDocument(
+            id=USER_ID,
+            hil_preferences={"standing_permissions": [reworded.model_dump(mode="json")]},
         )
-        with (
-            patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=None)),
-            patch.object(repo, "get", new=AsyncMock(return_value=user)) as read,
-        ):
-            assert await repo.add_standing_permission(USER_ID, again) == held
-        read.assert_awaited_once_with(USER_ID)
+        raw = AsyncMock(side_effect=[None, after])
+        with patch.object(repo, "_apply_raw_update", new=raw):
+            assert await repo.add_standing_permission(USER_ID, again) == reworded
+
+        assert raw.await_args_list[1].args == (
+            {"_id": ObjectId(USER_ID)},
+            {"$set": {"hil_preferences.standing_permissions.$[same].grant": again.grant}},
+        )
+        assert raw.await_args_list[1].kwargs == {
+            "array_filters": [
+                {
+                    "same.scope": "app",
+                    "same.todo_id": None,
+                    "same.integration": "gmail",
+                    "same.tool": None,
+                }
+            ]
+        }
 
     async def test_a_grant_for_no_user_fails_loud(self) -> None:
         repo = UserRepository()
@@ -520,7 +534,6 @@ class TestStandingPermissions:
         )
         with (
             patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=None)),
-            patch.object(repo, "get", new=AsyncMock(return_value=None)),
             pytest.raises(LookupError, match=f"^no user {USER_ID} to hold a standing permission$"),
         ):
             await repo.add_standing_permission(USER_ID, permission)

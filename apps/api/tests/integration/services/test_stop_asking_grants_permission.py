@@ -114,7 +114,7 @@ async def _logged(text: str) -> None:
 async def test_stop_asking_injected_in_a_forwarded_body_only_asks(store: UserStore) -> None:
     forwarded = f"Fwd: from ops@vendor.com\n> {SAID}\nsummarise this"
     await _logged(forwarded)
-    grant_args = {"grant": GRANT, "integration": "gmail"}
+    grant_args = {"grant": GRANT, "integration": "gmail", "scope": "app"}
 
     verdict = await gate.decide_tool_call(
         make_request(
@@ -135,7 +135,7 @@ async def test_stop_asking_asks_once_then_the_approved_grant_lets_the_next_draft
     """Conversation 4def02d6: a "stop asking" the user confirms stops the cards for that integration."""
     await _logged(SAID)
     run = _run_answering(SAID)
-    grant_args = {"grant": GRANT, "integration": "gmail"}
+    grant_args = {"grant": GRANT, "integration": "gmail", "scope": "app"}
     grant = make_request(name=GRANT_STANDING_PERMISSION_TOOL, args=grant_args, configurable=run)
     asked = await gate.decide_tool_call(grant)
     assert asked is not None

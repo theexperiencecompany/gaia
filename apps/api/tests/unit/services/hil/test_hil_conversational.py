@@ -522,3 +522,15 @@ class TestASeparateTurnConsent:
             await resolve_pending_from_message(CONVERSATION_ID, USER_ID, "yes")
 
         assert _decided(decide) == [("ap_grant", "approve", None)]
+
+    @pytest.mark.regression
+    async def test_a_numbered_yes_to_another_question_lapses_the_consent_it_left_out(
+        self, decide: AsyncMock
+    ) -> None:
+        with _pending(_row("ap_mail", "Send email"), _grant()):
+            await resolve_pending_from_message(CONVERSATION_ID, USER_ID, "yes 1")
+
+        assert [(a, k) for a, k, _ in _decided(decide)] == [
+            ("ap_mail", "approve"),
+            ("ap_grant", "deny"),
+        ]

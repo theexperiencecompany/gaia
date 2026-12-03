@@ -111,3 +111,12 @@ def test_a_semicolon_inside_a_quoted_name_stays_in_the_name() -> None:
 
     assert arguments["recipient_email"] == '"Ops; West" <ops@example.com>'
     assert arguments["extra_recipients"] == ["b@y.com"]
+
+
+def test_a_joined_value_with_one_broken_address_reaches_composio_unchanged() -> None:
+    arguments = _run(
+        "GMAIL_SEND_EMAIL", {"recipient_email": "a@x.in, b@", "subject": "s", "body": "b"}
+    )
+
+    assert arguments["recipient_email"] == "a@x.in, b@"
+    assert "extra_recipients" not in arguments

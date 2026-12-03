@@ -3,6 +3,7 @@
 from unittest.mock import AsyncMock, patch
 
 from langchain_core.runnables.config import RunnableConfig
+from pydantic import ValidationError
 import pytest
 
 from app.agents.tools import account_tools
@@ -113,24 +114,20 @@ async def test_a_tool_grant_passes_the_tool_through_and_names_it_as_what_it_cove
     assert "'ask me again'" in reply
 
 
-@pytest.mark.parametrize(
-    ("configurable", "scope"),
-    [
-        ({"active_todo_id": "todo-inbox"}, hil_constants.PermissionScope.TASK),
-        ({}, hil_constants.PermissionScope.APP),
-    ],
-)
-async def test_an_unscoped_grant_reaches_the_runs_task_else_every_run(
-    configurable: dict[str, object], scope: hil_constants.PermissionScope
-) -> None:
+@pytest.mark.regression
+async def test_a_grant_that_names_no_scope_is_refused_so_its_ticket_carries_one() -> None:
+    """Regression: an unscoped grant redeemed outside its task was saved for every run."""
     grant = AsyncMock(return_value=_granted(hil_constants.PermissionScope.APP, None))
-    with patch(f"{SERVICE}.grant_permission", new=grant):
+    with (
+        patch(f"{SERVICE}.grant_permission", new=grant),
+        pytest.raises(ValidationError),
+    ):
         await account_tools.grant_standing_permission.ainvoke(
             {"grant": "stop asking permission for gmail drafts", "integration": "gmail"},
-            config=_config(**configurable),
+            config=_config(),
         )
 
-    assert grant.await_args.kwargs["scope"] is scope
+    grant.assert_not_awaited()
 
 
 async def test_an_integration_grant_names_the_integration_as_what_it_covers() -> None:

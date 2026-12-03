@@ -220,6 +220,10 @@ def test_a_kept_message_left_inside_a_note_hides_nothing_after_it() -> None:
         ('Nice.\nreact("👍", 9)', "Nice."),
         ("Done. answered([1]) react('👍', 1)", "Done."),
         ("Done.\nanswered([1]) react('👍', 1)\nMore.", "Done.\nMore."),
+        (
+            "Nothing new.\nstay_silent(reason='already handled (no changes)', message_ids=[7])",
+            "Nothing new.",
+        ),
     ],
 )
 def test_a_turn_ending_call_written_as_text_never_reaches_the_reply(
@@ -267,3 +271,13 @@ def test_every_client_is_shown_a_reply_without_a_turn_ending_call_written_as_tex
     assert screen_bubbles(
         "Understood.\nanswered([31])<NEW_MESSAGE_BREAK>Next.", "c1", TEST_FILE_LINKS
     ) == ("Understood.", "Next.")
+
+
+@pytest.mark.regression
+def test_adjacent_calls_streaming_with_no_space_between_them_are_never_shown() -> None:
+    before = ReplyText().take(ResponseEvent(response="Done. answered([1])r"))
+    after = before.take(ResponseEvent(response="eact('👍', 1)\nMore."))
+
+    assert before.shown == "Done."
+    assert after.shown.startswith(before.shown)
+    assert after.text == "Done.\nMore."

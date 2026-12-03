@@ -11,7 +11,7 @@ from typing import Literal
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessageChunk, BaseMessage
-from langchain_core.outputs import ChatGenerationChunk, ChatResult
+from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
@@ -43,7 +43,8 @@ class _PreambleHold:
 
     A tool call or the stream's end keeps it: words beside a call are said. The final
     answer's first words drop it; an empty final answer replaces nothing. Chunks arriving
-    while it is held wait behind it, so the stream keeps its order.
+    while it is held wait behind it, so the stream keeps its order; each leaves an empty
+    stand-in in its place, so a stall deadline still sees the stream alive.
     """
 
     def __init__(self) -> None:
@@ -63,7 +64,7 @@ class _PreambleHold:
         preamble = "commentary" in phases
         if preamble or self._held:
             self._held.append((chunk, preamble))
-            return []
+            return [ChatGenerationChunk(message=AIMessageChunk(content=[], id=chunk.message.id))]
         return [chunk]
 
     def release(self) -> list[ChatGenerationChunk]:
@@ -101,11 +102,15 @@ def _named(chunk: ChatGenerationChunk, response_id: str | None) -> str | None:
 
 def _without_replaced_preamble(result: ChatResult) -> ChatResult:
     """Drop each generation's commentary text when a worded final answer in the same message replaces it."""
-    for generation in result.generations:
+    for place, generation in enumerate(result.generations):
         blocks = generation.message.content
         if any(_said(block, "final_answer") for block in blocks):
             kept = [block for block in blocks if _text_phase(block) != "commentary"]
-            generation.message = generation.message.model_copy(update={"content": kept})
+            # Rebuilt, not reassigned: a generation's text is derived from its message once.
+            result.generations[place] = ChatGeneration(
+                message=generation.message.model_copy(update={"content": kept}),
+                generation_info=generation.generation_info,
+            )
     return result
 
 

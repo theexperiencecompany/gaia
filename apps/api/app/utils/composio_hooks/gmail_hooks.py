@@ -363,10 +363,15 @@ def _split_addresses(entry: str) -> list[str]:
     if not any(separator in entry for separator in _ADDRESS_SEPARATORS):
         return [entry]
     pairs = getaddresses([_SEMICOLON_OUTSIDE_QUOTES.sub(",", entry)])
-    addresses = [formataddr(pair) for pair in pairs if pair[1]]
-    if not addresses or any("@" not in address for address in addresses):
+    # A part that failed to parse comes back with an empty or partial mailbox: keep it all whole.
+    if not pairs or any(not _whole_mailbox(mailbox) for _name, mailbox in pairs):
         return [entry]
-    return addresses
+    return [formataddr(pair) for pair in pairs]
+
+
+def _whole_mailbox(mailbox: str) -> bool:
+    local, _at, domain = mailbox.partition("@")
+    return bool(local and domain)
 
 
 def _compose_card(

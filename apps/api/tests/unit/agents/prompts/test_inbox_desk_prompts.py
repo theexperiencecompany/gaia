@@ -348,7 +348,10 @@ def test_drafts_are_saved_as_threads_are_classified_before_any_standing_rule_wor
     assert drafting.startswith(
         "Save drafts as soon as threads are classified: the turn after each d) read"
     )
-    assert "before reading anything else and before any work for f)" in drafting
+    assert (
+        "before reading anything the drafts do not need (a check the reply rule asks for "
+        "comes first) and before any work for f)"
+    ) in drafting
     assert "never on when: e)'s drafts are saved first, and no Standing rule delays them" in rules
     assert rules.index("e)'s drafts are saved first") < rules.index("Then carry out each one")
 
@@ -357,13 +360,15 @@ def test_drafts_are_saved_as_threads_are_classified_before_any_standing_rule_wor
 def test_a_thread_left_undrafted_is_drafted_by_its_own_run_today() -> None:
     """Regression: threads a desk pass never drafted sat undrafted as todos for good."""
     assert (
-        f"'30m' for {NEEDS_REPLY_LABEL} with neither, so its own run drafts it today"
-    ) in "\n".join(_step(THREAD_TODO_STEP))
-    assert (
         f"Whatever woke you, a {NEEDS_REPLY_LABEL} thread with no draft, whose Current State "
         f"names no fact or file only the user has, is drafted first: {todo_prompts.REPLY_DRAFT_RULE}"
     ) in _thread_guidance()
     assert "(a draft call failed) is checked again in '30m'" in _thread_guidance()
+    assert '"draft failed: <the error>"' in todo_prompts.INBOX_DESK_MAIL_TASK
+    assert (
+        f"'30m' for {NEEDS_REPLY_LABEL} with neither (no draft saved, or draft failed), so its "
+        "own run drafts it today"
+    ) in "\n".join(_step(THREAD_TODO_STEP))
 
 
 @pytest.mark.regression
@@ -617,8 +622,8 @@ def test_one_email_is_told_by_who_what_and_where_never_the_briefings_counts() ->
 def test_an_alert_names_the_saved_draft_by_its_gmail_subject_and_says_what_it_says() -> None:
     """Regression: a draft reported as "BigWing daily-pack follow-up" was "Re: DAILY SALES REPORT" in Gmail."""
     assert (
-        "when a draft is saved, its exact Gmail subject and what it says in a few words, like: "
-        'Draft "Re: Pitch deck": yes to Thursday 4pm'
+        "when a draft is saved, its exact Gmail subject, who it is to and what it says in a few "
+        'words, like: Draft "Re: Pitch deck" to priya@acme.com: yes to Thursday 4pm'
     ) in todo_prompts.INBOX_MAIL_ALERT_FORM
 
 

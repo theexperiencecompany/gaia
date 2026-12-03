@@ -38,7 +38,9 @@ _AGENT_TAG_TAIL_PATTERN = re.compile(
 
 _TURN_ENDING_NAMES = "|".join(sorted(TURN_ENDING_TOOL_NAMES))
 
-_TOOL_CALL = rf"(?:{_TURN_ENDING_NAMES})\([^()\n]*\)[ \t]*"
+# A call's arguments: plain characters, or quoted text that may hold parentheses.
+_CALL_ARGS = r"""(?:[^()'"\n]|'[^'\n]*'|"[^"\n]*")*"""
+_TOOL_CALL = rf"(?:{_TURN_ENDING_NAMES})\({_CALL_ARGS}\)[ \t]*"
 
 #: Turn-ending tool calls the model wrote as text instead of calling them, ending their line:
 #: alone on the line (taken with its newline) or after the line's words (eol keeps the newline).
@@ -49,7 +51,7 @@ _TOOL_CALL_ECHO_PATTERN = re.compile(
 
 #: The end of streamed text that may still become such a call: "answ", "answered([3", "answered([31])".
 _TOOL_CALL_TAIL_PATTERN = re.compile(
-    r"(?:^|(?<=\s))(?:"
+    rf"(?:^|(?<=\s))(?:{_TOOL_CALL})*(?:"
     + "|".join(
         sorted(
             {
@@ -59,7 +61,7 @@ _TOOL_CALL_TAIL_PATTERN = re.compile(
             }
         )
     )
-    + rf"|(?:{_TURN_ENDING_NAMES})\([^()\n]*\)?[ \t]*)\Z"
+    + rf"|(?:{_TURN_ENDING_NAMES})\({_CALL_ARGS}(?:'[^'\n]*|\"[^\"\n]*)?\)?[ \t]*)\Z"
 )
 
 

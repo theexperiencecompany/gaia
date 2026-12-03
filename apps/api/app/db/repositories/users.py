@@ -421,7 +421,7 @@ class UserRepository(CachedMongoRepository[UserDocument, UserUpdate]):
     async def add_standing_permission(
         self, user_id: str, permission: StandingPermission
     ) -> StandingPermission:
-        """Append one standing permission unless one with the same reach is held; return the one held.
+        """Append one standing permission, or give the one with the same reach these newest words; return it.
 
         Two identical grants in one turn run at once: the check and the append are one write.
         """
@@ -435,7 +435,12 @@ class UserRepository(CachedMongoRepository[UserDocument, UserUpdate]):
         )
         if appended is not None:
             return permission
-        user = await self.get(user_id)
+        # The judge matches calls on the grant's words, so the user's newest wording is the one kept.
+        user = await self._apply_raw_update(
+            {"_id": self._id_value(user_id)},
+            {"$set": {f"{_STANDING_PERMISSIONS_FIELD}.$[same].grant": permission.grant}},
+            array_filters=[{f"same.{key}": value for key, value in permission.reach().items()}],
+        )
         held = HILPreferences(**((user.hil_preferences if user else None) or {}))
         same = next((p for p in held.standing_permissions if p.reach() == permission.reach()), None)
         if same is None:

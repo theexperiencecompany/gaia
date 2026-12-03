@@ -94,10 +94,9 @@ class SetApprovalRuleArgs(BaseModel):
 
 
 class GrantStandingPermissionArgs(BaseModel):
-    scope: PermissionScope | None = Field(
-        default=None,
-        description="Leave unset: it reaches this task's runs when this run belongs to a task, "
-        "else every run. Set app only when they said it about everything.",
+    scope: PermissionScope = Field(
+        description="task when this run belongs to a task and they did not say it about "
+        "everything, else app. The question they answer names it.",
     )
     grant: str = Field(
         max_length=STANDING_PERMISSION_MAX_CHARS,
@@ -337,7 +336,7 @@ set_approval_rule = define_mutation_tool(
 async def grant_standing_permission(
     config: RunnableConfig,
     grant: str,
-    scope: PermissionScope | None = None,
+    scope: PermissionScope,
     integration: str | None = None,
     tool: str | None = None,
 ) -> str:
@@ -346,8 +345,6 @@ async def grant_standing_permission(
         return "Error: user authentication required."
     # Only the run says which task it is: the model never names one.
     active_todo_id = read_agent_configurable(config).active_todo_id
-    if scope is None:
-        scope = PermissionScope.TASK if active_todo_id else PermissionScope.APP
     try:
         permission = await grant_permission(
             user_id,

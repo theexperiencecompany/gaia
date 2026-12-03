@@ -357,3 +357,29 @@ async def test_a_reply_ending_on_a_link_is_said_before_its_message_closes() -> N
     assert "".join(p.response for p in said if isinstance(p, ResponseEvent)) == (
         f"Open {placeholder}"
     )
+
+
+async def test_a_held_preamble_still_shows_the_stream_alive() -> None:
+    """Regression: a long held preamble streamed nothing, so the stall deadline fired on a live stream."""
+    client = _streaming_client(
+        _stream(_message(0, "commentary", "Let me look."), _message(1, "final_answer", _ACK))
+    )
+    before_answer = 0
+    async for chunk in client.astream([HumanMessage("hi")]):
+        if chunk.text:
+            break
+        before_answer += 1
+
+    # response.created, then one for each of the commentary's four events while it is held.
+    assert before_answer >= 5
+
+
+async def test_an_unstreamed_replaced_preamble_leaves_the_generation_text_too() -> None:
+    client = _unstreamed(
+        _message(0, "commentary", "Let me look."), _message(1, "final_answer", _ACK)
+    )
+
+    result = await client.agenerate([[HumanMessage("I do not see my drafts")]])
+
+    (generation,) = result.generations[0]
+    assert generation.text == _ACK

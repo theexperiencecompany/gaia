@@ -41,7 +41,7 @@ class StandingPermission(BaseModel):
         return self
 
     def reach(self) -> dict[str, str | None]:
-        """Return where this permission reaches, as stored: two with one reach grant the same."""
+        """Return where this permission reaches, as stored: one reach is one permission, in the newest words."""
         return {
             "scope": self.scope.value,
             "todo_id": self.todo_id,

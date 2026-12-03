@@ -176,6 +176,13 @@ def _consent_decisions(
         fresh = asked is not None and now - asked <= CONSENT_REPLY_WINDOW
         if decision.action == "approve" and not (named and fresh):
             decision.action, decision.feedback = "deny", CONSENT_LAPSED_FEEDBACK
+    # A consent the reply did not answer lapses too: only the next message may answer it.
+    answered = {decision.index for decision in decisions}
+    decisions.extend(
+        BatchItemDecision(index=place, action="deny", feedback=CONSENT_LAPSED_FEEDBACK)
+        for place, item in enumerate(pending, 1)
+        if item.row.tool_name in SEPARATE_TURN_CONSENT_TOOLS and place not in answered
+    )
     return decisions
 
 
