@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
+from enum import Enum
 import time
 from typing import Any, TypedDict, cast
 from uuid import NAMESPACE_URL, uuid4, uuid5
@@ -18,6 +19,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 from langchain_core.runnables import RunnableConfig
+from langgraph.errors import GraphRecursionError
 from langgraph.types import StateSnapshot
 
 from app.agents.context.assemble import assemble_context
@@ -46,6 +48,7 @@ from app.constants.agents import (
     IRREVERSIBLE_APPROVED_BRIEF,
     IRREVERSIBLE_UNAPPROVED_BRIEF,
     NO_ANSWER_NOTICE,
+    RUN_STALLED_NOTICE,
     TIME_HORIZON_BRIEF,
     AgentTag,
     wrap_agent_payload,
@@ -56,7 +59,12 @@ from app.constants.general import (
     FINISH_TASK_NAME,
 )
 from app.constants.graphs import GraphName
-from app.constants.llm import BUDGET_STOP_METADATA_KEY, EXECUTOR_RECURSION_LIMIT
+from app.constants.llm import (
+    BUDGET_STOP_METADATA_KEY,
+    EXECUTOR_SEGMENT_STEPS,
+    LOOP_GUARD_PROGRESS_KWARG,
+    NO_PROGRESS_SEGMENTS,
+)
 from app.constants.log_tags import LogTag
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentThread, build_agent_config
 from app.helpers.message_helpers import (
@@ -127,6 +135,8 @@ class SubagentOutcome:
     stopped: bool = False
     #: False when the run ended without an answer; text then says nothing confirms the work.
     answered: bool = True
+    #: True when the run stopped making progress and was wound down to its report.
+    stalled: bool = False
 
 
 def subagent_row_id(tool_call_id: str) -> str:
@@ -271,6 +281,8 @@ class _StreamRun:
     emitted_tool_calls: set[str] = field(default_factory=set)
     tool_ran: bool = False
     run_messages: list[AnyMessage] = field(default_factory=list)
+    #: This run's tool results the loop guard stamped as progress, across its segments.
+    progress: int = 0
     #: The run's own thread, which build_agent_config stamps on every chunk its model streams.
     thread_id: str | None = field(init=False)
 
@@ -328,6 +340,8 @@ def _process_messages_payload(
         content_str = extract_text_content(chunk.content)
         if not nested and (finish_result := _finish_task_result(chunk)) is not None:
             run.finish_result = finish_result
+        if not nested and chunk.additional_kwargs.get(LOOP_GUARD_PROGRESS_KWARG):
+            run.progress += 1
         if run.stream_writer and claim_tool_output(
             run.ctx.stream_id or "", chunk.tool_call_id, run.subagent_id
         ):
@@ -423,17 +437,29 @@ def _finalize_run(run: _StreamRun) -> SubagentOutcome:
     return SubagentOutcome(text=final_message, run_messages=tuple(run.run_messages))
 
 
+class _SegmentEnd(Enum):
+    """How one segment of a run's stream ended."""
+
+    FINISHED = "finished"
+    #: The user stopped the run's stream, or the turn that dispatched it.
+    CANCELLED = "cancelled"
+    #: The executor cancelled this subagent by its thread id.
+    STOPPED_BY_EXECUTOR = "stopped_by_executor"
+    #: The segment used its step limit with the run still going.
+    STEP_LIMIT = "step_limit"
+
+
 async def execute_subagent_stream(
     ctx: SubagentExecutionContext,
     stream_writer: StreamWriterCallable | None = None,
     integration_metadata: IntegrationMetadata | None = None,
     subagent_id: str | None = None,
 ) -> SubagentOutcome:
-    """Execute a subagent with streaming and tool tracking.
+    """Execute a subagent with streaming and tool tracking, one segment at a time.
 
-    Stream events: "updates" emits tool_data on a tool call, "messages" streams
-    content and emits tool_output on a ToolMessage, "custom" forwards progress
-    events to the parent.
+    The config's recursion limit is one segment: past it the same thread runs on
+    while segments make progress, and NO_PROGRESS_SEGMENTS without any winds the
+    run down to one tool-less report. Every superstep is checkpointed.
     """
     log.set(subagent={"name": ctx.agent_name, "provider": ctx.integration_id})
     run = _StreamRun(
@@ -443,21 +469,13 @@ async def execute_subagent_stream(
         subagent_id=subagent_id,
     )
 
-    # Inject the UUID subagent_id into configurable so nested spawn_subagent
-    # tool calls can read the correct parent_subagent_id via
-    # configurable.get("subagent_id").
-    run_config = ctx.config
-    if subagent_id:
-        base_configurable = agent_configurable(ctx.config)
-        run_config = {
-            **ctx.config,
-            "configurable": {**base_configurable, "subagent_id": subagent_id},
-        }
-
-    # The executor addresses a cancel to this subagent by its own thread_id.
-    run_configurable: AgentConfigurable = agent_configurable(ctx.config)
-    subagent_thread_id = run_configurable.get("thread_id")
-    cancel = SubagentCancel(subagent_thread_id) if subagent_thread_id else None
+    # The UUID subagent_id lets nested spawn_subagent calls read the correct parent_subagent_id.
+    run_configurable: AgentConfigurable = {
+        **agent_configurable(ctx.config),
+        "segmented": True,
+        **({"subagent_id": subagent_id} if subagent_id else {}),
+    }
+    graph_config = cast(RunnableConfig, {**ctx.config, "configurable": run_configurable})
 
     # Labelled by integration id: per-call
     # uuids and user-made MCPs would each mint unbounded series.
@@ -466,25 +484,104 @@ async def execute_subagent_stream(
         if ctx.agent_name.startswith("custom_mcp_")
         else ctx.integration_id or ctx.agent_name or "unknown"
     )
-    graph_config = cast(RunnableConfig, run_config)
-    cancelled = False
-    stopped_by_executor = False
-    segment_start = time.perf_counter()
+    run_start = time.perf_counter()
     try:
-        # aclosing: the run must have stopped, its checkpoint written, before a stop closes its calls.
-        # astream is an async generator; langgraph annotates it as a bare AsyncIterator.
-        stream = cast(
-            AsyncGenerator[object],
-            ctx.subagent_graph.astream(
-                ctx.initial_state,
-                stream_mode=["messages", "custom", "updates"],
-                config=graph_config,
-                # Persist checkpoints only on run exit (this path is one unit of work),
-                # collapsing O(steps) writes to one. The comms graph driver keeps
-                # "async" — its mid-run checkpoints are needed.
-                durability="exit",
+        end, stalled_segments = await _drive_segments(run, graph_config)
+        if end is _SegmentEnd.CANCELLED:
+            await record_interruption(ctx.subagent_graph, graph_config)
+    except Exception:
+        observe_subagent_run(time.perf_counter() - run_start, subagent_id=label, status="error")
+        raise
+
+    if end is _SegmentEnd.STOPPED_BY_EXECUTOR:
+        observe_subagent_run(time.perf_counter() - run_start, subagent_id=label, status="cancelled")
+        # What the run said so far, not the finished-run text: that one says
+        # nothing was confirmed or tells the executor to re-issue what it just stopped.
+        return replace(
+            _finalize_run(run),
+            text=wrap_agent_payload(
+                AgentTag.SUBAGENT_CANCELLED,
+                run.complete_message or "Stopped by the executor before finishing.",
             ),
         )
+
+    cancelled = end is _SegmentEnd.CANCELLED
+    outcome = replace(_finalize_run(run), stopped=cancelled)
+    if stalled_segments:
+        log.warning(
+            f"{LogTag.AGENT} Run stalled",
+            subagent_name=ctx.agent_name,
+            stalled_segments=stalled_segments,
+        )
+        outcome = replace(
+            outcome,
+            stalled=True,
+            text=wrap_agent_payload(
+                AgentTag.RUN_STALLED,
+                RUN_STALLED_NOTICE.format(
+                    name=f"The {ctx.agent_name} run",
+                    segments=stalled_segments,
+                    report=run.complete_message,
+                ),
+            ),
+        )
+    observe_subagent_run(
+        time.perf_counter() - run_start,
+        subagent_id=label,
+        status="cancelled" if cancelled else "success",
+    )
+    return outcome
+
+
+async def _drive_segments(run: _StreamRun, config: RunnableConfig) -> tuple[_SegmentEnd, int]:
+    """Run segments on the run's thread until it ends; return how, and its stalled segment count.
+
+    The count is non-zero only for a run that stalled and was wound down to its report.
+    """
+    graph_input: SubagentInitialState | None = run.ctx.initial_state
+    stalled = 0
+    while True:
+        progress_before = run.progress
+        end = await _drive_segment(run, graph_input, config)
+        if end is not _SegmentEnd.STEP_LIMIT:
+            return end, 0
+        stalled = stalled + 1 if run.progress == progress_before else 0
+        # The checkpoint holds the run; a None input resumes it with a fresh step budget.
+        graph_input = None
+        if stalled >= NO_PROGRESS_SEGMENTS:
+            break
+    winding_config = cast(
+        RunnableConfig,
+        {**config, "configurable": {**agent_configurable(config), "winding_down": True}},
+    )
+    end = await _drive_segment(run, None, winding_config)
+    if end is _SegmentEnd.STEP_LIMIT:
+        raise RuntimeError(f"{run.ctx.agent_name} kept going after its tool-less report call")
+    return end, stalled
+
+
+async def _drive_segment(
+    run: _StreamRun, graph_input: SubagentInitialState | None, config: RunnableConfig
+) -> _SegmentEnd:
+    """Stream one segment of the run's graph into the run's state."""
+    ctx = run.ctx
+    # The executor addresses a cancel to this subagent by its own thread_id.
+    subagent_thread_id = agent_configurable(ctx.config).get("thread_id")
+    cancel = SubagentCancel(subagent_thread_id) if subagent_thread_id else None
+    # aclosing: the run must have stopped, its checkpoint written, before a stop closes its calls.
+    # astream is an async generator; langgraph annotates it as a bare AsyncIterator.
+    stream = cast(
+        AsyncGenerator[object],
+        ctx.subagent_graph.astream(
+            graph_input,
+            stream_mode=["messages", "custom", "updates"],
+            config=config,
+            # Every superstep is checkpointed, so the next segment, or a crash's
+            # resume, starts from the last one rather than from nothing.
+            durability="async",
+        ),
+    )
+    try:
         async with aclosing(stream) as events:
             async for event in events:
                 if await _stream_cancelled(ctx):
@@ -492,8 +589,7 @@ async def execute_subagent_stream(
                         f"{LogTag.AGENT} Subagent stream cancelled by user",
                         stream_id=ctx.stream_id,
                     )
-                    cancelled = True
-                    break
+                    return _SegmentEnd.CANCELLED
 
                 # Handle 2-tuple format only (no subgraphs)
                 if not isinstance(event, tuple) or len(event) != 2:
@@ -515,37 +611,12 @@ async def execute_subagent_stream(
                     log.info(
                         f"{LogTag.AGENT} Subagent cancelled by executor", stream_id=ctx.stream_id
                     )
-                    stopped_by_executor = True
-                    break
+                    return _SegmentEnd.STOPPED_BY_EXECUTOR
 
                 await _consume_stream_event(run, stream_mode, payload)
-        if cancelled:
-            await record_interruption(ctx.subagent_graph, graph_config)
-    except Exception:
-        observe_subagent_run(time.perf_counter() - segment_start, subagent_id=label, status="error")
-        raise
-
-    if stopped_by_executor:
-        observe_subagent_run(
-            time.perf_counter() - segment_start, subagent_id=label, status="cancelled"
-        )
-        # What the run said so far, not the finished-run text: that one says
-        # nothing was confirmed or tells the executor to re-issue what it just stopped.
-        return replace(
-            _finalize_run(run),
-            text=wrap_agent_payload(
-                AgentTag.SUBAGENT_CANCELLED,
-                run.complete_message or "Stopped by the executor before finishing.",
-            ),
-        )
-
-    outcome = replace(_finalize_run(run), stopped=cancelled)
-    observe_subagent_run(
-        time.perf_counter() - segment_start,
-        subagent_id=label,
-        status="cancelled" if cancelled else "success",
-    )
-    return outcome
+    except GraphRecursionError:
+        return _SegmentEnd.STEP_LIMIT
+    return _SegmentEnd.FINISHED
 
 
 async def _stream_cancelled(ctx: SubagentExecutionContext) -> bool:
@@ -710,7 +781,7 @@ async def prepare_executor_execution(
             base_configurable=configurable,
             subagent_id="executor_agent",  # Use agent_name as the memory namespace id
             vfs_session_id=vfs_session_id,
-            recursion_limit=EXECUTOR_RECURSION_LIMIT,
+            recursion_limit=EXECUTOR_SEGMENT_STEPS,
         ),
     )
     new_configurable = agent_configurable(config)

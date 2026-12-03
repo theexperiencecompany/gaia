@@ -38,7 +38,7 @@ from app.agents.prompts.workflow_prompts import WORKFLOW_DELIVERY_SECTIONS
 from app.constants.agents import NO_ANSWER_NOTICE, AgentTag, wrap_agent_payload
 from app.constants.general import EXECUTOR_INTEGRATION_ID
 from app.constants.graphs import GraphName
-from app.constants.llm import BUDGET_STOP_METADATA_KEY, DEV_MODEL_OPTIONS, EXECUTOR_RECURSION_LIMIT
+from app.constants.llm import BUDGET_STOP_METADATA_KEY, DEV_MODEL_OPTIONS, EXECUTOR_SEGMENT_STEPS
 from app.constants.workflows import WorkflowDelivery
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentThread
 from app.models.agent_config import AgentConfigurable
@@ -686,7 +686,9 @@ class TestExecuteSubagentStream:
             result = await execute_subagent_stream(ctx)
 
         assert result.stopped is True
-        record.assert_awaited_once_with(mock_graph, ctx.config)
+        record.assert_awaited_once_with(
+            mock_graph, {**ctx.config, "configurable": {**ctx.configurable, "segmented": True}}
+        )
 
     async def test_a_run_that_finishes_is_not_stopped(self):
         async def _fake_astream(*args, **kwargs):
@@ -1175,7 +1177,7 @@ class TestPrepareExecutorExecution:
                 base_configurable=configurable,
                 subagent_id="executor_agent",
                 vfs_session_id="t1",
-                recursion_limit=EXECUTOR_RECURSION_LIMIT,
+                recursion_limit=EXECUTOR_SEGMENT_STEPS,
             ),
         }
 
@@ -1799,8 +1801,8 @@ class TestSubagentRunLatency:
         assert _subagent_count("test", "error") == before + 1
 
     @pytest.mark.asyncio
-    async def test_stream_is_driven_with_seed_state_config_and_exit_durability(self):
-        """Pins the seed state, the three stream modes, the run config and durability="exit"."""
+    async def test_stream_is_driven_with_seed_state_segmented_config_and_async_durability(self):
+        """Pins the seed state, the three stream modes, the segmented run config and per-step checkpoints."""
         captured: dict[str, Any] = {}
 
         async def _fake_astream(*args, **kwargs):
@@ -1817,8 +1819,11 @@ class TestSubagentRunLatency:
 
         assert captured["args"] == (ctx.initial_state,)
         assert captured["kwargs"]["stream_mode"] == ["messages", "custom", "updates"]
-        assert captured["kwargs"]["config"] is ctx.config
-        assert captured["kwargs"]["durability"] == "exit"
+        assert captured["kwargs"]["config"] == {
+            **ctx.config,
+            "configurable": {**ctx.configurable, "segmented": True},
+        }
+        assert captured["kwargs"]["durability"] == "async"
 
     @pytest.mark.asyncio
     async def test_custom_mcp_label_collapses_to_one_series(self):

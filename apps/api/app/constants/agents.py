@@ -39,6 +39,8 @@ class AgentTag(StrEnum):
     SUBAGENT_INTERJECTION = "subagent_interjection"
     #: A subagent the executor force-stopped, told in its returned result.
     SUBAGENT_CANCELLED = "subagent_cancelled"
+    #: A worker run that stopped making progress, told in its returned result.
+    RUN_STALLED = "run_stalled"
     #: What the chat's browser task is doing, told to comms each turn it can act on it.
     BROWSER_TASK = "browser_task"
     #: A background browser job's ending, told to the run that owns the conversation.
@@ -212,6 +214,13 @@ IRREVERSIBLE_UNAPPROVED_BRIEF = (
 NO_ANSWER_NOTICE = (
     "{name} ended without reporting a result, so nothing confirms any of it happened. "
     "Treat the work as not done, and never report it as done without other evidence."
+)
+
+#: What a delegator reads when a worker run stopped making progress: blocked, with its report.
+RUN_STALLED_NOTICE = (
+    "outcome: blocked\nreason: no_progress\n"
+    "{name} stopped after {segments} segments without progress, repeating work it had "
+    "already done. Its report on what it finished and what is left:\n{report}"
 )
 
 #: The tag both playbook briefs open with. The executor's graph loop reads it
