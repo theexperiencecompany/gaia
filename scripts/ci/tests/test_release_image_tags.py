@@ -28,6 +28,11 @@ esac
 """
 
 
+# nx release commits its changelog before this step runs, so HEAD is never the run's commit.
+RUN_SHA = "e891458ded76fb9dabaa7406a7acc8816083109e"
+RUN_SHORT = RUN_SHA[:7]
+
+
 @pytest.fixture
 def workspace(tmp_path: Path) -> Path:
     bin_dir = tmp_path / "bin"
@@ -35,19 +40,13 @@ def workspace(tmp_path: Path) -> Path:
     stub = bin_dir / "docker"
     stub.write_text(DOCKER_STUB)
     stub.chmod(0o755)
+    # HEAD is nx release's own changelog commit, never RUN_SHA.
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(tmp_path)]
     subprocess.run([*git, "init", "-q"], check=True)
-    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "head"], check=True)
+    subprocess.run(
+        [*git, "commit", "-q", "--allow-empty", "-m", "chore(release): publish"], check=True
+    )
     return tmp_path
-
-
-def _head_short(workspace: Path) -> str:
-    return subprocess.run(
-        ["git", "-C", str(workspace), "rev-parse", "--short=7", "HEAD"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
 
 
 def _resolve(workspace: Path, *, scheme: str, local_tags: list[str]) -> dict[str, str]:
@@ -59,6 +58,7 @@ def _resolve(workspace: Path, *, scheme: str, local_tags: list[str]) -> dict[str
         PATH=f"{workspace / 'bin'}{os.pathsep}{env['PATH']}",
         LOCAL_TAGS=str(workspace / "tags.txt"),
         GITHUB_OUTPUT=str(output),
+        GITHUB_SHA=RUN_SHA,
         VERSION_SCHEME=scheme,
         APPS_RELEASE_OUTCOME="success",
         BOTS_RELEASE_OUTCOME="skipped",
@@ -76,21 +76,21 @@ def _resolve(workspace: Path, *, scheme: str, local_tags: list[str]) -> dict[str
 
 
 def test_a_master_run_resolves_its_production_tag(workspace: Path) -> None:
-    tag = f"2610.13.{_head_short(workspace)}"
+    tag = f"2610.13.{RUN_SHORT}"
     outputs = _resolve(workspace, scheme="production", local_tags=["latest", tag])
 
     assert outputs["apps_tag"] == tag
 
 
 def test_a_branch_run_resolves_its_develop_tag(workspace: Path) -> None:
-    tag = f"develop-{_head_short(workspace)}"
+    tag = f"develop-{RUN_SHORT}"
     outputs = _resolve(workspace, scheme="develop", local_tags=["latest", tag])
 
     assert outputs["apps_tag"] == tag
 
 
 def test_a_runner_keeping_earlier_runs_images_resolves_this_commits_tag(workspace: Path) -> None:
-    tag = f"2612.03.{_head_short(workspace)}"
+    tag = f"2612.03.{RUN_SHORT}"
     outputs = _resolve(
         workspace,
         scheme="production",
@@ -101,8 +101,6 @@ def test_a_runner_keeping_earlier_runs_images_resolves_this_commits_tag(workspac
 
 
 def test_a_group_not_released_this_run_resolves_empty(workspace: Path) -> None:
-    outputs = _resolve(
-        workspace, scheme="develop", local_tags=[f"develop-{_head_short(workspace)}"]
-    )
+    outputs = _resolve(workspace, scheme="develop", local_tags=[f"develop-{RUN_SHORT}"])
 
     assert outputs["bots_tag"] == ""
