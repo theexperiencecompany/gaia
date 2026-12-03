@@ -183,6 +183,14 @@ Inputs `tag`, `version` and `sha` (the commit the tag points at). Both jobs chec
 2. Validates the PR title against the configured semantic type list (`Validate PR Title`, a required check).
 3. On a retarget (`edited` with `github.event.changes.base` set) it re-runs the head's latest ci.yml run in full (`runner.py rescope`, force-cancelling it first if still going), so every lane re-scopes to the new base.
 
+### `.github/workflows/pr-labels.yml`
+1. Runs on `pull_request` (opened, edited, synchronize, reopened, labeled, unlabeled) and on `merge_group`, where it passes at once so it can become a required check without stalling the queue. `permissions: contents: read`, no secrets, so fork PRs run it too. Not required today.
+2. `scripts/ci/pr.py check` reads the event payload and fails unless the body's five Merge readiness items, the one `ready: N%` label (20 x ticked items), the one `size:` label and at least one area label agree. The failure prints the exact `gh pr edit` fix. Labels are declared in `.github/labels.yml`; agents set them (`.agents/skills/writing-pull-requests`, "Labels and readiness").
+
+### `.github/workflows/labels-sync.yml`
+1. Runs on a master push that changes `.github/labels.yml`, and on dispatch. `issues: write`.
+2. `scripts/ci/pr.py sync-labels` creates or updates every declared label (`gh label create --force`); it never deletes one.
+
 ### `.github/workflows/obscura-compat.yml`
 1. Triggers on a nightly `schedule`, `workflow_dispatch`, and `pull_request` limited to paths `apps/api/obscura-patches/**`, `apps/api/Dockerfile`, `apps/api/scripts/obscura_compat_probe.py`, `scripts/ci/baselines/obscura-compat.txt`, `.github/actions/build-obscura/**` and the workflow itself. `permissions: contents: read`. Not a required check and not wired into any gate: it loads live third-party sites.
 2. Builds only the `obscura-bin` stage of `apps/api/Dockerfile` (the same `obscura-builder` the api image ships: pinned `OBSCURA_COMMIT` + the `obscura-patches` series) through `.github/actions/build-obscura` (the composite ci.yml's `obscura-bin` job uses too), exported as files (`outputs: type=local`). GHA cache `scope=obscura-bin`, `mode=min`: only the two binaries are cached, so an unchanged build is a full hit and a patch change rebuilds.
@@ -217,6 +225,8 @@ Inputs `tag`, `version` and `sha` (the commit the tag points at). Both jobs chec
 - `.github/workflows/publish-cli.yml`: CLI package validation/build/publish workflow.
 - `.github/workflows/desktop-release.yml`: desktop installer build and release-asset upload.
 - `.github/workflows/pr-title.yml`: PR title convention enforcement (the `Validate PR Title` required check) and the retarget re-run.
+- `.github/workflows/pr-labels.yml`: checks a PR's ready/size/area labels against its Merge readiness checklist; not required.
+- `.github/workflows/labels-sync.yml`: syncs `.github/labels.yml` to the repository labels on master; never deletes.
 - `.github/workflows/obscura-compat.yml`: nightly Obscura-vs-Chrome compatibility probe over common sites, ratcheted against `scripts/ci/baselines/obscura-compat.txt`; informational, never required.
 - `.github/workflows/selfhost-smoke.yml`: self-host boot smoke on the merge queue, informational, never required; on dispatch it also runs the end-to-end lane (`selfhost-e2e.yml`), which in the merge queue is ci.yml's `selfhost-e2e`, behind `quality-gate`.
 - `.github/workflows/browser-eval.yml`: on-demand browser quality eval (real models, real sites, 22 tasks); informational, never required.

@@ -126,6 +126,88 @@ And **the seam that makes the change safe**: "enforcement lives in the one
 middleware every execution path passes through, so no entry point can route
 around it". It answers "how do I know this is complete?" before the reviewer asks.
 
+## Labels and readiness
+
+Every PR carries labels you set yourself while you work. Path automation guesses
+wrong, so there is none; CI (`pr-labels.yml`, `scripts/ci/pr.py check`) only
+fails when your labels disagree with each other. The declared set, with colours
+and descriptions, is `.github/labels.yml`.
+
+### Readiness is computed, never guessed
+
+The template's "Merge readiness" checklist has five items, each worth 20%:
+
+1. **Code complete**: every planned change is in, including fixes for review findings; nothing left on your list.
+2. **Proven**: every claim in the PR is proven the way the PR says (real stack, real model, real UI where it matters), not just unit tests; "Not verified" names what isn't.
+3. **Review clear**: every review finding, bot or human, is fixed or answered with a reason; no unresolved threads.
+4. **CI green**: the latest push's required checks passed.
+5. **PR body complete**: what, why, root cause, before/after (screenshots if user-facing), deploy steps if any, what was not tested.
+
+The `ready: N%` label is 20 x the ticked items. Exactly one per PR. Tick an item
+only when it is true right now.
+
+| Label | What it looks like |
+| --- | --- |
+| `ready: 0%` | Opened early to show the approach. Nothing ticked. |
+| `ready: 20%` | Code complete, only unit tests so far, CI has not run yet. |
+| `ready: 40%` | Code complete and proven on the real stack. CI still running, body unfinished. |
+| `ready: 60%` | Code complete, proven, CI green. The review bots' findings are not handled yet. |
+| `ready: 80%` | Everything except one item. Typical: review is clear but the before/after screenshots are missing, so the body is incomplete. |
+| `ready: 100%` | All five ticked. Ready to queue. |
+
+### When to untick
+
+- A new review finding unticks **Review clear**, and **Code complete** if fixing it needs code.
+- Any push unticks **CI green** until the new run's required checks pass.
+- A merge from master with conflicts unticks **Code complete** and **CI green**.
+- A new claim added to the PR unticks **Proven** until you have proven it.
+- The founder asks for a change: untick **Code complete**.
+
+### When and how to update
+
+At every push and every handoff, edit the checklist and the label together; the
+label always follows the checklist. Edit the body (`gh pr edit N --body-file
+<file>`, or tick the boxes in your copy), then swap the label:
+
+```bash
+gh pr edit 123 --add-label "ready: 60%" --remove-label "ready: 40%"
+gh pr edit 123 --add-label "size: M" --add-label api --add-label web
+gh pr edit 123 --add-label deploy-steps --add-label user-facing
+```
+
+When `pr-labels` fails, its message prints the exact `gh pr edit` fix.
+
+### Size: review effort, as you judge it
+
+Exactly one `size:` label. Generated files and lockfiles do not count.
+
+| Label | Example |
+| --- | --- |
+| `size: XS` | A typo, a one-line config or copy change. Minutes to review. |
+| `size: S` | One small fix or tweak in one place, with its test. Under 15 minutes. |
+| `size: M` | One feature or fix across a few files. Under an hour. |
+| `size: L` | Several surfaces, or a new subsystem. A few hours. |
+| `size: XL` | A cross-cutting rewrite or a migration. A day or more; consider splitting it. |
+
+### Area: what the PR changes (one or more)
+
+| Label | Paths |
+| --- | --- |
+| `api` | `apps/api` |
+| `web` | `apps/web` |
+| `bots` | `apps/bots`, `libs/shared/ts/src/bots` |
+| `voice` | `apps/voice-agent` |
+| `desktop` | `apps/desktop` |
+| `cli` | `packages/cli`, including the self-host bundle and installer |
+| `infra` | `infra/docker` and deploy configuration |
+| `ci` | `.github`, `scripts/ci`, `tools/ci` |
+| `docs` | `docs/` |
+
+### Flags
+
+- `deploy-steps`: merging is not enough. A migration, an env var or settings change, a data backfill or cleanup script, or any post-deploy step. The body's "Post-merge steps" section lists them.
+- `user-facing`: users see the change (a new screen, changed copy, a different bot reply, a changed limit). The PR needs before/after screenshots.
+
 ## Before you submit
 
 - A stranger can say, from the body alone, what this does, why, how to see it,
