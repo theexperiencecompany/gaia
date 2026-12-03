@@ -146,7 +146,6 @@ async def test_a_deleted_file_gets_a_remove_card_and_leaves_the_registry(
     assert [entry["path"] for entry in registry] == ["final.txt"]
 
 
-@pytest.mark.regression
 async def test_recreated_doc_adopts_old_files_without_resending_them(
     conversation: str, tree: Path
 ) -> None:
