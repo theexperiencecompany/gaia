@@ -429,10 +429,9 @@ async def test_a_browser_paused_while_it_waited_reopens_with_its_form_filled_and
     waiting = await load_record(reply.conversation_id)
     assert waiting is not None and waiting.waiting_on_user()
     waiting.deadline = time.time() - 1
+    key = f"{BROWSER_NATIVE_RECORD_PREFIX}{reply.conversation_id}"
     await redis_cache.client.set(
-        f"{BROWSER_NATIVE_RECORD_PREFIX}{reply.conversation_id}",
-        waiting.model_dump_json(),
-        keepttl=True,
+        key, waiting.model_dump_json(), ex=await redis_cache.client.ttl(key)
     )
     await wait_for(dm, re.escape(BROWSER_END_SUMMARY[BrowserEnd.PAUSED]), timeout=RUN_SECONDS)
     assert await load_record(reply.conversation_id) is None
