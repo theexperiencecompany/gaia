@@ -141,18 +141,6 @@ class BrowserUseAction(StrEnum):
     DONE = "done"
 
 
-# --- Redis handoff bridge ---
-# Browser-session continue/cancel signal only, not tool-call approval
-# (the shared HIL system owns that).
-BROWSER_HANDOFF_KEY_PREFIX = "browser:handoff:"
-# How long a handoff's keys outlive its window, so a late tap reads as late, not unknown.
-BROWSER_HANDOFF_RETENTION_SECONDS = 3600
-# Only bounds a leaked session registry entry; a released browser unregisters itself.
-BROWSER_SESSION_REGISTRY_TTL_SECONDS = 2 * 3600
-# Maps where the user's chat reply arrives (handoff.reply_address) to the one
-# in-flight handoff, so a plain reply ("yeah I paid, continue") can resolve it,
-# the text-channel equivalent of the card's buttons. Both converge on resolve_handoff.
-BROWSER_HANDOFF_REPLY_KEY_PREFIX = "browser:handoff:reply:"
 # A host session lives on a lease its live browser renews while its record lives, paused
 # or not; one it stops renewing (its process died) is disposed when the lease runs out.
 BROWSER_SESSION_LEASE_SECONDS = 90.0

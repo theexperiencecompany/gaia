@@ -18,7 +18,7 @@ from dataclasses import replace
 import time
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langgraph.errors import GraphRecursionError
@@ -184,6 +184,23 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
                 await er._finalize_executor_run(_run(RunKind.QUEUED), "result", "final", ctx)
                 event = dict(log.get())
         return boundaries.logged.await_args.args[1].review, event
+
+    @pytest.mark.parametrize(
+        ("outcome", "waits"), [("ask", True), ("done", False)], ids=["ask", "done"]
+    )
+    async def test_the_runs_browser_is_settled_before_its_end_is_logged(
+        self, boundaries: _Boundaries, outcome: str, waits: bool
+    ) -> None:
+        """S4/S9: a run's end never told its browser, so an ask's browser died idle and a failed run's stayed on Working."""
+        order: list[str] = []
+        boundaries.logged.side_effect = lambda *_a, **_k: order.append("logged")
+        settled = AsyncMock(side_effect=lambda *_a, **_k: order.append("browser"))
+        thread = _delegation(_tool_turn("create_todo", {"title": "visa"}, "c1"), outcome=outcome)
+        with patch.object(er, "after_run", settled):
+            await self._finalize(boundaries, thread)
+
+        assert order == ["browser", "logged"]
+        settled.assert_awaited_once_with("conv-1", ANY, ANY, WorkOutcome.DONE, waits_on_user=waits)
 
     async def test_a_verified_ask_is_voiced_as_an_ask_and_awaits_the_users_answer(
         self, boundaries: _Boundaries

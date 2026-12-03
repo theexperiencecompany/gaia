@@ -2,6 +2,9 @@
 
 from enum import StrEnum
 
+from app.constants.browser import BROWSER_SESSION_LEASE_RENEW_SECONDS, BrowserSessionStatus
+from app.constants.hil import HIL_APPROVAL_TIMEOUT_SECONDS
+
 
 class NativeBrowserTool(StrEnum):
     """The executor's own browser tools."""
@@ -24,7 +27,6 @@ SNAPSHOT_TOOLS: frozenset[str] = frozenset(
         NativeBrowserTool.ACT,
         NativeBrowserTool.SUBMIT,
         NativeBrowserTool.FILL,
-        NativeBrowserTool.HANDOFF,
     }
 )
 #: What an older snapshot is replaced by in the model's request; the result's first line stays above it.
@@ -35,6 +37,16 @@ SNAPSHOT_END_MARKER = "</page>"
 
 #: A live browser no tool call has touched for this long is released, its logins saved.
 BROWSER_NATIVE_IDLE_SECONDS = 15 * 60
+#: While the executor waits on the user (an approval, an ask, a handoff) the browser
+#: waits as long as the approval it may be waiting on can still be decided.
+BROWSER_NATIVE_AWAIT_USER_SECONDS = HIL_APPROVAL_TIMEOUT_SECONDS
+#: A record outlives its deadline by this much, so its holder (checking once a lease
+#: renewal) always finds it past due and releases it instead of finding it gone.
+BROWSER_NATIVE_RELEASE_GRACE_SECONDS = int(3 * BROWSER_SESSION_LEASE_RENEW_SECONDS)
+#: Joins a handoff id to the session it was asked on, so a decision finds its browser.
+BROWSER_NATIVE_HANDOFF_ID_SEPARATOR = "~"
+#: The origin of the notice that says a browser closed while no run was reporting.
+BROWSER_NATIVE_NOTICE_ORIGIN = "browser"
 #: Redis key of a conversation's live browser record.
 BROWSER_NATIVE_RECORD_PREFIX = "browser:native:"
 #: How much of Browser-Use's element list one snapshot carries.
@@ -79,13 +91,16 @@ GUESSED_VALUES_HEADER = (
 )
 PAGE_CHANGED_STOP = "The page changed after this action, so the remaining {count} were not run."
 BROWSER_CLOSED = "Closed the browser."
-HANDOFF_COMPLETED = "The user finished the step in the live browser."
-HANDOFF_COMPLETED_WITH_NOTE = "The user finished the step and said: {note}"
-HANDOFF_NOT_COMPLETED = "The handoff ended without the user finishing it ({status})."
-HANDOFF_REDIRECTED = "The user skipped this step and asked for this instead: {note}"
-HANDOFF_STOPPED = (
-    "The user stopped this browser task. Call browser_close and do not carry on with it."
+HANDOFF_ASKED = (
+    "The user has the browser now. End this run with outcome ask, telling them in one line "
+    "what to do there. Their answer (Done on the card, or a reply) starts your next run on this "
+    "same browser: take a browser_snapshot first, the page may have changed."
 )
+SECRETS_NOT_HELD = (
+    "{names} cannot be typed: this browser reconnected on another server, which keeps no "
+    "secret values. Pass the secrets again in this call's secrets, then retry; nothing was typed."
+)
+SECRETS_UNKNOWN = "{names} names no secret you gave this browser; nothing was typed."
 PAGE_NOT_READ = "The page could not be read: {error}"
 
 
@@ -95,3 +110,30 @@ class NativeHandoffKind(StrEnum):
     SIGN_IN = "sign_in"
     VERIFICATION = "verification"
     PAYMENT = "payment"
+
+
+class BrowserEnd(StrEnum):
+    """Why a live browser was released: the one reason its result card, history and analytics carry."""
+
+    CLOSED = "closed"
+    RUN_FAILED = "run_failed"
+    STOPPED = "stopped"
+    IDLE = "idle"
+    HOST_GONE = "host_gone"
+
+
+#: The result status each ending shows.
+BROWSER_END_STATUS: dict[BrowserEnd, BrowserSessionStatus] = {
+    BrowserEnd.CLOSED: BrowserSessionStatus.COMPLETED,
+    BrowserEnd.RUN_FAILED: BrowserSessionStatus.FAILED,
+    BrowserEnd.STOPPED: BrowserSessionStatus.CANCELLED,
+    BrowserEnd.IDLE: BrowserSessionStatus.CANCELLED,
+    BrowserEnd.HOST_GONE: BrowserSessionStatus.FAILED,
+}
+#: What the result card says of an ending the executor did not summarise itself.
+BROWSER_END_SUMMARY: dict[BrowserEnd, str] = {
+    BrowserEnd.RUN_FAILED: "The browser closed: the task stopped on an error.",
+    BrowserEnd.STOPPED: "Stopped the browser.",
+    BrowserEnd.IDLE: "Closed the browser: nothing used it for a while.",
+    BrowserEnd.HOST_GONE: "The browser closed on its own.",
+}

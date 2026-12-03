@@ -9,6 +9,7 @@ from app.models.conversation_log_models import (
     Entry,
     KickStep,
     StartAck,
+    StopBrowser,
     WithdrawApprovals,
 )
 from app.models.work_cancel_models import WorkCancelled
@@ -71,12 +72,14 @@ async def publish_appended(frames: Frames, conversation_id: str, appended: Appen
 async def _run(
     effects: Effects, conversation_id: str, user_id: str, effect: Effect
 ) -> WorkCancelled | None:
-    """Run one effect; a CancelWork returns what it cancelled."""
+    """Run one effect; a CancelWork or StopBrowser returns what it cancelled."""
     match effect:
         case KickStep():
             await effects.kick(conversation_id, user_id)
         case CancelWork():
             return await effects.cancel_work(conversation_id, user_id, effect)
+        case StopBrowser():
+            return await effects.stop_browser(conversation_id, user_id)
         case WithdrawApprovals():
             await effects.withdraw_approvals(conversation_id, user_id, effect)
         case StartAck(message_id=message_id):

@@ -2,11 +2,13 @@
 
 The executor's browser tools share one host context per conversation. This
 process keeps its Browser-Use session in memory; any other process reattaches
-over the Redis record (store.py). A renewer holds the host lease while the
-record lives: every tool call restarts the record's idle window, and a record
-that lapses is released, its logins saved. A process that dies leaves the
-context to the host's own lease, so an abandoned browser never outlives it by
-more than BROWSER_SESSION_LEASE_SECONDS.
+over the Redis record (store.py), and when Redis holds a newer record than
+this process's copy, Redis wins: the copy and its connection are dropped. A
+renewer holds the host lease while the record lives and releases the browser
+once its deadline passes. Every release, whoever asks for it (browser_close,
+a run's end, a Stop, the idle window, the host losing it), goes through
+end_browser, which takes the record so exactly one release runs. A process
+that dies leaves the context to the host's own lease.
 """
 
 from __future__ import annotations
@@ -17,24 +19,37 @@ from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 import time
+from typing import TypeVar
 
 from app.constants.browser import BROWSER_SESSION_LEASE_RENEW_SECONDS
-from app.constants.browser_native import BROWSER_NATIVE_AGENT_NAME
+from app.constants.browser_native import (
+    BROWSER_NATIVE_AGENT_NAME,
+    SECRETS_NOT_HELD,
+    SECRETS_UNKNOWN,
+    BrowserEnd,
+)
 from app.constants.log_tags import LogTag
 from app.models.chat_models import ConversationSource
+from app.models.conversation_log_models import WorkOutcome
 from app.schemas.browser import BrowserTaskSecret
 from app.services.browser import host_client
-from app.services.browser.exceptions import BrowserSessionGone, BrowserUnavailableError
+from app.services.browser.exceptions import (
+    BrowserRecordStale,
+    BrowserSessionGone,
+    BrowserUnavailableError,
+)
 from app.services.browser.jev.gateway import JevDecider
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.ledger import ModelCall, RunLedger
 from app.services.browser.metering import meter_call
 from app.services.browser.native.driver import PageDriver
+from app.services.browser.native.ending import Ending, finish
+from app.services.browser.native.sinks import CardSink, notice_sink, work_sink
 from app.services.browser.native.store import (
     NativeBrowserRecord,
-    delete_record,
     load_record,
     save_record,
+    take_record,
 )
 from app.services.browser.session import (
     BrowserHostSession,
@@ -44,7 +59,12 @@ from app.services.browser.session import (
     release_host_session,
 )
 from app.utils.background_tasks import spawn_background_task
+from app.utils.sites import PLACEHOLDER
 from shared.py.wide_events import log
+
+_Result = TypeVar("_Result")
+#: How often a record update re-reads and retries after another write came first.
+_UPDATE_ATTEMPTS = 3
 
 
 @dataclass(frozen=True)
@@ -54,7 +74,7 @@ class BrowserOwner:
     user_id: str
     conversation_id: str
     root_request_id: str | None = None
-    #: Where the conversation lives: a bot's handoff is answered from the user's bot chat.
+    #: Where the conversation lives: the history and the analytics name it.
     source: ConversationSource | None = None
     #: The executor run calling: a stop asked of it stops a Jev burst too.
     stream_id: str | None = None
@@ -62,10 +82,9 @@ class BrowserOwner:
 
 @dataclass
 class NativeBrowser:
-    """A live browser in this process: its host context, Browser-Use session and what the run learned."""
+    """A live browser in this process: its record, Browser-Use session and what the run learned."""
 
     owner: BrowserOwner
-    host: BrowserHostSession
     record: NativeBrowserRecord
     driver: PageDriver
     secrets: RunSecrets = field(default_factory=lambda: RunSecrets({}))
@@ -84,6 +103,10 @@ class NativeBrowser:
     def __post_init__(self) -> None:
         self.ledger.on_call = self._meter
 
+    @property
+    def host(self) -> BrowserHostSession:
+        return self.record.host
+
     def _meter(self, call: ModelCall) -> None:
         meter_call(
             call,
@@ -97,9 +120,20 @@ class NativeBrowser:
         self.record.steps += 1
         return self.record.steps
 
+    def unusable_secrets(self, text: str) -> str | None:
+        """Say why text's placeholders cannot be typed by this process; None when every one can."""
+        named = set(PLACEHOLDER.findall(text))
+        held = set(self.secrets.names)
+        if missing := sorted(named - held - set(self.record.secret_names)):
+            return SECRETS_UNKNOWN.format(names=", ".join(missing))
+        if lost := sorted(named - held):
+            return SECRETS_NOT_HELD.format(names=", ".join(lost))
+        return None
+
     async def touch(self) -> None:
-        """Save what the browser has shown and restart its idle window."""
-        self.record.login_domains = sorted(self.host.login_domains)
+        """Save what the browser has shown and restart its idle window: the executor is using it again."""
+        self.record.awaiting_user = False
+        self.record.secret_names = sorted({*self.record.secret_names, *self.secrets.names})
         await save_record(self.owner.conversation_id, self.record)
 
 
@@ -109,29 +143,25 @@ _LIVE: dict[str, NativeBrowser] = {}
 _OPENING: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
-def _host_session(record: NativeBrowserRecord) -> BrowserHostSession:
-    return BrowserHostSession(
-        session_id=record.session_id,
-        cdp_url=record.cdp_url,
-        host_url=record.host_url,
-        engine=record.engine,
-        fortress=record.fortress,
-        start_domain=record.start_domain,
-        login_domains=set(record.login_domains),
-    )
-
-
-async def _connect(
-    owner: BrowserOwner, host: BrowserHostSession, record: NativeBrowserRecord
-) -> NativeBrowser:
+async def _connect(owner: BrowserOwner, record: NativeBrowserRecord) -> NativeBrowser:
     """Attach to the host context and start holding its lease."""
+    host = record.host
     driver = await PageDriver.connect(
         cdp_url=host.cdp_url, user_id=owner.user_id, fortress=host.fortress, engine=host.engine
     )
-    browser = NativeBrowser(owner=owner, host=host, record=record, driver=driver)
+    browser = NativeBrowser(owner=owner, record=record, driver=driver)
     _LIVE[owner.conversation_id] = browser
     spawn_background_task(_hold(browser), name="native_browser_lease")
     return browser
+
+
+def _in_sync(browser: NativeBrowser | None, record: NativeBrowserRecord) -> bool:
+    """Whether this process's copy is the record Redis holds: the same context at the same generation."""
+    return (
+        browser is not None
+        and browser.host.session_id == record.host.session_id
+        and browser.record.generation == record.generation
+    )
 
 
 async def attached_browser(owner: BrowserOwner) -> NativeBrowser | None:
@@ -141,97 +171,153 @@ async def attached_browser(owner: BrowserOwner) -> NativeBrowser | None:
     if record is not None and record.user_id != owner.user_id:
         # A conversation belongs to one user: another's call reaching its browser is a bug, not a miss.
         raise BrowserUnavailableError("This conversation's browser belongs to another user.")
-    if record is None:
-        if live is not None:
-            await _drop(live)
-        return None
-    if live is not None and live.record.session_id == record.session_id:
+    if live is not None and record is not None and _in_sync(live, record):
         live.owner = owner
         return live
     if live is not None:
+        # Gone, or moved on in another process: Redis wins, and this copy's element numbers go with it.
         await _drop(live)
-    host = _host_session(record)
+    if record is None:
+        return None
     # The host is the one witness of whether the context outlived this process.
-    if (failure := await engine_failure(host)) is not None:
+    if (failure := await engine_failure(record.host)) is not None:
         log.warning(
             f"{LogTag.BROWSER} Live browser gone from its host; its record is dropped",
             failure=failure.value,
-            browser={"session_id": record.session_id, "operation": "native_reattach"},
+            browser={"session_id": record.host.session_id, "operation": "native_reattach"},
         )
-        await delete_record(owner.conversation_id)
+        await _end_unattended(owner.conversation_id, owner.user_id, BrowserEnd.HOST_GONE)
         return None
-    return await _connect(owner, host, record)
+    return await _connect(owner, record)
 
 
 async def open_browser(
     owner: BrowserOwner,
     start_url: str,
+    task: str,
     secrets: dict[str, BrowserTaskSecret],
     charge: Callable[[], Awaitable[None]],
 ) -> tuple[NativeBrowser, bool]:
-    """Return the conversation's live browser, opening one seeded for start_url's site when none is; True when it was opened now.
+    """Return the conversation's live browser, opening one for task seeded for start_url's site when none is; True when it was opened now.
 
     charge runs only before a new browser opens (the plan quota), and raises to refuse it.
     """
     # Two opens in one model turn would otherwise both find none and open two contexts.
     async with _OPENING[owner.conversation_id]:
-        return await _open(owner, start_url, secrets, charge)
-
-
-async def _open(
-    owner: BrowserOwner,
-    start_url: str,
-    secrets: dict[str, BrowserTaskSecret],
-    charge: Callable[[], Awaitable[None]],
-) -> tuple[NativeBrowser, bool]:
-    browser = await attached_browser(owner)
-    created = browser is None
-    if browser is None:
-        await charge()
-        host_url = chrome_host_url()
-        host = await open_host_session(
-            user_id=owner.user_id, host_url=host_url, start_url=start_url
-        )
-        record = NativeBrowserRecord(
-            user_id=owner.user_id,
-            session_id=host.session_id,
-            cdp_url=host.cdp_url,
-            host_url=host.host_url,
-            engine=host.engine,
-            fortress=host.fortress,
-            start_domain=host.start_domain,
-            login_domains=sorted(host.login_domains),
-            opened_at=time.time(),
-        )
-        try:
-            await save_record(owner.conversation_id, record)
-            browser = await _connect(owner, host, record)
-        except BaseException:
-            await delete_record(owner.conversation_id)
-            await release_host_session(host, owner.user_id)
-            raise
+        browser = await attached_browser(owner)
+        created = browser is None
+        if browser is None:
+            await charge()
+            browser = await _open(owner, start_url, task)
     browser.secrets.add(secrets)
     return browser, created
 
 
-async def close_browser(browser: NativeBrowser) -> None:
-    """Release the browser now: its logins are saved and its record goes."""
-    await delete_record(browser.owner.conversation_id)
-    await _release(browser)
+async def _open(owner: BrowserOwner, start_url: str, task: str) -> NativeBrowser:
+    host = await open_host_session(
+        user_id=owner.user_id, host_url=chrome_host_url(), start_url=start_url
+    )
+    record = NativeBrowserRecord(
+        user_id=owner.user_id,
+        host=host,
+        task=task,
+        source=owner.source,
+        opened_at=time.time(),
+    )
+    try:
+        await save_record(owner.conversation_id, record)
+        return await _connect(owner, record)
+    except BaseException:
+        await take_record(owner.conversation_id)
+        await release_host_session(host, owner.user_id)
+        raise
+
+
+async def update_record(
+    conversation_id: str, change: Callable[[NativeBrowserRecord], _Result]
+) -> _Result | None:
+    """Apply change to the conversation's browser record and save it; None when no browser is open.
+
+    This process's copy is changed when it is the newest, so it stays attached;
+    a write that lost to another is re-read and retried.
+    """
+    for _ in range(_UPDATE_ATTEMPTS):
+        record = await load_record(conversation_id)
+        if record is None:
+            return None
+        live = _LIVE.get(conversation_id)
+        target = live.record if live is not None and _in_sync(live, record) else record
+        result = change(target)
+        try:
+            await save_record(conversation_id, target)
+        except BrowserRecordStale:
+            continue
+        return result
+    raise BrowserRecordStale(conversation_id)
+
+
+async def end_browser(conversation_id: str, ending: Ending, show: CardSink) -> bool:
+    """Release the conversation's browser and show its result card through show; False when none was open.
+
+    Taking the record is the claim: whichever caller takes it releases, and the
+    rest find nothing. This process's copy carries the photos published since its
+    last save, so it is the one released when it is the newest.
+    """
+    record = await take_record(conversation_id)
+    if record is None:
+        return False
+    live = _LIVE.get(conversation_id)
+    if live is not None and live.host.session_id == record.host.session_id:
+        if live.card_publish is not None:
+            await asyncio.wait([live.card_publish])
+        if live.record.generation == record.generation:
+            record = live.record
+        await _drop(live)
+    await finish(conversation_id, record, ending, show)
+    return True
+
+
+async def after_run(
+    conversation_id: str,
+    user_id: str,
+    task_id: str | None,
+    ended: WorkOutcome,
+    *,
+    waits_on_user: bool,
+) -> None:
+    """Settle the browser an executor run leaves: released with the run when it failed or was stopped, else kept.
+
+    A run that ends waiting on the user (an ask, an approval) keeps the browser
+    for as long as they may answer; one that just finished keeps it for the idle window.
+    """
+    if ended is WorkOutcome.DONE:
+        await update_record(conversation_id, lambda record: _mark_awaiting(record, waits_on_user))
+        return
+    end = BrowserEnd.STOPPED if ended is WorkOutcome.CANCELLED else BrowserEnd.RUN_FAILED
+    show = work_sink(conversation_id, task_id) if task_id else notice_sink(conversation_id, user_id)
+    await end_browser(conversation_id, Ending.of(end), show)
+
+
+def _mark_awaiting(record: NativeBrowserRecord, waiting: bool) -> None:
+    record.awaiting_user = waiting
 
 
 async def _hold(browser: NativeBrowser) -> None:
-    """Renew the host lease while the browser's record lives; release it once the record lapses."""
+    """Renew the host lease while the browser's record lives; release it once its deadline passes."""
     conversation_id = browser.owner.conversation_id
     while _LIVE.get(conversation_id) is browser:
         await asyncio.sleep(BROWSER_SESSION_LEASE_RENEW_SECONDS)
         record = await load_record(conversation_id)
-        if record is None or record.session_id != browser.record.session_id:
+        if record is None or record.host.session_id != browser.host.session_id:
+            # Released elsewhere: that release already did everything but forget this copy.
+            await _drop(browser)
+            return
+        if time.time() >= record.deadline:
             log.info(
-                f"{LogTag.BROWSER} Live browser idle; releasing it",
+                f"{LogTag.BROWSER} Live browser unused past its window; releasing it",
                 browser={"session_id": browser.host.session_id, "operation": "native_idle"},
             )
-            await _release(browser)
+            await _end_unattended(conversation_id, record.user_id, BrowserEnd.IDLE)
             return
         try:
             await host_client.renew_session_lease(browser.host.session_id, browser.host.host_url)
@@ -240,8 +326,7 @@ async def _hold(browser: NativeBrowser) -> None:
                 f"{LogTag.BROWSER} Live browser gone from its host",
                 browser={"session_id": browser.host.session_id, "operation": "native_lease"},
             )
-            await delete_record(conversation_id)
-            await _drop(browser)
+            await _end_unattended(conversation_id, record.user_id, BrowserEnd.HOST_GONE)
             return
         except BrowserUnavailableError as exc:
             # The next renewal, well inside the lease, tries again.
@@ -252,16 +337,15 @@ async def _hold(browser: NativeBrowser) -> None:
             )
 
 
-async def _release(browser: NativeBrowser) -> None:
-    try:
-        await _drop(browser)
-    finally:
-        await release_host_session(browser.host, browser.owner.user_id)
+async def _end_unattended(conversation_id: str, user_id: str, end: BrowserEnd) -> None:
+    """Release a browser no run is reporting on: its card goes to the chat as a notice."""
+    await end_browser(conversation_id, Ending.of(end), notice_sink(conversation_id, user_id))
 
 
 async def _drop(browser: NativeBrowser) -> None:
     """Forget the browser in this process and close what it opened, leaving the host context as it is."""
-    if _LIVE.get(browser.owner.conversation_id) is browser:
-        del _LIVE[browser.owner.conversation_id]
+    if _LIVE.get(browser.owner.conversation_id) is not browser:
+        return
+    del _LIVE[browser.owner.conversation_id]
     await browser.scope.aclose()
     await browser.driver.disconnect()

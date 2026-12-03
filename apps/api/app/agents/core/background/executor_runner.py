@@ -80,6 +80,7 @@ from app.models.conversation_frame_models import ToolDataEvent
 from app.models.conversation_log_models import WorkOutcome
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import agent_run_lifecycle
+from app.services.browser.native.live import after_run
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.tool_cards import fold_cards
 from app.services.conversation.turns_before import turns_before
@@ -456,6 +457,15 @@ async def _settle_executor_run(
     if outcome is not None and outcome.decision_waits:
         # Started first, so the log shows this work taken over and only the carry run reports.
         await _carry_pending_into_new_run(run, ctx)
+    # Before the log: a browser the run's end releases shows its result card in the work's reply.
+    await after_run(
+        run.conversation_id,
+        run.user.user_id,
+        run.task_id,
+        WorkOutcome.FAILED if outcome is None else _work_outcome(outcome, cut=cut),
+        waits_on_user=outcome is not None
+        and (outcome.review.declared is OutcomeState.ASK or bool(outcome.approval_cards)),
+    )
     await _log_work_finished(run, outcome, cut=cut)
 
     end_status = (

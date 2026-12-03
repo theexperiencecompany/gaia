@@ -1,9 +1,9 @@
-"""Browser mid-run handoff + live-view token endpoints (authenticated, same-origin).
+"""Browser handoff, live-view token, task history and saved-login endpoints (authenticated, same-origin).
 
-Handoff: when the agent hands off a sensitive step to the user, the card's
-Continue/Cancel buttons POST here; the decision is written to Redis, unblocking
-the browser tool that is polling for it (the tool may run in a different worker
-process — Redis is the bridge).
+Handoff: when the executor hands a step to the user, the card's Done/Stop
+buttons POST here: Done is sent to the conversation as the user's message,
+which starts the executor's next run on the same browser; Stop stops the
+conversation, which releases the browser (handoff_buttons.py).
 
 Live-view token: the live view itself is served at ``/browser/live/{id}``
 (``endpoints/browser_live_view.py``). The chat card fetches a short-lived ``?t=``
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Annotated, cast
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from playwright.sync_api import StorageState
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
@@ -29,6 +29,7 @@ from app.schemas.browser import (
     BrowserImportRequest,
     BrowserImportResponse,
     BrowserLoginResponse,
+    BrowserTaskResponse,
     HandoffDecisionRequest,
     HandoffDecisionResponse,
     ImportTokenResponse,
@@ -42,6 +43,7 @@ from app.services.browser.import_token import consume_import_token, mint_import_
 from app.services.browser.profiles import forget_saved_login, list_saved_logins
 from app.services.browser.storage_persistence import import_browser_profile
 from app.services.browser.takeover_token import TAKEOVER_TOKEN_TTL_SECONDS, create_takeover_token
+from app.services.browser.tasks import delete_browser_task, list_browser_tasks
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserImportTokenMinted, BrowserLoginsImported
 from shared.py.wide_events import log
@@ -93,6 +95,28 @@ async def get_live_view_token(
     token = create_takeover_token(session_id, user_id)
     log.info(f"{LogTag.BROWSER} browser live view token issued")
     return LiveViewTokenResponse(token=token, expires_in=TAKEOVER_TOKEN_TTL_SECONDS)
+
+
+@router.get("/tasks", response_model=list[BrowserTaskResponse])
+async def list_browser_tasks_endpoint(
+    user_id: Annotated[str, Depends(get_user_id)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> list[BrowserTaskResponse]:
+    """The user's browser task history (settings), newest first, with recap URLs."""
+    log.set(user={"id": user_id}, browser={"operation": "list_tasks"})
+    tasks = await list_browser_tasks(user_id, limit=limit)
+    log.set(browser={"result_count": len(tasks)})
+    return tasks
+
+
+@router.delete("/tasks/{task_id}", status_code=204)
+async def delete_browser_task_endpoint(
+    task_id: str,
+    user_id: Annotated[str, Depends(get_user_id)],
+) -> None:
+    """Remove one task from the user's browser history."""
+    log.set(user={"id": user_id}, browser={"operation": "delete_task", "task_id": task_id})
+    await delete_browser_task(user_id, task_id)
 
 
 @router.get("/logins", response_model=list[BrowserLoginResponse])

@@ -1,4 +1,4 @@
-"""The comms turn-start sections for work running beside the chat: background executor and browser task.
+"""The comms turn-start section for work running beside the chat: the background executor.
 
 The executor block is how comms knows whether its background work is really
 running. It reads the busy lock, the holder's liveness and the background
@@ -10,9 +10,6 @@ actually be in:
   for the lock's whole 30-minute TTL, so a retry was answered "already on it");
 * no holder reads "nothing is running", so a stale hand-off in history is never
   taken as live work.
-
-The browser block tells comms which browser step waits on the user, and only
-on turns answering the user's own message.
 """
 
 import asyncio
@@ -23,7 +20,7 @@ import pytest
 from tests.helpers import captured_wide_event
 
 from app.agents.context import live_work
-from app.agents.context.live_work import build_browser_task_block, build_executor_status_block
+from app.agents.context.live_work import build_executor_status_block
 from app.agents.context.section_context import ExecutionMode, SectionContext
 from app.agents.context.tiers import AgentTier
 from app.agents.core.background.executor_queue import (
@@ -37,12 +34,9 @@ from app.constants.cache import (
     EXECUTOR_BUSY_TTL,
     EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
 )
-from app.constants.chat import ConversationSource
 from app.constants.log_tags import LogTag
 from app.models.agent_models import RunningSubagent
 from app.models.executor_activity_models import ExecutorActivitySnapshot
-from app.schemas.browser import NewHandoff
-from app.services.browser.handoff import bot_chat_address, cancel_handoff, create_pending_handoff
 
 pytestmark = pytest.mark.unit
 
@@ -234,93 +228,3 @@ async def test_a_failing_status_read_yields_nothing_and_says_why(
     [logged] = [e for e in event["errors"] if "Executor status unavailable" in e["msg"]]
     assert logged["msg"] == f"{LogTag.AGENT} Executor status unavailable"
     assert logged["error_type"] == "ConnectionError"
-
-
-# ── Browser task ─────────────────────────────────────────────────────
-
-
-async def _paused(reply_to: str = CONV, *, conversation_id: str = CONV) -> None:
-    await create_pending_handoff(
-        "h1",
-        NewHandoff(
-            user_id=USER,
-            conversation_id=conversation_id,
-            reason="Sign in to opentable.com",
-            reply_to=reply_to,
-        ),
-    )
-
-
-async def test_a_paused_step_says_what_it_waits_on_in_its_tag(
-    fake_redis: fakeredis.aioredis.FakeRedis,
-) -> None:
-    await _paused()
-
-    block = await build_browser_task_block(_ctx())
-
-    assert block == (
-        "<browser_task>\nPaused, waiting for the user to finish a step in the live view: "
-        "Sign in to opentable.com\n</browser_task>\n"
-    )
-
-
-async def test_no_paused_step_leaves_no_block(fake_redis: fakeredis.aioredis.FakeRedis) -> None:
-    assert await build_browser_task_block(_ctx()) == ""
-
-
-async def test_a_settled_step_leaves_no_block(fake_redis: fakeredis.aioredis.FakeRedis) -> None:
-    await _paused()
-    await cancel_handoff("h1")
-
-    assert await build_browser_task_block(_ctx()) == ""
-
-
-async def test_a_background_turn_gets_no_block(fake_redis: fakeredis.aioredis.FakeRedis) -> None:
-    await _paused()
-
-    assert await build_browser_task_block(_ctx()) != ""
-    assert await build_browser_task_block(_ctx(execution_mode="background")) == ""
-
-
-@pytest.mark.parametrize(
-    "missing", [{"conversation_id": None}, {"user_id": None}], ids=["conversation", "user"]
-)
-async def test_a_turn_without_its_chat_or_user_gets_no_block(
-    fake_redis: fakeredis.aioredis.FakeRedis,
-    monkeypatch: pytest.MonkeyPatch,
-    missing: dict[str, None],
-) -> None:
-    read = AsyncMock()
-    monkeypatch.setattr(live_work, "paused_step", read)
-
-    assert await build_browser_task_block(_ctx(**missing)) == ""
-    read.assert_not_awaited()
-
-
-async def test_a_failed_read_yields_nothing_and_says_why(
-    fake_redis: fakeredis.aioredis.FakeRedis, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(
-        live_work, "paused_step", AsyncMock(side_effect=ConnectionError("redis down"))
-    )
-
-    async with captured_wide_event() as event:
-        block = await build_browser_task_block(_ctx())
-
-    assert block == ""
-    [logged] = [e for e in event["errors"] if "Browser task status unavailable" in e["msg"]]
-    assert logged["msg"] == f"{LogTag.BROWSER} Browser task status unavailable"
-    assert logged["error_type"] == "ConnectionError"
-
-
-async def test_a_step_a_group_run_asked_in_the_bot_dm_is_described_there(
-    fake_redis: fakeredis.aioredis.FakeRedis,
-) -> None:
-    """A bot run started in a group asks in the requester's DM, so the DM's turn sees the step."""
-    await _paused(bot_chat_address(ConversationSource.TELEGRAM, USER), conversation_id="conv-group")
-
-    block = await build_browser_task_block(
-        _ctx(conversation_id="conv-dm", source=ConversationSource.TELEGRAM.value)
-    )
-
-    assert "Sign in to opentable.com" in block

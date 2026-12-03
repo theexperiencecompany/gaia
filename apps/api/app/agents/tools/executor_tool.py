@@ -461,6 +461,7 @@ def _cancel_report(work: WorkCancelled, *, targeted: bool) -> str:
         *work.pending_task_ids,
         *([f"{len(work.subagent_ids)} running subagent(s)"] if work.subagent_ids else []),
         *([f"{len(work.approval_ids)} pending approval(s)"] if work.approval_ids else []),
+        *(["the browser"] if work.browser_closed else []),
     ]
     if not cancelled:
         return _NOTHING_MATCHED if targeted else _NOTHING_TO_CANCEL

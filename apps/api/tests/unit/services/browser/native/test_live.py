@@ -1,26 +1,44 @@
 from collections.abc import Coroutine, Iterator
 from dataclasses import dataclass, field
+import time
 from typing import cast
 
 import fakeredis.aioredis
 import pytest
 
-from app.constants.browser import BrowserEngine, EngineFailure
-from app.constants.browser_native import BROWSER_NATIVE_AGENT_NAME
-from app.schemas.browser import BrowserTaskSecret
-from app.services.browser.exceptions import BrowserUnavailableError
+from app.constants.browser import BrowserEngine, BrowserSessionStatus, EngineFailure
+from app.constants.browser_native import (
+    BROWSER_END_SUMMARY,
+    BROWSER_NATIVE_AGENT_NAME,
+    BrowserEnd,
+)
+from app.models.conversation_log_models import WorkOutcome
+from app.schemas.browser import BrowserResultSnapshot, BrowserTaskFrame, BrowserTaskSecret
+from app.services.browser.exceptions import BrowserRecordStale, BrowserUnavailableError
 from app.services.browser.ledger import CallComponent, ModelCall
-from app.services.browser.native import live
+from app.services.browser.native import ending, live
 from app.services.browser.native.driver import PageDriver
+from app.services.browser.native.ending import Ending
 from app.services.browser.native.live import (
     BrowserOwner,
     NativeBrowser,
+    after_run,
     attached_browser,
-    close_browser,
+    end_browser,
     open_browser,
+    update_record,
 )
-from app.services.browser.native.store import delete_record, load_record, save_record
+from app.services.browser.native.sinks import CardSink
+from app.services.browser.native.store import (
+    NativeBrowserRecord,
+    PendingHandoff,
+    load_record,
+    save_record,
+)
 from app.services.browser.session import BrowserHostSession, chrome_host_url
+from shared.py.analytics.catalog.base import ServerEvent
+from shared.py.analytics.catalog.browser import BrowserTaskFinished
+from shared.py.conversation_wire import ToolDataEntry
 from tests.unit.services.browser.conftest import FakeHostClient
 from tests.unit.services.browser.native.conftest import (
     FakeDriver,
@@ -29,16 +47,27 @@ from tests.unit.services.browser.native.conftest import (
     record,
 )
 
-_OWNER = BrowserOwner(user_id="u1", conversation_id="c1")
+_USER = "65a1b2c3d4e5f6a7b8c9d0e1"
+_OWNER = BrowserOwner(user_id=_USER, conversation_id="c1")
 _SECRET = BrowserTaskSecret(value="hunter22", site="shop.test")
+_TASK = "Buy the cart"
+
+
+@dataclass
+class _Shown:
+    """Where a released browser's card went: the sink it was shown through, the card, the words."""
+
+    sink: str
+    card: BrowserResultSnapshot
+    words: str
 
 
 @dataclass
 class _Host:
-    """The browser host and the Browser-Use connection, as the live browser reaches them."""
+    """The browser host, the Browser-Use connection and the release's seams, as the live browser reaches them."""
 
     opened: list[dict[str, object]] = field(default_factory=list)
-    released: list[tuple[str, str]] = field(default_factory=list)
+    released: list[tuple[str, str, set[str]]] = field(default_factory=list)
     connected: list[dict[str, object]] = field(default_factory=list)
     drivers: list[FakeDriver] = field(default_factory=list)
     failure: EngineFailure | None = None
@@ -46,6 +75,12 @@ class _Host:
     connect_error: Exception | None = None
     leases: list[tuple[str, Coroutine[object, object, None]]] = field(default_factory=list)
     metered: list[tuple[ModelCall, dict[str, object]]] = field(default_factory=list)
+    shown: list[_Shown] = field(default_factory=list)
+    history: list[tuple[str, NativeBrowserRecord, BrowserResultSnapshot]] = field(
+        default_factory=list
+    )
+    events: list[ServerEvent] = field(default_factory=list)
+    revoked: list[str] = field(default_factory=list)
 
     async def open_host_session(
         self, *, user_id: str, host_url: str, start_url: str
@@ -56,7 +91,7 @@ class _Host:
         return host
 
     async def release_host_session(self, session: BrowserHostSession, user_id: str) -> None:
-        self.released.append((session.session_id, user_id))
+        self.released.append((session.session_id, user_id, set(session.login_domains)))
 
     async def connect(
         self, *, cdp_url: str, user_id: str, fortress: bool, engine: BrowserEngine
@@ -80,6 +115,27 @@ class _Host:
     def meter(self, call: ModelCall, **context: object) -> None:
         self.metered.append((call, context))
 
+    def sink(self, name: str) -> CardSink:
+        async def show(entry: ToolDataEntry, words: str) -> None:
+            card = BrowserResultSnapshot.model_validate(entry["data"])
+            self.shown.append(_Shown(sink=name, card=card, words=words))
+
+        return show
+
+    async def replay(self, session_id: str, shots: list[str]) -> str:
+        return f"https://replay.test/{session_id}/{len(shots)}"
+
+    async def record_task(
+        self, conversation_id: str, saved: NativeBrowserRecord, result: BrowserResultSnapshot
+    ) -> None:
+        self.history.append((conversation_id, saved, result))
+
+    def capture(self, user: object, event: ServerEvent) -> None:
+        self.events.append(event)
+
+    async def revoke(self, handoff_id: str) -> None:
+        self.revoked.append(handoff_id)
+
 
 @pytest.fixture
 def host(
@@ -92,6 +148,13 @@ def host(
     monkeypatch.setattr(live, "engine_failure", fake.engine_failure)
     monkeypatch.setattr(live, "spawn_background_task", fake.spawn)
     monkeypatch.setattr(live, "meter_call", fake.meter)
+    monkeypatch.setattr(live, "notice_sink", lambda cid, uid: fake.sink(f"notice:{cid}:{uid}"))
+    monkeypatch.setattr(live, "work_sink", lambda cid, task: fake.sink(f"work:{cid}:{task}"))
+    monkeypatch.setattr(ending, "release_host_session", fake.release_host_session)
+    monkeypatch.setattr(ending, "create_replay_link", fake.replay)
+    monkeypatch.setattr(ending, "record_browser_task", fake.record_task)
+    monkeypatch.setattr(ending, "capture", fake.capture)
+    monkeypatch.setattr(ending, "revoke_handoff_live_code", fake.revoke)
     monkeypatch.setattr(PageDriver, "connect", fake.connect)
     yield fake
     for _, lease in fake.leases:
@@ -102,48 +165,49 @@ async def _free() -> None:
     """Charge nothing: the quota is not what these tests are about."""
 
 
-async def test_open_browser_opens_a_context_records_it_and_holds_its_lease(
-    host: _Host, renewer: "_Renewals"
-) -> None:
+async def _open(secrets: dict[str, BrowserTaskSecret] | None = None) -> NativeBrowser:
+    browser, _ = await open_browser(_OWNER, "https://shop.test/", _TASK, secrets or {}, _free)
+    return browser
+
+
+# --- opening and reattaching ------------------------------------------------------
+
+
+async def test_open_browser_opens_a_context_records_it_and_holds_its_lease(host: _Host) -> None:
     browser, created = await open_browser(
-        _OWNER, "https://shop.test/", {"pw": _SECRET}, charge=_free
+        _OWNER, "https://shop.test/", _TASK, {"pw": _SECRET}, charge=_free
     )
     assert created
     assert host.opened == [
-        {
-            "user_id": "u1",
-            "host_url": chrome_host_url(),
-            "start_url": "https://shop.test/",
-        }
+        {"user_id": _USER, "host_url": chrome_host_url(), "start_url": "https://shop.test/"}
     ]
     assert host.connected == [
         {
             "cdp_url": "ws://host/cdp/s1",
-            "user_id": "u1",
+            "user_id": _USER,
             "fortress": False,
             "engine": BrowserEngine.CHROMIUM,
         }
     ]
     saved = await load_record("c1")
     assert saved is not None
-    assert saved == record("s1").model_copy(
-        update={"login_domains": ["a.test", "shop.test"], "opened_at": saved.opened_at}
+    assert (saved.task, saved.generation, saved.host.login_domains) == (
+        _TASK,
+        1,
+        {"shop.test", "a.test"},
     )
     assert browser.record == saved
     assert browser.secrets.names == ["pw"]
     assert await attached_browser(_OWNER) is browser
-    [(name, lease)] = host.leases
+    [(name, _)] = host.leases
     assert name == "native_browser_lease"
-    await lease
-    assert renewer.renewals == [("s1", "http://host"), ("s1", "http://host")]
-    assert host.released == [("s1", "u1")]
 
 
 async def test_a_second_open_reuses_the_live_browser_for_the_newest_call(host: _Host) -> None:
-    first, _ = await open_browser(_OWNER, "https://shop.test/", {}, charge=_free)
-    caller = BrowserOwner(user_id="u1", conversation_id="c1", stream_id="run-2")
+    first = await _open()
+    caller = BrowserOwner(user_id=_USER, conversation_id="c1", stream_id="run-2")
     second, created = await open_browser(
-        caller, "https://other.test/", {"pw": _SECRET}, charge=_free
+        caller, "https://other.test/", "Other", {"pw": _SECRET}, charge=_free
     )
     assert second is first
     assert not created
@@ -157,92 +221,103 @@ async def test_an_open_that_cannot_connect_releases_the_context_and_its_record(
 ) -> None:
     host.connect_error = BrowserUnavailableError("no CDP")
     with pytest.raises(BrowserUnavailableError, match="no CDP"):
-        await open_browser(_OWNER, "https://shop.test/", {}, charge=_free)
-    assert host.released == [("s1", "u1")]
+        await _open()
+    assert [released[:2] for released in host.released] == [("s1", _USER)]
     assert await load_record("c1") is None
     assert live._LIVE == {}
 
 
-async def test_no_record_means_no_browser_and_a_stale_live_one_is_dropped(host: _Host) -> None:
-    await open_browser(_OWNER, "https://shop.test/", {}, charge=_free)
-    await delete_record("c1")
-    assert await attached_browser(_OWNER) is None
-    assert host.drivers[0].disconnected
-    assert live._LIVE == {}
-    assert host.released == []
-
-
 async def test_another_users_record_is_refused_and_left_alone(host: _Host) -> None:
-    await save_record("c1", record(user_id="someone-else"))
+    await save_record("c1", record(user_id="65a1b2c3d4e5f6a7b8c9d0ff"))
     with pytest.raises(BrowserUnavailableError):
         await attached_browser(_OWNER)
     assert host.connected == []
     assert await load_record("c1") is not None
 
 
-async def test_a_record_whose_context_is_gone_from_its_host_is_dropped(host: _Host) -> None:
-    await save_record("c1", record("s7"))
+async def test_a_record_whose_context_is_gone_from_its_host_is_released_with_a_card(
+    host: _Host,
+) -> None:
+    await save_record("c1", record("s7", _USER))
     host.failure = EngineFailure.SESSION_GONE
     assert await attached_browser(_OWNER) is None
     assert host.probed == ["s7"]
     assert await load_record("c1") is None
     assert host.connected == []
+    [shown] = host.shown
+    assert (shown.sink, shown.card.status) == (f"notice:c1:{_USER}", BrowserSessionStatus.FAILED)
 
 
 async def test_a_record_another_process_opened_is_reattached(host: _Host) -> None:
-    saved = record("s7").model_copy(update={"login_domains": ["shop.test"], "steps": 4})
+    saved = record("s7", _USER).model_copy(update={"steps": 4})
     await save_record("c1", saved)
     browser = await attached_browser(_OWNER)
     assert browser is not None
-    assert host.probed == ["s7"]
     assert host.connected[0]["cdp_url"] == "ws://host/cdp/s7"
     assert browser.record == saved
-    assert browser.host == BrowserHostSession(
-        session_id="s7",
-        cdp_url="ws://host/cdp/s7",
-        host_url="http://host",
-        engine=BrowserEngine.CHROMIUM,
-        fortress=False,
-        start_domain="shop.test",
-        login_domains={"shop.test"},
-    )
+    assert not browser.snapshotted
     assert len(host.leases) == 1
+
+
+async def test_a_newer_record_from_another_process_wins_over_this_processs_copy(
+    host: _Host,
+) -> None:
+    """S6: a process kept its stale copy, so its element numbers and step count outlived the newer record."""
+    browser = await _open()
+    browser.snapshotted = True
+    elsewhere = record("s1", _USER).model_copy(update={"generation": browser.record.generation})
+    elsewhere.steps = 9
+    await save_record("c1", elsewhere)
+    reattached = await attached_browser(_OWNER)
+    assert reattached is not None
+    assert reattached is not browser
+    assert not reattached.snapshotted
+    assert reattached.record.steps == 9
+    assert host.drivers[0].disconnected
+    assert not host.drivers[1].disconnected
+
+
+async def test_a_stale_copy_never_overwrites_the_newer_records_steps_or_photos(
+    host: _Host,
+) -> None:
+    """S6: the stale copy's touch wrote its own step count and photos over another process's."""
+    browser = await _open()
+    newer = (await load_record("c1")) or record()
+    newer.steps, newer.frames = 5, [BrowserTaskFrame(url="5.jpg")]
+    await save_record("c1", newer)
+    browser.record.steps = 1
+    with pytest.raises(BrowserRecordStale):
+        await browser.touch()
+    stored = await load_record("c1")
+    assert stored is not None
+    assert (stored.steps, stored.frames) == (5, [BrowserTaskFrame(url="5.jpg")])
 
 
 async def test_a_live_browser_on_an_older_context_is_dropped_for_the_recorded_one(
     host: _Host,
 ) -> None:
-    old, _ = await open_browser(_OWNER, "https://shop.test/", {}, charge=_free)
-    await save_record("c1", record("s9"))
+    old = await _open()
+    replaced = record("s9", _USER).model_copy(update={"generation": old.record.generation})
+    await save_record("c1", replaced)
     browser = await attached_browser(_OWNER)
     assert browser is not None
     assert browser is not old
-    assert browser.record.session_id == "s9"
+    assert browser.host.session_id == "s9"
     assert host.drivers[0].disconnected
-    assert not host.drivers[1].disconnected
 
 
-async def test_close_browser_deletes_its_record_and_releases_its_context(host: _Host) -> None:
-    browser, _ = await open_browser(_OWNER, "https://shop.test/", {}, charge=_free)
-    closed: list[bool] = []
-    browser.scope.callback(lambda: closed.append(True))
-    await close_browser(browser)
-    assert await load_record("c1") is None
-    assert host.released == [("s1", "u1")]
-    assert host.drivers[0].disconnected
-    assert closed == [True]
-    assert live._LIVE == {}
-
-
-async def test_touch_saves_the_logins_sorted_and_restarts_the_window(
+async def test_touch_saves_the_secret_names_never_their_values_and_ends_a_wait(
     fake_redis: fakeredis.aioredis.FakeRedis,
 ) -> None:
     browser = native_browser()
-    browser.host.login_domains = {"b.test", "a.test"}
+    browser.secrets.add({"pw": _SECRET})
+    browser.record.awaiting_user = True
     await browser.touch()
+    raw = await fake_redis.get("browser:native:c1")
+    assert raw is not None and "hunter22" not in raw
     saved = await load_record("c1")
     assert saved is not None
-    assert saved.login_domains == ["a.test", "b.test"]
+    assert (saved.secret_names, saved.awaiting_user) == (["pw"], False)
 
 
 def test_each_step_card_takes_the_next_index() -> None:
@@ -252,7 +327,7 @@ def test_each_step_card_takes_the_next_index() -> None:
 
 
 def test_a_model_call_is_metered_to_the_owner_and_run_as_it_lands(host: _Host) -> None:
-    owner = BrowserOwner(user_id="u1", conversation_id="c1", root_request_id="req-1")
+    owner = BrowserOwner(user_id=_USER, conversation_id="c1", root_request_id="req-1")
     browser = native_browser(owner=owner)
     call = ModelCall(
         component=CallComponent.JEV,
@@ -266,115 +341,24 @@ def test_a_model_call_is_metered_to_the_owner_and_run_as_it_lands(host: _Host) -
     assert host.metered == [
         (
             call,
-            {
-                "user_id": "u1",
-                "root_request_id": "req-1",
-                "agent_name": BROWSER_NATIVE_AGENT_NAME,
-            },
+            {"user_id": _USER, "root_request_id": "req-1", "agent_name": BROWSER_NATIVE_AGENT_NAME},
         )
     ]
 
 
-# --- the lease renewer -----------------------------------------------------------
-
-
-class _Renewals(FakeHostClient):
-    """The host's lease endpoint; after_renewals deletes the record once that many renewals landed."""
-
-    def __init__(self, after_renewals: int) -> None:
-        super().__init__()
-        self.after_renewals = after_renewals
-
-    async def renew_session_lease(self, session_id: str, host_url: str) -> None:
-        try:
-            await super().renew_session_lease(session_id, host_url)
-        finally:
-            if len(self.renewals) >= self.after_renewals:
-                await delete_record("c1")
-
-
-@pytest.fixture
-def renewer(host: _Host, monkeypatch: pytest.MonkeyPatch) -> _Renewals:
-    fake = _Renewals(after_renewals=2)
-    monkeypatch.setattr(live, "host_client", fake)
-    monkeypatch.setattr(live, "BROWSER_SESSION_LEASE_RENEW_SECONDS", 0)
-    return fake
-
-
-async def _held(host: _Host) -> NativeBrowser:
-    browser, _ = await open_browser(_OWNER, "https://shop.test/", {}, charge=_free)
-    return browser
-
-
-async def test_the_lease_is_renewed_while_the_record_lives_then_released(
-    host: _Host, renewer: _Renewals
-) -> None:
-    browser = await _held(host)
-    await live._hold(browser)
-    assert renewer.renewals == [("s1", "http://host"), ("s1", "http://host")]
-    assert host.released == [("s1", "u1")]
-    assert host.drivers[0].disconnected
-
-
-async def test_a_record_now_naming_another_context_releases_this_one(
-    host: _Host, renewer: _Renewals
-) -> None:
-    browser = await _held(host)
-    await save_record("c1", record("s2"))
-    await live._hold(browser)
-    assert renewer.renewals == []
-    assert host.released == [("s1", "u1")]
-
-
-async def test_a_context_gone_from_its_host_is_dropped_without_a_release(
-    host: _Host, renewer: _Renewals
-) -> None:
-    browser = await _held(host)
-    renewer.gone.add("s1")
-    renewer.after_renewals = 99
-    await live._hold(browser)
-    assert await load_record("c1") is None
-    assert host.released == []
-    assert host.drivers[0].disconnected
-    assert live._LIVE == {}
-
-
-async def test_a_failed_renewal_is_tried_again_at_the_next_beat(
-    host: _Host, renewer: _Renewals
-) -> None:
-    browser = await _held(host)
-    renewer.renew_errors.append(BrowserUnavailableError("host busy"))
-    await live._hold(browser)
-    assert len(renewer.renewals) == 2
-    assert host.released == [("s1", "u1")]
-
-
-async def test_a_browser_this_process_no_longer_holds_is_not_renewed(
-    host: _Host, renewer: _Renewals
-) -> None:
-    browser = await _held(host)
-    live._LIVE.clear()
-    await live._hold(browser)
-    assert renewer.renewals == []
-    assert host.released == []
-
-
-async def test_only_a_newly_opened_browser_is_charged_to_the_quota(
-    host: _Host, renewer: "_Renewals"
-) -> None:
+async def test_only_a_newly_opened_browser_is_charged_to_the_quota(host: _Host) -> None:
     """Every browser_open used to burn the plan's browser quota, a navigation of the open browser too."""
     charged: list[str] = []
 
     async def charge() -> None:
         charged.append("open")
 
-    await open_browser(_OWNER, "https://shop.test/", {}, charge=charge)
-    await open_browser(_OWNER, "https://shop.test/next", {}, charge=charge)
-
+    await open_browser(_OWNER, "https://shop.test/", _TASK, {}, charge=charge)
+    await open_browser(_OWNER, "https://shop.test/next", _TASK, {}, charge=charge)
     assert charged == ["open"]
 
 
-async def test_a_refused_charge_opens_no_browser(host: _Host, renewer: "_Renewals") -> None:
+async def test_a_refused_charge_opens_no_browser(host: _Host) -> None:
     class OverQuotaError(Exception):
         pass
 
@@ -382,6 +366,272 @@ async def test_a_refused_charge_opens_no_browser(host: _Host, renewer: "_Renewal
         raise OverQuotaError
 
     with pytest.raises(OverQuotaError):
-        await open_browser(_OWNER, "https://shop.test/", {}, charge=refuse)
+        await open_browser(_OWNER, "https://shop.test/", _TASK, {}, charge=refuse)
     assert await load_record(_OWNER.conversation_id) is None
     assert host.opened == []
+
+
+# --- secrets across processes -------------------------------------------------------
+
+
+def test_a_placeholder_this_process_holds_is_usable() -> None:
+    browser = native_browser()
+    browser.secrets.add({"pw": _SECRET})
+    assert browser.unusable_secrets("type <secret>pw</secret>") is None
+
+
+def test_a_secret_given_in_another_process_is_refused_with_a_request_to_pass_it_again() -> None:
+    """S7: a browser reattached in another process typed nothing for a placeholder and said it was not for the site."""
+    browser = native_browser()
+    browser.record.secret_names = ["pw"]
+    refused = browser.unusable_secrets('{"text": "<secret>pw</secret>"}')
+    assert refused is not None
+    assert "<secret>pw</secret>" not in refused and "pw" in refused
+    assert "Pass the secrets again" in refused
+
+
+def test_a_secret_never_given_is_named_as_unknown() -> None:
+    refused = native_browser().unusable_secrets("<secret>card</secret>")
+    assert refused is not None and "names no secret" in refused
+
+
+# --- the one release path -----------------------------------------------------------
+
+
+async def test_close_releases_once_with_a_completed_card_history_and_one_event(
+    host: _Host,
+) -> None:
+    browser = await _open()
+    closed: list[bool] = []
+    browser.scope.callback(lambda: closed.append(True))
+    browser.record.frames.append(BrowserTaskFrame(url="1.jpg", caption="Opened"))
+    ended = await end_browser("c1", Ending(BrowserEnd.CLOSED, "Bought it"), host.sink("stream"))
+    assert ended
+    assert not await end_browser("c1", Ending.of(BrowserEnd.STOPPED), host.sink("stream"))
+    assert await load_record("c1") is None
+    assert [released[:2] for released in host.released] == [("s1", _USER)]
+    assert host.drivers[0].disconnected
+    assert closed == [True]
+    assert live._LIVE == {}
+    [shown] = host.shown
+    assert shown.sink == "stream"
+    assert shown.card == BrowserResultSnapshot(
+        status=BrowserSessionStatus.COMPLETED,
+        success=True,
+        summary="Bought it",
+        steps=0,
+        replay_url="https://replay.test/s1/1",
+    )
+    [(conversation_id, saved, result)] = host.history
+    assert (conversation_id, saved.task, saved.frames, result) == (
+        "c1",
+        _TASK,
+        [BrowserTaskFrame(url="1.jpg", caption="Opened")],
+        shown.card,
+    )
+    [event] = host.events
+    assert isinstance(event, BrowserTaskFinished)
+    assert (event.outcome, event.reason, event.steps) == ("completed", "closed", 0)
+
+
+async def test_a_release_revokes_the_live_link_of_a_handoff_still_waiting(host: _Host) -> None:
+    browser = await _open()
+
+    def hand(saved: NativeBrowserRecord) -> None:
+        saved.handoff = PendingHandoff.model_validate(
+            {"handoff_id": "s1~h", "category": "credentials", "mode": "take_over", "url": "u"}
+        )
+
+    await update_record("c1", hand)
+    assert browser.record.handoff is not None
+    await end_browser("c1", Ending.of(BrowserEnd.STOPPED), host.sink("notice"))
+    assert host.revoked == ["s1~h"]
+
+
+@pytest.mark.parametrize(
+    ("ended", "end", "status"),
+    [
+        (WorkOutcome.FAILED, BrowserEnd.RUN_FAILED, BrowserSessionStatus.FAILED),
+        (WorkOutcome.LOST, BrowserEnd.RUN_FAILED, BrowserSessionStatus.FAILED),
+        (WorkOutcome.CANCELLED, BrowserEnd.STOPPED, BrowserSessionStatus.CANCELLED),
+    ],
+)
+async def test_a_run_that_failed_or_was_stopped_releases_its_browser_into_its_works_cards(
+    host: _Host, ended: WorkOutcome, end: BrowserEnd, status: BrowserSessionStatus
+) -> None:
+    """S9: a run that ended on an error or a Stop left its browser card on Working forever."""
+    await _open()
+    await after_run("c1", _USER, "task-1", ended, waits_on_user=False)
+    assert await load_record("c1") is None
+    [shown] = host.shown
+    assert (shown.sink, shown.card.status, shown.card.summary) == (
+        "work:c1:task-1",
+        status,
+        BROWSER_END_SUMMARY[end],
+    )
+    [event] = host.events
+    assert isinstance(event, BrowserTaskFinished) and event.reason == end.value
+
+
+async def test_a_run_with_no_logged_work_shows_its_release_as_a_notice(host: _Host) -> None:
+    await _open()
+    await after_run("c1", _USER, None, WorkOutcome.FAILED, waits_on_user=False)
+    assert [shown.sink for shown in host.shown] == [f"notice:c1:{_USER}"]
+
+
+async def test_a_run_that_ends_waiting_on_the_user_keeps_its_browser_for_their_answer(
+    host: _Host,
+) -> None:
+    """S4: a browser waiting on an approval or an ask was released after the idle window."""
+    browser = await _open()
+    await after_run("c1", _USER, "task-1", WorkOutcome.DONE, waits_on_user=True)
+    saved = await load_record("c1")
+    assert saved is not None and saved.awaiting_user
+    assert browser.record == saved
+    assert host.shown == []
+    assert await attached_browser(_OWNER) is browser
+
+
+async def test_a_run_that_just_finished_keeps_its_browser_for_the_idle_window(
+    host: _Host,
+) -> None:
+    await _open()
+    await after_run("c1", _USER, "task-1", WorkOutcome.DONE, waits_on_user=False)
+    saved = await load_record("c1")
+    assert saved is not None and not saved.awaiting_user
+    assert host.shown == []
+
+
+async def test_a_run_ending_with_no_browser_open_does_nothing(host: _Host) -> None:
+    await after_run("c1", _USER, "task-1", WorkOutcome.FAILED, waits_on_user=False)
+    await after_run("c1", _USER, "task-1", WorkOutcome.DONE, waits_on_user=True)
+    assert host.shown == [] and host.events == []
+
+
+async def test_an_update_that_lost_a_race_is_reapplied_to_the_newer_record(
+    host: _Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _open()
+    raced: list[bool] = []
+
+    async def racing_save(conversation_id: str, saved: NativeBrowserRecord) -> None:
+        if not raced:
+            # Another process writes between this update's read and its write.
+            raced.append(True)
+            newer = await load_record(conversation_id)
+            assert newer is not None
+            newer.steps = 7
+            await save_record(conversation_id, newer)
+        await save_record(conversation_id, saved)
+
+    def bump(saved: NativeBrowserRecord) -> int:
+        saved.actions += 1
+        return saved.actions
+
+    monkeypatch.setattr(live, "save_record", racing_save)
+    assert await update_record("c1", bump) == 1
+    stored = await load_record("c1")
+    assert stored is not None and (stored.steps, stored.actions) == (7, 1)
+
+
+# --- the lease renewer --------------------------------------------------------------
+
+
+class _Renewals(FakeHostClient):
+    """The host's lease endpoint; the record's deadline passes once expire_after renewals landed."""
+
+    def __init__(self, redis: fakeredis.aioredis.FakeRedis) -> None:
+        super().__init__()
+        self.redis = redis
+        self.expire_after: int | None = None
+
+    async def renew_session_lease(self, session_id: str, host_url: str) -> None:
+        try:
+            await super().renew_session_lease(session_id, host_url)
+        finally:
+            if len(self.renewals) == self.expire_after:
+                stored = await load_record("c1")
+                assert stored is not None
+                stored.deadline = time.time() - 1
+                await self.redis.set(_KEY, stored.model_dump_json(), keepttl=True)
+
+
+_KEY = "browser:native:c1"
+
+
+@pytest.fixture
+def renewer(
+    host: _Host, monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
+) -> _Renewals:
+    fake = _Renewals(fake_redis)
+    monkeypatch.setattr(live, "host_client", fake)
+    monkeypatch.setattr(live, "BROWSER_SESSION_LEASE_RENEW_SECONDS", 0)
+    return fake
+
+
+async def test_the_lease_is_renewed_until_the_deadline_then_released_with_a_notice(
+    host: _Host, renewer: _Renewals, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S9: the idle release closed the browser and showed no card, so the chat's card said Working forever."""
+    browser = await _open()
+    renewer.expire_after = 2
+    await live._hold(browser)
+    assert renewer.renewals == [("s1", "http://host"), ("s1", "http://host")]
+    assert [released[:2] for released in host.released] == [("s1", _USER)]
+    assert host.drivers[0].disconnected
+    [shown] = host.shown
+    assert (shown.sink, shown.card.status, shown.words) == (
+        f"notice:c1:{_USER}",
+        BrowserSessionStatus.CANCELLED,
+        BROWSER_END_SUMMARY[BrowserEnd.IDLE],
+    )
+    [event] = host.events
+    assert isinstance(event, BrowserTaskFinished) and event.reason == "idle"
+
+
+async def test_a_browser_released_elsewhere_is_only_forgotten_here(
+    host: _Host, renewer: _Renewals
+) -> None:
+    browser = await _open()
+    await end_browser("c1", Ending.of(BrowserEnd.STOPPED), host.sink("elsewhere"))
+    live._LIVE["c1"] = browser
+    await live._hold(browser)
+    assert renewer.renewals == []
+    assert len(host.released) == 1
+    assert live._LIVE == {}
+
+
+async def test_a_context_gone_from_its_host_is_released_with_a_failed_card(
+    host: _Host, renewer: _Renewals
+) -> None:
+    browser = await _open()
+    renewer.gone.add("s1")
+    await live._hold(browser)
+    assert await load_record("c1") is None
+    assert host.drivers[0].disconnected
+    assert live._LIVE == {}
+    [shown] = host.shown
+    assert shown.card.status is BrowserSessionStatus.FAILED
+    [event] = host.events
+    assert isinstance(event, BrowserTaskFinished) and event.reason == "host_gone"
+
+
+async def test_a_failed_renewal_is_tried_again_at_the_next_beat(
+    host: _Host, renewer: _Renewals, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    browser = await _open()
+    renewer.renew_errors.append(BrowserUnavailableError("host busy"))
+    renewer.expire_after = 2
+    await live._hold(browser)
+    assert len(renewer.renewals) == 2
+    assert len(host.released) == 1
+
+
+async def test_a_browser_this_process_no_longer_holds_is_not_renewed(
+    host: _Host, renewer: _Renewals
+) -> None:
+    browser = await _open()
+    live._LIVE.clear()
+    await live._hold(browser)
+    assert renewer.renewals == []
+    assert host.released == []

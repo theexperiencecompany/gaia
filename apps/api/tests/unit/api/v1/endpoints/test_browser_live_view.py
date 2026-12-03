@@ -21,13 +21,33 @@ from tests.helpers import JOSE_MINTED_TAKEOVER_TOKEN, captured_wide_event, hosti
 
 from app.api.v1.endpoints import browser_live_view as blv
 from app.config.settings import settings
+from app.constants.browser import BrowserEngine
 from app.constants.http import API_V1_PREFIX
 from app.services.browser import takeover_token
 from app.services.browser.live_code import mint_live_code, revoke_handoff_live_code
-from app.services.browser.registry import register_session
+from app.services.browser.native.store import NativeBrowserRecord, save_record
 from app.services.browser.replay import create_replay_link
+from app.services.browser.session import BrowserHostSession
 from app.services.browser.shot_store import store_step_screenshot
 from app.services.browser.takeover_token import create_takeover_token
+
+
+async def _register(session_id: str, user_id: str, *, live_ws: str | None) -> None:
+    """Open a live browser on session_id for user_id: its record carries the registry entry the live view reads."""
+    host = BrowserHostSession(
+        session_id=session_id,
+        cdp_url=f"ws://host/cdp/{session_id}",
+        host_url="http://host",
+        engine=BrowserEngine.CHROMIUM,
+        fortress=False,
+        live_ws=live_ws,
+        start_domain=None,
+    )
+    browser = NativeBrowserRecord(
+        user_id=user_id, host=host, task="Look", source=None, opened_at=0.0
+    )
+    await save_record(f"c-{session_id}", browser)
+
 
 pytestmark = pytest.mark.unit
 
@@ -242,7 +262,7 @@ async def test_a_recap_link_opens_its_slideshow_and_an_unknown_one_does_not(
 async def test_a_socket_relays_frames_out_and_input_in(
     fake_redis: fakeredis.aioredis.FakeRedis, host: _HostStream
 ) -> None:
-    await register_session("sess-1", "u1", live_ws=_HOST_STREAM)
+    await _register("sess-1", "u1", live_ws=_HOST_STREAM)
     host._frames = [b"\xff\xd8frame", '{"type":"meta"}']
     viewer = _Viewer(says=['{"type":"click"}'])
 
@@ -280,10 +300,10 @@ async def test_anything_else_is_closed_as_a_policy_violation_unopened_saying_why
     token: tuple[str, str] | str | None,
     why: str,
 ) -> None:
-    await register_session("sess-1", "u1", live_ws=_HOST_STREAM)
-    await register_session("sess-2", "u2", live_ws=_HOST_STREAM)
+    await _register("sess-1", "u1", live_ws=_HOST_STREAM)
+    await _register("sess-2", "u2", live_ws=_HOST_STREAM)
     if target == "code":
-        await register_session("sess-3", "someone-else", live_ws=_HOST_STREAM)
+        await _register("sess-3", "someone-else", live_ws=_HOST_STREAM)
         target = await mint_live_code("sess-3", "u1", "h1")
     sent = create_takeover_token(*token) if isinstance(token, tuple) else token
     viewer = _Viewer()
@@ -302,7 +322,7 @@ async def test_anything_else_is_closed_as_a_policy_violation_unopened_saying_why
 async def test_a_hostile_takeover_token_is_refused_unopened(
     fake_redis: fakeredis.aioredis.FakeRedis, host: _HostStream, kind: str
 ) -> None:
-    await register_session("sess-1", "u1", live_ws=_HOST_STREAM)
+    await _register("sess-1", "u1", live_ws=_HOST_STREAM)
     claims = {"sub": "u1", "session_id": "sess-1", "role": "browser_takeover"}
     token = hostile_jwts({**claims, "exp": int(time.time()) + 600}, "s" * 40)[kind]
     viewer = _Viewer()
@@ -319,7 +339,7 @@ async def test_a_takeover_token_minted_by_python_jose_opens_its_session(
     fake_redis: fakeredis.aioredis.FakeRedis, host: _HostStream, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "BROWSER_TAKEOVER_TOKEN_SECRET", "x" * 40, raising=False)
-    await register_session("sess-jose", "u-jose", live_ws=_HOST_STREAM)
+    await _register("sess-jose", "u-jose", live_ws=_HOST_STREAM)
     viewer = _Viewer()
 
     watching = _watch(viewer, "sess-jose", JOSE_MINTED_TAKEOVER_TOKEN)
@@ -334,7 +354,7 @@ async def test_a_takeover_token_minted_by_python_jose_opens_its_session(
 async def test_a_session_with_no_host_stream_closes_as_gone(
     fake_redis: fakeredis.aioredis.FakeRedis, host: _HostStream
 ) -> None:
-    await register_session("sess-1", "u1", live_ws=None)
+    await _register("sess-1", "u1", live_ws=None)
     viewer = _Viewer()
 
     async with captured_wide_event() as event:
@@ -351,7 +371,7 @@ async def test_a_bot_link_socket_closes_the_moment_its_handoff_settles(
     fake_redis: fakeredis.aioredis.FakeRedis, host: _HostStream
 ) -> None:
     """Settled, nobody is to watch or drive that browser any more, an open socket included."""
-    await register_session("sess-1", "u1", live_ws=_HOST_STREAM)
+    await _register("sess-1", "u1", live_ws=_HOST_STREAM)
     code = await mint_live_code("sess-1", "u1", "h1")
     viewer = _Viewer()
     watching = _watch(viewer, code)
@@ -369,7 +389,7 @@ async def test_a_bot_link_socket_closes_the_moment_its_handoff_settles(
 async def test_a_web_socket_ends_when_its_token_lapses(
     fake_redis: fakeredis.aioredis.FakeRedis, host: _HostStream, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    await register_session("sess-1", "u1", live_ws=_HOST_STREAM)
+    await _register("sess-1", "u1", live_ws=_HOST_STREAM)
     token = create_takeover_token("sess-1", "u1")
     expiry = takeover_token.verify_takeover_token(token).exp
     # The token is read as a few milliseconds from lapsing.
@@ -389,7 +409,7 @@ async def test_an_unreachable_host_closes_the_viewer(
         raise OSError("connection refused")
 
     monkeypatch.setattr("app.api.v1.endpoints.browser_live_view.websockets.connect", _refused)
-    await register_session("sess-1", "u1", live_ws=_HOST_STREAM)
+    await _register("sess-1", "u1", live_ws=_HOST_STREAM)
     viewer = _Viewer()
 
     async with captured_wide_event() as event:
@@ -407,7 +427,7 @@ async def test_a_viewer_gone_mid_frame_ends_the_proxy_without_an_error(
     fake_redis: fakeredis.aioredis.FakeRedis, host: _HostStream
 ) -> None:
     """Starlette answers a send on a closed socket with a bare RuntimeError: a disconnect, not a fault."""
-    await register_session("sess-1", "u1", live_ws=_HOST_STREAM)
+    await _register("sess-1", "u1", live_ws=_HOST_STREAM)
     host._frames = [b"frame"]
     viewer = _Viewer(gone=True)
 
@@ -420,7 +440,7 @@ async def test_a_viewer_gone_mid_frame_ends_the_proxy_without_an_error(
 async def test_a_viewer_that_leaves_ends_the_proxy_without_closing_its_socket_again(
     fake_redis: fakeredis.aioredis.FakeRedis, host: _HostStream
 ) -> None:
-    await register_session("sess-1", "u1", live_ws=_HOST_STREAM)
+    await _register("sess-1", "u1", live_ws=_HOST_STREAM)
     viewer = _Viewer(leaves=True)
 
     await asyncio.wait_for(_watch(viewer, "sess-1", create_takeover_token("sess-1", "u1")), 2)

@@ -552,6 +552,12 @@ class CancelWork(BaseModel):
     approval_ids: tuple[str, ...] = ()
 
 
+class StopBrowser(BaseModel):
+    """Release the conversation's browser if it waits between runs: a Stop covering no work still stops it."""
+
+    model_config = WIRE_CONFIG
+
+
 class WithdrawApprovals(BaseModel):
     """Close the approvals a run left waiting when it ended: nothing can carry out a decision on them now."""
 
@@ -568,7 +574,7 @@ class StartAck(BaseModel):
     message_id: str
 
 
-Effect = KickStep | Preempt | CancelWork | WithdrawApprovals | StartAck
+Effect = KickStep | Preempt | CancelWork | StopBrowser | WithdrawApprovals | StartAck
 
 
 class Transition(BaseModel):

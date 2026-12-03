@@ -76,7 +76,13 @@ from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededExceptio
 from app.config.settings import settings
 from app.constants import conversation as conversation_constants
 from app.constants.agents import AgentTag
-from app.constants.browser import HandoffDecision, HandoffStatus
+from app.constants.browser import (
+    BrowserEngine,
+    HandoffDecision,
+    HandoffMode,
+    HandoffStatus,
+    SensitiveCategory,
+)
 from app.constants.cache import (
     EXECUTOR_BUSY_PREFIX,
     EXECUTOR_BUSY_TTL,
@@ -160,10 +166,10 @@ from app.models.user_models import AuthenticatedUser
 from app.models.work_cancel_models import WorkCancelled
 from app.models.workflow_execution_models import RecordedCall
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
-from app.schemas.browser import NewHandoff
 from app.services import analytics_service, conversation_service, conversation_stop_service
-from app.services.browser.handoff import create_pending_handoff
 from app.services.browser.handoff_buttons import decide_handoff_by_button
+from app.services.browser.native.store import NativeBrowserRecord, PendingHandoff, save_record
+from app.services.browser.session import BrowserHostSession
 from app.services.checkpoint_thread_reset import ThreadReset
 from app.services.conversation import (
     composition,
@@ -2028,17 +2034,31 @@ async def test_a_handoff_decided_by_its_button_continues_the_conversation(
     _during(model, 0, lambda: rig.start_work("t1"))
     await rig.send("m1", "log in and upvote the post")
     await rig.settle()
-    await create_pending_handoff(
-        "h1",
-        NewHandoff(
-            user_id=rig.user_id,
-            conversation_id=rig.conversation_id,
-            reason="Sign in",
-            reply_to=rig.conversation_id,
+    host = BrowserHostSession(
+        session_id="sess-1",
+        cdp_url="ws://host/cdp/sess-1",
+        host_url="http://host",
+        engine=BrowserEngine.CHROMIUM,
+        fortress=False,
+        live_ws=None,
+        start_domain="news.test",
+    )
+    waiting = NativeBrowserRecord(
+        user_id=rig.user_id,
+        host=host,
+        task="Log in and upvote",
+        source=None,
+        opened_at=0.0,
+        handoff=PendingHandoff(
+            handoff_id="sess-1~h1",
+            category=SensitiveCategory.CREDENTIALS,
+            mode=HandoffMode.TAKE_OVER,
+            url="https://news.test/login",
         ),
     )
+    await save_record(rig.conversation_id, waiting)
     decided = await decide_handoff_by_button(
-        "h1", HandoffDecision.CONTINUE, rig.user_id, "skip the upvote"
+        "sess-1~h1", HandoffDecision.CONTINUE, rig.user_id, "skip the upvote"
     )
     await rig.settle()
     assert decided is HandoffStatus.COMPLETED

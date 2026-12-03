@@ -149,6 +149,7 @@ def host_session(session_id: str = "s1") -> BrowserHostSession:
         host_url="http://host",
         engine=BrowserEngine.CHROMIUM,
         fortress=False,
+        live_ws=f"ws://host/live/{session_id}",
         start_domain="shop.test",
     )
 
@@ -156,12 +157,9 @@ def host_session(session_id: str = "s1") -> BrowserHostSession:
 def record(session_id: str = "s1", user_id: str = "u1") -> NativeBrowserRecord:
     return NativeBrowserRecord(
         user_id=user_id,
-        session_id=session_id,
-        cdp_url=f"ws://host/cdp/{session_id}",
-        host_url="http://host",
-        engine=BrowserEngine.CHROMIUM,
-        fortress=False,
-        start_domain="shop.test",
+        host=host_session(session_id),
+        task="Buy the cart",
+        source=None,
         opened_at=0.0,
     )
 
@@ -174,7 +172,6 @@ def native_browser(
 ) -> NativeBrowser:
     return NativeBrowser(
         owner=owner or BrowserOwner(user_id="u1", conversation_id="c1"),
-        host=host_session(),
         record=record(),
         driver=cast(PageDriver, driver or FakeDriver()),
         secrets=secrets or RunSecrets({}),

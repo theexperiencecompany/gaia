@@ -69,6 +69,9 @@ async def run_steps(
     driver = browser.driver
     lines: list[str] = []
     for position, step in enumerate(steps, 1):
+        if (unusable := browser.unusable_secrets(step.model_dump_json())) is not None:
+            lines.append(f"{position}. {unusable}")
+            break
         index = step_index(step)
         element = await driver.element(index) if index is not None else None
         if index is not None and element is None:

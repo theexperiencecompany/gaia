@@ -961,6 +961,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/browser/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Browser Tasks Endpoint
+         * @description The user's browser task history (settings), newest first, with recap URLs.
+         */
+        get: operations["browser_list_browser_tasks_endpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/browser/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Browser Task Endpoint
+         * @description Remove one task from the user's browser history.
+         */
+        delete: operations["browser_delete_browser_task_endpoint"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/calendar/{calendar_id}/events": {
         parameters: {
             query?: never;
@@ -8195,8 +8235,6 @@ export interface components {
              * @enum {string}
              */
             kind: "result";
-            /** Redirects */
-            redirects?: string[];
             /**
              * Replay Url
              * @default null
@@ -8212,8 +8250,6 @@ export interface components {
             success: boolean;
             /** Summary */
             summary: string;
-            /** User Notes */
-            user_notes?: string[];
         };
         /**
          * BrowserSessionSnapshot
@@ -8340,6 +8376,42 @@ export interface components {
              * @enum {string}
              */
             tool_name: "browser_task_data";
+        };
+        /**
+         * BrowserTaskFrame
+         * @description One recap frame: a step screenshot plus what the browser was doing.
+         */
+        BrowserTaskFrame: {
+            /** Caption */
+            caption?: string | null;
+            /** Url */
+            url: string;
+        };
+        /**
+         * BrowserTaskResponse
+         * @description One row in the user's browser task history (settings).
+         */
+        BrowserTaskResponse: {
+            /** Conversation Id */
+            conversation_id: string;
+            /** Created At */
+            created_at: string | null;
+            /**
+             * Frames
+             * @description Recap frames (screenshot + caption), in order.
+             */
+            frames: components["schemas"]["BrowserTaskFrame"][];
+            /** Id */
+            id: string;
+            /** Source */
+            source: string;
+            status: components["schemas"]["BrowserSessionStatus"];
+            /** Steps */
+            steps: number;
+            /** Success */
+            success: boolean;
+            /** Task */
+            task: string;
         };
         /**
          * BubbleTextDelta
@@ -21261,6 +21333,12 @@ export interface components {
              */
             approval_ids: string[];
             /**
+             * Browser Closed
+             * @description The conversation's live browser was closed.
+             * @default false
+             */
+            browser_closed: boolean;
+            /**
              * Executor Spared
              * @description An executor task kept running because the stop did not name it.
              * @default false
@@ -22189,6 +22267,8 @@ export type BrowserSessionStatus = components['schemas']['BrowserSessionStatus']
 export type BrowserStepSnapshot = components['schemas']['BrowserStepSnapshot'];
 export type BrowserTaskDataCard = components['schemas']['BrowserTaskDataCard'];
 export type BrowserTaskDataGroupCard = components['schemas']['BrowserTaskDataGroupCard'];
+export type BrowserTaskFrame = components['schemas']['BrowserTaskFrame'];
+export type BrowserTaskResponse = components['schemas']['BrowserTaskResponse'];
 export type BubbleTextDelta = components['schemas']['BubbleTextDelta'];
 export type BudgetWindow = components['schemas']['BudgetWindow'];
 export type BuiltInEngine = components['schemas']['BuiltInEngine'];
@@ -25439,6 +25519,102 @@ export interface operations {
             };
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    browser_list_browser_tasks_endpoint: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserTaskResponse"][];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    browser_delete_browser_task_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

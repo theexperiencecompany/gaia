@@ -427,15 +427,18 @@ class BrowserStack:
         code = urlsplit(live_url).path.rstrip("/").rsplit("/", 1)[-1]
         return LiveViewer.open(f"ws://127.0.0.1:{self.proxy_port}{_LIVE_SOCKET_PATH}{code}")
 
-    async def decide_on_live_page(self, live_url: str, decision: str) -> int:
-        """Press the live view page's Done ("continue") or Cancel, as its buttons do.
+    async def decide_on_live_page(
+        self, live_url: str, decision: str, message: str | None = None
+    ) -> int:
+        """Press the live view page's Done ("continue") or Cancel, as its buttons do, with the note typed beside it.
 
         The link opens the web app's page; its buttons answer through the proxy, on {code}/decision.
         """
         code = urlsplit(live_url).path.rstrip("/").rsplit("/", 1)[-1]
         async with httpx.AsyncClient(base_url=self.public_url, timeout=30) as client:
             response = await client.post(
-                f"{_LIVE_SOCKET_PATH}{code}/decision", json={"decision": decision}
+                f"{_LIVE_SOCKET_PATH}{code}/decision",
+                json={"decision": decision, "message": message},
             )
         return response.status_code
 

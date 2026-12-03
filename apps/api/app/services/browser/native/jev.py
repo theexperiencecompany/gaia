@@ -68,6 +68,8 @@ async def fill(browser: NativeBrowser, goal: str, done_when: str) -> str:
     if untagged := sorted(set(browser.secrets.names).intersection(literals(goal))):
         # Jev would type the name itself: a goal names a secret only by its placeholder.
         return JEV_GOAL_QUOTES_A_NAME.format(names=", ".join(untagged))
+    if (unusable := browser.unusable_secrets(goal)) is not None:
+        return unusable
     if browser.jev_client is None:
         browser.jev_client = await browser.scope.enter_async_context(open_jev_client())
     runner = JevRunner(
