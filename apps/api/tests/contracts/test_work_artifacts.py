@@ -255,7 +255,7 @@ async def test_an_adoption_that_could_not_read_the_tree_keeps_the_seed_owed(
 async def test_a_reconcile_that_could_not_read_the_tree_cards_nothing(
     conversation: str, tree: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A partial listing must not settle the owe nor be diffed into false remove cards."""
+    """A partial listing must not settle the owed seed nor be diffed into false remove cards."""
     _write(tree, "old-report.csv", "a,b", 1_000.0)
     await conversation_repository.mark_artifacts_unseeded(conversation, user_id=UID)
     scan = _FlakyScan()
