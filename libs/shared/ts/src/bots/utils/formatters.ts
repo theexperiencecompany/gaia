@@ -393,17 +393,29 @@ function stripTrailingEmphasisFromUrl(
   return { url: clean, trailing };
 }
 
-function stripEmphasisOutsideUrls(segment: string): string {
-  const urls: string[] = [];
+const MARKDOWN_LINK_PATTERN = /\[([^\]]{1,500})\]\(([^)]{1,2048})\)/g;
+
+function maskUrl(urls: string[], url: string): string {
+  urls.push(url);
+  return `${URL_TOKEN_OPEN}${urls.length - 1}${URL_TOKEN_CLOSE}`;
+}
+
+/** `[label](dest)` → `label (dest)`, with dest masked: its own delimiters say where it ends. */
+function flattenLinks(segment: string, urls: string[]): string {
+  return segment.replaceAll(
+    MARKDOWN_LINK_PATTERN,
+    (_, label: string, dest: string) => `${label} (${maskUrl(urls, dest)})`,
+  );
+}
+
+function stripEmphasisOutsideUrls(segment: string, urls: string[]): string {
   const masked = segment.replaceAll(URL_SPAN_PATTERN, (match, offset) => {
     const lineStart = segment.lastIndexOf("\n", offset - 1) + 1;
     const { url, trailing } = stripTrailingEmphasisFromUrl(
       match,
       segment.slice(lineStart, offset),
     );
-    const index = urls.length;
-    urls.push(url);
-    return `${URL_TOKEN_OPEN}${index}${URL_TOKEN_CLOSE}${trailing}`;
+    return `${maskUrl(urls, url)}${trailing}`;
   });
   return (
     masked
@@ -421,18 +433,19 @@ function stripEmphasisOutsideUrls(segment: string): string {
  * verbatim (content matters more than the stray backticks).
  */
 export function convertToImessageText(text: string): string {
-  return applyOutsideCodeBlocks(text, (segment) =>
-    stripEmphasisOutsideUrls(
-      segment
+  return applyOutsideCodeBlocks(text, (segment) => {
+    const urls: string[] = [];
+    return stripEmphasisOutsideUrls(
+      flattenLinks(segment, urls)
         .replaceAll(/^#{1,6}[ \t]+(\S[^\n]*)$/gm, "$1")
         .replaceAll(/^[-_*]{3,}$/gm, "")
         .replaceAll(/\*\*\*([^*\n]+)\*\*\*/g, "$1")
         .replaceAll(/\*\*([^*\n]+)\*\*/g, "$1")
         .replaceAll(/`([^`\n]+)`/g, "$1")
-        .replaceAll(/\[([^\]]{1,500})\]\(([^)]{1,2048})\)/g, "$1 ($2)")
         .replaceAll(/^([ \t]*)[*\-+][ \t]+/gm, "$1• "),
-    ).replaceAll(/^>[ \t]*/gm, ""),
-  );
+      urls,
+    ).replaceAll(/^>[ \t]*/gm, "");
+  });
 }
 
 /**

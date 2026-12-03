@@ -674,6 +674,15 @@ describe("formatBotError", () => {
     ).toBe("see https://example.com/_draft_/file");
   });
 
+  it("keeps an emphasis character that ends a markdown link's destination", () => {
+    expect(
+      convertToImessageText("*see [docs](https://example.com/path*)*"),
+    ).toBe("see docs (https://example.com/path*)");
+    expect(
+      convertToImessageText("_see [docs](https://example.com/file_)_"),
+    ).toBe("see docs (https://example.com/file_)");
+  });
+
   afterAll(() => {
     consoleSpy.mockRestore();
   });
