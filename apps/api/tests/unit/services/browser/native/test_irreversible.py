@@ -2,45 +2,52 @@ from __future__ import annotations
 
 import pytest
 
-from app.services.browser.native.driver.page import PageElement
-from app.services.browser.native.irreversible import IrreversibleKind, classify_click
+from app.constants.browser_native import IrreversibleKind
+from app.services.browser.native.driver.page import FormField, PageElement, PageForm
+from app.services.browser.native.irreversible import (
+    Gesture,
+    final_kind,
+    presses_enter,
+    types_line_break,
+)
+from tests.unit.services.browser.native.conftest import element, form
 
-_PLAIN: dict[str, str | bool | tuple[str, ...]] = {
-    "input_type": "",
-    "role": "",
-    "toggle_texts": (),
-    "in_form": False,
-    "substantial_form": False,
-}
 
-
-def _element(tag: str, label: str = "", **fields: str | bool | tuple[str, ...]) -> PageElement:
-    return PageElement.model_validate({**_PLAIN, "tag": tag, "label": label, **fields})
+def _link(label: str, method: str = "") -> PageElement:
+    return element(label, tag="a", input_type="").model_copy(update={"method": method})
 
 
 def _button(label: str, input_type: str = "", *, substantial: bool = False) -> PageElement:
-    return _element(
-        "button", label, input_type=input_type, in_form=substantial, substantial_form=substantial
-    )
+    owner = form(substantial=True) if substantial else None
+    return element(label, tag="button", input_type=input_type, form=owner)
 
 
 def _checkbox(*texts: str, substantial: bool = False) -> PageElement:
-    return _element(
-        "input",
-        input_type="checkbox",
-        toggle_texts=texts,
-        in_form=substantial,
-        substantial_form=substantial,
-    )
+    owner = form(substantial=True) if substantial else None
+    return element(input_type="checkbox", form=owner).model_copy(update={"toggle_texts": texts})
+
+
+def _editable(label: str) -> PageElement:
+    return element(label, tag="div", input_type="").model_copy(update={"editable": True})
+
+
+def _click(target: PageElement) -> IrreversibleKind | None:
+    return final_kind(target, Gesture.CLICK)
+
+
+def _enter(target: PageElement) -> IrreversibleKind | None:
+    return final_kind(target, Gesture.ENTER)
 
 
 @pytest.mark.parametrize("label", ["Next", "Continue", "Continue to payment", "Sign in", "Search"])
 def test_moving_on_or_signing_in_is_never_final(label: str) -> None:
-    assert classify_click(_button(label, "submit", substantial=True)) is None
+    assert _click(_button(label, "submit", substantial=True)) is None
 
 
 def test_a_short_form_s_unlabelled_button_is_not_final() -> None:
-    assert classify_click(_element("button", "Lookup", in_form=True)) is None
+    assert (
+        _click(element("Lookup", tag="button", input_type="", form=form(substantial=False))) is None
+    )
 
 
 @pytest.mark.parametrize(
@@ -56,54 +63,205 @@ def test_a_short_form_s_unlabelled_button_is_not_final() -> None:
     ],
 )
 def test_a_final_label_is_its_kind(label: str, kind: IrreversibleKind) -> None:
-    assert classify_click(_button(label)) is kind
+    assert _click(_button(label)) is kind
 
 
 def test_cancel_alone_is_not_final() -> None:
-    assert classify_click(_button("Cancel")) is None
+    assert _click(_button("Cancel")) is None
 
 
 @pytest.mark.parametrize("input_type", ["", "submit"])
 def test_a_neutral_submit_button_in_a_long_form_is_a_submit(input_type: str) -> None:
-    assert classify_click(_button("Done", input_type, substantial=True)) is IrreversibleKind.SUBMIT
+    assert _click(_button("Done", input_type, substantial=True)) is IrreversibleKind.SUBMIT
 
 
 def test_a_plain_button_in_a_long_form_is_not_a_submit() -> None:
-    assert classify_click(_button("Done", "button", substantial=True)) is None
+    assert _click(_button("Done", "button", substantial=True)) is None
 
 
 def test_a_submit_input_in_a_long_form_is_a_submit() -> None:
-    submit = _element("input", "Done", input_type="submit", in_form=True, substantial_form=True)
-    assert classify_click(submit) is IrreversibleKind.SUBMIT
+    submit = element("Done", input_type="submit", form=form(substantial=True))
+    assert _click(submit) is IrreversibleKind.SUBMIT
 
 
 def test_a_text_input_in_a_long_form_is_not_a_submit() -> None:
-    field = _element("input", "Done", input_type="text", in_form=True, substantial_form=True)
-    assert classify_click(field) is None
+    field = element("Done", input_type="text", form=form(substantial=True))
+    assert _click(field) is None
 
 
-def test_a_link_is_final_only_for_pay_delete_or_send() -> None:
-    assert classify_click(_element("a", "Delete account")) is IrreversibleKind.DELETE
-    assert classify_click(_element("a", "Book a demo")) is None
-    assert classify_click(_element("a", "About us")) is None
+def test_a_link_reads_its_label_and_a_plain_one_is_not_final() -> None:
+    assert _click(_link("Delete account")) is IrreversibleKind.DELETE
+    assert _click(_link("About us")) is None
 
 
 @pytest.mark.parametrize("text", ["I agree to the Terms of Service", "Accept the privacy policy"])
 def test_a_standalone_consent_box_is_agree(text: str) -> None:
-    assert classify_click(_checkbox(text)) is IrreversibleKind.AGREE
+    assert _click(_checkbox(text)) is IrreversibleKind.AGREE
 
 
 def test_a_consent_switch_is_agree() -> None:
-    switch = _element("div", role="switch", toggle_texts=("Accept terms and conditions",))
-    assert classify_click(switch) is IrreversibleKind.AGREE
+    switch = element(tag="div", input_type="").model_copy(
+        update={"role": "switch", "toggle_texts": ("Accept terms and conditions",)}
+    )
+    assert _click(switch) is IrreversibleKind.AGREE
 
 
 def test_a_consent_box_in_a_form_to_submit_waits_for_that_submit() -> None:
-    assert classify_click(_checkbox("I agree to the Terms of Service", substantial=True)) is None
+    assert _click(_checkbox("I agree to the Terms of Service", substantial=True)) is None
 
 
 @pytest.mark.parametrize(
     "text", ["Remember me", "I agree to receive the newsletter", "Read the privacy policy"]
 )
 def test_a_box_that_is_not_consent_to_terms_is_not_final(text: str) -> None:
-    assert classify_click(_checkbox(text)) is None
+    assert _click(_checkbox(text)) is None
+
+
+@pytest.mark.parametrize(
+    ("label", "kind"),
+    [
+        ("Continue and pay", IrreversibleKind.PAY),
+        ("Next: pay $20", IrreversibleKind.PAY),
+        ("Upload & publish", IrreversibleKind.SEND),
+        ("Continue and delete", IrreversibleKind.DELETE),
+        ("Place your order", IrreversibleKind.PAY),
+        ("Order now", IrreversibleKind.PAY),
+        ("Checkout", IrreversibleKind.PAY),
+        ("Start subscription", IrreversibleKind.PAY),
+        ("Transfer", IrreversibleKind.PAY),
+        ("Withdraw $50", IrreversibleKind.PAY),
+        ("Buying now", IrreversibleKind.PAY),
+        ("Cancel order", IrreversibleKind.DELETE),
+    ],
+)
+def test_a_pay_send_or_delete_word_outranks_a_safe_prefix_and_matches_its_forms(
+    label: str, kind: IrreversibleKind
+) -> None:
+    assert _click(_button(label)) is kind
+
+
+@pytest.mark.parametrize(
+    "label", ["Continue to payment", "Apply filters", "Search posts", "Next", "Payment methods"]
+)
+def test_a_noun_or_a_filter_behind_a_safe_prefix_stays_safe(label: str) -> None:
+    assert _click(_button(label)) is None
+
+
+@pytest.mark.parametrize(
+    ("label", "kind"),
+    [
+        ("Book now", IrreversibleKind.SUBMIT),
+        ("Confirm", IrreversibleKind.SUBMIT),
+        ("Accept terms", IrreversibleKind.AGREE),
+    ],
+)
+def test_a_link_is_gated_for_every_kind(label: str, kind: IrreversibleKind) -> None:
+    assert _click(_link(label)) is kind
+
+
+@pytest.mark.parametrize("method", ["post", "delete"])
+def test_a_link_that_posts_is_a_submit_unless_its_label_moves_on(method: str) -> None:
+    assert _click(_link("Yes", method)) is IrreversibleKind.SUBMIT
+    assert _click(_link("Log out", method)) is None
+
+
+def test_clicking_into_a_field_commits_nothing_whatever_it_is_called() -> None:
+    assert _click(element("Send to", form=form(substantial=True))) is None
+    assert _click(_editable("Message")) is None
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        FormField(type="text", autocomplete="cc-number"),
+        FormField(type="email", autocomplete=""),
+        FormField(type="textarea", autocomplete=""),
+    ],
+)
+def test_one_weighty_or_card_field_makes_a_short_form_substantial(field: FormField) -> None:
+    owner = PageForm(fields=(field,), frames=0, default_button=None)
+    assert (
+        _click(element("Done", tag="button", input_type="", form=owner)) is IrreversibleKind.SUBMIT
+    )
+
+
+def test_a_short_checkout_with_a_card_frame_is_substantial() -> None:
+    owner = PageForm(
+        fields=(FormField(type="text", autocomplete=""),), frames=1, default_button=None
+    )
+    assert (
+        _click(element("Done", tag="button", input_type="", form=owner)) is IrreversibleKind.SUBMIT
+    )
+
+
+def test_three_fields_beside_hidden_ones_and_buttons_are_still_a_light_form() -> None:
+    fields = tuple(
+        FormField(type=kind, autocomplete="")
+        for kind in ("hidden", "submit", "button", "text", "text", "text")
+    )
+    owner = PageForm(fields=fields, frames=0, default_button=None)
+    assert _click(element("Done", tag="button", input_type="", form=owner)) is None
+
+
+class TestEnter:
+    def test_a_field_in_a_form_presses_its_default_button(self) -> None:
+        pay = element(
+            "Place order", tag="button", input_type="submit", form=form(substantial=False)
+        )
+        field = element("Address", form=form(substantial=False, button=pay))
+        assert _enter(field) is IrreversibleKind.PAY
+
+    def test_a_search_field_whose_form_button_moves_on_is_not_final(self) -> None:
+        go = element("Search", tag="button", input_type="submit", form=form(substantial=True))
+        assert _enter(element("Query", form=form(substantial=True, button=go))) is None
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            element("Email"),
+            element("Message", tag="textarea", input_type="", form=form(substantial=False)),
+            element("Note", form=form(substantial=False)),
+            _editable("Write a message"),
+            element("", tag="iframe", input_type=""),
+        ],
+    )
+    def test_a_field_whose_page_script_handles_enter_is_a_submit(self, field: PageElement) -> None:
+        assert _enter(field) is IrreversibleKind.SUBMIT
+
+    def test_such_a_field_labelled_with_a_kind_is_that_kind(self) -> None:
+        assert _enter(element("Reply", tag="textarea", input_type="")) is IrreversibleKind.SEND
+
+    @pytest.mark.parametrize("label", ["Search", "Search flights", "Filter results"])
+    def test_such_a_field_labelled_as_a_search_is_not_final(self, label: str) -> None:
+        assert _enter(element(label)) is None
+
+    def test_a_focused_control_presses_itself(self) -> None:
+        assert _enter(element("Pay now", tag="button", input_type="button")) is IrreversibleKind.PAY
+        assert _enter(element("Confirm", tag="a", input_type="")) is IrreversibleKind.SUBMIT
+        assert (
+            _enter(element("Next", tag="div", input_type="").model_copy(update={"role": "button"}))
+            is None
+        )
+
+
+@pytest.mark.parametrize(
+    ("keys", "presses"),
+    [
+        ("Enter", True),
+        ("return", True),
+        ("Shift+Return", True),
+        ("Control+ENTER", True),
+        ("hello\n", True),
+        ("\r", True),
+        ("Tab", False),
+        ("Entertainment", False),
+        ("Control+a", False),
+    ],
+)
+def test_presses_enter_reads_keys_as_browser_use_normalises_them(keys: str, presses: bool) -> None:
+    assert presses_enter(keys) is presses
+
+
+def test_a_line_break_in_typed_text_is_an_enter_and_the_word_is_not() -> None:
+    assert types_line_break("Ada\n") and types_line_break("Ada\r")
+    assert not types_line_break("Press enter")

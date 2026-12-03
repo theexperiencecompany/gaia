@@ -8,6 +8,7 @@ same session through the driver's CdpTab. Pinned to browser-use==0.11.13.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ import tempfile
 
 from browser_use.browser.events import BrowserConnectedEvent
 from browser_use.browser.views import BrowserStateSummary
+from browser_use.dom.views import EnhancedDOMTreeNode
 from browser_use.filesystem.file_system import FileSystem
 from browser_use.tools.service import Tools
 from cdp_use.cdp.dom.commands import ResolveNodeReturns
@@ -41,37 +43,58 @@ from app.services.browser.native.driver.session import GaiaBrowserSession
 from app.services.browser.native.driver.stalled_loads import StalledLoads
 from app.services.browser.native.driver.tab import CdpTab
 
-# One in-page reading of an element for a click by number, a Jev click and an Enter press.
-# A form is substantial with a textarea, an email/tel/file field, or more than 3 fields.
-_FACTS = """const facts = (e) => {
-  if (!e) return null;
+# A field's label names it (aria-label, <label>, placeholder), never what was typed in it.
+# A form reports its controls, frames and default button (what Enter in its fields presses);
+# method is a link's non-GET verb (Rails' data-method, htmx's hx-post and kin).
+FACTS = """const facts = (e, withDefault = true) => {
+  if (!e || e.nodeType !== 1) return null;
   const text = el => ((el && (el.innerText || el.textContent)) || '').trim();
-  const type = (e.getAttribute('type') || '').toLowerCase();
+  const attr = (el, name) => (el.getAttribute(name) || '').trim();
+  const tag = e.tagName.toLowerCase();
+  const type = attr(e, 'type').toLowerCase();
+  const control = tag === 'button' ||
+    (tag === 'input' && ['submit', 'image', 'button', 'reset'].includes(type));
+  const field = !control && (['input', 'textarea', 'select'].includes(tag) || e.isContentEditable);
+  const named = field
+    ? [...(e.labels || [])].map(text).join(' ') || attr(e, 'placeholder') || attr(e, 'aria-placeholder')
+    : text(e) || (tag === 'input' ? e.value : '');
+  const verb = attr(e, 'data-method') ||
+    ['post', 'put', 'patch', 'delete'].find(v => e.hasAttribute('hx-' + v)) || '';
   const form = e.form || e.closest('form');
-  const fields = form ? [...form.querySelectorAll('input, select, textarea')].filter(f =>
-    !['hidden', 'submit', 'image', 'button', 'reset'].includes((f.getAttribute('type') || '').toLowerCase())) : [];
-  const heavy = fields.some(f => f.tagName === 'TEXTAREA' ||
-    ['email', 'tel', 'file'].includes((f.getAttribute('type') || '').toLowerCase()));
+  const button = form && withDefault && form.querySelector(
+    'button[type=submit], button:not([type]), input[type=submit], input[type=image]');
   return {
-    tag: e.tagName.toLowerCase(),
+    tag,
     input_type: type,
-    role: (e.getAttribute('role') || '').toLowerCase(),
-    label: (e.getAttribute('aria-label') || text(e) || e.value || e.title || '').trim(),
+    role: attr(e, 'role').toLowerCase(),
+    label: (attr(e, 'aria-label') || named || attr(e, 'title')).trim(),
     toggle_texts: [e.getAttribute('aria-label'), ...[...(e.labels || [])].map(text),
       text(e.closest('label'))].filter(Boolean),
-    in_form: !!form,
-    substantial_form: !!form && (heavy || fields.length > 3),
+    editable: !!e.isContentEditable,
+    method: verb.toLowerCase(),
+    form: form && {
+      fields: [...form.querySelectorAll('input, select, textarea')].map(f => ({
+        type: f.tagName === 'INPUT' ? (attr(f, 'type').toLowerCase() || 'text') : f.tagName.toLowerCase(),
+        autocomplete: attr(f, 'autocomplete').toLowerCase(),
+      })),
+      frames: form.querySelectorAll('iframe').length,
+      default_button: facts(button, false),
+    },
   };
 };"""
-_ELEMENT_FACTS_FUNCTION = f"function() {{ {_FACTS} return facts(this); }}"
-# Enter in a field submits its form through the form's default button; a textarea takes the newline.
-_ENTER_TARGET_SCRIPT = f"""(() => {{ {_FACTS}
-  const field = document.activeElement;
-  if (!field || !field.form || field.tagName === 'TEXTAREA') return null;
-  const button = field.form.querySelector(
-    'button[type=submit], button:not([type]), input[type=submit], input[type=image]');
-  return {{...facts(field), tag: 'button', input_type: 'submit', role: '', toggle_texts: [],
-    label: button ? facts(button).label : ''}};
+#: Facts of the element a CDP Runtime.callFunctionOn runs on.
+_ELEMENT_FACTS_FUNCTION = f"function() {{ {FACTS} return facts(this); }}"
+# The element with focus, down through open shadow roots and same-origin frames (a
+# cross-origin frame has no contentDocument, so it is the frame). The body reads as null.
+FOCUSED_FACTS_SCRIPT = f"""(() => {{ {FACTS}
+  let e = document.activeElement;
+  for (;;) {{
+    const inner = e && ((e.shadowRoot && e.shadowRoot.activeElement) ||
+      (e.contentDocument && e.contentDocument.activeElement));
+    if (!inner || inner === e) break;
+    e = inner;
+  }}
+  return !e || e === e.ownerDocument.body || e === e.ownerDocument.documentElement ? null : facts(e);
 }})()"""
 _FILES_PREFIX = "gaia-native-browser-"
 # Every visible, enabled form control, each labelled as a person reads it.
@@ -125,8 +148,27 @@ _RESTORE_FIELDS_FUNCTION = f"""(fields) => {{
 _TAB_ID_CHARS = 4
 
 
+class FormField(BaseModel):
+    """One control in a form, as its type ("textarea", "email", "hidden", ...) and autocomplete hint."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: str
+    autocomplete: str
+
+
+class PageForm(BaseModel):
+    """The form an element belongs to: its controls, its frames (card fields) and the button Enter presses."""
+
+    model_config = ConfigDict(frozen=True)
+
+    fields: tuple[FormField, ...]
+    frames: int
+    default_button: PageElement | None
+
+
 class PageElement(BaseModel):
-    """One element as the irreversibility rules read it, from the page itself (_FACTS)."""
+    """One element as the page reads it (FACTS)."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -138,9 +180,11 @@ class PageElement(BaseModel):
     label: str
     #: The texts that may label a checkbox or switch: its aria-label, its <label>s.
     toggle_texts: tuple[str, ...]
-    in_form: bool
-    #: Whether its form is more than a short one (a search box, a code field).
-    substantial_form: bool
+    #: Whether it is contenteditable: it takes typing like a field.
+    editable: bool
+    #: A link's non-GET method ("post", "delete"), "" for a plain link or any other element.
+    method: str
+    form: PageForm | None
 
 
 _PAGE_ELEMENT: TypeAdapter[PageElement | None] = TypeAdapter(PageElement | None)
@@ -248,8 +292,24 @@ class PageDriver:
     async def element(self, index: int) -> PageElement | None:
         """Read element [index] of the latest read off the page; None when the read has no such number."""
         node = await self._session.get_element_by_index(index)
-        if node is None:
-            return None
+        return await self._facts(node) if node is not None else None
+
+    async def elements(self) -> dict[int, PageElement]:
+        """Read every numbered element of the latest read off the page, by number."""
+        nodes = await self._session.get_selector_map()
+        read = await asyncio.gather(*(self._facts(node) for node in nodes.values()))
+        return {index: facts for index, facts in zip(nodes, read, strict=True) if facts is not None}
+
+    async def focused_element(self) -> PageElement | None:
+        """Read the element that has focus, through shadow roots and same-origin frames; None when nothing has."""
+        return _PAGE_ELEMENT.validate_python(await self.tab.evaluate(FOCUSED_FACTS_SCRIPT))
+
+    async def jev_target(self, node: int) -> PageElement | None:
+        """Read the element Jev's own snapshot numbered node (window.__jevFast, jev/snapshot.js)."""
+        script = f"(() => {{ {FACTS} return facts(window.__jevFast?.nodes.get({node})); }})()"
+        return _PAGE_ELEMENT.validate_python(await self.tab.evaluate(script))
+
+    async def _facts(self, node: EnhancedDOMTreeNode) -> PageElement | None:
         cdp = await self._session.get_or_create_cdp_session(target_id=node.target_id, focus=False)
         resolved: ResolveNodeReturns = await cdp.cdp_client.send.DOM.resolveNode(
             params={"backendNodeId": node.backend_node_id}, session_id=cdp.session_id
@@ -265,16 +325,6 @@ class PageDriver:
         )
         facts: RemoteObject = reply["result"]
         return _PAGE_ELEMENT.validate_python(facts.get("value"))
-
-    async def enter_target(self) -> PageElement | None:
-        """Read what Enter in the focused field would press: its form's default submit; None outside a form."""
-        return _PAGE_ELEMENT.validate_python(await self.tab.evaluate(_ENTER_TARGET_SCRIPT))
-
-    async def jev_target(self, node: int) -> PageElement | None:
-        """Read the element Jev's own snapshot numbered node."""
-        # Jev's own snapshot keeps the elements it numbered in window.__jevFast.nodes (jev/snapshot.js).
-        script = "(() => { " + _FACTS + f" return facts(window.__jevFast?.nodes.get({node})); }})()"
-        return _PAGE_ELEMENT.validate_python(await self.tab.evaluate(script))
 
     async def act(
         self,

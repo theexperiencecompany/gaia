@@ -18,6 +18,20 @@ class NativeBrowserTool(StrEnum):
     CLOSE = "browser_close"
 
 
+class IrreversibleKind(StrEnum):
+    """What a final browser step commits (services/browser/native/irreversible.py decides it)."""
+
+    SUBMIT = "submit"
+    SEND = "send"
+    PAY = "pay"
+    AGREE = "agree"
+    DELETE = "delete"
+
+
+#: The final steps no "always allow" waives: browser_submit asks before each one (hil/policy.py).
+ALWAYS_ASKED_KINDS: frozenset[str] = frozenset({IrreversibleKind.PAY, IrreversibleKind.DELETE})
+
+
 #: The tools whose result ends in the page's snapshot; only the newest stays in the model's context.
 SNAPSHOT_TOOLS: frozenset[str] = frozenset(
     {
@@ -85,7 +99,15 @@ UNKNOWN_ELEMENT = "There is no element [{index}] on the page now. Take a fresh b
 IRREVERSIBLE_REFUSED = (
     "[{index}] ({label}) is a final {kind} step: it was not clicked, and nothing after it ran. "
     "Make sure every field is right, then call browser_submit(index={index}, label={label!r}, "
-    "why=...) to ask the user before it happens."
+    "kind={kind!r}, site=..., why=...) to ask the user before it happens."
+)
+SUBMIT_KIND_CHANGED = (
+    "[{index}] ({label}) is a final {actual} step, not {kind}: nothing was clicked. "
+    "Ask again with kind={actual!r}."
+)
+SUBMIT_NOT_FOUND = (
+    "This browser was reattached and {count} elements on {site} read {label!r} now, not one: "
+    "nothing was clicked. Take a fresh snapshot and ask again with its number."
 )
 SUBMIT_LABEL_CHANGED = (
     "[{index}] now reads {actual!r}, not {label!r}: the page changed since this was approved, "

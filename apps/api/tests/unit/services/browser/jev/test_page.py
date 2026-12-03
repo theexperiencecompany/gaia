@@ -288,7 +288,7 @@ class _Browser:
         return asyncio.sleep(0)
 
 
-async def _takes_every_action(action: PageAction) -> None:
+async def _takes_every_action(action: PageAction, text: str | None) -> None:
     """Withhold nothing: these tests drive the page, not the final-step rule."""
 
 

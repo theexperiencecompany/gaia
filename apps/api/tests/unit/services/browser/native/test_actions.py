@@ -12,12 +12,17 @@ from app.constants.browser_native import (
 from app.schemas.browser import BrowserAction, BrowserTaskSecret
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native import actions
-from app.services.browser.native.actions import enter_submits, guessed_lines, run_steps
+from app.services.browser.native.actions import guessed_lines, run_steps
 from app.services.browser.native.driver.page import ActionOutcome, PageElement
-from app.services.browser.native.irreversible import IrreversibleKind
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import Click, Press, Scroll, Tense, Type, caption
-from tests.unit.services.browser.native.conftest import FakeDriver, element, native_browser
+from tests.unit.services.browser.native.conftest import (
+    FakeDriver,
+    button,
+    element,
+    form,
+    native_browser,
+)
 
 
 @dataclass
@@ -262,48 +267,43 @@ async def test_a_password_typed_into_a_password_field_is_learned(shown: list[_Sh
     assert "Ada" in browser.secrets.redact("name Ada")
 
 
-def _enter(label: str, *, substantial: bool) -> PageElement:
-    return element(
-        label, tag="button", input_type="submit", in_form=True, substantial_form=substantial
-    )
-
-
-@pytest.mark.parametrize(
-    ("target", "kind"),
-    [
-        (_enter("Place order", substantial=False), IrreversibleKind.PAY),
-        (_enter("Search", substantial=True), None),
-        (_enter("", substantial=True), IrreversibleKind.SUBMIT),
-        (_enter("", substantial=False), None),
-        (None, None),
-    ],
-)
-async def test_enter_submits_what_the_focused_fields_form_would(
-    target: PageElement | None, kind: IrreversibleKind | None
-) -> None:
-    driver = FakeDriver()
-    driver.enter = target
-    assert await enter_submits(native_browser(driver)) is kind
+def _field(button_label: str, *, substantial: bool) -> PageElement:
+    """Return a field whose form's Enter presses a submit button labelled button_label."""
+    pressed = button(button_label, substantial=substantial)
+    return element("Name", form=form(substantial=substantial, button=pressed))
 
 
 async def test_enter_in_a_long_form_is_refused(shown: list[_Shown]) -> None:
     driver = FakeDriver()
-    driver.enter = _enter("", substantial=True)
+    driver.focused_on = _field("", substantial=True)
     lines = await run_steps(native_browser(driver), [Press(action="press", keys="Control+ENTER")])
     assert lines == [f"1. {IRREVERSIBLE_REFUSED.format(index=None, label='', kind='submit')}"]
     assert driver.acted == []
 
 
-async def test_enter_in_a_short_form_runs(shown: list[_Shown]) -> None:
+async def test_enter_on_a_focused_pay_button_is_refused_as_a_payment(shown: list[_Shown]) -> None:
     driver = FakeDriver()
-    driver.enter = _enter("", substantial=False)
+    driver.focused_on = element("Place order", tag="button", input_type="button")
+    lines = await run_steps(native_browser(driver), [Press(action="press", keys="Enter")])
+    assert lines == [f"1. {IRREVERSIBLE_REFUSED.format(index=None, label='', kind='pay')}"]
+    assert driver.acted == []
+
+
+@pytest.mark.parametrize(
+    "focused", [_field("", substantial=False), _field("Search", substantial=True), None]
+)
+async def test_enter_that_commits_nothing_runs(
+    focused: PageElement | None, shown: list[_Shown]
+) -> None:
+    driver = FakeDriver()
+    driver.focused_on = focused
     await run_steps(native_browser(driver), [Press(action="press", keys="Enter")])
     assert driver.acted == [("send_keys", {"keys": "Enter"}, None)]
 
 
 async def test_a_key_other_than_enter_is_never_classified(shown: list[_Shown]) -> None:
     driver = FakeDriver()
-    driver.enter = _enter("Place order", substantial=False)
+    driver.focused_on = _field("Place order", substantial=False)
     await run_steps(native_browser(driver), [Press(action="press", keys="Tab")])
     assert driver.acted == [("send_keys", {"keys": "Tab"}, None)]
 
@@ -333,3 +333,24 @@ async def test_a_secret_another_process_holds_types_nothing_and_is_asked_for_aga
     assert lines[1].startswith("2. pw cannot be typed")
     assert "Pass the secrets again" in lines[1]
     assert len(lines) == 2
+
+
+@pytest.mark.parametrize("keys", ["Return", "Shift+Return", "\n", "x\r"])
+async def test_every_spelling_of_enter_in_a_long_form_is_refused(
+    keys: str, shown: list[_Shown]
+) -> None:
+    driver = FakeDriver()
+    driver.focused_on = _field("", substantial=True)
+    lines = await run_steps(native_browser(driver), [Press(action="press", keys=keys)])
+    assert lines == [f"1. {IRREVERSIBLE_REFUSED.format(index=None, label='', kind='submit')}"]
+    assert driver.acted == []
+
+
+@pytest.mark.parametrize("text", ["Ada\n", "Ada\r"])
+async def test_a_line_break_typed_into_a_long_forms_field_is_refused(
+    text: str, shown: list[_Shown]
+) -> None:
+    driver = FakeDriver({1: _field("", substantial=True)})
+    lines = await run_steps(native_browser(driver), [Type(action="type", index=1, text=text)])
+    assert lines[0].startswith("1. [1] (Name) is a final submit step"), lines
+    assert driver.acted == []
