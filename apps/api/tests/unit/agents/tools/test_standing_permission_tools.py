@@ -114,9 +114,8 @@ async def test_a_tool_grant_passes_the_tool_through_and_names_it_as_what_it_cove
     assert "'ask me again'" in reply
 
 
-@pytest.mark.regression
 async def test_a_grant_that_names_no_scope_is_refused_so_its_ticket_carries_one() -> None:
-    """Regression: an unscoped grant redeemed outside its task was saved for every run."""
+    """An unscoped grant redeemed outside its task would be saved for every run."""
     grant = AsyncMock(return_value=_granted(hil_constants.PermissionScope.APP, None))
     with (
         patch(f"{SERVICE}.grant_permission", new=grant),
