@@ -550,6 +550,8 @@ async def browser_job_world(
         # Every host a task names resolves public here: the tier never reaches real DNS.
         patch("app.utils.url_safety._resolve", lambda host, port: [PUBLIC_ADDRESS]),
         patch("app.services.browser.job_runner.capture", MagicMock()),
+        # A run in a chat its client follows: nothing goes to a chat app besides the card.
+        patch("app.services.browser.job_runner.unwatched_chat", AsyncMock(return_value=None)),
         patch("app.services.browser.agent_run.build_browser_tools", _tools_of(double)),
         patch(
             "app.services.browser.runner.publish_step_screenshot",

@@ -32,7 +32,9 @@ from app.constants.browser import (
     SensitiveCategory,
 )
 from app.constants.log_tags import LogTag
+from app.constants.notifications import ProactiveMessageClass
 from app.models.chat_models import ConversationSource
+from app.models.notification.notification_models import notification_id
 from app.schemas.browser import (
     BrowserAction,
     BrowserActionOutput,
@@ -51,7 +53,11 @@ from app.schemas.browser_job import (
     BrowserJobStatus,
     BrowserJobStopped,
 )
-from app.services.browser import host_client, job_runner as jr, job_teller as teller
+from app.services.browser import (
+    host_client,
+    job_runner as jr,
+    job_teller as teller,
+)
 from app.services.browser.exceptions import (
     BrowserConcurrencyLimit,
     BrowserSessionGone,
@@ -63,6 +69,8 @@ from app.services.browser.jobs import done_state, put_job_state
 from app.services.browser.ledger import CallComponent, ExecutedAction, RunLedger
 from app.services.browser.runner import BrowserRunConfig, BrowserRunnerCallbacks
 from app.services.browser.tasks import BrowserTaskRecord
+from app.services.delivery.chat_channel import ChatChannel
+from app.services.notification_service import notification_service
 from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
@@ -428,6 +436,8 @@ def _install(
     monkeypatch.setattr(settings, "BROWSER_HOST_URL", PRIMARY_HOST)
     monkeypatch.setattr(settings, "BROWSER_FALLBACK_HOST_URL", None)
     monkeypatch.setattr(jr, "publish_frame_to_job", h.publish)
+    # A run asked in a chat someone follows: nothing is sent to a chat app besides the card.
+    monkeypatch.setattr(jr, "unwatched_chat", AsyncMock(return_value=None))
 
     async def _put_state(state: BrowserJobState) -> None:
         h.states.append(state)
@@ -1388,6 +1398,145 @@ async def test_a_bot_runs_pending_handoff_card_carries_a_link_minted_for_its_use
     ]
     assert handoffs[0]["session_id"] == session_id
     assert handoffs[0]["handoff_id"] == handoff_id
+
+
+@pytest.mark.regression
+async def test_a_background_runs_handoff_reaches_the_users_chat_app_and_is_answered_there(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression for todo 6b0ef047: a todo run's CAPTCHA handoff showed only in its background chat, and timed out."""
+    minted = _mint_links(monkeypatch)
+    whatsapp = ChatChannel(
+        source=ConversationSource.WHATSAPP, platform_user_id="918884557494", basis="priority"
+    )
+    h = _install(monkeypatch, run_body=_ask_once)
+    reached = AsyncMock(return_value=whatsapp)
+    monkeypatch.setattr(jr, "unwatched_chat", reached)
+    notify = AsyncMock()
+    monkeypatch.setattr(notification_service, "notify", notify)
+
+    await _run(h, _request(conversation_id="bg-todo", source_category="bg"))
+
+    reached.assert_awaited_once_with(USER_ID, "bg-todo")
+    ((handoff_id, created),) = h.handoffs_created
+    assert created.reply_to == f"whatsapp:{USER_ID}"
+    assert minted == [("sess-1", USER_ID, handoff_id)]
+    (sent,) = [c.args[0] for c in notify.await_args_list]
+    assert sent.id == notification_id(USER_ID, "browser_handoff", handoff_id)
+    assert [c.channel_type for c in sent.channels] == ["push", "whatsapp"]
+    (pending, _completed) = [c for c in h.cards if c["kind"] == "handoff"]
+    # The words a bot shows for the ask, the one text the chat app also gets.
+    assert sent.message == "\n\n".join(pending["chat_ask"])
+    # Held past quiet hours it would lapse unanswered: it is delivered now.
+    assert sent.message_class is ProactiveMessageClass.EXPIRING
+
+
+async def test_a_background_conversations_stored_source_does_not_steal_the_reply_address(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The ask went to WhatsApp, so a reply there must find it: not the conversation's own id."""
+    _mint_links(monkeypatch)
+    whatsapp = ChatChannel(
+        source=ConversationSource.WHATSAPP, platform_user_id="918884557494", basis="priority"
+    )
+    h = _install(monkeypatch, run_body=_ask_once)
+    monkeypatch.setattr(jr, "unwatched_chat", AsyncMock(return_value=whatsapp))
+    monkeypatch.setattr(notification_service, "notify", AsyncMock())
+
+    await _run(
+        h,
+        _request(
+            conversation_id="bg-todo",
+            source_category="bg",
+            conversation_source=ConversationSource.BACKGROUND,
+        ),
+    )
+
+    ((_handoff_id, created),) = h.handoffs_created
+    assert created.reply_to == f"whatsapp:{USER_ID}"
+
+
+async def test_a_failed_chat_app_ask_withdraws_the_handoff_it_announced(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The card was shown and the live link minted: a failed send must not leave them asking."""
+    _mint_links(monkeypatch)
+    whatsapp = ChatChannel(
+        source=ConversationSource.WHATSAPP, platform_user_id="918884557494", basis="priority"
+    )
+    cancelled: list[str] = []
+
+    async def _cancel(handoff_id: str) -> HandoffStatus:
+        cancelled.append(handoff_id)
+        return HandoffStatus.CANCELLED
+
+    h = _install(monkeypatch, run_body=_ask_once)
+    monkeypatch.setattr(jr, "unwatched_chat", AsyncMock(return_value=whatsapp))
+    monkeypatch.setattr(jr, "cancel_handoff", _cancel)
+    monkeypatch.setattr(
+        notification_service, "notify", AsyncMock(side_effect=RuntimeError("mongo down"))
+    )
+
+    await _run(h, _request(conversation_id="bg-todo", source_category="bg"))
+
+    handoff_id = h.handoffs_created[0][0]
+    assert cancelled == [handoff_id]
+    assert [c["status"] for c in h.cards if c["kind"] == "handoff"] == ["pending", "cancelled"]
+    assert (h.cards[-1]["status"], h.cards[-1]["summary"]) == (
+        "failed",
+        BROWSER_JOB_CRASHED_SUMMARY,
+    )
+
+
+async def test_a_failed_reach_lookup_still_ends_the_job_on_its_card(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    h = _install(monkeypatch)
+    monkeypatch.setattr(jr, "unwatched_chat", AsyncMock(side_effect=RuntimeError("mongo down")))
+    fake_log = MagicMock()
+    monkeypatch.setattr(jr, "log", fake_log)
+
+    await _run(h, _request())
+
+    assert h.cards[-1]["status"] == "failed"
+    assert h.cards[-1]["summary"] == BROWSER_JOB_CRASHED_SUMMARY
+    assert h.feed_signals[-1] == JOB_TERMINAL_FRAME
+    fake_log.error.assert_called_once_with(
+        f"{LogTag.BROWSER} Browser job crashed",
+        error_type="RuntimeError",
+        error="mongo down",
+        browser={"job_id": "job-1"},
+        exc_info=True,
+    )
+
+
+async def test_a_chat_apps_handoff_ask_is_written_by_the_api(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The bot shows these bubbles as they are; a sign-in that will be kept says so first."""
+    _mint_links(monkeypatch)
+    monkeypatch.setattr(settings, "BROWSER_PERSIST_LOGINS", True)
+
+    async def _sign_in(h: Harness) -> BrowserResultSnapshot:
+        await h.request_handoff(
+            HandoffRequest(category=SensitiveCategory.CREDENTIALS, reason="Sign in to Wellfound.")
+        )
+        return _result(BrowserSessionStatus.COMPLETED, True, "done")
+
+    h = _install(monkeypatch, run_body=_sign_in)
+
+    await _run(h, _bot_request())
+
+    (pending, completed) = [c for c in h.cards if c["kind"] == "handoff"]
+    link = pending["live_view_url"]
+    assert pending["chat_ask"] == [
+        "Sign in to Wellfound.\nOnce you're signed in, I'll save this site's session, encrypted, "
+        "so I can skip the login next time. You can remove saved sites anytime in your Browser "
+        "settings.",
+        f"Open the live browser: {link}",
+        "Reply here when you're done, or tell me to stop.",
+    ]
+    assert completed["chat_ask"] == []
 
 
 async def test_a_web_runs_handoff_mints_no_link(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2457,7 +2606,9 @@ async def test_the_card_a_run_ends_on_is_its_ending_of_record(
             else BrowserJobStopped()
         )
 
-    emitter = jr.ProgressEmitter(_publish, jr.BrowserThreadMirror(_publish, "tc-1"), None, _record)
+    emitter = jr.ProgressEmitter(
+        _publish, jr.BrowserThreadMirror(_publish, "tc-1"), None, _record, None
+    )
     answer = BrowserResultSnapshot(
         status=BrowserSessionStatus.COMPLETED, success=True, summary="Booked.", replay_url="r"
     )
@@ -2479,7 +2630,7 @@ async def test_a_jobs_result_card_records_its_ending_with_the_result_to_tell() -
         status=BrowserSessionStatus.COMPLETED, success=True, summary="ok"
     )
 
-    await jr._emitter_for(request).emit(answer)
+    await jr._emitter_for(request, None).emit(answer)
 
     # The feed was never closed: the record alone gives every reader the result.
     assert await done_state("job-9") == BrowserJobFinished(result=answer)

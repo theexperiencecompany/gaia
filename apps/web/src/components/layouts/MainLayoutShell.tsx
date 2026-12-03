@@ -17,6 +17,7 @@ import {
 import SuspenseLoader from "@/components/shared/SuspenseLoader";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ImpersonationBanner } from "@/features/auth/components/ImpersonationBanner";
 import { UNPAID_APP_ROUTES } from "@/features/auth/constants";
 import { useOnboardingGuard } from "@/features/auth/hooks/useOnboardingGuard";
 import { useAppSessionEnabled } from "@/features/pricing/hooks/useEntitlement";
@@ -197,6 +198,7 @@ export function MainLayoutShell({ children }: { children: ReactNode }) {
                 />
                 {/* Below the title bar so a visible banner never shifts the
                   window controls out of alignment with the traffic lights. */}
+                <ImpersonationBanner />
                 <StatusBanner />
                 {/* SidebarInset is the page's one main landmark. */}
                 <div
