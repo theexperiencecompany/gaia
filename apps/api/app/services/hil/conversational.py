@@ -102,7 +102,8 @@ async def resolve_pending_from_message(
             user_id,
             [
                 BatchItemDecision(index=place, action="deny", feedback=CONSENT_LAPSED_FEEDBACK)
-                for place in range(1, len(consents) + 1)
+                # Equivalent under mutation: _apply_decisions skips an index past the list.
+                for place in range(1, len(consents) + 1)  # pragma: no mutate
             ],
         )
         pending = [item for item in pending if item not in consents]

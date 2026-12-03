@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
+import time_machine
 
 from app.constants import hil as hil_constants
 from app.constants.hil import GRANT_STANDING_PERMISSION_TOOL, HIL_JEV_REPLY_APPROVE_LINE
@@ -498,3 +499,26 @@ class TestASeparateTurnConsent:
 
         assert ("ap_grant", "approve") not in [(a, k) for a, k, _ in _decided(decide)]
         assert ("ap_grant", "deny", hil_constants.CONSENT_LAPSED_FEEDBACK) in _decided(decide)
+
+    async def test_a_lapsed_question_leaves_the_others_to_the_reply(
+        self, decide: AsyncMock
+    ) -> None:
+        with (
+            _pending(_row("ap_mail", "Send email"), _grant()),
+            serve_jev(jev_reply_body(("approve", 0.99))),
+        ):
+            await resolve_pending_from_message(CONVERSATION_ID, USER_ID, "sure, send the email")
+
+        assert [(a, k) for a, k, _ in _decided(decide)] == [
+            ("ap_grant", "deny"),
+            ("ap_mail", "approve"),
+        ]
+
+    @time_machine.travel(datetime(2026, 12, 3, 12, 0, tzinfo=UTC), tick=False)
+    async def test_a_yes_on_the_last_moment_of_the_window_grants(self, decide: AsyncMock) -> None:
+        row = _grant()
+        row.created_at = datetime.now(UTC) - hil_constants.CONSENT_REPLY_WINDOW
+        with _pending(row):
+            await resolve_pending_from_message(CONVERSATION_ID, USER_ID, "yes")
+
+        assert _decided(decide) == [("ap_grant", "approve", None)]
