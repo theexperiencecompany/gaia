@@ -29,9 +29,9 @@ _PUBLIC_SUFFIXES = tldextract.TLDExtract(
 )
 #: A web address written out with its scheme, up to whitespace or a quoting character.
 _WRITTEN_URL = re.compile(r"https?://[^\s<>\"'`]+", re.I)
-#: An IPv4 address or localhost written on its own: not inside a word, a version or an email.
+#: An IPv4 address or localhost written on its own: not inside a word, a version, an email or a longer host.
 _WRITTEN_ADDRESS = re.compile(
-    r"(?<![\w.@/-])((?:\d{1,3}\.){3}\d{1,3}|localhost)(?![\w-]|\.\d)", re.I
+    r"(?<![\w.@/-])((?:\d{1,3}\.){3}\d{1,3}|localhost)(?![\w-]|\.[\w-])", re.I
 )
 #: A URL's scheme (https:, about:, mailto:); what follows a site's colon is its port, digits.
 _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:(?!\d)", re.I)
@@ -64,9 +64,30 @@ def written_hosts(text: str) -> list[str]:
     return [match.group(1).lower() for match in _WRITTEN_HOST.finditer(text)]
 
 
+#: Punctuation prose puts right after a URL, never the URL's own last character.
+_TRAILING_PROSE = ".,;:!?'\""
+#: Closers a URL keeps only when it opened them itself (Foo_(bar), [fd00::5]).
+_CLOSERS = {")": "(", "]": "["}
+
+
+def _url_as_written(url: str) -> str:
+    """Drop what prose put after a URL: trailing punctuation, and a closer the URL never opened.
+
+    Never empties it: every match starts with a scheme's "://", which none of these end.
+    """
+    while url[-1] in _TRAILING_PROSE or _unopened_closer(url):
+        url = url[:-1]
+    return url
+
+
+def _unopened_closer(url: str) -> bool:
+    last = url[-1]
+    return last in _CLOSERS and url.count(last) > url.count(_CLOSERS[last])
+
+
 def written_urls(text: str) -> list[str]:
-    """Return every http(s) URL a text writes out with its scheme, in order."""
-    return [match.group(0) for match in _WRITTEN_URL.finditer(text)]
+    """Return every http(s) URL a text writes out with its scheme, in order, without the prose around it."""
+    return [_url_as_written(match.group(0)) for match in _WRITTEN_URL.finditer(text)]
 
 
 def bare_hosts(text: str) -> list[str]:

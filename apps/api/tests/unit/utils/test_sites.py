@@ -11,6 +11,7 @@ from app.utils.sites import (
     site_of,
     task_hosts,
     written_hosts,
+    written_urls,
 )
 
 pytestmark = pytest.mark.unit
@@ -120,6 +121,25 @@ def test_task_hosts_adds_the_hosts_of_written_urls_once_each() -> None:
         "http://[fd00::5]/s and github.com/a then https://GitHub.com/b"
     )
     assert task_hosts(task) == ["github.com", "10.1.2.3", "localhost", "fd00::5"]
+
+
+def test_an_address_that_begins_a_longer_host_name_is_not_read_on_its_own() -> None:
+    assert task_hosts("Open 10.0.0.5.example.com, then 10.0.0.6.") == [
+        "10.0.0.5.example.com",
+        "10.0.0.6",
+    ]
+
+
+def test_a_url_written_in_prose_loses_its_closing_punctuation_but_keeps_its_own() -> None:
+    text = (
+        "Open (http://10.1.2.3), then https://en.wikipedia.org/wiki/Foo_(bar). "
+        "And [http://[fd00::5]]!"
+    )
+    assert written_urls(text) == [
+        "http://10.1.2.3",
+        "https://en.wikipedia.org/wiki/Foo_(bar)",
+        "http://[fd00::5]",
+    ]
 
 
 def test_task_hosts_reads_bare_addresses_but_not_versions_inside_words() -> None:
