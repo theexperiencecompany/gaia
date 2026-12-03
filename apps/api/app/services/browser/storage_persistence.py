@@ -207,29 +207,6 @@ def _hosts_in(state: StorageState) -> set[str]:
     return hosts | {host for origin in state.get("origins", []) if (host := _origin_host(origin))}
 
 
-def overlay_storage_state(
-    base: StorageState | None, live: StorageState, held_hosts: set[str]
-) -> StorageState:
-    """Lay live over base, with live's cookies the whole truth for every host it covers.
-
-    Covered: a host live has a cookie or origin for, or one of held_hosts, the sites
-    the live browser had open. A base cookie for a covered host is dropped, since its
-    absence from live may be a logout; localStorage merges per origin (_merge_origins).
-    """
-    if base is None:
-        return live
-    covered = _hosts_in(live) | held_hosts
-    return StorageState(
-        cookies=[
-            cookie
-            for cookie in base.get("cookies", [])
-            if not any(_cookie_scopes_to(cookie, host) for host in covered)
-        ]
-        + live.get("cookies", []),
-        origins=_merge_origins(base.get("origins", []), live.get("origins", [])),
-    )
-
-
 def storage_state_for_host(state: StorageState, host: str) -> StorageState:
     """Return host's own slice of state: every cookie a browser would send to it, and its localStorage."""
     return StorageState(

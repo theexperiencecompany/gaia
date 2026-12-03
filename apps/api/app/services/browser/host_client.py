@@ -92,12 +92,6 @@ async def delete_session(session_id: str, host_url: str) -> StorageState:
     return StorageStateResponse.model_validate(response.json()).storage_state
 
 
-async def get_storage_state(session_id: str, host_url: str) -> StorageState:
-    """Read a live session's storage_state, leaving the session running."""
-    response = await _request(HTTPMethod.GET, f"/sessions/{session_id}/storage-state", host_url)
-    return StorageStateResponse.model_validate(response.json()).storage_state
-
-
 async def renew_session_lease(session_id: str, host_url: str) -> None:
     """Renew the lease the run holds on its session; the host disposes one left unrenewed.
 
