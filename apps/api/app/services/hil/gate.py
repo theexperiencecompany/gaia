@@ -86,6 +86,7 @@ from app.services.hil.prompts import (
     READ_ONLY_REFUSAL_TEMPLATE,
 )
 from app.services.hil.read_only import is_read_only
+from app.services.hil.said_this_turn import said_this_turn
 from app.services.hil.standing_permissions import permissions_reaching
 from app.services.hil.tool_key import hil_tool_key, mcp_tool_identity
 from app.services.hil.utils import (
@@ -193,6 +194,8 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
 
     if policy == "allow":
         return None
+    if policy == "ask" and await _consented_in_words(context, call):
+        return None
     if configurable.get("read_only"):
         log.info(
             f"{LogTag.HIL} Read-only run refused a call that needs approval",
@@ -203,6 +206,39 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
             call, READ_ONLY_GATED_REFUSAL_TEMPLATE.format(tool=call.name), "denied"
         )
     return await _decide_ledger(request, context, call, policy)
+
+
+async def _consented_in_words(context: GateContext, call: GatedCall) -> bool:
+    """Return whether the user's own words this turn consent to the call; unreadable, it asks."""
+    try:
+        consented = await said_this_turn(
+            call.name,
+            call.args,
+            user_id=context.user_id,
+            conversation_id=context.conversation_id,
+            stream_id=context.stream_id,
+        )
+    except Exception as e:  # an approval gate must fail closed: the call gets its card
+        log.warning(
+            f"{LogTag.HIL} same-turn consent unreadable; asking",
+            tool_name=call.name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return False
+    if consented:
+        log.audit(
+            "gated call consented in the user's own words",
+            actor=context.user_id,
+            tool_name=call.name,
+        )
+        capture(
+            UserId(context.user_id),
+            HilDecisionSubmitted(
+                decision=ApprovalOutcome.APPROVED, tool_name=call.name, via="chat"
+            ),
+        )
+    return consented
 
 
 async def _decide_ledger(
@@ -470,7 +506,7 @@ async def _judge(
             user_id=context.user_id,
             history=history,
             never_auto=never_auto,
-            # Only a permission the user granted on a card can let a call run; a task
+            # Only a permission the user granted can let a call run; a task
             # one reaches only the runs of its own task.
             permissions=permissions_reaching(
                 prefs.standing_permissions,

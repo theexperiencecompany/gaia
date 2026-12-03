@@ -1,4 +1,4 @@
-"""The agent's way to grant or revoke a standing permission, each behind its own approval card."""
+"""The agent's way to grant or revoke a standing permission, on a card or in the user's own words."""
 
 from unittest.mock import AsyncMock, patch
 
@@ -107,9 +107,30 @@ async def test_a_tool_grant_passes_the_tool_through_and_names_it_as_what_it_cove
         )
 
     assert grant.await_args.kwargs["tool"] == "GMAIL_SEND_DRAFT"
-    assert reply == (
-        "Standing permission sp_2 saved: GMAIL_SEND_DRAFT runs without asking everywhere in GAIA."
+    assert reply == hil_constants.STANDING_PERMISSION_SAVED.format(
+        id="sp_2", covers="GMAIL_SEND_DRAFT", where="everywhere in GAIA"
     )
+    assert "'ask me again'" in reply
+
+
+@pytest.mark.parametrize(
+    ("configurable", "scope"),
+    [
+        ({"active_todo_id": "todo-inbox"}, hil_constants.PermissionScope.TASK),
+        ({}, hil_constants.PermissionScope.APP),
+    ],
+)
+async def test_an_unscoped_grant_reaches_the_runs_task_else_every_run(
+    configurable: dict[str, object], scope: hil_constants.PermissionScope
+) -> None:
+    grant = AsyncMock(return_value=_granted(hil_constants.PermissionScope.APP, None))
+    with patch(f"{SERVICE}.grant_permission", new=grant):
+        await account_tools.grant_standing_permission.ainvoke(
+            {"grant": "stop asking permission for gmail drafts", "integration": "gmail"},
+            config=_config(**configurable),
+        )
+
+    assert grant.await_args.kwargs["scope"] is scope
 
 
 async def test_an_integration_grant_names_the_integration_as_what_it_covers() -> None:
