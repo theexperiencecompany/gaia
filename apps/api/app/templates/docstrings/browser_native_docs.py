@@ -65,8 +65,10 @@ How to work:
   * Values: use what the user said, the conversation, and their memory
     (search_memory for name, email, phone, address, work history) before guessing.
     A required value nothing gives you: make your best reasonable guess, type it
-    with guessed=true and keep going. Ask in chat only when there is genuinely
-    nothing to go on (then finish with outcome ask; the browser waits on its page).
+    with guessed=true and keep going to browser_submit, whose approval names it.
+    A place, a date, a choice from a list or a short answer is always guessable.
+    Ask in chat only for a value no guess can stand in for (an ID, account or
+    document number); then finish with outcome ask and the browser waits on its page.
     Never invent claims about the user (experience, numbers, history) in free text,
     and leave an optional free-text field (notes, instructions) empty unless the
     user gave its words.
