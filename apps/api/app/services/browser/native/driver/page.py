@@ -164,7 +164,22 @@ _RESTORE_FIELDS_FUNCTION = f"""(fields) => {{
   }}
   return restored;
 }}"""
-_PASSWORD_FIELD_SCRIPT = "!!document.querySelector('input[type=password]')"  # nosec B105 -- a selector
+# The page's sign-in state: its first password field, whether it is empty or marked
+# invalid, and the text of any alert or error element in that field's form.
+SIGN_IN_PAGE_SCRIPT = """(() => {
+  const field = document.querySelector('input[type=password]');
+  if (!field) return {password_field: false, password_empty: false, password_invalid: false, alert: ''};
+  const scope = field.form || field.closest('main, section, div') || document.body;
+  const alerts = [...scope.querySelectorAll(
+    '[role=alert], [aria-live=assertive], .error, .alert, .flash, [id*=error], [class*=error]')];
+  const shown = alerts.filter(a => a.getClientRects().length && (a.innerText || '').trim());
+  return {
+    password_field: true,
+    password_empty: !field.value,
+    password_invalid: field.getAttribute('aria-invalid') === 'true',
+    alert: shown.map(a => a.innerText.trim()).join(' ').slice(0, 200),
+  };
+})()"""
 #: A tab's id as the switch and close actions take it: Browser-Use's last four of the target id.
 _TAB_ID_CHARS = 4
 
@@ -186,6 +201,18 @@ class PageForm(BaseModel):
     fields: tuple[FormField, ...]
     frames: int
     default_button: PageElement | None
+
+
+class SignInPage(BaseModel):
+    """A page's sign-in state, as SIGN_IN_PAGE_SCRIPT reads it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    password_field: bool
+    password_empty: bool
+    password_invalid: bool
+    #: The text of any alert or error element in the password field's form, "" for none.
+    alert: str
 
 
 class PageElement(BaseModel):
@@ -330,9 +357,9 @@ class PageDriver:
         held = "|".join(f"{value.label}={value.value}" for value in values)
         return f"{await self.url()}#{hashlib.sha256(held.encode()).hexdigest()[:16]}"
 
-    async def shows_password_field(self) -> bool:
-        """Whether the page holds a password field: a sign-in page, or one that came back."""
-        return bool(await self.tab.evaluate(_PASSWORD_FIELD_SCRIPT))
+    async def sign_in_page(self) -> SignInPage:
+        """Read the page's sign-in state (SIGN_IN_PAGE_SCRIPT): its password field and any error beside it."""
+        return SignInPage.model_validate(await self.tab.evaluate(SIGN_IN_PAGE_SCRIPT))
 
     async def element(self, index: int) -> PageElement | None:
         """Read element [index] of the latest read off the page; None when the read has no such number."""

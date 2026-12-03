@@ -14,7 +14,7 @@ import re
 from urllib.parse import urlsplit
 
 from app.constants.browser_native import UserOnlyStep
-from app.services.browser.native.driver.page import PageElement
+from app.services.browser.native.driver.page import PageElement, SignInPage
 from app.services.browser.native.irreversible import FIELD_TAGS, signs_in
 
 #: The scheme of the browser's own error and warning pages (Chrome's interstitials).
@@ -85,6 +85,20 @@ def _is_sign_in_field(element: PageElement) -> bool:
     if element.input_type == PASSWORD_TYPE:
         return True
     return element.tag in FIELD_TAGS and signs_in(element.form)
+
+
+def sign_in_refused(page: SignInPage, *, moved: bool) -> bool | None:
+    """Judge a sign-in just sent from the page now: True refused, False taken, None not answered yet.
+
+    No password field left means it was taken. An error beside the field, the field
+    marked invalid, the sign-in page coming back after the page moved, or the same
+    form left with its password emptied, means refused.
+    """
+    if not page.password_field:
+        return False
+    if page.password_invalid or page.alert or moved or page.password_empty:
+        return True
+    return None
 
 
 def is_one_time_code_field(element: PageElement) -> bool:

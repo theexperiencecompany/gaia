@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.constants.browser_native import (
+    ALREADY_ON_PAGE,
     GOING_IN_CIRCLES,
     GUESSED_VALUES_HEADER,
     IRREVERSIBLE_REFUSED,
@@ -45,7 +46,7 @@ from app.services.browser.native.steps import (
     guessed_value,
     step_index,
 )
-from app.services.browser.native.user_only import Typed, user_only_step
+from app.services.browser.native.user_only import Typed, sign_in_refused, user_only_step
 from app.utils.sites import PLACEHOLDER
 
 _PASSWORD_TYPE = "password"  # nosec B105 -- an <input> type, not a credential
@@ -153,12 +154,15 @@ def typed_value(browser: NativeBrowser, text: str, *, guessed: bool) -> Typed:
     )
 
 
-async def _settle_sign_ins(browser: NativeBrowser) -> None:
-    """After the page moved, judge the secrets just sent: a sign-in page coming back refused them."""
+async def _settle_sign_ins(browser: NativeBrowser, *, moved: bool) -> None:
+    """Judge the secrets just sent from the page now (user_only.sign_in_refused); one not answered yet stays pending."""
     record = browser.record
     if not record.typed_secrets:
         return
-    if await browser.driver.shows_password_field():
+    refused = sign_in_refused(await browser.driver.sign_in_page(), moved=moved)
+    if refused is None:
+        return
+    if refused:
         record.refused_secrets = sorted({*record.refused_secrets, *record.typed_secrets})
     record.typed_secrets = []
 
@@ -203,13 +207,38 @@ async def _users_own(
     )
 
 
+async def _refusal(
+    browser: NativeBrowser, step: BrowserStep, element: PageElement | None
+) -> str | None:
+    """Return why the step does not run: the user's own (user_only.py) or a final step (irreversible.py); None when it may."""
+    if (refused_as_users := await _users_own(browser, step, element)) is not None:
+        return refused_as_users
+    if (kind := await _final_kind(browser, step, element)) is None:
+        return None
+    label = element.label if element is not None else ""
+    return IRREVERSIBLE_REFUSED.format(index=step_index(step), label=label, kind=kind.value)
+
+
+async def _stop_after(
+    browser: NativeBrowser, step: BrowserStep, performed: _Performed, remaining: int
+) -> str | None:
+    """Judge a step that ran: settle a sign-in it answered, and say why the sequence stops here; None to go on."""
+    if not isinstance(step, Type):
+        await _settle_sign_ins(browser, moved=performed.moved)
+    if not performed.moved:
+        return None
+    if (circling := await _going_in_circles(browser)) is not None:
+        return circling
+    return PAGE_CHANGED_STOP.format(count=remaining) if remaining else None
+
+
 async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[str]:
     """Run steps in order until one fails, the page changes, or one is final or the user's own; say what each did."""
-    lines: list[str] = []
     record = browser.record
     if record.visits_run == browser.owner.stream_id and record.visits:
         if (circling := _circles_said(browser, max(record.visits.values()))) is not None:
             return [circling]
+    lines: list[str] = []
     for position, asked in enumerate(steps, 1):
         step = await _on_its_field(browser, asked)
         try:
@@ -217,34 +246,30 @@ async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[st
         except _Unrunnable as unrunnable:
             lines.append(f"{position}. {unrunnable}")
             break
-        if (refused_as_users := await _users_own(browser, step, element)) is not None:
-            lines.append(f"{position}. {refused_as_users}")
-            break
-        if (kind := await _final_kind(browser, step, element)) is not None:
-            label = element.label if element is not None else ""
-            refused = IRREVERSIBLE_REFUSED.format(
-                index=step_index(step), label=label, kind=kind.value
-            )
+        if (refused := await _refusal(browser, step, element)) is not None:
             lines.append(f"{position}. {refused}")
             break
         performed = await _perform(browser, step, element)
         lines.append(f"{position}. {performed.line}")
-        remaining = len(steps) - position
         if performed.failed:
             break
-        if performed.moved:
-            await _settle_sign_ins(browser)
-            if (circling := await _going_in_circles(browser)) is not None:
-                lines.append(circling)
-                break
-        if remaining and performed.moved:
-            lines.append(PAGE_CHANGED_STOP.format(count=remaining))
+        if (stop := await _stop_after(browser, step, performed, len(steps) - position)) is not None:
+            lines.append(stop)
             break
     return lines
 
 
+def _same_page(current: str, wanted: str) -> bool:
+    return current.rstrip("/") == wanted.rstrip("/")
+
+
 async def open_page(browser: NativeBrowser, opening: Navigate) -> list[str]:
-    """Load the URL exactly as given; a load that fails is tried once more, and a second failure is told as it is."""
+    """Load the URL exactly as given; a load that fails is tried once more, and a second failure is told as it is.
+
+    A browser just reopened from a pause on that URL, its fields put back, is left as it is.
+    """
+    if browser.resume_note is not None and _same_page(await browser.driver.url(), opening.url):
+        return [f"1. {ALREADY_ON_PAGE.format(url=opening.url)}"]
     try:
         await _target(browser, opening)
     except _Unrunnable as unrunnable:

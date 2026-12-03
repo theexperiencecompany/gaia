@@ -432,7 +432,8 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
     await play.answer(
         "Pune",
         [
-            ExecutorCall("browser_snapshot", {}),
+            # As the real model did: it opens the task's page again on the reopened browser.
+            ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply}),
             act(
                 {"action": "type", "index": Text("City"), "text": "Pune"},
                 {"action": "click", "index": Text("Next")},
@@ -451,3 +452,4 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
         reopened = play.shown_to_executor(1)[0]
         assert "Full name = Aryan Randeriya" in reopened
         assert "Email = aryan@example.com" in reopened
+        assert "it was not reloaded" in reopened

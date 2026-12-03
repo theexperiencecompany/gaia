@@ -24,11 +24,13 @@ from app.constants.browser_native import (
 from app.services.browser.native.store import load_record
 from app.services.browser.registry import get_session_entry
 from app.services.hil.preferences import update_hil_preferences
+from app.utils.sites import host_of
 from tests.integration.real.browser._stack.fake_models import ExecutorCall, JevMove, Text, Ticket
 from tests.integration.real.browser._stack.fixture_site import (
     BYPASS_HIT,
     BYPASS_PAGES,
     FORM_RECEIVED,
+    INPLACE_LOGIN,
 )
 from tests.integration.real.browser._stack.stack import (
     RUN_SECONDS,
@@ -279,3 +281,36 @@ async def test_next_and_back_forever_stops_going_in_circles(stack: BrowserStack)
     stopped = [i for i, result in enumerate(results) if "going in circles" in result]
     assert stopped, results
     assert all("going in circles" in result for result in results[stopped[0] :])
+
+
+async def test_a_password_refused_in_place_is_not_typed_again(stack: BrowserStack) -> None:
+    """Most sites answer a wrong password on the same URL; the retry is refused all the same."""
+    user = await stack.new_user()
+    dm = stack.watch(user.telegram_id)
+    marker = _marker()
+    login = stack.site.url(INPLACE_LOGIN)
+    told = "The site says that password is incorrect."
+    secrets = {
+        "password": {"value": "NotMyPassword1", "site": host_of(login)}
+    }  # pragma: allowlist secret
+    sign_in = _act(
+        {"action": "type", "index": Text("Password"), "text": "<secret>password</secret>"},
+        {"action": "click", "index": Text("Sign in")},
+    )
+    stack.models.script_executor(
+        marker,
+        [
+            ExecutorCall("browser_open", {"task": "Sign in", "url": login, "secrets": secrets}),
+            sign_in,
+            sign_in,
+            told,
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Sign in", login, marker))
+    await wait_for(dm, re.escape(told), timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    results = stack.models.executor_results[marker]
+    assert "refused that password" in results[2], results

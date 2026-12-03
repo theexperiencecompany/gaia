@@ -61,6 +61,25 @@ APPLY_SUBMIT = "/apply/submit"
 CAPTCHA_HEADING = "Verify you are human"
 #: What the CAPTCHA page leads to once a person ticks its box.
 CAPTCHA_PASSED = "You are through the check"
+#: A sign-in that answers a wrong password where it stands, as most sites do: same URL, an
+#: error beside the form, the field marked invalid and emptied. Any password is wrong.
+INPLACE_LOGIN = "/login-inplace"
+INPLACE_LOGIN_ERROR = "That password is incorrect."
+INPLACE_LOGIN_BODY = f"""<h1>Sign in</h1>
+<form id="signin"><label>Username <input type="text" name="username"></label>
+<label>Password <input type="password" name="password" id="password"></label>
+<p id="message"></p><button type="submit">Sign in</button></form>
+<script>
+document.getElementById('signin').addEventListener('submit', event => {{
+  event.preventDefault();
+  const password = document.getElementById('password');
+  password.value = '';
+  password.setAttribute('aria-invalid', 'true');
+  const message = document.getElementById('message');
+  message.setAttribute('role', 'alert');
+  message.textContent = '{INPLACE_LOGIN_ERROR}';
+}});
+</script>"""
 _SESSION_COOKIE = "fixture_session"
 _PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>{title}</title></head>
 <body>{body}</body></html>"""
@@ -242,6 +261,7 @@ class FixtureSite:
                 Route("/secure", self._secure),
                 Route("/captcha", self._captcha),
                 Route("/captcha/passed", self._captcha_passed),
+                Route(INPLACE_LOGIN, self._inplace_login),
                 Route("/hang", self._hang),
                 Route("/signup", self._signup, methods=["GET", "POST"]),
                 Route("/elsewhere", self._elsewhere),
@@ -379,6 +399,9 @@ function go() {{
 <label><input type="checkbox" id="robot" onchange="location.href = '/captcha/passed'"
  style="position:fixed;left:50px;top:150px;width:20px;height:20px"> I'm not a robot</label>""",
         )
+
+    async def _inplace_login(self, request: Request) -> Response:
+        return _page("Sign in", INPLACE_LOGIN_BODY)
 
     async def _captcha_passed(self, request: Request) -> Response:
         return _page("Welcome", f"<h1>{CAPTCHA_PASSED}</h1>")

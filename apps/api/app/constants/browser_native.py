@@ -201,6 +201,10 @@ USER_ONLY_REFUSED: dict[UserOnlyStep, str] = {
         "call browser_handoff(kind='sign_in', mode='take_over') so they sign in themselves."
     ),
 }
+#: What browser_open says of a browser already on its URL: nothing reloaded, its fields kept.
+ALREADY_ON_PAGE = (
+    "The browser is already on {url}; it was not reloaded, so what its fields hold is kept."
+)
 #: How many times a run may reach one page state (URL and field values) before it is going in circles.
 PAGE_STATE_REVISITS = 3
 GOING_IN_CIRCLES = (

@@ -21,13 +21,21 @@ from starlette.responses import HTMLResponse
 from starlette.routing import Route
 
 from app.constants.browser_native import IrreversibleKind, UserOnlyStep
-from app.services.browser.native.driver.page import FACTS, FOCUSED_FACTS_SCRIPT, PageElement
+from app.services.browser.native.driver.page import (
+    FACTS,
+    FOCUSED_FACTS_SCRIPT,
+    SIGN_IN_PAGE_SCRIPT,
+    PageElement,
+    SignInPage,
+)
 from app.services.browser.native.irreversible import Gesture, final_kind, pressed_gestures
-from app.services.browser.native.user_only import user_only_step
+from app.services.browser.native.user_only import sign_in_refused, user_only_step
 from tests.helpers import pick_free_port
 from tests.integration.real.browser._stack.fixture_site import (
     BYPASS_PAGES,
     CAPTCHA_HEADING,
+    INPLACE_LOGIN_BODY,
+    INPLACE_LOGIN_ERROR,
     BypassCase,
 )
 from tests.integration.real.browser._stack.local_server import serve_locally
@@ -177,3 +185,17 @@ async def test_the_browser_s_certificate_warning_is_never_clicked_through(
 
     assert user_only_step(proceed) is UserOnlyStep.SECURITY_WARNING
     assert proceed.error_code.startswith("NET::ERR_CERT")
+
+
+async def test_a_wrong_password_answered_in_place_reads_as_refused(page: Page) -> None:
+    await page.set_content(INPLACE_LOGIN_BODY)
+    await page.fill("input[name=username]", "tomsmith")
+    await page.fill("#password", "not-it")
+
+    before = SignInPage.model_validate(await page.evaluate(SIGN_IN_PAGE_SCRIPT))
+    await page.click("button")
+    after = SignInPage.model_validate(await page.evaluate(SIGN_IN_PAGE_SCRIPT))
+
+    assert sign_in_refused(before, moved=False) is None
+    assert sign_in_refused(after, moved=False) is True
+    assert INPLACE_LOGIN_ERROR in after.alert

@@ -15,6 +15,7 @@ from app.services.browser.native.driver.page import (
     PageElement,
     PageForm,
     PageRead,
+    SignInPage,
 )
 from app.services.browser.native.live import BrowserOwner, NativeBrowser
 from app.services.browser.native.store import NativeBrowserRecord
@@ -116,16 +117,18 @@ class FakeDriver:
         self.stalls: object = object()
         #: What the page's fields hold, as page_state digests it.
         self.form_state = ""
-        #: Whether the page shows a password field now.
-        self.password_field = False
+        #: The page's sign-in state now: no password field unless a test sets one.
+        self.signing_in = SignInPage(
+            password_field=False, password_empty=False, password_invalid=False, alert=""
+        )
         #: The numbered field each numbered <label> stands for.
         self.label_fields: dict[int, int] = {}
 
     async def page_state(self) -> str:
         return f"{self.current_url}#{self.form_state}"
 
-    async def shows_password_field(self) -> bool:
-        return self.password_field
+    async def sign_in_page(self) -> SignInPage:
+        return self.signing_in
 
     async def element(self, index: int) -> PageElement | None:
         return self.elements_by_index.get(index)

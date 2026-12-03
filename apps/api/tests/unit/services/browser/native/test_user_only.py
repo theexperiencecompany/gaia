@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from app.constants.browser_native import (
+    ALREADY_ON_PAGE,
     GOING_IN_CIRCLES,
     PAGE_STATE_REVISITS,
     SECURITY_WARNING_UNNAMED,
@@ -11,10 +12,10 @@ from app.constants.browser_native import (
 )
 from app.schemas.browser import BrowserSecret
 from app.services.browser.jev.secrets import RunSecrets
-from app.services.browser.native.actions import run_steps
-from app.services.browser.native.driver.page import FormField, PageElement, PageForm
+from app.services.browser.native.actions import open_page, run_steps
+from app.services.browser.native.driver.page import FormField, PageElement, PageForm, SignInPage
 from app.services.browser.native.live import BrowserOwner
-from app.services.browser.native.steps import Click, Press, Type
+from app.services.browser.native.steps import Click, Navigate, Press, Type
 from app.services.browser.native.user_only import Typed, user_only_step
 from tests.unit.services.browser.native.conftest import FakeDriver, element, native_browser
 
@@ -186,7 +187,7 @@ async def test_a_guessed_code_is_not_typed_and_the_users_own_is() -> None:
 async def test_a_password_the_site_refused_is_never_sent_again() -> None:
     driver = FakeDriver({4: _PASSWORD, 5: _SIGN_IN_BUTTON}, url="https://shop.test/login")
     driver.moves["click"] = "https://shop.test/login?error=1"
-    driver.password_field = True
+    driver.signing_in = _login_page()
     browser = native_browser(driver, secrets=RunSecrets(_SECRETS_GIVEN))
 
     await run_steps(
@@ -242,3 +243,59 @@ async def test_a_new_run_starts_counting_afresh() -> None:
     lines = await run_steps(browser, [Click(action="click", index=1)])
 
     assert "going in circles" not in lines[-1]
+
+
+def _login_page(*, empty: bool = False, invalid: bool = False, alert: str = "") -> SignInPage:
+    return SignInPage(
+        password_field=True, password_empty=empty, password_invalid=invalid, alert=alert
+    )
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        _login_page(alert="Your username or password is incorrect."),
+        _login_page(invalid=True),
+        _login_page(empty=True),
+    ],
+)
+async def test_a_password_refused_in_place_is_never_sent_again(page: SignInPage) -> None:
+    """Most sites answer a wrong password on the same URL: an error, aria-invalid, or the field emptied."""
+    driver = FakeDriver({4: _PASSWORD, 5: _SIGN_IN_BUTTON}, url="https://shop.test/login")
+    driver.signing_in = page
+    browser = native_browser(driver, secrets=RunSecrets(_SECRETS_GIVEN))
+
+    await run_steps(
+        browser,
+        [Type(action="type", index=4, text=_REFUSED), Click(action="click", index=5)],
+    )
+    again = await run_steps(browser, [Type(action="type", index=4, text=_REFUSED)])
+
+    assert "refused that password" in again[0]
+    assert [name for name, _, _ in driver.acted] == ["input", "click"]
+
+
+async def test_a_sign_in_still_answering_in_place_waits_for_its_answer() -> None:
+    driver = FakeDriver({4: _PASSWORD, 5: _SIGN_IN_BUTTON}, url="https://shop.test/login")
+    driver.signing_in = _login_page()
+    browser = native_browser(driver, secrets=RunSecrets(_SECRETS_GIVEN))
+
+    await run_steps(
+        browser,
+        [Type(action="type", index=4, text=_REFUSED), Click(action="click", index=5)],
+    )
+
+    assert browser.record.refused_secrets == []
+    assert browser.record.typed_secrets == ["password"]
+
+
+async def test_opening_the_page_a_reopened_browser_is_on_keeps_its_fields() -> None:
+    """Regression: a late reply reopened the paused form filled, and browser_open loaded it again, empty."""
+    driver = FakeDriver({}, url="https://shop.test/apply")
+    browser = native_browser(driver)
+    browser.resume_note = "Reopened on https://shop.test/apply, its fields re-filled."
+
+    lines = await open_page(browser, Navigate(action="navigate", url="https://shop.test/apply"))
+
+    assert lines == [f"1. {ALREADY_ON_PAGE.format(url='https://shop.test/apply')}"]
+    assert driver.acted == []
