@@ -52,6 +52,10 @@ jobs:
       # Installs Node + pnpm deps and starts the test services (Mongo, Redis,
       # Postgres, Chroma, RabbitMQ) the API boots against.
       - uses: ./.github/actions/setup-python-test-env
+        with:
+          # The seeded brief renders through Python Playwright, so this lane
+          # needs the headless shell as well as the Node e2e browser.
+          chromium: "true"
 
       - name: Cache the e2e browser
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
