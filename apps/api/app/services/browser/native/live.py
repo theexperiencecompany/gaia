@@ -39,7 +39,7 @@ from app.constants.browser_native import (
 from app.constants.log_tags import LogTag
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import WorkOutcome
-from app.schemas.browser import BrowserTaskSecret
+from app.schemas.browser import BrowserSecret
 from app.services.browser import host_client
 from app.services.browser.exceptions import (
     BrowserConcurrencyLimit,
@@ -219,7 +219,7 @@ async def open_browser(
     owner: BrowserOwner,
     start_url: str,
     task: str,
-    secrets: dict[str, BrowserTaskSecret],
+    secrets: dict[str, BrowserSecret],
     charge: Callable[[], Awaitable[None]],
 ) -> tuple[NativeBrowser, bool]:
     """Return the conversation's live browser, opening one for task seeded for start_url's site when none is; True when it was opened now.

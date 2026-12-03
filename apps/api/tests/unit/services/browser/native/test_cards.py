@@ -13,8 +13,8 @@ from app.constants.browser import (
 from app.schemas.browser import (
     BrowserAction,
     BrowserHandoffSnapshot,
+    BrowserSecret,
     BrowserTaskFrame,
-    BrowserTaskSecret,
 )
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native import cards
@@ -69,7 +69,7 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> _Seams:
 
 
 def _browser() -> NativeBrowser:
-    secrets = RunSecrets({"pw": BrowserTaskSecret(value=_SECRET, site="shop.test")})
+    secrets = RunSecrets({"pw": BrowserSecret(value=_SECRET, site="shop.test")})
     return native_browser(FakeDriver(), secrets=secrets)
 
 

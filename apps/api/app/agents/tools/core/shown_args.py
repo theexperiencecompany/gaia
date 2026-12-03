@@ -17,10 +17,10 @@ from pydantic import TypeAdapter, ValidationError
 
 from app.constants.browser import JEV_SECRET_MASK
 from app.constants.browser_native import NativeBrowserTool
-from app.schemas.browser import BrowserTaskSecret
+from app.schemas.browser import BrowserSecret
 from app.services.browser.native.steps import BrowserStep, Type
 
-_SECRETS: TypeAdapter[dict[str, BrowserTaskSecret]] = TypeAdapter(dict[str, BrowserTaskSecret])
+_SECRETS: TypeAdapter[dict[str, BrowserSecret]] = TypeAdapter(dict[str, BrowserSecret])
 _STEPS: TypeAdapter[list[BrowserStep]] = TypeAdapter(list[BrowserStep])
 #: The argument each browser tool carries credentials in.
 _SECRETS_ARG, _STEPS_ARG = "secrets", "steps"

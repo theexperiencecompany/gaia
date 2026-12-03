@@ -271,7 +271,7 @@ class Settings(BrowserHostSettings):
     # Jev "System One" decision policy (TypeSafe AI): each step's decision is a
     # single Jev evaluation over the page's indexed element table, not a
     # generative chat completion. Screenshots are never sent to Jev.
-    BROWSER_USE_JEV_MODEL: str = "~typesafe/jev-latest"
+    JEV_MODEL: str = "~typesafe/jev-latest"
     # Which gateway serves Jev decisions: "openrouter" (default) or "vercel"
     # (Vercel AI Gateway). Hot-swappable at boot: both speak the same
     # {model, state, questions} decisions shape.
@@ -282,7 +282,7 @@ class Settings(BrowserHostSettings):
     # Text helper for the loop, called only when a decision needs a typed value.
     # deepseek-v4-flash answers a URL/value prompt in ~1.5-5s with minimal
     # reasoning (measured 2026-09-22); forcing reasoning off made it return null.
-    BROWSER_USE_JEV_TEXT_MODEL: str = "deepseek/deepseek-v4-flash-0731"
+    JEV_TEXT_MODEL: str = "deepseek/deepseek-v4-flash-0731"
 
     # --- Browser host (gaia-browser-host, our own low-RAM Chromium host) ---
 

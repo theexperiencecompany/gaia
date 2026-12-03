@@ -89,7 +89,7 @@ _Build = Callable[[Callable[[ModelCall], None]], Awaitable[MeteredChatModel]]
             _on_openrouter,
             _text,
             (
-                settings.BROWSER_USE_JEV_TEXT_MODEL,
+                settings.JEV_TEXT_MODEL,
                 _OPENROUTER_KEY,
                 _OPENROUTER_URL,
                 None,

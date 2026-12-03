@@ -26,7 +26,7 @@ from app.constants.browser_native import (
     NativeHandoffKind,
 )
 from app.models.chat_models import ConversationSource
-from app.schemas.browser import BrowserTaskSecret
+from app.schemas.browser import BrowserSecret
 from app.services.browser.exceptions import BrowserNotOpen
 from app.services.browser.native import cards, live
 from app.services.browser.native.approval import SubmitApproval, approved_index
@@ -53,7 +53,7 @@ class _Native:
     open_browser: NativeBrowser | None = None
     created: bool = True
     owners: list[BrowserOwner] = field(default_factory=list)
-    opened: list[tuple[str, str, dict[str, BrowserTaskSecret]]] = field(default_factory=list)
+    opened: list[tuple[str, str, dict[str, BrowserSecret]]] = field(default_factory=list)
     charges: list[Callable[[], Awaitable[None]]] = field(default_factory=list)
     charged: list[tuple[str, str]] = field(default_factory=list)
     ran: list[list[BrowserStep]] = field(default_factory=list)
@@ -87,7 +87,7 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
         owner: BrowserOwner,
         start_url: str,
         task: str,
-        secrets: dict[str, BrowserTaskSecret],
+        secrets: dict[str, BrowserSecret],
         charge: Callable[[], Awaitable[None]],
     ) -> tuple[NativeBrowser, bool]:
         seen.owners.append(owner)
@@ -225,7 +225,7 @@ class TestBrowserOpen:
     async def test_a_new_browser_shows_its_session_card_and_answers_with_the_page(
         self, native: _Native
     ) -> None:
-        secrets = {"pin": BrowserTaskSecret(value="4242", site="shop.test")}
+        secrets = {"pin": BrowserSecret(value="4242", site="shop.test")}
 
         answer = await _call(
             tools.browser_open,
@@ -409,7 +409,7 @@ class TestBrowserTools:
         assert native.snapshots == 0
 
     async def test_act_takes_the_secrets_passed_again(self, native: _Native) -> None:
-        secrets = {"pw": BrowserTaskSecret(value="hunter22", site="shop.test")}
+        secrets = {"pw": BrowserSecret(value="hunter22", site="shop.test")}
 
         await _call(
             tools.browser_act, {"steps": [{"action": "click", "index": 1}], "secrets": secrets}
@@ -423,7 +423,7 @@ class TestBrowserClose:
         self, native: _Native
     ) -> None:
         native.browser.record.guesses["Size"] = "M"
-        native.browser.secrets.add({"pw": BrowserTaskSecret(value="hunter22", site="shop.test")})
+        native.browser.secrets.add({"pw": BrowserSecret(value="hunter22", site="shop.test")})
 
         answer = await _call(tools.browser_close, {"summary": "Bought the mug with hunter22"})
 

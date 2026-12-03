@@ -248,7 +248,7 @@ class BrowserImportResponse(BaseModel):
     cookie_count: int
 
 
-class BrowserTaskSecret(BaseModel):
+class BrowserSecret(BaseModel):
     """One credential the user gave for a task, and the one site it may be typed on."""
 
     value: str = Field(description="The credential exactly as the user gave it.")

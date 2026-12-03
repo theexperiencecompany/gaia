@@ -12,7 +12,7 @@ import re
 from urllib.parse import quote, quote_plus, urlsplit
 
 from app.constants.browser import JEV_SECRET_MASK, JEV_SECRET_NAME_TYPED
-from app.schemas.browser import BrowserTaskSecret
+from app.schemas.browser import BrowserSecret
 from app.services.browser.exceptions import BrowserAutomationError
 from app.utils.sites import PLACEHOLDER, on_site
 
@@ -75,14 +75,14 @@ def holds_placeholder(text: str) -> bool:
 class RunSecrets:
     """Secret values by placeholder name, each typed only on its own site, never read back."""
 
-    def __init__(self, secrets: dict[str, BrowserTaskSecret]) -> None:
-        self._secrets: dict[str, BrowserTaskSecret] = {}
+    def __init__(self, secrets: dict[str, BrowserSecret]) -> None:
+        self._secrets: dict[str, BrowserSecret] = {}
         #: Values the run typed into a password field that the task never named a secret.
         self._typed: set[str] = set()
         self._mask_typed = _masked(self._typed)
         self.add(secrets)
 
-    def add(self, secrets: dict[str, BrowserTaskSecret]) -> None:
+    def add(self, secrets: dict[str, BrowserSecret]) -> None:
         """Take more secrets for the rest of the run: a later task in the same browser brings its own."""
         self._secrets |= {name: secret for name, secret in secrets.items() if secret.value}
         self._values = {name: secret.value for name, secret in self._secrets.items()}

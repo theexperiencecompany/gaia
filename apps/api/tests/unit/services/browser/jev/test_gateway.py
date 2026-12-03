@@ -316,7 +316,7 @@ async def test_the_configured_gateway_alone_decides(
     monkeypatch: pytest.MonkeyPatch, provider: str, expected: tuple[str, str, str, str]
 ) -> None:
     """Both keys set, only the configured gateway is used: one it fails fails the step."""
-    monkeypatch.setattr(gateway.settings, "BROWSER_USE_JEV_MODEL", "~typesafe/jev-latest")
+    monkeypatch.setattr(gateway.settings, "JEV_MODEL", "~typesafe/jev-latest")
     monkeypatch.setattr(gateway.settings, "BROWSER_JEV_VERCEL_MODEL", "typesafe-ai/jev")
     monkeypatch.setattr(gateway.settings, "BROWSER_JEV_PROVIDER", provider)
 

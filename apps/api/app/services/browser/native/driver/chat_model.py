@@ -159,7 +159,7 @@ def _lane_headers(base_url: str) -> dict[str, str]:
 
 
 def build_text_model(meter: MeterFn) -> MeteredChatModel:
-    """Return Jev's text helper: the forced dev lane's endpoint, else BROWSER_USE_JEV_TEXT_MODEL over OpenRouter."""
+    """Return Jev's text helper: the forced dev lane's endpoint, else JEV_TEXT_MODEL over OpenRouter."""
     if custom_lane_forced():
         endpoint = custom_endpoint()
         model = _openai_wire_model(
@@ -174,7 +174,7 @@ def build_text_model(meter: MeterFn) -> MeteredChatModel:
         if not settings.OPENROUTER_API_KEY:
             raise BrowserUnavailableError(JEV_TEXT_OPENROUTER_KEY_MISSING)
         model = _openai_wire_model(
-            model=settings.BROWSER_USE_JEV_TEXT_MODEL,
+            model=settings.JEV_TEXT_MODEL,
             api_key=settings.OPENROUTER_API_KEY,
             base_url=_OPENROUTER_BASE_URL,
             default_headers=None,

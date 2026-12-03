@@ -10,7 +10,7 @@ from app.constants.browser_native import (
     UNKNOWN_ELEMENT,
     IrreversibleKind,
 )
-from app.schemas.browser import BrowserAction, BrowserTaskSecret
+from app.schemas.browser import BrowserAction, BrowserSecret
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native import actions
 from app.services.browser.native.actions import click_approved, guessed_lines, run_steps
@@ -154,7 +154,7 @@ async def test_a_step_on_no_element_looks_none_up(shown: list[_Shown]) -> None:
 
 async def test_secrets_reach_the_action_only_when_the_run_has_some(shown: list[_Shown]) -> None:
     driver = FakeDriver({1: _NAME})
-    secrets = RunSecrets({"pw": BrowserTaskSecret(value="hunter22", site="shop.test")})
+    secrets = RunSecrets({"pw": BrowserSecret(value="hunter22", site="shop.test")})
     await run_steps(
         native_browser(driver, secrets=secrets), [Type(action="type", index=1, text="Ada")]
     )
@@ -164,7 +164,7 @@ async def test_secrets_reach_the_action_only_when_the_run_has_some(shown: list[_
 async def test_a_failed_step_says_so_masked_and_stops_the_sequence(shown: list[_Shown]) -> None:
     driver = FakeDriver({1: _NAME})
     driver.outcomes["input"] = ActionOutcome(error="field hunter22\n  is gone", content=None)
-    secrets = RunSecrets({"pw": BrowserTaskSecret(value="hunter22", site="shop.test")})
+    secrets = RunSecrets({"pw": BrowserSecret(value="hunter22", site="shop.test")})
     lines = await run_steps(
         native_browser(driver, secrets=secrets),
         [Type(action="type", index=1, text="Ada"), Click(action="click", index=1)],

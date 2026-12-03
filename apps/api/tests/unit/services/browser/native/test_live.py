@@ -14,7 +14,7 @@ from app.constants.browser_native import (
 )
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.models.conversation_log_models import WorkOutcome
-from app.schemas.browser import BrowserResultSnapshot, BrowserTaskFrame, BrowserTaskSecret
+from app.schemas.browser import BrowserResultSnapshot, BrowserSecret, BrowserTaskFrame
 from app.services.browser.exceptions import (
     BrowserConcurrencyLimit,
     BrowserRecordStale,
@@ -56,7 +56,7 @@ from tests.unit.services.browser.native.conftest import (
 
 _USER = "65a1b2c3d4e5f6a7b8c9d0e1"
 _OWNER = BrowserOwner(user_id=_USER, conversation_id="c1")
-_SECRET = BrowserTaskSecret(value="hunter22", site="shop.test")
+_SECRET = BrowserSecret(value="hunter22", site="shop.test")
 _TASK = "Buy the cart"
 
 
@@ -172,7 +172,7 @@ async def _free() -> None:
     """Charge nothing: the quota is not what these tests are about."""
 
 
-async def _open(secrets: dict[str, BrowserTaskSecret] | None = None) -> NativeBrowser:
+async def _open(secrets: dict[str, BrowserSecret] | None = None) -> NativeBrowser:
     browser, _ = await open_browser(_OWNER, "https://shop.test/", _TASK, secrets or {}, _free)
     return browser
 

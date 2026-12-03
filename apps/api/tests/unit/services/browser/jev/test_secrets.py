@@ -3,7 +3,7 @@
 import pytest
 
 from app.constants.browser import JEV_SECRET_MASK
-from app.schemas.browser import BrowserTaskSecret
+from app.schemas.browser import BrowserSecret
 from app.services.browser.jev.secrets import RunSecrets, SecretWithheld
 
 pytestmark = pytest.mark.unit
@@ -13,19 +13,16 @@ PASSWORD = "p@ss word+1"
 
 def _secrets(**values: str) -> RunSecrets:
     return RunSecrets(
-        {
-            name: BrowserTaskSecret(value=value, site="example.test")
-            for name, value in values.items()
-        }
+        {name: BrowserSecret(value=value, site="example.test") for name, value in values.items()}
     )
 
 
 def test_each_placeholder_opens_its_value_only_on_its_own_site() -> None:
     secrets = RunSecrets(
         {
-            "password": BrowserTaskSecret(value=PASSWORD, site="https://www.Example.test/login"),
-            "pin": BrowserTaskSecret(value="1234", site="bank.test"),
-            "empty": BrowserTaskSecret(value="", site="example.test"),
+            "password": BrowserSecret(value=PASSWORD, site="https://www.Example.test/login"),
+            "pin": BrowserSecret(value="1234", site="bank.test"),
+            "empty": BrowserSecret(value="", site="example.test"),
         }
     )
 
@@ -48,15 +45,15 @@ def test_each_placeholder_opens_its_value_only_on_its_own_site() -> None:
 
 def test_a_site_that_names_no_host_is_refused() -> None:
     with pytest.raises(ValueError, match="names no site"):
-        BrowserTaskSecret(value=PASSWORD, site="https://")
+        BrowserSecret(value=PASSWORD, site="https://")
 
 
 def test_the_agent_fills_each_placeholder_only_on_its_own_site() -> None:
     secrets = RunSecrets(
         {
-            "password": BrowserTaskSecret(value=PASSWORD, site="example.test"),
-            "user": BrowserTaskSecret(value="ada", site="example.test"),
-            "pin": BrowserTaskSecret(value="1234", site="bank.test"),
+            "password": BrowserSecret(value=PASSWORD, site="example.test"),
+            "user": BrowserSecret(value="ada", site="example.test"),
+            "pin": BrowserSecret(value="1234", site="bank.test"),
         }
     )
 

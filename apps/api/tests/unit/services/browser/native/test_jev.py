@@ -10,7 +10,7 @@ import pytest
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.run_stop import request_stop
 from app.constants.browser import JEV_GOAL_QUOTES_A_NAME, JevOperation, JevStop
-from app.schemas.browser import BrowserAction, BrowserTaskSecret
+from app.schemas.browser import BrowserAction, BrowserSecret
 from app.services.browser.jev.loop import BurstContext, BurstResult, JevStep
 from app.services.browser.jev.page import FinalStepWithheld, PageAction, WithholdFn
 from app.services.browser.jev.secrets import RunSecrets
@@ -204,8 +204,8 @@ class TestFill:
     ) -> None:
         secrets = RunSecrets(
             {
-                "card_pin": BrowserTaskSecret(value="4242", site="shop.test"),
-                "account_password": BrowserTaskSecret(value="hunter2", site="shop.test"),
+                "card_pin": BrowserSecret(value="4242", site="shop.test"),
+                "account_password": BrowserSecret(value="hunter2", site="shop.test"),
             }
         )
         browser = native_browser(secrets=secrets)
@@ -218,7 +218,7 @@ class TestFill:
         assert (seams.opened, seams.bursts) == (0, [])
 
     async def test_a_goal_naming_a_secret_by_its_placeholder_runs(self, seams: _Seams) -> None:
-        secrets = RunSecrets({"card_pin": BrowserTaskSecret(value="4242", site="shop.test")})
+        secrets = RunSecrets({"card_pin": BrowserSecret(value="4242", site="shop.test")})
 
         await jev.fill(native_browser(secrets=secrets), "type <secret>card_pin</secret>", "done")
 

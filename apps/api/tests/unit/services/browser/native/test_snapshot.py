@@ -7,7 +7,7 @@ from app.constants.browser_native import (
     SNAPSHOT_END_MARKER,
     SNAPSHOT_MARKER,
 )
-from app.schemas.browser import BrowserTaskSecret
+from app.schemas.browser import BrowserSecret
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native.driver.page import FieldValue, Tab
 from app.services.browser.native.snapshot import render_snapshot, take_snapshot
@@ -130,7 +130,7 @@ def test_elements_at_the_cap_are_whole() -> None:
 
 
 def test_a_secret_on_the_page_is_masked_to_its_placeholder() -> None:
-    secrets = RunSecrets({"pw": BrowserTaskSecret(value="hunter22", site="shop.test")})
+    secrets = RunSecrets({"pw": BrowserSecret(value="hunter22", site="shop.test")})
     page = replace(PAGE, url="https://shop.test/?p=hunter22", elements="[1]<input value=hunter22>")
     snapshot = render_snapshot(page, secrets)
     assert "hunter22" not in snapshot

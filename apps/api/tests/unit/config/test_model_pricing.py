@@ -103,7 +103,7 @@ class TestEveryRuntimeModelIsPriced:
 
     def test_the_browser_lane_models_never_fall_back_to_default_pricing(self) -> None:
         """The browser lane's decision model and its text helper are settings, metered from Browser-Use's history, so they are read when the test runs rather than frozen at import."""
-        for model_id in (settings.BROWSER_USE_JEV_MODEL, settings.BROWSER_USE_JEV_TEXT_MODEL):
+        for model_id in (settings.JEV_MODEL, settings.JEV_TEXT_MODEL):
             assert get_model_pricing(model_id) is not DEFAULT_PRICING, model_id
 
     def test_the_memory_and_vision_model_carries_its_real_rate(self) -> None:

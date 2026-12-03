@@ -33,7 +33,7 @@ from app.decorators import with_doc
 from app.decorators.rate_limiting import enforce_tiered_limit
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.chat_models import ConversationSource
-from app.schemas.browser import BrowserTaskSecret
+from app.schemas.browser import BrowserSecret
 from app.services.browser.exceptions import BrowserNotOpen
 from app.services.browser.native import cards
 from app.services.browser.native.actions import click_approved, guessed_lines, run_steps
@@ -101,7 +101,7 @@ async def browser_open(
     config: RunnableConfig,
     task: str,
     url: str,
-    secrets: dict[str, BrowserTaskSecret] | None = None,
+    secrets: dict[str, BrowserSecret] | None = None,
 ) -> str:
     try:
         opening = Navigate(action="navigate", url=url)
@@ -144,7 +144,7 @@ async def browser_snapshot(config: RunnableConfig) -> str:
 async def browser_act(
     config: RunnableConfig,
     steps: list[BrowserStep],
-    secrets: dict[str, BrowserTaskSecret] | None = None,
+    secrets: dict[str, BrowserSecret] | None = None,
 ) -> str:
     async with _driving(config) as browser:
         browser.secrets.add(secrets or {})
@@ -180,7 +180,7 @@ async def browser_fill(
     config: RunnableConfig,
     goal: str,
     done_when: str,
-    secrets: dict[str, BrowserTaskSecret] | None = None,
+    secrets: dict[str, BrowserSecret] | None = None,
 ) -> str:
     async with _driving(config) as browser:
         browser.secrets.add(secrets or {})
