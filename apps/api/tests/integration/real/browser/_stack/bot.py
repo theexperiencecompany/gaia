@@ -126,6 +126,10 @@ class SimBot:
         if self.process is not None:
             self.process.stop()
 
+    def log(self) -> str:
+        """Return the bot's whole log."""
+        return self.process.log() if self.process is not None else ""
+
     def tail(self) -> str:
         """Return the bot's log tail, for a failing scenario's report."""
         return self.process.tail() if self.process is not None else ""

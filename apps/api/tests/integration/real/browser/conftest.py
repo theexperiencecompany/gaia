@@ -8,18 +8,46 @@ rest of tests/integration/real; Chrome is required (CHROMIUM_BIN or
 google-chrome on PATH), and so are OBSCURA_BIN, the self-host proxy (CADDY_BIN
 or caddy on PATH) and, on Linux, FORTRESS_BIN for Fortress's identity test: a
 missing binary fails the tier.
+
+With BROWSER_EVAL_OUT set (mise eval:browser) the stack calls the real models
+the environment names, whose keys pass the hermetic fence, and each matrix
+scenario's chat and outcome are written there (eval_index.py).
 """
 
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Generator, Iterator
+import os
+from pathlib import Path
 import time
 
 import pytest
 import pytest_asyncio
 
+from tests.integration.real.browser._stack import eval_index
 from tests.integration.real.browser._stack.progress import Progress
+from tests.integration.real.browser._stack.scenario import (
+    BROWSER_EVAL_OUT,
+    SCENARIO_MARK,
+    Play,
+    real_models,
+)
 from tests.integration.real.browser._stack.stack import BrowserStack
+
+#: The model credentials a real-model run may keep past the hermetic fence: the dev
+#: lane (OpenCode), the providers, Jev's and Gemini's embeddings.
+_REAL_MODEL_KEYS = (
+    "DEV_LLM_API_KEY",
+    "OPENROUTER_API_KEY",
+    "OPENAI_API_KEY",
+    "GOOGLE_API_KEY",
+    "BROWSER_JEV_VERCEL_API_KEY",
+)
+if real_models():
+    # Read by the root conftest's session fence, which runs after this module is imported.
+    os.environ.setdefault("HERMETIC_ALLOW_KEYS", ",".join(_REAL_MODEL_KEYS))
+#: A scenario's call-phase report, for its index row.
+_CALL_REPORT = pytest.StashKey[pytest.TestReport]()
 
 
 @pytest.fixture(autouse=True)
@@ -42,12 +70,40 @@ async def stack(
     tmp_path_factory: pytest.TempPathFactory, progress: Progress
 ) -> AsyncIterator[BrowserStack]:
     """Boot the whole browser stack once for the module, and tear every process down after it."""
-    browser_stack = BrowserStack(tmp_path_factory.mktemp("browser-stack"), progress)
+    browser_stack = BrowserStack(
+        tmp_path_factory.mktemp("browser-stack"), progress, real_models=real_models()
+    )
     try:
         await browser_stack.start()
         yield browser_stack
     finally:
         await browser_stack.stop()
+
+
+@pytest_asyncio.fixture(loop_scope="module")
+async def play(stack: BrowserStack, request: pytest.FixtureRequest) -> AsyncIterator[Play]:
+    """Give the scenario a new user and their chat; on a real-model run, record its chat and outcome."""
+    user = await stack.new_user()
+    played = Play(stack, user, stack.watch(user.telegram_id))
+    started = time.monotonic()
+    yield played
+    out = os.environ.get(BROWSER_EVAL_OUT)
+    mark = request.node.get_closest_marker(SCENARIO_MARK)
+    if not out or mark is None:
+        return
+    report = request.node.stash.get(_CALL_REPORT, None)
+    failure = None
+    if report is None or report.failed:
+        crash = getattr(report.longrepr, "reprcrash", None) if report else None
+        failure = crash.message if crash is not None else "the scenario never ran its checks"
+    row = eval_index.outcome(
+        mark.kwargs["name"],
+        mark.kwargs["expected"],
+        failure,
+        time.monotonic() - started,
+        await eval_index.model_cost(stack, user.user_id),
+    )
+    eval_index.record(Path(out), row, played.dm)
 
 
 @pytest.fixture(autouse=True)
@@ -81,6 +137,8 @@ def pytest_runtest_makereport(
     Said live because a lane cut at its cap never prints the failure summary.
     """
     report = yield
+    if report.when == "call":
+        item.stash[_CALL_REPORT] = report
     funcargs = getattr(item, "funcargs", {})
     progress = funcargs.get("progress")
     if report.failed and isinstance(progress, Progress):

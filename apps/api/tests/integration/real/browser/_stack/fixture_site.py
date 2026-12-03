@@ -27,6 +27,7 @@ from starlette.routing import Route
 
 from tests.helpers import pick_free_port
 from tests.integration.real.browser._stack.local_server import LocalServer, serve_locally
+from tests.integration.real.browser._stack.scenario_site import ScenarioPages
 from tests.integration.real.browser._stack.tls import FixtureTls
 
 #: The account the fake login accepts.
@@ -138,6 +139,7 @@ class FixtureSite:
                 Route("/apply/2", self._apply_role),
                 Route("/apply/3", self._apply_consent),
                 Route(APPLY_SUBMIT, self._apply_submit, methods=["POST"]),
+                *ScenarioPages(self._log, (LOGIN_USER, LOGIN_PASSWORD)).routes(),
             ]
         )
 
