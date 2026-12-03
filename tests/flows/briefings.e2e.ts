@@ -6,7 +6,7 @@ interface BriefingList {
   briefings: Array<{ briefing_id: string; headline: string }>;
 }
 
-test.describe("briefings", () => {
+test.describe("briefings", { tags: ["briefings"] }, () => {
   test("the newest brief opens, and its full page keeps the headline", async ({
     app,
     request,
