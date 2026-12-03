@@ -510,6 +510,8 @@ async def browser_job_world(
         patch("app.services.browser.agent_run.JevPage", _Page),
         patch("app.services.browser.job_runner.record_browser_task", world.record_browser_task),
         patch("app.services.browser.job_runner.capture", MagicMock()),
+        # A run in a chat its client follows: nothing goes to a chat app besides the card.
+        patch("app.services.browser.job_runner.unwatched_chat", AsyncMock(return_value=None)),
         patch("app.services.browser.agent_run.build_browser_tools", _tools_of(double)),
         patch(
             "app.services.browser.runner.publish_step_screenshot",
