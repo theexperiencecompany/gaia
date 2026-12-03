@@ -1,18 +1,115 @@
-"""The client for OpenAI's own API, which speaks two wires."""
+"""The client for OpenAI's own API, on the Responses API.
 
+A gpt-5.x response can hold a "commentary" preamble and a "final_answer", often the same
+sentence; chat completions joins them with a newline. Responses labels each phase, and
+this client says a preamble only when no final answer replaces it.
+"""
+
+from collections.abc import AsyncIterator, Iterator, Sequence
+from typing import Literal
+
+from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.language_models import LanguageModelInput
+from langchain_core.messages import AIMessageChunk, BaseMessage
+from langchain_core.outputs import ChatGenerationChunk, ChatResult
 from langchain_openai import ChatOpenAI
-from pydantic import JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 from app.constants.llm import OPENAI_AGENT_MAX_OUTPUT_TOKENS
 
+_Phase = Literal["commentary", "final_answer"]
+
+
+class _TextBlock(BaseModel):
+    """A Responses text block as langchain-openai builds it; only its phase and stream index are read."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    type: str = ""
+    text: str = ""
+    index: int | None = None
+    phase: _Phase | None = None
+
+
+def _text_block(block: object) -> _TextBlock | None:
+    if not isinstance(block, dict):
+        return None
+    parsed = _TextBlock.model_validate(block)
+    return parsed if parsed.type == "text" else None
+
+
+class _PreambleHold:
+    """One stream's commentary, held until the response shows whether a final answer replaces it.
+
+    A tool call or the stream's end keeps it: words beside a call are said. The final
+    answer's first words drop it; an empty final answer replaces nothing. Chunks arriving
+    while it is held wait behind it, so the stream keeps its order.
+    """
+
+    def __init__(self) -> None:
+        # Only a message's first chunk names its phase; its text deltas share its index.
+        self._phase_by_index: dict[int, _Phase] = {}
+        self._held: list[tuple[ChatGenerationChunk, bool]] = []
+
+    def take(self, chunk: ChatGenerationChunk) -> list[ChatGenerationChunk]:
+        """Return the chunks that may leave now that chunk arrived."""
+        phases, worded = self._phases(chunk.message.content)
+        if "final_answer" in worded:
+            kept = [held for held, preamble in self._held if not preamble]
+            self._held = []
+            return [*kept, chunk]
+        if isinstance(chunk.message, AIMessageChunk) and chunk.message.tool_call_chunks:
+            return [*self.release(), chunk]
+        preamble = "commentary" in phases
+        if preamble or self._held:
+            self._held.append((chunk, preamble))
+            return []
+        return [chunk]
+
+    def release(self) -> list[ChatGenerationChunk]:
+        """Return every held chunk, the preamble included: no final answer replaced it."""
+        held = [chunk for chunk, _preamble in self._held]
+        self._held = []
+        return held
+
+    def _phases(self, content: str | Sequence[object]) -> tuple[set[_Phase], set[_Phase]]:
+        """Return the phases content touches and those it carries words in, learning each message's as it opens."""
+        phases: set[_Phase] = set()
+        worded: set[_Phase] = set()
+        for block in content if isinstance(content, list) else []:
+            text = _text_block(block)
+            if text is None or text.index is None:
+                continue
+            if text.phase is not None:
+                self._phase_by_index[text.index] = text.phase
+            if (phase := self._phase_by_index.get(text.index)) is not None:
+                phases.add(phase)
+                if text.text:
+                    worded.add(phase)
+        return phases, worded
+
+
+def _without_replaced_preamble(result: ChatResult) -> ChatResult:
+    """Drop each generation's commentary text when a worded final answer in the same message replaces it."""
+    for generation in result.generations:
+        content = generation.message.content
+        if isinstance(content, str):
+            continue
+        texts = [_text_block(block) for block in content]
+        if any(text and text.phase == "final_answer" and text.text for text in texts):
+            kept = [
+                block
+                for block, text in zip(content, texts, strict=True)
+                if not (text and text.phase == "commentary")
+            ]
+            generation.message = generation.message.model_copy(update={"content": kept})
+    return result
+
 
 class ChatOpenAIDirect(ChatOpenAI):
-    """Chat completions by default; the Responses API once a lane sets reasoning.
+    """OpenAI's Responses API; a lane that sets reasoning gets the agent output cap."""
 
-    Chat completions reject function tools at any effort but "none", so a lane
-    that thinks has to run on Responses.
-    """
+    use_responses_api: bool | None = True
 
     def _get_request_payload(
         self,
@@ -23,8 +120,63 @@ class ChatOpenAIDirect(ChatOpenAI):
     ) -> dict[str, JsonValue]:
         payload: dict[str, JsonValue] = super()._get_request_payload(input_, stop=stop, **kwargs)
         if self.reasoning is not None:
-            # The client's chat completions settings: Responses rejects both of these.
+            # The lane's reasoning replaces comms' effort; a thinking model rejects temperature,
+            # and its reasoning tokens count against the cap.
             payload.pop("reasoning_effort", None)
             payload.pop("temperature", None)
             payload["max_output_tokens"] = OPENAI_AGENT_MAX_OUTPUT_TOKENS
         return payload
+
+    def _stream(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
+        **kwargs: object,
+    ) -> Iterator[ChatGenerationChunk]:
+        hold = _PreambleHold()
+        # Equivalent under mutation: langchain-core never passes run_manager here, it fires callbacks.
+        for chunk in super()._stream(  # pragma: no mutate
+            messages, stop=stop, run_manager=run_manager, **kwargs
+        ):
+            yield from hold.take(chunk)
+        yield from hold.release()
+
+    async def _astream(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: AsyncCallbackManagerForLLMRun | None = None,
+        **kwargs: object,
+    ) -> AsyncIterator[ChatGenerationChunk]:
+        hold = _PreambleHold()
+        # Equivalent under mutation: langchain-core never passes run_manager here, it fires callbacks.
+        async for chunk in super()._astream(  # pragma: no mutate
+            messages, stop=stop, run_manager=run_manager, **kwargs
+        ):
+            for ready in hold.take(chunk):
+                yield ready
+        for ready in hold.release():
+            yield ready
+
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
+        **kwargs: object,
+    ) -> ChatResult:
+        return _without_replaced_preamble(
+            super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+        )
+
+    async def _agenerate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: AsyncCallbackManagerForLLMRun | None = None,
+        **kwargs: object,
+    ) -> ChatResult:
+        return _without_replaced_preamble(
+            await super()._agenerate(messages, stop=stop, run_manager=run_manager, **kwargs)
+        )
