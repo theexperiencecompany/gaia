@@ -536,9 +536,15 @@ class TestStandingPermissions:
         without = UserDocument(id=USER_ID, hil_preferences={"standing_permissions": []})
         with (
             patch.object(repo, "_apply_raw_update", new=AsyncMock(side_effect=[None, without])),
-            pytest.raises(AppError, match="removed while it was being saved"),
+            pytest.raises(AppError) as raised,
         ):
             await repo.add_standing_permission(USER_ID, permission)
+
+        assert (raised.value.message, raised.value.fix, raised.value.status_code) == (
+            "That permission was removed while it was being saved",
+            "Ask the user to confirm it again if they still want it",
+            409,
+        )
 
     async def test_a_grant_for_no_user_fails_loud(self) -> None:
         repo = UserRepository()
