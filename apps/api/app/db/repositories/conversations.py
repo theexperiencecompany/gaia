@@ -497,6 +497,11 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
         """
         head = doc.model_dump(exclude={"id"}, exclude_none=True)
         head[LOG_HEAD_FIELD] = 0
+        if doc.artifacts_unseeded:
+            # Excluded from the model dump so it never reaches a client, but the owed
+            # seed must be durable in this same insert: a crash before adoption would
+            # otherwise leave the empty registry looking seeded.
+            head["artifacts_unseeded"] = True
         key = {"user_id": doc.user_id, "conversation_id": doc.conversation_id}
         with store_errors("create"):  # pragma: no mutate — error label only
             if not await self._raw_collection().count_documents(key):

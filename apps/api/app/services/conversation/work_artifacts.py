@@ -34,6 +34,7 @@ async def reconcile_artifacts(
             error_type=type(error).__name__,
         )
         return ()
+    entries: list[ArtifactRegistryEntry]
     entries, unseeded = await conversation_repository.artifacts_state(
         conversation_id, user_id=user_id
     )
@@ -107,8 +108,8 @@ async def adopt_existing_artifacts(user_id: str, conversation_id: str) -> int:
             error_type=type(error).__name__,
         )
         return 0
-    if not listed:
-        return 0
+    # Write even with nothing on disk: the write settles the owed seed, so files written
+    # after this point are carded instead of adopted by the next reconcile.
     await conversation_repository.set_artifacts(
         conversation_id, user_id=user_id, entries=_registry(listed)
     )

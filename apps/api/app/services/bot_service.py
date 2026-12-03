@@ -162,7 +162,7 @@ class BotService:
             description=f"{platform.capitalize()} Chat",
             source=ConversationSource(platform),
         )
-        await create_conversation_service(conversation, user)
+        await create_conversation_service(conversation, user, artifacts_unseeded=not is_new_session)
         if not is_new_session:
             # Recreated doc, same session id: adopt on-disk files silently so the
             # next work does not reconcile months-old files as new.

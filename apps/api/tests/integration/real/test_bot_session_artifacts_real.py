@@ -16,6 +16,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 
 from app.db.repositories.conversations import conversation_repository
+from app.services import bot_service
 from app.services.bot_service import BotService
 from app.services.conversation.work_artifacts import reconcile_artifacts
 from app.services.storage.sessions import artifacts as artifacts_module
@@ -75,3 +76,34 @@ async def test_a_recreated_bot_doc_does_not_resend_the_sessions_old_files(
     registry = await conversation_repository.list_artifacts(conversation_id, user_id=user.user_id)
     assert [entry["path"] for entry in registry] == ["old-report.csv"]
     assert await reconcile_artifacts(user.user_id, conversation_id, []) == ()
+
+
+async def test_a_recreation_that_never_adopts_seeds_before_the_next_card(
+    mongo_db: AsyncIOMotorDatabase,
+    artifacts_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A worker dying between the recreation and the adoption must not card the old files."""
+    user = make_authenticated_user(user_id=str(OID))
+    conversation_id = await BotService.get_or_create_session(PLATFORM, PLATFORM_USER_ID, None, user)
+    (artifacts_dir / "old-report.csv").write_text("a,b")
+    await mongo_db["conversations"].delete_many({"conversation_id": conversation_id})
+
+    def died(_user_id: str, _conversation_id: str) -> int:
+        raise RuntimeError("worker stopped before adoption")
+
+    monkeypatch.setattr(bot_service, "adopt_existing_artifacts", died)
+    with pytest.raises(RuntimeError):
+        await BotService.get_or_create_session(PLATFORM, PLATFORM_USER_ID, None, user)
+
+    # The recreated doc owes its seed, so the next finished work seeds silently.
+    assert await conversation_repository.artifacts_state(conversation_id, user_id=user.user_id) == (
+        [],
+        True,
+    )
+    assert await reconcile_artifacts(user.user_id, conversation_id, []) == ()
+    entries, unseeded = await conversation_repository.artifacts_state(
+        conversation_id, user_id=user.user_id
+    )
+    assert [entry["path"] for entry in entries] == ["old-report.csv"]
+    assert unseeded is False

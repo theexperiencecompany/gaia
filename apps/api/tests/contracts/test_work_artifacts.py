@@ -169,9 +169,13 @@ async def test_recreated_doc_adopts_old_files_without_resending_them(
     assert await reconcile_artifacts(UID, conversation, []) == ()
 
 
-async def test_adopt_is_a_noop_when_no_files_on_disk(conversation: str, tree: Path) -> None:
+async def test_adopt_with_nothing_on_disk_settles_the_owed_seed(
+    conversation: str, tree: Path
+) -> None:
+    await conversation_repository.mark_artifacts_unseeded(conversation, user_id=UID)
+
     assert await adopt_existing_artifacts(UID, conversation) == 0
-    assert await conversation_repository.list_artifacts(conversation, user_id=UID) == []
+    assert await conversation_repository.artifacts_state(conversation, user_id=UID) == ([], False)
 
 
 async def test_adopt_offline_storage_keeps_the_seed_owed_and_says_so(

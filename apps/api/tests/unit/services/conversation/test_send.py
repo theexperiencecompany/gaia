@@ -98,6 +98,7 @@ class World:
     charge: AsyncMock
     token: MagicMock
     prep: MagicMock
+    adopt: AsyncMock
 
     async def entries(self) -> list[Entry]:
         return [logged.entry for logged in await self.log.read_after(CONVERSATION, USER, 0)]
@@ -113,7 +114,7 @@ def _world(effects: RecordingEffects) -> Iterator[World]:
     runtime = Runtime(effects=effects, make_log=make_log)
     log = holder[0]
 
-    async def create(model: ConversationModel, _user: AuthenticatedUser) -> None:
+    async def create(model: ConversationModel, _user: AuthenticatedUser, **_: object) -> None:
         log.opened.add(model.conversation_id)
 
     files = MagicMock()
@@ -136,10 +137,12 @@ def _world(effects: RecordingEffects) -> Iterator[World]:
         charge=AsyncMock(),
         token=MagicMock(return_value="session-token"),
         prep=MagicMock(),
+        adopt=AsyncMock(return_value=0),
     )
     with (
         patch(f"{SEND}.runtime_ports", return_value=runtime.ports),
         patch(f"{SEND}.create_conversation_service", world.create),
+        patch(f"{SEND}.adopt_existing_artifacts", world.adopt),
         patch(f"{SEND}.enforce_cost_budget", world.budget),
         patch(f"{SEND}.FileService", files),
         patch(f"{SEND}.capture", world.capture),
@@ -217,8 +220,11 @@ async def test_a_first_send_opens_the_conversation_logs_the_message_titles_and_c
     assert await world.entries() == [message]
     world.budget.assert_awaited_once_with(USER, feature_key="chat_messages")
     world.create.assert_awaited_once_with(
-        ConversationModel(conversation_id=CONVERSATION, source=ConversationSource.WEB), world.user
+        ConversationModel(conversation_id=CONVERSATION, source=ConversationSource.WEB),
+        world.user,
+        artifacts_unseeded=True,
     )
+    world.adopt.assert_awaited_once_with(USER, CONVERSATION)
     # Once on the send that found no conversation, once on the retry after opening it.
     uploads = [call(["f1"], USER, CONVERSATION)] * 2
     assert world.files.attach_uploads.await_args_list == uploads
@@ -261,6 +267,7 @@ async def test_a_send_into_an_open_conversation_is_neither_created_nor_titled(
     ]
     assert world.log.writers == [USER]
     world.create.assert_not_awaited()
+    world.adopt.assert_not_awaited()
     world.files.attach_uploads.assert_not_awaited()
     world.files.get_uploads.assert_not_awaited()
     world.spawn.assert_not_called()
@@ -280,7 +287,9 @@ async def test_a_spoken_first_send_opens_the_conversation_in_the_app_it_was_spok
     world.create.assert_awaited_once_with(
         ConversationModel(conversation_id=CONVERSATION, source=ConversationSource.DESKTOP),
         world.user,
+        artifacts_unseeded=True,
     )
+    world.adopt.assert_awaited_once_with(USER, CONVERSATION)
 
 
 async def test_a_resent_message_keeps_its_first_seq_and_is_counted_once(world: World) -> None:
@@ -296,7 +305,9 @@ async def test_a_resent_message_keeps_its_first_seq_and_is_counted_once(world: W
 
 
 async def test_a_first_send_that_lost_the_create_race_is_not_titled_as_new(world: World) -> None:
-    async def created_by_the_other_send(model: ConversationModel, _user: AuthenticatedUser) -> None:
+    async def created_by_the_other_send(
+        model: ConversationModel, _user: AuthenticatedUser, **_: object
+    ) -> None:
         world.log.opened.add(model.conversation_id)
         raise ConversationAlreadyExistsError(message="created by the concurrent first send")
 

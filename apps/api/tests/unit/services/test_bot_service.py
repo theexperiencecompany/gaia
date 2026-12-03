@@ -329,6 +329,7 @@ class TestGetOrCreateSession:
         await BotService.get_or_create_session("telegram", "user123", None, sample_user)
 
         mock_adopt.assert_awaited_once_with(sample_user.user_id, "conv-deleted")
+        assert mock_create_conversation.call_args.kwargs["artifacts_unseeded"] is True
 
     async def test_a_brand_new_session_adopts_nothing(
         self,
@@ -345,6 +346,7 @@ class TestGetOrCreateSession:
         await BotService.get_or_create_session("telegram", "user123", None, sample_user)
 
         mock_adopt.assert_not_awaited()
+        assert mock_create_conversation.call_args.kwargs["artifacts_unseeded"] is False
 
 
 # ---------------------------------------------------------------------------
