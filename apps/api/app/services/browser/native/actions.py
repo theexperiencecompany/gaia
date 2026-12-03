@@ -16,7 +16,9 @@ from app.constants.browser_native import (
     IRREVERSIBLE_REFUSED,
     NO_SNAPSHOT_YET,
     PAGE_CHANGED_STOP,
+    SECURITY_WARNING_UNNAMED,
     UNKNOWN_ELEMENT,
+    USER_ONLY_REFUSED,
     IrreversibleKind,
 )
 from app.schemas.browser import BrowserAction
@@ -41,6 +43,7 @@ from app.services.browser.native.steps import (
     guessed_value,
     step_index,
 )
+from app.services.browser.native.user_only import user_only_step
 
 _PASSWORD_TYPE = "password"  # nosec B105 -- an <input> type, not a credential
 _RESULT_MAX_CHARS = 600
@@ -134,8 +137,29 @@ async def _perform(
     return _Performed(f"{described}{detail}", failed=False, moved=moved)
 
 
+async def _users_own(
+    browser: NativeBrowser, step: BrowserStep, element: PageElement | None
+) -> str | None:
+    """Return why the step is the user's alone (user_only.py), said for the executor; None when it may run."""
+    reached = (
+        await browser.driver.focused_element()
+        if isinstance(step, Press) and element is None
+        else element
+    )
+    if reached is None:
+        return None
+    why = user_only_step(reached, typed_guess=guessed_value(step) is not None)
+    if why is None:
+        return None
+    return USER_ONLY_REFUSED[why].format(
+        index=step_index(step),
+        label=reached.label,
+        error=reached.error_code or SECURITY_WARNING_UNNAMED,
+    )
+
+
 async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[str]:
-    """Run steps in order until one fails, the page changes or one is final; say what each did."""
+    """Run steps in order until one fails, the page changes, or one is final or the user's own; say what each did."""
     lines: list[str] = []
     for position, asked in enumerate(steps, 1):
         step = await _on_its_field(browser, asked)
@@ -143,6 +167,9 @@ async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[st
             element = await _target(browser, step)
         except _Unrunnable as unrunnable:
             lines.append(f"{position}. {unrunnable}")
+            break
+        if (refused_as_users := await _users_own(browser, step, element)) is not None:
+            lines.append(f"{position}. {refused_as_users}")
             break
         if (kind := await _final_kind(browser, step, element)) is not None:
             label = element.label if element is not None else ""

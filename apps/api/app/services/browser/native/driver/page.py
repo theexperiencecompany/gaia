@@ -74,6 +74,16 @@ FACTS = """const facts = (e, withDefault = true) => {
       text(e.closest('label'))].filter(Boolean),
     editable: !!e.isContentEditable,
     method: verb.toLowerCase(),
+    document_url: e.ownerDocument.URL,
+    frame_src: ['iframe', 'frame'].includes(tag) ? attr(e, 'src') : '',
+    ancestry: (() => {
+      const marks = [];
+      for (let a = e, depth = 0; a && a.nodeType === 1 && depth < 8; a = a.parentElement, depth++) {
+        marks.push(...[a.id, ...a.classList].filter(Boolean).map(m => m.toLowerCase()));
+      }
+      return marks;
+    })(),
+    error_code: text(e.ownerDocument.querySelector('.error-code, #error-code')),
     form: form && {
       fields: [...form.querySelectorAll('input, select, textarea')].map(f => ({
         type: f.tagName === 'INPUT' ? (attr(f, 'type').toLowerCase() || 'text') : f.tagName.toLowerCase(),
@@ -190,6 +200,14 @@ class PageElement(BaseModel):
     editable: bool
     #: A link's non-GET method ("post", "delete"), "" for a plain link or any other element.
     method: str
+    #: The URL of the document it lives in: a frame's own, or the browser's error page (chrome-error://).
+    document_url: str
+    #: A frame's src, "" for any other element.
+    frame_src: str
+    #: The ids and class names of it and its nearest ancestors, lower-cased (a widget's container marks it).
+    ancestry: tuple[str, ...]
+    #: The code the browser's own error page shows (NET::ERR_CERT_AUTHORITY_INVALID), "" elsewhere.
+    error_code: str
     form: PageForm | None
 
 

@@ -36,6 +36,7 @@ _CATEGORY: dict[NativeHandoffKind, SensitiveCategory] = {
     NativeHandoffKind.SIGN_IN: SensitiveCategory.CREDENTIALS,
     NativeHandoffKind.VERIFICATION: SensitiveCategory.NONE,
     NativeHandoffKind.PAYMENT: SensitiveCategory.PAYMENT,
+    NativeHandoffKind.CAPTCHA: SensitiveCategory.NONE,
 }
 
 
