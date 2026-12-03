@@ -9,8 +9,6 @@ routes; CI's link-constants check fails when any of them drifts.
 import json
 from typing import TypedDict
 
-from tests import offline_env  # noqa: F401 -- must run before any app import
-
 from app.constants.http import API_V1_PREFIX
 from app.constants.short_links import (
     CONTENT_ID_ALPHABET,
@@ -23,6 +21,7 @@ from app.models.short_link_models import LinkAccess, LinkDenial
 from app.services.links.access import ACCESS_WIDEST_FIRST, OWNER_STILL_OPENS
 from app.services.links.errors import LINK_PAGE_COPY
 from app.utils.loggable_path import LINK_CONTENT_ROUTE_PREFIX
+from tests import offline_env  # noqa: F401 -- must run before any app import
 
 
 class LinkConstants(TypedDict):

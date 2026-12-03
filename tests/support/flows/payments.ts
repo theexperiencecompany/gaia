@@ -129,7 +129,7 @@ export function subscriptionsFor(userId: string): SubscriptionRow[] {
 }
 
 /** The secret `payment_webhook_service` verifies with; the API reads the same Infisical secret. */
-export function paymentWebhookSecret(): string {
+function paymentWebhookSecret(): string {
   const secret = process.env.DODO_WEBHOOK_PAYMENTS_SECRET;
   if (!secret) {
     throw failure(
@@ -144,7 +144,7 @@ export function paymentWebhookSecret(): string {
  * Standard Webhooks v1: HMAC-SHA256 over `<id>.<timestamp>.<payload>` with the
  * base64 secret (after `whsec_`), sent as `v1,<base64 signature>`.
  */
-export function signWebhook(
+function signWebhook(
   secret: string,
   webhookId: string,
   timestampSeconds: number,

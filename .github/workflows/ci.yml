@@ -1215,6 +1215,16 @@ jobs:
         env:
           OUT_DIR: ${{ env.SIM_STACK_LOGS }}
         run: python3 scripts/ci/verdict.py check --lane "$LANE/stack" -- bash scripts/ci/sim-stack.sh up
+      # The dev bypass has no user until the lane mints one. No todos needed;
+      # Pro avoids the paywall so the flows reach the product.
+      - name: Mint and seed the dev user
+        run: |
+          curl -fsS -X POST "$GAIA_API_URL/api/v1/dev/users" \
+            -H 'content-type: application/json' -d "{\"email\":\"$DEV_USER\"}" > /dev/null
+          curl -fsS -X POST "$GAIA_API_URL/api/v1/dev/seed" \
+            -H 'content-type: application/json' \
+            -d "{\"email\":\"$DEV_USER\",\"todos\":0,\"conversations\":0,\"postmarks\":0,\"pro\":true}" > /dev/null
+
       - name: Run this shard of the suite
         env:
           CI: "true"

@@ -11,7 +11,6 @@
  */
 
 import type { Browser, WebApp } from "@e2e-dev/web";
-import { expect, type Screen } from "e2e";
 
 /** The three fixtures every screen flow drives: the active tab is whichever tab is active in `browser`. */
 export interface View {
@@ -162,7 +161,7 @@ export async function seedDevData(): Promise<void> {
 // Driving and observing a conversation the way a user sees it
 // ---------------------------------------------------------------------------
 
-export const COMPOSER_PLACEHOLDER = "What can I do for you today?";
+const COMPOSER_PLACEHOLDER = "What can I do for you today?";
 
 /** The start of the server's line under a reply the model broke (REPLY_FAILURE_LINE[MODEL_ERROR]). */
 export const MODEL_ERROR_LINE = /couldn't finish that reply/;
@@ -170,7 +169,7 @@ export const MODEL_ERROR_LINE = /couldn't finish that reply/;
 /** How often {@link watchConversation} samples the page. */
 const SAMPLE_INTERVAL_MS = 100;
 
-export function composer(view: View) {
+function composer(view: View) {
   return view.screen.getByPlaceholder(COMPOSER_PLACEHOLDER, { exact: false });
 }
 
@@ -181,83 +180,9 @@ export async function sendMessage(view: View, text: string): Promise<void> {
   await box.press("Enter");
 }
 
-/** Send `text` the moment `condition` holds, failing if it never does within `timeoutMs`. */
-export async function sendWhen(
-  view: View,
-  text: string,
-  condition: () => Promise<boolean>,
-  timeoutMs = 60_000,
-): Promise<void> {
-  await expect
-    .poll(condition, { timeout: timeoutMs, intervals: [SAMPLE_INTERVAL_MS] })
-    .toBe(true);
-  await sendMessage(view, text);
-}
-
 /** The "GAIA is thinking..." row under the conversation, with its tool prefix. */
 export function loadingRow(view: View) {
   return view.screen.getByTestId("chat-loading-row");
-}
-
-export interface BubbleSnapshot {
-  messageId: string;
-  role: "user" | "bot";
-  text: string;
-}
-
-/** Every rendered bubble, in DOM order; empty bot messages render nothing and are skipped. */
-export function listBubbles(view: View): Promise<BubbleSnapshot[]> {
-  return view.browser.evaluate(() =>
-    [
-      ...document.querySelectorAll<HTMLElement>(
-        '[data-slot="message-scroller-item"]',
-      ),
-    ].flatMap((item): BubbleSnapshot[] => {
-      const user = item.querySelector<HTMLElement>(
-        ".chat_bubble_container.user",
-      );
-      const bubble =
-        user ?? item.querySelector<HTMLElement>(".chatbubblebot_parent");
-      if (!bubble) return [];
-      return [
-        {
-          messageId: item.dataset.messageId ?? "",
-          role: user ? "user" : "bot",
-          // biome-ignore lint/performance/useDomNodeTextContent: the e2e reads the text as rendered (block line breaks, CSS-hidden text excluded), which textContent does not give
-          text: bubble.innerText.trim(),
-        },
-      ];
-    }),
-  );
-}
-
-/** The text bubbles of each bot message, in DOM order: what one reply split into. */
-export function botBubbleParts(view: View): Promise<string[][]> {
-  return view.browser.evaluate(() =>
-    [
-      ...document.querySelectorAll<HTMLElement>(
-        '[data-slot="message-scroller-item"] .chatbubblebot_parent',
-      ),
-    ].map((message) =>
-      [...message.querySelectorAll<HTMLElement>(".imessage-bubble")].map(
-        // biome-ignore lint/performance/useDomNodeTextContent: the e2e reads the text as rendered (block line breaks, CSS-hidden text excluded), which textContent does not give
-        (bubble) => bubble.innerText.trim(),
-      ),
-    ),
-  );
-}
-
-/** The reaction badge GAIA left on a user bubble ("" when it has none). */
-export async function bubbleReactions(
-  view: View,
-  messageId: string,
-): Promise<string> {
-  const badge = view.browser
-    .locator(`[id="${messageId}"]`)
-    .getByRole("group", { name: "Reactions", exact: false });
-  return (await badge.count()) === 0
-    ? ""
-    : ((await badge.textContent()) ?? "").trim();
 }
 
 /** One reading of the page: the loading row's text (null when hidden) and how much conversation is on screen. */

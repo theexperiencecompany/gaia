@@ -220,7 +220,7 @@ function tookTextBack(before: string[], after: string[]): boolean {
  * relative to another, an item vanishing, one id shown twice, or a bubble's
  * text taken back (each bubble only ever grows at its end).
  */
-export function timelineViolations(frames: ScreenSnapshot[]): string[] {
+function timelineViolations(frames: ScreenSnapshot[]): string[] {
   const problems: string[] = [];
   frames.forEach((frame, index) => {
     const ids = frame.items.map((i) => i.id);
