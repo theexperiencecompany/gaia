@@ -67,7 +67,11 @@ from tests.helpers import (
 )
 from tests.integration.real.browser._stack.bot import SimBot
 from tests.integration.real.browser._stack.fake_models import FakeModels
-from tests.integration.real.browser._stack.fixture_site import FixtureSite
+from tests.integration.real.browser._stack.fixture_site import (
+    LOCAL_FIXTURE_HOST,
+    PUBLIC_FIXTURE_HOST,
+    FixtureSite,
+)
 from tests.integration.real.browser._stack.live_viewer import LiveViewer
 from tests.integration.real.browser._stack.processes import (
     BrowserHost,
@@ -130,7 +134,8 @@ class BrowserStack:
         self.log_dir = log_dir
         self.progress = progress
         self.real_models = real_models
-        self.site = FixtureSite()
+        # A real model sees a site under a public name; driven runs never depend on outside DNS.
+        self.site = FixtureSite(host=PUBLIC_FIXTURE_HOST if real_models else LOCAL_FIXTURE_HOST)
         self.models = FakeModels()
         self.redis_url = worker_redis_url(settings.REDIS_URL or "redis://localhost:6379/0")
         # Each xdist worker's own, like its Redis: another stack's live work has no lock
@@ -180,7 +185,7 @@ class BrowserStack:
             f"booting on Redis {self.redis_url}, Mongo {self.mongo_db_name}, RabbitMQ {_without_credentials(self.rabbitmq_url)}"
         )
         await self._own_the_stores()
-        tls = self.tls = issue(self.log_dir)
+        tls = self.tls = issue(self.log_dir, self.site.host)
         await self.site.start(tls)
         await self.models.start()
         say(f"fixture site at {self.site.a} and {self.site.b}, models at {self.models.base_url}")
