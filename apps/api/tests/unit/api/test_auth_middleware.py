@@ -42,7 +42,7 @@ from app.constants.auth import (
 from app.constants.error_codes import NOT_AUTHENTICATED
 from app.constants.log_tags import LogTag
 from app.core.request_context import get_authenticated_user
-from app.models.user_models import AuthenticatedUser, UserDocument
+from app.models.user_models import AuthenticatedUser, Impersonator, UserDocument
 from app.services.analytics_service import capture
 from app.services.turn_timings import TurnPhase, TurnStep, begin_turn_timings
 from app.utils.auth_utils import clear_session_cookie
@@ -859,6 +859,9 @@ class TestPostHogSessionJoin:
         assert "$session_id" not in event["properties"]
 
 
+IMPERSONATOR = Impersonator(email="staff@heygaia.io", reason="Support ticket 42")
+
+
 @pytest.mark.usefixtures("recorded_activity")
 class TestRequestAttribution:
     """Each request is attributed once, by the middleware, from how it authenticated and who sent it."""
@@ -954,6 +957,16 @@ class TestRequestAttribution:
         [mark] = [e for e in posthog_events if e["event"] == "user:active"]
         assert mark["distinct_id"] == GAIA_USER_ID
 
+    @pytest.mark.usefixtures("fake_redis")
+    async def test_staff_impersonating_the_user_act_as_staff_and_never_mark_them_active(
+        self, posthog_events
+    ):
+        user = AuthenticatedUser(user_id=GAIA_USER_ID, impersonator=IMPERSONATOR)
+        await self._post_in_loop({"user": user}, {})
+
+        assert self._attribution(posthog_events) == ("staff", "interactive", "web")
+        assert [e for e in posthog_events if e["event"] == "user:active"] == []
+
     def test_a_webhook_is_the_workers_not_the_users(self, posthog_events):
         self._client({}).post("/api/v1/payments/webhooks/dodo")
 
@@ -997,6 +1010,12 @@ class TestActivityRecording:
         self._post({"user": AuthenticatedUser(user_id=GAIA_USER_ID, impersonated=True)})
 
         recorded_activity.assert_awaited_once_with(GAIA_USER_ID, EntrySurface.VOICE)
+
+    def test_an_impersonated_request_records_nothing(self, recorded_activity):
+        """Staff viewing an account is not its user using GAIA."""
+        self._post({"user": AuthenticatedUser(user_id=GAIA_USER_ID, impersonator=IMPERSONATOR)})
+
+        recorded_activity.assert_not_awaited()
 
     def test_an_automatic_client_request_records_nothing(self, recorded_activity):
         """An open tab polling in the background is not its user acting."""

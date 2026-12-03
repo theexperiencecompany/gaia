@@ -8,6 +8,7 @@ from starlette.requests import HTTPConnection
 from starlette.responses import Response
 import tldextract
 from workos import AsyncWorkOSClient
+from workos.types.user_management import Impersonator as WorkOSImpersonator
 
 from app.config.settings import settings
 from app.config.workos import get_async_workos_client, with_shared_signing_keys
@@ -18,6 +19,7 @@ from app.constants.log_tags import LogTag
 from app.db.repositories.users import user_repository
 from app.models.user_models import (
     AuthenticatedUser,
+    Impersonator,
     OnboardingPhase,
     OnboardingSubdocument,
     UserDocument,
@@ -173,6 +175,7 @@ def build_user_context(
     impersonated: bool = False,
     bot_authenticated: bool = False,
     dev_bypass: bool = False,
+    impersonator: Impersonator | None = None,
 ) -> AuthenticatedUser:
     """Build the canonical request.state.user from a validated user document; every auth path must go through this one function.
 
@@ -184,6 +187,7 @@ def build_user_context(
         impersonated=impersonated,
         bot_authenticated=bot_authenticated,
         dev_bypass=dev_bypass,
+        impersonator=impersonator,
         email=user_doc.email,
         name=user_doc.name,
         picture=user_doc.picture,
@@ -289,11 +293,13 @@ async def authenticate_workos_session(
         auth_response = await asyncio.to_thread(session.authenticate)
         new_session = None
         workos_user = None
+        workos_impersonator: WorkOSImpersonator | None = None
 
         # Handle authentication result
         if auth_response.authenticated:
             # Authentication successful
             workos_user = auth_response.user
+            workos_impersonator = auth_response.impersonator
         else:
             # Try to refresh the session
             try:
@@ -310,6 +316,7 @@ async def authenticate_workos_session(
                     return None, None
 
                 workos_user = refresh_result.user
+                workos_impersonator = refresh_result.impersonator
                 new_session = refresh_result.sealed_session
                 if not workos_user:
                     log.error(
@@ -345,7 +352,14 @@ async def authenticate_workos_session(
                 return None, new_session
 
             # Prepare user info for return
-            user_info = build_user_context(user_doc, auth_provider="workos")
+            impersonator = (
+                Impersonator(email=workos_impersonator.email, reason=workos_impersonator.reason)
+                if workos_impersonator
+                else None
+            )
+            user_info = build_user_context(
+                user_doc, auth_provider="workos", impersonator=impersonator
+            )
             return user_info, new_session
 
         except Exception as e:
