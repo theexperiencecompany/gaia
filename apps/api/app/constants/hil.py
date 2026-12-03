@@ -379,3 +379,10 @@ class ApprovalRule(StrEnum):
     ASK = "ask"
     DONT_ASK = "dont_ask"
     DEFAULT = "default"
+
+
+#: A redeem refused: what the gate read off the live world when it asked no longer holds.
+STAMPS_CHANGED = (
+    "The page changed since the user approved this ({changed}): nothing ran. "
+    "Take a fresh look and ask again."
+)

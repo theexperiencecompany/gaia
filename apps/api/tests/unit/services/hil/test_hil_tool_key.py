@@ -70,10 +70,18 @@ class TestHilCallKey:
         assert keyed == "mcp:srv_a:delete_item"
         assert hil_call_key("GMAIL_SEND_EMAIL", None, {}) == "GMAIL_SEND_EMAIL"
 
-    @pytest.mark.parametrize("args", [{}, {"kind": ""}, {"kind": 3}])
-    def test_a_browser_submit_with_no_kind_is_refused_a_key(self, args: dict[str, object]) -> None:
+    @pytest.mark.parametrize("args", [{"kind": ""}, {"kind": 3}])
+    def test_a_browser_submit_with_a_malformed_kind_is_refused_a_key(
+        self, args: dict[str, object]
+    ) -> None:
         with pytest.raises(ValueError, match="browser_submit call carries no kind"):
             hil_call_key("browser_submit", None, args)
+
+    @pytest.mark.parametrize("args", [{}, {"kind": None}])
+    def test_a_browser_submit_whose_kind_was_not_read_keys_where_no_rule_lives(
+        self, args: dict[str, object]
+    ) -> None:
+        assert hil_call_key("browser_submit", None, args) == "browser_submit"
 
 
 @pytest.mark.unit

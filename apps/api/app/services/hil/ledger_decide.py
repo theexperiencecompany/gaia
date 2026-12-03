@@ -28,7 +28,12 @@ from app.agents.tools.execute.dispatch import (
 )
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.general import EXECUTOR_THREAD_PREFIX
-from app.constants.hil import DECISION_HANDOFF_LEASE, DECISION_OUTCOME, ApprovalDecision
+from app.constants.hil import (
+    DECISION_HANDOFF_LEASE,
+    DECISION_OUTCOME,
+    STAMPS_CHANGED,
+    ApprovalDecision,
+)
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
@@ -61,6 +66,7 @@ from app.services.hil.errors import (
 from app.services.hil.policy import asks_every_time, resolved_tool_key
 from app.services.hil.preferences import set_tool_override
 from app.services.hil.resume import record_owner_deny, resume_owner_after_approval
+from app.services.hil.stamps import stamped
 from app.services.hil.ticket import amend_instruction, approval_ticket
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import (
@@ -378,6 +384,21 @@ def _redeem_refusal(
     return None
 
 
+async def _stamps_refusal(row: ApprovalLedgerDocument) -> RedeemResult | None:
+    """Refuse a call whose gate-read arguments (stamps.py) no longer read as they did when the user was asked."""
+    now = await stamped(row.tool_name, dict(row.args), row.user_id, row.conversation_id)
+    changed = sorted(key for key, value in now.items() if row.args.get(key) != value)
+    if not changed:
+        return None
+    detail = ", ".join(f"{key} {row.args.get(key)!r} is now {now[key]!r}" for key in changed)
+    return RedeemResult(
+        ok=False,
+        approval_id=row.approval_id,
+        action=None,
+        detail=STAMPS_CHANGED.format(changed=detail),
+    )
+
+
 async def redeem_approved(
     approval_id: str,
     *,
@@ -402,7 +423,7 @@ async def redeem_approved(
     if row.user_id != user_id:
         raise ApprovalRequestForbiddenError()
     decided = await logged_decision(row.conversation_id, row.user_id, approval_id)
-    refused = _redeem_refusal(row, decided, caller)
+    refused = _redeem_refusal(row, decided, caller) or await _stamps_refusal(row)
     if refused is not None:
         return refused
     claimed = await approval_ledger_repository.claim_executing(approval_id)

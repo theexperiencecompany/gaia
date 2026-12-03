@@ -105,11 +105,7 @@ UNKNOWN_ELEMENT = "There is no element [{index}] on the page now. Take a fresh b
 IRREVERSIBLE_REFUSED = (
     "[{index}] ({label}) is a final {kind} step: it was not clicked, and nothing after it ran. "
     "Make sure every field is right, then call browser_submit(index={index}, label={label!r}, "
-    "kind={kind!r}, site=..., why=...) to ask the user before it happens."
-)
-SUBMIT_KIND_CHANGED = (
-    "[{index}] ({label}) is a final {actual} step, not {kind}: nothing was clicked. "
-    "Ask again with kind={actual!r}."
+    "site=..., why=...) to ask the user before it happens."
 )
 SUBMIT_NOT_FOUND = (
     "This browser was reattached and {count} elements on {site} read {label!r} now, not one: "

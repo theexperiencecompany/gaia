@@ -39,13 +39,12 @@ class _AnyValue(enum.Enum):
 # Expected value meaning "the argument is present and truthy", whatever it is.
 ANY_VALUE: Final = _AnyValue.SENTINEL
 
-# Gate depends on an argument value, not just the name: a hit on every listed
-# (arg -> value, or arg -> any of a frozenset) pair forces the ask. Disconnects always
-# confirm; a custom server_url is an arbitrary MCP server; a browser payment or delete.
+# A hit on every listed (arg -> value, or any of a frozenset) pair forces the ask: a disconnect,
+# an arbitrary MCP server_url, a browser payment or delete, or a click whose kind was unread (None).
 ARGUMENT_GATED_TOOLS: dict[str, dict[str, object]] = {
     "manage_linked_account": {"action": "disconnect"},
     "connect_integration": {"server_url": ANY_VALUE},
-    NativeBrowserTool.SUBMIT: {"kind": ALWAYS_ASKED_KINDS},
+    NativeBrowserTool.SUBMIT: {"kind": frozenset({*ALWAYS_ASKED_KINDS, None})},
 }
 
 
@@ -59,9 +58,10 @@ def _argument_matches(actual: object, expected: object) -> bool:
 
 def _argument_gate_hit(tool_name: str, args: Mapping[str, object] | None) -> bool:
     required = ARGUMENT_GATED_TOOLS.get(tool_name)
-    if not required or not args:
+    if not required:
         return False
-    return all(_argument_matches(args.get(key), value) for key, value in required.items())
+    given = args or {}
+    return all(_argument_matches(given.get(key), value) for key, value in required.items())
 
 
 def asks_every_time(tool_name: str, args: Mapping[str, object] | None) -> bool:

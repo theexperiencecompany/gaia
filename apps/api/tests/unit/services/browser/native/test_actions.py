@@ -8,7 +8,6 @@ from app.constants.browser_native import (
     NO_SNAPSHOT_YET,
     PAGE_CHANGED_STOP,
     UNKNOWN_ELEMENT,
-    IrreversibleKind,
 )
 from app.schemas.browser import BrowserAction, BrowserSecret
 from app.services.browser.jev.secrets import RunSecrets
@@ -104,7 +103,7 @@ async def test_an_approved_final_click_runs(shown: list[_Shown]) -> None:
     driver = FakeDriver({3: _PAY})
     browser = native_browser(driver)
     browser.snapshotted = True
-    approval = SubmitApproval(index=3, label="Pay $20", site="shop.test", kind=IrreversibleKind.PAY)
+    approval = SubmitApproval(index=3, label="Pay $20", site="shop.test")
     lines = [await click_approved(browser, approval)]
     assert driver.acted == [("click", {"index": 3}, None)]
     assert lines == [

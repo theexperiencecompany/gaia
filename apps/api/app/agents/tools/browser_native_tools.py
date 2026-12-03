@@ -25,7 +25,6 @@ from app.constants.browser_native import (
     NO_BROWSER_OPEN,
     UNSAFE_URL,
     BrowserEnd,
-    IrreversibleKind,
     NativeBrowserTool,
     NativeHandoffKind,
 )
@@ -160,11 +159,10 @@ async def browser_submit(
     index: int,
     label: Annotated[str, "The element's exact text in the latest snapshot."],
     site: Annotated[str, "The page's host from the snapshot's URL, e.g. jobs.acme.com."],
-    kind: Annotated[IrreversibleKind, "The final kind browser_act named when it refused the step."],
     why: Annotated[str, "One plain sentence the user reads: what clicking it does."],
 ) -> str:
     del why  # what the user read in the approval; the click itself needs only the element
-    approval = SubmitApproval(index=index, label=label, site=site, kind=kind)
+    approval = SubmitApproval(index=index, label=label, site=site)
     async with _driving(config) as browser:
         try:
             clicked = await click_approved(browser, approval)

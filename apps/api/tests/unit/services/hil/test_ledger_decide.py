@@ -605,6 +605,38 @@ class TestRedeemExecution:
         dispatch.assert_not_awaited()
         repo.claim_executing.assert_not_awaited()
 
+    async def test_a_click_that_commits_more_than_the_user_approved_never_runs(self) -> None:
+        from app.services.hil import ledger_decide
+        from app.services.hil.ledger_decide import redeem_approved
+
+        approved = {"index": 4, "label": "Continue", "site": "shop.test", "kind": "submit"}
+        repo = _repo(
+            _row(
+                outcome=ApprovalOutcome.APPROVED,
+                action=None,
+                tool_name="browser_submit",
+                args=approved,
+            )
+        )
+        repo.claim_executing = AsyncMock(return_value=True)
+
+        async def page_now(
+            tool_name: str, args: dict[str, object], user_id: str, conversation_id: str
+        ) -> dict[str, object]:
+            return {**args, "kind": "pay"}
+
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "stamped", new=page_now),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+        ):
+            result = await redeem_approved("ap_abc", **self._redeem_kwargs())
+
+        assert result.ok is False
+        assert "kind 'submit' is now 'pay'" in result.detail
+        dispatch.assert_not_awaited()
+        repo.claim_executing.assert_not_awaited()
+
     async def test_redeem_failed_transition_still_returns_state(
         self, logged_decisions: dict[str, ApprovalDecided]
     ) -> None:

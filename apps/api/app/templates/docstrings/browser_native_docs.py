@@ -84,11 +84,11 @@ approves it. Call it only for an element browser_act refused as final, after
 every field is filled and checked; signing in, Next, Search and every other
 click go through browser_act, which never asks the user. index is the
 element's number in the latest snapshot, label its exact text there and site the
-host of the snapshot's URL, and kind the final kind browser_act named (submit,
-send, pay, agree, delete). If the page moved to another site, the element no
-longer reads label or it commits another kind, nothing is clicked. A payment or
-a delete asks the user every time; the others follow the user's approval
-settings for that kind. why says
+host of the snapshot's URL. If the page moved to another site or the element no
+longer reads label, nothing is clicked. What the click commits is read off the
+page itself: a payment, a delete or a step it cannot read asks the user every
+time; a submit, send or agreement follows the user's approval settings for
+that kind. why says
 in one plain sentence what clicking it does, naming any value you guessed
 ("Submit the Acme application; city guessed as Pune"); the user reads it in the
 approval, which is the only time they are asked.
