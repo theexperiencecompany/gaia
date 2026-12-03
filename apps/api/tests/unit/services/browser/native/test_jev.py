@@ -52,7 +52,6 @@ def _result(steps: list[JevStep]) -> BurstResult:
         steps=steps,
         url="https://shop.test/cart",
         title="Cart",
-        text="Blue mug",
         hidden_frames=[],
     )
 

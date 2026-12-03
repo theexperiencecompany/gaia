@@ -19,7 +19,7 @@ from app.agents.core.nodes.drain_conversation_log import drain_conversation_log_
 from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_node
 from app.agents.middleware.factory import SubagentStackOptions
 from app.agents.middleware.subagent import SubagentMiddleware
-from app.constants.browser_native import NativeBrowserTool
+from app.constants.browser_native import BROWSER_SESSION_TOOLS, NativeBrowserTool
 from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
 from app.constants.general import FINISH_TASK_NAME
 
@@ -691,7 +691,7 @@ class TestBuildExecutorGraph:
                 "update_skill",
                 "get_user_instructions",
                 "update_user_instructions",
-                *NativeBrowserTool,
+                NativeBrowserTool.OPEN,
                 "search_memory",
                 "create_artifact",
                 "read_run_record",
@@ -732,6 +732,7 @@ class TestBuildExecutorGraph:
                     "message_subagent",
                     "cancel_subagent",
                     "update_user_instructions",
+                    *BROWSER_SESSION_TOOLS,
                 },
                 tool_runtime_config=runtime_config,
                 inherit_parent_tools=True,

@@ -1,0 +1,100 @@
+"""A browser call's credentials never reach what renders its arguments: the tool card, the run record."""
+
+from typing import cast
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from langchain_core.messages import AIMessage, AnyMessage, ToolCall, ToolMessage
+import pytest
+
+from app.agents.core.subagents.call_record import successful_call_lines
+from app.agents.tools.core.shown_args import shown_tool_args
+from app.constants.browser_native import NativeBrowserTool
+from app.utils.agent_utils import format_tool_call_entry
+
+PASSWORD = "hunter2-Correct-Horse"
+TYPED_PASSWORD = "s3cret-typed-into-a-password-field"
+
+
+def _open_call() -> dict[str, object]:
+    return {
+        "name": NativeBrowserTool.OPEN,
+        "id": "tc-open",
+        "args": {
+            "task": "Sign in to GitHub",
+            "url": "https://github.com/login",
+            "secrets": {"github_password": {"value": PASSWORD, "site": "github.com"}},
+        },
+    }
+
+
+def _act_call() -> dict[str, object]:
+    return {
+        "name": NativeBrowserTool.ACT,
+        "id": "tc-act",
+        "args": {
+            "steps": [
+                {"action": "type", "index": 4, "text": TYPED_PASSWORD},
+                {"action": "click", "index": 5},
+            ]
+        },
+    }
+
+
+def _registry() -> MagicMock:
+    registry = MagicMock()
+    registry.get_category_of_tool.return_value = "browser"
+    registry.get_all_tools_for_search.return_value = []
+    return registry
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("call", [_open_call(), _act_call()], ids=["open", "act"])
+async def test_a_browser_calls_card_carries_no_credential(call: dict[str, object]) -> None:
+    with patch(
+        "app.utils.agent_utils.get_tool_registry", new_callable=AsyncMock, return_value=_registry()
+    ):
+        entry = await format_tool_call_entry(cast(ToolCall, call))
+
+    assert entry is not None
+    shown = str(entry["data"]["inputs"])
+    assert PASSWORD not in shown
+    assert TYPED_PASSWORD not in shown
+
+
+@pytest.mark.unit
+async def test_the_card_keeps_what_is_not_a_credential() -> None:
+    with patch(
+        "app.utils.agent_utils.get_tool_registry", new_callable=AsyncMock, return_value=_registry()
+    ):
+        opened = await format_tool_call_entry(cast(ToolCall, _open_call()))
+        acted = await format_tool_call_entry(cast(ToolCall, _act_call()))
+
+    assert opened is not None and acted is not None
+    inputs = opened["data"]["inputs"]
+    assert (inputs["url"], inputs["secrets"]["github_password"]["site"]) == (
+        "https://github.com/login",
+        "github.com",
+    )
+    assert acted["data"]["inputs"]["steps"][1] == {"action": "click", "index": 5}
+
+
+@pytest.mark.unit
+def test_the_run_record_carries_no_credential() -> None:
+    messages: list[AnyMessage] = [
+        AIMessage(content="", tool_calls=[_open_call(), _act_call()]),
+        ToolMessage(content="ok", tool_call_id="tc-open"),
+        ToolMessage(content="ok", tool_call_id="tc-act"),
+    ]
+
+    recorded = "\n".join(successful_call_lines(messages))
+
+    assert "github.com/login" in recorded
+    assert PASSWORD not in recorded
+    assert TYPED_PASSWORD not in recorded
+
+
+@pytest.mark.unit
+def test_arguments_that_are_not_the_tools_shape_are_masked_whole() -> None:
+    malformed = {"steps": [{"action": "type", "text": TYPED_PASSWORD}]}
+
+    assert TYPED_PASSWORD not in str(shown_tool_args(NativeBrowserTool.ACT, malformed))

@@ -42,7 +42,11 @@ SNAPSHOT_TOOLS: frozenset[str] = frozenset(
         NativeBrowserTool.FILL,
     }
 )
-#: What an older snapshot is replaced by in the model's request; the result's first line stays above it.
+#: The tools that drive an open browser: bound once browser_open has returned a page, never before.
+BROWSER_SESSION_TOOLS: tuple[NativeBrowserTool, ...] = tuple(
+    tool for tool in NativeBrowserTool if tool is not NativeBrowserTool.OPEN
+)
+#: What an older snapshot is rewritten to in the thread; the result's own lines stay around it.
 SNAPSHOT_COLLAPSED_STUB = "[older page snapshot removed: only the latest one is current]"
 #: Where a snapshot starts in a tool result, so the collapse keeps what the call did and drops the page.
 SNAPSHOT_MARKER = "<page>"

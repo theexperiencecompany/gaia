@@ -15,7 +15,7 @@ from langchain_core.language_models import BaseChatModel, LanguageModelLike
 from langchain_core.tools import BaseTool
 
 from app.agents.middleware.accounting import LLMAccountingMiddleware, SpendLedger
-from app.agents.middleware.browser_snapshots import BrowserSnapshotTrimMiddleware
+from app.agents.middleware.browser_snapshots import BrowserSnapshotMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
 from app.agents.middleware.hil_approval import HILApprovalMiddleware
@@ -250,13 +250,14 @@ def create_executor_middleware(
         # The executor is the tier that spawns, so enablement is not the caller's to choose.
         subagent=replace(subagent or SubagentStackOptions(), enabled=True),
         context=ContextOptions(
-            # A page snapshot is read whole and only the newest reaches the model
-            # (BrowserSnapshotTrimMiddleware), so neither compaction nor the fold count weighs them.
+            # The newest page is what the next action's element numbers come from: compacted
+            # to a file under context pressure, every fresh snapshot would be too.
             compaction_excluded_tools=CODING_TOOL_NAMES | SPAWN_SUBAGENT_TOOL | SNAPSHOT_TOOLS,
-            summarization_excluded_tools=set(SNAPSHOT_TOOLS),
         ),
     )
-    return [*stack, BrowserSnapshotTrimMiddleware()]
+    # Outermost tool-call wrapper: it rewrites the thread only after every other
+    # middleware (HIL, compaction, the loop guard) has handled the raw result.
+    return [BrowserSnapshotMiddleware(), *stack]
 
 
 def create_comms_middleware(

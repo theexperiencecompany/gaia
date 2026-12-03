@@ -269,7 +269,7 @@ async def test_a_burst_ends_when_jev_judges_the_goal_done_and_reports_what_it_di
             page_changed=True,
         )
     ]
-    assert (result.url, result.title, result.text) == ("https://site.test/b", "Site", "done page")
+    assert (result.url, result.title) == ("https://site.test/b", "Site")
     assert page.acted == ["e1"]
 
 
@@ -805,10 +805,7 @@ async def test_no_secret_reaches_jev_or_the_text_model_and_a_masked_address_stil
     )
 
     result = await runner.burst(f"rename {SECRET} to Ada", "the name is Ada")
-    assert (result.text, result.hidden_frames) == (
-        "bye ",
-        [f"https://pay.test/?u={MASKED}", "https://site.test/slow"],
-    )
+    assert result.hidden_frames == [f"https://pay.test/?u={MASKED}", "https://site.test/slow"]
 
     system, user, _ = text_model.asked[0]
     sent = [*jev.sent, system, user]
@@ -886,7 +883,7 @@ async def test_a_secret_is_typed_into_the_page_and_never_into_what_the_agent_rea
     assert page.typed == [SECRET]
     assert SECRET not in repr(result)
     assert result.steps[0].text == MASKED
-    assert (result.url, result.text) == (f"https://site.test/b?pw={MASKED}", f"welcome {MASKED}")
+    assert result.url == f"https://site.test/b?pw={MASKED}"
 
 
 async def test_a_password_field_holding_something_else_never_shows_what(

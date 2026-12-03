@@ -1,12 +1,12 @@
 """What a Jev burst looks like to the executor: its steps as card actions, and the report it reads.
 
-The report is written from the burst's own record: every action, where Jev
-ended and why, and that page's text.
+The report is written from the burst's own record: every action, and where Jev
+ended and why. The page itself is in the snapshot browser_fill answers with after it.
 """
 
 from __future__ import annotations
 
-from app.constants.browser import JEV_REPORT_PAGE_TEXT_CHARS, JevOperation, JevStop
+from app.constants.browser import JevOperation, JevStop
 from app.schemas.browser import BrowserAction
 from app.services.browser.jev.loop import BurstResult, JevStep
 from app.services.browser.native.steps import Click, Press, Scroll, Select, Type, Wait
@@ -24,8 +24,8 @@ _STEP: dict[JevOperation, type[Click | Type | Select | Press | Scroll | Wait]] =
 
 _STOP_MEANING = {
     JevStop.DONE: (
-        "Jev judged done_when true on the page it ended on. That page is already in your "
-        "browser state and its text is below: if they answer the task, finish now."
+        "Jev judged done_when true on the page it ended on. That page is the snapshot "
+        "below: if it answers the task, finish now."
     ),
     JevStop.BLOCKED: "Jev found nothing on this page that advances the goal.",
     JevStop.NEEDS_INPUT: "The goal gives no value for a field: ask the user, or hand the step over.",
@@ -72,15 +72,8 @@ def step_action(step: JevStep) -> BrowserAction:
 
 
 def _page_lines(result: BurstResult) -> list[str]:
-    """Return what the report says of the page Jev ended on: its text, controls left out and hidden frames."""
+    """Return what the report says of the page Jev ended on: where, controls left out and hidden frames."""
     lines = [f"Now on: {result.title} ({result.url})"]
-    if result.text:
-        lines.append(
-            f"Visible text of this page, verbatim:\n{result.text[:JEV_REPORT_PAGE_TEXT_CHARS]}"
-        )
-    else:
-        # Said, not left out: an agent once filled the silence with a frame's tag name.
-        lines.append("Jev read no visible text on this page.")
     if result.omitted_controls:
         lines.append(
             f"This page has {result.omitted_controls} more controls than Jev reads; it saw "
@@ -88,8 +81,8 @@ def _page_lines(result: BurstResult) -> list[str]:
         )
     if result.hidden_frames:
         lines.append(
-            "Frames on this page Jev could not read (another site's, or still loading; their "
-            "text is not above): " + ", ".join(result.hidden_frames[:5])
+            "Frames on this page Jev could not read (another site's, or still loading): "
+            + ", ".join(result.hidden_frames[:5])
         )
     return lines
 

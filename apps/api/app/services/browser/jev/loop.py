@@ -190,8 +190,6 @@ class BurstResult:
     steps: list[JevStep]
     url: str
     title: str
-    #: The final page's visible text, as Jev read it.
-    text: str
     #: Frames on the final page whose text Jev did not read: cross-origin, or still loading.
     hidden_frames: list[str]
     #: Controls on the final page beyond what the snapshot reads.
@@ -308,7 +306,6 @@ class JevRunner:
             steps=state.steps,
             url=final_url,
             title=mask(final.title) if final else "",
-            text=self._secrets.excerpt(final.text, final.text_cut) if final else "",
             hidden_frames=[mask(src) for src in _hidden_frames(final.frames)] if final else [],
             omitted_controls=final.omitted_actions if final else 0,
         )
