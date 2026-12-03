@@ -33,6 +33,7 @@ from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import (
     BrowserStep,
     Click,
+    Navigate,
     Press,
     Tense,
     Type,
@@ -68,6 +69,13 @@ def _shorten(text: str) -> str:
 
 class _Unrunnable(Exception):
     """A step that cannot run here: a secret this process does not hold, or a number the page lacks."""
+
+
+async def _on_its_field(browser: NativeBrowser, step: BrowserStep) -> BrowserStep:
+    """Return a typing step on a label as one on the field it stands for: Browser-Use clears the node it types into."""
+    if not isinstance(step, Type):
+        return step
+    return step.model_copy(update={"index": await browser.driver.labelled_field(step.index)})
 
 
 async def _target(browser: NativeBrowser, step: BrowserStep) -> PageElement | None:
@@ -129,7 +137,8 @@ async def _perform(
 async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[str]:
     """Run steps in order until one fails, the page changes or one is final; say what each did."""
     lines: list[str] = []
-    for position, step in enumerate(steps, 1):
+    for position, asked in enumerate(steps, 1):
+        step = await _on_its_field(browser, asked)
         try:
             element = await _target(browser, step)
         except _Unrunnable as unrunnable:
@@ -151,6 +160,18 @@ async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[st
             lines.append(PAGE_CHANGED_STOP.format(count=remaining))
             break
     return lines
+
+
+async def open_page(browser: NativeBrowser, opening: Navigate) -> list[str]:
+    """Load the URL exactly as given; a load that fails is tried once more, and a second failure is told as it is."""
+    try:
+        await _target(browser, opening)
+    except _Unrunnable as unrunnable:
+        return [f"1. {unrunnable}"]
+    performed = await _perform(browser, opening, None)
+    if performed.failed:
+        performed = await _perform(browser, opening, None)
+    return [f"1. {performed.line}"]
 
 
 async def click_approved(browser: NativeBrowser, approval: SubmitApproval) -> str:

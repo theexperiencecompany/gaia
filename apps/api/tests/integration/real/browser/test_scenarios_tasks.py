@@ -15,7 +15,11 @@ import time
 
 import pytest
 
-from app.constants.browser_native import GUESSED_VALUES_HEADER, NativeBrowserTool
+from app.constants.browser_native import (
+    GUESSED_VALUES_HEADER,
+    IrreversibleKind,
+    NativeBrowserTool,
+)
 from app.services.browser.native.store import load_record
 from app.services.hil.preferences import update_hil_preferences
 from tests.integration.real.browser._stack.fake_models import ExecutorCall, Text, Ticket
@@ -82,6 +86,7 @@ def _application(*, city_guessed: bool, why: str, ending: str) -> Turns:
                 "index": Text("Submit application"),
                 "label": "Submit application",
                 "site": "localhost",
+                "kind": IrreversibleKind.SUBMIT,
                 "why": why,
             },
         ),
@@ -230,6 +235,7 @@ async def test_a_payment_asks_even_when_every_approval_is_allowed(
                     "index": Text(pay),
                     "label": pay,
                     "site": "localhost",
+                    "kind": IrreversibleKind.PAY,
                     "why": f"Pay {CHECKOUT_TOTAL} for a year of Fixture Pro.",
                 },
             ),
@@ -325,6 +331,7 @@ async def test_a_value_changed_while_the_run_goes_is_the_one_sent(
                     "index": Text("Create account"),
                     "label": "Create account",
                     "site": "localhost",
+                    "kind": IrreversibleKind.SUBMIT,
                     "why": f"Create your account with {_OTHER_EMAIL}.",
                 },
             ),

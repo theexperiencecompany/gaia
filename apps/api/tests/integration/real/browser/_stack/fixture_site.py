@@ -1,6 +1,6 @@
 """The websites a browser-stack scenario visits: two origins on loopback, every page known in advance.
 
-Origin A (https://localhost:<port>, certificate from tls.py) holds what a task
+Origin A (https://<host>:<port>, certificate from tls.py) holds what a task
 starts on: a form, a page that loads late, a link that opens a new window,
 nested frames and an iframe, a login with a cookie-checked secure page, a
 CAPTCHA wall, a page that never answers, and a signup form whose posts are logged. Origin B
@@ -33,6 +33,10 @@ from tests.integration.real.browser._stack.scenario_site import ScenarioPages
 from tests.integration.real.browser._stack.tls import FixtureTls
 
 #: The account the fake login accepts.
+#: Origin A's host on a driven run: loopback by name, no outside DNS.
+LOCAL_FIXTURE_HOST = "localhost"
+#: Origin A's host for real models, which balk at a localhost link: public DNS answers 127.0.0.1 for *.localtest.me.
+PUBLIC_FIXTURE_HOST = "forms.localtest.me"
 LOGIN_USER = "tomsmith"
 LOGIN_PASSWORD = "SuperSecretPassword!"  # pragma: allowlist secret
 LOGIN_FLASH = "You logged into a secure area!"
@@ -174,6 +178,8 @@ class FormPost:
 class FixtureSite:
     """Both origins, served in this process, with what their forms received."""
 
+    #: Origin A's host name (LOCAL_FIXTURE_HOST or PUBLIC_FIXTURE_HOST); its certificate names it.
+    host: str = ""
     a: str = ""
     b: str = ""
     posts: list[FormPost] = field(default_factory=list)
@@ -195,7 +201,7 @@ class FixtureSite:
     async def start(self, tls: FixtureTls) -> None:
         """Serve origin A over TLS (a secret is typed only on https) and origin B over plain http."""
         port_a, port_b = pick_free_port(), pick_free_port()
-        self.a = f"https://localhost:{port_a}"
+        self.a = f"https://{self.host}:{port_a}"
         self.b = f"http://127.0.0.1:{port_b}"
         self._servers.append(await serve_locally("fixture origin A", self._origin_a(), port_a, tls))
         self._servers.append(await serve_locally("fixture origin B", self._origin_b(), port_b))

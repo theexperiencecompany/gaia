@@ -35,7 +35,6 @@ from arq import create_pool
 from arq.connections import ArqRedis, RedisSettings
 from bson import ObjectId
 from cryptography.fernet import Fernet
-import httpx
 import pytest
 from redis.asyncio import Redis
 
@@ -60,10 +59,19 @@ from app.services.bot_service import BotService
 from app.services.dev_service import mint_dev_user, seed_dev_data
 from app.services.hil.preferences import update_hil_preferences
 from app.utils.redis_utils import RedisPoolManager
-from tests.helpers import pick_free_port, worker_mongo_db_name, worker_redis_url
+from tests.helpers import (
+    pick_free_port,
+    worker_mongo_db_name,
+    worker_rabbitmq_url,
+    worker_redis_url,
+)
 from tests.integration.real.browser._stack.bot import SimBot
 from tests.integration.real.browser._stack.fake_models import FakeModels
-from tests.integration.real.browser._stack.fixture_site import FixtureSite
+from tests.integration.real.browser._stack.fixture_site import (
+    LOCAL_FIXTURE_HOST,
+    PUBLIC_FIXTURE_HOST,
+    FixtureSite,
+)
 from tests.integration.real.browser._stack.live_viewer import LiveViewer
 from tests.integration.real.browser._stack.processes import (
     BrowserHost,
@@ -126,12 +134,15 @@ class BrowserStack:
         self.log_dir = log_dir
         self.progress = progress
         self.real_models = real_models
-        self.site = FixtureSite()
+        # A real model sees a site under a public name; driven runs never depend on outside DNS.
+        self.site = FixtureSite(host=PUBLIC_FIXTURE_HOST if real_models else LOCAL_FIXTURE_HOST)
         self.models = FakeModels()
         self.redis_url = worker_redis_url(settings.REDIS_URL or "redis://localhost:6379/0")
         # Each xdist worker's own, like its Redis: another stack's live work has no lock
         # in this one's Redis.
         self.mongo_db_name = worker_mongo_db_name()
+        # And its own vhost: the bot is the one consumer of the outbound queue, as in production.
+        self.rabbitmq_url = worker_rabbitmq_url(settings.RABBITMQ_URL)
         self.api_port = pick_free_port()
         self.proxy_port = pick_free_port()
         #: One key for both hosts: the API presents the same BROWSER_HOST_KEY to each.
@@ -143,7 +154,7 @@ class BrowserStack:
             api_url=self.public_url,
             frontend_url=self.public_url,
             bot_key=_BOT_KEY,
-            rabbitmq_url=settings.RABBITMQ_URL,
+            rabbitmq_url=self.rabbitmq_url,
             log_dir=log_dir,
         )
         self.tls: FixtureTls | None = None
@@ -171,10 +182,10 @@ class BrowserStack:
     async def start(self) -> None:
         say = self.progress.say
         say(
-            f"booting on Redis {self.redis_url}, Mongo {self.mongo_db_name}, RabbitMQ {_without_credentials(settings.RABBITMQ_URL)}"
+            f"booting on Redis {self.redis_url}, Mongo {self.mongo_db_name}, RabbitMQ {_without_credentials(self.rabbitmq_url)}"
         )
         await self._own_the_stores()
-        tls = self.tls = issue(self.log_dir)
+        tls = self.tls = issue(self.log_dir, self.site.host)
         await self.site.start(tls)
         await self.models.start()
         say(f"fixture site at {self.site.a} and {self.site.b}, models at {self.models.base_url}")
@@ -290,7 +301,7 @@ class BrowserStack:
             "ENV": "development",
             "REDIS_URL": self.redis_url,
             "MONGO_DB_NAME": self.mongo_db_name,
-            "RABBITMQ_URL": settings.RABBITMQ_URL,
+            "RABBITMQ_URL": self.rabbitmq_url,
             **({} if self.real_models else self._fake_model_environment()),
             "BROWSER_HOST_URL": self.obscura.url,
             "BROWSER_HOST_KEY": self.host_key,
@@ -408,21 +419,6 @@ class BrowserStack:
         """Open the live view a live link leads to, as its web page dials it: through the proxy."""
         code = urlsplit(live_url).path.rstrip("/").rsplit("/", 1)[-1]
         return LiveViewer.open(f"ws://127.0.0.1:{self.proxy_port}{_LIVE_SOCKET_PATH}{code}")
-
-    async def decide_on_live_page(
-        self, live_url: str, decision: str, message: str | None = None
-    ) -> int:
-        """Press the live view page's Done ("continue") or Cancel, as its buttons do, with the note typed beside it.
-
-        The link opens the web app's page; its buttons answer through the proxy, on {code}/decision.
-        """
-        code = urlsplit(live_url).path.rstrip("/").rsplit("/", 1)[-1]
-        async with httpx.AsyncClient(base_url=self.public_url, timeout=30) as client:
-            response = await client.post(
-                f"{_LIVE_SOCKET_PATH}{code}/decision",
-                json={"decision": decision, "message": message},
-            )
-        return response.status_code
 
 
 def _without_credentials(url: str) -> str:

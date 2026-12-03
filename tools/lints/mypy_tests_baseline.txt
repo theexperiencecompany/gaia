@@ -171,7 +171,6 @@ apps/api/tests/unit/scripts/test_migrate_hooked_tool_envelope.py	arg-type
 apps/api/tests/unit/scripts/test_reset_admin_password.py	arg-type
 apps/api/tests/unit/scripts/test_save_provider.py	arg-type
 apps/api/tests/unit/scripts/test_sync_user_workspaces.py	attr-defined
-apps/api/tests/unit/services/browser/jev/test_gateway.py	attr-defined
 apps/api/tests/unit/services/browser/test_capability_code.py	arg-type
 apps/api/tests/unit/services/browser/test_capability_code.py	assignment
 apps/api/tests/unit/services/browser/test_capability_code.py	attr-defined

@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 import httpx
 import pytest
 
+from app.config.settings import settings
 from app.constants.browser import JEV_GATEWAY_MAX_ATTEMPTS, JEV_GATEWAY_TIMEOUT_SECONDS
 from app.constants.log_tags import LogTag
 from app.services.browser.exceptions import BrowserUnavailableError
@@ -284,10 +285,10 @@ async def test_a_transport_failure_is_traced_the_same_way(monkeypatch) -> None:
 
 @pytest.fixture
 def both_gateways(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gateway.settings, "OPENROUTER_API_KEY", "sk-or-test")
-    monkeypatch.setattr(gateway.settings, "BROWSER_JEV_VERCEL_API_KEY", "vk-test")
-    monkeypatch.setattr(gateway.settings, "BROWSER_JEV_PROVIDER", "openrouter")
-    monkeypatch.setattr(gateway.settings, "OPENROUTER_BASE_URL", None)
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-or-test")
+    monkeypatch.setattr(settings, "BROWSER_JEV_VERCEL_API_KEY", "vk-test")
+    monkeypatch.setattr(settings, "BROWSER_JEV_PROVIDER", "openrouter")
+    monkeypatch.setattr(settings, "OPENROUTER_BASE_URL", None)
 
 
 def _gateway(client: JevGatewayClient) -> tuple[str, str, str, str]:
@@ -316,9 +317,9 @@ async def test_the_configured_gateway_alone_decides(
     monkeypatch: pytest.MonkeyPatch, provider: str, expected: tuple[str, str, str, str]
 ) -> None:
     """Both keys set, only the configured gateway is used: one it fails fails the step."""
-    monkeypatch.setattr(gateway.settings, "JEV_MODEL", "~typesafe/jev-latest")
-    monkeypatch.setattr(gateway.settings, "BROWSER_JEV_VERCEL_MODEL", "typesafe-ai/jev")
-    monkeypatch.setattr(gateway.settings, "BROWSER_JEV_PROVIDER", provider)
+    monkeypatch.setattr(settings, "JEV_MODEL", "~typesafe/jev-latest")
+    monkeypatch.setattr(settings, "BROWSER_JEV_VERCEL_MODEL", "typesafe-ai/jev")
+    monkeypatch.setattr(settings, "BROWSER_JEV_PROVIDER", provider)
 
     async with gateway.open_jev_client() as client:
         assert _gateway(client) == expected
@@ -342,7 +343,7 @@ async def test_a_development_openrouter_base_moves_the_decisions_route_with_it(
     monkeypatch: pytest.MonkeyPatch, base_url: str, decisions: str
 ) -> None:
     """The browser test stack serves Jev from its own model server, next to the chat models."""
-    monkeypatch.setattr(gateway.settings, "OPENROUTER_BASE_URL", base_url)
+    monkeypatch.setattr(settings, "OPENROUTER_BASE_URL", base_url)
 
     async with gateway.open_jev_client() as client:
         assert client._url == decisions
@@ -351,9 +352,9 @@ async def test_a_development_openrouter_base_moves_the_decisions_route_with_it(
 async def test_a_gateway_with_no_key_is_unavailable_saying_which(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(gateway.settings, "OPENROUTER_API_KEY", "sk-or-test")
-    monkeypatch.setattr(gateway.settings, "BROWSER_JEV_VERCEL_API_KEY", "")
-    monkeypatch.setattr(gateway.settings, "BROWSER_JEV_PROVIDER", "vercel")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-or-test")
+    monkeypatch.setattr(settings, "BROWSER_JEV_VERCEL_API_KEY", "")
+    monkeypatch.setattr(settings, "BROWSER_JEV_PROVIDER", "vercel")
 
     with pytest.raises(BrowserUnavailableError, match="Jev's vercel gateway has no API key"):
         async with gateway.open_jev_client():

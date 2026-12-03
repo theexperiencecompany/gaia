@@ -106,6 +106,9 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
         seen.ran.append(steps)
         return seen.step_lines
 
+    async def open_page(browser: NativeBrowser, opening: Navigate) -> list[str]:
+        return await run_steps(browser, [opening])
+
     async def click_approved(browser: NativeBrowser, approval: SubmitApproval) -> str:
         mine(browser)
         await approved_index(browser, approval)
@@ -147,6 +150,7 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
         "attached_browser": attached_browser,
         "enforce_tiered_limit": enforce_tiered_limit,
         "run_steps": run_steps,
+        "open_page": open_page,
         "click_approved": click_approved,
         "take_snapshot": take_snapshot,
         "fill": fill,

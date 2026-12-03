@@ -1,4 +1,4 @@
-"""A throwaway CA and a localhost certificate it signs, for the fixture site's https origin.
+"""A throwaway CA and a certificate for the fixture host it signs, for the fixture site's https origin.
 
 A secret is typed only on an https page of its site, so origin A is served over
 TLS. The hosts trust the CA through BROWSER_HOST_TEST_CA_FILE; nothing else does.
@@ -33,8 +33,8 @@ def _name(common_name: str) -> x509.Name:
     return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
 
 
-def issue(directory: Path) -> FixtureTls:
-    """Write a CA and a certificate for localhost and 127.0.0.1 it signs; the chain file carries both."""
+def issue(directory: Path, host: str) -> FixtureTls:
+    """Write a CA and a certificate for host and 127.0.0.1 it signs; the chain file carries both."""
     now = datetime.now(UTC)
     ca_key = ec.generate_private_key(ec.SECP256R1())
     ca = (
@@ -65,7 +65,7 @@ def issue(directory: Path) -> FixtureTls:
     key = ec.generate_private_key(ec.SECP256R1())
     leaf = (
         x509.CertificateBuilder()
-        .subject_name(_name("localhost"))
+        .subject_name(_name(host))
         .issuer_name(ca.subject)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
@@ -73,7 +73,7 @@ def issue(directory: Path) -> FixtureTls:
         .not_valid_after(now + _VALID_FOR)
         .add_extension(
             x509.SubjectAlternativeName(
-                [x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]
+                [x509.DNSName(host), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]
             ),
             critical=False,
         )

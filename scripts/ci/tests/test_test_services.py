@@ -16,6 +16,7 @@ without a Docker daemon. Each test names a defect that shipped:
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import re
@@ -58,6 +59,8 @@ case "$1" in
   exec)
     # psql SELECT-1 existence probe answers "1"; everything else just succeeds.
     case "$*" in *"SELECT 1 FROM pg_database"*) echo 1 ;; esac
+    # What an `exec -i` is fed (the RabbitMQ vhost definitions) is kept for the test to read.
+    [[ "$2" == "-i" ]] && cat >> "$REC/docker.stdin"
     exit 0 ;;
 esac
 exit 0
@@ -242,8 +245,8 @@ def test_prepare_clears_the_other_four_namespaces(tmp_path: Path) -> None:
     log = docker_log(tmp_path)
     assert "flushdb" in log  # Redis stripe
     assert "dropDatabase" in log  # Mongo lane databases
-    assert "delete_vhost r4" in log  # RabbitMQ, before add_vhost
-    assert "add_vhost r4" in log
+    assert "delete_vhost" in log  # RabbitMQ, before the import that makes them again
+    assert "import_definitions" in log
     assert (tmp_path / "curl.log").read_text().count("collections") >= 1  # Chroma
 
 
@@ -260,6 +263,46 @@ def test_the_lane_drops_the_apps_database_and_its_workers_and_no_other_lanes(
     lane = re.compile(found.group(1))
     names = ["gaia_test_r4", "gaia_test_r4_gw0", "gaia_test_r40", "gaia_test_r41_gw0", "GAIA"]
     assert [name for name in names if lane.search(name)] == ["gaia_test_r4", "gaia_test_r4_gw0"]
+
+
+def _provisioned_vhosts(tmp_path: Path) -> dict[str, str]:
+    definitions = json.loads((tmp_path / "docker.stdin").read_text())
+    granted = {grant["vhost"]: grant["user"] for grant in definitions["permissions"]}
+    assert [vhost["name"] for vhost in definitions["vhosts"]] == list(granted)
+    return granted
+
+
+def test_prepare_gives_the_lane_and_each_of_its_workers_their_own_vhost(tmp_path: Path) -> None:
+    # Two browser stacks on one vhost took each other's bot deliveries, so the slice ran serial.
+    proc = run(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
+    assert proc.returncode == 0, proc.stderr
+    workers = [f"r4_gw{n}" for n in range(16)]
+    assert _provisioned_vhosts(tmp_path) == dict.fromkeys(["r4", *workers], "guest")
+    assert "GAIA_RABBITMQ_VHOST_BASE=r4" in (tmp_path / "gaia-test-services-4.env").read_text()
+
+
+def test_perjob_prepare_gives_each_worker_its_own_vhost_beside_the_default(
+    tmp_path: Path,
+) -> None:
+    proc = run(tmp_path, "prepare", RUNNER_NAME="GitHub Actions 1")
+    assert proc.returncode == 0, proc.stderr
+    workers = [f"gaia_test_gw{n}" for n in range(16)]
+    assert _provisioned_vhosts(tmp_path) == dict.fromkeys(workers, "guest")
+    written = (tmp_path / "gaia-test-services-3.env").read_text()
+    assert "GAIA_RABBITMQ_VHOST_BASE=gaia_test" in written
+
+
+@pytest.mark.parametrize("command", [("prepare", "4"), ("reset", "4")])
+def test_the_lane_deletes_its_vhost_and_its_workers_and_no_other_lanes(
+    tmp_path: Path, command: tuple[str, str]
+) -> None:
+    proc = run(tmp_path, *command, RUNNER_NAME="gaia-home-1")
+    assert proc.returncode == 0, proc.stderr
+    found = re.search(r"grep -xE '(.+?)'", docker_log(tmp_path))
+    assert found is not None
+    lane = re.compile(f"^(?:{found.group(1)})$")
+    names = ["r4", "r4_gw0", "r4_gw15", "r40", "r41_gw0", "r4_other", "/", "gaia_test_gw0"]
+    assert [name for name in names if lane.match(name)] == ["r4", "r4_gw0", "r4_gw15"]
 
 
 def test_prepare_fails_when_chroma_cannot_list_its_collections(tmp_path: Path) -> None:

@@ -64,11 +64,11 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 #   * bridge is serial (workers 0): the device-bridge e2e TRUNCATEs a shared
 #     Postgres table, which another xdist worker's fixture would wipe mid-test.
 #   * node: only bridge drives the real `gaia bridge` CLI via tsx.
-#   * browser is serial: each module boots a whole stack (API, two hosts, and the
-#     real bot, gaia-sim serve, which needs node), and the bot is the one consumer
-#     of the lane's outbound queue, as in production, so a second stack on the
-#     same vhost would take its deliveries. 25 min leaves the GitHub VM a slow
-#     boot and a flake-gate rerun. Building Obscura is not in it: ci.yml's
+#   * browser runs 2 workers, each booting a whole stack (API, two hosts, and the
+#     real bot, gaia-sim serve, which needs node). The bot is the one consumer of
+#     its outbound queue, as in production, so each worker's stack is on its own
+#     vhost (test-services.sh provisions one per worker). 25 min leaves the GitHub
+#     VM a slow boot and a flake-gate rerun. Building Obscura is not in it: ci.yml's
 #     obscura-bin job builds it (cold: tens of minutes) and the engine slices
 #     wait on that job.
 SLICES_FILE="$SCRIPT_DIR/lib/test-slices.json"

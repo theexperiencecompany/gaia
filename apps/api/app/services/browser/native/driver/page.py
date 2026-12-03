@@ -16,11 +16,13 @@ import shutil
 import tempfile
 
 from browser_use.browser.events import BrowserConnectedEvent
+from browser_use.browser.session import CDPSession
 from browser_use.browser.views import BrowserStateSummary
 from browser_use.dom.views import EnhancedDOMTreeNode
 from browser_use.filesystem.file_system import FileSystem
 from browser_use.tools.service import Tools
-from cdp_use.cdp.dom.commands import ResolveNodeReturns
+from cdp_use.cdp.dom.commands import DescribeNodeReturns, ResolveNodeReturns
+from cdp_use.cdp.dom.types import Node as DomNode
 from cdp_use.cdp.page.commands import (
     CaptureScreenshotParameters,
     CaptureScreenshotReturns,
@@ -84,6 +86,10 @@ FACTS = """const facts = (e, withDefault = true) => {
 };"""
 #: Facts of the element a CDP Runtime.callFunctionOn runs on.
 _ELEMENT_FACTS_FUNCTION = f"function() {{ {FACTS} return facts(this); }}"
+# The control a <label> stands for (its for= target, else the field inside it); null for anything else.
+_LABEL_CONTROL_FUNCTION = (
+    "function() { return this instanceof HTMLLabelElement ? this.control : null; }"
+)
 # The element with focus, down through open shadow roots and same-origin frames (a
 # cross-origin frame has no contentDocument, so it is the frame). The body reads as null.
 FOCUSED_FACTS_SCRIPT = f"""(() => {{ {FACTS}
@@ -294,6 +300,30 @@ class PageDriver:
         node = await self._session.get_element_by_index(index)
         return await self._facts(node) if node is not None else None
 
+    async def labelled_field(self, index: int) -> int:
+        """Return the number of the field a <label> [index] stands for, when the read numbered it; else index."""
+        node = await self._session.get_element_by_index(index)
+        if node is None:
+            return index
+        cdp, result = await self._call_on(node, _LABEL_CONTROL_FUNCTION, by_value=False)
+        control: RemoteObject = result
+        if "objectId" not in control:
+            return index
+        described: DescribeNodeReturns = await cdp.cdp_client.send.DOM.describeNode(
+            params={"objectId": control["objectId"]}, session_id=cdp.session_id
+        )
+        field_node: DomNode = described["node"]
+        field = field_node["backendNodeId"]
+        numbered = await self._session.get_selector_map()
+        return next(
+            (
+                number
+                for number, candidate in numbered.items()
+                if candidate.backend_node_id == field and candidate.target_id == node.target_id
+            ),
+            index,
+        )
+
     async def elements(self) -> dict[int, PageElement]:
         """Read every numbered element of the latest read off the page, by number."""
         nodes = await self._session.get_selector_map()
@@ -310,6 +340,14 @@ class PageDriver:
         return _PAGE_ELEMENT.validate_python(await self.tab.evaluate(script))
 
     async def _facts(self, node: EnhancedDOMTreeNode) -> PageElement | None:
+        _, result = await self._call_on(node, _ELEMENT_FACTS_FUNCTION, by_value=True)
+        facts: RemoteObject = result
+        return _PAGE_ELEMENT.validate_python(facts.get("value"))
+
+    async def _call_on(
+        self, node: EnhancedDOMTreeNode, function: str, *, by_value: bool
+    ) -> tuple[CDPSession, RemoteObject]:
+        """Run function with node as this, in the node's own frame; return that frame's session and the result."""
         cdp = await self._session.get_or_create_cdp_session(target_id=node.target_id, focus=False)
         resolved: ResolveNodeReturns = await cdp.cdp_client.send.DOM.resolveNode(
             params={"backendNodeId": node.backend_node_id}, session_id=cdp.session_id
@@ -317,14 +355,13 @@ class PageDriver:
         target: RemoteObject = resolved["object"]
         reply: CallFunctionOnReturns = await cdp.cdp_client.send.Runtime.callFunctionOn(
             params={
-                "functionDeclaration": _ELEMENT_FACTS_FUNCTION,
+                "functionDeclaration": function,
                 "objectId": target["objectId"],
-                "returnByValue": True,
+                "returnByValue": by_value,
             },
             session_id=cdp.session_id,
         )
-        facts: RemoteObject = reply["result"]
-        return _PAGE_ELEMENT.validate_python(facts.get("value"))
+        return cdp, reply["result"]
 
     async def act(
         self,

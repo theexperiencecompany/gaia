@@ -56,6 +56,11 @@ export function browserCards(timeline: ToolTimeline): BrowserTaskSnapshot[] {
   return cardData(timeline, BROWSER_CARD_TOOL).filter(isSnapshot);
 }
 
+/** Whether a run's browser is still open: it showed cards and none of them is its result yet. */
+export const browserStillOpen = (
+  cards: readonly BrowserTaskSnapshot[],
+): boolean => cards.length > 0 && cards.every((card) => card.kind !== "result");
+
 const isBlankTab = (url: string | null | undefined): boolean =>
   !url || url.startsWith(BLANK_TAB_PREFIX) || url === NEW_TAB_URL;
 
