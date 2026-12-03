@@ -76,7 +76,7 @@ async def fill(browser: NativeBrowser, goal: str, done_when: str) -> str:
         text_model=build_text_model(browser.ledger),
         run=_context(browser),
     )
-    result = await runner.burst(goal, done_when, None)
+    result = await runner.burst(goal, done_when)
     log.info(
         f"{LogTag.BROWSER} Native Jev burst", stop=result.stop.value, actions=len(result.steps)
     )

@@ -1,14 +1,14 @@
-"""Constants for the Browser-Use browser-automation capability.
+"""Constants for the browser-automation capability.
 
 Single source of truth for the SSE card-event keys, the Redis key namespaces,
-the run's bounds and the copy the agent, the executor and the user read.
+the browser's bounds and the copy the executor and the user read.
 Values a deployment may tune live in settings; values that are part of the
 wire/UI contract live here so backend and frontend cannot drift.
 
-The startup gate ("do you want me to use a browser?") is handled by the shared
-HIL system (browser_task is registered destructive). Mid-run, the agent itself
-decides when a payment, credential, CAPTCHA or irreversible step goes to the
-user, through its handoff actions.
+A final step (a submit, payment, consent, send or delete) goes to the user through
+the shared HIL system: browser_submit is the browser category's one destructive
+tool. A sign-in, code, payment or CAPTCHA the user does themselves goes through
+browser_handoff.
 """
 
 from enum import Enum, StrEnum
@@ -242,7 +242,6 @@ class JevStop(StrEnum):
     STOPPED = "stopped"
     GATEWAY = "gateway"
     LOAD_STALLED = "load_stalled"
-    NAVIGATION_FAILED = "navigation_failed"
     FIELD_UNFOCUSED = "field_unfocused"
     TAB_UNAVAILABLE = "tab_unavailable"
     PAGE_SCRIPT_ERROR = "page_script_error"
