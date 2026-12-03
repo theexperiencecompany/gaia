@@ -41,6 +41,11 @@ def site_of(address: str | None) -> str | None:
     return host.removeprefix(_WWW) if host is not None else None
 
 
+def written_hosts(text: str) -> list[str]:
+    """Return every host a text writes, with or without a scheme, lowercased, in order."""
+    return [match.group(1).lower() for match in _WRITTEN_HOST.finditer(text)]
+
+
 def on_site(host: str, site: str) -> bool:
     """Whether host is site itself or one of its subdomains, never a lookalike (notgithub.com)."""
     return host == site or host.endswith(f".{site}")
@@ -50,9 +55,8 @@ class UserSites:
     """The sites a task named: written in its text, the page it starts on, or a secret's site."""
 
     def __init__(self, task: str, start_url: str | None, secret_sites: Iterable[str]) -> None:
-        written = [match.group(1) for match in _WRITTEN_HOST.finditer(task)]
         self._sites = frozenset(
-            site for site in map(site_of, [*written, start_url, *secret_sites]) if site
+            site for site in map(site_of, [*written_hosts(task), start_url, *secret_sites]) if site
         )
 
     def named(self, url: str | None) -> bool:

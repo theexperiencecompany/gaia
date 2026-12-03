@@ -22,5 +22,16 @@ class BrowserTasksRepository(UserScopedRepository[BrowserTaskDocument, BrowserTa
         """Return a user's finished browser tasks, most recent first."""
         return await self.list_for_user(user_id, sort=[("created_at", -1)], limit=limit)
 
+    async def latest_in_conversation(
+        self, user_id: str, conversation_id: str
+    ) -> BrowserTaskDocument | None:
+        """Return the newest finished browser task of one of the user's chats, or None before its first."""
+        found = await self._find(
+            {"user_id": user_id, "conversation_id": conversation_id},
+            sort=[("created_at", -1)],
+            limit=1,
+        )
+        return found[0] if found else None
+
 
 browser_task_repository = BrowserTasksRepository()

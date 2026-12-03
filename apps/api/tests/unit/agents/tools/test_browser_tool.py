@@ -1,6 +1,7 @@
 """The browser_task tool: the gates, the slot it claims, the job it enqueues, and how its ending comes back."""
 
 from collections.abc import Coroutine
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -18,9 +19,11 @@ from app.constants.browser import (
     BROWSER_JOB_STOPPED_NOTICE,
     BROWSER_JOB_TASK,
     BROWSER_STARTED_ACK,
+    BrowserRunFailure,
     BrowserSessionStatus,
 )
 from app.constants.log_tags import LogTag
+from app.models.browser_task_models import BrowserTaskDocument
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserResultSnapshot, BrowserTaskSecret
 from app.schemas.browser_job import (
@@ -33,11 +36,23 @@ from app.services.browser import job_relay, jobs
 from app.services.browser.job_events import JOB_TERMINAL_FRAME, publish_job_event
 from app.services.browser.job_stop import stop_browser_job
 from app.services.browser.job_teller import end_job
+from app.utils import url_safety
 from app.utils.redis_utils import RedisPoolManager
 from tests.helpers import captured_wide_event
 
 # A job that never runs records its ending in Redis (jobs.record_ending), so each test gets its own fakeredis.
 pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("fake_redis")]
+
+#: What DNS answers here: docs.lab.heygaia.io is a tailnet name (prod's own record), the rest public.
+DNS = {"docs.lab.heygaia.io": "100.126.190.120", "intranet.corp.test": "10.1.2.3"}
+PUBLIC_ADDRESS = "93.184.216.34"
+
+
+@pytest.fixture(autouse=True)
+def _dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Answer every lookup from DNS, a public address otherwise, so no test leaves the machine."""
+    monkeypatch.setattr(url_safety, "_resolve", lambda host, _port: [DNS.get(host, PUBLIC_ADDRESS)])
+
 
 TOOL_CALL_ID = "call-browser-1"
 #: One card a run publishes to its feed.
@@ -169,6 +184,7 @@ def _install(
         coro.close()
         return MagicMock()
 
+    monkeypatch.setattr(tool_mod, "blocked_rerun", AsyncMock(return_value=None))
     monkeypatch.setattr(tool_mod, "claim_conversation_slot", _claim)
     monkeypatch.setattr(tool_mod, "put_job_state", _put_state)
     monkeypatch.setattr(tool_mod, "release_conversation_slot", _release)
@@ -232,6 +248,166 @@ async def test_a_refused_start_url_is_reported_on_the_wide_event_with_its_reason
     assert warning["msg"].startswith(LogTag.BROWSER)
     assert warning["error"] == "refusing to connect to non-public address 169.254.169.254"
     assert event["browser"] == {"operation": "task", "source_category": "ui", "in_background": True}
+
+
+async def test_a_task_naming_a_tailnet_host_is_refused_before_any_job_exists(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: a prod run spent 8 steps hunting for a runbook on a tailnet host the browser could never reach."""
+    recorder = _install(monkeypatch)
+
+    out = await _start(
+        {
+            "task": "Review the runbook at https://docs.lab.heygaia.io/production/runbooks/x "
+            "and report what it says.",
+        },
+        config=HEADLESS_CONFIG,
+    )
+
+    assert out == tool_mod._PRIVATE_TARGET.format(
+        host="docs.lab.heygaia.io", address="100.126.190.120"
+    )
+    assert recorder.claims == []
+    assert recorder.enqueued == []
+
+
+async def test_a_start_url_resolving_to_a_private_network_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorder = _install(monkeypatch)
+
+    async with captured_wide_event() as event:
+        out = await _start(
+            {"task": "read the wiki", "start_url": "https://intranet.corp.test/wiki"},
+            config=UI_CONFIG,
+        )
+
+    assert "intranet.corp.test" in out
+    assert "10.1.2.3" in out
+    assert recorder.enqueued == []
+    assert event["browser"]["refused"] == "private_target"
+    assert event["browser"]["private_host"] == "intranet.corp.test"
+
+
+def _last_run_blocked(
+    monkeypatch: pytest.MonkeyPatch, blocked: BrowserTaskDocument | None
+) -> list[tuple[str, str, str | None]]:
+    """Answer the blocked-rerun check with blocked, recording each question it was asked."""
+    asked: list[tuple[str, str, str | None]] = []
+
+    async def _blocked_rerun(
+        user_id: str, conversation_id: str, start_url: str | None
+    ) -> BrowserTaskDocument | None:
+        asked.append((user_id, conversation_id, start_url))
+        return blocked
+
+    monkeypatch.setattr(tool_mod, "blocked_rerun", _blocked_rerun)
+    return asked
+
+
+BLOCKED_RUN = BrowserTaskDocument(
+    id="run-1",
+    user_id="u1",
+    conversation_id="c1",
+    task="review order 143623",
+    status=BrowserSessionStatus.FAILED,
+    success=False,
+    failure=BrowserRunFailure.HANDOFF_TIMEOUT,
+    start_url="https://admin.shopify.com/store/indiquehair/orders/1",
+    session_id="sess-1",
+    created_at=datetime(2026, 11, 10, 17, 0, tzinfo=UTC),
+)
+
+
+async def test_an_unattended_run_that_would_stop_where_the_last_one_did_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: a todo re-ran the same Shopify run after every unanswered sign-in; it is told once instead."""
+    recorder = _install(monkeypatch)
+    asked = _last_run_blocked(monkeypatch, BLOCKED_RUN)
+
+    async with captured_wide_event() as event:
+        out = await _start(
+            {
+                "task": "Review order 143623 in the indiquehair Shopify admin",
+                "start_url": "https://admin.shopify.com/store/indiquehair/orders/1",
+            },
+            config=HEADLESS_CONFIG,
+        )
+
+    assert asked == [("u1", "c1", "https://admin.shopify.com/store/indiquehair/orders/1")]
+    assert out == tool_mod._BLOCKED_RERUN.format(site="admin.shopify.com")
+    assert recorder.claims == []
+    assert recorder.enqueued == []
+    assert event["browser"]["refused"] == "blocked_rerun"
+    assert event["browser"]["blocked_run_id"] == "run-1"
+
+
+async def test_a_run_the_user_is_present_for_is_never_held_back_by_an_earlier_block(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With the user in the turn a handoff gets answered, which is exactly what changed."""
+    recorder = _install(monkeypatch)
+    asked = _last_run_blocked(monkeypatch, BLOCKED_RUN)
+
+    await _start(
+        {"task": "Review the order", "start_url": "https://admin.shopify.com/store/x/orders/1"},
+        config=UI_CONFIG,
+    )
+
+    assert asked == []
+    assert len(recorder.enqueued) == 1
+
+
+async def test_an_unattended_run_with_nothing_blocking_it_starts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorder = _install(monkeypatch)
+    _last_run_blocked(monkeypatch, None)
+
+    await _start({"task": "Review the order"}, config=HEADLESS_CONFIG)
+
+    assert len(recorder.enqueued) == 1
+
+
+async def test_a_start_page_on_an_origin_the_hosts_may_reach_still_starts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The hermetic stack's fixture site is on loopback; the hosts reach it, so the tool must not refuse it."""
+    recorder = _install(monkeypatch)
+    monkeypatch.setattr(
+        tool_mod.settings,
+        "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
+        frozenset({"https://intranet.corp.test:8443"}),
+    )
+
+    await _start(
+        {"task": "read the wiki", "start_url": "https://intranet.corp.test:8443/wiki"},
+        config=UI_CONFIG,
+    )
+
+    assert len(recorder.enqueued) == 1
+
+
+async def test_a_task_whose_hosts_are_public_or_unresolvable_still_starts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A written name that resolves nowhere (a file name, a typo) is no private target to refuse."""
+    recorder = _install(monkeypatch)
+
+    def _resolve(host: str, _port: int) -> list[str]:
+        if host == "report.pdf":
+            raise OSError("Name or service not known")
+        return [PUBLIC_ADDRESS]
+
+    monkeypatch.setattr(url_safety, "_resolve", _resolve)
+
+    await _start(
+        {"task": "Open github.com and attach report.pdf", "start_url": "https://github.com"},
+        config=UI_CONFIG,
+    )
+
+    assert len(recorder.enqueued) == 1
 
 
 # ---------------------------------------------------------------------------

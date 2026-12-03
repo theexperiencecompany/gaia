@@ -6,16 +6,18 @@ at all. Frames and caption regression coverage lives in test_tasks_frames.py.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-from unittest.mock import AsyncMock
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.constants.browser import BrowserSessionStatus
+from app.constants.browser import BrowserRunFailure, BrowserSessionStatus
 from app.models.browser_task_models import BrowserTaskDocument
 from app.schemas.browser import BrowserResultSnapshot
+from app.services.browser import storage_persistence, tasks
 from app.services.browser.tasks import (
     BrowserTaskRecord,
+    blocked_rerun,
     delete_browser_task,
     list_browser_tasks,
     record_browser_task,
@@ -195,3 +197,146 @@ async def test_list_browser_tasks_uses_the_caller_supplied_limit_and_default(
     await list_browser_tasks("u1")
 
     mock_list.assert_awaited_once_with("u1", limit=20)
+
+
+# ---------------------------------------------------------------------------
+# an unattended run that would stop where the last one did
+# ---------------------------------------------------------------------------
+
+BLOCKED_AT = datetime(2026, 11, 10, 17, 0, tzinfo=UTC)
+SHOPIFY_ORDER = "https://admin.shopify.com/store/indiquehair/orders/7841139654793"
+
+
+class _World:
+    """Hold a chat's newest browser run and the user's saved logins, as the two repositories do."""
+
+    def __init__(self, last: BrowserTaskDocument | None) -> None:
+        self.last = last
+        #: Saved logins by domain: when each was last written.
+        self.logins: dict[str, datetime] = {}
+        self.asked: list[tuple[str, str]] = []
+
+    async def latest_in_conversation(
+        self, user_id: str, conversation_id: str
+    ) -> BrowserTaskDocument | None:
+        self.asked.append((user_id, conversation_id))
+        return self.last
+
+    async def get_for_domain(self, user_id: str, domain: str) -> MagicMock | None:
+        at = self.logins.get(domain)
+        return None if at is None else MagicMock(domain=domain, updated_at=at)
+
+
+def _world(monkeypatch: pytest.MonkeyPatch, last: BrowserTaskDocument | None) -> _World:
+    world = _World(last)
+    monkeypatch.setattr(
+        tasks.browser_task_repository, "latest_in_conversation", world.latest_in_conversation
+    )
+    monkeypatch.setattr(
+        storage_persistence.browser_profile_repository, "get_for_domain", world.get_for_domain
+    )
+    return world
+
+
+def _blocked(**kw: object) -> BrowserTaskDocument:
+    """Return the run a Shopify order todo kept repeating: it stopped on a login nobody finished."""
+    return _doc(
+        status=BrowserSessionStatus.FAILED,
+        success=False,
+        failure=BrowserRunFailure.HANDOFF_TIMEOUT,
+        start_url=SHOPIFY_ORDER,
+        created_at=BLOCKED_AT,
+    ).model_copy(update=kw)
+
+
+@pytest.mark.unit
+async def test_a_run_from_the_page_that_stopped_waiting_on_the_user_is_a_blocked_rerun(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: one account's todos re-ran the same blocked Shopify run dozens of times."""
+    blocked = _blocked()
+    world = _world(monkeypatch, blocked)
+
+    found = await blocked_rerun("u1", "c1", "https://admin.shopify.com/store/indiquehair/orders/1")
+
+    assert found == blocked
+    assert world.asked == [("u1", "c1")]
+
+
+@pytest.mark.unit
+async def test_a_login_saved_after_the_blocked_run_unblocks_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The next run loads the parent domain's login, so one saved there since counts as a change."""
+    world = _world(monkeypatch, _blocked())
+    world.logins["shopify.com"] = BLOCKED_AT + timedelta(hours=2)
+
+    assert await blocked_rerun("u1", "c1", SHOPIFY_ORDER) is None
+
+
+@pytest.mark.unit
+async def test_a_login_saved_before_the_blocked_run_changes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = _world(monkeypatch, _blocked())
+    world.logins["admin.shopify.com"] = BLOCKED_AT - timedelta(minutes=5)
+
+    assert await blocked_rerun("u1", "c1", SHOPIFY_ORDER) is not None
+
+
+@pytest.mark.unit
+async def test_a_run_on_another_site_is_a_different_approach(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _world(monkeypatch, _blocked())
+
+    assert await blocked_rerun("u1", "c1", "https://mail.google.com/") is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "last",
+    [
+        None,
+        _doc(),
+        _doc(status=BrowserSessionStatus.FAILED, success=False, start_url=SHOPIFY_ORDER),
+        _doc(
+            status=BrowserSessionStatus.FAILED,
+            success=False,
+            failure=BrowserRunFailure.GOAL_NOT_ACHIEVED,
+            start_url=SHOPIFY_ORDER,
+        ),
+    ],
+    ids=["no-run-yet", "succeeded", "unknown-failure", "goal-not-achieved"],
+)
+async def test_a_chat_whose_last_run_did_not_stop_waiting_on_the_user_is_not_blocked(
+    monkeypatch: pytest.MonkeyPatch, last: BrowserTaskDocument | None
+) -> None:
+    _world(monkeypatch, last)
+
+    assert await blocked_rerun("u1", "c1", SHOPIFY_ORDER) is None
+
+
+@pytest.mark.unit
+async def test_record_browser_task_keeps_why_it_failed_and_where_it_started(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_create = AsyncMock(return_value=_doc())
+    monkeypatch.setattr("app.services.browser.tasks.browser_task_repository.create", mock_create)
+
+    await record_browser_task(
+        BrowserTaskRecord(
+            user_id="u1",
+            conversation_id="c1",
+            task="review the order",
+            session_id="sess1",
+            start_url=SHOPIFY_ORDER,
+        ),
+        _result(status=BrowserSessionStatus.FAILED, success=False),
+        actions=3,
+        failure=BrowserRunFailure.HANDOFF_TIMEOUT,
+    )
+
+    saved = mock_create.await_args.args[0]
+    assert saved.failure is BrowserRunFailure.HANDOFF_TIMEOUT
+    assert saved.start_url == SHOPIFY_ORDER

@@ -16,12 +16,15 @@ from langchain_core.tools import BaseTool
 import pytest
 
 from app.agents.core.background.executor_channel import decide_drain
+from app.agents.tools import browser_tool
 from app.agents.tools.browser_chat_tools import browser_step_done, stop_browser_task
+from app.config.settings import settings
 from app.constants.agents import AgentTag
 from app.constants.browser import (
     BROWSER_ENGINE_FALLBACK_WITHOUT_STATE_NOTE,
     BROWSER_RUN_SESSION_LOST_SUMMARY,
     BROWSER_TAKEOVER_DONE_NOTE,
+    BrowserRunFailure,
     BrowserSessionStatus,
     EngineSwitchReason,
     HandoffStatus,
@@ -415,6 +418,35 @@ async def test_a_done_that_left_the_user_signed_out_is_asked_again_and_saves_not
     assert [card["status"] for card in handoffs] == ["pending", "completed", "pending", "cancelled"]
     assert world.browser.next_step == 2
     assert saves == []
+
+
+async def test_an_unattended_rerun_of_a_sign_in_nobody_answered_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: a todo's scheduled runs kept starting the same Shopify run after each unanswered sign-in, instead of telling the user once."""
+    monkeypatch.setattr(settings, "BROWSER_USE_HANDOFF_TIMEOUT_SECONDS", 1)
+    first = call("browser_task", {"task": "review order 143623", "start_url": LOGIN_URL}, "b1")
+    again = call(
+        "browser_task", {"task": "check order 143623 again", "start_url": SIGNED_IN_URL}, "b2"
+    )
+
+    async with browser_job_world(STREAM, steps=[SIGN_IN, BOOK_SIGNED_IN]) as world:
+        for model_turns in ([RETRIEVE, first, "Stopped."], [RETRIEVE, again, "Blocked."]):
+            async with executor_graph(model_turns) as graph:
+                run = await run_graph(
+                    graph,
+                    "check the order",
+                    thread_id=CONVERSATION,
+                    user_id=USER,
+                    **_configurable(execution_mode="background"),
+                )
+                await world.settle()
+
+    [recorded] = world.history
+    assert recorded.failure is BrowserRunFailure.HANDOFF_TIMEOUT
+    assert recorded.start_url == LOGIN_URL
+    assert len(world.enqueued) == 1
+    assert run.result_for("browser_task") == browser_tool._BLOCKED_RERUN.format(site="example.test")
 
 
 # ---------------------------------------------------------------------------

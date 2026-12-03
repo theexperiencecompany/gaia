@@ -12,6 +12,7 @@ import asyncio
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import AbstractContextManager, ExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from functools import partial
 import inspect
 import tempfile
@@ -45,9 +46,11 @@ from app.constants.browser import (
     TakeoverKind,
 )
 from app.models.agent_models import InboxEntry
+from app.models.browser_task_models import BrowserTaskDocument
 from app.models.hil_models import HILPreferences
 from app.schemas.browser_job import BrowserJobRequest
 from app.services.browser.exceptions import BrowserSessionGone
+from app.services.browser.tasks import record_browser_task
 from app.services.browser.tools import EngineSwitchFn, TakeoverFn
 from app.services.conversation.work_log import WorkReport
 from app.services.outbound_delivery import OutboundResult
@@ -375,8 +378,29 @@ class JobWorld:
         self.aborted: list[str] = []
         #: Stands in for the login store: each sign-in the job saved.
         self.save_storage_state = AsyncMock()
-        #: Stands in for the task history: each run the job recorded.
-        self.record_browser_task = AsyncMock()
+        #: Each run the job recorded, kept in history as the repository would keep it.
+        self.record_browser_task = AsyncMock(side_effect=record_browser_task)
+        #: Stands in for the browser_tasks collection, oldest first.
+        self.history: list[BrowserTaskDocument] = []
+
+    async def keep_task(self, doc: BrowserTaskDocument) -> BrowserTaskDocument:
+        """Store a finished run as the repository does: with an id and the time it was written."""
+        kept = doc.model_copy(
+            update={"id": f"task-{len(self.history) + 1}", "created_at": datetime.now(UTC)}
+        )
+        self.history.append(kept)
+        return kept
+
+    async def latest_task(self, user_id: str, conversation_id: str) -> BrowserTaskDocument | None:
+        """Return a chat's newest recorded run, as the repository answers it."""
+        return next(
+            (
+                doc
+                for doc in reversed(self.history)
+                if doc.user_id == user_id and doc.conversation_id == conversation_id
+            ),
+            None,
+        )
 
     def frames(self, stream_id: str | None = None) -> list[dict[str, Any]]:
         """Return each frame the job's own stream (or a named one) collected."""
@@ -509,6 +533,13 @@ async def browser_job_world(
         patch("app.services.browser.agent_run.open_jev_client", _unused_jev_client),
         patch("app.services.browser.agent_run.JevPage", _Page),
         patch("app.services.browser.job_runner.record_browser_task", world.record_browser_task),
+        patch("app.services.browser.tasks.browser_task_repository.create", world.keep_task),
+        patch(
+            "app.services.browser.tasks.browser_task_repository.latest_in_conversation",
+            world.latest_task,
+        ),
+        # No login is ever saved for a site in this world.
+        patch("app.services.browser.tasks.saved_login_at", AsyncMock(return_value=None)),
         patch("app.services.browser.job_runner.capture", MagicMock()),
         patch("app.services.browser.agent_run.build_browser_tools", _tools_of(double)),
         patch(

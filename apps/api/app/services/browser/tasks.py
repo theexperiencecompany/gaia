@@ -10,9 +10,12 @@ happened; do not recompute what might not exist.
 
 from dataclasses import dataclass
 
+from app.constants.browser import BROWSER_FAILURES_WAITING_ON_USER, BrowserRunFailure
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.models.browser_task_models import BrowserTaskDocument
 from app.schemas.browser import BrowserResultSnapshot, BrowserTaskFrame, BrowserTaskResponse
+from app.services.browser.storage_persistence import saved_login_at
+from app.utils.sites import host_of, site_of
 
 
 @dataclass(frozen=True)
@@ -28,6 +31,7 @@ class BrowserTaskRecord:
     task: str
     session_id: str
     source: str = ""
+    start_url: str | None = None
 
 
 async def record_browser_task(
@@ -35,6 +39,7 @@ async def record_browser_task(
     result: BrowserResultSnapshot,
     *,
     actions: int,
+    failure: BrowserRunFailure | None = None,
     step_goals: list[str] | None = None,
     step_screenshots: list[str] | None = None,
 ) -> None:
@@ -46,6 +51,8 @@ async def record_browser_task(
             task=record.task,
             status=result.status,
             success=result.success,
+            failure=failure,
+            start_url=record.start_url,
             session_id=record.session_id,
             steps=result.steps,
             actions=actions,
@@ -55,6 +62,26 @@ async def record_browser_task(
             replay_url=result.replay_url,
         )
     )
+
+
+async def blocked_rerun(
+    user_id: str, conversation_id: str, start_url: str | None
+) -> BrowserTaskDocument | None:
+    """Return the chat's last browser run when a run from start_url would stop where it stopped, waiting on the user.
+
+    Something changed when start_url is on another site, or a login the run
+    would load for it was saved after the blocked run ended.
+    """
+    last = await browser_task_repository.latest_in_conversation(user_id, conversation_id)
+    if last is None or last.failure not in BROWSER_FAILURES_WAITING_ON_USER:
+        return None
+    if site_of(last.start_url) != site_of(start_url):
+        return None
+    host = host_of(start_url)
+    saved_at = await saved_login_at(user_id, host) if host is not None else None
+    if saved_at is not None and (last.created_at is None or saved_at > last.created_at):
+        return None
+    return last
 
 
 async def delete_browser_task(user_id: str, task_id: str) -> bool:

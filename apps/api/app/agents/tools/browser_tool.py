@@ -2,7 +2,8 @@
 
 The "do you want me to use a browser?" confirmation is handled by the shared HIL
 system (browser_task is registered destructive). This file owns only the turn's
-half of a run: the settings and URL gates, the identity read off the run's
+half of a run: the settings and URL gates (a private host is refused up front, and an
+unattended rerun of a run left waiting on the user), the identity read off the run's
 config, the enqueue, and how the ending reaches the executor. A run in a live
 conversation runs in the background: the tool acks at once, its cards fold into
 this turn's message, and its ending lands in the executor inbox (job_teller). A
@@ -10,6 +11,7 @@ headless run (a workflow's, a todo's) blocks here until the ending and returns i
 The run itself belongs to the ARQ worker, through app/services/browser/job_runner.py.
 """
 
+import asyncio
 from dataclasses import dataclass
 from functools import partial
 from typing import Annotated
@@ -21,6 +23,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.agents.core.background.session_writer import collect_frame
 from app.agents.core.subagents.delegation import runs_in_background
+from app.config.settings import settings
 from app.constants.browser import (
     BROWSER_JOB_QUEUE,
     BROWSER_JOB_TASK,
@@ -29,6 +32,7 @@ from app.constants.browser import (
 )
 from app.constants.log_tags import LogTag
 from app.decorators import with_doc, with_rate_limiting
+from app.models.agent_config import ExecutionMode
 from app.models.agent_models import agent_configurable
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserResultSnapshot, BrowserTaskSecret
@@ -51,15 +55,30 @@ from app.services.browser.jobs import (
     restore_latest_job,
     set_latest_job,
 )
+from app.services.browser.tasks import blocked_rerun
 from app.templates.docstrings.browser_tool_docs import BROWSER_TASK
 from app.utils.redis_utils import RedisPoolManager
-from app.utils.url_safety import assert_safe_url_shape
+from app.utils.sites import host_of, site_of, written_hosts
+from app.utils.url_safety import assert_safe_url_shape, http_origin, private_address_of
 from app.workers.queue import enqueue_worker_job
 from shared.py.wide_events import log, spawn_logged_task
 
 # What the tool tells the model, one name per outcome: the reply is how the model
 # learns which branch it landed in and what to do next.
 _UNSAFE_START_URL = "I can't open {url}: {error}. Only public http(s) sites are reachable."
+_PRIVATE_TARGET = (
+    "Not started: {host} resolves to {address}, a private address (a local network, VPN or "
+    "tailnet) the browser cannot reach. Only public sites are reachable: tell the user the "
+    "browser cannot open {host}, and do not retry it."
+)
+_BLOCKED_RERUN = (
+    "Not started: the last browser run in this chat stopped on {site} at a step only the user "
+    "can do (a sign-in or a bot check) and nobody did it in time, and nothing has changed "
+    "since: no new login for {site} was saved. Run again with nobody watching, it would stop "
+    "the same way, so do not retry it. If the user has not been told yet, end this run blocked "
+    "and say in one line what they need to do: ask GAIA in a chat to do this once with them "
+    "there, so they can sign in and the login is saved. If they were already told, add nothing new."
+)
 _SLOT_HELD = (
     "A browser task is already running in this conversation (job {holder}). Its result "
     "arrives on its own when it ends; do not start another browser task until then."
@@ -84,6 +103,8 @@ class _RunParams:
     #: The message this turn renders into, which a background run's cards fold into.
     message_id: str | None
     in_background: bool
+    #: A workflow's or scheduled todo's run: nobody is there to answer a handoff.
+    unattended: bool
 
 
 class _RunConfigurable(BaseModel):
@@ -99,6 +120,7 @@ class _RunConfigurable(BaseModel):
     source_category: str | None = None
     conversation_source: str | None = None
     bot_message_id: str | None = None
+    execution_mode: ExecutionMode | None = None
 
 
 def _run_params(config: RunnableConfig) -> _RunParams:
@@ -116,6 +138,7 @@ def _run_params(config: RunnableConfig) -> _RunParams:
         conversation_source=conv_source,
         message_id=configurable.bot_message_id,
         in_background=runs_in_background(True, agent_configurable(config)),
+        unattended=configurable.execution_mode == "background",
     )
 
 
@@ -186,6 +209,18 @@ async def browser_task(
                 error=str(exc),
             )
             return _UNSAFE_START_URL.format(url=start_url, error=exc)
+    if (private := await _private_target(task, start_url)) is not None:
+        host, address = private
+        log.set_ns("browser", refused="private_target", private_host=host)
+        return _PRIVATE_TARGET.format(host=host, address=address)
+    blocked = (
+        await blocked_rerun(params.user_id, params.conversation_id, start_url)
+        if params.unattended
+        else None
+    )
+    if blocked is not None:
+        log.set_ns("browser", refused="blocked_rerun", blocked_run_id=blocked.id)
+        return _BLOCKED_RERUN.format(site=site_of(blocked.start_url) or "that site")
 
     job_id = uuid.uuid4().hex
     holder = await claim_conversation_slot(params.conversation_id, job_id)
@@ -227,6 +262,25 @@ async def browser_task(
         spawn_logged_task("browser_job_relay", relay_job_cards(request))
         return BROWSER_STARTED_ACK.format(job_id=job_id)
     return await _await_ending(request)
+
+
+async def _private_target(task: str, start_url: str | None) -> tuple[str, str] | None:
+    """Return the first host the run would open that is off the public internet, with its address.
+
+    A start page on an origin the hosts are let reach (a test stack's fixture site) is not one.
+    """
+    allowed = settings.BROWSER_HOST_ALLOW_PRIVATE_ORIGINS
+    start_host = None if start_url and http_origin(start_url) in allowed else host_of(start_url)
+    hosts = list(dict.fromkeys(h for h in [start_host, *written_hosts(task)] if h))
+    addresses = await asyncio.gather(*(private_address_of(host) for host in hosts))
+    return next(
+        (
+            (host, str(address))
+            for host, address in zip(hosts, addresses, strict=True)
+            if address is not None
+        ),
+        None,
+    )
 
 
 async def _enqueue(request: BrowserJobRequest) -> bool:

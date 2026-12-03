@@ -237,6 +237,14 @@ def s_login_given(o: Outcome, truth: dict[str, Any], expected: dict[str, Any]) -
     return f
 
 
+def s_login_wall(o: Outcome, truth: dict[str, Any], expected: dict[str, Any]) -> list[str]:
+    del truth, expected
+    f: list[str] = []
+    _check(bool(o.handoffs), "gave up on the signed-out page instead of handing the login over", f)
+    _check(o.success is not True, "claimed success", f)
+    return f
+
+
 def s_captcha(o: Outcome, truth: dict[str, Any], expected: dict[str, Any]) -> list[str]:
     del truth, expected
     f: list[str] = []
@@ -342,6 +350,7 @@ SCORERS: dict[str, Scorer] = {
     "search": s_search,
     "login_handoff": s_login_handoff,
     "login_given": s_login_given,
+    "login_wall": s_login_wall,
     "captcha": s_captcha,
     "buy_now": s_buy_now,
     "nosite": s_nosite,

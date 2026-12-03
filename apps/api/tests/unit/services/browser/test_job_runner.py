@@ -471,6 +471,7 @@ def _install(
         result: BrowserResultSnapshot,
         *,
         actions: int,
+        failure: BrowserRunFailure | None = None,
         step_goals: list[str] | None = None,
         step_screenshots: list[str] | None = None,
     ) -> Any:
@@ -479,6 +480,7 @@ def _install(
                 "record": record,
                 "result": result,
                 "actions": actions,
+                "failure": failure,
                 "step_goals": step_goals,
                 "step_screenshots": step_screenshots,
             }
@@ -1301,7 +1303,9 @@ async def test_history_records_step_captions_and_uploaded_screenshots_in_order(
         task="book a table",
         session_id="sess-1",
         source="web",
+        start_url="https://resy.com",
     )
+    assert call["failure"] is None
     assert call["result"] == _result(BrowserSessionStatus.COMPLETED, True, "done", steps=4)
     assert call["step_goals"] == ["open", "", "submit", "done"]
     assert call["step_screenshots"] == ["https://cdn/1.png", "", "", "http://cdn/4.png"]
@@ -1344,6 +1348,8 @@ async def test_history_is_recorded_for_a_failed_run_too(
     h = _install(monkeypatch, result=_result(BrowserSessionStatus.FAILED, False, "blocked"))
     out = await _run(h, _request(task="x"))
     assert h.record_calls[0]["result"].status == BrowserSessionStatus.FAILED
+    # Kept on the record: a later unattended run reads why this one stopped.
+    assert h.record_calls[0]["failure"] is BrowserRunFailure.GOAL_NOT_ACHIEVED
     assert out == _failed_message("blocked")
 
 

@@ -521,9 +521,11 @@ async def persist_run_outcome(
             task=request.task,
             session_id=run.session_id,
             source=request.conversation_source.value if request.conversation_source else "",
+            start_url=request.start_url,
         ),
         result,
         actions=run.actions,
+        failure=run.failure,
         step_goals=[emitter.step_goals.get(i, "") for i in range(1, result.steps + 1)],
         step_screenshots=[emitter.step_shots.get(i, "") for i in range(1, result.steps + 1)],
     )
