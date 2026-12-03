@@ -202,6 +202,8 @@ describe("HarnessAdapter — plain reply", () => {
         platform: "telegram",
         platformUserId: "dev-user-1",
         channelId: "dev-user-1",
+        // As the Telegram adapter posts a private chat: a DM, its follow rendering to the DM.
+        isDm: true,
         platformMessageId: inbound?.messageId,
       },
     ]);

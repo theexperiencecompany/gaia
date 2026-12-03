@@ -359,6 +359,8 @@ export class HarnessAdapter extends BaseBotAdapter {
         platform: this.platform,
         platformUserId: userId,
         channelId,
+        // A DM's chat is the user's own id, as Telegram's is: its follow renders to the DM.
+        isDm: channelId === userId,
         platformMessageId: inboundMessageId,
         ...(attachments.length > 0
           ? { fileIds: attachments.map((a) => a.fileId), fileData: attachments }
