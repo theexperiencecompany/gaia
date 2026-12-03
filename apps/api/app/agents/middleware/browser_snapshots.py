@@ -14,12 +14,13 @@ browser, which the executor does not carry until then.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
-from typing import TypedDict, cast
+from typing import TypedDict
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import AnyMessage, ToolMessage
 from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.types import Command
+from pydantic import BaseModel, ConfigDict
 
 from app.constants.browser_native import (
     BROWSER_SESSION_TOOLS,
@@ -31,8 +32,17 @@ from app.constants.browser_native import (
 )
 
 
-class _ThreadState(TypedDict, total=False):
+class _ThreadView(BaseModel):
     """The graph-state channels a browser result reads: the thread and the tools bound so far."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    messages: list[AnyMessage] = []
+    selected_tool_ids: list[str] = []
+
+
+class _ThreadWrite(TypedDict, total=False):
+    """What a browser result writes back: the rewritten results, and the tools it binds."""
 
     messages: list[AnyMessage]
     selected_tool_ids: list[str]
@@ -77,12 +87,10 @@ class BrowserSnapshotMiddleware(AgentMiddleware):
             return result
         if request.state is None:
             raise ValueError("A browser tool ran with no graph state to retire older pages from.")
-        state = cast(_ThreadState, request.state)
-        update: dict[str, object] = {
-            "messages": [*retired_snapshots(state.get("messages", [])), result]
-        }
+        state = _ThreadView.model_validate(request.state)
+        update = _ThreadWrite(messages=[*retired_snapshots(state.messages), result])
         if result.name == NativeBrowserTool.OPEN:
-            bound = set(state.get("selected_tool_ids", []))
+            bound = set(state.selected_tool_ids)
             if missing := [tool.value for tool in BROWSER_SESSION_TOOLS if tool not in bound]:
                 update["selected_tool_ids"] = missing
         return Command(update=update)

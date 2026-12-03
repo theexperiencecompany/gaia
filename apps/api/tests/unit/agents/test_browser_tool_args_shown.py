@@ -3,10 +3,11 @@
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from langchain_core.messages import AIMessage, ToolCall, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, ToolCall, ToolMessage
 import pytest
 
 from app.agents.core.subagents.call_record import successful_call_lines
+from app.agents.tools.core.shown_args import shown_tool_args
 from app.constants.browser_native import NativeBrowserTool
 from app.utils.agent_utils import format_tool_call_entry
 
@@ -79,7 +80,7 @@ async def test_the_card_keeps_what_is_not_a_credential() -> None:
 
 @pytest.mark.unit
 def test_the_run_record_carries_no_credential() -> None:
-    messages = [
+    messages: list[AnyMessage] = [
         AIMessage(content="", tool_calls=[_open_call(), _act_call()]),
         ToolMessage(content="ok", tool_call_id="tc-open"),
         ToolMessage(content="ok", tool_call_id="tc-act"),
@@ -90,3 +91,10 @@ def test_the_run_record_carries_no_credential() -> None:
     assert "github.com/login" in recorded
     assert PASSWORD not in recorded
     assert TYPED_PASSWORD not in recorded
+
+
+@pytest.mark.unit
+def test_arguments_that_are_not_the_tools_shape_are_masked_whole() -> None:
+    malformed = {"steps": [{"action": "type", "text": TYPED_PASSWORD}]}
+
+    assert TYPED_PASSWORD not in str(shown_tool_args(NativeBrowserTool.ACT, malformed))

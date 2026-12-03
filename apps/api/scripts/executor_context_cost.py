@@ -23,7 +23,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 
 from langchain_core.messages import AnyMessage, SystemMessage, ToolMessage
 from langchain_core.messages.utils import count_tokens_approximately
@@ -113,6 +113,15 @@ async def _thread_messages(thread_id: str) -> tuple[list[AnyMessage], list[str]]
     return list(snapshot.values["messages"]), list(snapshot.values.get("selected_tool_ids", []))
 
 
+def _ran(result: ToolMessage) -> Callable[[ToolCallRequest], Awaitable[ToolMessage]]:
+    """Stand in for the tool: answer with the result the thread recorded."""
+
+    async def handler(_: ToolCallRequest) -> ToolMessage:
+        return result
+
+    return handler
+
+
 async def _replayed(
     messages: list[AnyMessage], selected: list[str]
 ) -> tuple[list[AnyMessage], list[str]]:
@@ -125,16 +134,13 @@ async def _replayed(
             thread.append(message)
             continue
 
-        async def ran(_: ToolCallRequest, result: ToolMessage = message) -> ToolMessage:
-            return result
-
         request = ToolCallRequest(
             tool_call={"id": message.tool_call_id, "name": str(message.name), "args": {}},
             tool=None,
             state={"messages": list(thread), "selected_tool_ids": list(bound)},
             runtime=BigtoolToolRuntime.from_graph_context({"configurable": {}}),
         )
-        answer = await middleware.awrap_tool_call(request, ran)
+        answer = await middleware.awrap_tool_call(request, _ran(message))
         if not isinstance(answer, Command) or not isinstance(answer.update, dict):
             thread.append(message)
             continue

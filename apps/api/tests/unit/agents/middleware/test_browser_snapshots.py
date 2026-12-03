@@ -10,6 +10,7 @@ from langchain_core.messages import (
     SystemMessage,
     ToolMessage,
 )
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import StateGraph
 from langgraph.prebuilt.tool_node import ToolCallRequest
@@ -142,7 +143,8 @@ def _thread_graph() -> StateGraph:
     """Build a graph on the executor's own State whose one node runs a browser result through the middleware."""
 
     async def tools(state: State) -> Command[str]:
-        call: AIMessage = state["messages"][-1]  # type: ignore[assignment]  # the node runs right after the model's call
+        call = state["messages"][-1]
+        assert isinstance(call, AIMessage)
         name, n = call.tool_calls[0]["name"], int(call.tool_calls[0]["id"].split("-")[1])
         result = _result(f"Did step {n}\n{_page(f'[{n}] page {n}')}", name, n=n)
 
@@ -173,18 +175,16 @@ def _model_call(name: str, n: int) -> AIMessage:
 
 async def test_older_pages_stay_stubbed_in_the_checkpoint_across_runs_and_after_a_fold() -> None:
     graph = _thread_graph().compile(checkpointer=InMemorySaver())
-    config = {"configurable": {"thread_id": "executor_t"}}
+    config: RunnableConfig = {"configurable": {"thread_id": "executor_t"}}
 
     # Two executor runs on one thread, as call_executor makes them in one conversation.
-    await graph.ainvoke(
-        {"messages": [SystemMessage(content="static"), _model_call(NativeBrowserTool.OPEN, 0)]},
-        config,
-    )
-    await graph.ainvoke(
-        {"messages": [HumanMessage(content="next task"), _model_call(NativeBrowserTool.ACT, 1)]},
-        config,
-    )
-    await graph.ainvoke({"messages": [_model_call(NativeBrowserTool.ACT, 2)]}, config)
+    runs: list[list[AnyMessage]] = [
+        [SystemMessage(content="static"), _model_call(NativeBrowserTool.OPEN, 0)],
+        [HumanMessage(content="next task"), _model_call(NativeBrowserTool.ACT, 1)],
+        [_model_call(NativeBrowserTool.ACT, 2)],
+    ]
+    for run in runs:
+        await graph.ainvoke(State(messages=run), config)
     stored = (await graph.aget_state(config)).values
 
     results = [m for m in stored["messages"] if isinstance(m, ToolMessage)]
