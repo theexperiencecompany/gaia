@@ -26,6 +26,7 @@ from app.constants.browser import (
     HandoffStatus,
 )
 from app.constants.chat import SourceCategory
+from app.db.repositories.conversations import conversation_repository
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import (
     BrowserAction,
@@ -152,6 +153,10 @@ def browser(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(jr, "BrowserTaskRunner", _ScriptedBrowser)
     monkeypatch.setattr(jr, "record_browser_task", AsyncMock())
     monkeypatch.setattr(jr, "capture", MagicMock())
+    # A chat the user follows, so nothing besides the cards goes to a chat app.
+    monkeypatch.setattr(
+        conversation_repository, "get_source", AsyncMock(return_value=ConversationSource.WEB)
+    )
 
 
 def _request(**overrides: Any) -> BrowserJobRequest:
