@@ -881,7 +881,7 @@ class TestSettingsKeyIsTheKeyTheGateReads:
 
         prefs = HILPreferences(mode="always_ask", tool_overrides={listed.approval_key: False})
         with patch("app.services.hil.policy.is_tool_destructive", new=AsyncMock(return_value=True)):
-            assert await is_gated(prefs, "ask_question", tool) is False
+            assert await is_gated(prefs, "ask_question", tool, {}) is False
 
     async def test_a_user_mcp_tool_switched_off_in_settings_is_not_gated_under_a_collision_name(
         self,
@@ -909,4 +909,4 @@ class TestSettingsKeyIsTheKeyTheGateReads:
 
         prefs = HILPreferences(mode="always_ask", tool_overrides={listed.approval_key: False})
         with patch("app.services.hil.policy.is_tool_destructive", new=AsyncMock(return_value=True)):
-            assert await is_gated(prefs, live.name, live) is False
+            assert await is_gated(prefs, live.name, live, {}) is False

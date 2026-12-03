@@ -139,7 +139,7 @@ async def decide_ledger_card(
         and decision.outcome is ApprovalOutcome.APPROVED
         and _change(tap.feedback) is None
     ):
-        tool_key = row.tool_key or await resolved_tool_key(user_id, row.tool_name)
+        tool_key = row.tool_key or await resolved_tool_key(user_id, row.tool_name, row.args)
         await set_tool_override(user_id, tool_key, False)
     return decision
 

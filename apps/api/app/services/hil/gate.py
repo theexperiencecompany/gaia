@@ -87,7 +87,7 @@ from app.services.hil.prompts import (
 )
 from app.services.hil.read_only import is_read_only
 from app.services.hil.standing_permissions import permissions_reaching
-from app.services.hil.tool_key import hil_tool_key, mcp_tool_identity
+from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
 from app.services.hil.utils import (
     GatedApproval,
     GatedCall,
@@ -440,7 +440,9 @@ async def _judge(
     # A deny rule is a security input: unreadable, the gate fails closed rather than judging without it.
     configurable: AgentConfigurable = configurable_of(request)
     prefs = await get_hil_preferences(context.user_id)
-    never_auto = hil_tool_key(call.name, mcp_tool_identity(tool)) in prefs.never_auto_tools
+    never_auto = (
+        hil_call_key(call.name, mcp_tool_identity(tool), call.args) in prefs.never_auto_tools
+    )
     try:
         instructions = await get_all_instructions(context.user_id)
     except Exception as e:  # a rule the user saved may cover this call: ask rather than guess

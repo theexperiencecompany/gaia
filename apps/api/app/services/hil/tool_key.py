@@ -6,10 +6,13 @@ exposing the same name never share a rule, and the key survives the GAIA-side
 collision rename (delete_item -> posthog_delete_item).
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Final
 
 from langchain_core.tools import BaseTool
 
+from app.constants.browser_native import NativeBrowserTool
 from app.constants.execute import MCP_SHAPE_SCOPE_PREFIX
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
 
@@ -51,6 +54,26 @@ def hil_tool_key(tool_name: str, mcp_tool: MCPToolIdentity | None) -> str:
     if mcp_tool is None:
         return tool_name
     return mcp_tool_key(mcp_tool)
+
+
+#: Tools whose rules are kept per value of one argument: allowing one browser send never allows a payment.
+ARGUMENT_KEYED_TOOLS: Final[dict[str, str]] = {NativeBrowserTool.SUBMIT: "kind"}
+
+
+def hil_call_key(
+    tool_name: str, mcp_tool: MCPToolIdentity | None, args: Mapping[str, object]
+) -> str:
+    """Return the key one call's rules are read and written under: its tool's, split by an argument where it is keyed.
+
+    Raises ValueError for an argument-keyed call that does not carry its argument.
+    """
+    argument = ARGUMENT_KEYED_TOOLS.get(tool_name)
+    if argument is None:
+        return hil_tool_key(tool_name, mcp_tool)
+    value = args.get(argument)
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{tool_name} call carries no {argument} to key its approval rules by")
+    return f"{tool_name}:{value}"
 
 
 def parse_hil_tool_key(key: str) -> MCPToolIdentity | None:
