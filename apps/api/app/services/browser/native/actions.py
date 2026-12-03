@@ -177,6 +177,14 @@ async def _going_in_circles(browser: NativeBrowser) -> str | None:
     return _circles_said(browser, record.visits[state])
 
 
+def _already_circling(browser: NativeBrowser) -> str | None:
+    """Say the run is going in circles when this run already reached one page state too often."""
+    record = browser.record
+    if record.visits_run != browser.owner.stream_id or not record.visits:
+        return None
+    return _circles_said(browser, max(record.visits.values()))
+
+
 def _circles_said(browser: NativeBrowser, count: int) -> str | None:
     if count < PAGE_STATE_REVISITS:
         return None
@@ -234,10 +242,8 @@ async def _stop_after(
 
 async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[str]:
     """Run steps in order until one fails, the page changes, or one is final or the user's own; say what each did."""
-    record = browser.record
-    if record.visits_run == browser.owner.stream_id and record.visits:
-        if (circling := _circles_said(browser, max(record.visits.values()))) is not None:
-            return [circling]
+    if (circling := _already_circling(browser)) is not None:
+        return [circling]
     lines: list[str] = []
     for position, asked in enumerate(steps, 1):
         step = await _on_its_field(browser, asked)
@@ -270,6 +276,8 @@ async def open_page(browser: NativeBrowser, opening: Navigate) -> list[str]:
     """
     if browser.resume_note is not None and _same_page(await browser.driver.url(), opening.url):
         return [f"1. {ALREADY_ON_PAGE.format(url=opening.url)}"]
+    if (circling := _already_circling(browser)) is not None:
+        return [circling]
     try:
         await _target(browser, opening)
     except _Unrunnable as unrunnable:
@@ -277,7 +285,10 @@ async def open_page(browser: NativeBrowser, opening: Navigate) -> list[str]:
     performed = await _perform(browser, opening, None)
     if performed.failed:
         performed = await _perform(browser, opening, None)
-    return [f"1. {performed.line}"]
+    opened = [f"1. {performed.line}"]
+    if not performed.failed and (circling := await _going_in_circles(browser)) is not None:
+        return [*opened, circling]
+    return opened
 
 
 async def click_approved(browser: NativeBrowser, approval: SubmitApproval) -> str:

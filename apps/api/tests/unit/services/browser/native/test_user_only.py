@@ -299,3 +299,18 @@ async def test_opening_the_page_a_reopened_browser_is_on_keeps_its_fields() -> N
 
     assert lines == [f"1. {ALREADY_ON_PAGE.format(url='https://shop.test/apply')}"]
     assert driver.acted == []
+
+
+async def test_opening_the_same_page_again_and_again_stops_going_in_circles() -> None:
+    """Regression: the real model called browser_open on the form four times in one run."""
+    driver = FakeDriver({}, url="about:blank")
+    driver.moves["navigate"] = "https://shop.test/apply"
+    browser = native_browser(driver)
+    opening = Navigate(action="navigate", url="https://shop.test/apply")
+
+    said = [await open_page(browser, opening) for _ in range(PAGE_STATE_REVISITS + 1)]
+
+    circling = GOING_IN_CIRCLES.format(page=browser.record.task, count=PAGE_STATE_REVISITS)
+    assert said[PAGE_STATE_REVISITS - 1][-1] == circling
+    assert said[-1] == [circling]
+    assert len(driver.acted) == PAGE_STATE_REVISITS
