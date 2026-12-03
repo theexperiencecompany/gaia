@@ -74,7 +74,7 @@ async def test_a_multi_page_application_is_filled_and_sent_only_after_the_user_s
 ) -> None:
     user = await stack.new_user()
     await stack.ask_every_approval(user)
-    dm = await stack.watch(user.telegram_id)
+    dm = stack.watch(user.telegram_id)
     marker = _marker()
     apply = stack.site.url("/apply")
     stack.models.script_executor(
@@ -153,7 +153,7 @@ async def test_the_browser_stays_on_its_page_for_the_next_run_and_a_secret_is_ty
     stack: BrowserStack,
 ) -> None:
     user = await stack.new_user()
-    dm = await stack.watch(user.telegram_id)
+    dm = stack.watch(user.telegram_id)
     first, second = _marker(), _marker()
     login = stack.site.url("/login")
     stack.models.script_executor(
@@ -202,7 +202,7 @@ async def test_jev_fills_a_page_inside_the_executor_loop_and_stops_before_its_su
 ) -> None:
     user = await stack.new_user()
     await stack.ask_every_approval(user)
-    dm = await stack.watch(user.telegram_id)
+    dm = stack.watch(user.telegram_id)
     marker = _marker()
     form = stack.site.url("/form")
     stack.models.script(
@@ -272,7 +272,7 @@ async def test_a_sign_in_is_handed_to_the_user_whose_done_carries_on_in_the_same
 ) -> None:
     """A3: the handoff no longer blocks the run; the user's Done starts the next run on the same browser."""
     user = await stack.new_user()
-    dm = await stack.watch(user.telegram_id)
+    dm = stack.watch(user.telegram_id)
     login, secure = stack.site.url("/login"), stack.site.url("/secure")
     first, second, third = _marker(), _marker(), _marker()
     stack.models.script_executor(
@@ -351,7 +351,7 @@ async def test_a_stop_while_the_browser_waits_on_the_user_closes_it_with_a_stopp
 ) -> None:
     """S10: with the executor ended on its ask, a Stop reached no work and the browser waited on."""
     user = await stack.new_user()
-    dm = await stack.watch(user.telegram_id)
+    dm = stack.watch(user.telegram_id)
     marker = _marker()
     login = stack.site.url("/login")
     stack.models.script_executor(
@@ -390,7 +390,7 @@ async def test_a_browser_paused_while_it_waited_reopens_with_its_form_filled_and
 ) -> None:
     """A browser waiting on the user past its window gives its context back and reopens where it was."""
     user = await stack.new_user()
-    dm = await stack.watch(user.telegram_id)
+    dm = stack.watch(user.telegram_id)
     first, second = _marker(), _marker()
     apply = stack.site.url("/apply")
     question = "Which city should go on the application?"

@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import fakeredis.aioredis
 import pytest
 
@@ -5,6 +7,7 @@ from app.config.settings import settings
 from app.constants.browser import HandoffDecision, HandoffMode, HandoffStatus, SensitiveCategory
 from app.constants.browser_native import HANDOFF_ASKED, NativeHandoffKind
 from app.constants.chat import ConversationSource
+from app.models.conversation_log_models import WorkOutcome
 from app.schemas.browser import BrowserHandoffSnapshot
 from app.services.browser.native import handoff, live
 from app.services.browser.native.handoff import hand_over, handoff_session, settle_handoff
@@ -131,3 +134,34 @@ async def test_a_decision_on_a_handoff_the_browser_no_longer_waits_on_settles_no
     assert await settle_handoff("c1", handoff_id, HandoffDecision.CONTINUE) is None
     assert await settle_handoff("c2", handoff_id, HandoffDecision.CONTINUE) is None
     assert browser.record.handoff is None
+
+
+async def test_a_sign_in_the_user_answers_in_chat_is_saved_for_its_site(shown: _Shown) -> None:
+    """Regression: only the live page's Done settled a hand-off, so a "done" typed in chat saved no login."""
+    browser = await _browser()
+    browser.owner = replace(browser.owner, stream_id="run-1")
+    await hand_over(browser, "Sign in", NativeHandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    await live.after_run("c1", _USER, None, WorkOutcome.DONE, waits_on_user=True)
+
+    # The user's reply starts the next run, whose first call reaches the browser.
+    answered = await live.attached_browser(replace(browser.owner, stream_id="run-2"))
+    assert answered is not None
+    await answered.touch()
+
+    saved = await load_record("c1")
+    assert saved is not None and saved.handoff is None
+    assert saved.host.login_domains == {"shop.test", "accounts.test"}
+
+
+async def test_a_hand_off_is_not_answered_by_the_run_that_asked_it(shown: _Shown) -> None:
+    browser = await _browser()
+    browser.owner = replace(browser.owner, stream_id="run-1")
+    await hand_over(browser, "Sign in", NativeHandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+
+    still_asking = await live.attached_browser(browser.owner)
+    assert still_asking is not None
+    await still_asking.touch()
+
+    saved = await load_record("c1")
+    assert saved is not None and saved.handoff is not None
+    assert saved.host.login_domains == {"shop.test"}

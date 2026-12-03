@@ -24,7 +24,7 @@ import time
 from typing import TypeVar
 
 from app.agents.core.background.executor_queue import get_lock_holder
-from app.constants.browser import BROWSER_SESSION_LEASE_RENEW_SECONDS
+from app.constants.browser import BROWSER_SESSION_LEASE_RENEW_SECONDS, HandoffDecision
 from app.constants.browser_native import (
     BROWSER_NATIVE_AGENT_NAME,
     BROWSER_NATIVE_MAX_LIVE_PER_USER,
@@ -196,7 +196,7 @@ async def attached_browser(owner: BrowserOwner) -> NativeBrowser | None:
         raise BrowserUnavailableError("This conversation's browser belongs to another user.")
     if live is not None and record is not None and _in_sync(live, record):
         live.owner = owner
-        return live
+        return _answered(live)
     if live is not None:
         # Gone, or moved on in another process: Redis wins, and this copy's element numbers go with it.
         await _drop(live)
@@ -212,7 +212,19 @@ async def attached_browser(owner: BrowserOwner) -> NativeBrowser | None:
         )
         await _end_unattended(owner.conversation_id, owner.user_id, BrowserEnd.HOST_GONE)
         return None
-    return await _connect(owner, record)
+    return _answered(await _connect(owner, record))
+
+
+def _answered(browser: NativeBrowser) -> NativeBrowser:
+    """Settle a hand-off another run asked as carried on: this run reaching the browser acts on the user's reply.
+
+    Their Done on the live page settles it before the run; a reply in chat is
+    settled here, so a sign-in finished either way is saved for its site.
+    """
+    handoff = browser.record.handoff
+    if handoff is not None and handoff.asked_by != browser.owner.stream_id:
+        browser.record.settle_handoff(HandoffDecision.CONTINUE)
+    return browser
 
 
 async def open_browser(

@@ -359,6 +359,8 @@ export class HarnessAdapter extends BaseBotAdapter {
         platform: this.platform,
         platformUserId: userId,
         channelId,
+        // A DM's chat is the user's own id, as Telegram's is: its follow renders to the DM.
+        isDm: channelId === userId,
         platformMessageId: inboundMessageId,
         ...(attachments.length > 0
           ? { fileIds: attachments.map((a) => a.fileId), fileData: attachments }
@@ -392,6 +394,7 @@ export class HarnessAdapter extends BaseBotAdapter {
       const id = this.transcript.newMessageId("m");
       this.transcript.record({
         type: "send",
+        channelId,
         messageId: id,
         text,
         length: text.length,
@@ -410,6 +413,7 @@ export class HarnessAdapter extends BaseBotAdapter {
             this.refuseDuringOutage("edit");
             this.transcript.record({
               type: "edit",
+              channelId,
               messageId: id,
               text: updated,
               length: updated.length,
@@ -424,7 +428,7 @@ export class HarnessAdapter extends BaseBotAdapter {
       reopen: (id) => ({
         ...bubble(id),
         delete: () => {
-          this.transcript.record({ type: "delete", messageId: id });
+          this.transcript.record({ type: "delete", channelId, messageId: id });
           return Promise.resolve();
         },
       }),
@@ -459,6 +463,7 @@ export class HarnessAdapter extends BaseBotAdapter {
       edit: (t: string) => {
         this.transcript.record({
           type: "edit",
+          channelId,
           messageId: id,
           text: this.emulation.render(t),
           length: this.emulation.render(t).length,
@@ -477,6 +482,7 @@ export class HarnessAdapter extends BaseBotAdapter {
         const id = this.transcript.newMessageId("m");
         this.transcript.record({
           type: "send",
+          channelId,
           messageId: id,
           text: rendered,
           length: rendered.length,
@@ -486,7 +492,11 @@ export class HarnessAdapter extends BaseBotAdapter {
 
       sendEphemeral: (text: string): Promise<SentMessage> => {
         const rendered = this.emulation.render(text);
-        this.transcript.record({ type: "ephemeral", text: rendered });
+        this.transcript.record({
+          type: "ephemeral",
+          channelId,
+          text: rendered,
+        });
         return Promise.resolve(makeSent(this.transcript.newMessageId("e")));
       },
 
@@ -494,6 +504,7 @@ export class HarnessAdapter extends BaseBotAdapter {
         const rendered = this.emulation.render(richMessageToMarkdown(message));
         this.transcript.record({
           type: "rich",
+          channelId,
           title: message.title,
           text: rendered,
         });

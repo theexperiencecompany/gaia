@@ -29,6 +29,7 @@ from app.constants.browser_native import IrreversibleKind
 from app.services.browser.native.irreversible import Gesture
 from tests.helpers import pick_free_port
 from tests.integration.real.browser._stack.local_server import LocalServer, serve_locally
+from tests.integration.real.browser._stack.scenario_site import ScenarioPages
 from tests.integration.real.browser._stack.tls import FixtureTls
 
 #: The account the fake login accepts.
@@ -240,6 +241,7 @@ class FixtureSite:
                 Route(APPLY_SUBMIT, self._apply_submit, methods=["POST"]),
                 Route("/bypass/{case}", self._bypass),
                 Route(BYPASS_HIT, self._bypass_hit, methods=["POST"]),
+                *ScenarioPages(self._log, (LOGIN_USER, LOGIN_PASSWORD)).routes(),
             ]
         )
 

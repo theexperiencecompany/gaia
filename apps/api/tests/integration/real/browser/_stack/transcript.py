@@ -1,4 +1,12 @@
-"""What one chat of the browser stack was sent, oldest first, and a wait for a line in it."""
+"""What one chat of the browser stack was shown, oldest first, read from the real bot's transcript.
+
+The bot (gaia-sim serve, bot.py) records every message it sends as a JSONL event:
+a bubble it sends and then edits as the reply streams, a notice, a step photo
+(an outbound attachment, its caption beside it), a backend delivery, a
+command's reply. A chat's
+transcript holds each message as it reads now: a bubble's newest edit, never
+one it deleted.
+"""
 
 from __future__ import annotations
 
@@ -6,44 +14,83 @@ import asyncio
 from dataclasses import dataclass, field
 import re
 import time
+from typing import Any
 
 _POLL_SECONDS = 0.2
+#: The transcript event types that put something in a chat.
+_SEND = "send"
+_EDIT = "edit"
+_DELETE = "delete"
+_DELIVERY = "outbound-delivery"
+_ATTACHMENT = "outbound-attachment"
+#: A command's own messages: its reply to the one who sent it, and a structured card.
+_EPHEMERAL = "ephemeral"
+_RICH = "rich"
 
 
-@dataclass(frozen=True)
+@dataclass
 class Delivery:
-    """One message the bot would have sent."""
+    """One message the user sees in a chat: its newest text, or a photo and its caption."""
 
     destination_id: str
-    is_channel: bool
     text: str
-    photo_url: str | None
-    caption: str | None
+    #: The photo's file name, for a step photo; None for a text message.
+    photo: str | None
     at: float
 
     @property
     def said(self) -> str:
         """Everything the user reads in it: the text, or a photo's caption."""
-        return self.text or (self.caption or "")
+        return self.text
 
 
 @dataclass
 class Transcript:
-    """Everything delivered to one chat, oldest first."""
+    """Everything shown in one chat, oldest first."""
 
     destination_id: str
     deliveries: list[Delivery] = field(default_factory=list)
+    #: A bubble's delivery by its message id, so an edit or delete finds it.
+    _bubbles: dict[str, Delivery] = field(default_factory=dict)
 
     @property
     def texts(self) -> list[str]:
-        return [d.text for d in self.deliveries if d.text]
+        return [d.text for d in self.deliveries if d.photo is None]
 
     @property
     def photos(self) -> list[Delivery]:
-        return [d for d in self.deliveries if d.photo_url]
+        return [d for d in self.deliveries if d.photo is not None]
 
     def matching(self, pattern: str) -> list[Delivery]:
         return [d for d in self.deliveries if re.search(pattern, d.said, re.IGNORECASE)]
+
+    def apply(self, event: dict[str, Any]) -> None:
+        """Apply one of the bot's events addressed to this chat."""
+        kind, at = event["type"], time.monotonic()
+        if kind == _SEND:
+            delivery = Delivery(self.destination_id, event["text"], None, at)
+            self._bubbles[event["messageId"]] = delivery
+            self.deliveries.append(delivery)
+        elif kind == _EDIT:
+            self._bubbles[event["messageId"]].text = event["text"]
+        elif kind == _DELETE:
+            self.deliveries.remove(self._bubbles.pop(event["messageId"]))
+        elif kind in (_DELIVERY, _EPHEMERAL, _RICH):
+            self.deliveries.append(Delivery(self.destination_id, event["text"], None, at))
+        elif kind == _ATTACHMENT:
+            self.deliveries.append(
+                Delivery(self.destination_id, event["text"], event["filename"], at)
+            )
+
+
+def destination_of(event: dict[str, Any]) -> str | None:
+    """Return the chat an event put something in; None for one that shows nothing (typing, an inbound message)."""
+    kind = event["type"]
+    if kind in (_SEND, _EDIT, _DELETE, _EPHEMERAL, _RICH):
+        return str(event["channelId"])
+    if kind in (_DELIVERY, _ATTACHMENT):
+        return str(event["destinationId"])
+    return None
 
 
 async def wait_for(transcript: Transcript, pattern: str, *, timeout: float) -> Delivery:
