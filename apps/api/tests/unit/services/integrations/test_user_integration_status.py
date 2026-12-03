@@ -116,9 +116,8 @@ class TestPublishConnected:
 
     async def test_a_connect_tells_open_clients_to_reread_the_integration(self) -> None:
         with (
-            patch(f"{MODULE}.schedule_user_integrations_sync"),
+            _connect_seams(AsyncMock(), AsyncMock()),
             patch(f"{MODULE}.websocket_manager.announce", AsyncMock()) as announce,
-            patch(f"{MODULE}.report_wait_met", AsyncMock()),
         ):
             await publish_connected("user-1", "gmail")
 

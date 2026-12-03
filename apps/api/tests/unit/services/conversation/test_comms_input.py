@@ -3,7 +3,6 @@
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 
 from app.agents.core.interruption import INTERRUPTION_MARKER, INTERRUPTION_SOURCE
-from app.agents.prompts.wait_prompts import wait_met_entry
 from app.constants.conversation import (
     ABSORBED_NOTE,
     BARGE_IN_NOTE,
@@ -11,12 +10,10 @@ from app.constants.conversation import (
     NOTICE_DELIVERED_NOTE,
     REACTION_NOTE,
     SERVER_RESTART_NOTE,
-    WAIT_MET_NOTE,
     WORK_DONE_NOTE,
     WORK_UNFINISHED_NOTE,
     WORKFLOW_RUN_REQUEST,
 )
-from app.constants.waits import WaitCondition
 from app.models.chat_models import ReactionBy
 from app.models.conversation_log_models import (
     Batch,
@@ -236,8 +233,10 @@ def test_a_works_report_and_its_reviews_note_read_as_two_paragraphs() -> None:
 
 def test_a_met_wait_tells_the_model_what_the_user_did_and_how_long_ago_it_asked() -> None:
     [note] = entry_messages(logged(4, wait_met("wm1")))
-    entry = wait_met_entry(WaitCondition.INTEGRATION_CONNECTED, "Gmail", "1h0m")
-    assert note.content == WAIT_MET_NOTE.format(entry=entry)
+    assert note.content.startswith(
+        "[The user just connected Gmail. You asked them to do this 1h0m ago"
+    )
+    assert note.content.endswith("\nThe user did not type a message.]")
 
 
 def test_a_thread_holding_the_stops_own_marker_does_not_say_it_again() -> None:
