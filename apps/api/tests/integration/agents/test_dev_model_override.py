@@ -33,7 +33,6 @@ from app.constants.llm import (
     LLMProviderName,
     ModelUse,
 )
-from app.services.browser.ledger import RunLedger
 from app.services.browser.llm import build_text_model
 
 pytestmark = pytest.mark.integration
@@ -139,7 +138,7 @@ async def test_the_hil_judge_runs_on_the_endpoint_not_its_pinned_model(
 
 
 def test_the_browser_text_model_runs_on_the_endpoint() -> None:
-    text_model = build_text_model(RunLedger())._inner
+    text_model = build_text_model(lambda call: None)._inner
 
     assert isinstance(text_model, BrowserUseChatOpenAI)
     assert text_model.model == _MODEL

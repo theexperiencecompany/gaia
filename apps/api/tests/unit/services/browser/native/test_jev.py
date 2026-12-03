@@ -15,7 +15,7 @@ from app.services.browser.jev.loop import BurstContext, BurstResult, JevStep
 from app.services.browser.jev.page import FinalStepWithheld, PageAction
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.jev.tool import report
-from app.services.browser.ledger import RunLedger
+from app.services.browser.metering import MeterFn
 from app.services.browser.native import jev
 from app.services.browser.native.live import BrowserOwner, NativeBrowser
 from tests.unit.services.browser.native.conftest import FakeDriver, element, native_browser
@@ -70,7 +70,7 @@ class _Seams:
     bursts: list[tuple[str, str]] = field(default_factory=list)
     opened: int = 0
     closed: int = 0
-    ledgers: list[RunLedger] = field(default_factory=list)
+    meters: list[MeterFn] = field(default_factory=list)
     cards: list[_Card] = field(default_factory=list)
     photographed: list[NativeBrowser] = field(default_factory=list)
 
@@ -99,8 +99,8 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> _Seams:
         yield _CLIENT
         seen.closed += 1
 
-    def build_text_model(ledger: RunLedger) -> object:
-        seen.ledgers.append(ledger)
+    def build_text_model(meter: MeterFn) -> object:
+        seen.meters.append(meter)
         return _TEXT_MODEL
 
     def show_step(
@@ -147,8 +147,8 @@ class TestFill:
         assert runner["page"] is driver
         assert runner["client"] is _CLIENT
         assert runner["text_model"] is _TEXT_MODEL
-        assert seams.ledgers == [browser.ledger]
-        assert seams.context.ledger is browser.ledger
+        assert seams.meters == [browser.meter]
+        assert seams.context.meter == browser.meter
         assert seams.context.secrets is browser.secrets
         assert seams.context.stalls is driver.stalls
 

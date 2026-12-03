@@ -13,7 +13,6 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 import json
-from time import perf_counter
 from typing import Protocol
 from urllib.parse import urlsplit
 
@@ -76,11 +75,7 @@ from app.services.browser.jev.secrets import (
     holds_placeholder,
     is_placeholder,
 )
-from app.services.browser.ledger import (
-    CallComponent,
-    ModelCall,
-    RunLedger,
-)
+from app.services.browser.metering import MeterFn, ModelCall
 from app.utils.url_safety import HTTP_SCHEMES
 from shared.py.wide_events import log
 
@@ -120,10 +115,6 @@ _CYCLED: _Ending = (
 _CYCLE_STEPS = 4
 #: Unreachable by construction: decide offers an operation only with its target.
 _NO_TARGET = "Jev chose an operation with no target on this page; nothing was executed."
-
-
-def _elapsed_ms(started: float) -> int:
-    return round((perf_counter() - started) * 1000)
 
 
 class _TextValue(BaseModel):
@@ -248,9 +239,9 @@ class _Burst:
 
 @dataclass(frozen=True)
 class BurstContext:
-    """What every burst shares with the run around it: its ledger, secrets, stopped loads and signals."""
+    """What every burst shares with the run around it: its meter, secrets, stopped loads and signals."""
 
-    ledger: RunLedger
+    meter: MeterFn
     secrets: RunSecrets
     stalls: LoadStalls
     #: Asked between decisions: whether the run must stop, and whether the user sent a message.
@@ -272,7 +263,7 @@ class JevRunner:
         self._page = page
         self._client = client
         self._text_model = text_model
-        self._ledger = run.ledger
+        self._meter = run.meter
         self._secrets = run.secrets
         self._stalls = run.stalls
         self._should_stop = run.should_stop
@@ -345,9 +336,8 @@ class JevRunner:
 
     async def _decide(self, state: _Burst) -> Decision:
         state.decisions += 1
-        started = perf_counter()
         decision = await decide(self._client, self._situation(state))
-        self._record_call(decision.evaluation, _elapsed_ms(started))
+        self._record_call(decision.evaluation)
         return decision
 
     async def _execute(self, state: _Burst, decision: Decision) -> _Ending | None:
@@ -485,19 +475,17 @@ class JevRunner:
 
     async def _option_for(self, state: _Burst, dropdown: PageAction) -> PageAction:
         """Return the chosen dropdown set to the option the goal asks for."""
-        started = perf_counter()
         option, evaluation = await choose_option(self._client, self._situation(state), dropdown)
-        self._record_call(evaluation, _elapsed_ms(started))
+        self._record_call(evaluation)
         return option
 
     async def _value_for(self, state: _Burst, action: PageAction) -> tuple[str, str] | None:
         """Return what to type into action, as (shown, typed); None when the goal gives no value."""
         situation = self._situation(state)
-        started = perf_counter()
         choice, evaluation = await choose_value(
             self._client, situation, action, self._secrets.names
         )
-        self._record_call(evaluation, _elapsed_ms(started))
+        self._record_call(evaluation)
         if choice == NONE_VALUE:
             return None
         if is_placeholder(choice):
@@ -560,14 +548,11 @@ class JevRunner:
             left=frozenset(state.left),
         )
 
-    def _record_call(self, evaluation: JevEvaluation, latency_ms: int) -> None:
+    def _record_call(self, evaluation: JevEvaluation) -> None:
         usage = evaluation.usage
-        self._ledger.add(
+        self._meter(
             ModelCall(
-                component=CallComponent.JEV,
-                provider=evaluation.provider,
                 model=self._client.model,
-                latency_ms=latency_ms,
                 input_tokens=usage.input_tokens if usage else 0,
                 output_tokens=usage.output_tokens if usage else 0,
                 cost_usd=evaluation.gateway_cost_usd,

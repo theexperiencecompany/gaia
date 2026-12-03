@@ -1,13 +1,12 @@
 """The browser's own chat model: Jev's tiny text model, which also reads pages for the executor.
 
 A Browser-Use chat model (OpenAI wire, which OpenRouter and the dev endpoint
-both speak), and every call it makes is recorded into the browser's ledger.
+both speak), and every call it makes is metered as it lands.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from time import perf_counter
 from typing import TypeVar, overload
 import uuid
 
@@ -34,7 +33,7 @@ from app.constants.llm import (
 )
 from app.services.browser.exceptions import BrowserUnavailableError
 from app.services.browser.hedge import first_answer
-from app.services.browser.ledger import CallComponent, ModelCall, RunLedger
+from app.services.browser.metering import MeterFn, ModelCall
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -47,7 +46,7 @@ _TEXT_REASONING = ReasoningLevel.LIGHT
 
 
 class MeteredChatModel:
-    """A Browser-Use chat model that hedges its slow tail and records each call into the run ledger.
+    """A Browser-Use chat model that hedges its slow tail and meters each call.
 
     A call not answered within hedge_after seconds gets an identical second
     request, and the first answer wins: a provider's occasional multi-minute
@@ -57,12 +56,9 @@ class MeteredChatModel:
 
     _verified_api_keys = True
 
-    def __init__(
-        self, inner: BaseChatModel, ledger: RunLedger, component: CallComponent, hedge_after: float
-    ) -> None:
+    def __init__(self, inner: BaseChatModel, meter: MeterFn, hedge_after: float) -> None:
         self._inner = inner
-        self._ledger = ledger
-        self._component = component
+        self._meter = meter
         self._hedge_after = hedge_after
         self.model = inner.model
 
@@ -96,23 +92,19 @@ class MeteredChatModel:
     async def ainvoke(
         self, messages: list[BaseMessage], output_format: type[T] | None = None, **kwargs: object
     ) -> ChatInvokeCompletion[T] | ChatInvokeCompletion[str]:
-        started = perf_counter()
         result = await first_answer(
             lambda: self._inner.ainvoke(messages, output_format, **kwargs),
             hedge_after=self._hedge_after,
             deadline=BROWSER_MODEL_LLM_TIMEOUT_SECONDS,
-            on_late=lambda late: self._record(started, late.usage),
+            on_late=lambda late: self._record(late.usage),
         )
-        self._record(started, result.usage)
+        self._record(result.usage)
         return result
 
-    def _record(self, started: float, usage: ChatInvokeUsage | None) -> None:
-        self._ledger.add(
+    def _record(self, usage: ChatInvokeUsage | None) -> None:
+        self._meter(
             ModelCall(
-                component=self._component,
-                provider=self._inner.provider,
                 model=self._inner.model,
-                latency_ms=round((perf_counter() - started) * 1000),
                 input_tokens=usage.prompt_tokens if usage else 0,
                 output_tokens=usage.completion_tokens if usage else 0,
                 cached_tokens=(usage.prompt_cached_tokens or 0) if usage else 0,
@@ -150,7 +142,7 @@ def _lane_headers(base_url: str) -> dict[str, str]:
     return {**DEV_LLM_BROWSER_HEADERS, **session_headers(base_url, uuid.uuid4().hex)}
 
 
-def build_text_model(ledger: RunLedger) -> MeteredChatModel:
+def build_text_model(meter: MeterFn) -> MeteredChatModel:
     """Return Jev's text helper: the forced dev lane's endpoint, else BROWSER_USE_JEV_TEXT_MODEL over OpenRouter."""
     if custom_lane_forced():
         endpoint = custom_endpoint()
@@ -173,4 +165,4 @@ def build_text_model(ledger: RunLedger) -> MeteredChatModel:
             max_completion_tokens=_TEXT_MAX_COMPLETION_TOKENS,
             reasoning_effort=OPENROUTER_REASONING_EFFORT[_TEXT_REASONING],
         )
-    return MeteredChatModel(model, ledger, CallComponent.TEXT, JEV_TEXT_HEDGE_SECONDS)
+    return MeteredChatModel(model, meter, JEV_TEXT_HEDGE_SECONDS)

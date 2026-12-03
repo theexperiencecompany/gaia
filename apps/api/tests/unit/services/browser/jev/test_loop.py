@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 import itertools
 import json
@@ -55,11 +55,7 @@ from app.services.browser.jev.page import (
     TabUnavailable,
 )
 from app.services.browser.jev.secrets import RunSecrets
-from app.services.browser.ledger import (
-    CallComponent,
-    ModelCall,
-    RunLedger,
-)
+from app.services.browser.metering import ModelCall
 from tests.helpers import captured_wide_event
 from tests.unit.services.browser.jev.conftest import (
     BUTTON,
@@ -184,7 +180,7 @@ class _TextModel:
 class _Run:
     runner: JevRunner
     jev: _Jev
-    ledger: RunLedger
+    metered: list[ModelCall]
 
     async def burst(self, goal: str = "go next", done_when: str = "next is open") -> BurstResult:
         return await self.runner.burst(goal, done_when)
@@ -219,28 +215,21 @@ def _run(
     monkeypatch.setattr(loop_mod, "decide", jev.decide)
     monkeypatch.setattr(loop_mod, "choose_value", jev.choose_value)
     monkeypatch.setattr(loop_mod, "choose_option", jev.choose_option)
-    ledger = RunLedger()
+    metered: list[ModelCall] = []
     around = around or _Around()
     runner = JevRunner(
         page=page,
         client=MagicMock(model="jev"),
         text_model=text_model or _TextModel(),
         run=BurstContext(
-            ledger=ledger,
+            meter=metered.append,
             secrets=secrets or RunSecrets({}),
             stalls=around.stalls,
             should_stop=around.should_stop,
             user_waiting=around.user_waiting,
         ),
     )
-    return _Run(runner, jev, ledger)
-
-
-@pytest.fixture(autouse=True)
-def _clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Advance the loop's clock one second per reading, so every measured call takes 1000 ms."""
-    ticks: Iterator[float] = itertools.count(0.0, 1.0)
-    monkeypatch.setattr(loop_mod, "perf_counter", lambda: next(ticks))
+    return _Run(runner, jev, metered)
 
 
 def _pages(*urls: str) -> list[PageState]:
@@ -566,7 +555,6 @@ async def test_a_burst_sets_a_dropdown_and_types_what_each_field_takes(
     assert run.jev.optioned == [
         (run.runner._client, "https://site.test/a", "sign up as the first programmer", [], MASKED)
     ]
-    assert {call.latency_ms for call in run.ledger.calls} == {1000}
     assert asked == {
         "goal": "sign up as the first programmer",
         "field": describe_field(FIELD),
@@ -807,7 +795,7 @@ async def test_no_secret_reaches_jev_or_the_text_model_and_a_masked_address_stil
         client=jev,
         text_model=text_model,
         run=BurstContext(
-            ledger=RunLedger(),
+            meter=lambda call: None,
             secrets=_secrets(),
             stalls=_Stalls(),
             should_stop=_flag(False),
@@ -1106,7 +1094,7 @@ async def test_a_click_that_opens_a_tab_continues_on_that_tab(
     assert result.steps[0].page_changed is True
 
 
-async def test_every_jev_call_lands_in_the_run_ledger(
+async def test_every_jev_call_is_metered_as_it_lands(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     pay = PageAction(id="e1", node=1, kind="click", label=f"Pay {SECRET}", role="button")
@@ -1129,9 +1117,9 @@ async def test_every_jev_call_lands_in_the_run_ledger(
 
     await run.burst()
 
-    assert run.ledger.calls == [
-        ModelCall(CallComponent.JEV, "vercel", "jev", 1000, 12, 3, 0.002),
-        ModelCall(CallComponent.JEV, "openrouter", "jev", 1000, 0, 0, None),
-        ModelCall(CallComponent.JEV, "openrouter", "jev", 1000, 0, 0, None),
-        ModelCall(CallComponent.JEV, "openrouter", "jev", 1000, 0, 0, None),
+    assert run.metered == [
+        ModelCall("jev", 12, 3, 0.002),
+        ModelCall("jev", 0, 0, None),
+        ModelCall("jev", 0, 0, None),
+        ModelCall("jev", 0, 0, None),
     ]

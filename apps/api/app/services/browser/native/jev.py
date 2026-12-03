@@ -55,7 +55,7 @@ def _context(browser: NativeBrowser) -> BurstContext:
         return await inbox.count() > 0
 
     return BurstContext(
-        ledger=browser.ledger,
+        meter=browser.meter,
         secrets=browser.secrets,
         stalls=browser.driver.stalls,
         should_stop=stop_asked,
@@ -73,7 +73,7 @@ async def fill(browser: NativeBrowser, goal: str, done_when: str) -> str:
     runner = JevRunner(
         page=browser.driver.jev_page(_withhold(browser)),
         client=browser.jev_client,
-        text_model=build_text_model(browser.ledger),
+        text_model=build_text_model(browser.meter),
         run=_context(browser),
     )
     result = await runner.burst(goal, done_when)

@@ -1,8 +1,28 @@
 """Charge one browser model call to the user's budget the moment it lands."""
 
-from app.services.browser.ledger import ModelCall
+from collections.abc import Callable
+from dataclasses import dataclass
+
 from app.services.llm_metering import LLMCallContext, TokenUsage, record_llm_call
 from app.utils.background_tasks import spawn_background_task
+
+
+@dataclass(frozen=True)
+class ModelCall:
+    """One model call a browser made, as its spend is metered."""
+
+    model: str
+    #: The whole prompt, cached tokens included.
+    input_tokens: int
+    output_tokens: int
+    #: What the provider reported the call cost; None when it reports nothing.
+    cost_usd: float | None = None
+    #: The part of the prompt the provider served from its cache, billed at its cached rate.
+    cached_tokens: int = 0
+
+
+#: Told of each model call as it lands, so spend is metered while the browser is still working.
+MeterFn = Callable[[ModelCall], None]
 
 
 def meter_call(

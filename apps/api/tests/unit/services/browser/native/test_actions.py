@@ -103,7 +103,7 @@ async def test_an_approved_final_click_runs(shown: list[_Shown]) -> None:
     ]
 
 
-async def test_a_step_shows_its_card_and_is_recorded_in_the_ledger(shown: list[_Shown]) -> None:
+async def test_a_step_shows_its_card_with_its_page_and_photo(shown: list[_Shown]) -> None:
     driver = FakeDriver({1: _NAME})
     driver.moves["input"] = "https://shop.test/cart?typed"
     browser = native_browser(driver)

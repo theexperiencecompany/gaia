@@ -6,8 +6,7 @@ from collections.abc import Coroutine
 import pytest
 
 from app.services.browser import metering
-from app.services.browser.ledger import CallComponent, ModelCall
-from app.services.browser.metering import meter_call
+from app.services.browser.metering import ModelCall, meter_call
 from app.services.llm_metering import LLMCallContext, TokenUsage
 
 pytestmark = pytest.mark.unit
@@ -33,10 +32,7 @@ async def test_a_call_is_charged_to_the_user_in_the_background(
     monkeypatch.setattr(metering, "record_llm_call", record_llm_call)
     monkeypatch.setattr(metering, "spawn_background_task", spawn_background_task)
     call = ModelCall(
-        component=next(iter(CallComponent)),
-        provider="openrouter",
         model="google/gemini-3-flash",
-        latency_ms=420,
         input_tokens=1200,
         output_tokens=80,
         cost_usd=0.0031,

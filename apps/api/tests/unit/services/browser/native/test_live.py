@@ -9,7 +9,7 @@ from app.constants.browser import BrowserEngine, EngineFailure
 from app.constants.browser_native import BROWSER_NATIVE_AGENT_NAME
 from app.schemas.browser import BrowserTaskSecret
 from app.services.browser.exceptions import BrowserUnavailableError
-from app.services.browser.ledger import CallComponent, ModelCall
+from app.services.browser.metering import ModelCall
 from app.services.browser.native import live
 from app.services.browser.native.driver import PageDriver
 from app.services.browser.native.live import (
@@ -254,15 +254,8 @@ def test_each_step_card_takes_the_next_index() -> None:
 def test_a_model_call_is_metered_to_the_owner_and_run_as_it_lands(host: _Host) -> None:
     owner = BrowserOwner(user_id="u1", conversation_id="c1", root_request_id="req-1")
     browser = native_browser(owner=owner)
-    call = ModelCall(
-        component=CallComponent.JEV,
-        provider="openrouter",
-        model="m",
-        latency_ms=1,
-        input_tokens=10,
-        output_tokens=2,
-    )
-    browser.ledger.add(call)
+    call = ModelCall(model="m", input_tokens=10, output_tokens=2)
+    browser.meter(call)
     assert host.metered == [
         (
             call,

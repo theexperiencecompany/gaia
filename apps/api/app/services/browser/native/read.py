@@ -15,7 +15,7 @@ async def read_page(browser: NativeBrowser, query: str) -> str:
         _EXTRACT,
         {"query": query, "extract_links": False, "start_from_char": 0},
         None,
-        reader=build_text_model(browser.ledger),
+        reader=build_text_model(browser.meter),
     )
     if outcome.error:
         return PAGE_NOT_READ.format(error=browser.secrets.mask(outcome.error))

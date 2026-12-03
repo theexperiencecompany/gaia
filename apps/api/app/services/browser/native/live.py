@@ -27,8 +27,7 @@ from app.services.browser import host_client
 from app.services.browser.exceptions import BrowserSessionGone, BrowserUnavailableError
 from app.services.browser.jev.gateway import JevDecider
 from app.services.browser.jev.secrets import RunSecrets
-from app.services.browser.ledger import ModelCall, RunLedger
-from app.services.browser.metering import meter_call
+from app.services.browser.metering import ModelCall, meter_call
 from app.services.browser.native.driver import PageDriver
 from app.services.browser.native.store import (
     NativeBrowserRecord,
@@ -69,7 +68,6 @@ class NativeBrowser:
     record: NativeBrowserRecord
     driver: PageDriver
     secrets: RunSecrets = field(default_factory=lambda: RunSecrets({}))
-    ledger: RunLedger = field(default_factory=RunLedger)
     #: Serialises the tool calls on this browser: a parallel call never acts on another's page.
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     #: Whether this process has taken a snapshot, so element numbers mean something here.
@@ -81,10 +79,8 @@ class NativeBrowser:
     #: What the browser opens lazily (Jev's decisions client) is closed with.
     scope: AsyncExitStack = field(default_factory=AsyncExitStack)
 
-    def __post_init__(self) -> None:
-        self.ledger.on_call = self._meter
-
-    def _meter(self, call: ModelCall) -> None:
+    def meter(self, call: ModelCall) -> None:
+        """Charge one of the browser's own model calls (Jev, page reads) to its owner."""
         meter_call(
             call,
             user_id=self.owner.user_id,
