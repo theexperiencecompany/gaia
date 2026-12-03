@@ -689,7 +689,6 @@ async def test_a_message_absorbed_into_the_attempt_joins_what_the_approval_judge
         ((finished("f1", "t1"),), False),
         ((finished("f1", "t1"), user("u2")), True),
         ((fired("w1"),), True),
-        ((wait_met("c1"),), True),
     ],
 )
 def test_only_an_attempt_answering_a_request_may_start_work(
@@ -697,6 +696,11 @@ def test_only_an_attempt_answering_a_request_may_start_work(
 ) -> None:
     attempt = batch(*(logged(seq, entry) for seq, entry in enumerate(waking, start=1)))
     assert step_turn_ref(claim("c"), attempt)["asked"] is asked
+
+
+def test_a_met_wait_is_a_request_that_may_start_work() -> None:
+    attempt = batch(logged(1, wait_met("m1")))
+    assert step_turn_ref(claim("c"), attempt)["asked"] is True
 
 
 async def test_input_absorbed_past_a_stop_never_reaches_the_model(conversation_id: str) -> None:
