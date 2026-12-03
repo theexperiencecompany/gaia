@@ -38,6 +38,11 @@ jobs:
       # bucket these runners don't have. The suite never reads postmarks.
       SEED_POSTMARKS: "0"
       SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
+      # Dodo test mode, the same code path as production. The payment tests are
+      # tagged `payments` and skip when the key is absent (forks).
+      DODO_PAYMENTS_API_KEY: ${{ secrets.DODO_PAYMENTS_API_KEY }}
+      DODO_PAYMENTS_BASE_URL: ${{ vars.DODO_BASE_URL || 'https://test.dodopayments.com/' }}
+      DODO_BASE_URL: ${{ vars.DODO_BASE_URL || 'https://test.dodopayments.com/' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,6 +78,15 @@ jobs:
           OUT_DIR: ${{ env.SIM_STACK_LOGS }}
         run: bash scripts/ci/sim-stack.sh up
 
+      # The catalogue lives in Mongo. Reading the real test-mode prices needs
+      # the key; without it the payment tests stay excluded below.
+      - name: Seed the Dodo test plans
+        if: env.DODO_PAYMENTS_API_KEY != ''
+        working-directory: apps/api
+        env:
+          MONGO_DB: ${{ env.E2E_MONGO_URI }}
+        run: uv run --frozen --no-sync python scripts/seed_dev_plans.py
+
       # `verdict.py check` turns a failed run into the lane's verdict, with each
       # failed test at its own file and line, then exits with the run's code.
       - name: Run e2e
@@ -85,7 +99,7 @@ jobs:
         # The 32-test screen family runs in its own sharded merge-queue lane
         # (web-e2e-screen, for the same cost reason it always had); this lane
         # keeps the fast deterministic gate on every PR.
-        run: pnpm exec e2e run --exclude-tag screen --strict-cache --reporter list,junit
+        run: pnpm exec e2e run --exclude-tag "screen${{ secrets.DODO_PAYMENTS_API_KEY && '' || ',payments' }}" --strict-cache --reporter list,junit
 
       - name: Upload the report
         if: ${{ !cancelled() }}

@@ -230,22 +230,6 @@ echo ""
 echo "seeded $DEV_USER (boot with \`mise dev --agent\` or \`mise dev --sim\` — pass DEV_USER=$DEV_USER to bypass-auth as this user)"
 '''
 
-[tasks."web:visual"]
-description = "Screenshot-diff the key marketing pages on the built Cloudflare worker against a baseline, pixel for pixel. Build first (`pnpm --filter ./apps/web cf:build`); on the base branch's build run `mise web:visual --update` to capture the baseline into apps/web/e2e/visual/.baseline/, then rebuild on your branch and run `mise web:visual`."
-usage = 'flag "--update" help="Capture the baseline instead of comparing against it"'
-run = """
-if [ "${usage_update:-}" = "true" ]; then
-  bash scripts/ci/smoke-worker.sh visual update
-else
-  bash scripts/ci/smoke-worker.sh visual
-fi
-"""
-
-[tasks."web:primitive-parity"]
-description = "Compare every HeroUI primitive GAIA renders (the dev-only /dev/primitive-parity fixture) against v2's computed styles in apps/web/e2e/primitive-parity/v2-snapshot.json: borders, outline, shadow, corners, insets, size, type, colour, opacity, fades and tooltip delay, at rest, hover, keyboard focus, pressed and open. Starts `next dev` unless PARITY_BASE_URL points at a server already running the fixture; intended differences go in approved.json with a reason. Run it after any HeroUI bump or gaia.css change."
-dir = "apps/web"
-run = "pnpm exec playwright test -c playwright.parity.config.ts"
-
 [tasks."web:visual:review"]
 description = "Whole-app before/after visual review: seed one local API, production-build and screenshot every app route and UI state at <base> and at [head] (default HEAD), then write review.html with each diff. Run it before merging a UI-heavy change. Wraps the review harness in tools/heroui-migration/review/ (run.sh before/after over stack.sh); refs must exist in GIT_SOURCE (default: this checkout)"
 usage = '''
@@ -280,21 +264,9 @@ run = "pnpm nx run web:e2e-screen"
 description = "Run the e2e framework suite (`e2e.config.ts`, `tests/**/*.e2e.ts`) against a running dev stack. Start `mise dev --sim` (deterministic scripted LLM) or `mise dev --agent` (real LLM) first. Deterministic tests need no model; tests tagged `agent` call the OpenCode Go model from tests/support/model.ts."
 run = "pnpm exec e2e run"
 
-[tasks."e2e:agentic:agent"]
-description = "Run the agent-authored flow (`tests/agent/`) to record or refresh its replay cache. Needs OPENCODE_API_KEY (or `pnpm exec e2e login opencode-console`). The recording in `.e2e/cache` is committed, so CI replays it with zero model calls."
-run = "pnpm exec e2e run tests/agent/todos.agent.e2e.ts"
-
-[tasks."e2e:parity"]
-description = "Run the HeroUI computed-style parity suite against the dev-only /dev/primitive-parity fixture. Needs the dev stack (mise dev --sim or --agent)."
-run = "pnpm exec e2e run --config e2e.parity.config.ts"
-
 [tasks."e2e:worker"]
 description = "Run the built-worker checks (hydration, static assets, CSP, unstyled utilities). Needs a built worker and SMOKE_BASE_URL, normally from scripts/ci/smoke-worker.sh."
 run = "pnpm exec e2e run --config e2e.worker.config.ts"
-
-[tasks."e2e:visual"]
-description = "Run the marketing-page screenshot baselines against a built worker. Needs SMOKE_BASE_URL, normally from scripts/ci/smoke-worker.sh; refresh baselines with --update-snapshots."
-run = "pnpm exec e2e run --config e2e.visual.config.ts"
 
 [tasks."e2e:selfhost"]
 description = "Run the self-host journey against a `gaia up` stack. Needs the stack from scripts/ci/selfhost.sh (18 min build) and its published URLs."

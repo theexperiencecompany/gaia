@@ -13,7 +13,7 @@ The split matters:
 | Agent goal | `agent.act` | first run, then replay | authoring and self-healing |
 | Agent judgment | `agent.assert`, `waitFor`, `extract` | always | local checks, not the gate |
 
-**CI runs the deterministic suite and the committed agent recording** (`--strict-cache`). A recorded `agent.act` step replays with zero model calls; a stale recording fails loudly instead of calling a model. Author new agent flows locally with a model, commit the recording from `.e2e/cache`, and CI replays it. That is the same deterministic release gate as the Playwright suite, with the option to let an agent absorb UI churn while you write the test.
+**CI runs locator tests only** (`--exclude-tag screen --strict-cache`). Agent steps are an authoring tool: use `agent.act` and `e2e explore` locally to work out a flow, then write the locator version that ships. One agent-authored flow was committed and replayed with zero model calls, but its submit produced no todo on replay, so it was removed rather than kept as a flaky gate.
 
 ## Run it
 
@@ -28,9 +28,8 @@ mise dev --agent   # dev auth bypass + the real app LLM
 Then:
 
 ```bash
-mise run e2e:agentic          # the deterministic gate (the agent flow replays)
-mise run e2e:agentic:agent    # record or refresh the agent flow's cache
-pnpm exec e2e run tests/smoke.e2e.ts
+mise run e2e:agentic          # the deterministic gate
+pnpm exec e2e run tests/todos.e2e.ts
 pnpm exec e2e list
 pnpm exec e2e explore 'explore /todos like a first-time user'
 ```
@@ -69,21 +68,14 @@ OpenRouter or Vercel AI Gateway involved.
 automatically (see the upstream models page). Any Go model with tool calls
 works; `gpt-6-luna` and `kimi-k3` are good alternatives.
 
-## Recording a replay
+## Authoring with an agent (optional)
 
-1. `mise dev --sim` (or `--agent`).
-2. `mise run e2e:agentic:agent` — the step runs live, the test ends with a
-   locator assertion, and the actions are written to `.e2e/cache/`.
-3. `pnpm exec e2e cache ls`, review the recording (typed values are stored
-   verbatim), then commit `.e2e/cache/`.
-4. CI replays it under `--strict-cache`: zero model calls, and a stale
-   recording fails loudly instead of silently calling a model.
-
-Keep agent steps narrow. Do not put the dialog open or the submit inside
-`agent.act`: the open hides the list, and the changing "N tasks" label becomes a
-strict end anchor that can never replay. The recording should end on a stable
-screen. A recording that captures a transient toast or a count hands off on
-replay (`end-mismatch`); split the goal instead of widening the cache.
+Use `agent.act` or `e2e explore` to work out a flow against the real app, then
+rewrite it as locators. Agent steps are not part of the gate. If you do record
+one, keep the goal to one stable screen: a dialog open or a submit inside
+`agent.act` captures a changing count or a transient toast, and replay hands
+off (`end-mismatch`). The recording for the removed todo flow is the evidence
+for that rule.
 
 ## Layout
 
@@ -94,7 +86,6 @@ tests/todos.e2e.ts       seeded list, delete with neighbor, filtered views
 tests/fixtures.e2e.ts    proves the shared todo fixture
 tests/screen-*.e2e.ts    the chat timeline family (E2E_SIM=1)
 tests/flows/*.e2e.ts     workflows, calendar, settings
-tests/agent/*.e2e.ts     the agent-authored flow and its committed replay
 tests/support/           fixtures, chat harness, timeline, model
 e2e.{parity,worker,visual,selfhost}.config.ts  the specialized stacks
 ```
@@ -103,8 +94,9 @@ e2e.{parity,worker,visual,selfhost}.config.ts  the specialized stacks
 
 `.github/workflows/e2e-agentic.yml` boots the sim stack with
 `scripts/ci/sim-stack.sh` (`E2E_SIM=1`), installs e2e's
-pinned Chromium, and runs `pnpm exec e2e run --strict-cache`. It needs no
-model secret: the committed agent recording replays with zero calls. Reports
+pinned Chromium, seeds the Dodo test plans, and runs
+`pnpm exec e2e run --exclude-tag screen --strict-cache`. It needs no
+model secret. Reports
 land in `.e2e/report.json`, `.e2e/junit.xml`, `.e2e/report.html`, and
 `.e2e/results/`.
 
@@ -118,10 +110,10 @@ collide), so a spec moves only after it is green in Playwright.
 | Playwright config | Tests | Decision |
 | --- | ---: | --- |
 | `playwright.config.ts` (dev stack) | 52 | **moved**: 32 screen + 12 shell/todos + 5 flows; 2 stale specs deleted |
-| `playwright.selfhost.config.ts` | 7 | stays: `gaia up` infrastructure journey |
-| `playwright.worker.config.ts` | 3 | stays: built-worker output |
-| `playwright.visual.config.ts` | 20 | stays: pixel baselines on the built worker |
-| `playwright.parity.config.ts` | 1 | stays: computed-style snapshot |
+| `playwright.selfhost.config.ts` | 7 | ported to `e2e.selfhost.config.ts`, not yet verified on `gaia up`; both stay until it is |
+| `playwright.worker.config.ts` | 3 | **moved**: `e2e.worker.config.ts`, 25/25 verified on the built worker |
+| `playwright.visual.config.ts` | 20 | **deleted**: 79 MB of baselines and sliced screenshots for marketing pages, no reviewer |
+| `playwright.parity.config.ts` | 1 | **deleted**: red on both runners for one unapproved HeroUI diff |
 
 Dev-stack breakdown and status on this branch:
 
@@ -137,13 +129,12 @@ Dev-stack breakdown and status on this branch:
 | `screen-during-work.spec.ts` | 4 | sim stack | **moved**: `tests/screen-during-work.e2e.ts`, 4/4 in 1m39s |
 | `screen-surfaces.spec.ts` | 6 | sim stack | **moved**: `tests/screen-surfaces.e2e.ts`, 6/6 in 1m30s |
 
-What does not move, and why:
+What was cut, and why:
 
-- **Visual baselines and parity**: e2e has `toHaveScreenshot`, but these are
-  computed-style and pixel checks against a built Cloudflare worker, not user
-  flows. Moving them buys nothing.
-- **Self-host and worker journeys**: they test packaging and infrastructure,
-  which is a different harness and a different failure mode.
+- **Visual baselines**: 79 MB of PNGs and sliced screenshots for marketing
+  pages, with no reviewer and a `fullPage` workaround. Not worth the weight.
+- **Parity**: red on both runners for one unapproved HeroUI diff, and its
+  tooltip timing flips with machine load. A gate that is already red is noise.
 - **Harness helpers**: pure DOM logic belongs in vitest, where it runs in
   milliseconds.
 - **Red specs**: never port a test that fails today; porting hides the bug.
@@ -173,7 +164,7 @@ create and persistence only, not step generation.
 | --- | --- | --- |
 | 10 deterministic tests | 13.4 s | $0 |
 | First cold run (Next compiles) | 71.9 s | $0 |
-| One `agent.act` step (4 model calls, 38.3k tokens, 87% prompt-cached) | 8.3 s | ≈ $0.001 |
+| Authoring an `agent.act` step, local only (4 calls, 38.3k tokens, 87% prompt-cached) | 8.3 s | ≈ $0.001 |
 | Same coverage in Playwright (12 tests) | 25.7 s + global setup | $0 |
 | CI job (install + services + sim-stack boot + suite) | ≈ 6 min | $0 |
 

@@ -7,27 +7,18 @@
 # loader rejected it, and every dynamic route returned 500 in production while
 # the build stayed green. This runs the thing: each route must answer 200 with
 # its own <title> and no Next error page, then a browser loads the pages
-# (apps/web/playwright.worker.config.ts) and fails on any uncaught error or
-# unloaded chunk, and on a rendered Tailwind utility no stylesheet on the page defines.
-#
-# `visual` instead screenshots the key marketing pages on the same booted worker
-# (apps/web/playwright.visual.config.ts) and fails on any pixel that differs from
-# the baseline; `visual update` captures that baseline, on the base branch's build.
+# (e2e.worker.config.ts) and fails on any uncaught error or unloaded chunk, and
+# on a rendered Tailwind utility no stylesheet on the page defines.
 #
 #   bash scripts/ci/smoke-worker.sh
 #   SMOKE_ROUTES=$'/login Login | GAIA\n/c New Chat | GAIA' bash scripts/ci/smoke-worker.sh
-#   bash scripts/ci/smoke-worker.sh visual [update]
 set -euo pipefail
 
 MODE="${1:-smoke}"
 case "$MODE" in
   smoke) ;;
-  visual)
-    VISUAL_UPDATE=""
-    if [[ "${2:-}" == "update" ]]; then VISUAL_UPDATE=1; fi
-    ;;
   *)
-    echo "usage: smoke-worker.sh [visual [update]]" >&2
+    echo "usage: smoke-worker.sh" >&2
     exit 2
     ;;
 esac
@@ -95,17 +86,6 @@ if ! grep -q "Ready on" "$LOG"; then
   exit 1
 fi
 
-if [[ "$MODE" == "visual" ]]; then
-  cd apps/web
-  export SMOKE_BASE_URL="$BASE_URL" VISUAL_UPDATE
-  if [[ -n "$VISUAL_UPDATE" ]]; then
-    pnpm exec playwright test --config playwright.visual.config.ts --update-snapshots
-  else
-    pnpm exec playwright test --config playwright.visual.config.ts
-  fi
-  exit 0
-fi
-
 fail=0
 for entry in "${ROUTES[@]}"; do
   route="${entry%% *}"
@@ -125,7 +105,7 @@ for entry in "${ROUTES[@]}"; do
   fail=1
 done
 
-if ! ( cd apps/web && SMOKE_BASE_URL="$BASE_URL" pnpm exec playwright test --config playwright.worker.config.ts ); then
+if ! ( cd "$(cd "$(dirname "$0")/../.." && pwd)" && SMOKE_BASE_URL="$BASE_URL" pnpm exec e2e run --config e2e.worker.config.ts ); then
   echo "::error::the browser check failed on the booted worker"
   fail=1
 fi

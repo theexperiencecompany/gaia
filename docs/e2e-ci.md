@@ -4,8 +4,8 @@
 locators and `expect`: no model calls, no retries, one worker. This page covers
 how CI runs it, what makes it run, and how to reproduce the same run locally.
 
-The suite itself (what to test, how to write a spec, how to record an
-`agent.act` replay) is documented in `tests/README.md`. This page is the CI half.
+The suite itself (what to test and how to write a spec) is documented in
+`tests/README.md`. This page is the CI half.
 
 ## Job graph
 
@@ -115,8 +115,8 @@ day the suite can run more than one worker.
   `.e2e/report.html` and `.e2e/results` (screenshots, traces, videos retained on
   failure).
 - `e2e-agentic-stack` holds the sim stack's logs, uploaded only on failure.
-- A failed `agent.act` replay under `--strict-cache` is an `end-mismatch` or a
-  cache miss, not a model call: fix the recording, never widen the cache.
+- The suite is locator-only. There is no model call to debug, and no cache to
+  refresh.
 
 ## Run the same lane locally
 
@@ -132,15 +132,27 @@ mise run sim:down
 
 That is the CI command exactly, minus the CI-only env (`CI=true`,
 `E2E_TELEMETRY_DISABLED=1`, `SEED_POSTMARKS=0`). To iterate on a single spec,
-add a path filter or `--grep`, and drop `--strict-cache` only if you mean to let
-an agent step call a model.
+add a path filter or `--grep`.
 
 `mise run e2e:agentic` is the short form of the run command; it does not pass
 `--strict-cache`, so use the explicit command when reproducing a CI failure.
 
-Agent-tagged tests are excluded here and in CI until their recording is
-committed. To record one, `mise run e2e:agentic:agent` with `OPENCODE_API_KEY`
-set, then commit `.e2e/cache`; see `tests/README.md`.
+## Payment tests
+
+`tests/flows/checkout.e2e.ts` and `tests/flows/onboarding-complete.e2e.ts` are
+tagged `payments` and use the real Dodo test mode, the same SDK and endpoint as
+production. They need:
+
+- Repository secrets `DODO_PAYMENTS_API_KEY` (a Dodo test key) and variable
+  `DODO_BASE_URL` (`https://test.dodopayments.com/`).
+- `apps/api/scripts/seed_dev_plans.py` run after the sim stack is up and before
+  the suite. It reads the real Pro test-product prices and writes the plan rows.
+- The two test products to stay in the Dodo test account. If they are missing,
+  the seed fails with Dodo's response and the lane is red on setup, not on a
+  fake checkout.
+
+Without the key the lane excludes `payments` and the rest still runs. Forks do
+not receive the secret, so they never run the payment flows.
 
 ## Adding the lane to a new event or path
 

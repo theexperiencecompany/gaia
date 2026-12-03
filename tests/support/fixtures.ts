@@ -15,9 +15,12 @@ const API_BASE = (
 const TODO_MARKER = "e2e fixture todo";
 
 export type FixtureTodo = {
+  /** The record the test acts on. */
+  id: string;
   /** The unique title of the todo the test acts on. */
   title: string;
   /** A newer todo the test must leave alone; the newest-first list shows it above `title`. */
+  neighborId: string;
   neighborTitle: string;
 };
 
@@ -86,7 +89,12 @@ export const test = base.extend<{ todo: FixtureTodo }>({
       );
       created.push(neighbor);
 
-      await use({ title: todo.title, neighborTitle: neighbor.title });
+      await use({
+        id: todo.id,
+        title: todo.title,
+        neighborId: neighbor.id,
+        neighborTitle: neighbor.title,
+      });
     } finally {
       for (const todo of created.reverse()) {
         await deleteTodo(request, headers, todo.id);

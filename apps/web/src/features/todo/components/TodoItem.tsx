@@ -127,6 +127,7 @@ export default memo(function TodoItem({
       <div className="pointer-events-none relative z-20 flex h-full items-start gap-2">
         <div className="pointer-events-auto">
           <Checkbox
+            aria-label={`Mark ${todo.title} complete`}
             className={shapeVariants({ shape: "pill" })}
             isSelected={todo.completed}
             onChange={(isSelected) => {

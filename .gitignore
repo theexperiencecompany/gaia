@@ -226,3 +226,5 @@ apps/api/.grimp_cache/
 .e2e/logs/
 .e2e/videos/
 .e2e/report.html
+.e2e/cache/
+.e2e/

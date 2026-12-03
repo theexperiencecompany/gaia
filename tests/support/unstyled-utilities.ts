@@ -1,8 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import tailwind from "@tailwindcss/postcss";
-import postcss from "postcss";
 
 /**
  * The Tailwind utilities a rendered page uses that none of its stylesheets define.
@@ -14,8 +13,32 @@ import postcss from "postcss";
  */
 const BASE_CSS = path.resolve(
   import.meta.dirname,
-  "../../src/app/styles/base.css",
+  "../../apps/web/src/app/styles/base.css",
 );
+
+// Tailwind and PostCSS are the web app's dependencies, and pnpm does not hoist
+// them to the root this test runs from, so resolve them against the app.
+const webRequire = createRequire(
+  path.resolve(import.meta.dirname, "../../apps/web/package.json"),
+);
+
+interface CssNode {
+  type: string;
+  selector?: string;
+}
+
+type Postcss = (plugins: unknown[]) => {
+  process(
+    css: string,
+    options: { from: string },
+  ): Promise<{ root: { nodes: CssNode[] } }>;
+};
+
+const postcss = webRequire("postcss") as Postcss;
+const tailwind = webRequire("@tailwindcss/postcss") as (options: {
+  base: string;
+  optimize: boolean;
+}) => unknown;
 
 const IDENT = String.raw`(?:\\[0-9a-fA-F]{1,6} ?|\\.|[\w-]|\P{ASCII})+`;
 const CLASS = new RegExp(String.raw`\.(${IDENT})`, "gu");
@@ -56,7 +79,7 @@ export async function tailwindUtilities(
     // Unoptimized, a utility is one top-level rule on its own class, its variants nested inside.
     const emitted = new Set<string>();
     for (const node of root.nodes) {
-      const lone = node.type === "rule" && LONE_CLASS.exec(node.selector);
+      const lone = node.type === "rule" && LONE_CLASS.exec(node.selector ?? "");
       if (lone) emitted.add(unescapeIdent(lone[1]));
     }
     return new Set(candidates.filter((candidate) => emitted.has(candidate)));

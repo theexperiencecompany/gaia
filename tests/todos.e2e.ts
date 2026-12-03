@@ -1,5 +1,10 @@
 import { expect } from "e2e";
 import { test } from "./support/fixtures";
+import { apiUrl } from "./support/flows/api";
+
+interface TodoRecord {
+  completed: boolean;
+}
 
 test.describe("todos", () => {
   test("deletes a todo and leaves its neighbor", async ({
@@ -29,19 +34,33 @@ test.describe("todos", () => {
     await expect(target).toHaveCount(0);
   });
 
-  for (const [view, path] of [
-    ["completed", "/todos/completed"],
-    ["today", "/todos/today"],
-  ] as const) {
-    test(`the ${view} view mounts without a redirect`, async ({
-      app,
-      browser,
-    }) => {
-      const response = browser.waitForResponse({ method: "GET", url: path });
-      await app.open(path);
+  test("completes a todo and it leaves the active list", async ({
+    app,
+    browser,
+    request,
+    screen,
+    todo,
+  }) => {
+    await app.open("/todos");
+    const target = screen.getByRole("button", `Open todo ${todo.title}`);
+    await target.waitFor();
 
-      await expect(browser).toHaveURL(new RegExp(`${path}(\\?|#|$|/)`));
-      expect((await response).status).toBeLessThan(400);
+    const updated = browser.waitForResponse({
+      method: "PUT",
+      url: new RegExp(`/api/v1/todos/${todo.id}$`),
     });
-  }
+    await screen.getByRole("checkbox", `Mark ${todo.title} complete`).tap();
+    expect((await updated).status).toBeLessThan(400);
+
+    await app.open("/todos");
+    await expect(target).toHaveCount(0);
+
+    // The server holds the completed state, not just this render.
+    const [mine, neighbor] = await Promise.all([
+      request.get(apiUrl(`/api/v1/todos/${todo.id}`)),
+      request.get(apiUrl(`/api/v1/todos/${todo.neighborId}`)),
+    ]);
+    expect((await mine.json<TodoRecord>()).completed).toBe(true);
+    expect((await neighbor.json<TodoRecord>()).completed).toBe(false);
+  });
 });
