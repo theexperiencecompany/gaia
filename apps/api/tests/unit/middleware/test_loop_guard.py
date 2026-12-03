@@ -803,3 +803,26 @@ async def test_a_successful_body_with_an_empty_error_field_is_not_a_failure() ->
             _succeeding(body, name="GMAIL_SEND_EMAIL"),
         )
         assert "loop_guard_stopped" not in result.additional_kwargs
+
+
+async def test_the_same_result_from_another_tool_is_still_progress() -> None:
+    mw = LoopGuardMiddleware()
+
+    first = await _wrap(mw, _request(name="search"), _succeeding("ok", name="search"))
+    other = await _wrap(mw, _request(name="lookup"), _succeeding("ok", name="lookup"))
+
+    stamped = [LOOP_GUARD_PROGRESS_KWARG in m.additional_kwargs for m in (first, other)]
+    assert stamped == [True, True]
+
+
+async def test_a_command_wrapped_result_is_stamped_as_progress() -> None:
+    """spawn_subagent answers with a Command; a run that only spawns still makes progress."""
+    mw = LoopGuardMiddleware()
+    message = ToolMessage(content="spawned", tool_call_id="call-1", name="spawn_subagent")
+
+    async def handler(_request: ToolCallRequest) -> Command[Any]:
+        return Command(update={"messages": [message]})
+
+    await mw.awrap_tool_call(_request(name="spawn_subagent"), handler)
+
+    assert message.additional_kwargs == {LOOP_GUARD_PROGRESS_KWARG: True}

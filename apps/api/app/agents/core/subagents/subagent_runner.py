@@ -364,7 +364,9 @@ async def _process_updates_payload(run: _StreamRun, payload: dict[str, object]) 
     """Handle one "updates"-mode stream event: emit tool_data for the agent node's calls."""
     for node_name, state_update in payload.items():
         if node_name == NUDGE_CONTINUE_NODE:
+            # A nudge rejected whatever the run said or finished with so far.
             run.held.supersede()
+            run.finish_result = None
         # Only emit tool_data from the LLM ("agent") node — pre-model hooks
         # produce "updates" events with historical AIMessages from previous
         # checkpoint runs, and emitting those would replay stale tool cards.
@@ -566,8 +568,7 @@ async def _drive_segment(
     """Stream one segment of the run's graph into the run's state."""
     ctx = run.ctx
     # The executor addresses a cancel to this subagent by its own thread_id.
-    subagent_thread_id = agent_configurable(ctx.config).get("thread_id")
-    cancel = SubagentCancel(subagent_thread_id) if subagent_thread_id else None
+    cancel = SubagentCancel(run.thread_id) if run.thread_id else None
     # aclosing: the run must have stopped, its checkpoint written, before a stop closes its calls.
     # astream is an async generator; langgraph annotates it as a bare AsyncIterator.
     stream = cast(

@@ -13,7 +13,12 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
-from langchain_core.language_models import BaseChatModel, LanguageModelLike, ModelProfile
+from langchain_core.language_models import (
+    BaseChatModel,
+    LanguageModelInput,
+    LanguageModelLike,
+    ModelProfile,
+)
 from langchain_core.messages import (
     AIMessage,
     AIMessageChunk,
@@ -82,7 +87,14 @@ class ScriptedWorker(BaseChatModel):
     def report(self) -> str:
         raise NotImplementedError
 
-    def bind_tools(self, tools: Any, **_kwargs: Any) -> Runnable[Any, BaseMessage]:
+    def bind_tools(
+        self,
+        tools: Sequence[dict[str, Any] | type | Callable[..., Any] | BaseTool],
+        *,
+        tool_choice: str | None = None,
+        **kwargs: Any,
+    ) -> Runnable[LanguageModelInput, AIMessage]:
+        del tool_choice, kwargs
         return self.bind(tools_bound=bool(tools))
 
     def _reply(self, messages: list[BaseMessage], *, tools_bound: bool) -> AIMessage:

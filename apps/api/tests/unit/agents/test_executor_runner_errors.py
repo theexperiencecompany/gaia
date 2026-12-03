@@ -271,6 +271,25 @@ class TestOrphanedBrowserJob:
         assert result.error_type == executor_constants.EXECUTOR_ERROR_NO_ANSWER
         assert await jobs_mod.job_cancel_requested("job-1") is True
 
+    async def test_a_stalled_run_hands_on_its_report_and_cancels_the_job_left_in_flight(
+        self, fake_cache: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        await _running_job("conv-1", "job-1")
+
+        result = await _run_with(SubagentOutcome(text="<run_stalled>report", stalled=True))
+
+        assert (result.text, result.type) == ("<run_stalled>report", "final")
+        assert await jobs_mod.job_cancel_requested("job-1") is True
+
+    async def test_a_finished_run_leaves_its_job_running(
+        self, fake_cache: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        await _running_job("conv-1", "job-1")
+
+        await _run_with(SubagentOutcome(text="done"))
+
+        assert await jobs_mod.job_cancel_requested("job-1") is False
+
     async def test_another_conversations_job_is_left_alone(
         self, fake_cache: fakeredis.aioredis.FakeRedis
     ) -> None:
@@ -301,8 +320,12 @@ class TestTheOrphanCancelIsOnTheRunsRecord:
 
     @pytest.mark.parametrize(
         "ending",
-        [RuntimeError("boom"), SubagentOutcome(text="", answered=False)],
-        ids=["crash", "no-answer"],
+        [
+            RuntimeError("boom"),
+            SubagentOutcome(text="", answered=False),
+            SubagentOutcome(text="<run_stalled>report", stalled=True),
+        ],
+        ids=["crash", "no-answer", "stalled"],
     )
     async def test_a_cancelled_job_is_named_with_its_conversation_and_stream(
         self, fake_cache: fakeredis.aioredis.FakeRedis, ending: BaseException | SubagentOutcome

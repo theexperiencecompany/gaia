@@ -390,6 +390,9 @@ async def _execute_executor(
             return _ExecutorResult(
                 EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=EXECUTOR_ERROR_NO_ANSWER
             )
+        if outcome.stalled:
+            # Its report is the turn's ending, so a job it left running must not speak after it.
+            await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
         return _ExecutorResult(outcome.text, "final", ctx=ctx, stopped=outcome.stopped)
     except Exception as e:
         # The raw exception is for the log, never for comms: a bare string (often

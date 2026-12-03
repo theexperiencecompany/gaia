@@ -28,6 +28,7 @@ from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
 from app.agents.core.subagents.call_record import tool_call_failed
+from app.agents.middleware.compaction import as_tool_message_command
 from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.llm import (
     LOOP_GUARD_MAX_TRACKED_RUNS,
@@ -153,8 +154,11 @@ class LoopGuardMiddleware(AgentMiddleware):
         # never trips the identical guard.
         if not isinstance(result, ToolMessage) or not tool_call_failed(result):
             counters.last_failure_key = None
-            if isinstance(result, ToolMessage):
-                self._note_progress(counters, tool_name, result, first_call=repeat == 1)
+            # spawn_subagent and other state-writing tools answer with a Command around their message.
+            matched = as_tool_message_command(result)
+            message = matched[1] if matched is not None else result
+            if isinstance(message, ToolMessage):
+                self._note_progress(counters, tool_name, message, first_call=repeat == 1)
             # A successful call that repeats identical arguments is still a loop —
             # warn in-band so the model reuses the earlier result instead of
             # re-issuing the same handoff/search.

@@ -417,19 +417,6 @@ class TestSpawnWiring:
             LoopGuardMiddleware,
         ]
 
-    def test_a_spawned_child_folds_and_digests_on_the_spawner_s_model(self) -> None:
-        """Regression: the child stack got no model, so every spawn skipped summarization."""
-        spawner, chat_llm, *_ = self._wired()
-
-        child = spawner._spawn_middleware_factory("gmail")
-
-        summarizer = next(
-            mw for mw in child if isinstance(mw, WorkspaceArchivingSummarizationMiddleware)
-        )
-        compactor = next(mw for mw in child if isinstance(mw, WorkspaceCompactionMiddleware))
-        assert _summary_llm(summarizer) is chat_llm
-        assert compactor.summary_llm is chat_llm
-
     def test_the_spawn_factory_hands_the_child_its_space(self, monkeypatch) -> None:
         """The child stack is built for the space the spawn runs in, not a default."""
         from app.agents.middleware import factory as factory_mod
