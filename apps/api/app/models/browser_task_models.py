@@ -21,8 +21,8 @@ class BrowserTaskDocument(UserScopedDocument):
     success: bool
     #: Why it did not succeed; None for a success and for records written before this was kept.
     failure: BrowserRunFailure | None = None
-    #: The page the task was given to start on, which its saved login is looked up by.
-    start_url: str | None = None
+    #: The site of the page the task was given to start on; None when it was given none.
+    start_site: str | None = None
     session_id: str
     steps: int = 0
     #: Browser actions executed, Jev's and the agent's: the work the run did. A step

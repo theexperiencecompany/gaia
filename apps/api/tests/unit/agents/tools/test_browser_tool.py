@@ -1,7 +1,6 @@
 """The browser_task tool: the gates, the slot it claims, the job it enqueues, and how its ending comes back."""
 
 from collections.abc import Coroutine
-from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -14,16 +13,15 @@ from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.session import RunKind, create_session, teardown_session
 from app.agents.tools import browser_tool as tool_mod
 from app.agents.tools.browser_tool import browser_task
+from app.config.settings import settings
 from app.constants.browser import (
     BROWSER_JOB_QUEUE,
     BROWSER_JOB_STOPPED_NOTICE,
     BROWSER_JOB_TASK,
     BROWSER_STARTED_ACK,
-    BrowserRunFailure,
     BrowserSessionStatus,
 )
 from app.constants.log_tags import LogTag
-from app.models.browser_task_models import BrowserTaskDocument
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserResultSnapshot, BrowserTaskSecret
 from app.schemas.browser_job import (
@@ -184,7 +182,7 @@ def _install(
         coro.close()
         return MagicMock()
 
-    monkeypatch.setattr(tool_mod, "blocked_rerun", AsyncMock(return_value=None))
+    monkeypatch.setattr(tool_mod, "site_waiting_on_user", AsyncMock(return_value=None))
     monkeypatch.setattr(tool_mod, "claim_conversation_slot", _claim)
     monkeypatch.setattr(tool_mod, "put_job_state", _put_state)
     monkeypatch.setattr(tool_mod, "release_conversation_slot", _release)
@@ -289,42 +287,26 @@ async def test_a_start_url_resolving_to_a_private_network_is_refused(
     assert event["browser"]["private_host"] == "intranet.corp.test"
 
 
-def _last_run_blocked(
-    monkeypatch: pytest.MonkeyPatch, blocked: BrowserTaskDocument | None
-) -> list[tuple[str, str, str | None]]:
-    """Answer the blocked-rerun check with blocked, recording each question it was asked."""
-    asked: list[tuple[str, str, str | None]] = []
+def _site_waiting(
+    monkeypatch: pytest.MonkeyPatch, site: str | None
+) -> list[tuple[str, str | None]]:
+    """Answer the waiting-site check with site, recording each question it was asked."""
+    asked: list[tuple[str, str | None]] = []
 
-    async def _blocked_rerun(
-        user_id: str, conversation_id: str, start_url: str | None
-    ) -> BrowserTaskDocument | None:
-        asked.append((user_id, conversation_id, start_url))
-        return blocked
+    async def _site_waiting_on_user(user_id: str, start_url: str | None) -> str | None:
+        asked.append((user_id, start_url))
+        return site
 
-    monkeypatch.setattr(tool_mod, "blocked_rerun", _blocked_rerun)
+    monkeypatch.setattr(tool_mod, "site_waiting_on_user", _site_waiting_on_user)
     return asked
 
 
-BLOCKED_RUN = BrowserTaskDocument(
-    id="run-1",
-    user_id="u1",
-    conversation_id="c1",
-    task="review order 143623",
-    status=BrowserSessionStatus.FAILED,
-    success=False,
-    failure=BrowserRunFailure.HANDOFF_TIMEOUT,
-    start_url="https://admin.shopify.com/store/indiquehair/orders/1",
-    session_id="sess-1",
-    created_at=datetime(2026, 11, 10, 17, 0, tzinfo=UTC),
-)
-
-
-async def test_an_unattended_run_that_would_stop_where_the_last_one_did_is_refused(
+async def test_an_unattended_run_on_a_site_still_waiting_on_the_user_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Regression: a todo re-ran the same Shopify run after every unanswered sign-in; it is told once instead."""
+    """Regression: todos re-ran the same Shopify run after every unanswered sign-in; the user is asked once per site."""
     recorder = _install(monkeypatch)
-    asked = _last_run_blocked(monkeypatch, BLOCKED_RUN)
+    asked = _site_waiting(monkeypatch, "admin.shopify.com")
 
     async with captured_wide_event() as event:
         out = await _start(
@@ -335,12 +317,12 @@ async def test_an_unattended_run_that_would_stop_where_the_last_one_did_is_refus
             config=HEADLESS_CONFIG,
         )
 
-    assert asked == [("u1", "c1", "https://admin.shopify.com/store/indiquehair/orders/1")]
+    assert asked == [("u1", "https://admin.shopify.com/store/indiquehair/orders/1")]
     assert out == tool_mod._BLOCKED_RERUN.format(site="admin.shopify.com")
     assert recorder.claims == []
     assert recorder.enqueued == []
-    assert event["browser"]["refused"] == "blocked_rerun"
-    assert event["browser"]["blocked_run_id"] == "run-1"
+    assert event["browser"]["refused"] == "site_waiting_on_user"
+    assert event["browser"]["blocked_site"] == "admin.shopify.com"
 
 
 async def test_a_run_the_user_is_present_for_is_never_held_back_by_an_earlier_block(
@@ -348,7 +330,7 @@ async def test_a_run_the_user_is_present_for_is_never_held_back_by_an_earlier_bl
 ) -> None:
     """With the user in the turn a handoff gets answered, which is exactly what changed."""
     recorder = _install(monkeypatch)
-    asked = _last_run_blocked(monkeypatch, BLOCKED_RUN)
+    asked = _site_waiting(monkeypatch, "admin.shopify.com")
 
     await _start(
         {"task": "Review the order", "start_url": "https://admin.shopify.com/store/x/orders/1"},
@@ -363,7 +345,7 @@ async def test_an_unattended_run_with_nothing_blocking_it_starts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     recorder = _install(monkeypatch)
-    _last_run_blocked(monkeypatch, None)
+    _site_waiting(monkeypatch, None)
 
     await _start({"task": "Review the order"}, config=HEADLESS_CONFIG)
 
@@ -376,7 +358,7 @@ async def test_a_start_page_on_an_origin_the_hosts_may_reach_still_starts(
     """The hermetic stack's fixture site is on loopback; the hosts reach it, so the tool must not refuse it."""
     recorder = _install(monkeypatch)
     monkeypatch.setattr(
-        tool_mod.settings,
+        settings,
         "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
         frozenset({"https://intranet.corp.test:8443"}),
     )

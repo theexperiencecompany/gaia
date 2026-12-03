@@ -38,7 +38,12 @@ def host_of(address: str | None) -> str | None:
 def site_of(address: str | None) -> str | None:
     """Return the site an address is on: its host, a written "www." naming the whole site."""
     host = host_of(address)
-    return host.removeprefix(_WWW) if host is not None else None
+    return site_of_host(host) if host is not None else None
+
+
+def site_of_host(host: str) -> str:
+    """Return the site a host is on: a "www." host names the whole site."""
+    return host.removeprefix(_WWW)
 
 
 def written_hosts(text: str) -> list[str]:

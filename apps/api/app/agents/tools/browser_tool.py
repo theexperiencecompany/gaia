@@ -3,7 +3,7 @@
 The "do you want me to use a browser?" confirmation is handled by the shared HIL
 system (browser_task is registered destructive). This file owns only the turn's
 half of a run: the settings and URL gates (a private host is refused up front, and an
-unattended rerun of a run left waiting on the user), the identity read off the run's
+unattended run on a site still waiting on the user), the identity read off the run's
 config, the enqueue, and how the ending reaches the executor. A run in a live
 conversation runs in the background: the tool acks at once, its cards fold into
 this turn's message, and its ending lands in the executor inbox (job_teller). A
@@ -11,7 +11,6 @@ headless run (a workflow's, a todo's) blocks here until the ending and returns i
 The run itself belongs to the ARQ worker, through app/services/browser/job_runner.py.
 """
 
-import asyncio
 from dataclasses import dataclass
 from functools import partial
 from typing import Annotated
@@ -55,10 +54,10 @@ from app.services.browser.jobs import (
     restore_latest_job,
     set_latest_job,
 )
-from app.services.browser.tasks import blocked_rerun
+from app.services.browser.tasks import site_waiting_on_user
 from app.templates.docstrings.browser_tool_docs import BROWSER_TASK
 from app.utils.redis_utils import RedisPoolManager
-from app.utils.sites import host_of, site_of, written_hosts
+from app.utils.sites import host_of, written_hosts
 from app.utils.url_safety import assert_safe_url_shape, http_origin, private_address_of
 from app.workers.queue import enqueue_worker_job
 from shared.py.wide_events import log, spawn_logged_task
@@ -72,12 +71,12 @@ _PRIVATE_TARGET = (
     "browser cannot open {host}, and do not retry it."
 )
 _BLOCKED_RERUN = (
-    "Not started: the last browser run in this chat stopped on {site} at a step only the user "
-    "can do (a sign-in or a bot check) and nobody did it in time, and nothing has changed "
-    "since: no new login for {site} was saved. Run again with nobody watching, it would stop "
-    "the same way, so do not retry it. If the user has not been told yet, end this run blocked "
-    "and say in one line what they need to do: ask GAIA in a chat to do this once with them "
-    "there, so they can sign in and the login is saved. If they were already told, add nothing new."
+    "Not started: an earlier browser run with nobody watching stopped on {site} at a step only "
+    "the user can do (a sign-in or a bot check), and nobody did it in time. Nothing has changed "
+    "since: no new login for {site} was saved, so this run would stop the same way. Do not "
+    "retry it, and do not ask the user about it: they were asked when that run stopped. "
+    "Call finish_task with nothing_for_user true, its result noting that this waits on them "
+    "signing in to {site} once in a chat with GAIA, which saves the login."
 )
 _SLOT_HELD = (
     "A browser task is already running in this conversation (job {holder}). Its result "
@@ -213,14 +212,12 @@ async def browser_task(
         host, address = private
         log.set_ns("browser", refused="private_target", private_host=host)
         return _PRIVATE_TARGET.format(host=host, address=address)
-    blocked = (
-        await blocked_rerun(params.user_id, params.conversation_id, start_url)
-        if params.unattended
-        else None
+    blocked_site = (
+        await site_waiting_on_user(params.user_id, start_url) if params.unattended else None
     )
-    if blocked is not None:
-        log.set_ns("browser", refused="blocked_rerun", blocked_run_id=blocked.id)
-        return _BLOCKED_RERUN.format(site=site_of(blocked.start_url) or "that site")
+    if blocked_site is not None:
+        log.set_ns("browser", refused="site_waiting_on_user", blocked_site=blocked_site)
+        return _BLOCKED_RERUN.format(site=blocked_site)
 
     job_id = uuid.uuid4().hex
     holder = await claim_conversation_slot(params.conversation_id, job_id)
@@ -271,16 +268,10 @@ async def _private_target(task: str, start_url: str | None) -> tuple[str, str] |
     """
     allowed = settings.BROWSER_HOST_ALLOW_PRIVATE_ORIGINS
     start_host = None if start_url and http_origin(start_url) in allowed else host_of(start_url)
-    hosts = list(dict.fromkeys(h for h in [start_host, *written_hosts(task)] if h))
-    addresses = await asyncio.gather(*(private_address_of(host) for host in hosts))
-    return next(
-        (
-            (host, str(address))
-            for host, address in zip(hosts, addresses, strict=True)
-            if address is not None
-        ),
-        None,
-    )
+    for host in dict.fromkeys(h for h in [start_host, *written_hosts(task)] if h):
+        if (address := await private_address_of(host)) is not None:
+            return host, str(address)
+    return None
 
 
 async def _enqueue(request: BrowserJobRequest) -> bool:

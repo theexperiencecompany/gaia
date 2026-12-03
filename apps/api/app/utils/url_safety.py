@@ -82,7 +82,8 @@ async def private_address_of(host: str) -> ipaddress.IPv4Address | ipaddress.IPv
         addresses = [ipaddress.ip_address(host)]
     except ValueError:
         try:
-            resolved = await asyncio.to_thread(_resolve, host, 443)
+            # getaddrinfo answers the same addresses whatever the port, so it is never observed.
+            resolved = await asyncio.to_thread(_resolve, host, 443)  # pragma: no mutate
         except OSError:
             return None
         addresses = [ipaddress.ip_address(address) for address in resolved]

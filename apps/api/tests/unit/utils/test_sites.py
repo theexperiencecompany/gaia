@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.utils.sites import PLACEHOLDER, UserSites, host_of, on_site, site_of
+from app.utils.sites import PLACEHOLDER, UserSites, host_of, on_site, site_of, written_hosts
 
 pytestmark = pytest.mark.unit
 
@@ -84,3 +84,8 @@ def test_a_page_is_on_a_named_site_only_when_the_task_named_it(
 
 def test_a_task_that_names_no_site_names_none() -> None:
     assert UserSites("find a cheap flight", None, ()).named("https://flights.test/") is False
+
+
+def test_written_hosts_reads_every_host_lowercased_in_order() -> None:
+    task = "Open https://Docs.Lab.HeyGaia.io/runbooks, then GitHub.com, never ada@mail.test"
+    assert written_hosts(task) == ["docs.lab.heygaia.io", "github.com"]

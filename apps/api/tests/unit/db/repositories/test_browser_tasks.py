@@ -30,21 +30,21 @@ class TestListRecentForUser:
         )
 
 
-class TestLatestInConversation:
-    async def test_reads_the_newest_task_of_this_users_chat(self) -> None:
+class TestLatestOnSite:
+    async def test_reads_this_users_newest_task_that_started_on_the_site(self) -> None:
         repo = BrowserTasksRepository()
         newest = object()
         with patch.object(repo, "_find", new=AsyncMock(return_value=[newest])) as find:
-            found = await repo.latest_in_conversation("user-1", "conv-1")
+            found = await repo.latest_on_site("user-1", "shopify.com")
 
         assert found is newest
         find.assert_awaited_once_with(
-            {"user_id": "user-1", "conversation_id": "conv-1"},
+            {"user_id": "user-1", "start_site": "shopify.com"},
             sort=[("created_at", -1)],
             limit=1,
         )
 
-    async def test_a_chat_with_no_task_yet_has_none(self) -> None:
+    async def test_a_site_with_no_task_yet_has_none(self) -> None:
         repo = BrowserTasksRepository()
         with patch.object(repo, "_find", new=AsyncMock(return_value=[])):
-            assert await repo.latest_in_conversation("user-1", "conv-1") is None
+            assert await repo.latest_on_site("user-1", "shopify.com") is None

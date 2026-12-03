@@ -382,6 +382,8 @@ class JobWorld:
         self.record_browser_task = AsyncMock(side_effect=record_browser_task)
         #: Stands in for the browser_tasks collection, oldest first.
         self.history: list[BrowserTaskDocument] = []
+        #: When the user's login for any site was last saved; None until they save one.
+        self.login_saved_at: datetime | None = None
 
     async def keep_task(self, doc: BrowserTaskDocument) -> BrowserTaskDocument:
         """Store a finished run as the repository does: with an id and the time it was written."""
@@ -391,13 +393,17 @@ class JobWorld:
         self.history.append(kept)
         return kept
 
-    async def latest_task(self, user_id: str, conversation_id: str) -> BrowserTaskDocument | None:
-        """Return a chat's newest recorded run, as the repository answers it."""
+    async def saved_login_at(self, user_id: str, domain: str) -> datetime | None:
+        """Return when the user's login was last saved, the one login this world holds."""
+        return self.login_saved_at
+
+    async def latest_on_site(self, user_id: str, site: str) -> BrowserTaskDocument | None:
+        """Return the user's newest recorded run that started on site, as the repository answers it."""
         return next(
             (
                 doc
                 for doc in reversed(self.history)
-                if doc.user_id == user_id and doc.conversation_id == conversation_id
+                if doc.user_id == user_id and doc.start_site == site
             ),
             None,
         )
@@ -535,11 +541,10 @@ async def browser_job_world(
         patch("app.services.browser.job_runner.record_browser_task", world.record_browser_task),
         patch("app.services.browser.tasks.browser_task_repository.create", world.keep_task),
         patch(
-            "app.services.browser.tasks.browser_task_repository.latest_in_conversation",
-            world.latest_task,
+            "app.services.browser.tasks.browser_task_repository.latest_on_site",
+            world.latest_on_site,
         ),
-        # No login is ever saved for a site in this world.
-        patch("app.services.browser.tasks.saved_login_at", AsyncMock(return_value=None)),
+        patch("app.services.browser.tasks.saved_login_at", world.saved_login_at),
         patch("app.services.browser.job_runner.capture", MagicMock()),
         patch("app.services.browser.agent_run.build_browser_tools", _tools_of(double)),
         patch(
