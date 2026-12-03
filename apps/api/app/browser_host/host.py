@@ -181,12 +181,11 @@ class BrowserHost:
 
     async def _start_egress(self, url: SecretStr) -> None:
         """Start the egress relay and prove the proxy behind it opens a tunnel; raise otherwise."""
-        egress = EgressProxy(EgressUpstream.parse(url))
-        await egress.start()
+        egress = await EgressProxy.open(EgressUpstream.parse(url))
         try:
             await egress.check()
         except BaseException:
-            await egress.stop()
+            egress.close()
             raise
         self._egress = egress
         log.info(
@@ -208,8 +207,7 @@ class BrowserHost:
             for engine in engines:
                 await self._stop_engine(engine)
         if self._egress is not None:
-            await self._egress.stop()
-            self._egress = None
+            self._egress.close()
         log.info(f"{LogTag.BROWSER} browser host stopped")
 
     @property

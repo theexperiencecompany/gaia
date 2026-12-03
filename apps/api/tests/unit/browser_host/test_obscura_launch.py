@@ -216,7 +216,7 @@ async def test_obscuras_endpoint_is_what_json_version_publishes_once_it_answers(
     assert asked == ["http://127.0.0.1:9333/json/version"] * 3
 
 
-async def test_obscura_is_launched_on_a_free_port_and_stopped_when_it_never_answers(
+async def test_obscura_is_launched_on_a_free_port_through_its_relay_and_stopped_when_it_never_answers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(browser_host_settings, "OBSCURA_BIN", "/opt/obscura/obscura")
@@ -229,9 +229,10 @@ async def test_obscura_is_launched_on_a_free_port_and_stopped_when_it_never_answ
     )
 
     with pytest.raises(EngineLaunchError):
-        await launch_obscura(egress_proxy=None)
+        await launch_obscura(egress_proxy="http://127.0.0.1:41234")
 
     assert spawn.await_args is not None
+    assert spawn.await_args.kwargs["env"]["OBSCURA_PROXY"] == "http://127.0.0.1:41234"
     assert spawn.await_args.args == ("/opt/obscura/obscura", "serve", "--port", "9444", "--stealth")
     assert spawn.await_args.kwargs["stdout"] is subprocess.DEVNULL
     assert spawn.await_args.kwargs["env"]["OBSCURA_SCRIPT_DEADLINE_MS"]
