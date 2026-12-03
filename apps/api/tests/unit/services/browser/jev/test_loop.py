@@ -47,7 +47,6 @@ from app.services.browser.jev.page import (
     Covered,
     EngineScriptError,
     FieldUnfocused,
-    NavigationFailed,
     PageAction,
     PageLoading,
     PageScriptError,
@@ -190,10 +189,8 @@ class _Run:
     jev: _Jev
     ledger: RunLedger
 
-    async def burst(
-        self, goal: str = "go next", start_url: str | None = None, done_when: str = "next is open"
-    ) -> BurstResult:
-        return await self.runner.burst(goal, done_when, start_url)
+    async def burst(self, goal: str = "go next", done_when: str = "next is open") -> BurstResult:
+        return await self.runner.burst(goal, done_when)
 
 
 def _flag(value: bool) -> Callable[[], Awaitable[bool]]:
@@ -443,36 +440,6 @@ async def test_a_page_the_browser_stopped_loading_ends_the_burst_with_why(
     assert [step.label for step in result.steps] == ["Next"]
 
 
-async def test_an_address_that_cannot_be_opened_ends_the_burst_on_the_page_it_was_on(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    page = FakePage(page_state(), navigate_fails=NavigationFailed("net::ERR_NAME_NOT_RESOLVED"))
-    gone = f"https://gone.test/?pw={SECRET}"
-    run = _run(monkeypatch, page, secrets=_secrets("gone.test"))
-
-    result = await run.burst("search gone.test", start_url=gone)
-
-    assert result.stop is JevStop.NAVIGATION_FAILED
-    assert f"https://gone.test/?pw={MASKED}" in result.detail
-    assert "ERR_NAME_NOT_RESOLVED" in result.detail
-    assert SECRET not in result.detail
-    assert result.url == "https://site.test/a"
-
-
-async def test_a_burst_given_a_start_address_opens_it_before_jev_decides(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    home, start = _pages("home", "start")
-    page = FakePage(home, start)
-    run = _run(monkeypatch, page, decision(JevOperation.DONE))
-
-    result = await run.burst(start_url="https://site.test/start")
-
-    assert page.navigated == ["https://site.test/start"]
-    assert run.jev.decided[0]["page"].url == start.url
-    assert result.url == start.url
-
-
 async def test_a_field_the_goal_gives_no_value_for_asks_the_agent_naming_the_field(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -512,17 +479,16 @@ async def test_a_tab_that_goes_away_mid_burst_ends_it_with_every_step_it_took(
 async def test_a_blank_tab_with_no_page_to_open_ends_the_burst_at_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Regression: from about:blank with no start_url, Jev reopened about:blank to its action budget."""
+    """Regression: from about:blank, Jev reopened about:blank to its action budget."""
     wait = PageAction(id="wait", kind="wait", label="Wait for the page to update")
     blank = replace(page_state(url="about:blank"), actions=[wait])
-    page = FakePage(blank, *_pages("a", "b"))
+    page = FakePage(blank)
     run = _run(monkeypatch, page, decision(JevOperation.DONE))
 
     stranded = await run.burst("search the docs")
-    started = await run.burst("search the docs", "https://site.test/a")
 
     assert (stranded.stop, stranded.steps) == (JevStop.NO_PAGE, [])
-    assert (started.stop, started.url) == (JevStop.DONE, "https://site.test/a")
+    assert run.jev.decided == []
 
 
 @pytest.mark.parametrize(
@@ -542,23 +508,6 @@ async def test_a_tab_with_a_control_or_on_the_web_is_decided_on_though_nothing_i
     result = await run.burst()
 
     assert result.stop is JevStop.DONE
-
-
-async def test_a_start_address_on_a_tab_that_is_gone_ends_the_burst_with_no_page(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    page = FakePage(page_state(), navigate_fails=TabUnavailable("Target tab-1 has detached"))
-    run = _run(monkeypatch, page)
-
-    result = await run.burst("go", "https://site.test/a")
-
-    assert (result.stop, result.url, result.title, result.text) == (
-        JevStop.TAB_UNAVAILABLE,
-        "",
-        "",
-        "",
-    )
-    assert (result.steps, result.hidden_frames, result.omitted_controls) == ([], [], 0)
 
 
 async def test_a_field_that_did_not_take_focus_ends_the_burst_with_the_click_it_took(
@@ -638,7 +587,7 @@ async def test_a_page_the_burst_outran_resets_only_when_an_input_lands(
     clicks = [decision(JevOperation.CLICK, BUTTON)] * (2 * JEV_STALE_LIMIT)
     run = _run(monkeypatch, page, *clicks, decision(JevOperation.DONE))
 
-    result = await run.burst(start_url="https://site.test/start")
+    result = await run.burst()
 
     assert (result.stop, len(result.steps)) == (JevStop.DONE, 2)
 
@@ -848,9 +797,7 @@ async def test_no_secret_reaches_jev_or_the_text_model_and_a_masked_address_stil
             {"src": "", "same_origin": False, "loaded": False, "visible": True},
         ],
     )
-    page = FakePage(
-        page_state(url="about:blank"), first, page_state(url="https://site.test/b"), final
-    )
+    page = FakePage(first, page_state(url="https://site.test/b"), final)
     jev = _RecordingJev(
         ["TYPE_TEXT", "CLICK", "DONE"],
         type_text_target=lambda ids: ids[0],
@@ -871,7 +818,7 @@ async def test_no_secret_reaches_jev_or_the_text_model_and_a_masked_address_stil
         ),
     )
 
-    result = await runner.burst(f"rename {SECRET} to Ada", "the name is Ada", home)
+    result = await runner.burst(f"rename {SECRET} to Ada", "the name is Ada")
     assert (result.text, result.hidden_frames) == (
         "bye ",
         [f"https://pay.test/?u={MASKED}", "https://site.test/slow"],
@@ -881,8 +828,6 @@ async def test_no_secret_reaches_jev_or_the_text_model_and_a_masked_address_stil
     assert len(jev.sent) == 4
     assert not [request for request in sent if SECRET[:7] in request]
     assert SECRET[:7] not in repr(result)
-    # Shown masked, opened as it is.
-    assert page.navigated == [home]
 
 
 async def test_a_page_that_changed_since_it_was_read_is_read_again_before_jev_decides(

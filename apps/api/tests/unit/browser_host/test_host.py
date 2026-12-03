@@ -136,10 +136,9 @@ async def test_the_dump_reports_a_cleared_store_but_no_opaque_origin(engine: Fak
     engine.open_page(session.context_id, url="about:blank")
     engine.open_page("someone-else", url="https://other.example/", storage={"k": "v"})
 
-    state = await host.storage_state(session.session_id)
+    state = await host.dispose_context(session.session_id)
 
     assert state["origins"] == [{"origin": _ORIGIN, "localStorage": []}]
-    assert host.get(session.session_id) is session
 
 
 @pytest.mark.unit
@@ -150,11 +149,10 @@ async def test_a_page_that_cannot_be_read_is_left_out_not_the_dump(engine: FakeE
     broken = engine.open_page(session.context_id, url="https://broken.example/", storage={"b": "2"})
     engine.unreadable.add(broken)
 
-    state = await host.storage_state(session.session_id)
+    state = await host.dispose_context(session.session_id)
 
     assert state["origins"] == [{"origin": _ORIGIN, "localStorage": [{"name": "a", "value": "1"}]}]
     assert engine.detached and all(s != session.page_session for s in engine.detached)
-    assert session.page_session in engine.sessions
 
 
 @pytest.mark.unit
@@ -186,8 +184,6 @@ async def test_a_session_on_a_down_engine_refuses_its_dump(engine: FakeEngine) -
     stub.is_alive = False
 
     with pytest.raises(EngineUnresponsiveError):
-        await host.storage_state(session.session_id)
-    with pytest.raises(EngineUnresponsiveError):
         await host.dispose_context(session.session_id)
     assert host.get(session.session_id) is None
     assert "Target.disposeBrowserContext" not in engine.methods
@@ -198,8 +194,6 @@ async def test_an_unknown_session_is_not_found_everywhere() -> None:
     host = make_host()
     with pytest.raises(SessionNotFoundError):
         await host.dispose_context("ghost")
-    with pytest.raises(SessionNotFoundError):
-        await host.storage_state("ghost")
     with pytest.raises(SessionNotFoundError):
         await host.session_info("ghost")
     with pytest.raises(SessionNotFoundError):
@@ -1191,10 +1185,10 @@ async def test_an_unresponsive_engine_names_the_session_asked_about(engine: Fake
     assert refused.value.args == (session.session_id,)
     stub.is_alive = False
     with pytest.raises(EngineUnresponsiveError) as down:
-        await host.storage_state(session.session_id)
+        await host.dispose_context(session.session_id)
     assert down.value.args == (session.session_id,)
     with pytest.raises(SessionNotFoundError) as missing:
-        await host.storage_state("ghost")
+        await host.dispose_context("ghost")
     assert missing.value.args == ("ghost",)
 
 

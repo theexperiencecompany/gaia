@@ -37,7 +37,7 @@ class FakePage:
     new_tab is a page the first input opens in a tab of its own; unsettled makes every
     read after an input fail as a page that never settles; holds maps a text to what a field
     holds once it was typed (by default, the text); read_fails is the read after which
-    every read raises an error, and navigate_fails the error every navigation raises.
+    every read raises an error.
     """
 
     def __init__(
@@ -48,14 +48,12 @@ class FakePage:
         unsettled: bool = False,
         holds: dict[str, str | None] | None = None,
         read_fails: tuple[int, Exception] | None = None,
-        navigate_fails: Exception | None = None,
     ) -> None:
         self._states: Iterator[PageState] = iter(states)
         self.current = next(self._states)
         self.typed: list[str | None] = []
         self.acted: list[str] = []
         self._act_raises = act_raises
-        self.navigated: list[str] = []
         self._new_tab = new_tab
         self.followed = 0
         self._unsettled = unsettled
@@ -63,7 +61,6 @@ class FakePage:
         self._inputs = 0
         self._reads = 0
         self._read_fails = read_fails
-        self._navigate_fails = navigate_fails
 
     def _moved(self) -> None:
         self._inputs += 1
@@ -93,12 +90,6 @@ class FakePage:
         if text is None:
             return None
         return self._holds.get(text, text)
-
-    async def navigate(self, url: str) -> None:
-        if self._navigate_fails is not None:
-            raise self._navigate_fails
-        self.navigated.append(url)
-        self._moved()
 
     async def follow_new_tab(self) -> bool:
         self.followed += 1

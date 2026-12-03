@@ -59,7 +59,6 @@ from app.services.browser.jev.page import (
     FieldUnfocused,
     FinalStepWithheld,
     Frame,
-    NavigationFailed,
     PageAction,
     PageLoading,
     PageScriptError,
@@ -141,8 +140,6 @@ class JevTab(Protocol):
     async def act(
         self, action: PageAction, page: PageState, text: str | None = None
     ) -> str | None: ...
-
-    async def navigate(self, url: str) -> None: ...
 
     async def follow_new_tab(self) -> bool: ...
 
@@ -285,13 +282,12 @@ class JevRunner:
         #: A value the text model wrote that no input took yet, by the context it was written for.
         self._pending_text: tuple[str, str] | None = None
 
-    async def burst(self, goal: str, done_when: str, start_url: str | None) -> BurstResult:
-        """Run Jev on goal from the current page (or start_url) until done_when holds or it stops; every step it took is reported."""
+    async def burst(self, goal: str, done_when: str) -> BurstResult:
+        """Run Jev on goal from the current page until done_when holds or it stops; every step it took is reported."""
         state = _Burst(goal=goal, done_when=done_when)
         try:
-            opening = await self._open(start_url) if start_url else None
             state.page = await self._page.observe()
-            stop, detail = opening or await self._run(state)
+            stop, detail = await self._run(state)
         except PageUnresponsive as exc:
             stop, detail = JevStop.UNRESPONSIVE, str(exc)
         except PageLoading as exc:
@@ -489,17 +485,6 @@ class JevRunner:
         )
         state.steps.append(step)
         return step
-
-    async def _open(self, url: str) -> _Ending | None:
-        """Open url; return why the burst ends when the page could not be opened."""
-        try:
-            await self._page.navigate(url)
-        except NavigationFailed as exc:
-            return self._load_stalled() or (
-                JevStop.NAVIGATION_FAILED,
-                self._secrets.mask(f"{url} could not be opened: {exc}"),
-            )
-        return None
 
     def _load_stalled(self) -> _Ending | None:
         """Return why the burst ends when the browser stopped loads that never answered."""

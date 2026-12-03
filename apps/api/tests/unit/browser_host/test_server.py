@@ -46,7 +46,6 @@ class _HostStub:
             )
         )
         self.dispose_context = AsyncMock(return_value={"cookies": [], "origins": []})
-        self.storage_state = AsyncMock(return_value={"cookies": [], "origins": []})
         self.session_info = AsyncMock(return_value=_INFO)
         self.healthz = AsyncMock(
             return_value=HealthResponse(ok=True, sessions=0, engine_up=True, cdp_responsive=True)
@@ -144,13 +143,7 @@ def test_a_dispose_returns_the_state_to_save(client: TestClient, host: _HostStub
     host.dispose_context.assert_awaited_once_with("abc")
 
 
-def test_a_live_read_returns_the_state_and_info_returns_the_page(
-    client: TestClient, host: _HostStub
-) -> None:
-    assert client.get("/sessions/abc/storage-state").json() == {
-        "storage_state": {"cookies": [], "origins": []}
-    }
-    host.storage_state.assert_awaited_once_with("abc")
+def test_info_returns_the_page(client: TestClient, host: _HostStub) -> None:
     info = client.get("/sessions/abc").json()
     assert info == _INFO.model_dump()
     host.session_info.assert_awaited_once_with("abc")
@@ -186,7 +179,6 @@ _UNRESPONSIVE = (503, "engine_unresponsive", "browser engine unresponsive")
     "route",
     [
         ("DELETE /sessions/abc", "dispose_context", "delete"),
-        ("GET /sessions/abc/storage-state", "storage_state", "storage_state"),
         ("GET /sessions/abc", "session_info", "get"),
     ],
 )

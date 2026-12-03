@@ -151,10 +151,6 @@ class FinalStepWithheld(BrowserAutomationError):
     """The action Jev chose is final (a submit, a payment, a consent): it was not taken."""
 
 
-class NavigationFailed(BrowserAutomationError):
-    """The page could not be opened: the site failed, or never answered and its load was stopped."""
-
-
 class Rect(TypedDict):
     x: float
     y: float
@@ -371,12 +367,12 @@ class JevPage:
     """The focused tab of one Browser-Use session, as Jev observes and drives it."""
 
     def __init__(
-        self, browser: BrowserSession, engine: BrowserEngine, withhold: WithholdFn | None = None
+        self, browser: BrowserSession, engine: BrowserEngine, withhold: WithholdFn
     ) -> None:
         self._browser = browser
         #: The engine under the session, as the host reported it.
         self._engine = engine
-        #: Raises FinalStepWithheld for an action this run may not take; None takes every action.
+        #: Raises FinalStepWithheld for an action this run may not take.
         self._withhold = withhold
         #: The last input, whose effect the next observation waits for.
         self._after_input: PageAction | None = None
@@ -560,8 +556,7 @@ class JevPage:
 
         Returns what a field holds once text was put into it, None for every other action.
         """
-        if self._withhold is not None:
-            await self._withhold(action)
+        await self._withhold(action)
         if not await self.fresh(page, action):
             raise StalePage(_MOVED_ON)
         session = await self._session()
@@ -670,16 +665,6 @@ class JevPage:
             ),
             "Input.dispatchMouseEvent",
         )
-
-    async def navigate(self, url: str) -> None:
-        """Open url in the tab; NavigationFailed when the browser could not load it."""
-        try:
-            await self._browser.navigate_to(url)
-        except RuntimeError as exc:
-            if _refused(exc):
-                raise TabUnavailable(f"Opening {url} was refused: {exc.args[0]}") from exc
-            # Browser-Use's own report of a navigation the page failed: its error text, or no answer.
-            raise NavigationFailed(str(exc)) from exc
 
     async def follow_new_tab(self) -> bool:
         """Focus the tab the last click opened, as a person would; True when it opened one."""

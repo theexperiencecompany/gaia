@@ -272,7 +272,7 @@ async def record_work_carried(
     """Append WorkStarted for work started outside a step, answering a logged cause, else caused by everything logged so far.
 
     False when a Stop since refuses it, or other work refuses exclusive work, so nothing dispatches; the
-    step narrates its WorkFinished unless the work is detached (a subagent, a browser job, a replay).
+    step narrates its WorkFinished unless the work is detached (a subagent, a replay).
     """
     ports = runtime_ports()
     if isinstance(cause, LoggedEntry):

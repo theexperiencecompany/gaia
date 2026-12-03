@@ -33,7 +33,6 @@ class FakeHostClient:
         self.renew_errors: list[Exception] = []
         self.created: list[tuple[StorageState | None, str]] = []
         self.deleted: list[tuple[str, str]] = []
-        self.reads: list[tuple[str, str]] = []
         self.renewals: list[tuple[str, str]] = []
         self.probes: list[tuple[str, str, float]] = []
 
@@ -62,11 +61,6 @@ class FakeHostClient:
         self.deleted.append((session_id, host_url))
         if session_id in self.delete_errors:
             raise self.delete_errors[session_id]
-        self._alive(session_id, host_url)
-        return self._state(session_id)
-
-    async def get_storage_state(self, session_id: str, host_url: str) -> StorageState:
-        self.reads.append((session_id, host_url))
         self._alive(session_id, host_url)
         return self._state(session_id)
 

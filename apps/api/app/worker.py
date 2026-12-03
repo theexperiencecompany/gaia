@@ -202,7 +202,7 @@ _refresh_delivery_incident = func(
 # The arq entry point (arq app.worker.WorkerSettings) and the task list it registers.
 __all__ = ["TASK_FUNCTIONS", "WorkerSettings"]
 
-# Every job on the default queue. Browser jobs, brief fires and scout refreshes have their
+# Every job on the default queue. Brief fires and scout refreshes have their
 # own queue workers (app.workers.queue_workers), started from the worker lifecycle.
 TASK_FUNCTIONS: list[WorkerFunction] = [
     _sweep_step_conversations,

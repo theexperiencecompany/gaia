@@ -127,17 +127,11 @@ async def test_a_host_at_capacity_is_a_concurrency_limit(host: Any) -> None:
     assert refused.value.args == ("The browser host is at capacity; try again shortly.",)
 
 
-async def test_a_dispose_and_a_live_read_return_the_state(host: Any) -> None:
-    fake = host(
-        {
-            "DELETE /sessions/s1": httpx.Response(200, json={"storage_state": _STATE}),
-            "GET /sessions/s1/storage-state": httpx.Response(200, json={"storage_state": _STATE}),
-        }
-    )
+async def test_a_dispose_returns_the_state(host: Any) -> None:
+    fake = host({"DELETE /sessions/s1": httpx.Response(200, json={"storage_state": _STATE})})
 
     assert await host_client.delete_session("s1", _HOST) == _STATE
-    assert await host_client.get_storage_state("s1", _HOST) == _STATE
-    assert [r.headers["X-Host-Deadline"] for r in fake.requests] == ["15.0", "15.0"]
+    assert [r.headers["X-Host-Deadline"] for r in fake.requests] == ["15.0"]
 
 
 async def test_renewing_a_lease_posts_to_the_sessions_lease(host: Any) -> None:
@@ -176,13 +170,11 @@ async def test_without_a_key_none_is_sent(host: Any, monkeypatch: pytest.MonkeyP
 
 _CALLS: list[Callable[[], Awaitable[object]]] = [
     lambda: host_client.delete_session("s1", _HOST),
-    lambda: host_client.get_storage_state("s1", _HOST),
     lambda: host_client.renew_session_lease("s1", _HOST),
     lambda: host_client.get_session("s1", _HOST),
 ]
 _ROUTES = [
     "DELETE /sessions/s1",
-    "GET /sessions/s1/storage-state",
     "POST /sessions/s1/lease",
     "GET /sessions/s1",
 ]

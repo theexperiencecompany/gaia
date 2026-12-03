@@ -7,6 +7,7 @@ from langchain_core.tools import BaseTool
 
 from app.config.oauth_config import all_integrations
 from app.config.settings import settings
+from app.constants.browser import BROWSER_TOOL_CATEGORY
 from app.constants.browser_native import NativeBrowserTool
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
@@ -523,7 +524,7 @@ class ToolRegistry:
         # browser_submit is gated by HIL: the user approves each final step it takes.
         if settings.deployment.browser_automation:
             self._add_category(
-                "browser",
+                BROWSER_TOOL_CATEGORY,
                 tools=browser_native_tools.NATIVE_BROWSER_TOOLS,
                 risk=CategoryRisk(destructive_tools={NativeBrowserTool.SUBMIT}),
             )

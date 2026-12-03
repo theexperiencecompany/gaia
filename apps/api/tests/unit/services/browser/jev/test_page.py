@@ -25,7 +25,6 @@ from app.services.browser.jev.page import (
     EngineScriptError,
     FieldUnfocused,
     JevPage,
-    NavigationFailed,
     PageAction,
     PageLoading,
     PageScriptError,
@@ -274,13 +273,11 @@ class _Tab:
 
 
 class _Browser:
-    """The Browser-Use session JevPage drives: its page session, navigation and tab switching."""
+    """The Browser-Use session JevPage drives: its page session and tab switching."""
 
-    def __init__(self, tab: _Tab, *, navigate_error: Exception | None = None) -> None:
+    def __init__(self, tab: _Tab) -> None:
         self._tab = tab
-        self._navigate_error = navigate_error
         self.cdp_url = ""
-        self.navigated: list[str] = []
         self.switched: list[str] = []
         self.event_bus = SimpleNamespace(dispatch=self._dispatch)
 
@@ -291,21 +288,20 @@ class _Browser:
             raise ValueError("No valid agent focus available")
         return SimpleNamespace(session_id=SESSION, target_id=TAB, cdp_client=self._tab)
 
-    async def navigate_to(self, url: str) -> None:
-        self.navigated.append(url)
-        if self._navigate_error is not None:
-            raise self._navigate_error
-
     def _dispatch(self, event: Any) -> Awaitable[None]:
         self.switched.append(event.target_id)
         return asyncio.sleep(0)
+
+
+async def _takes_every_action(action: PageAction) -> None:
+    """Withhold nothing: these tests drive the page, not the final-step rule."""
 
 
 def _page(
     tab: _Tab, engine: BrowserEngine = BrowserEngine.CHROMIUM, **browser: Any
 ) -> tuple[JevPage, _Browser]:
     session = _Browser(tab, **browser)
-    return JevPage(cast("BrowserSession", session), engine), session
+    return JevPage(cast("BrowserSession", session), engine, _takes_every_action), session
 
 
 # --- reading the page --------------------------------------------------------------------
@@ -681,25 +677,6 @@ async def test_a_tab_the_clicked_tab_opened_is_followed_and_one_another_tab_open
     assert browser.switched == ["popup"]
     # One click is followed once.
     assert await page.follow_new_tab() is False
-
-
-@pytest.mark.parametrize(
-    ("error", "raised"),
-    [
-        (RuntimeError("Navigation failed: net::ERR_NAME_NOT_RESOLVED"), NavigationFailed),
-        (RuntimeError({"code": -32000, "message": "navigation refused"}), TabUnavailable),
-    ],
-    ids=["the-site-failed", "the-browser-refused"],
-)
-async def test_a_failed_navigation_says_whether_the_site_or_the_browser_failed(
-    error: Exception, raised: type[Exception]
-) -> None:
-    page, browser = _page(_Tab(), navigate_error=error)
-
-    with pytest.raises(raised, match="ERR_NAME_NOT_RESOLVED|navigation refused"):
-        await page.navigate("https://site.test/b")
-
-    assert browser.navigated == ["https://site.test/b"]
 
 
 @pytest.mark.parametrize(
