@@ -15,6 +15,7 @@ from typing import Annotated
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import ValidationError
+from pydantic_core import ErrorDetails
 
 from app.constants.browser_native import (
     BROWSER_CLOSED,
@@ -29,7 +30,7 @@ from app.constants.browser_native import (
 from app.constants.log_tags import LogTag
 from app.decorators import with_doc
 from app.decorators.rate_limiting import enforce_tiered_limit
-from app.models.agent_models import agent_configurable
+from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.chat_models import ConversationSource, SourceCategory
 from app.schemas.browser import BrowserTaskSecret
 from app.services.analytics_service import capture
@@ -64,7 +65,7 @@ from shared.py.wide_events import log
 
 
 def _owner(config: RunnableConfig) -> BrowserOwner:
-    configurable = agent_configurable(config)
+    configurable: AgentConfigurable = agent_configurable(config)
     user_id = configurable.get("user_id")
     # The user's conversation, never the executor's derived thread: a handoff is
     # answered by a reply arriving on the conversation id.
@@ -95,7 +96,8 @@ async def browser_open(
     try:
         opening = Navigate(action="navigate", url=url)
     except ValidationError as exc:
-        return UNSAFE_URL.format(url=url, error=exc.errors()[0]["msg"])
+        error: ErrorDetails = exc.errors()[0]
+        return UNSAFE_URL.format(url=url, error=error["msg"])
     owner = _owner(config)
     browser, created = await open_browser(
         owner,

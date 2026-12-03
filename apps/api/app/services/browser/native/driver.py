@@ -18,7 +18,12 @@ from browser_use.browser.events import BrowserConnectedEvent, NavigationComplete
 from browser_use.browser.views import BrowserStateSummary
 from browser_use.filesystem.file_system import FileSystem
 from cdp_use.cdp.dom.commands import ResolveNodeReturns
-from cdp_use.cdp.page.commands import CaptureScreenshotParameters, GetLayoutMetricsReturns
+from cdp_use.cdp.page.commands import (
+    CaptureScreenshotParameters,
+    CaptureScreenshotReturns,
+    GetLayoutMetricsReturns,
+)
+from cdp_use.cdp.page.types import VisualViewport
 from cdp_use.cdp.runtime.commands import CallFunctionOnReturns, EvaluateReturns
 from cdp_use.cdp.runtime.types import RemoteObject
 from pydantic import BaseModel, ConfigDict, TypeAdapter
@@ -216,15 +221,17 @@ class PageDriver:
         resolved: ResolveNodeReturns = await cdp.cdp_client.send.DOM.resolveNode(
             params={"backendNodeId": node.backend_node_id}, session_id=cdp.session_id
         )
+        target: RemoteObject = resolved["object"]
         reply: CallFunctionOnReturns = await cdp.cdp_client.send.Runtime.callFunctionOn(
             params={
                 "functionDeclaration": _ELEMENT_FACTS_FUNCTION,
-                "objectId": resolved["object"]["objectId"],
+                "objectId": target["objectId"],
                 "returnByValue": True,
             },
             session_id=cdp.session_id,
         )
-        return _PAGE_ELEMENT.validate_python(reply["result"].get("value"))
+        facts: RemoteObject = reply["result"]
+        return _PAGE_ELEMENT.validate_python(facts.get("value"))
 
     async def enter_target(self) -> PageElement | None:
         """Read what Enter in the focused field would press: its form's default submit; None outside a form."""
@@ -279,7 +286,7 @@ class PageDriver:
         metrics: GetLayoutMetricsReturns = await cdp.cdp_client.send.Page.getLayoutMetrics(
             session_id=cdp.session_id
         )
-        viewport = metrics["cssVisualViewport"]
+        viewport: VisualViewport = metrics["cssVisualViewport"]
         params: CaptureScreenshotParameters = {
             "format": "jpeg",
             "quality": BROWSER_NATIVE_SHOT_QUALITY,
@@ -291,7 +298,7 @@ class PageDriver:
                 "scale": BROWSER_NATIVE_SHOT_WIDTH / max(viewport["clientWidth"], 1),
             },
         }
-        reply = await cdp.cdp_client.send.Page.captureScreenshot(
+        reply: CaptureScreenshotReturns = await cdp.cdp_client.send.Page.captureScreenshot(
             params=params, session_id=cdp.session_id
         )
         return base64.b64decode(reply["data"])
