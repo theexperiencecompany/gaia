@@ -14,7 +14,7 @@ from app.models.conversation_screen_models import ScreenInsertFrame, ScreenUpdat
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
 from app.services.conversation.event_stream import event_lines, follow_screen
 from app.services.conversation.shown_links import shown_frame
-from app.services.links.placeholders import link_placeholder
+from app.services.links.placeholders import UNAVAILABLE_LINK, link_placeholder
 from app.services.links.urls import build_url
 from shared.py.conversation_wire import BubbleTextDelta, ReplyDeltaFrame, ReplyItem
 from tests.factories import make_reply_item
@@ -32,8 +32,8 @@ URL = build_url("ab12cd")
 
 @pytest.fixture
 def live_link() -> Iterator[AsyncMock]:
-    live = AsyncMock(return_value=ShortLink(slug="ab12cd", user_id=USER, target=TARGET))
-    with patch.object(short_link_repository, "get_live_for_target", live):
+    live = AsyncMock(return_value=[ShortLink(slug="ab12cd", user_id=USER, target=TARGET)])
+    with patch.object(short_link_repository, "live_for_owner", live):
         yield live
 
 
@@ -85,19 +85,26 @@ async def test_a_streamed_bubble_delta_reaches_the_client_with_its_link(
     assert delta.payload.text == f"Open {PLACEHOLDER} now"
 
 
-async def test_a_placeholder_with_no_live_link_keeps_only_its_label(live_link: AsyncMock) -> None:
-    live_link.return_value = None
+async def test_a_placeholder_with_no_live_link_reaches_the_client_as_unavailable(
+    live_link: AsyncMock,
+) -> None:
+    """Regression: a miscopied token vanished on WhatsApp, leaving its heading over nothing."""
+    live_link.return_value = []
     delta = ReplyDeltaFrame(
         attempt_id="a1",
         reply_id="r1",
         index=0,
-        payload=BubbleTextDelta(bubble=0, text=f"See [the plan]({PLACEHOLDER})"),
+        payload=BubbleTextDelta(
+            bubble=0, text=f"See [the plan]({PLACEHOLDER})\nKPI snapshot:\n{PLACEHOLDER}"
+        ),
     )
 
     shown = await shown_frame(USER, delta)
 
     assert isinstance(shown, ReplyDeltaFrame)
-    assert shown.payload == BubbleTextDelta(bubble=0, text="See the plan")
+    assert shown.payload == BubbleTextDelta(
+        bubble=0, text=f"See the plan {UNAVAILABLE_LINK}\nKPI snapshot:\n{UNAVAILABLE_LINK}"
+    )
 
 
 @pytest.mark.parametrize("patch_frame", [ScreenInsertFrame, ScreenUpdateFrame])

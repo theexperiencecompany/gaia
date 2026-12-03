@@ -1,14 +1,16 @@
 """The stand-in a model writes for a heygaia.link, swapped for the real URL only on its way to the user.
 
 A link's URL is a capability once its owner widens it, so it never enters a
-tool result, a checkpoint or a trace: the model is handed link_placeholder(...)
-and copies it into its reply, and resolve_link_placeholders replaces it with the
-target's live link where the reply is delivered. A target with no live link by
-then (sharing stopped, taken down) loses the link and keeps its text.
+tool result, a checkpoint or a trace: the model is handed link_placeholder(...),
+a short id derived from the target, and copies it into its reply;
+resolve_link_placeholders replaces it with the target's live link where the reply
+is delivered. A token naming no live link by then (sharing stopped, or a model
+miscopied it) reads as unavailable, never as nothing.
 """
 
 import base64
 import binascii
+import hashlib
 import re
 
 from pydantic import TypeAdapter, ValidationError
@@ -16,8 +18,14 @@ from pydantic import TypeAdapter, ValidationError
 from app.db.repositories.short_links import short_link_repository
 from app.models.short_link_models import LinkTarget
 from app.services.links.urls import build_url
+from shared.py.wide_events import log
 
 PLACEHOLDER_PREFIX = "gaia-link:"
+#: What a reader sees where a placeholder names no live link.
+UNAVAILABLE_LINK = "(link unavailable)"
+#: 10 base32 characters (50 bits) of the target's hash: unique per owner, short enough to copy whole.
+_SHORT_ID_LENGTH = 10
+_SHORT_ID = re.compile(rf"[a-z2-7]{{{_SHORT_ID_LENGTH}}}")
 #: How a tool result tells the model to use a placeholder.
 LINK_NOTE = (
     "To give the user a link, write its gaia-link: placeholder exactly as given (on its own or as "
@@ -32,42 +40,66 @@ _MARKDOWN_LINK = re.compile(rf"\[([^\]\n]*)\]\({PLACEHOLDER_PREFIX}([{_PLACEHOLD
 _TARGET: TypeAdapter[LinkTarget] = TypeAdapter(LinkTarget)
 
 
+def _short_id(target: LinkTarget) -> str:
+    digest = hashlib.sha256(_TARGET.dump_json(target)).digest()
+    return base64.b32encode(digest).decode().lower()[:_SHORT_ID_LENGTH]
+
+
 def link_placeholder(target: LinkTarget) -> str:
-    """Return the stand-in for the target's link that a model may carry and repeat."""
-    raw = _TARGET.dump_json(target)
-    return PLACEHOLDER_PREFIX + base64.urlsafe_b64encode(raw).replace(b"=", b"").decode()
+    """Return the stand-in for the target's link that a model may carry and repeat: the same for a target every time."""
+    return PLACEHOLDER_PREFIX + _short_id(target)
 
 
-def _target(token: str) -> LinkTarget | None:
+def _legacy_short_id(token: str) -> str | None:
+    """Return the short id of a base64 target token minted before short ids; None when it names no target."""
     try:
         # The decoder drops padding past what the token needs, so the most it can need will do.
-        return _TARGET.validate_json(base64.urlsafe_b64decode(token + "=="))
+        return _short_id(_TARGET.validate_json(base64.urlsafe_b64decode(token + "==")))
     except (binascii.Error, ValidationError):
         return None
 
 
-async def _live_url(user_id: str, token: str) -> str | None:
-    target = _target(token)
-    if target is None:
-        return None
-    link = await short_link_repository.get_live_for_target(user_id, target)
-    return build_url(link.slug) if link is not None else None
+def _token_short_id(token: str) -> str | None:
+    return token if _SHORT_ID.fullmatch(token) else _legacy_short_id(token)
+
+
+def _warn_unavailable(user_id: str, token: str, short_id: str | None) -> None:
+    """Warn that a placeholder named no live link, by its shape alone: its content names the user's file."""
+    log.warning(
+        "link placeholder named no live link",
+        user_id=user_id,
+        token_format="short_id" if _SHORT_ID.fullmatch(token) else "legacy_base64",
+        token_length=len(token),
+        reason="no_live_link" if short_id is not None else "names_no_target",
+    )
 
 
 async def resolve_link_placeholders(user_id: str | None, text: str) -> str:
     """Replace each placeholder in text with the live link it stands for, read under user_id.
 
-    A placeholder whose target has no live link is dropped; one written as a
-    markdown link leaves its label. Without a user nothing resolves and text is returned as is.
+    A placeholder with no live link reads as UNAVAILABLE_LINK, after its label when written
+    as a markdown link, and is warned about. Without a user text is returned as is.
     """
     tokens = set(_PLACEHOLDER.findall(text))
     if user_id is None or not tokens:
         return text
-    urls = {token: await _live_url(user_id, token) for token in tokens}
+    live = {
+        _short_id(link.target): build_url(link.slug)
+        for link in await short_link_repository.live_for_owner(user_id)
+    }
+    urls: dict[str, str | None] = {}
+    for token in sorted(tokens):
+        short_id = _token_short_id(token)
+        urls[token] = live.get(short_id) if short_id is not None else None
+        if urls[token] is None:
+            _warn_unavailable(user_id, token, short_id)
     text = _MARKDOWN_LINK.sub(
-        lambda match: f"[{match[1]}]({url})" if (url := urls[match[2]]) else match[1], text
+        lambda match: f"[{match[1]}]({url})"
+        if (url := urls[match[2]])
+        else f"{match[1]} {UNAVAILABLE_LINK}",
+        text,
     )
-    return _PLACEHOLDER.sub(lambda match: urls[match[1]] or "", text)
+    return _PLACEHOLDER.sub(lambda match: urls[match[1]] or UNAVAILABLE_LINK, text)
 
 
 # The end of a reply mid-markdown-link: its label, or a target that may still become a placeholder.
