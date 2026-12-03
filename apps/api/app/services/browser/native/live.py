@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import defaultdict
+from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 import time
@@ -162,20 +163,30 @@ async def attached_browser(owner: BrowserOwner) -> NativeBrowser | None:
 
 
 async def open_browser(
-    owner: BrowserOwner, start_url: str, secrets: dict[str, BrowserTaskSecret]
+    owner: BrowserOwner,
+    start_url: str,
+    secrets: dict[str, BrowserTaskSecret],
+    charge: Callable[[], Awaitable[None]],
 ) -> tuple[NativeBrowser, bool]:
-    """Return the conversation's live browser, opening one seeded for start_url's site when none is; True when it was opened now."""
+    """Return the conversation's live browser, opening one seeded for start_url's site when none is; True when it was opened now.
+
+    charge runs only before a new browser opens (the plan quota), and raises to refuse it.
+    """
     # Two opens in one model turn would otherwise both find none and open two contexts.
     async with _OPENING[owner.conversation_id]:
-        return await _open(owner, start_url, secrets)
+        return await _open(owner, start_url, secrets, charge)
 
 
 async def _open(
-    owner: BrowserOwner, start_url: str, secrets: dict[str, BrowserTaskSecret]
+    owner: BrowserOwner,
+    start_url: str,
+    secrets: dict[str, BrowserTaskSecret],
+    charge: Callable[[], Awaitable[None]],
 ) -> tuple[NativeBrowser, bool]:
     browser = await attached_browser(owner)
     created = browser is None
     if browser is None:
+        await charge()
         host_url = chrome_host_url()
         host = await open_host_session(
             user_id=owner.user_id, host_url=host_url, start_url=start_url
