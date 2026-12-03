@@ -71,9 +71,12 @@ def written_urls(text: str) -> list[str]:
 
 def bare_hosts(text: str) -> list[str]:
     """Return the hosts a text names outside its written URLs, once each: names, IPv4 addresses and localhost."""
-    rest = _WRITTEN_URL.sub(" ", text)
-    addresses = (match.group(1).lower() for match in _WRITTEN_ADDRESS.finditer(rest))
-    return list(dict.fromkeys([*written_hosts(rest), *addresses]))
+    pieces = _WRITTEN_URL.split(text)
+    names = (host for piece in pieces for host in written_hosts(piece))
+    addresses = (
+        match.group(1).lower() for piece in pieces for match in _WRITTEN_ADDRESS.finditer(piece)
+    )
+    return list(dict.fromkeys([*names, *addresses]))
 
 
 def task_hosts(text: str) -> list[str]:

@@ -385,9 +385,18 @@ async def test_a_start_page_on_an_origin_the_hosts_may_reach_still_starts(
         # The browser stack writes its fixture pages into the task this way.
         ("Open https://localhost:8443/form and fill it", True),
         ("Open https://localhost:9999/form and fill it", False),
+        ("Open https://localhost:8443/form, then https://localhost:9999/admin", False),
         ("Open https://localhost:8443/form, then localhost:8443/admin", False),
+        # A port no URL can have: no origin, so none the hosts may reach.
+        ("Open https://localhost:99999/form", False),
     ],
-    ids=["allowed-origin", "same-host-other-port", "also-written-bare"],
+    ids=[
+        "allowed-origin",
+        "same-host-other-port",
+        "also-on-another-port",
+        "also-written-bare",
+        "unparseable-origin",
+    ],
 )
 async def test_a_task_url_is_exempt_only_on_an_origin_the_hosts_may_reach(
     monkeypatch: pytest.MonkeyPatch, task: str, starts: bool
