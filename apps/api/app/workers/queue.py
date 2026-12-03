@@ -14,6 +14,7 @@ image, so they only skew during a restart.
 """
 
 from datetime import datetime, timedelta
+import time
 
 from arq.connections import ArqRedis
 from arq.jobs import Job
@@ -50,6 +51,10 @@ async def enqueue_worker_job(
     analytics = bound_analytics_context()
     if analytics is not None:
         kwargs[ANALYTICS_CONTEXT_KWARG] = analytics.model_dump(mode="json")
+    # An overdue job runs now: ARQ keeps a job's key until a day past its start, so a start more
+    # than a day gone set a negative expiry and Redis refused the whole enqueue.
+    if _defer_until is not None and _defer_until.timestamp() <= time.time():
+        _defer_until = None
     return await pool.enqueue_job(
         function,
         *args,

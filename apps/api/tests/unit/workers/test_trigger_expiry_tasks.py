@@ -222,6 +222,12 @@ class TestAStaleExpiryDoesNothing:
 
 
 class TestScheduleExpiry:
+    @pytest.fixture(autouse=True)
+    def before_the_deadline(self) -> Iterator[None]:
+        """Arm each watch an hour before its deadline, whatever today's date is."""
+        with time_machine.travel(DEADLINE - timedelta(hours=1), tick=False):
+            yield
+
     async def test_the_job_is_armed_for_the_deadline_under_its_own_id(self, arq_queue) -> None:
         assert await schedule_expiry(TODO_ID, _watch()) is True
 
@@ -235,6 +241,16 @@ class TestScheduleExpiry:
         assert await schedule_expiry(TODO_ID, _watch(expires_at=None)) is False
 
         assert await arq_queue.queued_jobs() == []
+
+    async def test_a_watch_whose_deadline_passed_days_ago_is_armed_to_end_now(
+        self, arq_queue
+    ) -> None:
+        """Regression: a lost expiry re-armed a day late made Redis refuse the job."""
+        with time_machine.travel(DEADLINE + timedelta(days=2), tick=False):
+            assert await schedule_expiry(TODO_ID, _watch()) is True
+
+            (job,) = await arq_queue.queued_jobs()
+            assert job.score == int(datetime.now(UTC).timestamp() * 1000)
 
     async def test_a_second_arm_of_one_watch_queues_no_second_job(self, arq_queue) -> None:
         await schedule_expiry(TODO_ID, _watch())

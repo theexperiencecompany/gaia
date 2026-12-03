@@ -17,6 +17,7 @@ import arq.worker
 import fakeredis.aioredis
 import pytest
 from sentry_sdk.types import Event
+import time_machine
 
 from app.workers.config.worker_settings import ARQ_BACKSTOP_GRACE_SECONDS
 from app.workers.queue import TRACE_ID_KWARG, enqueue_worker_job
@@ -208,6 +209,7 @@ async def test_the_jobs_id_and_try_reach_its_wide_event() -> None:
     assert (event["job_id"], event["job_try"]) == ("j1", 2)
 
 
+@time_machine.travel(datetime(2026, 10, 8, tzinfo=UTC), tick=False)
 async def test_enqueue_hands_arq_the_job_and_every_control_unchanged() -> None:
     pool = AsyncMock()
     defer_until = datetime(2026, 10, 9, tzinfo=UTC)
@@ -284,3 +286,19 @@ async def test_a_failing_job_reaches_sentry_once_tagged_as_the_worker(
         (event["exception"]["values"][-1]["type"], event["tags"]["service"])
         for event in sentry_events
     ] == [("RuntimeError", "arq_worker")]
+
+
+@time_machine.travel(datetime(2026, 12, 3, 12, 0, tzinfo=UTC), tick=False)
+async def test_a_job_deferred_to_a_moment_long_past_is_queued_to_run_now() -> None:
+    """Regression: past a day overdue, ARQ set the job key a negative expiry and Redis refused it."""
+    redis = ArqRedis(pool_or_conn=fakeredis.aioredis.FakeRedis().connection_pool)
+    now = datetime.now(UTC)
+
+    job = await enqueue_worker_job(
+        redis, "overdue", _job_id="overdue-1", _defer_until=now - timedelta(days=2)
+    )
+
+    assert job is not None
+    (queued,) = await redis.queued_jobs()
+    assert queued.score == int(now.timestamp() * 1000)
+    await redis.aclose()

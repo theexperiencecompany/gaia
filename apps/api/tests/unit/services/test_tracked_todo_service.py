@@ -1680,6 +1680,7 @@ class TestScheduleExecution:
         assert kwargs["scheduled_for"] == occurrence_stamp(due)
         assert kwargs["_defer_until"] == later
 
+    @time_machine.travel(datetime(2026, 9, 26, tzinfo=UTC), tick=False)
     async def test_a_naive_time_is_stamped_as_the_utc_instant_mongo_stores(
         self, mock_repo, mock_deps
     ):
