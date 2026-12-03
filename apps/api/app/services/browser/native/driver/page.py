@@ -22,6 +22,7 @@ from browser_use.dom.views import EnhancedDOMTreeNode
 from browser_use.filesystem.file_system import FileSystem
 from browser_use.tools.service import Tools
 from cdp_use.cdp.dom.commands import DescribeNodeReturns, ResolveNodeReturns
+from cdp_use.cdp.dom.types import Node as DomNode
 from cdp_use.cdp.page.commands import (
     CaptureScreenshotParameters,
     CaptureScreenshotReturns,
@@ -304,13 +305,15 @@ class PageDriver:
         node = await self._session.get_element_by_index(index)
         if node is None:
             return index
-        cdp, control = await self._call_on(node, _LABEL_CONTROL_FUNCTION, by_value=False)
+        cdp, result = await self._call_on(node, _LABEL_CONTROL_FUNCTION, by_value=False)
+        control: RemoteObject = result
         if "objectId" not in control:
             return index
         described: DescribeNodeReturns = await cdp.cdp_client.send.DOM.describeNode(
             params={"objectId": control["objectId"]}, session_id=cdp.session_id
         )
-        field = described["node"]["backendNodeId"]
+        field_node: DomNode = described["node"]
+        field = field_node["backendNodeId"]
         numbered = await self._session.get_selector_map()
         return next(
             (
@@ -337,7 +340,8 @@ class PageDriver:
         return _PAGE_ELEMENT.validate_python(await self.tab.evaluate(script))
 
     async def _facts(self, node: EnhancedDOMTreeNode) -> PageElement | None:
-        _, facts = await self._call_on(node, _ELEMENT_FACTS_FUNCTION, by_value=True)
+        _, result = await self._call_on(node, _ELEMENT_FACTS_FUNCTION, by_value=True)
+        facts: RemoteObject = result
         return _PAGE_ELEMENT.validate_python(facts.get("value"))
 
     async def _call_on(
