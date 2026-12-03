@@ -21,13 +21,20 @@
     "tokens:check": "design.md export --format dtcg DESIGN.md | diff - config/design.tokens.json",
     "tokens:export": "design.md export --format dtcg DESIGN.md > config/design.tokens.json",
     "doctor": "npx react-doctor@0.9.12",
-    "quality:framework-pair": "node scripts/ci/checks.mjs framework-pair"
+    "quality:framework-pair": "node scripts/ci/checks.mjs framework-pair",
+    "test:e2e": "e2e run"
   },
   "devDependencies": {
+    "@ai-sdk/anthropic": "^4.0.0",
+    "@ai-sdk/google": "^4.0.0",
+    "@ai-sdk/openai": "^4.0.0",
+    "@ai-sdk/openai-compatible": "^3.0.0",
     "@arethetypeswrong/cli": "^0.18.5",
     "@babel/parser": "^7.29.7",
     "@babel/traverse": "^7.29.7",
     "@biomejs/biome": "^2.6.2",
+    "@e2e-dev/core": "0.26.1",
+    "@e2e-dev/web": "0.17.2",
     "@google/design.md": "^0.1.1",
     "@manypkg/cli": "^0.25.1",
     "@nx/docker": "^24.0.0",
@@ -38,6 +45,8 @@
     "@swc/helpers": "^0.5.23",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.2",
+    "ai": "^7.0.188",
+    "e2e": "0.26.1",
     "jscpd": "^4.2.5",
     "jsdom": "^30.0.1",
     "knip": "^6.43.0",
@@ -51,7 +60,8 @@
     "syncpack": "^15.3.2",
     "tsrs": "^0.18.0-ts7.1.0-dev.20260929",
     "tsx": "^4.23.11",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "zod": "^4.1.8"
   },
   "packageManager": "pnpm@10.17.1",
   "pnpm": {

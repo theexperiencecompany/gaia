@@ -276,6 +276,14 @@ run = "pnpm nx run web:e2e"
 description = "Run the screen-over-time Playwright flows: scripted chats whose rendered items are recorded at every DOM change and must never reorder, vanish or double, and must match after a reload. Needs a running sim stack (`mise dev --sim`) plus the ARQ worker (`nx worker api`, same env) for the approval-expiry sweep. One worker: the flows share the dev user and flip its approval preferences."
 run = "pnpm nx run web:e2e-screen"
 
+[tasks."e2e:agentic"]
+description = "Run the e2e framework suite (`e2e.config.ts`, `tests/**/*.e2e.ts`) against a running dev stack. Start `mise dev --sim` (deterministic scripted LLM) or `mise dev --agent` (real LLM) first. Deterministic tests need no model; tests tagged `agent` call the OpenCode Go model from tests/support/model.ts."
+run = "pnpm exec e2e run"
+
+[tasks."e2e:agentic:agent"]
+description = "Run only the agent-authored flows (`--tag agent`) to record or refresh their replay cache. Needs OPENCODE_API_KEY (or `pnpm exec e2e login opencode-console`). Commit `.e2e/cache` to replay them in CI with no model calls."
+run = "pnpm exec e2e run --tag agent"
+
 # ─────────────────────────────────────────────────────────────────────────────
 # DEVELOPMENT COMMANDS
 # ─────────────────────────────────────────────────────────────────────────────

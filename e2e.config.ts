@@ -1,0 +1,50 @@
+import { existsSync } from "node:fs";
+import { loadEnvFile } from "node:process";
+import { web } from "@e2e-dev/web";
+import type { E2EConfig } from "e2e";
+import { agentModel } from "./tests/support/model";
+
+/**
+ * e2e config: runs against an already-running dev stack on this worktree's
+ * ports (`.env.worktree`), with the dev auth bypass and no saved session.
+ */
+for (const file of [".env.worktree", ".env.e2e.local"]) {
+  if (existsSync(file)) loadEnvFile(file);
+}
+
+const WEB_PORT = process.env.WEB_PORT ?? "3000";
+
+export default {
+  projectId: "gaia-web",
+  tests: ["tests/**/*.e2e.ts"],
+  targets: [
+    {
+      name: "web",
+      engine: web(),
+      app: {
+        url: process.env.APP_URL ?? `http://localhost:${WEB_PORT}`,
+        // Keeps replay-cache keys stable when a preview URL changes.
+        identity: "gaia-web",
+      },
+    },
+  ],
+  agents: {
+    default: {
+      model: agentModel(),
+      system: [
+        "This is GAIA, an AI assistant web app, running against its development stack.",
+        "The dev auth bypass signs every request in as the dev user; there is no login screen and onboarding is already complete.",
+        "Main routes: /c is chat (composer placeholder 'What can I do for you today?'), /todos, /calendar, /workflows, /integrations, /settings.",
+        "Name controls as the UI labels them, and confirm each mutation on screen before you finish the goal.",
+      ].join(" "),
+    },
+  },
+  timeout: 180_000,
+  // Next dev compiles routes on first visit; a cold page can spend several
+  // seconds before the shell renders, so give locators more than the 5s default.
+  assertionTimeout: 15_000,
+  // One worker: the suite shares one seeded dev user and one database.
+  workers: 1,
+  reporters: ["list", "junit"],
+  trace: "retain-on-failure",
+} satisfies E2EConfig;

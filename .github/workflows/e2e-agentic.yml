@@ -1,0 +1,91 @@
+name: e2e agentic
+
+# Deterministic end-to-end gate for the web app, in the shape of the Playwright
+# suite: exact locators and `expect`, no model calls. The dev stack runs with
+# the scripted LLM (scripts/ci/sim-stack.sh) and the dev auth bypass.
+#
+# `agent.act` steps are an authoring tool: run them locally with a model, commit
+# their recording from `.e2e/cache`, and CI replays them with `--strict-cache`
+# and zero model calls. Until a recording is committed, the tests tagged
+# `agent` stay out of this gate (`--exclude-tag agent`).
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-agentic-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  e2e:
+    name: e2e (web, deterministic)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: "true"
+      E2E_TELEMETRY_DISABLED: "1"
+      # The dev seed's postmarks create a short link, which needs the R2 link
+      # bucket these runners don't have. The suite never reads postmarks.
+      SEED_POSTMARKS: "0"
+      SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Installs Node + pnpm deps and starts the test services (Mongo, Redis,
+      # Postgres, Chroma, RabbitMQ) the API boots against.
+      - uses: ./.github/actions/setup-python-test-env
+
+      - name: Cache the e2e browser
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: e2e-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install the e2e browser
+        run: pnpm exec e2e-web install chromium --with-deps
+
+      - name: Boot the sim stack
+        env:
+          OUT_DIR: ${{ env.SIM_STACK_LOGS }}
+        run: bash scripts/ci/sim-stack.sh up
+
+      - name: Seed the deterministic todo list
+        env:
+          SEED_TODOS: "5"
+          SEED_CONVERSATIONS: "0"
+        run: mise run seed
+
+      - name: Run e2e
+        run: pnpm exec e2e run --exclude-tag agent --strict-cache --reporter list,junit
+
+      - name: Upload the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-agentic-report
+          path: |
+            .e2e/report.json
+            .e2e/junit.xml
+            .e2e/results
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload the stack logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-agentic-stack
+          path: ${{ env.SIM_STACK_LOGS }}
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Release the test services
+        if: always()
+        run: bash scripts/ci/test-services.sh down
