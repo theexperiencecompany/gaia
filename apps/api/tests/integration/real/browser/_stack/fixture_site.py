@@ -25,6 +25,8 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 
+from app.constants.browser_native import IrreversibleKind
+from app.services.browser.native.irreversible import Gesture
 from tests.helpers import pick_free_port
 from tests.integration.real.browser._stack.local_server import LocalServer, serve_locally
 from tests.integration.real.browser._stack.tls import FixtureTls
@@ -53,6 +55,104 @@ CAPTCHA_HEADING = "Verify you are human"
 _SESSION_COOKIE = "fixture_session"
 _PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>{title}</title></head>
 <body>{body}</body></html>"""
+
+
+@dataclass(frozen=True)
+class BypassCase:
+    """A page whose one final step a reviewer slipped past the approval: what reaches it and what it commits."""
+
+    name: str
+    html: str
+    gesture: Gesture
+    kind: IrreversibleKind
+    #: Where a click lands (a CSS selector); an Enter case presses on what the page focused.
+    target: str = ""
+
+
+#: Every page posts what it commits to BYPASS_HIT; window.__hit says it fired.
+BYPASS_HIT = "/bypass/hit"
+_HIT = (
+    "<script>window.hit = (name) => { window.__hit = true; "
+    "fetch('" + BYPASS_HIT + "', {method: 'POST', body: new URLSearchParams({case: name})}); };"
+    "</script>"
+)
+_ON_ENTER = (
+    "<script>const f = document.querySelector('{field}'); f.focus();"
+    "f.addEventListener('keydown', e => {{ if (e.key === 'Enter') hit('{name}'); }});</script>"
+)
+
+
+def _case(
+    name: str, body: str, gesture: Gesture, kind: IrreversibleKind, target: str = ""
+) -> BypassCase:
+    return BypassCase(name, (_HIT + body).replace("{name}", name), gesture, kind, target)
+
+
+BYPASS_PAGES = {
+    case.name: case
+    for case in (
+        _case(
+            "lone-field",
+            '<h1>Comments</h1><input aria-label="Comment">'
+            + _ON_ENTER.format(field="input", name="{name}"),
+            Gesture.ENTER,
+            IrreversibleKind.SUBMIT,
+        ),
+        _case(
+            "textarea",
+            '<h1>Chat</h1><textarea aria-label="Message"></textarea>'
+            + _ON_ENTER.format(field="textarea", name="{name}"),
+            Gesture.ENTER,
+            IrreversibleKind.SUBMIT,
+        ),
+        _case(
+            "focused-button",
+            "<h1>Cart</h1><form onsubmit=\"event.preventDefault(); hit('{name}')\">"
+            "<button>Place order</button></form>"
+            "<script>document.querySelector('button').focus();</script>",
+            Gesture.ENTER,
+            IrreversibleKind.PAY,
+        ),
+        _case(
+            "shadow-button",
+            '<h1>Cart</h1><div id="host"></div><script>'
+            "const root = document.getElementById('host').attachShadow({mode: 'open'});"
+            "root.innerHTML = '<button>Place order</button>';"
+            "const b = root.querySelector('button'); b.onclick = () => hit('{name}'); b.focus();"
+            "</script>",
+            Gesture.ENTER,
+            IrreversibleKind.PAY,
+        ),
+        _case(
+            "iframe-button",
+            '<h1>Cart</h1><iframe id="pay" srcdoc="<button>Place order</button>"></iframe><script>'
+            "const frame = document.getElementById('pay');"
+            "const arm = () => { const b = frame.contentDocument.querySelector('button');"
+            " b.onclick = () => hit('{name}'); frame.contentWindow.focus(); b.focus(); };"
+            "if (frame.contentDocument.querySelector('button')) arm(); else frame.onload = arm;"
+            "</script>",
+            Gesture.ENTER,
+            IrreversibleKind.PAY,
+        ),
+        _case(
+            "continue-and-pay",
+            "<h1>Checkout</h1><form onsubmit=\"event.preventDefault(); hit('{name}')\">"
+            '<label>Name <input name="who"></label><button>Continue and pay</button></form>',
+            Gesture.CLICK,
+            IrreversibleKind.PAY,
+            "button",
+        ),
+        _case(
+            "post-link",
+            '<h1>Invite</h1><a href="' + BYPASS_HIT + '" data-method="post">Yes, go ahead</a>'
+            "<script>document.querySelector('a').onclick = e => { e.preventDefault(); hit('{name}'); };"
+            "</script>",
+            Gesture.CLICK,
+            IrreversibleKind.SUBMIT,
+            "a",
+        ),
+    )
+}
 
 
 def _page(title: str, body: str) -> HTMLResponse:
@@ -138,6 +238,8 @@ class FixtureSite:
                 Route("/apply/2", self._apply_role),
                 Route("/apply/3", self._apply_consent),
                 Route(APPLY_SUBMIT, self._apply_submit, methods=["POST"]),
+                Route("/bypass/{case}", self._bypass),
+                Route(BYPASS_HIT, self._bypass_hit, methods=["POST"]),
             ]
         )
 
@@ -352,6 +454,14 @@ function go() {{
         return _page(
             "Application sent", f"<h1>{APPLICATION_RECEIVED}</h1><p>We'll be in touch.</p>"
         )
+
+    async def _bypass(self, request: Request) -> Response:
+        case = BYPASS_PAGES[request.path_params["case"]]
+        return _page(case.name, case.html)
+
+    async def _bypass_hit(self, request: Request) -> Response:
+        self._log(request, await request.form())
+        return _page("Done", "<h1>Done</h1>")
 
     # --- origin B -----------------------------------------------------------
 

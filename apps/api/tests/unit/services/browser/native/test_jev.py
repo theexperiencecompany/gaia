@@ -18,7 +18,13 @@ from app.services.browser.jev.tool import report
 from app.services.browser.metering import MeterFn
 from app.services.browser.native import jev
 from app.services.browser.native.live import BrowserOwner, NativeBrowser
-from tests.unit.services.browser.native.conftest import FakeDriver, element, native_browser
+from tests.unit.services.browser.native.conftest import (
+    FakeDriver,
+    button,
+    element,
+    form,
+    native_browser,
+)
 
 _CLIENT = object()
 _TEXT_MODEL = object()
@@ -133,10 +139,10 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> _Seams:
     return seen
 
 
-async def _withhold(seams: _Seams, action: PageAction) -> None:
-    """Run the withhold fill opened Jev's tab with on one action."""
+async def _withhold(seams: _Seams, action: PageAction, text: str | None = None) -> None:
+    """Run the withhold fill opened Jev's tab with on one action and the text it types."""
     [(_, withhold)] = seams.pages
-    await withhold(action)
+    await withhold(action, text)
 
 
 class TestFill:
@@ -220,6 +226,12 @@ class TestFill:
         assert len(seams.bursts) == 1
 
 
+#: A field whose form's Enter presses Place order.
+_ORDER_FIELD = element(
+    "Address", form=form(substantial=False, button=button("Place order", substantial=False))
+)
+
+
 class TestWithhold:
     async def test_a_click_on_a_final_button_is_withheld(self, seams: _Seams) -> None:
         driver = FakeDriver()
@@ -253,13 +265,35 @@ class TestWithhold:
 
     async def test_enter_that_submits_a_final_form_is_withheld(self, seams: _Seams) -> None:
         driver = FakeDriver()
-        driver.enter = element("Place order", tag="button")
+        driver.focused_on = _ORDER_FIELD
         await jev.fill(native_browser(driver), "order", "ordered")
 
         with pytest.raises(FinalStepWithheld, match='"Address" is a final pay step'):
             await _withhold(seams, {"id": "a1", "kind": "enter", "label": "Address"})
 
-    async def test_enter_outside_a_form_goes_through(self, seams: _Seams) -> None:
+    async def test_a_line_break_jev_types_is_an_enter_and_is_withheld(self, seams: _Seams) -> None:
+        driver = FakeDriver()
+        driver.jev_targets[3] = _ORDER_FIELD
+        await jev.fill(native_browser(driver), "order", "ordered")
+
+        with pytest.raises(FinalStepWithheld, match='"Address" is a final pay step'):
+            await _withhold(
+                seams, {"id": "a3", "kind": "fill", "label": "Address", "node": 3}, "1 Main St\n"
+            )
+
+    async def test_a_line_break_in_a_lone_field_is_a_submit_and_is_withheld(
+        self, seams: _Seams
+    ) -> None:
+        driver = FakeDriver()
+        driver.jev_targets[3] = element("Comment")
+        await jev.fill(native_browser(driver), "comment", "commented")
+
+        with pytest.raises(FinalStepWithheld, match="final submit step"):
+            await _withhold(
+                seams, {"id": "a3", "kind": "fill", "label": "Comment", "node": 3}, "Nice\r"
+            )
+
+    async def test_enter_with_nothing_focused_goes_through(self, seams: _Seams) -> None:
         driver = FakeDriver()
         await jev.fill(native_browser(driver), "search", "results")
 
@@ -268,10 +302,10 @@ class TestWithhold:
     async def test_a_fill_on_a_final_looking_node_goes_through(self, seams: _Seams) -> None:
         driver = FakeDriver()
         driver.jev_targets[7] = element("Pay $20", tag="button")
-        driver.enter = element("Place order", tag="button")
+        driver.focused_on = _ORDER_FIELD
         await jev.fill(native_browser(driver), "pay", "paid")
 
-        await _withhold(seams, {"id": "a7", "kind": "fill", "label": "Pay $20", "node": 7})
+        await _withhold(seams, {"id": "a7", "kind": "fill", "label": "Pay $20", "node": 7}, "20")
 
 
 class TestBurstContext:

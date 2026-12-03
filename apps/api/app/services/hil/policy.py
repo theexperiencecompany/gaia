@@ -17,12 +17,13 @@ from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.tools import BaseTool
 
 from app.agents.tools.execute.resolver import resolve_tool
+from app.constants.browser_native import ALWAYS_ASKED_KINDS, NativeBrowserTool
 from app.constants.hil import ALWAYS_ASK_TOOLS
 from app.constants.log_tags import LogTag
 from app.models.hil_models import HILPreferences
 from app.services.hil.classification import is_tool_destructive, mcp_destructive_hint
 from app.services.hil.preferences import get_hil_preferences
-from app.services.hil.tool_key import hil_tool_key, mcp_tool_identity
+from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
 from app.services.hil.utils import raw_tool_call, tool_of, unpack_tool_call
 from shared.py.wide_events import log
 
@@ -39,17 +40,20 @@ class _AnyValue(enum.Enum):
 ANY_VALUE: Final = _AnyValue.SENTINEL
 
 # Gate depends on an argument value, not just the name: a hit on every listed
-# (arg -> value) pair forces the ask. Disconnects always confirm; a custom
-# server_url points the account at an arbitrary MCP server.
+# (arg -> value, or arg -> any of a frozenset) pair forces the ask. Disconnects always
+# confirm; a custom server_url is an arbitrary MCP server; a browser payment or delete.
 ARGUMENT_GATED_TOOLS: dict[str, dict[str, object]] = {
     "manage_linked_account": {"action": "disconnect"},
     "connect_integration": {"server_url": ANY_VALUE},
+    NativeBrowserTool.SUBMIT: {"kind": ALWAYS_ASKED_KINDS},
 }
 
 
 def _argument_matches(actual: object, expected: object) -> bool:
     if expected is ANY_VALUE:
         return bool(actual)
+    if isinstance(expected, frozenset):
+        return actual in expected
     return actual == expected
 
 
@@ -103,12 +107,13 @@ async def _real_tool(user_id: str, tool_name: str) -> BaseTool | None:
 async def gated_tool_key(request: ToolCallRequest, user_id: str, tool_name: str) -> str:
     """Return the HIL key of the real tool behind a gated call (see tool_key)."""
     tool = await gated_tool_object(request, user_id, tool_name)
-    return hil_tool_key(tool_name, mcp_tool_identity(tool))
+    return hil_call_key(tool_name, mcp_tool_identity(tool), unpack_tool_call(request).args)
 
 
-async def resolved_tool_key(user_id: str, tool_name: str) -> str:
-    """Return the HIL key of the live tool a name resolves to, for callers without a request."""
-    return hil_tool_key(tool_name, mcp_tool_identity(await _real_tool(user_id, tool_name)))
+async def resolved_tool_key(user_id: str, tool_name: str, args: Mapping[str, object]) -> str:
+    """Return the HIL key of a call to the live tool a name resolves to, for callers without a request."""
+    tool = await _real_tool(user_id, tool_name)
+    return hil_call_key(tool_name, mcp_tool_identity(tool), args)
 
 
 async def resolve_policy(request: ToolCallRequest, user_id: str, tool_name: str) -> GatingPolicy:
@@ -126,26 +131,28 @@ async def resolve_policy(request: ToolCallRequest, user_id: str, tool_name: str)
     if prefs.mode == "always_allow" and not prefs.tool_overrides:
         return "allow"  # nothing can ask, so skip resolving the tool
     tool = await gated_tool_object(request, user_id, tool_name)
-    override = _tool_override(prefs, tool_name, tool)
+    override = _tool_override(prefs, tool_name, tool, call.args)
     if override is not None:
         return "ask" if override else "allow"
     if prefs.mode == "always_allow":
         return "allow"
-    if not await is_gated(prefs, tool_name, tool):  # args resolved above
+    if not await is_gated(prefs, tool_name, tool, call.args):
         return "allow"
     return "auto" if prefs.mode == "auto" else "ask"
 
 
-def _tool_override(prefs: HILPreferences, tool_name: str, tool: BaseTool | None) -> bool | None:
-    """Return the user's explicit should-ask choice for this tool, or None when they made none."""
-    return prefs.tool_overrides.get(hil_tool_key(tool_name, mcp_tool_identity(tool)))
+def _tool_override(
+    prefs: HILPreferences, tool_name: str, tool: BaseTool | None, args: Mapping[str, object]
+) -> bool | None:
+    """Return the user's explicit should-ask choice for this call, or None when they made none."""
+    return prefs.tool_overrides.get(hil_call_key(tool_name, mcp_tool_identity(tool), args))
 
 
 async def is_gated(
     prefs: HILPreferences,
     tool_name: str,
     tool: BaseTool | None,
-    args: Mapping[str, object] | None = None,
+    args: Mapping[str, object],
 ) -> bool:
     """Whether this tool needs approval — the set both gating modes act on.
 
@@ -156,7 +163,7 @@ async def is_gated(
     """
     if asks_every_time(tool_name, args):
         return True
-    override = _tool_override(prefs, tool_name, tool)
+    override = _tool_override(prefs, tool_name, tool, args)
     if override is not None:
         return override
     mcp_tool = mcp_tool_identity(tool)

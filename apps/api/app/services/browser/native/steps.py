@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Annotated, ClassVar, Literal, get_args
+from typing import Annotated, ClassVar, Literal, assert_never, get_args
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -45,7 +45,13 @@ class _Verb:
     past: str
 
     def __call__(self, tense: Tense, rest: str = "") -> str:
-        verb = self.present if tense is Tense.PRESENT else self.past
+        match tense:
+            case Tense.PRESENT:
+                verb = self.present
+            case Tense.PAST:
+                verb = self.past
+            case _:
+                assert_never(tense)
         return f"{verb} {rest}" if rest else verb
 
 

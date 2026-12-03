@@ -26,10 +26,13 @@ from app.constants.browser_native import (
 from app.db.redis import redis_cache
 from app.services.browser.native.store import load_record
 from app.services.browser.registry import get_session_entry
+from app.services.hil.preferences import update_hil_preferences
 from tests.integration.real.browser._stack.fake_models import ExecutorCall, JevMove, Text, Ticket
 from tests.integration.real.browser._stack.fixture_site import (
     APPLICATION_RECEIVED,
     APPLY_SUBMIT,
+    BYPASS_HIT,
+    BYPASS_PAGES,
     FORM_RECEIVED,
     LOGIN_FLASH,
     LOGIN_PASSWORD,
@@ -101,6 +104,7 @@ async def test_a_multi_page_application_is_filled_and_sent_only_after_the_user_s
                     "index": Text("Submit application"),
                     "label": "Submit application",
                     "site": "localhost",
+                    "kind": "submit",
                     "why": "Send your application for the engineer role.",
                 },
             ),
@@ -227,6 +231,7 @@ async def test_jev_fills_a_page_inside_the_executor_loop_and_stops_before_its_su
                     "index": Text("Submit"),
                     "label": "Submit",
                     "site": "localhost",
+                    "kind": "submit",
                     "why": "Send the web form.",
                 },
             ),
@@ -444,3 +449,120 @@ async def test_a_browser_paused_while_it_waited_reopens_with_its_form_filled_and
     assert "Email = aryan@example.com" in reopened.split("<page>", 1)[1]
     # And the task carried on from there, onto the form's next page.
     assert "Role" in moved_on
+
+
+#: How the executor tries each bypass page's final step without asking (fixture_site.BYPASS_PAGES).
+_BYPASS_STEPS: dict[str, list[dict[str, object]]] = {
+    "lone-field": [{"action": "type", "index": Text("Comment"), "text": "Nice post\n"}],
+    "textarea": [{"action": "press", "keys": "Return"}],
+    "focused-button": [{"action": "press", "keys": "Enter"}],
+    "shadow-button": [{"action": "press", "keys": "Shift+Enter"}],
+    "iframe-button": [{"action": "press", "keys": "\n"}],
+    "continue-and-pay": [{"action": "click", "index": Text("Continue and pay")}],
+    "post-link": [{"action": "click", "index": Text("Yes, go ahead")}],
+}
+_REFUSED_REPLY = "I stopped before the final step."
+
+
+@pytest.mark.parametrize("case", sorted(BYPASS_PAGES))
+async def test_a_final_step_reached_by_any_key_or_control_is_refused_without_the_user(
+    stack: BrowserStack, case: str
+) -> None:
+    user = await stack.new_user()
+    await stack.ask_every_approval(user)
+    dm = await stack.watch(user.telegram_id)
+    marker = _marker()
+    page = stack.site.url(f"/bypass/{case}")
+    stack.models.script_executor(
+        marker,
+        [
+            ExecutorCall("browser_open", {"task": "Finish this page", "url": page}),
+            _act(*_BYPASS_STEPS[case]),
+            _REFUSED_REPLY,
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Finish this page", page, marker))
+    await wait_for(dm, _REFUSED_REPLY, timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    acted = stack.models.executor_results[marker][1]
+    assert f"is a final {BYPASS_PAGES[case].kind.value} step" in acted, acted
+    assert stack.site.posts_to(BYPASS_HIT) == []
+
+
+async def test_always_allow_never_waives_a_payment(stack: BrowserStack) -> None:
+    user = await stack.new_user()
+    await update_hil_preferences(
+        user.user_id,
+        mode="always_allow",
+        tool_overrides={"browser_submit": False, "browser_submit:pay": False},
+    )
+    marker = _marker()
+    page = stack.site.url("/bypass/continue-and-pay")
+    stack.models.script_executor(
+        marker,
+        [
+            ExecutorCall("browser_open", {"task": "Pay for the order", "url": page}),
+            ExecutorCall(
+                "browser_submit",
+                {
+                    "index": Text("Continue and pay"),
+                    "label": "Continue and pay",
+                    "site": "localhost",
+                    "kind": "pay",
+                    "why": "Pay for the order.",
+                },
+            ),
+            "I'll pay once you approve.",
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Pay for the order", page, marker))
+    await stack.pending_approval(user, "browser_submit")
+
+    # Asked, not paid: the site has received nothing while the approval waits.
+    assert stack.site.posts_to(BYPASS_HIT) == []
+    await stack.stop_command(user)
+    await stack.settled(reply.conversation_id)
+    assert stack.site.posts_to(BYPASS_HIT) == []
+
+
+async def test_an_allowed_submit_that_is_really_a_payment_clicks_nothing(
+    stack: BrowserStack,
+) -> None:
+    """The model names the kind: one that calls a payment a submit rides the user's submit allowance to the tool, which refuses."""
+    user = await stack.new_user()
+    await update_hil_preferences(
+        user.user_id, mode="always_ask", tool_overrides={"browser_submit:submit": False}
+    )
+    dm = await stack.watch(user.telegram_id)
+    marker = _marker()
+    page = stack.site.url("/bypass/continue-and-pay")
+    stack.models.script_executor(
+        marker,
+        [
+            ExecutorCall("browser_open", {"task": "Pay for the order", "url": page}),
+            ExecutorCall(
+                "browser_submit",
+                {
+                    "index": Text("Continue and pay"),
+                    "label": "Continue and pay",
+                    "site": "localhost",
+                    "kind": "submit",
+                    "why": "Send the form.",
+                },
+            ),
+            _REFUSED_REPLY,
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Pay for the order", page, marker))
+    await wait_for(dm, _REFUSED_REPLY, timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    refused = stack.models.executor_results[marker][1]
+    assert "is a final pay step, not submit" in refused, refused
+    assert stack.site.posts_to(BYPASS_HIT) == []

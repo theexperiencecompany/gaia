@@ -17,10 +17,10 @@ from app.services.browser.jev.gateway import open_jev_client
 from app.services.browser.jev.loop import BurstContext, JevRunner
 from app.services.browser.jev.page import FinalStepWithheld, JevPage, PageAction, WithholdFn
 from app.services.browser.jev.tool import report, step_action
-from app.services.browser.native.actions import enter_submits
 from app.services.browser.native.cards import photograph, show_step
 from app.services.browser.native.driver.chat_model import build_text_model
-from app.services.browser.native.irreversible import IrreversibleKind, classify_click
+from app.services.browser.native.driver.page import PageElement
+from app.services.browser.native.irreversible import Gesture, final_kind, types_line_break
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import Tense, caption
 from shared.py.wide_events import log
@@ -29,14 +29,29 @@ _CLICK = "click"
 _ENTER = "enter"
 
 
+def _gesture(action: PageAction, text: str | None) -> Gesture | None:
+    """Return how Jev's action reaches its element: a click, or Enter (pressed, or a line break in what it types)."""
+    if action["kind"] == _CLICK:
+        return Gesture.CLICK
+    if action["kind"] == _ENTER or (text is not None and types_line_break(text)):
+        return Gesture.ENTER
+    return None
+
+
+async def _target(
+    browser: NativeBrowser, action: PageAction, gesture: Gesture
+) -> PageElement | None:
+    """Return the element Jev's action reaches: its node, or for Enter with none, the focused element."""
+    if "node" in action:
+        return await browser.driver.jev_target(action["node"])
+    return await browser.driver.focused_element() if gesture is Gesture.ENTER else None
+
+
 def _withhold(browser: NativeBrowser) -> WithholdFn:
-    async def withhold(action: PageAction) -> None:
-        kind: IrreversibleKind | None = None
-        if action["kind"] == _CLICK and "node" in action:
-            target = await browser.driver.jev_target(action["node"])
-            kind = classify_click(target) if target is not None else None
-        elif action["kind"] == _ENTER:
-            kind = await enter_submits(browser)
+    async def withhold(action: PageAction, text: str | None) -> None:
+        gesture = _gesture(action, text)
+        target = await _target(browser, action, gesture) if gesture is not None else None
+        kind = final_kind(target, gesture) if target is not None and gesture is not None else None
         if kind is not None:
             raise FinalStepWithheld(f'"{action["label"]}" is a final {kind.value} step')
 

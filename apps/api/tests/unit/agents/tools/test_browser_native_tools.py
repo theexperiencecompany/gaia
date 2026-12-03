@@ -16,6 +16,7 @@ from app.constants.browser_native import (
     BROWSER_RATE_LIMIT_FEATURE,
     GUESSED_VALUES_HEADER,
     NO_BROWSER_OPEN,
+    SUBMIT_KIND_CHANGED,
     SUBMIT_LABEL_CHANGED,
     SUBMIT_SITE_CHANGED,
     UNSAFE_URL,
@@ -70,6 +71,7 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
         )
     )
     seen.open_browser = seen.browser
+    seen.browser.snapshotted = True
 
     def mine(browser: NativeBrowser) -> None:
         assert browser is seen.browser
@@ -264,7 +266,7 @@ class TestNoBrowserOpen:
             (tools.browser_act, {"steps": [{"action": "click", "index": 1}]}),
             (
                 tools.browser_submit,
-                {"index": 1, "label": "Pay", "site": "shop.test", "why": "It pays."},
+                {"index": 1, "label": "Pay", "site": "shop.test", "kind": "pay", "why": "It pays."},
             ),
             (tools.browser_fill, {"goal": "fill it", "done_when": "filled"}),
             (tools.browser_read, {"query": "the total"}),
@@ -309,7 +311,13 @@ class TestBrowserTools:
     async def test_submit_clicks_the_approved_element(self, native: _Native) -> None:
         answer = await _call(
             tools.browser_submit,
-            {"index": 1, "label": " Pay ", "site": "www.shop.test", "why": "It pays $8."},
+            {
+                "index": 1,
+                "label": " Pay ",
+                "site": "www.shop.test",
+                "kind": "pay",
+                "why": "It pays $8.",
+            },
         )
 
         assert answer == f"Clicked [1] Pay\n{_SNAPSHOT}"
@@ -319,7 +327,7 @@ class TestBrowserTools:
     async def test_submit_refuses_a_page_that_left_the_approved_site(self, native: _Native) -> None:
         answer = await _call(
             tools.browser_submit,
-            {"index": 1, "label": "Pay", "site": "pay.test", "why": "It pays."},
+            {"index": 1, "label": "Pay", "site": "pay.test", "kind": "pay", "why": "It pays."},
         )
 
         assert answer == SUBMIT_SITE_CHANGED.format(site="pay.test", actual="shop.test")
@@ -328,7 +336,13 @@ class TestBrowserTools:
     async def test_submit_refuses_an_element_whose_label_changed(self, native: _Native) -> None:
         answer = await _call(
             tools.browser_submit,
-            {"index": 1, "label": "Cancel", "site": "shop.test", "why": "It cancels."},
+            {
+                "index": 1,
+                "label": "Cancel",
+                "site": "shop.test",
+                "kind": "delete",
+                "why": "It cancels.",
+            },
         )
 
         assert answer == SUBMIT_LABEL_CHANGED.format(index=1, actual="Pay", label="Cancel")
@@ -337,10 +351,21 @@ class TestBrowserTools:
     async def test_submit_refuses_an_element_that_is_gone(self, native: _Native) -> None:
         answer = await _call(
             tools.browser_submit,
-            {"index": 9, "label": "Pay", "site": "shop.test", "why": "It pays."},
+            {"index": 9, "label": "Pay", "site": "shop.test", "kind": "pay", "why": "It pays."},
         )
 
         assert answer == SUBMIT_LABEL_CHANGED.format(index=9, actual="", label="Pay")
+        assert native.ran == []
+
+    async def test_submit_refuses_an_approval_of_a_lesser_kind(self, native: _Native) -> None:
+        answer = await _call(
+            tools.browser_submit,
+            {"index": 1, "label": "Pay", "site": "shop.test", "kind": "submit", "why": "Sends it."},
+        )
+
+        assert answer == SUBMIT_KIND_CHANGED.format(
+            index=1, label="Pay", actual="pay", kind="submit"
+        )
         assert native.ran == []
 
     async def test_fill_answers_with_jevs_report_and_the_page(self, native: _Native) -> None:

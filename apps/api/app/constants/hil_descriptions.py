@@ -152,6 +152,7 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         (
             DetailField("Button", ("label",), DetailRole.TITLE),
             DetailField("Site", ("site",), DetailRole.PLACE),
+            DetailField("Final step", ("kind",)),
             DetailField("What it does", ("why",), DetailRole.CONTENT),
         ),
     ),

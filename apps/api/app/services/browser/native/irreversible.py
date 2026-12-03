@@ -1,31 +1,49 @@
 """Which browser actions cannot be undone: the one owner of that rule, deterministic and pure.
 
 A final step (a submit, a payment, a consent, a send, a delete) is the user's to
-approve; everything else (typing, choosing, Next, signing in) never asks. Read
-from the element's own label and its page context (driver.PageElement).
+approve; everything else (typing, choosing, Next, signing in) never asks. Decided
+from the page's raw facts (driver.page.PageElement) and how a step reaches the
+element (Gesture): final_kind is the one entry point for browser_act, Enter,
+browser_submit and Jev.
 """
 
 from enum import StrEnum
 import re
 
-from app.services.browser.native.driver.page import PageElement
+from app.constants.browser_native import IrreversibleKind
+from app.services.browser.native.driver.page import PageElement, PageForm
 
 LINK_TAG = "a"
 BUTTON_TAG = "button"
 INPUT_TAG = "input"
+TEXTAREA_TAG = "textarea"
+FIELD_TAGS = frozenset({INPUT_TAG, TEXTAREA_TAG, "select"})
+#: A frame whose document the page cannot read (a card field): what is typed in it is opaque.
+FRAME_TAGS = frozenset({"iframe", "frame"})
 SUBMIT_INPUT_TYPES = frozenset({"submit", "image"})
+CONTROL_INPUT_TYPES = SUBMIT_INPUT_TYPES | {"button", "reset"}
 TOGGLE_INPUT_TYPES = frozenset({"checkbox", "radio"})
 TOGGLE_ROLES = frozenset({"checkbox", "switch", "radio"})
+#: The form controls that hold nothing a person fills in.
+NON_FIELD_TYPES = CONTROL_INPUT_TYPES | {"hidden"}
+#: Fields that make a form more than a quick lookup: a message, contact details, a file.
+WEIGHTY_FIELD_TYPES = frozenset({TEXTAREA_TAG, "email", "tel", "file"})
+#: The autocomplete tokens of a payment card's fields (cc-number, cc-exp, ...).
+CARD_AUTOCOMPLETE_PREFIX = "cc-"
+#: More fields than this make a form substantial (a search box or a code field has fewer).
+LIGHT_FORM_MAX_FIELDS = 3
+#: Browser-Use's send_keys names for Enter (default_action_watchdog.on_SendKeysEvent).
+ENTER_KEY_NAMES = frozenset({"enter", "return"})
+#: Characters Browser-Use and Jev type as an Enter press.
+LINE_BREAKS = ("\n", "\r")
+KEY_COMBINATION_SEPARATOR = "+"
 
 
-class IrreversibleKind(StrEnum):
-    """What a final step commits."""
+class Gesture(StrEnum):
+    """How a step reaches an element: a click on it, or Enter pressed while it has focus."""
 
-    SUBMIT = "submit"
-    SEND = "send"
-    PAY = "pay"
-    AGREE = "agree"
-    DELETE = "delete"
+    CLICK = "click"
+    ENTER = "enter"
 
 
 # Prefix match keeps "continue to payment" and "search flights" safe.
@@ -44,6 +62,9 @@ SAFE_PREFIX_PHRASES = (
     "sign in",
     "log in",
     "login",
+    "sign out",
+    "log out",
+    "logout",
     "save draft",
     "add field",
     "upload",
@@ -53,104 +74,118 @@ SAFE_PREFIX_PHRASES = (
 # Whole-label only: "cancel subscription" and "close account" are not safe.
 SAFE_EXACT_PHRASES = frozenset({"cancel", "close", "ok", "edit"})
 
-PAY_PHRASES = (
-    "pay",
-    "pay now",
-    "place order",
-    "buy",
-    "buy now",
-    "purchase",
-    "complete purchase",
-    "complete checkout",
-    "confirm checkout",
-    "subscribe",
-    "donate",
+# Each kind's words as regex word forms over the normalised label (lower case, single spaces).
+_OWNER = r"(?:(?:my|your|the|this) )?"
+DELETE_WORDS = (
+    r"delet(?:e|es|ing)",
+    r"remov(?:e|es|ing)",
+    rf"cancel {_OWNER}(?:subscription|order|booking|reservation|membership|plan|account)",
+    r"unsubscrib(?:e|ing)",
+    rf"close {_OWNER}account",
+    r"deactivat(?:e|ing)",
+    r"terminat(?:e|ing)",
 )
-SEND_PHRASES = ("send", "send message", "post", "publish", "reply", "share")
-DELETE_PHRASES = (
-    "delete",
-    "remove",
-    "cancel subscription",
-    "unsubscribe",
-    "close account",
-    "deactivate",
+PAY_WORDS = (
+    r"pay(?:s|ing)?",
+    r"buy(?:s|ing)?",
+    r"purchas(?:e|es|ing)",
+    rf"(?:place|complete|submit|confirm) {_OWNER}order",
+    r"order now",
+    r"^check ?out$",
+    r"(?:complete|confirm) checkout",
+    r"subscrib(?:e|es|ing)",
+    rf"start {_OWNER}(?:subscription|membership|plan)",
+    r"donat(?:e|es|ing)",
+    r"transfer(?:s|ring)?",
+    r"withdraw(?:s|ing)?",
 )
-AGREE_PHRASES = (
-    "i agree",
-    "agree",
-    "accept terms",
-    "accept and continue",
-    "agree and continue",
+SEND_WORDS = (r"send(?:s|ing)?", r"post", r"publish(?:es|ing)?", r"repl(?:y|ies|ying)", r"share")
+AGREE_WORDS = (
+    r"i agree",
+    r"agree",
+    r"accept (?:the )?(?:terms|conditions|policy|privacy)",
+    r"accept and continue",
 )
-SUBMIT_PHRASES = (
-    "submit",
-    "submit application",
-    "apply",
-    "apply now",
-    "register",
-    "sign up",
-    "create account",
-    "confirm",
-    "finish",
-    "complete",
-    "book",
-    "reserve",
-    "request",
+SUBMIT_WORDS = (
+    r"submit(?:s|ting)?",
+    r"apply(?: now)?",
+    r"register",
+    r"sign up",
+    r"create (?:(?:an|my|your) )?account",
+    r"confirm(?:s|ing)?",
+    r"finish",
+    r"complete",
+    r"book(?:s|ing)?",
+    r"reserv(?:e|ing)",
+    r"request",
+    r"enrol(?:l)?",
+    r"rsvp",
 )
-
-# Precedence: money and destruction outrank a generic submit.
-KIND_VOCABULARY: tuple[tuple[IrreversibleKind, tuple[str, ...]], ...] = (
-    (IrreversibleKind.PAY, PAY_PHRASES),
-    (IrreversibleKind.DELETE, DELETE_PHRASES),
-    (IrreversibleKind.AGREE, AGREE_PHRASES),
-    (IrreversibleKind.SEND, SEND_PHRASES),
-    (IrreversibleKind.SUBMIT, SUBMIT_PHRASES),
-)
-LINK_KINDS = frozenset({IrreversibleKind.PAY, IrreversibleKind.DELETE, IrreversibleKind.SEND})
 
 _NON_WORD = re.compile(r"[^a-z0-9]+")
 _CONSENT_VERB = re.compile(r"\b(?:agree|accept|consent)\b")
 _CONSENT_SUBJECT = re.compile(r"\b(?:terms|conditions|privacy|policy)\b")
 _SAFE_PREFIX = re.compile(r"^(?:" + "|".join(re.escape(p) for p in SAFE_PREFIX_PHRASES) + r")\b")
-_KIND_PATTERNS = tuple(
-    (kind, re.compile(r"\b(?:" + "|".join(re.escape(p) for p in phrases) + r")\b"))
-    for kind, phrases in KIND_VOCABULARY
-)
+
+
+_VOCABULARY = {
+    IrreversibleKind.DELETE: DELETE_WORDS,
+    IrreversibleKind.PAY: PAY_WORDS,
+    IrreversibleKind.SEND: SEND_WORDS,
+    IrreversibleKind.AGREE: AGREE_WORDS,
+    IrreversibleKind.SUBMIT: SUBMIT_WORDS,
+}
+_PATTERNS = {
+    kind: re.compile(r"\b(?:" + "|".join(words) + r")\b") for kind, words in _VOCABULARY.items()
+}
+# Money, destruction and sending outrank a safe prefix ("Continue and pay"); in that order.
+_STRONG = (IrreversibleKind.DELETE, IrreversibleKind.PAY, IrreversibleKind.SEND)
+# A safe prefix outranks these ("Apply filters", "Continue").
+_WEAK = (IrreversibleKind.AGREE, IrreversibleKind.SUBMIT)
 
 
 def _normalise(text: str) -> str:
     return _NON_WORD.sub(" ", text.lower()).strip()
 
 
-def _is_safe(normalised: str) -> bool:
+def _is_safe(label: str) -> bool:
+    normalised = _normalise(label)
     return normalised in SAFE_EXACT_PHRASES or bool(_SAFE_PREFIX.match(normalised))
 
 
 def _label_kind(label: str) -> IrreversibleKind | None:
     normalised = _normalise(label)
-    if not normalised or _is_safe(normalised):
-        return None
-    for kind, pattern in _KIND_PATTERNS:
-        if pattern.search(normalised):
-            return kind
-    return None
+    kinds = _STRONG if _is_safe(label) else _STRONG + _WEAK
+    return next((kind for kind in kinds if _PATTERNS[kind].search(normalised)), None)
+
+
+def _substantial(form: PageForm | None) -> bool:
+    """Whether a form is more than a quick lookup: a weighty or card field, a card frame, or many fields."""
+    if form is None:
+        return False
+    fields = [field for field in form.fields if field.type not in NON_FIELD_TYPES]
+    return (
+        form.frames > 0
+        or len(fields) > LIGHT_FORM_MAX_FIELDS
+        or any(
+            field.type in WEIGHTY_FIELD_TYPES
+            or field.autocomplete.startswith(CARD_AUTOCOMPLETE_PREFIX)
+            for field in fields
+        )
+    )
+
+
+def _is_field(element: PageElement) -> bool:
+    """Whether the element holds what is typed: a form field, an editable region or an opaque frame."""
+    if element.tag == INPUT_TAG:
+        return element.input_type not in CONTROL_INPUT_TYPES
+    return element.tag in FIELD_TAGS | FRAME_TAGS or element.editable
 
 
 def _is_submit_control(element: PageElement) -> bool:
     if element.tag == INPUT_TAG:
         return element.input_type in SUBMIT_INPUT_TYPES
     return element.tag == BUTTON_TAG and element.input_type in ("", "submit")
-
-
-def _classify_click(element: PageElement) -> IrreversibleKind | None:
-    kind = _label_kind(element.label)
-    if element.tag == LINK_TAG:
-        return kind if kind in LINK_KINDS else None
-    if kind is not None:
-        return kind
-    if not _is_submit_control(element) or _is_safe(_normalise(element.label)):
-        return None
-    return IrreversibleKind.SUBMIT if element.substantial_form else None
 
 
 def _is_toggle(element: PageElement) -> bool:
@@ -165,7 +200,7 @@ def _classify_toggle(element: PageElement) -> IrreversibleKind | None:
     A consent box in a form that needs submitting commits nothing until that
     submit, which asks: the user approves the whole form once, not twice.
     """
-    if element.substantial_form:
+    if _substantial(element.form):
         return None
     for text in element.toggle_texts:
         normalised = _normalise(text)
@@ -174,6 +209,56 @@ def _classify_toggle(element: PageElement) -> IrreversibleKind | None:
     return None
 
 
-def classify_click(element: PageElement) -> IrreversibleKind | None:
-    """Return what clicking the element commits for good, or None when it can be undone."""
-    return _classify_toggle(element) if _is_toggle(element) else _classify_click(element)
+def _classify_click(element: PageElement) -> IrreversibleKind | None:
+    if _is_toggle(element):
+        return _classify_toggle(element)
+    if _is_field(element):
+        return None
+    kind = _label_kind(element.label)
+    if kind is not None or _is_safe(element.label):
+        return kind
+    if element.tag == LINK_TAG:
+        return IrreversibleKind.SUBMIT if element.method else None
+    return (
+        IrreversibleKind.SUBMIT
+        if _is_submit_control(element) and _substantial(element.form)
+        else None
+    )
+
+
+def _classify_enter(element: PageElement) -> IrreversibleKind | None:
+    """Return what Enter commits: a focused control presses itself, a form field its form's default button.
+
+    A textarea, a field outside any form or a form with no submit button leaves
+    Enter to the page's own script (a chat box sends on it): it commits unless the
+    field's label says it only searches or moves on.
+    """
+    if not _is_field(element):
+        return _classify_click(element)
+    form = element.form
+    if element.tag != TEXTAREA_TAG and form is not None and form.default_button is not None:
+        return _classify_click(form.default_button)
+    if _is_safe(element.label):
+        return None
+    return _label_kind(element.label) or IrreversibleKind.SUBMIT
+
+
+def final_kind(element: PageElement, gesture: Gesture) -> IrreversibleKind | None:
+    """Return what reaching the element by gesture commits for good, or None when it can be undone."""
+    match gesture:
+        case Gesture.CLICK:
+            return _classify_click(element)
+        case Gesture.ENTER:
+            return _classify_enter(element)
+
+
+def presses_enter(keys: str) -> bool:
+    """Whether Browser-Use's send_keys(keys) presses Enter: by name anywhere in a combination, or a line break."""
+    return types_line_break(keys) or any(
+        part.strip().lower() in ENTER_KEY_NAMES for part in keys.split(KEY_COMBINATION_SEPARATOR)
+    )
+
+
+def types_line_break(text: str) -> bool:
+    """Whether typing text presses Enter: Browser-Use and Jev type a line break as Enter."""
+    return any(line_break in text for line_break in LINE_BREAKS)

@@ -14,13 +14,16 @@ from app.constants.browser_native import (
     NO_SNAPSHOT_YET,
     PAGE_CHANGED_STOP,
     UNKNOWN_ELEMENT,
+    IrreversibleKind,
 )
 from app.schemas.browser import BrowserAction
 from app.services.browser.native.cards import photograph, show_step
 from app.services.browser.native.driver.page import PageElement
 from app.services.browser.native.irreversible import (
-    IrreversibleKind,
-    classify_click,
+    Gesture,
+    final_kind,
+    presses_enter,
+    types_line_break,
 )
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import (
@@ -34,25 +37,21 @@ from app.services.browser.native.steps import (
     step_index,
 )
 
-#: The key whose press submits the focused field's form, as a casefolded key name.
-_ENTER = "enter"
 _PASSWORD_TYPE = "password"  # nosec B105 -- an <input> type, not a credential
 _RESULT_MAX_CHARS = 600
-
-
-async def enter_submits(browser: NativeBrowser) -> IrreversibleKind | None:
-    """Classify what Enter in the focused field would press: its form's default submit."""
-    target = await browser.driver.enter_target()
-    return classify_click(target) if target is not None else None
 
 
 async def _final_kind(
     browser: NativeBrowser, step: BrowserStep, element: PageElement | None
 ) -> IrreversibleKind | None:
+    """Return what the step commits: a click on its element, Enter typed into it, or Enter on the focused one."""
     if isinstance(step, Click) and element is not None:
-        return classify_click(element)
-    if isinstance(step, Press) and _ENTER in step.keys.casefold():
-        return await enter_submits(browser)
+        return final_kind(element, Gesture.CLICK)
+    if isinstance(step, Type) and element is not None and types_line_break(step.text):
+        return final_kind(element, Gesture.ENTER)
+    if isinstance(step, Press) and presses_enter(step.keys):
+        focused = await browser.driver.focused_element()
+        return final_kind(focused, Gesture.ENTER) if focused is not None else None
     return None
 
 

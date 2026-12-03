@@ -10,8 +10,10 @@ from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native.driver.page import (
     ActionOutcome,
     FieldValue,
+    FormField,
     PageDriver,
     PageElement,
+    PageForm,
     PageRead,
 )
 from app.services.browser.native.live import BrowserOwner, NativeBrowser
@@ -21,23 +23,36 @@ from app.services.browser.session import BrowserHostSession
 _next_id = iter(range(1, 100_000))
 
 
+def form(*, substantial: bool, button: PageElement | None = None) -> PageForm:
+    """Return a form of one search box, or of four plain fields (substantial), whose Enter presses button."""
+    count = 4 if substantial else 1
+    fields = tuple(FormField(type="text", autocomplete="") for _ in range(count))
+    return PageForm(fields=fields, frames=0, default_button=button)
+
+
 def element(
     label: str = "Name",
     *,
     tag: str = "input",
     input_type: str = "text",
-    in_form: bool = False,
-    substantial_form: bool = False,
+    form: PageForm | None = None,
 ) -> PageElement:
+    """Return an element with no role, toggle texts or link method; vary those with model_copy."""
     return PageElement(
         tag=tag,
         input_type=input_type,
         role="",
         label=label,
         toggle_texts=(),
-        in_form=in_form,
-        substantial_form=substantial_form,
+        editable=False,
+        method="",
+        form=form,
     )
+
+
+def button(label: str, *, substantial: bool = False) -> PageElement:
+    """Return a submit button labelled label in a form, substantial or not."""
+    return element(label, tag="button", input_type="submit", form=form(substantial=substantial))
 
 
 #: A page as one read saw it; tests vary it with dataclasses.replace.
@@ -68,7 +83,7 @@ class FakeDriver:
         url: str = "https://shop.test/cart",
         page: PageRead | None = None,
     ) -> None:
-        self.elements = dict(elements or {})
+        self.elements_by_index = dict(elements or {})
         self.current_url = url
         self.focused = "AB12"
         #: Stands in for the CdpTab Jev drives; fill hands it to JevPage untouched.
@@ -77,8 +92,10 @@ class FakeDriver:
         self.outcomes: dict[str, ActionOutcome] = {}
         self.moves: dict[str, str] = {}
         self.switches: dict[str, str] = {}
-        #: What Enter in the focused field would press; None outside a form.
-        self.enter: PageElement | None = None
+        #: The element that has focus, which an Enter press reaches; None when nothing has.
+        self.focused_on: PageElement | None = None
+        #: How many times the page was read (and numbered afresh).
+        self.reads = 0
         self.photo: bytes | Exception = b"jpeg"
         self.acted: list[tuple[str, dict[str, object], object]] = []
         self.readers: list[object] = []
@@ -90,7 +107,7 @@ class FakeDriver:
         self.stalls: object = object()
 
     async def element(self, index: int) -> PageElement | None:
-        return self.elements.get(index)
+        return self.elements_by_index.get(index)
 
     async def act(
         self,
@@ -116,8 +133,11 @@ class FakeDriver:
     async def title(self) -> str | None:
         return "Cart"
 
-    async def enter_target(self) -> PageElement | None:
-        return self.enter
+    async def focused_element(self) -> PageElement | None:
+        return self.focused_on
+
+    async def elements(self) -> dict[int, PageElement]:
+        return dict(self.elements_by_index)
 
     async def photograph(self) -> bytes:
         if isinstance(self.photo, Exception):
@@ -125,6 +145,7 @@ class FakeDriver:
         return self.photo
 
     async def read(self) -> PageRead:
+        self.reads += 1
         return self.page
 
     async def jev_target(self, node: int) -> PageElement | None:

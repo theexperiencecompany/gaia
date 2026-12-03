@@ -2041,7 +2041,7 @@ class TestDecideLedgerAlwaysToolScope:
             f"{MODULE}.resolved_tool_key", new=AsyncMock(return_value="mcp:srv_a:delete_item")
         ) as resolve:
             override = await self._decide(_repo(row), decision="approve", scope="always_tool")
-        resolve.assert_awaited_once_with(USER_ID, "delete_item")
+        resolve.assert_awaited_once_with(USER_ID, "delete_item", row.args)
         override.assert_awaited_once_with(USER_ID, "mcp:srv_a:delete_item", False)
 
     async def test_a_denied_always_tap_leaves_the_ask_on(self) -> None:

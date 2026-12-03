@@ -21,10 +21,9 @@ from app.constants.browser_native import (
     BROWSER_CLOSED,
     BROWSER_RATE_LIMIT_FEATURE,
     NO_BROWSER_OPEN,
-    SUBMIT_LABEL_CHANGED,
-    SUBMIT_SITE_CHANGED,
     UNSAFE_URL,
     BrowserEnd,
+    IrreversibleKind,
     NativeBrowserTool,
     NativeHandoffKind,
 )
@@ -35,6 +34,11 @@ from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserTaskSecret
 from app.services.browser.native import cards
 from app.services.browser.native.actions import guessed_lines, run_steps
+from app.services.browser.native.approval import (
+    ApprovalNoLongerHolds,
+    SubmitApproval,
+    approved_index,
+)
 from app.services.browser.native.ending import Ending
 from app.services.browser.native.handoff import hand_over
 from app.services.browser.native.jev import fill
@@ -59,7 +63,6 @@ from app.templates.docstrings.browser_native_docs import (
     BROWSER_SNAPSHOT,
     BROWSER_SUBMIT,
 )
-from app.utils.sites import site_of
 from shared.py.wide_events import log
 
 
@@ -157,22 +160,20 @@ async def browser_submit(
     index: int,
     label: Annotated[str, "The element's exact text in the latest snapshot."],
     site: Annotated[str, "The page's host from the snapshot's URL, e.g. jobs.acme.com."],
+    kind: Annotated[IrreversibleKind, "The final kind browser_act named when it refused the step."],
     why: Annotated[str, "One plain sentence the user reads: what clicking it does."],
 ) -> str:
     del why  # what the user read in the approval; the click itself needs only the element
     browser = await attached_browser(_owner(config))
     if browser is None:
         return NO_BROWSER_OPEN
+    approval = SubmitApproval(index=index, label=label, site=site, kind=kind)
     async with browser.lock:
-        # The approval showed label and site: click only if the page still matches both.
-        actual = site_of(await browser.driver.url())
-        if actual is None or actual != site_of(site):
-            return SUBMIT_SITE_CHANGED.format(site=site, actual=actual)
-        element = await browser.driver.element(index)
-        if element is None or element.label.strip() != label.strip():
-            actual = element.label if element is not None else ""
-            return SUBMIT_LABEL_CHANGED.format(index=index, actual=actual, label=label)
-        lines = await run_steps(browser, [Click(action="click", index=index)], approved=True)
+        try:
+            approved = await approved_index(browser, approval)
+        except ApprovalNoLongerHolds as left:
+            return str(left)
+        lines = await run_steps(browser, [Click(action="click", index=approved)], approved=True)
         snapshot = await take_snapshot(browser)
         await browser.touch()
     return _answer(lines, browser, snapshot)

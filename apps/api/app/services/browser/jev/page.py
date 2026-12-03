@@ -120,8 +120,8 @@ class PageAction(TypedDict):
     segments: NotRequired[list[int]]
 
 
-#: Checks an action before it is taken; raises FinalStepWithheld to refuse it.
-WithholdFn = Callable[[PageAction], Awaitable[None]]
+#: Checks an action and the text it types before it is taken; raises FinalStepWithheld to refuse it.
+WithholdFn = Callable[[PageAction, str | None], Awaitable[None]]
 
 
 class Frame(TypedDict):
@@ -301,7 +301,7 @@ class JevPage:
 
         Returns what a field holds once text was put into it, None for every other action.
         """
-        await self._withhold(action)
+        await self._withhold(action, text)
         if not await self.fresh(page, action):
             raise StalePage(_MOVED_ON)
         tab_input = await self._tab.input()
