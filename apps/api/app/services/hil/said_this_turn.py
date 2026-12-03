@@ -9,6 +9,9 @@ answers. The words are read from the conversation log, never taken on the model'
 from collections.abc import Awaitable, Callable, Mapping
 import re
 
+from pydantic import BaseModel
+
+from app.agents.tools.account_tools import GrantStandingPermissionArgs, RevokeStandingPermissionArgs
 from app.constants.hil import (
     CONSENT_MIN_WORDS,
     GRANT_STANDING_PERMISSION_TOOL,
@@ -25,20 +28,29 @@ _NOT_A_WORD = re.compile(r"\W+")
 WordsOf = Callable[[str, Mapping[str, object]], Awaitable[str]]
 
 
+class _InstructionsSave(BaseModel):
+    """The arguments of an update_user_instructions call that its consent reads."""
+
+    scope: str
+    content: str
+    based_on_revision: int
+
+
 async def _grant_words(_user_id: str, args: Mapping[str, object]) -> str:
-    return str(args.get("grant") or "")
+    return GrantStandingPermissionArgs.model_validate(args).grant
 
 
 async def _revoke_words(_user_id: str, args: Mapping[str, object]) -> str:
-    return str(args.get("words") or "")
+    return RevokeStandingPermissionArgs.model_validate(args).words
 
 
 async def _added_instruction_words(user_id: str, args: Mapping[str, object]) -> str:
     """Return the text a save appends to the current instructions; empty when it changes what is there."""
-    content = str(args.get("content") or "").strip()
-    current = await get_instructions_record(user_id, str(args.get("scope") or ""))
+    save = _InstructionsSave.model_validate(args)
+    content = save.content.strip()
+    current = await get_instructions_record(user_id, save.scope)
     kept = current.content.strip()
-    if args.get("based_on_revision") != current.revision or not content.startswith(kept):
+    if save.based_on_revision != current.revision or not content.startswith(kept):
         return ""
     return content[len(kept) :]
 

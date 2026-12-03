@@ -34,6 +34,7 @@ from app.constants.browser import (
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
 from app.models.chat_models import ConversationSource
+from app.models.notification.notification_models import notification_id
 from app.schemas.browser import (
     BrowserAction,
     BrowserActionOutput,
@@ -53,7 +54,6 @@ from app.schemas.browser_job import (
     BrowserJobStopped,
 )
 from app.services.browser import (
-    handoff_notify,
     host_client,
     job_runner as jr,
     job_teller as teller,
@@ -70,6 +70,7 @@ from app.services.browser.ledger import CallComponent, ExecutedAction, RunLedger
 from app.services.browser.runner import BrowserRunConfig, BrowserRunnerCallbacks
 from app.services.browser.tasks import BrowserTaskRecord
 from app.services.delivery.chat_channel import ChatChannel
+from app.services.notification_service import notification_service
 from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
@@ -1409,7 +1410,7 @@ async def test_a_background_runs_handoff_reaches_the_users_chat_app_and_is_answe
     reached = AsyncMock(return_value=whatsapp)
     monkeypatch.setattr(jr, "unwatched_chat", reached)
     notify = AsyncMock()
-    monkeypatch.setattr(handoff_notify.notification_service, "notify", notify)
+    monkeypatch.setattr(notification_service, "notify", notify)
 
     await _run(h, _request(conversation_id="bg-todo", source_category="bg"))
 
@@ -1418,6 +1419,7 @@ async def test_a_background_runs_handoff_reaches_the_users_chat_app_and_is_answe
     assert created.reply_to == f"whatsapp:{USER_ID}"
     assert minted == [("sess-1", USER_ID, handoff_id)]
     (sent,) = [c.args[0] for c in notify.await_args_list]
+    assert sent.id == notification_id(USER_ID, "browser_handoff", handoff_id)
     assert [c.channel_type for c in sent.channels] == ["push", "whatsapp"]
     (pending, _completed) = [c for c in h.cards if c["kind"] == "handoff"]
     # The words a bot shows for the ask, the one text the chat app also gets.

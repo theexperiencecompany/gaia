@@ -70,7 +70,7 @@ def _strip_internal_agent_tags(text: str) -> str:
 def _bubbles(text: str) -> list[str]:
     """Split text into the bubbles a client is shown, without any internal marker the model echoed."""
     bubbles = (
-        _TOOL_CALL_ECHO_PATTERN.sub(lambda echo: echo["eol"] or "", bubble).strip()
+        _TOOL_CALL_ECHO_PATTERN.sub(lambda echo: echo.group("eol") or "", bubble).strip()
         for bubble in split_message_bubbles(_strip_internal_agent_tags(text))
     )
     return [bubble for bubble in bubbles if bubble]

@@ -872,7 +872,13 @@ class TestBuildUserContext:
     def test_each_path_flag_is_carried_alone(self, flag: str) -> None:
         doc, _ = _every_field_document()
 
-        user = build_user_context(doc, auth_provider="workos", **{flag: True})
+        user = build_user_context(
+            doc,
+            auth_provider="workos",
+            impersonated=flag == "impersonated",
+            bot_authenticated=flag == "bot_authenticated",
+            dev_bypass=flag == "dev_bypass",
+        )
 
         flags = {
             "impersonated": user.impersonated,
