@@ -59,7 +59,7 @@ every user on mobile", not "a regression manifested in the mobile render path".
    change; a verify section only when there's something to run.
 4. Title: Conventional Commit, `type: description` or `type(scope): description`
    — the scope is optional, so add one only when it says something. CI validates the type
-   against `.github/workflows/pr-naming-conventions.yml`. Write it as the
+   against `.github/workflows/pr-title.yml`. Write it as the
    changelog line it becomes.
 5. Base is always `master`. Never merge the PR yourself.
 
