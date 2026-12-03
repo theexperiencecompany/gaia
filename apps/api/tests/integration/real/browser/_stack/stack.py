@@ -47,9 +47,13 @@ from app.constants.llm import LLMProviderName
 from app.db.mongodb import collections
 from app.db.mongodb.mongodb import MongoDB
 from app.db.redis import AsyncRedisCommands, redis_cache
-from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.approval_ledger import (
+    ApprovalLedgerRepository,
+    approval_ledger_repository,
+)
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.subscriptions import subscription_repository
+from app.models.hil_models import ApprovalLedgerDocument
 from app.models.payment_models import PlanType, SubscriptionDocument
 from app.schemas.dev_schemas import SeedDevDataRequest
 from app.services.bot_service import BotService
@@ -105,6 +109,7 @@ class BotUser:
 
     user_id: str
     telegram_id: str
+    email: str
 
 
 @dataclass(frozen=True)
@@ -168,7 +173,7 @@ class BrowserStack:
         say(
             f"booting on Redis {self.redis_url}, Mongo {self.mongo_db_name}, RabbitMQ {_without_credentials(settings.RABBITMQ_URL)}"
         )
-        await self._own_the_redis_database()
+        await self._own_the_stores()
         tls = self.tls = issue(self.log_dir)
         await self.site.start(tls)
         await self.models.start()
@@ -211,11 +216,13 @@ class BrowserStack:
         await waiting
         self.progress.say(what)
 
-    async def _own_the_redis_database(self) -> None:
-        """Claim this stack's Redis database, then empty it: its ARQ queue and job keys are this stack's alone.
+    async def _own_the_stores(self) -> None:
+        """Claim this stack's Redis database, then empty it and its Mongo database: what is in them is this stack's alone.
 
         Two stacks on one database steal each other's browser jobs, so a held claim
-        fails the boot naming its holder rather than letting the scenarios race.
+        fails the boot naming its holder rather than letting the scenarios race. An
+        earlier run's conversations left answering in Mongo would be resumed by the
+        bot at boot and never go idle, so the boot starts from an empty one.
         """
         self.redis = Redis.from_url(self.redis_url, decode_responses=True)
         holder = f"{socket.gethostname()}:{os.getpid()}"
@@ -228,6 +235,8 @@ class BrowserStack:
         await self.redis.flushdb()
         await self.redis.set(_CLAIM_KEY, holder, ex=_CLAIM_SECONDS)
         self._claim = asyncio.create_task(self._keep_claim(holder))
+        self.mongo = MongoDB(uri=settings.MONGO_DB, db_name=self.mongo_db_name)
+        await self.mongo.client.drop_database(self.mongo_db_name)
 
     async def _keep_claim(self, holder: str) -> None:
         redis = self.redis
@@ -313,9 +322,8 @@ class BrowserStack:
         event loop using them; a stack lives on its own loop and closes its clients
         in stop(), so a second stack in this process never reaches a closed loop.
         """
-        if self.redis is None:
-            raise RuntimeError("the stack's Redis client is made when it claims its database")
-        self.mongo = MongoDB(uri=settings.MONGO_DB, db_name=self.mongo_db_name)
+        if self.redis is None or self.mongo is None:
+            raise RuntimeError("the stack's clients are made when it claims its stores")
         self._patches.setattr(collections, "_get_collection", self.mongo.get_collection)
         self._patches.setattr(redis_cache, "redis", cast(AsyncRedisCommands, self.redis))
         self.arq = await create_pool(RedisSettings.from_dsn(self.redis_url))
@@ -329,7 +337,9 @@ class BrowserStack:
         user = await mint_dev_user(email)
         seeded = await seed_dev_data(SeedDevDataRequest(email=email, platform_links=[_TELEGRAM]))
         await _make_pro(user.id)
-        return BotUser(user_id=user.id, telegram_id=seeded.platform_user_ids[_TELEGRAM])
+        return BotUser(
+            user_id=user.id, telegram_id=seeded.platform_user_ids[_TELEGRAM], email=email
+        )
 
     def watch(self, destination_id: str) -> Transcript:
         """Return what the bot shows the chat from now on; call before anything is sent there."""
@@ -363,6 +373,18 @@ class BrowserStack:
                     return row.approval_id
             await asyncio.sleep(_POLL_SECONDS)
         raise AssertionError(f"no {tool_name} approval was asked within {timeout}s\n{self.logs()}")
+
+    async def approvals_asked(self, user: BotUser) -> list[ApprovalLedgerDocument]:
+        """Every approval the user was asked, oldest first, whatever they answered."""
+        if self.mongo is None:
+            raise RuntimeError("the stack's Mongo client is made when it starts")
+        rows = self.mongo.get_collection(ApprovalLedgerRepository.collection_name).find(
+            {"user_id": user.user_id}
+        )
+        return [
+            ApprovalLedgerDocument.model_validate(row)
+            for row in await rows.sort("created_at", 1).to_list(None)
+        ]
 
     # --- the run --------------------------------------------------------------
 
