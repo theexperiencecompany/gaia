@@ -51,6 +51,8 @@ class GmailToolResult(BaseModel):
 
     successful: bool = True
     error: str | None = None
+    # True when the call broke mid-flight, so whether Gmail acted is not known.
+    outcome_unknown: bool = False
     data: dict[str, Any] | None = None
     id: str | None = None
     thread_id: str | None = Field(default=None, alias="threadId")

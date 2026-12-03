@@ -130,13 +130,15 @@ cmd_resolve_image_tags() {
   esac
 
   # A sticky-disk runner (Blacksmith) keeps earlier runs' images, so only a tag
-  # whose sha part names the commit nx just released belongs to this run.
-  local head_sha
-  head_sha=$(git rev-parse HEAD)
+  # naming a commit of this run belongs to it: GITHUB_SHA, or a changelog commit
+  # an earlier group's nx release made on top of it (the next group tags that one).
+  : "${GITHUB_SHA:?GITHUB_SHA is required}"
+  local run_shas
+  run_shas="$(git rev-list HEAD "^$GITHUB_SHA")"$'\n'"$GITHUB_SHA"
   this_commits_tags() {
     local t
     while read -r t; do
-      [[ "$head_sha" == "${t##*[.-]}"* ]] && echo "$t"
+      grep -q "^${t##*[.-]}" <<< "$run_shas" && echo "$t"
     done
   }
 
@@ -159,7 +161,7 @@ cmd_resolve_image_tags() {
     for repo in "${repos[@]}"; do
       candidates=$(docker image ls --format '{{.Tag}}' "$GHCR_NAMESPACE/$repo" | grep -E "$TAG_RE" | this_commits_tags || true)
       if [[ -z "$candidates" ]]; then
-        echo "::error::release: $group released but $GHCR_NAMESPACE/$repo has no local $VERSION_SCHEME tag for $head_sha matching $TAG_RE" >&2
+        echo "::error::release: $group released but $GHCR_NAMESPACE/$repo has no local $VERSION_SCHEME tag for $GITHUB_SHA matching $TAG_RE" >&2
         return 1
       fi
       if [[ "$(echo "$candidates" | wc -l)" -ne 1 ]]; then
