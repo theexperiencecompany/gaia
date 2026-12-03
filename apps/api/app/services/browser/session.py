@@ -25,6 +25,7 @@ from app.services.browser.exceptions import (
 )
 from app.services.browser.storage_persistence import (
     load_storage_state,
+    refresh_storage_state,
     save_storage_state,
     storage_state_for_host,
 )
@@ -53,9 +54,11 @@ class BrowserHostSession(BaseModel):
     live_ws: str | None
     #: The site the session opened on, where a sign-in on an unknown page is saved.
     start_domain: str | None
-    #: The sites its returned state is saved under as a login on release: one it
-    #: was seeded with a saved login for, or one the user said a sign-in finished on.
+    #: The sites the user said a sign-in finished on: their state is saved as a login.
     login_domains: set[str] = Field(default_factory=set)
+    #: The site it was seeded with a saved login for: its state is written back over
+    #: that login (a rotated token), and only while the user still keeps it.
+    seeded_domains: set[str] = Field(default_factory=set)
 
     def mark_authenticated(self, url: str | None) -> None:
         """Record that the user said a sign-in finished here, on url's site, so the returned state is saved under it on release.
@@ -72,6 +75,7 @@ class BrowserHostSession(BaseModel):
         domain = self._site_of(url)
         if domain is not None:
             self.login_domains.discard(domain)
+            self.seeded_domains.discard(domain)
 
     def _site_of(self, url: str | None) -> str | None:
         return host_of(url) or self.start_domain
@@ -106,8 +110,7 @@ async def open_host_session(
     """
     domain = host_of(start_url)
     saved_login = await load_storage_state(user_id, domain)
-    # A seeded run writes its state back so a rotated token is not lost.
-    login_domains = {domain} if saved_login is not None and domain is not None else set()
+    seeded_domains = {domain} if saved_login is not None and domain is not None else set()
     host = await host_client.create_session(saved_login, host_url)
     session = BrowserHostSession(
         session_id=host.session_id,
@@ -117,7 +120,7 @@ async def open_host_session(
         fortress=host.fortress,
         live_ws=host.live_ws,
         start_domain=domain,
-        login_domains=login_domains,
+        seeded_domains=seeded_domains,
     )
     log.set(browser={"session_id": session.session_id, "operation": "create"})
     log.info(f"{LogTag.BROWSER} Browser session created")
@@ -125,11 +128,13 @@ async def open_host_session(
 
 
 async def _save_logins(session: BrowserHostSession, user_id: str, state: StorageState) -> None:
-    """Save each of the session's login_domains its own slice of state."""
+    """Save each of the session's login and seeded domains its own slice of state."""
     # Saving every run turned the login store into an invisible preference
     # cache: one task's Deutsch cookie answered the next task in German.
     for login_domain in session.login_domains:
         await save_storage_state(user_id, login_domain, storage_state_for_host(state, login_domain))
+    for seeded in session.seeded_domains - session.login_domains:
+        await refresh_storage_state(user_id, seeded, storage_state_for_host(state, seeded))
 
 
 async def save_open_logins(session: BrowserHostSession, user_id: str) -> None:

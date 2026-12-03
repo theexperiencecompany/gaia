@@ -10,6 +10,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 from cryptography.fernet import Fernet
+from playwright.sync_api import StorageState
 import pytest
 
 from app.services.browser import storage_persistence as sp
@@ -394,3 +395,24 @@ async def test_states_that_leave_out_cookies_or_origins_still_merge(profiles: _P
 
     await save_storage_state("u1", "example.com", without_origins)
     assert await _saved(profiles, "example.com") == {"cookies": [], "origins": [_TOKEN_ORIGIN]}
+
+
+async def test_a_login_the_user_removed_is_not_written_back_by_a_browser_seeded_with_it(
+    profiles: _Profiles,
+) -> None:
+    """Regression: removing a saved login while a browser seeded with it was open came undone when it closed."""
+    rotated: StorageState = {"cookies": [], "origins": []}
+
+    await sp.refresh_storage_state("u1", "example.com", rotated)
+
+    assert ("u1", "example.com") not in profiles.blobs
+
+
+async def test_a_kept_login_takes_its_seeded_browser_s_rotated_state(profiles: _Profiles) -> None:
+    rotated: StorageState = {"cookies": [], "origins": []}
+    await save_storage_state("u1", "example.com", rotated)
+    before = profiles.blobs[("u1", "example.com")]
+
+    await sp.refresh_storage_state("u1", "example.com", rotated)
+
+    assert profiles.blobs[("u1", "example.com")] != before

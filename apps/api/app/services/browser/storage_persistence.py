@@ -161,6 +161,12 @@ async def save_storage_state(
     )
 
 
+async def refresh_storage_state(user_id: str, domain: str, state: StorageState) -> None:
+    """Write a seeded run's state back over the login it was seeded with; one the user removed meanwhile stays removed."""
+    if await _saved_profile_for(user_id, domain) is not None:
+        await save_storage_state(user_id, domain, state)
+
+
 async def forget_browser_logins(user_id: str, domain: str | None = None) -> int:
     """Delete saved logins for user_id, optionally scoped to one domain.
 

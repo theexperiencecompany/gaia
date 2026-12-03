@@ -72,14 +72,16 @@ class _SessionFakes:
 
     load_storage_state: AsyncMock
     save_storage_state: AsyncMock
+    refresh_storage_state: AsyncMock
 
 
 def _make_session_fakes(monkeypatch: pytest.MonkeyPatch) -> _SessionFakes:
     fakes = _SessionFakes(
         load_storage_state=AsyncMock(return_value=None),
         save_storage_state=AsyncMock(),
+        refresh_storage_state=AsyncMock(),
     )
-    for name in ("load_storage_state", "save_storage_state"):
+    for name in ("load_storage_state", "save_storage_state", "refresh_storage_state"):
         monkeypatch.setattr(session_mod, name, getattr(fakes, name))
     return fakes
 
@@ -196,7 +198,7 @@ async def test_save_storage_state_called_with_user_domain_and_returned_state(
     monkeypatch: pytest.MonkeyPatch,
     host_client: FakeHostClient,
 ) -> None:
-    """A run seeded from a saved login writes the rotated state back."""
+    """A run seeded from a saved login writes the rotated state back over it, never a new one."""
     fakes = _make_session_fakes(monkeypatch)
     returned_state = _login_on("foo.example.com", "returned")
     fakes.load_storage_state.return_value = {"cookies": ["seeded"]}
@@ -204,7 +206,8 @@ async def test_save_storage_state_called_with_user_domain_and_returned_state(
 
     await _round_trip(user_id="u42", start_url="https://foo.example.com/x")
 
-    fakes.save_storage_state.assert_awaited_once_with("u42", "foo.example.com", returned_state)
+    fakes.refresh_storage_state.assert_awaited_once_with("u42", "foo.example.com", returned_state)
+    fakes.save_storage_state.assert_not_awaited()
 
 
 async def test_a_run_that_never_signed_in_saves_nothing(
@@ -295,7 +298,11 @@ async def test_each_login_domain_is_saved_only_its_own_cookies_and_storage(
     session.mark_authenticated("https://flights.example.com/account")
     await session_mod.release_host_session(session, "u1")
 
-    saved = {call.args[1]: call.args[2] for call in fakes.save_storage_state.await_args_list}
+    written = [
+        *fakes.save_storage_state.await_args_list,
+        *fakes.refresh_storage_state.await_args_list,
+    ]
+    saved = {call.args[1]: call.args[2] for call in written}
     cookies, origins = returned_state["cookies"], returned_state["origins"]
     assert saved == {
         "flights.example.com": {"cookies": [cookies[0], cookies[2]], "origins": [origins[0]]},
