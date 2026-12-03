@@ -210,6 +210,7 @@ def record(session_id: str = "s1", user_id: str = "u1") -> NativeBrowserRecord:
         engine=BrowserEngine.CHROMIUM,
         fortress=False,
         start_domain="shop.test",
+        opened_at=0.0,
     )
 
 

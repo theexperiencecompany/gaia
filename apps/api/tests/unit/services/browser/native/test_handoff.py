@@ -14,12 +14,12 @@ from app.constants.browser_native import (
     HANDOFF_COMPLETED,
     HANDOFF_COMPLETED_WITH_NOTE,
     HANDOFF_NOT_COMPLETED,
+    HANDOFF_STOPPED,
     NativeHandoffKind,
 )
 from app.constants.chat import ConversationSource
 from app.schemas.browser import BrowserHandoffSnapshot, HandoffOutcome
 from app.services.browser import handoff as job_handoff
-from app.services.browser.jobs import get_job_wait
 from app.services.browser.native import handoff
 from app.services.browser.native.handoff import hand_over
 from app.services.browser.native.live import BrowserOwner, NativeBrowser
@@ -36,7 +36,6 @@ class _Shown:
     def __init__(self) -> None:
         self.cards: list[BrowserHandoffSnapshot] = []
         self.decide: Decide | None = None
-        self.waits: list[str | None] = []
         self.answering: list[asyncio.Task[None]] = []
 
     def show(self, browser: NativeBrowser, card: BrowserHandoffSnapshot) -> None:
@@ -61,7 +60,6 @@ def shown(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRe
 
 def _answer(shown: _Shown, decision: HandoffDecision, note: str | None = None) -> None:
     async def decide(handoff_id: str) -> None:
-        shown.waits.append(await get_job_wait(f"native-{handoff_id}"))
         await job_handoff.resolve_handoff(handoff_id, decision, _USER, note)
 
     shown.decide = decide
@@ -91,8 +89,6 @@ async def test_a_completed_sign_in_is_saved_for_the_site_signed_in_to(shown: _Sh
     assert done == pending.model_copy(
         update={"status": HandoffStatus.COMPLETED, "live_view_url": None}
     )
-    assert shown.waits == [pending.handoff_id]
-    assert await get_job_wait(f"native-{pending.handoff_id}") is None
     assert await load_record("c1") is not None
 
 
@@ -102,7 +98,7 @@ async def test_a_sign_in_the_user_did_not_finish_keeps_no_login_for_the_site(
     browser = _browser()
     _answer(shown, HandoffDecision.CANCEL)
     said = await hand_over(browser, "Sign in", NativeHandoffKind.SIGN_IN)
-    assert said == HANDOFF_NOT_COMPLETED.format(status=HandoffStatus.CANCELLED.value)
+    assert said == HANDOFF_STOPPED
     assert browser.host.login_domains == {"shop.test"}
     assert shown.cards[-1].status is HandoffStatus.CANCELLED
 
@@ -159,7 +155,6 @@ async def test_a_bot_handoff_is_answered_from_the_users_bot_chat(shown: _Shown) 
         "c1", _USER, ConversationSource.TELEGRAM
     )
     assert (record.user_id, record.conversation_id, record.reason) == (_USER, "c1", "Sign in")
-    assert record.job_id == f"native-{shown.cards[0].handoff_id}"
 
 
 async def test_a_handoff_nobody_answers_ends_when_its_window_lapses(
@@ -202,4 +197,3 @@ async def test_a_stopped_wait_settles_the_handoff_and_reraises(
     ]
     late = await job_handoff.resolve_handoff(handoff_id, HandoffDecision.CONTINUE, _USER)
     assert late is HandoffStatus.CANCELLED
-    assert await get_job_wait(f"native-{handoff_id}") is None

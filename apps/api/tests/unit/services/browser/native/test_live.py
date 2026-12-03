@@ -20,7 +20,7 @@ from app.services.browser.native.live import (
     open_browser,
 )
 from app.services.browser.native.store import delete_record, load_record, save_record
-from app.services.browser.session import BrowserHostSession, hosts_for
+from app.services.browser.session import BrowserHostSession, chrome_host_url
 from tests.unit.services.browser.conftest import FakeHostClient
 from tests.unit.services.browser.native.conftest import (
     FakeDriver,
@@ -106,7 +106,7 @@ async def test_open_browser_opens_a_context_records_it_and_holds_its_lease(
     assert host.opened == [
         {
             "user_id": "u1",
-            "host_url": hosts_for(BrowserEngine.CHROMIUM)[0],
+            "host_url": chrome_host_url(),
             "start_url": "https://shop.test/",
         }
     ]
@@ -119,7 +119,10 @@ async def test_open_browser_opens_a_context_records_it_and_holds_its_lease(
         }
     ]
     saved = await load_record("c1")
-    assert saved == record("s1").model_copy(update={"login_domains": ["a.test", "shop.test"]})
+    assert saved is not None
+    assert saved == record("s1").model_copy(
+        update={"login_domains": ["a.test", "shop.test"], "opened_at": saved.opened_at}
+    )
     assert browser.record == saved
     assert browser.secrets.names == ["pw"]
     assert await attached_browser(_OWNER) is browser
