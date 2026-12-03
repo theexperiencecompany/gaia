@@ -11,6 +11,15 @@
  */
 
 import type { Browser, WebApp } from "@e2e-dev/web";
+import {
+  type ConversationSample,
+  firstShownAt,
+  loadingGaps,
+  longestBlindWorkMs,
+} from "../../apps/web/src/features/chat/utils/conversationObservation";
+
+export type { ConversationSample };
+export { firstShownAt, loadingGaps, longestBlindWorkMs };
 
 /** The three fixtures every screen flow drives: the active tab is whichever tab is active in `browser`. */
 export interface View {
@@ -39,29 +48,8 @@ export function devUser(): string {
   return email;
 }
 
-/** Fail loud on malformed seed counts instead of sending NaN/negatives to the API. */
-function seedCount(name: string, fallback: number, min: number): number {
-  const raw = process.env[name];
-  if (raw === undefined) return fallback;
-  const value = Number(raw);
-  if (!Number.isInteger(value) || value < min) {
-    throw new Error(`${name} must be an integer >= ${min}, got "${raw}"`);
-  }
-  return value;
-}
-
-// SEED_TODOS >= 1: the smoke spec asserts on the first seeded todo.
-export const SEED_TODOS = seedCount("SEED_TODOS", 5, 1);
-export const SEED_CONVERSATIONS = seedCount("SEED_CONVERSATIONS", 2, 0);
-
 export const WEB_BASE_URL = `http://localhost:${WEB_PORT}`;
 export const API_BASE_URL = `http://localhost:${API_PORT}/api/v1`;
-
-/**
- * Title of the first seeded todo. The dev seeder creates "Sample todo 1..N"
- * (see `apps/api/app/services/dev_service.py`) — this is the assertion anchor.
- */
-export const FIRST_SEEDED_TODO = "Sample todo 1";
 
 /**
  * The scripted chat test only runs against the deterministic sim stack
@@ -71,91 +59,6 @@ export const FIRST_SEEDED_TODO = "Sample todo 1";
 export const SIM_ENABLED = ["1", "true", "yes"].includes(
   (process.env.E2E_SIM ?? "").toLowerCase(),
 );
-
-/** Reply text the stub emits for a `[[say:Done!]]` directive. */
-export const SCRIPTED_REPLY = "Done!";
-/** Chat message whose directives the LLM stub executes verbatim. */
-export const SCRIPTED_CHAT_MESSAGE = `[[say:${SCRIPTED_REPLY}]]`;
-
-const NOT_CONFIGURED_HINT =
-  "Start the dev stack (`mise dev --sim` or `mise dev`) with " +
-  "DEV_AUTH_BYPASS_EMAIL set in apps/api/.env — the dev router only mounts " +
-  "when ENV=development and the bypass is configured.";
-
-async function devRequest(
-  path: string,
-  init: RequestInit & { tolerate404?: boolean } = {},
-): Promise<unknown> {
-  const { tolerate404, ...requestInit } = init;
-  const url = `${API_BASE_URL}${path}`;
-
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      ...requestInit,
-      headers: { "content-type": "application/json", ...requestInit.headers },
-    });
-  } catch (cause) {
-    throw new Error(
-      `Cannot reach the dev API at ${url}. Is it running on port ${API_PORT}? ` +
-        `${NOT_CONFIGURED_HINT}\nUnderlying error: ${String(cause)}`,
-    );
-  }
-
-  if (response.status === 404 && !tolerate404) {
-    throw new Error(
-      `The dev API returned 404 for ${path}. The dev router is not mounted. ` +
-        NOT_CONFIGURED_HINT,
-    );
-  }
-
-  if (response.status === 404 && tolerate404) {
-    return null;
-  }
-
-  if (!response.ok) {
-    const body = await response.text();
-    throw new Error(
-      `Dev API ${path} failed (${response.status} ${response.statusText}): ${body}`,
-    );
-  }
-
-  return response.json();
-}
-
-/** Remove the dev user + owned data so each run starts from a clean slate. */
-export async function resetDevUser(): Promise<void> {
-  await devRequest(`/dev/users/${encodeURIComponent(devUser())}`, {
-    method: "DELETE",
-    tolerate404: true,
-  });
-}
-
-/** Idempotently mint the dev user via the real signup path. */
-export async function mintDevUser(): Promise<void> {
-  await devRequest("/dev/users", {
-    method: "POST",
-    body: JSON.stringify({ email: devUser() }),
-  });
-}
-
-/**
- * Seed deterministic todos + conversations for the dev user. The dev seeder
- * also marks onboarding complete, so specs land on the app shell rather than
- * being bounced to `/onboarding` by the onboarding guard, and grants Pro, so
- * the paywall does not cover the app.
- */
-export async function seedDevData(): Promise<void> {
-  await devRequest("/dev/seed", {
-    method: "POST",
-    body: JSON.stringify({
-      email: devUser(),
-      todos: SEED_TODOS,
-      conversations: SEED_CONVERSATIONS,
-      pro: true,
-    }),
-  });
-}
 
 // ---------------------------------------------------------------------------
 // Driving and observing a conversation the way a user sees it
@@ -183,16 +86,6 @@ export async function sendMessage(view: View, text: string): Promise<void> {
 /** The "GAIA is thinking..." row under the conversation, with its tool prefix. */
 export function loadingRow(view: View) {
   return view.screen.getByTestId("chat-loading-row");
-}
-
-/** One reading of the page: the loading row's text (null when hidden) and how much conversation is on screen. */
-export interface ConversationSample {
-  /** Milliseconds since the watch started. */
-  t: number;
-  loading: string | null;
-  contentLength: number;
-  /** The watched lines (a card title, a reply) the conversation showed at this reading. */
-  shown: string[];
 }
 
 export interface ConversationWatch {
@@ -261,47 +154,4 @@ function startSampling(watched: string[], intervalMs: number): void {
     clearInterval(timer);
     return samples;
   };
-}
-
-/**
- * The longest time the conversation kept changing while no loading row was
- * shown: within each stretch of hidden-row samples, the time from its first
- * change to its last. A reply landing once is one interval; text or cards
- * still growing with nothing telling the user GAIA is busy is blind work.
- */
-export function longestBlindWorkMs(samples: ConversationSample[]): number {
-  let longest = 0;
-  let firstChange: number | null = null;
-  for (let i = 1; i < samples.length; i += 1) {
-    const [before, now] = [samples[i - 1], samples[i]];
-    if (now.loading !== null || before.loading !== null) {
-      firstChange = null;
-      continue;
-    }
-    if (now.contentLength === before.contentLength) continue;
-    firstChange ??= before.t;
-    longest = Math.max(longest, now.t - firstChange);
-  }
-  return longest;
-}
-
-/** When the watch first read `line` on screen; throws when it never did. */
-export function firstShownAt(
-  samples: ConversationSample[],
-  line: string,
-): number {
-  const first = samples.find((s) => s.shown.includes(line));
-  if (!first) throw new Error(`The watch never read "${line}" on screen`);
-  return first.t;
-}
-
-/** Samples inside [fromMs, toMs] that showed no loading row. */
-export function loadingGaps(
-  samples: ConversationSample[],
-  fromMs: number,
-  toMs: number,
-): ConversationSample[] {
-  return samples.filter(
-    (s) => s.t >= fromMs && s.t <= toMs && s.loading === null,
-  );
 }

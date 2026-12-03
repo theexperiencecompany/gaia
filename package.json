@@ -36,6 +36,7 @@
     "@e2e-dev/core": "^0.26.1",
     "@e2e-dev/html-reporter": "^0.0.4",
     "@e2e-dev/web": "^0.17.2",
+    "@gaia/shared": "workspace:*",
     "@google/design.md": "^0.1.1",
     "@manypkg/cli": "^0.25.1",
     "@nx/docker": "^24.0.0",
@@ -62,8 +63,7 @@
     "tsrs": "^0.18.0-ts7.1.0-dev.20260929",
     "tsx": "^4.23.11",
     "typescript": "^7.0.2",
-    "zod": "^4.6.7",
-    "@gaia/shared": "workspace:*"
+    "zod": "^4.6.7"
   },
   "packageManager": "pnpm@10.17.1",
   "pnpm": {

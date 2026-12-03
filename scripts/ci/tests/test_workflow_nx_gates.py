@@ -227,8 +227,8 @@ SELFHOST_E2E = "cli:selfhost-e2e"
         # What the journey drives.
         "apps/api/app/api/v1/endpoints/setup.py",
         "apps/web/src/features/setup-wizard/constants.ts",
-        "apps/web/e2e/selfhost/selfhost-journey.spec.ts",
-        "apps/web/playwright.selfhost.config.ts",
+        "tests/selfhost/selfhost-journey.e2e.ts",
+        "e2e.selfhost.config.ts",
         "tools/llm-stub/server.py",
         # The lane's own harness.
         ".github/workflows/selfhost-smoke.yml",

@@ -87,7 +87,7 @@ jobs:
             -H 'content-type: application/json' -d "{\"email\":\"$DEV_USER\"}" > /dev/null
           curl -fsS -X POST "$GAIA_API_URL/api/v1/dev/seed" \
             -H 'content-type: application/json' \
-            -d "{\"email\":\"$DEV_USER\",\"todos\":0,\"conversations\":0,\"postmarks\":0,\"pro\":true}" > /dev/null
+            -d "{\"email\":\"$DEV_USER\",\"todos\":0,\"conversations\":0,\"postmarks\":0,\"editions\":1,\"pro\":true}" > /dev/null
 
       # The catalogue lives in Mongo. Reading the real test-mode prices needs
       # the key; without it the payment tests stay excluded below.
