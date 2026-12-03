@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 import uuid
 
 from cryptography.fernet import Fernet
@@ -19,7 +20,7 @@ def repo(raw_collection) -> BrowserProfilesRepository:
 
 
 @pytest.fixture
-def encryption_key(monkeypatch) -> str:
+def encryption_key(monkeypatch) -> Iterator[str]:
     """Return a real Fernet key wired into settings, with the module's cached cipher reset."""
     key = Fernet.generate_key().decode()
     monkeypatch.setattr(settings, "BROWSER_STATE_ENCRYPTION_KEY", key, raising=False)
@@ -168,3 +169,20 @@ class TestStoragePersistence:
         deleted = await storage_persistence.forget_browser_logins(user, "example.com")
         assert deleted == 1
         assert await storage_persistence.load_storage_state(user, "example.com") is None
+
+    async def test_saved_login_at_is_when_this_users_login_for_the_site_was_saved(
+        self, repo, encryption_key
+    ):
+        """A subdomain's run loads the parent domain's login, and only its own user's."""
+        user = f"u-{uuid.uuid4().hex}"
+        await repo.upsert_storage_state_blob(user, "shopify.com", "blob")
+        saved = await repo.get_for_domain(user, "shopify.com")
+        assert saved is not None
+
+        assert await storage_persistence.saved_login_at(user, "admin.shopify.com") == (
+            saved.updated_at
+        )
+        assert saved.updated_at is not None
+        assert (
+            await storage_persistence.saved_login_at(f"u-{uuid.uuid4().hex}", "shopify.com") is None
+        )
