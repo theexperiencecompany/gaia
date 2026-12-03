@@ -21,6 +21,7 @@ from app.constants.browser_native import (
     BROWSER_RATE_LIMIT_FEATURE,
     NO_BROWSER_OPEN,
     SUBMIT_LABEL_CHANGED,
+    SUBMIT_SITE_CHANGED,
     UNSAFE_URL,
     NativeBrowserTool,
     NativeHandoffKind,
@@ -56,6 +57,7 @@ from app.templates.docstrings.browser_native_docs import (
     BROWSER_SNAPSHOT,
     BROWSER_SUBMIT,
 )
+from app.utils.sites import host_of
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
 from shared.py.wide_events import log
@@ -148,6 +150,7 @@ async def browser_submit(
     config: RunnableConfig,
     index: int,
     label: Annotated[str, "The element's exact text in the latest snapshot."],
+    site: Annotated[str, "The page's host from the snapshot's URL, e.g. jobs.acme.com."],
     why: Annotated[str, "One plain sentence the user reads: what clicking it does."],
 ) -> str:
     del why  # what the user read in the approval; the click itself needs only the element
@@ -155,6 +158,10 @@ async def browser_submit(
     if browser is None:
         return NO_BROWSER_OPEN
     async with browser.lock:
+        # The approval showed label and site: click only if the page still matches both.
+        host = host_of(await browser.driver.url()) or ""
+        if host != (host_of(site) or ""):
+            return SUBMIT_SITE_CHANGED.format(site=site, actual=host)
         element = await browser.driver.element(index)
         if element is None or element.label.strip() != label.strip():
             actual = element.label if element is not None else ""

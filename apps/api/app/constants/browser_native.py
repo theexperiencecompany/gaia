@@ -39,6 +39,8 @@ BROWSER_NATIVE_IDLE_SECONDS = 15 * 60
 BROWSER_NATIVE_RECORD_PREFIX = "browser:native:"
 #: How much of Browser-Use's element list one snapshot carries.
 BROWSER_NATIVE_ELEMENTS_MAX_CHARS = 40_000
+#: How many filled fields a snapshot's "Filled now" line names.
+BROWSER_NATIVE_MAX_FIELD_VALUES = 40
 #: How many tabs a snapshot lists by id.
 BROWSER_NATIVE_MAX_TABS = 8
 
@@ -66,6 +68,10 @@ IRREVERSIBLE_REFUSED = (
 SUBMIT_LABEL_CHANGED = (
     "[{index}] now reads {actual!r}, not {label!r}: the page changed since this was approved, "
     "so nothing was clicked. Take a fresh snapshot and ask again."
+)
+SUBMIT_SITE_CHANGED = (
+    "The browser is on {actual!r}, not {site!r}: nothing was clicked. Take a fresh snapshot "
+    "and ask again with the site it shows."
 )
 UNSAFE_URL = "I can't open {url}: {error}. Only public http(s) sites are reachable."
 GUESSED_VALUES_HEADER = (

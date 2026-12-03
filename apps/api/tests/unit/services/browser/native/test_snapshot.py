@@ -2,6 +2,7 @@ from dataclasses import replace
 
 from app.constants.browser_native import (
     BROWSER_NATIVE_ELEMENTS_MAX_CHARS,
+    BROWSER_NATIVE_MAX_FIELD_VALUES,
     BROWSER_NATIVE_MAX_TABS,
     SNAPSHOT_END_MARKER,
     SNAPSHOT_MARKER,
@@ -103,12 +104,23 @@ def test_no_filled_now_line_when_nothing_is_filled() -> None:
     assert not any(line.startswith("Filled now") for line in _lines(snapshot))
 
 
-def test_elements_past_the_cap_are_cut_with_a_scroll_hint() -> None:
-    elements = "x" * (BROWSER_NATIVE_ELEMENTS_MAX_CHARS + 1)
+def test_elements_past_the_cap_are_cut_at_a_whole_line_saying_how_much() -> None:
+    line = "x" * 99
+    elements = "\n".join([line] * (BROWSER_NATIVE_ELEMENTS_MAX_CHARS // 100 + 5))
     snapshot = render_snapshot(replace(PAGE, elements=elements), _NO_SECRETS)
     lines = _lines(snapshot)
-    assert lines[-3] == "x" * BROWSER_NATIVE_ELEMENTS_MAX_CHARS
-    assert lines[-2] == "[more elements below: scroll]"
+    assert lines[-3] == line
+    assert len(snapshot) < len(elements)
+    assert lines[-2].startswith("[") and "more lines of elements not shown" in lines[-2]
+
+
+def test_filled_fields_past_the_cap_are_counted_not_listed() -> None:
+    values = tuple(
+        FieldValue(label=f"f{n}", value="v") for n in range(BROWSER_NATIVE_MAX_FIELD_VALUES + 3)
+    )
+    snapshot = render_snapshot(replace(PAGE, field_values=values), _NO_SECRETS)
+    assert f"f{BROWSER_NATIVE_MAX_FIELD_VALUES} = v" not in snapshot
+    assert "(and 3 more fields)" in snapshot
 
 
 def test_elements_at_the_cap_are_whole() -> None:

@@ -233,7 +233,7 @@ async def test_a_guessed_value_is_recorded_under_its_field(shown: list[_Shown]) 
             Type(action="type", index=1, text="Ada Lovelace"),
         ],
     )
-    assert browser.guesses == {"Name": "Ada", "[2]": "42"}
+    assert browser.record.guesses == {"Name": "Ada", "[2]": "42"}
     assert guessed_lines(browser) == [GUESSED_VALUES_HEADER, "- Name: Ada", "- [2]: 42"]
 
 

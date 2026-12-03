@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from app.constants.browser_native import (
     BROWSER_NATIVE_ELEMENTS_MAX_CHARS,
+    BROWSER_NATIVE_MAX_FIELD_VALUES,
     BROWSER_NATIVE_MAX_TABS,
     SNAPSHOT_END_MARKER,
     SNAPSHOT_MARKER,
@@ -42,15 +43,24 @@ def _tabs_line(page: PageRead) -> str | None:
 def _values_line(page: PageRead) -> list[str]:
     if not page.field_values:
         return []
-    filled = "; ".join(f"{field.label} = {field.value}" for field in page.field_values)
-    return [f"Filled now: {filled}"]
+    shown = page.field_values[:BROWSER_NATIVE_MAX_FIELD_VALUES]
+    filled = "; ".join(f"{field.label} = {field.value}" for field in shown)
+    left = len(page.field_values) - len(shown)
+    return [f"Filled now: {filled}" + (f" (and {left} more fields)" if left else "")]
+
+
+def _elements(page: PageRead) -> str:
+    """Return the element list within its budget, cut at a whole line and saying how much was cut."""
+    if len(page.elements) <= BROWSER_NATIVE_ELEMENTS_MAX_CHARS:
+        return page.elements
+    kept = page.elements[:BROWSER_NATIVE_ELEMENTS_MAX_CHARS].rsplit("\n", 1)[0]
+    cut = page.elements.count("\n") - kept.count("\n")
+    return f"{kept}\n[{cut} more lines of elements not shown: scroll or read the page]"
 
 
 def render_snapshot(page: PageRead, secrets: RunSecrets) -> str:
     """Return the page between snapshot tags, secrets masked."""
-    elements = page.elements
-    if len(elements) > BROWSER_NATIVE_ELEMENTS_MAX_CHARS:
-        elements = elements[:BROWSER_NATIVE_ELEMENTS_MAX_CHARS] + "\n[more elements below: scroll]"
+    elements = _elements(page)
     lines = [
         f"Title: {page.title}",
         f"URL: {page.url}",

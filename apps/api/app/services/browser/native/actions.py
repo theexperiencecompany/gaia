@@ -117,7 +117,7 @@ async def run_steps(
         detail = f": {browser.secrets.mask(_shorten(outcome.content))}" if outcome.content else ""
         lines.append(f"{position}. {described}{detail}")
         if (guess := guessed_value(step)) is not None:
-            browser.guesses[label or f"[{index}]"] = guess
+            browser.record.guesses[label or f"[{index}]"] = guess
         remaining = len(steps) - position
         if remaining and (url, driver.focused_tab()) != before:
             lines.append(PAGE_CHANGED_STOP.format(count=remaining))
@@ -127,9 +127,9 @@ async def run_steps(
 
 def guessed_lines(browser: NativeBrowser) -> list[str]:
     """Say every value the executor guessed so far, for it to list in its reply."""
-    if not browser.guesses:
+    if not browser.record.guesses:
         return []
     return [
         GUESSED_VALUES_HEADER,
-        *(f"- {field}: {value}" for field, value in browser.guesses.items()),
+        *(f"- {field}: {value}" for field, value in browser.record.guesses.items()),
     ]

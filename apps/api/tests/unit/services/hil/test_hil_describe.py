@@ -327,3 +327,20 @@ class TestCuratedPhrases:
         described = describe("SLACK_SEND_MESSAGE", {"channel": "C1", "blocks": blocks})
 
         assert ("Message", quoted("ship it")) in [(d.label, d.value) for d in described.details]
+
+
+class TestBrowserSubmit:
+    def test_the_approval_names_the_button_the_site_and_what_it_does(self) -> None:
+        described = describe(
+            "browser_submit",
+            {
+                "index": 7,
+                "label": "Submit application",
+                "site": "jobs.acme.test",
+                "why": "Send the Acme application; city guessed as Pune.",
+            },
+        )
+
+        assert "Submit application" in (described.question or "")
+        assert "jobs.acme.test" in (described.question or "")
+        assert "city guessed as Pune" in every_word(described)

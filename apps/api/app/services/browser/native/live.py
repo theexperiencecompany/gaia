@@ -72,8 +72,6 @@ class NativeBrowser:
     ledger: RunLedger = field(default_factory=RunLedger)
     #: Serialises the tool calls on this browser: a parallel call never acts on another's page.
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-    #: Field label -> value the executor guessed, said in every result until it reports them.
-    guesses: dict[str, str] = field(default_factory=dict)
     #: Whether this process has taken a snapshot, so element numbers mean something here.
     snapshotted: bool = False
     #: Jev's decisions client, opened at the browser's first burst and closed with it.
@@ -140,7 +138,10 @@ async def attached_browser(owner: BrowserOwner) -> NativeBrowser | None:
     """Return the conversation's live browser, reattaching to it from its record; None when none is open."""
     record = await load_record(owner.conversation_id)
     live = _LIVE.get(owner.conversation_id)
-    if record is None or record.user_id != owner.user_id:
+    if record is not None and record.user_id != owner.user_id:
+        # A conversation belongs to one user: another's call reaching its browser is a bug, not a miss.
+        raise BrowserUnavailableError("This conversation's browser belongs to another user.")
+    if record is None:
         if live is not None:
             await _drop(live)
         return None

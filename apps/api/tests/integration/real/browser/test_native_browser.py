@@ -97,6 +97,7 @@ async def test_a_multi_page_application_is_filled_and_sent_only_after_the_user_s
                 {
                     "index": Text("Submit application"),
                     "label": "Submit application",
+                    "site": "localhost",
                     "why": "Send your application for the engineer role.",
                 },
             ),
@@ -219,7 +220,12 @@ async def test_jev_fills_a_page_inside_the_executor_loop_and_stops_before_its_su
             ),
             ExecutorCall(
                 "browser_submit",
-                {"index": Text("Submit"), "label": "Submit", "why": "Send the web form."},
+                {
+                    "index": Text("Submit"),
+                    "label": "Submit",
+                    "site": "localhost",
+                    "why": "Send the web form.",
+                },
             ),
             "The form is filled; I'll send it once you approve.",
             ExecutorCall(

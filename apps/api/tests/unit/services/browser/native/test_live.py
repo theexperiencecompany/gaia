@@ -172,10 +172,12 @@ async def test_no_record_means_no_browser_and_a_stale_live_one_is_dropped(host: 
     assert host.released == []
 
 
-async def test_another_users_record_is_not_theirs_to_attach(host: _Host) -> None:
+async def test_another_users_record_is_refused_and_left_alone(host: _Host) -> None:
     await save_record("c1", record(user_id="someone-else"))
-    assert await attached_browser(_OWNER) is None
+    with pytest.raises(BrowserUnavailableError):
+        await attached_browser(_OWNER)
     assert host.connected == []
+    assert await load_record("c1") is not None
 
 
 async def test_a_record_whose_context_is_gone_from_its_host_is_dropped(host: _Host) -> None:

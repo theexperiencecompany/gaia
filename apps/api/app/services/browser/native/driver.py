@@ -188,7 +188,11 @@ class PageDriver:
         bus = driver._session.event_bus
         bus.on(BrowserConnectedEvent, driver.stalls.attach)
         bus.on(NavigationCompleteEvent, driver.stalls.on_navigation_complete)
-        await driver._session.start()
+        try:
+            await driver._session.start()
+        except BaseException:
+            shutil.rmtree(driver._files.base_dir)
+            raise
         return driver
 
     async def disconnect(self) -> None:

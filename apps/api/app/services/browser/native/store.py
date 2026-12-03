@@ -34,6 +34,8 @@ class NativeBrowserRecord(BaseModel):
     steps: int = 0
     #: Every step photo's URL, in order, for the recap.
     shots: list[str] = Field(default_factory=list)
+    #: Field label -> value the executor guessed, said in every result until it reports them.
+    guesses: dict[str, str] = Field(default_factory=dict)
 
 
 def _key(conversation_id: str) -> str:
