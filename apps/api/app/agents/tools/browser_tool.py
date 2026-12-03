@@ -57,7 +57,7 @@ from app.services.browser.jobs import (
 from app.services.browser.tasks import site_waiting_on_user
 from app.templates.docstrings.browser_tool_docs import BROWSER_TASK
 from app.utils.redis_utils import RedisPoolManager
-from app.utils.sites import host_of, task_hosts
+from app.utils.sites import bare_hosts, host_of, task_hosts, written_urls
 from app.utils.url_safety import assert_safe_url_shape, http_origin, private_address_of
 from app.workers.queue import enqueue_worker_job
 from shared.py.wide_events import log, spawn_logged_task
@@ -265,14 +265,27 @@ async def browser_task(
 async def _private_target(task: str, start_url: str | None) -> tuple[str, str] | None:
     """Return the first host the run would open that is off the public internet, with its address.
 
-    A start page on an origin the hosts are let reach (a test stack's fixture site) is not one.
+    A host is exempt only when every URL naming it is on an origin the hosts are let reach
+    (a test stack's fixture site) and the task never names it bare.
     """
-    allowed = settings.BROWSER_HOST_ALLOW_PRIVATE_ORIGINS
-    start_host = None if start_url and http_origin(start_url) in allowed else host_of(start_url)
-    for host in dict.fromkeys(h for h in [start_host, *task_hosts(task)] if h):
+    urls = [url for url in [start_url, *written_urls(task)] if url]
+    reachable = {host_of(url) for url in urls if _on_allowed_origin(url)}
+    elsewhere = {host_of(url) for url in urls if not _on_allowed_origin(url)}
+    exempt = reachable - elsewhere - set(bare_hosts(task))
+    hosts = [host_of(start_url), *task_hosts(task)]
+    for host in dict.fromkeys(h for h in hosts if h and h not in exempt):
         if (address := await private_address_of(host)) is not None:
             return host, str(address)
     return None
+
+
+def _on_allowed_origin(url: str) -> bool:
+    """Whether url is on an origin the browser hosts are let reach though it is private."""
+    try:
+        return http_origin(url) in settings.BROWSER_HOST_ALLOW_PRIVATE_ORIGINS
+    except ValueError:
+        # A URL httpx cannot parse names no origin, so none it may reach.
+        return False
 
 
 async def _enqueue(request: BrowserJobRequest) -> bool:

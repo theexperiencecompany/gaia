@@ -60,6 +60,8 @@ from shared.py.conversation_wire import ToolDataEntry
 
 #: What the fake CDN hands back for a step screenshot, per step index.
 SHOT_URL_TEMPLATE = "https://cdn.test/shot-{index}.png"
+#: What every host a task names resolves to in this world (example.com's address).
+PUBLIC_ADDRESS = "93.184.216.34"
 
 #: The live-view link a bot conversation is given.
 LIVE_VIEW_LINK = "https://gaia.test/live/take-a-look"
@@ -545,6 +547,8 @@ async def browser_job_world(
             world.latest_handoff_on,
         ),
         patch("app.services.browser.tasks.last_login_saved_on", world.last_login_saved_on),
+        # Every host a task names resolves public here: the tier never reaches real DNS.
+        patch("app.utils.url_safety._resolve", lambda host, port: [PUBLIC_ADDRESS]),
         patch("app.services.browser.job_runner.capture", MagicMock()),
         patch("app.services.browser.agent_run.build_browser_tools", _tools_of(double)),
         patch(

@@ -379,6 +379,50 @@ async def test_a_start_page_on_an_origin_the_hosts_may_reach_still_starts(
     assert len(recorder.enqueued) == 1
 
 
+@pytest.mark.parametrize(
+    ("task", "starts"),
+    [
+        # The browser stack writes its fixture pages into the task this way.
+        ("Open https://localhost:8443/form and fill it", True),
+        ("Open https://localhost:9999/form and fill it", False),
+        ("Open https://localhost:8443/form, then localhost:8443/admin", False),
+    ],
+    ids=["allowed-origin", "same-host-other-port", "also-written-bare"],
+)
+async def test_a_task_url_is_exempt_only_on_an_origin_the_hosts_may_reach(
+    monkeypatch: pytest.MonkeyPatch, task: str, starts: bool
+) -> None:
+    recorder = _install(monkeypatch)
+    monkeypatch.setattr(
+        settings, "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS", frozenset({"https://localhost:8443"})
+    )
+    monkeypatch.setattr(url_safety, "_resolve", lambda name, _port: ["127.0.0.1"])
+
+    await _start({"task": task}, config=UI_CONFIG)
+
+    assert len(recorder.enqueued) == (1 if starts else 0)
+
+
+@pytest.mark.parametrize(
+    ("task", "host"),
+    [
+        ("Open 10.0.0.5/admin and read it", "10.0.0.5"),
+        ("Check the dashboard at 192.168.1.20:3000", "192.168.1.20"),
+        ("Open localhost:8080/admin", "localhost"),
+    ],
+)
+async def test_a_bare_private_address_in_the_task_is_refused(
+    monkeypatch: pytest.MonkeyPatch, task: str, host: str
+) -> None:
+    recorder = _install(monkeypatch)
+    monkeypatch.setattr(url_safety, "_resolve", lambda name, _port: ["127.0.0.1"])
+
+    out = await _start({"task": task}, config=UI_CONFIG)
+
+    assert out.startswith(f"Not started: {host} resolves to ")
+    assert recorder.enqueued == []
+
+
 async def test_a_secret_written_in_the_task_is_never_sent_to_dns(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -122,6 +122,11 @@ def test_task_hosts_adds_the_hosts_of_written_urls_once_each() -> None:
     assert task_hosts(task) == ["github.com", "10.1.2.3", "localhost", "fd00::5"]
 
 
+def test_task_hosts_reads_bare_addresses_but_not_versions_inside_words() -> None:
+    task = "Open 10.0.0.5/admin and localhost:3000, not v1.2.3.4 or mail@10.0.0.9"
+    assert task_hosts(task) == ["10.0.0.5", "localhost"]
+
+
 def test_written_hosts_reads_every_host_lowercased_in_order() -> None:
     task = "Open https://Docs.Lab.HeyGaia.io/runbooks, then GitHub.com, never ada@mail.test"
     assert written_hosts(task) == ["docs.lab.heygaia.io", "github.com"]

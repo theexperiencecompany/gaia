@@ -29,6 +29,10 @@ _PUBLIC_SUFFIXES = tldextract.TLDExtract(
 )
 #: A web address written out with its scheme, up to whitespace or a quoting character.
 _WRITTEN_URL = re.compile(r"https?://[^\s<>\"'`]+", re.I)
+#: An IPv4 address or localhost written on its own: not inside a word, a version or an email.
+_WRITTEN_ADDRESS = re.compile(
+    r"(?<![\w.@/-])((?:\d{1,3}\.){3}\d{1,3}|localhost)(?![\w-]|\.\d)", re.I
+)
 #: A URL's scheme (https:, about:, mailto:); what follows a site's colon is its port, digits.
 _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:(?!\d)", re.I)
 
@@ -60,10 +64,22 @@ def written_hosts(text: str) -> list[str]:
     return [match.group(1).lower() for match in _WRITTEN_HOST.finditer(text)]
 
 
+def written_urls(text: str) -> list[str]:
+    """Return every http(s) URL a text writes out with its scheme, in order."""
+    return [match.group(0) for match in _WRITTEN_URL.finditer(text)]
+
+
+def bare_hosts(text: str) -> list[str]:
+    """Return the hosts a text names outside its written URLs, once each: names, IPv4 addresses and localhost."""
+    rest = _WRITTEN_URL.sub(" ", text)
+    addresses = (match.group(1).lower() for match in _WRITTEN_ADDRESS.finditer(rest))
+    return list(dict.fromkeys([*written_hosts(rest), *addresses]))
+
+
 def task_hosts(text: str) -> list[str]:
-    """Return every host a text names, once each: written names, and the hosts of its written URLs (IPs and localhost too)."""
-    from_urls = (host_of(match.group(0)) for match in _WRITTEN_URL.finditer(text))
-    return list(dict.fromkeys([*written_hosts(text), *(h for h in from_urls if h)]))
+    """Return every host a text names, once each: its bare hosts, then the hosts of its written URLs."""
+    from_urls = (host_of(url) for url in written_urls(text))
+    return list(dict.fromkeys([*bare_hosts(text), *(h for h in from_urls if h)]))
 
 
 def on_site(host: str, site: str) -> bool:
