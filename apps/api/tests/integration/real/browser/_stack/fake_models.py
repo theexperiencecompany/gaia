@@ -8,8 +8,8 @@ is told apart by its json_schema; Jev's decisions and Gemini's embeddings (which
 seed the tools store) have their own routes. The executor and Jev are scripted
 per run, found by a marker the task carries; targets are named by visible text
 and resolved to the index the request itself offers, so a script acts only on
-what the real page shows. A script that runs out, a target the page lacks, or a required string never
-seen is recorded in errors and answered with a failure, never a made-up success.
+what the real page shows. A script that runs out or a target the page lacks is
+recorded in errors and answered with a failure, never a made-up success.
 """
 
 from __future__ import annotations

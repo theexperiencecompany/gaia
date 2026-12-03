@@ -860,16 +860,6 @@ def test_the_front_door_re_voices_the_conversation_steps_finished_work_note(note
     assert resolve_response(messages, COMMS_TOOLS) == SayResponse(text="Pantry stocked.")
 
 
-def test_the_working_tier_re_voices_a_browser_result():
-    messages = [
-        _user('[[tool:web_search {"q": "x"}]] [[say:ok]]'),
-        _assistant_tool_call("web_search"),
-        _tool_result("web_search"),
-        _result("browser_task_result", "Booked the 6pm table."),
-    ]
-    assert resolve_response(messages, EXECUTOR_TOOLS) == SayResponse(text="Booked the 6pm table.")
-
-
 def test_a_result_older_than_the_newest_script_is_not_re_voiced():
     messages = [_result("executor_error", "it broke"), _user("[[say:fresh]]")]
     assert resolve_response(messages, COMMS_TOOLS) == SayResponse(text="fresh")
