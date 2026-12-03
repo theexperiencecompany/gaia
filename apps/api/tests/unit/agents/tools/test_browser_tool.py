@@ -248,6 +248,7 @@ async def test_a_refused_start_url_is_reported_on_the_wide_event_with_its_reason
     assert event["browser"] == {"operation": "task", "source_category": "ui", "in_background": True}
 
 
+@pytest.mark.regression
 async def test_a_task_naming_a_tailnet_host_is_refused_before_any_job_exists(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -301,6 +302,7 @@ def _site_waiting(
     return asked
 
 
+@pytest.mark.regression
 async def test_an_unattended_run_on_a_site_still_waiting_on_the_user_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -375,6 +377,52 @@ async def test_a_start_page_on_an_origin_the_hosts_may_reach_still_starts(
     )
 
     assert len(recorder.enqueued) == 1
+
+
+async def test_a_secret_written_in_the_task_is_never_sent_to_dns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A credential that looks like a host name must not leave the process as a lookup."""
+    recorder = _install(monkeypatch)
+    looked_up: list[str] = []
+
+    def _resolve(host: str, _port: int) -> list[str]:
+        looked_up.append(host)
+        return [PUBLIC_ADDRESS]
+
+    monkeypatch.setattr(url_safety, "_resolve", _resolve)
+
+    await _start(
+        {
+            "task": "On github.com sign in with token session-7f39.example.com",
+            "secrets": {"token": {"value": "session-7f39.example.com", "site": "github.com"}},
+        },
+        config=UI_CONFIG,
+    )
+
+    assert looked_up == ["github.com"]
+    assert len(recorder.enqueued) == 1
+
+
+@pytest.mark.parametrize(
+    ("url", "host"),
+    [
+        ("http://10.1.2.3/report", "10.1.2.3"),
+        ("http://localhost:8080/admin", "localhost"),
+        ("http://[fd00::5]/status", "fd00::5"),
+    ],
+)
+async def test_a_url_in_the_task_on_a_literal_private_address_is_refused(
+    monkeypatch: pytest.MonkeyPatch, url: str, host: str
+) -> None:
+    """A written URL whose host is an IP or localhost is a target even with no start page."""
+    recorder = _install(monkeypatch)
+    monkeypatch.setattr(url_safety, "_resolve", lambda name, _port: ["127.0.0.1"])
+
+    out = await _start({"task": f"Open {url} and read it"}, config=UI_CONFIG)
+
+    assert out.startswith(f"Not started: {host} resolves to ")
+    assert recorder.enqueued == []
 
 
 async def test_a_task_whose_hosts_are_public_or_unresolvable_still_starts(

@@ -9,6 +9,7 @@ from app.utils.sites import (
     on_site,
     registrable_domain,
     site_of,
+    task_hosts,
     written_hosts,
 )
 
@@ -111,6 +112,14 @@ def test_registrable_domain_is_one_label_under_the_public_suffix(
     host: str, domain: str | None
 ) -> None:
     assert registrable_domain(host) == domain
+
+
+def test_task_hosts_adds_the_hosts_of_written_urls_once_each() -> None:
+    task = (
+        "Compare http://10.1.2.3/report with https://localhost:8443/x, "
+        "http://[fd00::5]/s and github.com/a then https://GitHub.com/b"
+    )
+    assert task_hosts(task) == ["github.com", "10.1.2.3", "localhost", "fd00::5"]
 
 
 def test_written_hosts_reads_every_host_lowercased_in_order() -> None:

@@ -394,7 +394,7 @@ async def _run_handoff(
     except BrowserSessionGone:
         return HandoffOutcome(status=HandoffStatus.FAILED, cause=EngineFailure.SESSION_GONE)
     except BrowserUnavailableError as exc:
-        # The handoff goes on; with the page unknown, no domain is held for it.
+        # The handoff goes on, held on the site the run opened on.
         log.warning(
             f"{LogTag.BROWSER} Could not read the page a handoff is on",
             error_type=type(exc).__name__,
@@ -403,8 +403,11 @@ async def _run_handoff(
         # "" names no host either, exactly as None does.
         page = None  # pragma: no mutate
     # Where the run waits on the user: an unattended run there is held back until they answer.
-    host = host_of(page)
-    emitter.handoff_domain = registrable_domain(host) if host else None
+    # An unreadable page falls back to the site the run opened on, and never erases what an
+    # earlier handoff named.
+    host = host_of(page) or session.start_domain
+    if host and (domain := registrable_domain(host)):
+        emitter.handoff_domain = domain
     if req.category == SensitiveCategory.CREDENTIALS:
         # Asked to sign in again here, so an earlier "done" did not leave a login to save.
         session.forget_login(page)

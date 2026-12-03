@@ -17,13 +17,24 @@ def test_the_human_checks_name_the_registered_actions() -> None:
     assert BrowserHandoffAction.SOLVE_CAPTCHA_WITH_HELP.value in BROWSER_HUMAN_CHECKS
 
 
+def _signed_out_rule() -> str:
+    return next(line for line in BROWSER_HUMAN_CHECKS.splitlines() if "signed out" in line.lower())
+
+
 @pytest.mark.unit
+@pytest.mark.regression
 def test_the_human_checks_treat_a_signed_out_not_found_as_a_login() -> None:
     """Regression: six signed-out runs on private GitHub repos read the 404 as the end and gave up, never handing the login over."""
-    rule = next(line for line in BROWSER_HUMAN_CHECKS.splitlines() if "signed out" in line.lower())
+    rule = _signed_out_rule()
     assert "404" in rule
     assert BrowserHandoffAction.REQUEST_HUMAN_TAKEOVER.value in rule
     assert TakeoverKind.SIGN_IN.value in rule
+
+
+@pytest.mark.unit
+def test_a_signed_out_not_found_with_credentials_given_is_signed_into_by_the_run() -> None:
+    """The login rule above it holds here too: credentials the task gives are typed, never handed over."""
+    assert "<secret>" in _signed_out_rule()
 
 
 @pytest.mark.unit

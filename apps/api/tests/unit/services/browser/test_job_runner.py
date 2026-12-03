@@ -335,6 +335,7 @@ class Harness:
             session_id="sess-1",
             engine=BrowserEngine.CHROMIUM,
             gone=asyncio.Event(),
+            start_domain=None,
         )
         self.session_kwargs: dict[str, Any] = {}
         self.runner_kwargs: dict[str, Any] = {}
@@ -1434,7 +1435,7 @@ async def test_the_record_names_the_domain_of_the_page_a_handoff_was_on(
     assert h.record_calls[0]["record"].handoff_domain == "shopify.com"
 
 
-async def test_a_handoff_whose_page_cannot_be_read_still_asks_and_holds_no_domain(
+async def test_a_handoff_whose_page_cannot_be_read_is_held_on_the_site_the_run_opened(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def body(h: Harness) -> BrowserResultSnapshot:
@@ -1442,6 +1443,7 @@ async def test_a_handoff_whose_page_cannot_be_read_still_asks_and_holds_no_domai
         return _result(BrowserSessionStatus.COMPLETED, True, "done")
 
     h = _install(monkeypatch, run_body=body)
+    h.session.start_domain = "admin.shopify.com"
     monkeypatch.setattr(
         host_client, "get_session", AsyncMock(side_effect=BrowserUnavailableError("503"))
     )
@@ -1449,7 +1451,33 @@ async def test_a_handoff_whose_page_cannot_be_read_still_asks_and_holds_no_domai
     await _run(h, _request(task="x"))
 
     assert [c["status"] for c in h.cards if c["kind"] == "handoff"][0] == "pending"
-    assert h.record_calls[0]["record"].handoff_domain is None
+    assert h.record_calls[0]["record"].handoff_domain == "shopify.com"
+
+
+async def test_a_later_handoff_on_an_unknown_page_keeps_the_domain_an_earlier_one_named(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def body(h: Harness) -> BrowserResultSnapshot:
+        await h.request_handoff(HandoffRequest(reason="Solve the check"))
+        await h.request_handoff(HandoffRequest(reason="Solve it again"))
+        return _result(BrowserSessionStatus.COMPLETED, True, "done")
+
+    h = _install(monkeypatch, run_body=body)
+    h.session.start_domain = None
+    monkeypatch.setattr(
+        host_client,
+        "get_session",
+        AsyncMock(
+            side_effect=[
+                MagicMock(url="https://accounts.shopify.com/lookup"),
+                BrowserUnavailableError("503"),
+            ]
+        ),
+    )
+
+    await _run(h, _request(task="x"))
+
+    assert h.record_calls[0]["record"].handoff_domain == "shopify.com"
 
 
 async def test_a_completed_login_takeover_marks_the_session_worth_saving(

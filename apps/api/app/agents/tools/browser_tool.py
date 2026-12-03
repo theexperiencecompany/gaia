@@ -57,7 +57,7 @@ from app.services.browser.jobs import (
 from app.services.browser.tasks import site_waiting_on_user
 from app.templates.docstrings.browser_tool_docs import BROWSER_TASK
 from app.utils.redis_utils import RedisPoolManager
-from app.utils.sites import host_of, written_hosts
+from app.utils.sites import host_of, task_hosts
 from app.utils.url_safety import assert_safe_url_shape, http_origin, private_address_of
 from app.workers.queue import enqueue_worker_job
 from shared.py.wide_events import log, spawn_logged_task
@@ -199,6 +199,10 @@ async def browser_task(
         }
     )
 
+    given = {name: secret for name, secret in (secrets or {}).items() if secret.value}
+    # The task is the executor's own; a secret value it wrote is put back as its placeholder,
+    # before any check reads the task, so a secret is never looked up as a host.
+    task = RunSecrets(given).mask(task)
     if start_url:
         try:
             assert_safe_url_shape(start_url)
@@ -225,9 +229,6 @@ async def browser_task(
         log.set_ns("browser", refused="slot_held", slot_holder=holder)
         return _SLOT_HELD.format(holder=holder)
 
-    given = {name: secret for name, secret in (secrets or {}).items() if secret.value}
-    # The task is the executor's own; a secret value it wrote is put back as its placeholder.
-    task = RunSecrets(given).mask(task)
     request = _job_request(params, job_id, tool_call_id, task, start_url, given)
     await put_job_state(BrowserJobState.of(request, BrowserJobStatus.QUEUED))
     # Findable before a worker can take it, so a stop from the moment it is queued reaches it.
@@ -268,7 +269,7 @@ async def _private_target(task: str, start_url: str | None) -> tuple[str, str] |
     """
     allowed = settings.BROWSER_HOST_ALLOW_PRIVATE_ORIGINS
     start_host = None if start_url and http_origin(start_url) in allowed else host_of(start_url)
-    for host in dict.fromkeys(h for h in [start_host, *written_hosts(task)] if h):
+    for host in dict.fromkeys(h for h in [start_host, *task_hosts(task)] if h):
         if (address := await private_address_of(host)) is not None:
             return host, str(address)
     return None

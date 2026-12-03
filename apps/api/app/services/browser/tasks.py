@@ -15,7 +15,7 @@ from app.db.repositories.browser_tasks import browser_task_repository
 from app.models.browser_task_models import BrowserTaskDocument
 from app.schemas.browser import BrowserResultSnapshot, BrowserTaskFrame, BrowserTaskResponse
 from app.services.browser.storage_persistence import last_login_saved_on
-from app.utils.sites import host_of, registrable_domain, written_hosts
+from app.utils.sites import host_of, registrable_domain, task_hosts
 
 
 @dataclass(frozen=True)
@@ -73,7 +73,7 @@ async def site_waiting_on_user(user_id: str, task: str, start_url: str | None) -
     domain. A later handoff there that ended otherwise (the user answered), or a login
     the user saved on the domain after it, frees it.
     """
-    hosts = (host for host in [host_of(start_url), *written_hosts(task)] if host)
+    hosts = (host for host in [host_of(start_url), *task_hosts(task)] if host)
     for domain in dict.fromkeys(d for d in map(registrable_domain, hosts) if d):
         last = await browser_task_repository.latest_handoff_on(user_id, domain)
         if last is None or last.failure not in BROWSER_FAILURES_WAITING_ON_USER:

@@ -457,6 +457,7 @@ def _asks(world: JobWorld) -> int:
     )
 
 
+@pytest.mark.regression
 async def test_two_todos_naming_a_domain_waiting_on_the_user_ask_once_and_both_run_after_a_login(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

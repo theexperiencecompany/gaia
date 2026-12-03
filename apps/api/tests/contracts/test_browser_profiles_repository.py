@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import timedelta
 import uuid
 
 from cryptography.fernet import Fernet
@@ -171,20 +172,21 @@ class TestStoragePersistence:
         assert await storage_persistence.load_storage_state(user, "example.com") is None
 
     async def test_last_login_saved_on_reads_this_users_logins_on_the_domain_and_its_subdomains(
-        self, repo, encryption_key
+        self, repo, raw_collection, encryption_key
     ):
         """A sign-in saved under accounts.shopify.com frees shopify.com; another user's never does."""
         user = f"u-{uuid.uuid4().hex}"
         await repo.upsert_storage_state_blob(user, "accounts.shopify.com", "blob")
-        # Saved later, on a lookalike: it must not count as a shopify.com login.
         await repo.upsert_storage_state_blob(user, "notshopify.com", "blob")
         saved = await repo.get_for_domain(user, "accounts.shopify.com")
-        lookalike = await repo.get_for_domain(user, "notshopify.com")
         assert saved is not None
         assert saved.updated_at is not None
-        assert lookalike is not None
-        assert lookalike.updated_at is not None
-        assert lookalike.updated_at > saved.updated_at
+        # Saved later, on a lookalike: it must not count as a shopify.com login. Set, not
+        # timed: two writes inside one millisecond store the same updated_at.
+        await raw_collection.update_one(
+            {"user_id": user, "domain": "notshopify.com"},
+            {"$set": {"updated_at": saved.updated_at + timedelta(hours=1)}},
+        )
 
         assert await storage_persistence.last_login_saved_on(user, "shopify.com") == (
             saved.updated_at

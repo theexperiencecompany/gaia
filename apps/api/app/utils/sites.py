@@ -27,6 +27,8 @@ _WWW = "www."
 _PUBLIC_SUFFIXES = tldextract.TLDExtract(
     suffix_list_urls=(), cache_dir=None, include_psl_private_domains=True
 )
+#: A web address written out with its scheme, up to whitespace or a quoting character.
+_WRITTEN_URL = re.compile(r"https?://[^\s<>\"'`]+", re.I)
 #: A URL's scheme (https:, about:, mailto:); what follows a site's colon is its port, digits.
 _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:(?!\d)", re.I)
 
@@ -56,6 +58,12 @@ def registrable_domain(host: str) -> str | None:
 def written_hosts(text: str) -> list[str]:
     """Return every host a text writes, with or without a scheme, lowercased, in order."""
     return [match.group(1).lower() for match in _WRITTEN_HOST.finditer(text)]
+
+
+def task_hosts(text: str) -> list[str]:
+    """Return every host a text names, once each: written names, and the hosts of its written URLs (IPs and localhost too)."""
+    from_urls = (host_of(match.group(0)) for match in _WRITTEN_URL.finditer(text))
+    return list(dict.fromkeys([*written_hosts(text), *(h for h in from_urls if h)]))
 
 
 def on_site(host: str, site: str) -> bool:
