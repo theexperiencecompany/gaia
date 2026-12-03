@@ -32,6 +32,7 @@ _SIGN_IN = PageForm(
     fields=(FormField(type="text", autocomplete=""), FormField(type="password", autocomplete="")),
     frames=0,
     default_button=None,
+    toggle_texts=(),
 )
 _CERT_ERROR = "NET::ERR_CERT_AUTHORITY_INVALID"
 _GUESS = Typed(guessed=True, from_user=False, refused_secret=False)

@@ -31,7 +31,12 @@ from app.services.browser.native.driver.page import (
     PageElement,
     SignInPage,
 )
-from app.services.browser.native.irreversible import Gesture, final_kind, pressed_gestures
+from app.services.browser.native.irreversible import (
+    Gesture,
+    accepted_terms,
+    final_kind,
+    pressed_gestures,
+)
 from app.services.browser.native.user_only import sign_in_refused, user_only_step
 from tests.helpers import pick_free_port
 from tests.integration.real.browser._stack.fixture_site import (
@@ -39,6 +44,8 @@ from tests.integration.real.browser._stack.fixture_site import (
     CAPTCHA_HEADING,
     INPLACE_LOGIN_BODY,
     INPLACE_LOGIN_ERROR,
+    JOIN_BODY,
+    JOIN_TERMS,
     BypassCase,
 )
 from tests.integration.real.browser._stack.local_server import serve_locally
@@ -120,6 +127,24 @@ async def test_space_ticking_a_standalone_consent_box_is_agreeing(page: Page) ->
     assert final_kind(await _focused(page), *pressed_gestures(" ")) is IrreversibleKind.AGREE
     await page.keyboard.press("Space")
     assert await _fired(page)
+
+
+@pytest.mark.regression
+async def test_a_light_sign_up_s_terms_box_waits_for_its_submit_which_accepts_the_terms(
+    page: Page,
+) -> None:
+    await page.set_content(JOIN_BODY)
+    await page.focus("#consent")
+    box, sign_up = await _focused(page), await _element(page, "button")
+
+    assert final_kind(box, Gesture.CLICK, *pressed_gestures(" ")) is None
+    assert final_kind(sign_up, Gesture.CLICK) is IrreversibleKind.SUBMIT
+    assert accepted_terms(sign_up) == (JOIN_TERMS,)
+    await page.focus("#username")
+    username = await _focused(page)
+    assert final_kind(username, Gesture.ENTER) is IrreversibleKind.SUBMIT
+    assert username.form is not None and username.form.default_button is not None
+    assert accepted_terms(username.form.default_button) == (JOIN_TERMS,)
 
 
 async def test_a_field_is_named_by_its_label_never_by_what_was_typed_in_it(page: Page) -> None:

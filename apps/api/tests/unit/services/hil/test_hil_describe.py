@@ -344,3 +344,20 @@ class TestBrowserSubmit:
         assert "Submit application" in (described.question or "")
         assert "jobs.acme.test" in (described.question or "")
         assert "city guessed as Pune" in every_word(described)
+
+    def test_a_submit_that_accepts_terms_says_so_naming_them(self) -> None:
+        described = describe(
+            "browser_submit",
+            {
+                "index": 7,
+                "label": "Sign up",
+                "site": "acme.test",
+                "kind": "submit",
+                "terms": ["I agree to the Terms of Service"],
+                "why": "Create your Acme account.",
+            },
+        )
+
+        assert ("Accepts the terms", "I agree to the Terms of Service") in [
+            (d.label, d.value) for d in described.details
+        ]

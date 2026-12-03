@@ -47,12 +47,14 @@ from app.services.browser.native.driver.stalled_loads import StalledLoads
 from app.services.browser.native.driver.tab import CdpTab
 
 # A field's label names it (aria-label, <label>, placeholder), never what was typed in it.
-# A form reports its controls, frames and default button (what Enter in its fields presses);
+# A form reports its controls, frames, default button (what Enter presses) and toggles' texts;
 # method is a link's non-GET verb (Rails' data-method, htmx's hx-post and kin).
 FACTS = """const facts = (e, withDefault = true) => {
   if (!e || e.nodeType !== 1) return null;
   const text = el => ((el && (el.innerText || el.textContent)) || '').trim();
   const attr = (el, name) => (el.getAttribute(name) || '').trim();
+  const toggleTexts = el => [el.getAttribute('aria-label'), ...[...(el.labels || [])].map(text),
+    text(el.closest('label'))].filter(Boolean);
   const tag = e.tagName.toLowerCase();
   const type = attr(e, 'type').toLowerCase();
   const control = tag === 'button' ||
@@ -71,8 +73,7 @@ FACTS = """const facts = (e, withDefault = true) => {
     input_type: type,
     role: attr(e, 'role').toLowerCase(),
     label: (attr(e, 'aria-label') || named || attr(e, 'title')).trim(),
-    toggle_texts: [e.getAttribute('aria-label'), ...[...(e.labels || [])].map(text),
-      text(e.closest('label'))].filter(Boolean),
+    toggle_texts: toggleTexts(e),
     editable: !!e.isContentEditable,
     method: verb.toLowerCase(),
     document_url: e.ownerDocument.URL,
@@ -95,6 +96,9 @@ FACTS = """const facts = (e, withDefault = true) => {
       })),
       frames: form.querySelectorAll('iframe').length,
       default_button: facts(button, false),
+      toggle_texts: [...form.querySelectorAll(
+        'input[type=checkbox], input[type=radio], [role=checkbox], [role=switch], [role=radio]')]
+        .flatMap(toggleTexts),
     },
   };
 };"""
@@ -225,6 +229,8 @@ class PageForm(BaseModel):
     fields: tuple[FormField, ...]
     frames: int
     default_button: PageElement | None
+    #: The texts that may label its checkboxes and switches, as PageElement.toggle_texts reads each.
+    toggle_texts: tuple[str, ...]
 
 
 class BlockingField(BaseModel):

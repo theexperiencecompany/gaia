@@ -80,6 +80,14 @@ document.getElementById('signin').addEventListener('submit', event => {{
   message.textContent = '{INPLACE_LOGIN_ERROR}';
 }});
 </script>"""
+#: A light sign-up (one plain field) whose terms box is ticked before its one submit, Sign up.
+JOIN = "/join"
+JOIN_TERMS = "I agree to the Terms of Service"
+JOINED = "Welcome aboard"
+JOIN_BODY = f"""<h1>Join the newsletter club</h1><form method="post" action="{JOIN}">
+<label>Username <input type="text" name="username" id="username" required></label>
+<label><input type="checkbox" name="consent" value="yes" id="consent" required> {JOIN_TERMS}</label>
+<button type="submit">Sign up</button></form>"""
 _SESSION_COOKIE = "fixture_session"
 _PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>{title}</title></head>
 <body>{body}</body></html>"""
@@ -267,6 +275,7 @@ class FixtureSite:
                 Route(INPLACE_LOGIN, self._inplace_login),
                 Route("/hang", self._hang),
                 Route("/signup", self._signup, methods=["GET", "POST"]),
+                Route(JOIN, self._join, methods=["GET", "POST"]),
                 Route("/elsewhere", self._elsewhere),
                 Route("/partner-offers", self._partner_offers),
                 Route("/apply", self._apply_contact),
@@ -425,6 +434,12 @@ function go() {{
 <label>Password <input type="password" name="password"></label>
 <button type="submit">Create account</button></form>""",
         )
+
+    async def _join(self, request: Request) -> Response:
+        if request.method == "POST":
+            self._log(request, await request.form())
+            return _page("Welcome", f"<h1>{JOINED}</h1>")
+        return _page("Join", JOIN_BODY)
 
     async def _elsewhere(self, request: Request) -> Response:
         return _page(

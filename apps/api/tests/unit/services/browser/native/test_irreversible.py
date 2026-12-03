@@ -22,9 +22,27 @@ def _button(label: str, input_type: str = "", *, substantial: bool = False) -> P
     return element(label, tag="button", input_type=input_type, form=owner)
 
 
-def _checkbox(*texts: str, substantial: bool = False) -> PageElement:
-    owner = form(substantial=True) if substantial else None
+def _checkbox(*texts: str, owner: PageForm | None = None) -> PageElement:
     return element(input_type="checkbox", form=owner).model_copy(update={"toggle_texts": texts})
+
+
+_TERMS = "I agree to the Terms of Service"
+
+
+def _consent_form(*, button: PageElement | None = None, substantial: bool = False) -> PageForm:
+    """Return a form holding a terms box: a name field and the box, plus two more fields when substantial."""
+    count = 3 if substantial else 1
+    fields = (
+        *(FormField(type="text", autocomplete="") for _ in range(count)),
+        FormField(type="checkbox", autocomplete=""),
+    )
+    return PageForm(fields=fields, frames=0, default_button=button, toggle_texts=(_TERMS, _TERMS))
+
+
+def _consent_submit(label: str, *, substantial: bool = False) -> PageElement:
+    return element(
+        label, tag="button", input_type="submit", form=_consent_form(substantial=substantial)
+    )
 
 
 def _editable(label: str) -> PageElement:
@@ -106,8 +124,45 @@ def test_a_consent_switch_is_agree() -> None:
     assert _click(switch) is IrreversibleKind.AGREE
 
 
-def test_a_consent_box_in_a_form_to_submit_waits_for_that_submit() -> None:
-    assert _click(_checkbox("I agree to the Terms of Service", substantial=True)) is None
+@pytest.mark.parametrize("substantial", [False, True])
+def test_a_consent_box_in_a_form_with_a_submit_waits_for_that_submit(substantial: bool) -> None:
+    owner = _consent_form(button=_consent_submit("Sign up"), substantial=substantial)
+    assert _click(_checkbox(_TERMS, owner=owner)) is None
+    assert final_kind(_checkbox(_TERMS, owner=owner), *pressed_gestures(" ")) is None
+
+
+def test_a_consent_box_in_a_form_with_no_submit_is_its_own_agree() -> None:
+    assert _click(_checkbox(_TERMS, owner=_consent_form())) is IrreversibleKind.AGREE
+
+
+@pytest.mark.parametrize("label", ["Done", "Go", "Continue", "Next", "Sign in"])
+def test_a_light_form_s_submit_carrying_a_consent_box_is_agree(label: str) -> None:
+    assert _click(_consent_submit(label)) is IrreversibleKind.AGREE
+
+
+@pytest.mark.parametrize(
+    ("label", "substantial", "kind"),
+    [
+        ("Sign up", False, IrreversibleKind.SUBMIT),
+        ("Pay $20", False, IrreversibleKind.PAY),
+        ("Delete account", False, IrreversibleKind.DELETE),
+        ("Done", True, IrreversibleKind.SUBMIT),
+    ],
+)
+def test_a_consent_carrying_submit_keeps_the_stronger_kind_its_label_or_form_says(
+    label: str, substantial: bool, kind: IrreversibleKind
+) -> None:
+    assert _click(_consent_submit(label, substantial=substantial)) is kind
+
+
+def test_enter_in_a_light_form_carrying_a_consent_box_is_agree() -> None:
+    field = element("Name", form=_consent_form(button=_consent_submit("Done")))
+    assert _enter(field) is IrreversibleKind.AGREE
+
+
+def test_a_plain_button_beside_a_consent_box_is_not_its_submit() -> None:
+    owner = _consent_form()
+    assert _click(element("Show terms", tag="button", input_type="button", form=owner)) is None
 
 
 @pytest.mark.parametrize(
@@ -115,6 +170,16 @@ def test_a_consent_box_in_a_form_to_submit_waits_for_that_submit() -> None:
 )
 def test_a_box_that_is_not_consent_to_terms_is_not_final(text: str) -> None:
     assert _click(_checkbox(text)) is None
+
+
+def test_a_light_form_whose_boxes_are_not_consent_is_judged_by_its_submit_alone() -> None:
+    owner = PageForm(
+        fields=(FormField(type="text", autocomplete=""),),
+        frames=0,
+        default_button=None,
+        toggle_texts=("Remember me", "Read the privacy policy"),
+    )
+    assert _click(element("Done", tag="button", input_type="submit", form=owner)) is None
 
 
 @pytest.mark.parametrize(
@@ -179,7 +244,7 @@ def test_clicking_into_a_field_commits_nothing_whatever_it_is_called() -> None:
     ],
 )
 def test_one_weighty_or_card_field_makes_a_short_form_substantial(field: FormField) -> None:
-    owner = PageForm(fields=(field,), frames=0, default_button=None)
+    owner = PageForm(fields=(field,), frames=0, default_button=None, toggle_texts=())
     assert (
         _click(element("Done", tag="button", input_type="", form=owner)) is IrreversibleKind.SUBMIT
     )
@@ -187,7 +252,10 @@ def test_one_weighty_or_card_field_makes_a_short_form_substantial(field: FormFie
 
 def test_a_short_checkout_with_a_card_frame_is_substantial() -> None:
     owner = PageForm(
-        fields=(FormField(type="text", autocomplete=""),), frames=1, default_button=None
+        fields=(FormField(type="text", autocomplete=""),),
+        frames=1,
+        default_button=None,
+        toggle_texts=(),
     )
     assert (
         _click(element("Done", tag="button", input_type="", form=owner)) is IrreversibleKind.SUBMIT
@@ -199,7 +267,7 @@ def test_three_fields_beside_hidden_ones_and_buttons_are_still_a_light_form() ->
         FormField(type=kind, autocomplete="")
         for kind in ("hidden", "submit", "button", "text", "text", "text")
     )
-    owner = PageForm(fields=fields, frames=0, default_button=None)
+    owner = PageForm(fields=fields, frames=0, default_button=None, toggle_texts=())
     assert _click(element("Done", tag="button", input_type="", form=owner)) is None
 
 
@@ -307,7 +375,7 @@ def _sign_in_form(button: PageElement | None = None) -> PageForm:
         FormField(type="text", autocomplete="one-time-code"),
         FormField(type="checkbox", autocomplete=""),
     )
-    return PageForm(fields=fields, frames=0, default_button=button)
+    return PageForm(fields=fields, frames=0, default_button=button, toggle_texts=())
 
 
 @pytest.mark.parametrize("label", _SIGN_IN_WORDS)

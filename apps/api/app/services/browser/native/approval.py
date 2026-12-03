@@ -3,8 +3,9 @@
 The user approved a label on a site. The click runs only while the page still
 shows both: the browser is on that site and the element reads that label. A
 browser this process reattached has no numbers yet, so the element is found by
-its label. What the click commits (its final kind) is never the model's word:
-the approval gate reads it off the same element (submit_kind) and asks by it.
+its label. What the click commits (its final kind, the terms it accepts) is never
+the model's word: the approval gate reads it off the same element (approved_target)
+and asks by it.
 """
 
 from __future__ import annotations
@@ -16,11 +17,9 @@ from app.constants.browser_native import (
     SUBMIT_LABEL_CHANGED,
     SUBMIT_NOT_FOUND,
     SUBMIT_SITE_CHANGED,
-    IrreversibleKind,
 )
 from app.services.browser.exceptions import BrowserNotOpen
 from app.services.browser.native.driver.page import PageElement
-from app.services.browser.native.irreversible import Gesture, final_kind
 from app.services.browser.native.live import BrowserOwner, NativeBrowser, attached_browser
 from app.utils.sites import site_of
 
@@ -83,8 +82,8 @@ async def approved_index(browser: NativeBrowser, approval: SubmitApproval) -> in
     return index
 
 
-async def submit_kind(owner: BrowserOwner, approval: SubmitApproval) -> IrreversibleKind | None:
-    """Return what clicking the approved element on the owner's live browser commits now; None when the rules call it harmless.
+async def approved_target(owner: BrowserOwner, approval: SubmitApproval) -> PageElement:
+    """Return the facts of the element the approval covers on the owner's live browser now.
 
     Raises BrowserNotOpen with no browser, ApprovalNoLongerHolds when the page left the element.
     """
@@ -93,4 +92,4 @@ async def submit_kind(owner: BrowserOwner, approval: SubmitApproval) -> Irrevers
         raise BrowserNotOpen(NO_BROWSER_OPEN)
     async with browser.in_use():
         _, element = await _approved_element(browser, approval)
-    return final_kind(element, Gesture.CLICK)
+    return element

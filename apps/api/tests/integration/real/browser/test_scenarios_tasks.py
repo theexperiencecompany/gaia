@@ -23,7 +23,13 @@ from app.constants.browser_native import (
 from app.services.browser.native.store import load_record
 from app.services.hil.preferences import update_hil_preferences
 from tests.integration.real.browser._stack.fake_models import ExecutorCall, Text, Ticket
-from tests.integration.real.browser._stack.fixture_site import APPLICATION_RECEIVED, APPLY_SUBMIT
+from tests.integration.real.browser._stack.fixture_site import (
+    APPLICATION_RECEIVED,
+    APPLY_SUBMIT,
+    JOIN,
+    JOIN_TERMS,
+    JOINED,
+)
 from tests.integration.real.browser._stack.scenario import Play, Turns, act, scenario
 from tests.integration.real.browser._stack.scenario_site import (
     ARTICLE,
@@ -207,6 +213,54 @@ async def test_one_approval_names_the_guesses_before_a_consenting_submit(
     # The approval the user answered named the guess, in the chat before the yes.
     approval = next(d for d in play.dm.deliveries if "Submit application" in d.said)
     assert city in approval.said, play.said()
+
+
+@scenario(
+    "light sign-up with a terms box",
+    "The terms box is ticked without asking; the one approval, at Sign up, says it "
+    "accepts the terms and names them",
+)
+async def test_a_light_sign_up_asks_once_at_its_submit_naming_the_terms(
+    play: Play, stack: BrowserStack
+) -> None:
+    await stack.ask_every_approval(play.user)
+    join = stack.site.url(JOIN)
+    reply = await play.ask(
+        "Sign me up for the club as aryan and accept their terms.",
+        join,
+        [
+            ExecutorCall("browser_open", {"task": "Sign up for the club", "url": join}),
+            act(
+                {"action": "type", "index": Text("Username"), "text": "aryan"},
+                {"action": "click", "index": Text(JOIN_TERMS)},
+            ),
+            ExecutorCall(
+                "browser_submit",
+                {
+                    "index": Text("Sign up"),
+                    "label": "Sign up",
+                    "site": "localhost",
+                    "why": "Create your club account.",
+                },
+            ),
+            "The form is filled in; I'll sign you up once you approve.",
+            _approve("Sign up for the club"),
+            ExecutorCall("browser_close", {"summary": "Signed up for the club."}),
+            f"{JOINED}.",
+        ],
+    )
+    await stack.pending_approval(play.user, NativeBrowserTool.SUBMIT)
+    assert stack.site.posts_to(JOIN) == []
+    await play.answer("yes")
+    await play.heard(JOINED, reply.conversation_id)
+
+    assert stack.models.errors == []
+    (sent,) = stack.site.posts_to(JOIN)
+    assert (sent.fields["username"], sent.fields["consent"]) == (["aryan"], ["yes"])
+    (asked,) = await stack.approvals_asked(play.user)
+    assert asked.tool_name == NativeBrowserTool.SUBMIT
+    approval = next(d for d in play.dm.deliveries if "Sign up" in d.said)
+    assert JOIN_TERMS in approval.said, play.said()
 
 
 @scenario(

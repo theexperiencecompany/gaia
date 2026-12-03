@@ -1,13 +1,14 @@
 """Arguments the approval gate computes from the live world, never takes from the model.
 
-browser_submit's kind is what the click commits (pay, delete, submit, ...), read
-off the live element by irreversible.py; the gate asks by it and keys the user's
-rules by it. Whatever the model wrote there is replaced. An element the rules
-call harmless (a Login, a Next) stamps SUBMIT_NOT_FINAL, which asks nothing. A
-kind that cannot be read (no browser, no such element, a page that moved, an
-error) is None, which asks every time: the gate fails closed. The same
-stamp is taken again when an approved call is redeemed, so a page that changed
-since the user was asked runs nothing.
+browser_submit's kind is what the click commits (pay, delete, submit, ...) and its
+terms are the terms it accepts, both read off the live element by irreversible.py;
+the gate asks by the kind, keys the user's rules by it, and its question names the
+terms. Whatever the model wrote there is replaced. An element the rules call
+harmless (a Login, a Next) stamps SUBMIT_NOT_FINAL, which asks nothing. A kind that
+cannot be read (no browser, no such element, a page that moved, an error) is None,
+which asks every time: the gate fails closed. The same stamps are taken again when
+an approved call is redeemed, so a page that changed since the user was asked runs
+nothing.
 """
 
 from collections.abc import Mapping
@@ -20,28 +21,34 @@ from app.constants.browser_native import SUBMIT_NOT_FINAL, NativeBrowserTool
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable
-from app.services.browser.native.approval import SubmitApproval, submit_kind
+from app.services.browser.native.approval import SubmitApproval, approved_target
+from app.services.browser.native.irreversible import Gesture, accepted_terms, final_kind
 from app.services.browser.native.live import BrowserOwner
 from app.services.hil.utils import configurable_of, raw_tool_call, unpack_tool_call
 from shared.py.wide_events import log
 
 _SUBMIT_APPROVAL: TypeAdapter[SubmitApproval] = TypeAdapter(SubmitApproval)
-#: The browser_submit argument the gate stamps: the final kind of the element it clicks.
+#: The browser_submit arguments the gate stamps: the final kind of the element it clicks, the terms it accepts.
 SUBMIT_KIND_ARGUMENT = "kind"
+SUBMIT_TERMS_ARGUMENT = "terms"
 
 
-async def _submit_kind(args: Mapping[str, object], owner: BrowserOwner) -> str | None:
+async def _submit_stamps(args: Mapping[str, object], owner: BrowserOwner) -> dict[str, object]:
     try:
         approval = _SUBMIT_APPROVAL.validate_python(dict(args))
-        kind = await submit_kind(owner, approval)
+        element = await approved_target(owner, approval)
     except Exception as exc:  # an approval gate must fail closed: an unread kind asks
         log.warning(
             f"{LogTag.HIL} browser_submit kind unread; the call asks",
             error=str(exc),
             error_type=type(exc).__name__,
         )
-        return None
-    return SUBMIT_NOT_FINAL if kind is None else kind.value
+        return {SUBMIT_KIND_ARGUMENT: None, SUBMIT_TERMS_ARGUMENT: None}
+    kind = final_kind(element, Gesture.CLICK)
+    return {
+        SUBMIT_KIND_ARGUMENT: SUBMIT_NOT_FINAL if kind is None else kind.value,
+        SUBMIT_TERMS_ARGUMENT: list(accepted_terms(element)),
+    }
 
 
 async def stamped(
@@ -51,7 +58,7 @@ async def stamped(
     if tool_name != NativeBrowserTool.SUBMIT:
         return args
     owner = BrowserOwner(user_id=user_id, conversation_id=conversation_id)
-    return {**args, SUBMIT_KIND_ARGUMENT: await _submit_kind(args, owner)}
+    return {**args, **await _submit_stamps(args, owner)}
 
 
 async def stamped_request(request: ToolCallRequest) -> ToolCallRequest:

@@ -4,7 +4,8 @@ A final step (a submit, a payment, a consent, a send, a delete) is the user's to
 approve; everything else (typing, choosing, Next, signing in) never asks. Decided
 from the page's raw facts (driver.page.PageElement) and how a step reaches the
 element (Gesture): final_kind is the one entry point for browser_act, Enter,
-browser_submit and Jev.
+browser_submit and Jev. A form is approved once: its terms box waits for its
+submit, which accepts the terms (accepted_terms names them for the question).
 """
 
 from enum import StrEnum
@@ -218,26 +219,39 @@ def _is_toggle(element: PageElement) -> bool:
     return element.role in TOGGLE_ROLES
 
 
-def _classify_toggle(element: PageElement) -> IrreversibleKind | None:
-    """Return AGREE when ticking the checkbox or switch accepts terms or a policy on its own.
+def _is_consent(text: str) -> bool:
+    normalised = _normalise(text)
+    return bool(_CONSENT_VERB.search(normalised) and _CONSENT_SUBJECT.search(normalised))
 
-    A consent box in a form that needs submitting commits nothing until that
-    submit, which asks: the user approves the whole form once, not twice.
-    """
-    if _substantial(element.form):
-        return None
-    for text in element.toggle_texts:
-        normalised = _normalise(text)
-        if _CONSENT_VERB.search(normalised) and _CONSENT_SUBJECT.search(normalised):
-            return IrreversibleKind.AGREE
-    return None
+
+def _consent_texts(texts: tuple[str, ...]) -> tuple[str, ...]:
+    """Return the texts that accept terms or a policy, each once, in page order."""
+    spoken = (" ".join(text.split()) for text in texts)
+    return tuple(dict.fromkeys(text for text in spoken if _is_consent(text)))
+
+
+def _has_submit(form: PageForm | None) -> bool:
+    return form is not None and form.default_button is not None
+
+
+def accepted_terms(element: PageElement) -> tuple[str, ...]:
+    """Return the terms clicking the element accepts: its form's terms boxes for a submit control, its own for a standalone terms box."""
+    if _is_toggle(element):
+        return () if _has_submit(element.form) else _consent_texts(element.toggle_texts)
+    if _is_submit_control(element) and element.form is not None:
+        return _consent_texts(element.form.toggle_texts)
+    return ()
 
 
 def _classify_click(element: PageElement) -> IrreversibleKind | None:
-    if _is_toggle(element):
-        return _classify_toggle(element)
-    if _is_field(element):
-        return None
+    """Return what a click commits; one that accepts terms is AGREE unless its label or form says more."""
+    agrees = IrreversibleKind.AGREE if accepted_terms(element) else None
+    if _is_toggle(element) or _is_field(element):
+        return agrees
+    return _control_kind(element) or agrees
+
+
+def _control_kind(element: PageElement) -> IrreversibleKind | None:
     kind = _label_kind(element.label, element.form)
     if kind is not None or _is_safe(element.label, element.form):
         return kind

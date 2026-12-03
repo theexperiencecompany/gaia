@@ -10,7 +10,7 @@ from app.constants.browser_native import SUBMIT_NOT_FINAL
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.hil_models import HILPreferences
 from app.services.browser.native import approval
-from app.services.browser.native.driver.page import PageElement
+from app.services.browser.native.driver.page import FormField, PageElement, PageForm
 from app.services.browser.native.live import BrowserOwner, NativeBrowser
 from app.services.hil.policy import asks_every_time, resolve_policy
 from app.services.hil.stamps import stamped, stamped_request
@@ -57,9 +57,47 @@ async def test_the_kind_is_read_off_the_live_element_whatever_the_model_wrote(
     assert await _kind() == "pay"
 
 
+_TERMS = "I agree to the Terms of Service"
+
+
+def _sign_up_with_terms() -> PageElement:
+    """Return a light sign-up form's button, its form holding a terms box labelled twice (its label, its <label>)."""
+    owner = PageForm(
+        fields=(
+            FormField(type="email", autocomplete=""),
+            FormField(type="checkbox", autocomplete=""),
+        ),
+        frames=0,
+        default_button=None,
+        toggle_texts=(_TERMS, _TERMS, "Remember me"),
+    )
+    return element("Sign up", tag="button", input_type="submit", form=owner)
+
+
+async def test_a_submit_carrying_a_consent_box_is_stamped_with_the_terms_it_accepts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _live(monkeypatch, _snapshotted({4: _sign_up_with_terms()}))
+    stamped_args = await stamped(
+        _SUBMIT, {**_ARGS, "label": "Sign up", "terms": []}, USER_ID, CONVERSATION_ID
+    )
+    assert (stamped_args["kind"], stamped_args["terms"]) == ("submit", [_TERMS])
+
+
+async def test_a_submit_with_no_consent_box_accepts_no_terms_whatever_the_model_wrote(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _live(monkeypatch, _snapshotted({4: _PAY}))
+    stamped_args = await stamped(_SUBMIT, {**_ARGS, "terms": [_TERMS]}, USER_ID, CONVERSATION_ID)
+    assert stamped_args["terms"] == []
+
+
 async def test_no_browser_open_reads_no_kind(monkeypatch: pytest.MonkeyPatch) -> None:
     _live(monkeypatch, None)
     assert await _kind() is None
+    assert (await stamped(_SUBMIT, {**_ARGS, "terms": [_TERMS]}, USER_ID, CONVERSATION_ID))[
+        "terms"
+    ] is None
 
 
 async def test_an_element_that_is_gone_reads_no_kind(monkeypatch: pytest.MonkeyPatch) -> None:

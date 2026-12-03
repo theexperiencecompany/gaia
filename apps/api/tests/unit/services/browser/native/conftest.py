@@ -30,7 +30,7 @@ def form(*, substantial: bool, button: PageElement | None = None) -> PageForm:
     """Return a form of one search box, or of four plain fields (substantial), whose Enter presses button."""
     count = 4 if substantial else 1
     fields = tuple(FormField(type="text", autocomplete="") for _ in range(count))
-    return PageForm(fields=fields, frames=0, default_button=button)
+    return PageForm(fields=fields, frames=0, default_button=button, toggle_texts=())
 
 
 def element(
