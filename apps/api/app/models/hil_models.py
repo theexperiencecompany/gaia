@@ -168,6 +168,9 @@ class ApprovalProposal(BaseModel):
     owner_run_type: str = ""
     owner_id: str = ""
     proposing_run_id: str | None = None
+    # Hash of the shown draft fields when GMAIL_SEND_DRAFT was read at ask time;
+    # verified again at redeem so edits after approval cannot slip through.
+    approved_draft_digest: str | None = None
     # The logged live work the approval holds; its request and every ending are log entries.
     # None only on rows registered before every run was logged work.
     task_id: str | None = None

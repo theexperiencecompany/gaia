@@ -90,6 +90,30 @@ describe("evaluateAssertion — delivered", () => {
   });
 });
 
+describe("evaluateAssertion — cards", () => {
+  const events = transcript(
+    inbound("in1", "add it"),
+    { type: "card", title: "Add it", text: "Want me to add it?" },
+    send("m1", "Done."),
+  );
+
+  it("counts a card as a bubble the user was shown, in order", () => {
+    expect(
+      evaluateAssertion(events, {
+        bubbles: ["Want me to add it?", "Done."],
+        bubbleCount: 2,
+        contains: "Want me to add it?",
+      }),
+    ).toEqual([]);
+  });
+
+  it("checks excluded text against a card too", () => {
+    expect(
+      evaluateAssertion(events, { excludes: ["Want me to"] }),
+    ).toHaveLength(1);
+  });
+});
+
 describe("evaluateAssertion — reactedTo", () => {
   const events = transcript(
     inbound("in1", "one"),
