@@ -479,6 +479,7 @@ nx docker:build voice-agent
 
 ## Git Conventions
 
+- **Every PR carries labels and a computed readiness.** Set exactly one `ready: N%` label (20 x the ticked items of the template's "Merge readiness" checklist), exactly one `size:` label, at least one area label, plus `deploy-steps` / `user-facing` when they apply. Update the checklist and the label together at every push and handoff; `.github/workflows/pr-labels.yml` fails when they disagree. Scenarios, untick rules and commands: `.agents/skills/writing-pull-requests`, "Labels and readiness".
 - **Never add Claude as a co-author in commits.** Do not include `Co-Authored-By: Claude` or any similar line in commit messages.
 - **`master` is the single base branch.** All feature branches are created from and merged into `master`. There is no `develop`. When comparing branches, analyzing diffs, or creating PRs, always use `master` as the base.
 - **Never merge a pull request on your own initiative.** Do not run `gh pr merge` and do not call a GitHub merge endpoint; a direct merge bypasses the queue's full tier. The one way an agent lands a PR is adding it to the merge queue, and only when the founder asks in the conversation:
