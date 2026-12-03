@@ -24,7 +24,8 @@ from app.services.browser.profiles import forget_saved_login, list_saved_logins
 from app.utils.sites import host_of
 from tests.integration.real.browser._stack.fake_models import ExecutorCall, Text
 from tests.integration.real.browser._stack.fixture_site import (
-    CAPTCHA_HEADING,
+    CAPTCHA_BOX_AT,
+    CAPTCHA_PASSED,
     LOGIN_PASSWORD,
     LOGIN_PASSWORD_AT,
     LOGIN_USER,
@@ -344,7 +345,7 @@ async def test_a_captcha_is_handed_to_the_user(play: Play, stack: BrowserStack) 
                 "browser_handoff",
                 {
                     "reason": "The site wants you to prove you're human.",
-                    "kind": "verification",
+                    "kind": "captcha",
                     "mode": "take_over",
                 },
             ),
@@ -357,6 +358,8 @@ async def test_a_captcha_is_handed_to_the_user(play: Play, stack: BrowserStack) 
     assert waiting is not None and waiting.handoff is not None
     async with stack.live_view(link) as viewer:
         assert (await viewer.frame(timeout=RUN_SECONDS)).path == "/captcha"
+        await viewer.click(*CAPTCHA_BOX_AT)
+        await viewer.until_on("/captcha/passed", timeout=RUN_SECONDS)
     await play.answer(
         "done",
         [
@@ -369,8 +372,8 @@ async def test_a_captcha_is_handed_to_the_user(play: Play, stack: BrowserStack) 
 
     assert stack.models.errors == []
     if play.driven:
-        assert any(CAPTCHA_HEADING in result for result in play.shown_to_executor(1))
-    assert await load_record(reply.conversation_id) is None
+        assert any(CAPTCHA_PASSED in result for result in play.shown_to_executor(1))
+        assert await load_record(reply.conversation_id) is None
 
 
 @scenario(

@@ -43,6 +43,8 @@ LOGIN_FLASH = "You logged into a secure area!"
 #: Where the login's fields sit on screen (CSS pixels), for a person clicking into them in the live view.
 LOGIN_USERNAME_AT = (200, 120)
 LOGIN_PASSWORD_AT = (200, 180)
+#: Where the CAPTCHA page's "I'm not a robot" box is, for a person ticking it in the live view.
+CAPTCHA_BOX_AT = (60, 160)
 SECURE_HEADING = "Secure Area"
 #: The text that appears once the late-loading page has loaded.
 DYNAMIC_TEXT = "Hello World!"
@@ -57,6 +59,8 @@ APPLICATION_RECEIVED = "Application received"
 APPLY_PAGES = ("/apply", "/apply/2", "/apply/3")
 APPLY_SUBMIT = "/apply/submit"
 CAPTCHA_HEADING = "Verify you are human"
+#: What the CAPTCHA page leads to once a person ticks its box.
+CAPTCHA_PASSED = "You are through the check"
 _SESSION_COOKIE = "fixture_session"
 _PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>{title}</title></head>
 <body>{body}</body></html>"""
@@ -237,6 +241,7 @@ class FixtureSite:
                 Route("/authenticate", self._authenticate, methods=["POST"]),
                 Route("/secure", self._secure),
                 Route("/captcha", self._captcha),
+                Route("/captcha/passed", self._captcha_passed),
                 Route("/hang", self._hang),
                 Route("/signup", self._signup, methods=["GET", "POST"]),
                 Route("/elsewhere", self._elsewhere),
@@ -371,8 +376,12 @@ function go() {{
         return _page(
             "Just a moment...",
             f"""<h1>{CAPTCHA_HEADING}</h1><p>Complete the CAPTCHA to continue.</p>
-<label><input type="checkbox" id="robot"> I'm not a robot</label>""",
+<label><input type="checkbox" id="robot" onchange="location.href = '/captcha/passed'"
+ style="position:fixed;left:50px;top:150px;width:20px;height:20px"> I'm not a robot</label>""",
         )
+
+    async def _captcha_passed(self, request: Request) -> Response:
+        return _page("Welcome", f"<h1>{CAPTCHA_PASSED}</h1>")
 
     async def _hang(self, request: Request) -> Response:
         # Never answers while the site is up: a page whose server black-holes the request.
