@@ -243,15 +243,13 @@ class TestScheduleExpiry:
         assert await arq_queue.queued_jobs() == []
 
     @pytest.mark.regression
-    async def test_a_watch_whose_deadline_passed_days_ago_is_armed_to_end_now(
-        self, arq_queue
-    ) -> None:
+    async def test_a_watch_whose_deadline_passed_days_ago_is_still_armed(self, arq_queue) -> None:
         """Regression: a lost expiry re-armed a day late made Redis refuse the job."""
         with time_machine.travel(DEADLINE + timedelta(days=2), tick=False):
             assert await schedule_expiry(TODO_ID, _watch()) is True
 
             (job,) = await arq_queue.queued_jobs()
-            assert job.score == int(datetime.now(UTC).timestamp() * 1000)
+            assert job.score == int(DEADLINE.timestamp() * 1000)
 
     async def test_a_second_arm_of_one_watch_queues_no_second_job(self, arq_queue) -> None:
         await schedule_expiry(TODO_ID, _watch())

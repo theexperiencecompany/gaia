@@ -209,7 +209,6 @@ async def test_the_jobs_id_and_try_reach_its_wide_event() -> None:
     assert (event["job_id"], event["job_try"]) == ("j1", 2)
 
 
-@time_machine.travel(datetime(2026, 10, 8, tzinfo=UTC), tick=False)
 async def test_enqueue_hands_arq_the_job_and_every_control_unchanged() -> None:
     pool = AsyncMock()
     defer_until = datetime(2026, 10, 9, tzinfo=UTC)
@@ -290,35 +289,35 @@ async def test_a_failing_job_reaches_sentry_once_tagged_as_the_worker(
 
 @pytest.mark.regression
 @time_machine.travel(datetime(2026, 12, 3, 12, 0, tzinfo=UTC), tick=False)
-async def test_a_job_deferred_to_a_moment_long_past_is_queued_to_run_now() -> None:
+async def test_a_job_deferred_to_a_moment_long_past_is_queued_in_its_place() -> None:
     """Regression: past a day overdue, ARQ set the job key a negative expiry and Redis refused it."""
     redis = ArqRedis(pool_or_conn=fakeredis.aioredis.FakeRedis().connection_pool)
-    now = datetime.now(UTC)
+    start = datetime.now(UTC) - timedelta(days=2)
 
-    job = await enqueue_worker_job(
-        redis, "overdue", _job_id="overdue-1", _defer_until=now - timedelta(days=2)
-    )
+    job = await enqueue_worker_job(redis, "overdue", _job_id="overdue-1", _defer_until=start)
 
     assert job is not None
     (queued,) = await redis.queued_jobs()
-    assert queued.score == int(now.timestamp() * 1000)
+    assert queued.score == int(start.timestamp() * 1000)
+    assert await redis.pttl("arq:job:overdue-1") == 24 * 60 * 60 * 1000
     await redis.aclose()
 
 
 _NOW = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
+_DAY = timedelta(days=1)
 
 
 @pytest.mark.parametrize(
-    ("start", "sent"),
+    ("start", "expires"),
     [
-        (_NOW - timedelta(seconds=1), None),
-        (_NOW, None),
-        (_NOW + timedelta(seconds=1), _NOW + timedelta(seconds=1)),
+        (_NOW - timedelta(seconds=1), _DAY),
+        (_NOW, _DAY),
+        (_NOW + timedelta(seconds=1), None),
     ],
 )
 @time_machine.travel(_NOW, tick=False)
-async def test_a_start_time_now_or_past_runs_now_and_a_later_one_waits(
-    start: datetime, sent: datetime | None
+async def test_a_start_time_now_or_past_keeps_its_key_a_day_from_now(
+    start: datetime, expires: timedelta | None
 ) -> None:
     pool = AsyncMock()
 
@@ -330,17 +329,27 @@ async def test_a_start_time_now_or_past_runs_now_and_a_later_one_waits(
         _queue_name="q",
         _defer_until=start,
         _defer_by=timedelta(seconds=5),
-        _expires=timedelta(hours=1),
         _job_try=3,
     )
 
     kwargs = pool.enqueue_job.await_args.kwargs
-    assert kwargs["_defer_until"] == sent
+    assert kwargs["_expires"] == expires
     assert pool.enqueue_job.await_args.args == ("process_reminder", "reminder-1")
     assert (
         kwargs["_job_id"],
         kwargs["_queue_name"],
+        kwargs["_defer_until"],
         kwargs["_defer_by"],
-        kwargs["_expires"],
         kwargs["_job_try"],
-    ) == ("job-1", "q", timedelta(seconds=5), timedelta(hours=1), 3)
+    ) == ("job-1", "q", start, timedelta(seconds=5), 3)
+
+
+@time_machine.travel(_NOW, tick=False)
+async def test_an_overdue_job_keeps_the_expiry_its_caller_set() -> None:
+    pool = AsyncMock()
+
+    await enqueue_worker_job(
+        pool, "f", _defer_until=_NOW - timedelta(days=2), _expires=timedelta(hours=1)
+    )
+
+    assert pool.enqueue_job.await_args.kwargs["_expires"] == timedelta(hours=1)
