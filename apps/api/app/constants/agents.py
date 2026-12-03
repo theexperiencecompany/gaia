@@ -17,6 +17,7 @@ disagree.
 from enum import StrEnum
 import re
 
+from app.constants.browser_native import BROWSER_SESSION_TOOLS
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 
 
@@ -94,15 +95,16 @@ PLAYBOOK_UNPICKABLE_TOOLS = frozenset(
     }
 )
 
-#: Executor tools a spawned subagent never gets: steering other subagents, and global
-#: instructions (a spawn mines untrusted output). activate_integration stays: a spawn
-#: loads the integration its own slice needs.
+#: Executor tools a spawn never gets: subagent steering, global instructions (a spawn
+#: mines untrusted output) and the executor's own browser, which a spawn would inherit.
+#: activate_integration stays: a spawn loads the integration its own slice needs.
 EXECUTOR_SPAWN_EXCLUDED_TOOLS = frozenset(
     {
         "list_running_subagents",
         "message_subagent",
         "cancel_subagent",
         "update_user_instructions",
+        *BROWSER_SESSION_TOOLS,
     }
 )
 

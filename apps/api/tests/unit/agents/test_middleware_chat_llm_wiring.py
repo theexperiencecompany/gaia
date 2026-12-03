@@ -21,7 +21,7 @@ from langchain_core.tools import BaseTool, tool
 from pydantic import Field
 
 from app.agents.middleware.accounting import LLMAccountingMiddleware
-from app.agents.middleware.browser_snapshots import BrowserSnapshotTrimMiddleware
+from app.agents.middleware.browser_snapshots import BrowserSnapshotMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
 from app.agents.middleware.factory import (
@@ -506,6 +506,7 @@ class TestExecutorStackComposition:
         stack = self._executor(_fake_llm(), _fake_llm(), ToolRuntimeConfig(), {})
 
         assert _types(stack) == [
+            BrowserSnapshotMiddleware,
             LLMAccountingMiddleware,
             HILApprovalMiddleware,
             SubagentMiddleware,
@@ -513,7 +514,6 @@ class TestExecutorStackComposition:
             WorkspaceCompactionMiddleware,
             MediaDescriptionMiddleware,
             LoopGuardMiddleware,
-            BrowserSnapshotTrimMiddleware,
         ]
 
     def test_the_executor_spawn_wiring_reaches_the_middleware(self) -> None:
@@ -531,7 +531,7 @@ class TestExecutorStackComposition:
         assert spawner._tool_runtime_config is runtime
 
     def test_the_executor_compacts_everything_but_the_self_bounded_tools(self) -> None:
-        """The exclusion set is a union: coding tools are capped, spawn_subagent digests, page snapshots are trimmed to the newest."""
+        """The exclusion set is a union: coding tools are capped, spawn_subagent digests, the newest page is acted on."""
         stack = self._executor(_fake_llm(), _fake_llm(), ToolRuntimeConfig(), {})
         compactor = next(mw for mw in stack if isinstance(mw, WorkspaceCompactionMiddleware))
 
@@ -560,7 +560,6 @@ class TestExecutorStackComposition:
             ),
             "context": ContextOptions(
                 compaction_excluded_tools=EXECUTOR_COMPACTION_EXCLUSIONS,
-                summarization_excluded_tools=set(SNAPSHOT_TOOLS),
             ),
         }
 

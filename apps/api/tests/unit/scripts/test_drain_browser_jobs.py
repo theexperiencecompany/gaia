@@ -7,8 +7,12 @@ from unittest.mock import AsyncMock, patch
 from arq.connections import ArqRedis
 import fakeredis.aioredis
 import pytest
+from redis.typing import EncodableT, FieldT
 from scripts.drain_browser_jobs import BROWSER_QUEUE, migrate
 
+from app.config.settings import settings
+from app.db.redis import redis_cache
+from app.services.browser import host_client
 from app.services.browser.exceptions import BrowserSessionGone
 from scripts import drain_browser_jobs as drain
 from shared.py.approvals import ApprovalOutcome
@@ -35,12 +39,16 @@ HANDOFF_KEYS = (
 )
 
 
-def _card_frame(session_id: str | None) -> dict[str, str]:
+def _card_frame(session_id: str | None) -> dict[FieldT, EncodableT]:
     entry = {
         "tool_name": "browser_task_data",
         "data": {"kind": "session", "session_id": session_id},
     }
-    return {"payload": json.dumps({"tool_data": [entry]})}
+    return _frame({"tool_data": [entry]})
+
+
+def _frame(payload: dict[str, object]) -> dict[FieldT, EncodableT]:
+    return {"payload": json.dumps(payload)}
 
 
 class _Cursor:
@@ -79,15 +87,13 @@ def _approval(approval_id: str, tool_name: str, outcome: str | None = None) -> d
 async def redis(fake_redis: fakeredis.aioredis.FakeRedis) -> fakeredis.aioredis.FakeRedis:
     for key in (*JOB_KEYS, *HANDOFF_KEYS, *SURVIVORS):
         await fake_redis.set(key, "1")
-    await fake_redis.sadd("browser:jobs:live", "j1")
-    await fake_redis.sadd("browser:jobs:suspect", "j2")
+    await redis_cache.client.sadd("browser:jobs:live", "j1")
+    await redis_cache.client.sadd("browser:jobs:suspect", "j2")
     await fake_redis.xadd("browser:job:events:j1", _card_frame("sess-a"))
     await fake_redis.xadd("browser:job:events:j1", _card_frame("sess-a"))
     await fake_redis.xadd("browser:job:events:j1", _card_frame(None))
     await fake_redis.xadd("browser:job:events:j2", _card_frame("sess-b"))
-    await fake_redis.xadd(
-        "browser:job:events:j1", {"payload": json.dumps({"browser_job_done": True})}
-    )
+    await fake_redis.xadd("browser:job:events:j1", _frame({"browser_job_done": True}))
     return fake_redis
 
 
@@ -114,13 +120,13 @@ def ledger() -> Iterator[_Ledger]:
 
 @pytest.fixture
 def hosts(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(drain.settings, "BROWSER_HOST_URL", PRIMARY_HOST)
-    monkeypatch.setattr(drain.settings, "BROWSER_FALLBACK_HOST_URL", CHROME_HOST)
+    monkeypatch.setattr(settings, "BROWSER_HOST_URL", PRIMARY_HOST)
+    monkeypatch.setattr(settings, "BROWSER_FALLBACK_HOST_URL", CHROME_HOST)
 
 
 @pytest.fixture
 def delete_session() -> Iterator[AsyncMock]:
-    with patch.object(drain.host_client, "delete_session", AsyncMock()) as mock:
+    with patch.object(host_client, "delete_session", AsyncMock()) as mock:
         yield mock
 
 

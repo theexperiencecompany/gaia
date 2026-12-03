@@ -1,5 +1,3 @@
-from collections.abc import Iterator
-
 import fakeredis.aioredis
 import pytest
 
@@ -29,9 +27,7 @@ class _Shown:
 
 
 @pytest.fixture
-def shown(
-    monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis
-) -> Iterator[_Shown]:
+def shown(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRedis) -> _Shown:
     fake = _Shown()
     monkeypatch.setattr(handoff, "show_handoff", fake.show)
     monkeypatch.setattr(live, "_LIVE", {})
