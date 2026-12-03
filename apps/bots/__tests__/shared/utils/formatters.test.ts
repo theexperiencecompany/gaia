@@ -666,6 +666,12 @@ describe("formatBotError", () => {
     expect(out).toBe(
       "Check this draft (https://example.com/_draft_/file_a) and note.",
     );
+    expect(convertToImessageText("*see https://example.com/path*")).toBe(
+      "see https://example.com/path",
+    );
+    expect(
+      convertToImessageText("_see https://example.com/_draft_/file_"),
+    ).toBe("see https://example.com/_draft_/file");
   });
 
   afterAll(() => {

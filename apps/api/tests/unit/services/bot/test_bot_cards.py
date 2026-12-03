@@ -586,7 +586,7 @@ class TestPerformCardAction:
             card_id="card-2",
             subject="x",
         )
-        restore = AsyncMock()
+        restore = AsyncMock(return_value=True)
         with (
             patch(
                 "app.services.bot.card_actions.load_card_action", new=AsyncMock(return_value=action)
@@ -608,7 +608,52 @@ class TestPerformCardAction:
 
         assert res.outcome is BotCardActionOutcome.FAILED
         assert res.message == "Couldn't send the email. Try again, or send it from GAIA."
+        assert res.card is None
         restore.assert_awaited_once_with("tok-send", action, 420)
+
+        stored_card = BotCardEntry(
+            tool_name="email_compose_data",
+            data=[{"to": ["vee@vc.com"], BOT_ACTIONS_KEY: {"send": "tok-send"}}],
+        )
+        with (
+            patch(
+                "app.services.bot.card_actions.load_card_action", new=AsyncMock(return_value=action)
+            ),
+            patch(
+                "app.services.bot.card_actions.claim_card_action",
+                new=AsyncMock(return_value=(action, 420)),
+            ),
+            patch(
+                "app.services.bot.card_actions.restore_card_action",
+                new=AsyncMock(return_value=False),
+            ),
+            patch(
+                "app.services.bot.card_actions.send_draft",
+                new=AsyncMock(return_value=SimpleNamespace(successful=False, error="smtp down")),
+            ),
+            patch(
+                "app.services.bot.card_actions.load_card",
+                new=AsyncMock(return_value=stored_card),
+            ),
+            patch("app.services.bot.card_actions.settle_card", wraps=settle_card) as settle_spy,
+            patch("app.services.bot.card_actions.store_card", new=AsyncMock()) as store,
+        ):
+            unrestorable = await perform_card_action("tok-send", _UID, ConversationSource.TELEGRAM)
+
+        assert unrestorable.outcome is BotCardActionOutcome.FAILED
+        assert unrestorable.message == "Couldn't send the email. Send it from GAIA instead."
+        assert unrestorable.card == BotCardEntry(
+            tool_name="email_compose_data",
+            data=[{"to": ["vee@vc.com"], BOT_TAPPED_KEY: "tok-send"}],
+        )
+        settle_spy.assert_called_once_with(
+            stored_card,
+            "tok-send",
+            CardActionKind.SEND_EMAIL,
+            BotCardActionOutcome.EXPIRED,
+            state_override=None,
+        )
+        store.assert_awaited_once_with("card-2", unrestorable.card)
 
     async def test_send_claim_checks_kind_ownership_and_restores_on_exception(self) -> None:
         action = SendEmailCardAction(
@@ -995,16 +1040,24 @@ class TestCardActionStore:
         ):
             assert await claim_card_action("tok-1s") == (action, 1)
 
-        with patch(
-            "app.services.bot.card_action_store.redis_cache.set", new=AsyncMock(return_value=True)
-        ) as set_mock:
-            await restore_card_action("tok-1", action, 1)
-            await restore_card_action("tok-0", action, 0)
+        with (
+            patch(
+                "app.services.bot.card_action_store.redis_cache.set",
+                new=AsyncMock(side_effect=[True, True, False]),
+            ) as set_mock,
+            patch("app.services.bot.card_action_store.log") as store_log,
+        ):
+            assert await restore_card_action("tok-1", action, 1) is True
+            assert await restore_card_action("tok-0", action, 0) is True
+            assert await restore_card_action("tok-fail", action, 10) is False
         assert set_mock.await_args_list[0].kwargs == {"ttl": 1, "model": _StoredCardAction}
         assert set_mock.await_args_list[1].kwargs == {
             "ttl": BOT_CARD_ACTION_TTL,
             "model": _StoredCardAction,
         }
+        store_log.warning.assert_called_once_with(
+            f"{LogTag.API} Could not restore failed bot card action; retry unavailable"
+        )
 
     async def test_mint_returns_none_when_redis_unavailable(self) -> None:
         action = ApprovalCardAction(

@@ -112,14 +112,17 @@ async def claim_card_action(action_id: str) -> tuple[CardAction | None, int]:
     return stored.action, ttl
 
 
-async def restore_card_action(action_id: str, action: CardAction, ttl: int) -> None:
+async def restore_card_action(action_id: str, action: CardAction, ttl: int) -> bool:
     """Put a claimed action back after a failed send so the user can retry it."""
-    await redis_cache.set(
+    restored = await redis_cache.set(
         _key(action_id),
         _StoredCardAction(action=action),
         ttl=ttl if ttl > 0 else BOT_CARD_ACTION_TTL,
         model=_StoredCardAction,
     )
+    if not restored:
+        log.warning(f"{LogTag.API} Could not restore failed bot card action; retry unavailable")
+    return restored
 
 
 class _StoredCard(BaseModel):

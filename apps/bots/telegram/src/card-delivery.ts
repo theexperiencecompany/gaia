@@ -144,6 +144,7 @@ async function sendTelegramRichCard(
     if (chunks.length === 0) return ctx.sendHtmlText(chatId, "");
     let last!: Pick<Message, "message_id">;
     for (const html of chunks) {
+      // react-doctor-disable-next-line async-await-in-loop -- fallback text chunks must land in order
       last = await ctx.sendHtmlText(chatId, html);
     }
     return last;

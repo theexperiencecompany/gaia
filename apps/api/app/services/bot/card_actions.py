@@ -85,7 +85,14 @@ async def _perform_send_email(action_id: str, expected: SendEmailCardAction) -> 
         raise
     log.set_ns("bot_card_action", outcome=result.outcome.value)
     if result.outcome is BotCardActionOutcome.FAILED:
-        await restore_card_action(action_id, claimed, ttl)
+        restored = await restore_card_action(action_id, claimed, ttl)
+        if not restored:
+            card = await _settle_stored_card(claimed, action_id, BotCardActionOutcome.EXPIRED)
+            return BotCardActionResult(
+                outcome=BotCardActionOutcome.FAILED,
+                message="Couldn't send the email. Send it from GAIA instead.",
+                card=card,
+            )
         return result
     card = await _settle_stored_card(claimed, action_id, result.outcome)
     return result.model_copy(update={"card": card})

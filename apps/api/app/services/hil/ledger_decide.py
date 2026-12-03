@@ -39,6 +39,7 @@ from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
 from app.models.execute_models import DispatchErrorKind
 from app.models.hil_models import ApprovalLedgerDocument
+from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.user_models import AuthenticatedUser
 from app.schemas.hil_schemas import (
     ApprovalDecisionRequest,
@@ -425,6 +426,15 @@ async def redeem_approved(
         mismatch = await _verify_approved_draft(approval_id, row)
         if mismatch is not None:
             return mismatch
+    return await _dispatch_and_finish(approval_id, row, run_config)
+
+
+async def _dispatch_and_finish(
+    approval_id: str,
+    row: ApprovalLedgerDocument,
+    run_config: RunnableConfig,
+) -> RedeemResult:
+    """Execute the stored envelope and record its terminal ledger transition."""
     try:
         result = await dispatch_tool(
             user_id=row.user_id or None,
@@ -463,6 +473,18 @@ async def redeem_approved(
             ActionResult.FAILED,
             result.error.detail if result.error is not None else "unknown error",
         )
+    return await _finish_and_settle(approval_id, row, action, ok=result.ok, detail=detail)
+
+
+async def _finish_and_settle(
+    approval_id: str,
+    row: ApprovalLedgerDocument,
+    action: ActionResult,
+    *,
+    ok: bool,
+    detail: str,
+) -> RedeemResult:
+    """Commit a terminal action via CAS and settle the approval only when this caller wins."""
     committed = await approval_ledger_repository.finish_action(approval_id, action)
     if not committed:
         # A reconciler moved the row under us (stalled cutoff fired
@@ -484,15 +506,16 @@ async def redeem_approved(
             detail=f"Already {actual}; report that instead of retrying.",
         )
     await _settle_terminal(row, action)
-    return RedeemResult(ok=result.ok, approval_id=approval_id, action=action, detail=detail)
+    return RedeemResult(ok=ok, approval_id=approval_id, action=action, detail=detail)
 
 
 async def _verify_approved_draft(
     approval_id: str, row: ApprovalLedgerDocument
 ) -> RedeemResult | None:
     """Refuse to send a draft whose content changed or became unreadable after approval."""
-    draft_id = str(row.args.get("draft_id", ""))
+    draft_id = ""
     try:
+        draft_id = GmailSendDraftArguments.model_validate(row.args).draft_id
         current = await read_gmail_draft(row.user_id, draft_id, account=row.account)
     except Exception as e:
         reason = f"Could not verify the approved draft before sending ({type(e).__name__}: {e})."
@@ -505,11 +528,7 @@ async def _verify_approved_draft(
         approval_id=approval_id,
         draft_id=draft_id,
     )
-    await approval_ledger_repository.finish_action(approval_id, ActionResult.FAILED)
-    await _settle_terminal(row, ActionResult.FAILED)
-    return RedeemResult(
-        ok=False, approval_id=approval_id, action=ActionResult.FAILED, detail=reason
-    )
+    return await _finish_and_settle(approval_id, row, ActionResult.FAILED, ok=False, detail=reason)
 
 
 async def _settle_terminal(row: ApprovalLedgerDocument, action: ActionResult) -> None:

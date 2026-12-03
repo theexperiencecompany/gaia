@@ -371,23 +371,47 @@ export function convertToWhatsAppMarkdown(text: string): string {
   );
 }
 
-const URL_SPAN_PATTERN = /(https?:\/\/[^\s)>\]]+)/g;
+const URL_SPAN_PATTERN = /https?:\/\/[^\s)>\]]+/g;
+const URL_TOKEN_OPEN = "\uE000";
+const URL_TOKEN_CLOSE = "\uE001";
+const URL_TOKEN_RESTORE = /\uE000(\d+)\uE001/g;
+
+function stripTrailingEmphasisFromUrl(
+  url: string,
+  linePrefix: string,
+): { url: string; trailing: string } {
+  let clean = url;
+  let trailing = "";
+  while (clean.endsWith("*") || clean.endsWith("_")) {
+    const marker = clean.slice(-1);
+    const hasOpener =
+      marker === "*" ? linePrefix.includes("*") : /(?:^|\W)_/.test(linePrefix);
+    if (!hasOpener) break;
+    clean = clean.slice(0, -1);
+    trailing = marker + trailing;
+  }
+  return { url: clean, trailing };
+}
 
 function stripEmphasisOutsideUrls(segment: string): string {
-  return segment
-    .split(URL_SPAN_PATTERN)
-    .map((part, index) =>
-      index % 2 === 1
-        ? part
-        : part
-            // Italics only where they are emphasis: never snake_case, a URL's `_`, or `2 * 3`.
-            .replaceAll(
-              /(^|[^\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])/gm,
-              "$1$2",
-            )
-            .replaceAll(/(^|\W)_(?!\s)([^_\n]+?)(?<!\s)_(?!\w)/gm, "$1$2"),
-    )
-    .join("");
+  const urls: string[] = [];
+  const masked = segment.replaceAll(URL_SPAN_PATTERN, (match, offset) => {
+    const lineStart = segment.lastIndexOf("\n", offset - 1) + 1;
+    const { url, trailing } = stripTrailingEmphasisFromUrl(
+      match,
+      segment.slice(lineStart, offset),
+    );
+    const index = urls.length;
+    urls.push(url);
+    return `${URL_TOKEN_OPEN}${index}${URL_TOKEN_CLOSE}${trailing}`;
+  });
+  return (
+    masked
+      // Italics only where they are emphasis: never snake_case, a URL's `_`, or `2 * 3`.
+      .replaceAll(/(^|[^\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])/gm, "$1$2")
+      .replaceAll(/(^|\W)_(?!\s)([^_\n]+?)(?<!\s)_(?!\w)/gm, "$1$2")
+      .replaceAll(URL_TOKEN_RESTORE, (_, index) => urls[Number(index)] ?? "")
+  );
 }
 
 /**
