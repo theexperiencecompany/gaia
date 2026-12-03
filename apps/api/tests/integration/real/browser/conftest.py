@@ -27,12 +27,11 @@ import pytest_asyncio
 from tests.integration.real.browser._stack import eval_index
 from tests.integration.real.browser._stack.progress import Progress
 from tests.integration.real.browser._stack.scenario import (
-    BROWSER_EVAL_OUT,
     SCENARIO_MARK,
     Play,
     real_models,
 )
-from tests.integration.real.browser._stack.stack import BrowserStack
+from tests.integration.real.browser._stack.stack import BROWSER_EVAL_OUT, BrowserStack
 
 #: The model credentials a real-model run may keep past the hermetic fence: the dev
 #: lane (OpenCode), the providers, Jev's and Gemini's embeddings.

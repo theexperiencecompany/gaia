@@ -98,11 +98,19 @@ _LIVE_SOCKET_PATH = "/api/v1/browser/live/"
 #: The key a stack claims its Redis database by, and how long a claim lives unrefreshed.
 _CLAIM_KEY = "browser-stack:owner"
 _CLAIM_SECONDS = 60
-#: How long a whole browser run may take in this stack before a scenario gives up on it.
-RUN_SECONDS = 120.0
-#: One scenario's cap, the stack's boot included for a module's first: the boot's own
-#: deadlines (READY_SECONDS) plus a scenario's two longest waits, with room to say why.
-SCENARIO_SECONDS = 480
+#: Where mise eval:browser has the real-model run write its transcripts and index; unset, the run is driven.
+BROWSER_EVAL_OUT = "BROWSER_EVAL_OUT"
+#: How long a scripted browser run may take before a scenario gives up on it.
+DRIVEN_RUN_SECONDS = 120.0
+#: How long a real model's browser run may take: a 3-page form measured 78-112 s to its approval.
+REAL_MODEL_RUN_SECONDS = 300.0
+#: The window every wait of a scenario uses, for the models this run drives.
+RUN_SECONDS = REAL_MODEL_RUN_SECONDS if os.environ.get(BROWSER_EVAL_OUT) else DRIVEN_RUN_SECONDS
+#: The stack's boot deadlines (READY_SECONDS) with room to say why, in one scenario's cap.
+_BOOT_SECONDS = 240
+#: One scenario's cap, the stack's boot included for a module's first: the boot plus a
+#: scenario's two longest waits.
+SCENARIO_SECONDS = _BOOT_SECONDS + 2 * int(RUN_SECONDS)
 
 
 def required_binary(variable: str, fallback: str | None = None) -> str:

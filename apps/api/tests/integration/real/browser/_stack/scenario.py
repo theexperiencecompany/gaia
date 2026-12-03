@@ -23,6 +23,7 @@ from app.config.settings import settings
 from app.db.repositories.browser_tasks import browser_task_repository
 from tests.integration.real.browser._stack.fake_models import ExecutorCall
 from tests.integration.real.browser._stack.stack import (
+    BROWSER_EVAL_OUT,
     RUN_SECONDS,
     BotReply,
     BotUser,
@@ -30,8 +31,6 @@ from tests.integration.real.browser._stack.stack import (
 )
 from tests.integration.real.browser._stack.transcript import Transcript, wait_for
 
-#: Where mise eval:browser has the real-model run write its transcripts and index; unset, the run is driven.
-BROWSER_EVAL_OUT = "BROWSER_EVAL_OUT"
 #: The mark a matrix scenario carries: its name and what the user should see happen.
 SCENARIO_MARK = "browser_scenario"
 
