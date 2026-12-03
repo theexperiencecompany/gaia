@@ -120,7 +120,7 @@ class BrowserLoginSource(StrEnum):
 
 
 class BrowserUseAction(StrEnum):
-    """The Browser-Use actions GAIA reads by name: to caption them, to guard what they type or read."""
+    """The Browser-Use actions GAIA runs by name: each executor step's, and the page read's."""
 
     NAVIGATE = "navigate"
     SEARCH = "search"
@@ -129,6 +129,7 @@ class BrowserUseAction(StrEnum):
     INPUT = "input"
     SEND_KEYS = "send_keys"
     SELECT_DROPDOWN = "select_dropdown"
+    DROPDOWN_OPTIONS = "dropdown_options"
     SCROLL = "scroll"
     SCROLL_TO_TEXT = "scroll_to_text"
     GO_BACK = "go_back"

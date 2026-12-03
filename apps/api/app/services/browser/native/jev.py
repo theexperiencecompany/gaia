@@ -12,7 +12,6 @@ from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.run_stop import stop_requested
 from app.constants.browser import JEV_GOAL_QUOTES_A_NAME
 from app.constants.log_tags import LogTag
-from app.services.browser.captions import Tense, caption
 from app.services.browser.jev.decision import literals
 from app.services.browser.jev.gateway import open_jev_client
 from app.services.browser.jev.loop import BurstContext, JevRunner
@@ -23,6 +22,7 @@ from app.services.browser.native.actions import enter_submits
 from app.services.browser.native.cards import photograph, show_step
 from app.services.browser.native.irreversible import IrreversibleKind, classify_click
 from app.services.browser.native.live import NativeBrowser
+from app.services.browser.native.steps import Tense, caption
 from shared.py.wide_events import log
 
 _CLICK = "click"

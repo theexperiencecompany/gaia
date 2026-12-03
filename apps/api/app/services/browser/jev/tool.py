@@ -6,24 +6,20 @@ ended and why, and that page's text.
 
 from __future__ import annotations
 
-from app.constants.browser import (
-    JEV_REPORT_PAGE_TEXT_CHARS,
-    BrowserUseAction,
-    JevOperation,
-    JevStop,
-)
+from app.constants.browser import JEV_REPORT_PAGE_TEXT_CHARS, JevOperation, JevStop
 from app.schemas.browser import BrowserAction
 from app.services.browser.jev.loop import BurstResult, JevStep
+from app.services.browser.native.steps import Click, Press, Scroll, Select, Type, Wait
 
-# Jev's steps as the Browser-Use actions the card and the thread already know how to name.
-_STEP_ACTION = {
-    JevOperation.CLICK: BrowserUseAction.CLICK,
-    JevOperation.TYPE_TEXT: BrowserUseAction.INPUT,
-    JevOperation.SELECT: BrowserUseAction.SELECT_DROPDOWN,
-    JevOperation.PRESS_ENTER: BrowserUseAction.SEND_KEYS,
-    JevOperation.SCROLL_DOWN: BrowserUseAction.SCROLL,
-    JevOperation.SCROLL_UP: BrowserUseAction.SCROLL,
-    JevOperation.WAIT: BrowserUseAction.WAIT,
+#: Each Jev operation as the executor step it is, so its card action reads as that step's does.
+_STEP: dict[JevOperation, type[Click | Type | Select | Press | Scroll | Wait]] = {
+    JevOperation.CLICK: Click,
+    JevOperation.TYPE_TEXT: Type,
+    JevOperation.SELECT: Select,
+    JevOperation.PRESS_ENTER: Press,
+    JevOperation.SCROLL_DOWN: Scroll,
+    JevOperation.SCROLL_UP: Scroll,
+    JevOperation.WAIT: Wait,
 }
 
 _STOP_MEANING = {
@@ -63,7 +59,7 @@ _STOP_MEANING = {
 
 
 def step_action(step: JevStep) -> BrowserAction:
-    name = _STEP_ACTION[step.operation]
+    name = _STEP[step.operation].browser_use
     inputs: dict[str, object] = {}
     if step.operation is JevOperation.TYPE_TEXT and step.text is not None:
         inputs["text"] = step.text

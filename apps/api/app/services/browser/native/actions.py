@@ -16,7 +16,6 @@ from app.constants.browser_native import (
     UNKNOWN_ELEMENT,
 )
 from app.schemas.browser import BrowserAction
-from app.services.browser.captions import Tense, caption
 from app.services.browser.native.cards import photograph, show_step
 from app.services.browser.native.driver import PageElement
 from app.services.browser.native.irreversible import (
@@ -28,7 +27,9 @@ from app.services.browser.native.steps import (
     BrowserStep,
     Click,
     Press,
+    Tense,
     Type,
+    caption,
     guessed_value,
     step_index,
 )
