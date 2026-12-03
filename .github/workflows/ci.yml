@@ -1296,8 +1296,6 @@ jobs:
   # it: the merge queue already ran it on this commit.
   e2e-agentic:
     needs: [detect]
-    env:
-      GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
     if: ${{ !cancelled() && needs.detect.outputs.tier != 'verified' && needs.detect.outputs.e2e_agentic == 'true' }}
     uses: ./.github/workflows/e2e-agentic.yml
     permissions:

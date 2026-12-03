@@ -216,16 +216,17 @@ Every page load is already authenticated (§2), so there is no login step — ju
 
 **Interactive / exploratory → agent-browser.** Install with `npm i -g agent-browser && agent-browser install` — a Rust CDP daemon + MCP server with accessibility-tree snapshots, stable element refs (`@e1`), and persistent encrypted profiles. Snapshot → act on the stable element ref → assert. Run `mise dev --agent` (or `--sim`), open `http://localhost:${WEB_PORT:-3000}` (your worktree's `WEB_PORT`), and verify against a snapshot/screenshot before claiming a UI change works. (chrome-devtools MCP is the alternative when you need console/network introspection.)
 
-**Repeatable / scripted → Playwright.** Minimal setup lives in `apps/web/e2e/` (`playwright.config.ts`, `global-setup.ts`, `smoke.spec.ts`, `harness.ts`). One command:
+**Repeatable / scripted → e2e.** The suite lives at the repo root (`e2e.config.ts`, `tests/**/*.e2e.ts`); read `.agents/skills/e2e/SKILL.md` before writing one. Start the stack in another terminal (`mise dev --sim`, or `mise dev --agent` for a real LLM) — the task does not boot it.
 
 ```bash
-mise e2e:web          # runs nx run web:e2e against a stack you already started
-E2E_SIM=1 mise e2e:web   # also runs the scripted-chat spec (needs `mise dev --sim`)
+mise e2e:agentic          # the whole e2e suite against the running stack
+mise e2e:web:screen       # the chat-timeline screen family (needs the ARQ worker)
+pnpm exec e2e run tests/flows/<journey>.e2e.ts
 ```
 
-- Start the stack in another terminal first (`mise dev --sim`, or `mise dev --agent` for a real LLM) — `mise e2e:web` does not boot it.
-- **Never run `mise seed` for e2e.** `global-setup.ts` resets → mints → seeds `delivered+dev@resend.dev` itself through the real dev endpoints; a manual seed is redundant and fights the reset.
-- The scripted-chat spec is `test.skip`ped unless `E2E_SIM=1` (it needs the stub's deterministic reply). Ports honor `WEB_PORT` / `API_PORT`.
+- The dev user is `DEV_USER`; the CI lane mints and seeds it through the dev API. Locally, `mise dev --sim` seeds it. Do not run `mise seed` for the CI lane.
+- Chat-timeline tests are tagged `screen` and run on the merge queue, not the PR lane. `agent.act` is authoring-only; CI is locator-only with no model calls.
+- Selfhost journeys are `tests/selfhost/` with `e2e.selfhost.config.ts`; the built-worker smoke is `e2e.worker.config.ts`. Ports honor `WEB_PORT` / `API_PORT`.
 
 ---
 

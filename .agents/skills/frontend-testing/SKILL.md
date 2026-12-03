@@ -1,6 +1,6 @@
 ---
 name: frontend-testing
-description: How to test GAIA's frontend — three tiers (vitest units, Testing Library components, Playwright e2e), the red-green-throwaway pattern for pre-merge sweeps, and the gotchas that bit us during the 2026 react-doctor sweep.
+description: How to test GAIA's frontend — three tiers (vitest units, Testing Library components, e2e.com journeys), the red-green-throwaway pattern for pre-merge sweeps, and the gotchas that bit us during the 2026 react-doctor sweep.
 ---
 
 # Frontend Testing in GAIA
@@ -31,19 +31,20 @@ Z-order and overlay patterns (stretched-button over a card, `z-10` overlay + rai
 
 **Cleanup protocol when tests were a temporary verification sweep:** `git checkout -- apps/web/package.json pnpm-lock.yaml && git clean -fd apps/web/src/__tests__/` — never commit sweep-only deps or files unless promoting them to permanent.
 
-## Tier 3 — Playwright e2e (real app journeys)
+## Tier 3 — e2e.com (real app journeys)
 
-Config already exists: `apps/web/playwright.config.ts` + `apps/web/e2e/` (harness mints a dev user; auth bypass is on in dev).
+The suite is at the repo root: `e2e.config.ts` and `tests/**/*.e2e.ts`. Read `.agents/skills/e2e/SKILL.md` before writing one. The old Playwright setup is gone; do not recreate `apps/web/e2e/` or a Playwright config.
 
 ```bash
-# terminal 1 — boots API + web natively (scripted LLM stub, no OpenRouter cost)
+# terminal 1 — boots API + web natively (scripted LLM stub, no model cost)
 mise dev --sim
 
-# terminal 2 — run specs against the running stack
-cd apps/web && pnpm exec playwright test e2e/<journey>.spec.ts
+# terminal 2 — one journey, or the whole suite against the running stack
+pnpm exec e2e run tests/flows/<journey>.e2e.ts
+mise e2e:agentic
 ```
 
-Write one spec per user journey (composer slash-nav, mail row actions, todo open/edit, settings usage charts). Use `WEB_PORT`/`API_PORT` env for per-worktree ports. First route visit pays Turbopack compile — timeouts are already set to 120s, don't lower them.
+Write one test per user journey (composer slash-nav, mail row actions, todo open/edit, settings usage charts, checkout, selfhost onboarding). Use `WEB_PORT`/`API_PORT` for per-worktree ports. The dev user is `DEV_USER`; a lane mints and seeds it. `agent.act` is for authoring churny flows only: CI is locator-only with no model calls. Chat-timeline tests are tagged `screen` and run on the merge queue, not the PR lane. Selfhost journeys live in `tests/selfhost/` with `e2e.selfhost.config.ts`; the built-worker smoke uses `e2e.worker.config.ts`. First route visit pays Turbopack compile — timeouts are 120s, don't lower them.
 
 ## Red-green-throwaway pattern (pre-merge verification sweeps)
 
