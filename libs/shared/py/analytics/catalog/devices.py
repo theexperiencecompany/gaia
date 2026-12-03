@@ -9,6 +9,8 @@ __all__ = [
     "DesktopPopupDismissed",
     "DesktopPopupOpened",
     "DeviceApproved",
+    "DeviceCapabilityGranted",
+    "DeviceCapabilityRevoked",
     "DeviceRevoked",
     "DeviceSelfPaired",
 ]
@@ -21,6 +23,26 @@ class DeviceSelfPaired(ServerEvent):
     budget_per_user_day: ClassVar[int] = 50
 
     client: Identifier
+    platform: Identifier
+
+
+class DeviceCapabilityGranted(ServerEvent):
+    """A user granted one capability on one paired device."""
+
+    event: ClassVar[str] = "device:capability_granted"
+    budget_per_user_day: ClassVar[int] = 200
+
+    capability: Identifier
+    platform: Identifier
+
+
+class DeviceCapabilityRevoked(ServerEvent):
+    """A user revoked one capability on one paired device."""
+
+    event: ClassVar[str] = "device:capability_revoked"
+    budget_per_user_day: ClassVar[int] = 200
+
+    capability: Identifier
     platform: Identifier
 
 

@@ -89,3 +89,5 @@ CUSTOM_MCP_AGENT_NAME_PREFIX = "custom_mcp_"
 # HIL tool key (app/services/hil/tool_key.py) is built from both.
 MCP_INTEGRATION_ID_METADATA_KEY = "integration_id"
 MCP_SERVER_NAME_METADATA_KEY = "mcp_server_name"
+# Stamped on tools reached over the device tunnel: the paired device they run on.
+MCP_DEVICE_ID_METADATA_KEY = "device_id"

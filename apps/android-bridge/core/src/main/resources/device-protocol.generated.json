@@ -1,0 +1,40 @@
+{
+  "androidPlatform": "android",
+  "androidLiveness": {
+    "heartbeatIntervalSeconds": 240.0,
+    "heartbeatTimeoutSeconds": 540.0,
+    "presenceTtlSeconds": 600
+  },
+  "pairing": {
+    "userCodeLength": 8,
+    "userCodeAlphabet": "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
+    "ttlSeconds": 900,
+    "pollIntervalSeconds": 5
+  },
+  "exec": {
+    "timeoutSeconds": 90.0,
+    "maxOutputBytes": 1000000
+  },
+  "frames": {
+    "ping": "ping",
+    "pong": "pong",
+    "hello": "hello",
+    "eventsSubscribe": "events.subscribe",
+    "event": "event",
+    "eventAck": "event.ack",
+    "mcpOpen": "mcp.open",
+    "mcpOpened": "mcp.opened",
+    "mcpClose": "mcp.close",
+    "mcpMsg": "mcp.msg",
+    "mcpError": "mcp.error",
+    "revoke": "revoke",
+    "serverRemove": "server.remove",
+    "execOpen": "exec.open",
+    "execStarted": "exec.started",
+    "execStdout": "exec.stdout",
+    "execStderr": "exec.stderr",
+    "execExit": "exec.exit",
+    "tunnelClosed": "tunnel.closed",
+    "wake": "wake"
+  }
+}

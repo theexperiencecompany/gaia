@@ -1524,6 +1524,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/device/{device_id}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Grant Device Capability
+         * @description Grant one capability on a device (default deny; idempotent).
+         */
+        put: operations["device_bridge_grant_device_capability"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/device/{device_id}/grants/{capability}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Device Capability
+         * @description Revoke one capability from a device (idempotent).
+         */
+        delete: operations["device_bridge_revoke_device_capability"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/device/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Capabilities
+         * @description Return the grantable capability catalog the Devices settings UI renders.
+         */
+        get: operations["device_bridge_list_capabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/device/list": {
         parameters: {
             query?: never;
@@ -1686,6 +1746,30 @@ export interface paths {
          */
         post: operations["device_bridge_device_token"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/device/wake-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register Wake Token Route
+         * @description Register the Android app's FCM token for recovery wake; authed by the device JWT.
+         */
+        post: operations["device_bridge_register_wake_token_route"];
+        /**
+         * Remove Wake Token Route
+         * @description Forget the Android app's wake token (user disabled wake or signs out).
+         */
+        delete: operations["device_bridge_remove_wake_token_route"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8821,6 +8905,46 @@ export interface components {
          */
         CalendarResponse: "own" | "accepted" | "tentative" | "needs_action" | "declined";
         /**
+         * CapabilityCatalogItemResponse
+         * @description One grantable capability: an Android MCP tool, a special grant, or an event.
+         */
+        CapabilityCatalogItemResponse: {
+            /** Backend */
+            backend: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "tool" | "special" | "event";
+            /** Description */
+            description: string;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "read" | "write";
+            /** Namespace */
+            namespace: string;
+            /** Setup Hint */
+            setup_hint: string;
+            /** Works Locked */
+            works_locked: boolean;
+        };
+        /**
+         * CapabilityCatalogResponse
+         * @description The full capability catalog the Devices settings UI renders.
+         */
+        CapabilityCatalogResponse: {
+            /** Items */
+            items: components["schemas"]["CapabilityCatalogItemResponse"][];
+            /** Otp Screenshot Note */
+            otp_screenshot_note: string;
+            /** Version */
+            version: number;
+        };
+        /**
          * CardsDelta
          * @description The reply's cards as they now stand, as the timeline they fold to; wire 2 sends a TimelineDelta instead.
          */
@@ -10435,6 +10559,17 @@ export interface components {
             success: boolean;
         };
         /**
+         * DeviceAppForegroundConfig
+         * @description Config for the app.foreground phone-event trigger.
+         */
+        DeviceAppForegroundConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            trigger_name: "app.foreground";
+        };
+        /**
          * DeviceApprovalCard
          * @description The device_approval_required card: the approve page for a pairing code.
          */
@@ -10501,12 +10636,129 @@ export interface components {
             tool_name: "device_approval_required";
         };
         /**
+         * DeviceBatteryLowConfig
+         * @description Config for the battery.low phone-event trigger.
+         */
+        DeviceBatteryLowConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            trigger_name: "battery.low";
+        };
+        /**
+         * DeviceCallEndedConfig
+         * @description Config for the call.ended phone-event trigger.
+         */
+        DeviceCallEndedConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            trigger_name: "call.ended";
+        };
+        /**
+         * DeviceCallIncomingConfig
+         * @description Config for the call.incoming phone-event trigger.
+         */
+        DeviceCallIncomingConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            trigger_name: "call.incoming";
+        };
+        /**
+         * DeviceConnectivityChangedConfig
+         * @description Config for the connectivity.changed phone-event trigger.
+         */
+        DeviceConnectivityChangedConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            trigger_name: "connectivity.changed";
+        };
+        /**
+         * DeviceDeviceUnlockedConfig
+         * @description Config for the device.unlocked phone-event trigger.
+         */
+        DeviceDeviceUnlockedConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            trigger_name: "device.unlocked";
+        };
+        /**
+         * DeviceDownloadCompletedConfig
+         * @description Config for the download.completed phone-event trigger.
+         */
+        DeviceDownloadCompletedConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            trigger_name: "download.completed";
+        };
+        /**
+         * DeviceGrantMutationResponse
+         * @description The device's grants after a grant or revoke.
+         */
+        DeviceGrantMutationResponse: {
+            /** Capability */
+            capability: string;
+            /** Device Id */
+            device_id: string;
+            /** Granted */
+            granted: boolean;
+            /** Grants */
+            grants: string[];
+        };
+        /**
+         * DeviceGrantRequest
+         * @description Grant one capability on a paired device.
+         *
+         *     The value is validated against the catalog in the route (an unknown key is a
+         *     400); the pattern and bounds here only reject obviously malformed input before
+         *     it reaches the catalog lookup.
+         */
+        DeviceGrantRequest: {
+            /**
+             * Capability
+             * @description A capability key from GET /device/capabilities
+             */
+            capability: string;
+        };
+        /**
          * DeviceListResponse
          * @description The user's paired devices.
          */
         DeviceListResponse: {
             /** Devices */
             devices: components["schemas"]["DeviceResponse"][];
+        };
+        /**
+         * DeviceNotificationPostedConfig
+         * @description Config for the notification.posted phone-event trigger.
+         */
+        DeviceNotificationPostedConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            trigger_name: "notification.posted";
+        };
+        /**
+         * DeviceNotificationRemovedConfig
+         * @description Config for the notification.removed phone-event trigger.
+         */
+        DeviceNotificationRemovedConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            trigger_name: "notification.removed";
         };
         /**
          * DeviceOnboardingCard
@@ -10565,6 +10817,10 @@ export interface components {
          * @description A paired device with its status and exposed servers.
          */
         DeviceResponse: {
+            /** Capability Status */
+            capability_status?: {
+                [key: string]: string;
+            } | null;
             /**
              * Created At
              * Format: date-time
@@ -10572,6 +10828,8 @@ export interface components {
             created_at: string;
             /** Daemon Version */
             daemon_version: string | null;
+            /** Grants */
+            grants?: string[];
             /** Id */
             id: string;
             /** Last Seen At */
@@ -10598,6 +10856,28 @@ export interface components {
             status: string;
         };
         /**
+         * DeviceScreenOffConfig
+         * @description Config for the screen.off phone-event trigger.
+         */
+        DeviceScreenOffConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            trigger_name: "screen.off";
+        };
+        /**
+         * DeviceScreenOnConfig
+         * @description Config for the screen.on phone-event trigger.
+         */
+        DeviceScreenOnConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            trigger_name: "screen.on";
+        };
+        /**
          * DeviceServerResponse
          * @description One MCP server a device exposes, as shown in the device list.
          */
@@ -10617,6 +10897,17 @@ export interface components {
             status: string;
             /** Tools Synced At */
             tools_synced_at?: string | null;
+        };
+        /**
+         * DeviceSmsReceivedConfig
+         * @description Config for the sms.received phone-event trigger.
+         */
+        DeviceSmsReceivedConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            trigger_name: "sms.received";
         };
         /**
          * DeviceTokenRequest
@@ -10736,7 +11027,7 @@ export interface components {
          * DispatchErrorKind
          * @enum {string}
          */
-        DispatchErrorKind: "unknown_tool" | "invalid_args" | "internal_tool" | "out_of_scope" | "unknown_account" | "account_expired" | "timeout";
+        DispatchErrorKind: "unknown_tool" | "invalid_args" | "internal_tool" | "out_of_scope" | "unknown_account" | "account_expired" | "timeout" | "capability_not_granted";
         /**
          * DisplayState
          * @description The one status a client shows for a conversation.
@@ -17051,6 +17342,17 @@ export interface components {
             server_key: string;
         };
         /**
+         * RegisterWakeTokenRequest
+         * @description Android app registers the push token used to wake it when the tunnel is down.
+         *
+         *     Authenticated by the device connect JWT; there is no user session on the
+         *     phone. FCM tokens are opaque and can be long, so the bound is generous.
+         */
+        RegisterWakeTokenRequest: {
+            /** Token */
+            token: string;
+        };
+        /**
          * RegistrationPolicy
          * @description Who may create a self-host account once the administrator exists.
          * @enum {string}
@@ -20158,7 +20460,7 @@ export interface components {
              * Trigger Data
              * @description Provider-specific trigger configuration
              */
-            trigger_data?: (components["schemas"]["CalendarEventCreatedConfig"] | components["schemas"]["CalendarEventStartingSoonConfig"] | components["schemas"]["GmailNewMessageConfig"] | components["schemas"]["GmailEmailSentConfig"] | components["schemas"]["GmailPollInboxConfig"] | components["schemas"]["GitHubCommitEventConfig"] | components["schemas"]["GitHubPrEventConfig"] | components["schemas"]["GitHubStarAddedConfig"] | components["schemas"]["GitHubIssueAddedConfig"] | components["schemas"]["GoogleDocsNewDocumentConfig"] | components["schemas"]["GoogleDocsDocumentDeletedConfig"] | components["schemas"]["GoogleDocsDocumentUpdatedConfig"] | components["schemas"]["GoogleSheetsNewRowConfig"] | components["schemas"]["GoogleSheetsNewSheetConfig"] | components["schemas"]["LinearIssueCreatedConfig"] | components["schemas"]["LinearIssueUpdatedConfig"] | components["schemas"]["LinearCommentAddedConfig"] | components["schemas"]["NotionNewPageInDbConfig"] | components["schemas"]["NotionPageUpdatedConfig"] | components["schemas"]["NotionAllPageEventsConfig"] | components["schemas"]["NotionPageContentUpdatedConfig"] | components["schemas"]["SlackNewMessageConfig"] | components["schemas"]["SlackChannelCreatedConfig"] | components["schemas"]["TodoistNewTaskCreatedConfig"] | components["schemas"]["AsanaTaskTriggerConfig"]) | null;
+            trigger_data?: (components["schemas"]["CalendarEventCreatedConfig"] | components["schemas"]["CalendarEventStartingSoonConfig"] | components["schemas"]["GmailNewMessageConfig"] | components["schemas"]["GmailEmailSentConfig"] | components["schemas"]["GmailPollInboxConfig"] | components["schemas"]["GitHubCommitEventConfig"] | components["schemas"]["GitHubPrEventConfig"] | components["schemas"]["GitHubStarAddedConfig"] | components["schemas"]["GitHubIssueAddedConfig"] | components["schemas"]["GoogleDocsNewDocumentConfig"] | components["schemas"]["GoogleDocsDocumentDeletedConfig"] | components["schemas"]["GoogleDocsDocumentUpdatedConfig"] | components["schemas"]["GoogleSheetsNewRowConfig"] | components["schemas"]["GoogleSheetsNewSheetConfig"] | components["schemas"]["LinearIssueCreatedConfig"] | components["schemas"]["LinearIssueUpdatedConfig"] | components["schemas"]["LinearCommentAddedConfig"] | components["schemas"]["NotionNewPageInDbConfig"] | components["schemas"]["NotionPageUpdatedConfig"] | components["schemas"]["NotionAllPageEventsConfig"] | components["schemas"]["NotionPageContentUpdatedConfig"] | components["schemas"]["SlackNewMessageConfig"] | components["schemas"]["SlackChannelCreatedConfig"] | components["schemas"]["TodoistNewTaskCreatedConfig"] | components["schemas"]["AsanaTaskTriggerConfig"] | components["schemas"]["DeviceNotificationPostedConfig"] | components["schemas"]["DeviceNotificationRemovedConfig"] | components["schemas"]["DeviceSmsReceivedConfig"] | components["schemas"]["DeviceCallIncomingConfig"] | components["schemas"]["DeviceCallEndedConfig"] | components["schemas"]["DeviceAppForegroundConfig"] | components["schemas"]["DeviceScreenOnConfig"] | components["schemas"]["DeviceScreenOffConfig"] | components["schemas"]["DeviceDeviceUnlockedConfig"] | components["schemas"]["DeviceDownloadCompletedConfig"] | components["schemas"]["DeviceBatteryLowConfig"] | components["schemas"]["DeviceConnectivityChangedConfig"]) | null;
             /**
              * Trigger Name
              * @description Specific trigger slug for identification
@@ -21198,6 +21500,14 @@ export interface components {
              * @description LiveKit server WebSocket URL
              */
             serverUrl: string | null;
+        };
+        /**
+         * WakeTokenResponse
+         * @description Result of registering (or removing) a device's recovery-wake token.
+         */
+        WakeTokenResponse: {
+            /** Registered */
+            registered: boolean;
         };
         /**
          * WeatherDataCard
@@ -22301,6 +22611,8 @@ export type CalendarPreferencesResponse = components['schemas']['CalendarPrefere
 export type CalendarPreferencesUpdateRequest = components['schemas']['CalendarPreferencesUpdateRequest'];
 export type CalendarPreferencesUpdateResponse = components['schemas']['CalendarPreferencesUpdateResponse'];
 export type CalendarResponse = components['schemas']['CalendarResponse'];
+export type CapabilityCatalogItemResponse = components['schemas']['CapabilityCatalogItemResponse'];
+export type CapabilityCatalogResponse = components['schemas']['CapabilityCatalogResponse'];
 export type CardsDelta = components['schemas']['CardsDelta'];
 export type ChangeOp = components['schemas']['ChangeOp'];
 export type ChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
@@ -22388,16 +22700,30 @@ export type DesktopReleaseAsset = components['schemas']['DesktopReleaseAsset'];
 export type DesktopReleaseResponse = components['schemas']['DesktopReleaseResponse'];
 export type DesktopToolResultRequest = components['schemas']['DesktopToolResultRequest'];
 export type DesktopToolResultResponse = components['schemas']['DesktopToolResultResponse'];
+export type DeviceAppForegroundConfig = components['schemas']['DeviceAppForegroundConfig'];
 export type DeviceApprovalCard = components['schemas']['DeviceApprovalCard'];
 export type DeviceApprovalRequiredCard = components['schemas']['DeviceApprovalRequiredCard'];
 export type DeviceApprovalRequiredGroupCard = components['schemas']['DeviceApprovalRequiredGroupCard'];
+export type DeviceBatteryLowConfig = components['schemas']['DeviceBatteryLowConfig'];
+export type DeviceCallEndedConfig = components['schemas']['DeviceCallEndedConfig'];
+export type DeviceCallIncomingConfig = components['schemas']['DeviceCallIncomingConfig'];
+export type DeviceConnectivityChangedConfig = components['schemas']['DeviceConnectivityChangedConfig'];
+export type DeviceDeviceUnlockedConfig = components['schemas']['DeviceDeviceUnlockedConfig'];
+export type DeviceDownloadCompletedConfig = components['schemas']['DeviceDownloadCompletedConfig'];
+export type DeviceGrantMutationResponse = components['schemas']['DeviceGrantMutationResponse'];
+export type DeviceGrantRequest = components['schemas']['DeviceGrantRequest'];
 export type DeviceListResponse = components['schemas']['DeviceListResponse'];
+export type DeviceNotificationPostedConfig = components['schemas']['DeviceNotificationPostedConfig'];
+export type DeviceNotificationRemovedConfig = components['schemas']['DeviceNotificationRemovedConfig'];
 export type DeviceOnboardingCard = components['schemas']['DeviceOnboardingCard'];
 export type DeviceOnboardingRequiredCard = components['schemas']['DeviceOnboardingRequiredCard'];
 export type DevicePairApproveResponse = components['schemas']['DevicePairApproveResponse'];
 export type DeviceResponse = components['schemas']['DeviceResponse'];
 export type DeviceRevokeResponse = components['schemas']['DeviceRevokeResponse'];
+export type DeviceScreenOffConfig = components['schemas']['DeviceScreenOffConfig'];
+export type DeviceScreenOnConfig = components['schemas']['DeviceScreenOnConfig'];
 export type DeviceServerResponse = components['schemas']['DeviceServerResponse'];
+export type DeviceSmsReceivedConfig = components['schemas']['DeviceSmsReceivedConfig'];
 export type DeviceTokenRequest = components['schemas']['DeviceTokenRequest'];
 export type DeviceTokenResponse = components['schemas']['DeviceTokenResponse'];
 export type DisconnectPlatformResponse = components['schemas']['DisconnectPlatformResponse'];
@@ -22753,6 +23079,7 @@ export type RegenerateStepsRequest = components['schemas']['RegenerateStepsReque
 export type RegenerateWritingStyleExampleResponse = components['schemas']['RegenerateWritingStyleExampleResponse'];
 export type RegisterServerRequest = components['schemas']['RegisterServerRequest'];
 export type RegisterServerResponse = components['schemas']['RegisterServerResponse'];
+export type RegisterWakeTokenRequest = components['schemas']['RegisterWakeTokenRequest'];
 export type RegistrationPolicy = components['schemas']['RegistrationPolicy'];
 export type RegistrationPolicyRequest = components['schemas']['RegistrationPolicyRequest'];
 export type RegistrationPolicyResponse = components['schemas']['RegistrationPolicyResponse'];
@@ -22973,6 +23300,7 @@ export type VoiceListResponse = components['schemas']['VoiceListResponse'];
 export type VoiceOption = components['schemas']['VoiceOption'];
 export type VoiceSelectionResponse = components['schemas']['VoiceSelectionResponse'];
 export type VoiceTokenResponse = components['schemas']['VoiceTokenResponse'];
+export type WakeTokenResponse = components['schemas']['WakeTokenResponse'];
 export type WeatherDataCard = components['schemas']['WeatherDataCard'];
 export type WeatherLocation = components['schemas']['WeatherLocation'];
 export type WeatherReport = components['schemas']['WeatherReport'];
@@ -27266,6 +27594,156 @@ export interface operations {
             };
         };
     };
+    device_bridge_grant_device_capability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceGrantRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceGrantMutationResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    device_bridge_revoke_device_capability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                capability: string;
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceGrantMutationResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    device_bridge_list_capabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityCatalogResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     device_bridge_list_user_devices: {
         parameters: {
             query?: never;
@@ -27659,6 +28137,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeviceTokenResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    device_bridge_register_wake_token_route: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterWakeTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WakeTokenResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    device_bridge_remove_wake_token_route: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WakeTokenResponse"];
                 };
             };
             /** @description Unprocessable Entity */

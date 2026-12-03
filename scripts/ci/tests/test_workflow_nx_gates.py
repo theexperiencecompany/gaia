@@ -134,6 +134,12 @@ def _run_commands_targets() -> dict[str, dict[str, Any]]:
         ("scripts/dev/gaia_verify.py", "ci:ruff"),
         ("libs/shared/py/__init__.py", "api:test"),
         ("tools/gaia-connect/main.go", "gaia-connect:check"),
+        (
+            "apps/android-bridge/core/src/main/kotlin/io/heygaia/bridge/core/BridgeTunnelClient.kt",
+            "android-bridge:check",
+        ),
+        ("apps/api/app/constants/device_bridge.py", "ci:device-protocol"),
+        ("libs/shared/py/device/capabilities.py", "ci:device-capabilities"),
         ("config/pint.hcl", "alert-rules:check"),
         # A refactor that drops a metric's callers must re-run the metric contract.
         ("apps/api/app/services/latency_metrics.py", "alert-rules:check"),

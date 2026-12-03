@@ -20,9 +20,9 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 from fastapi.exceptions import WebSocketException
 
 from app.constants.device_bridge import (
-    DEVICE_HEARTBEAT_INTERVAL_SECONDS,
-    DEVICE_HEARTBEAT_TIMEOUT_SECONDS,
     DEVICE_RELAY_READY_TIMEOUT_SECONDS,
+    FRAME_EVENT,
+    FRAME_EVENT_ACK,
     FRAME_EXEC_EXIT,
     FRAME_EXEC_STARTED,
     FRAME_EXEC_STDERR,
@@ -35,10 +35,13 @@ from app.constants.device_bridge import (
     FRAME_PING,
     FRAME_PONG,
     FRAME_TUNNEL_CLOSED,
+    DeviceLiveness,
+    liveness_for,
 )
 from app.constants.log_tags import LogTag
 from app.db.redis import PubSubMessage, redis_cache
 from app.decorators.entitlements import is_paid
+from app.models.device import Device
 from app.schemas.device.responses import DeviceTokenClaims
 from app.services.device.bridge import (
     BridgeFrame,
@@ -54,6 +57,12 @@ from app.services.device.device_service import (
     get_active_device,
     reconcile_device_servers,
 )
+from app.services.device.event_ingest import (
+    HelloMetadata,
+    ingest_device_event,
+    persist_hello_metadata,
+)
+from app.services.device.grants import event_subscription_frame
 from shared.py.wide_events import log
 
 router = APIRouter(prefix="/ws", tags=["Device Bridge"])
@@ -89,14 +98,14 @@ def _rejected(reason: str) -> WebSocketException:
     return WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason=reason)
 
 
-@router.websocket("/device")
-async def device_ws(websocket: WebSocket) -> None:
-    """Device tunnel socket: authenticate the daemon, then relay MCP frames both ways.
+def _device_liveness(device: Device) -> DeviceLiveness:
+    """Resolve heartbeat/TTL profile from the active device's platform."""
+    platform = getattr(device, "platform", None)
+    return liveness_for(platform if isinstance(platform, str) else None)
 
-    WebSocketWideEventMiddleware emits the connection's wide event — one
-    ``ws_connection`` line per connection lifetime, covering auth rejections
-    too — so this handler just calls ``log.set()`` like an HTTP handler.
-    """
+
+async def _authenticate_socket(websocket: WebSocket) -> tuple[str, str, DeviceLiveness]:
+    """Verify device token, revocation, and subscription status; return (device_id, user_id, liveness)."""
     token = _extract_token(websocket)
     info: DeviceTokenClaims | None = verify_device_token(token) if token else None
     if not info:
@@ -108,7 +117,8 @@ async def device_ws(websocket: WebSocket) -> None:
     log.set(device={"id": device_id}, user={"id": user_id})
 
     # A revoked/deleted device must not be able to reconnect on a still-valid JWT.
-    if await get_active_device(device_id) is None:
+    device = await get_active_device(device_id)
+    if device is None:
         log.set(disconnect_reason="device_revoked")
         raise _rejected("device revoked")
 
@@ -119,6 +129,19 @@ async def device_ws(websocket: WebSocket) -> None:
         log.set(disconnect_reason="subscription_required")
         raise _rejected("subscription required")
 
+    return device_id, user_id, _device_liveness(device)
+
+
+@router.websocket("/device")
+async def device_ws(websocket: WebSocket) -> None:
+    """Device tunnel socket: authenticate the daemon, then relay MCP frames both ways.
+
+    WebSocketWideEventMiddleware emits the connection's wide event — one
+    ``ws_connection`` line per connection lifetime, covering auth rejections
+    too — so this handler just calls ``log.set()`` like an HTTP handler.
+    """
+    device_id, user_id, liveness = await _authenticate_socket(websocket)
+
     uses_subprotocol = websocket.headers.get("sec-websocket-protocol", "").startswith("Bearer, ")
     await websocket.accept(subprotocol="Bearer" if uses_subprotocol else None)
 
@@ -126,7 +149,7 @@ async def device_ws(websocket: WebSocket) -> None:
     # last_seen_at was just written by the token exchange (rotate_refresh_token)
     # that immediately precedes every dial; presence lives in Redis, so no
     # second Postgres write here.
-    await mark_online(device_id)
+    await mark_online(device_id, ttl=liveness.presence_ttl)
 
     # The down relay must hold its subscription before any worker publishes:
     # Redis drops pub/sub frames with no subscriber, surfacing as a warmup
@@ -136,7 +159,7 @@ async def device_ws(websocket: WebSocket) -> None:
     sessions: OpenSessions = {}
     tasks = [
         asyncio.create_task(_down_relay(websocket, device_id, sessions, subscribed)),
-        asyncio.create_task(_heartbeat(websocket, device_id, state)),
+        asyncio.create_task(_heartbeat(websocket, device_id, state, liveness)),
     ]
     try:
         async with asyncio.timeout(DEVICE_RELAY_READY_TIMEOUT_SECONDS):
@@ -256,23 +279,67 @@ async def _receive_loop(
             _track_session(sessions, frame)
             continue
         if frame_type == FRAME_HELLO:
-            # The daemon's local config is the source of truth: prune server rows it
-            # no longer exposes. Only act on an explicit list — an older daemon
-            # omitting `servers` must not wipe everything.
-            servers = frame.get("servers")
-            if isinstance(servers, list):
-                keys = [s for s in servers if isinstance(s, str)]
-                try:
-                    await reconcile_device_servers(user_id, device_id, keys)
-                except Exception as e:
-                    log.warning(
-                        f"{LogTag.API} Failed to reconcile device servers on HELLO",
-                        device_id=device_id,
-                        error=str(e),
-                        error_type=type(e).__name__,
-                    )
+            await _handle_hello(websocket, device_id, user_id, frame)
+            continue
+        if frame_type == FRAME_EVENT:
+            await _handle_event(websocket, device_id, user_id, frame)
             continue
         # Unknown frame types are informational; ignore quietly.
+
+
+async def _handle_hello(
+    websocket: WebSocket, device_id: str, user_id: str, frame: BridgeFrame
+) -> None:
+    """Sync the device's rows with what it reported, then tell it which events to emit."""
+    # The daemon's local config is the source of truth: prune server rows it
+    # no longer exposes. Only act on an explicit list — an older daemon
+    # omitting `servers` must not wipe everything.
+    servers = frame.get("servers")
+    if isinstance(servers, list):
+        keys = [s for s in servers if isinstance(s, str)]
+        try:
+            await reconcile_device_servers(user_id, device_id, keys)
+        except Exception as e:
+            log.warning(
+                f"{LogTag.API} Failed to reconcile device servers on HELLO",
+                device_id=device_id,
+                error=str(e),
+                error_type=type(e).__name__,
+            )
+    await _persist_hello_metadata(device_id, user_id, frame)
+    await websocket.send_text(json.dumps(await event_subscription_frame(device_id)))
+
+
+async def _persist_hello_metadata(device_id: str, user_id: str, frame: BridgeFrame) -> None:
+    """Store the platform and capability status a hello reports; a malformed report is logged and skipped."""
+    try:
+        hello = HelloMetadata.model_validate(frame)
+        await persist_hello_metadata(device_id, user_id, hello.capability_status, hello.platform)
+    except Exception as e:
+        log.warning(
+            f"{LogTag.API} Failed to store device metadata from HELLO",
+            device_id=device_id,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+
+
+async def _handle_event(
+    websocket: WebSocket, device_id: str, user_id: str, frame: BridgeFrame
+) -> None:
+    """Ingest a phone event and ack it, so the phone drops it from its outbox."""
+    try:
+        result = await ingest_device_event(device_id, user_id, frame)
+    except Exception as e:
+        log.error(
+            f"{LogTag.API} Device event ingest failed; no ack, the phone keeps it",
+            device_id=device_id,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return
+    if result.ack:
+        await websocket.send_text(json.dumps({"t": FRAME_EVENT_ACK, "id": frame.get("id")}))
 
 
 async def _down_relay(
@@ -311,15 +378,20 @@ async def _down_relay(
             await pubsub.aclose()
 
 
-async def _heartbeat(websocket: WebSocket, device_id: str, state: SocketLiveness) -> None:
+async def _heartbeat(
+    websocket: WebSocket,
+    device_id: str,
+    state: SocketLiveness,
+    liveness: DeviceLiveness,
+) -> None:
     """Ping periodically; refresh presence; drop the socket if it goes silent."""
     while True:
-        await asyncio.sleep(DEVICE_HEARTBEAT_INTERVAL_SECONDS)
-        if time.monotonic() - state["last_recv"] > DEVICE_HEARTBEAT_TIMEOUT_SECONDS:
+        await asyncio.sleep(liveness.heartbeat_interval)
+        if time.monotonic() - state["last_recv"] > liveness.heartbeat_timeout:
             log.warning(f"{LogTag.API} Device heartbeat timed out", device_id=device_id)
             with contextlib.suppress(Exception):
                 await websocket.close(code=1001)
             return
-        await mark_online(device_id)
+        await mark_online(device_id, ttl=liveness.presence_ttl)
         with contextlib.suppress(Exception):
             await websocket.send_text(json.dumps({"t": FRAME_PING}))

@@ -92,6 +92,8 @@ PG_USER_TABLES = (
     "oauth_tokens",
     "mcp_credentials",
     "bridge_device_mcp_servers",
+    "device_grants",
+    "device_wake_tokens",
     "bridge_devices",
 )
 

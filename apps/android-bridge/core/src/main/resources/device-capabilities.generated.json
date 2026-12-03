@@ -1,0 +1,1136 @@
+{
+  "version": 1,
+  "serverKey": "android",
+  "tools": [
+    {
+      "name": "screen_read_tree",
+      "namespace": "screen",
+      "kind": "read",
+      "worksLocked": false,
+      "backend": "Accessibility (takeScreenshot)",
+      "setupHint": "Turn on Accessibility for GAIA Bridge",
+      "description": "Read the current UI hierarchy: nodes, text, bounds and accessibility ids.",
+      "params": [
+        {
+          "name": "max_depth",
+          "jsonType": "integer",
+          "description": "Maximum node depth to return.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "screen_capture",
+      "namespace": "screen",
+      "kind": "read",
+      "worksLocked": false,
+      "backend": "Accessibility (takeScreenshot)",
+      "setupHint": "Turn on Accessibility for GAIA Bridge",
+      "description": "Capture a screenshot of the current screen.",
+      "params": []
+    },
+    {
+      "name": "input_tap",
+      "namespace": "input",
+      "kind": "write",
+      "worksLocked": false,
+      "backend": "Accessibility gestures",
+      "setupHint": "Turn on Accessibility for GAIA Bridge",
+      "description": "Tap a screen coordinate.",
+      "params": [
+        {
+          "name": "x",
+          "jsonType": "number",
+          "description": "Horizontal screen coordinate in pixels.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "y",
+          "jsonType": "number",
+          "description": "Vertical screen coordinate in pixels.",
+          "required": true,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "input_swipe",
+      "namespace": "input",
+      "kind": "write",
+      "worksLocked": false,
+      "backend": "Accessibility gestures",
+      "setupHint": "Turn on Accessibility for GAIA Bridge",
+      "description": "Swipe from one screen coordinate to another.",
+      "params": [
+        {
+          "name": "x1",
+          "jsonType": "number",
+          "description": "Start horizontal coordinate.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "y1",
+          "jsonType": "number",
+          "description": "Start vertical coordinate.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "x2",
+          "jsonType": "number",
+          "description": "End horizontal coordinate.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "y2",
+          "jsonType": "number",
+          "description": "End vertical coordinate.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "duration_ms",
+          "jsonType": "integer",
+          "description": "Gesture duration in milliseconds (default 300).",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "input_type",
+      "namespace": "input",
+      "kind": "write",
+      "worksLocked": false,
+      "backend": "Accessibility gestures",
+      "setupHint": "Turn on Accessibility for GAIA Bridge",
+      "description": "Type text into the focused field.",
+      "params": [
+        {
+          "name": "text",
+          "jsonType": "string",
+          "description": "Text to type.",
+          "required": true,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "input_key",
+      "namespace": "input",
+      "kind": "write",
+      "worksLocked": false,
+      "backend": "Accessibility gestures",
+      "setupHint": "Turn on Accessibility for GAIA Bridge",
+      "description": "Press a system or navigation key.",
+      "params": [
+        {
+          "name": "key",
+          "jsonType": "string",
+          "description": "Key to press.",
+          "required": true,
+          "enumValues": [
+            "enter",
+            "back",
+            "home",
+            "recents",
+            "delete",
+            "tab",
+            "escape"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "apps_list",
+      "namespace": "apps",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "PackageManager + Accessibility",
+      "setupHint": "Turn on Accessibility for GAIA Bridge",
+      "description": "List installed applications with their package names and labels.",
+      "params": [
+        {
+          "name": "include_system",
+          "jsonType": "boolean",
+          "description": "Include preinstalled system apps.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "apps_launch",
+      "namespace": "apps",
+      "kind": "write",
+      "worksLocked": false,
+      "backend": "PackageManager + Accessibility",
+      "setupHint": "Turn on Accessibility for GAIA Bridge",
+      "description": "Launch an application by package name.",
+      "params": [
+        {
+          "name": "package",
+          "jsonType": "string",
+          "description": "Package name to launch.",
+          "required": true,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "apps_foreground",
+      "namespace": "apps",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "PackageManager + Accessibility",
+      "setupHint": "Turn on Accessibility for GAIA Bridge",
+      "description": "Report the package currently in the foreground.",
+      "params": []
+    },
+    {
+      "name": "intent_send",
+      "namespace": "intent",
+      "kind": "write",
+      "worksLocked": false,
+      "backend": "startActivity / broadcast",
+      "setupHint": "",
+      "description": "Send an explicit intent or broadcast to another app.",
+      "params": [
+        {
+          "name": "action",
+          "jsonType": "string",
+          "description": "Intent action, e.g. android.intent.action.VIEW.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "uri",
+          "jsonType": "string",
+          "description": "Data URI for the intent.",
+          "required": false,
+          "enumValues": []
+        },
+        {
+          "name": "package",
+          "jsonType": "string",
+          "description": "Target package to scope the intent to.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "files_list",
+      "namespace": "files",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "All-files access",
+      "setupHint": "Grant all-files access to GAIA Bridge",
+      "description": "List entries in a directory.",
+      "params": [
+        {
+          "name": "path",
+          "jsonType": "string",
+          "description": "Absolute directory path.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "recursive",
+          "jsonType": "boolean",
+          "description": "Recurse into subdirectories.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "files_read",
+      "namespace": "files",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "All-files access",
+      "setupHint": "Grant all-files access to GAIA Bridge",
+      "description": "Read a file's contents.",
+      "params": [
+        {
+          "name": "path",
+          "jsonType": "string",
+          "description": "Absolute file path.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "max_bytes",
+          "jsonType": "integer",
+          "description": "Maximum bytes to read.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "files_write",
+      "namespace": "files",
+      "kind": "write",
+      "worksLocked": true,
+      "backend": "All-files access",
+      "setupHint": "Grant all-files access to GAIA Bridge",
+      "description": "Write or append to a file.",
+      "params": [
+        {
+          "name": "path",
+          "jsonType": "string",
+          "description": "Absolute file path.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "content",
+          "jsonType": "string",
+          "description": "Content to write.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "append",
+          "jsonType": "boolean",
+          "description": "Append instead of overwriting.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "files_move",
+      "namespace": "files",
+      "kind": "write",
+      "worksLocked": true,
+      "backend": "All-files access",
+      "setupHint": "Grant all-files access to GAIA Bridge",
+      "description": "Move or rename a file or directory.",
+      "params": [
+        {
+          "name": "source",
+          "jsonType": "string",
+          "description": "Absolute source path.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "destination",
+          "jsonType": "string",
+          "description": "Absolute destination path.",
+          "required": true,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "files_delete",
+      "namespace": "files",
+      "kind": "write",
+      "worksLocked": true,
+      "backend": "All-files access",
+      "setupHint": "Grant all-files access to GAIA Bridge",
+      "description": "Delete a file or directory.",
+      "params": [
+        {
+          "name": "path",
+          "jsonType": "string",
+          "description": "Absolute path to delete.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "recursive",
+          "jsonType": "boolean",
+          "description": "Delete directories recursively.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "files_search",
+      "namespace": "files",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "All-files access",
+      "setupHint": "Grant all-files access to GAIA Bridge",
+      "description": "Search files by name or content under a directory.",
+      "params": [
+        {
+          "name": "query",
+          "jsonType": "string",
+          "description": "Name or text to search for.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "path",
+          "jsonType": "string",
+          "description": "Directory to search under (default storage root).",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "net_download",
+      "namespace": "net",
+      "kind": "write",
+      "worksLocked": true,
+      "backend": "DownloadManager",
+      "setupHint": "",
+      "description": "Download a URL with the system DownloadManager.",
+      "params": [
+        {
+          "name": "url",
+          "jsonType": "string",
+          "description": "URL to download.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "filename",
+          "jsonType": "string",
+          "description": "Filename to save as.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "notif_list",
+      "namespace": "notif",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "NotificationListenerService",
+      "setupHint": "Turn on notification access for GAIA Bridge",
+      "description": "List active notifications.",
+      "params": [
+        {
+          "name": "limit",
+          "jsonType": "integer",
+          "description": "Maximum notifications to return.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "notif_reply",
+      "namespace": "notif",
+      "kind": "write",
+      "worksLocked": true,
+      "backend": "NotificationListenerService",
+      "setupHint": "Turn on notification access for GAIA Bridge",
+      "description": "Reply to a notification through its RemoteInput action.",
+      "params": [
+        {
+          "name": "notification_id",
+          "jsonType": "integer",
+          "description": "Notification id.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "text",
+          "jsonType": "string",
+          "description": "Reply text.",
+          "required": true,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "notif_dismiss",
+      "namespace": "notif",
+      "kind": "write",
+      "worksLocked": true,
+      "backend": "NotificationListenerService",
+      "setupHint": "Turn on notification access for GAIA Bridge",
+      "description": "Dismiss a notification.",
+      "params": [
+        {
+          "name": "notification_id",
+          "jsonType": "integer",
+          "description": "Notification id.",
+          "required": true,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "notif_action",
+      "namespace": "notif",
+      "kind": "write",
+      "worksLocked": true,
+      "backend": "NotificationListenerService",
+      "setupHint": "Turn on notification access for GAIA Bridge",
+      "description": "Trigger one of a notification's actions.",
+      "params": [
+        {
+          "name": "notification_id",
+          "jsonType": "integer",
+          "description": "Notification id.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "action_index",
+          "jsonType": "integer",
+          "description": "Zero-based action index.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "sms_list",
+      "namespace": "sms",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "SMS provider + SmsManager",
+      "setupHint": "Grant SMS permission to GAIA Bridge",
+      "description": "List SMS conversations, newest first.",
+      "params": [
+        {
+          "name": "limit",
+          "jsonType": "integer",
+          "description": "Maximum conversations to return.",
+          "required": false,
+          "enumValues": []
+        },
+        {
+          "name": "address",
+          "jsonType": "string",
+          "description": "Restrict to one phone number.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "sms_read",
+      "namespace": "sms",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "SMS provider + SmsManager",
+      "setupHint": "Grant SMS permission to GAIA Bridge",
+      "description": "Read messages in one SMS thread.",
+      "params": [
+        {
+          "name": "thread_id",
+          "jsonType": "integer",
+          "description": "SMS thread id.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "limit",
+          "jsonType": "integer",
+          "description": "Maximum messages to return.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "sms_send",
+      "namespace": "sms",
+      "kind": "write",
+      "worksLocked": true,
+      "backend": "SMS provider + SmsManager",
+      "setupHint": "Grant SMS permission to GAIA Bridge",
+      "description": "Send an SMS, optionally from a specific SIM on a dual-SIM phone.",
+      "params": [
+        {
+          "name": "address",
+          "jsonType": "string",
+          "description": "Recipient phone number.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "text",
+          "jsonType": "string",
+          "description": "Message text.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "subscription_id",
+          "jsonType": "integer",
+          "description": "SIM subscription id to send from.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "calls_log",
+      "namespace": "calls",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "CallLog + ACTION_CALL",
+      "setupHint": "Grant phone permissions to GAIA Bridge",
+      "description": "Read the call log, newest first.",
+      "params": [
+        {
+          "name": "limit",
+          "jsonType": "integer",
+          "description": "Maximum entries to return.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "calls_place",
+      "namespace": "calls",
+      "kind": "write",
+      "worksLocked": false,
+      "backend": "CallLog + ACTION_CALL",
+      "setupHint": "Grant phone permissions to GAIA Bridge",
+      "description": "Place a phone call.",
+      "params": [
+        {
+          "name": "number",
+          "jsonType": "string",
+          "description": "Phone number to call.",
+          "required": true,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "contacts_search",
+      "namespace": "contacts",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "ContactsContract",
+      "setupHint": "Grant contacts permission to GAIA Bridge",
+      "description": "Search contacts by name, phone or email.",
+      "params": [
+        {
+          "name": "query",
+          "jsonType": "string",
+          "description": "Text to search for.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "limit",
+          "jsonType": "integer",
+          "description": "Maximum contacts to return.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "contacts_read",
+      "namespace": "contacts",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "ContactsContract",
+      "setupHint": "Grant contacts permission to GAIA Bridge",
+      "description": "Read one contact's full details.",
+      "params": [
+        {
+          "name": "contact_id",
+          "jsonType": "string",
+          "description": "Contact id.",
+          "required": true,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "location_current",
+      "namespace": "location",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "LocationManager",
+      "setupHint": "Grant location permission to GAIA Bridge",
+      "description": "Report the device's current location.",
+      "params": [
+        {
+          "name": "high_accuracy",
+          "jsonType": "boolean",
+          "description": "Request a high-accuracy fix.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "clipboard_read",
+      "namespace": "clipboard",
+      "kind": "read",
+      "worksLocked": false,
+      "backend": "Accessibility (foreground only)",
+      "setupHint": "Turn on Accessibility for GAIA Bridge",
+      "description": "Read the clipboard (requires GAIA to be in the foreground).",
+      "params": []
+    },
+    {
+      "name": "clipboard_write",
+      "namespace": "clipboard",
+      "kind": "write",
+      "worksLocked": false,
+      "backend": "Accessibility (foreground only)",
+      "setupHint": "Turn on Accessibility for GAIA Bridge",
+      "description": "Write text to the clipboard.",
+      "params": [
+        {
+          "name": "text",
+          "jsonType": "string",
+          "description": "Text to place on the clipboard.",
+          "required": true,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "media_sessions",
+      "namespace": "media",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "MediaSessionManager (via notification listener)",
+      "setupHint": "Turn on notification access for GAIA Bridge",
+      "description": "List active media sessions.",
+      "params": []
+    },
+    {
+      "name": "media_control",
+      "namespace": "media",
+      "kind": "write",
+      "worksLocked": true,
+      "backend": "MediaSessionManager (via notification listener)",
+      "setupHint": "Turn on notification access for GAIA Bridge",
+      "description": "Control a media session.",
+      "params": [
+        {
+          "name": "action",
+          "jsonType": "string",
+          "description": "Playback action.",
+          "required": true,
+          "enumValues": [
+            "play",
+            "pause",
+            "next",
+            "previous",
+            "stop"
+          ]
+        },
+        {
+          "name": "session_id",
+          "jsonType": "string",
+          "description": "Media session id (default: active session).",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "settings_get",
+      "namespace": "settings",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "Shizuku settings",
+      "setupHint": "Start Shizuku for GAIA Bridge",
+      "description": "Read an Android settings value through Shizuku.",
+      "params": [
+        {
+          "name": "namespace",
+          "jsonType": "string",
+          "description": "Settings namespace.",
+          "required": true,
+          "enumValues": [
+            "system",
+            "secure",
+            "global"
+          ]
+        },
+        {
+          "name": "key",
+          "jsonType": "string",
+          "description": "Settings key.",
+          "required": true,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "settings_put",
+      "namespace": "settings",
+      "kind": "write",
+      "worksLocked": true,
+      "backend": "Shizuku settings",
+      "setupHint": "Start Shizuku for GAIA Bridge",
+      "description": "Write an Android settings value through Shizuku.",
+      "params": [
+        {
+          "name": "namespace",
+          "jsonType": "string",
+          "description": "Settings namespace.",
+          "required": true,
+          "enumValues": [
+            "system",
+            "secure",
+            "global"
+          ]
+        },
+        {
+          "name": "key",
+          "jsonType": "string",
+          "description": "Settings key.",
+          "required": true,
+          "enumValues": []
+        },
+        {
+          "name": "value",
+          "jsonType": "string",
+          "description": "Value to write.",
+          "required": true,
+          "enumValues": []
+        }
+      ]
+    },
+    {
+      "name": "system_battery",
+      "namespace": "system",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "System services",
+      "setupHint": "",
+      "description": "Report battery level and charging state.",
+      "params": []
+    },
+    {
+      "name": "system_connectivity",
+      "namespace": "system",
+      "kind": "read",
+      "worksLocked": true,
+      "backend": "System services",
+      "setupHint": "",
+      "description": "Report network connectivity and transport.",
+      "params": []
+    },
+    {
+      "name": "system_volume",
+      "namespace": "system",
+      "kind": "write",
+      "worksLocked": true,
+      "backend": "System services",
+      "setupHint": "",
+      "description": "Read or set a volume stream's level.",
+      "params": [
+        {
+          "name": "stream",
+          "jsonType": "string",
+          "description": "Audio stream.",
+          "required": false,
+          "enumValues": [
+            "music",
+            "ring",
+            "alarm",
+            "notification",
+            "call"
+          ]
+        },
+        {
+          "name": "level",
+          "jsonType": "integer",
+          "description": "Level to set; omit to read.",
+          "required": false,
+          "enumValues": []
+        }
+      ]
+    }
+  ],
+  "special": [
+    {
+      "name": "shell",
+      "kind": "write",
+      "worksLocked": true,
+      "description": "Run shell commands on the phone (run_on_device over exec.* frames)."
+    },
+    {
+      "name": "sms.otp",
+      "kind": "read",
+      "worksLocked": true,
+      "description": "Show SMS one-time codes instead of redacting them to [OTP hidden]."
+    }
+  ],
+  "events": [
+    {
+      "key": "events.notification.posted",
+      "eventType": "notification.posted",
+      "kind": "read",
+      "worksLocked": true,
+      "description": "A notification was posted.",
+      "fields": [
+        {
+          "name": "package",
+          "fieldType": "string",
+          "description": "Posting app's package name."
+        },
+        {
+          "name": "app_name",
+          "fieldType": "string",
+          "description": "Posting app's display name."
+        },
+        {
+          "name": "title",
+          "fieldType": "string",
+          "description": "Notification title."
+        },
+        {
+          "name": "text",
+          "fieldType": "string",
+          "description": "Notification body text."
+        },
+        {
+          "name": "key",
+          "fieldType": "string",
+          "description": "Notification key."
+        }
+      ]
+    },
+    {
+      "key": "events.notification.removed",
+      "eventType": "notification.removed",
+      "kind": "read",
+      "worksLocked": true,
+      "description": "A notification was removed.",
+      "fields": [
+        {
+          "name": "package",
+          "fieldType": "string",
+          "description": "App's package name."
+        },
+        {
+          "name": "key",
+          "fieldType": "string",
+          "description": "Notification key."
+        },
+        {
+          "name": "reason",
+          "fieldType": "string",
+          "description": "Why the notification was removed."
+        }
+      ]
+    },
+    {
+      "key": "events.sms.received",
+      "eventType": "sms.received",
+      "kind": "read",
+      "worksLocked": true,
+      "description": "An SMS was received.",
+      "fields": [
+        {
+          "name": "sender",
+          "fieldType": "string",
+          "description": "Sender's phone number."
+        },
+        {
+          "name": "body",
+          "fieldType": "string",
+          "description": "Message body."
+        },
+        {
+          "name": "sim_slot",
+          "fieldType": "integer",
+          "description": "SIM slot the message arrived on."
+        },
+        {
+          "name": "subscription_id",
+          "fieldType": "integer",
+          "description": "SIM subscription id."
+        }
+      ]
+    },
+    {
+      "key": "events.call.incoming",
+      "eventType": "call.incoming",
+      "kind": "read",
+      "worksLocked": true,
+      "description": "An incoming call is ringing.",
+      "fields": [
+        {
+          "name": "phone_number",
+          "fieldType": "string",
+          "description": "Caller's number."
+        },
+        {
+          "name": "call_state",
+          "fieldType": "string",
+          "description": "Call state, e.g. ringing."
+        },
+        {
+          "name": "subscription_id",
+          "fieldType": "integer",
+          "description": "SIM subscription id."
+        }
+      ]
+    },
+    {
+      "key": "events.call.ended",
+      "eventType": "call.ended",
+      "kind": "read",
+      "worksLocked": true,
+      "description": "A call ended.",
+      "fields": [
+        {
+          "name": "phone_number",
+          "fieldType": "string",
+          "description": "The other party's number."
+        },
+        {
+          "name": "call_state",
+          "fieldType": "string",
+          "description": "Final call state, e.g. ended or missed."
+        },
+        {
+          "name": "duration_seconds",
+          "fieldType": "integer",
+          "description": "Call duration in seconds."
+        }
+      ]
+    },
+    {
+      "key": "events.app.foreground",
+      "eventType": "app.foreground",
+      "kind": "read",
+      "worksLocked": true,
+      "description": "A different app came to the foreground.",
+      "fields": [
+        {
+          "name": "package",
+          "fieldType": "string",
+          "description": "Foreground app's package name."
+        },
+        {
+          "name": "app_name",
+          "fieldType": "string",
+          "description": "Foreground app's display name."
+        }
+      ]
+    },
+    {
+      "key": "events.screen.on",
+      "eventType": "screen.on",
+      "kind": "read",
+      "worksLocked": true,
+      "description": "The screen turned on.",
+      "fields": [
+        {
+          "name": "reason",
+          "fieldType": "string",
+          "description": "Why the screen turned on."
+        }
+      ]
+    },
+    {
+      "key": "events.screen.off",
+      "eventType": "screen.off",
+      "kind": "read",
+      "worksLocked": true,
+      "description": "The screen turned off.",
+      "fields": []
+    },
+    {
+      "key": "events.device.unlocked",
+      "eventType": "device.unlocked",
+      "kind": "read",
+      "worksLocked": true,
+      "description": "The device was unlocked.",
+      "fields": []
+    },
+    {
+      "key": "events.download.completed",
+      "eventType": "download.completed",
+      "kind": "read",
+      "worksLocked": true,
+      "description": "A DownloadManager download finished.",
+      "fields": [
+        {
+          "name": "download_id",
+          "fieldType": "integer",
+          "description": "DownloadManager download id."
+        },
+        {
+          "name": "filename",
+          "fieldType": "string",
+          "description": "Saved file name."
+        },
+        {
+          "name": "url",
+          "fieldType": "string",
+          "description": "Source URL."
+        },
+        {
+          "name": "status",
+          "fieldType": "string",
+          "description": "Final download status."
+        },
+        {
+          "name": "reason",
+          "fieldType": "string",
+          "description": "Failure reason, when not successful."
+        }
+      ]
+    },
+    {
+      "key": "events.battery.low",
+      "eventType": "battery.low",
+      "kind": "read",
+      "worksLocked": true,
+      "description": "Battery dropped to a low level.",
+      "fields": [
+        {
+          "name": "level",
+          "fieldType": "integer",
+          "description": "Battery percentage."
+        },
+        {
+          "name": "is_charging",
+          "fieldType": "boolean",
+          "description": "Whether the device is charging."
+        }
+      ]
+    },
+    {
+      "key": "events.connectivity.changed",
+      "eventType": "connectivity.changed",
+      "kind": "read",
+      "worksLocked": true,
+      "description": "The device's network connectivity changed.",
+      "fields": [
+        {
+          "name": "connected",
+          "fieldType": "boolean",
+          "description": "Whether the device has connectivity."
+        },
+        {
+          "name": "transport",
+          "fieldType": "string",
+          "description": "Active transport, e.g. wifi or cellular."
+        },
+        {
+          "name": "reason",
+          "fieldType": "string",
+          "description": "What changed."
+        }
+      ]
+    }
+  ]
+}

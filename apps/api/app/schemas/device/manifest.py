@@ -15,3 +15,6 @@ class DeviceManifestEntry(BaseModel):
     name: str
     platform: str | None
     servers: list[str]
+    # Per-capability readiness reported by an Android device's `hello`; None for
+    # devices that report none (every desktop daemon).
+    capability_status: dict[str, str] | None = None

@@ -245,3 +245,63 @@ async def test_a_connector_whose_session_the_device_ended_opens_a_new_one_on_nex
         assert connector.session_id != lost_session
         assert sent == ["mcp.open", "mcp.close", "mcp.open"]
         await connector.disconnect()
+
+
+@pytest.mark.parametrize(
+    ("platform", "expected"),
+    [
+        ("android", device_bridge.ANDROID_OFFLINE_MESSAGE),
+        ("darwin", device_bridge.DEVICE_OFFLINE_MESSAGE),
+        (None, device_bridge.DEVICE_OFFLINE_MESSAGE),
+    ],
+)
+async def test_connect_offline_message_matches_platform(
+    platform: str | None, expected: str
+) -> None:
+    connector = DeviceConnector(device_id="dev-1", server_key="server-1", platform=platform)
+    with (
+        patch("app.services.mcp.device_connector.redis_cache", MagicMock()),
+        patch("app.services.mcp.device_connector.is_online", AsyncMock(return_value=False)),
+        pytest.raises(DeviceConnectionError) as exc,
+    ):
+        await connector.connect()
+
+    assert str(exc.value) == expected
+
+
+@pytest.mark.regression
+async def test_android_dropped_socket_answers_with_android_disconnect_message() -> None:
+    connector = DeviceConnector(device_id="dev-1", server_key="server-1", platform="android")
+    connector._inbox = asyncio.Queue()
+    write_send, write_recv = anyio.create_memory_object_stream[SessionMessage](4)
+    read_send, read_recv = anyio.create_memory_object_stream[SessionMessage | Exception](4)
+    with patch("app.services.mcp.device_connector.send_down", AsyncMock()):
+        pump = asyncio.create_task(connector._pump_downstream(write_recv))
+        await write_send.send(_request(1))
+        await write_send.aclose()
+        await pump
+    connector._inbox.put_nowait({"t": device_bridge.FRAME_TUNNEL_CLOSED})
+    await asyncio.wait_for(connector._drain_inbox(read_send), timeout=2.0)
+    (failed,) = [message async for message in read_recv]
+    assert isinstance(failed, SessionMessage)
+    assert failed.message.root == JSONRPCError(
+        jsonrpc="2.0",
+        id=1,
+        error=ErrorData(code=CONNECTION_CLOSED, message=device_bridge.ANDROID_DISCONNECTED_MESSAGE),
+    )
+
+
+@pytest.mark.regression
+async def test_android_offline_device_is_woken_before_failing() -> None:
+    connector = DeviceConnector(device_id="dev-1", server_key="server-1", platform="android")
+    with (
+        patch("app.services.mcp.device_connector.redis_cache", MagicMock()),
+        patch("app.services.mcp.device_connector.is_online", AsyncMock(return_value=False)),
+        patch(
+            "app.services.mcp.device_connector.wake_and_wait", AsyncMock(return_value=False)
+        ) as wake,
+        pytest.raises(DeviceConnectionError),
+    ):
+        await connector.connect()
+
+    wake.assert_awaited_once_with("dev-1", platform="android")

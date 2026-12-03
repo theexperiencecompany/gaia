@@ -3257,6 +3257,72 @@
       }
     },
     {
+      "event": "device:capability_granted",
+      "class": "DeviceCapabilityGranted",
+      "owner": "server",
+      "domain": "device",
+      "description": "A user granted one capability on one paired device.",
+      "previous_names": [],
+      "budget_per_user_day": 200,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user granted one capability on one paired device.",
+        "properties": {
+          "capability": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Capability",
+            "type": "string"
+          },
+          "platform": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Platform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "capability",
+          "platform"
+        ],
+        "title": "DeviceCapabilityGranted",
+        "type": "object"
+      }
+    },
+    {
+      "event": "device:capability_revoked",
+      "class": "DeviceCapabilityRevoked",
+      "owner": "server",
+      "domain": "device",
+      "description": "A user revoked one capability on one paired device.",
+      "previous_names": [],
+      "budget_per_user_day": 200,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user revoked one capability on one paired device.",
+        "properties": {
+          "capability": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Capability",
+            "type": "string"
+          },
+          "platform": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Platform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "capability",
+          "platform"
+        ],
+        "title": "DeviceCapabilityRevoked",
+        "type": "object"
+      }
+    },
+    {
       "event": "device:revoked",
       "class": "DeviceRevoked",
       "owner": "server",

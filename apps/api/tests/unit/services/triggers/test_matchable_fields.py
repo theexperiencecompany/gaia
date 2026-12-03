@@ -17,8 +17,10 @@ from app.models.trigger_subscription_models import (
     MatchableFieldType,
     MatchableTrigger,
 )
-from app.services.triggers import matchable_fields as mf
+from app.services.triggers import get_handler_by_name, matchable_fields as mf
 from app.services.triggers.matchable_fields import MATCHABLE_TRIGGERS, get_matchable_trigger
+from app.services.triggers.scope_catalog import TRIGGER_CONFIG_CLASSES
+from shared.py.device.capabilities import ANDROID_EVENT_TYPES, EVENT_CAPABILITIES
 
 pytestmark = pytest.mark.unit
 
@@ -28,8 +30,8 @@ class _DummyPayload(BaseModel):
 
 
 def _offered_trigger_names() -> set[str]:
-    """Every GAIA-facing trigger name the workflow catalog publishes."""
-    return {
+    """Every GAIA-facing trigger name: the workflow catalog's, and one per phone event."""
+    return set(ANDROID_EVENT_TYPES) | {
         trigger.workflow_trigger_schema.slug
         for integration in OAUTH_INTEGRATIONS
         for trigger in integration.associated_triggers
@@ -288,3 +290,23 @@ class TestFactoryHelpers:
             ),
         ]
         assert dict(entry.excluded) == {"data": mf._NESTED_BLOB}
+
+
+class TestDeviceTriggers:
+    def test_every_phone_event_has_a_config_class_and_a_handler(self) -> None:
+        for event_type in ANDROID_EVENT_TYPES:
+            assert event_type in TRIGGER_CONFIG_CLASSES, event_type
+            handler = get_handler_by_name(event_type)
+            assert handler is not None and handler.registers_instances is False
+
+    @pytest.mark.parametrize("event", list(EVENT_CAPABILITIES.values()), ids=lambda e: e.event_type)
+    def test_the_matchable_fields_are_the_catalogs_event_fields(self, event) -> None:
+        entry = MATCHABLE_TRIGGERS[event.event_type]
+        assert entry.field_names == tuple(spec.name for spec in event.fields)
+
+    def test_a_subscription_can_filter_an_sms_on_its_sender(self) -> None:
+        entry = get_matchable_trigger("sms.received")
+        assert entry is not None
+        sender = entry.field("sender")
+        assert sender is not None and sender.type is MatchableFieldType.STRING
+        assert entry.title_field == "sender"

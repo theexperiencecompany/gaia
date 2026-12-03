@@ -24,6 +24,8 @@ class DispatchErrorKind(StrEnum):
     # The tool did not return within the host's bound. Its own outcome is
     # unknown, so this is the one failure a retry can duplicate.
     TIMEOUT = "timeout"
+    # A device tool whose capability the user has not granted on that device.
+    CAPABILITY_NOT_GRANTED = "capability_not_granted"
 
 
 class DispatchError(BaseModel):

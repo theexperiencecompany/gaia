@@ -3,16 +3,20 @@
 // differs from what is committed, which catches a missed `mise <task>`.
 // `--write` regenerates without the diff, and is what each mise task runs.
 // Reached through `checks.mjs api-schema | analytics-catalog |
-// cli-config-schema | deploy-templates | link-constants |
-// openui-prompts`; never run directly.
+// cli-config-schema | deploy-templates | device-protocol |
+// device-capabilities | link-constants | openui-prompts`; never run directly.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 export const OPENAPI_JSON = "apps/api/openapi.json";
 const GENERATED_TYPES = "libs/shared/ts/src/api/generated/schema.d.ts";
 const ANALYTICS_GENERATED_DIR = "libs/shared/ts/src/analytics/generated";
 const CLI_CONFIG_SCHEMA = "packages/cli/src/lib/api-config-schema.generated.json";
+const DEVICE_PROTOCOL_JSON =
+  "apps/android-bridge/core/src/main/resources/device-protocol.generated.json";
+const DEVICE_CAPABILITIES_JSON =
+  "apps/android-bridge/core/src/main/resources/device-capabilities.generated.json";
 const LINK_CONSTANTS = [
   "apps/usercontent-worker/src/link-constants.generated.json",
   "packages/cli/src/lib/link-constants.generated.json",
@@ -209,6 +213,36 @@ export function cmdLinkConstants(argv) {
     drift:
       "The web's, Worker's or CLI's link constants drifted from the API — run `mise links:constants` and commit",
     ok: "The web, Worker, CLI and Caddyfile link constants match the API.",
+  });
+}
+
+export function cmdDeviceProtocol(argv) {
+  const json = execFileSync(
+    "uv",
+    ["run", "--frozen", "python", "-m", "scripts.dump_device_protocol"],
+    { cwd: "apps/api", encoding: "utf8", env: QUIET_ENV },
+  );
+  mkdirSync(dirname(DEVICE_PROTOCOL_JSON), { recursive: true });
+  writeFileSync(DEVICE_PROTOCOL_JSON, json);
+  failOnDrift(argv, [DEVICE_PROTOCOL_JSON], {
+    drift:
+      "The Android bridge device-protocol constants drifted from the API — run `mise android:protocol` and commit",
+    ok: "The Android bridge device-protocol constants match the API.",
+  });
+}
+
+export function cmdDeviceCapabilities(argv) {
+  const json = execFileSync(
+    "uv",
+    ["run", "--frozen", "python", "-m", "scripts.dump_device_capabilities"],
+    { cwd: "apps/api", encoding: "utf8", env: QUIET_ENV },
+  );
+  mkdirSync(dirname(DEVICE_CAPABILITIES_JSON), { recursive: true });
+  writeFileSync(DEVICE_CAPABILITIES_JSON, json);
+  failOnDrift(argv, [DEVICE_CAPABILITIES_JSON], {
+    drift:
+      "The Android bridge capability catalog drifted from libs/shared/py/device — run `mise android:capabilities` and commit",
+    ok: "The Android bridge capability catalog matches the shared catalog.",
   });
 }
 

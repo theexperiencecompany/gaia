@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal, TypedDict
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.common import ResponseModel
 
@@ -62,6 +62,10 @@ class DeviceResponse(BaseModel):
     last_seen_at: datetime | None
     created_at: datetime
     servers: list[DeviceServerResponse]
+    # The phone-reported readiness of each capability (`ready` or `needs_setup:<reason>`).
+    capability_status: dict[str, str] | None = None
+    # The capability keys the user has granted on this device (default deny).
+    grants: list[str] = Field(default_factory=list)
 
 
 class DeviceListResponse(BaseModel):
@@ -70,11 +74,48 @@ class DeviceListResponse(BaseModel):
     devices: list[DeviceResponse]
 
 
+class CapabilityCatalogItemResponse(BaseModel):
+    """One grantable capability: an Android MCP tool, a special grant, or an event."""
+
+    key: str
+    category: Literal["tool", "special", "event"]
+    namespace: str
+    kind: Literal["read", "write"]
+    works_locked: bool
+    backend: str
+    setup_hint: str
+    description: str
+
+
+class CapabilityCatalogResponse(BaseModel):
+    """The full capability catalog the Devices settings UI renders."""
+
+    version: int
+    items: list[CapabilityCatalogItemResponse]
+    # Screenshots are not redacted; this spells out the OTP risk next to the grants.
+    otp_screenshot_note: str
+
+
+class DeviceGrantMutationResponse(BaseModel):
+    """The device's grants after a grant or revoke."""
+
+    device_id: str
+    capability: str
+    granted: bool
+    grants: list[str]
+
+
 class RegisterServerResponse(BaseModel):
     """Result of registering a device's MCP server."""
 
     integration_id: str
     server_key: str
+
+
+class WakeTokenResponse(BaseModel):
+    """Result of registering (or removing) a device's recovery-wake token."""
+
+    registered: bool
 
 
 class DeregisterServerResponse(BaseModel):

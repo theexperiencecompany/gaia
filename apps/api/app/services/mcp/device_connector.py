@@ -22,7 +22,6 @@ from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStre
 from mcp_use.client.connectors.base import BaseConnector
 
 from app.constants.device_bridge import (
-    DEVICE_DISCONNECTED_MESSAGE,
     FRAME_MCP_CLOSE,
     FRAME_MCP_ERROR,
     FRAME_MCP_MSG,
@@ -31,11 +30,14 @@ from app.constants.device_bridge import (
     FRAME_TUNNEL_CLOSED,
     MCP_SESSION_CALL_TIMEOUT_SECONDS,
     MCP_SESSION_OPEN_TIMEOUT_SECONDS,
+    device_disconnected_message,
+    device_offline_message,
 )
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.services.device.bridge import POD_ID, BridgeFrame, is_online, send_down
 from app.services.device.up_listener import register_up_session, unregister_up_session
+from app.services.device.wake import wake_and_wait
 from mcp import ClientSession
 from mcp.shared.message import SessionMessage
 from mcp.types import (
@@ -57,13 +59,14 @@ class DeviceConnectionError(RuntimeError):
 class DeviceConnector(BaseConnector):
     """MCP connector that tunnels a session to a local server on a paired device."""
 
-    def __init__(self, device_id: str, server_key: str) -> None:
+    def __init__(self, device_id: str, server_key: str, *, platform: str | None = None) -> None:
         super().__init__()
         # Re-annotate the base's attribute so mypy has a concrete type for it
         # (mcp_use ships no stubs, so BaseConnector's attributes read as Any).
         self.client_session: ClientSession | None = None
         self.device_id = device_id
         self.server_key = server_key
+        self.platform = platform
         self.session_id = uuid.uuid4().hex
         # Set when the device side ended the session; the next call reconnects instead of reusing it.
         # No mutate: is_connected reads it only once a session exists, and connect() resets it.
@@ -101,10 +104,10 @@ class DeviceConnector(BaseConnector):
         self.session_id = uuid.uuid4().hex
         if not redis_cache.redis:
             raise DeviceConnectionError("Device bridge unavailable (no Redis connection)")
-        if not await is_online(self.device_id):
-            raise DeviceConnectionError(
-                "Your device is offline. Run `gaia bridge up` on that machine and try again."
-            )
+        if not await is_online(self.device_id) and not await wake_and_wait(
+            self.device_id, platform=self.platform
+        ):
+            raise DeviceConnectionError(device_offline_message(self.platform))
 
         loop = asyncio.get_running_loop()
         self._opened = loop.create_future()
@@ -179,7 +182,7 @@ class DeviceConnector(BaseConnector):
                     self._resolve_open(None)
                 elif frame_type in (FRAME_MCP_ERROR, FRAME_TUNNEL_CLOSED):
                     reason = (
-                        DEVICE_DISCONNECTED_MESSAGE
+                        device_disconnected_message(self.platform)
                         if frame_type == FRAME_TUNNEL_CLOSED
                         else frame.get("error") or "device MCP error"
                     )

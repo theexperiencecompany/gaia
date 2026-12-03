@@ -13,6 +13,8 @@ import {
   cmdApiSchema,
   cmdCliConfigSchema,
   cmdDeployTemplates,
+  cmdDeviceCapabilities,
+  cmdDeviceProtocol,
   cmdLinkConstants,
   cmdOpenuiPrompts,
 } from "./generated-artifacts.mjs";
@@ -977,6 +979,8 @@ function usage() {
       "  analytics-catalog [--write]            regenerate the analytics catalog JSON + TS event types, fail on drift",
       "  cli-config-schema [--write]            regenerate the CLI's vendored config schema, fail on drift",
       "  deploy-templates [--write]             regenerate the Coolify/Render templates from the compose file, fail on drift",
+      "  device-protocol [--write]              regenerate Android bridge device-protocol constants, fail on drift",
+      "  device-capabilities [--write]          regenerate Android bridge capability catalog, fail on drift",
       "  link-constants [--write]               regenerate the Worker's and CLI's link constants, check the Caddyfile, fail on drift",
       "  openui-prompts [--write]               regenerate the comms and artifact OpenUI prompts, fail on drift",
       "  doc-comments                           no narrating / restating JSDoc, comment runs, or in-body banners",
@@ -1078,6 +1082,12 @@ function cmdFrameworkPair() {
       break;
     case "deploy-templates":
       cmdDeployTemplates(rest);
+      break;
+    case "device-protocol":
+      cmdDeviceProtocol(rest);
+      break;
+    case "device-capabilities":
+      cmdDeviceCapabilities(rest);
       break;
     case "link-constants":
       cmdLinkConstants(rest);

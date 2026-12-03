@@ -566,6 +566,17 @@ jobs:
         with:
           go-version-file: tools/gaia-connect/go.mod
           cache-dependency-path: tools/gaia-connect/go.sum
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'android-bridge:check')
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: ${{ !startsWith(runner.name, 'gaia-home-') && 'gradle' || '' }}
+          cache-dependency-path: |
+            apps/android-bridge/*.gradle.kts
+            apps/android-bridge/core/*.gradle.kts
+            apps/android-bridge/gradle/libs.versions.toml
+            apps/android-bridge/gradle/wrapper/gradle-wrapper.properties
       - name: Install vulture for dead-code
         if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'ci:dead-code')
         run: uv tool install vulture

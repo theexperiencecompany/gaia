@@ -15,7 +15,6 @@ import uuid
 from pydantic import BaseModel
 
 from app.constants.device_bridge import (
-    DEVICE_DISCONNECTED_MESSAGE,
     DEVICE_EXEC_MAX_OUTPUT_BYTES,
     DEVICE_EXEC_TIMEOUT_SECONDS,
     FRAME_EXEC_EXIT,
@@ -23,10 +22,13 @@ from app.constants.device_bridge import (
     FRAME_EXEC_STDERR,
     FRAME_EXEC_STDOUT,
     FRAME_TUNNEL_CLOSED,
+    device_disconnected_message,
+    device_offline_message,
 )
 from app.db.redis import redis_cache
 from app.services.device.bridge import POD_ID, BridgeFrame, is_online, send_down
 from app.services.device.up_listener import register_up_session, unregister_up_session
+from app.services.device.wake import wake_and_wait
 
 # The device kills the process at DEVICE_EXEC_TIMEOUT_SECONDS and sends EXEC_EXIT;
 # wait a little longer here so that terminal frame wins over our own timeout.
@@ -47,15 +49,13 @@ class DeviceExecResult(BaseModel):
 
 
 async def run_device_command(
-    device_id: str, command: str, cwd: str | None = None
+    device_id: str, command: str, cwd: str | None = None, *, platform: str | None = None
 ) -> DeviceExecResult:
     """Send command to the device and collect its output until it exits."""
     if not redis_cache.redis:
         raise DeviceExecError("Device bridge unavailable (no Redis connection)")
-    if not await is_online(device_id):
-        raise DeviceExecError(
-            "Your device is offline. Run `gaia bridge up` on that machine and try again."
-        )
+    if not await is_online(device_id) and not await wake_and_wait(device_id, platform=platform):
+        raise DeviceExecError(device_offline_message(platform))
 
     sid = uuid.uuid4().hex
     inbox = register_up_session(sid)
@@ -87,7 +87,7 @@ async def run_device_command(
                 code = frame.get("code")
                 return int(code) if isinstance(code, (int, float)) else -1
             elif frame_type == FRAME_TUNNEL_CLOSED:
-                raise DeviceExecError(DEVICE_DISCONNECTED_MESSAGE)
+                raise DeviceExecError(device_disconnected_message(platform))
 
     try:
         await send_down(

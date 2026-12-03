@@ -115,6 +115,10 @@ class Settings(BrowserHostSettings):
     # The bots' HMAC key for hashed platform ids in logs; the same value here
     # makes the API's user_hash join the bots'. Unset falls back like the bots.
     BOT_LOG_HASH_SECRET: str | None = None
+    # Firebase service-account JSON (the file's contents, not a path) used to
+    # send FCM data messages that wake an offline Android bridge app. Unset
+    # disables recovery wake: calls to a sleeping phone fail as unreachable.
+    FIREBASE_SERVICE_ACCOUNT_JSON: str | None = None
 
     # ----------------------------------------------
     # Database Connections

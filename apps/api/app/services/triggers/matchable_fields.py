@@ -15,6 +15,7 @@ nested value is itself a typed model.
 
 from collections.abc import Mapping
 from types import MappingProxyType
+from typing import Final
 
 from app.constants.triggers import GMAIL_EMAIL_SENT_TRIGGER_NAME, GMAIL_NEW_MESSAGE_TRIGGER_NAME
 from app.models.composio_schemas import (
@@ -42,11 +43,13 @@ from app.models.composio_schemas import (
     SlackReceiveMessagePayload,
     TodoistNewTaskCreatedPayload,
 )
+from app.models.device_event_schemas import DEVICE_EVENT_PAYLOADS
 from app.models.trigger_subscription_models import (
     MatchableField,
     MatchableFieldType,
     MatchableTrigger,
 )
+from shared.py.device.capabilities import EVENT_CAPABILITIES, EventCapability, JsonScalarType
 
 _NESTED_BLOB = "Free-form nested object; its inner shape is not verified upstream."
 _OBJECT_LIST = "List of nested objects; no matching operator applies."
@@ -190,8 +193,84 @@ def _google_doc(payload_model: type, document_description: str) -> MatchableTrig
     )
 
 
+_DEVICE_FIELD_TYPES: Final[Mapping[JsonScalarType, MatchableFieldType]] = MappingProxyType(
+    {"string": _STRING, "integer": _INTEGER, "number": _NUMBER, "boolean": _BOOLEAN}
+)
+
+# Format hints shown to the model, by field name; a name two events share and give
+# different values (reason) is keyed by the event as well.
+_DEVICE_FIELD_EXAMPLES: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "package": "com.whatsapp",
+        "app_name": "WhatsApp",
+        "title": "Alice",
+        "text": "Are we still on for 7?",
+        "key": "0|com.whatsapp|1|null|10123",
+        "sender": "+14155550100",
+        "body": "Your package has been delivered",
+        "sim_slot": "0",
+        "subscription_id": "1",
+        "phone_number": "+14155550100",
+        "call_state": "ringing",
+        "duration_seconds": "42",
+        "download_id": "1042",
+        "filename": "invoice.pdf",
+        "url": "https://example.com/invoice.pdf",
+        "status": "successful",
+        "level": "15",
+        "is_charging": "false",
+        "connected": "true",
+        "transport": "wifi",
+    }
+)
+_DEVICE_REASON_EXAMPLES: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "notification.removed": "click",
+        "screen.on": "user_present",
+        "download.completed": "insufficient_space",
+        "connectivity.changed": "network_lost",
+    }
+)
+
+# The field that names one event to the user in a skipped-run line; none for an event with no text.
+_DEVICE_TITLE_FIELDS: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "notification.posted": "title",
+        "sms.received": "sender",
+        "call.incoming": "phone_number",
+        "call.ended": "phone_number",
+        "app.foreground": "app_name",
+        "download.completed": "filename",
+    }
+)
+
+
+def _device_example(event_type: str, field_name: str) -> str:
+    if field_name == "reason":
+        return _DEVICE_REASON_EXAMPLES[event_type]
+    return _DEVICE_FIELD_EXAMPLES[field_name]
+
+
+def _device_trigger(event: EventCapability) -> MatchableTrigger:
+    """Make a phone event's catalog entry from the capability catalog, which owns its fields."""
+    return MatchableTrigger(
+        payload_model=DEVICE_EVENT_PAYLOADS[event.event_type],
+        title_field=_DEVICE_TITLE_FIELDS.get(event.event_type),
+        fields=tuple(
+            _f(
+                spec.name,
+                _DEVICE_FIELD_TYPES[spec.field_type],
+                spec.description,
+                _device_example(event.event_type, spec.name),
+            )
+            for spec in event.fields
+        ),
+    )
+
+
 MATCHABLE_TRIGGERS: Mapping[str, MatchableTrigger] = MappingProxyType(
     {
+        **{event.event_type: _device_trigger(event) for event in EVENT_CAPABILITIES.values()},
         # Gmail — the inbox and poll triggers deliver the same payload.
         GMAIL_NEW_MESSAGE_TRIGGER_NAME: _GMAIL_NEW_MESSAGE,
         "gmail_poll_inbox": _GMAIL_NEW_MESSAGE,

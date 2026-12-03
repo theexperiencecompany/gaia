@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlparse
 
 from cryptography.fernet import Fernet
 import httpx
-from langchain_core.tools import BaseTool
+from langchain_core.tools import BaseTool, StructuredTool, ToolException
 from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
 from mcp.types import (
     CallToolResult,
@@ -814,6 +814,7 @@ class TestMCPClientBuildDeviceClient:
         client = MCPClient(user_id=USER_ID)
         own_device = MagicMock(spec=Device)
         own_device.user_id = USER_ID
+        own_device.platform = "darwin"
 
         mock_session = AsyncMock()
         with (
@@ -829,7 +830,7 @@ class TestMCPClientBuildDeviceClient:
         ):
             result = await client._build_device_client(INTEGRATION_ID, self._device_config())
 
-            mock_connector_cls.assert_called_once_with("dev-123", "filesystem")
+            mock_connector_cls.assert_called_once_with("dev-123", "filesystem", platform="darwin")
             mock_session_cls.assert_called_once()
             mock_session.initialize.assert_awaited_once()
             assert result.sessions[INTEGRATION_ID] is mock_session
@@ -7574,3 +7575,187 @@ async def test_a_tool_owner_lookup_without_an_mcp_client_logs_the_tool_and_finds
         tool_name="posthog_search",
         error_type="ConnectionError",
     )
+
+
+_DEVICE_ID = "dev-123"
+_GRANTS_TABLE = "app.services.device.grants.list_grants_for_devices"
+
+
+def _grants(*held: str) -> AsyncMock:
+    """Patch the one table read every grant check goes through to hold these grants."""
+    return AsyncMock(return_value={_DEVICE_ID: set(held)})
+
+
+def _device_tool(name: str, reply: str = "ok") -> StructuredTool:
+    async def _call() -> str:
+        return reply
+
+    return StructuredTool.from_function(coroutine=_call, name=name, description=f"{name} tool")
+
+
+@pytest.mark.usefixtures("core_tool_registry")
+class TestDeviceToolGrants:
+    """Default-deny at the MCPClient: a device tool the user has not granted is absent and uncallable."""
+
+    @pytest.fixture(autouse=True)
+    def _connectable(self) -> Iterator[None]:
+        resolved = MagicMock()
+        resolved.mcp_config = _make_mcp_config(
+            server_url=f"device://{_DEVICE_ID}/android", transport="device"
+        )
+        resolved.source = "custom"
+        resolved.name = "Phone"
+        with (
+            patch(
+                "app.services.mcp.mcp_client.IntegrationResolver.resolve",
+                new=AsyncMock(return_value=resolved),
+            ),
+            patch("app.services.mcp.mcp_client.MCPClient._record_connection", new=AsyncMock()),
+            patch(
+                "app.services.mcp.mcp_client.integration_repository.get_tools",
+                new=AsyncMock(return_value=[]),
+            ),
+            patch("app.services.mcp.mcp_client.auto_grant_new_device_tools", new=AsyncMock()),
+        ):
+            yield
+
+    async def _connect(
+        self, client: MCPClient, tools: list[StructuredTool], grants: set[str]
+    ) -> list[BaseTool]:
+        with (
+            patch(_GRANTS_TABLE, new=_grants(*grants)),
+            patch.object(client, "_open_session", new=AsyncMock(return_value=MagicMock())),
+            patch.object(client, "_convert_tools_safe", new=AsyncMock(return_value=tools)),
+        ):
+            return await client._do_connect(INTEGRATION_ID)
+
+    async def test_nothing_is_listed_by_default(self):
+        client = MCPClient(user_id=USER_ID)
+
+        result = await self._connect(
+            client, [_device_tool("sms_read"), _device_tool("screen_capture")], set()
+        )
+
+        assert result == []
+        assert client._tools[INTEGRATION_ID] == []
+
+    async def test_only_granted_tools_are_listed(self):
+        client = MCPClient(user_id=USER_ID)
+
+        result = await self._connect(
+            client, [_device_tool("sms_read"), _device_tool("screen_capture")], {"sms_read"}
+        )
+
+        assert [t.name for t in result] == ["sms_read"]
+        assert client.find_integration("sms_read") == INTEGRATION_ID
+        assert client.find_integration("screen_capture") is None
+
+    async def test_a_grant_change_takes_effect_on_the_next_lookup(self):
+        client = MCPClient(user_id=USER_ID)
+        await self._connect(client, [_device_tool("sms_read")], set())
+
+        with (
+            patch(_GRANTS_TABLE, new=_grants("sms_read")),
+            patch.object(client, "_safe_close_client", new=AsyncMock()),
+            patch.object(client, "_connected_in_db", new=AsyncMock(return_value=True)),
+            patch.object(client, "connect", new=AsyncMock(return_value=["reconnected"])) as connect,
+        ):
+            result = await client.ensure_connected(INTEGRATION_ID)
+
+        assert result == ["reconnected"]
+        connect.assert_awaited_once_with(INTEGRATION_ID)
+
+    async def test_a_listed_tool_refuses_to_run_once_its_grant_is_revoked(self):
+        client = MCPClient(user_id=USER_ID)
+        (tool,) = await self._connect(client, [_device_tool("sms_read")], {"sms_read"})
+
+        with patch(_GRANTS_TABLE, new=_grants()):
+            with pytest.raises(ToolException, match="Settings > Devices"):
+                await tool.ainvoke({})
+
+    async def test_results_are_redacted_without_the_otp_grant(self):
+        client = MCPClient(user_id=USER_ID)
+        (tool,) = await self._connect(
+            client,
+            [_device_tool("sms_read", reply="Your verification code is 482913")],
+            {"sms_read"},
+        )
+
+        with patch(_GRANTS_TABLE, new=_grants("sms_read")):
+            redacted = await tool.ainvoke({})
+        with patch(_GRANTS_TABLE, new=_grants("sms_read", "sms.otp")):
+            allowed = await tool.ainvoke({})
+
+        assert "482913" not in redacted
+        assert "[OTP hidden]" in redacted
+        assert "482913" in allowed
+
+    async def _connect_with_stored(
+        self, client: MCPClient, tools: list[StructuredTool], stored: list[str]
+    ) -> tuple[list[BaseTool], set[str], AsyncMock]:
+        """Connect with a stateful grant table; return the listed tools, the final grants and the auto-grant call."""
+        table: set[str] = set()
+
+        async def _read(_ids: list[str]) -> dict[str, set[str]]:
+            return {_DEVICE_ID: set(table)}
+
+        async def _auto_grant(_user_id: str, _device_id: str, names: set[str]) -> None:
+            table.update(names)
+
+        auto_grant = AsyncMock(side_effect=_auto_grant)
+        with (
+            patch(_GRANTS_TABLE, new=_read),
+            patch("app.services.mcp.mcp_client.auto_grant_new_device_tools", new=auto_grant),
+            patch(
+                "app.services.mcp.mcp_client.integration_repository.get_tools",
+                new=AsyncMock(return_value=[StoredIntegrationTool(name=n) for n in stored]),
+            ),
+            patch.object(client, "_open_session", new=AsyncMock(return_value=MagicMock())),
+            patch.object(client, "_convert_tools_safe", new=AsyncMock(return_value=tools)),
+        ):
+            result = await client._do_connect(INTEGRATION_ID)
+        return result, table, auto_grant
+
+    async def test_a_tool_first_seen_on_the_device_is_granted_and_listed(self):
+        client = MCPClient(user_id=USER_ID)
+
+        result, table, _ = await self._connect_with_stored(
+            client, [_device_tool("read_file"), _device_tool("ls")], stored=["read_file"]
+        )
+
+        assert table == {"ls"}
+        assert [t.name for t in result] == ["ls"]
+
+    async def test_a_previously_stored_tool_the_user_revoked_stays_hidden(self):
+        client = MCPClient(user_id=USER_ID)
+
+        result, table, auto_grant = await self._connect_with_stored(
+            client, [_device_tool("read_file")], stored=["read_file"]
+        )
+
+        assert result == []
+        assert table == set()
+        auto_grant.assert_not_awaited()
+
+    async def test_a_non_device_mcp_is_not_filtered(self):
+        client = MCPClient(user_id=USER_ID)
+        resolved = MagicMock()
+        resolved.mcp_config = _make_mcp_config()
+        resolved.source = "platform"
+        resolved.name = "Docs"
+        grants = _grants()
+        with (
+            patch(
+                "app.services.mcp.mcp_client.IntegrationResolver.resolve",
+                new=AsyncMock(return_value=resolved),
+            ),
+            patch(_GRANTS_TABLE, new=grants),
+            patch.object(client, "_open_session", new=AsyncMock(return_value=MagicMock())),
+            patch.object(
+                client, "_convert_tools_safe", new=AsyncMock(return_value=[_device_tool("search")])
+            ),
+        ):
+            result = await client._do_connect(INTEGRATION_ID)
+
+        assert [t.name for t in result] == ["search"]
+        grants.assert_not_awaited()

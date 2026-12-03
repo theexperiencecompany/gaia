@@ -15,9 +15,9 @@ from typing import Final, TypedDict
 import uuid
 
 from app.constants.device_bridge import (
+    DESKTOP_LIVENESS,
     DEVICE_DOWN_CHANNEL_PREFIX,
     DEVICE_PRESENCE_PREFIX,
-    DEVICE_PRESENCE_TTL_SECONDS,
     DEVICE_REVOKE_CHANNEL,
     DEVICE_UP_POD_CHANNEL_PREFIX,
 )
@@ -43,6 +43,10 @@ class BridgeFrame(TypedDict, total=False):
     key: str
     command: str
     cwd: str | None
+    id: object
+    type: object
+    occurred_at: object
+    types: object
 
 
 # Unique per process. Stamped into a device's presence key so teardown can tell
@@ -71,11 +75,11 @@ def _presence_key(device_id: str) -> str:
     return f"{DEVICE_PRESENCE_PREFIX}{device_id}"
 
 
-async def mark_online(device_id: str) -> None:
+async def mark_online(device_id: str, ttl: int = DESKTOP_LIVENESS.presence_ttl) -> None:
     """Refresh the device's presence key (TTL heartbeat), stamped with this pod's id."""
     if not redis_cache.redis:
         return
-    await redis_cache.redis.set(_presence_key(device_id), POD_ID, ex=DEVICE_PRESENCE_TTL_SECONDS)
+    await redis_cache.redis.set(_presence_key(device_id), POD_ID, ex=ttl)
 
 
 async def mark_offline(device_id: str) -> None:

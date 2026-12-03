@@ -520,6 +520,14 @@ run = "node scripts/ci/checks.mjs cli-config-schema --write"
 description = "Regenerate the web's link-constants.generated.ts and the usercontent Worker's and CLI's link-constants.generated.json from the API's link constants, access order and page copy, and check the self-host Caddyfile spells the same routes — CI's link-constants check fails when they drift"
 run = "node scripts/ci/checks.mjs link-constants --write"
 
+[tasks."android:protocol"]
+description = "Regenerate apps/android-bridge/core/src/main/resources/device-protocol.generated.json from apps/api/app/constants/device_bridge.py — CI's device-protocol check fails when it drifts"
+run = "node scripts/ci/checks.mjs device-protocol --write"
+
+[tasks."android:capabilities"]
+description = "Regenerate apps/android-bridge/core/src/main/resources/device-capabilities.generated.json from libs/shared/py/device/capabilities.py — CI's device-capabilities check fails when it drifts"
+run = "node scripts/ci/checks.mjs device-capabilities --write"
+
 [tasks."openui:prompts"]
 description = "Regenerate the comms OpenUI prompt (apps/api/app/agents/prompts/openui_generated.txt) and the artifact model's per-kind prompts (apps/api/app/agents/prompts/artifacts/) from the component libraries — CI's openui-prompts check fails when they drift"
 run = "node scripts/ci/checks.mjs openui-prompts --write"

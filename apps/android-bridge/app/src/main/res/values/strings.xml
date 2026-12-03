@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GAIA Bridge</string>
+    <string name="tile_label">GAIA Bridge</string>
+    <string name="channel_bridge_name">Bridge connection</string>
+    <string name="channel_bridge_description">Keeps this phone reachable by GAIA while you have it switched on.</string>
+    <string name="notification_title">GAIA Bridge is on</string>
+    <string name="notification_text">Your phone is reachable by GAIA.</string>
+    <string name="notification_text_disconnected">Reconnecting to GAIA…</string>
+    <string name="notification_stop">Turn off</string>
+</resources>

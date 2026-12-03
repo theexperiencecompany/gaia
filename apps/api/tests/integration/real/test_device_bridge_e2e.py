@@ -39,6 +39,7 @@ import websockets
 from app.api.v1.middleware.agent_auth import create_agent_token
 from app.config.settings import settings
 from app.constants import device_bridge
+from app.constants.integrations import EVENT_ACCOUNT_ID_KEY
 from app.services.integrations import custom_crud
 from app.services.mcp.device_connector import DeviceConnector
 from app.services.mcp.device_exec import DeviceExecError, run_device_command
@@ -897,33 +898,39 @@ class TestRefreshTokenReuseDetection:
             await anon.aclose()
 
 
+async def pair_and_exchange(live_api_server, owner_id: str, platform: str) -> tuple[str, str]:
+    """Pair a device for owner_id the way a daemon does; return its access token and device id."""
+    owner = _client(live_api_server.url, owner_id)
+    anon = _client(live_api_server.url)
+    try:
+        start = await anon.post(
+            "/api/v1/device/pair/start",
+            json={"name": "socket-auth", "platform": platform, "daemon_version": "0.0.0"},
+        )
+        approve = await owner.post(
+            "/api/v1/device/pair/approve", json={"user_code": start.json()["user_code"]}
+        )
+        assert approve.status_code == 200, approve.text
+        poll = await anon.post(
+            "/api/v1/device/pair/poll", json={"device_code": start.json()["device_code"]}
+        )
+        exchange = await anon.post(
+            "/api/v1/device/token", json={"refresh_token": poll.json()["refresh_token"]}
+        )
+        assert exchange.status_code == 200, exchange.text
+        access_token: str = exchange.json()["access_token"]
+        return access_token, read_jwt(access_token)[1]["device_id"]
+    finally:
+        await owner.aclose()
+        await anon.aclose()
+
+
 class TestDeviceSocketAuth:
     """The device JWT a paired daemon gets from /device/token opens the live socket; nothing else does."""
 
     async def _pair_and_exchange(self, live_api_server, make_user) -> str:
-        owner = _client(live_api_server.url, await make_user())
-        anon = _client(live_api_server.url)
-        try:
-            start = await anon.post(
-                "/api/v1/device/pair/start",
-                json={"name": "socket-auth", "platform": "test", "daemon_version": "0.0.0"},
-            )
-            approve = await owner.post(
-                "/api/v1/device/pair/approve", json={"user_code": start.json()["user_code"]}
-            )
-            assert approve.status_code == 200, approve.text
-            poll = await anon.post(
-                "/api/v1/device/pair/poll", json={"device_code": start.json()["device_code"]}
-            )
-            exchange = await anon.post(
-                "/api/v1/device/token", json={"refresh_token": poll.json()["refresh_token"]}
-            )
-            assert exchange.status_code == 200, exchange.text
-            access_token: str = exchange.json()["access_token"]
-            return access_token
-        finally:
-            await owner.aclose()
-            await anon.aclose()
+        access_token, _ = await pair_and_exchange(live_api_server, await make_user(), "test")
+        return access_token
 
     async def _dial(self, live_api_server, token: str) -> int:
         """Open the device socket the way the daemon does; return the handshake status."""
@@ -958,3 +965,90 @@ class TestDeviceSocketAuth:
         }
 
         assert await self._dial(live_api_server, tokens[kind]) == 403
+
+
+class TestPhoneEventsOverTheSocket:
+    """A scripted fake phone: hello is answered with its subscriptions, an event is acked, a resend is acked but not re-dispatched."""
+
+    async def _next_frame(self, socket, frame_type: str) -> dict:
+        """Read frames until one of frame_type arrives; the server may interleave others (warmup)."""
+        async with asyncio.timeout(10):
+            while True:
+                frame = json.loads(await socket.recv())
+                if frame["t"] == frame_type:
+                    return frame
+
+    async def test_hello_subscribes_events_are_acked_and_a_resend_is_dispatched_once(
+        self, live_api_server, clean_bridge_tables, pro_plan, make_user, monkeypatch
+    ):
+        owner_id = await make_user()
+        token, device_id = await pair_and_exchange(live_api_server, owner_id, "android")
+        owner = _client(live_api_server.url, owner_id)
+        try:
+            granted = await owner.put(
+                f"/api/v1/device/{device_id}/grants", json={"capability": "events.sms.received"}
+            )
+            assert granted.status_code == 200, granted.text
+        finally:
+            await owner.aclose()
+        dispatch = AsyncMock(return_value=1)
+        monkeypatch.setattr(
+            "app.services.device.event_ingest.dispatch_to_subscribed_todos", dispatch
+        )
+        url = live_api_server.url.replace("http", "ws", 1) + "/api/v1/ws/device"
+        event = {
+            "t": "event",
+            "id": "evt-e2e-1",
+            "type": "sms.received",
+            "occurred_at": "2026-12-03T10:15:00Z",
+            "data": {"sender": "+14155550100", "body": "hello"},
+        }
+
+        async with websockets.connect(
+            url, additional_headers={"Authorization": f"Bearer {token}"}, open_timeout=10
+        ) as phone:
+            await phone.send(
+                json.dumps(
+                    {
+                        "t": "hello",
+                        "platform": "android",
+                        "capability_status": {"sms_read": "ready"},
+                    }
+                )
+            )
+            subscribe = await self._next_frame(phone, "events.subscribe")
+            await phone.send(json.dumps(event))
+            first_ack = await self._next_frame(phone, "event.ack")
+            await phone.send(json.dumps(event))
+            second_ack = await self._next_frame(phone, "event.ack")
+
+        assert subscribe["types"] == ["sms.received"]
+        assert first_ack["id"] == second_ack["id"] == "evt-e2e-1"
+        dispatch.assert_awaited_once()
+        trigger_name, trigger_id, user_id, payload = dispatch.await_args.args
+        assert (trigger_name, trigger_id, user_id) == ("sms.received", None, owner_id)
+        assert payload["sender"] == "+14155550100"
+        assert payload[EVENT_ACCOUNT_ID_KEY] == device_id
+
+    async def test_an_event_without_its_grant_is_never_acked(
+        self, live_api_server, clean_bridge_tables, pro_plan, make_user, monkeypatch
+    ):
+        owner_id = await make_user()
+        token, _ = await pair_and_exchange(live_api_server, owner_id, "android")
+        dispatch = AsyncMock(return_value=1)
+        monkeypatch.setattr(
+            "app.services.device.event_ingest.dispatch_to_subscribed_todos", dispatch
+        )
+        url = live_api_server.url.replace("http", "ws", 1) + "/api/v1/ws/device"
+
+        async with websockets.connect(
+            url, additional_headers={"Authorization": f"Bearer {token}"}, open_timeout=10
+        ) as phone:
+            await phone.send(
+                json.dumps({"t": "event", "id": "evt-e2e-2", "type": "sms.received", "data": {}})
+            )
+            await phone.send(json.dumps({"t": "hello"}))
+            subscribe = await self._next_frame(phone, "events.subscribe")
+
+        assert subscribe["types"] == []
+        dispatch.assert_not_awaited()

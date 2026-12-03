@@ -3,7 +3,8 @@
 The tool runs a shell command on a paired machine. The behavior that must hold:
 it refuses a device the requesting user does not own (authz), it surfaces the
 device's exit code + stdout + stderr, and it turns a transport failure into a
-readable message instead of raising.
+readable message instead of raising. It also needs the shell grant on the device
+and redacts OTPs from the output unless sms.otp is granted.
 """
 
 from types import SimpleNamespace
@@ -12,6 +13,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.agents.tools.integration_tool import _full_disk_access_hint, run_on_device
+from app.constants.device_bridge import CAPABILITY_SHELL, CAPABILITY_SMS_OTP
 from app.services.mcp.device_exec import DeviceExecError
 from tests.helpers import captured_wide_event
 
@@ -19,8 +21,18 @@ _MODULE = "app.agents.tools.integration_tool"
 _CONFIG = {"configurable": {"user_id": "u1"}}
 
 
-def _device(device_id: str, client: str | None = None) -> SimpleNamespace:
-    return SimpleNamespace(id=device_id, client=client)
+@pytest.fixture(autouse=True)
+def _shell_granted():
+    with patch(
+        f"{_MODULE}.list_device_grants", AsyncMock(return_value={CAPABILITY_SHELL})
+    ) as grants:
+        yield grants
+
+
+def _device(
+    device_id: str, client: str | None = None, platform: str | None = None
+) -> SimpleNamespace:
+    return SimpleNamespace(id=device_id, client=client, platform=platform)
 
 
 def _result(exit_code=0, stdout="", stderr="", truncated=False) -> SimpleNamespace:
@@ -44,7 +56,7 @@ async def test_runs_command_and_formats_output():
     assert event["tool"] == {"name": "run_on_device", "action": "exec"}
     # Ownership is checked for THIS user's id (kills the str(user_id) -> None mutants).
     list_devices.assert_awaited_once_with("u1")
-    exec_mock.assert_awaited_once_with("dev-1", "ls ~")
+    exec_mock.assert_awaited_once_with("dev-1", "ls ~", platform=None)
     assert "exit code: 0" in result
     assert "a.txt\nb.txt" in result
 
@@ -328,4 +340,62 @@ async def test_no_tcc_hint_when_stderr_is_an_ordinary_error():
         result = await _run(command="cat missing")
 
     assert result == "exit code: 1\n--- stderr ---\ncat: missing: No such file or directory"
+
+
+async def test_android_device_forwards_platform_and_skips_macos_tcc_hint():
+    exec_mock = AsyncMock(return_value=_result(exit_code=1, stderr="Operation not permitted"))
+    with (
+        patch(
+            f"{_MODULE}.list_devices_service",
+            AsyncMock(return_value=[_device("dev-android", client="android", platform="android")]),
+        ),
+        patch(f"{_MODULE}.run_device_command", exec_mock),
+    ):
+        result = await _run(device_id="dev-android", command="ls /sdcard")
+
+    exec_mock.assert_awaited_once_with("dev-android", "ls /sdcard", platform="android")
+    assert result == "exit code: 1\n--- stderr ---\nOperation not permitted"
+    assert "Full Disk Access" not in result
     assert "macOS blocked this path" not in result
+
+
+async def test_refuses_without_the_shell_grant_and_never_executes(_shell_granted):
+    _shell_granted.return_value = set()
+    exec_mock = AsyncMock()
+    with (
+        patch(f"{_MODULE}.list_devices_service", AsyncMock(return_value=[_device("dev-1")])),
+        patch(f"{_MODULE}.run_device_command", exec_mock),
+    ):
+        result = await _run()
+
+    exec_mock.assert_not_awaited()
+    assert "'shell' capability is not granted" in result
+    assert "Settings > Devices" in result
+    _shell_granted.assert_awaited_once_with("dev-1")
+
+
+async def test_otp_in_output_is_redacted_without_the_otp_grant():
+    output = _result(stdout="Your verification code is 482913", stderr="otp 771234 expired")
+    with (
+        patch(f"{_MODULE}.list_devices_service", AsyncMock(return_value=[_device("dev-1")])),
+        patch(f"{_MODULE}.run_device_command", AsyncMock(return_value=output)),
+    ):
+        result = await _run()
+
+    assert "482913" not in result
+    assert "771234" not in result
+    assert "[OTP hidden]" in result
+
+
+async def test_otp_in_output_is_kept_with_the_otp_grant(_shell_granted):
+    _shell_granted.return_value = {CAPABILITY_SHELL, CAPABILITY_SMS_OTP}
+    with (
+        patch(f"{_MODULE}.list_devices_service", AsyncMock(return_value=[_device("dev-1")])),
+        patch(
+            f"{_MODULE}.run_device_command",
+            AsyncMock(return_value=_result(stdout="Your verification code is 482913")),
+        ),
+    ):
+        result = await _run()
+
+    assert "482913" in result

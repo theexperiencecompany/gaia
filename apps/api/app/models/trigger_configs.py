@@ -362,6 +362,83 @@ class AsanaTaskTriggerConfig(BaseTriggerConfigData):
 
 
 # =============================================================================
+# DEVICE (ANDROID) TRIGGERS
+# =============================================================================
+
+
+class DeviceNotificationPostedConfig(BaseTriggerConfigData):
+    """Config for the notification.posted phone-event trigger."""
+
+    trigger_name: Literal["notification.posted"] = "notification.posted"
+
+
+class DeviceNotificationRemovedConfig(BaseTriggerConfigData):
+    """Config for the notification.removed phone-event trigger."""
+
+    trigger_name: Literal["notification.removed"] = "notification.removed"
+
+
+class DeviceSmsReceivedConfig(BaseTriggerConfigData):
+    """Config for the sms.received phone-event trigger."""
+
+    trigger_name: Literal["sms.received"] = "sms.received"
+
+
+class DeviceCallIncomingConfig(BaseTriggerConfigData):
+    """Config for the call.incoming phone-event trigger."""
+
+    trigger_name: Literal["call.incoming"] = "call.incoming"
+
+
+class DeviceCallEndedConfig(BaseTriggerConfigData):
+    """Config for the call.ended phone-event trigger."""
+
+    trigger_name: Literal["call.ended"] = "call.ended"
+
+
+class DeviceAppForegroundConfig(BaseTriggerConfigData):
+    """Config for the app.foreground phone-event trigger."""
+
+    trigger_name: Literal["app.foreground"] = "app.foreground"
+
+
+class DeviceScreenOnConfig(BaseTriggerConfigData):
+    """Config for the screen.on phone-event trigger."""
+
+    trigger_name: Literal["screen.on"] = "screen.on"
+
+
+class DeviceScreenOffConfig(BaseTriggerConfigData):
+    """Config for the screen.off phone-event trigger."""
+
+    trigger_name: Literal["screen.off"] = "screen.off"
+
+
+class DeviceDeviceUnlockedConfig(BaseTriggerConfigData):
+    """Config for the device.unlocked phone-event trigger."""
+
+    trigger_name: Literal["device.unlocked"] = "device.unlocked"
+
+
+class DeviceDownloadCompletedConfig(BaseTriggerConfigData):
+    """Config for the download.completed phone-event trigger."""
+
+    trigger_name: Literal["download.completed"] = "download.completed"
+
+
+class DeviceBatteryLowConfig(BaseTriggerConfigData):
+    """Config for the battery.low phone-event trigger."""
+
+    trigger_name: Literal["battery.low"] = "battery.low"
+
+
+class DeviceConnectivityChangedConfig(BaseTriggerConfigData):
+    """Config for the connectivity.changed phone-event trigger."""
+
+    trigger_name: Literal["connectivity.changed"] = "connectivity.changed"
+
+
+# =============================================================================
 # DISCRIMINATED UNION - Add new configs here
 # =============================================================================
 
@@ -392,6 +469,18 @@ TriggerConfigData = Annotated[
         SlackChannelCreatedConfig,
         TodoistNewTaskCreatedConfig,
         AsanaTaskTriggerConfig,
+        DeviceNotificationPostedConfig,
+        DeviceNotificationRemovedConfig,
+        DeviceSmsReceivedConfig,
+        DeviceCallIncomingConfig,
+        DeviceCallEndedConfig,
+        DeviceAppForegroundConfig,
+        DeviceScreenOnConfig,
+        DeviceScreenOffConfig,
+        DeviceDeviceUnlockedConfig,
+        DeviceDownloadCompletedConfig,
+        DeviceBatteryLowConfig,
+        DeviceConnectivityChangedConfig,
     ],
     Discriminator("trigger_name"),
 ]

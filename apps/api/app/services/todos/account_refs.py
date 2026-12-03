@@ -3,8 +3,10 @@
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.models.todo_models import ExternalRef, ExternalRefSource
+from app.services.device.device_service import list_devices
 from app.services.integrations.integration_accounts import get_account_record, match_account
 from app.services.triggers.registry import get_handler_by_name
+from shared.py.device.capabilities import ANDROID_EVENT_TYPES
 
 
 async def owned_gmail_thread_ref(
@@ -34,8 +36,22 @@ async def owned_gmail_thread_ref(
     )
 
 
+async def _watched_device_id(user_id: str, device: str) -> str | None:
+    """Return the id of the user's active device a watch names, by id or case-insensitive name."""
+    wanted = device.casefold()
+    for candidate in await list_devices(user_id):
+        if candidate.id == device or candidate.name.casefold() == wanted:
+            return candidate.id
+    return None
+
+
 async def watched_account_id(user_id: str, trigger_name: str, account: str) -> str | None:
-    """GAIA's id for the account a watch names, on the trigger's own integration; None if unknown."""
+    """GAIA's id for the account a watch names, on the trigger's own integration; None if unknown.
+
+    A phone-event trigger's account is one of the user's active devices.
+    """
+    if trigger_name in ANDROID_EVENT_TYPES:
+        return await _watched_device_id(user_id, account)
     handler = get_handler_by_name(trigger_name)
     integration = get_integration_by_tool_slug(next(iter(handler.event_types))) if handler else None
     record = await get_account_record(user_id, integration.id) if integration else None

@@ -74,7 +74,7 @@ from app.services.hil.intent import (
 from app.services.hil.jev_judge import JevIntentJudge
 from app.services.hil.policy import (
     GatingPolicy,
-    asks_every_time,
+    forces_ask,
     gated_tool_key,
     gated_tool_object,
     resolve_policy,
@@ -290,7 +290,7 @@ async def _decide_ledger(
                 integration_name=integration_name,
                 args_preview=to_jsonable_python(call.args),
                 auto_reason=AUTO_ASK_NOTE if auto.asked else None,
-                always_asks=asks_every_time(call.name, call.args),
+                always_asks=await forces_ask(call.name, call.args),
             ),
         )
         registered = await approval_ledger_repository.register(proposal, ap_id)

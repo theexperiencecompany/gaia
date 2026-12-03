@@ -45,6 +45,8 @@ export type ServerEventName =
   | "chat:turn_reacted"
   | "chat:work_stopped"
   | "device:approved"
+  | "device:capability_granted"
+  | "device:capability_revoked"
   | "device:revoked"
   | "device:self_paired"
   | "email:replied"
@@ -736,6 +738,20 @@ export interface EventProperties {
     "actor": "user" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+  };
+  "device:capability_granted": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "capability": string;
+    "platform": string;
+  };
+  "device:capability_revoked": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "capability": string;
+    "platform": string;
   };
   "device:revoked": {
     "actor": "user" | "agent";

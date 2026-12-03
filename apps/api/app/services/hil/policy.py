@@ -17,12 +17,14 @@ from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.tools import BaseTool
 
 from app.agents.tools.execute.resolver import resolve_tool
+from app.constants.device_bridge import ANDROID_PLATFORM
 from app.constants.hil import ALWAYS_ASK_TOOLS
 from app.constants.log_tags import LogTag
 from app.models.hil_models import HILPreferences
+from app.services.device.device_service import get_active_device
 from app.services.hil.classification import is_tool_destructive, mcp_destructive_hint
 from app.services.hil.preferences import get_hil_preferences
-from app.services.hil.tool_key import hil_tool_key, mcp_tool_identity
+from app.services.hil.tool_key import hil_tool_key, mcp_tool_identity, run_on_device_id
 from app.services.hil.utils import raw_tool_call, tool_of, unpack_tool_call
 from shared.py.wide_events import log
 
@@ -65,6 +67,28 @@ def asks_every_time(tool_name: str, args: Mapping[str, object] | None) -> bool:
     return tool_name in ALWAYS_ASK_TOOLS or _argument_gate_hit(tool_name, args)
 
 
+async def _is_android_shell_call(tool_name: str, args: Mapping[str, object] | None) -> bool:
+    """Whether this is run_on_device on an Android device; fails closed when the device cannot be read."""
+    device_id = run_on_device_id(tool_name, args)
+    if device_id is None:
+        return False
+    try:
+        device = await get_active_device(device_id)
+    except Exception as e:
+        log.warning(
+            f"{LogTag.HIL} device lookup failed; run_on_device asks",
+            device_id=device_id,
+            error_type=type(e).__name__,
+        )
+        return True
+    return device is not None and device.platform == ANDROID_PLATFORM
+
+
+async def forces_ask(tool_name: str, args: Mapping[str, object] | None) -> bool:
+    """Whether this call asks in every mode: asks_every_time, plus a shell on an Android phone."""
+    return asks_every_time(tool_name, args) or await _is_android_shell_call(tool_name, args)
+
+
 async def gated_tool_object(
     request: ToolCallRequest, user_id: str, tool_name: str
 ) -> BaseTool | None:
@@ -103,7 +127,8 @@ async def _real_tool(user_id: str, tool_name: str) -> BaseTool | None:
 async def gated_tool_key(request: ToolCallRequest, user_id: str, tool_name: str) -> str:
     """Return the HIL key of the real tool behind a gated call (see tool_key)."""
     tool = await gated_tool_object(request, user_id, tool_name)
-    return hil_tool_key(tool_name, mcp_tool_identity(tool))
+    args = unpack_tool_call(request).args
+    return hil_tool_key(tool_name, mcp_tool_identity(tool), args)
 
 
 async def resolved_tool_key(user_id: str, tool_name: str) -> str:
@@ -120,13 +145,13 @@ async def resolve_policy(request: ToolCallRequest, user_id: str, tool_name: str)
     "always ask" asks even in always_allow or auto, "never ask" runs in every mode.
     """
     call = unpack_tool_call(request)
-    if asks_every_time(tool_name, call.args):
+    if await forces_ask(tool_name, call.args):
         return "ask"
     prefs = await _preferences(user_id)
     if prefs.mode == "always_allow" and not prefs.tool_overrides:
         return "allow"  # nothing can ask, so skip resolving the tool
     tool = await gated_tool_object(request, user_id, tool_name)
-    override = _tool_override(prefs, tool_name, tool)
+    override = _tool_override(prefs, tool_name, tool, call.args)
     if override is not None:
         return "ask" if override else "allow"
     if prefs.mode == "always_allow":
@@ -136,9 +161,14 @@ async def resolve_policy(request: ToolCallRequest, user_id: str, tool_name: str)
     return "auto" if prefs.mode == "auto" else "ask"
 
 
-def _tool_override(prefs: HILPreferences, tool_name: str, tool: BaseTool | None) -> bool | None:
+def _tool_override(
+    prefs: HILPreferences,
+    tool_name: str,
+    tool: BaseTool | None,
+    args: Mapping[str, object] | None,
+) -> bool | None:
     """Return the user's explicit should-ask choice for this tool, or None when they made none."""
-    return prefs.tool_overrides.get(hil_tool_key(tool_name, mcp_tool_identity(tool)))
+    return prefs.tool_overrides.get(hil_tool_key(tool_name, mcp_tool_identity(tool), args))
 
 
 async def is_gated(
@@ -156,7 +186,7 @@ async def is_gated(
     """
     if asks_every_time(tool_name, args):
         return True
-    override = _tool_override(prefs, tool_name, tool)
+    override = _tool_override(prefs, tool_name, tool, args)
     if override is not None:
         return override
     mcp_tool = mcp_tool_identity(tool)

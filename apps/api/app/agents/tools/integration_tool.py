@@ -10,6 +10,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import BaseModel, ConfigDict
 
+from app.constants.device_bridge import ANDROID_PLATFORM, CAPABILITY_SHELL, CAPABILITY_SMS_OTP
 from app.constants.integrations import (
     CONNECT_INTEGRATION_TOOL,
     ConnectMode,
@@ -32,6 +33,8 @@ from app.services.device.device_service import (
     list_device_servers,
     list_devices as list_devices_service,
 )
+from app.services.device.grants import list_device_grants, not_granted_message
+from app.services.device.redaction import redact_otp_text
 from app.services.integrations.connect_by_name import connect_by_name
 from app.services.integrations.integration_search import (
     find_integrations as find_integrations_service,
@@ -293,27 +296,39 @@ async def run_on_device(device_id: str, command: str, config: RunnableConfig) ->
             "Call list_devices to see your paired machines and their ids."
         )
 
+    grants = await list_device_grants(device_id)
+    if CAPABILITY_SHELL not in grants:
+        return not_granted_message(CAPABILITY_SHELL)
+
+    device_platform = getattr(device, "platform", None)
     try:
-        result = await run_device_command(device_id, command)
+        result = await run_device_command(device_id, command, platform=device_platform)
     except DeviceExecError as e:
         return f"Could not run the command: {e}"
     except Exception as e:
         log.error(f"{LogTag.TOOL} Error running command on device", error_type=type(e).__name__)
         return f"Error running the command: {e!s}"
 
+    allow_otp = CAPABILITY_SMS_OTP in grants
+    stdout = redact_otp_text(result.stdout, allow_otp=allow_otp)
+    stderr = redact_otp_text(result.stderr, allow_otp=allow_otp)
     parts = [f"exit code: {result.exit_code}"]
-    if result.stdout:
-        parts.append(f"--- stdout ---\n{result.stdout}")
-    if result.stderr:
-        parts.append(f"--- stderr ---\n{result.stderr}")
-    if not result.stdout and not result.stderr:
+    if stdout:
+        parts.append(f"--- stdout ---\n{stdout}")
+    if stderr:
+        parts.append(f"--- stderr ---\n{stderr}")
+    if not stdout and not stderr:
         parts.append("(no output)")
     if result.truncated:
         parts.append("(output truncated: command produced more than the cap)")
     # macOS TCC denies protected folders (Downloads/Desktop/Documents) without Full
     # Disk Access: reopen the desktop app (grantee) or restart the CLI daemon
     # (inherits its grant). Checks `result.stderr` first, not `(stderr or "")`, to kill a None-vs-"" mutant.
-    if result.stderr and "operation not permitted" in result.stderr.lower():
+    if (
+        result.stderr
+        and "operation not permitted" in result.stderr.lower()
+        and device_platform != ANDROID_PLATFORM
+    ):
         parts.append(_full_disk_access_hint(device))
     return "\n".join(parts)
 

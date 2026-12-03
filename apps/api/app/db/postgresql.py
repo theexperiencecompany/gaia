@@ -71,6 +71,7 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("memories", "shelf_life", "varchar(20) NOT NULL DEFAULT 'durable'"),
     ("bridge_device_mcp_servers", "kind", "varchar(20) NOT NULL DEFAULT 'stdio'"),
     ("bridge_devices", "client", "varchar(20)"),
+    ("bridge_devices", "capability_status", "jsonb"),
     ("memory_vectors", "updated_at", "timestamptz NOT NULL DEFAULT now()"),
 )
 

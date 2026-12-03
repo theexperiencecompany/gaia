@@ -545,6 +545,25 @@ async def _tool_summary(integration_id: str) -> str:
     return f": {len(tools)} tools, e.g. {sample}"
 
 
+def _render_capability_status(status: dict[str, str] | None) -> str:
+    """Compact one-line summary of a device's capability readiness for the prompt."""
+    if not status:
+        return ""
+    ready = sum(1 for value in status.values() if value == "ready")
+    needs = [key for key, value in status.items() if value.startswith("needs_setup")]
+    if not ready and not needs:
+        return ""
+    parts: list[str] = []
+    if ready:
+        parts.append(f"{ready} ready")
+    if needs:
+        shown = ", ".join(needs[:4])
+        if len(needs) > 4:
+            shown += f", +{len(needs) - 4} more"
+        parts.append(f"needs setup: {shown}")
+    return f" — capabilities: {'; '.join(parts)}"
+
+
 async def build_connected_devices_manifest(user_id: str, header: str) -> str:
     """One line per paired device and the servers it exposes.
 
@@ -572,7 +591,10 @@ async def build_connected_devices_manifest(user_id: str, header: str) -> str:
         # Include the id verbatim: it is the device_id run_on_device / the device
         # tools take. Without it the model invents one from the name and the call
         # fails the ownership check.
-        lines.append(f"- {entry.name} ({entry.platform}, id: {entry.id}){exposing}")
+        lines.append(
+            f"- {entry.name} ({entry.platform}, id: {entry.id}){exposing}"
+            f"{_render_capability_status(entry.capability_status)}"
+        )
     return "\n".join(lines)
 
 

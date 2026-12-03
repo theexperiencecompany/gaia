@@ -6,6 +6,7 @@ Registers all trigger handlers with the global registry.
 
 from app.services.triggers.handlers.asana import asana_trigger_handler
 from app.services.triggers.handlers.calendar import calendar_trigger_handler
+from app.services.triggers.handlers.device import device_trigger_handler
 from app.services.triggers.handlers.github import github_trigger_handler
 from app.services.triggers.handlers.gmail import gmail_trigger_handler
 from app.services.triggers.handlers.gmail_poll import gmail_poll_trigger_handler
@@ -23,6 +24,7 @@ from app.services.triggers.registry import (
 
 # Register all handlers
 trigger_registry.register(calendar_trigger_handler)
+trigger_registry.register(device_trigger_handler)
 trigger_registry.register(github_trigger_handler)
 trigger_registry.register(gmail_trigger_handler)
 trigger_registry.register(gmail_poll_trigger_handler)

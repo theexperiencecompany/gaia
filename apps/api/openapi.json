@@ -5845,6 +5845,91 @@
         "title": "CalendarResponse",
         "type": "string"
       },
+      "CapabilityCatalogItemResponse": {
+        "description": "One grantable capability: an Android MCP tool, a special grant, or an event.",
+        "properties": {
+          "backend": {
+            "title": "Backend",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "tool",
+              "special",
+              "event"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "read",
+              "write"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "namespace": {
+            "title": "Namespace",
+            "type": "string"
+          },
+          "setup_hint": {
+            "title": "Setup Hint",
+            "type": "string"
+          },
+          "works_locked": {
+            "title": "Works Locked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "category",
+          "namespace",
+          "kind",
+          "works_locked",
+          "backend",
+          "setup_hint",
+          "description"
+        ],
+        "title": "CapabilityCatalogItemResponse",
+        "type": "object"
+      },
+      "CapabilityCatalogResponse": {
+        "description": "The full capability catalog the Devices settings UI renders.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityCatalogItemResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "otp_screenshot_note": {
+            "title": "Otp Screenshot Note",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "items",
+          "otp_screenshot_note"
+        ],
+        "title": "CapabilityCatalogResponse",
+        "type": "object"
+      },
       "CardsDelta": {
         "additionalProperties": false,
         "description": "The reply's cards as they now stand, as the timeline they fold to; wire 2 sends a TimelineDelta instead.",
@@ -9372,6 +9457,19 @@
         "title": "DesktopToolResultResponse",
         "type": "object"
       },
+      "DeviceAppForegroundConfig": {
+        "description": "Config for the app.foreground phone-event trigger.",
+        "properties": {
+          "trigger_name": {
+            "const": "app.foreground",
+            "default": "app.foreground",
+            "title": "Trigger Name",
+            "type": "string"
+          }
+        },
+        "title": "DeviceAppForegroundConfig",
+        "type": "object"
+      },
       "DeviceApprovalCard": {
         "description": "The device_approval_required card: the approve page for a pairing code.",
         "properties": {
@@ -9519,6 +9617,133 @@
         "title": "DeviceApprovalRequiredGroupCard",
         "type": "object"
       },
+      "DeviceBatteryLowConfig": {
+        "description": "Config for the battery.low phone-event trigger.",
+        "properties": {
+          "trigger_name": {
+            "const": "battery.low",
+            "default": "battery.low",
+            "title": "Trigger Name",
+            "type": "string"
+          }
+        },
+        "title": "DeviceBatteryLowConfig",
+        "type": "object"
+      },
+      "DeviceCallEndedConfig": {
+        "description": "Config for the call.ended phone-event trigger.",
+        "properties": {
+          "trigger_name": {
+            "const": "call.ended",
+            "default": "call.ended",
+            "title": "Trigger Name",
+            "type": "string"
+          }
+        },
+        "title": "DeviceCallEndedConfig",
+        "type": "object"
+      },
+      "DeviceCallIncomingConfig": {
+        "description": "Config for the call.incoming phone-event trigger.",
+        "properties": {
+          "trigger_name": {
+            "const": "call.incoming",
+            "default": "call.incoming",
+            "title": "Trigger Name",
+            "type": "string"
+          }
+        },
+        "title": "DeviceCallIncomingConfig",
+        "type": "object"
+      },
+      "DeviceConnectivityChangedConfig": {
+        "description": "Config for the connectivity.changed phone-event trigger.",
+        "properties": {
+          "trigger_name": {
+            "const": "connectivity.changed",
+            "default": "connectivity.changed",
+            "title": "Trigger Name",
+            "type": "string"
+          }
+        },
+        "title": "DeviceConnectivityChangedConfig",
+        "type": "object"
+      },
+      "DeviceDeviceUnlockedConfig": {
+        "description": "Config for the device.unlocked phone-event trigger.",
+        "properties": {
+          "trigger_name": {
+            "const": "device.unlocked",
+            "default": "device.unlocked",
+            "title": "Trigger Name",
+            "type": "string"
+          }
+        },
+        "title": "DeviceDeviceUnlockedConfig",
+        "type": "object"
+      },
+      "DeviceDownloadCompletedConfig": {
+        "description": "Config for the download.completed phone-event trigger.",
+        "properties": {
+          "trigger_name": {
+            "const": "download.completed",
+            "default": "download.completed",
+            "title": "Trigger Name",
+            "type": "string"
+          }
+        },
+        "title": "DeviceDownloadCompletedConfig",
+        "type": "object"
+      },
+      "DeviceGrantMutationResponse": {
+        "description": "The device's grants after a grant or revoke.",
+        "properties": {
+          "capability": {
+            "title": "Capability",
+            "type": "string"
+          },
+          "device_id": {
+            "title": "Device Id",
+            "type": "string"
+          },
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "grants": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Grants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "device_id",
+          "capability",
+          "granted",
+          "grants"
+        ],
+        "title": "DeviceGrantMutationResponse",
+        "type": "object"
+      },
+      "DeviceGrantRequest": {
+        "description": "Grant one capability on a paired device.\n\nThe value is validated against the catalog in the route (an unknown key is a\n400); the pattern and bounds here only reject obviously malformed input before\nit reaches the catalog lookup.",
+        "properties": {
+          "capability": {
+            "description": "A capability key from GET /device/capabilities",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.:-]{1,128}$",
+            "title": "Capability",
+            "type": "string"
+          }
+        },
+        "required": [
+          "capability"
+        ],
+        "title": "DeviceGrantRequest",
+        "type": "object"
+      },
       "DeviceListResponse": {
         "description": "The user's paired devices.",
         "properties": {
@@ -9534,6 +9759,32 @@
           "devices"
         ],
         "title": "DeviceListResponse",
+        "type": "object"
+      },
+      "DeviceNotificationPostedConfig": {
+        "description": "Config for the notification.posted phone-event trigger.",
+        "properties": {
+          "trigger_name": {
+            "const": "notification.posted",
+            "default": "notification.posted",
+            "title": "Trigger Name",
+            "type": "string"
+          }
+        },
+        "title": "DeviceNotificationPostedConfig",
+        "type": "object"
+      },
+      "DeviceNotificationRemovedConfig": {
+        "description": "Config for the notification.removed phone-event trigger.",
+        "properties": {
+          "trigger_name": {
+            "const": "notification.removed",
+            "default": "notification.removed",
+            "title": "Trigger Name",
+            "type": "string"
+          }
+        },
+        "title": "DeviceNotificationRemovedConfig",
         "type": "object"
       },
       "DeviceOnboardingCard": {
@@ -9651,6 +9902,20 @@
       "DeviceResponse": {
         "description": "A paired device with its status and exposed servers.",
         "properties": {
+          "capability_status": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capability Status"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -9666,6 +9931,13 @@
               }
             ],
             "title": "Daemon Version"
+          },
+          "grants": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Grants",
+            "type": "array"
           },
           "id": {
             "title": "Id",
@@ -9747,6 +10019,32 @@
         "title": "DeviceRevokeResponse",
         "type": "object"
       },
+      "DeviceScreenOffConfig": {
+        "description": "Config for the screen.off phone-event trigger.",
+        "properties": {
+          "trigger_name": {
+            "const": "screen.off",
+            "default": "screen.off",
+            "title": "Trigger Name",
+            "type": "string"
+          }
+        },
+        "title": "DeviceScreenOffConfig",
+        "type": "object"
+      },
+      "DeviceScreenOnConfig": {
+        "description": "Config for the screen.on phone-event trigger.",
+        "properties": {
+          "trigger_name": {
+            "const": "screen.on",
+            "default": "screen.on",
+            "title": "Trigger Name",
+            "type": "string"
+          }
+        },
+        "title": "DeviceScreenOnConfig",
+        "type": "object"
+      },
       "DeviceServerResponse": {
         "description": "One MCP server a device exposes, as shown in the device list.",
         "properties": {
@@ -9791,6 +10089,19 @@
           "status"
         ],
         "title": "DeviceServerResponse",
+        "type": "object"
+      },
+      "DeviceSmsReceivedConfig": {
+        "description": "Config for the sms.received phone-event trigger.",
+        "properties": {
+          "trigger_name": {
+            "const": "sms.received",
+            "default": "sms.received",
+            "title": "Trigger Name",
+            "type": "string"
+          }
+        },
+        "title": "DeviceSmsReceivedConfig",
         "type": "object"
       },
       "DeviceTokenRequest": {
@@ -9985,7 +10296,8 @@
           "out_of_scope",
           "unknown_account",
           "account_expired",
-          "timeout"
+          "timeout",
+          "capability_not_granted"
         ],
         "title": "DispatchErrorKind",
         "type": "string"
@@ -23742,6 +24054,22 @@
         "title": "RegisterServerResponse",
         "type": "object"
       },
+      "RegisterWakeTokenRequest": {
+        "description": "Android app registers the push token used to wake it when the tunnel is down.\n\nAuthenticated by the device connect JWT; there is no user session on the\nphone. FCM tokens are opaque and can be long, so the bound is generous.",
+        "properties": {
+          "token": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "RegisterWakeTokenRequest",
+        "type": "object"
+      },
       "RegistrationPolicy": {
         "description": "Who may create a self-host account once the administrator exists.",
         "enum": [
@@ -30711,9 +31039,16 @@
               {
                 "discriminator": {
                   "mapping": {
+                    "app.foreground": "#/components/schemas/DeviceAppForegroundConfig",
                     "asana_task_trigger": "#/components/schemas/AsanaTaskTriggerConfig",
+                    "battery.low": "#/components/schemas/DeviceBatteryLowConfig",
                     "calendar_event_created": "#/components/schemas/CalendarEventCreatedConfig",
                     "calendar_event_starting_soon": "#/components/schemas/CalendarEventStartingSoonConfig",
+                    "call.ended": "#/components/schemas/DeviceCallEndedConfig",
+                    "call.incoming": "#/components/schemas/DeviceCallIncomingConfig",
+                    "connectivity.changed": "#/components/schemas/DeviceConnectivityChangedConfig",
+                    "device.unlocked": "#/components/schemas/DeviceDeviceUnlockedConfig",
+                    "download.completed": "#/components/schemas/DeviceDownloadCompletedConfig",
                     "github_commit_event": "#/components/schemas/GitHubCommitEventConfig",
                     "github_issue_added": "#/components/schemas/GitHubIssueAddedConfig",
                     "github_pr_event": "#/components/schemas/GitHubPrEventConfig",
@@ -30729,12 +31064,17 @@
                     "linear_comment_added": "#/components/schemas/LinearCommentAddedConfig",
                     "linear_issue_created": "#/components/schemas/LinearIssueCreatedConfig",
                     "linear_issue_updated": "#/components/schemas/LinearIssueUpdatedConfig",
+                    "notification.posted": "#/components/schemas/DeviceNotificationPostedConfig",
+                    "notification.removed": "#/components/schemas/DeviceNotificationRemovedConfig",
                     "notion_all_page_events": "#/components/schemas/NotionAllPageEventsConfig",
                     "notion_new_page_in_db": "#/components/schemas/NotionNewPageInDbConfig",
                     "notion_page_content_updated": "#/components/schemas/NotionPageContentUpdatedConfig",
                     "notion_page_updated": "#/components/schemas/NotionPageUpdatedConfig",
+                    "screen.off": "#/components/schemas/DeviceScreenOffConfig",
+                    "screen.on": "#/components/schemas/DeviceScreenOnConfig",
                     "slack_channel_created": "#/components/schemas/SlackChannelCreatedConfig",
                     "slack_new_message": "#/components/schemas/SlackNewMessageConfig",
+                    "sms.received": "#/components/schemas/DeviceSmsReceivedConfig",
                     "todoist_new_task_created": "#/components/schemas/TodoistNewTaskCreatedConfig"
                   },
                   "propertyName": "trigger_name"
@@ -30814,6 +31154,42 @@
                   },
                   {
                     "$ref": "#/components/schemas/AsanaTaskTriggerConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviceNotificationPostedConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviceNotificationRemovedConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviceSmsReceivedConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviceCallIncomingConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviceCallEndedConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviceAppForegroundConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviceScreenOnConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviceScreenOffConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviceDeviceUnlockedConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviceDownloadCompletedConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviceBatteryLowConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviceConnectivityChangedConfig"
                   }
                 ]
               },
@@ -33314,6 +33690,20 @@
           "conversation_id"
         ],
         "title": "VoiceTokenResponse",
+        "type": "object"
+      },
+      "WakeTokenResponse": {
+        "description": "Result of registering (or removing) a device's recovery-wake token.",
+        "properties": {
+          "registered": {
+            "title": "Registered",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "registered"
+        ],
+        "title": "WakeTokenResponse",
         "type": "object"
       },
       "WeatherDataCard": {
@@ -40668,6 +41058,58 @@
         ]
       }
     },
+    "/api/v1/device/capabilities": {
+      "get": {
+        "description": "Return the grantable capability catalog the Devices settings UI renders.",
+        "operationId": "device_bridge_list_capabilities",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilityCatalogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "List Capabilities",
+        "tags": [
+          "Device Bridge"
+        ]
+      }
+    },
     "/api/v1/device/list": {
       "get": {
         "description": "List the current user's active devices with their online status and servers.",
@@ -41177,6 +41619,142 @@
         ]
       }
     },
+    "/api/v1/device/wake-token": {
+      "delete": {
+        "description": "Forget the Android app's wake token (user disabled wake or signs out).",
+        "operationId": "device_bridge_remove_wake_token_route",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Authorization",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WakeTokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Remove Wake Token Route",
+        "tags": [
+          "Device Bridge"
+        ]
+      },
+      "post": {
+        "description": "Register the Android app's FCM token for recovery wake; authed by the device JWT.",
+        "operationId": "device_bridge_register_wake_token_route",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Authorization",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterWakeTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WakeTokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Register Wake Token Route",
+        "tags": [
+          "Device Bridge"
+        ]
+      }
+    },
     "/api/v1/device/{device_id}": {
       "delete": {
         "description": "Revoke a device and tear down its server integrations.",
@@ -41235,6 +41813,151 @@
           }
         },
         "summary": "Revoke",
+        "tags": [
+          "Device Bridge"
+        ]
+      }
+    },
+    "/api/v1/device/{device_id}/grants": {
+      "put": {
+        "description": "Grant one capability on a device (default deny; idempotent).",
+        "operationId": "device_bridge_grant_device_capability",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceGrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceGrantMutationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Grant Device Capability",
+        "tags": [
+          "Device Bridge"
+        ]
+      }
+    },
+    "/api/v1/device/{device_id}/grants/{capability}": {
+      "delete": {
+        "description": "Revoke one capability from a device (idempotent).",
+        "operationId": "device_bridge_revoke_device_capability",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "title": "Device Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "capability",
+            "required": true,
+            "schema": {
+              "title": "Capability",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceGrantMutationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Revoke Device Capability",
         "tags": [
           "Device Bridge"
         ]

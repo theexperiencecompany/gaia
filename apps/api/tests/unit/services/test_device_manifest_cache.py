@@ -69,7 +69,7 @@ def _session_cm(session: _Session):
 
 #: The exact generation-scoped key the reader must use for user "u1" at
 #: generation 0 — hard-coded so a mutation of the prefix/method/arg-hash is caught.
-_MANIFEST_KEY = "device_manifest:u1:q:0:manifest:v1"
+_MANIFEST_KEY = "device_manifest:u1:q:0:manifest:v2"
 
 
 @pytest.fixture
@@ -81,7 +81,7 @@ def manifest_cache(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     key or policy pass.
     """
     values: dict[str, object] = {}
-    generations: dict[str, object] = {}
+    generations: dict[str, int | None] = {}
     gets: list[tuple[str, object]] = []
     sets: list[tuple[str, int, object]] = []
     reads: list[tuple[object, str]] = []
@@ -121,12 +121,12 @@ def manifest_cache(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 @pytest.fixture
 def invalidate(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     spy = AsyncMock()
-    monkeypatch.setattr(device_service, "_invalidate_device_manifest", spy)
+    monkeypatch.setattr(device_service, "invalidate_device_manifest", spy)
     return spy
 
 
 def _device(device_id: str, name: str) -> SimpleNamespace:
-    return SimpleNamespace(id=device_id, name=name, platform="macOS")
+    return SimpleNamespace(id=device_id, name=name, platform="macOS", capability_status=None)
 
 
 class TestGetDeviceManifest:
@@ -223,7 +223,7 @@ class TestGetDeviceManifest:
         await device_service.get_device_manifest("u1")
         assert list_devices.await_count == 1
 
-        await device_service._invalidate_device_manifest("u1")
+        await device_service.invalidate_device_manifest("u1")
 
         assert manifest_cache.bumps == [(device_service._DEVICE_MANIFEST_POLICY, "u1")]
         await device_service.get_device_manifest("u1")

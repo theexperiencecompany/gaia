@@ -55,7 +55,12 @@ from app.models.device import (
 from app.models.integration_models import Integration
 from app.models.mcp_config import MCPConfig
 from app.schemas.device.manifest import DeviceManifestEntry
-from app.schemas.device.responses import PollPairingResponse, StartPairingResponse
+from app.schemas.device.responses import (
+    CapabilityCatalogItemResponse,
+    CapabilityCatalogResponse,
+    PollPairingResponse,
+    StartPairingResponse,
+)
 from app.services.device.bridge import request_revoke, send_down
 from app.services.device.device_auth import (
     generate_refresh_token,
@@ -69,6 +74,12 @@ from app.services.integrations.user_integrations import (
 from app.utils.errors import create_error
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
+from shared.py.device.capabilities import (
+    CATALOG_VERSION,
+    EVENT_CAPABILITIES,
+    SPECIAL_CAPABILITIES,
+    TOOL_CAPABILITIES,
+)
 from shared.py.wide_events import log
 
 PAIRING_VERIFICATION_PATH = "/settings/devices/approve"
@@ -234,7 +245,7 @@ async def _create_device(
             )
         session.add(device)
         await session.commit()
-    await _invalidate_device_manifest(user_id)
+    await invalidate_device_manifest(user_id)
     return device_id, refresh_token
 
 
@@ -359,7 +370,7 @@ async def rotate_refresh_token(refresh_token: str) -> tuple[str, str, str]:
                 # Same teardown as an explicit revoke: otherwise the device drops
                 # out of the ACTIVE-only list with its integrations left dangling
                 # and any live tunnel stays up until the connect JWT expires.
-                await _invalidate_device_manifest(replayed_user_id)
+                await invalidate_device_manifest(replayed_user_id)
                 await _teardown_revoked_device(replayed_user_id, replayed_id, integration_ids)
                 log.warning(
                     f"{LogTag.API} Device refresh-token reuse detected — revoking device",
@@ -438,7 +449,7 @@ async def register_device_server(
             existing.status = DeviceServerStatus.CONNECTED
             existing.error_message = None
             await session.commit()
-            await _invalidate_device_manifest(user_id)
+            await invalidate_device_manifest(user_id)
             await session.refresh(existing)
             await _ensure_server_integration(user_id, existing)
             return existing
@@ -455,7 +466,7 @@ async def register_device_server(
         )
         session.add(server)
         await session.commit()
-        await _invalidate_device_manifest(user_id)
+        await invalidate_device_manifest(user_id)
         await session.refresh(server)
 
     await _create_server_integration(user_id, device_id, server_key, display_name, integration_id)
@@ -581,7 +592,7 @@ async def deregister_device_server(
         await session.delete(server)
         await session.commit()
 
-    await _invalidate_device_manifest(user_id)
+    await invalidate_device_manifest(user_id)
     await _remove_server_cloud_mirror(user_id, integration_id)
     if notify_device:
         await _send_server_remove(device_id, server_key)
@@ -610,7 +621,7 @@ async def deregister_device_server_for_integration(
         await session.delete(server)
         await session.commit()
 
-    await _invalidate_device_manifest(server_user_id)
+    await invalidate_device_manifest(server_user_id)
     if notify_device:
         await _send_server_remove(device_id, server_key)
     return True
@@ -643,7 +654,7 @@ _DEVICE_MANIFEST_POLICY = CachePolicy(prefix=DEVICE_MANIFEST_CACHE_PREFIX, query
 async def get_device_manifest(user_id: str) -> list[DeviceManifestEntry]:
     """Return the user's active devices and the servers they expose, cached per user.
 
-    Keys are generation scoped: _invalidate_device_manifest bumps the user's
+    Keys are generation scoped: invalidate_device_manifest bumps the user's
     generation on every structural device/server write, orphaning the old entry.
     build_connected_devices_manifest reads this once per turn instead of paying
     two Postgres queries.
@@ -652,7 +663,7 @@ async def get_device_manifest(user_id: str) -> list[DeviceManifestEntry]:
     generation = await read_generation(policy, user_id)
     key: str | None = None
     if generation is not None:
-        key = policy.query_key(user_id, generation, "manifest", "v1")
+        key = policy.query_key(user_id, generation, "manifest", "v2")
         cached = await get_cache(key, model=list[DeviceManifestEntry])
         if cached is not None:
             return cached
@@ -673,12 +684,70 @@ async def _compute_device_manifest(user_id: str) -> list[DeviceManifestEntry]:
             name=device.name,
             platform=device.platform,
             servers=[server.display_name for server in servers_by_device.get(device.id, [])],
+            capability_status=device.capability_status,
         )
         for device in devices
     ]
 
 
-async def _invalidate_device_manifest(user_id: str) -> None:
+#: Shown next to the `sms.otp` grant: screenshots are unredacted, so a screen
+#: capture of a messaging app can expose a visible one-time code.
+OTP_SCREENSHOT_NOTE = (
+    "Screenshots are not redacted: a screen capture of a messaging app can show a "
+    "one-time code. Grant sms.otp only when you want codes shown instead of "
+    "[OTP hidden]."
+)
+
+
+def build_capability_catalog() -> CapabilityCatalogResponse:
+    """Return the full capability catalog the Devices settings UI renders."""
+    items = [
+        CapabilityCatalogItemResponse(
+            key=tool.key,
+            category="tool",
+            namespace=tool.namespace,
+            kind=tool.kind,
+            works_locked=tool.works_locked,
+            backend=tool.backend,
+            setup_hint=tool.setup_hint,
+            description=tool.description,
+        )
+        for tool in TOOL_CAPABILITIES.values()
+    ]
+    items.extend(
+        CapabilityCatalogItemResponse(
+            key=cap.key,
+            category="special",
+            namespace="",
+            kind=cap.kind,
+            works_locked=cap.works_locked,
+            backend="",
+            setup_hint="",
+            description=cap.description,
+        )
+        for cap in SPECIAL_CAPABILITIES.values()
+    )
+    items.extend(
+        CapabilityCatalogItemResponse(
+            key=event.key,
+            category="event",
+            namespace="events",
+            kind=event.kind,
+            works_locked=event.works_locked,
+            backend="",
+            setup_hint="",
+            description=event.description,
+        )
+        for event in EVENT_CAPABILITIES.values()
+    )
+    return CapabilityCatalogResponse(
+        version=CATALOG_VERSION,
+        items=items,
+        otp_screenshot_note=OTP_SCREENSHOT_NOTE,
+    )
+
+
+async def invalidate_device_manifest(user_id: str) -> None:
     """Orphan the user's cached device manifest after a structural write."""
     await bump_generation(_DEVICE_MANIFEST_POLICY, user_id)
 
@@ -793,7 +862,7 @@ async def revoke_device(user_id: str, device_id: str) -> bool:
         integration_ids = await _device_server_integration_ids(session, device_id)
         await session.commit()
 
-    await _invalidate_device_manifest(user_id)
+    await invalidate_device_manifest(user_id)
     await _teardown_revoked_device(user_id, device_id, integration_ids)
     log.set(device={"operation": "revoke", "device_id": device_id}, user={"id": user_id})
     return True

@@ -754,6 +754,58 @@
         }
       }
     },
+    "device-protocol": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node scripts/ci/checks.mjs device-protocol"
+      },
+      "cache": false,
+      "inputs": [
+        "{workspaceRoot}/apps/api/app/constants/device_bridge.py",
+        "{workspaceRoot}/apps/api/scripts/dump_device_protocol.py",
+        "{workspaceRoot}/apps/api/tests/offline_env.py",
+        "{workspaceRoot}/apps/android-bridge/core/src/main/resources/device-protocol.generated.json",
+        "{workspaceRoot}/scripts/ci/checks.mjs",
+        "ciHarness",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "parallelism": false,
+      "metadata": {
+        "ci": {
+          "job": "lint-mixed",
+          "check": "device-protocol",
+          "area": "contracts"
+        }
+      }
+    },
+    "device-capabilities": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node scripts/ci/checks.mjs device-capabilities"
+      },
+      "cache": false,
+      "inputs": [
+        "{workspaceRoot}/libs/shared/py/device/capabilities.py",
+        "{workspaceRoot}/libs/shared/py/device/__init__.py",
+        "{workspaceRoot}/apps/api/scripts/dump_device_capabilities.py",
+        "{workspaceRoot}/apps/android-bridge/core/src/main/resources/device-capabilities.generated.json",
+        "{workspaceRoot}/scripts/ci/checks.mjs",
+        "ciHarness",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "parallelism": false,
+      "metadata": {
+        "ci": {
+          "job": "lint-mixed",
+          "check": "device-capabilities",
+          "area": "contracts"
+        }
+      }
+    },
     "deploy-templates": {
       "executor": "nx:run-commands",
       "options": {

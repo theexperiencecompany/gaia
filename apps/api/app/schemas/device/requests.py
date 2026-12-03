@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel, Field
 
-from app.constants.device_bridge import DeviceServerKind
+from app.constants.device_bridge import DEVICE_CAPABILITY_PATTERN, DeviceServerKind
 from shared.py.analytics.catalog.properties import Identifier
 
 
@@ -47,6 +47,31 @@ class DeviceTokenRequest(BaseModel):
     """Daemon exchanges its refresh credential for a short-lived connect JWT."""
 
     refresh_token: str = Field(min_length=1)
+
+
+class RegisterWakeTokenRequest(BaseModel):
+    """Android app registers the push token used to wake it when the tunnel is down.
+
+    Authenticated by the device connect JWT; there is no user session on the
+    phone. FCM tokens are opaque and can be long, so the bound is generous.
+    """
+
+    token: str = Field(min_length=1, max_length=512)
+
+
+class DeviceGrantRequest(BaseModel):
+    """Grant one capability on a paired device.
+
+    The value is validated against the catalog in the route (an unknown key is a
+    400); the pattern and bounds here only reject obviously malformed input before
+    it reaches the catalog lookup.
+    """
+
+    capability: str = Field(
+        min_length=1,
+        pattern=DEVICE_CAPABILITY_PATTERN,
+        description="A capability key from GET /device/capabilities",
+    )
 
 
 class RegisterServerRequest(BaseModel):

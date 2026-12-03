@@ -54,6 +54,16 @@
  *                       file, its Caddyfile and the CLI's machine secrets
  *                       (lib/deploy_templates.py), then fail if any differs
  *                       from what is committed. --write is `mise deploy:templates`.
+ *   device-protocol [--write]
+ *                       Regenerate device-protocol.generated.json for
+ *                       apps/android-bridge from apps/api/app/constants/device_bridge.py,
+ *                       then fail if it differs from what is committed.
+ *                       --write is `mise android:protocol`.
+ *   device-capabilities [--write]
+ *                       Regenerate device-capabilities.generated.json for
+ *                       apps/android-bridge from libs/shared/py/device/capabilities.py,
+ *                       then fail if it differs from what is committed.
+ *                       --write is `mise android:capabilities`.
  *   openui-prompts [--write]
  *                       Regenerate the comms OpenUI prompt and the artifact
  *                       model's per-kind prompts (scripts/openui/generate-prompts.ts),

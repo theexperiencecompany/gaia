@@ -35,6 +35,14 @@ from app.models.mcp_config import (
     MCPUseConfig,
     MCPUseServerConfig,
 )
+from app.services.device.grants import (
+    DeviceToolRef,
+    auto_grant_new_device_tools,
+    device_tool_ref,
+    guard_device_tool,
+    list_device_grants,
+    stamp_device_id,
+)
 from app.services.integrations.integration_resolver import IntegrationResolver, ResolvedIntegration
 from app.services.integrations.user_integration_status import (
     announce_integration_changed,
@@ -158,6 +166,8 @@ class MCPClient:
         # stack. _handle_connect_failure recurses through _do_connect, and this
         # is what stops the two refreshing each other forever.
         self._refresh_attempts: set[str] = set()
+        # Device integrations connected here: the device and the grants their warm tool list was cut by.
+        self._device_grants: dict[str, tuple[str, frozenset[str]]] = {}
 
     def _sanitize_config(self, config: MCPUseConfig) -> _SanitizedMcpConfig:
         """Sanitize config for logging by removing sensitive data."""
@@ -508,7 +518,7 @@ class MCPClient:
                 f"Device {device_id} is not an active device owned by user {self.user_id}"
             )
 
-        connector = DeviceConnector(device_id, server_key)
+        connector = DeviceConnector(device_id, server_key, platform=device.platform)
         session = MCPSession(connector, auto_connect=True)
         await session.initialize()
 
@@ -906,6 +916,9 @@ class MCPClient:
 
             raw_tools = await self._convert_tools_safe(client, integration_id)
             stamp_tool_metadata(raw_tools, integration_id, mcp_config.server_url, resolved.name)
+            if mcp_config.transport == DEVICE_TRANSPORT:
+                device_id, _ = _parse_device_server_url(mcp_config.server_url)
+                stamp_device_id(raw_tools, device_id)
             joining = ServerToolNames(
                 source_name=resolved.name, server_names=[tool.name for tool in raw_tools]
             )
@@ -922,6 +935,8 @@ class MCPClient:
                 on_connection_error=self._make_evict_callback(integration_id),
                 reconnect_and_retry=self._make_reconnect_callback(integration_id),
             )
+
+            tools = await self._grant_device_tools(integration_id, tools)
 
             # A newly shared name prefixes the already-warm integration's tool too.
             self._rename_warm_tools(names)
@@ -1261,8 +1276,48 @@ class MCPClient:
 
         log.info(f"{LogTag.MCP} Disconnected MCP", integration_id=integration_id)
 
+    async def _grant_device_tools(
+        self, integration_id: str, tools: list[BaseTool]
+    ) -> list[BaseTool]:
+        """Return the tools the user has granted, guarding each device tool's calls; others pass untouched."""
+        refs: list[tuple[BaseTool, DeviceToolRef]] = []
+        for tool in tools:
+            ref = device_tool_ref(tool)
+            if ref is not None:
+                refs.append((tool, ref))
+        if not refs:
+            return tools
+        device_id = refs[0][1].device_id
+        # The stored tool list is written from every connect's full raw list, grants aside, so a name
+        # absent from it was never seen here; one present and ungranted was revoked and stays so.
+        known = {tool.name for tool in await integration_repository.get_tools(integration_id)}
+        new_tools = {ref.capability for _, ref in refs} - known
+        if new_tools:
+            await auto_grant_new_device_tools(self.user_id, device_id, new_tools)
+        grants = await list_device_grants(device_id)
+        self._device_grants[integration_id] = (device_id, frozenset(grants))
+        for tool, ref in refs:
+            guard_device_tool(tool, ref)
+        return [tool for tool, ref in refs if ref.capability in grants]
+
+    async def _evict_stale_device_grants(self, integration_id: str | None = None) -> None:
+        """Drop warm device sessions whose grants changed since they connected, so the next connect lists the current set."""
+        for iid in [integration_id] if integration_id else list(self._device_grants):
+            held = self._device_grants.get(iid)
+            if held is None or iid not in self._tools:
+                continue
+            device_id, snapshot = held
+            if await list_device_grants(device_id) == snapshot:
+                continue
+            stale_client = self._clients.pop(iid, None)
+            self._tools.pop(iid, None)
+            self._device_grants.pop(iid, None)
+            if stale_client:
+                await self._safe_close_client(stale_client)
+
     async def get_tools(self, integration_id: str) -> list[BaseTool]:
-        """Get tools for a connected integration."""
+        """Get the granted tools for a connected integration."""
+        await self._evict_stale_device_grants(integration_id)
         return self._tools.get(integration_id, [])
 
     def find_integration(self, tool_name: str) -> str | None:
@@ -1281,6 +1336,7 @@ class MCPClient:
 
     async def resolve_tool_owner(self, tool_name: str) -> str | None:
         """Which of the user's connected MCP integrations exposes tool_name; the DB status is authoritative."""
+        await self._evict_stale_device_grants()
         owner = self.find_integration(tool_name)
         if owner is None:
             names = await self._gaia_tool_names({}, await reserved_tool_names())
@@ -1376,6 +1432,7 @@ class MCPClient:
                 f"MCP {integration_id} not connected. User needs to complete OAuth flow."
             )
 
+        await self._evict_stale_device_grants(integration_id)
         if integration_id in self._tools:
             return self._tools[integration_id]
 

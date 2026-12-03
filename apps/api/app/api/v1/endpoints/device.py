@@ -8,21 +8,29 @@ Auth contexts differ per route:
   * everything else — a signed-in user session.
 """
 
+import re
+from typing import Final
+
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.constants.auth import AUDIT_ACTOR_DEVICE_DAEMON
+from app.constants.device_bridge import ANDROID_PLATFORM, DEVICE_CAPABILITY_PATTERN
 from app.constants.log_tags import LogTag
 from app.schemas.device.requests import (
     ApprovePairingRequest,
+    DeviceGrantRequest,
     DeviceTokenRequest,
     PollPairingRequest,
     RegisterServerRequest,
+    RegisterWakeTokenRequest,
     SelfPairRequest,
     StartPairingRequest,
 )
 from app.schemas.device.responses import (
+    CapabilityCatalogResponse,
     DeregisterServerResponse,
+    DeviceGrantMutationResponse,
     DeviceListResponse,
     DevicePairApproveResponse,
     DeviceResponse,
@@ -34,6 +42,7 @@ from app.schemas.device.responses import (
     RegisterServerResponse,
     SelfPairResponse,
     StartPairingResponse,
+    WakeTokenResponse,
 )
 from app.services.analytics_service import capture
 from app.services.device.bridge import online_device_ids
@@ -41,6 +50,7 @@ from app.services.device.device_auth import create_device_token, verify_device_t
 from app.services.device.device_service import (
     PairingError,
     approve_pairing,
+    build_capability_catalog,
     deregister_device_server,
     enqueue_device_server_warmup,
     get_active_device,
@@ -53,11 +63,21 @@ from app.services.device.device_service import (
     self_pair_device,
     start_pairing,
 )
+from app.services.device.grants import (
+    grant_capability,
+    list_grants_for_devices,
+    revoke_capability,
+)
+from app.services.device.wake import register_wake_token, remove_wake_token
+from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.devices import DeviceApproved, DeviceRevoked, DeviceSelfPaired
+from shared.py.device.capabilities import is_known_capability
 from shared.py.wide_events import log
 
 router = APIRouter(prefix="/device", tags=["Device Bridge"])
+
+NON_ANDROID_CAPABILITY_PATTERN: Final[re.Pattern[str]] = re.compile(DEVICE_CAPABILITY_PATTERN)
 
 
 async def _current_device(authorization: str = Header(default="")) -> DeviceTokenClaims:
@@ -251,6 +271,7 @@ async def list_user_devices(user_id: str = Depends(get_user_id)) -> DeviceListRe
     device_ids = [d.id for d in devices]
     online = await online_device_ids(device_ids)
     servers_by_device = await list_device_servers(device_ids)
+    grants_by_device = await list_grants_for_devices(device_ids)
 
     responses: list[DeviceResponse] = []
     for device in devices:
@@ -276,10 +297,113 @@ async def list_user_devices(user_id: str = Depends(get_user_id)) -> DeviceListRe
                     )
                     for s in servers
                 ],
+                capability_status=device.capability_status,
+                grants=sorted(grants_by_device.get(device.id, set())),
             )
         )
     log.set_ns("device", result_count=len(responses))
     return DeviceListResponse(devices=responses)
+
+
+@router.get("/capabilities")
+async def list_capabilities(user_id: str = Depends(get_user_id)) -> CapabilityCatalogResponse:
+    """Return the grantable capability catalog the Devices settings UI renders."""
+    log.set(device={"operation": "capabilities"}, user={"id": user_id})
+    catalog = build_capability_catalog()
+    log.set_ns("device", catalog_version=catalog.version, capability_count=len(catalog.items))
+    return catalog
+
+
+async def _require_grantable(user_id: str, device_id: str, capability: str) -> None:
+    """Return the user's active device when it can hold this capability, else raise 404 or 400."""
+    device = await get_active_device(device_id)
+    if device is None or device.user_id != user_id:
+        raise HTTPException(status_code=404, detail="Device not found")
+    if device.platform == ANDROID_PLATFORM:
+        valid = is_known_capability(capability)
+    else:
+        valid = NON_ANDROID_CAPABILITY_PATTERN.fullmatch(capability) is not None
+    if not valid:
+        raise AppError(
+            message="Unknown capability",
+            why=f"{capability!r} is not a capability this device can hold",
+            fix="Use a key from GET /device/capabilities, or a tool name the device registered",
+            status_code=400,
+            code="device_capability_unknown",
+        )
+
+
+@router.put("/{device_id}/grants", status_code=200)
+async def grant_device_capability(
+    device_id: str,
+    payload: DeviceGrantRequest,
+    user_id: str = Depends(get_user_id),
+) -> DeviceGrantMutationResponse:
+    """Grant one capability on a device (default deny; idempotent)."""
+    log.set(
+        device={
+            "operation": "grant_capability",
+            "device_id": device_id,
+            "capability": payload.capability,
+        },
+        user={"id": user_id},
+    )
+    await _require_grantable(user_id, device_id, payload.capability)
+    grants = await grant_capability(user_id, device_id, payload.capability)
+    return DeviceGrantMutationResponse(
+        device_id=device_id,
+        capability=payload.capability,
+        granted=True,
+        grants=grants,
+    )
+
+
+@router.delete("/{device_id}/grants/{capability:path}", status_code=200)
+async def revoke_device_capability(
+    device_id: str,
+    capability: str,
+    user_id: str = Depends(get_user_id),
+) -> DeviceGrantMutationResponse:
+    """Revoke one capability from a device (idempotent)."""
+    log.set(
+        device={"operation": "revoke_capability", "device_id": device_id, "capability": capability},
+        user={"id": user_id},
+    )
+    await _require_grantable(user_id, device_id, capability)
+    grants = await revoke_capability(user_id, device_id, capability)
+    return DeviceGrantMutationResponse(
+        device_id=device_id,
+        capability=capability,
+        granted=False,
+        grants=grants,
+    )
+
+
+@router.post("/wake-token", status_code=200)
+async def register_wake_token_route(
+    payload: RegisterWakeTokenRequest,
+    device: DeviceTokenClaims = Depends(_current_device),
+) -> WakeTokenResponse:
+    """Register the Android app's FCM token for recovery wake; authed by the device JWT."""
+    log.set(
+        device={"operation": "register_wake_token", "id": device["device_id"]},
+        user={"id": device["user_id"]},
+    )
+    await register_wake_token(device["user_id"], device["device_id"], payload.token)
+    return WakeTokenResponse(registered=True)
+
+
+@router.delete("/wake-token", status_code=200)
+async def remove_wake_token_route(
+    device: DeviceTokenClaims = Depends(_current_device),
+) -> WakeTokenResponse:
+    """Forget the Android app's wake token (user disabled wake or signs out)."""
+    log.set(
+        device={"operation": "remove_wake_token", "id": device["device_id"]},
+        user={"id": device["user_id"]},
+    )
+    await remove_wake_token(device["device_id"])
+    return WakeTokenResponse(registered=False)
 
 
 @router.delete("/{device_id}", status_code=200)

@@ -3,13 +3,17 @@
 A registry tool keys by its bare name. An MCP tool keys by its server and its
 name on that server, mcp:<integration_id>:<mcp_server_name>: two servers
 exposing the same name never share a rule, and the key survives the GAIA-side
-collision rename (delete_item -> posthog_delete_item).
+collision rename (delete_item -> posthog_delete_item). run_on_device keys per
+device, run_on_device:<device_id>, so trusting one machine never trusts another.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from langchain_core.tools import BaseTool
+from pydantic import BaseModel, Field, ValidationError
 
+from app.constants.device_bridge import RUN_ON_DEVICE_TOOL
 from app.constants.execute import MCP_SHAPE_SCOPE_PREFIX
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
 
@@ -46,11 +50,35 @@ def mcp_tool_key(mcp_tool: MCPToolIdentity) -> str:
     return f"{MCP_SHAPE_SCOPE_PREFIX}{mcp_tool.integration_id}:{mcp_tool.server_name}"
 
 
-def hil_tool_key(tool_name: str, mcp_tool: MCPToolIdentity | None) -> str:
-    """Return the key a tool's override, never-auto rule and cached verdict are stored under."""
-    if mcp_tool is None:
-        return tool_name
-    return mcp_tool_key(mcp_tool)
+class _RunOnDeviceTarget(BaseModel):
+    """The one run_on_device argument the HIL key reads."""
+
+    device_id: str = Field(min_length=1)
+
+
+def run_on_device_id(tool_name: str, args: Mapping[str, object] | None) -> str | None:
+    """Return the device a run_on_device call targets, or None for any other call or a missing id."""
+    if tool_name != RUN_ON_DEVICE_TOOL or not args:
+        return None
+    try:
+        return _RunOnDeviceTarget.model_validate(args).device_id
+    except ValidationError:
+        return None
+
+
+def hil_tool_key(
+    tool_name: str, mcp_tool: MCPToolIdentity | None, args: Mapping[str, object] | None = None
+) -> str:
+    """Return the key a tool's override, never-auto rule and cached verdict are stored under.
+
+    args are the call's arguments; only run_on_device reads them, for its device.
+    """
+    if mcp_tool is not None:
+        return mcp_tool_key(mcp_tool)
+    device_id = run_on_device_id(tool_name, args)
+    if device_id is not None:
+        return f"{RUN_ON_DEVICE_TOOL}:{device_id}"
+    return tool_name
 
 
 def parse_hil_tool_key(key: str) -> MCPToolIdentity | None:

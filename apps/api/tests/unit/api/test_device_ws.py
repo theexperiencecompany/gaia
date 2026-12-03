@@ -31,6 +31,7 @@ from app.constants.device_bridge import (
     FRAME_MCP_OPENED,
 )
 from app.services.device import device_auth
+from app.services.device.event_ingest import EventIngestResult
 from tests.helpers import (
     JOSE_AGENT_DEVICE_SECRET,
     JOSE_MINTED_DEVICE_TOKEN,
@@ -375,3 +376,144 @@ async def test_the_down_relay_forgets_a_session_it_closes_and_forwards_the_frame
 
     assert sessions == {}
     ws.send_text.assert_awaited_once_with(raw)
+
+
+@pytest.mark.parametrize(
+    ("platform", "expected"),
+    [
+        ("android", device_bridge.ANDROID_LIVENESS),
+        ("darwin", device_bridge.DESKTOP_LIVENESS),
+        ("linux", device_bridge.DESKTOP_LIVENESS),
+        (None, device_bridge.DESKTOP_LIVENESS),
+    ],
+)
+def test_liveness_for_returns_platform_profile(platform, expected):
+    assert device_bridge.liveness_for(platform) == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("platform", "expected"),
+    [
+        ("android", device_bridge.ANDROID_LIVENESS),
+        ("darwin", device_bridge.DESKTOP_LIVENESS),
+    ],
+)
+async def test_device_ws_selects_platform_liveness_for_presence_and_heartbeat(platform, expected):
+    """Android sockets keep longer heartbeat/TTL cadence than desktop/CLI sockets."""
+    device = MagicMock()
+    device.platform = platform
+    mark_online_mock = AsyncMock()
+    heartbeat_mock = AsyncMock()
+
+    async def ready_relay(websocket, device_id, sessions, ready=None):
+        if ready is not None:
+            ready.set()
+
+    with (
+        patch.object(
+            ws_module, "verify_device_token", return_value={"device_id": "d1", "user_id": "u1"}
+        ),
+        patch.object(ws_module, "get_active_device", AsyncMock(return_value=device)),
+        patch.object(ws_module, "is_paid", AsyncMock(return_value=True)),
+        patch.object(ws_module, "mark_online", mark_online_mock),
+        patch.object(ws_module, "mark_offline", AsyncMock()),
+        patch.object(ws_module, "device_connection_manager", _manager()),
+        patch.object(ws_module, "enqueue_device_server_warmup", AsyncMock()),
+        patch.object(ws_module, "_down_relay", ready_relay),
+        patch.object(ws_module, "_heartbeat", heartbeat_mock),
+        patch.object(ws_module, "_receive_loop", AsyncMock(side_effect=WebSocketDisconnect())),
+    ):
+        await ws_module.device_ws(_socket())
+
+    mark_online_mock.assert_awaited_once_with("d1", ttl=expected.presence_ttl)
+    assert heartbeat_mock.await_args.args[3] == expected
+
+
+async def _drive_receive_loop(frames: list[dict[str, object]]) -> MagicMock:
+    """Feed frames to the real receive loop until the socket drops; return the socket."""
+    ws = _socket()
+    ws.receive_text = AsyncMock(
+        side_effect=[*(json.dumps(frame) for frame in frames), WebSocketDisconnect()]
+    )
+    state: ws_module.SocketLiveness = {"last_recv": time.monotonic()}
+    with contextlib.suppress(WebSocketDisconnect):
+        await ws_module._receive_loop(ws, "d1", "u1", state, {})
+    return ws
+
+
+def _sent(ws: MagicMock) -> list[dict[str, object]]:
+    return [json.loads(call.args[0]) for call in ws.send_text.await_args_list]
+
+
+@pytest.mark.asyncio
+async def test_hello_stores_the_metadata_and_subscribes_the_phone_to_its_granted_events():
+    hello = {
+        "t": "hello",
+        "platform": "android",
+        "capability_status": {"sms_read": "ready"},
+    }
+    with (
+        patch.object(ws_module, "persist_hello_metadata", AsyncMock()) as persist,
+        patch(
+            "app.services.device.grants.subscribed_event_types",
+            AsyncMock(return_value=["sms.received"]),
+        ),
+    ):
+        ws = await _drive_receive_loop([hello])
+
+    persist.assert_awaited_once_with("d1", "u1", {"sms_read": "ready"}, "android")
+    assert _sent(ws) == [{"t": "events.subscribe", "types": ["sms.received"]}]
+
+
+@pytest.mark.asyncio
+async def test_a_hello_with_malformed_metadata_still_subscribes_and_is_logged():
+    hello = {"t": "hello", "platform": 5}
+    with (
+        patch.object(ws_module, "persist_hello_metadata", AsyncMock()) as persist,
+        patch("app.services.device.grants.subscribed_event_types", AsyncMock(return_value=[])),
+        patch.object(ws_module, "log") as logged,
+    ):
+        ws = await _drive_receive_loop([hello])
+
+    persist.assert_not_awaited()
+    logged.warning.assert_called_once()
+    assert _sent(ws) == [{"t": "events.subscribe", "types": []}]
+
+
+@pytest.mark.asyncio
+async def test_an_ingested_event_is_acked_by_id():
+    event = {"t": "event", "id": "evt-1", "type": "sms.received", "data": {}}
+    ingest = AsyncMock(return_value=EventIngestResult(ack=True, dispatched=1))
+    with patch.object(ws_module, "ingest_device_event", ingest):
+        ws = await _drive_receive_loop([event])
+
+    assert ingest.await_args.args[:2] == ("d1", "u1")
+    assert _sent(ws) == [{"t": "event.ack", "id": "evt-1"}]
+
+
+@pytest.mark.asyncio
+async def test_a_refused_event_is_not_acked():
+    event = {"t": "event", "id": "evt-1", "type": "sms.sent", "data": {}}
+    ingest = AsyncMock(return_value=EventIngestResult(ack=False))
+    with patch.object(ws_module, "ingest_device_event", ingest):
+        ws = await _drive_receive_loop([event])
+
+    ws.send_text.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_an_event_whose_ingest_fails_is_logged_and_not_acked_and_the_socket_lives_on():
+    events = [
+        {"t": "event", "id": "evt-1", "type": "sms.received", "data": {}},
+        {"t": "event", "id": "evt-2", "type": "sms.received", "data": {}},
+    ]
+    ingest = AsyncMock(side_effect=[RuntimeError("mongo down"), EventIngestResult(ack=True)])
+    with (
+        patch.object(ws_module, "ingest_device_event", ingest),
+        patch.object(ws_module, "log") as logged,
+    ):
+        ws = await _drive_receive_loop(events)
+
+    logged.error.assert_called_once()
+    assert _sent(ws) == [{"t": "event.ack", "id": "evt-2"}]

@@ -37,6 +37,7 @@ from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.execute_models import AccountChoice, DispatchError, DispatchErrorKind
 from app.services.analytics_service import capture
+from app.services.device.grants import device_tool_ref, has_device_grant, not_granted_message
 from app.services.tool_shape_service import record_observed_shape
 from app.utils.prometheus_registry import register_once
 from shared.py.analytics import UserId
@@ -152,6 +153,22 @@ def _refusal(resolved: ResolvedTool, space: ToolSpace) -> DispatchError | None:
     return None
 
 
+async def _ungranted_device_refusal(resolved: ResolvedTool) -> DispatchError | None:
+    ref = device_tool_ref(resolved.tool)
+    if ref is None or await has_device_grant(ref.device_id, ref.capability):
+        return None
+    log.warning(
+        f"{LogTag.TOOL} execute: device tool refused, capability not granted",
+        tool_name=resolved.name,
+        capability=ref.capability,
+    )
+    return DispatchError(
+        kind=DispatchErrorKind.CAPABILITY_NOT_GRANTED,
+        detail=not_granted_message(ref.capability),
+        hint="Do not retry. Tell the user which capability is needed and where to grant it.",
+    )
+
+
 async def _admit(
     user_id: str | None,
     resolved: ResolvedTool,
@@ -163,6 +180,9 @@ async def _admit(
     refusal = _refusal(resolved, space)
     if refusal is not None:
         return refusal
+    ungranted = await _ungranted_device_refusal(resolved)
+    if ungranted is not None:
+        return ungranted
     validated = _validate_args(resolved.tool, data)
     if isinstance(validated, DispatchError):
         log.warning(

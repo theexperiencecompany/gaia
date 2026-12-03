@@ -92,6 +92,11 @@ const config: KnipConfig = {
     ".venv/**",
     ".venv311/**",
 
+    // Gradle writes HTML/JS test reports (e.g. build/reports/tests/test/js/report.js) under
+    // apps/android-bridge/.gitignore, which knip does not honor across nested workspaces.
+    "apps/android-bridge/.gradle/**",
+    "apps/android-bridge/**/build/**",
+
     // Wide-event conformance emitters: run as subprocesses from
     // scripts/ci/wide-event-conformance/run.py (python3/pnpm exec tsx), never
     // imported as modules — so knip reads them as unused files.

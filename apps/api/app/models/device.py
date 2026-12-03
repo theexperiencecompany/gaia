@@ -4,6 +4,7 @@ from datetime import datetime
 from enum import Enum
 
 from sqlalchemy import (
+    JSON,
     DateTime,
     Enum as SQLEnum,
     ForeignKey,
@@ -60,12 +61,69 @@ class Device(Base):
     previous_refresh_token_hash: Mapped[str | None] = mapped_column(
         String(64), nullable=True, index=True
     )
+    capability_status: Mapped[dict[str, str] | None] = mapped_column(JSON, nullable=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class DeviceWakeToken(Base):
+    """A push credential the server uses to wake one paired device.
+
+    Android devices are woken through FCM when their tunnel is down: the app
+    registers the token at pairing and again whenever FCM rotates it. One active
+    token per (device, provider); re-registering replaces it in place.
+    """
+
+    __tablename__ = "device_wake_tokens"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    device_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("bridge_devices.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    provider: Mapped[str] = mapped_column(String(20), nullable=False, default="fcm")
+    token: Mapped[str] = mapped_column(String(512), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("device_id", "provider", name="uq_device_wake_token_provider"),
+    )
+
+
+class DeviceGrant(Base):
+    """A capability the user has granted on one paired device.
+
+    Capabilities are default-denied; a row here is the explicit allow. The
+    unique constraint makes granting idempotent and one row per capability.
+    """
+
+    __tablename__ = "device_grants"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    device_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("bridge_devices.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    capability: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("device_id", "capability", name="uq_device_grant_capability"),
     )
 
 

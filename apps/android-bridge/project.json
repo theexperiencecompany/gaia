@@ -1,0 +1,29 @@
+{
+  "name": "android-bridge",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "root": "apps/android-bridge",
+  "projectType": "application",
+  "tags": ["scope:android"],
+  "targets": {
+    "check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "./gradlew :core:test --no-daemon",
+        "cwd": "apps/android-bridge"
+      },
+      "inputs": [
+        "default",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "lint-mixed",
+          "check": "android-bridge",
+          "area": "tests"
+        }
+      }
+    }
+  }
+}
