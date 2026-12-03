@@ -93,8 +93,11 @@ class TestRuleKeys:
         "key", ["browser_submit", "browser_submit:pay", "browser_submit:delete"]
     )
     def test_no_rule_lives_under_a_bare_or_always_asking_browser_submit_key(self, key: str) -> None:
-        with pytest.raises(NoRuleUnderKey, match="per kind"):
+        with pytest.raises(NoRuleUnderKey) as refused:
             check_rule_key(key)
+        assert str(refused.value) == (
+            "browser_submit keeps its rules per kind (agree, send, submit); any other asks every time"
+        )
 
     @pytest.mark.parametrize("key", ["browser_submit:send", "GMAIL_SEND_EMAIL", "mcp:a:b"])
     def test_every_other_key_takes_a_rule(self, key: str) -> None:

@@ -242,5 +242,10 @@ class TestBrowserSubmitKinds:
 
     @pytest.mark.parametrize("tool", ["browser_submit:pay", "browser_submit:delete"])
     async def test_a_payment_or_delete_can_never_be_allowed(self, tool: str) -> None:
-        with pytest.raises(AppError, match="always asks"):
+        with pytest.raises(AppError, match=f"{tool} always asks") as refused:
             await self._rule(tool)
+        assert refused.value.status_code == 400
+        assert refused.value.why == (
+            "a rule on browser_submit covers one of browser_submit:agree, "
+            "browser_submit:send, browser_submit:submit; a payment or a delete always asks"
+        )

@@ -78,6 +78,10 @@ async def test_a_rule_the_gate_would_never_read_is_refused_before_it_is_stored(k
     with pytest.raises(NoRuleUnderKeyError) as refused:
         await set_tool_override(USER_ID, key, False)
     assert refused.value.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert refused.value.message == "No approval rule can be set under this key"
+    assert refused.value.why == (
+        "browser_submit keeps its rules per kind (agree, send, submit); any other asks every time"
+    )
     assert refused.value.meta == {"key": key}
     with pytest.raises(NoRuleUnderKeyError):
         await update_hil_preferences(USER_ID, tool_overrides={key: False})

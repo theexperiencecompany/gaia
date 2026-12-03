@@ -25,13 +25,17 @@ async def set_approval_rule(
     user_id: str, *, rule: ApprovalRule, integration: str | None = None, tool: str | None = None
 ) -> str:
     """Apply rule to every tool of integration, or to tool alone; return what changed."""
-    if (integration is None) == (tool is None):
-        raise AppError(
-            message="Name exactly one of integration or tool",
-            fix="Pass integration (e.g. 'notion') for all its tools, or tool for one",
-            status_code=400,
-        )
-    targets = await _integration_targets(integration) if integration else await _tool_target(tool)
+    match (integration, tool):
+        case (str(), None):
+            targets = await _integration_targets(integration)
+        case (None, str()):
+            targets = await _tool_target(tool)
+        case _:
+            raise AppError(
+                message="Name exactly one of integration or tool",
+                fix="Pass integration (e.g. 'notion') for all its tools, or tool for one",
+                status_code=400,
+            )
     for key, destructive in targets:
         await set_tool_override(user_id, key, _override(rule, destructive=destructive))
     subject = f"{integration} ({len(targets)} tools)" if integration else str(tool)
@@ -66,7 +70,7 @@ async def _integration_targets(integration: str) -> list[tuple[str, bool | None]
     return [(t.approval_key, t.destructive) for t in tools if t.name not in ALWAYS_ASK_TOOLS]
 
 
-async def _tool_target(name: str | None) -> list[tuple[str, bool | None]]:
+async def _tool_target(name: str) -> list[tuple[str, bool | None]]:
     if name in ALWAYS_ASK_TOOLS:
         raise AppError(
             message=f"{name} always asks; no rule can change that",
@@ -74,7 +78,7 @@ async def _tool_target(name: str | None) -> list[tuple[str, bool | None]]:
             status_code=400,
         )
     # A rule on one kind of browser_submit names it (browser_submit:send); the bare name covers each kind.
-    tool_name = (name or "").partition(ARGUMENT_KEY_SEPARATOR)[0]
+    tool_name = name.partition(ARGUMENT_KEY_SEPARATOR)[0]
     registry = await get_tool_registry()
     meta = registry.get_tool_meta(tool_name)  # pragma: no mutate — any unregistered name misses
     if meta is None:

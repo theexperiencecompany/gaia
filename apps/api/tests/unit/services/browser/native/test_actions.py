@@ -15,7 +15,7 @@ from app.services.browser.native import actions
 from app.services.browser.native.actions import guessed_lines, run_steps
 from app.services.browser.native.driver.page import ActionOutcome, PageElement
 from app.services.browser.native.live import NativeBrowser
-from app.services.browser.native.steps import Click, Press, Scroll, Tense, Type, caption
+from app.services.browser.native.steps import Click, Press, Scroll, Select, Tense, Type, caption
 from tests.unit.services.browser.native.conftest import (
     FakeDriver,
     button,
@@ -382,3 +382,9 @@ async def test_space_typed_into_a_long_forms_field_runs(shown: list[_Shown]) -> 
     driver.focused_on = _field("", substantial=True)
     await run_steps(native_browser(driver), [Press(action="press", keys="Space")])
     assert driver.acted == [("send_keys", {"keys": "Space"}, None)]
+
+
+async def test_choosing_an_option_on_a_final_looking_element_runs(shown: list[_Shown]) -> None:
+    driver = FakeDriver({4: element("Place order", tag="select", input_type="")})
+    await run_steps(native_browser(driver), [Select(action="select", index=4, option="Two")])
+    assert [name for name, _, _ in driver.acted] == ["select_dropdown"]
