@@ -8,10 +8,24 @@ import { escapeRegExp } from "../utils/toolMentions";
 
 export interface IntegrationToolEntry {
   name: string;
+  /** The row's label: the tool's, plus the argument value a per-value rule covers. */
   label: string;
+  /** The tool's own label, which `@` mentions offer once per tool. */
+  mentionLabel: string;
   destructive: boolean;
   /** The server's HIL key for this tool's approval override; sent back unchanged. */
   approvalKey: string;
+}
+
+/**
+ * A rule the server keeps per argument value (approval key `browser_submit:send`)
+ * names that value after the tool's label, so each row says what it allows.
+ */
+function ruleLabel(label: string, name: string, approvalKey: string): string {
+  const prefix = `${name}:`;
+  return approvalKey.startsWith(prefix)
+    ? `${label}: ${toTitleCase(approvalKey.slice(prefix.length))}`
+    : label;
 }
 
 export interface UseIntegrationToolsReturn {
@@ -50,14 +64,19 @@ export const useIntegrationTools = (
       const label = toTitleCase(stripped || formatted);
       return {
         name: tool.name,
-        label,
+        label: ruleLabel(label, tool.name, tool.approval_key),
+        mentionLabel: label,
         destructive: tool.destructive ?? false,
         approvalKey: tool.approval_key,
       };
     });
 
     const mentionNames = Array.from(
-      new Set(entries.flatMap((entry) => (entry.label ? [entry.label] : []))),
+      new Set(
+        entries.flatMap((entry) =>
+          entry.mentionLabel ? [entry.mentionLabel] : [],
+        ),
+      ),
     );
 
     return { tools: entries, mentionNames };

@@ -29,7 +29,9 @@ class IrreversibleKind(StrEnum):
 
 
 #: The final steps no "always allow" waives: browser_submit asks before each one (hil/policy.py).
-ALWAYS_ASKED_KINDS: frozenset[str] = frozenset({IrreversibleKind.PAY, IrreversibleKind.DELETE})
+ALWAYS_ASKED_KINDS: frozenset[IrreversibleKind] = frozenset(
+    {IrreversibleKind.PAY, IrreversibleKind.DELETE}
+)
 
 
 #: The tools whose result ends in the page's snapshot; only the newest stays in the model's context.

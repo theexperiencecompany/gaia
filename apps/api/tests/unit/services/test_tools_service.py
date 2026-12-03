@@ -782,6 +782,26 @@ class TestIntegrationToolApprovalKey:
 
         assert tool.approval_key == "GMAIL_SEND_EMAIL"
 
+    async def test_browser_submit_lists_one_switch_per_kind_a_user_may_allow(self):
+        """S3: a bare browser_submit switch was read by nothing; pay and delete always ask, so have none."""
+        category = _mock_category(tools=[_mock_tool("browser_submit")])
+        category.tools[0].destructive = True
+        category.tools[0].tool.description = "Click a final step"
+        registry = MagicMock()
+        registry.get_all_category_objects.return_value = {"browser": category}
+        with patch(
+            "app.services.tools.tools_service.get_tool_registry",
+            new=AsyncMock(return_value=registry),
+        ):
+            rows = await get_integration_tool_list("browser")
+
+        assert [row.approval_key for row in rows] == [
+            "browser_submit:agree",
+            "browser_submit:send",
+            "browser_submit:submit",
+        ]
+        assert {row.name for row in rows} == {"browser_submit"}
+
     async def test_a_registry_tool_from_a_no_auth_mcp_keys_by_its_server(self):
         """Seen on this branch: deepwiki's toggle wrote ask_question while the gate read mcp:deepwiki:ask_question."""
         category = _mock_category(tools=[_mock_tool("ask_question")])

@@ -10,7 +10,7 @@ from typing import assert_never
 from app.agents.tools.core.registry import get_tool_registry
 from app.constants.hil import ALWAYS_ASK_TOOLS, ApprovalRule
 from app.services.hil.preferences import set_tool_override
-from app.services.hil.tool_key import hil_tool_key, mcp_tool_identity
+from app.services.hil.tool_key import ARGUMENT_KEY_SEPARATOR, mcp_tool_identity, rule_keys
 from app.services.tools.tools_service import get_integration_tool_list
 from app.utils.errors import AppError
 
@@ -73,8 +73,18 @@ async def _tool_target(name: str | None) -> list[tuple[str, bool | None]]:
             why="it changes the user's account or rules, so it always needs their yes",
             status_code=400,
         )
+    # A rule on one kind of browser_submit names it (browser_submit:send); the bare name covers each kind.
+    tool_name = (name or "").partition(ARGUMENT_KEY_SEPARATOR)[0]
     registry = await get_tool_registry()
-    meta = registry.get_tool_meta(name or "")  # pragma: no mutate — any unregistered name misses
+    meta = registry.get_tool_meta(tool_name)  # pragma: no mutate — any unregistered name misses
     if meta is None:
         raise AppError(message=f"Unknown tool '{name}'", status_code=404)
-    return [(hil_tool_key(meta.name, mcp_tool_identity(meta.tool)), meta.destructive)]
+    keys = rule_keys(meta.name, mcp_tool_identity(meta.tool))
+    chosen = [key for key in keys if name in (tool_name, key)]
+    if not chosen:
+        raise AppError(
+            message=f"{name} always asks; no rule can change that",
+            why=f"a rule on {tool_name} covers one of {', '.join(keys)}; a payment or a delete always asks",
+            status_code=400,
+        )
+    return [(key, meta.destructive) for key in chosen]

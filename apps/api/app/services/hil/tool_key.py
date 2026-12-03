@@ -12,7 +12,7 @@ from typing import Final
 
 from langchain_core.tools import BaseTool
 
-from app.constants.browser_native import NativeBrowserTool
+from app.constants.browser_native import ALWAYS_ASKED_KINDS, IrreversibleKind, NativeBrowserTool
 from app.constants.execute import MCP_SHAPE_SCOPE_PREFIX
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
 
@@ -56,8 +56,21 @@ def hil_tool_key(tool_name: str, mcp_tool: MCPToolIdentity | None) -> str:
     return mcp_tool_key(mcp_tool)
 
 
+@dataclass(frozen=True)
+class ArgumentKey:
+    """How a tool's rules are split by one argument, and which of its values a rule may cover."""
+
+    argument: str
+    #: The values a user's rule may allow; every other value asks each time (hil/policy.py).
+    allowable: frozenset[str]
+
+
 #: Tools whose rules are kept per value of one argument: allowing one browser send never allows a payment.
-ARGUMENT_KEYED_TOOLS: Final[dict[str, str]] = {NativeBrowserTool.SUBMIT: "kind"}
+ARGUMENT_KEYED_TOOLS: Final[dict[str, ArgumentKey]] = {
+    NativeBrowserTool.SUBMIT: ArgumentKey("kind", frozenset(IrreversibleKind) - ALWAYS_ASKED_KINDS),
+}
+#: What joins an argument-keyed tool's name to the value its rule covers.
+ARGUMENT_KEY_SEPARATOR = ":"
 
 
 def hil_call_key(
@@ -67,13 +80,38 @@ def hil_call_key(
 
     Raises ValueError for an argument-keyed call that does not carry its argument.
     """
-    argument = ARGUMENT_KEYED_TOOLS.get(tool_name)
-    if argument is None:
+    keyed = ARGUMENT_KEYED_TOOLS.get(tool_name)
+    if keyed is None:
         return hil_tool_key(tool_name, mcp_tool)
-    value = args.get(argument)
+    value = args.get(keyed.argument)
     if not isinstance(value, str) or not value:
-        raise ValueError(f"{tool_name} call carries no {argument} to key its approval rules by")
-    return f"{tool_name}:{value}"
+        raise ValueError(
+            f"{tool_name} call carries no {keyed.argument} to key its approval rules by"
+        )
+    return f"{tool_name}{ARGUMENT_KEY_SEPARATOR}{value}"
+
+
+def rule_keys(tool_name: str, mcp_tool: MCPToolIdentity | None) -> tuple[str, ...]:
+    """Return every key a user's rule for a whole tool is kept under: one per allowable value of a keyed argument."""
+    keyed = ARGUMENT_KEYED_TOOLS.get(tool_name)
+    if keyed is None:
+        return (hil_tool_key(tool_name, mcp_tool),)
+    return tuple(f"{tool_name}{ARGUMENT_KEY_SEPARATOR}{value}" for value in sorted(keyed.allowable))
+
+
+class NoRuleUnderKey(ValueError):
+    """No rule can be kept under this key: an argument-keyed tool's bare key, or one whose value always asks."""
+
+
+def check_rule_key(key: str) -> None:
+    """Raise NoRuleUnderKey for a key the gate never reads a rule under (an argument-keyed tool's bare or always-asking key)."""
+    tool_name, _, value = key.partition(ARGUMENT_KEY_SEPARATOR)
+    keyed = ARGUMENT_KEYED_TOOLS.get(tool_name)
+    if keyed is not None and value not in keyed.allowable:
+        allowed = ", ".join(sorted(keyed.allowable))
+        raise NoRuleUnderKey(
+            f"{tool_name} keeps its rules per {keyed.argument} ({allowed}); any other asks every time"
+        )
 
 
 def parse_hil_tool_key(key: str) -> MCPToolIdentity | None:

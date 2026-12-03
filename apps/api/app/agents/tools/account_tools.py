@@ -88,7 +88,10 @@ class SetApprovalRuleArgs(BaseModel):
         description="An integration id (e.g. 'notion', 'gmail'): the rule covers every tool it has",
     )
     tool: str | None = Field(
-        default=None, description="One tool's exact name, for a rule on that tool alone"
+        default=None,
+        description="One tool's exact name, for a rule on that tool alone. browser_submit keeps "
+        "a rule per kind: browser_submit:submit, browser_submit:send or browser_submit:agree "
+        "(the bare name covers all three); a payment or a delete always asks",
     )
 
 

@@ -4,10 +4,13 @@ import pytest
 
 from app.services.hil.tool_key import (
     MCPToolIdentity,
+    NoRuleUnderKey,
+    check_rule_key,
     hil_call_key,
     hil_tool_key,
     mcp_tool_identity,
     parse_hil_tool_key,
+    rule_keys,
 )
 
 from .conftest import make_tool
@@ -71,3 +74,28 @@ class TestHilCallKey:
     def test_a_browser_submit_with_no_kind_is_refused_a_key(self, args: dict[str, object]) -> None:
         with pytest.raises(ValueError, match="browser_submit call carries no kind"):
             hil_call_key("browser_submit", None, args)
+
+
+@pytest.mark.unit
+class TestRuleKeys:
+    def test_a_browser_submit_rule_lives_under_each_kind_a_user_may_allow(self) -> None:
+        assert rule_keys("browser_submit", None) == (
+            "browser_submit:agree",
+            "browser_submit:send",
+            "browser_submit:submit",
+        )
+
+    def test_any_other_tools_rule_lives_under_its_key(self) -> None:
+        identity = MCPToolIdentity(integration_id="srv_a", server_name="delete_item")
+        assert rule_keys("posthog_delete_item", identity) == ("mcp:srv_a:delete_item",)
+
+    @pytest.mark.parametrize(
+        "key", ["browser_submit", "browser_submit:pay", "browser_submit:delete"]
+    )
+    def test_no_rule_lives_under_a_bare_or_always_asking_browser_submit_key(self, key: str) -> None:
+        with pytest.raises(NoRuleUnderKey, match="per kind"):
+            check_rule_key(key)
+
+    @pytest.mark.parametrize("key", ["browser_submit:send", "GMAIL_SEND_EMAIL", "mcp:a:b"])
+    def test_every_other_key_takes_a_rule(self, key: str) -> None:
+        check_rule_key(key)
