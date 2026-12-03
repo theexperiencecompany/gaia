@@ -33,7 +33,12 @@ from app.services.browser.native.live import BrowserOwner, NativeBrowser
 from app.services.browser.native.sinks import CardSink
 from app.services.browser.native.steps import BrowserStep, Click, Navigate, Scroll
 from app.services.browser.native.store import load_record
-from tests.unit.services.browser.native.conftest import FakeDriver, element, native_browser
+from tests.unit.services.browser.native.conftest import (
+    FakeDriver,
+    browser_owner,
+    element,
+    native_browser,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -70,7 +75,7 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
     seen = _Native(
         browser=native_browser(
             FakeDriver({1: element("Pay", tag="button")}),
-            owner=BrowserOwner(user_id=_USER, conversation_id="c1"),
+            owner=browser_owner(user_id=_USER, conversation_id="c1"),
         )
     )
     seen.open_browser = seen.browser

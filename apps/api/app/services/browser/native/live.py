@@ -86,11 +86,11 @@ class BrowserOwner:
 
     user_id: str
     conversation_id: str
-    root_request_id: str | None = None
+    root_request_id: str | None
     #: Where the conversation lives: the history and the analytics name it.
-    source: ConversationSource | None = None
+    source: ConversationSource | None
     #: The executor run calling: a stop asked of it stops a Jev burst too.
-    stream_id: str | None = None
+    stream_id: str | None
     #: The user's own recent words, verbatim: a value found in them is theirs, not a guess.
     said_by_user: tuple[str, ...] = ()
 
@@ -224,6 +224,45 @@ async def attached_browser(owner: BrowserOwner) -> NativeBrowser | None:
         await _end_unattended(owner.conversation_id, owner.user_id, BrowserEnd.HOST_GONE)
         return None
     return await _answered(await _connect(owner, record))
+
+
+@dataclass(frozen=True)
+class BrowserPeek:
+    """A live browser as a reader sees it, never using it: the approval gate's view of the page."""
+
+    session_id: str
+    driver: PageDriver
+    #: Whether the executor's last snapshot numbered the elements on driver.
+    snapshotted: bool
+
+
+@asynccontextmanager
+async def peeked_browser(user_id: str, conversation_id: str) -> AsyncIterator[BrowserPeek | None]:
+    """Read the conversation's live browser as it is; None when none is live.
+
+    Nothing about the browser changes: no owner is set, no run tallied, nothing
+    saved, a paused browser is not reopened, and another process's browser is
+    read over a connection closed afterwards.
+    """
+    record = await load_record(conversation_id)
+    if record is None:
+        yield None
+        return
+    if record.user_id != user_id:
+        raise BrowserUnavailableError("This conversation's browser belongs to another user.")
+    live = _LIVE.get(conversation_id)
+    if live is not None and _in_sync(live, record):
+        async with live.lock:
+            yield BrowserPeek(record.host.session_id, live.driver, live.snapshotted)
+        return
+    host = record.host
+    driver = await PageDriver.connect(
+        cdp_url=host.cdp_url, user_id=user_id, fortress=host.fortress, engine=host.engine
+    )
+    try:
+        yield BrowserPeek(host.session_id, driver, snapshotted=False)
+    finally:
+        await driver.disconnect()
 
 
 async def _answered(browser: NativeBrowser) -> NativeBrowser:

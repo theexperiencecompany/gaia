@@ -22,10 +22,9 @@ from app.services.browser.exceptions import (
 )
 from app.services.browser.metering import ModelCall
 from app.services.browser.native import ending, live
-from app.services.browser.native.driver.page import FieldValue, PageDriver
+from app.services.browser.native.driver.page import FieldValue, PageDriver, PageElement
 from app.services.browser.native.ending import Ending
 from app.services.browser.native.live import (
-    BrowserOwner,
     NativeBrowser,
     after_run,
     attached_browser,
@@ -42,6 +41,7 @@ from app.services.browser.native.store import (
     save_record,
 )
 from app.services.browser.session import BrowserHostSession, chrome_host_url
+from app.services.hil.stamps import stamped
 from shared.py.analytics.catalog.base import ServerEvent
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
 from shared.py.conversation_wire import ToolDataEntry
@@ -49,13 +49,15 @@ from tests.unit.services.browser.conftest import FakeHostClient
 from tests.unit.services.browser.native.conftest import (
     PAGE,
     FakeDriver,
+    browser_owner,
+    button,
     host_session,
     native_browser,
     record,
 )
 
 _USER = "65a1b2c3d4e5f6a7b8c9d0e1"
-_OWNER = BrowserOwner(user_id=_USER, conversation_id="c1")
+_OWNER = browser_owner(user_id=_USER, conversation_id="c1")
 _SECRET = BrowserSecret(value="hunter22", site="shop.test")
 _TASK = "Buy the cart"
 
@@ -88,6 +90,8 @@ class _Host:
     )
     events: list[ServerEvent] = field(default_factory=list)
     revoked: list[str] = field(default_factory=list)
+    #: The numbered elements every connected page shows.
+    page_elements: dict[int, PageElement] = field(default_factory=dict)
 
     async def open_host_session(
         self, *, user_id: str, host_url: str, start_url: str
@@ -108,7 +112,7 @@ class _Host:
         )
         if self.connect_error is not None:
             raise self.connect_error
-        driver = FakeDriver()
+        driver = FakeDriver(self.page_elements)
         self.drivers.append(driver)
         return cast(PageDriver, driver)
 
@@ -212,7 +216,7 @@ async def test_open_browser_opens_a_context_records_it_and_holds_its_lease(host:
 
 async def test_a_second_open_reuses_the_live_browser_for_the_newest_call(host: _Host) -> None:
     first = await _open()
-    caller = BrowserOwner(user_id=_USER, conversation_id="c1", stream_id="run-2")
+    caller = browser_owner(user_id=_USER, conversation_id="c1", stream_id="run-2")
     second, created = await open_browser(
         caller, "https://other.test/", "Other", {"pw": _SECRET}, charge=_free
     )
@@ -355,7 +359,7 @@ def test_each_step_card_takes_the_next_index() -> None:
 
 
 def test_a_model_call_is_metered_to_the_owner_and_run_as_it_lands(host: _Host) -> None:
-    owner = BrowserOwner(user_id=_USER, conversation_id="c1", root_request_id="req-1")
+    owner = browser_owner(user_id=_USER, conversation_id="c1", root_request_id="req-1")
     browser = native_browser(owner=owner)
     call = ModelCall(model="m", input_tokens=10, output_tokens=2)
     browser.meter(call)
@@ -810,3 +814,69 @@ async def test_one_other_browser_leaves_room_for_a_second(host: _Host) -> None:
     await _open()
     assert await load_record("c2") is not None
     assert host.shown == []
+
+
+# --- the approval gate's read -------------------------------------------------------
+
+_SUBMIT = "browser_submit"
+_PAY_ARGS: dict[str, object] = {"index": 1, "label": "Pay $20", "site": "shop.test", "why": "Pays."}
+
+
+async def _gate_reads() -> dict[str, object]:
+    return await stamped(_SUBMIT, dict(_PAY_ARGS), _USER, "c1")
+
+
+async def test_the_gate_never_reopens_a_paused_browser(host: _Host) -> None:
+    paused = PausedBrowser(user_id=_USER, task=_TASK, source=None, url="https://shop.test/pay")
+    await save_paused("c1", paused)
+
+    assert (await _gate_reads())["kind"] is None
+
+    assert host.opened == []
+    assert await take_paused("c1") == paused
+
+
+async def test_the_gate_leaves_the_runs_owner_tally_and_record_alone(host: _Host) -> None:
+    host.page_elements[1] = button("Pay $20")
+    runs = replace(_OWNER, stream_id="run-1")
+    browser, _ = await open_browser(runs, "https://shop.test/", _TASK, {}, _free)
+    browser.snapshotted = True
+    browser.this_run().visits["https://shop.test/#a"] = 2
+    await browser.touch()
+    generation = browser.record.generation
+
+    assert (await _gate_reads())["kind"] == "pay"
+
+    assert browser.owner is runs
+    assert browser.record.run.visits == {"https://shop.test/#a": 2}
+    stored = await load_record("c1")
+    assert stored is not None and stored.generation == generation
+
+
+async def test_the_gate_reads_another_processs_browser_and_keeps_nothing_of_it(
+    host: _Host,
+) -> None:
+    host.page_elements[1] = button("Pay $20")
+    await save_record("c1", record("s7", _USER))
+
+    assert (await _gate_reads())["kind"] == "pay"
+
+    assert live._LIVE == {}
+    assert host.leases == []
+    assert host.drivers[0].disconnected
+
+
+async def test_an_approval_binds_the_browser_and_the_form_it_was_asked_on(host: _Host) -> None:
+    host.page_elements[1] = button("Pay $20")
+    browser = await _open()
+    browser.snapshotted = True
+    asked = await _gate_reads()
+    assert asked["session"] == "s1"
+
+    host.drivers[0].form_state = "card-changed"
+    assert (await _gate_reads())["form"] != asked["form"]
+
+    await end_browser("c1", Ending.of(BrowserEnd.STOPPED), host.sink("stopped"))
+    reopened = await _open()
+    reopened.snapshotted = True
+    assert (await _gate_reads())["session"] == "s2"

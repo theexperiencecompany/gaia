@@ -5,7 +5,7 @@ shows both: the browser is on that site and the element reads that label. A
 browser this process reattached has no numbers yet, so the element is found by
 its label. What the click commits (its final kind, the terms it accepts) is never
 the model's word: the approval gate reads it off the same element (approved_target)
-and asks by it.
+and asks by it, bound to the browser and the form values it was asked on.
 """
 
 from __future__ import annotations
@@ -19,8 +19,8 @@ from app.constants.browser_native import (
     SUBMIT_SITE_CHANGED,
 )
 from app.services.browser.exceptions import BrowserNotOpen
-from app.services.browser.native.driver.page import PageElement
-from app.services.browser.native.live import BrowserOwner, NativeBrowser, attached_browser
+from app.services.browser.native.driver.page import PageDriver, PageElement
+from app.services.browser.native.live import NativeBrowser, peeked_browser
 from app.utils.sites import site_of
 
 
@@ -37,16 +37,27 @@ class SubmitApproval:
     site: str
 
 
+@dataclass(frozen=True)
+class ApprovedTarget:
+    """The element an approval covers, with the browser and the page state it was read on."""
+
+    element: PageElement
+    #: The host context it is on: an approval never carries over to another browser.
+    session_id: str
+    #: The page's URL and a digest of its field values (PageDriver.page_state).
+    page_state: str
+
+
 def _reads(element: PageElement, label: str) -> bool:
     return element.label.strip() == label.strip()
 
 
-async def _reattached_index(browser: NativeBrowser, approval: SubmitApproval) -> int:
+async def _reattached_index(driver: PageDriver, approval: SubmitApproval) -> int:
     """Read the page afresh and return the number of the one element reading the approved label."""
-    await browser.driver.read()
+    await driver.read()
     matches = [
         index
-        for index, element in (await browser.driver.elements()).items()
+        for index, element in (await driver.elements()).items()
         if _reads(element, approval.label)
     ]
     if len(matches) != 1:
@@ -57,16 +68,16 @@ async def _reattached_index(browser: NativeBrowser, approval: SubmitApproval) ->
 
 
 async def _approved_element(
-    browser: NativeBrowser, approval: SubmitApproval
+    driver: PageDriver, snapshotted: bool, approval: SubmitApproval
 ) -> tuple[int, PageElement]:
     """Return the number and facts of the element the approval covers on the page now; raise when the page left it."""
-    actual_site = site_of(await browser.driver.url())
+    actual_site = site_of(await driver.url())
     if actual_site is None or actual_site != site_of(approval.site):
         raise ApprovalNoLongerHolds(
             SUBMIT_SITE_CHANGED.format(site=approval.site, actual=actual_site)
         )
-    index = approval.index if browser.snapshotted else await _reattached_index(browser, approval)
-    element = await browser.driver.element(index)
+    index = approval.index if snapshotted else await _reattached_index(driver, approval)
+    element = await driver.element(index)
     if element is None or not _reads(element, approval.label):
         raise ApprovalNoLongerHolds(
             SUBMIT_LABEL_CHANGED.format(
@@ -78,18 +89,19 @@ async def _approved_element(
 
 async def approved_index(browser: NativeBrowser, approval: SubmitApproval) -> int:
     """Return the number of the element the approval covers on the page now; raise when the page left it."""
-    index, _ = await _approved_element(browser, approval)
+    index, _ = await _approved_element(browser.driver, browser.snapshotted, approval)
     return index
 
 
-async def approved_target(owner: BrowserOwner, approval: SubmitApproval) -> PageElement:
-    """Return the facts of the element the approval covers on the owner's live browser now.
+async def approved_target(
+    user_id: str, conversation_id: str, approval: SubmitApproval
+) -> ApprovedTarget:
+    """Read the element the approval covers on the conversation's live browser, changing nothing about it.
 
-    Raises BrowserNotOpen with no browser, ApprovalNoLongerHolds when the page left the element.
+    Raises BrowserNotOpen with no live browser, ApprovalNoLongerHolds when the page left the element.
     """
-    browser = await attached_browser(owner)
-    if browser is None:
-        raise BrowserNotOpen(NO_BROWSER_OPEN)
-    async with browser.in_use():
-        _, element = await _approved_element(browser, approval)
-    return element
+    async with peeked_browser(user_id, conversation_id) as peek:
+        if peek is None:
+            raise BrowserNotOpen(NO_BROWSER_OPEN)
+        _, element = await _approved_element(peek.driver, peek.snapshotted, approval)
+        return ApprovedTarget(element, peek.session_id, await peek.driver.page_state())

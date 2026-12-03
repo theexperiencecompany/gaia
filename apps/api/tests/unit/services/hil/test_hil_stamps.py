@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 import json
 
 import pytest
@@ -11,7 +13,7 @@ from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.hil_models import HILPreferences
 from app.services.browser.native import approval
 from app.services.browser.native.driver.page import FormField, PageElement, PageForm
-from app.services.browser.native.live import BrowserOwner, NativeBrowser
+from app.services.browser.native.live import BrowserPeek, NativeBrowser
 from app.services.hil.policy import asks_every_time, resolve_policy
 from app.services.hil.stamps import stamped, stamped_request
 from app.services.hil.utils import unpack_tool_call
@@ -31,11 +33,16 @@ _ARGS: dict[str, object] = {
 
 
 def _live(monkeypatch: pytest.MonkeyPatch, browser: NativeBrowser | None) -> None:
-    async def attached(owner: BrowserOwner) -> NativeBrowser | None:
-        assert (owner.user_id, owner.conversation_id) == (USER_ID, CONVERSATION_ID)
-        return browser
+    @asynccontextmanager
+    async def peeked(user_id: str, conversation_id: str) -> AsyncIterator[BrowserPeek | None]:
+        assert (user_id, conversation_id) == (USER_ID, CONVERSATION_ID)
+        yield (
+            None
+            if browser is None
+            else BrowserPeek(browser.host.session_id, browser.driver, browser.snapshotted)
+        )
 
-    monkeypatch.setattr(approval, "attached_browser", attached)
+    monkeypatch.setattr(approval, "peeked_browser", peeked)
 
 
 def _snapshotted(
@@ -189,6 +196,18 @@ async def test_an_execute_proxied_submit_is_stamped_inside_its_data(
         name=EXECUTE_TOOL_NAME, args={"tool_name": _SUBMIT, "data": json.dumps(_ARGS)}
     )
     assert unpack_tool_call(await stamped_request(request)).args["kind"] == "pay"
+
+
+@pytest.mark.parametrize("missing", ["user_id", "conversation_id"])
+async def test_a_submit_with_no_user_or_conversation_fails_loudly(
+    monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    _live(monkeypatch, _snapshotted({4: _PAY}))
+    configurable = {"user_id": USER_ID, "conversation_id": CONVERSATION_ID}
+    del configurable[missing]
+    request = make_request(name=_SUBMIT, args=dict(_ARGS), configurable=configurable)
+    with pytest.raises(ValueError, match="no user or conversation"):
+        await stamped_request(request)
 
 
 async def test_any_other_call_is_left_as_the_model_wrote_it() -> None:

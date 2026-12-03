@@ -11,9 +11,9 @@ from app.models.conversation_log_models import WorkOutcome
 from app.schemas.browser import BrowserHandoffSnapshot
 from app.services.browser.native import handoff, live
 from app.services.browser.native.handoff import hand_over, handoff_session, settle_handoff
-from app.services.browser.native.live import BrowserOwner, NativeBrowser
+from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.store import load_record, save_record
-from tests.unit.services.browser.native.conftest import FakeDriver, native_browser
+from tests.unit.services.browser.native.conftest import FakeDriver, browser_owner, native_browser
 
 _USER = "6812f0b3c9a14e2b7d5a91cc"
 
@@ -43,7 +43,7 @@ def shown(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRe
 
 
 async def _browser(source: ConversationSource | None = None) -> NativeBrowser:
-    owner = BrowserOwner(user_id=_USER, conversation_id="c1", source=source)
+    owner = browser_owner(user_id=_USER, conversation_id="c1", source=source)
     browser = native_browser(FakeDriver(url="https://accounts.test/login"), owner=owner)
     browser.host.login_domains = {"shop.test", "accounts.test"}
     await save_record("c1", browser.record)

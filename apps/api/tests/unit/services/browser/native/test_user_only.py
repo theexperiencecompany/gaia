@@ -23,10 +23,15 @@ from app.services.browser.native.driver.page import (
     PageLoad,
     SignInPage,
 )
-from app.services.browser.native.live import BrowserOwner, NativeBrowser
+from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import Click, Navigate, Press, Type
 from app.services.browser.native.user_only import Typed, user_only_step
-from tests.unit.services.browser.native.conftest import FakeDriver, element, native_browser
+from tests.unit.services.browser.native.conftest import (
+    FakeDriver,
+    browser_owner,
+    element,
+    native_browser,
+)
 
 _SIGN_IN = PageForm(
     fields=(FormField(type="text", autocomplete=""), FormField(type="password", autocomplete="")),
@@ -183,7 +188,7 @@ def test_a_long_free_text_field_named_code_is_not_a_one_time_code() -> None:
 
 async def test_a_guessed_code_is_not_typed_and_the_users_own_is() -> None:
     driver = FakeDriver({3: _CODE})
-    owner = BrowserOwner(user_id="u1", conversation_id="c1", said_by_user=("the code is 482913",))
+    owner = browser_owner(user_id="u1", conversation_id="c1", said_by_user=("the code is 482913",))
     browser = native_browser(driver, owner=owner)
 
     guessed = await run_steps(browser, [Type(action="type", index=3, text="123456")])
@@ -245,10 +250,10 @@ async def test_a_new_run_starts_counting_afresh() -> None:
     next_button = element("Next", tag="button", input_type="submit")
     driver = FakeDriver({1: next_button}, url="https://shop.test/apply")
     driver.moves["click"] = "https://shop.test/apply/2"
-    browser = native_browser(driver, owner=BrowserOwner("u1", "c1", stream_id="run-1"))
+    browser = native_browser(driver, owner=browser_owner("u1", "c1", stream_id="run-1"))
     for _ in range(PAGE_STATE_REVISITS - 1):
         await run_steps(browser, [Click(action="click", index=1)])
-    browser.owner = BrowserOwner("u1", "c1", stream_id="run-2")
+    browser.owner = browser_owner("u1", "c1", stream_id="run-2")
 
     lines = await run_steps(browser, [Click(action="click", index=1)])
 
@@ -384,7 +389,7 @@ def _down(said: str = "Check my cart on shop.test", run: str = "run-1") -> Nativ
     driver = FakeDriver(url="about:blank")
     driver.outcomes["navigate"] = _SITE_UNAVAILABLE
     driver.loaded = _REFUSED_PAGE
-    owner = BrowserOwner("u1", "c1", stream_id=run, said_by_user=(said,))
+    owner = browser_owner("u1", "c1", stream_id=run, said_by_user=(said,))
     return native_browser(driver, owner=owner)
 
 
@@ -411,7 +416,7 @@ async def test_a_server_error_on_the_users_site_is_tried_once_more_then_ends_the
     driver = FakeDriver(url="about:blank")
     driver.moves["navigate"] = _USERS_URL
     driver.loaded = PageLoad(url=_USERS_URL, error_code="", status=503)
-    owner = BrowserOwner("u1", "c1", stream_id="run-1", said_by_user=("shop.test is down?",))
+    owner = browser_owner("u1", "c1", stream_id="run-1", said_by_user=("shop.test is down?",))
     browser = native_browser(driver, owner=owner)
 
     lines = await open_page(browser, Navigate(action="navigate", url=_USERS_URL))
@@ -424,7 +429,7 @@ async def test_a_client_error_page_is_not_unreachable() -> None:
     driver = FakeDriver(url="about:blank")
     driver.moves["navigate"] = _USERS_URL
     driver.loaded = PageLoad(url=_USERS_URL, error_code="", status=404)
-    owner = BrowserOwner("u1", "c1", stream_id="run-1", said_by_user=("shop.test/cart",))
+    owner = browser_owner("u1", "c1", stream_id="run-1", said_by_user=("shop.test/cart",))
     browser = native_browser(driver, owner=owner)
 
     lines = await open_page(browser, Navigate(action="navigate", url=_USERS_URL))
@@ -460,7 +465,7 @@ async def test_an_unreachable_site_the_user_never_gave_does_not_end_the_run() ->
 async def test_the_next_run_may_open_any_site_again() -> None:
     browser = _down()
     await open_page(browser, Navigate(action="navigate", url=_USERS_URL))
-    browser.owner = BrowserOwner("u1", "c1", stream_id="run-2", said_by_user=("try again",))
+    browser.owner = browser_owner("u1", "c1", stream_id="run-2", said_by_user=("try again",))
     _driver(browser).outcomes.clear()
     _driver(browser).loaded = None
 
@@ -474,7 +479,7 @@ async def test_the_url_the_user_wrote_is_opened_as_they_wrote_it(asked: str) -> 
     """Regression: the user wrote https://localhost:9797/apply and the executor opened http://, refused."""
     driver = FakeDriver(url="about:blank")
     said = "Apply for the role at https://localhost:9797/apply, my name is Ada."
-    browser = native_browser(driver, owner=BrowserOwner("u1", "c1", said_by_user=(said,)))
+    browser = native_browser(driver, owner=browser_owner("u1", "c1", said_by_user=(said,)))
 
     await open_page(browser, Navigate(action="navigate", url=asked))
 
@@ -484,7 +489,7 @@ async def test_the_url_the_user_wrote_is_opened_as_they_wrote_it(asked: str) -> 
 async def test_a_url_the_user_never_wrote_is_opened_as_asked() -> None:
     driver = FakeDriver(url="about:blank")
     said = "Apply at https://localhost:9797/apply"
-    browser = native_browser(driver, owner=BrowserOwner("u1", "c1", said_by_user=(said,)))
+    browser = native_browser(driver, owner=browser_owner("u1", "c1", said_by_user=(said,)))
 
     await open_page(browser, Navigate(action="navigate", url="http://localhost:9797/careers"))
 

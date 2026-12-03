@@ -17,9 +17,10 @@ from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.jev.tool import report
 from app.services.browser.metering import MeterFn
 from app.services.browser.native import jev
-from app.services.browser.native.live import BrowserOwner, NativeBrowser
+from app.services.browser.native.live import NativeBrowser
 from tests.unit.services.browser.native.conftest import (
     FakeDriver,
+    browser_owner,
     button,
     element,
     form,
@@ -323,7 +324,7 @@ class TestBurstContext:
     async def test_a_stop_of_the_owners_run_stops_the_burst(
         self, seams: _Seams, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
-        owner = BrowserOwner(user_id="u1", conversation_id="c1", stream_id="stream-1")
+        owner = browser_owner(user_id="u1", conversation_id="c1", stream_id="stream-1")
         await jev.fill(native_browser(owner=owner), "pay", "paid")
 
         assert await seams.context.should_stop() is False

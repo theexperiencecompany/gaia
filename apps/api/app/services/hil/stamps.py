@@ -5,10 +5,12 @@ terms are the terms it accepts, both read off the live element by irreversible.p
 the gate asks by the kind, keys the user's rules by it, and its question names the
 terms. Whatever the model wrote there is replaced. An element the rules call
 harmless (a Login, a Next) stamps SUBMIT_NOT_FINAL, which asks nothing. A kind that
-cannot be read (no browser, no such element, a page that moved, an error) is None,
-which asks every time: the gate fails closed. The same stamps are taken again when
-an approved call is redeemed, so a page that changed since the user was asked runs
-nothing.
+cannot be read (no live browser, no such element, a page that moved, an error) is
+None, which asks every time: the gate fails closed. The session and form stamps
+bind the approval to the browser and the field values the user was asked on. The
+same stamps are taken again when an approved call is redeemed, so another browser
+or a page that changed since the user was asked runs nothing. Reading them never
+changes the browser.
 """
 
 from collections.abc import Mapping
@@ -23,7 +25,6 @@ from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable
 from app.services.browser.native.approval import SubmitApproval, approved_target
 from app.services.browser.native.irreversible import Gesture, accepted_terms, final_kind
-from app.services.browser.native.live import BrowserOwner
 from app.services.hil.utils import configurable_of, raw_tool_call, unpack_tool_call
 from shared.py.wide_events import log
 
@@ -31,23 +32,37 @@ _SUBMIT_APPROVAL: TypeAdapter[SubmitApproval] = TypeAdapter(SubmitApproval)
 #: The browser_submit arguments the gate stamps: the final kind of the element it clicks, the terms it accepts.
 SUBMIT_KIND_ARGUMENT = "kind"
 SUBMIT_TERMS_ARGUMENT = "terms"
+#: The host context and the page state (URL, digest of field values) the user was asked on.
+SUBMIT_SESSION_ARGUMENT = "session"
+SUBMIT_FORM_ARGUMENT = "form"
 
 
-async def _submit_stamps(args: Mapping[str, object], owner: BrowserOwner) -> dict[str, object]:
+async def _submit_stamps(
+    args: Mapping[str, object], user_id: str, conversation_id: str
+) -> dict[str, object]:
     try:
         approval = _SUBMIT_APPROVAL.validate_python(dict(args))
-        element = await approved_target(owner, approval)
+        target = await approved_target(user_id, conversation_id, approval)
     except Exception as exc:  # an approval gate must fail closed: an unread kind asks
         log.warning(
             f"{LogTag.HIL} browser_submit kind unread; the call asks",
             error=str(exc),
             error_type=type(exc).__name__,
         )
-        return {SUBMIT_KIND_ARGUMENT: None, SUBMIT_TERMS_ARGUMENT: None}
-    kind = final_kind(element, Gesture.CLICK)
+        return dict.fromkeys(
+            (
+                SUBMIT_KIND_ARGUMENT,
+                SUBMIT_TERMS_ARGUMENT,
+                SUBMIT_SESSION_ARGUMENT,
+                SUBMIT_FORM_ARGUMENT,
+            )
+        )
+    kind = final_kind(target.element, Gesture.CLICK)
     return {
         SUBMIT_KIND_ARGUMENT: SUBMIT_NOT_FINAL if kind is None else kind.value,
-        SUBMIT_TERMS_ARGUMENT: list(accepted_terms(element)),
+        SUBMIT_TERMS_ARGUMENT: list(accepted_terms(target.element)),
+        SUBMIT_SESSION_ARGUMENT: target.session_id,
+        SUBMIT_FORM_ARGUMENT: target.page_state,
     }
 
 
@@ -57,8 +72,7 @@ async def stamped(
     """Return args with every gate-computed argument of tool_name set from the live world."""
     if tool_name != NativeBrowserTool.SUBMIT:
         return args
-    owner = BrowserOwner(user_id=user_id, conversation_id=conversation_id)
-    return {**args, **await _submit_stamps(args, owner)}
+    return {**args, **await _submit_stamps(args, user_id, conversation_id)}
 
 
 async def stamped_request(request: ToolCallRequest) -> ToolCallRequest:
@@ -67,12 +81,11 @@ async def stamped_request(request: ToolCallRequest) -> ToolCallRequest:
     if call.name != NativeBrowserTool.SUBMIT:
         return request
     configurable: AgentConfigurable = configurable_of(request)
-    args = await stamped(
-        call.name,
-        call.args,
-        configurable.get("user_id") or "",
-        configurable.get("conversation_id") or "",
-    )
+    user_id = configurable.get("user_id")
+    conversation_id = configurable.get("conversation_id")
+    if not user_id or not conversation_id:
+        raise ValueError(f"{call.name} reached the approval gate with no user or conversation.")
+    args = await stamped(call.name, call.args, user_id, conversation_id)
     raw = raw_tool_call(request)
     outer = {**raw.args, "data": args} if raw.name == EXECUTE_TOOL_NAME else args
     tool_call: ToolCall = {**request.tool_call, "args": outer}

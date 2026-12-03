@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import cast
 
 from app.constants.browser import BrowserEngine
+from app.constants.chat import ConversationSource
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native.driver.page import (
     ActionOutcome,
@@ -222,13 +223,33 @@ def record(session_id: str = "s1", user_id: str = "u1") -> NativeBrowserRecord:
     )
 
 
+def browser_owner(
+    user_id: str = "u1",
+    conversation_id: str = "c1",
+    *,
+    root_request_id: str | None = None,
+    source: ConversationSource | None = None,
+    stream_id: str | None = None,
+    said_by_user: tuple[str, ...] = (),
+) -> BrowserOwner:
+    """Return the owner of a call with no request, surface or run unless the test names one."""
+    return BrowserOwner(
+        user_id=user_id,
+        conversation_id=conversation_id,
+        root_request_id=root_request_id,
+        source=source,
+        stream_id=stream_id,
+        said_by_user=said_by_user,
+    )
+
+
 def native_browser(
     driver: FakeDriver | None = None,
     *,
     owner: BrowserOwner | None = None,
     secrets: RunSecrets | None = None,
 ) -> NativeBrowser:
-    owner = owner or BrowserOwner(user_id="u1", conversation_id="c1")
+    owner = owner or browser_owner()
     return NativeBrowser(
         owner=owner,
         record=record(user_id=owner.user_id),
