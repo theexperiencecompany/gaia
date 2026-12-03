@@ -387,8 +387,8 @@ async def test_a_start_page_on_an_origin_the_hosts_may_reach_still_starts(
         ("Open https://localhost:9999/form and fill it", False),
         ("Open https://localhost:8443/form, then https://localhost:9999/admin", False),
         ("Open https://localhost:8443/form, then localhost:8443/admin", False),
-        # A port no URL can have: no origin, so none the hosts may reach.
-        ("Open https://localhost:99999/form", False),
+        # A port httpx cannot parse: no origin, so none the hosts may reach.
+        ("Open https://localhost:84a3/form", False),
     ],
     ids=[
         "allowed-origin",
