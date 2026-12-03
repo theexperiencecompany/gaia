@@ -76,7 +76,6 @@ the `GAIA` database. The main checkout keeps today's defaults.
 | Web → API URL | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:$API_PORT/api/v1/` | …8000/api/v1/ |
 | Bots/`gaia-sim` → API URL | `GAIA_API_URL` | `http://localhost:$API_PORT` | …:8000 |
 | Scripted LLM stub (`dev --sim`) | `LLM_STUB_PORT` | `9797 + offset` | 9797 |
-| ARQ worker metrics | `ARQ_METRICS_PORT` | `8005 + offset` | 9100 |
 | Discord / Slack / Telegram / WhatsApp / iMessage bot | `BOT_<NAME>_PORT` | `3001..3005 + offset` | 3200..3204 |
 | Private Redis | `WT_REDIS_PORT`, `REDIS_URL` | `6383 + offset` | shared :6379 |
 | Mongo database | `MONGO_DB_NAME` | `gaia_wt<offset>` | `GAIA` |

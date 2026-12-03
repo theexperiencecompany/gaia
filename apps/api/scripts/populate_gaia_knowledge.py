@@ -149,7 +149,7 @@ async def populate_knowledge(content_path: str | None = None, clear_first: bool 
         content_path = str(Path(__file__).parent.parent.parent.parent / "docs" / "GAIA.md")
 
     print("⚙️  Initializing providers...")
-    boot_process("main_app")
+    boot_process()
     # Build Chroma now so a broken connection fails before any content is read.
     await providers.aget(ChromaProviderKey.CONSTRUCTOR)
     print("✅ Providers initialized")

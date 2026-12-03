@@ -21,6 +21,6 @@ async def test_it_boots_as_the_app_before_building_chroma_and_writes_nothing_wit
         await populate_knowledge(content_path=str(tmp_path / "missing.md"), clear_first=True)
 
     assert [call[0] for call in order.mock_calls] == ["boot_process", "aget"]
-    order.boot_process.assert_called_once_with("main_app")
+    order.boot_process.assert_called_once_with()
     order.aget.assert_awaited_once_with("chromadb_constructor")
     assert service.mock_calls == []

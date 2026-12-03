@@ -524,14 +524,14 @@ class TestRunBootstrapsWhatAScriptHasNoLifespanFor:
             patch.object(
                 repair_memory_store,
                 "boot_process",
-                lambda context: order.append(f"register:{context}"),
+                lambda: order.append("register"),
             ),
             patch.object(repair_memory_store, "_repair_user", repair),
             patch.object(repair_memory_store, "close_postgresql_db", close),
         ):
             assert await _run(args) == 0
 
-        assert order == ["register:main_app", "repair:u1", "close"]
+        assert order == ["register", "repair:u1", "close"]
 
     async def test_the_engine_is_disposed_even_when_a_repair_fails(self) -> None:
         args = make_args()
@@ -539,7 +539,7 @@ class TestRunBootstrapsWhatAScriptHasNoLifespanFor:
         closed = AsyncMock(return_value=None)
 
         with (
-            patch.object(repair_memory_store, "boot_process", lambda context: None),
+            patch.object(repair_memory_store, "boot_process", lambda: None),
             patch.object(
                 repair_memory_store, "_repair_user", AsyncMock(side_effect=RuntimeError("pg down"))
             ),

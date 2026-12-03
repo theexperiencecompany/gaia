@@ -74,7 +74,7 @@ def test_services_sharing_a_digest_retag_their_repo_once(tmp_path: Path) -> None
         tmp_path,
         {
             "gaia-backend": f"{NS}/gaia:2610.24.abc@sha256:aaa",
-            "arq_worker": f"{NS}/gaia:latest@sha256:aaa",
+            "embedding-sidecar": f"{NS}/gaia:latest@sha256:aaa",
         },
     )
     result, retags = _retag(tmp_path, state)
@@ -87,7 +87,7 @@ def test_a_repo_whose_services_disagree_is_not_retagged(tmp_path: Path) -> None:
         tmp_path,
         {
             "gaia-backend": f"{NS}/gaia:2610.24.abc@sha256:aaa",
-            "arq_worker": f"{NS}/gaia:2610.23.def@sha256:bbb",
+            "embedding-sidecar": f"{NS}/gaia:2610.23.def@sha256:bbb",
         },
     )
     result, retags = _retag(tmp_path, state)

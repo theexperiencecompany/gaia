@@ -54,7 +54,7 @@ class LogTag:
 
     # --- Infra / platform ---
     API: Final[str] = "[API]"  # api/v1 endpoints + middleware (HTTP layer)
-    WORKER: Final[str] = "[WORKER]"  # workers/tasks, workers/lifecycle
+    WORKER: Final[str] = "[WORKER]"  # workers/tasks, the queue workers
     STORAGE: Final[str] = "[STORAGE]"  # services/storage (JuiceFS, sessions, vfs)
     MONGO: Final[str] = "[MONGO]"  # db/mongodb
     CHROMA: Final[str] = "[CHROMA]"  # db/chroma (vector store)

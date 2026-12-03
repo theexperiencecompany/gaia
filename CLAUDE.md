@@ -108,7 +108,6 @@ nx run voice-agent:sync
 # Run apps
 nx dev web          # Next.js (Turbopack)
 nx dev api          # FastAPI (hot reload, port 8000)
-nx worker api       # ARQ background worker
 nx dev desktop      # Electron + Next.js
 nx dev mobile       # React Native (Expo)
 nx dev voice-agent  # LiveKit voice worker
@@ -173,7 +172,7 @@ Quick map:
 
 **Database Setup**: The API depends on PostgreSQL, MongoDB, Redis, ChromaDB, and RabbitMQ. Use Docker Compose for local development.
 
-**Background Tasks**: Uses ARQ (Redis-based task queue) for async job processing. Run with `nx worker api`.
+**Background Tasks**: Uses ARQ (Redis-based task queue) for async job processing. The jobs run inside the API process, so `nx dev api` serves them too.
 
 **Dependency Management**: Uses `uv` for Python package management. Run `nx run api:sync` to install dependencies.
 

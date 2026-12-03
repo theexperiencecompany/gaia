@@ -155,7 +155,7 @@ async def main() -> None:
     parser.add_argument("--limit", type=int, default=25, help="users to list in the report")
     args = parser.parse_args()
 
-    boot_process("arq_worker")
+    boot_process()
     result = await run_backfill(get_composio_service(), dry_run=not args.execute)
     _render(result, args.limit)
 

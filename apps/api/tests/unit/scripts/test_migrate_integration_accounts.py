@@ -442,7 +442,7 @@ async def test_the_run_migrates_only_resolvable_integrations_through_their_resol
     ):
         await migration._run(argparse.Namespace(apply=False))
 
-    boot.assert_called_once_with("arq_worker")
+    boot.assert_called_once_with()
     query = database.user_integrations.find.call_args.args[0]
     assert query["integration_id"] == {"$in": ["gmail"]}
     doc, integration, auth_config_id, _totals, apply = migrate_document.await_args.args

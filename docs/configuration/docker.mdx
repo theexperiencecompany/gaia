@@ -40,14 +40,13 @@ A **profile** is a named group of extra services that only start when you ask fo
 | Profile | Adds | When you need it |
 | --- | --- | --- |
 | `backend` | The API in a container, plus the embedding sidecar, browser hosts and voice worker | `mise dev:vm` uses this. You rarely start it by hand |
-| `worker` | The ARQ worker in a container, plus the embedding sidecar and browser hosts | Testing the worker as it runs in production |
 | `bots` | All five bots in containers | Running bots without the source toolchain |
 | `voice` | The voice agent worker | Voice work without `mise dev:full` |
 | `observability` | Loki, Promtail and Grafana | See [Debugging and logs](/developers/logging): their configuration is not in this repository |
 | `all` | Everything above except the voice worker | Rarely useful in development |
 
 ```bash
-docker compose -f infra/docker/docker-compose.yml --profile worker up -d
+docker compose -f infra/docker/docker-compose.yml --profile backend up -d
 ```
 
 ## Inspect and reset

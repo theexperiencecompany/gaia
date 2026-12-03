@@ -548,7 +548,7 @@ cmd_cli_release_images() {
 }
 
 # Gives a CLI release its own immutable image set. `gaia update` pins
-# GAIA_VERSION=v<CLI version> for gaia (API + worker), gaia-web and the
+# GAIA_VERSION=v<CLI version> for gaia (the API), gaia-web and the
 # self-host bots together, so each must carry that tag before the CLI reaches
 # npm, and each must be the release commit's own build (build.yml tags every
 # master build :<sha>). That

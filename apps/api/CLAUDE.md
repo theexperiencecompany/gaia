@@ -13,9 +13,6 @@ nx run api:sync                        # uv sync --frozen --group backend --grou
 # Dev server (hot reload, port 8000)
 nx dev api
 
-# ARQ background worker
-nx worker api
-
 # Lint / format / type-check
 nx lint api                            # ruff check
 nx run api:lint:fix                    # ruff check --fix

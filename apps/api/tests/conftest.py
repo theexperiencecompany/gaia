@@ -434,10 +434,6 @@ def _hermetic_environment() -> Iterator[None]:
         os.environ["LANG"] = "C.UTF-8"
         os.environ["LC_ALL"] = "C.UTF-8"
         os.environ["PYTHONHASHSEED"] = "0"
-        # worker/lifecycle/startup.py setdefaults GAIA_SERVICE_NAME=arq_worker
-        # at import; pinning it here keeps a test importing that chain (e.g.
-        # test_worker_smoke) from leaking the var and tripping the pollution guard.
-        os.environ.setdefault("GAIA_SERVICE_NAME", "")
         yield
     finally:
         os.environ.clear()

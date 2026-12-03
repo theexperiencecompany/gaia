@@ -1136,7 +1136,7 @@ jobs:
     steps: *test-python-steps
 
   # ── web-e2e-screen: the chat recorded at every DOM change, on the sim stack ─
-  # The API, ARQ worker and web dev server against the scripted LLM stub
+  # The API (with its ARQ queues) and web dev server against the scripted LLM stub
   # (scripts/ci/sim-stack.sh), driven by web:e2e-screen. GitHub-hosted: the
   # stack binds fixed ports and the dev user's Redis keys, which the box's
   # shared services and parallel runners cannot give one job alone.

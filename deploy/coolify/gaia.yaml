@@ -120,7 +120,6 @@ services:
     command: ["python", "-m", "scripts.migrate_conversations"]
     environment:
       <<: *backend_environment
-      WORKER_TYPE: main_app
     depends_on:
       mongo:
         condition: service_healthy
@@ -131,7 +130,6 @@ services:
     image: ghcr.io/theexperiencecompany/gaia:${GAIA_VERSION:-latest}
     environment:
       <<: *backend_environment
-      WORKER_TYPE: main_app
     volumes:
       - models-cache:/models
       - workspace:/mnt/jfs
@@ -159,38 +157,11 @@ services:
       start_period: 10m
       start_interval: 5s
 
-  arq-worker:
-    image: ghcr.io/theexperiencecompany/gaia:${GAIA_VERSION:-latest}
-    command: ["python", "-m", "arq", "app.worker.WorkerSettings", "--custom-log-dict", "app.workers.config.log_config.ARQ_LOG_CONFIG"]
-    environment:
-      <<: *backend_environment
-      WORKER_TYPE: arq_worker
-      GAIA_SERVICE_NAME: arq_worker
-    volumes:
-      - models-cache:/models
-      - workspace:/mnt/jfs
-      - files:/var/lib/gaia/files
-    depends_on:
-      redis:
-        condition: service_healthy
-      mongo:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-      gaia-migrate:
-        condition: service_completed_successfully
-    healthcheck:
-      test: ["CMD", "grep", "-aq", "arq", "/proc/1/cmdline"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-
   migrate:
     image: ghcr.io/theexperiencecompany/gaia:${GAIA_VERSION:-latest}
     command: ["python", "-m", "scripts.post_deploy", "--apply"]
     environment:
       <<: *backend_environment
-      WORKER_TYPE: main_app
       GAIA_SERVICE_NAME: migrate
     volumes:
       - workspace:/mnt/jfs

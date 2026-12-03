@@ -292,7 +292,7 @@ export async function runSelfhostOneOff(
 }
 
 /** The self-host services that run GAIA's own images (GAIA_VERSION). */
-const SELFHOST_APP_SERVICES = ["gaia-backend", "arq_worker", "gaia-web"];
+const SELFHOST_APP_SERVICES = ["gaia-backend", "gaia-web"];
 
 /**
  * Pull GAIA's images (enabled bots included) at one tag without touching

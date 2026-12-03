@@ -45,8 +45,6 @@ dependencies = [
 [tool.taskipy.tasks]
 dev = "uv run --group backend --group voice_agent uvicorn app.main:app --port 8000 --reload --log-level warning"
 start = "uv run --group backend --group voice_agent fastapi run"
-arq = "uv run --group backend --group voice_agent arq app.worker.WorkerSettings --custom-log-dict app.workers.config.log_config.ARQ_LOG_CONFIG"
-worker = "task arq"
 lint = "uv run --group dev ruff check ."
 "lint.fix" = "uv run --group dev ruff check . --fix"
 format = "uv run --group dev ruff format ."

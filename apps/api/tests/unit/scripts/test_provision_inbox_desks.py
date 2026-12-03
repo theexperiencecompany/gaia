@@ -67,4 +67,4 @@ async def test_each_desk_is_opened_with_the_app_booted_and_an_analytics_context_
         result = await run_backfill(dry_run=False)
 
     assert (result.failures, seen) == ({}, [True])
-    register.assert_called_once_with("main_app")
+    register.assert_called_once_with()
