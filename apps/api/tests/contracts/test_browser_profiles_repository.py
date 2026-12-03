@@ -175,11 +175,16 @@ class TestStoragePersistence:
     ):
         """A sign-in saved under accounts.shopify.com frees shopify.com; another user's never does."""
         user = f"u-{uuid.uuid4().hex}"
-        await repo.upsert_storage_state_blob(user, "notshopify.com", "blob")
         await repo.upsert_storage_state_blob(user, "accounts.shopify.com", "blob")
+        # Saved later, on a lookalike: it must not count as a shopify.com login.
+        await repo.upsert_storage_state_blob(user, "notshopify.com", "blob")
         saved = await repo.get_for_domain(user, "accounts.shopify.com")
+        lookalike = await repo.get_for_domain(user, "notshopify.com")
         assert saved is not None
         assert saved.updated_at is not None
+        assert lookalike is not None
+        assert lookalike.updated_at is not None
+        assert lookalike.updated_at > saved.updated_at
 
         assert await storage_persistence.last_login_saved_on(user, "shopify.com") == (
             saved.updated_at
