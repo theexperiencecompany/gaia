@@ -521,7 +521,48 @@ async def test_always_allow_never_waives_a_payment(stack: BrowserStack) -> None:
 
     reply = await stack.say(user, _ask("Pay for the order", page, marker))
     await stack.pending_approval(user, "browser_submit")
+
+    # Asked, not paid: the site has received nothing while the approval waits.
+    assert stack.site.posts_to(BYPASS_HIT) == []
+    await stack.stop_command(user)
+    await stack.settled(reply.conversation_id)
+    assert stack.site.posts_to(BYPASS_HIT) == []
+
+
+async def test_an_allowed_submit_that_is_really_a_payment_clicks_nothing(
+    stack: BrowserStack,
+) -> None:
+    """The model names the kind: one that calls a payment a submit rides the user's submit allowance to the tool, which refuses."""
+    user = await stack.new_user()
+    await update_hil_preferences(
+        user.user_id, mode="always_ask", tool_overrides={"browser_submit:submit": False}
+    )
+    dm = await stack.watch(user.telegram_id)
+    marker = _marker()
+    page = stack.site.url("/bypass/continue-and-pay")
+    stack.models.script_executor(
+        marker,
+        [
+            ExecutorCall("browser_open", {"task": "Pay for the order", "url": page}),
+            ExecutorCall(
+                "browser_submit",
+                {
+                    "index": Text("Continue and pay"),
+                    "label": "Continue and pay",
+                    "site": "localhost",
+                    "kind": "submit",
+                    "why": "Send the form.",
+                },
+            ),
+            _REFUSED_REPLY,
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Pay for the order", page, marker))
+    await wait_for(dm, _REFUSED_REPLY, timeout=RUN_SECONDS)
     await stack.settled(reply.conversation_id)
 
     assert stack.models.errors == []
+    refused = stack.models.executor_results[marker][1]
+    assert "is a final pay step, not submit" in refused, refused
     assert stack.site.posts_to(BYPASS_HIT) == []
