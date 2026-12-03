@@ -487,8 +487,8 @@ async function deliverTurnMessages(
 
 /**
  * The final text of everything still delivered, in the order each first appeared:
- * a bubble holds its last edit, and with `proactive` a
- * backend delivery and an attachment caption are entries of their own.
+ * a bubble holds its last edit, a card is an entry of its own, and with `proactive`
+ * a backend delivery and an attachment caption are too.
  */
 function deliveredTexts(
   events: readonly TranscriptEvent[],
@@ -508,6 +508,8 @@ function deliveredTexts(
     } else if (event.type === "delete") {
       const index = indexById.get(event.messageId);
       if (index !== undefined) texts[index] = null;
+    } else if (event.type === "card") {
+      texts.push(event.text);
     } else if (
       proactive &&
       (event.type === "outbound-delivery" ||
@@ -679,7 +681,8 @@ export function evaluateAssertion(
   assertion: ScenarioAssertion,
 ): string[] {
   const failures: string[] = [];
-  const sends = events.filter((e) => e.type === "send");
+  // A card is a message in the chat, like a bubble.
+  const sends = events.filter((e) => e.type === "send" || e.type === "card");
   // Text assertions must only see DELIVERED output — the inbound event carries
   // the user's own message, which would make `contains` pass trivially and
   // `maxBubbleLength` fail on long inputs.
@@ -687,6 +690,7 @@ export function evaluateAssertion(
     (e) =>
       e.type === "send" ||
       e.type === "edit" ||
+      e.type === "card" ||
       e.type === "outbound-delivery" ||
       e.type === "outbound-attachment",
   );

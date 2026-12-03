@@ -130,7 +130,8 @@ function pendingCard(data: BotApproval): Card {
   if (question && question !== headline) {
     blocks.push({ kind: "text", markdown: question });
   }
-  if (change_note) {
+  // A re-ask's question already leads with the change.
+  if (change_note && !question) {
     blocks.push({ kind: "text", markdown: `_${change_note}_` });
   }
   blocks.push(...argumentBlocks(data));

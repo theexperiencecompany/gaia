@@ -169,6 +169,42 @@ describe("approval_request card", () => {
     );
   });
 
+  it("names a re-ask's change once, in the question that leads with it", () => {
+    const text = renderCardText(
+      postedCard(
+        approval("waiting", {
+          description: {
+            headline: "Send the deck to Vee",
+            question: "Updated subject to Deck v2 — still OK to send it?",
+            confirm: "Send email",
+            details: [],
+            changes: [],
+            change_note: "Updated subject to Deck v2",
+          },
+        }),
+      ),
+    );
+    expect(text.split("Updated subject to Deck v2")).toHaveLength(2);
+  });
+
+  it("keeps the change note when there is no question to carry it", () => {
+    const text = renderCardText(
+      postedCard(
+        approval("waiting", {
+          description: {
+            headline: "Send the deck to Vee",
+            question: null,
+            confirm: "Send email",
+            details: [],
+            changes: [],
+            change_note: "Updated subject to Deck v2",
+          },
+        }),
+      ),
+    );
+    expect(text).toContain("Updated subject to Deck v2");
+  });
+
   it("shows how long ago the approval was asked", () => {
     const twoDaysAgo = new Date(
       Date.now() - 2 * 24 * 60 * 60 * 1000,
