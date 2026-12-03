@@ -433,6 +433,8 @@ _EXPECTED_ALWAYS_GATE_TOOL_NAMES = {
     "set_approval_rule",
     "grant_standing_permission",
     "revoke_standing_permission",
+    "publish_integration",
+    "unpublish_integration",
 }
 
 
@@ -1081,6 +1083,10 @@ class TestInitializedCategoryContract:
             "set_primary_integration_account": False,
             # Always asks: revoking the grant is undone only by signing in again.
             "disconnect_integration": False,
+            # Always asks: publishing puts the integration on the public marketplace.
+            "publish_integration": False,
+            # Always asks: taking a public listing down is a visible external change.
+            "unpublish_integration": False,
             # Read-only device catalog lookup.
             "list_devices": False,
             # Emits the onboarding card; no mutation.
@@ -1105,6 +1111,8 @@ class TestInitializedCategoryContract:
         assert gated == {
             "approve_device_pairing",
             "disconnect_integration",
+            "publish_integration",
+            "unpublish_integration",
         }
 
 

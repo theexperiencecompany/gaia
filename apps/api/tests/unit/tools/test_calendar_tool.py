@@ -874,20 +874,62 @@ class TestGetEvent:
         with patch(f"{MODULE}.proxy_request_sync", side_effect=side_effect):
             out = tools["CUSTOM_GET_EVENT"](
                 GetEventInput(
-                    events=[EventReference(event_id="ok"), EventReference(event_id="missing")]
+                    events=[EventReference(event_id="missing"), EventReference(event_id="ok")]
                 ),
                 EXECUTE_REQUEST,
                 AUTH,
             )
 
-        assert len(out["events"]) == 1
+        assert out["events"] == [
+            {"event_id": "ok", "calendar_id": "primary", "event": {"id": "ok"}}
+        ]
+        assert out["not_found"] == [{"event_id": "missing", "calendar_id": "primary"}]
+        assert out["errors"] == []
+
+    @pytest.mark.regression
+    def test_a_failure_other_than_not_found_is_reported_as_one(self, tools) -> None:
+        def side_effect(request: ProxyRequest) -> dict[str, Any]:
+            if request.endpoint.endswith("broken"):
+                raise AppError(message="GOOGLECALENDAR API error (500)", status_code=500)
+            return {"id": "ok"}
+
+        with patch(f"{MODULE}.proxy_request_sync", side_effect=side_effect):
+            out = tools["CUSTOM_GET_EVENT"](
+                GetEventInput(
+                    events=[EventReference(event_id="ok"), EventReference(event_id="broken")]
+                ),
+                EXECUTE_REQUEST,
+                AUTH,
+            )
+
+        assert out["not_found"] == []
         assert out["errors"] == [
             {
-                "event_id": "missing",
+                "event_id": "broken",
                 "calendar_id": "primary",
-                "error": "Event not found: Not Found",
+                "error": "Failed to get: GOOGLECALENDAR API error (500)",
             }
         ]
+
+    @pytest.mark.regression
+    def test_an_event_that_no_longer_exists_is_a_not_found_result_not_a_raise(self, tools) -> None:
+        """Sentry GAIA-BACKEND-442: a deleted recurring instance raised RuntimeError out of a workflow run."""
+        ref = EventReference(event_id="3nm5422n897t4kb7hkesmde7gu_20261130T143000Z")
+        with (
+            patch(
+                f"{MODULE}.proxy_request_sync",
+                side_effect=AppError(message="GOOGLECALENDAR API error (404)", status_code=404),
+            ),
+            patch(f"{MODULE}.log") as logged,
+        ):
+            out = tools["CUSTOM_GET_EVENT"](GetEventInput(events=[ref]), EXECUTE_REQUEST, AUTH)
+
+        assert out == {
+            "events": [],
+            "not_found": [{"event_id": ref.event_id, "calendar_id": "primary"}],
+            "errors": [],
+        }
+        logged.error.assert_not_called()
 
     def test_no_errors_key_noise_on_full_success(self, tools) -> None:
         with patch(f"{MODULE}.proxy_request_sync", return_value={"id": "e1"}):
@@ -895,11 +937,12 @@ class TestGetEvent:
                 GetEventInput(events=[EventReference(event_id="e1")]), EXECUTE_REQUEST, AUTH
             )
         assert out["errors"] == []
+        assert out["not_found"] == []
 
     def test_total_failure_raises(self, tools) -> None:
         with patch(
             f"{MODULE}.proxy_request_sync",
-            side_effect=AppError(message="Not Found", why="gone", status_code=404),
+            side_effect=AppError(message="Forbidden", why="no access", status_code=403),
         ):
             with pytest.raises(RuntimeError, match="Failed to get events"):
                 tools["CUSTOM_GET_EVENT"](
@@ -1008,17 +1051,24 @@ class TestDeleteEvent:
         def side_effect(request: ProxyRequest) -> None:
             if request.endpoint.endswith("locked"):
                 raise AppError(message="Forbidden", why="read-only calendar", status_code=403)
+            if request.endpoint.endswith("gone"):
+                raise AppError(message="Gone", why="deleted", status_code=410)
 
         with patch(f"{MODULE}.proxy_request_sync", side_effect=side_effect):
             out = tools["CUSTOM_DELETE_EVENT"](
                 DeleteEventInput(
-                    events=[EventReference(event_id="ok"), EventReference(event_id="locked")]
+                    events=[
+                        EventReference(event_id="gone"),
+                        EventReference(event_id="ok"),
+                        EventReference(event_id="locked"),
+                    ]
                 ),
                 EXECUTE_REQUEST,
                 AUTH,
             )
 
         assert out["deleted"] == [{"event_id": "ok", "calendar_id": "primary"}]
+        assert out["not_found"] == [{"event_id": "gone", "calendar_id": "primary"}]
         assert out["errors"] == [
             {
                 "event_id": "locked",
@@ -1026,6 +1076,52 @@ class TestDeleteEvent:
                 "error": "Failed to delete: Forbidden",
             }
         ]
+
+    def test_a_gone_event_beside_a_failed_delete_is_a_partial_result(self, tools) -> None:
+        def side_effect(request: ProxyRequest) -> None:
+            if request.endpoint.endswith("locked"):
+                raise AppError(message="Forbidden", why="read-only calendar", status_code=403)
+            raise AppError(message="Gone", why="deleted", status_code=404)
+
+        with patch(f"{MODULE}.proxy_request_sync", side_effect=side_effect):
+            out = tools["CUSTOM_DELETE_EVENT"](
+                DeleteEventInput(
+                    events=[EventReference(event_id="gone"), EventReference(event_id="locked")]
+                ),
+                EXECUTE_REQUEST,
+                AUTH,
+            )
+
+        assert out == {
+            "deleted": [],
+            "not_found": [{"event_id": "gone", "calendar_id": "primary"}],
+            "errors": [
+                {
+                    "event_id": "locked",
+                    "calendar_id": "primary",
+                    "error": "Failed to delete: Forbidden",
+                }
+            ],
+        }
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize("status", [404, 410])
+    def test_an_event_already_gone_is_reported_not_found_not_raised(
+        self, tools, status: int
+    ) -> None:
+        with patch(
+            f"{MODULE}.proxy_request_sync",
+            side_effect=AppError(message="Gone", why="deleted", status_code=status),
+        ):
+            out = tools["CUSTOM_DELETE_EVENT"](
+                DeleteEventInput(events=[EventReference(event_id="e1")]), EXECUTE_REQUEST, AUTH
+            )
+
+        assert out == {
+            "deleted": [],
+            "not_found": [{"event_id": "e1", "calendar_id": "primary"}],
+            "errors": [],
+        }
 
     def test_total_failure_raises(self, tools) -> None:
         with patch(

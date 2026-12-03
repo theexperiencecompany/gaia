@@ -24,6 +24,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from playwright.sync_api import sync_playwright
 
 from app.browser_host.cdp_mux import CDP_HANDSHAKE_TIMEOUT_SECONDS, CdpMux, cdp_call
+from app.browser_host.egress_proxy import EGRESS_PROXY_VARIABLE
 from app.browser_host.obscura_launch import launch_obscura
 from app.browser_host.process import (
     EngineLaunchError,
@@ -69,6 +70,10 @@ _LIVENESS_STRIKES = 2
 _SESSION_BUS_VARIABLE = "DBUS_SESSION_BUS_ADDRESS"
 # Where the Fortress binary reads its license; it is passed only from browser_host_settings.
 _FORTRESS_LICENSE_VARIABLE = "TILION_LICENSE_KEY"
+# Chromium bypasses its proxy for loopback unless told not to: every request goes through it.
+_PROXY_EVERYTHING = "<-loopback>"
+# WebRTC's UDP would otherwise reach STUN servers directly and show sites the host's own address.
+_WEBRTC_PROXIED_ONLY = "disable_non_proxied_udp"
 
 
 def _headless_shell_beside(chromium: Path) -> Path | None:
@@ -130,8 +135,10 @@ def spki_pin(pem_path: str) -> str:
     return base64.b64encode(hashlib.sha256(key).digest()).decode()
 
 
-def chromium_argv(chromium: ChromiumBinary, profile_dir: str, user_agent: str | None) -> list[str]:
-    """Build the full Chromium argv for one launch into its own fresh profile."""
+def chromium_argv(
+    chromium: ChromiumBinary, profile_dir: str, user_agent: str | None, egress_proxy: str | None
+) -> list[str]:
+    """Build the full Chromium argv for one launch into its own fresh profile, through egress_proxy when set."""
     args = [chromium.path, "--remote-debugging-port=0", f"--user-data-dir={profile_dir}"]
     args.extend(
         a
@@ -150,6 +157,10 @@ def chromium_argv(chromium: ChromiumBinary, profile_dir: str, user_agent: str | 
         )
     if user_agent is not None:
         args.append(f"--user-agent={user_agent}")
+    if egress_proxy is not None:
+        args.append(f"--proxy-server={egress_proxy}")
+        args.append(f"--proxy-bypass-list={_PROXY_EVERYTHING}")
+        args.append(f"--force-webrtc-ip-handling-policy={_WEBRTC_PROXIED_ONLY}")
     if not browser_host_settings.BROWSER_HOST_HEADED:
         # The shell build is headless by construction and only knows the bare flag.
         is_shell = Path(chromium.path).name in _HEADLESS_SHELL_BINARIES
@@ -171,13 +182,13 @@ def _fortress_persona_argv() -> list[str]:
 
 
 def chromium_env() -> dict[str, str]:
-    """Return the engine's environment: the host's, minus the session bus, plus Fortress's license when set.
+    """Return the engine's environment: the host's, minus the session bus and proxy URL, plus Fortress's license when set.
 
     Chromium dials that bus on its UI thread at startup, after publishing its
     DevTools port, so a bus that is slow to answer stalls the CDP handshake.
     A blank license would shadow ~/.tilion/license.jwt, so only a set one is passed.
     """
-    dropped = {_SESSION_BUS_VARIABLE, _FORTRESS_LICENSE_VARIABLE}
+    dropped = {_SESSION_BUS_VARIABLE, _FORTRESS_LICENSE_VARIABLE, EGRESS_PROXY_VARIABLE}
     env = {name: value for name, value in os.environ.items() if name not in dropped}
     if browser_host_settings.TILION_LICENSE_KEY is not None:
         env[_FORTRESS_LICENSE_VARIABLE] = (
@@ -220,21 +231,28 @@ class Engine:
 
     @classmethod
     async def launch(
-        cls, kind: BrowserEngine, chromium: ChromiumBinary | None, user_agent: str | None
+        cls,
+        kind: BrowserEngine,
+        chromium: ChromiumBinary | None,
+        user_agent: str | None,
+        egress_proxy: str | None,
     ) -> Engine:
-        """Start an engine and its root connection; nothing is left running when this raises."""
+        """Start an engine and its root connection, reaching sites through egress_proxy when set.
+
+        Nothing is left running when this raises.
+        """
         profile_dir: str | None = None
         proc: asyncio.subprocess.Process | None = None
         try:
             if kind is BrowserEngine.OBSCURA:
-                launched = await launch_obscura()
+                launched = await launch_obscura(egress_proxy=egress_proxy)
                 proc, root_ws_url = launched.proc, launched.ws_url
             else:
                 if chromium is None:
                     raise RuntimeError("chromium binary not resolved")
                 profile_dir = tempfile.mkdtemp(prefix="gaia-browser-host-")
                 proc = await spawn_engine(
-                    chromium_argv(chromium, profile_dir, user_agent), chromium_env()
+                    chromium_argv(chromium, profile_dir, user_agent, egress_proxy), chromium_env()
                 )
                 root_ws_url = await until_published(proc, _devtools_file_reader(profile_dir))
             root_mux = CdpMux(root_ws_url)
@@ -322,7 +340,10 @@ class Engine:
 
 
 async def launch_engine(
-    kind: BrowserEngine, chromium: ChromiumBinary | None, user_agent: str | None
+    kind: BrowserEngine,
+    chromium: ChromiumBinary | None,
+    user_agent: str | None,
+    egress_proxy: str | None,
 ) -> tuple[Engine, str | None]:
     """Launch an engine, returning it and the User-Agent every later Chromium launch must announce.
 
@@ -331,7 +352,7 @@ async def launch_engine(
     the plain form and relaunches once with it, keeping the client-hint brands.
     Fortress's persona pins its own User-Agent, so it is launched as is.
     """
-    engine = await Engine.launch(kind, chromium, user_agent)
+    engine = await Engine.launch(kind, chromium, user_agent, egress_proxy)
     if kind is BrowserEngine.OBSCURA or engine.fortress or user_agent is not None:
         return engine, user_agent
     announced = await engine.user_agent()
@@ -339,7 +360,7 @@ async def launch_engine(
         return engine, announced
     plain = announced.replace(_HEADLESS_MARKER, "Chrome/")
     await engine.shutdown()
-    return await Engine.launch(kind, chromium, plain), plain
+    return await Engine.launch(kind, chromium, plain, egress_proxy), plain
 
 
 async def _remove_profile(profile_dir: str | None) -> None:

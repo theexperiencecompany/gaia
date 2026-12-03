@@ -57,6 +57,10 @@ class _JsonSchema(t.TypedDict, total=False):
     required: list[str]
 
 
+class UnwrappableToolError(ValueError):
+    """A Composio tool whose arguments cannot all become Python parameters."""
+
+
 @dataclass(frozen=True)
 class _RenamedArgument:
     """A schema property renamed to a legal Python name, with the renames inside it."""
@@ -179,10 +183,10 @@ def _substitute_python_argument_names(
     renames: dict[str, _RenamedArgument] = {}
     for p_name in list(schema["properties"]):
         p_name_clean = _python_name(p_name)
-        if p_name_clean == p_name:
+        if p_name_clean == p_name and p_name.isidentifier():
             continue
         if not p_name_clean.isidentifier() or p_name_clean in schema["properties"]:
-            raise ValueError(
+            raise UnwrappableToolError(
                 f"Composio argument {p_name!r} has no free Python name ({p_name_clean!r})"
             )
 
@@ -495,5 +499,17 @@ class LangchainProvider(
         tools: t.Sequence[Tool],
         execute_tool: AgenticProviderExecuteFn,
     ) -> list[StructuredTool]:
-        """Get composio tools wrapped as Langchain StructuredTool objects."""
-        return [self.wrap_tool(tool=tool, execute_tool=execute_tool) for tool in tools]
+        """Get composio tools wrapped as Langchain StructuredTool objects; one that cannot be is left out, loudly."""
+        wrapped: list[StructuredTool] = []
+        for tool in tools:
+            try:
+                wrapped.append(self.wrap_tool(tool=tool, execute_tool=execute_tool))
+            except UnwrappableToolError as exc:
+                log.error(
+                    f"{LogTag.COMPOSIO} Composio tool left out of its toolkit: it cannot be wrapped",
+                    tool_slug=tool.slug,
+                    toolkit=tool.toolkit.slug,
+                    reason=str(exc),
+                    error_type=type(exc).__name__,
+                )
+        return wrapped

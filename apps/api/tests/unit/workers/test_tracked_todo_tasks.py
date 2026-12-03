@@ -43,6 +43,7 @@ from app.agents.core.background.todo_run import (
     TodoRunCancelledError,
     TodoRunRequest,
 )
+from app.agents.core.background.todo_run_delivery import FinishedTodoRun
 from app.agents.prompts import todo_prompts
 from app.agents.prompts.todo_prompts import (
     DELIVERED_REPORT_FORM,
@@ -169,6 +170,7 @@ from shared.py.analytics.context import (
     worker_context,
 )
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome
+from shared.py.conversation_wire import ReplyOutcome
 from shared.py.wide_events import log
 from tests.helpers import (
     UNKNOWN_USER_ID,
@@ -1250,7 +1252,7 @@ class TestTriggeredExecutionGating:
         repo.get_by_id = AsyncMock(return_value=doc)
         repo.update = AsyncMock()
         repo.update_if_scheduled_at = AsyncMock(return_value=doc)
-        via_agent = AsyncMock()
+        via_agent = AsyncMock(return_value=None)
         budget = budget or AsyncMock()
         with (
             patch(f"{MODULE}.todo_repository", repo),
@@ -1436,7 +1438,7 @@ class TestARunWaitsForItsAccount:
         repo.get_by_id = AsyncMock(return_value=doc)
         repo.update = AsyncMock()
         repo.update_if_scheduled_at = AsyncMock(return_value=doc)
-        via_agent = AsyncMock()
+        via_agent = AsyncMock(return_value=None)
         with (
             patch(f"{MODULE}.todo_repository", repo),
             patch("app.workers.tasks.todo_run_context.todo_repository", repo),
@@ -1481,7 +1483,7 @@ class TestARunWaitsForItsAccount:
         )
         with (
             patch(f"{MODULE}.todo_repository", repo),
-            patch(f"{MODULE}._execute_on_executor", AsyncMock()) as via_agent,
+            patch(f"{MODULE}._execute_on_executor", AsyncMock(return_value=None)) as via_agent,
             patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone="UTC"))),
             patch(f"{MODULE}.buffer_todo_trigger_event", AsyncMock(return_value=True)) as held,
             _serving(_pool()),
@@ -1512,7 +1514,7 @@ class TestExecuteTodoWithRetryEarlyExits:
         repo.get_by_id = AsyncMock(return_value=doc)
         repo.update = AsyncMock()
         repo.update_if_scheduled_at = AsyncMock(return_value=doc)
-        via_agent = AsyncMock()
+        via_agent = AsyncMock(return_value=None)
         with (
             patch(f"{MODULE}.todo_repository", repo),
             patch("app.workers.tasks.todo_run_context.todo_repository", repo),
@@ -1677,7 +1679,7 @@ class TestExecuteTodoWithRetrySuccess:
         with (
             patch(f"{MODULE}.todo_repository", repo),
             patch("app.workers.tasks.todo_run_context.todo_repository", repo),
-            patch(f"{MODULE}._execute_on_executor", run or AsyncMock()),
+            patch(f"{MODULE}._execute_on_executor", run or AsyncMock(return_value=None)),
             patch(
                 LOAD_USER,
                 AsyncMock(side_effect=_user_context(timezone=tz)),
@@ -1767,7 +1769,7 @@ class TestExecuteTodoWithRetrySuccess:
         with (
             patch(f"{MODULE}.todo_repository", repo),
             patch("app.workers.tasks.todo_run_context.todo_repository", repo),
-            patch(f"{MODULE}._execute_on_executor", AsyncMock()),
+            patch(f"{MODULE}._execute_on_executor", AsyncMock(return_value=None)),
             patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone="UTC"))),
             patch(f"{MODULE}.enforce_cost_budget", AsyncMock()),
             _serving(pool),
@@ -1820,7 +1822,7 @@ class TestExecuteTodoWithRetrySuccess:
         with (
             patch(f"{MODULE}.todo_repository", repo),
             patch("app.workers.tasks.todo_run_context.todo_repository", repo),
-            patch(f"{MODULE}._execute_on_executor", AsyncMock()),
+            patch(f"{MODULE}._execute_on_executor", AsyncMock(return_value=None)),
             patch(LOAD_USER, AsyncMock(side_effect=_user_context(timezone="UTC"))),
             patch(f"{MODULE}.enforce_cost_budget", AsyncMock()),
             _serving(pool),
@@ -1886,6 +1888,104 @@ class TestExecuteTodoWithRetrySuccess:
         pool.enqueue_job.assert_awaited_once_with(
             "execute_tracked_todo", "todo-1", **_scheduled(next_run), _defer_until=next_run
         )
+
+    @pytest.mark.regression
+    async def test_a_recurring_run_blocked_on_the_user_stops_repeating_and_waits_on_them(self):
+        """Regression: a Mon-Sat retry stuck on an approval only the user could give reran every day."""
+        now = datetime.now(UTC).replace(microsecond=0)
+        anchor = now - timedelta(minutes=1)
+        finished = FinishedTodoRun(
+            run_id="run-1",
+            todo_id="todo-1",
+            user_id=OWNER_ID,
+            conversation_id="conv-1",
+            trigger_type=TriggerType.SCHEDULED_TODO,
+            report_form=TodoReportForm.WRITE_UP,
+            result_text="Approve the Wellfound browser task so I can open the login page.\nMore.",
+            write_up="Approve the Wellfound browser task.",
+            reply=ReplyOutcome.ANSWERED,
+            blocked=True,
+        )
+        with (
+            time_machine.travel(now, tick=False),
+            patch(
+                "app.services.todo_activity.record_todo_activity", AsyncMock(return_value=True)
+            ) as recorded,
+        ):
+            result, repo, pool = await self._run(
+                _doc(scheduled_at=anchor, recurrence="35 9 * * 1-6"),
+                run=AsyncMock(return_value=finished),
+            )
+
+        assert result == "blocked:todo-1"
+        assert repo.update_if_scheduled_at.await_args.args == ("todo-1", OWNER_ID)
+        ((expected, payload),) = _schedule_writes(repo)
+        assert expected == anchor
+        next_check = payload.pop("scheduled_at")
+        assert next_check == now + todo_constants.BLOCKED_RUN_FIRST_CHECK
+        by = "by GAIA, after a run only you or the GAIA team can unblock"
+        assert [c.args for c in recorded.await_args_list] == [
+            (
+                "todo-1",
+                OWNER_ID,
+                TodoActivityEvent.SCHEDULED,
+                f"run at {next_check.isoformat()}, {by}",
+            ),
+            ("todo-1", OWNER_ID, TodoActivityEvent.RECURRENCE_CHANGED, f"no longer repeats, {by}"),
+        ]
+        assert payload == {
+            "recurrence": None,
+            "waiting_on": WaitingOn.USER,
+            "question": "Approve the Wellfound browser task so I can open the login page.",
+            "if_no_reply": NoReplyPlan.HOLD,
+            "default_action": None,
+            "hold_checks": 0,
+            "gaia_retry_count": 0,
+        }
+        pool.enqueue_job.assert_awaited_once_with(
+            "execute_tracked_todo", "todo-1", **_scheduled(next_check), _defer_until=next_check
+        )
+
+    async def test_a_blocked_run_with_no_report_asks_under_the_todos_title(self):
+        finished = FinishedTodoRun(
+            run_id="run-1",
+            todo_id="todo-1",
+            user_id=OWNER_ID,
+            conversation_id="conv-1",
+            trigger_type=TriggerType.SCHEDULED_TODO,
+            report_form=TodoReportForm.WRITE_UP,
+            result_text="",
+            write_up="",
+            reply=ReplyOutcome.ANSWERED,
+            blocked=True,
+        )
+        doc = _doc(recurrence="daily", scheduled_at=datetime.now(UTC) - timedelta(minutes=1))
+
+        _result, repo, _pool = await self._run(doc, run=AsyncMock(return_value=finished))
+
+        ((_expected, payload),) = _schedule_writes(repo)
+        assert payload["question"] == doc.title
+
+    async def test_a_recurring_run_that_was_not_blocked_keeps_its_recurrence(self):
+        anchor = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=1)
+        finished = FinishedTodoRun(
+            run_id="run-1",
+            todo_id="todo-1",
+            user_id=OWNER_ID,
+            conversation_id="conv-1",
+            trigger_type=TriggerType.SCHEDULED_TODO,
+            report_form=TodoReportForm.WRITE_UP,
+            result_text="Checked.",
+            write_up="Checked.",
+            reply=ReplyOutcome.ANSWERED,
+        )
+        result, repo, _pool = await self._run(
+            _doc(scheduled_at=anchor, recurrence="daily"), run=AsyncMock(return_value=finished)
+        )
+
+        assert result == "success:todo-1"
+        ((_expected, payload),) = _schedule_writes(repo)
+        assert "recurrence" not in payload
 
     async def test_the_next_run_of_a_recurring_todo_is_on_its_timeline(self, activity):
         anchor = datetime.now(UTC).replace(microsecond=0) - timedelta(days=2)
@@ -2099,7 +2199,9 @@ class TestARecurringTodoOutlivesAFailedOccurrence:
         repo.add_labels = AsyncMock()
         notify = AsyncMock()
         teardown = AsyncMock(return_value=2)
-        executed = AsyncMock(side_effect=RuntimeError("402")) if fails else AsyncMock()
+        executed = (
+            AsyncMock(side_effect=RuntimeError("402")) if fails else AsyncMock(return_value=None)
+        )
         with (
             patch(f"{MODULE}.todo_repository", repo),
             patch("app.workers.tasks.todo_run_context.todo_repository", repo),
@@ -2385,6 +2487,13 @@ class TestBuildExecutionPrompt:
 
     def test_a_todo_that_wakes_on_its_own_gets_no_rearm_brief(self):
         assert TODO_REARM_TAG not in _prompt(_doc(title="Brief me", recurrence="daily"))
+
+    def test_a_recurring_run_is_told_to_declare_what_only_the_user_can_unblock(self):
+        """A recurring retry of an approval only the user could give reran Mon-Sat, never declaring it."""
+        brief = todo_prompts.TODO_WAKES_AGAIN_BRIEF
+
+        assert "finish_task with outcome blocked" in brief
+        assert "GAIA then stops repeating this todo and holds on their answer." in brief
 
     def test_a_recurring_run_is_told_its_todo_wakes_again(self):
         """Seen live: an hourly todo's run, never told this, re-sent its reminder to back schedule."""
@@ -2687,7 +2796,7 @@ async def _run_task(
 ) -> tuple[str, AsyncMock]:
     """Run doc on a stubbed executor; return its task prompt and the references lookup."""
     docs = {doc.id: doc, desk.id: desk}
-    run = AsyncMock()
+    run = AsyncMock(return_value=None)
     find = AsyncMock(return_value=[desk])
 
     async def sub_todos(user_id: str, *, limit: int, parent_todo_id: str) -> list[TodoDocument]:
@@ -2757,7 +2866,7 @@ class TestStandingRulesReachTheRun:
     async def test_the_parent_is_read_only_from_the_runs_owner(self) -> None:
         other = _desk().model_copy(update={"user_id": "someone-else"})
         get = AsyncMock(side_effect=lambda i, user_id: other if user_id == "someone-else" else None)
-        run = AsyncMock()
+        run = AsyncMock(return_value=None)
         with (
             patch.object(todo_repository, "get", get),
             patch.object(todo_repository, "list_active_tracked", AsyncMock(return_value=[])),
@@ -2817,7 +2926,7 @@ class TestTheDeskRunReadsItsObservations:
             )
             return stored[todo_id]
 
-        run = AsyncMock()
+        run = AsyncMock(return_value=None)
         with (
             patch.object(todo_repository, "replace_note_fields", AsyncMock(side_effect=replace)),
             patch.object(
@@ -2979,7 +3088,7 @@ class TestStaleScheduledFire:
         repo.get_by_id = AsyncMock(return_value=doc)
         repo.update = AsyncMock()
         repo.update_if_scheduled_at = AsyncMock(return_value=doc)
-        run = AsyncMock()
+        run = AsyncMock(return_value=None)
         with (
             patch(f"{MODULE}.todo_repository", repo),
             patch("app.workers.tasks.todo_run_context.todo_repository", repo),
@@ -3138,7 +3247,7 @@ class TestOneRunPerOccurrence:
 
     @contextmanager
     def _worker(self, row: _TodoRow, run: AsyncMock | None = None) -> Iterator[AsyncMock]:
-        run = run or AsyncMock()
+        run = run or AsyncMock(return_value=None)
         with (
             patch(f"{MODULE}.todo_repository", row),
             patch("app.workers.tasks.todo_run_context.todo_repository", row),
@@ -4158,7 +4267,7 @@ class TestExecuteOnExecutor:
             subscription_id="sub-1", trigger_name="gmail_new_message", payload={"thread_id": "t"}
         )
         frozen = datetime(2026, 10, 3, 17, 30, tzinfo=UTC)
-        run = AsyncMock()
+        run = AsyncMock(return_value=None)
         with (
             patch(f"{MODULE}.run_todo_on_executor", run),
             patch(f"{MODULE}.record_todo_activity", AsyncMock(return_value=True)),
@@ -4924,7 +5033,7 @@ class TestAnUnpaidOwnersTodoPausesUntilTheyPay:
         repo.get_by_id = AsyncMock(return_value=doc)
         repo.update = AsyncMock()
         repo.update_if_scheduled_at = AsyncMock()
-        execute = AsyncMock()
+        execute = AsyncMock(return_value=None)
         with (
             patch(f"{MODULE}.todo_repository", repo),
             patch(f"{MODULE}._execute_on_executor", execute),
@@ -5007,7 +5116,7 @@ class TestAnUnpaidOwnersTodoPausesUntilTheyPay:
         repo = MagicMock()
         repo.get_by_id = AsyncMock(return_value=_doc())
         repo.update = AsyncMock()
-        execute = AsyncMock()
+        execute = AsyncMock(return_value=None)
         with (
             patch(f"{MODULE}.todo_repository", repo),
             patch(f"{MODULE}._execute_on_executor", execute),
@@ -5030,7 +5139,7 @@ class TestAnUnpaidOwnersTodoPausesUntilTheyPay:
         repo = MagicMock()
         repo.get_by_id = AsyncMock(return_value=_doc(pause_reason="subscription_lapsed"))
         repo.update = AsyncMock()
-        execute = AsyncMock()
+        execute = AsyncMock(return_value=None)
         with (
             patch(f"{MODULE}.todo_repository", repo),
             patch(f"{MODULE}._execute_on_executor", execute),
@@ -5088,7 +5197,7 @@ class TestADormantOwnersTodoPausesUntilTheyReturn:
         repo.get_by_id = AsyncMock(return_value=_doc(recurrence="every_1h"))
         repo.update = AsyncMock()
         repo.update_if_scheduled_at = AsyncMock()
-        execute = AsyncMock()
+        execute = AsyncMock(return_value=None)
         record = AsyncMock()
         with (
             patch(f"{MODULE}.todo_repository", repo),
@@ -5119,7 +5228,7 @@ class TestADormantOwnersTodoPausesUntilTheyReturn:
         repo.update = AsyncMock()
         with (
             patch(f"{MODULE}.todo_repository", repo),
-            patch(f"{MODULE}._execute_on_executor", AsyncMock()),
+            patch(f"{MODULE}._execute_on_executor", AsyncMock(return_value=None)),
             patch(
                 f"{MODULE}.hold_trigger_event_while_paused", AsyncMock(return_value=True)
             ) as hold,

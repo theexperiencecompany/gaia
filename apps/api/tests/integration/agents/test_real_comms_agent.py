@@ -45,7 +45,6 @@ from app.constants.conversation import (
     TURN_CONTEXT_ID_SUFFIX,
 )
 from app.constants.llm import (
-    DEFAULT_MAX_TOKENS,
     LANE_FIELD_ID,
     LLM_RETRY_MAX_ATTEMPTS,
     LLMProviderName,
@@ -915,7 +914,6 @@ class TestWorkersAiFailuresThroughTheCommsGraph:
             model="@cf/vendor/model",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         )
         config = RunnableConfig(
             configurable=_thread_config(

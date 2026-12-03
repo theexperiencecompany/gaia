@@ -31,6 +31,7 @@ from app.constants.llm import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL_NAME,
     DEV_MODEL_OPTIONS,
+    LANE_FIELD_ID,
     OPENROUTER_PROVIDER_ROUTING,
     PAID_COMMS_REASONING,
     PAID_MODEL_NAME,
@@ -55,6 +56,8 @@ def _custom_config(model: str | None) -> ProviderConfig:
 
 #: The user every test resolves for; fakes below are keyed on it and raise on anything else.
 USER = "u1"
+# Every gpt-6-luna id bills a request past this many input tokens at its long-context rate.
+_GPT_6_LUNA_TIER = 272_000
 
 #: A provider-routing pin, in the shape a DEV_MODEL_OPTIONS entry carries one.
 _A_ROUTING_PIN: OpenRouterModelKwargs = {"provider": {"only": ["minimax"]}}
@@ -196,10 +199,10 @@ class TestPlanRouting:
             f"No configured AI provider can serve {ModelUse.HELPER.value} calls."
         )
 
-    async def test_every_lane_carries_the_context_window(self) -> None:
+    async def test_every_lane_carries_its_models_input_budget(self) -> None:
         """A lane with no budget silently uncaps the summarization middleware."""
         for plan in (PlanType.FREE, PlanType.PRO):
-            assert (await _resolve(plan)).max_input_tokens == DEFAULT_MAX_TOKENS
+            assert (await _resolve(plan)).max_input_tokens == _GPT_6_LUNA_TIER
 
     async def test_self_host_serves_its_configured_lane_not_the_hosted_paid_model(
         self, monkeypatch: pytest.MonkeyPatch
@@ -215,7 +218,7 @@ class TestPlanRouting:
         resolved, plan = await resolve_lane(None, AgentRole.COMMS)
 
         assert resolved.model == DEFAULT_MODEL_NAME
-        assert resolved.max_input_tokens == DEFAULT_MAX_TOKENS
+        assert resolved.max_input_tokens == _GPT_6_LUNA_TIER
         assert plan is None
 
     async def test_a_plan_lookup_failure_keeps_the_default_lane(self) -> None:
@@ -431,10 +434,26 @@ class TestSerializationRoundTrip:
             model="vendor/model",
             reasoning={"effort": "low"},
             provider_pin={"provider": {"only": ["vendor"]}},
-            max_input_tokens=131_072,
         )
 
         assert ModelLane.from_configurable(original.to_configurable()) == original
+
+    @pytest.mark.regression
+    def test_a_stored_lane_reads_its_budget_from_its_model_not_the_stored_window(self) -> None:
+        """Regression: every lane carried a 1M window, so gpt-6-luna runs summarized past its 272K tier."""
+        stored = {
+            "provider": LLMProviderName.OPENAI,
+            "model": PAID_MODEL_NAME,
+            "reasoning": None,
+            "provider_pin": None,
+            "max_input_tokens": DEFAULT_MAX_TOKENS,
+        }
+
+        lane = ModelLane.from_configurable(stored)
+
+        assert lane is not None
+        assert lane.max_input_tokens == _GPT_6_LUNA_TIER
+        assert lane.to_configurable()["max_input_tokens"] == _GPT_6_LUNA_TIER
 
     def test_a_bag_written_before_lanes_existed_yields_none(self) -> None:
         """In-flight queue items and stored HIL resume_items predate the lane key."""
@@ -447,12 +466,32 @@ class TestSerializationRoundTrip:
             model="m",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         )
 
         field = "model"
         with pytest.raises((AttributeError, TypeError)):
             setattr(resolved, field, "something-else")
+
+
+class TestRunInputWindow:
+    def _configurable(self, model: str) -> dict[str, object]:
+        lane = ModelLane(
+            provider=LLMProviderName.OPENAI, model=model, reasoning=None, provider_pin=None
+        )
+        return {LANE_FIELD_ID: lane.to_configurable()}
+
+    def test_a_tiered_lane_caps_the_window_at_its_tier(self) -> None:
+        configurable = self._configurable(PAID_MODEL_NAME)
+
+        assert lane_module.run_input_window(DEFAULT_MAX_TOKENS, configurable) == _GPT_6_LUNA_TIER
+
+    def test_a_lane_never_widens_a_smaller_window(self) -> None:
+        configurable = self._configurable(PAID_MODEL_NAME)
+
+        assert lane_module.run_input_window(100_000, configurable) == 100_000
+
+    def test_a_run_with_no_lane_keeps_the_window(self) -> None:
+        assert lane_module.run_input_window(DEFAULT_MAX_TOKENS, {}) == DEFAULT_MAX_TOKENS
 
 
 class TestFallback:
@@ -463,7 +502,6 @@ class TestFallback:
             model=PAID_MODEL_NAME,
             reasoning=PAID_COMMS_REASONING,
             provider_pin=_A_ROUTING_PIN,
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         )
 
         with patch.object(
@@ -476,6 +514,7 @@ class TestFallback:
         assert fallback is not None
         assert fallback.provider == LLMProviderName.GEMINI
         assert fallback.model == "gemini-x"
+        assert fallback.max_input_tokens == DEFAULT_MAX_TOKENS
         assert fallback.provider_pin is None
         # reasoning is an OpenRouter-wire concept like the pin; it must not ride
         # onto a Gemini lane that never declared the field.
@@ -487,7 +526,6 @@ class TestFallback:
             model="m",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         )
 
         with patch.object(lane_module, "chat_route", lambda _current: None):
@@ -509,7 +547,6 @@ class TestRebindOntoAFallbackLane:
             model=PAID_MODEL_NAME,
             reasoning=PAID_COMMS_REASONING,
             provider_pin=_A_ROUTING_PIN,
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         )
 
     @staticmethod
@@ -519,7 +556,6 @@ class TestRebindOntoAFallbackLane:
             model="gemini-probe",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         )
 
     def test_the_failed_lanes_keys_are_removed_not_merged_over(self) -> None:
@@ -565,7 +601,6 @@ def _lane(provider: LLMProviderName, model: str) -> ModelLane:
         model=model,
         reasoning=None,
         provider_pin=None,
-        max_input_tokens=DEFAULT_MAX_TOKENS,
     )
 
 

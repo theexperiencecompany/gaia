@@ -266,7 +266,6 @@ class TestBuildAgentConfig:
             model="parent-model",
             reasoning={"effort": "high"},
             provider_pin={"provider": {"only": ["parent-vendor"]}},
-            max_input_tokens=128_000,
         )
         base = {
             "lane": parent_lane.to_configurable(),
@@ -304,7 +303,6 @@ class TestBuildAgentConfig:
             model="comms-model",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=128_000,
         )
 
         config = await build_agent_config(
@@ -326,7 +324,6 @@ class TestBuildAgentConfig:
             model="work-model",
             reasoning={"effort": "medium"},
             provider_pin=None,
-            max_input_tokens=128_000,
         )
         mock_resolve.return_value = (executor_lane, PlanType.PRO)
         comms_lane = ModelLane(
@@ -334,7 +331,6 @@ class TestBuildAgentConfig:
             model="gpt-5.6-luna",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=1_000_000,
         )
 
         with patch(
@@ -958,7 +954,6 @@ DEV_LANE = ModelLane(
     model="dev/model",
     reasoning=None,
     provider_pin=None,
-    max_input_tokens=64_000,
 )
 
 DEV_OPTION = {
@@ -1033,7 +1028,6 @@ class TestBuildAgentConfigLaneResolution:
             model="parent-model",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=128_000,
         )
 
         config = await build_agent_config(
@@ -1057,7 +1051,6 @@ class TestBuildAgentConfigLaneResolution:
             model="parent-model",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=128_000,
         )
 
         config = await build_agent_config(
@@ -1082,7 +1075,6 @@ class TestBuildAgentConfigLaneMetadata:
             model="gemini-flash",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=128_000,
         )
 
         config = await build_agent_config(
@@ -1104,7 +1096,6 @@ class TestBuildAgentConfigLaneMetadata:
             model=None,
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=128_000,
         )
 
         config = await build_agent_config(

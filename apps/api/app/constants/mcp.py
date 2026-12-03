@@ -4,6 +4,9 @@ MCP and Integration Constants.
 Centralized constants for MCP services.
 """
 
+from collections.abc import Mapping
+from typing import Final
+
 # The one backend callback every MCP provider OAuth flow redirects back to.
 # Defined here so the redirect URI, its OAuth client metadata, and the
 # entitlement allowlist all name the same path.
@@ -18,10 +21,13 @@ OAUTH_BROWSER_NONCE_BYTES = 32
 # OAuth/bearer, so requests without that header are rejected with a bare 401.
 COMPOSIO_MCP_HOST = "backend.composio.dev"
 
-# A Composio MCP server id belongs to one Composio project; like the catalog's
-# auth config ids, this is production's (any other project's key answers 401).
-# Proven by tests/composio/test_catalog_mcp_servers_live.py.
-YELP_MCP_SERVER_URL = "https://backend.composio.dev/v3/mcp/8e1efded-6b08-4346-a657-92d0b94399e5/mcp"
+# Production's hosted MCP server id per catalog integration. A server id belongs to one
+# Composio project (any other project's key answers 401), so another project maps its own
+# in COMPOSIO_MCP_SERVER_OVERRIDES. Proven by tests/composio/test_catalog_mcp_servers_live.py.
+COMPOSIO_MCP_SERVER_IDS: Final[Mapping[str, str]] = {
+    "hackernews": "0f5b8d43-4e16-4919-8788-b462f1089b91",
+    "yelp": "8e1efded-6b08-4346-a657-92d0b94399e5",
+}
 
 # Max distinct scopes to drop across re-authorization retries when an auth
 # server rejects scopes with `invalid_scope`. Bounds the retry loop for servers

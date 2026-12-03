@@ -47,7 +47,7 @@ from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
 from app.agents.workspace.offload import read_offload
 from app.constants.agents import LARGE_TOOL_RESULT_CHARS
 from app.constants.general import SPAWN_AGENT_NAME, SPAWN_THREAD_PREFIX
-from app.constants.llm import SUBAGENT_RECURSION_LIMIT
+from app.constants.llm import SPAWN_SEGMENT_STEPS
 from app.constants.log_tags import LogTag
 from app.helpers.agent_helpers import AgentIdentity, AgentThread, build_agent_config
 from app.models.agent_models import (
@@ -99,7 +99,7 @@ class SubagentMiddlewareConfig:
     llm: LanguageModelLike | None = None
     available_tools: list[BaseTool] | None = None
     tool_registry: Mapping[str, BaseTool] | None = None
-    max_turns: int = SUBAGENT_RECURSION_LIMIT
+    max_turns: int = SPAWN_SEGMENT_STEPS
     system_prompt: str = SPAWN_SUBAGENT_SYSTEM_PROMPT
     excluded_tool_names: set[str] | None = None
     tool_space: str = "general"
@@ -376,9 +376,6 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
         which imports this package, so importing it from here would close a cycle.
         """
         self._spawn_graph_provider = provider
-
-    def set_llm(self, llm: LanguageModelLike) -> None:
-        self._llm = llm
 
     def set_store(self, store: BaseStore) -> None:
         self._store = store

@@ -21,7 +21,6 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
-from langgraph.errors import GraphRecursionError
 from prometheus_client import REGISTRY
 import pytest
 
@@ -59,7 +58,6 @@ from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.executor import (
     EXECUTOR_CARRY_TASK,
     EXECUTOR_CRASH_MESSAGE,
-    EXECUTOR_STEP_LIMIT_MESSAGE,
     INBOX_ENTRY_ID,
     INTERRUPTION_NOTICE,
 )
@@ -126,6 +124,9 @@ class _Boundaries:
         self.logged = stack.enter_context(
             patch.object(er, "_log_work_finished", new_callable=AsyncMock)
         )
+
+
+pytestmark = pytest.mark.usefixtures("stored_conversation_source")
 
 
 @pytest.fixture(autouse=True)
@@ -1016,27 +1017,13 @@ class TestARunHandsFinalizeWhatItProduced:
         )
         assert (warning["conversation_id"], warning["task_id"]) == ("conv-1", "task-1")
 
-    @pytest.mark.parametrize(
-        ("execute", "delivered"),
-        [
-            (
-                AsyncMock(side_effect=RuntimeError("graph exploded")),
-                (EXECUTOR_CRASH_MESSAGE, "error"),
-            ),
-            (
-                AsyncMock(side_effect=GraphRecursionError("too deep")),
-                (EXECUTOR_STEP_LIMIT_MESSAGE, "error"),
-            ),
-        ],
-        ids=["crash", "recursion-limit"],
-    )
     async def test_a_run_that_failed_after_setup_carries_the_work_handed_to_it(
-        self, fake_redis: Any, execute: AsyncMock, delivered: tuple[str, str]
+        self, fake_redis: Any
     ) -> None:
-        with self._lifecycle(execute=execute) as h:
+        with self._lifecycle(execute=AsyncMock(side_effect=RuntimeError("graph exploded"))) as h:
             await self._drive(inbox_ids=("e1",))
 
-        assert self._delivered(h.deliver) == delivered
+        assert self._delivered(h.deliver) == (EXECUTOR_CRASH_MESSAGE, "error")
         h.spawn.assert_called_once()
         assert h.spawn.call_args.args[0].task == EXECUTOR_CARRY_TASK
 
@@ -1341,3 +1328,25 @@ class TestStartingACarryRun:
         task_id = prepare.await_args.args[3]
         carried.assert_awaited_once_with("conv-1", USER_ID, task_id, Continuing("t-asked"))
         spawn.assert_called_once_with(prepared, "conv-1")
+
+
+@pytest.mark.parametrize(
+    ("declared", "blocked"),
+    [(OutcomeState.BLOCKED, True), (OutcomeState.ASK, False), (OutcomeState.SCHEDULE, False)],
+)
+async def test_only_a_run_that_declared_itself_blocked_is_logged_blocked(
+    declared: OutcomeState, blocked: bool
+) -> None:
+    """A recurring todo stops repeating on this word, so no other outcome may carry it."""
+    finished = er.TerminalOutcome(
+        result_text="report",
+        result_type="final",
+        was_cancelled=False,
+        review=OutcomeReview(declared, None),
+    )
+    with (
+        patch.object(er, "record_work_finished", new_callable=AsyncMock) as record,
+        patch.object(er, "work_cards", new=AsyncMock(return_value=FoldedCards())),
+    ):
+        await er._log_work_finished(_run(RunKind.LIVE), finished, cut=None)
+    assert record.await_args.args[4].blocked is blocked

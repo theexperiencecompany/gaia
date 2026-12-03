@@ -371,6 +371,61 @@ export function convertToWhatsAppMarkdown(text: string): string {
   );
 }
 
+const URL_SPAN_PATTERN = /https?:\/\/[^\s)>\]]+/g;
+const URL_TOKEN_OPEN = "\uE000";
+const URL_TOKEN_CLOSE = "\uE001";
+const URL_TOKEN_RESTORE = /\uE000(\d+)\uE001/g;
+
+function stripTrailingEmphasisFromUrl(
+  url: string,
+  linePrefix: string,
+): { url: string; trailing: string } {
+  let clean = url;
+  let trailing = "";
+  while (clean.endsWith("*") || clean.endsWith("_")) {
+    const marker = clean.slice(-1);
+    const hasOpener =
+      marker === "*" ? linePrefix.includes("*") : /(?:^|\W)_/.test(linePrefix);
+    if (!hasOpener) break;
+    clean = clean.slice(0, -1);
+    trailing = marker + trailing;
+  }
+  return { url: clean, trailing };
+}
+
+const MARKDOWN_LINK_PATTERN = /\[([^\]]{1,500})\]\(([^)]{1,2048})\)/g;
+
+function maskUrl(urls: string[], url: string): string {
+  urls.push(url);
+  return `${URL_TOKEN_OPEN}${urls.length - 1}${URL_TOKEN_CLOSE}`;
+}
+
+/** `[label](dest)` → `label (dest)`, with dest masked: its own delimiters say where it ends. */
+function flattenLinks(segment: string, urls: string[]): string {
+  return segment.replaceAll(
+    MARKDOWN_LINK_PATTERN,
+    (_, label: string, dest: string) => `${label} (${maskUrl(urls, dest)})`,
+  );
+}
+
+function stripEmphasisOutsideUrls(segment: string, urls: string[]): string {
+  const masked = segment.replaceAll(URL_SPAN_PATTERN, (match, offset) => {
+    const lineStart = segment.lastIndexOf("\n", offset - 1) + 1;
+    const { url, trailing } = stripTrailingEmphasisFromUrl(
+      match,
+      segment.slice(lineStart, offset),
+    );
+    return `${maskUrl(urls, url)}${trailing}`;
+  });
+  return (
+    masked
+      // Italics only where they are emphasis: never snake_case, a URL's `_`, or `2 * 3`.
+      .replaceAll(/(^|[^\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])/gm, "$1$2")
+      .replaceAll(/(^|\W)_(?!\s)([^_\n]+?)(?<!\s)_(?!\w)/gm, "$1$2")
+      .replaceAll(URL_TOKEN_RESTORE, (_, index) => urls[Number(index)] ?? "")
+  );
+}
+
 /**
  * iMessage renders no markup at all, so every markdown construct degrades to
  * plain text: emphasis markers are stripped, links become `label (url)`,
@@ -378,17 +433,19 @@ export function convertToWhatsAppMarkdown(text: string): string {
  * verbatim (content matters more than the stray backticks).
  */
 export function convertToImessageText(text: string): string {
-  return applyOutsideCodeBlocks(text, (segment) =>
-    segment
-      .replaceAll(/^#{1,6}[ \t]+(\S[^\n]*)$/gm, "$1")
-      .replaceAll(/^[-_*]{3,}$/gm, "")
-      .replaceAll(/\*\*\*([^*\n]+)\*\*\*/g, "$1")
-      .replaceAll(/\*\*([^*\n]+)\*\*/g, "$1")
-      .replaceAll(/`([^`\n]+)`/g, "$1")
-      .replaceAll(/\[([^\]]{1,500})\]\(([^)]{1,2048})\)/g, "$1 ($2)")
-      .replaceAll(/^([ \t]*)[*\-+][ \t]+/gm, "$1• ")
-      .replaceAll(/^>[ \t]*/gm, ""),
-  );
+  return applyOutsideCodeBlocks(text, (segment) => {
+    const urls: string[] = [];
+    return stripEmphasisOutsideUrls(
+      flattenLinks(segment, urls)
+        .replaceAll(/^#{1,6}[ \t]+(\S[^\n]*)$/gm, "$1")
+        .replaceAll(/^[-_*]{3,}$/gm, "")
+        .replaceAll(/\*\*\*([^*\n]+)\*\*\*/g, "$1")
+        .replaceAll(/\*\*([^*\n]+)\*\*/g, "$1")
+        .replaceAll(/`([^`\n]+)`/g, "$1")
+        .replaceAll(/^([ \t]*)[*\-+][ \t]+/gm, "$1• "),
+      urls,
+    ).replaceAll(/^>[ \t]*/gm, "");
+  });
 }
 
 /**
@@ -426,7 +483,7 @@ export const PLATFORM_MARKDOWN: Record<PlatformName, (text: string) => string> =
 /**
  * Renders outbound text into the target platform's Markdown dialect.
  *
- * The single chokepoint used by adapter non-streaming sends (RichMessageTarget
+ * The single chokepoint used by adapter non-streaming sends (CardTarget
  * ``send``/``sendEphemeral``/``edit``, context-menu and command replies). Keeps
  * conversion out of the adapters: they call this one shared helper instead of
  * their platform-specific ``convertTo<Platform>Markdown``.

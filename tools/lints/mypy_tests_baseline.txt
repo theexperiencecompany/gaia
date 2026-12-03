@@ -32,10 +32,8 @@ apps/api/tests/e2e/test_voice_device_realtime_e2e.py	arg-type
 apps/api/tests/e2e/test_voice_device_realtime_e2e.py	attr-defined
 apps/api/tests/e2e/test_webhook_fanout_e2e.py	arg-type
 apps/api/tests/e2e/test_webhook_fanout_e2e.py	func-returns-value
-apps/api/tests/integration/agents/test_executor_queue_roundtrip.py	arg-type
 apps/api/tests/integration/agents/test_graph_routing.py	attr-defined
 apps/api/tests/integration/agents/test_harness_completion.py	attr-defined
-apps/api/tests/integration/agents/test_lane_reaches_the_wire.py	arg-type
 apps/api/tests/integration/agents/test_llm_call_analytics.py	attr-defined
 apps/api/tests/integration/agents/test_tool_execution.py	attr-defined
 apps/api/tests/integration/api/test_integration_endpoints.py	arg-type
@@ -279,9 +277,6 @@ apps/api/tests/unit/utils/search/test_providers.py	attr-defined
 apps/api/tests/unit/utils/search/test_providers.py	misc
 apps/api/tests/unit/utils/test_context_utils.py	index
 apps/api/tests/unit/utils/test_context_utils.py	return-value
-apps/api/tests/unit/utils/test_crawl_obscura.py	attr-defined
-apps/api/tests/unit/utils/test_crawl_obscura.py	return-value
-apps/api/tests/unit/utils/test_image_utils.py	attr-defined
 apps/api/tests/unit/utils/test_profile_card.py	attr-defined
 apps/api/tests/unit/utils/test_property_never_raises.py	func-returns-value
 apps/api/tests/unit/utils/test_research_utils.py	arg-type

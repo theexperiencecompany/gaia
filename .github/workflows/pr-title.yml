@@ -23,7 +23,9 @@ permissions:
 jobs:
   pr-title:
     name: Validate PR Title
-    runs-on: ${{ vars.CI_DISPATCH_RUNNER || 'ubuntu-24.04' }}
+    # GitHub-hosted, not Blacksmith: a few seconds of work billed a full
+    # Blacksmith minute was 4,136 runs and $16.58 in Nov 2026, the most-run job.
+    runs-on: ubuntu-24.04
     # The rescope step waits up to CANCEL_WAIT_SECS (180 s) for a cancel.
     timeout-minutes: 8
     permissions:

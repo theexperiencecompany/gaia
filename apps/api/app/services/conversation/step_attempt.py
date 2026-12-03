@@ -13,7 +13,6 @@ from app.models.conversation_frame_models import (
 from app.models.conversation_log_models import (
     Batch,
     CommitReason,
-    IntegrationConnected,
     LoggedEntry,
     MergeGroup,
     Reply,
@@ -21,6 +20,7 @@ from app.models.conversation_log_models import (
     StepClaim,
     UserMessage,
     VisibleEntry,
+    WaitMet,
     WakingEntry,
     WorkFinished,
     WorkflowFired,
@@ -160,7 +160,7 @@ class Attempt:
 
 def waking_entry(logged: LoggedEntry) -> WakingEntry:
     entry = logged.entry
-    if isinstance(entry, UserMessage | WorkflowFired | WorkFinished | IntegrationConnected):
+    if isinstance(entry, UserMessage | WorkflowFired | WorkFinished | WaitMet):
         return entry
     raise TypeError(f"seq {logged.seq} is a {entry.kind}, not a waking entry")
 

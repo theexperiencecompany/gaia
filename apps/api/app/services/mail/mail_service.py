@@ -15,11 +15,14 @@ from app.models.mail_models import (
     GmailMessagesResponse,
     GmailToolResult,
 )
+from app.services.analytics_service import capture
 from app.services.composio.attachments import upload_bytes_sync
 from app.services.composio.composio_service import (
     get_composio_service,
 )
 from app.utils.general_utils import transform_gmail_message
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.mail import EmailReplied, EmailSent
 from shared.py.wide_events import MailContext, log
 
 
@@ -68,12 +71,10 @@ async def invoke_gmail_tool(
     different argument set, and Composio validates it against the tool's own schema.
     use_schema_modifier is passed through to get_gmail_tool.
     """
+    tool = get_gmail_tool(tool_name, user_id, use_schema_modifier=use_schema_modifier)
+    if not tool:
+        return GmailToolResult(error=f"Tool {tool_name} not found", successful=False)
     try:
-        tool = get_gmail_tool(tool_name, user_id, use_schema_modifier=use_schema_modifier)
-
-        if not tool:
-            return GmailToolResult(error=f"Tool {tool_name} not found", successful=False)
-
         result = await invoke_tool(tool, parameters)
         # A tool's output is typed Any (arbitrary tool output); this is the
         # provider boundary, so validate Composio's response before it travels on.
@@ -86,7 +87,7 @@ async def invoke_gmail_tool(
             error=str(e),
             error_type=type(e).__name__,
         )
-        return GmailToolResult(error=str(e), successful=False)
+        return GmailToolResult(error=str(e), successful=False, outcome_unknown=True)
 
 
 def _process_attachments(attachments: list[UploadFile], tool_name: str) -> list[ComposioAttachment]:
@@ -195,7 +196,17 @@ async def send_email(
         result = await invoke_gmail_tool(
             user_id, tool_name, parameters, use_schema_modifier=not attachments
         )
-        if not result.successful:
+        if result.successful:
+            attachment_count = len(attachments) if attachments else 0
+            capture(
+                UserId(user_id),
+                EmailReplied(has_attachments=bool(attachments), attachment_count=attachment_count)
+                if thread_id
+                else EmailSent(
+                    has_attachments=bool(attachments), attachment_count=attachment_count
+                ),
+            )
+        else:
             log.error(
                 f"{LogTag.MAIL} Error from tool",
                 tool_name=tool_name,
@@ -270,11 +281,12 @@ async def send_draft(user_id: str, draft_id: str) -> GmailToolResult:
         result = await invoke_gmail_tool(user_id, "GMAIL_SEND_DRAFT", parameters)
 
         if result.successful:
+            capture(UserId(user_id), EmailSent())
             log.set_ns("mail", success=True)
             return result
         log.error(f"{LogTag.MAIL} Error from GMAIL_SEND_DRAFT", error=result.error)
         log.set_ns("mail", success=False)
-        return GmailToolResult(error=result.error, successful=False)
+        return result
 
     except Exception as error:
         log.error(
