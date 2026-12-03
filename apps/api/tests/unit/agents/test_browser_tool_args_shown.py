@@ -9,6 +9,7 @@ import pytest
 from app.agents.core.subagents.call_record import successful_call_lines
 from app.agents.tools.core.shown_args import shown_tool_args
 from app.constants.browser_native import NativeBrowserTool
+from app.constants.execute import EXECUTE_TOOL_NAME
 from app.utils.agent_utils import format_tool_call_entry
 
 PASSWORD = "hunter2-Correct-Horse"
@@ -98,3 +99,48 @@ def test_arguments_that_are_not_the_tools_shape_are_masked_whole() -> None:
     malformed = {"steps": [{"action": "type", "text": TYPED_PASSWORD}]}
 
     assert TYPED_PASSWORD not in str(shown_tool_args(NativeBrowserTool.ACT, malformed))
+
+
+_SECRETS = {"github_password": {"value": PASSWORD, "site": "github.com"}}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        (NativeBrowserTool.ACT, {"steps": [{"action": "click", "index": 5}], "secrets": _SECRETS}),
+        (NativeBrowserTool.FILL, {"goal": "Sign in", "done_when": "in", "secrets": _SECRETS}),
+        (NativeBrowserTool.OPEN, {"task": f"Sign in with {PASSWORD}", "url": "https://github.com"}),
+    ],
+    ids=["act", "fill", "task"],
+)
+def test_every_browser_tools_credentials_are_masked(tool: str, args: dict[str, object]) -> None:
+    if "secrets" not in args:
+        args = {**args, "secrets": _SECRETS}
+
+    assert PASSWORD not in str(shown_tool_args(tool, args))
+
+
+@pytest.mark.unit
+def test_an_execute_proxied_browser_calls_record_carries_no_credential() -> None:
+    proxied: ToolCall = {
+        "name": EXECUTE_TOOL_NAME,
+        "id": "tc-exec",
+        "args": {
+            "tool_name": NativeBrowserTool.ACT,
+            "data": {
+                "steps": [{"action": "type", "index": 4, "text": TYPED_PASSWORD}],
+                "secrets": _SECRETS,
+            },
+        },
+    }
+    messages: list[AnyMessage] = [
+        AIMessage(content="", tool_calls=[proxied]),
+        ToolMessage(content="ok", tool_call_id="tc-exec"),
+    ]
+
+    recorded = "\n".join(successful_call_lines(messages))
+
+    assert "github.com" in recorded
+    assert PASSWORD not in recorded
+    assert TYPED_PASSWORD not in recorded

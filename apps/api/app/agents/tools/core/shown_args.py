@@ -1,29 +1,64 @@
 """A tool call's arguments as anything outside the run shows them: credentials masked.
 
 The one owner of that rule, read by the tool card (web, bots, conversation
-history) and the run record. browser_open's secrets are masked value by value,
-their sites kept. Every text a browser_act type step carries is masked: the card
-is built before the step runs, when whether its field is a password is not yet
-known, and the step's own card shows the text with secrets and passwords masked.
-Arguments that do not parse as the tool's own types are masked whole: what they
-hold cannot be told apart.
+history) and the run record. It goes by what an argument holds, never by which
+tool takes it: a map of BrowserSecret has its values masked, their sites kept, and
+each of those values is masked wherever else the call repeats it (a task, a goal).
+Every text a typing step carries is masked: the card is built before the step
+runs, when whether its field is a password is not yet known, and the step's own
+card shows the text with secrets and passwords masked. A secret map or a step list
+that does not parse is masked whole: what it holds cannot be told apart. An
+execute-proxied call is masked inside its data.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import get_args
 
 from pydantic import TypeAdapter, ValidationError
 
+from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.constants.browser import JEV_SECRET_MASK
-from app.constants.browser_native import NativeBrowserTool
 from app.schemas.browser import BrowserSecret
+from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native.steps import BrowserStep, Type
 
 _SECRETS: TypeAdapter[dict[str, BrowserSecret]] = TypeAdapter(dict[str, BrowserSecret])
 _STEPS: TypeAdapter[list[BrowserStep]] = TypeAdapter(list[BrowserStep])
-#: The argument each browser tool carries credentials in.
-_SECRETS_ARG, _STEPS_ARG = "secrets", "steps"
+#: The field every BrowserSecret carries its credential in.
+_SECRET_VALUE = "value"  # nosec B105 -- a field name, not a credential
+#: The step field naming its kind, and the kind that types text.
+_STEP_ACTION = "action"
+_TYPING: str = get_args(Type.model_fields[_STEP_ACTION].annotation)[0]
+#: The execute proxy's argument carrying the real call's arguments.
+_EXECUTE_DATA = "data"
+
+
+def _is_secret_map(value: object) -> bool:
+    return (
+        isinstance(value, Mapping)
+        and bool(value)
+        and all(isinstance(entry, Mapping) and _SECRET_VALUE in entry for entry in value.values())
+    )
+
+
+def _types_text(value: object) -> bool:
+    return isinstance(value, list) and any(
+        isinstance(step, Mapping) and step.get(_STEP_ACTION) == _TYPING for step in value
+    )
+
+
+def _secrets_of(args: Mapping[str, object]) -> dict[str, BrowserSecret]:
+    """Return every credential the call carries in a secret map that parses."""
+    found: dict[str, BrowserSecret] = {}
+    for value in args.values():
+        if _is_secret_map(value):
+            try:
+                found |= _SECRETS.validate_python(value)
+            except ValidationError:
+                continue  # masked whole by _masked; it names no value to mask elsewhere
+    return found
 
 
 def _masked_secrets(raw: object) -> object:
@@ -50,11 +85,22 @@ def _masked_steps(raw: object) -> object:
     return _STEPS.dump_python(masked)
 
 
+def _masked(value: object, secrets: RunSecrets) -> object:
+    if _is_secret_map(value):
+        return _masked_secrets(value)
+    if _types_text(value):
+        return _masked_steps(value)
+    return secrets.mask(value) if isinstance(value, str) else value
+
+
+def _shown(args: Mapping[str, object]) -> dict[str, object]:
+    secrets = RunSecrets(_secrets_of(args))
+    return {name: _masked(value, secrets) for name, value in args.items()}
+
+
 def shown_tool_args(tool_name: str, args: Mapping[str, object]) -> dict[str, object]:
     """Return args as a card or record may show them, with every credential the call carries masked."""
-    shown = dict(args)
-    if tool_name == NativeBrowserTool.OPEN and shown.get(_SECRETS_ARG) is not None:
-        shown[_SECRETS_ARG] = _masked_secrets(shown[_SECRETS_ARG])
-    if tool_name == NativeBrowserTool.ACT and _STEPS_ARG in shown:
-        shown[_STEPS_ARG] = _masked_steps(shown[_STEPS_ARG])
-    return shown
+    real_name, real_args = unwrap_execute_call(tool_name, dict(args))
+    if real_name != tool_name:
+        return {**args, _EXECUTE_DATA: _shown(real_args)}
+    return _shown(args)
