@@ -8,7 +8,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from app.constants.browser import (
     BrowserEventKind,
@@ -99,11 +99,6 @@ class BrowserResultSnapshot(BaseModel):
     steps: int = 0
     # A recap slideshow of every step's screenshot — surfaced on success or failure.
     replay_url: str | None = None
-    # What the user said while the run went: messages, and notes left with a
-    # handoff. The closing reply is written against the original request otherwise.
-    user_notes: list[str] = Field(default_factory=list)
-    # The notes among them that replaced the request, as comms' browser_step_done marked them.
-    redirects: list[str] = Field(default_factory=list)
 
 
 BrowserCardSnapshot = (
@@ -111,39 +106,27 @@ BrowserCardSnapshot = (
 )
 
 
-class HandoffRecord(BaseModel):
-    """The Redis-side state of one live-view handoff (see ``services/browser/handoff.py``)."""
+class BrowserTaskFrame(BaseModel):
+    """One recap frame: a step screenshot plus what the browser was doing."""
 
-    status: HandoffStatus
-    user_id: str
+    url: str
+    caption: str | None = None
+
+
+class BrowserTaskResponse(BaseModel):
+    """One row in the user's browser task history (settings)."""
+
+    id: str
+    task: str
+    status: BrowserSessionStatus
+    success: bool
+    steps: int
+    created_at: datetime | None
     conversation_id: str
-    reason: str = ""
-    # Optional free-text note the user sends back when continuing ("just grab the
-    # photo, skip the login"). Delivered to the agent as guidance on resume.
-    message: str | None = None
-    #: Where a chat reply resolves it (handoff.reply_address).
-    reply_address: str = ""
-
-
-class NewHandoff(BaseModel):
-    """A handoff the executor is about to pause on: its owner, why, and where a chat reply answers it."""
-
-    model_config = ConfigDict(frozen=True)
-
-    user_id: str
-    conversation_id: str
-    reason: str = ""
-    #: The reply address (handoff.reply_address).
-    reply_to: str = ""
-
-
-class HandoffOutcome(BaseModel):
-    """How a handoff resolved: the terminal status plus the user's optional note."""
-
-    status: HandoffStatus
-    message: str | None = None
-    #: The note replaces the task: only comms' browser_step_done says so, never a plain note.
-    redirect: bool = False
+    source: str
+    frames: list[BrowserTaskFrame] = Field(
+        description="Recap frames (screenshot + caption), in order."
+    )
 
 
 class LiveCodeRecord(BaseModel):

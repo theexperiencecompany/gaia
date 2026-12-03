@@ -14,14 +14,18 @@ __all__ = [
 
 
 class BrowserTaskFinished(ServerEvent):
-    """The executor closed a browser it drove; captured once its result card shows, never on open."""
+    """A live browser was released, however it ended; captured once, by the one release path, never on open."""
 
     event: ClassVar[str] = "browser:task_finished"
     budget_per_user_day: ClassVar[int] = 50
 
+    #: How its task stands: completed, failed, cancelled, or paused to reopen when the user answers.
+    outcome: Identifier
+    #: Why it was released: closed, run_failed, stopped, idle, host_gone, paused or capped.
+    reason: Identifier
     #: Step cards the browser showed.
     steps: int
-    #: From browser_open to browser_close.
+    #: From browser_open to its release.
     duration_ms: int
     #: The conversation's surface category; None when the run names none.
     source: Identifier | None = None

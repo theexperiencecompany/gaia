@@ -312,3 +312,24 @@ async def test_typing_into_a_final_looking_field_is_not_refused(shown: list[_Sho
     driver = FakeDriver({3: _PAY})
     await run_steps(native_browser(driver), [Type(action="type", index=3, text="x")])
     assert [name for name, _, _ in driver.acted] == ["input"]
+
+
+async def test_a_secret_another_process_holds_types_nothing_and_is_asked_for_again(
+    shown: list[_Shown],
+) -> None:
+    """S7: reattached in another process, a step with a placeholder went to the page with no value for it."""
+    driver = FakeDriver({1: _NAME, 2: element("Password", input_type="password")})
+    browser = native_browser(driver)
+    browser.record.secret_names = ["pw"]
+    lines = await run_steps(
+        browser,
+        [
+            Type(action="type", index=1, text="ada"),
+            Type(action="type", index=2, text="<secret>pw</secret>"),
+            Click(action="click", index=1),
+        ],
+    )
+    assert [name for name, _, _ in driver.acted] == ["input"]
+    assert lines[1].startswith("2. pw cannot be typed")
+    assert "Pass the secrets again" in lines[1]
+    assert len(lines) == 2

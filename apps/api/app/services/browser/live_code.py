@@ -13,13 +13,13 @@ from typing import TypedDict
 
 from pydantic import TypeAdapter
 
-from app.config.settings import settings
 from app.constants.browser import (
     BROWSER_LIVE_CODE_ENTROPY_BYTES,
     BROWSER_LIVE_CODE_HANDOFF_PREFIX,
     BROWSER_LIVE_CODE_KEY_PREFIX,
     BROWSER_LIVE_CODE_REVOKED_PREFIX,
 )
+from app.constants.browser_native import BROWSER_NATIVE_AWAIT_USER_SECONDS
 from app.db.redis import redis_cache
 from app.schemas.browser import LiveCodeRecord
 from app.services.browser.capability_code import CapabilityCodes
@@ -47,7 +47,7 @@ def _revoked_channel(code: str) -> str:
 
 async def mint_live_code(session_id: str, user_id: str, handoff_id: str) -> str:
     """Create a short code that opens the session for its owner while this handoff waits."""
-    ttl: int = settings.BROWSER_USE_HANDOFF_TIMEOUT_SECONDS
+    ttl = BROWSER_NATIVE_AWAIT_USER_SECONDS
     code = await _CODES.mint(
         LiveCodeRecord(session_id=session_id, user_id=user_id, handoff_id=handoff_id), ttl=ttl
     )

@@ -28,7 +28,6 @@ from app.agents.middleware import (
 )
 from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.tools import memory_tools
-from app.agents.tools.browser_chat_tools import browser_step_done, stop_browser_task
 from app.agents.tools.comms_turn_tools import answered, react, stay_silent, turn_ending
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.core.retrieval import get_retrieve_tools_function
@@ -305,13 +304,11 @@ def comms_tools() -> dict[str, BaseTool]:
 
     The discovery pair (find_integrations, search_public_workflows) are read-only catalogue lookups, so they do not breach
     "delegate every real ask". Connecting an integration is a real ask and
-    goes to the executor. The browser pair acts on a step waiting on the user.
+    goes to the executor.
     """
     return {
         "call_executor": call_executor,
         "cancel_executor": cancel_executor,
-        browser_step_done.name: browser_step_done,
-        stop_browser_task.name: stop_browser_task,
         "find_integrations": find_integrations,
         "search_public_workflows": search_public_workflows,
         **{lookup.name: lookup for lookup in COMMS_LOOKUPS},

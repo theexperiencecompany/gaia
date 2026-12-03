@@ -4585,13 +4585,6 @@
             "title": "Kind",
             "type": "string"
           },
-          "redirects": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Redirects",
-            "type": "array"
-          },
           "replay_url": {
             "anyOf": [
               {
@@ -4619,13 +4612,6 @@
           "summary": {
             "title": "Summary",
             "type": "string"
-          },
-          "user_notes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "User Notes",
-            "type": "array"
           }
         },
         "required": [
@@ -4952,6 +4938,96 @@
           "data"
         ],
         "title": "BrowserTaskDataGroupCard",
+        "type": "object"
+      },
+      "BrowserTaskFrame": {
+        "description": "One recap frame: a step screenshot plus what the browser was doing.",
+        "properties": {
+          "caption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "BrowserTaskFrame",
+        "type": "object"
+      },
+      "BrowserTaskResponse": {
+        "description": "One row in the user's browser task history (settings).",
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "frames": {
+            "description": "Recap frames (screenshot + caption), in order.",
+            "items": {
+              "$ref": "#/components/schemas/BrowserTaskFrame"
+            },
+            "title": "Frames",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BrowserSessionStatus"
+          },
+          "steps": {
+            "title": "Steps",
+            "type": "integer"
+          },
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          },
+          "task": {
+            "title": "Task",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task",
+          "status",
+          "success",
+          "steps",
+          "created_at",
+          "conversation_id",
+          "source",
+          "frames"
+        ],
+        "title": "BrowserTaskResponse",
         "type": "object"
       },
       "BubbleTextDelta": {
@@ -33589,6 +33665,12 @@
             "title": "Approval Ids",
             "type": "array"
           },
+          "browser_closed": {
+            "default": false,
+            "description": "The conversation's live browser was closed.",
+            "title": "Browser Closed",
+            "type": "boolean"
+          },
           "executor_spared": {
             "default": false,
             "description": "An executor task kept running because the stop did not name it.",
@@ -33645,7 +33727,8 @@
           "pending_task_ids",
           "subagent_ids",
           "approval_ids",
-          "replay_ids"
+          "replay_ids",
+          "browser_closed"
         ],
         "title": "WorkCancelled",
         "type": "object"
@@ -38307,6 +38390,132 @@
           }
         },
         "summary": "Step Screenshot",
+        "tags": [
+          "Browser"
+        ]
+      }
+    },
+    "/api/v1/browser/tasks": {
+      "get": {
+        "description": "The user's browser task history (settings), newest first, with recap URLs.",
+        "operationId": "browser_list_browser_tasks_endpoint",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BrowserTaskResponse"
+                  },
+                  "title": "Response Browser List Browser Tasks Endpoint",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "List Browser Tasks Endpoint",
+        "tags": [
+          "Browser"
+        ]
+      }
+    },
+    "/api/v1/browser/tasks/{task_id}": {
+      "delete": {
+        "description": "Remove one task from the user's browser history.",
+        "operationId": "browser_delete_browser_task_endpoint",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Delete Browser Task Endpoint",
         "tags": [
           "Browser"
         ]

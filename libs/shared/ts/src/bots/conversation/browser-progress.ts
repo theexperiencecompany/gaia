@@ -5,7 +5,8 @@
  * the session card, and the recap link once the run ends.
  *
  * Shown in the requester's own chat, even for a run asked for in a group: the link
- * drives their browser and a step photo can show a signed-in page.
+ * drives their browser and a step photo can show a signed-in page. The step is
+ * answered in the chat that asked, so a group's prompt says to reply there.
  */
 
 import type { ToolTimeline } from "../../api/generated";
@@ -37,6 +38,11 @@ const BROWSER_CREDENTIALS_SAVED_NOTE =
 const BROWSER_HANDOFF_DONE_PROMPT =
   "Reply here when you're done, or tell me to stop.";
 const BROWSER_HANDOFF_ANSWER_PROMPT = "Reply here, or tell me to stop.";
+// A run asked for in a group is answered in that group: a reply in this DM would not reach it.
+const BROWSER_HANDOFF_DONE_IN_GROUP_PROMPT =
+  "Press Done on the live page when you're done, or reply in the group that asked.";
+const BROWSER_HANDOFF_ANSWER_IN_GROUP_PROMPT =
+  "Reply in the group that asked, or tell me to stop there.";
 
 const isSnapshot = (data: unknown): data is BrowserTaskSnapshot =>
   typeof data === "object" &&
@@ -137,10 +143,14 @@ export class BrowserProgress {
     const link = handoff.live_view_url
       ? `Open the live browser: ${handoff.live_view_url}\n`
       : "";
-    const prompt =
-      handoff.mode === "take_over"
+    const takesOver = handoff.mode === "take_over";
+    const prompt = this.requester.inTheChat
+      ? takesOver
         ? BROWSER_HANDOFF_DONE_PROMPT
-        : BROWSER_HANDOFF_ANSWER_PROMPT;
+        : BROWSER_HANDOFF_ANSWER_PROMPT
+      : takesOver
+        ? BROWSER_HANDOFF_DONE_IN_GROUP_PROMPT
+        : BROWSER_HANDOFF_ANSWER_IN_GROUP_PROMPT;
     await this.notify([`${ask}\n\n${link}${prompt}`]);
   }
 }

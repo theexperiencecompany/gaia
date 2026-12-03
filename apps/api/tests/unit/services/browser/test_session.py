@@ -1,4 +1,4 @@
-"""Tests for the browser-host session lifecycle: open_host_session, release_host_session and the registry-write gate."""
+"""Tests for the browser-host session lifecycle: open_host_session and release_host_session."""
 
 from dataclasses import dataclass
 from typing import Any
@@ -28,6 +28,8 @@ def _handle(session_id: str = "sess-1") -> BrowserHostSession:
         host_url=_HOST,
         engine=BrowserEngine.CHROMIUM,
         fortress=False,
+        live_ws=None,
+        start_domain=None,
     )
 
 
@@ -66,27 +68,18 @@ def _login_on(host: str, value: str) -> StorageState:
 
 @dataclass(frozen=True)
 class _SessionFakes:
-    """The login store and session registry the lifecycle talks to, as mocks a test asserts on."""
+    """The login store the lifecycle talks to, as mocks a test asserts on."""
 
     load_storage_state: AsyncMock
     save_storage_state: AsyncMock
-    register_session: AsyncMock
-    unregister_session: AsyncMock
 
 
 def _make_session_fakes(monkeypatch: pytest.MonkeyPatch) -> _SessionFakes:
     fakes = _SessionFakes(
         load_storage_state=AsyncMock(return_value=None),
         save_storage_state=AsyncMock(),
-        register_session=AsyncMock(return_value=True),
-        unregister_session=AsyncMock(),
     )
-    for name in (
-        "load_storage_state",
-        "save_storage_state",
-        "register_session",
-        "unregister_session",
-    ):
+    for name in ("load_storage_state", "save_storage_state"):
         monkeypatch.setattr(session_mod, name, getattr(fakes, name))
     return fakes
 
@@ -102,36 +95,16 @@ async def _round_trip(
     return session
 
 
-async def test_registry_write_failure_releases_the_session_and_raises(
+async def test_release_deletes_this_session_by_id(
     monkeypatch: pytest.MonkeyPatch,
     host_client: FakeHostClient,
 ) -> None:
-    """A failed ownership write must fail the session (releasing the host context) instead of handing the user a live-view link that can never authorize."""
-    fakes = _make_session_fakes(monkeypatch)
-    fakes.register_session.return_value = False
-
-    with pytest.raises(BrowserUnavailableError, match="register"):
-        await session_mod.open_host_session(host_url=_HOST, user_id="u1", start_url="https://x")
-
-    # The host context was still released on the way out, never orphaned.
-    assert host_client.deleted == [("s1", _HOST)]
-    fakes.unregister_session.assert_awaited()
-
-
-async def test_release_unregisters_this_session_by_id(
-    monkeypatch: pytest.MonkeyPatch,
-    host_client: FakeHostClient,
-) -> None:
-    fakes = _make_session_fakes(monkeypatch)
+    _make_session_fakes(monkeypatch)
 
     session = await _round_trip()
 
     assert session.session_id == "s1"
     assert host_client.deleted == [("s1", _HOST)]
-    # With the id, not merely "was called": deregistering the wrong session (or
-    # None) leaves this one's ownership entry behind, and the reaper then never
-    # collects it.
-    fakes.unregister_session.assert_awaited_once_with("s1")
 
 
 async def test_domain_derived_from_start_url_feeds_storage_lookup(
@@ -189,6 +162,7 @@ async def test_session_fields_are_mapped_from_the_host_response(
     assert session.host_url == _HOST
     assert session.engine is BrowserEngine.OBSCURA
     assert session.fortress is True
+    assert session.live_ws == "ws://host/live/sid-x"
     # A sign-in on a page with no URL of its own is saved under this site.
     assert session.start_domain == "x"
 
@@ -203,32 +177,19 @@ async def test_the_wide_event_names_the_session_this_request_created(
     assert {"browser": {"session_id": "s1", "operation": "create"}} in fake_log.set_calls
 
 
-async def test_register_session_called_with_session_id_user_id_and_live_ws(
-    monkeypatch: pytest.MonkeyPatch,
-    host_client: FakeHostClient,
-) -> None:
-    fakes = _make_session_fakes(monkeypatch)
-
-    await _round_trip(user_id="user-77")
-
-    fakes.register_session.assert_awaited_once_with("s1", "user-77", live_ws="ws://host/live/s1")
-
-
 async def test_host_create_failure_skips_all_cleanup(
     monkeypatch: pytest.MonkeyPatch,
     host_client: FakeHostClient,
 ) -> None:
-    """If the host never created a session, there is nothing to release: nothing may be registered, deleted, saved or unregistered."""
+    """If the host never created a session, there is nothing to release: nothing may be deleted or saved."""
     fakes = _make_session_fakes(monkeypatch)
     host_client.create_errors["s1"] = BrowserUnavailableError("host unreachable")
 
     with pytest.raises(BrowserUnavailableError, match="host unreachable"):
         await session_mod.open_host_session(host_url=_HOST, user_id="u1", start_url="https://x")
 
-    fakes.register_session.assert_not_awaited()
     assert host_client.deleted == []
     fakes.save_storage_state.assert_not_awaited()
-    fakes.unregister_session.assert_not_awaited()
 
 
 async def test_save_storage_state_called_with_user_domain_and_returned_state(
@@ -342,17 +303,16 @@ async def test_each_login_domain_is_saved_only_its_own_cookies_and_storage(
     }
 
 
-async def test_release_failure_is_caught_logged_and_unregister_still_runs(
+async def test_release_failure_is_caught_and_logged(
     monkeypatch: pytest.MonkeyPatch, host_client: FakeHostClient, fake_log: _FakeLog
 ) -> None:
-    """A release-time failure must not propagate out of release_host_session, must be logged with the actual exception type, and unregister must still run."""
+    """A release-time failure must not propagate out of release_host_session and is logged with the actual exception type."""
     fakes = _make_session_fakes(monkeypatch)
     host_client.delete_errors["s1"] = RuntimeError("host down")
 
     await _round_trip()
 
     fakes.save_storage_state.assert_not_awaited()
-    fakes.unregister_session.assert_awaited_once()
     assert len(fake_log.warning_calls) == 1
     message, kwargs = fake_log.warning_calls[0]
     assert message == "[BROWSER] Failed to release browser session"
@@ -363,7 +323,7 @@ async def test_release_failure_is_caught_logged_and_unregister_still_runs(
 async def test_save_storage_state_failure_is_also_caught(
     monkeypatch: pytest.MonkeyPatch, host_client: FakeHostClient, fake_log: _FakeLog
 ) -> None:
-    fakes = _make_session_fakes(monkeypatch)
+    _make_session_fakes(monkeypatch)
     monkeypatch.setattr(
         session_mod, "save_storage_state", AsyncMock(side_effect=ValueError("disk full"))
     )
@@ -374,7 +334,6 @@ async def test_save_storage_state_failure_is_also_caught(
     session.mark_authenticated("https://x.com/home")
     await session_mod.release_host_session(session, "u1")
 
-    fakes.unregister_session.assert_awaited_once()
     assert len(fake_log.warning_calls) == 1
     _, kwargs = fake_log.warning_calls[0]
     assert kwargs["error_type"] == "ValueError"

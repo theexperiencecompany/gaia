@@ -1,4 +1,4 @@
-"""Browser-host session lifecycle: create, register for the live view, release.
+"""Browser-host session lifecycle: create and release.
 
 The infrastructure layer: it talks to gaia-browser-host through host_client
 and knows nothing about who drives the browser. The user's saved login for the
@@ -7,7 +7,7 @@ start site is seeded when the session opens and saved back when it is released.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from pydantic import BaseModel, Field
 
 from app.config.settings import settings
 from app.constants.browser import (
@@ -18,7 +18,6 @@ from app.constants.browser import (
 from app.constants.log_tags import LogTag
 from app.services.browser import host_client
 from app.services.browser.exceptions import BrowserSessionGone, BrowserUnavailableError
-from app.services.browser.registry import register_session, unregister_session
 from app.services.browser.storage_persistence import (
     load_storage_state,
     save_storage_state,
@@ -33,8 +32,7 @@ def chrome_host_url() -> str:
     return settings.BROWSER_FALLBACK_HOST_URL or settings.BROWSER_HOST_URL
 
 
-@dataclass(slots=True)
-class BrowserHostSession:
+class BrowserHostSession(BaseModel):
     """Client-side handle to one browser-host context (CDP + live endpoints)."""
 
     session_id: str
@@ -46,11 +44,13 @@ class BrowserHostSession:
     engine: BrowserEngine
     #: Whether that engine is Fortress, which fingerprints itself, as the host reported it.
     fortress: bool
+    #: Where the host streams this context's live view; None when it streams none.
+    live_ws: str | None
     #: The site the session opened on, where a sign-in on an unknown page is saved.
-    start_domain: str | None = None
+    start_domain: str | None
     #: The sites its returned state is saved under as a login on release: one it
     #: was seeded with a saved login for, or one the user said a sign-in finished on.
-    login_domains: set[str] = field(default_factory=set)
+    login_domains: set[str] = Field(default_factory=set)
 
     def mark_authenticated(self, url: str | None) -> None:
         """Record that the user said a sign-in finished here, on url's site, so the returned state is saved under it on release.
@@ -95,10 +95,9 @@ async def open_host_session(
     host_url: str,
     start_url: str | None = None,
 ) -> BrowserHostSession:
-    """Create a host session seeded with start_url's saved login, and register it for its live view.
+    """Create a host session seeded with start_url's saved login.
 
-    Raises BrowserUnavailableError, or BrowserConcurrencyLimit at capacity; a
-    session that could not be registered is released before raising.
+    Raises BrowserUnavailableError, or BrowserConcurrencyLimit at capacity.
     """
     domain = host_of(start_url)
     saved_login = await load_storage_state(user_id, domain)
@@ -111,19 +110,12 @@ async def open_host_session(
         host_url=host_url,
         engine=host.engine,
         fortress=host.fortress,
+        live_ws=host.live_ws,
         start_domain=domain,
         login_domains=login_domains,
     )
     log.set(browser={"session_id": session.session_id, "operation": "create"})
     log.info(f"{LogTag.BROWSER} Browser session created")
-    if not await register_session(session.session_id, user_id, live_ws=host.live_ws):
-        # Without the ownership entry the live-view link we hand the user can
-        # never authorize; fail the session instead of stranding them in a
-        # handoff they can't open.
-        await release_host_session(session, user_id)
-        raise BrowserUnavailableError(
-            "Could not register the browser session (storage unavailable)."  # pragma: no mutate
-        )
     return session
 
 
@@ -144,4 +136,3 @@ async def release_host_session(session: BrowserHostSession, user_id: str) -> Non
             error_type=type(exc).__name__,
             browser={"session_id": session.session_id, "operation": "release_failed"},
         )
-    await unregister_session(session.session_id)

@@ -1,49 +1,42 @@
-"""What the user sees of a live browser: the same browser_task_data cards a Browser-Use job shows.
+"""What the user sees of a live browser while a tool call drives it: browser_task_data cards on the run's stream.
 
 Each card goes out on the executor run's own stream, so the web chat and the
-bots render it exactly as they render a job's. A step's photo is taken the
-moment its action ends (one capture, scaled to BROWSER_NATIVE_SHOT_WIDTH, JPEG)
-and published in the background: the loop never waits on an upload, and a
-browser's cards stay in order because each publish waits on the one before it.
+bots render it. A step's photo is taken the moment its action ends (one
+capture, scaled to BROWSER_NATIVE_SHOT_WIDTH, JPEG) and published in the
+background: the loop never waits on an upload, and a browser's cards stay in
+order because each publish waits on the one before it. The closing card is the
+release's (ending.py), wherever it is shown.
 """
 
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
 from hashlib import sha256
 
-from app.constants.browser import BROWSER_TASK_EVENT, BrowserSessionStatus
+from app.constants.browser import BrowserSessionStatus
 from app.constants.log_tags import LogTag
 from app.models.agent_models import current_stream_writer
-from app.models.tool_card_registry import tool_card_data
 from app.schemas.browser import (
     BrowserAction,
     BrowserCardSnapshot,
     BrowserHandoffSnapshot,
-    BrowserResultSnapshot,
     BrowserSessionSnapshot,
     BrowserStepSnapshot,
+    BrowserTaskFrame,
 )
 from app.services.browser.native.live import NativeBrowser
-from app.services.browser.replay import create_replay_link
+from app.services.browser.native.sinks import card_entry
 from app.services.browser.screenshots import publish_step_screenshot
 from app.utils.background_tasks import spawn_background_task
-from shared.py.conversation_wire import ToolDataEntry
 from shared.py.wide_events import log
 
 
 def _show(card: BrowserCardSnapshot) -> None:
-    entry = ToolDataEntry(
-        tool_name=BROWSER_TASK_EVENT,
-        data=tool_card_data(BROWSER_TASK_EVENT, card),
-        timestamp=datetime.now(UTC).isoformat(),
-    )
-    current_stream_writer()({"tool_data": entry})
+    current_stream_writer()({"tool_data": card_entry(card)})
 
 
 def show_handoff(browser: NativeBrowser, card: BrowserHandoffSnapshot) -> None:
-    """Show a handoff as it stands: waiting on the user, or how it ended."""
+    """Show a handoff waiting on the user."""
     _show(card.model_copy(update={"reason": browser.secrets.redact(card.reason)}))
 
 
@@ -79,6 +72,7 @@ def show_step(
 ) -> None:
     """Show one step, its photo published in the background after the browser's earlier cards."""
     index = browser.next_step()
+    browser.record.actions += len(actions)
     previous = browser.card_publish
     writer = current_stream_writer()
     card = BrowserStepSnapshot(
@@ -107,32 +101,7 @@ def show_step(
             await publish_step_screenshot(photo, browser.host.session_id, index) if photo else None
         )
         if shot is not None:
-            browser.record.shots.append(shot)
-        entry = ToolDataEntry(
-            tool_name=BROWSER_TASK_EVENT,
-            data=tool_card_data(BROWSER_TASK_EVENT, card.model_copy(update={"screenshot": shot})),
-            timestamp=datetime.now(UTC).isoformat(),
-        )
-        writer({"tool_data": entry})
+            browser.record.frames.append(BrowserTaskFrame(url=shot, caption=card.goal))
+        writer({"tool_data": card_entry(card.model_copy(update={"screenshot": shot}))})
 
     browser.card_publish = spawn_background_task(publish(), name="native_step_card")
-
-
-async def flush(browser: NativeBrowser) -> None:
-    """Wait until every card the browser has shown so far is out."""
-    if browser.card_publish is not None:
-        await asyncio.wait([browser.card_publish])
-
-
-async def show_result(browser: NativeBrowser, summary: str) -> None:
-    """Show the browser's closing card, with the recap of every step photo it published."""
-    await flush(browser)
-    _show(
-        BrowserResultSnapshot(
-            status=BrowserSessionStatus.COMPLETED,
-            success=True,
-            summary=browser.secrets.redact(summary),
-            steps=browser.record.steps,
-            replay_url=await create_replay_link(browser.host.session_id, browser.record.shots),
-        )
-    )

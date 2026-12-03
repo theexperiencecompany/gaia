@@ -478,10 +478,14 @@
 @source "../../../features/briefing/utils/stampSheet.ts";
 @source "../../../features/browser/api/browserApi.ts";
 @source "../../../features/browser/components/BrowserStatusChip.tsx";
+@source "../../../features/browser/components/BrowserTaskHistory.tsx";
 @source "../../../features/browser/components/ConnectBrowserBanner.tsx";
 @source "../../../features/browser/components/ConnectBrowserModal.tsx";
+@source "../../../features/browser/components/PlatformGlyph.tsx";
+@source "../../../features/browser/components/platformGlyphs.ts";
 @source "../../../features/browser/components/SavedLogins.tsx";
 @source "../../../features/browser/hooks/useBrowserLogins.ts";
+@source "../../../features/browser/hooks/useBrowserTasks.ts";
 @source "../../../features/browser/hooks/useHandoffDecision.ts";
 @source "../../../features/browser/hooks/useImportToken.ts";
 @source "../../../features/browser/hooks/useLiveBrowser.ts";

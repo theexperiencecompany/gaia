@@ -1,57 +1,134 @@
 """A conversation's live browser as Redis holds it, so any process can reattach to it.
 
-The record names the host context (its id, CDP endpoint and host) and what the
-browser has shown so far (its step count, its photos for the recap). Its TTL is
-the idle window: every tool call refreshes it, and a record that lapses is a
-browser nobody uses any more, which its renewer then releases. Secrets never
-leave the process that was given them.
+The record names the host context and what the browser has shown so far (its
+step count, its photos for the recap). Every write is the next generation of
+the record: a process holding an older one lost the race, and Redis wins. Its
+deadline is the idle window, or the window the user has to answer while the
+executor waits on them; its holder releases it once that passes, and its TTL
+outlasts the deadline by a grace the holder always checks within. The session
+registry entry (registry.py) is written, renewed and deleted with it. Secrets
+never leave the process that was given them; only their names are recorded.
 """
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+import time
 
-from app.constants.browser import BrowserEngine
-from app.constants.browser_native import BROWSER_NATIVE_IDLE_SECONDS, BROWSER_NATIVE_RECORD_PREFIX
+from pydantic import BaseModel, Field
+from redis.exceptions import WatchError
+
+from app.constants.browser import HandoffMode, SensitiveCategory
+from app.constants.browser_native import (
+    BROWSER_NATIVE_AWAIT_USER_SECONDS,
+    BROWSER_NATIVE_IDLE_SECONDS,
+    BROWSER_NATIVE_RECORD_PREFIX,
+    BROWSER_NATIVE_RELEASE_GRACE_SECONDS,
+    BROWSER_NATIVE_USER_PREFIX,
+)
+from app.constants.chat import ConversationSource
 from app.db.redis import redis_cache
-from app.services.browser.exceptions import BrowserUnavailableError
+from app.schemas.browser import BrowserTaskFrame
+from app.services.browser.exceptions import BrowserRecordStale
+from app.services.browser.registry import SessionRegistryEntry, registry_key
+from app.services.browser.session import BrowserHostSession
+
+
+class PendingHandoff(BaseModel):
+    """A step the executor handed the user, waiting until they say they are done."""
+
+    handoff_id: str
+    category: SensitiveCategory
+    mode: HandoffMode
+    #: The page it was handed over on, whose site a finished sign-in is saved under.
+    url: str
 
 
 class NativeBrowserRecord(BaseModel):
     """One conversation's live browser context on its host."""
 
     user_id: str
-    session_id: str
-    cdp_url: str
-    host_url: str
-    engine: BrowserEngine
-    fortress: bool
-    start_domain: str | None = None
-    login_domains: list[str] = Field(default_factory=list)
+    host: BrowserHostSession
+    #: What the user asked the browser for, as browser_open said it; the history's title.
+    task: str
+    #: The conversation's surface, for the history and the analytics.
+    source: ConversationSource | None
     #: Epoch seconds browser_open opened it at, for the run's duration.
     opened_at: float
+    #: How many writes the record has had; a write is refused unless it follows the newest.
+    generation: int = 0
+    #: Epoch seconds its holder releases it at unless a write moves it on.
+    deadline: float = 0.0
     #: Cards shown so far: the next step card's index.
     steps: int = 0
-    #: Every step photo's URL, in order, for the recap.
-    shots: list[str] = Field(default_factory=list)
+    #: Browser actions run, the executor's and Jev's: the work the browser did.
+    actions: int = 0
+    #: Every step photo published, in order, with its caption, for the recap and the history.
+    frames: list[BrowserTaskFrame] = Field(default_factory=list)
     #: Field label -> value the executor guessed, said in every result until it reports them.
     guesses: dict[str, str] = Field(default_factory=dict)
+    #: The names of the secrets the executor gave; their values stay in the process given them.
+    secret_names: list[str] = Field(default_factory=list)
+    handoff: PendingHandoff | None = None
+    #: The executor's run ended waiting on the user (an ask or an approval).
+    awaiting_user: bool = False
+
+    def waiting_on_user(self) -> bool:
+        """Whether the executor waits on the user's word: an ask, an approval, a handoff."""
+        return self.awaiting_user or self.handoff is not None
+
+    def window_seconds(self) -> int:
+        """How long the browser waits for its next use: the user's answer, or the idle window."""
+        if self.waiting_on_user():
+            return BROWSER_NATIVE_AWAIT_USER_SECONDS
+        return BROWSER_NATIVE_IDLE_SECONDS
+
+    def last_used(self) -> float:
+        """Epoch seconds of the browser's last write, its deadline less its window."""
+        return self.deadline - self.window_seconds()
 
 
 def _key(conversation_id: str) -> str:
     return f"{BROWSER_NATIVE_RECORD_PREFIX}{conversation_id}"
 
 
+def _user_key(user_id: str) -> str:
+    return f"{BROWSER_NATIVE_USER_PREFIX}{user_id}"
+
+
 async def save_record(conversation_id: str, record: NativeBrowserRecord) -> None:
-    """Write the record and restart its idle window; raise when Redis did not take it."""
-    if not await redis_cache.set(_key(conversation_id), record, ttl=BROWSER_NATIVE_IDLE_SECONDS):
-        raise BrowserUnavailableError(
-            "Could not record the live browser (storage unavailable)."  # pragma: no mutate
-        )
+    """Write record as the next generation and restart its window; raise BrowserRecordStale when another write came first.
+
+    The record becomes the one written: its generation and deadline move on.
+    """
+    key = _key(conversation_id)
+    window = record.window_seconds()
+    written = record.model_copy(
+        update={"generation": record.generation + 1, "deadline": time.time() + window}
+    )
+    entry = SessionRegistryEntry(
+        owner=record.user_id, conversation_id=conversation_id, live_ws=record.host.live_ws
+    )
+    ttl = window + BROWSER_NATIVE_RELEASE_GRACE_SECONDS
+    async with redis_cache.client.pipeline() as pipe:
+        await pipe.watch(key)
+        raw = await pipe.get(key)
+        stored = 0 if raw is None else NativeBrowserRecord.model_validate_json(raw).generation
+        if stored != record.generation:
+            raise BrowserRecordStale(conversation_id)
+        pipe.multi()
+        pipe.set(key, written.model_dump_json(), ex=ttl)
+        pipe.set(registry_key(record.host.session_id), entry.model_dump_json(), ex=ttl)
+        pipe.sadd(_user_key(record.user_id), conversation_id)
+        pipe.expire(_user_key(record.user_id), ttl)
+        try:
+            await pipe.execute()
+        except WatchError as raced:
+            raise BrowserRecordStale(conversation_id) from raced
+    record.generation, record.deadline = written.generation, written.deadline
 
 
 async def load_record(conversation_id: str) -> NativeBrowserRecord | None:
-    """Return the conversation's live browser, or None when none is open or it went idle.
+    """Return the conversation's live browser, or None when none is open.
 
     Read off the client itself, so a Redis failure raises: read as "no record", it
     released a healthy browser and opened a second one.
@@ -60,5 +137,24 @@ async def load_record(conversation_id: str) -> NativeBrowserRecord | None:
     return None if raw is None else NativeBrowserRecord.model_validate_json(raw)
 
 
-async def delete_record(conversation_id: str) -> None:
-    await redis_cache.delete(_key(conversation_id))
+async def take_record(conversation_id: str) -> NativeBrowserRecord | None:
+    """Remove the record and return it, to the one caller that ends the browser; None when none is open."""
+    raw = await redis_cache.client.getdel(_key(conversation_id))
+    if raw is None:
+        return None
+    record = NativeBrowserRecord.model_validate_json(raw)
+    await redis_cache.client.delete(registry_key(record.host.session_id))
+    await redis_cache.client.srem(_user_key(record.user_id), conversation_id)
+    return record
+
+
+async def user_records(user_id: str) -> dict[str, NativeBrowserRecord]:
+    """Return the user's live browsers by conversation, forgetting the ones whose record lapsed."""
+    records: dict[str, NativeBrowserRecord] = {}
+    for conversation_id in await redis_cache.client.smembers(_user_key(user_id)):
+        record = await load_record(conversation_id)
+        if record is None:
+            await redis_cache.client.srem(_user_key(user_id), conversation_id)
+        else:
+            records[conversation_id] = record
+    return records

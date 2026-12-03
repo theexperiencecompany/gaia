@@ -10,14 +10,17 @@ from app.constants.browser import (
     HandoffStatus,
     SensitiveCategory,
 )
-from app.schemas.browser import BrowserAction, BrowserHandoffSnapshot, BrowserTaskSecret
+from app.schemas.browser import (
+    BrowserAction,
+    BrowserHandoffSnapshot,
+    BrowserTaskFrame,
+    BrowserTaskSecret,
+)
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native import cards
 from app.services.browser.native.cards import (
-    flush,
     photograph,
     show_handoff,
-    show_result,
     show_session,
     show_step,
 )
@@ -36,7 +39,6 @@ class _Seams:
         self.uploads: list[tuple[bytes, str, int]] = []
         self.gates: dict[int, asyncio.Event] = {}
         self.stored: dict[int, str | None] = {}
-        self.replays: list[tuple[str, list[str]]] = []
 
     def write(self, chunk: dict[str, ToolDataEntry]) -> None:
         self.written.append(chunk["tool_data"])
@@ -46,10 +48,6 @@ class _Seams:
             await self.gates[index].wait()
         self.uploads.append((photo, session_id, index))
         return self.stored.get(index, f"https://shots.test/{session_id}/{index}.jpg")
-
-    async def replay(self, session_id: str, shots: list[str]) -> str:
-        self.replays.append((session_id, list(shots)))
-        return f"https://replay.test/{session_id}"
 
     def cards(self) -> list[dict[str, object]]:
         found = []
@@ -67,13 +65,17 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> _Seams:
     fake = _Seams()
     monkeypatch.setattr(cards, "current_stream_writer", lambda: fake.write)
     monkeypatch.setattr(cards, "publish_step_screenshot", fake.publish)
-    monkeypatch.setattr(cards, "create_replay_link", fake.replay)
     return fake
 
 
 def _browser() -> NativeBrowser:
     secrets = RunSecrets({"pw": BrowserTaskSecret(value=_SECRET, site="shop.test")})
     return native_browser(FakeDriver(), secrets=secrets)
+
+
+async def _flush(browser: NativeBrowser) -> None:
+    if browser.card_publish is not None:
+        await asyncio.wait([browser.card_publish])
 
 
 def _step(browser: NativeBrowser, caption: str, photo: bytes | None = b"jpeg") -> None:
@@ -99,13 +101,16 @@ async def test_step_cards_go_out_in_order_even_when_an_earlier_upload_is_slow(
     await asyncio.sleep(0)
     assert seams.written == []
     seams.gates[1].set()
-    await flush(browser)
+    await _flush(browser)
     assert [(card["index"], card["goal"]) for card in seams.cards()] == [
         (1, "first"),
         (2, "second"),
     ]
-    assert browser.record.steps == 2
-    assert browser.record.shots == ["https://shots.test/s1/1.jpg", "https://shots.test/s1/2.jpg"]
+    assert (browser.record.steps, browser.record.actions) == (2, 2)
+    assert browser.record.frames == [
+        BrowserTaskFrame(url="https://shots.test/s1/1.jpg", caption="first"),
+        BrowserTaskFrame(url="https://shots.test/s1/2.jpg", caption="second"),
+    ]
 
 
 async def test_a_step_card_carries_its_redacted_caption_inputs_and_url_and_its_frame_digest(
@@ -113,7 +118,7 @@ async def test_a_step_card_carries_its_redacted_caption_inputs_and_url_and_its_f
 ) -> None:
     browser = _browser()
     _step(browser, f"Typed {_SECRET}", photo=b"frame")
-    await flush(browser)
+    await _flush(browser)
     [card] = seams.cards()
     assert _SECRET not in str(card)
     assert card["goal"] == "Typed [hidden]"
@@ -130,24 +135,20 @@ async def test_a_step_card_carries_its_redacted_caption_inputs_and_url_and_its_f
 async def test_a_step_with_no_photo_publishes_none_and_has_no_digest(seams: _Seams) -> None:
     browser = _browser()
     show_step(browser, caption="Scrolled", actions=[], url=None, title=None, photo=None)
-    await flush(browser)
+    await _flush(browser)
     [card] = seams.cards()
     assert (card["url"], card["screenshot"], card["frame_digest"]) == (None, None, None)
     assert seams.uploads == []
-    assert browser.record.shots == []
+    assert browser.record.frames == []
 
 
 async def test_a_shot_the_store_did_not_keep_is_left_out_of_the_recap(seams: _Seams) -> None:
     browser = _browser()
     seams.stored[1] = None
     _step(browser, "first")
-    await flush(browser)
+    await _flush(browser)
     assert seams.cards()[0]["screenshot"] is None
-    assert browser.record.shots == []
-
-
-async def test_flush_with_nothing_shown_returns() -> None:
-    await flush(_browser())
+    assert browser.record.frames == []
 
 
 @pytest.mark.parametrize("error", [RuntimeError, TimeoutError, ValueError, KeyError])
@@ -166,29 +167,6 @@ async def test_an_unexpected_capture_failure_is_raised() -> None:
     driver.photo = OSError("disk")
     with pytest.raises(OSError, match="disk"):
         await photograph(native_browser(driver))
-
-
-async def test_the_result_card_comes_after_every_step_card_with_the_replay_link(
-    seams: _Seams,
-) -> None:
-    browser = _browser()
-    seams.gates[1] = asyncio.Event()
-    _step(browser, "first")
-    asyncio.get_running_loop().call_soon(seams.gates[1].set)
-    await show_result(browser, f"Paid with {_SECRET}")
-    step, result = seams.cards()
-    assert step["kind"] == "step"
-    assert result == {
-        "kind": "result",
-        "status": BrowserSessionStatus.COMPLETED.value,
-        "success": True,
-        "summary": "Paid with [hidden]",
-        "steps": 1,
-        "replay_url": "https://replay.test/s1",
-        "user_notes": [],
-        "redirects": [],
-    }
-    assert seams.replays == [("s1", ["https://shots.test/s1/1.jpg"])]
 
 
 async def test_a_session_card_names_its_task_redacted_and_its_session(seams: _Seams) -> None:

@@ -35,14 +35,7 @@ from langgraph.graph.state import CompiledStateGraph
 from pydantic import PrivateAttr
 import pytest
 
-from app.agents.context.live_work import build_browser_task_block
-from app.agents.context.section_context import SectionContext
-from app.agents.context.slots import MEMORY_RECALL_MARKER, mark
-from app.agents.context.tiers import AgentTier
-from app.constants.browser import HandoffStatus
 from app.models.agent_config import StepTurnRef
-from app.schemas.browser import NewHandoff
-from app.services.browser.handoff import create_pending_handoff, get_handoff
 from app.utils.multimodal import extract_text_content
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from tests.e2e._harness.graph_run import (
@@ -91,9 +84,6 @@ class TestCommsToolSurface:
             # worker tier.
             "find_integrations",
             "search_public_workflows",
-            # What the user says to a browser step waiting on them.
-            "browser_step_done",
-            "stop_browser_task",
         ],
     )
     async def test_the_comms_tools_are_bound_from_the_start(self, tool: str):
@@ -183,50 +173,6 @@ class TestCommsToolSurface:
             run = await run_graph(graph, "do the thing")
 
         assert "delegating that now." in run.final_text()
-
-
-class TestBrowserTaskReply:
-    async def test_a_done_reaches_the_paused_step_comms_was_shown(self):
-        # The real browser-task section, seeded as the turn's recall block the way the
-        # chat service writes it; the rest of turn assembly is not run here.
-        async with comms_graph(
-            [call("browser_step_done", {}, call_id="b1"), "Carrying on."]
-        ) as graph:
-            await create_pending_handoff(
-                "h1",
-                NewHandoff(
-                    user_id="u-1",
-                    conversation_id="conv-browser",
-                    reason="Sign in to opentable.com",
-                    reply_to="conv-browser",
-                ),
-            )
-            turn_context = await build_browser_task_block(
-                SectionContext(tier=AgentTier.COMMS, user_id="u-1", conversation_id="conv-browser")
-            )
-            run = await run_graph(
-                graph,
-                "done, signed in",
-                thread_id="conv-browser",
-                state={
-                    "messages": [
-                        mark(SystemMessage(content=turn_context), MEMORY_RECALL_MARKER),
-                        HumanMessage(content="done, signed in"),
-                    ],
-                    "todos": [],
-                },
-            )
-            record = await get_handoff("h1")
-
-        [frame] = [
-            message
-            for message in run.prompts[0]
-            if isinstance(message, SystemMessage)
-            and message.additional_kwargs.get(MEMORY_RECALL_MARKER)
-        ]
-        assert "Sign in to opentable.com" in str(frame.content)
-        assert record is not None
-        assert record.status is HandoffStatus.COMPLETED
 
 
 class TestMemoryTools:

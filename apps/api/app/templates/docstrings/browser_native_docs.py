@@ -73,7 +73,8 @@ The sequence stops at the first failure or page change (later numbers would
 belong to the old page). Set guessed=true on any value you inferred. A final step
 (submit, send, pay, agree to terms, delete) is refused here: use browser_submit.
 Typing, choosing options, Next/Continue and signing in with a saved session never
-need the user.
+need the user. secrets is only for when a step is refused because the browser
+holds no secret values any more: pass the same secrets browser_open got, again.
 """
 
 BROWSER_SUBMIT = """
@@ -97,6 +98,7 @@ snapshot. goal is self-contained and quotes every value to type; done_when says
 what the page shows once the goal is done. Jev never navigates to an address,
 never reads or summarises content, and never takes a final step (it stops before
 one: use browser_submit). Never give it the same goal again after it made no progress.
+secrets is as browser_act's: only to pass the secrets again when the goal is refused for them.
 """
 
 BROWSER_READ = """
@@ -106,11 +108,14 @@ is for acting.
 """
 
 BROWSER_HANDOFF = """
-Hand one step to the user in a live view of this browser: a login you have no
-credentials for, a one-time code or 2FA, payment card details, or a CAPTCHA.
-The call waits until the user says they are done (or stops), then returns their
-note and a fresh snapshot; the chat stays free meanwhile. reason is one sentence
-the user reads ("Sign in to your LinkedIn account so I can open the application").
+Hand one step to the user: a login you have no credentials for, a one-time code
+or 2FA, payment card details, or a CAPTCHA (mode take_over: they do it in a live
+view of this browser), or a question only they can answer about this page (mode
+reply: they answer in chat). It shows them a card and returns at once; then end
+your run with outcome ask. Their Done or reply starts your next run on this same
+browser, which waits for them meanwhile. reason is one sentence the user reads
+("Sign in to your LinkedIn account so I can open the application"); kind says
+which step a take_over is.
 """
 
 BROWSER_CLOSE = """

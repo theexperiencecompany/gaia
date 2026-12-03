@@ -28,6 +28,9 @@ class WorkCancelled(ResponseModel):
     replay_ids: list[str] = Field(
         default_factory=list, description="Workflow playbook replays stopped, by stream id."
     )
+    browser_closed: bool = Field(
+        default=False, description="The conversation's live browser was closed."
+    )
 
     @property
     def stopped_anything(self) -> bool:
@@ -38,6 +41,7 @@ class WorkCancelled(ResponseModel):
             or self.subagent_ids
             or self.approval_ids
             or self.replay_ids
+            or self.browser_closed
         )
 
 

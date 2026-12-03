@@ -5,24 +5,27 @@ approval system; only the executor's choices are scripted (ExecutorCall), and
 every element it names is resolved to the number the real page's snapshot gave
 it. These prove the native path's promises: the form is filled across pages,
 nothing final happens before the user says yes, the browser outlives the
-executor's run, a saved secret is typed and never shown.
+executor's run, a handoff hands the same browser to the next run, a Stop
+releases a browser waiting on the user, a saved secret is typed and never shown.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import time
 import uuid
 
 import pytest
 
-from app.constants.browser import HandoffStatus
-from app.models.chat_models import ConversationSource
-from app.services.browser.handoff import (
-    bot_chat_address,
-    get_handoff,
-    get_pending_handoff_for_reply,
+from app.constants.browser_native import (
+    BROWSER_END_SUMMARY,
+    BROWSER_NATIVE_RECORD_PREFIX,
+    BrowserEnd,
 )
+from app.db.redis import redis_cache
+from app.services.browser.native.store import load_record
+from app.services.browser.registry import get_session_entry
 from tests.integration.real.browser._stack.fake_models import ExecutorCall, JevMove, Text, Ticket
 from tests.integration.real.browser._stack.fixture_site import (
     APPLICATION_RECEIVED,
@@ -259,27 +262,39 @@ async def test_jev_fills_a_page_inside_the_executor_loop_and_stops_before_its_su
     assert sent.fields["my-check"] == ["on", "on"]
 
 
-async def test_a_sign_in_is_handed_to_the_user_and_the_next_browser_starts_signed_in(
+async def test_a_sign_in_is_handed_to_the_user_whose_done_carries_on_in_the_same_browser(
     stack: BrowserStack,
 ) -> None:
+    """A3: the handoff no longer blocks the run; the user's Done starts the next run on the same browser."""
     user = await stack.new_user()
     dm = await stack.watch(user.telegram_id)
     login, secure = stack.site.url("/login"), stack.site.url("/secure")
-    first, second = _marker(), _marker()
+    first, second, third = _marker(), _marker(), _marker()
     stack.models.script_executor(
         first,
         [
             ExecutorCall("browser_open", {"task": "Sign in to the fixture site", "url": login}),
             ExecutorCall(
                 "browser_handoff",
-                {"reason": "Sign in with your username and password.", "kind": "sign_in"},
+                {
+                    "reason": "Sign in with your username and password.",
+                    "kind": "sign_in",
+                    "mode": "take_over",
+                },
             ),
+            "Sign in on the live page, then press Done.",
+        ],
+    )
+    stack.models.script_executor(
+        second,
+        [
+            ExecutorCall("browser_snapshot", {}),
             ExecutorCall("browser_close", {"summary": "Signed in to the fixture site."}),
             f"After signing in the page says {LOGIN_FLASH}",
         ],
     )
     stack.models.script_executor(
-        second,
+        third,
         [
             ExecutorCall("browser_open", {"task": "Read the secure page", "url": secure}),
             ExecutorCall("browser_close", {"summary": "Read the secure page."}),
@@ -289,6 +304,10 @@ async def test_a_sign_in_is_handed_to_the_user_and_the_next_browser_starts_signe
 
     reply = await stack.say(user, _ask("Log me in; I'll type my password myself.", login, first))
     prompt = await wait_for(dm, _LIVE_LINK.pattern, timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+    # The run ended with its ask; the browser waits on the user, its handoff recorded.
+    waiting = await load_record(reply.conversation_id)
+    assert waiting is not None and waiting.handoff is not None
     live_match = _LIVE_LINK.search(prompt.said)
     assert live_match is not None
     async with stack.live_view(live_match.group(1)) as viewer:
@@ -299,25 +318,33 @@ async def test_a_sign_in_is_handed_to_the_user_and_the_next_browser_starts_signe
         await viewer.type(LOGIN_PASSWORD)
         await viewer.press_enter()
         await viewer.until_on("/secure", timeout=RUN_SECONDS)
-    assert await stack.decide_on_live_page(live_match.group(1), "continue") == 200
+    # Done, with the note the user typed beside it: it reaches the conversation as their message.
+    done = await stack.decide_on_live_page(
+        live_match.group(1), "continue", f"[[tool:browser_snapshot {{}}]] {second}"
+    )
+    assert done == 200
     await wait_for(dm, LOGIN_FLASH, timeout=RUN_SECONDS)
     await stack.settled(reply.conversation_id)
     asked = len(dm.matching(_LIVE_LINK.pattern))
 
-    await stack.say(user, _ask("Open the secure page.", secure, second))
+    await stack.say(user, _ask("Open the secure page.", secure, third))
     await wait_for(dm, SECURE_HEADING, timeout=RUN_SECONDS)
     await stack.settled(reply.conversation_id)
 
     assert stack.models.errors == []
+    # The next run's snapshot is of the page the user left: the same live browser.
+    resumed = next(r for r in stack.models.executor_results[second] if "<page>" in r)
+    assert SECURE_HEADING in resumed
     # The sign-in the user finished was saved when the browser closed: the next one starts there.
-    opened = next(r for r in stack.models.executor_results[second] if "<page>" in r)
+    opened = next(r for r in stack.models.executor_results[third] if "<page>" in r)
     assert SECURE_HEADING in opened
     assert len(dm.matching(_LIVE_LINK.pattern)) == asked
 
 
-async def test_a_stop_while_the_user_holds_a_step_cancels_it_and_nothing_more_is_said(
+async def test_a_stop_while_the_browser_waits_on_the_user_closes_it_with_a_stopped_card(
     stack: BrowserStack,
 ) -> None:
+    """S10: with the executor ended on its ask, a Stop reached no work and the browser waited on."""
     user = await stack.new_user()
     dm = await stack.watch(user.telegram_id)
     marker = _marker()
@@ -328,23 +355,92 @@ async def test_a_stop_while_the_user_holds_a_step_cancels_it_and_nothing_more_is
             ExecutorCall("browser_open", {"task": "Sign in to the fixture site", "url": login}),
             ExecutorCall(
                 "browser_handoff",
-                {"reason": "Sign in with your username and password.", "kind": "sign_in"},
+                {
+                    "reason": "Sign in with your username and password.",
+                    "kind": "sign_in",
+                    "mode": "take_over",
+                },
             ),
-            "This reply must never be sent.",
+            "Sign in on the live page, then press Done.",
         ],
     )
 
     reply = await stack.say(user, _ask("Log me in; I'll type my password myself.", login, marker))
     await wait_for(dm, _LIVE_LINK.pattern, timeout=RUN_SECONDS)
-    held = await get_pending_handoff_for_reply(
-        bot_chat_address(ConversationSource.TELEGRAM, user.user_id)
-    )
-    assert held is not None
+    await stack.settled(reply.conversation_id)
+    waiting = await load_record(reply.conversation_id)
+    assert waiting is not None
     await stack.stop_command(user)
+    await wait_for(dm, BROWSER_END_SUMMARY[BrowserEnd.STOPPED], timeout=RUN_SECONDS)
     await stack.settled(reply.conversation_id)
 
     assert stack.models.errors == []
-    assert dm.matching("This reply must never be sent.") == []
-    # The step the user held is settled as stopped: its card stops asking and its link closes.
-    stopped = await get_handoff(held)
-    assert stopped is not None and stopped.status is HandoffStatus.CANCELLED
+    # Released through the one path: its record and live-view registration are gone.
+    assert await load_record(reply.conversation_id) is None
+    assert await get_session_entry(waiting.host.session_id) is None
+
+
+async def test_a_browser_paused_while_it_waited_reopens_with_its_form_filled_and_carries_on(
+    stack: BrowserStack,
+) -> None:
+    """A browser waiting on the user past its window gives its context back and reopens where it was."""
+    user = await stack.new_user()
+    dm = await stack.watch(user.telegram_id)
+    first, second = _marker(), _marker()
+    apply = stack.site.url("/apply")
+    question = "Which city should go on the application?"
+    stack.models.script_executor(
+        first,
+        [
+            ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply}),
+            _act(
+                {"action": "type", "index": Text("Full name"), "text": "Aryan Randeriya"},
+                {"action": "type", "index": Text("Email"), "text": "aryan@example.com"},
+            ),
+            ExecutorCall(
+                "browser_handoff",
+                {"reason": question, "kind": "verification", "mode": "reply"},
+            ),
+            question,
+        ],
+    )
+    stack.models.script_executor(
+        second,
+        [
+            ExecutorCall("browser_snapshot", {}),
+            _act(
+                {"action": "type", "index": Text("City"), "text": "Pune"},
+                {"action": "click", "index": Text("Next")},
+            ),
+            ExecutorCall("browser_close", {"summary": "Filled the first page."}),
+            "On to the role details.",
+        ],
+    )
+
+    reply = await stack.say(user, _ask("Apply for the engineer role", apply, first))
+    await wait_for(dm, question, timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+    # The user does not answer within the window: its deadline passes.
+    waiting = await load_record(reply.conversation_id)
+    assert waiting is not None and waiting.waiting_on_user()
+    waiting.deadline = time.time() - 1
+    await redis_cache.client.set(
+        f"{BROWSER_NATIVE_RECORD_PREFIX}{reply.conversation_id}",
+        waiting.model_dump_json(),
+        keepttl=True,
+    )
+    await wait_for(dm, re.escape(BROWSER_END_SUMMARY[BrowserEnd.PAUSED]), timeout=RUN_SECONDS)
+    assert await load_record(reply.conversation_id) is None
+
+    await stack.say(user, f"Pune [[tool:browser_snapshot {{}}]] {second}")
+    await wait_for(dm, "On to the role details.", timeout=RUN_SECONDS)
+    await stack.settled(reply.conversation_id)
+
+    assert stack.models.errors == []
+    reopened, moved_on, *_ = stack.models.executor_results[second]
+    # Reopened on the same page with the values typed before the pause back in their fields.
+    assert "reopened on" in reopened
+    assert "Full name = Aryan Randeriya" in reopened.split("<page>", 1)[1]
+    assert "Email = aryan@example.com" in reopened.split("<page>", 1)[1]
+    # And the task carried on from there, onto the form's next page.
+    assert "Role" in moved_on

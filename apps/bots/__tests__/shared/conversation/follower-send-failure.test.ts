@@ -62,6 +62,7 @@ function surface(sent: string[], refuse: (() => Error) | null): FollowSurface {
     requester: {
       sendNotice: async () => undefined,
       sendPhoto: async () => undefined,
+      inTheChat: true,
     },
     sendFile: async () => undefined,
     send: async (text) => {

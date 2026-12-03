@@ -12,11 +12,15 @@ from app.agents.core.background.executor_queue import decode_raw_item, parse_loc
 from app.agents.core.background.run_stop import request_stop
 from app.agents.core.background.running_registry import RunningSubagents, stop_stream
 from app.constants.agents import PLAYBOOK_REPLAY_STREAM_ID_PREFIX
+from app.constants.browser_native import BrowserEnd
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.models.agent_models import RunningSubagent
 from app.models.work_cancel_models import WorkCancelled
+from app.services.browser.native.ending import Ending
+from app.services.browser.native.live import end_browser
+from app.services.browser.native.sinks import notice_sink, work_sink
 from app.services.hil.ledger_decide import cancel_ledger_approvals
 from shared.py.wide_events import log
 
@@ -32,11 +36,17 @@ async def cancel_named_work(
     approval_ids: Collection[str],
     redirect: str | None = None,
 ) -> WorkCancelled:
-    """Cancel only the named executor tasks, running or queued, and close the approvals they wait on."""
+    """Cancel only the named executor tasks, running or queued, and close the approvals they wait on and the browser they drive."""
     inbox = ExecutorInbox(conversation_id)
     lock_value = await _held_lock(conversation_id)
     running_task_id = parse_lock_value(lock_value)[1] if lock_value else None
     named = running_task_id is not None and running_task_id in task_ids
+    # The browser the stopped work drives: the running run's, or one waiting on its approvals.
+    # Before the run is cut, so its result card joins the stopped work's own cards.
+    stops_browser = named or (lock_value is None and bool(approval_ids))
+    browser_closed = stops_browser and await _close_browser(
+        conversation_id, user_id, running_task_id if named else None
+    )
     subagents: list[RunningSubagent] = []
     if named and lock_value is not None:
         subagents = (await _stop_running_executor(conversation_id, lock_value))[1]
@@ -53,9 +63,23 @@ async def cancel_named_work(
         subagent_ids=[subagent.subagent_id for subagent in subagents],
         approval_ids=approvals,
         replay_ids=replays,
+        browser_closed=browser_closed,
     )
     await _settle(conversation_id, work, redirect)
     return work
+
+
+async def stop_idle_browser(conversation_id: str, user_id: str) -> WorkCancelled:
+    """Release the browser waiting between runs; a run holding the conversation keeps the browser it drives."""
+    if await _held_lock(conversation_id) is not None:
+        return WorkCancelled()
+    return WorkCancelled(browser_closed=await _close_browser(conversation_id, user_id, None))
+
+
+async def _close_browser(conversation_id: str, user_id: str, task_id: str | None) -> bool:
+    """Release the conversation's browser as stopped: its card joins the stopped task's cards, else a notice."""
+    show = work_sink(conversation_id, task_id) if task_id else notice_sink(conversation_id, user_id)
+    return await end_browser(conversation_id, Ending.of(BrowserEnd.STOPPED), show)
 
 
 async def _stop_named_replays(task_ids: Collection[str]) -> list[str]:

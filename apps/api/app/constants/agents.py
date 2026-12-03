@@ -39,8 +39,6 @@ class AgentTag(StrEnum):
     SUBAGENT_INTERJECTION = "subagent_interjection"
     #: A subagent the executor force-stopped, told in its returned result.
     SUBAGENT_CANCELLED = "subagent_cancelled"
-    #: A browser step waiting on the chat's user, told to comms each turn it can act on it.
-    BROWSER_TASK = "browser_task"
     #: Something the user was asked to do is done, told to the chat that asked.
     WAIT_MET = "wait_met"
 

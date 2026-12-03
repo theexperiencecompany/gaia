@@ -1833,15 +1833,25 @@
       "class": "BrowserTaskFinished",
       "owner": "server",
       "domain": "browser",
-      "description": "The executor closed a browser it drove; captured once its result card shows, never on open.",
+      "description": "A live browser was released, however it ended; captured once, by the one release path, never on open.",
       "previous_names": [],
       "budget_per_user_day": 50,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "The executor closed a browser it drove; captured once its result card shows, never on open.",
+        "description": "A live browser was released, however it ended; captured once, by the one release path, never on open.",
         "properties": {
+          "outcome": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Reason",
+            "type": "string"
+          },
           "steps": {
             "title": "Steps",
             "type": "integer"
@@ -1865,6 +1875,8 @@
           }
         },
         "required": [
+          "outcome",
+          "reason",
           "steps",
           "duration_ms"
         ],

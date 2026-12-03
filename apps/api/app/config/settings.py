@@ -283,9 +283,6 @@ class Settings(BrowserHostSettings):
     # deepseek-v4-flash answers a URL/value prompt in ~1.5-5s with minimal
     # reasoning (measured 2026-09-22); forcing reasoning off made it return null.
     BROWSER_USE_JEV_TEXT_MODEL: str = "deepseek/deepseek-v4-flash-0731"
-    # How long a browser step handed to the user (a login, a CAPTCHA) waits for them.
-    # The handoff's keys and live-view codes derive from it; resolving sooner resumes at once.
-    BROWSER_USE_HANDOFF_TIMEOUT_SECONDS: int = 600
 
     # --- Browser host (gaia-browser-host, our own low-RAM Chromium host) ---
 

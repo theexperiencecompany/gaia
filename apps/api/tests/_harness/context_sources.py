@@ -19,7 +19,6 @@ from app.models.integration_models import UserIntegrationDocument
 from app.models.memory_models import MemoryEntry, MemorySearchResult
 from app.models.presence_models import PresenceSnapshot
 from app.models.todo_models import TodoDocument
-from app.services.browser.chat_task import PausedStep
 from app.services.delivery.chat_channel import InApp, ProactiveTarget
 from app.services.gaia_knowledge_service import KnowledgeResult
 
@@ -56,8 +55,6 @@ class ContextSources:
     workflow_integrations_hint: str = ""
     #: Task id of a live background executor run, or ``None`` for "not busy".
     executor_busy_task_id: str | None = None
-    #: The browser step waiting on the chat's user; none by default.
-    paused_browser_step: PausedStep | None = None
     #: What the root's presence read returns; the default is a user never seen anywhere.
     presence: PresenceSnapshot = field(
         default_factory=lambda: PresenceSnapshot(captured_at=0, last_seen={})
@@ -185,15 +182,15 @@ def fake_context_sources(sources: ContextSources) -> Iterator[None]:
                 AsyncMock(return_value=sources.proactive_target),
             )
         )
-        enter(_patch_live_work(sources.executor_busy_task_id, sources.paused_browser_step))
+        enter(_patch_live_work(sources.executor_busy_task_id))
         for target in _FENCED_CLIENTS:
             enter(patch(target, _fence(target)))
         yield
 
 
 @contextmanager
-def _patch_live_work(task_id: str | None, paused: PausedStep | None) -> Iterator[None]:
-    """Pin what the comms turn-start live-work sections read.
+def _patch_live_work(task_id: str | None) -> Iterator[None]:
+    """Pin what the comms turn-start live-work section reads.
 
     task_id None is an idle executor; otherwise a live run holding the lock with
     no subagents and no recorded progress.
@@ -212,6 +209,5 @@ def _patch_live_work(task_id: str | None, paused: PausedStep | None) -> Iterator
         ),
         patch("app.agents.context.live_work.RunningSubagents", running),
         patch("app.agents.context.live_work.read_progress", AsyncMock(return_value=RunProgress())),
-        patch("app.agents.context.live_work.paused_step", AsyncMock(return_value=paused)),
     ):
         yield

@@ -14,7 +14,6 @@ from app.agents.tools.execute.unwrap import (
     unwrap_execute_call,
 )
 from app.config.oauth_config import get_integration_by_id, get_integration_by_tool_slug
-from app.constants.browser import BROWSER_TOOL_CATEGORY
 from app.constants.cache import CUSTOM_INT_METADATA_CACHE_PREFIX, CUSTOM_INT_METADATA_TTL
 from app.constants.chat import TOOL_CALLS_CARD
 from app.constants.execute import (
@@ -262,8 +261,6 @@ _SPECIAL_TOOLS: dict[str, tuple[str, str, bool]] = {
     "retrieve_tools": ("retrieve_tools", "Finding the right tools", False),
     "call_executor": ("executor", "Working on it", False),
     "cancel_executor": ("cancel_executor", "Stopping that", False),
-    "browser_step_done": (BROWSER_TOOL_CATEGORY, "Continuing the browser task", False),
-    "stop_browser_task": (BROWSER_TOOL_CATEGORY, "Stopping the browser task", False),
     "spawn_subagent": ("spawn_subagent", "Working on part of it", False),
     ACTIVATE_INTEGRATION_TOOL_NAME: ("integrations", "Connecting to your app", False),
     "plan_tasks": ("plan_tasks", "Planning", False),

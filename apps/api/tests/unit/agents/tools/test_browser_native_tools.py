@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from types import SimpleNamespace
 
 import fakeredis.aioredis
 from langchain_core.runnables.config import RunnableConfig
@@ -11,6 +10,7 @@ from pydantic import ValidationError
 import pytest
 
 from app.agents.tools import browser_native_tools as tools
+from app.constants.browser import HandoffMode
 from app.constants.browser_native import (
     BROWSER_CLOSED,
     BROWSER_RATE_LIMIT_FEATURE,
@@ -19,16 +19,17 @@ from app.constants.browser_native import (
     SUBMIT_LABEL_CHANGED,
     SUBMIT_SITE_CHANGED,
     UNSAFE_URL,
+    BrowserEnd,
     NativeHandoffKind,
 )
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserTaskSecret
 from app.services.browser.native import cards
+from app.services.browser.native.ending import Ending
 from app.services.browser.native.live import BrowserOwner, NativeBrowser
+from app.services.browser.native.sinks import CardSink
 from app.services.browser.native.steps import BrowserStep, Click, Navigate, Scroll
 from app.services.browser.native.store import load_record
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.browser import BrowserTaskFinished
 from tests.unit.services.browser.native.conftest import FakeDriver, element, native_browser
 
 pytestmark = pytest.mark.unit
@@ -47,7 +48,7 @@ class _Native:
     open_browser: NativeBrowser | None = None
     created: bool = True
     owners: list[BrowserOwner] = field(default_factory=list)
-    opened: list[tuple[str, dict[str, BrowserTaskSecret]]] = field(default_factory=list)
+    opened: list[tuple[str, str, dict[str, BrowserTaskSecret]]] = field(default_factory=list)
     charges: list[Callable[[], Awaitable[None]]] = field(default_factory=list)
     charged: list[tuple[str, str]] = field(default_factory=list)
     ran: list[tuple[list[BrowserStep], bool]] = field(default_factory=list)
@@ -55,11 +56,9 @@ class _Native:
     snapshots: int = 0
     filled: list[tuple[str, str]] = field(default_factory=list)
     reads: list[str] = field(default_factory=list)
-    handed: list[tuple[str, NativeHandoffKind]] = field(default_factory=list)
+    handed: list[tuple[str, NativeHandoffKind, HandoffMode]] = field(default_factory=list)
     sessions_shown: list[str] = field(default_factory=list)
-    results_shown: list[str] = field(default_factory=list)
-    closed: list[NativeBrowser] = field(default_factory=list)
-    captured: list[tuple[UserId, BrowserTaskFinished]] = field(default_factory=list)
+    ended: list[tuple[str, Ending]] = field(default_factory=list)
 
 
 @pytest.fixture
@@ -78,11 +77,12 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
     async def open_browser(
         owner: BrowserOwner,
         start_url: str,
+        task: str,
         secrets: dict[str, BrowserTaskSecret],
         charge: Callable[[], Awaitable[None]],
     ) -> tuple[NativeBrowser, bool]:
         seen.owners.append(owner)
-        seen.opened.append((start_url, secrets))
+        seen.opened.append((start_url, task, secrets))
         seen.charges.append(charge)
         return seen.browser, seen.created
 
@@ -116,24 +116,20 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
         seen.reads.append(query)
         return "The total is $8"
 
-    async def hand_over(browser: NativeBrowser, reason: str, kind: NativeHandoffKind) -> str:
+    async def hand_over(
+        browser: NativeBrowser, reason: str, kind: NativeHandoffKind, mode: HandoffMode
+    ) -> str:
         mine(browser)
-        seen.handed.append((reason, kind))
-        return "The user finished the step in the live browser."
+        seen.handed.append((reason, kind, mode))
+        return "Handed over."
 
     def show_session(browser: NativeBrowser, task: str) -> None:
         mine(browser)
         seen.sessions_shown.append(task)
 
-    async def show_result(browser: NativeBrowser, summary: str) -> None:
-        mine(browser)
-        seen.results_shown.append(summary)
-
-    async def close_browser(browser: NativeBrowser) -> None:
-        seen.closed.append(browser)
-
-    def capture(user: UserId, event: BrowserTaskFinished) -> None:
-        seen.captured.append((user, event))
+    async def end_browser(conversation_id: str, ending: Ending, show: CardSink) -> bool:
+        seen.ended.append((conversation_id, ending))
+        return True
 
     for name, seam in {
         "open_browser": open_browser,
@@ -144,12 +140,10 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
         "fill": fill,
         "read_page": read_page,
         "hand_over": hand_over,
-        "close_browser": close_browser,
-        "capture": capture,
+        "end_browser": end_browser,
     }.items():
         monkeypatch.setattr(tools, name, seam)
     monkeypatch.setattr(cards, "show_session", show_session)
-    monkeypatch.setattr(cards, "show_result", show_result)
     return seen
 
 
@@ -191,16 +185,15 @@ class TestOwner:
             )
         ]
 
-    async def test_with_no_conversation_the_thread_names_it(self, native: _Native) -> None:
-        config: RunnableConfig = {"configurable": {"user_id": _USER, "thread_id": "t1"}}
-
-        await _call(tools.browser_snapshot, {}, config)
-
-        assert native.owners == [BrowserOwner(user_id=_USER, conversation_id="t1")]
-
     @pytest.mark.parametrize(
         "configurable",
-        [{"conversation_id": "c1"}, {"user_id": _USER}, {"user_id": "", "conversation_id": "c1"}],
+        [
+            {"conversation_id": "c1"},
+            {"user_id": _USER},
+            {"user_id": "", "conversation_id": "c1"},
+            # S13: the executor's derived thread once stood in for the conversation.
+            {"user_id": _USER, "thread_id": "t1"},
+        ],
     )
     async def test_a_call_with_no_user_or_conversation_raises(
         self, native: _Native, configurable: dict[str, object]
@@ -225,7 +218,7 @@ class TestBrowserOpen:
         )
 
         assert answer == f"Clicked [1] Pay\n{_SNAPSHOT}"
-        assert native.opened == [(_SAFE_URL, secrets)]
+        assert native.opened == [(_SAFE_URL, "buy the mug", secrets)]
         assert native.owners[0].user_id == _USER
         assert native.sessions_shown == ["buy the mug"]
         assert native.ran == [([Navigate(action="navigate", url=_SAFE_URL)], False)]
@@ -242,7 +235,7 @@ class TestBrowserOpen:
     async def test_no_secrets_opens_with_none(self, native: _Native) -> None:
         await _call(tools.browser_open, {"task": "buy the mug", "url": _SAFE_URL})
 
-        assert native.opened == [(_SAFE_URL, {})]
+        assert native.opened == [(_SAFE_URL, "buy the mug", {})]
 
     async def test_reusing_the_open_browser_shows_no_new_session(self, native: _Native) -> None:
         native.created = False
@@ -275,7 +268,10 @@ class TestNoBrowserOpen:
             ),
             (tools.browser_fill, {"goal": "fill it", "done_when": "filled"}),
             (tools.browser_read, {"query": "the total"}),
-            (tools.browser_handoff, {"reason": "sign in", "kind": "sign_in"}),
+            (
+                tools.browser_handoff,
+                {"reason": "sign in", "kind": "sign_in", "mode": "take_over"},
+            ),
             (tools.browser_close, {"summary": "done"}),
         ],
     )
@@ -285,7 +281,7 @@ class TestNoBrowserOpen:
         native.open_browser = None
 
         assert await _call(tool, args) == NO_BROWSER_OPEN
-        assert (native.ran, native.snapshots, native.closed) == ([], 0, [])
+        assert (native.ran, native.snapshots, native.ended) == ([], 0, [])
         assert not await _touched(native)
 
 
@@ -360,51 +356,37 @@ class TestBrowserTools:
         assert native.snapshots == 0
         assert await _touched(native)
 
-    async def test_handoff_answers_with_the_users_outcome_and_the_page(
-        self, native: _Native
-    ) -> None:
+    async def test_handoff_returns_at_once_without_a_snapshot(self, native: _Native) -> None:
+        """A3: browser_handoff blocked until the user answered, then took a snapshot."""
         answer = await _call(
-            tools.browser_handoff, {"reason": "sign in to the shop", "kind": "sign_in"}
+            tools.browser_handoff,
+            {"reason": "sign in to the shop", "kind": "sign_in", "mode": "take_over"},
         )
 
-        assert answer == f"The user finished the step in the live browser.\n{_SNAPSHOT}"
-        assert native.handed == [("sign in to the shop", NativeHandoffKind.SIGN_IN)]
-        assert await _touched(native)
+        assert answer == "Handed over."
+        assert native.handed == [
+            ("sign in to the shop", NativeHandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+        ]
+        assert native.snapshots == 0
+
+    async def test_act_takes_the_secrets_passed_again(self, native: _Native) -> None:
+        secrets = {"pw": BrowserTaskSecret(value="hunter22", site="shop.test")}
+
+        await _call(
+            tools.browser_act, {"steps": [{"action": "click", "index": 1}], "secrets": secrets}
+        )
+
+        assert native.browser.secrets.names == ["pw"]
 
 
 class TestBrowserClose:
-    async def test_close_shows_the_result_closes_and_returns_the_guesses(
-        self, native: _Native, monkeypatch: pytest.MonkeyPatch
+    async def test_close_releases_through_the_one_path_and_returns_the_guesses(
+        self, native: _Native
     ) -> None:
-        monkeypatch.setattr(tools, "time", SimpleNamespace(time=lambda: 12.5))
-        owner = BrowserOwner(
-            user_id=_USER, conversation_id="c1", source=ConversationSource.TELEGRAM
-        )
-        native.browser = native.open_browser = native_browser(owner=owner)
         native.browser.record.guesses["Size"] = "M"
-        native.browser.record.steps = 4
-        native.browser.record.opened_at = 10.0
+        native.browser.secrets.add({"pw": BrowserTaskSecret(value="hunter22", site="shop.test")})
 
-        config: RunnableConfig = {
-            "configurable": {
-                "user_id": _USER,
-                "conversation_id": "c1",
-                "conversation_source": "telegram",
-            }
-        }
-
-        answer = await _call(tools.browser_close, {"summary": "Bought the mug"}, config)
+        answer = await _call(tools.browser_close, {"summary": "Bought the mug with hunter22"})
 
         assert answer == f"{BROWSER_CLOSED}\n{GUESSED_VALUES_HEADER}\n- Size: M"
-        assert native.results_shown == ["Bought the mug"]
-        assert native.closed == [native.browser]
-        assert native.captured == [
-            (UserId(_USER), BrowserTaskFinished(steps=4, duration_ms=2500, source="bot"))
-        ]
-
-    async def test_a_run_with_no_source_captures_none(self, native: _Native) -> None:
-        answer = await _call(tools.browser_close, {"summary": "Bought the mug"})
-
-        assert answer == BROWSER_CLOSED
-        [(_, event)] = native.captured
-        assert event.source is None
+        assert native.ended == [("c1", Ending(BrowserEnd.CLOSED, "Bought the mug with [hidden]"))]

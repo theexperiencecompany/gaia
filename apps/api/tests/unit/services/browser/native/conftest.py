@@ -9,6 +9,7 @@ from app.constants.browser import BrowserEngine
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native.driver.page import (
     ActionOutcome,
+    FieldValue,
     PageDriver,
     PageElement,
     PageRead,
@@ -82,6 +83,8 @@ class FakeDriver:
         self.acted: list[tuple[str, dict[str, object], object]] = []
         self.readers: list[object] = []
         self.disconnected = False
+        #: The field values put back on the page, as restore_fields was given them.
+        self.restored: list[FieldValue] = []
         #: Elements Jev's own snapshot numbered, by node.
         self.jev_targets: dict[int, PageElement] = {}
         self.stalls: object = object()
@@ -127,6 +130,10 @@ class FakeDriver:
     async def jev_target(self, node: int) -> PageElement | None:
         return self.jev_targets.get(node)
 
+    async def restore_fields(self, fields: list[FieldValue]) -> int:
+        self.restored.extend(fields)
+        return len(fields)
+
     async def disconnect(self) -> None:
         self.disconnected = True
 
@@ -138,6 +145,7 @@ def host_session(session_id: str = "s1") -> BrowserHostSession:
         host_url="http://host",
         engine=BrowserEngine.CHROMIUM,
         fortress=False,
+        live_ws=f"ws://host/live/{session_id}",
         start_domain="shop.test",
     )
 
@@ -145,12 +153,9 @@ def host_session(session_id: str = "s1") -> BrowserHostSession:
 def record(session_id: str = "s1", user_id: str = "u1") -> NativeBrowserRecord:
     return NativeBrowserRecord(
         user_id=user_id,
-        session_id=session_id,
-        cdp_url=f"ws://host/cdp/{session_id}",
-        host_url="http://host",
-        engine=BrowserEngine.CHROMIUM,
-        fortress=False,
-        start_domain="shop.test",
+        host=host_session(session_id),
+        task="Buy the cart",
+        source=None,
         opened_at=0.0,
     )
 
@@ -163,7 +168,6 @@ def native_browser(
 ) -> NativeBrowser:
     return NativeBrowser(
         owner=owner or BrowserOwner(user_id="u1", conversation_id="c1"),
-        host=host_session(),
         record=record(),
         driver=cast(PageDriver, driver or FakeDriver()),
         secrets=secrets or RunSecrets({}),

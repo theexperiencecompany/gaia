@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from app.constants.browser_native import (
     BROWSER_NATIVE_ELEMENTS_MAX_CHARS,
+    BROWSER_NATIVE_FIELD_VALUE_CHARS,
     BROWSER_NATIVE_MAX_FIELD_VALUES,
     BROWSER_NATIVE_MAX_TABS,
     SNAPSHOT_END_MARKER,
@@ -44,7 +45,9 @@ def _values_line(page: PageRead) -> list[str]:
     if not page.field_values:
         return []
     shown = page.field_values[:BROWSER_NATIVE_MAX_FIELD_VALUES]
-    filled = "; ".join(f"{field.label} = {field.value}" for field in shown)
+    filled = "; ".join(
+        f"{field.label} = {field.value[:BROWSER_NATIVE_FIELD_VALUE_CHARS]}" for field in shown
+    )
     left = len(page.field_values) - len(shown)
     return [f"Filled now: {filled}" + (f" (and {left} more fields)" if left else "")]
 

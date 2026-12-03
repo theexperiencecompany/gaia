@@ -23,6 +23,7 @@ from app.models.conversation_log_models import (
     Reply,
     ReplySettled,
     StartAck,
+    StopBrowser,
     StopRequested,
     TodoWoke,
     Transition,
@@ -163,10 +164,9 @@ def _stop(state: ConversationState, seq: int, entry: StopRequested) -> Transitio
             ),
         }
     )
-    cancel: tuple[Effect, ...] = (
-        (CancelWork(task_ids=cancelled, approval_ids=approvals),) if cancelled else ()
-    )
-    return Transition(state=stopped, effects=(Preempt(stop_through=covers), *cancel))
+    # A Stop covering no work still reaches the browser waiting between runs.
+    cancel = CancelWork(task_ids=cancelled, approval_ids=approvals) if cancelled else StopBrowser()
+    return Transition(state=stopped, effects=(Preempt(stop_through=covers), cancel))
 
 
 def _start_work(state: ConversationState, seq: int, entry: WorkStarted) -> Transition | Rejected:

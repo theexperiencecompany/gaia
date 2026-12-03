@@ -160,10 +160,6 @@ class AsyncRedisCommands(Protocol):
         """LMOVE LEFT RIGHT — atomically move first_list's oldest element to second_list's end; None when empty."""
         ...
 
-    async def blpop(self, keys: list[str], timeout: float = 0) -> tuple[str, str] | None:
-        """BLPOP — (key, value) from the first non-empty list, None when timeout seconds pass; 0 blocks forever."""
-        ...
-
     async def hset(self, name: str, *, mapping: Mapping[str, str]) -> int:
         """HSET from a mapping — returns how many fields were newly added."""
         ...
