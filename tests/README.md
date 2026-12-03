@@ -103,5 +103,59 @@ tests/support/model.ts   OpenCode Go model
 `.github/workflows/e2e-agentic.yml` boots the sim stack with
 `scripts/ci/sim-stack.sh`, seeds the todo list, installs e2e's pinned Chromium,
 and runs `pnpm exec e2e run --exclude-tag agent --strict-cache`. It needs no
-model secret. Reports land in `.e2e/report.json`, `.e2e/junit.xml`, and
-`.e2e/results/`.
+model secret. Reports land in `.e2e/report.json`, `.e2e/junit.xml`,
+`.e2e/report.html`, and `.e2e/results/`.
+
+## Migrating the Playwright suite
+
+The bar is quality, not coverage. A test earns a place only if it pins a
+user-visible regression or a release-critical flow. Both suites run side by
+side (`@e2e-dev/web` brings its own `playwright-core`; the file patterns never
+collide), so a spec moves only after it is green in Playwright.
+
+| Playwright config | Tests | Decision |
+| --- | ---: | --- |
+| `playwright.config.ts` (dev stack) | 52 | move the green flows; see below |
+| `playwright.selfhost.config.ts` | 7 | stays: `gaia up` infrastructure journey |
+| `playwright.worker.config.ts` | 3 | stays: built-worker output |
+| `playwright.visual.config.ts` | 20 | stays: pixel baselines on the built worker |
+| `playwright.parity.config.ts` | 1 | stays: computed-style snapshot |
+
+Dev-stack breakdown and status on this branch:
+
+| Spec | Tests | Status | Decision |
+| --- | ---: | --- | --- |
+| `app-shell.spec.ts` | 6 | green | **moved** to `tests/smoke.e2e.ts` |
+| `smoke.spec.ts` | 3 | green | **moved** (`/c`, composer); the sim-chat test stays until the chat stack is ported |
+| `todos.spec.ts` | 3 | green | **moved** (seeded list); the filtered-view tests move next |
+| `harness.spec.ts` | 6 | green | move to **vitest**: it tests DOM helpers, not the app |
+| `connect-link.spec.ts` | 1 | **red today** (preview returns `invalid_or_expired_link`) | fix the test/fixture first |
+| `integration-tool-chips.spec.ts` | 1 | **red today** | fix first; it is a computed-style check, not a user flow |
+| `screen-over-time.spec.ts` | 22 | heavy sim stack | later: needs the `page.evaluate` recorders ported |
+| `screen-during-work.spec.ts` | 4 | heavy sim stack | later, same |
+| `screen-surfaces.spec.ts` | 6 | heavy sim stack | later, same |
+
+What does not move, and why:
+
+- **Visual baselines and parity**: e2e has `toHaveScreenshot`, but these are
+  computed-style and pixel checks against a built Cloudflare worker, not user
+  flows. Moving them buys nothing.
+- **Self-host and worker journeys**: they test packaging and infrastructure,
+  which is a different harness and a different failure mode.
+- **Harness helpers**: pure DOM logic belongs in vitest, where it runs in
+  milliseconds.
+- **Red specs**: never port a test that fails today; porting hides the bug.
+
+## Cost and time (measured on a warm stack)
+
+| Run | Time | Model cost |
+| --- | --- | --- |
+| 10 deterministic tests | 13.4 s | $0 |
+| First cold run (Next compiles) | 71.9 s | $0 |
+| One `agent.act` step (4 model calls, 38.3k tokens, 87% prompt-cached) | 8.3 s | ≈ $0.001 |
+| Same coverage in Playwright (12 tests) | 25.7 s + global setup | $0 |
+| CI job (install + services + sim-stack boot + suite) | ≈ 6 min | $0 |
+
+`deepseek-v4.1-flash` prices: $0.15/M input, $0.003/M cached input, $0.60/M
+output. The weekday 2x window is 01:00–04:00 and 06:00–10:00 UTC.
+

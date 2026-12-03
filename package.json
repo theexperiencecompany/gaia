@@ -34,6 +34,7 @@
     "@babel/traverse": "^7.29.7",
     "@biomejs/biome": "^2.6.2",
     "@e2e-dev/core": "0.26.1",
+    "@e2e-dev/html-reporter": "^0.0.4",
     "@e2e-dev/web": "0.17.2",
     "@google/design.md": "^0.1.1",
     "@manypkg/cli": "^0.25.1",

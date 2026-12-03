@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { loadEnvFile } from "node:process";
+import { htmlReporter } from "@e2e-dev/html-reporter";
 import { web } from "@e2e-dev/web";
 import type { E2EConfig } from "e2e";
 import { agentModel } from "./tests/support/model";
@@ -42,9 +43,11 @@ export default {
   timeout: 180_000,
   // Next dev compiles routes on first visit; a cold page can spend several
   // seconds before the shell renders, so give locators more than the 5s default.
-  assertionTimeout: 15_000,
+  assertionTimeout: 30_000,
   // One worker: the suite shares one seeded dev user and one database.
   workers: 1,
-  reporters: ["list", "junit"],
+  // Match the Playwright config: a deterministic gate does not retry.
+  retries: 0,
+  reporters: ["list", "junit", htmlReporter()],
   trace: "retain-on-failure",
 } satisfies E2EConfig;

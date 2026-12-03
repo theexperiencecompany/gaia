@@ -226,3 +226,4 @@ apps/api/.grimp_cache/
 .e2e/ctrf.json
 .e2e/logs/
 .e2e/videos/
+.e2e/report.html

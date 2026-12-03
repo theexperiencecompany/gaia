@@ -1,9 +1,18 @@
 import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 
+const COMPOSER = "What can I do for you today?";
+const MAIN_ROUTES = [
+  "/todos",
+  "/calendar",
+  "/workflows",
+  "/integrations",
+  "/settings",
+] as const;
+
 /**
  * The dev-stack contract: the bypass authenticates us and onboarding does not
- * bounce us. These checks never call a model, so they gate the harness itself.
+ * bounce us. Locator checks only, so this file is the CI gate.
  */
 test.describe("app shell", () => {
   test("the chat composer opens inside the authenticated app", async ({
@@ -15,26 +24,8 @@ test.describe("app shell", () => {
 
     await expect(browser).toHaveURL(/\/c(\/|$|\?)/);
     await expect(
-      screen.getByPlaceholder("What can I do for you today?", {
-        exact: false,
-      }),
+      screen.getByPlaceholder(COMPOSER, { exact: false }),
     ).toBeVisible();
-  });
-
-  test("every main route renders instead of redirecting", async ({
-    app,
-    browser,
-  }) => {
-    for (const route of [
-      "/todos",
-      "/calendar",
-      "/workflows",
-      "/integrations",
-      "/settings",
-    ]) {
-      await app.open(route);
-      await expect(browser).toHaveURL(new RegExp(`${route}(\\?|#|$|/)`));
-    }
   });
 
   test("the composer stays usable on a phone viewport", async ({
@@ -46,9 +37,18 @@ test.describe("app shell", () => {
     await app.open("/c");
 
     await expect(
-      screen.getByPlaceholder("What can I do for you today?", {
-        exact: false,
-      }),
+      screen.getByPlaceholder(COMPOSER, { exact: false }),
     ).toBeVisible();
   });
+
+  for (const route of MAIN_ROUTES) {
+    test(`${route} renders instead of redirecting`, async ({
+      app,
+      browser,
+    }) => {
+      await app.open(route);
+
+      await expect(browser).toHaveURL(new RegExp(`${route}(\\?|#|$|/)`));
+    });
+  }
 });
