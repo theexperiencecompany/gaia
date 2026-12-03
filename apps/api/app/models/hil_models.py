@@ -40,6 +40,15 @@ class StandingPermission(BaseModel):
             raise ValueError("a permission names exactly one of integration or tool")
         return self
 
+    def reach(self) -> dict[str, str | None]:
+        """Return where this permission reaches, as stored: two with one reach grant the same."""
+        return {
+            "scope": self.scope.value,
+            "todo_id": self.todo_id,
+            "integration": self.integration,
+            "tool": self.tool,
+        }
+
 
 class HILPreferences(BaseModel):
     """Stored on the user document under ``hil_preferences``."""

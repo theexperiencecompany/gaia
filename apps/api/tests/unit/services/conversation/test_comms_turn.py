@@ -521,6 +521,7 @@ async def test_finished_work_tells_the_reply_what_the_user_already_answered_on_e
     ]
 
 
+@pytest.mark.regression
 async def test_finished_work_that_carried_out_an_approval_is_reported_not_silenced(
     seams: Seams,
 ) -> None:

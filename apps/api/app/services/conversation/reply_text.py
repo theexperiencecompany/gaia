@@ -40,10 +40,11 @@ _TURN_ENDING_NAMES = "|".join(sorted(TURN_ENDING_TOOL_NAMES))
 
 _TOOL_CALL = rf"(?:{_TURN_ENDING_NAMES})\([^()\n]*\)[ \t]*"
 
-#: A turn-ending tool call the model wrote as text instead of calling it, ending its line:
+#: Turn-ending tool calls the model wrote as text instead of calling them, ending their line:
 #: alone on the line (taken with its newline) or after the line's words (eol keeps the newline).
 _TOOL_CALL_ECHO_PATTERN = re.compile(
-    rf"^[ \t]*{_TOOL_CALL}(?:\n|\Z)|(?<=\S)[ \t]+{_TOOL_CALL}(?P<eol>\n|\Z)", re.MULTILINE
+    rf"^[ \t]*(?:{_TOOL_CALL})+(?:\n|\Z)|(?<=\S)[ \t]+(?:{_TOOL_CALL})+(?P<eol>\n|\Z)",
+    re.MULTILINE,
 )
 
 #: The end of streamed text that may still become such a call: "answ", "answered([3", "answered([31])".
@@ -83,7 +84,8 @@ def _agent_tag_tail_start(text: str) -> int:
         for pattern in (_AGENT_TAG_TAIL_PATTERN, _TOOL_CALL_TAIL_PATTERN)
         if (found := pattern.search(text))
     ]
-    return min(starts, default=len(text))
+    # Equivalent under mutation: a slice to None and to len(text) keep the same text.
+    return min(starts, default=len(text))  # pragma: no mutate
 
 
 @dataclass(frozen=True)

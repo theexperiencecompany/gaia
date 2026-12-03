@@ -295,6 +295,7 @@ class ProgressEmitter:
         return card
 
     async def _show(self, snapshot: BrowserCardSnapshot) -> None:
+        asked: BrowserHandoffSnapshot | None = None
         if isinstance(snapshot, BrowserSessionSnapshot):
             self._session = snapshot
         if (
@@ -307,12 +308,13 @@ class ProgressEmitter:
             link = await create_live_view_link(
                 snapshot.session_id, self._live_view_owner, snapshot.handoff_id
             )
-            snapshot = snapshot.model_copy(
+            snapshot = asked = snapshot.model_copy(
                 update={"live_view_url": link, "chat_ask": chat_ask_bubbles(snapshot, link)}
             )
-            if self._reach is not None:
-                await notify_handoff_pending(self._live_view_owner, snapshot, self._reach)
         await self._publish({BROWSER_TASK_EVENT: tool_card_data(BROWSER_TASK_EVENT, snapshot)})
+        if asked is not None and self._live_view_owner and self._reach is not None:
+            # After the card: the card is the hand-off of record, the chat app only a copy of it.
+            await notify_handoff_pending(self._live_view_owner, asked, self._reach)
         if isinstance(snapshot, BrowserResultSnapshot):
             # Only once it is on the feed: a stop's abort before then must still end the run on it.
             self.result = snapshot
@@ -409,27 +411,29 @@ async def _run_handoff(
             user_id=request.user_id,
             conversation_id=request.conversation_id,
             reason=req.reason,
-            # A background run's ask goes to the user's chat app, so their reply there answers it.
+            # A background run's ask goes to the user's chat app, so their reply there answers it,
+            # whatever source its own conversation stored.
             reply_to=reply_address(
                 request.conversation_id,
                 request.user_id,
-                request.conversation_source or (reach.source if reach else None),
+                reach.source if reach else request.conversation_source,
             ),
         ),
     )
-    await emit(_handoff_snapshot(handoff_id, req, session, HandoffStatus.PENDING))
     # The job holds the session's lease for its whole life; a browser the host
     # lost meanwhile leaves the user nothing to come back to.
     watch = spawn_background_task(
         _fail_when_session_gone(session, handoff_id), name="browser_handoff_session_watch"
     )
     try:
+        await emit(_handoff_snapshot(handoff_id, req, session, HandoffStatus.PENDING))
         outcome = await _await_unless_stopped(
             request.job_id, handoff_id, settings.BROWSER_USE_HANDOFF_TIMEOUT_SECONDS
         )
-    except asyncio.CancelledError:
-        # Cut off mid-wait (a stop's abort, the worker shutting down): the card and
-        # the record must not go on asking the user to finish a step nobody waits for.
+    except (asyncio.CancelledError, Exception):
+        # Cut off mid-ask or mid-wait (a stop's abort, the worker shutting down, a failed
+        # notification): the card, the record and the live link must not go on asking the
+        # user to finish a step nobody waits for.
         await asyncio.shield(_abandon_handoff(handoff_id, req, session, emit))
         raise
     finally:
@@ -648,17 +652,36 @@ async def execute_browser_job(
     included (a stop's abort, or the worker shutting down), which then propagates.
     A caller that reads the run's ledger (the browser eval) passes its own.
     """
-    reach = await unwatched_chat(request.user_id, request.conversation_id)
-    emitter = _emitter_for(request, reach)
+    emitter = _emitter_for(request, None)
     try:
+        reach = await unwatched_chat(request.user_id, request.conversation_id)
+        emitter = _emitter_for(request, reach)
         result = await _run_job(request, emitter, ledger or RunLedger(), reach)
     except asyncio.CancelledError:
         log.fail(BrowserRunFailure.CANCELLED)
         # Nobody holds a tool call to hear this; without it the card stays RUNNING forever.
         await asyncio.shield(_end_cancelled(request, emitter))
         raise
+    except Exception as exc:
+        # Only the reach lookup lands here: _run_job ends its own failures on a card.
+        result = await _end_crashed(request, emitter, exc)
     await close_job_feed(request.job_id)
     return result
+
+
+async def _end_crashed(
+    request: BrowserJobRequest, emitter: ProgressEmitter, exc: Exception
+) -> BrowserResultSnapshot:
+    """End a job that raised on a failure card, the crash logged with its traceback."""
+    log.error(
+        f"{LogTag.BROWSER} Browser job crashed",
+        error_type=type(exc).__name__,
+        error=str(exc),
+        browser={"job_id": request.job_id},
+        exc_info=True,
+    )
+    log.fail(BrowserRunFailure.RUN_CRASHED)
+    return await _end_on(emitter, BrowserSessionStatus.FAILED, BROWSER_JOB_CRASHED_SUMMARY)
 
 
 async def _end_cancelled(request: BrowserJobRequest, emitter: ProgressEmitter) -> None:
@@ -775,12 +798,4 @@ async def _run_job(
         log.fail(BrowserRunFailure.HOST_UNAVAILABLE)
         return await _end_on(emitter, BrowserSessionStatus.FAILED, str(exc))
     except Exception as exc:
-        log.error(
-            f"{LogTag.BROWSER} Browser job crashed",
-            error_type=type(exc).__name__,
-            error=str(exc),
-            browser={"job_id": request.job_id},
-            exc_info=True,
-        )
-        log.fail(BrowserRunFailure.RUN_CRASHED)
-        return await _end_on(emitter, BrowserSessionStatus.FAILED, BROWSER_JOB_CRASHED_SUMMARY)
+        return await _end_crashed(request, emitter, exc)

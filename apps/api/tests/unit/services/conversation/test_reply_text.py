@@ -209,6 +209,7 @@ def test_a_kept_message_left_inside_a_note_hides_nothing_after_it() -> None:
     assert reply.shown == reply.text
 
 
+@pytest.mark.regression
 @pytest.mark.parametrize(
     ("written", "stored"),
     [
@@ -217,6 +218,8 @@ def test_a_kept_message_left_inside_a_note_hides_nothing_after_it() -> None:
         ("Done. answered([3, 4])\nAnything else?", "Done.\nAnything else?"),
         ("Nothing new.\n  stay_silent(reason='no-op', message_ids=[7])  ", "Nothing new."),
         ('Nice.\nreact("👍", 9)', "Nice."),
+        ("Done. answered([1]) react('👍', 1)", "Done."),
+        ("Done.\nanswered([1]) react('👍', 1)\nMore.", "Done.\nMore."),
     ],
 )
 def test_a_turn_ending_call_written_as_text_never_reaches_the_reply(
@@ -229,6 +232,7 @@ def test_a_turn_ending_call_written_as_text_never_reaches_the_reply(
     assert reply.shown == stored
 
 
+@pytest.mark.regression
 @pytest.mark.parametrize("into_call", [1, 3, 8, 10, 13])
 def test_a_turn_ending_call_still_streaming_is_never_shown(into_call: int) -> None:
     said = "Understood.\n"
@@ -257,6 +261,7 @@ def test_a_lookalike_of_a_turn_ending_call_is_ordinary_text(prose: str) -> None:
     assert reply.shown == prose
 
 
+@pytest.mark.regression
 def test_every_client_is_shown_a_reply_without_a_turn_ending_call_written_as_text() -> None:
     """The bubbles a bot sends are these, for a stored reply or notice that still holds the call."""
     assert screen_bubbles(

@@ -418,13 +418,29 @@ class UserRepository(CachedMongoRepository[UserDocument, UserUpdate]):
             return_document=False,
         )
 
-    async def add_standing_permission(self, user_id: str, permission: StandingPermission) -> None:
-        """Append one standing permission; the others stay exactly as they were."""
-        await self._apply_raw_update(
+    async def add_standing_permission(
+        self, user_id: str, permission: StandingPermission
+    ) -> StandingPermission:
+        """Append one standing permission unless one with the same reach is held; return the one held.
+
+        Two identical grants in one turn run at once: the check and the append are one write.
+        """
+        appended = await self._apply_raw_update(
             {"_id": self._id_value(user_id)},
             {"$push": {_STANDING_PERMISSIONS_FIELD: permission.model_dump(mode="json")}},
+            extra_filter={
+                _STANDING_PERMISSIONS_FIELD: {"$not": {"$elemMatch": permission.reach()}}
+            },
             return_document=False,
         )
+        if appended is not None:
+            return permission
+        user = await self.get(user_id)
+        held = HILPreferences(**((user.hil_preferences if user else None) or {}))
+        same = next((p for p in held.standing_permissions if p.reach() == permission.reach()), None)
+        if same is None:
+            raise LookupError(f"no user {user_id} to hold a standing permission")
+        return same
 
     async def remove_standing_permission(
         self, user_id: str, permission_id: str

@@ -71,7 +71,7 @@ async def grant_standing_permission(
         tool=tool,
         grant=grant.strip(),
     )
-    await user_repository.add_standing_permission(user_id, permission)
+    permission = await user_repository.add_standing_permission(user_id, permission)
     # The grant's words stay out of the audit trail: only who, which and where it reaches.
     log.audit(
         "standing permission granted",

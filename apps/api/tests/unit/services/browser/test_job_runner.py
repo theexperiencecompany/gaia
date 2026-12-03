@@ -1428,6 +1428,76 @@ async def test_a_background_runs_handoff_reaches_the_users_chat_app_and_is_answe
     assert sent.message_class is ProactiveMessageClass.EXPIRING
 
 
+async def test_a_background_conversations_stored_source_does_not_steal_the_reply_address(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The ask went to WhatsApp, so a reply there must find it: not the conversation's own id."""
+    _mint_links(monkeypatch)
+    whatsapp = ChatChannel(
+        source=ConversationSource.WHATSAPP, platform_user_id="918884557494", basis="priority"
+    )
+    h = _install(monkeypatch, run_body=_ask_once)
+    monkeypatch.setattr(jr, "unwatched_chat", AsyncMock(return_value=whatsapp))
+    monkeypatch.setattr(notification_service, "notify", AsyncMock())
+
+    await _run(
+        h,
+        _request(
+            conversation_id="bg-todo",
+            source_category="bg",
+            conversation_source=ConversationSource.BACKGROUND,
+        ),
+    )
+
+    ((_handoff_id, created),) = h.handoffs_created
+    assert created.reply_to == f"whatsapp:{USER_ID}"
+
+
+async def test_a_failed_chat_app_ask_withdraws_the_handoff_it_announced(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The card was shown and the live link minted: a failed send must not leave them asking."""
+    _mint_links(monkeypatch)
+    whatsapp = ChatChannel(
+        source=ConversationSource.WHATSAPP, platform_user_id="918884557494", basis="priority"
+    )
+    cancelled: list[str] = []
+
+    async def _cancel(handoff_id: str) -> HandoffStatus:
+        cancelled.append(handoff_id)
+        return HandoffStatus.CANCELLED
+
+    h = _install(monkeypatch, run_body=_ask_once)
+    monkeypatch.setattr(jr, "unwatched_chat", AsyncMock(return_value=whatsapp))
+    monkeypatch.setattr(jr, "cancel_handoff", _cancel)
+    monkeypatch.setattr(
+        notification_service, "notify", AsyncMock(side_effect=RuntimeError("mongo down"))
+    )
+
+    await _run(h, _request(conversation_id="bg-todo", source_category="bg"))
+
+    handoff_id = h.handoffs_created[0][0]
+    assert cancelled == [handoff_id]
+    assert [c["status"] for c in h.cards if c["kind"] == "handoff"] == ["pending", "cancelled"]
+    assert (h.cards[-1]["status"], h.cards[-1]["summary"]) == (
+        "failed",
+        BROWSER_JOB_CRASHED_SUMMARY,
+    )
+
+
+async def test_a_failed_reach_lookup_still_ends_the_job_on_its_card(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    h = _install(monkeypatch)
+    monkeypatch.setattr(jr, "unwatched_chat", AsyncMock(side_effect=RuntimeError("mongo down")))
+
+    await _run(h, _request())
+
+    assert h.cards[-1]["status"] == "failed"
+    assert h.cards[-1]["summary"] == BROWSER_JOB_CRASHED_SUMMARY
+    assert h.feed_signals[-1] == JOB_TERMINAL_FRAME
+
+
 async def test_a_chat_apps_handoff_ask_is_written_by_the_api(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

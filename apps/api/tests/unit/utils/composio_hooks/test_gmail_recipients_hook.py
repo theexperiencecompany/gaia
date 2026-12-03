@@ -91,3 +91,23 @@ def test_a_value_that_does_not_parse_as_addresses_reaches_composio_unchanged() -
 
     assert arguments["recipient_email"] == "John Doe, Jane Doe"
     assert "extra_recipients" not in arguments
+
+
+def test_a_recipient_joined_by_commas_and_semicolons_splits_on_both() -> None:
+    arguments = _run(
+        "GMAIL_SEND_EMAIL",
+        {"recipient_email": "a@x.in, b@y.com; c@z.com", "subject": "s", "body": "b"},
+    )
+
+    assert arguments["recipient_email"] == "a@x.in"
+    assert arguments["extra_recipients"] == ["b@y.com", "c@z.com"]
+
+
+def test_a_semicolon_inside_a_quoted_name_stays_in_the_name() -> None:
+    arguments = _run(
+        "GMAIL_SEND_EMAIL",
+        {"recipient_email": '"Ops; West" <ops@example.com>; b@y.com', "subject": "s", "body": "b"},
+    )
+
+    assert arguments["recipient_email"] == '"Ops; West" <ops@example.com>'
+    assert arguments["extra_recipients"] == ["b@y.com"]

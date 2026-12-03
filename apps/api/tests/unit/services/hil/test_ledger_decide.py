@@ -665,6 +665,12 @@ class TestRedeemExecution:
         assert "Nothing is pending on it" in result.detail
         assert "make the call again" in result.detail
         assert "instead of retrying" not in result.detail
+        # Only a call that may or may not have run warns that doing it twice could harm.
+        assert result.detail.endswith(
+            "check whether it landed before making it again."
+            if action is ActionResult.UNKNOWN
+            else "that is a new request, gated like any other call."
+        )
 
     async def test_a_redeem_that_raised_says_the_approval_is_finished(self) -> None:
         repo = self._redeem_repo()
@@ -680,6 +686,49 @@ class TestRedeemExecution:
         assert result.action is ActionResult.UNKNOWN
         assert "RuntimeError: boom" in result.detail
         assert "This approval is finished" in result.detail
+
+    async def test_a_lost_claim_on_an_ended_action_reads_finished(
+        self, logged_decisions: dict[str, ApprovalDecided]
+    ) -> None:
+        logged_decisions["ap_abc"] = ApprovalDecided(
+            id="approval:ap_abc:decided", approval_id="ap_abc", outcome=ApprovalOutcome.APPROVED
+        )
+        repo = self._redeem_repo()
+        repo.claim_executing = AsyncMock(return_value=False)
+        ended = _row(outcome=ApprovalOutcome.APPROVED, action=ActionResult.EXECUTED)
+        repo.get_by_approval_id = AsyncMock(
+            side_effect=[_row(outcome=ApprovalOutcome.APPROVED, action=None), ended]
+        )
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+        ):
+            result = await redeem_approved("ap_abc", **self._redeem_kwargs())
+
+        dispatch.assert_not_awaited()
+        assert result.detail.startswith("This approval is finished: ")
+        assert result.detail.endswith("that is a new request, gated like any other call.")
+
+    async def test_a_lost_receipt_on_a_row_still_open_says_where_it_stands(
+        self, logged_decisions: dict[str, ApprovalDecided]
+    ) -> None:
+        logged_decisions["ap_abc"] = ApprovalDecided(
+            id="approval:ap_abc:decided", approval_id="ap_abc", outcome=ApprovalOutcome.APPROVED
+        )
+        repo = self._redeem_repo()
+        repo.finish_action = AsyncMock(return_value=False)
+        live = _row(outcome=ApprovalOutcome.EXPIRED, action=None)
+        repo.get_by_approval_id = AsyncMock(
+            side_effect=[_row(outcome=ApprovalOutcome.APPROVED, action=None), live]
+        )
+        ok_result = MagicMock(ok=True, output="sent", error=None)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock(return_value=ok_result)),
+        ):
+            result = await redeem_approved("ap_abc", **self._redeem_kwargs())
+
+        assert result.detail == "Already expired; report that instead of retrying."
 
 
 @pytest.mark.unit
@@ -1988,8 +2037,9 @@ class TestReconcileStalled:
                 "conv-1",
                 "DECISIONS: ap_1=UNKNOWN Send it :: stalled execution reconciled; never "
                 f"retried. {UNKNOWN_FINISHED} Nothing is pending on it. When the work still "
-                "needs the action, make the call again: that is a new request the user "
-                "approves afresh. Check first whether it landed when doing it twice would harm.",
+                "needs the action, make the call again: that is a new request, gated like any "
+                "other call. It may already have run: check whether it landed before making it "
+                "again.",
                 AgentTag.HIL_DECISION,
             )
         ]

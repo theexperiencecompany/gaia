@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from email.utils import formataddr, getaddresses
+import re
 from typing import TypedDict, TypeVar
 
 from composio.types import Tool, ToolExecuteParams, ToolExecutionResponse
@@ -95,6 +96,8 @@ _EXTRA_RECIPIENTS_PARAM = "extra_recipients"
 _RECIPIENT_EMAIL_TOOLS = ("GMAIL_SEND_EMAIL", "GMAIL_CREATE_EMAIL_DRAFT", "GMAIL_REPLY_TO_THREAD")
 _ADDRESS_LIST_PARAMS = (_EXTRA_RECIPIENTS_PARAM, "cc", "bcc")
 _ADDRESS_SEPARATORS = (",", ";")
+# A semicolon followed by an even number of quotes: a separator, not part of a quoted name.
+_SEMICOLON_OUTSIDE_QUOTES = re.compile(r';(?=(?:[^"]*"[^"]*")*[^"]*\Z)')
 _PAGE_SIZE_PARAM = "page_size"
 _DEFAULT_CONTACTS_PAGE_SIZE = 50
 
@@ -359,7 +362,7 @@ def _split_addresses(entry: str) -> list[str]:
     """Split a comma- or semicolon-joined address string; one that does not parse stays whole for Composio to reject."""
     if not any(separator in entry for separator in _ADDRESS_SEPARATORS):
         return [entry]
-    pairs = getaddresses([entry.replace(";", ",")])
+    pairs = getaddresses([_SEMICOLON_OUTSIDE_QUOTES.sub(",", entry)])
     addresses = [formataddr(pair) for pair in pairs if pair[1]]
     if not addresses or any("@" not in address for address in addresses):
         return [entry]

@@ -188,6 +188,7 @@ def test_a_run_that_showed_nothing_saves_a_fresh_reply_narrating_the_work_it_ans
     assert (reply.text, reply.narrates) == ("t1 is done", ("t1",))
 
 
+@pytest.mark.regression
 def test_a_run_that_showed_nothing_saves_its_reply_without_a_turn_ending_call_written_as_text() -> (
     None
 ):

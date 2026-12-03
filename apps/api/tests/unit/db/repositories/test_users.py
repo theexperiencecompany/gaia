@@ -466,14 +466,48 @@ class TestStandingPermissions:
             integration="gmail",
             grant="never ask me for gmail",
         )
-        with patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=None)) as raw:
-            await repo.add_standing_permission(USER_ID, permission)
+        appended = UserDocument(id=USER_ID)
+        with patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=appended)) as raw:
+            held = await repo.add_standing_permission(USER_ID, permission)
 
+        assert held == permission
         raw.assert_awaited_once_with(
             {"_id": ObjectId(USER_ID)},
             {"$push": {"hil_preferences.standing_permissions": permission.model_dump(mode="json")}},
+            extra_filter={
+                "hil_preferences.standing_permissions": {
+                    "$not": {
+                        "$elemMatch": {
+                            "scope": "app",
+                            "todo_id": None,
+                            "integration": "gmail",
+                            "tool": None,
+                        }
+                    }
+                }
+            },
             return_document=False,
         )
+
+    @pytest.mark.regression
+    async def test_a_grant_reaching_where_one_is_held_returns_the_one_held(self) -> None:
+        """Regression: two identical grants in one turn stored two, and revoking one left the other."""
+        repo = UserRepository()
+        held = hil_models.StandingPermission(
+            id="sp_1",
+            scope=hil_constants.PermissionScope.APP,
+            integration="gmail",
+            grant="never ask me for gmail",
+        )
+        again = held.model_copy(update={"id": "sp_2", "grant": "stop asking about gmail"})
+        user = UserDocument(
+            id=USER_ID, hil_preferences={"standing_permissions": [held.model_dump(mode="json")]}
+        )
+        with (
+            patch.object(repo, "_apply_raw_update", new=AsyncMock(return_value=None)),
+            patch.object(repo, "get", new=AsyncMock(return_value=user)),
+        ):
+            assert await repo.add_standing_permission(USER_ID, again) == held
 
     async def test_removing_pulls_by_id_and_returns_the_permission_it_removed(self) -> None:
         held = hil_models.StandingPermission(

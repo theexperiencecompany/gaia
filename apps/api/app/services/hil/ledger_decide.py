@@ -358,14 +358,14 @@ _ENDED_ACTION: dict[ActionResult, str] = {
 def _finished_detail(action: ActionResult) -> str:
     """Say an ended action's approval is finished, so a retry proposes a fresh call instead of waiting on it."""
     caution = (
-        " Check first whether it landed when doing it twice would harm."
+        " It may already have run: check whether it landed before making it again."
         if action is ActionResult.UNKNOWN
         else ""
     )
     return (
         f"This approval is finished: {_ENDED_ACTION[action]}, and this id never runs again. "
         "Nothing is pending on it. When the work still needs the action, make the call again: "
-        f"that is a new request the user approves afresh.{caution}"
+        f"that is a new request, gated like any other call.{caution}"
     )
 
 
