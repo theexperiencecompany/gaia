@@ -98,10 +98,16 @@ def host(
         lease.close()
 
 
+async def _free() -> None:
+    """Charge nothing: the quota is not what these tests are about."""
+
+
 async def test_open_browser_opens_a_context_records_it_and_holds_its_lease(
     host: _Host, renewer: "_Renewals"
 ) -> None:
-    browser, created = await open_browser(_OWNER, "https://shop.test/", {"pw": _SECRET})
+    browser, created = await open_browser(
+        _OWNER, "https://shop.test/", {"pw": _SECRET}, charge=_free
+    )
     assert created
     assert host.opened == [
         {
@@ -134,9 +140,11 @@ async def test_open_browser_opens_a_context_records_it_and_holds_its_lease(
 
 
 async def test_a_second_open_reuses_the_live_browser_for_the_newest_call(host: _Host) -> None:
-    first, _ = await open_browser(_OWNER, "https://shop.test/", {})
+    first, _ = await open_browser(_OWNER, "https://shop.test/", {}, charge=_free)
     caller = BrowserOwner(user_id="u1", conversation_id="c1", stream_id="run-2")
-    second, created = await open_browser(caller, "https://other.test/", {"pw": _SECRET})
+    second, created = await open_browser(
+        caller, "https://other.test/", {"pw": _SECRET}, charge=_free
+    )
     assert second is first
     assert not created
     assert second.owner is caller
@@ -149,14 +157,14 @@ async def test_an_open_that_cannot_connect_releases_the_context_and_its_record(
 ) -> None:
     host.connect_error = BrowserUnavailableError("no CDP")
     with pytest.raises(BrowserUnavailableError, match="no CDP"):
-        await open_browser(_OWNER, "https://shop.test/", {})
+        await open_browser(_OWNER, "https://shop.test/", {}, charge=_free)
     assert host.released == [("s1", "u1")]
     assert await load_record("c1") is None
     assert live._LIVE == {}
 
 
 async def test_no_record_means_no_browser_and_a_stale_live_one_is_dropped(host: _Host) -> None:
-    await open_browser(_OWNER, "https://shop.test/", {})
+    await open_browser(_OWNER, "https://shop.test/", {}, charge=_free)
     await delete_record("c1")
     assert await attached_browser(_OWNER) is None
     assert host.drivers[0].disconnected
@@ -202,7 +210,7 @@ async def test_a_record_another_process_opened_is_reattached(host: _Host) -> Non
 async def test_a_live_browser_on_an_older_context_is_dropped_for_the_recorded_one(
     host: _Host,
 ) -> None:
-    old, _ = await open_browser(_OWNER, "https://shop.test/", {})
+    old, _ = await open_browser(_OWNER, "https://shop.test/", {}, charge=_free)
     await save_record("c1", record("s9"))
     browser = await attached_browser(_OWNER)
     assert browser is not None
@@ -213,7 +221,7 @@ async def test_a_live_browser_on_an_older_context_is_dropped_for_the_recorded_on
 
 
 async def test_close_browser_deletes_its_record_and_releases_its_context(host: _Host) -> None:
-    browser, _ = await open_browser(_OWNER, "https://shop.test/", {})
+    browser, _ = await open_browser(_OWNER, "https://shop.test/", {}, charge=_free)
     closed: list[bool] = []
     browser.scope.callback(lambda: closed.append(True))
     await close_browser(browser)
@@ -292,7 +300,7 @@ def renewer(host: _Host, monkeypatch: pytest.MonkeyPatch) -> _Renewals:
 
 
 async def _held(host: _Host) -> NativeBrowser:
-    browser, _ = await open_browser(_OWNER, "https://shop.test/", {})
+    browser, _ = await open_browser(_OWNER, "https://shop.test/", {}, charge=_free)
     return browser
 
 
@@ -347,3 +355,31 @@ async def test_a_browser_this_process_no_longer_holds_is_not_renewed(
     await live._hold(browser)
     assert renewer.renewals == []
     assert host.released == []
+
+
+async def test_only_a_newly_opened_browser_is_charged_to_the_quota(
+    host: _Host, renewer: "_Renewals"
+) -> None:
+    """Every browser_open used to burn the plan's browser quota, a navigation of the open browser too."""
+    charged: list[str] = []
+
+    async def charge() -> None:
+        charged.append("open")
+
+    await open_browser(_OWNER, "https://shop.test/", {}, charge=charge)
+    await open_browser(_OWNER, "https://shop.test/next", {}, charge=charge)
+
+    assert charged == ["open"]
+
+
+async def test_a_refused_charge_opens_no_browser(host: _Host, renewer: "_Renewals") -> None:
+    class OverQuotaError(Exception):
+        pass
+
+    async def refuse() -> None:
+        raise OverQuotaError
+
+    with pytest.raises(OverQuotaError):
+        await open_browser(_OWNER, "https://shop.test/", {}, charge=refuse)
+    assert await load_record(_OWNER.conversation_id) is None
+    assert host.opened == []

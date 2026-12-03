@@ -10,6 +10,7 @@ from enum import Enum
 
 from pydantic import BaseModel
 
+from app.constants.browser_native import BROWSER_RATE_LIMIT_FEATURE
 from app.constants.llm import (
     FREE_DAILY_COST_BUDGET_USD,
     FREE_PER_REQUEST_TOKEN_CEILING,
@@ -331,7 +332,7 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
         ),
     ),
     # BROWSER AUTOMATION (Heaviest: a real browser + vision model per task)
-    "browser_automation": TieredRateLimits(
+    BROWSER_RATE_LIMIT_FEATURE: TieredRateLimits(
         free=RateLimitConfig(day=2, month=10),
         pro=RateLimitConfig(day=30, month=600),
         info=FeatureInfo(

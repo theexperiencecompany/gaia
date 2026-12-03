@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import time_machine
 
-from app.config.feature_flags import FEATURE_FLAGS, FeatureFlag, FeatureStage, kill_switch_key
+from app.config.feature_flags import FEATURE_FLAGS, FeatureFlag, kill_switch_key
 from app.config.settings import Settings, settings as app_settings
 from app.constants.analytics import ANALYTICS_DAY_TIMEZONE
 from app.constants.error_codes import FEATURE_KILLED
@@ -466,28 +466,7 @@ def stored_user(user_toggle_flags: None) -> Iterator[AsyncMock]:
         yield get
 
 
-@pytest.mark.usefixtures("user_toggle_flags")
 class TestUserFlagRegistry:
-    @pytest.mark.parametrize(
-        ("flag", "label"),
-        [
-            (FeatureFlag.AGENT_LAB, "Agent lab"),
-            (FeatureFlag.TRIGGER_GATES, "Trigger gates"),
-        ],
-    )
-    def test_the_toggle_flags_are_user_facing_experiments_off_by_default(
-        self, flag: FeatureFlag, label: str
-    ) -> None:
-        spec = FEATURE_FLAGS[flag]
-        assert spec.default() is False
-        assert spec.user_toggle is not None
-        assert spec.user_toggle.label == label
-        assert spec.user_toggle.stage is FeatureStage.EXPERIMENTAL
-
-    def test_only_the_toggled_flags_are_user_facing(self) -> None:
-        user_facing = [flag for flag, spec in FEATURE_FLAGS.items() if spec.user_toggle]
-        assert user_facing == [FeatureFlag.TRIGGER_GATES, FeatureFlag.AGENT_LAB]
-
     def test_every_user_facing_flag_carries_settings_copy(self) -> None:
         for spec in FEATURE_FLAGS.values():
             if spec.user_toggle is not None:

@@ -16,6 +16,13 @@ import uuid
 
 import pytest
 
+from app.constants.browser import HandoffStatus
+from app.models.chat_models import ConversationSource
+from app.services.browser.handoff import (
+    bot_chat_address,
+    get_handoff,
+    get_pending_handoff_for_reply,
+)
 from tests.integration.real.browser._stack.fake_models import ExecutorCall, JevMove, Text, Ticket
 from tests.integration.real.browser._stack.fixture_site import (
     APPLICATION_RECEIVED,
@@ -173,9 +180,13 @@ async def test_the_browser_stays_on_its_page_for_the_next_run_and_a_secret_is_ty
     await stack.settled(reply.conversation_id)
 
     assert stack.models.errors == []
+    # The second run's snapshot is of the page the first one left: the same live browser.
+    (reattached,) = stack.models.executor_results[second]
+    assert "<page>" in reattached and SECURE_HEADING in reattached
     (posted,) = stack.site.posts_to("/authenticate")
     assert posted.fields["password"] == [LOGIN_PASSWORD]
     assert all(LOGIN_PASSWORD not in delivery.said for delivery in dm.deliveries)
+    assert all(LOGIN_PASSWORD not in result for result in stack.models.executor_results[first])
 
 
 async def test_jev_fills_a_page_inside_the_executor_loop_and_stops_before_its_submit(
@@ -319,8 +330,15 @@ async def test_a_stop_while_the_user_holds_a_step_cancels_it_and_nothing_more_is
 
     reply = await stack.say(user, _ask("Log me in; I'll type my password myself.", login, marker))
     await wait_for(dm, _LIVE_LINK.pattern, timeout=RUN_SECONDS)
+    held = await get_pending_handoff_for_reply(
+        bot_chat_address(ConversationSource.TELEGRAM, user.user_id)
+    )
+    assert held is not None
     await stack.stop_command(user)
     await stack.settled(reply.conversation_id)
 
     assert stack.models.errors == []
     assert dm.matching("This reply must never be sent.") == []
+    # The step the user held is settled as stopped: its card stops asking and its link closes.
+    stopped = await get_handoff(held)
+    assert stopped is not None and stopped.status is HandoffStatus.CANCELLED

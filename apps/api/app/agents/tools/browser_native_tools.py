@@ -8,6 +8,7 @@ one destructive tool: the approval system asks the user before it runs.
 
 from __future__ import annotations
 
+from functools import partial
 import time
 from typing import Annotated
 
@@ -17,6 +18,7 @@ from pydantic import ValidationError
 
 from app.constants.browser_native import (
     BROWSER_CLOSED,
+    BROWSER_RATE_LIMIT_FEATURE,
     NO_BROWSER_OPEN,
     SUBMIT_LABEL_CHANGED,
     UNSAFE_URL,
@@ -24,7 +26,8 @@ from app.constants.browser_native import (
     NativeHandoffKind,
 )
 from app.constants.log_tags import LogTag
-from app.decorators import with_doc, with_rate_limiting
+from app.decorators import with_doc
+from app.decorators.rate_limiting import enforce_tiered_limit
 from app.models.agent_models import agent_configurable
 from app.models.chat_models import ConversationSource, SourceCategory
 from app.schemas.browser import BrowserTaskSecret
@@ -80,7 +83,6 @@ def _answer(lines: list[str], browser: NativeBrowser, snapshot: str) -> str:
 
 
 @tool(NativeBrowserTool.OPEN)
-@with_rate_limiting("browser_automation")
 @with_doc(BROWSER_OPEN)
 async def browser_open(
     config: RunnableConfig,
@@ -92,7 +94,13 @@ async def browser_open(
         opening = Navigate(action="navigate", url=url)
     except ValidationError as exc:
         return UNSAFE_URL.format(url=url, error=exc.errors()[0]["msg"])
-    browser, created = await open_browser(_owner(config), url, secrets or {})
+    owner = _owner(config)
+    browser, created = await open_browser(
+        owner,
+        url,
+        secrets or {},
+        charge=partial(enforce_tiered_limit, owner.user_id, BROWSER_RATE_LIMIT_FEATURE),
+    )
     log.set(
         browser={
             "operation": "native_open",

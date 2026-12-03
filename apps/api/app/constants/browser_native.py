@@ -46,6 +46,8 @@ BROWSER_NATIVE_MAX_TABS = 8
 BROWSER_NATIVE_SHOT_WIDTH = 1024
 BROWSER_NATIVE_SHOT_QUALITY = 60
 
+#: The plan quota a newly opened browser is charged to; reusing the open one costs nothing.
+BROWSER_RATE_LIMIT_FEATURE = "browser_automation"
 #: The analytics/metering agent name of the native browser's own model calls (Jev, page reads).
 BROWSER_NATIVE_AGENT_NAME = "browser_native"
 
