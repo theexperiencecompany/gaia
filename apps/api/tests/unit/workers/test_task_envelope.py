@@ -302,3 +302,44 @@ async def test_a_job_deferred_to_a_moment_long_past_is_queued_to_run_now() -> No
     (queued,) = await redis.queued_jobs()
     assert queued.score == int(now.timestamp() * 1000)
     await redis.aclose()
+
+
+_NOW = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("start", "sent"),
+    [
+        (_NOW - timedelta(seconds=1), None),
+        (_NOW, None),
+        (_NOW + timedelta(seconds=1), _NOW + timedelta(seconds=1)),
+    ],
+)
+@time_machine.travel(_NOW, tick=False)
+async def test_a_start_time_now_or_past_runs_now_and_a_later_one_waits(
+    start: datetime, sent: datetime | None
+) -> None:
+    pool = AsyncMock()
+
+    await enqueue_worker_job(
+        pool,
+        "process_reminder",
+        "reminder-1",
+        _job_id="job-1",
+        _queue_name="q",
+        _defer_until=start,
+        _defer_by=timedelta(seconds=5),
+        _expires=timedelta(hours=1),
+        _job_try=3,
+    )
+
+    kwargs = pool.enqueue_job.await_args.kwargs
+    assert kwargs["_defer_until"] == sent
+    assert pool.enqueue_job.await_args.args == ("process_reminder", "reminder-1")
+    assert (
+        kwargs["_job_id"],
+        kwargs["_queue_name"],
+        kwargs["_defer_by"],
+        kwargs["_expires"],
+        kwargs["_job_try"],
+    ) == ("job-1", "q", timedelta(seconds=5), timedelta(hours=1), 3)
