@@ -14,6 +14,7 @@ from app.constants.browser_native import (
     HANDOFF_COMPLETED,
     HANDOFF_COMPLETED_WITH_NOTE,
     HANDOFF_NOT_COMPLETED,
+    HANDOFF_REDIRECTED,
     HANDOFF_STOPPED,
     NativeHandoffKind,
 )
@@ -58,9 +59,11 @@ def shown(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeRe
     return fake
 
 
-def _answer(shown: _Shown, decision: HandoffDecision, note: str | None = None) -> None:
+def _answer(
+    shown: _Shown, decision: HandoffDecision, note: str | None = None, *, redirect: bool = False
+) -> None:
     async def decide(handoff_id: str) -> None:
-        await job_handoff.resolve_handoff(handoff_id, decision, _USER, note)
+        await job_handoff.resolve_handoff(handoff_id, decision, _USER, note, redirect=redirect)
 
     shown.decide = decide
 
@@ -101,6 +104,17 @@ async def test_a_sign_in_the_user_did_not_finish_keeps_no_login_for_the_site(
     assert said == HANDOFF_STOPPED
     assert browser.host.login_domains == {"shop.test"}
     assert shown.cards[-1].status is HandoffStatus.CANCELLED
+
+
+async def test_a_redirect_says_what_the_user_asked_instead_and_saves_no_login(
+    shown: _Shown,
+) -> None:
+    browser = _browser()
+    browser.host.login_domains = set()
+    _answer(shown, HandoffDecision.CONTINUE, " find flights instead ", redirect=True)
+    said = await hand_over(browser, "Sign in", NativeHandoffKind.SIGN_IN)
+    assert said == HANDOFF_REDIRECTED.format(note="find flights instead")
+    assert browser.host.login_domains == set()
 
 
 async def test_a_completed_handoff_says_the_users_note(shown: _Shown) -> None:
