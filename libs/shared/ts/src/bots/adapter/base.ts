@@ -45,6 +45,8 @@ import {
 import type { ActiveBotConversation } from "../../api/generated";
 import { RETRY_POLICY } from "../../retry";
 import { GaiaClient } from "../api";
+import { renderCardText } from "../cards/render-text";
+import type { Card } from "../cards/types";
 import { loadConfig } from "../config";
 import type { OutboundAttachment } from "../consumer/envelope";
 import { OutboundConsumer } from "../consumer/outbound-consumer";
@@ -68,11 +70,11 @@ import type {
   AuthStatus,
   BotCommand,
   BotConfig,
+  CardTarget,
   ChatRequest,
   CommandContext,
   OutboundNotifications,
   PlatformName,
-  RichMessageTarget,
 } from "../types";
 import { retryTransientPlatformCall } from "../utils/delivery-errors";
 import {
@@ -91,11 +93,7 @@ import {
   hashLogIdentifier,
   sanitizeErrorForLog,
 } from "../utils/logger";
-import {
-  OUTBOUND_FILE_LIMITS,
-  urlFilename,
-  withMimeExtension,
-} from "../utils/media";
+import { OUTBOUND_FILE_LIMITS, withMimeExtension } from "../utils/media";
 import type {
   IncomingAttachment,
   MediaBatchOutcome,
@@ -109,6 +107,7 @@ import { wideLog, withWideEvent } from "../utils/wide-events";
 import { ArrivalOrder } from "./arrival-order";
 import { BotServer } from "./base-server";
 import { recordDeliveryReport } from "./delivery-report";
+import { buildFollowSurface } from "./follow-surface";
 import { resolveIncomingMedia } from "./incoming-media";
 import { listActiveUntilAnswered } from "./resume-list";
 
@@ -418,6 +417,22 @@ export abstract class BaseBotAdapter {
   ): Promise<void>;
 
   /**
+   * Sends one card to `destinationId`, addressed by `isChannel` like {@link deliverOutbound}.
+   * This default sends the card as text; a platform with a native card format overrides it.
+   */
+  protected async deliverOutboundCard(
+    destinationId: string,
+    card: Card,
+    isChannel: boolean,
+  ): Promise<void> {
+    await this.deliverOutbound(
+      destinationId,
+      renderForPlatform(renderCardText(card), this.platform),
+      isChannel,
+    );
+  }
+
+  /**
    * Delivers a file artifact to `destinationId`, addressed by `isChannel` like
    * {@link deliverOutbound}: fetches the bytes under this platform's size cap,
    * then hands them to the platform's {@link sendOutboundFile}. A browser run's
@@ -548,7 +563,7 @@ export abstract class BaseBotAdapter {
    */
   protected async dispatchCommand(
     name: string,
-    target: RichMessageTarget,
+    target: CardTarget,
     args: Record<string, string | number | boolean | undefined> = {},
     rawText?: string,
   ): Promise<void> {
@@ -895,103 +910,26 @@ export abstract class BaseBotAdapter {
     platformUserId: string,
     channelId: string | null,
   ): FollowSurface {
-    const destination = channelId ?? platformUserId;
-    const isChannel = channelId !== null;
-    const send: ConversationSurface["send"] = (text, replyTo) =>
-      retryTransientPlatformCall(() => surface.send(text, replyTo));
-    const notifications = this.outboundNotifications;
-    const windowClosed = async (to: string, toChannel: boolean) =>
-      notifications !== undefined &&
-      (await notifications.windowClosed(to, toChannel));
-    const noticeTo =
-      (to: string, toChannel: boolean, post: (text: string) => Promise<void>) =>
-      async (bubbles: string[]) => {
-        if (
-          notifications &&
-          (await notifications.windowClosed(to, toChannel))
-        ) {
-          await notifications.deliver(to, bubbles.join("\n\n"));
-          return;
-        }
-        // react-doctor-disable-next-line async-await-in-loop -- bubbles must land on the platform in order
-        for (const bubble of bubbles) await post(bubble);
-      };
-    const sendNotice = noticeTo(destination, isChannel, async (bubble) => {
-      await send(bubble, null);
+    return buildFollowSurface({
+      surface,
+      platform: this.platform,
+      platformUserId,
+      channelId,
+      gaia: this.gaia,
+      outboundNotifications: this.outboundNotifications,
+      deliverOutbound: (dest, text, toChannel) =>
+        this.deliverOutbound(dest, text, toChannel),
+      deliverOutboundFile: (dest, attachment, toChannel, runUpload) =>
+        this.deliverOutboundFile(dest, attachment, toChannel, runUpload),
+      recordNativeReaction: async (userId) => {
+        const analytics = await this.analyticsFor(userId);
+        analytics.client.capture(
+          analytics.distinctId,
+          "bot:reaction_delivered",
+          { success: true, surface: "live", delivery: "native" },
+        );
+      },
     });
-    const requester = {
-      sendNotice: isChannel
-        ? noticeTo(platformUserId, false, (bubble) =>
-            retryTransientPlatformCall(() =>
-              this.deliverOutbound(platformUserId, bubble, false),
-            ),
-          )
-        : sendNotice,
-      sendPhoto: (url: string, caption: string) =>
-        this.deliverOutboundFile(
-          platformUserId,
-          {
-            url,
-            filename: urlFilename(url),
-            content_type: null,
-            caption,
-          },
-          false,
-          retryTransientPlatformCall,
-        ),
-    };
-    const { gaia } = this;
-    return {
-      ...surface,
-      send,
-      requester,
-      // Read when a line needs one: most follows link to neither.
-      links: {
-        get pricing() {
-          return gaia.getPricingUrl();
-        },
-      },
-      windowClosed: () => windowClosed(destination, isChannel),
-      sendFile: (fileConversationId, file) =>
-        this.deliverOutboundFile(
-          destination,
-          {
-            conversation_id: fileConversationId,
-            path: file.path,
-            filename: file.path.split("/").pop() ?? file.path,
-            content_type: file.content_type,
-            // The bot user never sees the web card, so the file carries its link.
-            caption: file.short_url,
-          },
-          isChannel,
-          retryTransientPlatformCall,
-        ),
-      sendNotice,
-      sendPhoto: (url, caption) =>
-        this.deliverOutboundFile(
-          destination,
-          {
-            url,
-            filename: urlFilename(url),
-            content_type: null,
-            caption,
-          },
-          isChannel,
-          retryTransientPlatformCall,
-        ),
-      react: async (platformMessageId, emoji, replaces) => {
-        const outcome = await surface.react(platformMessageId, emoji, replaces);
-        if (outcome === REACTION_OUTCOME.ATTACHED) {
-          const analytics = await this.analyticsFor(platformUserId);
-          analytics.client.capture(
-            analytics.distinctId,
-            "bot:reaction_delivered",
-            { success: true, surface: "live", delivery: "native" },
-          );
-        }
-        return outcome;
-      },
-    };
   }
 
   /** One follower per conversation a message was posted into, reading its events through gaia. */

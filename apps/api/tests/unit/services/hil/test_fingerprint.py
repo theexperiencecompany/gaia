@@ -53,3 +53,24 @@ class TestApprovalFingerprint:
         assert approval_fingerprint("GMAIL_SEND_EMAIL", {"to": "b@x"}, "work@acme.com") == (
             "07371097c12999ecec6e9ff510fd1465"
         )
+
+    def test_draft_hash_splits_draft_content_without_moving_ordinary_calls(self) -> None:
+        base = approval_fingerprint("GMAIL_SEND_DRAFT", {"draft_id": "d-1"})
+        assert base == approval_fingerprint(
+            "GMAIL_SEND_DRAFT", {"draft_id": "d-1"}, draft_hash=None
+        )
+        first = approval_fingerprint("GMAIL_SEND_DRAFT", {"draft_id": "d-1"}, draft_hash="abc")
+        second = approval_fingerprint("GMAIL_SEND_DRAFT", {"draft_id": "d-1"}, draft_hash="def")
+        assert len({base, first, second}) == 3
+        # Pin the `"draft"` key bytes against silent key drift.
+        assert first != approval_fingerprint(
+            "GMAIL_SEND_DRAFT", {"draft_id": "d-1", "DRAFT": "abc"}
+        )
+        assert first == approval_fingerprint(
+            "GMAIL_SEND_DRAFT", {"draft_id": "d-1"}, draft_hash="abc"
+        )
+        from app.services.hil.fingerprint import canonical_digest
+
+        assert first == canonical_digest(
+            {"tool": "GMAIL_SEND_DRAFT", "args": {"draft_id": "d-1"}, "draft": "abc"}
+        )

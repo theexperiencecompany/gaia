@@ -35,6 +35,7 @@ from shared.py.analytics.context import (
     current_analytics_context,
     worker_context,
 )
+from tests.helpers import BindableToolsFakeModel
 
 NODE = "app.override.langgraph_bigtool.dynamic_tool_node"
 
@@ -480,7 +481,9 @@ class TestProductionStackFailsClosed:
             sent.append(to)
             return "sent"
 
-        stack = create_middleware_stack(chat_llm=None, context=ContextOptions(summarize=False))
+        stack = create_middleware_stack(
+            chat_llm=BindableToolsFakeModel(responses=[]), context=ContextOptions(summarize=False)
+        )
         node = DynamicToolNode(
             {"send_email": send_email}, middleware_executor=MiddlewareExecutor(stack)
         )
