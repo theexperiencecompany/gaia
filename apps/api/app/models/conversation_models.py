@@ -53,6 +53,9 @@ class ConversationDocument(UserScopedDocument, ConversationModel):
     todo_id: str | None = None
     # Conversation-level artifact registry: one entry per agent-written file, deduped by path.
     artifacts: list[ArtifactRegistryEntry] = Field(default_factory=list)
+    # A recreated doc whose registry could not be read from disk yet: the next finished
+    # work records the files on disk instead of carding them. Never reaches a client.
+    artifacts_unseeded: bool = Field(default=False, exclude=True)
     createdAt: str | None = None
     updatedAt: datetime | None = None
 
