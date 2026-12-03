@@ -27,6 +27,7 @@ import pytest
 
 from app.agents.middleware.executor import MIDDLEWARE_FAILURE_TEMPLATE, MiddlewareExecutor
 from app.agents.middleware.factory import ContextOptions, create_middleware_stack
+from app.constants.llm import INVALID_ARGUMENTS_MAX_FIELDS, INVALID_ARGUMENTS_MAX_LINE_CHARS
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import (
@@ -291,6 +292,20 @@ class TestRealMiddlewarePath:
             "labels.0: Input should be a valid integer, unable to parse string as an integer",
         ]
         assert last == "Nothing happened yet. Call it again with these arguments fixed."
+
+    async def test_invalid_arguments_text_stays_small_however_many_fields_fail(self) -> None:
+        """Regression: one malformed browser_act call left a 53,804-char error in the executor's history."""
+        message = await _run(
+            _real_node(files_a_ticket),
+            "files_a_ticket",
+            {"title": "t", "labels": [f"label-{n}-{'x' * 400}" for n in range(200)]},
+        )
+
+        _, *fields, _ = message.text.splitlines()
+        assert len(fields) == INVALID_ARGUMENTS_MAX_FIELDS + 1
+        assert fields[-1] == f"and {200 - INVALID_ARGUMENTS_MAX_FIELDS} more"
+        assert all(len(line) <= INVALID_ARGUMENTS_MAX_LINE_CHARS for line in fields)
+        assert len(message.text) < 2_000
 
     @pytest.mark.parametrize(
         "middleware_executor", [None, MiddlewareExecutor([_Passthrough()])], ids=["plain", "chain"]

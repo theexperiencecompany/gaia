@@ -30,6 +30,7 @@ from pydantic_core import ErrorDetails
 
 from app.agents.middleware.executor import MiddlewareExecutor
 from app.agents.tools.execute.unwrap import unwrap_execute_call
+from app.agents.tools.invalid_arguments import invalid_argument_lines
 from app.agents.tools.invocation import RecordingTool
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.llm import (
@@ -57,10 +58,8 @@ def format_tool_error(exc: Exception) -> str:
 
 
 def _invalid_arguments_text(tool_name: str, errors: Sequence[ErrorDetails]) -> str:
-    """Name each model-controlled argument that failed validation, one 'field: problem' line each."""
-    lines = "\n".join(
-        f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}" for error in errors
-    )
+    """Say the call was not run and why, field by field, for the model to fix and retry."""
+    lines = invalid_argument_lines(errors)
     return (
         f"Error: {ToolInvocationError.__name__}: '{tool_name}' was not run, its arguments "
         f"are invalid:\n{lines}\n"
