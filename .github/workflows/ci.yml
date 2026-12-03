@@ -1699,7 +1699,9 @@ jobs:
     # always() suppresses the implicit success() check, which returns false
     # when any ancestor lane was skipped. Every master run reaches the deploy
     # plan, so a gate failure still reaches the orphan guardrail.
-    needs: [quality-gate, build-images]
+    # fortress-image: production runs gaia-fortress at the apps tag, so the
+    # rollout waits for that image to exist (a skipped build still lets it run).
+    needs: [quality-gate, build-images, fortress-image]
     if: ${{ always() && github.ref == 'refs/heads/master' }}
     uses: ./.github/workflows/build.yml
     permissions: *release-permissions
@@ -1715,8 +1717,9 @@ jobs:
       web_image_tag: ${{ needs.build-images.outputs.web_tag }}
       docker_release_result: ${{ needs.build-images.outputs.docker_release_result }}
     secrets: inherit # pragma: allowlist secret
-  # A leaf beside trigger-build, not inside build-images, so the deploy never
-  # waits on the optional Fortress build.
+  # Outside build-images so it builds beside the quality gate, not inside the
+  # build.yml call; trigger-build needs it, so no deploy rolls gaia:<apps_tag>
+  # before gaia-fortress:<apps_tag> exists.
   fortress-image:
     needs: [build-images]
     if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.build-images.outputs.apps_tag != '' }}

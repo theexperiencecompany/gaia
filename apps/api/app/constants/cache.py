@@ -226,3 +226,12 @@ COST_BUDGET_NEAR_NOTIFIED_KEY = "cost_budget_near_notified:{user_id}:{window}"
 #: Prefix of the tiered rate limiter's per-user counters: ``{prefix}:{user_id}:{feature}:{period}:{window}``.
 #: Named so a dev tool can clear one user's counters without knowing the rest of the key.
 RATE_LIMIT_KEY_PREFIX = "rate_limit"
+
+# What a button on a bot card does, stored under the opaque id the button
+# carries (app.services.bot.card_actions). A card is acted on within days, not
+# months; past this the button answers that it expired.
+BOT_CARD_ACTION_PREFIX = "bot:card-action:"
+BOT_CARD_ACTION_TTL = 7 * ONE_DAY_TTL
+# The card those buttons sit on, as it stands after each tap, so the bot redraws
+# it; kept as long as its buttons.
+BOT_CARD_PREFIX = "bot:card:"
