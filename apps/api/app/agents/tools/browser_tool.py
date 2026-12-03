@@ -24,6 +24,7 @@ from app.agents.core.subagents.delegation import runs_in_background
 from app.constants.browser import (
     BROWSER_JOB_QUEUE,
     BROWSER_JOB_TASK,
+    BROWSER_STARTED_ACK,
     BrowserSessionStatus,
 )
 from app.constants.log_tags import LogTag
@@ -64,13 +65,6 @@ _SLOT_HELD = (
     "arrives on its own when it ends; do not start another browser task until then."
 )
 _NOT_QUEUED = "I couldn't start the browser task right now. Try again in a moment."
-_STARTED = (
-    "Browser task started in the background (job {job_id}). It has NOT finished, so do "
-    "not report an outcome. Finish any other work this task needs, then end your turn, "
-    "saying only that the browser task started. Nothing you can call reports on it, so "
-    "do not check on it: when it ends, its result starts a new run of yours as a "
-    "<browser_result> message for you to report."
-)
 _NO_ENDING = (
     "The browser task (job {job_id}) stopped reporting before it recorded how it ended. "
     "Tell the user it could not be finished; do not claim any result."
@@ -231,7 +225,7 @@ async def browser_task(
     log.set_ns("browser", job_id=job_id)
     if params.in_background:
         spawn_logged_task("browser_job_relay", relay_job_cards(request))
-        return _STARTED.format(job_id=job_id)
+        return BROWSER_STARTED_ACK.format(job_id=job_id)
     return await _await_ending(request)
 
 

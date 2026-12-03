@@ -5,13 +5,13 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
+from tests.brief_schedule_helpers import WEEKLY_ONLY
 from tests.factories import make_user_id
 import time_machine
 
 from app.constants.briefing import (
     GOAL_QUESTION_REASK,
     IDLE_DORMANT_DAYS,
-    BriefingFrequency,
     WindDown,
 )
 from app.db.repositories.briefing_state import briefing_state_repository
@@ -232,7 +232,6 @@ class TestTheGoalQuestion:
         assert ladder_state(state).goal_asked_at == datetime(2026, 11, 8, 2, 30, tzinfo=UTC)
 
 
-_WEEKLY_ONLY = BriefingSchedule(frequency=BriefingFrequency.WEEKLY_ONLY)
 _ONE_DIGEST_FROM_DORMANT = BriefingWindDown(
     idle_days=IDLE_DORMANT_DAYS - 1, date="2026-11-01", wound_down_since=None
 )
@@ -254,7 +253,7 @@ class TestTheWeeklyLadder:
 
         goodbye = await wind_down.climb_weekly_ladder(
             _VETERAN,
-            _WEEKLY_ONLY,
+            WEEKLY_ONLY,
             _ONE_DIGEST_FROM_DORMANT,
             "2026-11-08",
             has_news=False,
@@ -273,7 +272,7 @@ class TestTheWeeklyLadder:
 
         goodbye = await wind_down.climb_weekly_ladder(
             _VETERAN,
-            _WEEKLY_ONLY,
+            WEEKLY_ONLY,
             _ONE_DIGEST_FROM_DORMANT,
             "2026-11-08",
             has_news=True,
@@ -290,7 +289,7 @@ class TestTheWeeklyLadder:
         counted = BriefingWindDown(idle_days=IDLE_DORMANT_DAYS, date="2026-11-08")
 
         goodbye = await wind_down.climb_weekly_ladder(
-            _VETERAN, _WEEKLY_ONLY, counted, "2026-11-08", has_news=True, has_goal=False
+            _VETERAN, WEEKLY_ONLY, counted, "2026-11-08", has_news=True, has_goal=False
         )
 
         assert goodbye is False

@@ -53,28 +53,28 @@ _MESSAGE_VOICE = """
 
 ``message`` is the brief as the user actually reads it, in their chat app, their
 inbox and the app. Write it the way a thoughtful assistant who knows them well
-texts them first thing: warm, personal, plainly on their side, never cheesy. The
+texts them: warm, personal, plainly on their side, never cheesy. The system puts a short
+greeting with their first name above your text, so never write a greeting yourself. The
 edition image goes out first with the headline as its caption, so the message must not
-restate or paraphrase the headline, and must not open on a count or a summary
-of the day ("Five items are waiting on you today"). Open on the single most
-useful specific thing, named: the person, the decision, the time.
+restate or paraphrase the headline.
 
-- Length follows the day: 2-4 short lines on a quiet day, roughly 8-20 on a busy
-  one. Short paragraphs and line breaks, the way a person texts. A light list
-  (one "- " line each) only when it genuinely helps, like several meetings in a
-  row. Never section labels, headers or bold.
-- Cover everything waiting on the user and every event on the calendar, each
-  with the specifics that make it useful: who, what, the time. A fact marked
-  ``N requests, one item`` is one thing: say it once, with its count. Then what got
-  done or came in while they were away, briefly.
+Shape, every time:
+- One "- " bullet per item: everything waiting on the user, every event on the calendar,
+  then what got done or came in while they were away. Each bullet names the specifics that
+  make it useful (who, what, the time) and links the item through its link slot when it is
+  linkable. Never fold items into "and a few more": there is no cap, every item gets its line.
+  A fact marked ``N requests, one item`` is one item: one bullet, with its count.
+- Most important first. A bullet is one short sentence, two at most.
+- Then one closing line after the bullets: the next step that matters most, or a short
+  plain note on the shape of the day. Never a sign-off.
+- On a quiet day with nothing to list, two or three short lines instead of bullets.
+- Never section labels, headers or bold.
 - Every name, time, number and title comes from what you were given. Connect
   work to the goal it serves when the context names one, and never chain two
   different goals into one causal sentence.
 - Sound like a person who knows them: plain words, contractions always, real
-  specifics, and natural transitions that carry one thought into the next ("then",
-  "after that", "meanwhile") instead of a stack of disconnected lines. Their first
-  name at most once, only when you were told it and only where it lands
-  naturally, never as a greeting.
+  specifics. Vary how bullets open and how long they run, so the list reads like a
+  person wrote it, not a template. Do not use their name; the greeting already did.
 - When the facts show real effort or progress (things they finished, work GAIA
   wrapped up for them, a goal that moved), acknowledge it once, briefly and
   specifically. Never praise what the facts do not show.
@@ -85,7 +85,8 @@ useful specific thing, named: the person, the decision, the time.
   synergy, actionable, circle back), fake enthusiasm ("What a day!", "You've got
   this!"), emoji.
 - Vary it. Never open the way a recent brief opened (listed when there are
-  any), and never start two lines the same way.
+  any), and never start two bullets the same way. Do not overcorrect into quirks,
+  slang or gimmicks: natural and clear is the goal.
 - At most ONE gentle suggestion, only when the facts support it (a deadline
   lands right before a meeting, a failed task needs a decision).
 - Never paste a raw URL: every surface adds the link to the full brief itself,
@@ -306,9 +307,9 @@ def _signals_section(signals: str, fence: str) -> str:
     return f"""
 ## ACROSS THEIR APPS (real, current state of their connected apps)
 {fenced(signals, fence)}
-Voice these in the message, grouped by app. An important item gets its own line, named
-concretely, linked with its fact's link slot when it is linkable. The rest of an app's items
-share one line ("plus a few more open in Linear"), linking the ones you name. Use each item's memory: an item
+Voice each of these in the message as its own bullet, named concretely, linked with its fact's
+link slot when it is linkable. Cover every app that has one: no app's items crowd out
+another's. Use each item's memory: an item
 mentioned yesterday and unchanged gets a short "still" or is left out; one that moved gets
 the move; one marked new is news. An item only first seen today is not new to them (the app
 dates it earlier, or not at all): never call it new, just assigned or today's. Never invent an
@@ -321,8 +322,8 @@ def reader_line(first_name: str | None) -> str:
     if not first_name:
         return "You don't know their name, so never address them by name."
     return (
-        f"You're writing to {first_name}. Use their name at most once, only where a friend "
-        "naturally would, never as a greeting."
+        f"You're writing to {first_name}. The greeting above your text already uses their "
+        "name, so do not use it again."
     )
 
 

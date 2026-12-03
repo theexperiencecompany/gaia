@@ -46,7 +46,6 @@ from app.constants.comms import REACT_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.llm import (
     COMPLETION_NUDGE_MESSAGE,
-    DEFAULT_MAX_TOKENS,
     EXECUTOR_RECURSION_LIMIT,
     LANE_FIELD_ID,
     LLM_LABEL_METADATA_KEY,
@@ -1420,7 +1419,6 @@ def _openrouter_lane() -> ModelLane:
         model="vendor/dead-model",
         reasoning={"effort": "low"},
         provider_pin={"provider": {"only": ["dead-vendor"]}},
-        max_input_tokens=DEFAULT_MAX_TOKENS,
     )
 
 
@@ -1430,7 +1428,6 @@ def _gemini_lane() -> ModelLane:
         model="gemini-x",
         reasoning=None,
         provider_pin=None,
-        max_input_tokens=DEFAULT_MAX_TOKENS,
     )
 
 
@@ -1607,7 +1604,6 @@ class TestAWorkersAiRateLimitInTheAgentGraph:
             model="@cf/vendor/model",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=DEFAULT_MAX_TOKENS,
         )
         return _make_config(**lane.binding_keys(), **{LANE_FIELD_ID: lane.to_configurable()})
 
@@ -2766,7 +2762,6 @@ def _dead_openrouter_lane() -> ModelLane:
         model="vendor/dead-model",
         reasoning={"effort": "low"},
         provider_pin={"provider": {"only": ["dead-vendor"]}},
-        max_input_tokens=DEFAULT_MAX_TOKENS,
     )
 
 

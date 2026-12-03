@@ -1,9 +1,8 @@
 import asyncio
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from functools import cache
-import math
+from functools import cache, partial
 import time
 from typing import Any, Literal, TypedDict, TypeVar, cast
 from urllib.parse import urlparse
@@ -57,12 +56,14 @@ from app.agents.llm.metrics import (
     observe_llm_call_timed_out,
     observe_llm_fallback,
 )
+from app.agents.llm.openai_direct import ChatOpenAIDirect
 from app.agents.llm.schema_caps import without_size_caps
 from app.agents.llm.transcript import provider_input
 from app.agents.llm.types import LLMFallback, LLMProvider, ProviderLLM
 from app.agents.llm.workers_ai import ChatWorkersAI
 from app.config.settings import settings
 from app.constants.llm import (
+    AGENT_REASONING,
     AUX_SESSION_SUFFIX,
     CLOUDFLARE_AI_API_URL,
     CLOUDFLARE_MAX_OUTPUT_TOKENS,
@@ -92,7 +93,6 @@ from app.constants.llm import (
     OPENROUTER_DEV_APP_URL,
     OPENROUTER_MAX_OUTPUT_TOKENS,
     OPENROUTER_PROVIDER_ROUTING,
-    OPENROUTER_REASONING,
     OPENROUTER_REASONING_EFFORT,
     REASONING_FIELD_ID,
     SIM_STUB_API_KEY,
@@ -106,11 +106,10 @@ from app.constants.llm import (
 )
 from app.constants.log_tags import LogTag
 from app.constants.providers import (
-    HOSTED_COMMS_ONLY_PROVIDERS,
     HOSTED_ONE_SHOT_PROVIDERS,
     LLM_MODEL_PROFILES,
     LLM_PROVIDER_PRIORITY,
-    OVERRIDE_PROVIDER,
+    OVERRIDE_PROVIDERS,
     PINNED_FALLBACKS,
     CredentialProviderName,
 )
@@ -126,6 +125,7 @@ from app.services.llm_metering import (
     extract_message_provider,
     record_failed_llm_call,
     record_llm_call,
+    reported_spend,
     resolve_channel,
 )
 from app.services.providers.provider_credentials_service import (
@@ -292,6 +292,16 @@ NO_PROVIDER_CONFIGURED_MESSAGE = (
 )
 
 
+def provider_configured(provider_name: LLMProviderName) -> bool:
+    """Report whether provider_name can serve a request under the active runtime config."""
+    if settings.GAIA_SIM_MODE and provider_name not in OVERRIDE_PROVIDERS:
+        # Every loader returns _sim_llm, so every lane is usable; the override
+        # reroutes every role, so it stays the operator's choice even here.
+        return True
+    credential = CredentialProviderName(provider_name)
+    return is_usable(credential, resolved_config(credential))
+
+
 async def refresh_provider_configs() -> None:
     """Resolve every credential-backed provider, so sync readers see the store without awaiting.
 
@@ -355,14 +365,11 @@ def chat_model(provider: LLMProviderName) -> str | None:
     return configured or LLM_MODEL_PROFILES[provider].chat
 
 
-def _is_hosted_comms_only(provider: LLMProviderName) -> bool:
-    """Whether production keeps provider to comms' own lane (see HOSTED_COMMS_ONLY_PROVIDERS)."""
-    return settings.deployment.hosted_models and provider in HOSTED_COMMS_ONLY_PROVIDERS
-
-
-def _chat_priority() -> tuple[LLMProviderName, ...]:
-    """Return the providers a default lane or fallback may take, in order; comms-only ones never in production."""
-    return tuple(p for p in LLM_PROVIDER_PRIORITY if not _is_hosted_comms_only(p))
+def comms_model(provider: LLMProviderName) -> str | None:
+    """Return the model comms runs on provider: the operator's configured one, else the catalog's comms pick."""
+    config: ProviderConfig | None = resolved_config(CredentialProviderName(provider))
+    configured = config.model if config else None
+    return configured or LLM_MODEL_PROFILES[provider].comms or chat_model(provider)
 
 
 @cache
@@ -392,6 +399,11 @@ def _sim_llm(temperature: float = DEFAULT_LLM_TEMPERATURE) -> ChatOpenRouter:
 # Gemini's own attribute is ``model``; OpenRouter's is ``model_name`` (see
 # _openrouter_wire_configurables). One id, one meaning across both lanes.
 _MODEL_FIELD = ConfigurableField(id=MODEL_FIELD_ID, name="Model", description="Which model to use")
+_REASONING_FIELD = ConfigurableField(
+    id=REASONING_FIELD_ID,
+    name="Reasoning",
+    description="Reasoning effort (per-agent thinking budget)",
+)
 
 
 def _openrouter_wire_configurables(llm: ChatOpenRouter) -> LanguageModelLike:
@@ -403,11 +415,7 @@ def _openrouter_wire_configurables(llm: ChatOpenRouter) -> LanguageModelLike:
     """
     return llm.configurable_fields(
         model_name=_MODEL_FIELD,
-        reasoning=ConfigurableField(
-            id=REASONING_FIELD_ID,
-            name="Reasoning",
-            description="Reasoning effort (per-agent thinking budget)",
-        ),
+        reasoning=_REASONING_FIELD,
         model_kwargs=ConfigurableField(
             id=MODEL_KWARGS_FIELD_ID,
             name="Model kwargs",
@@ -419,6 +427,7 @@ def _openrouter_wire_configurables(llm: ChatOpenRouter) -> LanguageModelLike:
 @lazy_provider(
     name=LLMProviderKey.GEMINI,
     required_keys=[],
+    validate_values_func=partial(provider_configured, LLMProviderName.GEMINI),
     strategy=MissingKeyStrategy.WARN,
     warning_message="Google API key not configured. Models provided by Google Gemini will not work.",
 )
@@ -471,6 +480,7 @@ def _app_attribution() -> _AppAttribution:
 @lazy_provider(
     name=LLMProviderKey.OPENROUTER,
     required_keys=[],
+    validate_values_func=partial(provider_configured, LLMProviderName.OPENROUTER),
     strategy=MissingKeyStrategy.WARN,
     warning_message="OpenRouter API key not configured. Models provided via OpenRouter (Grok, etc.) will not work.",
 )
@@ -506,7 +516,7 @@ def init_openrouter_llm() -> LanguageModelLike:
             # send_async and crashes on). https://openrouter.ai/docs/app-attribution
             **_app_attribution(),
             # Unpacked: ChatOpenRouter declares reasoning as a plain dict.
-            reasoning={**OPENROUTER_REASONING},
+            reasoning={**AGENT_REASONING},
         )
     )
     # Every chat LLM must carry the context-window profile — fractional-token
@@ -519,6 +529,7 @@ def init_openrouter_llm() -> LanguageModelLike:
 @lazy_provider(
     name=LLMProviderKey.OLLAMA,
     required_keys=[],
+    validate_values_func=partial(provider_configured, LLMProviderName.OLLAMA),
     strategy=MissingKeyStrategy.WARN,
     warning_message="Ollama endpoint not configured. Models provided by Ollama will not work.",
 )
@@ -548,6 +559,7 @@ def init_ollama_llm() -> LanguageModelLike:
 @lazy_provider(
     name=LLMProviderKey.CUSTOM,
     required_keys=[],
+    validate_values_func=partial(provider_configured, LLMProviderName.CUSTOM),
     strategy=MissingKeyStrategy.WARN,
     warning_message="DEV_LLM_BASE_URL / DEV_LLM_API_KEY / DEV_LLM_MODEL not configured. The custom dev LLM endpoint will not work.",
 )
@@ -577,20 +589,21 @@ def _ollama_openai_url(config: ProviderConfig) -> str:
 @lazy_provider(
     name=LLMProviderKey.OPENAI,
     required_keys=[],
+    validate_values_func=partial(provider_configured, LLMProviderName.OPENAI),
     strategy=MissingKeyStrategy.WARN,
-    warning_message="OpenAI API key not configured. Comms falls back to the default lane.",
+    warning_message="OpenAI API key not configured. Every lane takes the next configured provider.",
 )
 def init_openai_llm() -> LanguageModelLike:
-    """Initialize the direct OpenAI client: comms' own lane, and a chat lane like any other.
+    """Initialize the direct OpenAI client: comms on chat completions, agent lanes on Responses.
 
-    reasoning_effort, never reasoning=: any reasoning= switches ChatOpenAI to the
-    Responses API, while comms stays on chat completions.
+    The client fixes reasoning_effort for comms; a lane's reasoning key replaces
+    it and moves that run to the Responses API.
     """
     if settings.GAIA_SIM_MODE:
         return _sim_llm()
     config: ProviderConfig = _require_provider_config(LLMProviderName.OPENAI)
     llm = without_sdk_retry(
-        ChatOpenAI(
+        ChatOpenAIDirect(
             model=chat_model(LLMProviderName.OPENAI),
             reasoning_effort=COMMS_REASONING_EFFORT,
             temperature=DEFAULT_LLM_TEMPERATURE,
@@ -602,7 +615,7 @@ def init_openai_llm() -> LanguageModelLike:
         )
     )
     llm.profile = {"max_input_tokens": DEFAULT_MAX_TOKENS}
-    return llm.configurable_fields(model_name=_MODEL_FIELD)
+    return llm.configurable_fields(model_name=_MODEL_FIELD, reasoning=_REASONING_FIELD)
 
 
 def _cloudflare_openai_url(config: ProviderConfig) -> str:
@@ -613,6 +626,7 @@ def _cloudflare_openai_url(config: ProviderConfig) -> str:
 @lazy_provider(
     name=LLMProviderKey.CLOUDFLARE,
     required_keys=[],
+    validate_values_func=partial(provider_configured, LLMProviderName.CLOUDFLARE),
     strategy=MissingKeyStrategy.WARN,
     warning_message="Cloudflare Workers AI not configured. Every lane keeps its usual provider.",
 )
@@ -712,16 +726,6 @@ def _get_available_providers() -> dict[LLMProviderName, ProviderLLM]:
     return available
 
 
-def provider_configured(provider_name: LLMProviderName) -> bool:
-    """Report whether provider_name can serve a request under the active runtime config."""
-    if settings.GAIA_SIM_MODE and provider_name is not OVERRIDE_PROVIDER:
-        # Every loader returns _sim_llm, so every lane is usable; the override
-        # reroutes every role, so it stays the operator's choice even here.
-        return True
-    credential = CredentialProviderName(provider_name)
-    return is_usable(credential, resolved_config(credential))
-
-
 def chat_routes() -> list[tuple[LLMProviderName, str]]:
     """Return every usable chat provider and its model, in the order lanes take them.
 
@@ -730,7 +734,7 @@ def chat_routes() -> list[tuple[LLMProviderName, str]]:
     available = _get_available_providers()
     return [
         (name, model)
-        for name in _chat_priority()
+        for name in LLM_PROVIDER_PRIORITY
         if name in available and (model := chat_model(name))
     ]
 
@@ -772,16 +776,8 @@ def _get_ordered_providers(
     if fallback_enabled or not ordered:
         ordered.extend(
             LLMProvider(name=name, instance=remaining_providers[name])
-            for name in _chat_priority()
+            for name in LLM_PROVIDER_PRIORITY
             if name in remaining_providers
-        )
-
-    # Registered as alternatives so comms can select them by name, never as the primary.
-    if fallback_enabled and ordered:
-        ordered.extend(
-            LLMProvider(name=name, instance=instance)
-            for name, instance in remaining_providers.items()
-            if _is_hosted_comms_only(name)
         )
 
     return ordered
@@ -874,7 +870,7 @@ def one_shot_route(
 ) -> tuple[LLMProviderName, str] | None:
     """Return the provider and model a one-shot use runs on, or None when nothing configured can serve it.
 
-    A configured OVERRIDE_PROVIDER comes first everywhere. Then production runs the
+    A configured OVERRIDE_PROVIDERS entry comes first everywhere. Then production runs the
     hosted table and nothing else; elsewhere the hosted provider, then every
     configured provider in priority order. A fallback excludes the provider that
     just failed, and takes its PINNED_FALLBACKS target first, as chat_route does.
@@ -882,7 +878,7 @@ def one_shot_route(
     pinned = PINNED_FALLBACKS.get(exclude) if exclude else None
     candidates = [
         *([pinned] if pinned else []),
-        OVERRIDE_PROVIDER,
+        *OVERRIDE_PROVIDERS,
         HOSTED_ONE_SHOT_PROVIDERS[use],
         *(() if settings.deployment.hosted_models else LLM_PROVIDER_PRIORITY),
     ]
@@ -1610,15 +1606,12 @@ def _reported_cost(response: LLMResult) -> float | None:
     """
     llm_output: _LLMOutput = cast(_LLMOutput, response.llm_output or {})
     token_usage: _TokenUsageOutput = llm_output.get("token_usage") or {}
-    for candidate in (llm_output.get("cost"), token_usage.get("cost")):
-        if candidate is not None:
-            # A price that won't parse, is negative, or non-finite is skipped
-            # rather than failing an already-succeeded call — the next shape
-            # (then the table) answers instead.
-            with suppress(TypeError, ValueError):
-                parsed = float(cast(str | float, candidate))
-                if math.isfinite(parsed) and parsed >= 0.0:
-                    return parsed
+    # An unparseable price is skipped rather than failing an already-succeeded call:
+    # the next shape (then the table) answers instead.
+    for usage in (llm_output, token_usage):
+        spend = reported_spend(cast(Mapping[str, object], usage))
+        if spend is not None:
+            return spend
     for generations in response.generations:
         for generation in generations:
             message = getattr(generation, "message", None)

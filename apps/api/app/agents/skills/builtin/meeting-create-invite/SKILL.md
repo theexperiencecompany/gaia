@@ -11,7 +11,7 @@ target: executor
 - Applies to any supported video conferencing platform: Google Meet, Zoom, Microsoft Teams.
 
 ## Strategy / Important Rules
-1. **Determine Platform Preference:** First, run `search_memory` to check if the user has a preferred default meeting platform. If unknown, run `list_integrations` to see which platforms (Google Calendar, Zoom, Microsoft Teams) are currently connected. If there are multiple and you are confused, ask the user for clarification.
+1. **Determine Platform Preference:** First, run `search_memory` to check if the user has a preferred default meeting platform. If unknown, run `find_integrations` to see which platforms (Google Calendar, Zoom, Microsoft Teams) are currently connected. If there are multiple and you are confused, ask the user for clarification.
 2. **Google Meet (Preferred via Calendar):** If the meeting platform is Google Meet, create a Google Calendar event (`GOOGLECALENDAR_CUSTOM_CREATE_EVENT`) and include the participants as `attendees`. Google Calendar will automatically send them an invitation email. **Do not send a separate email manually.**
 3. **Zoom or Microsoft Teams:** When creating a meeting for a platform *other* than Google Meet, do not attempt to "create a calendar event with attendees". Instead, use the exact platform tools to generate a meeting link:
    - For Zoom, use `ZOOM_CREATE_A_MEETING`
@@ -32,7 +32,7 @@ target: executor
 
 ### Step 1: Identify Platform & Participants
 - Run `search_memory` for preferred meeting app.
-- If no preference is found, run `list_integrations` to check connected platforms and select an available one. Ask user for clarification if ambiguous.
+- If no preference is found, run `find_integrations` to check connected platforms and select an available one. Ask user for clarification if ambiguous.
 
 ### Step 2: Find Participants
 **From Contacts:**

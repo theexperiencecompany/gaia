@@ -355,6 +355,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bot/card-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Perform Bot Card Action
+         * @description Execute an interactive button action from a bot card for the linked user.
+         */
+        post: operations["bot_card_action_route"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bot/cards/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare Bot Card
+         * @description Enrich one card entry with login-free connect links or interactive button action ids.
+         */
+        post: operations["bot_prepare_card_route"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bot/conversations/{conversation_id}/delivered": {
         parameters: {
             query?: never;
@@ -728,7 +768,7 @@ export interface paths {
         };
         /**
          * Read Briefing Schedule
-         * @description How often the user's briefs come, the daily brief's hour on their clock, and whether they run.
+         * @description The user's daily brief and weekly digest settings, the daily brief's landing time, and whether they run.
          */
         get: operations["briefings_read_briefing_schedule"];
         /**
@@ -7481,6 +7521,65 @@ export interface components {
             user_id: string | null;
         };
         /**
+         * BotCardActionOutcome
+         * @description How a tap ended, so the bot can tell the user and update the card.
+         * @enum {string}
+         */
+        BotCardActionOutcome: "done" | "already_done" | "expired" | "failed";
+        /**
+         * BotCardActionRequest
+         * @description A user tapped a button on a bot card; the button carried action_id.
+         */
+        BotCardActionRequest: {
+            /** Action Id */
+            action_id: string;
+            platform: components["schemas"]["ConversationSource"];
+            /** Platform User Id */
+            platform_user_id: string;
+        };
+        /**
+         * BotCardActionResult
+         * @description What the bot shows after a tap: the outcome, a short user-facing line, and the card to redraw.
+         */
+        BotCardActionResult: {
+            card: components["schemas"]["BotCardEntry"] | null;
+            /** Message */
+            message: string;
+            outcome: components["schemas"]["BotCardActionOutcome"];
+        };
+        /**
+         * BotCardEntry
+         * @description A single card entry exchanged between a bot follower and the API.
+         */
+        BotCardEntry: {
+            data?: components["schemas"]["JsonValue"];
+            /** Tool Name */
+            tool_name: string;
+        };
+        /**
+         * BotCardPrepareRequest
+         * @description Bot request to enrich a card entry with connect links or interactive action tokens.
+         */
+        BotCardPrepareRequest: {
+            /** Conversation Id */
+            conversation_id?: string | null;
+            data?: components["schemas"]["JsonValue"];
+            platform: components["schemas"]["ConversationSource"];
+            /** Platform User Id */
+            platform_user_id: string;
+            /** Tool Name */
+            tool_name: string;
+        };
+        /**
+         * BotCardPrepareResponse
+         * @description Prepared card entry ready for a bot renderer.
+         */
+        BotCardPrepareResponse: {
+            data: components["schemas"]["JsonValue"];
+            /** Tool Name */
+            tool_name: string;
+        };
+        /**
          * BotChatRequest
          * @description Request model for bot chat messages.
          */
@@ -7669,6 +7768,12 @@ export interface components {
             stamp_city_name: string | null;
         };
         /**
+         * BriefChannel
+         * @description Where a brief goes beyond in-app, which every brief reaches.
+         * @enum {string}
+         */
+        BriefChannel: "email" | "chat";
+        /**
          * BriefDeliveryWorkflow
          * @description A workflow whose results wait for the brief.
          */
@@ -7823,12 +7928,6 @@ export interface components {
             title: string;
         };
         /**
-         * BriefingFrequency
-         * @description How often the user wants briefs: the one setting the briefing workflows follow.
-         * @enum {string}
-         */
-        BriefingFrequency: "daily" | "weekdays" | "weekly_only" | "off";
-        /**
          * BriefingItem
          * @description A single line inside a section, optionally bound to a todo.
          *
@@ -7980,23 +8079,17 @@ export interface components {
          * @description The stored schedule and whether it runs: briefs on a schedule are a Pro feature.
          */
         BriefingScheduleState: {
+            daily: components["schemas"]["DailyBriefSettings"];
             /**
              * Daily Brief Lands At
              * @description The local time the daily brief lands, past quiet hours; None without one.
              */
             daily_brief_lands_at: string | null;
-            /** @default daily */
-            frequency?: components["schemas"]["BriefingFrequency"];
             /**
              * Has Daily Brief
-             * @description The schedule's frequency runs a daily brief.
+             * @description The schedule runs a daily brief.
              */
             has_daily_brief: boolean;
-            /**
-             * Hour
-             * @default 8
-             */
-            hour?: number;
             /**
              * Next Daily Brief At
              * @description When the next daily brief runs (UTC); None while no daily brief runs.
@@ -8007,19 +8100,15 @@ export interface components {
              * @description The schedule sends briefs, but none run: the user is not on Pro.
              */
             paused_for_plan: boolean;
+            weekly: components["schemas"]["WeeklyBriefSettings"];
         };
         /**
          * BriefingScheduleUpdate
-         * @description A new briefing schedule; turning briefs off also says where brief-delivery workflows go.
+         * @description A new briefing schedule, both kinds whole; turning every brief off also says where brief-delivery workflows go.
          */
         BriefingScheduleUpdate: {
-            /** @default daily */
-            frequency?: components["schemas"]["BriefingFrequency"];
-            /**
-             * Hour
-             * @default 8
-             */
-            hour?: number;
+            daily: components["schemas"]["DailyBriefSettings"];
+            weekly: components["schemas"]["WeeklyBriefSettings"];
             /**
              * Workflow Deliveries
              * @description New delivery per workflow id, for workflows that deliver to the brief
@@ -9111,7 +9200,7 @@ export interface components {
          * @description Where the auth config an integration connects through comes from.
          * @enum {string}
          */
-        ComposioAuthConfigSource: "stored" | "env" | "catalog";
+        ComposioAuthConfigSource: "stored" | "env" | "catalog" | "toolkit_record";
         /**
          * ComposioAuthField
          * @description A value the admin must supply to create the toolkit's auth config.
@@ -9222,10 +9311,10 @@ export interface components {
             name: string;
             /**
              * Origin
-             * @description instance: a toolkit the admin enabled from the catalog
+             * @description instance: a toolkit the admin enabled from the catalog; user: a toolkit a user added from chat
              * @enum {string}
              */
-            origin: "code" | "instance";
+            origin: "code" | "instance" | "user";
             /** @description Where the id in effect comes from */
             source: components["schemas"]["ComposioAuthConfigSource"] | null;
             /**
@@ -10096,6 +10185,28 @@ export interface components {
             status: "created" | "connected" | "requires_oauth" | "failed";
             /** Toolscount */
             toolsCount?: number | null;
+        };
+        /**
+         * DailyBriefDays
+         * @description Which weekdays the daily brief lands on.
+         * @enum {string}
+         */
+        DailyBriefDays: "every_day" | "weekdays";
+        /**
+         * DailyBriefSettings
+         * @description The daily brief: whether it runs, on which weekdays, its local hour and its channels.
+         */
+        DailyBriefSettings: {
+            /**
+             * Channels
+             * @description Where the daily brief goes beyond in-app, which it always reaches
+             */
+            channels: components["schemas"]["BriefChannel"][];
+            days: components["schemas"]["DailyBriefDays"];
+            /** Enabled */
+            enabled: boolean;
+            /** Hour */
+            hour: number;
         };
         /**
          * DailyForecast
@@ -12092,6 +12203,8 @@ export interface components {
             mode: "always_allow" | "always_ask" | "auto";
             /** Never Auto Tools */
             never_auto_tools: string[];
+            /** Standing Permissions */
+            standing_permissions: components["schemas"]["StandingPermission"][];
             /** Tool Overrides */
             tool_overrides: {
                 [key: string]: boolean;
@@ -12378,7 +12491,7 @@ export interface components {
              * @default code
              * @enum {string}
              */
-            origin?: "code" | "instance";
+            origin?: "code" | "instance" | "user";
             /** Provider */
             provider: string;
             /**
@@ -14344,7 +14457,7 @@ export interface components {
              * @default code
              * @enum {string}
              */
-            origin?: "code" | "instance";
+            origin?: "code" | "instance" | "user";
             /** Publishedat */
             publishedAt?: string | null;
             /**
@@ -15357,6 +15470,12 @@ export interface components {
              */
             tool_name: "people_search_data";
         };
+        /**
+         * PermissionScope
+         * @description Where a standing permission reaches: one task's runs, or every run in GAIA.
+         * @enum {string}
+         */
+        PermissionScope: "task" | "app";
         /**
          * PersistedTriageSummary
          * @description ``users.onboarding.triage_summary``.
@@ -17369,7 +17488,7 @@ export interface components {
          * @description Why a scout contributed nothing to this brief.
          * @enum {string}
          */
-        ScoutSkipReason: "failed" | "budget" | "backoff" | "source_failed" | "no_read_only_tools" | "unknown_integration" | "signed_out" | "out_of_time" | "free_plan" | "dormant";
+        ScoutSkipReason: "failed" | "budget" | "learn_deferred" | "backoff" | "source_failed" | "no_read_only_tools" | "unknown_integration" | "signed_out" | "out_of_time" | "free_plan" | "dormant";
         /**
          * ScreenFrame
          * @description The screen a connection opens on: its newest page, or only what is new or changed since the client's after.
@@ -18342,6 +18461,31 @@ export interface components {
         SocialProfilesConfirmRequest: {
             /** Profiles */
             profiles: components["schemas"]["ConfirmedSocialProfile"][];
+        };
+        /**
+         * StandingPermission
+         * @description A permission the user granted, on an approval card, to run calls without asking.
+         *
+         *     TASK reaches only runs of todo_id; APP reaches every run. It names one tool or one
+         *     integration. grant is the user's words, the only text the judge reads to match a call.
+         */
+        StandingPermission: {
+            /** Grant */
+            grant: string;
+            /**
+             * Granted At
+             * Format: date-time
+             */
+            granted_at?: string;
+            /** Id */
+            id: string;
+            /** Integration */
+            integration?: string | null;
+            scope: components["schemas"]["PermissionScope"];
+            /** Todo Id */
+            todo_id?: string | null;
+            /** Tool */
+            tool?: string | null;
         };
         /**
          * StarConversationResponse
@@ -19740,10 +19884,10 @@ export interface components {
         };
         /**
          * TodoWakeKind
-         * @description What woke a tracked todo's run: its schedule, a watched event, or an approval it waited on.
+         * @description What woke a tracked todo's run: its schedule, a watched event, an approval, or a watch ending unmet.
          * @enum {string}
          */
-        TodoWakeKind: "schedule" | "trigger" | "approval";
+        TodoWakeKind: "schedule" | "trigger" | "approval" | "watch_expired";
         /**
          * TodoWokeItem
          * @description What woke a tracked todo's run; its write-up is its own item.
@@ -20208,6 +20352,17 @@ export interface components {
              */
             created_at: string;
             /**
+             * Expires At
+             * @description When the subscription ends, in UTC; None for never
+             */
+            expires_at: string | null;
+            /**
+             * Fire Count
+             * @description Fires so far; written only by the atomic fire claim
+             * @default 0
+             */
+            fire_count: number;
+            /**
              * Gate
              * @description The check a fired event must pass before an EXECUTE subscription runs
              */
@@ -20219,6 +20374,11 @@ export interface components {
              * @default all
              */
             match: components["schemas"]["ConditionMatch"];
+            /**
+             * Max Fires
+             * @description The subscription ends after this many fires; None for no limit
+             */
+            max_fires: number | null;
             resolution: components["schemas"]["SubscriptionResolution"];
             /** @default active */
             status: components["schemas"]["TriggerSubscriptionStatus"];
@@ -21253,6 +21413,19 @@ export interface components {
             web?: components["schemas"]["SearchResultItem"][];
         };
         /**
+         * WeeklyBriefSettings
+         * @description The Sunday weekly digest: whether it runs and its channels.
+         */
+        WeeklyBriefSettings: {
+            /**
+             * Channels
+             * @description Where the weekly digest goes beyond in-app, which it always reaches
+             */
+            channels: components["schemas"]["BriefChannel"][];
+            /** Enabled */
+            enabled: boolean;
+        };
+        /**
          * WorkCancelled
          * @description Everything one stop cancelled; all empty when the conversation was idle.
          */
@@ -22153,6 +22326,12 @@ export type Body_user_update_me = components['schemas']['Body_user_update_me'];
 export type Body_user_update_user_name = components['schemas']['Body_user_update_user_name'];
 export type Body_user_update_user_timezone = components['schemas']['Body_user_update_user_timezone'];
 export type BotAuthStatusResponse = components['schemas']['BotAuthStatusResponse'];
+export type BotCardActionOutcome = components['schemas']['BotCardActionOutcome'];
+export type BotCardActionRequest = components['schemas']['BotCardActionRequest'];
+export type BotCardActionResult = components['schemas']['BotCardActionResult'];
+export type BotCardEntry = components['schemas']['BotCardEntry'];
+export type BotCardPrepareRequest = components['schemas']['BotCardPrepareRequest'];
+export type BotCardPrepareResponse = components['schemas']['BotCardPrepareResponse'];
 export type BotChatRequest = components['schemas']['BotChatRequest'];
 export type BotDeliveryRecorded = components['schemas']['BotDeliveryRecorded'];
 export type BotDeliveryReport = components['schemas']['BotDeliveryReport'];
@@ -22161,6 +22340,7 @@ export type BotSessionRequest = components['schemas']['BotSessionRequest'];
 export type BotSettingsResponse = components['schemas']['BotSettingsResponse'];
 export type BriefAction = components['schemas']['BriefAction'];
 export type BriefCard = components['schemas']['BriefCard'];
+export type BriefChannel = components['schemas']['BriefChannel'];
 export type BriefDeliveryWorkflow = components['schemas']['BriefDeliveryWorkflow'];
 export type BriefDeliveryWorkflowsConflict = components['schemas']['BriefDeliveryWorkflowsConflict'];
 export type BriefEditionNotification = components['schemas']['BriefEditionNotification'];
@@ -22170,7 +22350,6 @@ export type BriefingEdition = components['schemas']['BriefingEdition'];
 export type BriefingEditions = components['schemas']['BriefingEditions'];
 export type BriefingEditionsUpdate = components['schemas']['BriefingEditionsUpdate'];
 export type BriefingEvent = components['schemas']['BriefingEvent'];
-export type BriefingFrequency = components['schemas']['BriefingFrequency'];
 export type BriefingItem = components['schemas']['BriefingItem'];
 export type BriefingKind = components['schemas']['BriefingKind'];
 export type BriefingListResponse = components['schemas']['BriefingListResponse'];
@@ -22294,6 +22473,8 @@ export type CredentialProviderName = components['schemas']['CredentialProviderNa
 export type CredentialSource = components['schemas']['CredentialSource'];
 export type CronValidationResponse = components['schemas']['CronValidationResponse'];
 export type CustomIntegrationConnectionResult = components['schemas']['CustomIntegrationConnectionResult'];
+export type DailyBriefDays = components['schemas']['DailyBriefDays'];
+export type DailyBriefSettings = components['schemas']['DailyBriefSettings'];
 export type DailyForecast = components['schemas']['DailyForecast'];
 export type DataSeries = components['schemas']['DataSeries'];
 export type DeactivationReason = components['schemas']['DeactivationReason'];
@@ -22591,6 +22772,7 @@ export type PartialReply = components['schemas']['PartialReply'];
 export type PaymentVerificationResponse = components['schemas']['PaymentVerificationResponse'];
 export type PendingApprovalRef = components['schemas']['PendingApprovalRef'];
 export type PeopleSearchDataCard = components['schemas']['PeopleSearchDataCard'];
+export type PermissionScope = components['schemas']['PermissionScope'];
 export type PersistedTriageSummary = components['schemas']['PersistedTriageSummary'];
 export type PersonalizationResponse = components['schemas']['PersonalizationResponse'];
 export type PersonalizationTodo = components['schemas']['PersonalizationTodo'];
@@ -22753,6 +22935,7 @@ export type SlackChannelCreatedConfig = components['schemas']['SlackChannelCreat
 export type SlackNewMessageConfig = components['schemas']['SlackNewMessageConfig'];
 export type SocialProfile = components['schemas']['SocialProfile'];
 export type SocialProfilesConfirmRequest = components['schemas']['SocialProfilesConfirmRequest'];
+export type StandingPermission = components['schemas']['StandingPermission'];
 export type StarConversationResponse = components['schemas']['StarConversationResponse'];
 export type StarredUpdate = components['schemas']['StarredUpdate'];
 export type StarredVoicesResponse = components['schemas']['StarredVoicesResponse'];
@@ -22899,6 +23082,7 @@ export type WeatherDataCard = components['schemas']['WeatherDataCard'];
 export type WeatherLocation = components['schemas']['WeatherLocation'];
 export type WeatherReport = components['schemas']['WeatherReport'];
 export type WebSearchResult = components['schemas']['WebSearchResult'];
+export type WeeklyBriefSettings = components['schemas']['WeeklyBriefSettings'];
 export type WorkCancelled = components['schemas']['WorkCancelled'];
 export type WorkflowCompletedNotification = components['schemas']['WorkflowCompletedNotification'];
 export type WorkflowCreatedCard = components['schemas']['WorkflowCreatedCard'];
@@ -23776,6 +23960,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BotAuthStatusResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    bot_card_action_route: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BotCardActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotCardActionResult"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    bot_prepare_card_route: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BotCardPrepareRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotCardPrepareResponse"];
                 };
             };
             /** @description Unprocessable Entity */

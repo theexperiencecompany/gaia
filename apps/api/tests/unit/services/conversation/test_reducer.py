@@ -24,6 +24,7 @@ from app.models.conversation_log_models import (
     Transition,
     WithdrawApprovals,
     WorkFinished,
+    WorkflowFired,
     WorkOutcome,
     WorkStarted,
 )
@@ -239,6 +240,24 @@ def test_a_replay_is_refused_while_a_fire_is_unanswered() -> None:
     assert _reason(state, 2, _replay("p", "playbook_1", 1)) is RejectReason.FIRE_OVERLAPS
 
 
+def _replay_fired(entry_id: str) -> WorkflowFired:
+    return fired(entry_id).model_copy(update={"replayed": True})
+
+
+@pytest.mark.regression
+def test_a_replayed_fire_wakes_no_step_and_its_replay_still_starts() -> None:
+    state, _ = fold([])
+    fire = _accept(state, 1, _replay_fired("f"))
+    assert (fire.state.unsettled_waking, fire.state.unsettled_fires, fire.effects) == ((), (), ())
+    replay = _accept(fire.state, 2, _replay("p", "playbook_1", 1))
+    assert [w.task_id for w in replay.state.work] == ["playbook_1"]
+
+
+def test_a_replayed_fire_is_refused_like_any_fire_while_another_is_unanswered() -> None:
+    state, _ = fold([fired("f1", "ex_1")])
+    assert _reason(state, 2, _replay_fired("f2")) is RejectReason.FIRE_OVERLAPS
+
+
 def test_no_work_starts_while_a_replay_runs_in_its_conversation() -> None:
     state, _ = fold([user("u1"), _replay("p", "playbook_1", 1), user("u2")])
     assert _reason(state, 4, started("w", "t1", 3)) is RejectReason.FIRE_OVERLAPS
@@ -306,6 +325,16 @@ def test_work_started_is_rejected_when_its_cause_was_stopped(
     assert isinstance(result, Transition) is accepted
     if not accepted:
         assert result == Rejected(reason=RejectReason.CAUSE_STOPPED)
+
+
+def test_work_started_in_an_empty_conversation_is_not_stopped_until_a_stop_is_logged() -> None:
+    result = _accept(EMPTY, 1, started("w", "t1", 0))
+    assert result.state.work == (
+        LiveWork(task_id="t1", cause_through=0, answers=(), pending_approvals=()),
+    )
+
+    stopped = _accept(result.state, 2, stop("s"))
+    assert stopped.state.work == ()
 
 
 def test_work_started_is_rejected_when_the_task_is_already_live() -> None:

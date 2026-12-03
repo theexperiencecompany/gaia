@@ -443,7 +443,7 @@ class TestBuildCommsGraph:
                 "browser_step_done",
                 "stop_browser_task",
                 "tell_browser_task",
-                "find_integration",
+                "find_integrations",
                 "search_public_workflows",
                 web_search_tool.name,
                 fetch_webpages.name,
@@ -678,6 +678,9 @@ class TestBuildExecutorGraph:
                 "message_subagent",
                 "cancel_subagent",
                 "read_manual",
+                "find_integrations",
+                "connect_integration",
+                "disconnect_integration",
                 "create_tracked_todo",
                 "update_tracked_todo",
                 "complete_tracked_todo",
@@ -1069,14 +1072,12 @@ class TestCommsToolRegistry:
         with ExitStack() as stack:
             deps = _apply_patches(stack)
             from app.agents.core.graph_builder.build_graph import build_comms_graph
-            from app.agents.tools.discovery_tools import (
-                find_integration,
-                search_public_workflows,
-            )
+            from app.agents.tools.discovery_tools import search_public_workflows
+            from app.agents.tools.integration_tool import find_integrations
 
             async with build_comms_graph(chat_llm=deps["llm"], in_memory_checkpointer=True) as _:
                 pass
 
             registry = deps["mocks"][f"{_MOD}.create_agent"].call_args.args[1]
-            assert registry["find_integration"] is find_integration
+            assert registry["find_integrations"] is find_integrations
             assert registry["search_public_workflows"] is search_public_workflows

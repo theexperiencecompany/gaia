@@ -86,8 +86,18 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
             DetailField("Note", ("additional_text",), DetailRole.CONTENT),
         ),
     ),
+    # The gate reads the draft, so these fields are the email it holds (hil/draft_send.py).
     "GMAIL_SEND_DRAFT": ToolDescription(
-        "Send a saved email draft", ("send your saved draft",), "send it"
+        "Send a saved email draft",
+        ("send your saved draft", " to {recipients}", " about {title}"),
+        "send it",
+        (
+            DetailField("To", ("to",), DetailRole.RECIPIENTS),
+            _EMAIL_CC,
+            DetailField("Bcc", ("bcc",)),
+            _EMAIL_SUBJECT,
+            _EMAIL_BODY,
+        ),
     ),
     "GMAIL_DELETE_MESSAGE": ToolDescription(
         "Permanently delete an email", ("permanently delete an email",), "delete it"
@@ -118,20 +128,29 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         "add it",
         (DetailField("Text", ("markdown",), DetailRole.CONTENT),),
     ),
-    "add_custom_mcp_server": ToolDescription(
-        "Add an MCP server",
-        ("add", " {title}", " as an MCP server"),
-        "add it",
+    "connect_integration": ToolDescription(
+        "Connect an integration",
+        ("connect", " {title}"),
+        "connect it",
         (
-            DetailField("Name", ("name",), DetailRole.TITLE),
+            DetailField("Name", ("integration_ids",), DetailRole.TITLE),
             DetailField("Server URL", ("server_url",)),
         ),
     ),
-    "connect_integration": ToolDescription(
-        "Connect an integration", ("connect an integration",), "connect it"
-    ),
     "disconnect_integration": ToolDescription(
         "Disconnect an integration", ("disconnect an integration",), "disconnect it"
+    ),
+    "publish_integration": ToolDescription(
+        "Publish an integration",
+        ("publish", " {title}"),
+        "publish it",
+        (DetailField("Integration", ("integration_id",), DetailRole.TITLE),),
+    ),
+    "unpublish_integration": ToolDescription(
+        "Unpublish an integration",
+        ("unpublish", " {title}"),
+        "unpublish it",
+        (DetailField("Integration", ("integration_id",), DetailRole.TITLE),),
     ),
     "execute_workflow": ToolDescription("Run a workflow", ("run a workflow",), "run it"),
     "send_notification": ToolDescription(
@@ -211,8 +230,6 @@ HIL_FALLBACK_TITLE_KEYS = ("title", "name", "summary", "subject")
 HIL_DEFAULT_CONFIRM = "go ahead"
 # Detail lines a card or prompt shows at most.
 HIL_DESCRIPTION_MAX_DETAILS = 3
-# A content preview is cut here, with an ellipsis.
-HIL_DESCRIPTION_PREVIEW_CHARS = 100
 # A plain value (an address, a title) is cut here.
 HIL_DESCRIPTION_VALUE_CHARS = 80
 # A list value shows this many items, then "and N more".

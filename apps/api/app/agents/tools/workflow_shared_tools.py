@@ -1,11 +1,10 @@
 """Workflow tools for the executor and the workflow assistant.
 
 `search_triggers` and `list_workflows` are shared with the executor. The
-`get_my_integrations`, `search_integrations`, and `search_integration_tools`
-discovery tools are workflow-assistant only: they let it ground a draft in what
-THIS user actually has (built-in + their own custom integrations, with
-connection status), what they could add (the public marketplace), and in real
-tool capabilities, instead of having the whole catalog injected up front.
+workflow assistant also gets the executor's `find_integrations` (what THIS user
+has with connection status, plus public and Composio apps they could add) and
+`search_integration_tools` (real tool capabilities), so it grounds a draft in
+what exists instead of having the whole catalog injected up front.
 """
 
 import asyncio
@@ -14,12 +13,8 @@ from typing import Annotated
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import tool
 
-from app.constants.integrations import (
-    MAX_INTEGRATION_SEARCH_RESULTS,
-    MAX_INTEGRATION_TOOLS_FOR_LLM,
-    MAX_MY_INTEGRATIONS_RESULTS,
-    IntegrationStatus,
-)
+from app.agents.tools.integration_tool import find_integrations
+from app.constants.integrations import MAX_INTEGRATION_TOOLS_FOR_LLM, IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.decorators import with_rate_limiting
 from app.helpers.integration_helpers import build_search_matcher
@@ -27,21 +22,15 @@ from app.models.agent_models import current_stream_writer, get_user_id
 from app.models.workflow_tool_models import (
     ConnectedToolMatch,
     ConnectedToolSearch,
-    IntegrationSummary,
     IntegrationToolList,
-    MyIntegrationsPage,
-    PublicIntegrationsPage,
     TriggerSearchPage,
     WorkflowPage,
     WorkflowSummary,
     WorkflowToolError,
     WorkflowToolSuccess,
 )
-from app.schemas.integrations.responses import IntegrationTool, MyIntegrationItem
-from app.services.integrations.integration_search import (
-    match_my_integrations,
-    match_public_integrations,
-)
+from app.schemas.integrations.responses import IntegrationTool
+from app.services.integrations.integration_search import match_integration
 from app.services.integrations.my_integrations import (
     get_my_integrations as fetch_my_integrations,
 )
@@ -50,17 +39,6 @@ from app.services.workflow.service import WorkflowService
 from app.services.workflow.trigger_search import TriggerSearchService
 from app.utils.workflow_utils import error_response, success_response
 from shared.py.wide_events import log
-
-
-def _resolve_integration(
-    items: list[MyIntegrationItem], identifier: str
-) -> MyIntegrationItem | None:
-    """Find one of the user's integrations by id or name (case-insensitive)."""
-    key = identifier.lower().strip()
-    for item in items:
-        if item.id.lower() == key or item.name.lower() == key:
-            return item
-    return None
 
 
 @tool
@@ -163,95 +141,6 @@ async def list_workflows(
 
 
 @tool
-async def get_my_integrations(
-    config: RunnableConfig,
-    query: Annotated[
-        str | None,
-        "Filter to integrations matching this text (e.g. 'email', 'github'). "
-        "Omit to list them all.",
-    ] = None,
-) -> WorkflowToolSuccess[MyIntegrationsPage] | WorkflowToolError:
-    """List the integrations THIS user has: built-in and their own custom ones, each connected or not.
-
-    Call this FIRST to see what the workflow can build on and to decide which
-    integrations it depends on (record those in integration_ids, connected or
-    not). To find an integration the user does NOT have, use search_integrations.
-    """
-    try:
-        log.set(tool={"name": "get_my_integrations", "action": "list"})
-        user_id = get_user_id(config)
-        matched = await match_my_integrations(user_id, query)
-        capped = matched[:MAX_MY_INTEGRATIONS_RESULTS]
-        integrations: list[IntegrationSummary] = [
-            {
-                "id": i.id,
-                "name": i.name,
-                "category": i.category,
-                "description": i.description,
-                "connected": i.status == IntegrationStatus.CONNECTED,
-                "source": i.source,
-            }
-            for i in capped
-        ]
-        return success_response(
-            {
-                "integrations": integrations,
-                "connected_count": sum(
-                    1 for i in capped if i.status == IntegrationStatus.CONNECTED
-                ),
-                "truncated": len(matched) > len(capped),
-                "query": query,
-            }
-        )
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.TOOL} Error listing the user's integrations", error_type=type(e).__name__
-        )
-        return error_response("fetch_failed", str(e))
-
-
-@tool
-async def search_integrations(
-    config: RunnableConfig,
-    query: Annotated[
-        str,
-        "What kind of integration to find in the public marketplace "
-        "(e.g. 'project management', 'CRM', 'calendar').",
-    ],
-) -> WorkflowToolSuccess[PublicIntegrationsPage] | WorkflowToolError:
-    """Search the PUBLIC integration marketplace for something the user could add.
-
-    Use this ONLY when the workflow needs an integration the user does not already
-    have (check get_my_integrations first). Returns public integrations the user
-    can connect; ones they already have are filtered out. Suggest adding one only
-    when the request strictly needs it.
-    """
-    try:
-        log.set(tool={"name": "search_integrations", "action": "search_public"})
-        user_id = get_user_id(config)
-        owned_ids = {i.id for i in (await fetch_my_integrations(user_id)).integrations}
-        results: list[IntegrationSummary] = [
-            {
-                "id": c.integration_id,
-                "name": c.name,
-                "category": c.category,
-                "description": c.description,
-                "connected": False,
-                "source": "public",
-            }
-            for c in await match_public_integrations(
-                query, exclude_ids=owned_ids, limit=MAX_INTEGRATION_SEARCH_RESULTS
-            )
-        ]
-        return success_response({"integrations": results, "query": query})
-
-    except Exception as e:
-        log.error(f"{LogTag.TOOL} Error searching public integrations", error_type=type(e).__name__)
-        return error_response("search_failed", str(e))
-
-
-@tool
 async def search_integration_tools(
     config: RunnableConfig,
     integration_id: Annotated[
@@ -297,12 +186,12 @@ async def search_integration_tools(
             return matches(f"{integration_tool.name} {integration_tool.description or ''}".lower())
 
         if integration_id and integration_id.strip():
-            integration = _resolve_integration(mine, integration_id)
+            integration = match_integration(mine, integration_id)
             if integration is None:
                 return error_response(
                     "not_found",
                     f"No integration matches {integration_id!r}. Use "
-                    "search_integrations to find the right id.",
+                    "find_integrations to find the right id.",
                 )
             tool_list = await get_integration_tool_list(integration.id)
             matched = [t for t in tool_list if _tool_matches(t)]
@@ -360,17 +249,14 @@ async def search_integration_tools(
 SUBAGENT_WORKFLOW_TOOLS = [
     search_triggers,
     list_workflows,
-    get_my_integrations,
-    search_integrations,
+    find_integrations,
     search_integration_tools,
 ]
 
 
 __all__ = [
     "SUBAGENT_WORKFLOW_TOOLS",
-    "get_my_integrations",
     "list_workflows",
     "search_integration_tools",
-    "search_integrations",
     "search_triggers",
 ]

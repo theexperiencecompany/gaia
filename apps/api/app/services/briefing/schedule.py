@@ -10,10 +10,8 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.constants.briefing import (
-    BRIEF_RUN_DAYS,
     BRIEFING_KIND_BY_WORKFLOW_KEY,
     DAILY_BRIEFING_WORKFLOW_KEY,
-    BriefingFrequency,
     BriefingKind,
 )
 from app.constants.error_codes import BRIEF_DELIVERY_WORKFLOWS_EXIST
@@ -78,7 +76,7 @@ class BriefDeliveryWorkflowsError(AppError):
 
 async def briefs_paused_for_plan(user_id: str, schedule: BriefingSchedule) -> bool:
     """Whether the user's schedule has briefs that do not run because they are not on Pro."""
-    return schedule.frequency is not BriefingFrequency.OFF and not await is_paid(user_id)
+    return schedule.any_enabled and not await is_paid(user_id)
 
 
 async def briefing_schedule_state(user_id: str) -> BriefingScheduleState:
@@ -121,10 +119,10 @@ async def _next_run_base(user: UserDocument, kind: BriefingKind) -> datetime:
     return clock.day_start(days_ago=-1 if delivered else 0)
 
 
-async def _apply_frequency(workflow: Workflow, user: UserDocument, enabled: bool) -> None:
-    """Switch the workflow on when the frequency runs it and off when it drops it.
+async def _apply_enabled(workflow: Workflow, user: UserDocument, enabled: bool) -> None:
+    """Switch the workflow on when the schedule runs it and off when it drops it.
 
-    On a free plan one the frequency runs waits for Pro, paused as SUBSCRIPTION_LAPSED so the
+    On a free plan one the schedule runs waits for Pro, paused as SUBSCRIPTION_LAPSED so the
     restore on upgrade switches it on; one it drops carries no reason, so nothing revives it.
     """
     on = enabled and await is_paid(user.id)
@@ -151,7 +149,7 @@ async def resync_briefing_schedules(user: UserDocument) -> None:
     """Fit the user's briefing workflows to their stored schedule, quiet hours and timezone."""
     timezone = Timezone.parse(user.timezone).value
     schedule = (await briefing_state_repository.state_for(user.id)).schedule
-    enabled_keys = BRIEF_RUN_DAYS[schedule.frequency]
+    enabled_keys = user_brief_slots(user, schedule)
     workflows = await workflow_repository.find_system_workflows(
         user.id, tuple(BRIEFING_KIND_BY_WORKFLOW_KEY)
     )
@@ -161,7 +159,7 @@ async def resync_briefing_schedules(user: UserDocument) -> None:
         if workflow is None:
             continue
         await _move(workflow, user, briefing_cron(key, user, schedule), kind, timezone)
-        await _apply_frequency(workflow, user, key in enabled_keys)
+        await _apply_enabled(workflow, user, key in enabled_keys)
 
 
 async def _move(
@@ -188,14 +186,6 @@ async def _move(
     )
 
 
-#: Where a brief-delivery workflow goes, per schedule with no daily brief, when none was chosen:
-#: weekly-only already sends its results at once; with briefs off it has nowhere to go, so refuse.
-_UNCHOSEN_DELIVERY: dict[BriefingFrequency, BriefFreeDelivery | None] = {
-    BriefingFrequency.WEEKLY_ONLY: WorkflowDelivery.NOW,
-    BriefingFrequency.OFF: None,
-}
-
-
 @dataclass(frozen=True)
 class _BriefWorkflowMoves:
     """Where brief-delivery workflows go when the daily brief stops: chosen per id, the rest to rest."""
@@ -206,13 +196,18 @@ class _BriefWorkflowMoves:
 
 async def _move_off_the_brief(
     user_id: str,
-    frequency: BriefingFrequency,
+    schedule: BriefingSchedule,
     moves: _BriefWorkflowMoves,
     via: BriefingScheduleChangedVia,
 ) -> None:
-    """Give every brief-delivery workflow its new delivery; refuse, changing nothing, if one has none."""
+    """Give every brief-delivery workflow its new delivery; refuse, changing nothing, if one has none.
+
+    With the weekly digest still on, one with no chosen delivery is told at once; with every
+    brief off it has nowhere to go, so it is refused.
+    """
     on_brief = await workflow_repository.find_brief_delivery_for_user(user_id)
-    fallback = moves.rest or _UNCHOSEN_DELIVERY[frequency]
+    unchosen: BriefFreeDelivery | None = WorkflowDelivery.NOW if schedule.weekly.enabled else None
+    fallback = moves.rest or unchosen
     deliveries = {workflow.id: moves.chosen.get(workflow.id, fallback) for workflow in on_brief}
     unresolved = [workflow for workflow in on_brief if deliveries[workflow.id] is None]
     if unresolved:
@@ -224,7 +219,7 @@ async def _move_off_the_brief(
         )
         if moved is None:
             raise LookupError(f"Workflow {workflow.id} vanished while it was moved off the brief")
-    if on_brief and frequency is BriefingFrequency.OFF:
+    if on_brief and not schedule.any_enabled:
         moved_to = list(deliveries.values())
         capture(
             UserId(user_id),
@@ -238,26 +233,23 @@ async def _move_off_the_brief(
 
 async def set_briefing_schedule(
     user_id: str,
-    frequency: BriefingFrequency,
+    schedule: BriefingSchedule,
     via: BriefingScheduleChangedVia,
     *,
-    hour: int | None = None,
     workflow_deliveries: Mapping[str, BriefFreeDelivery] | None = None,
     brief_workflows_to: BriefFreeDelivery | None = None,
 ) -> BriefingSchedule:
-    """Store the user's briefing frequency, and hour unless None keeps theirs, and move the briefs onto it.
+    """Store the user's briefing schedule and move the briefs onto it.
 
     A schedule with no daily brief first moves each brief-delivery workflow off the brief:
-    to its delivery in workflow_deliveries, else brief_workflows_to, else (weekly-only) Tell
-    me now, raising BriefDeliveryWorkflowsError while any has none. Switching the daily brief
-    off releases what it held.
+    to its delivery in workflow_deliveries, else brief_workflows_to, else (weekly still on)
+    Tell me now, raising BriefDeliveryWorkflowsError while any has none.
     """
     user = await require_user(user_id)
     before = (await briefing_state_repository.state_for(user_id)).schedule
-    schedule = BriefingSchedule(frequency=frequency, hour=before.hour if hour is None else hour)
-    if schedule.frequency in _UNCHOSEN_DELIVERY:
+    if not schedule.daily.enabled:
         moves = _BriefWorkflowMoves(chosen=workflow_deliveries or {}, rest=brief_workflows_to)
-        await _move_off_the_brief(user_id, schedule.frequency, moves, via)
+        await _move_off_the_brief(user_id, schedule, moves, via)
     await briefing_state_repository.upsert(user_id, BriefingStateUpdate(schedule=schedule))
     await resync_briefing_schedules(user)
     quiet_hours = user.effective_quiet_hours
@@ -266,17 +258,26 @@ async def set_briefing_schedule(
         inbox_desk_recurrence(before, quiet_hours),
         inbox_desk_recurrence(schedule, quiet_hours),
     )
+    daily, weekly = schedule.daily, schedule.weekly
     log.audit(
         "briefing schedule updated",
         actor=user_id,
-        frequency=schedule.frequency,
-        hour=schedule.hour,
+        daily_enabled=daily.enabled,
+        daily_days=daily.days,
+        hour=daily.hour,
+        weekly_enabled=weekly.enabled,
         via=via,
     )
     capture(
         UserId(user_id),
         SettingsBriefingScheduleUpdated(
-            frequency=schedule.frequency.value, hour=schedule.hour, via=via
+            daily_enabled=daily.enabled,
+            daily_days=daily.days.value,
+            hour=daily.hour,
+            daily_channels=sorted(c.value for c in daily.channels),
+            weekly_enabled=weekly.enabled,
+            weekly_channels=sorted(c.value for c in weekly.channels),
+            via=via,
         ),
     )
     return schedule

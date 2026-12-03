@@ -13,7 +13,6 @@ from app.agents.llm.ttft import LLMTtftCallback
 from app.constants import hil as hil_constants
 from app.constants.hil import (
     HIL_JUDGE_MAX_ASSISTANT_CHARS,
-    HIL_JUDGE_MAX_ASSISTANT_TURNS,
 )
 from app.constants.llm import LLM_LABEL_METADATA_KEY, LLMProviderName
 from app.constants.notifications import ProactiveMessageClass
@@ -267,7 +266,6 @@ class TestBuildAgentConfig:
             model="parent-model",
             reasoning={"effort": "high"},
             provider_pin={"provider": {"only": ["parent-vendor"]}},
-            max_input_tokens=128_000,
         )
         base = {
             "lane": parent_lane.to_configurable(),
@@ -305,7 +303,6 @@ class TestBuildAgentConfig:
             model="comms-model",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=128_000,
         )
 
         config = await build_agent_config(
@@ -321,28 +318,32 @@ class TestBuildAgentConfig:
 
     @patch("app.helpers.agent_helpers.resolve_lane")
     async def test_an_executor_dispatched_by_comms_resolves_its_own_lane(self, mock_resolve):
-        """Comms' OpenAI lane is comms-only: inherited whole, the executor would run on the comms model."""
+        """Inherited whole, comms' lane would run the executor on the comms model with no reasoning."""
         executor_lane = ModelLane(
             provider=LLMProviderName.OPENROUTER,
             model="work-model",
             reasoning={"effort": "medium"},
             provider_pin=None,
-            max_input_tokens=128_000,
         )
         mock_resolve.return_value = (executor_lane, PlanType.PRO)
         comms_lane = ModelLane(
             provider=LLMProviderName.OPENAI,
-            model="comms-model",
+            model="gpt-5.6-luna",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=128_000,
         )
 
-        config = await build_agent_config(
-            identity=AgentIdentity(conversation_id=CONV_ID, user=FAKE_USER, agent_name="executor"),
-            thread=AgentThread(base_configurable={"lane": comms_lane.to_configurable()}),
-            lane=AgentLane(role=AgentRole.EXECUTOR),
-        )
+        with patch(
+            "app.agents.llm.lane.provider_configured",
+            lambda provider: provider is LLMProviderName.OPENAI,
+        ):
+            config = await build_agent_config(
+                identity=AgentIdentity(
+                    conversation_id=CONV_ID, user=FAKE_USER, agent_name="executor"
+                ),
+                thread=AgentThread(base_configurable={"lane": comms_lane.to_configurable()}),
+                lane=AgentLane(role=AgentRole.EXECUTOR),
+            )
 
         configurable = config["configurable"]
         assert ModelLane.from_configurable(configurable["lane"]) == executor_lane
@@ -457,14 +458,22 @@ class TestBuildAgentConfig:
                 thread=AgentThread(
                     base_configurable={
                         "conversation_id": "conv-1",
-                        "assistant_turns": ["Your draft to Simonne is ready."],
+                        "recent_conversation": [
+                            {"speaker": "assistant", "text": "Your draft to Simonne is ready."}
+                        ],
                     },
                 ),
-                turn=AgentTurn(assistant_turns=["the executor's own words"]),
+                turn=AgentTurn(
+                    recent_conversation=[
+                        {"speaker": "assistant", "text": "the executor's own words"}
+                    ]
+                ),
             )
         )["configurable"]
 
-        assert configurable["assistant_turns"] == ["Your draft to Simonne is ready."]
+        assert configurable["recent_conversation"] == [
+            {"speaker": "assistant", "text": "Your draft to Simonne is ready."}
+        ]
 
     async def test_a_parent_that_showed_nothing_still_overrides_the_child(self):
         """An empty list is "the user was shown nothing", not "unknown"."""
@@ -477,13 +486,17 @@ class TestBuildAgentConfig:
                     agent_name="executor",
                 ),
                 thread=AgentThread(
-                    base_configurable={"conversation_id": "conv-1", "assistant_turns": []},
+                    base_configurable={"conversation_id": "conv-1", "recent_conversation": []},
                 ),
-                turn=AgentTurn(assistant_turns=["the executor's own words"]),
+                turn=AgentTurn(
+                    recent_conversation=[
+                        {"speaker": "assistant", "text": "the executor's own words"}
+                    ]
+                ),
             )
         )["configurable"]
 
-        assert configurable["assistant_turns"] == []
+        assert configurable["recent_conversation"] == []
 
     async def test_parent_overrides_child_for_the_verbatim_user_request(self):
         """Same rule as user_messages: comms establishes the verbatim request once, and a child's paraphrase must not overwrite it."""
@@ -941,7 +954,6 @@ DEV_LANE = ModelLane(
     model="dev/model",
     reasoning=None,
     provider_pin=None,
-    max_input_tokens=64_000,
 )
 
 DEV_OPTION = {
@@ -1016,7 +1028,6 @@ class TestBuildAgentConfigLaneResolution:
             model="parent-model",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=128_000,
         )
 
         config = await build_agent_config(
@@ -1040,7 +1051,6 @@ class TestBuildAgentConfigLaneResolution:
             model="parent-model",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=128_000,
         )
 
         config = await build_agent_config(
@@ -1065,7 +1075,6 @@ class TestBuildAgentConfigLaneMetadata:
             model="gemini-flash",
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=128_000,
         )
 
         config = await build_agent_config(
@@ -1087,7 +1096,6 @@ class TestBuildAgentConfigLaneMetadata:
             model=None,
             reasoning=None,
             provider_pin=None,
-            max_input_tokens=128_000,
         )
 
         config = await build_agent_config(
@@ -1308,25 +1316,87 @@ class TestRecentUserMessages:
         assert turns == [long_turn]
 
 
-class TestRecentAssistantReplies:
-    def test_only_non_blank_assistant_replies_are_kept_oldest_first(self):
+class TestRecentConversation:
+    def test_both_speakers_stay_in_order_ending_with_the_live_turn(self):
         history: list[MessageDict] = [
             {"role": "user", "content": "find Simonne's invoice"},
             {"role": "assistant", "content": " Drafted the reply to Simonne with the PDF. "},
             {"role": "assistant", "content": "   "},
-            {"role": "user", "content": "send"},
+            {"role": "assistant", "content": "DHL is holding a parcel."},
         ]
 
-        assert agent_helpers.recent_assistant_replies(history) == [
-            "Drafted the reply to Simonne with the PDF."
+        assert agent_helpers.recent_conversation(history, ["send"]) == [
+            {"speaker": "user", "text": "find Simonne's invoice"},
+            {"speaker": "assistant", "text": "Drafted the reply to Simonne with the PDF."},
+            {"speaker": "assistant", "text": "DHL is holding a parcel."},
+            {"speaker": "user", "text": "send"},
         ]
 
-    def test_only_the_latest_replies_are_kept_each_clipped(self):
+    def test_only_the_latest_lines_are_kept_and_only_the_assistants_are_clipped(self):
+        long_user = "keep all of this " + "y" * 2000 + " but do not send it yet"
         history: list[MessageDict] = [
-            {"role": "assistant", "content": f"reply {i} " + "x" * 2000} for i in range(9)
+            {"role": "assistant", "content": f"reply {i} " + "x" * 2000} for i in range(20)
         ]
 
-        replies = agent_helpers.recent_assistant_replies(history)
+        lines = agent_helpers.recent_conversation(history, [long_user])
 
-        assert len(replies) == HIL_JUDGE_MAX_ASSISTANT_TURNS
-        assert replies[-1] == clip_text("reply 8 " + "x" * 2000, HIL_JUDGE_MAX_ASSISTANT_CHARS)
+        assert len(lines) == hil_constants.HIL_JUDGE_MAX_CONVERSATION_LINES
+        assert lines[-2] == {
+            "speaker": "assistant",
+            "text": clip_text("reply 19 " + "x" * 2000, HIL_JUDGE_MAX_ASSISTANT_CHARS),
+        }
+        # A hold can end a long message, so the user's own words are never clipped.
+        assert lines[-1] == {"speaker": "user", "text": long_user}
+
+    def test_a_hold_older_than_the_window_is_kept_ahead_of_it(self):
+        history: list[MessageDict] = [{"role": "user", "content": "hold every send until I say so"}]
+        for i in range(7):
+            history += [
+                {"role": "assistant", "content": f"reply {i}"},
+                {"role": "user", "content": f"turn {i}"},
+            ]
+        history += [{"role": "assistant", "content": "reply 7"}]
+
+        lines = agent_helpers.recent_conversation(history, ["send"])
+
+        window = lines[-hil_constants.HIL_JUDGE_MAX_CONVERSATION_LINES :]
+        assert lines[0] == {"speaker": "user", "text": "hold every send until I say so"}
+        assert {"speaker": "user", "text": "hold every send until I say so"} not in window
+        assert lines[-1] == {"speaker": "user", "text": "send"}
+
+    def test_earlier_user_lines_over_the_budget_drop_oldest_first_and_are_never_clipped(self):
+        budget = hil_constants.HIL_JUDGE_MAX_EARLIER_USER_CHARS
+        long_turn = "z" * (budget - 20) + " do not send"
+        history: list[MessageDict] = [
+            {"role": "user", "content": "oldest line"},
+            {"role": "user", "content": long_turn},
+            *({"role": "assistant", "content": f"reply {i}"} for i in range(20)),
+        ]
+
+        lines = agent_helpers.recent_conversation(history, ["send"])
+
+        user_texts = [line["text"] for line in lines if line["speaker"] == "user"]
+        assert "oldest line" not in user_texts
+        assert long_turn in user_texts
+
+    def test_earlier_user_lines_that_exactly_fill_the_budget_are_all_kept(self):
+        budget = hil_constants.HIL_JUDGE_MAX_EARLIER_USER_CHARS
+        oldest, newer = "a" * 10, "b" * (budget - 10)
+        history: list[MessageDict] = [
+            {"role": "user", "content": oldest},
+            {"role": "user", "content": newer},
+            *({"role": "assistant", "content": f"reply {i}"} for i in range(20)),
+        ]
+
+        lines = agent_helpers.recent_conversation(history, ["send"])
+
+        assert [line["text"] for line in lines[:2]] == [oldest, newer]
+
+    def test_assistant_lines_before_the_window_are_not_kept(self):
+        history: list[MessageDict] = [
+            {"role": "assistant", "content": f"reply {i}"} for i in range(30)
+        ]
+
+        lines = agent_helpers.recent_conversation(history, ["send"])
+
+        assert len(lines) == hil_constants.HIL_JUDGE_MAX_CONVERSATION_LINES

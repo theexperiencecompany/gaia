@@ -58,8 +58,12 @@ BRIEFING_EXPIRY_PAGE: Final[int] = 200
 PENDING_BRIEF_ITEM_RETENTION_SECONDS: Final[int] = 30 * 24 * 60 * 60
 
 
-#: The most candidates one source puts in a brief's pool, so the composition prompt stays bounded.
+#: The most candidates GAIA's own work puts in a brief's pool, so the composition prompt stays
+#: bounded; a weekly recap counts every todo it finished.
 BRIEF_POOL_PER_SOURCE: Final[int] = 40
+#: The most candidates one connected app puts in a brief's pool: a handful, so one busy app's
+#: backlog never crowds every other app out of the brief (Linear once brought 28 rows, Docs 40).
+BRIEF_POOL_PER_APP: Final[int] = 8
 #: Past its first day overdue, a daily brief shows an overdue item at most once in this many days.
 OVERDUE_RESHOW_DAYS: Final[int] = 3
 
@@ -142,8 +146,10 @@ BRIEF_VOICE_LABEL: Final[str] = "brief_voice"
 BRIEF_HEADING_CHECK_TEMPERATURE: Final[float] = 0.0
 # The page budget a composition is held to: what one edition image and a minute's read can carry.
 MAX_BRIEF_BLOCKS: Final[int] = 7
-MAX_BRIEF_ITEMS: Final[int] = 10
 MAX_ITEMS_PER_BLOCK: Final[int] = 5
+#: Apps waiting on the user from which a brief must place something of each: one app may not crowd
+#: out the rest, and none holds more than its share while another's asks go unsaid.
+BRIEF_SPREAD_MIN_APPS: Final[int] = 3
 #: Rows an edition prints in one group or the calendar; the rest are "+N more in the full brief".
 EDITION_ROWS_SHOWN: Final[int] = 3
 MAX_BRIEF_CHARTS: Final[int] = 2
@@ -252,29 +258,26 @@ QUIET_NOTE_SIGNED_OUT_MANY: Final[str] = (
 QUIET_NOTE_WATCH: Final[str] = "I'll flag anything that comes in."
 
 
-class BriefingFrequency(StrEnum):
-    """How often the user wants briefs: the one setting the briefing workflows follow."""
+class DailyBriefDays(StrEnum):
+    """Which weekdays the daily brief lands on."""
 
-    DAILY = "daily"
+    EVERY_DAY = "every_day"
     WEEKDAYS = "weekdays"
-    WEEKLY_ONLY = "weekly_only"
-    OFF = "off"
 
 
-#: The briefing workflows each frequency runs, by key, and the weekdays each lands on;
-#: a workflow a frequency leaves out does not run.
-BRIEF_RUN_DAYS: Final[Mapping[BriefingFrequency, Mapping[str, frozenset[int]]]] = {
-    BriefingFrequency.DAILY: {
-        DAILY_BRIEFING_WORKFLOW_KEY: EVERY_DAY,
-        WEEKLY_DIGEST_WORKFLOW_KEY: SUNDAY,
-    },
-    BriefingFrequency.WEEKDAYS: {
-        DAILY_BRIEFING_WORKFLOW_KEY: MONDAY_TO_FRIDAY,
-        WEEKLY_DIGEST_WORKFLOW_KEY: SUNDAY,
-    },
-    BriefingFrequency.WEEKLY_ONLY: {WEEKLY_DIGEST_WORKFLOW_KEY: SUNDAY},
-    BriefingFrequency.OFF: {},
-}
+#: The weekdays (Monday 0) each daily-brief setting lands on.
+DAILY_BRIEF_RUN_DAYS: Final[Mapping[DailyBriefDays, frozenset[int]]] = MappingProxyType(
+    {DailyBriefDays.EVERY_DAY: EVERY_DAY, DailyBriefDays.WEEKDAYS: MONDAY_TO_FRIDAY}
+)
+
+
+class BriefChannel(StrEnum):
+    """Where a brief goes beyond in-app, which every brief reaches."""
+
+    EMAIL = "email"
+    #: The user's linked chat app (Telegram, WhatsApp, Discord, Slack, iMessage).
+    CHAT = "chat"
+
 
 # Idle wind-down: consecutive daily runs that found nothing to work on (no goal,
 # no tracked work) before the brief warns plainly, then pauses the whole loop
@@ -459,6 +462,19 @@ BRIEF_EMAIL_SUBJECT_LABELS: Final[dict[BriefingKind, str]] = {
     BriefingKind.WEEKLY: "Weekly digest",
 }
 BRIEF_EMAIL_SUBJECT: Final[str] = "{label}, {day}: {headline}"
+#: The title of a brief's push, in-app notification and chat post: what it is, then its day or week.
+BRIEF_TITLES: Final[dict[BriefingKind, str]] = {
+    BriefingKind.DAILY: "Your daily brief \u00b7 {when}",
+    BriefingKind.WEEKLY: "Your weekly digest \u00b7 {when}",
+}
+#: The greeting every brief's message opens on, by the hour it was written: (from hour, words).
+BRIEF_GREETINGS: Final[tuple[tuple[int, str], ...]] = (
+    (0, "Good morning"),
+    (12, "Good afternoon"),
+    (17, "Good evening"),
+)
+#: The days a weekly digest covers, ending on the Sunday it lands.
+WEEKLY_DIGEST_SPAN_DAYS: Final[int] = 7
 
 # An edition key's length in hex characters: 128 bits, unguessable.
 EDITION_KEY_CHARS: Final[int] = 32

@@ -24,7 +24,6 @@ from pydantic import ValidationError
 import redis
 
 from app.config.settings import settings
-from app.constants.briefing import BriefingFrequency
 from app.constants.chat import ConversationSource
 from app.models.chat_models import SystemPurpose
 from app.workers.config.worker_settings import WorkerSettings
@@ -283,8 +282,8 @@ def build_journeys(transcript: Path) -> list[Journey]:
                     BROWSER,
                     True,
                     (
-                        ("frequency", journeys.BRIEFING_SCHEDULE.frequency.value),
-                        ("hour", journeys.BRIEFING_SCHEDULE.hour),
+                        ("daily_days", journeys.BRIEFING_SCHEDULE.daily.days.value),
+                        ("hour", journeys.BRIEFING_SCHEDULE.daily.hour),
                         ("via", "settings"),
                     ),
                 ),
@@ -311,7 +310,7 @@ def build_journeys(transcript: Path) -> list[Journey]:
                     SettingsBriefingScheduleUpdated.event,
                     BROWSER,
                     True,
-                    (("frequency", BriefingFrequency.OFF.value), ("via", "settings")),
+                    (("daily_enabled", False), ("weekly_enabled", False), ("via", "settings")),
                 ),
             ),
         ),

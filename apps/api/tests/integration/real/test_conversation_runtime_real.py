@@ -141,6 +141,7 @@ from app.models.conversation_screen_models import (
     ScreenInsertFrame,
     ScreenItem,
     ScreenUpdateFrame,
+    WorkflowFiredItem,
     WorkItem,
     WorkStatus,
 )
@@ -230,7 +231,10 @@ from app.services.hil.jev_client import decisions_url
 from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.workflow import thread_reset
-from app.services.workflow.conversation_service import log_playbook_run
+from app.services.workflow.conversation_service import (
+    build_selected_workflow_data,
+    log_playbook_run,
+)
 from app.services.workflow.execution_service import WorkflowFireOverlapped, WorkflowTurnFailed
 from app.services.workflow.playbook import runner as playbook_runner
 from app.services.workflow.playbook.runner import PlaybookNarration
@@ -2391,7 +2395,11 @@ async def test_a_playbook_replay_is_logged_work_whose_finish_carries_its_cards(
     replay.release.set()
     with _replay_seams(rig, replay):
         conversation_id, result = await execute_workflow_as_playbook(
-            workflow, AuthenticatedUser(user_id=rig.user_id), {}, _playbook(rig.user_id)
+            workflow,
+            AuthenticatedUser(user_id=rig.user_id),
+            {},
+            _playbook(rig.user_id),
+            execution_id="exec_replay",
         )
         await log_playbook_run(conversation_id, rig.user_id, workflow, result.text)
     [started] = await rig.of(WorkStarted)
@@ -2409,6 +2417,36 @@ async def test_a_playbook_replay_is_logged_work_whose_finish_carries_its_cards(
     assert running_steps() == ()
 
 
+@pytest.mark.regression
+@pytest.mark.service
+@pytest.mark.usefixtures("tool_registry")
+async def test_a_playbook_replay_leads_with_the_workflow_card_an_agent_run_shows(
+    rig_for: RigFactory,
+) -> None:
+    """The replay's fire is the card above its work, and a card nobody answers: no step runs for it."""
+    model = gated()
+    rig = await rig_for(model)
+    workflow = _workflow(rig.user_id)
+    replay = _GatedReplay()
+    replay.release.set()
+    with _replay_seams(rig, replay):
+        await execute_workflow_as_playbook(
+            workflow,
+            AuthenticatedUser(user_id=rig.user_id),
+            {},
+            _playbook(rig.user_id),
+            execution_id="exec_replay",
+        )
+    await rig.settle()
+
+    screen = project_screen(rig.conversation_id, await rig.entries(), FILE_LINKS)
+    [card] = [item for item in screen if isinstance(item, WorkflowFiredItem)]
+    [work] = [item for item in screen if isinstance(item, WorkItem)]
+    assert card.workflow == build_selected_workflow_data(workflow)
+    assert card.seq < work.seq
+    assert model.prompts == []
+
+
 @pytest.mark.service
 @pytest.mark.usefixtures("tool_registry")
 async def test_a_replay_holds_its_conversation_against_fires_and_a_stop_cancels_it(
@@ -2421,7 +2459,11 @@ async def test_a_replay_holds_its_conversation_against_fires_and_a_stop_cancels_
     with _replay_seams(rig, replay):
         running = asyncio.create_task(
             execute_workflow_as_playbook(
-                workflow, AuthenticatedUser(user_id=rig.user_id), {}, _playbook(rig.user_id)
+                workflow,
+                AuthenticatedUser(user_id=rig.user_id),
+                {},
+                _playbook(rig.user_id),
+                execution_id="exec_replay",
             )
         )
         await replay.entered.wait()
@@ -2446,7 +2488,8 @@ async def test_a_replay_holds_its_conversation_against_fires_and_a_stop_cancels_
         "run_playbook",
         "GMAIL_FETCH_EMAILS",
     ]
-    assert await rig.of(WorkflowFired) == []
+    # Only the replay's own fire: the one refused beside it was never logged.
+    assert [fire.id for fire in await rig.of(WorkflowFired)] == ["workflow:exec_replay:replay"]
 
 
 @dataclass

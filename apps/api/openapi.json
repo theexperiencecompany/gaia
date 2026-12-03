@@ -2759,6 +2759,149 @@
         "title": "BotAuthStatusResponse",
         "type": "object"
       },
+      "BotCardActionOutcome": {
+        "description": "How a tap ended, so the bot can tell the user and update the card.",
+        "enum": [
+          "done",
+          "already_done",
+          "expired",
+          "failed"
+        ],
+        "title": "BotCardActionOutcome",
+        "type": "string"
+      },
+      "BotCardActionRequest": {
+        "description": "A user tapped a button on a bot card; the button carried action_id.",
+        "properties": {
+          "action_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Action Id",
+            "type": "string"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/ConversationSource"
+          },
+          "platform_user_id": {
+            "minLength": 1,
+            "title": "Platform User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "platform_user_id",
+          "action_id"
+        ],
+        "title": "BotCardActionRequest",
+        "type": "object"
+      },
+      "BotCardActionResult": {
+        "description": "What the bot shows after a tap: the outcome, a short user-facing line, and the card to redraw.",
+        "properties": {
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BotCardEntry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/BotCardActionOutcome"
+          }
+        },
+        "required": [
+          "outcome",
+          "message",
+          "card"
+        ],
+        "title": "BotCardActionResult",
+        "type": "object"
+      },
+      "BotCardEntry": {
+        "description": "A single card entry exchanged between a bot follower and the API.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "tool_name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Tool Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_name"
+        ],
+        "title": "BotCardEntry",
+        "type": "object"
+      },
+      "BotCardPrepareRequest": {
+        "description": "Bot request to enrich a card entry with connect links or interactive action tokens.",
+        "properties": {
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "data": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/ConversationSource"
+          },
+          "platform_user_id": {
+            "minLength": 1,
+            "title": "Platform User Id",
+            "type": "string"
+          },
+          "tool_name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Tool Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "platform_user_id",
+          "tool_name"
+        ],
+        "title": "BotCardPrepareRequest",
+        "type": "object"
+      },
+      "BotCardPrepareResponse": {
+        "description": "Prepared card entry ready for a bot renderer.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_name",
+          "data"
+        ],
+        "title": "BotCardPrepareResponse",
+        "type": "object"
+      },
       "BotChatRequest": {
         "description": "Request model for bot chat messages.",
         "properties": {
@@ -3142,6 +3285,15 @@
         ],
         "title": "BriefCard",
         "type": "object"
+      },
+      "BriefChannel": {
+        "description": "Where a brief goes beyond in-app, which every brief reaches.",
+        "enum": [
+          "email",
+          "chat"
+        ],
+        "title": "BriefChannel",
+        "type": "string"
       },
       "BriefDeliveryWorkflow": {
         "description": "A workflow whose results wait for the brief.",
@@ -3587,17 +3739,6 @@
         ],
         "title": "BriefingEvent",
         "type": "object"
-      },
-      "BriefingFrequency": {
-        "description": "How often the user wants briefs: the one setting the briefing workflows follow.",
-        "enum": [
-          "daily",
-          "weekdays",
-          "weekly_only",
-          "off"
-        ],
-        "title": "BriefingFrequency",
-        "type": "string"
       },
       "BriefingItem": {
         "description": "A single line inside a section, optionally bound to a todo.\n\nIt either asks something of the reader (action) or reports where a thing got to\n(outcome), never both, under a short title and at most one detail line.",
@@ -4082,6 +4223,9 @@
       "BriefingScheduleState": {
         "description": "The stored schedule and whether it runs: briefs on a schedule are a Pro feature.",
         "properties": {
+          "daily": {
+            "$ref": "#/components/schemas/DailyBriefSettings"
+          },
           "daily_brief_lands_at": {
             "anyOf": [
               {
@@ -4095,21 +4239,10 @@
             "description": "The local time the daily brief lands, past quiet hours; None without one.",
             "title": "Daily Brief Lands At"
           },
-          "frequency": {
-            "$ref": "#/components/schemas/BriefingFrequency",
-            "default": "daily"
-          },
           "has_daily_brief": {
-            "description": "The schedule's frequency runs a daily brief.",
+            "description": "The schedule runs a daily brief.",
             "title": "Has Daily Brief",
             "type": "boolean"
-          },
-          "hour": {
-            "default": 8,
-            "maximum": 23.0,
-            "minimum": 0.0,
-            "title": "Hour",
-            "type": "integer"
           },
           "next_daily_brief_at": {
             "anyOf": [
@@ -4128,9 +4261,14 @@
             "description": "The schedule sends briefs, but none run: the user is not on Pro.",
             "title": "Paused For Plan",
             "type": "boolean"
+          },
+          "weekly": {
+            "$ref": "#/components/schemas/WeeklyBriefSettings"
           }
         },
         "required": [
+          "daily",
+          "weekly",
           "paused_for_plan",
           "next_daily_brief_at",
           "has_daily_brief",
@@ -4140,18 +4278,13 @@
         "type": "object"
       },
       "BriefingScheduleUpdate": {
-        "description": "A new briefing schedule; turning briefs off also says where brief-delivery workflows go.",
+        "description": "A new briefing schedule, both kinds whole; turning every brief off also says where brief-delivery workflows go.",
         "properties": {
-          "frequency": {
-            "$ref": "#/components/schemas/BriefingFrequency",
-            "default": "daily"
+          "daily": {
+            "$ref": "#/components/schemas/DailyBriefSettings"
           },
-          "hour": {
-            "default": 8,
-            "maximum": 23.0,
-            "minimum": 0.0,
-            "title": "Hour",
-            "type": "integer"
+          "weekly": {
+            "$ref": "#/components/schemas/WeeklyBriefSettings"
           },
           "workflow_deliveries": {
             "additionalProperties": {
@@ -4166,6 +4299,10 @@
             "type": "object"
           }
         },
+        "required": [
+          "daily",
+          "weekly"
+        ],
         "title": "BriefingScheduleUpdate",
         "type": "object"
       },
@@ -4456,7 +4593,7 @@
           "source_browser": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -6409,7 +6546,8 @@
         "enum": [
           "stored",
           "env",
-          "catalog"
+          "catalog",
+          "toolkit_record"
         ],
         "title": "ComposioAuthConfigSource",
         "type": "string"
@@ -6634,10 +6772,11 @@
             "type": "string"
           },
           "origin": {
-            "description": "instance: a toolkit the admin enabled from the catalog",
+            "description": "instance: a toolkit the admin enabled from the catalog; user: a toolkit a user added from chat",
             "enum": [
               "code",
-              "instance"
+              "instance",
+              "user"
             ],
             "title": "Origin",
             "type": "string"
@@ -6785,7 +6924,7 @@
         "description": "A profile the user confirmed; its platform is a slug so onboarding analytics can carry it.",
         "properties": {
           "platform": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Platform",
             "type": "string"
           },
@@ -8332,7 +8471,7 @@
           },
           "product_id": {
             "description": "Product ID to subscribe to",
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Product Id",
             "type": "string"
           },
@@ -8735,6 +8874,49 @@
           "status"
         ],
         "title": "CustomIntegrationConnectionResult",
+        "type": "object"
+      },
+      "DailyBriefDays": {
+        "description": "Which weekdays the daily brief lands on.",
+        "enum": [
+          "every_day",
+          "weekdays"
+        ],
+        "title": "DailyBriefDays",
+        "type": "string"
+      },
+      "DailyBriefSettings": {
+        "description": "The daily brief: whether it runs, on which weekdays, its local hour and its channels.",
+        "properties": {
+          "channels": {
+            "description": "Where the daily brief goes beyond in-app, which it always reaches",
+            "items": {
+              "$ref": "#/components/schemas/BriefChannel"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "days": {
+            "$ref": "#/components/schemas/DailyBriefDays"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "hour": {
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Hour",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "days",
+          "hour",
+          "channels"
+        ],
+        "title": "DailyBriefSettings",
         "type": "object"
       },
       "DailyForecast": {
@@ -12836,6 +13018,13 @@
             "title": "Never Auto Tools",
             "type": "array"
           },
+          "standing_permissions": {
+            "items": {
+              "$ref": "#/components/schemas/StandingPermission"
+            },
+            "title": "Standing Permissions",
+            "type": "array"
+          },
           "tool_overrides": {
             "additionalProperties": {
               "type": "boolean"
@@ -12847,7 +13036,8 @@
         "required": [
           "mode",
           "tool_overrides",
-          "never_auto_tools"
+          "never_auto_tools",
+          "standing_permissions"
         ],
         "title": "HILPreferencesResponse",
         "type": "object"
@@ -13571,7 +13761,8 @@
             "default": "code",
             "enum": [
               "code",
-              "instance"
+              "instance",
+              "user"
             ],
             "title": "Origin",
             "type": "string"
@@ -15652,7 +15843,7 @@
             "type": "string"
           },
           "tool_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Tool Name",
             "type": "string"
           }
@@ -17725,7 +17916,8 @@
             "default": "code",
             "enum": [
               "code",
-              "instance"
+              "instance",
+              "user"
             ],
             "title": "Origin",
             "type": "string"
@@ -20107,6 +20299,15 @@
         ],
         "title": "PeopleSearchDataCard",
         "type": "object"
+      },
+      "PermissionScope": {
+        "description": "Where a standing permission reaches: one task's runs, or every run in GAIA.",
+        "enum": [
+          "task",
+          "app"
+        ],
+        "title": "PermissionScope",
+        "type": "string"
       },
       "PersistedTriageSummary": {
         "description": "``users.onboarding.triage_summary``.\n\nWritten only by the onboarding pipeline's ``_persist_profiles`` and surfaced\nby ``GET /onboarding/personalization``.\n\nEvery field defaults so that *any* subset of keys validates. This subdoc is\nread back from rows written by older versions of the pipeline, and what those\nversions wrote cannot be established from here \u2014 a missing key must degrade to\nan empty value, never turn the whole personalization fetch into a 500. The\ncurrent writer always populates all five, so the defaults only apply on read.",
@@ -24302,7 +24503,7 @@
             "type": "object"
           },
           "tool_name": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Tool Name",
             "type": "string"
           }
@@ -24438,6 +24639,7 @@
         "enum": [
           "failed",
           "budget",
+          "learn_deferred",
           "backoff",
           "source_failed",
           "no_read_only_tools",
@@ -25268,7 +25470,7 @@
             "type": "string"
           },
           "id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Id",
             "type": "string"
           },
@@ -25312,7 +25514,7 @@
             "type": "string"
           },
           "id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Id",
             "type": "string"
           },
@@ -25373,7 +25575,7 @@
           "client": {
             "maxLength": 20,
             "minLength": 1,
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Client",
             "type": "string"
           },
@@ -25399,7 +25601,7 @@
           "platform": {
             "maxLength": 60,
             "minLength": 1,
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Platform",
             "type": "string"
           }
@@ -25618,7 +25820,7 @@
           "selected_tool": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -25645,7 +25847,7 @@
           "tool_category": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -26571,6 +26773,69 @@
           "profiles"
         ],
         "title": "SocialProfilesConfirmRequest",
+        "type": "object"
+      },
+      "StandingPermission": {
+        "description": "A permission the user granted, on an approval card, to run calls without asking.\n\nTASK reaches only runs of todo_id; APP reaches every run. It names one tool or one\nintegration. grant is the user's words, the only text the judge reads to match a call.",
+        "properties": {
+          "grant": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Grant",
+            "type": "string"
+          },
+          "granted_at": {
+            "format": "date-time",
+            "title": "Granted At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "integration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Integration"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/PermissionScope"
+          },
+          "todo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "grant"
+        ],
+        "title": "StandingPermission",
         "type": "object"
       },
       "StarConversationResponse": {
@@ -29572,11 +29837,12 @@
         "type": "object"
       },
       "TodoWakeKind": {
-        "description": "What woke a tracked todo's run: its schedule, a watched event, or an approval it waited on.",
+        "description": "What woke a tracked todo's run: its schedule, a watched event, an approval, or a watch ending unmet.",
         "enum": [
           "schedule",
           "trigger",
-          "approval"
+          "approval",
+          "watch_expired"
         ],
         "title": "TodoWakeKind",
         "type": "string"
@@ -30924,6 +31190,26 @@
             "title": "Created At",
             "type": "string"
           },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the subscription ends, in UTC; None for never",
+            "title": "Expires At"
+          },
+          "fire_count": {
+            "default": 0,
+            "description": "Fires so far; written only by the atomic fire claim",
+            "minimum": 0.0,
+            "title": "Fire Count",
+            "type": "integer"
+          },
           "gate": {
             "anyOf": [
               {
@@ -30959,6 +31245,19 @@
             "default": "all",
             "description": "Whether all conditions must hold (AND) or any one (OR)"
           },
+          "max_fires": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The subscription ends after this many fires; None for no limit",
+            "title": "Max Fires"
+          },
           "resolution": {
             "$ref": "#/components/schemas/SubscriptionResolution"
           },
@@ -30990,6 +31289,9 @@
           "trigger_data",
           "gate",
           "status",
+          "max_fires",
+          "expires_at",
+          "fire_count",
           "created_at"
         ],
         "title": "TriggerSubscriptionView",
@@ -32127,7 +32429,7 @@
         "properties": {
           "voice_id": {
             "description": "Catalog voice id to use for voice mode",
-            "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Voice Id",
             "type": "string"
           }
@@ -32601,7 +32903,7 @@
           "posthog_session_id": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -32671,7 +32973,7 @@
           "selected_tool": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -32710,7 +33012,7 @@
           "tool_category": {
             "anyOf": [
               {
-                "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
                 "type": "string"
               },
               {
@@ -33480,6 +33782,29 @@
           "query"
         ],
         "title": "WebSearchResult",
+        "type": "object"
+      },
+      "WeeklyBriefSettings": {
+        "description": "The Sunday weekly digest: whether it runs and its channels.",
+        "properties": {
+          "channels": {
+            "description": "Where the weekly digest goes beyond in-app, which it always reaches",
+            "items": {
+              "$ref": "#/components/schemas/BriefChannel"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "channels"
+        ],
+        "title": "WeeklyBriefSettings",
         "type": "object"
       },
       "WorkCancelled": {
@@ -35311,7 +35636,7 @@
             "name": "tool_name",
             "required": true,
             "schema": {
-              "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
               "title": "Tool Name",
               "type": "string"
             }
@@ -36113,6 +36438,130 @@
           }
         },
         "summary": "Check Auth Status",
+        "tags": [
+          "Bot"
+        ]
+      }
+    },
+    "/api/v1/bot/card-action": {
+      "post": {
+        "description": "Execute an interactive button action from a bot card for the linked user.",
+        "operationId": "bot_card_action_route",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BotCardActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotCardActionResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Perform Bot Card Action",
+        "tags": [
+          "Bot"
+        ]
+      }
+    },
+    "/api/v1/bot/cards/prepare": {
+      "post": {
+        "description": "Enrich one card entry with login-free connect links or interactive button action ids.",
+        "operationId": "bot_prepare_card_route",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BotCardPrepareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotCardPrepareResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Prepare Bot Card",
         "tags": [
           "Bot"
         ]
@@ -37373,7 +37822,7 @@
     },
     "/api/v1/briefings/schedule": {
       "get": {
-        "description": "How often the user's briefs come, the daily brief's hour on their clock, and whether they run.",
+        "description": "The user's daily brief and weekly digest settings, the daily brief's landing time, and whether they run.",
         "operationId": "briefings_read_briefing_schedule",
         "responses": {
           "200": {
@@ -56605,7 +57054,7 @@
             "name": "voice_id",
             "required": true,
             "schema": {
-              "pattern": "^[A-Za-z0-9_.:/#+~\\-]{1,256}$",
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
               "title": "Voice Id",
               "type": "string"
             }

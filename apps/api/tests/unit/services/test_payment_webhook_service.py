@@ -959,7 +959,7 @@ class TestHandleSubscriptionRenewed:
 
         result = await webhook_service.process_webhook(event_data, "wh_renew_002")
 
-        assert result.status == "failed"
+        assert result.status == "deferred"
         mock_track_subscription.assert_not_called()
 
     async def test_tracks_renewal_analytics(
@@ -1489,7 +1489,8 @@ class TestAFailedHandlerReleasesItsClaim:
             "subscription.plan_changed",
         ],
     )
-    async def test_a_state_change_with_no_local_row_hands_the_claim_back(
+    @pytest.mark.regression
+    async def test_a_state_change_before_its_activation_is_deferred_not_failed(
         self,
         event_type: str,
         webhook_service,
@@ -1498,7 +1499,7 @@ class TestAFailedHandlerReleasesItsClaim:
         mock_deactivate_workflows,
         webhook_side_effects_stubbed,
     ):
-        """Asserted down to every field of both wide-event error entries — a status-only check would miss mutants blanking the reason, dropping subscription_id, or rewriting the message."""
+        """Sentry GAIA-BACKEND-44T/44V: Dodo sends subscription.renewed ~270ms before subscription.active; asking for the redelivery is the plan, not an error."""
         webhook_id = f"wh_{event_type}_unmatched"
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
         event_data = _make_webhook_event(event_type, SUBSCRIPTION_DATA_PAYLOAD)
@@ -1507,23 +1508,20 @@ class TestAFailedHandlerReleasesItsClaim:
         async with captured_wide_event() as wide:
             result = await webhook_service.process_webhook(event_data, webhook_id)
 
-        assert result.status == "failed"
+        assert result.status == "deferred"
         assert result.event_type == event_type
-        assert result.message == "Subscription not found"
+        assert result.message == "Subscription not activated yet"
         assert result.subscription_id == SUBSCRIPTION_DATA_PAYLOAD["subscription_id"]
-        assert wide["errors"] == [
+        assert "errors" not in wide
+        assert wide["warnings"] == [
             {
-                "msg": f"{LogTag.PAYMENT} No local subscription matched the Dodo id",
-                "event_kind": event_type.removeprefix("subscription."),
-                "subscription_id": SUBSCRIPTION_DATA_PAYLOAD["subscription_id"],
-            },
-            {
-                "msg": f"{LogTag.PAYMENT} Webhook handler did not complete; releasing the claim",
+                "msg": f"{LogTag.PAYMENT} Webhook arrived before its subscription was activated; releasing the claim for Dodo's redelivery",
                 "webhook_id": webhook_id,
                 "event_type": event_type,
-                "failure_reason": "Subscription not found",
             },
         ]
+        assert wide["payment"]["subscription_outcome"] == "no_row"
+        assert wide["payment"]["subscription_id"] == SUBSCRIPTION_DATA_PAYLOAD["subscription_id"]
         mock_processed_webhook_repository.release.assert_awaited_once_with(webhook_id)
         mock_processed_webhook_repository.record_outcome.assert_not_awaited()
         mock_deactivate_workflows.assert_not_awaited()
@@ -1674,8 +1672,7 @@ class TestAPermanentFailureIsAbandonedNotRetried:
 
         result = await webhook_service.process_webhook(event_data, "wh_renew_young")
 
-        assert result.status == "failed"
-        assert result.message == "Subscription not found"
+        assert result.status == "deferred"
         mock_processed_webhook_repository.release.assert_awaited_once_with("wh_renew_young")
 
     async def test_an_event_exactly_at_the_wait_limit_is_still_retried(
@@ -1694,7 +1691,7 @@ class TestAPermanentFailureIsAbandonedNotRetried:
             frozen.now.return_value = now
             result = await webhook_service.process_webhook(event_data, "wh_renew_edge")
 
-        assert result.status == "failed"
+        assert result.status == "deferred"
 
     async def test_a_lifecycle_event_older_than_an_hour_with_no_row_is_abandoned(
         self,
@@ -1713,11 +1710,6 @@ class TestAPermanentFailureIsAbandonedNotRetried:
         assert result.message == "Subscription not found"
         mock_processed_webhook_repository.release.assert_awaited_once_with("wh_renew_old")
         assert wide["errors"] == [
-            {
-                "msg": f"{LogTag.PAYMENT} No local subscription matched the Dodo id",
-                "event_kind": "renewed",
-                "subscription_id": SUBSCRIPTION_DATA_PAYLOAD["subscription_id"],
-            },
             {
                 "msg": f"{LogTag.PAYMENT} Webhook abandoned; releasing the claim for manual redelivery",
                 "webhook_id": "wh_renew_old",

@@ -21,7 +21,7 @@ class LLMProviderName(StrEnum):
     # OLLAMA_BASE_URL picks the endpoint at load time; nothing keys off the name
     # beyond registration.
     OLLAMA = "ollama"
-    # Workers AI's OpenAI-compatible API. Configured, it serves every role ahead of the rest.
+    # Workers AI's OpenAI-compatible API. Takes every role only when listed in OVERRIDE_PROVIDERS.
     CLOUDFLARE = "cloudflare"
 
 
@@ -38,6 +38,15 @@ class LLMProviderKey(StrEnum):
     OPENAI = "openai_llm"
     OLLAMA = "ollama_llm"
     CLOUDFLARE = "cloudflare_llm"
+
+
+class BackgroundCostChannel(StrEnum):
+    """The channel a metered call books under when no user surface started it (resolve_channel)."""
+
+    WORKFLOW = "workflow"
+    #: A tracked todo GAIA works on by itself, in the todo's own chat.
+    TODO = "todo"
+    SYSTEM = "system"
 
 
 class ModelUse(StrEnum):
@@ -122,6 +131,7 @@ class LaneConfig(TypedDict):
     model: str | None
     reasoning: OpenRouterReasoning | None
     provider_pin: OpenRouterModelKwargs | None
+    # Derived from model on every read; still written so an older worker can read the lane.
     max_input_tokens: int
 
 
@@ -138,6 +148,7 @@ LANE_FIELD_ID = "lane"
 
 GEMINI_PROVIDER = "gemini"
 OPENROUTER_PROVIDER = "openrouter"
+OPENAI_PROVIDER = "openai"
 
 DEFAULT_LLM_PROVIDER = OPENROUTER_PROVIDER
 
@@ -145,6 +156,10 @@ DEFAULT_LLM_PROVIDER = OPENROUTER_PROVIDER
 # call ("Baidu", "StreamLake", ...), unlike model_provider (LangChain-owned,
 # stamped with the aggregator's own name). Set by openrouter_provider_name_patch.
 PROVIDER_NAME_METADATA_KEY = "provider_name"
+# Whether an OpenRouter call ran on our own provider key (BYOK): then its cost is only
+# OpenRouter's fee and the upstream bills cost_details.upstream_inference_cost. The usage
+# key, and the response_metadata key openrouter_provider_name_patch copies it to.
+OPENROUTER_BYOK_KEY = "is_byok"
 # The response_metadata flag on the reply the budget wall writes in place of a
 # model call; the accounting middleware meters nothing for a reply carrying it.
 BUDGET_STOP_METADATA_KEY = "budget_stop"
@@ -292,8 +307,8 @@ LLM_CHUNK_IDLE_DEADLINE_SECONDS = 60
 DEFAULT_LLM_TEMPERATURE = 0.1
 
 # Context window of the default model, in input tokens; update whenever
-# DEFAULT_MODEL_NAME changes. Middleware built at graph-build time keeps
-# fractional triggers denominated in THIS window even under a different model.
+# DEFAULT_MODEL_NAME changes. Summarization and compaction measure a run against
+# it capped at the run's model price tier (model_pricing.input_token_budget).
 DEFAULT_MAX_TOKENS = 1_000_000
 # Changing the default model is high blast radius: update DEFAULT_MAX_TOKENS
 # (else fractional-token middleware fails to build) and add a MODEL_PRICING entry.
@@ -350,8 +365,15 @@ OLLAMA_DEFAULT_MODEL_NAME = "llama3.2"
 OLLAMA_PLACEHOLDER_API_KEY = "ollama"  # pragma: allowlist secret
 
 # Image generation outside production, on the operator's OpenAI key. Production
-# runs GAIA's own hosted generator instead (HOSTED_IMAGE_GENERATION_URL).
-OPENAI_IMAGE_MODEL_NAME = "gpt-image-1"
+# runs GAIA's own hosted generator instead (HOSTED_IMAGE_GENERATION_URL). OpenAI
+# shuts gpt-image-2 down 2027-02-10 (successor: gpt-image-2.6-sunburst / -flare).
+OPENAI_IMAGE_MODEL_NAME = "gpt-image-2"
+# The ledger label an image generation books under (AIFeature.IMAGE_GENERATION).
+IMAGE_GENERATION_LABEL = "image_generation"
+# Voice-note transcription on the operator's OpenAI key; billed by the second of audio.
+WHISPER_MODEL_NAME: Final = "whisper-1"
+# The ledger label a transcription books under (AIFeature.VOICE_TRANSCRIPTION).
+AUDIO_TRANSCRIPTION_LABEL = "audio_transcription"
 OPENAI_IMAGE_SIZE: Final = "1024x1024"
 HOSTED_IMAGE_GENERATION_URL = "https://generateimage.aryanranderiya1478.workers.dev/"
 IMAGE_GENERATION_TIMEOUT_SECONDS = 1000
@@ -369,6 +391,11 @@ COMMS_MODEL_NAME = "gpt-5.6-luna"
 # Chat completions reject function tools with any other effort, and comms always binds tools.
 COMMS_REASONING_EFFORT = "none"
 OPENAI_MAX_OUTPUT_TOKENS = 16_000
+# The executor's and subagents' model, direct on OpenAI; OpenRouter's DEFAULT_MODEL_NAME is
+# the same model, so their fallback behaves alike.
+OPENAI_AGENT_MODEL_NAME: Final = "gpt-6-luna"
+# Reasoning tokens count against this cap; matches the OpenRouter agent cap.
+OPENAI_AGENT_MAX_OUTPUT_TOKENS = 64_000
 # create_artifact's own lane, direct to OpenAI: no reasoning keeps the first component on
 # screen in about 2.6 s (prototype bench, .agents/plans/artifacts-openui.md).
 ARTIFACT_MODEL_NAME: Final = "gpt-6-luna"
@@ -379,8 +406,8 @@ OPENAI_PROMPT_CACHE_KEY_MAX_CHARS = 64
 # Per-plan model policy (hardcoded; not user-selectable). Both tiers run the SAME
 # model today, so the pro monthly-budget degrade in resolve_lane has nothing to
 # degrade to — kept so re-pointing PAID_MODEL_NAME makes that guard bite again.
-PAID_MODEL_PROVIDER = OPENROUTER_PROVIDER
-PAID_MODEL_NAME = DEFAULT_MODEL_NAME
+PAID_MODEL_PROVIDER = OPENAI_PROVIDER
+PAID_MODEL_NAME = OPENAI_AGENT_MODEL_NAME
 
 #: Cloudflare Workers AI. The 1M-token window equals DEFAULT_MAX_TOKENS; the model takes
 #: images, tools and reasoning_effort none|low|high|max (developers.cloudflare.com/workers-ai).
@@ -414,9 +441,9 @@ OPENROUTER_MAX_OUTPUT_TOKENS = 64_000
 # reservation; 8k is ~10x the largest observed helper output.
 HELPER_MAX_OUTPUT_TOKENS = 8_000
 
-# Default reasoning effort for OpenRouter thinking models (executor + subagents),
-# passed to ChatOpenRouter's native `reasoning` field.
-OPENROUTER_REASONING: OpenRouterReasoning = {"effort": "medium"}
+# Default reasoning effort for the executor and subagents, passed to the native
+# `reasoning` field of ChatOpenAIDirect and ChatOpenRouter.
+AGENT_REASONING: OpenRouterReasoning = {"effort": "medium"}
 # Its own constant so raising it doesn't move the executor's default. It sat at
 # "low" while free comms inherited "medium" — a paying user's agent thought LESS
 # than a free user's; paid comms must never be thinner than free.

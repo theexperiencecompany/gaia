@@ -1,7 +1,11 @@
 "use client";
 
 import type { BriefFreeDelivery } from "@gaia/shared";
-import type { BriefingScheduleState } from "@gaia/shared/types";
+import type {
+  BriefingScheduleState,
+  DailyBriefSettings,
+  WeeklyBriefSettings,
+} from "@gaia/shared/api/generated";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -13,9 +17,11 @@ import {
 } from "@/features/briefing";
 import { toast } from "@/lib/toast";
 
-type ScheduleChange = Partial<
-  Pick<BriefingScheduleState, "frequency" | "hour">
->;
+/** A change to one or both kinds of brief; whatever is left out stays as stored. */
+export interface ScheduleChange {
+  daily?: Partial<DailyBriefSettings>;
+  weekly?: Partial<WeeklyBriefSettings>;
+}
 
 interface ScheduleSave {
   next: BriefingScheduleState;
@@ -30,21 +36,38 @@ interface UseBriefingScheduleSettings {
   refetch: () => void;
   saving: boolean;
   update: (change: ScheduleChange) => void;
-  /** Set while turning briefs off waits on a new delivery for each brief workflow. */
+  /** Set while turning the last brief off waits on a new delivery for each brief workflow. */
   briefsOffBlock: BriefsOffBlock | null;
-  /** Turn briefs off, moving each brief workflow to its chosen delivery. */
+  /** Turn both briefs off, moving each brief workflow to its chosen delivery. */
   turnOff: (deliveries: Record<string, BriefFreeDelivery>) => void;
-  /** Drop the refused "off" and keep the schedule as stored. */
+  /** Drop the refused change and keep the schedule as stored. */
   keepBriefs: () => void;
 }
 
 const SAVE_FAILED = "Couldn't save your briefing schedule.";
 
+function withChange(
+  schedule: BriefingScheduleState,
+  change: ScheduleChange,
+): BriefingScheduleState {
+  return {
+    ...schedule,
+    daily: { ...schedule.daily, ...change.daily },
+    weekly: { ...schedule.weekly, ...change.weekly },
+  };
+}
+
+function sameSettings(a: BriefingScheduleState, b: BriefingScheduleState) {
+  return (
+    JSON.stringify([a.daily, a.weekly]) === JSON.stringify([b.daily, b.weekly])
+  );
+}
+
 /**
- * Owns the user's briefing schedule: how often briefs come and the daily
- * brief's hour, saved on every change and rolled back on failure. Turning
- * briefs off while workflows deliver to the brief is refused by the API; the
- * refusal is kept as briefsOffBlock until those workflows get a new delivery.
+ * Owns the user's daily and weekly brief settings, saved whole on every change
+ * and rolled back on failure. Turning the last brief off while workflows deliver
+ * to the brief is refused by the API; the refusal is kept as briefsOffBlock
+ * until those workflows get a new delivery.
  */
 export function useBriefingScheduleSettings(): UseBriefingScheduleSettings {
   const qc = useQueryClient();
@@ -56,8 +79,8 @@ export function useBriefingScheduleSettings(): UseBriefingScheduleSettings {
   const mutation = useMutation({
     mutationFn: ({ next, deliveries }: ScheduleSave) =>
       briefingApi.updateSchedule({
-        frequency: next.frequency,
-        hour: next.hour,
+        daily: next.daily,
+        weekly: next.weekly,
         workflow_deliveries: deliveries,
       }),
     onMutate: async ({ next }) => {
@@ -87,15 +110,19 @@ export function useBriefingScheduleSettings(): UseBriefingScheduleSettings {
     saving: mutation.isPending,
     update: (change) => {
       if (!schedule) return;
-      const next = { ...schedule, ...change };
-      if (next.frequency === schedule.frequency && next.hour === schedule.hour)
-        return;
-      mutation.mutate({ next });
+      const next = withChange(schedule, change);
+      if (!sameSettings(next, schedule)) mutation.mutate({ next });
     },
     briefsOffBlock,
     turnOff: (deliveries) => {
       if (!schedule) return;
-      mutation.mutate({ next: { ...schedule, frequency: "off" }, deliveries });
+      mutation.mutate({
+        next: withChange(schedule, {
+          daily: { enabled: false },
+          weekly: { enabled: false },
+        }),
+        deliveries,
+      });
     },
     keepBriefs: () => setBriefsOffBlock(null),
   };

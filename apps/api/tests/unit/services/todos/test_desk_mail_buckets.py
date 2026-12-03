@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
+from email.utils import parseaddr
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -11,6 +12,7 @@ import httpx
 import pytest
 import time_machine
 
+from app.config.settings import settings
 from app.constants.desk_buckets import JUDGMENT_QUESTIONS, DeskBucket, Judgment
 from app.constants.trigger_gates import (
     GateOwner,
@@ -61,6 +63,7 @@ def _view(n: int, subject: str) -> GmailMessageView:
         attachments=[],
         labels=["INBOX"],
         cc="",
+        bcc="",
     )
 
 
@@ -138,6 +141,7 @@ async def test_jev_is_asked_the_judgments_about_the_email_and_its_thread(
         Judgment.OFFICIAL,
         Judgment.RELEVANT,
         Judgment.BULK,
+        Judgment.NAMES_DEADLINE_OR_PERSON,
     ]
     assert sent["questions"] == {
         judgment.value: {
@@ -345,8 +349,12 @@ async def test_mail_outside_a_desk_is_returned_unasked(
         ({"is_person": 0.95, "asks_user": 0.05}, DeskBucket.FYI),
         ({"asks_user": 0.3}, None),
         ({"reports_issue": 0.7}, None),
-        ({"reports_issue": 0.71}, DeskBucket.ACT),
-        ({"official": 0.71}, DeskBucket.ACT),
+        ({"reports_issue": 0.71}, DeskBucket.FYI),
+        ({"reports_issue": 0.71, "asks_user": 0.71, "deadline_or_person": 0.71}, DeskBucket.ACT),
+        ({"reports_issue": 0.71, "asks_user": 0.71, "deadline_or_person": 0.5}, None),
+        ({"reports_issue": 0.71, "is_person": 0.3}, DeskBucket.ACT),
+        ({"official": 0.71}, DeskBucket.FYI),
+        ({"official": 0.71, "asks_user": 0.71, "deadline_or_person": 0.71}, DeskBucket.ACT),
         ({"official": 0.3}, None),
         ({"bulk": 0.71, "asks_user": 0.9}, DeskBucket.JUNK),
         ({"bulk": 0.71, "asks_user": 0.9, "relevant": 0.71}, DeskBucket.FYI),
@@ -363,8 +371,12 @@ async def test_mail_outside_a_desk_is_returned_unasked(
         "a-person-asking-nothing",
         "an-unsure-ask",
         "an-issue-at-the-yes-line",
-        "an-issue-over-it",
-        "an-official-notice",
+        "an-automated-issue-asking-nothing-by-a-deadline",
+        "an-automated-issue-asking-by-a-deadline",
+        "an-automated-issue-with-an-unsure-deadline",
+        "an-issue-a-maybe-person-reports",
+        "an-official-notice-asking-nothing-by-a-deadline",
+        "an-official-notice-asking-by-a-deadline",
         "an-unsure-official-notice",
         "bulk-noise-asking-something",
         "relevant-bulk-noise",
@@ -438,3 +450,29 @@ async def test_an_answer_slower_than_the_budget_leaves_the_mail_unbucketed(
 
     assert view.bucket is None
     assert log.warning.call_args.kwargs["reason"] == "jev_timeout"
+
+
+@pytest.mark.regression
+async def test_gaias_own_brief_email_is_junk_and_jev_is_never_asked(seams: SimpleNamespace) -> None:
+    """Regression: GAIA's own "daily brief" email became a todo on the user's list."""
+    seams.jev.mock(return_value=_verdict("act"))
+    own = _view(0, "Daily brief, Mon Nov 30: The deck, then Sequoia").model_copy(
+        update={"sender": settings.EMAIL_FROM, "from_address": parseaddr(settings.EMAIL_FROM)[1]}
+    )
+
+    (view,) = await desk_bucketed_views(USER_ID, DESK_ID, [own])
+
+    assert view.bucket is DeskBucket.JUNK
+    assert seams.jev.call_count == 0
+
+
+@pytest.mark.regression
+async def test_an_automated_security_alert_naming_no_deadline_is_a_briefing_line(
+    seams: SimpleNamespace,
+) -> None:
+    """Regression: a WorkOS Radar alert became a todo on the user's list."""
+    seams.jev.mock(return_value=_verdict("act", deadline_or_person=0.05))
+
+    (view,) = await desk_bucketed_views(USER_ID, DESK_ID, [_view(0, "Radar: suspicious sign-in")])
+
+    assert view.bucket is DeskBucket.FYI

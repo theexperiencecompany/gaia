@@ -11,13 +11,17 @@ from app.db.repositories.signal_memory import signal_memory_repository
 from app.models.scout_models import (
     PeopleRole,
     RememberedSignal,
+    ScoutOutcome,
+    ScoutResult,
     Signal,
     SignalImportance,
     SignalMemoryDocument,
 )
+from app.models.user_models import UserDocument
 from app.services.briefing.candidates.app_signals import app_signal_candidates
 from app.services.briefing.clock import UserClock
 from app.services.briefing.fact_pool.render import item_line
+from app.services.briefing.scouts import service as scout_service
 from app.services.briefing.scouts.facts import memory_note
 from app.services.briefing.scouts.memory import remember
 
@@ -248,3 +252,38 @@ class TestWhatIsNew:
         assert memory_note(remembered, CLOCK) == (
             "first seen yesterday, never mentioned, created 2026-10-14 (8 days ago)"
         )
+
+
+@pytest.mark.regression
+@pytest.mark.usefixtures("fake_redis")
+async def test_the_rows_a_first_learn_reads_are_its_baseline_and_a_replays_are_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: a first learn's 33h-old Slack alert led the brief as news."""
+    results = [
+        ScoutResult(
+            integration_id="slack",
+            app="Slack",
+            outcome=ScoutOutcome.LEARNED,
+            signals=[_signal("old", app="Slack")],
+        ),
+        ScoutResult(
+            integration_id="linear",
+            app="Linear",
+            outcome=ScoutOutcome.REPLAYED,
+            signals=[_signal("ENG-1")],
+        ),
+    ]
+    monkeypatch.setattr(scout_service, "run_scouts", AsyncMock(return_value=results))
+    monkeypatch.setattr(
+        scout_service,
+        "remember",
+        AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
+    )
+
+    signals = await scout_service.scout_signals(UserDocument(id=USER_ID), NOW)
+
+    assert [(r.signal.external_id, r.baseline) for r in signals.remembered] == [
+        ("old", True),
+        ("ENG-1", False),
+    ]

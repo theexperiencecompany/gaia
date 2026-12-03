@@ -3,9 +3,9 @@
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.constants.hil import ApprovalDecision
+from app.constants.hil import STANDING_PERMISSION_MAX_CHARS, ApprovalDecision, PermissionScope
 from app.models.document_models import MongoDocument
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
@@ -15,6 +15,30 @@ HILMode = Literal["always_allow", "always_ask", "auto"]
 # once: this call only. always_tool: also set a "never ask" override for the tool.
 ApprovalScope = Literal["once", "always_tool"]
 HIL_DEFAULT_MODE: HILMode = "auto"
+
+
+class StandingPermission(BaseModel):
+    """A permission the user granted, on an approval card, to run calls without asking.
+
+    TASK reaches only runs of todo_id; APP reaches every run. It names one tool or one
+    integration. grant is the user's words, the only text the judge reads to match a call.
+    """
+
+    id: str
+    scope: PermissionScope
+    todo_id: str | None = None
+    integration: str | None = None
+    tool: str | None = None
+    grant: str = Field(min_length=1, max_length=STANDING_PERMISSION_MAX_CHARS)
+    granted_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @model_validator(mode="after")
+    def _reaches_one_place(self) -> "StandingPermission":
+        if (self.scope is PermissionScope.TASK) != bool(self.todo_id):
+            raise ValueError("a task permission names its todo, and only a task permission does")
+        if (self.integration is None) == (self.tool is None):
+            raise ValueError("a permission names exactly one of integration or tool")
+        return self
 
 
 class HILPreferences(BaseModel):
@@ -30,6 +54,8 @@ class HILPreferences(BaseModel):
     # Auto mode declines to judge these tools — they always get a card. The
     # deny-rule half of deny > ask > allow: explicit, per-user, no inference.
     never_auto_tools: list[str] = Field(default_factory=list)
+    # The only standing words that can let a call run unasked; see StandingPermission.
+    standing_permissions: list[StandingPermission] = Field(default_factory=list)
 
 
 class HILToolRiskRecord(MongoDocument):
@@ -133,6 +159,9 @@ class ApprovalProposal(BaseModel):
     owner_run_type: str = ""
     owner_id: str = ""
     proposing_run_id: str | None = None
+    # Hash of the shown draft fields when GMAIL_SEND_DRAFT was read at ask time;
+    # verified again at redeem so edits after approval cannot slip through.
+    approved_draft_digest: str | None = None
     # The logged live work the approval holds; its request and every ending are log entries.
     # None only on rows registered before every run was logged work.
     task_id: str | None = None

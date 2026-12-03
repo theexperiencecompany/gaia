@@ -161,7 +161,7 @@ async def test_gate_threads_never_auto_prefs_into_the_judge() -> None:
             new=AsyncMock(return_value=IntentDecision(outcome="ask", reason="x")),
         ) as judge,
     ):
-        await gate._judge(request, context, unpack_tool_call(request), "s")
+        await gate._judge(request, context, unpack_tool_call(request), "s", None)
     assert judge.await_args.args[0].never_auto is True
 
 
@@ -182,7 +182,7 @@ async def _never_auto_for(request: ToolCallRequest, never_auto_tools: list[str])
             new=AsyncMock(return_value=IntentDecision(outcome="ask", reason="x")),
         ) as judge,
     ):
-        await gate._judge(request, context, unpack_tool_call(request), "s")
+        await gate._judge(request, context, unpack_tool_call(request), "s", None)
     return bool(judge.await_args.args[0].never_auto)
 
 
@@ -258,6 +258,12 @@ async def test_a_forbidden_verdict_asks_the_user_instead_of_refusing() -> None:
         patch("app.services.hil.gate.announce_approval", new=AsyncMock()),
         patch("app.services.hil.gate.asks_every_time", new=MagicMock(return_value=False)),
         patch("app.services.hil.gate.record_approval_requested", new=AsyncMock()) as requested,
+        # create=True: the regression-proof lane runs this on master, before the seam exists.
+        patch(
+            "app.services.hil.gate.get_account_record",
+            new=AsyncMock(return_value=None),
+            create=True,
+        ),
     ):
         result = await gate.decide_tool_call(_auto_request())
 
@@ -310,6 +316,12 @@ async def test_ask_carries_auto_mode_reason_to_card_and_model() -> None:
         patch("app.services.hil.gate.announce_approval", new=AsyncMock()),
         patch("app.services.hil.gate.asks_every_time", new=MagicMock(return_value=False)),
         patch("app.services.hil.gate.record_approval_requested", new=AsyncMock()) as requested,
+        # create=True: the regression-proof lane runs this on master, before the seam exists.
+        patch(
+            "app.services.hil.gate.get_account_record",
+            new=AsyncMock(return_value=None),
+            create=True,
+        ),
     ):
         result = await gate.decide_tool_call(_auto_request())
 

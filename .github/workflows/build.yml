@@ -107,6 +107,11 @@ on:
 # Deploys queue one behind another and never cancel. A build phase takes a group
 # of its own: a group keeps one pending entry, so an older run's deploy phase
 # joining it cancelled the newer run's waiting build (run 45297800153).
+# Every x64 job here, the master web bundle build, detect on a master push and
+# both production deploys run on vars.CI_DEPLOY_RUNNER (a Blacksmith label), so a
+# deploy never queues behind PR work for GitHub's 20 hosted slots: in Nov 2026
+# that wait was ~30 of a 51-min merge-to-prod. Unset it to fall back to
+# ubuntu-24.04 in one step (e.g. if Blacksmith stops serving jobs).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}${{ inputs.phase == 'build' && format('-build-{0}', github.run_id) || '' }}
   cancel-in-progress: false
@@ -117,7 +122,7 @@ jobs:
   # phase consumes the build phase's outputs via inputs).
   affected:
     if: inputs.phase != 'deploy'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -156,6 +161,11 @@ jobs:
         uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
         with:
           main-branch-name: master
+
+      # A superseded deploy skips green; base no later than what last shipped.
+      - name: Widen the base to the last shipped commit
+        if: github.ref == 'refs/heads/master'
+        run: bash scripts/ci/changes.sh shipped-base
 
       - name: Setup Node.js + pnpm
         uses: ./.github/actions/setup-node-pnpm
@@ -227,7 +237,7 @@ jobs:
 
   docker-release:
     needs: [affected]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       contents: write
@@ -428,7 +438,7 @@ jobs:
   docker-api-manifest:
     needs: [docker-release, docker-api-arm64]
     if: ${{ !cancelled() && needs.docker-release.outputs.apps_tag != '' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       packages: write
@@ -458,9 +468,9 @@ jobs:
           docker buildx imagetools create -t "$IMAGE:$APPS_TAG" -t "$IMAGE:$COMMIT_SHA" "$IMAGE:$APPS_TAG" "$IMAGE@$ARM64_DIGEST"
           docker buildx imagetools inspect "$IMAGE:$APPS_TAG"
 
-  # gaia-fortress on a dispatch (fortress-image.yml). ci.yml's build phase skips
-  # it and calls fortress-image.yml itself as a leaf, because trigger-build
-  # awaits this whole workflow and a slow Fortress build would hold the deploy.
+  # gaia-fortress on a dispatch (fortress-image.yml), awaited by deployment-plan.
+  # ci.yml's build phase skips it and calls fortress-image.yml itself, and its
+  # trigger-build needs that call.
   docker-api-fortress:
     needs: [docker-release]
     if: ${{ !cancelled() && inputs.phase != 'build' && needs.docker-release.outputs.apps_tag != '' }}
@@ -514,7 +524,7 @@ jobs:
   docker-bots-manifest:
     needs: [affected, docker-release, docker-bots-arm64]
     if: ${{ !cancelled() && needs.affected.outputs.cli_release == 'true' && needs.docker-release.outputs.bots_tag != '' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -615,7 +625,7 @@ jobs:
   # Tags the multi-platform gaia-web index from both platform digests.
   docker-web:
     needs: [docker-web-build]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       packages: write
@@ -685,7 +695,7 @@ jobs:
   # gaia-grafana:latest.
   docker-grafana:
     if: inputs.phase != 'deploy'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -769,9 +779,9 @@ jobs:
     # Never in phase=build: that invocation runs BEFORE the quality gate, and
     # its GATE_RESULT would fall through to the legacy 'success' default —
     # planning there would deploy ungated code in parallel with the gate.
-    needs: [docker-release, docker-api-manifest, docker-grafana]
+    needs: [docker-release, docker-api-manifest, docker-api-fortress, docker-grafana]
     if: always() && inputs.phase != 'build'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
     outputs:
       backend_deploy: ${{ steps.plan.outputs.backend_deploy }}
       backend_orphaned: ${{ steps.plan.outputs.backend_orphaned }}
@@ -818,7 +828,7 @@ jobs:
   notify-publish-without-deploy:
     needs: [deployment-plan]
     if: always() && inputs.phase != 'build' && needs.deployment-plan.outputs.backend_orphaned == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
     permissions:
       contents: read
       # failing-checks reads this commit's check-runs to name the cause.
@@ -870,6 +880,7 @@ jobs:
       apps_image_tag: ${{ needs.deployment-plan.outputs.apps_image_tag }}
       bots_image_tag: ${{ needs.deployment-plan.outputs.bots_image_tag }}
       grafana_image_tag: ${{ needs.deployment-plan.outputs.grafana_image_tag }}
+      manual_deploy: ${{ inputs.deployment_mode == 'deploy' }}
     secrets: inherit
 
   # :latest promotion for the two images the Swarm deploy does not own:
@@ -878,23 +889,34 @@ jobs:
   # :latest is re-pointed exclusively by `deploy.sh retag` after a
   # successful deploy/rollback convergence — ":latest == gated" for these two,
   # ":latest == deployed" for the backend. phase=build never touches :latest.
+  # A run master moved past skips: the tip promotes its own images right after,
+  # and a superseded run must not point :latest at images prod never ran.
   promote-latest:
     if: github.ref == 'refs/heads/master' && inputs.phase == 'deploy' && inputs.gate_result == 'success' && (inputs.web_image_tag != '' || inputs.grafana_image_tag != '')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_DEPLOY_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
+      contents: read
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check if superseded by a newer master push
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FRESHNESS_WHAT: ":latest promotion"
+        run: bash scripts/ci/deploy.sh freshness
       - name: Log in to GHCR
+        if: steps.freshness.outputs.stale != 'true'
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Promote gated images to :latest
+        if: steps.freshness.outputs.stale != 'true'
         env:
           WEB_IMAGE_TAG: ${{ inputs.web_image_tag }}
           GRAFANA_IMAGE_TAG: ${{ inputs.grafana_image_tag }}

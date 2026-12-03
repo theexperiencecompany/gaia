@@ -11,6 +11,7 @@ from app.models.scheduler_models import (
     UNSET,
     BaseScheduledTask,
     DeactivationReason,
+    EnqueueOutcome,
     ScheduleConfig,
     ScheduledTaskStatus,
     TaskExecutionResult,
@@ -367,17 +368,18 @@ class BaseSchedulerService(ABC):
         return (task_id,)
 
     async def _enqueue_task(self, task_id: str, scheduled_at: datetime) -> bool:
-        """Enqueue a task in ARQ, on the shared queue."""
-        return await self._enqueue_on(task_id, scheduled_at, None)
+        """Arm a task's occurrence in ARQ, on the shared queue; True when it is armed."""
+        return (await self._enqueue_on(task_id, scheduled_at, None)).armed
 
     async def _enqueue_on(
         self, task_id: str, scheduled_at: datetime, queue_name: str | None
-    ) -> bool:
-        """Enqueue a task's fire on queue_name (None is the shared queue); False when already enqueued."""
+    ) -> EnqueueOutcome:
+        """Arm a task's occurrence on queue_name (None is the shared queue)."""
         log.set(scheduler_task_id=task_id, scheduler_scheduled_at=str(scheduled_at))
         if not self.arq_pool:
             log.error("ARQ pool not initialized")
-            return False
+            log.set(scheduler_enqueue=EnqueueOutcome.NO_POOL.value)
+            return EnqueueOutcome.NO_POOL
 
         # The armed time is what the DB holds for this occurrence; the job stamp
         # must carry it even when a past-due shift below moves the actual defer.
@@ -425,16 +427,16 @@ class BaseSchedulerService(ABC):
         )
 
         if not job:
-            log.warning(
-                "Task already enqueued; skipping",
-                task_id=task_id,
-                scheduled_at=scheduled_at.isoformat(),
-            )
-            return False
+            # ARQ dedups on the per-occurrence job id: this occurrence is already armed.
+            log.set(scheduler_enqueue=EnqueueOutcome.ALREADY_ENQUEUED.value, arq_job_id=job_id)
+            return EnqueueOutcome.ALREADY_ENQUEUED
 
-        log.set(arq_job_id=job.job_id, arq_job_name=job_name)
-        log.debug("Enqueued task with job ID", task_id=task_id, job_id=job.job_id)
-        return True
+        log.set(
+            scheduler_enqueue=EnqueueOutcome.ENQUEUED.value,
+            arq_job_id=job.job_id,
+            arq_job_name=job_name,
+        )
+        return EnqueueOutcome.ENQUEUED
 
     # find_pending_before enforces one $lte filter across domains — reminders
     # once used $gte here and silently dropped every overdue task. get_pending_task

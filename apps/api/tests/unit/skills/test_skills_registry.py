@@ -342,7 +342,7 @@ class TestInstallSkill:
         await install_skill(_request())
         invalidated = [call.args[0] for call in bypass_cache_invalidation.await_args_list]
         assert "skills:user:u1:agent:*" in invalidated
-        assert "skills:text:v2:u1:*" in invalidated
+        assert invalidated == ["skills:user:u1:agent:*"]
 
     async def test_stamps_install_context_on_wide_event(self, mock_skill_repo):
         mock_skill_repo.find_by_name = AsyncMock(return_value=None)

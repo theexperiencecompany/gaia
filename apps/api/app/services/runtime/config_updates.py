@@ -16,6 +16,7 @@ RUNTIME_CONFIG_CHANNEL = "gaia:runtime-config-updated"
 PROVIDER_SCOPE_PREFIX = "provider:"
 COMPOSIO_AUTH_CONFIGS_SCOPE = "composio_auth_configs"
 INSTANCE_TOOLKITS_SCOPE = "instance_toolkits"
+USER_TOOLKITS_SCOPE = "user_toolkits"
 
 
 async def publish_config_update(scope: str) -> None:

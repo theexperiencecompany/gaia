@@ -60,6 +60,7 @@ class IntegrationContent(BaseModel):
 
 
 ManagedBy = Literal["composio", "mcp", "internal"]
+IntegrationOrigin = Literal["code", "instance", "user"]
 
 
 class OAuthIntegration(BaseModel):
@@ -91,8 +92,8 @@ class OAuthIntegration(BaseModel):
     subagent_config: SubAgentConfig | None = None
     metadata_config: ProviderMetadataConfig | None = None
     content: IntegrationContent | None = None
-    # "instance": a Composio toolkit this instance's admin enabled, not defined in code.
-    origin: Literal["code", "instance"] = "code"
+    # "instance": a Composio toolkit this instance's admin enabled; "user": one a user added.
+    origin: IntegrationOrigin = "code"
     icon_url: str | None = None
 
     @model_validator(mode="after")

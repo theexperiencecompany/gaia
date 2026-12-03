@@ -191,7 +191,15 @@ def _signal(integration: ScoutIntegration, source: SignalSource, item: _Item) ->
         author=_person(item.optional(fields.author)),
         created_at=item.moment(fields.created_at, "created_at"),
         updated_at=item.moment(fields.updated_at, "updated_at"),
+        thread=_thread(item.optional(fields.thread)),
     )
+
+
+def _thread(value: object) -> str | None:
+    """Return the thread an item names as text: a channel id, a conversation key; None for none."""
+    if isinstance(value, str | int) and not isinstance(value, bool):
+        return str(value)
+    return None
 
 
 def _archived(value: object) -> bool:

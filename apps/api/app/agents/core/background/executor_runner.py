@@ -69,7 +69,8 @@ from app.constants.executor import (
     EXECUTOR_STEP_LIMIT_MESSAGE,
 )
 from app.constants.log_tags import LogTag
-from app.helpers.agent_helpers import recent_assistant_replies, recent_user_messages
+from app.db.repositories.conversations import conversation_repository
+from app.helpers.agent_helpers import recent_conversation, recent_user_messages
 from app.models.agent_models import (
     AgentConfigurable,
     AgentConfigurableView,
@@ -651,6 +652,7 @@ async def _log_work_finished(
                 nothing_for_user=review.nothing_for_user,
                 image=published.image,
                 awaits_decision=review.declared is OutcomeState.ASK,
+                blocked=review.declared is OutcomeState.BLOCKED,
             ),
             continued_by_decision=run.active_todo_id is None and run.workflow_execution_id is None,
         )
@@ -750,8 +752,8 @@ async def _prepare_executor_run(
 ) -> PreparedQueuedTask | None:
     """Claim the conversation and materialize a detached run for the task, its work on the log.
 
-    Built from the user alone, never a caller's configurable; a chat run adds the user's
-    recent turns from the log so auto mode can ground its calls, a workflow's run never.
+    Built from the user alone, never a caller's configurable; a chat run adds its conversation's
+    surface and the user's recent turns, so auto mode can ground its calls; a workflow's run never.
     None means another run holds the conversation (or Redis is down).
     """
     configurable: AgentConfigurable = {
@@ -766,11 +768,14 @@ async def _prepare_executor_run(
     # id, yet the run is the workflow's, and a workflow's run never borrows the chat's words.
     workflow_execution_id = workflow_execution_id or current_workflow_execution_id()
     if workflow_execution_id is None:
+        # What a live run inherits from comms; metering books a run without it as "system".
+        source = await conversation_repository.get_source(conversation_id, user_id=user.user_id)
+        configurable["conversation_source"] = source.value if source is not None else None
         conversation_log = runtime_ports().log
         head = (await conversation_log.state(conversation_id, user.user_id)).head
         before = await turns_before(conversation_log, conversation_id, user.user_id, head + 1)
         configurable["user_messages"] = recent_user_messages(before, [])
-        configurable["assistant_turns"] = recent_assistant_replies(before)
+        configurable["recent_conversation"] = recent_conversation(before, [])
     # Equivalent under mutation: prepare_run_from_item claims the conversation it is
     # handed, never this item's copy, and the item is never stored.
     identity = RunIdentity(  # pragma: no mutate

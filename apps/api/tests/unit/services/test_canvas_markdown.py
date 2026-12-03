@@ -17,6 +17,7 @@ from app.services.canvas_markdown import (
     normalize_canvas,
     section_body,
     split_legacy_canvas,
+    standing_rules_changed,
     with_missing_sections,
 )
 
@@ -604,6 +605,47 @@ class TestStandingRules:
         canvas = f"## Standing rules\n{'r' * todo_constants.STANDING_RULES_MAX_CHARS}\n\n## Done when\n\n## Evidence\n\n## Key Details\n"
 
         assert canvas_problems(canvas) == []
+
+
+class TestStandingRulesChanged:
+    """Whether a rewrite said anything new under Standing rules, ignoring its comment and spacing."""
+
+    RULE = "- 2026-11-30: reply in English"
+
+    def _canvas(self, rules: str) -> str:
+        return f"# T\n\n## Standing rules\n{rules}\n\n## Current State\nopen\n"
+
+    def test_the_same_rules_around_a_changed_section_are_unchanged(self) -> None:
+        before = self._canvas(self.RULE)
+        after = before.replace("open", "replied")
+
+        assert standing_rules_changed(before, after) is False
+
+    def test_a_dropped_comment_and_spacing_are_unchanged(self) -> None:
+        before = self._canvas(f"<!-- the user's own words -->\n{self.RULE}")
+        after = self._canvas(f"\n   {self.RULE}   \n\n")
+
+        assert standing_rules_changed(before, after) is False
+
+    def test_an_added_rule_is_a_change(self) -> None:
+        before = self._canvas(self.RULE)
+        after = self._canvas(f"{self.RULE}\n- 2026-12-01: no parallel pending requests")
+
+        assert standing_rules_changed(before, after) is True
+
+    def test_a_reworded_rule_is_a_change(self) -> None:
+        assert (
+            standing_rules_changed(
+                self._canvas(self.RULE), self._canvas("- 2026-11-30: reply in French")
+            )
+            is True
+        )
+
+    def test_a_first_rule_on_a_todo_with_no_canvas_is_a_change(self) -> None:
+        assert standing_rules_changed(None, self._canvas(self.RULE)) is True
+
+    def test_an_empty_section_on_a_todo_with_no_canvas_is_unchanged(self) -> None:
+        assert standing_rules_changed(None, self._canvas("<!-- the user's own words -->")) is False
 
 
 class TestSectionHeadingCase:

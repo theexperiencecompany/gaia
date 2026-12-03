@@ -39,7 +39,7 @@ from app.constants.llm import DEFAULT_LLM_PROVIDER, LLMProviderName
 from app.constants.providers import (
     LLM_MODEL_PROFILES,
     LLM_PROVIDER_PRIORITY,
-    OVERRIDE_PROVIDER,
+    OVERRIDE_PROVIDERS,
     CredentialProviderName,
 )
 from app.core.lazy_loader import MissingKeyStrategy, ProviderRegistry
@@ -267,9 +267,10 @@ class TestProviderConstants:
     def test_every_priority_entry_has_a_model_profile(self) -> None:
         assert set(LLM_PROVIDER_PRIORITY) <= set(LLM_MODEL_PROFILES)
 
-    def test_default_priority_matches_the_default_provider(self) -> None:
-        """The override leads, then the provider serving DEFAULT_MODEL_NAME."""
-        assert LLM_PROVIDER_PRIORITY[:2] == (OVERRIDE_PROVIDER, DEFAULT_LLM_PROVIDER)
+    def test_openai_leads_and_the_default_provider_follows(self) -> None:
+        """Any override leads, then direct OpenAI, then the provider serving DEFAULT_MODEL_NAME."""
+        start = len(OVERRIDE_PROVIDERS)
+        assert LLM_PROVIDER_PRIORITY[start : start + 2] == ("openai", DEFAULT_LLM_PROVIDER)
         assert DEFAULT_LLM_PROVIDER == "openrouter"
 
 
@@ -293,9 +294,13 @@ class TestGetAvailableProviders:
         }
         for name, instance in all_slots.items():
             if instance is not None:
+
+                def load(inst: Any = instance) -> Any:
+                    return inst
+
                 registry.register(
                     name,
-                    loader_func=lambda inst=instance: inst,
+                    loader_func=load,
                     required_keys=["fake-key"],
                     strategy=MissingKeyStrategy.WARN,
                 )

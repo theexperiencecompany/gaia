@@ -36,6 +36,7 @@ from app.agents.middleware.compaction import (
     should_compact_output,
 )
 from app.agents.workspace.offload import read_offload
+from app.constants.llm import LANE_FIELD_ID, OPENAI_AGENT_MODEL_NAME, LLMProviderName
 from app.constants.offload import OFFLOAD_KEY
 from app.constants.summarization import (
     COMPACTION_FALLBACK_HEAD_CHARS,
@@ -184,6 +185,27 @@ class TestContextUsage:
         )
         usage = mw._get_context_usage(request)
         assert usage == pytest.approx(1.0)
+
+    @pytest.mark.regression
+    def test_usage_is_measured_against_the_run_models_price_tier(self) -> None:
+        """Regression: measured against a 1M window, compaction let gpt-6-luna runs cross 272K."""
+        mw = WorkspaceCompactionMiddleware(context_window=1_000_000)
+        msgs = [_tool_msg("z" * 4 * 136_000)]  # 136K tokens: half of gpt-6-luna's 272K tier
+        request = tool_call_request(
+            {"name": "search", "id": "call_1", "args": {}},
+            configurable={
+                LANE_FIELD_ID: {
+                    "provider": LLMProviderName.OPENAI,
+                    "model": OPENAI_AGENT_MODEL_NAME,
+                    "reasoning": None,
+                    "provider_pin": None,
+                    "max_input_tokens": 1_000_000,
+                }
+            },
+            state={"messages": msgs},
+        )
+
+        assert mw._get_context_usage(request) == pytest.approx(0.5, abs=0.01)
 
 
 class TestAwrapToolCall:

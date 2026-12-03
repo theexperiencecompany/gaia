@@ -10,6 +10,7 @@ import re
 from typing import Final
 
 from app.constants.chat import MAX_MESSAGE_LENGTH
+from app.constants.waits import WAIT_MET_TRIGGER
 
 ONBOARDING_TODO_LIMIT = 3
 
@@ -96,6 +97,10 @@ NEXT_CHECK_DURATION_UNITS: Final[dict[str, timedelta]] = {
     "d": timedelta(days=1),
     "w": timedelta(weeks=1),
 }
+# How the agent may write a future time, told back whenever it gives one GAIA cannot use.
+FUTURE_TIME_FORMAT_HINT: Final[str] = (
+    "Pass an ISO datetime with offset, or a duration like '4h', '3d', '1w'."
+)
 
 
 class WakeReason(StrEnum):
@@ -121,8 +126,13 @@ MAX_HOLD_CHECK_AHEAD: Final[timedelta] = timedelta(days=31)
 # One re-ask per todo, ever; three hold checks with no answer and the todo closes.
 MAX_REASKS: Final[int] = 1
 MAX_HOLD_CHECKS: Final[int] = 3
+# When a recurring run ends blocked on the user, its first reminder comes this far out.
+BLOCKED_RUN_FIRST_CHECK: Final[timedelta] = timedelta(days=2)
 # When a run ends with no next step even after being sent back, code sets one this far out.
 OPEN_STATE_REPAIR_CHECK: Final[timedelta] = timedelta(days=1)
+# Spread of a check time code picks for many todos at once (a park, a cost-wall reset),
+# so todos given it in the same minute don't all fire in one minute again.
+CODE_SET_CHECK_SPREAD: Final[timedelta] = timedelta(hours=1)
 # How soon a parent waiting on its sub-todos runs after one of them completes.
 SUB_TODO_PARENT_WAKE_DELAY: Final[timedelta] = timedelta(seconds=30)
 
@@ -154,6 +164,20 @@ TODO_RECURRENCE_SHORTCUTS: Final[frozenset[str]] = frozenset(
 
 # The ARQ task that runs a tracked todo; also the prefix of its per-occurrence job id.
 EXECUTE_TRACKED_TODO_TASK: Final[str] = "execute_tracked_todo"
+
+# Ends a trigger subscription at its expires_at, which never changes once stored.
+EXPIRE_TRIGGER_SUBSCRIPTION_TASK: Final[str] = "expire_trigger_subscription"
+TRIGGER_EXPIRY_JOB_ID: Final[str] = "trigger_expiry:{subscription_id}"
+# The safety net re-arms an expiry its job never ran (lost in Redis, or failed); the grace
+# keeps it off a deadline whose own job is still due to run.
+TRIGGER_EXPIRY_SWEEP_GRACE: Final[timedelta] = timedelta(minutes=5)
+TRIGGER_EXPIRY_SWEEP_LIMIT: Final[int] = 100
+# The run of a todo whose watch expired unmet; one per subscription, however often the job retries.
+TRIGGER_EXPIRY_RUN_JOB_ID: Final[str] = "trigger_expiry_run:{subscription_id}"
+# The trigger name of that run's synthetic origin; gaia_ so it can never be a real slug.
+SUBSCRIPTION_EXPIRED_TRIGGER: Final[str] = "gaia_subscription_expired"
+# Wakes GAIA writes itself, not an outside event: a met wait, or a watch that expired unmet.
+GAIA_WAKE_TRIGGERS: Final = frozenset({WAIT_MET_TRIGGER, SUBSCRIPTION_EXPIRED_TRIGGER})
 
 # How far past its stored scheduled_at an unstamped fire (queued before jobs
 # carried their occurrence) may land and still run; outside it, it is dropped.
@@ -195,11 +219,12 @@ class TodoRunDeliveryOutcome(StrEnum):
 
 
 class TodoWakeKind(StrEnum):
-    """What woke a tracked todo's run: its schedule, a watched event, or an approval it waited on."""
+    """What woke a tracked todo's run: its schedule, a watched event, an approval, or a watch ending unmet."""
 
     SCHEDULE = "schedule"
     TRIGGER = "trigger"
     APPROVAL = "approval"
+    WATCH_EXPIRED = "watch_expired"
 
 
 class TodoActivityEvent(StrEnum):
@@ -412,8 +437,10 @@ INBOX_DESK_SUMMARY_MAX_WORDS: Final[int] = 25
 INBOX_DESK_FYI_MAX_LINES: Final[int] = 5
 # Days a high-confidence pattern must hold before the desk suggests a Gmail change from it.
 INBOX_DESK_SUGGEST_AFTER_DAYS: Final[int] = 3
-# Heads the desk's Current State line naming each question it already asked once.
+# Heads the Current State line older desks kept their asked-once questions on, before Desk state.
 INBOX_DESK_ASKED_ONCE: Final[str] = "Asked once"
+# The one writer of a desk's Desk state: its account cursors and the questions it asked once.
+RECORD_INBOX_DESK_PROGRESS_TOOL: Final[str] = "record_inbox_desk_progress"
 
 
 class InboxDeskAsk(StrEnum):

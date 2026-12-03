@@ -35,6 +35,7 @@ from langchain_core.messages import (
 from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.outputs import ChatResult
 from langchain_core.runnables import RunnableConfig
+from langchain_core.runnables.config import set_config_context
 from langgraph.runtime import Runtime
 from pydantic import Field
 import pytest
@@ -53,6 +54,7 @@ from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.constants.agents import AgentTag, wrap_agent_payload
+from app.constants.llm import LANE_FIELD_ID, OPENAI_AGENT_MODEL_NAME, LLMProviderName
 from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
 from app.services.storage import JuiceFSUnavailable
 from shared.py.wide_events import log
@@ -146,6 +148,54 @@ def test_fraction_trigger_boundary_agrees_with_the_parent(count: int) -> None:
     mw = _middleware(trigger=("fraction", 0.5))  # 0.5 * 1000 == 500 tokens
     archive, summarize = _gates_agree(mw, _humans(count))
     assert archive is summarize
+
+
+def _window_model(max_input_tokens: int) -> GenericFakeChatModel:
+    return GenericFakeChatModel(messages=iter([]), profile={"max_input_tokens": max_input_tokens})
+
+
+# How a queued executor run's lane reads back: a stored window from before budgets existed.
+_TIERED_LANE: dict[str, object] = {
+    "provider": LLMProviderName.OPENAI,
+    "model": OPENAI_AGENT_MODEL_NAME,
+    "reasoning": None,
+    "provider_pin": None,
+    "max_input_tokens": 1_000_000,
+}
+
+
+@pytest.mark.regression
+def test_a_run_folds_before_its_model_crosses_its_price_tier() -> None:
+    """Regression: 0.60 of a 1M window let 375 gpt-6-luna calls bill past its 272K tier."""
+    mw = _middleware(
+        model=_window_model(1_000_000),
+        trigger=("fraction", 0.6),
+        token_counter=lambda _messages: 200_000,
+    )
+
+    with set_config_context(_config(**{LANE_FIELD_ID: _TIERED_LANE})) as run:
+        assert run.run(mw.should_fold, {"messages": _humans(3)}) is True
+
+
+def test_a_lane_never_widens_the_model_window() -> None:
+    mw = _middleware(
+        model=_window_model(100_000),
+        trigger=("fraction", 0.6),
+        token_counter=lambda _messages: 70_000,
+    )
+
+    with set_config_context(_config(**{LANE_FIELD_ID: _TIERED_LANE})) as run:
+        assert run.run(mw.should_fold, {"messages": _humans(3)}) is True
+
+
+def test_without_a_lane_the_model_window_holds() -> None:
+    mw = _middleware(
+        model=_window_model(1_000_000),
+        trigger=("fraction", 0.6),
+        token_counter=lambda _messages: 200_000,
+    )
+
+    assert mw.should_fold({"messages": _humans(3)}) is False
 
 
 def test_the_archive_fires_exactly_at_the_threshold_not_one_past_it() -> None:
@@ -553,6 +603,29 @@ async def test_the_default_configuration_matches_the_documented_contract() -> No
     assert mw.trigger == ("fraction", 0.85)
     assert mw.keep == ("messages", 15)
     assert mw.archive == "read_tool"
+
+
+@pytest.mark.regression
+async def test_a_graph_run_on_a_tiered_lane_folds_under_the_tier() -> None:
+    """The lane is read from the config LangGraph runs the hook under, not passed in by hand."""
+    model = GenericFakeChatModel(
+        messages=iter([AIMessage(content="SUMMARY"), AIMessage(content="REPLY")]),
+        profile={"max_input_tokens": 1_000_000},
+    )
+    mw = _middleware(
+        model=model,
+        trigger=("fraction", 0.6),
+        keep=("messages", 1),
+        token_counter=lambda messages: 40_000 * len(list(messages)),  # 6 messages: 240K
+    )
+    mw.archive = None
+    agent = create_agent(model=model, tools=[], middleware=[mw])
+
+    result = await agent.ainvoke(
+        {"messages": [*_humans(6)]}, config=_config(**{LANE_FIELD_ID: _TIERED_LANE})
+    )
+
+    assert any(is_conversation_summary(m) for m in result["messages"])
 
 
 # --- the summary call never streams as assistant text ------------------------ #

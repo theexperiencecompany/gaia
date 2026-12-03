@@ -14,7 +14,11 @@ from app.constants.cache import EXECUTOR_BUSY_TTL
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME
-from app.constants.integrations import DISCONNECT_INTEGRATION_TOOL
+from app.constants.integrations import (
+    DISCONNECT_INTEGRATION_TOOL,
+    PUBLISH_INTEGRATION_TOOL,
+    UNPUBLISH_INTEGRATION_TOOL,
+)
 from shared.py.approvals import ApprovalOutcome, DecidedOutcome
 
 # What a user decides on a pending approval, and the outcome each decision ends it with.
@@ -46,6 +50,12 @@ HIL_JUDGE_MAX_PRIOR_OUTPUT_CHARS = 300
 # run's own messages. Context for a shorthand, never authorization. Bounded — prompts
 # are not free.
 HIL_JUDGE_MAX_ASSISTANT_TURNS = 3
+# How many lines of the conversation, both speakers in order, a run carries to the
+# judge: enough that the reply a bare "send" answers survives the digests after it.
+HIL_JUDGE_MAX_CONVERSATION_LINES = 14
+# Budget for the user lines older than that window, kept so an early hold ("hold every send")
+# still reaches the judge however many turns follow it.
+HIL_JUDGE_MAX_EARLIER_USER_CHARS = 4000
 HIL_JUDGE_MAX_ASSISTANT_CHARS = 500
 
 # Bytes of randomness in the fence around untrusted content in the judge prompt. Fixed
@@ -104,6 +114,19 @@ HIL_JEV_GO_AHEAD_LINE = 0.85
 JEV_OBJECTION_QUESTION_KEY = "objection"
 #: The go-ahead question, asked only when the user was shown a reply to answer.
 JEV_GO_AHEAD_QUESTION_KEY = "go_ahead"
+# A call nothing else lets run runs when the standing question is at least this sure a
+# permission the user granted covers exactly this call.
+HIL_JEV_STANDING_LINE = 0.85
+#: The standing question, asked only when a permission the user granted reaches the call.
+JEV_STANDING_QUESTION_KEY = "standing"
+#: Its "no permission covers it" choice; the others are permission_<number>.
+JEV_STANDING_NONE_CHOICE = "none"
+#: Asked with it: does the call hand anyone a credential? A permission never runs one.
+JEV_CREDENTIALS_QUESTION_KEY = "credentials"
+# A permission runs a call only while P(it carries a credential) stays under this.
+HIL_JEV_STANDING_MAX_CREDENTIALS = 0.15
+#: The longest grant a standing permission keeps: the user's own words, never a document.
+STANDING_PERMISSION_MAX_CHARS = 500
 
 # The note on a card auto mode raised instead of running the call. The judge's own
 # reason names tool slugs and scores, so it stays model-facing; the user reads this.
@@ -313,6 +336,10 @@ WRITE_INTENT_TOKENS: Final[frozenset[str]] = frozenset(
 )
 
 
+# The agent's tools for the user's standing permissions; each grant or revoke always asks.
+GRANT_STANDING_PERMISSION_TOOL = "grant_standing_permission"
+REVOKE_STANDING_PERMISSION_TOOL = "revoke_standing_permission"
+
 #: GAIA's own tools that ask in every HIL mode, past any per-tool override and with nothing
 #: else readable: each changes what the agent may do later or what the user's account is,
 #: so text it read in an email or a page must never be able to apply it unseen.
@@ -322,14 +349,31 @@ ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
         "update_preferences",
         "set_selected_voice",
         "set_briefing_schedule",
-        "add_custom_mcp_server",
         "approve_device_pairing",
         DISCONNECT_INTEGRATION_TOOL,
+        PUBLISH_INTEGRATION_TOOL,
+        UNPUBLISH_INTEGRATION_TOOL,
         "update_user_instructions",
         "update_integration_instructions",
         "set_approval_rule",
+        GRANT_STANDING_PERMISSION_TOOL,
+        REVOKE_STANDING_PERMISSION_TOOL,
     }
 )
+
+
+class PermissionScope(StrEnum):
+    """Where a standing permission reaches: one task's runs, or every run in GAIA."""
+
+    TASK = "task"
+    APP = "app"
+
+
+#: Where a permission reaches, in the words its card, its reason and the judge all use.
+PERMISSION_SCOPE_PHRASES: Final[dict[PermissionScope, str]] = {
+    PermissionScope.TASK: "in this task only",
+    PermissionScope.APP: "everywhere in GAIA",
+}
 
 
 class ApprovalRule(StrEnum):

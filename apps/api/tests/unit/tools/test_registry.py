@@ -409,12 +409,11 @@ _EXPECTED_CATEGORY_METADATA: dict[str, tuple[str, bool, str | None, bool, bool]]
     "desktop": ("desktop", False, None, False, False),
 }
 
-# The three HIL-reviewed built-ins that must come out marked destructive,
+# The HIL-reviewed built-ins that must come out marked destructive,
 # per the docstring on _initialize_categories.
 _EXPECTED_DESTRUCTIVE_TOOL_NAMES = {
     "send_notification",
     "execute_workflow",
-    "connect_integration",
     "browser_task",
 }
 
@@ -423,7 +422,6 @@ _EXPECTED_DESTRUCTIVE_TOOL_NAMES = {
 #: Standing-instruction writes are here because what the agent saves rides in every
 #: later conversation: text planted in an email must never persist without a yes.
 _EXPECTED_ALWAYS_GATE_TOOL_NAMES = {
-    "add_custom_mcp_server",
     "approve_device_pairing",
     "disconnect_integration",
     "set_briefing_schedule",
@@ -433,6 +431,10 @@ _EXPECTED_ALWAYS_GATE_TOOL_NAMES = {
     "update_user_instructions",
     "update_integration_instructions",
     "set_approval_rule",
+    "grant_standing_permission",
+    "revoke_standing_permission",
+    "publish_integration",
+    "unpublish_integration",
 }
 
 
@@ -459,6 +461,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         finish_task_tool,
         flowchart_tool,
         image_tool,
+        inbox_desk_tools,
         instructions_tools,
         integration_account_tools,
         integration_tool,
@@ -489,7 +492,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         "documents": {file_tools.search_uploaded_files.name},
         "notifications": {t.name for t in notification_tool.tools},
         "account": {t.name for t in account_tools.tools},
-        "tracked_todos": {t.name for t in tracked_todo_tools.tools},
+        "tracked_todos": {t.name for t in [*tracked_todo_tools.tools, *inbox_desk_tools.tools]},
         "todos": {t.name for t in todo_tool.tools},
         "reminders": {t.name for t in reminder_tool.tools},
         "skills": {t.name for t in skill_tools.tools},
@@ -733,6 +736,8 @@ class TestCoreInitializationContract:
             "set_briefing_schedule",
             "manage_linked_account",
             "set_approval_rule",
+            "grant_standing_permission",
+            "revoke_standing_permission",
         ]
         assert {
             tool.name for tool in category.tools if tool.name in hil_constants.ALWAYS_ASK_TOOLS
@@ -742,6 +747,8 @@ class TestCoreInitializationContract:
             "set_selected_voice",
             "set_briefing_schedule",
             "set_approval_rule",
+            "grant_standing_permission",
+            "revoke_standing_permission",
         }
         assert all(tool.destructive is False for tool in category.tools)
 
@@ -1048,7 +1055,7 @@ class TestInitializedCategoryContract:
         }
 
     def test_the_destructive_built_ins_are_stamped_alone(self, registry: ToolRegistry) -> None:
-        """execute_workflow, connect_integration and disconnect_integration are the only irreversible built-ins here; a mangled curated-set member would downgrade a tool that must stop at HIL to safe."""
+        """execute_workflow is the only irreversible built-in here; a mangled curated-set member would downgrade a tool that must stop at HIL to safe."""
         workflows = {
             tool.name: tool.destructive for tool in registry._categories["workflows"].tools
         }
@@ -1067,18 +1074,19 @@ class TestInitializedCategoryContract:
             "edit_workflow": False,
         }
         assert integrations == {
-            "list_integrations": False,
-            "suggest_integrations": False,
-            "connect_integration": True,
-            "check_integrations_status": False,
+            "find_integrations": False,
+            # The user's own sign-in is the consent; a custom server_url still asks (policy.py).
+            "connect_integration": False,
             # A label on the user's own account; reversible, so it runs without asking.
             "rename_integration_account": False,
             # Which account is the default; reversible, so it runs without asking.
             "set_primary_integration_account": False,
             # Always asks: revoking the grant is undone only by signing in again.
             "disconnect_integration": False,
-            # Always asks, not destructive — see the ALWAYS_ASK_TOOLS test.
-            "add_custom_mcp_server": False,
+            # Always asks: publishing puts the integration on the public marketplace.
+            "publish_integration": False,
+            # Always asks: taking a public listing down is a visible external change.
+            "unpublish_integration": False,
             # Read-only device catalog lookup.
             "list_devices": False,
             # Emits the onboarding card; no mutation.
@@ -1101,9 +1109,10 @@ class TestInitializedCategoryContract:
             if tool.name in hil_constants.ALWAYS_ASK_TOOLS
         }
         assert gated == {
-            "add_custom_mcp_server",
             "approve_device_pairing",
             "disconnect_integration",
+            "publish_integration",
+            "unpublish_integration",
         }
 
 

@@ -10,7 +10,6 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from arq.connections import ArqRedis
-import fakeredis.aioredis
 from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 
@@ -26,7 +25,6 @@ from app.models.quiet_hours_models import DEFAULT_QUIET_HOURS
 from app.models.todo_models import TodoDocument
 from app.services.briefing.run_times import inbox_desk_recurrence
 from app.services.todos.inbox_desk import INBOX_DESK_REF, provision_inbox_desk
-from app.utils.redis_utils import RedisPoolManager
 
 _DEFAULT_DESK_RECURRENCE = inbox_desk_recurrence(BriefingSchedule(), DEFAULT_QUIET_HOURS)
 
@@ -34,8 +32,7 @@ pytestmark = pytest.mark.service
 
 
 @pytest.fixture(autouse=True)
-def _offline_seams() -> Iterator[MagicMock]:
-    pool = ArqRedis(pool_or_conn=fakeredis.aioredis.FakeRedis().connection_pool)
+def _offline_seams(arq_queue: ArqRedis) -> Iterator[MagicMock]:
     with (
         patch("app.services.todos.inbox_desk.is_paid", AsyncMock(return_value=True)),
         patch(
@@ -47,7 +44,6 @@ def _offline_seams() -> Iterator[MagicMock]:
         patch("app.services.todos.todo_service.schedule_user_todos_sync"),
         patch("app.services.tracked_todo_service.store_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.tracked_todo_service.schedule_gaia_tasks_sync"),
-        patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)),
     ):
         yield capture
 

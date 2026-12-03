@@ -27,7 +27,11 @@ from openrouter.errors import (
 from pydantic import ValidationError
 import pytest
 
-from app.constants.llm import PROVIDER_NAME_METADATA_KEY
+from app.constants.llm import (
+    AUDIO_TRANSCRIPTION_LABEL,
+    PROVIDER_NAME_METADATA_KEY,
+    WHISPER_MODEL_NAME,
+)
 from app.constants.log_tags import LogTag
 from app.db.repositories.llm_calls import LLMCallDocument, llm_calls_repository
 from app.services import llm_metering
@@ -37,6 +41,7 @@ from app.services.llm_metering import (
     classify_error_family,
     extract_finish_reason,
     extract_message_provider,
+    record_audio_call,
     record_llm_call,
     resolve_channel,
 )
@@ -132,6 +137,7 @@ async def test_the_row_carries_the_calls_whole_identity() -> None:
         "cached_tokens": 800,
         "output_tokens": 90,
         "reasoning_tokens": 40,
+        "audio_seconds": 0.0,
         "cost_usd": 0.0037,
         "cost_source": "provider",
         "generation_id": "gen-abc123",
@@ -379,6 +385,21 @@ def test_the_surface_the_turn_came_from_is_recorded_verbatim(source: str) -> Non
 def test_a_workflow_run_is_its_own_channel() -> None:
     """Background runs have nobody to attribute a surface to, so they are told apart by what they do carry. A workflow is the one background lane whose cost anyone asks about by name."""
     assert resolve_channel({"source_category": "bg", "workflow_id": "wf-1"}) == "workflow"
+
+
+@pytest.mark.regression
+def test_a_tracked_todo_run_is_its_own_channel() -> None:
+    """Regression: tracked-todo runs carry no surface, so 78% of executor spend booked as "system"."""
+    assert resolve_channel({"source_category": "bg", "active_todo_id": "todo-1"}) == "todo"
+
+
+def test_a_turn_in_a_todo_chat_keeps_its_surface() -> None:
+    """The user typing in a todo's chat came from a surface; only the run with none is todo spend."""
+    assert resolve_channel({"conversation_source": "web", "active_todo_id": "todo-1"}) == "web"
+
+
+def test_a_workflow_run_on_a_todo_stays_workflow_spend() -> None:
+    assert resolve_channel({"workflow_id": "wf-1", "active_todo_id": "todo-1"}) == "workflow"
 
 
 def test_other_background_work_is_system() -> None:
@@ -821,3 +842,22 @@ async def test_a_row_with_no_real_user_is_logged_not_sent_to_posthog(user_id: st
     posthog.capture.assert_not_called()
     mock_log.warning.assert_called_once()
     assert mock_log.warning.call_args.kwargs["user_id"] == user_id
+
+
+async def test_an_audio_call_that_billed_no_seconds_books_no_cost() -> None:
+    with (
+        patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock) as paid,
+        patch.object(llm_calls_repository, "create", new_callable=AsyncMock),
+    ):
+        cost = await record_audio_call(
+            user_id="u1",
+            model_name=WHISPER_MODEL_NAME,
+            seconds=0.0,
+            context=LLMCallContext(
+                agent_name=AUDIO_TRANSCRIPTION_LABEL, background=True, charge_to_budget=False
+            ),
+        )
+        await _drain()
+
+    assert cost == 0.0
+    paid.assert_not_awaited()

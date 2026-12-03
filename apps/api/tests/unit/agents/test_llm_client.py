@@ -59,6 +59,7 @@ from app.agents.llm import client as client_module, exceptions as llm_exceptions
 from app.agents.llm.chatbot import chatbot
 from app.agents.llm.client import (
     _MODEL_FIELD,
+    _REASONING_FIELD,
     LLMInvokeOptions,
     ResponseFacts,
     StructuredCallOptions,
@@ -80,6 +81,7 @@ from app.agents.llm.client import (
     ainvoke_structured_gemini,
     init_llm,
     invoke_llm,
+    metered_config,
     register_llm_providers,
     resolve_model,
     with_llm_retry,
@@ -91,13 +93,13 @@ from app.agents.llm.exceptions import (
     LLMNotConfiguredError,
     MalformedStructuredOutputError,
 )
+from app.agents.llm.openai_direct import ChatOpenAIDirect
 from app.agents.llm.types import LLMProvider, ProviderLLM
 from app.agents.llm.workers_ai import ChatWorkersAI
 from app.config.deployment import DeploymentKind, baseline_profile
 from app.config.settings import settings
 from app.constants.llm import (
     AUX_MODEL_NAME,
-    COMMS_MODEL_NAME,
     COMMS_REASONING_EFFORT,
     DEFAULT_GEMINI_MODEL_NAME,
     DEFAULT_LLM_TEMPERATURE,
@@ -108,6 +110,7 @@ from app.constants.llm import (
     HIL_JUDGE_MODEL_NAME,
     LLM_RETRY_MAX_ATTEMPTS,
     MEMORY_MODEL_NAME,
+    OPENAI_AGENT_MODEL_NAME,
     OPENAI_MAX_OUTPUT_TOKENS,
     OPENROUTER_APP_CATEGORIES,
     OPENROUTER_APP_TITLE,
@@ -346,21 +349,17 @@ class TestChatRoute:
         ):
             assert client_module.chat_route(LLMProviderName.OPENROUTER) is None
 
-    def test_openai_is_a_chat_provider_ranked_after_gemini(self) -> None:
+    def test_openai_is_the_first_chat_provider(self) -> None:
         with (
-            self._available(LLMProviderName.OPENROUTER, LLMProviderName.OPENAI),
+            self._available(
+                LLMProviderName.OPENROUTER, LLMProviderName.GEMINI, LLMProviderName.OPENAI
+            ),
             patch.dict(resolved_configs, {"openai": None}),
         ):
-            assert client_module.chat_route(LLMProviderName.OPENROUTER) == (
-                LLMProviderName.OPENAI,
-                COMMS_MODEL_NAME,
-            )
-        with self._available(
-            LLMProviderName.OPENROUTER, LLMProviderName.GEMINI, LLMProviderName.OPENAI
-        ):
-            assert client_module.chat_route(LLMProviderName.OPENROUTER) == (
-                LLMProviderName.GEMINI,
-                DEFAULT_GEMINI_MODEL_NAME,
+            assert client_module.chat_route() == (LLMProviderName.OPENAI, OPENAI_AGENT_MODEL_NAME)
+            assert client_module.chat_route(LLMProviderName.OPENAI) == (
+                LLMProviderName.OPENROUTER,
+                DEFAULT_MODEL_NAME,
             )
 
     def test_a_failed_comms_call_falls_back_to_the_default(self) -> None:
@@ -471,7 +470,7 @@ class TestGetOrderedProviders:
 
         assert [p.name for p in ordered] == ["openai"]
 
-    def test_the_comms_model_stays_selectable_by_name(self) -> None:
+    def test_openai_leads_with_openrouter_behind_it(self) -> None:
         available: dict[LLMProviderName, ProviderLLM] = {
             LLMProviderName.OPENAI: _make_fake_provider("openai"),
             LLMProviderName.OPENROUTER: _make_fake_provider("openrouter"),
@@ -479,8 +478,8 @@ class TestGetOrderedProviders:
         ordered = _get_ordered_providers(available, preferred_provider=None, fallback_enabled=True)
 
         assert [(p.name, p.instance) for p in ordered] == [
-            ("openrouter", available[LLMProviderName.OPENROUTER]),
             ("openai", available[LLMProviderName.OPENAI]),
+            ("openrouter", available[LLMProviderName.OPENROUTER]),
         ]
 
     def test_empty_available(self) -> None:
@@ -1971,12 +1970,12 @@ class TestConstants:
 
     def test_provider_priority_is_ordered(self) -> None:
         assert LLM_PROVIDER_PRIORITY == (
-            "cloudflare",
+            "openai",
             "openrouter",
             "gemini",
-            "openai",
             "ollama",
             "custom",
+            "cloudflare",
         )
 
     def test_retryable_exceptions_contains_expected_types(self) -> None:
@@ -2029,10 +2028,11 @@ class TestConstants:
         llm = client_module.init_openai_llm().loader_func()
 
         assert isinstance(llm, RunnableConfigurableFields)
-        assert llm.fields == {"model_name": _MODEL_FIELD}
+        assert llm.fields == {"model_name": _MODEL_FIELD, "reasoning": _REASONING_FIELD}
         chat = llm.default
-        assert isinstance(chat, ChatOpenAI)
-        assert chat.model_name == COMMS_MODEL_NAME
+        assert isinstance(chat, ChatOpenAIDirect)
+        assert chat.reasoning is None
+        assert chat.model_name == OPENAI_AGENT_MODEL_NAME
         assert chat.reasoning_effort == COMMS_REASONING_EFFORT == "none"
         assert chat.max_tokens == OPENAI_MAX_OUTPUT_TOKENS
         assert chat.streaming is True
@@ -2114,10 +2114,12 @@ class TestChatbot:
         mock_ainvoke.return_value = AIMessage(content="default response")
 
         messages: list[AnyMessage] = [HumanMessage(content="hello")]
-        result = await chatbot(messages)
+        result = await chatbot(messages, user_id="u1")
 
         mock_get_helper.assert_called_once()
-        mock_ainvoke.assert_called_once_with(mock_model, messages, label="chatbot")
+        mock_ainvoke.assert_called_once_with(
+            mock_model, messages, config=metered_config("u1"), label="chatbot"
+        )
         assert result["messages"][0].content == "default response"
 
     @patch("app.agents.llm.chatbot.log")
@@ -2129,7 +2131,7 @@ class TestChatbot:
         mock_get_helper.side_effect = LLMNotConfiguredError("no providers")
 
         with pytest.raises(LLMNotConfiguredError):
-            await chatbot([HumanMessage(content="hello")])
+            await chatbot([HumanMessage(content="hello")], user_id="u1")
         mock_log.error.assert_called_once()
 
     @patch("app.agents.llm.chatbot.log")
@@ -2142,7 +2144,7 @@ class TestChatbot:
         mock_ainvoke.side_effect = ConnectionError("provider down")
 
         with pytest.raises(ConnectionError):
-            await chatbot([HumanMessage(content="hello")])
+            await chatbot([HumanMessage(content="hello")], user_id="u1")
         mock_log.error.assert_called_once()
 
     @pytest.mark.regression
@@ -2155,7 +2157,7 @@ class TestChatbot:
         mock_ainvoke.side_effect = _provider_400()
 
         with emitted_log_records() as records, pytest.raises(BadRequestError):
-            await chatbot([HumanMessage(content="hello")])
+            await chatbot([HumanMessage(content="hello")], user_id="u1")
 
         (failure,) = [r for r in records if "chatbot LLM call failed" in r["message"]]
         assert failure["extra"]["http_status"] == 400
@@ -2173,7 +2175,7 @@ class TestChatbot:
         mock_ainvoke.side_effect = RuntimeError("event loop is closed")
 
         with pytest.raises(RuntimeError, match="event loop is closed"):
-            await chatbot([HumanMessage(content="hello")])
+            await chatbot([HumanMessage(content="hello")], user_id="u1")
         mock_log.error.assert_not_called()
 
 
@@ -2623,6 +2625,7 @@ class TestAinvokeStructured:
     @pytest.fixture
     def _workers_ai_then_openai(self, monkeypatch: pytest.MonkeyPatch) -> list[str]:
         """Production with Workers AI rate limiting us; return the providers a call was sent to."""
+        monkeypatch.setattr(client_module, "OVERRIDE_PROVIDERS", (LLMProviderName.CLOUDFLARE,))
         monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
         monkeypatch.setattr(settings, "DEV_DEFAULT_MODEL", None)
         monkeypatch.setattr(settings, "ENV", "production")

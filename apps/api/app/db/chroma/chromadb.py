@@ -8,7 +8,11 @@ from langchain_chroma import Chroma
 from langchain_core.embeddings import Embeddings
 
 from app.config.settings import settings
-from app.constants.chroma import CHROMA_CANVAS_COLLECTION, CHROMA_NOTES_COLLECTION
+from app.constants.chroma import (
+    CHROMA_CANVAS_COLLECTION,
+    CHROMA_NOTES_COLLECTION,
+    ChromaProviderKey,
+)
 from app.constants.files import CHROMA_DOCUMENTS_COLLECTION
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
@@ -26,7 +30,7 @@ class ChromaClient:
     ) -> AsyncClientAPI:
         """Get the ChromaDB client, raising RuntimeError if it is not available."""
         try:
-            client = await providers.aget("chromadb_client")
+            client = await providers.aget(ChromaProviderKey.CLIENT)
             if client is None:
                 raise RuntimeError("ChromaDB client could not be initialized")
             # aget() is typed Any | None; "chromadb_client" is always registered
@@ -49,11 +53,11 @@ class ChromaClient:
     ) -> Chroma:
         """Get a langchain Chroma client, or the default client when collection_name is None."""
         if embedding_function is None:
-            embedding_function = await providers.aget("google_embeddings")
+            embedding_function = await providers.aget(ChromaProviderKey.EMBEDDINGS)
 
         # If no collection name provided, return the default client
         if not collection_name:
-            default_client = await providers.aget("langchain_chroma")
+            default_client = await providers.aget(ChromaProviderKey.LANGCHAIN)
             if default_client is None:
                 raise RuntimeError("Default Langchain Chroma client not initialized")
             # aget() is typed Any | None; "langchain_chroma" is always registered
@@ -81,7 +85,7 @@ class ChromaClient:
                 collection_name=collection_name,
                 provider_name=provider_name,
             )
-            constructor_client = await providers.aget("chromadb_constructor")
+            constructor_client = await providers.aget(ChromaProviderKey.CONSTRUCTOR)
             if not constructor_client:
                 raise RuntimeError("ChromaDB constructor client not initialized")
 
@@ -105,7 +109,7 @@ class ChromaClient:
 
         providers.register(
             name=provider_name,
-            loader_func=_loader,  # type: ignore[arg-type]  # langchain’s collection-loader callback param is untyped upstream
+            loader_func=_loader,
             required_keys=[settings.CHROMADB_HOST, settings.CHROMADB_PORT],
             strategy=MissingKeyStrategy.ERROR,
             auto_initialize=True,
@@ -120,7 +124,7 @@ class ChromaClient:
 
 
 @lazy_provider(
-    name="chromadb_client",
+    name=ChromaProviderKey.CLIENT,
     required_keys=[
         settings.CHROMADB_HOST,
         settings.CHROMADB_PORT,
@@ -174,7 +178,7 @@ async def init_chromadb_client() -> AsyncClientAPI:
 
 
 @lazy_provider(
-    name="chromadb_constructor",
+    name=ChromaProviderKey.CONSTRUCTOR,
     required_keys=[
         settings.CHROMADB_HOST,
         settings.CHROMADB_PORT,
@@ -205,7 +209,7 @@ def init_chromadb_constructor() -> ClientAPI:
 
 
 @lazy_provider(
-    name="langchain_chroma",
+    name=ChromaProviderKey.LANGCHAIN,
     required_keys=[
         settings.CHROMADB_HOST,
         settings.CHROMADB_PORT,
@@ -217,13 +221,13 @@ def init_langchain_chroma() -> Chroma:
     """Initialize the default Langchain Chroma client."""
     log.debug(f"{LogTag.CHROMA} Initializing default Langchain Chroma client")
 
-    constructor_client = providers.get("chromadb_constructor")
+    constructor_client = providers.get(ChromaProviderKey.CONSTRUCTOR)
     if not constructor_client:
         raise RuntimeError("ChromaDB constructor client not initialized")
 
     langchain_chroma_client = Chroma(
         client=constructor_client,
-        embedding_function=providers.get("google_embeddings"),
+        embedding_function=providers.get(ChromaProviderKey.EMBEDDINGS),
     )
 
     return langchain_chroma_client

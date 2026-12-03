@@ -164,6 +164,8 @@ class WorkflowFired(_Entry):
 
     kind: Literal[EntryKind.WORKFLOW_FIRED] = EntryKind.WORKFLOW_FIRED
     run: WorkflowRun
+    # Answered by its playbook replay, whose work it causes: it wakes no step.
+    replayed: bool = False
 
 
 class TodoReportForm(StrEnum):
@@ -217,9 +219,10 @@ class WorkStarted(_Entry):
 
     kind: Literal[EntryKind.WORK_STARTED] = EntryKind.WORK_STARTED
     task_id: str
-    cause_through: int = Field(ge=1)
+    # 0: carried work started in an empty conversation, caused by nothing logged before it.
+    cause_through: int = Field(ge=0)
     # The oldest seq of the inputs it answers, where its reply's quote looks from; 1 on older work.
-    cause_from: int = Field(default=1, ge=1)
+    cause_from: int = Field(default=1, ge=0)
     answers: tuple[str, ...] = ()
     # The live task this one was handed to while it ran; the two finish, and stop, as one.
     joins: str | None = None
@@ -294,6 +297,8 @@ class WorkFinished(_Entry):
     continued_by_decision: bool = False
     # The run ended asking the user to decide.
     awaits_decision: bool = False
+    # The run ended blocked on what only the user or the GAIA team can fix.
+    blocked: bool = False
 
     @property
     def left_to_decision(self) -> bool:
@@ -444,7 +449,7 @@ class LiveWork(BaseModel):
 
     task_id: str
     cause_through: int
-    cause_from: int = Field(default=1, ge=1)
+    cause_from: int = Field(default=1, ge=0)
     answers: tuple[str, ...]
     # In the order they were asked: with work in start order, the order a reply numbers them.
     pending_approvals: tuple[str, ...]
@@ -468,7 +473,7 @@ class FinishedWork(BaseModel):
     seq: int = Field(ge=1)
     task_id: str
     cause_through: int
-    cause_from: int = Field(default=1, ge=1)
+    cause_from: int = Field(default=1, ge=0)
     answers: tuple[str, ...]
     # Approvals the work asked that the user answered before its result reached them.
     decided_approvals: tuple[str, ...] = ()

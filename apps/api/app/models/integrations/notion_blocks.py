@@ -13,7 +13,8 @@ NOTION_ADD_MULTIPLE_PAGE_CONTENT (NotionContentBlock, NotionCodeBlock) and
 NOTION_APPEND_TABLE_BLOCKS (NotionTableBlock) accept.
 """
 
-from typing import Literal
+import builtins
+from typing import Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -95,8 +96,23 @@ class NotionBlockContent(BaseModel):
     database_id: str = ""
 
 
+_ContentT = TypeVar("_ContentT", bound=BaseModel)
+
+
+class NotionTranscriptionContent(BaseModel):
+    """A transcription (AI meeting notes) block's object.
+
+    Its title is rich text, unlike child_page's plain-string title, so it cannot
+    share NotionBlockContent. Summary, notes and transcript are child blocks.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    title: list[NotionRichText] = Field(default_factory=list)
+
+
 class NotionBlock(BaseModel):
-    """A block object; the type-specific content is read through content."""
+    """A block object; the type-specific content is read through content_as."""
 
     model_config = ConfigDict(extra="allow")
 
@@ -105,16 +121,16 @@ class NotionBlock(BaseModel):
     has_children: bool = False
     children: "list[NotionBlock]" = Field(default_factory=list)
 
-    @property
-    def content(self) -> NotionBlockContent | None:
-        """Return the object under the key named by type.
+    # builtins.type: the type field shadows the builtin in this class body.
+    def content_as(self, model: builtins.type[_ContentT]) -> _ContentT | None:
+        """Return the object under the key named by type, read as model.
 
         None when that key is absent, not an object, or empty.
         """
         raw = (self.model_extra or {}).get(self.type)
         if not isinstance(raw, dict) or not raw:
             return None
-        return NotionBlockContent.model_validate(raw)
+        return model.model_validate(raw)
 
 
 class NotionTextContent(BaseModel):

@@ -41,12 +41,10 @@ tools, and gets a directory:
 
 ## Discovering & connecting (tools)
 
-- `list_integrations`: the user's connected integrations plus available
-  built-ins with status. Pass `search_public_query` to also surface matching
-  marketplace integrations. Use for "what are you connected to / what can you
-  connect to?".
-- `suggest_integrations`: search the public marketplace by natural language
-  ("project management", "CRM"). Use when the user wants to discover new ones.
+- `find_integrations`: the user's own integrations with status. Pass `query`
+  to also search matching marketplace integrations and Composio apps they
+  could add ("project management", "CRM"). Use for "what are you connected to /
+  what can you connect to?" and when the user wants to discover new ones.
 - `connect_integration`: start the connection flow for one or more services.
   In the web UI it renders a "Connect" card; on bot / non-UI surfaces the reply
   embeds a login-free connect link instead. Use whenever the user asks to
@@ -57,13 +55,16 @@ tools, and gets a directory:
   several accounts, pass the expired one as `account`.
 - `disconnect_integration`: remove a connection, or one account of a service
   with several (pass `account`). Asks the user to approve first.
+- `publish_integration` / `unpublish_integration`: publish a custom MCP
+  integration the user created to the community marketplace, or take it down.
+  Publishing asks the user to approve first, and needs the integration's id.
 - `set_primary_integration_account` / `rename_integration_account`: change which
   account is the default, or give one a clear name.
-- `check_integrations_status`: is a service connected, and with which accounts?
-  Use for "is Gmail connected?" or "which Gmail accounts do I have?".
 
 When activation reports a service isn't connected, the same connect prompt
 is surfaced automatically. Relay it, then activate again once connected.
+
+Which of these tools to use, and in what order: read skill `gaia-integrations`.
 
 ## Per-integration standing instructions ("remember this for Gmail")
 
@@ -863,13 +864,13 @@ these.
 | User intent | Do this | Read more |
 |---|---|---|
 | "Connect / add / set up <service>" | `connect_integration([...])` | `integrations` |
-| "What can you connect to / what's connected?" | `list_integrations` | `integrations` |
+| "What can you connect to / what's connected?" | `find_integrations` | `integrations` |
 | "For <service>, always do X" (standing preference) | `get_user_instructions(scope=id)`, then `update_user_instructions(scope=id, content=full_body, based_on_revision=...)` | `integrations` |
 | "Turn email/Telegram notifications on or off" | `update_notification_settings(...)` | `account` |
 | "Make replies brief / change my timezone" | `update_preferences(response_style=..., timezone=...)` | `account` |
 | "Always do X in every chat / clear my standing instructions" | `get_user_instructions(scope="global")`, then `update_user_instructions(scope="global", content=..., based_on_revision=...)` | `account` |
 | "Change your voice" | `set_selected_voice(voice=...)` | `account` |
-| "Fewer / no briefs, weekdays only, brief me at 7" | `set_briefing_schedule(frequency, hour, brief_workflows_to)` | `account` |
+| "Fewer / no briefs, weekdays only, brief me at 7, weekly by email only" | `set_briefing_schedule(daily_enabled, daily_days, hour, daily_channels, weekly_enabled, weekly_channels, brief_workflows_to)`, only the values that change | `account` |
 | "Connect / disconnect WhatsApp, Telegram, Discord, Slack, iMessage" | `manage_linked_account(platform, action=...)` | `account` |
 | "Never ask me for <service> / always ask before anything in <service>" | `set_approval_rule(rule=..., integration=id)` (or `tool=name`) | `approvals` |
 | "Always ask before <situation>" (e.g. emailing my boss) | a standing instruction for that integration | `approvals` |
@@ -888,7 +889,7 @@ these.
 | "Am I on Pro / what am I paying / show my invoices?" | `get_subscription_details` | `billing` |
 | "Upgrade me / I want Pro / how do I pay?" | `create_upgrade_link` | `billing` |
 | "How do you work / how do I configure you?" | answer from this core + the doc | (this core) |
-| "What is GAIA / what does it cost / who built it / what can't it do?" | `activate_integration("gaia_knowledge_guide", ...)` | (product Q&A) |
+| "What is GAIA / what does it cost / who built it?" (never whether an app can be connected: that is `find_integrations` / `connect_integration`) | `activate_integration("gaia_knowledge_guide", ...)` | (product Q&A) |
 
 Persist a preference only when it is DURABLE, not a one-off for this turn.
 
@@ -965,7 +966,7 @@ settings - plus a set of mutation tools that change the real thing.
 | Response style + home timezone | `account/preferences.json` | `update_preferences` |
 | Standing instructions (every conversation) | `account/custom-instructions.json` | `update_user_instructions(scope="global", ...)` |
 | Voice for spoken replies | `account/voices/*.json` | `set_selected_voice` |
-| Brief frequency (daily/weekdays/weekly_only/off) + daily brief hour | - | `set_briefing_schedule(frequency, hour, brief_workflows_to)` |
+| Daily brief (on/off, every_day/weekdays, hour, email/chat) + weekly digest (on/off, email/chat) | - | `set_briefing_schedule(daily_enabled, daily_days, hour, daily_channels, weekly_enabled, weekly_channels, brief_workflows_to)` |
 | Linked messaging platforms | `account/linked-accounts/<platform>.json` | `manage_linked_account(platform, action=...)` |
 | When GAIA asks before acting, per tool or integration | - | `set_approval_rule(rule, integration or tool)` (see the `approvals` topic) |
 
