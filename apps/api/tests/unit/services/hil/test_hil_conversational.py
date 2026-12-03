@@ -13,12 +13,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
-from app.constants.hil import (
-    CONSENT_LAPSED_FEEDBACK,
-    CONSENT_REPLY_WINDOW,
-    GRANT_STANDING_PERMISSION_TOOL,
-    HIL_JEV_REPLY_APPROVE_LINE,
-)
+from app.constants import hil as hil_constants
+from app.constants.hil import GRANT_STANDING_PERMISSION_TOOL, HIL_JEV_REPLY_APPROVE_LINE
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.message_models import MessageDict
 from app.services.hil.bridge import build_action_detail
@@ -453,7 +449,10 @@ class TestASeparateTurnConsent:
 
         assert outcome is None
         jev.post.assert_not_awaited()
-        assert _decided(decide) == [("ap_grant", "deny", CONSENT_LAPSED_FEEDBACK)]
+        assert [(approval, kind) for approval, kind, _ in _decided(decide)] == [
+            ("ap_grant", "deny")
+        ]
+        assert _decided(decide)[0][2] == hil_constants.CONSENT_LAPSED_FEEDBACK
 
     async def test_a_fresh_yes_as_the_next_message_grants(self, decide: AsyncMock) -> None:
         row = _grant()
@@ -467,11 +466,15 @@ class TestASeparateTurnConsent:
 
     @pytest.mark.regression
     async def test_a_yes_after_the_window_grants_nothing(self, decide: AsyncMock) -> None:
-        stale = _grant(age_minutes=int(CONSENT_REPLY_WINDOW.total_seconds() // 60) + 1)
+        stale = _grant(age_minutes=60)
         with _pending(stale):
             await resolve_pending_from_message(CONVERSATION_ID, USER_ID, "yes")
 
-        assert _decided(decide) == [("ap_grant", "deny", CONSENT_LAPSED_FEEDBACK)]
+        assert [(approval, kind) for approval, kind, _ in _decided(decide)] == [
+            ("ap_grant", "deny")
+        ]
+        assert _decided(decide)[0][2] == hil_constants.CONSENT_LAPSED_FEEDBACK
+        assert timedelta(minutes=60) > hil_constants.CONSENT_REPLY_WINDOW
 
     async def test_a_yes_to_another_question_grants_nothing(self, decide: AsyncMock) -> None:
         with _pending(_row("ap_mail", "Send email"), _grant()):
@@ -493,4 +496,5 @@ class TestASeparateTurnConsent:
         with _pending(_row("ap_mail", "Send email"), _grant()):
             await resolve_pending_from_message(CONVERSATION_ID, USER_ID, "yes")
 
-        assert ("ap_grant", "deny", CONSENT_LAPSED_FEEDBACK) in _decided(decide)
+        assert ("ap_grant", "approve") not in [(a, k) for a, k, _ in _decided(decide)]
+        assert ("ap_grant", "deny", hil_constants.CONSENT_LAPSED_FEEDBACK) in _decided(decide)
