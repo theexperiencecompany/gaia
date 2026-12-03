@@ -4372,8 +4372,7 @@
         "description": "The agent paused at a sensitive step and needs the human to take over.",
         "properties": {
           "category": {
-            "$ref": "#/components/schemas/SensitiveCategory",
-            "default": "none"
+            "$ref": "#/components/schemas/SensitiveCategory"
           },
           "handoff_id": {
             "title": "Handoff Id",
@@ -4396,6 +4395,9 @@
             ],
             "default": null,
             "title": "Live View Url"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/HandoffMode"
           },
           "reason": {
             "title": "Reason",
@@ -4424,6 +4426,8 @@
         },
         "required": [
           "handoff_id",
+          "category",
+          "mode",
           "reason",
           "status"
         ],
@@ -12851,6 +12855,15 @@
         ],
         "title": "HandoffDecisionResponse",
         "type": "object"
+      },
+      "HandoffMode": {
+        "description": "How the user settles a handoff: on the page in the live browser, or by replying in chat.",
+        "enum": [
+          "take_over",
+          "reply"
+        ],
+        "title": "HandoffMode",
+        "type": "string"
       },
       "HandoffStatus": {
         "description": "State of a live-view handoff: pending, completed, cancelled, expired, or failed.",

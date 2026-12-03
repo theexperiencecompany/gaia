@@ -74,11 +74,11 @@ function useBrowserSidePanel({
     setLeftSidebarOpen(false);
   }, [cardId, openPanelStore, setLeftSidebarOpen]);
 
-  // A handoff is the moment the user must act in the live browser — surface the
+  // A take-over is the moment the user must act in the live browser — surface the
   // panel once per handoff (desktop only; mobile keeps the in-card flow).
   const autoOpenedHandoffRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!pendingHandoff || isMobile) return;
+    if (pendingHandoff?.mode !== "take_over" || isMobile) return;
     if (autoOpenedHandoffRef.current === pendingHandoff.handoff_id) return;
     autoOpenedHandoffRef.current = pendingHandoff.handoff_id;
     openPanel();

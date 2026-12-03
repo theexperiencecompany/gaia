@@ -30,13 +30,9 @@ import {
   type ConversationSurface,
   createBotLogger,
   extractSubcommandArgs,
-  fetchBytesCapped,
   friendlyMediaError,
   hashLogIdentifier,
-  htmlToPlainText,
   type IncomingMedia,
-  MEDIA_READ_TIMEOUT_MS,
-  type MediaKind,
   type OutboundFile,
   type PlatformName,
   REACTION_OUTCOME,
@@ -53,49 +49,15 @@ import {
   withWideEvent,
 } from "@gaia/shared/bots";
 import { type RunnerHandle, run, sequentialize } from "@grammyjs/runner";
-import type { Message, ReactionType } from "@grammyjs/types";
-import { Bot, type Context, GrammyError, InputFile } from "grammy";
-import { imageSize } from "image-size";
-
-// sendPhoto's documented limits; an image past any of them goes as a document.
-const TELEGRAM_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
-const TELEGRAM_PHOTO_MAX_DIMENSIONS_SUM_PX = 10_000;
-const TELEGRAM_PHOTO_MAX_ASPECT_RATIO = 20;
-// Telegram caps media captions (sendPhoto/sendDocument) at 1024 chars; an
-// over-limit caption rejects the whole upload, so the file would never arrive.
-const TELEGRAM_CAPTION_MAX_CHARS = 1024;
-
-/** Whether sendPhoto accepts the image; Telegram keeps up to a 2560px copy, so a tall brief stays legible. */
-function fitsTelegramPhoto(data: Buffer): boolean {
-  if (data.length > TELEGRAM_PHOTO_MAX_BYTES) return false;
-  const { width, height } = imageSize(data);
-  return (
-    width + height <= TELEGRAM_PHOTO_MAX_DIMENSIONS_SUM_PX &&
-    Math.max(width, height) / Math.min(width, height) <=
-      TELEGRAM_PHOTO_MAX_ASPECT_RATIO
-  );
-}
+import type { ReactionType } from "@grammyjs/types";
+import { Bot, type Context } from "grammy";
+import { editHtml, sendHtml } from "./html";
+import { downloadTelegramFile, telegramIncomingMedia } from "./inbound-media";
+import { hasTelegramMention, stripTelegramMention } from "./mention";
+import { sendTelegramFile, sendTelegramPhotoUrl } from "./outbound-media";
 
 /** Telegram clears the "typing…" chat action after ~5s; refresh on that cadence. */
 const TELEGRAM_TYPING_REFRESH_INTERVAL_MS = 5000;
-
-/**
- * True when Telegram rejected a message because of its HTML markup — a 400 whose
- * text mentions entity/tag parsing. Network, rate-limit (429), and server (5xx)
- * failures do not match, so the caller re-throws them instead of pointlessly
- * resending as plain text over a broken connection. grammY carries the Telegram
- * reason in `GrammyError.description`; other throwers put it in `message`.
- */
-function isTelegramHtmlParseError(error: unknown): boolean {
-  if (error instanceof GrammyError) {
-    if (error.error_code !== 400) return false;
-    return /can't parse|parse entities|start tag|end tag|entities/i.test(
-      error.description,
-    );
-  }
-  const message = error instanceof Error ? error.message : String(error);
-  return /can't parse|parse entities|start tag|end tag|entities/i.test(message);
-}
 
 /**
  * Telegram-specific implementation of the GAIA bot adapter.
@@ -103,104 +65,6 @@ function isTelegramHtmlParseError(error: unknown): boolean {
  * Manages the grammY `Bot` lifecycle and translates between
  * Telegram's command/message APIs and the unified command system.
  */
-// ---------------------------------------------------------------------------
-// Exported mention helpers (extracted for testability)
-// ---------------------------------------------------------------------------
-
-/** Returns true if the message text contains a @botUsername mention. */
-export function hasTelegramMention(text: string, botUsername: string): boolean {
-  return text.includes(`@${botUsername}`);
-}
-
-/** Removes all @botUsername mentions from text and trims whitespace. */
-export function stripTelegramMention(
-  text: string,
-  botUsername: string,
-): string {
-  return text.replaceAll(`@${botUsername}`, "").trim();
-}
-
-/** A Telegram media payload normalised for the shared media pipeline. */
-export interface TelegramMedia {
-  kind: MediaKind;
-  isVoiceNote: boolean;
-  mimeType: string;
-  filename?: string;
-  /** Telegram file_id, resolved to a download URL via getFile. */
-  fileId: string;
-  /** Size Telegram declares for the file, when it reports one. */
-  sizeBytes?: number;
-}
-
-/**
- * Map a grammY {@link Message} onto a {@link TelegramMedia} descriptor, or null
- * when no recognised media is present. Exported pure for unit-testing without a
- * live grammY context. Photos arrive ascending-size (last = highest resolution);
- * voice notes are flagged separately from audio; video/video-notes/animations/
- * stickers map to kinds the shared pipeline rejects without downloading.
- */
-export function extractTelegramMedia(msg: Message): TelegramMedia | null {
-  if (msg.photo && msg.photo.length > 0) {
-    const largest = msg.photo[msg.photo.length - 1];
-    return {
-      kind: "image",
-      isVoiceNote: false,
-      mimeType: "image/jpeg",
-      fileId: largest.file_id,
-      sizeBytes: largest.file_size,
-    };
-  }
-  if (msg.voice) {
-    return {
-      kind: "audio",
-      isVoiceNote: true,
-      mimeType: msg.voice.mime_type ?? "audio/ogg",
-      fileId: msg.voice.file_id,
-      sizeBytes: msg.voice.file_size,
-    };
-  }
-  if (msg.audio) {
-    return {
-      kind: "audio",
-      isVoiceNote: false,
-      mimeType: msg.audio.mime_type ?? "audio/mpeg",
-      filename: msg.audio.file_name,
-      fileId: msg.audio.file_id,
-      sizeBytes: msg.audio.file_size,
-    };
-  }
-  if (msg.document) {
-    return {
-      kind: "document",
-      isVoiceNote: false,
-      mimeType: msg.document.mime_type ?? "application/octet-stream",
-      filename: msg.document.file_name,
-      fileId: msg.document.file_id,
-      sizeBytes: msg.document.file_size,
-    };
-  }
-  const video = msg.video ?? msg.video_note ?? msg.animation;
-  if (video) {
-    return {
-      kind: "video",
-      isVoiceNote: false,
-      mimeType: "video/mp4",
-      fileId: video.file_id,
-      sizeBytes: video.file_size,
-    };
-  }
-  if (msg.sticker) {
-    return {
-      kind: "sticker",
-      isVoiceNote: false,
-      mimeType: "image/webp",
-      fileId: msg.sticker.file_id,
-      sizeBytes: msg.sticker.file_size,
-    };
-  }
-  return null;
-}
-
 export class TelegramAdapter extends BaseBotAdapter {
   readonly platform: PlatformName = "telegram";
   protected readonly defaultServerPort = 3202;
@@ -467,35 +331,6 @@ export class TelegramAdapter extends BaseBotAdapter {
   // Send helpers — Telegram HTML with a plain-text fallback
   // ---------------------------------------------------------------------------
 
-  /**
-   * Sends a message as Telegram HTML, falling back to stripped plain text if
-   * Telegram ever rejects the markup (with fully escaped output this should not
-   * happen). Returns the sent message so callers can capture its id.
-   */
-  private async sendHtml(
-    send: (
-      text: string,
-      opts?: { parse_mode: "HTML" },
-    ) => Promise<Message.TextMessage>,
-    html: string,
-  ): Promise<Message.TextMessage> {
-    try {
-      return await send(html, { parse_mode: "HTML" });
-    } catch (error) {
-      // Only recover from genuine HTML parse rejections. Network timeouts, 429
-      // rate limits, and 5xx errors must re-throw so the normal retry/failure
-      // path handles them instead of hammering a broken connection with a resend.
-      if (!isTelegramHtmlParseError(error)) throw error;
-      // Telegram rejected the HTML (usually an unbalanced entity). Recover by
-      // sending plain text, but log it — silent fallback hides markdown bugs.
-      this.adapterLogger.warn(
-        "telegram_html_parse_fallback",
-        sanitizeErrorForLog(error),
-      );
-      return await send(htmlToPlainText(html));
-    }
-  }
-
   protected async deliverOutbound(
     destinationId: string,
     text: string,
@@ -504,9 +339,10 @@ export class TelegramAdapter extends BaseBotAdapter {
     // grammY accepts a string chat_id, avoiding the NaN Number() would produce for
     // a non-numeric destination. A Telegram chat_id is polymorphic — group/supergroup
     // ids already route correctly, so _isChannel needs no branch here.
-    await this.sendHtml(
+    await sendHtml(
       (t, opts) => this.bot.api.sendMessage(destinationId, t, opts),
       text,
+      this.adapterLogger,
     );
   }
 
@@ -539,60 +375,29 @@ export class TelegramAdapter extends BaseBotAdapter {
   }
 
   /**
-   * Uploads an agent-generated file artifact to a Telegram chat as a photo
-   * (for images) or a document. The chat id is polymorphic (a user's or a
-   * group's), so `isChannel` does not change the address.
+   * Uploads an agent-generated file artifact as a photo or a document. The chat id
+   * is polymorphic (a user's or a group's), so `isChannel` does not change the address.
    */
-  protected override async sendOutboundFile(
+  protected override sendOutboundFile(
     destinationId: string,
-    { data, mime, filename, caption }: OutboundFile,
+    file: OutboundFile,
   ): Promise<void> {
-    const file = new InputFile(data, filename);
-    const opts = {
-      caption: caption
-        ? caption.slice(0, TELEGRAM_CAPTION_MAX_CHARS)
-        : undefined,
-    };
-    if (mime.startsWith("image/") && fitsTelegramPhoto(data)) {
-      await this.bot.api.sendPhoto(destinationId, file, opts);
-    } else {
-      await this.bot.api.sendDocument(destinationId, file, opts);
-    }
+    return sendTelegramFile(this.bot.api, destinationId, file);
   }
 
-  /**
-   * Edit a message as Telegram HTML, recovering from the one resend-fixable failure.
-   * "message is not modified" is a no-op success; an HTML parse rejection retries as
-   * stripped plain text (same gate as `sendHtml`); anything else is reported via
-   * `onError` and rethrown — retrying on a 429/dead connection just burns another
-   * call, and swallowing used to log stream success while the user saw stale text.
-   */
-  private async editHtml(
-    edit: (text: string, opts?: { parse_mode: "HTML" }) => Promise<unknown>,
-    html: string,
-    onError: (err: unknown) => void,
-  ): Promise<void> {
-    try {
-      await edit(html, { parse_mode: "HTML" });
-    } catch (e) {
-      if (e instanceof Error && e.message.includes("message is not modified")) {
-        return;
-      }
-      if (!isTelegramHtmlParseError(e)) {
-        onError(e);
-        throw e;
-      }
-      this.adapterLogger.warn(
-        "telegram_html_parse_fallback",
-        sanitizeErrorForLog(e),
-      );
-      try {
-        await edit(htmlToPlainText(html));
-      } catch (err) {
-        onError(err);
-        throw err;
-      }
-    }
+  /** Hands Telegram the photo's URL; see {@link sendTelegramPhotoUrl}. */
+  protected override sendPhotoFromUrl(
+    destinationId: string,
+    url: string,
+    caption: string,
+  ): Promise<boolean> {
+    return sendTelegramPhotoUrl(
+      this.bot.api,
+      destinationId,
+      url,
+      caption,
+      this.adapterLogger,
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -680,10 +485,11 @@ export class TelegramAdapter extends BaseBotAdapter {
     const bubble = (messageId: number) => ({
       id: String(messageId),
       edit: (updated: string) =>
-        this.editHtml(
+        editHtml(
           (t, opts) => this.bot.api.editMessageText(chatId, messageId, t, opts),
           updated,
           logEditFailure(messageId),
+          this.adapterLogger,
         ),
     });
     return {
@@ -696,10 +502,11 @@ export class TelegramAdapter extends BaseBotAdapter {
               },
             }
           : {};
-        const sent = await this.sendHtml(
+        const sent = await sendHtml(
           (t, opts) =>
             this.bot.api.sendMessage(chatId, t, { ...opts, ...quote }),
           text,
+          this.adapterLogger,
         );
         return bubble(sent.message_id);
       },
@@ -744,16 +551,18 @@ export class TelegramAdapter extends BaseBotAdapter {
       "telegram",
     );
     if (!isGroup) {
-      await this.sendHtml(
+      await sendHtml(
         (t, opts) => this.bot.api.sendMessage(chatId, t, opts),
         authHtml,
+        this.adapterLogger,
       );
       return;
     }
     try {
-      await this.sendHtml(
+      await sendHtml(
         (t, opts) => this.bot.api.sendMessage(Number(userId), t, opts),
         authHtml,
+        this.adapterLogger,
       );
       await this.bot.api.sendMessage(
         chatId,
@@ -794,32 +603,18 @@ export class TelegramAdapter extends BaseBotAdapter {
     const msg = ctx.message;
     if (!userId || !msg) return;
 
-    const extracted = extractTelegramMedia(msg);
-    if (!extracted) return;
+    const incoming = telegramIncomingMedia(
+      msg,
+      ctx.chat?.type === "private",
+      this.botUsername,
+    );
+    if (!incoming) return;
 
-    const isPrivate = ctx.chat?.type === "private";
-    let caption = msg.caption?.trim() || undefined;
-
-    if (!isPrivate) {
-      // Group: only engage when the caption @mentions the bot, like text.
-      if (!this.botUsername || !caption) return;
-      if (!hasTelegramMention(caption, this.botUsername)) return;
-      caption = stripTelegramMention(caption, this.botUsername) || undefined;
-    }
-
-    const media: IncomingMedia = {
-      kind: extracted.kind,
-      isVoiceNote: extracted.isVoiceNote,
-      mimeType: extracted.mimeType,
-      filename: extracted.filename,
-      sizeBytes: extracted.sizeBytes,
-      caption,
-    };
     await this.handleTelegramMedia(
       ctx,
       userId,
-      media,
-      extracted.fileId,
+      incoming.media,
+      incoming.fileId,
       receivedAt,
     );
   }
@@ -846,7 +641,8 @@ export class TelegramAdapter extends BaseBotAdapter {
         [
           {
             media,
-            download: (maxBytes) => this.downloadTelegramFile(fileId, maxBytes),
+            download: (maxBytes) =>
+              downloadTelegramFile(this.bot.api, this.token, fileId, maxBytes),
           },
         ],
         userId,
@@ -876,30 +672,6 @@ export class TelegramAdapter extends BaseBotAdapter {
         /* the error notice itself failing is not actionable */
       }
     }
-  }
-
-  /**
-   * Downloads a Telegram file by id, reading at most `maxBytes`. `getFile`
-   * returns a path under the Bot API file endpoint; we stream the raw bytes
-   * from there and stop at the cap, so an oversize file is never buffered
-   * whole. Telegram caps Bot API downloads at 20 MB — larger files throw and
-   * surface as a friendly error.
-   */
-  private async downloadTelegramFile(
-    fileId: string,
-    maxBytes: number,
-  ): Promise<Uint8Array> {
-    const file = await this.bot.api.getFile(fileId);
-    if (!file.file_path) {
-      throw new Error("Telegram getFile returned no file_path");
-    }
-    const url = `https://api.telegram.org/file/bot${this.token}/${file.file_path}`;
-    return fetchBytesCapped(
-      url,
-      maxBytes,
-      "Telegram file",
-      MEDIA_READ_TIMEOUT_MS,
-    );
   }
 
   // ---------------------------------------------------------------------------
@@ -934,7 +706,7 @@ export class TelegramAdapter extends BaseBotAdapter {
     const buildSent = (targetChat: number, messageId: number): SentMessage => ({
       id: messageId.toString(),
       edit: (t: string) =>
-        this.editHtml(
+        editHtml(
           (edited, opts) =>
             api.editMessageText(targetChat, messageId, edited, opts),
           renderForPlatform(t, "telegram"),
@@ -947,6 +719,7 @@ export class TelegramAdapter extends BaseBotAdapter {
               },
               e,
             ),
+          this.adapterLogger,
         ),
     });
 
@@ -959,9 +732,10 @@ export class TelegramAdapter extends BaseBotAdapter {
 
       send: async (text: string): Promise<SentMessage> => {
         if (!chatId) throw new Error("No chat ID");
-        const msg = await this.sendHtml(
+        const msg = await sendHtml(
           (t, opts) => api.sendMessage(chatId, t, opts),
           renderForPlatform(text, "telegram"),
+          this.adapterLogger,
         );
         return buildSent(chatId, msg.message_id);
       },
@@ -970,9 +744,10 @@ export class TelegramAdapter extends BaseBotAdapter {
         if (!chatId) throw new Error("No chat ID");
         // In groups, DM the user for privacy; in private chats, send normally
         const targetChat = isGroup ? Number(userId) : chatId;
-        const msg = await this.sendHtml(
+        const msg = await sendHtml(
           (t, opts) => api.sendMessage(targetChat, t, opts),
           renderForPlatform(text, "telegram"),
+          this.adapterLogger,
         );
         if (isGroup) {
           await api.sendMessage(chatId, "I sent you a DM with the details.");
@@ -990,9 +765,10 @@ export class TelegramAdapter extends BaseBotAdapter {
         );
         // In groups, DM rich content for privacy; in private chats, send normally
         const targetChat = isGroup ? Number(userId) : chatId;
-        const msg = await this.sendHtml(
+        const msg = await sendHtml(
           (t, opts) => api.sendMessage(targetChat, t, opts),
           html,
+          this.adapterLogger,
         );
         if (isGroup) {
           await api.sendMessage(chatId, "I sent you a DM with the details.");

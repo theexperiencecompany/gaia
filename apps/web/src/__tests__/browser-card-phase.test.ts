@@ -34,8 +34,10 @@ describe("browserCardPhase", () => {
         {
           kind: "handoff",
           handoff_id: "h1",
+          category: "credentials",
           reason: "Sign in to continue",
           status: "pending",
+          mode: "take_over",
         },
       ]),
     ).toEqual({ status: "awaiting_user", ended: false, working: false });

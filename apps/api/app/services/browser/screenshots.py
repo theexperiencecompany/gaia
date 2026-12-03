@@ -11,8 +11,8 @@ store still produces real URLs for web and bots alike.
 
 Best-effort throughout: a failed upload falls back to Redis, and only a frame
 neither took returns None, which leaves the step without a photo rather than
-failing the run. Every frame is served as a JPEG; one taken as a PNG (Browser-Use's
-own photo of the step's page) is converted here, off the browser loop.
+failing the run. Every frame is served as a JPEG at most BROWSER_STEP_PHOTO_MAX_WIDTH
+wide, a PNG or a wider JPEG re-encoded here, off the browser loop.
 """
 
 import asyncio
@@ -23,17 +23,16 @@ from typing import Protocol, cast
 
 import boto3
 from botocore.config import Config
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from app.config.settings import settings
-from app.constants.browser import BROWSER_STEP_PHOTO_QUALITY
+from app.constants.browser import BROWSER_STEP_PHOTO_MAX_WIDTH, BROWSER_STEP_PHOTO_QUALITY
 from app.constants.log_tags import LogTag
 from app.services.browser.shot_store import SHOT_SUFFIX, store_step_screenshot
 from shared.py.wide_events import log
 
 _UPLOAD_TIMEOUT_SECONDS = 15
 _CONTENT_TYPE = "image/jpeg"
-_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 class _S3Putter(Protocol):
@@ -80,8 +79,12 @@ def _put(image: bytes, key: str) -> None:
     )
 
 
-def _png_to_jpeg(png: bytes) -> bytes:
-    with Image.open(BytesIO(png)) as frame:
+def _publishable_jpeg(image: bytes) -> bytes:
+    """Return image as the JPEG a step photo is published as; a JPEG already within the width cap is kept as is."""
+    with Image.open(BytesIO(image)) as frame:
+        if frame.format == "JPEG" and frame.width <= BROWSER_STEP_PHOTO_MAX_WIDTH:
+            return image
+        frame.thumbnail((BROWSER_STEP_PHOTO_MAX_WIDTH, frame.height), Image.Resampling.LANCZOS)
         jpeg = BytesIO()
         # Equivalent mutant: Pillow upper-cases the format name, so "jpeg" saves the same file.
         frame.convert("RGB").save(
@@ -94,9 +97,16 @@ def _png_to_jpeg(png: bytes) -> bytes:
 
 async def publish_step_screenshot(image: bytes, session_id: str, index: int) -> str | None:
     """Publish one step screenshot as a JPEG and return the URL that serves it, or None."""
-    jpeg = (
-        await asyncio.to_thread(_png_to_jpeg, image) if image.startswith(_PNG_SIGNATURE) else image
-    )
+    try:
+        jpeg = await asyncio.to_thread(_publishable_jpeg, image)
+    except UnidentifiedImageError:
+        # The step still goes out, without a photo: its caption and actions are the progress.
+        log.warning(
+            f"{LogTag.BROWSER} Browser step photo is no image; the step shows none",
+            step=index,
+            size_bytes=len(image),
+        )
+        return None
     size_bytes = len(jpeg)
     started = perf_counter()
     base = _r2_public_base()

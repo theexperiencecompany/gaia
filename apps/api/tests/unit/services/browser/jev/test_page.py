@@ -13,6 +13,7 @@ from browser_use.browser.session import BrowserSession
 import pytest
 
 from app.constants.browser import (
+    BROWSER_STEP_PHOTO_MAX_WIDTH,
     BROWSER_STEP_PHOTO_QUALITY,
     JEV_SETTLE_MAX_SECONDS,
     JEV_WAIT_SECONDS,
@@ -134,6 +135,10 @@ class _Tab:
     mouse: list[dict[str, Any]] = field(default_factory=list, init=False)
     keys: list[dict[str, Any]] = field(default_factory=list, init=False)
     shots: list[dict[str, Any]] = field(default_factory=list, init=False)
+    #: The visible part of the page, in document pixels: scrolled 900 px down a 1280-wide tab.
+    viewport: dict[str, float] = field(
+        default_factory=lambda: {"pageX": 0, "pageY": 900, "clientWidth": 1280, "clientHeight": 800}
+    )
     handlers: dict[str, Callable[..., None]] = field(default_factory=dict, init=False)
 
     def __post_init__(self) -> None:
@@ -146,6 +151,7 @@ class _Tab:
             Page=SimpleNamespace(
                 enable=self._page_enable,
                 captureScreenshot=self._screenshot,
+                getLayoutMetrics=self._layout,
             ),
         )
         self.register = SimpleNamespace(
@@ -265,6 +271,10 @@ class _Tab:
         await self._command("Input.dispatchKeyEvent", session_id)
         self.keys.append(params)
         return {}
+
+    async def _layout(self, session_id: str | None) -> dict[str, Any]:
+        await self._command("Page.getLayoutMetrics", session_id)
+        return {"cssVisualViewport": self.viewport}
 
     async def _screenshot(self, params: dict[str, Any], session_id: str | None) -> dict[str, Any]:
         await self._command("Page.captureScreenshot", session_id)
@@ -716,12 +726,35 @@ async def test_the_tab_is_told_once_to_render_as_focused_and_to_report_its_page(
     assert tab.page_events == [SESSION]
 
 
-async def test_a_step_photo_is_a_jpeg_of_the_one_step_photo_quality() -> None:
+async def test_a_step_photo_is_what_the_tab_shows_taken_at_the_published_size() -> None:
     tab = _Tab()
     page, _ = _page(tab)
 
     assert await page.screenshot() == "c2hvdA=="
-    assert tab.shots == [{"format": "jpeg", "quality": BROWSER_STEP_PHOTO_QUALITY}]
+    assert tab.shots == [
+        {
+            "format": "jpeg",
+            "quality": BROWSER_STEP_PHOTO_QUALITY,
+            "clip": {
+                "x": 0,
+                "y": 900,
+                "width": 1280,
+                "height": 800,
+                "scale": BROWSER_STEP_PHOTO_MAX_WIDTH / 1280,
+            },
+        }
+    ]
+
+
+async def test_a_tab_narrower_than_the_cap_is_photographed_at_its_own_size() -> None:
+    tab = _Tab()
+    tab.viewport = {"pageX": 0, "pageY": 0, "clientWidth": 800, "clientHeight": 600}
+    page, _ = _page(tab)
+
+    await page.screenshot()
+
+    [shot] = tab.shots
+    assert shot["clip"]["scale"] == 1.0
 
 
 async def test_a_step_photo_the_tab_never_takes_names_the_screenshot_call(

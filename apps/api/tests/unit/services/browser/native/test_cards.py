@@ -4,7 +4,12 @@ from hashlib import sha256
 
 import pytest
 
-from app.constants.browser import BrowserSessionStatus, HandoffStatus, SensitiveCategory
+from app.constants.browser import (
+    BrowserSessionStatus,
+    HandoffMode,
+    HandoffStatus,
+    SensitiveCategory,
+)
 from app.schemas.browser import BrowserAction, BrowserHandoffSnapshot, BrowserTaskSecret
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native import cards
@@ -201,6 +206,7 @@ async def test_a_handoff_card_shows_its_reason_redacted(seams: _Seams) -> None:
     handoff = BrowserHandoffSnapshot(
         handoff_id="h1",
         category=SensitiveCategory.CREDENTIALS,
+        mode=HandoffMode.TAKE_OVER,
         reason=f"Type {_SECRET} yourself",
         status=HandoffStatus.PENDING,
     )

@@ -8112,8 +8112,7 @@ export interface components {
          * @description The agent paused at a sensitive step and needs the human to take over.
          */
         BrowserHandoffSnapshot: {
-            /** @default none */
-            category?: components["schemas"]["SensitiveCategory"];
+            category: components["schemas"]["SensitiveCategory"];
             /** Handoff Id */
             handoff_id: string;
             /**
@@ -8126,6 +8125,7 @@ export interface components {
              * @default null
              */
             live_view_url?: string | null;
+            mode: components["schemas"]["HandoffMode"];
             /** Reason */
             reason: string;
             /**
@@ -11966,6 +11966,12 @@ export interface components {
             handoff_id: string;
             status: components["schemas"]["HandoffStatus"];
         };
+        /**
+         * HandoffMode
+         * @description How the user settles a handoff: on the page in the live browser, or by replying in chat.
+         * @enum {string}
+         */
+        HandoffMode: "take_over" | "reply";
         /**
          * HandoffStatus
          * @description State of a live-view handoff: pending, completed, cancelled, expired, or failed.
@@ -22389,6 +22395,7 @@ export type GoogleSheetsNewSheetConfig = components['schemas']['GoogleSheetsNewS
 export type HandoffDecision = components['schemas']['HandoffDecision'];
 export type HandoffDecisionRequest = components['schemas']['HandoffDecisionRequest'];
 export type HandoffDecisionResponse = components['schemas']['HandoffDecisionResponse'];
+export type HandoffMode = components['schemas']['HandoffMode'];
 export type HandoffStatus = components['schemas']['HandoffStatus'];
 export type HealthResponse = components['schemas']['HealthResponse'];
 export type HeardFrom = components['schemas']['HeardFrom'];

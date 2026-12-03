@@ -12,7 +12,7 @@ from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.run_stop import stop_requested
 from app.constants.browser import JEV_GOAL_QUOTES_A_NAME
 from app.constants.log_tags import LogTag
-from app.services.browser.captions import burst_caption
+from app.services.browser.captions import Tense, caption
 from app.services.browser.jev.decision import literals
 from app.services.browser.jev.gateway import open_jev_client
 from app.services.browser.jev.loop import BurstContext, JevRunner
@@ -84,7 +84,7 @@ async def fill(browser: NativeBrowser, goal: str, done_when: str) -> str:
         actions = [step_action(step) for step in result.steps]
         show_step(
             browser,
-            caption=burst_caption(actions),
+            caption=caption(actions, Tense.PAST),
             actions=actions,
             url=result.url,
             title=result.title,

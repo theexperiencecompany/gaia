@@ -1,24 +1,48 @@
-"""Turn a Browser-Use action into a human-readable caption, for the native browser's step cards.
+"""Turn Browser-Use actions into the caption a user reads.
 
-Captions are built from the actions and the elements they target.
+The one owner of caption text: the step card's goal, which the web card, the
+recap and every chat platform show as is, and each action row in the web's tool
+thread. Captions come from the actions and the elements they target, never from
+the agent's own notes (its next_goal), and never from what was typed.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
+from dataclasses import dataclass
+from enum import Enum
 
 from pydantic import BaseModel, ConfigDict
 
+from app.constants.browser import BrowserUseAction
 from app.schemas.browser import BrowserAction
 from app.utils.sites import host_of
 
+#: The most fields or options a caption names before it counts the rest.
+_MAX_NAMED = 3
+_NEXT_PAGE_LABELS = frozenset({"next", "next page"})
 
-def _shorten(text: str) -> str:
-    """Collapse whitespace so multi-line element text reads as one line. Never clips."""
-    return " ".join(text.split())
+
+class Tense(Enum):
+    """A step is photographed before its actions run (PRESENT); a Jev burst after (PAST)."""
+
+    PRESENT = "present"
+    PAST = "past"
 
 
-class _ActionParams(BaseModel):
+@dataclass(frozen=True)
+class _Verb:
+    """One phrase in both tenses: "Opening" / "Opened"."""
+
+    present: str
+    past: str
+
+    def __call__(self, tense: Tense, rest: str = "") -> str:
+        verb = self.present if tense is Tense.PRESENT else self.past
+        return f"{verb} {rest}" if rest else verb
+
+
+class _Params(BaseModel):
     """The argument fields a caption can name, whatever else the action carried."""
 
     model_config = ConfigDict(extra="ignore")
@@ -26,118 +50,144 @@ class _ActionParams(BaseModel):
     url: str | None = None
     query: str | None = None
     text: str | None = None
+    keys: str | None = None
+    success: bool = True
     coordinate_x: int | None = None
     coordinate_y: int | None = None
 
 
-def _navigate_caption(params: _ActionParams, _target: str | None) -> str:
-    host = host_of(params.url)
-    return f"Opening {host.removeprefix('www.')}" if host else "Opening the page"
+_OPENING = _Verb(present="Opening", past="Opened")
+_SEARCHING = _Verb(present="Searching", past="Searched")
+_FILLING = _Verb(present="Filling", past="Filled")
+_PRESSING = _Verb(present="Pressing", past="Pressed")
+_CHOOSING = _Verb(present="Choosing", past="Chose")
+_CLICKING = _Verb(present="Clicking", past="Clicked")
+_MOVING_ON = _Verb(present="Moving to the next page", past="Moved to the next page")
+_CHECKING = _Verb(present="Checking the page", past="Checked the page")
+_FINISHED = _Verb(present="Finished", past="Finished")
+_STUCK = _Verb(
+    present="Could not find a way forward on this page",
+    past="Could not find a way forward on this page",
+)
 
-
-def _search_caption(params: _ActionParams, _target: str | None) -> str:
-    q = (params.query or params.text or "").strip()
-    return f'Searching "{q}"' if q else "Searching"
-
-
-def _typing_caption(params: _ActionParams, target: str | None) -> str:
-    text = (params.text or "").strip()
-    if text and target:
-        return f'Typing "{_shorten(text)}" into "{_shorten(target)}"'
-    if text:
-        return f'Typing "{_shorten(text)}"'
-    return f'Typing into "{_shorten(target)}"' if target else "Typing"
-
-
-def _select_dropdown_caption(params: _ActionParams, target: str | None) -> str:
-    text = (params.text or "").strip()
-    if text:
-        return f'Choosing "{text}"'
-    return f'Choosing in "{_shorten(target)}"' if target else "Choosing an option"
-
-
-def _click_caption(params: _ActionParams, target: str | None) -> str:
-    if target:
-        return f'Clicking "{_shorten(target)}"'
-    # A coordinate click resolves no element, so name the point it hit
-    # rather than leaving a bare verb with no object at all.
-    x, y = params.coordinate_x, params.coordinate_y
-    if x is not None and y is not None:
-        return f"Clicking at {x}, {y}"
-    return "Clicking"
-
-
-# Actions whose caption depends on the step's params/target.
-_DYNAMIC_CAPTIONS: dict[str, Callable[[_ActionParams, str | None], str]] = {
-    "navigate": _navigate_caption,
-    "search": _search_caption,
-    "search_page": _search_caption,
-    "input": _typing_caption,
-    "send_keys": _typing_caption,
-    "select_dropdown": _select_dropdown_caption,
-    "click": _click_caption,
-}
-
-_SCROLLING = "Scrolling"
-_READING = "Reading the page"
-
-# Actions whose caption is the same verb every time, regardless of params.
-_STATIC_CAPTIONS: dict[str, str] = {
-    "scroll": _SCROLLING,
-    "scroll_to_text": _SCROLLING,
-    "extract": _READING,
-    "read_file": _READING,
-    "read_long_content": _READING,
-    "find_text": _READING,
-    "find_elements": _READING,
-    "upload_file": "Uploading a file",
-    "go_back": "Going back",
-    "wait": "Waiting for the page",
+#: Actions whose phrase is the same whatever their arguments. Any action not named here
+#: or in _RENDERERS (evaluate, write_file, save_as_pdf: the agent's own tooling) is checking.
+_FIXED: dict[str, _Verb] = {
+    BrowserUseAction.SCROLL: _Verb(present="Scrolling", past="Scrolled"),
+    BrowserUseAction.SCROLL_TO_TEXT: _Verb(present="Scrolling", past="Scrolled"),
+    BrowserUseAction.GO_BACK: _Verb(present="Going back", past="Went back"),
+    BrowserUseAction.WAIT: _Verb(present="Waiting for the page", past="Waited for the page"),
+    BrowserUseAction.UPLOAD_FILE: _Verb(present="Uploading a file", past="Uploaded a file"),
+    BrowserUseAction.SWITCH: _Verb(present="Switching tabs", past="Switched tabs"),
+    BrowserUseAction.CLOSE: _Verb(present="Closing a tab", past="Closed a tab"),
 }
 
 
-def describe_action(name: str, params: Mapping[str, object], target: str | None = None) -> str:
-    """Return a plain-language phrase for one action, using its real target (the URL it opens, the text it types, the query it searches) so a caption reads like intent, not "Clicking" five times."""
-    dynamic = _DYNAMIC_CAPTIONS.get(name)
-    if dynamic is not None:
-        return dynamic(_ActionParams.model_validate(params), target)
-    return _STATIC_CAPTIONS.get(name) or name.replace("_", " ")
+def _shorten(text: str) -> str:
+    """Collapse whitespace so multi-line element text reads as one line. Never clips."""
+    return " ".join(text.split())
 
 
-def caption_from_action_list(actions: list[BrowserAction]) -> str:
-    """Return a step's caption from its structured actions, naming what was opened or typed, not just the verb."""
-    return _dedupe_join([describe_action(a.name, a.inputs, a.target) for a in actions])
+def _names(names: list[str], *, quoted: bool = False) -> str:
+    """Join names once each, at most _MAX_NAMED of them: "Name, Email and Role", "A, B, C and 4 more"."""
+    unique = list(dict.fromkeys(_shorten(name) for name in names))
+    shown = [f'"{name}"' if quoted else name for name in unique[:_MAX_NAMED]]
+    hidden = len(unique) - len(shown)
+    if hidden:
+        return f"{', '.join(shown)} and {hidden} more"
+    return shown[0] if len(shown) == 1 else f"{', '.join(shown[:-1])} and {shown[-1]}"
 
 
-# How a burst card counts each kind of action ("Typed into 3 fields, clicked 2 times").
-_BURST_COUNTS: dict[str, tuple[str, str]] = {
-    "input": ("Typed into 1 field", "Typed into {n} fields"),
-    "select_dropdown": ("chose 1 option", "chose {n} options"),
-    "click": ("clicked once", "clicked {n} times"),
-    "send_keys": ("pressed Enter", "pressed Enter {n} times"),
-    "scroll": ("scrolled", "scrolled {n} times"),
-    "go_back": ("went back", "went back {n} times"),
-    "wait": ("waited for the page", "waited for the page"),
+def _counted(count: int, one: str, many: str) -> str:
+    return one if count == 1 else f"{count} {many}"
+
+
+def _opened(group: list[BrowserAction], tense: Tense) -> list[str]:
+    hosts = [host_of(_Params.model_validate(a.inputs).url) for a in group]
+    named = [host.removeprefix("www.") for host in hosts if host]
+    return [_OPENING(tense, _names(named) if named else "the page")]
+
+
+def _searched(group: list[BrowserAction], tense: Tense) -> list[str]:
+    queries = [(p.query or p.text or "").strip() for p in map(_params, group)]
+    named = [query for query in queries if query]
+    return [_SEARCHING(tense, _names(named, quoted=True) if named else "")]
+
+
+def _filled(group: list[BrowserAction], tense: Tense) -> list[str]:
+    """Name the fields filled, never what went into them: a caption must not show a typed phone number."""
+    named = [a.target for a in group if a.target]
+    fields = _names(named) if named else _counted(len(group), "a field", "fields")
+    return [_FILLING(tense, fields)]
+
+
+def _pressed(group: list[BrowserAction], tense: Tense) -> list[str]:
+    keys = [p.keys for p in map(_params, group) if p.keys]
+    return [_PRESSING(tense, _names(keys) if keys else _counted(len(group), "a key", "keys"))]
+
+
+def _chose(group: list[BrowserAction], tense: Tense) -> list[str]:
+    options = [p.text.strip() for p in map(_params, group) if p.text and p.text.strip()]
+    if options:
+        return [_CHOOSING(tense, _names(options, quoted=True))]
+    return [_CHOOSING(tense, _counted(len(group), "an option", "options"))]
+
+
+def _clicked(group: list[BrowserAction], tense: Tense) -> list[str]:
+    phrases: list[str] = []
+    named: list[str] = []
+    points: list[str] = []
+    for action in group:
+        params = _params(action)
+        if action.target and _shorten(action.target).lower() in _NEXT_PAGE_LABELS:
+            phrases = [_MOVING_ON(tense)]
+        elif action.target:
+            named.append(action.target)
+        elif params.coordinate_x is not None and params.coordinate_y is not None:
+            # A coordinate click resolves no element, so name the point it hit.
+            points.append(f"{params.coordinate_x}, {params.coordinate_y}")
+    if named:
+        phrases.append(_CLICKING(tense, _names(named, quoted=True)))
+    elif points:
+        phrases.append(_CLICKING(tense, f"at {_names(points)}"))
+    elif not phrases:
+        phrases.append(_CLICKING(tense))
+    return phrases
+
+
+def _ended(group: list[BrowserAction], tense: Tense) -> list[str]:
+    # The result that follows carries the run's answer; repeating it here put the whole report on a caption.
+    gave_up = any(not p.success for p in map(_params, group))
+    return [(_STUCK if gave_up else _FINISHED)(tense)]
+
+
+def _params(action: BrowserAction) -> _Params:
+    return _Params.model_validate(action.inputs)
+
+
+_Renderer = Callable[[list[BrowserAction], Tense], list[str]]
+_RENDERERS: dict[str, _Renderer] = {
+    BrowserUseAction.NAVIGATE: _opened,
+    BrowserUseAction.SEARCH: _searched,
+    BrowserUseAction.SEARCH_PAGE: _searched,
+    BrowserUseAction.INPUT: _filled,
+    BrowserUseAction.SEND_KEYS: _pressed,
+    BrowserUseAction.SELECT_DROPDOWN: _chose,
+    BrowserUseAction.CLICK: _clicked,
+    BrowserUseAction.DONE: _ended,
 }
 
 
-def burst_caption(actions: list[BrowserAction]) -> str:
-    """Return one card's caption for a whole Jev burst: the single action's own caption, else a count per kind."""
-    if len(actions) == 1:
-        return caption_from_action_list(actions)
-    opened = [describe_action(a.name, a.inputs, a.target) for a in actions if a.name == "navigate"]
-    counts: dict[str, int] = {}
+def caption(actions: list[BrowserAction], tense: Tense) -> str:
+    """Return one card's caption: each kind of action once, in the order it first ran, joined as one sentence."""
+    by_kind: dict[str, list[BrowserAction]] = {}
     for action in actions:
-        if action.name in _BURST_COUNTS:
-            counts[action.name] = counts.get(action.name, 0) + 1
-    parts = [*dict.fromkeys(opened)]
-    for name, n in counts.items():
-        one, many = _BURST_COUNTS[name]
-        parts.append(one if n == 1 else many.format(n=n))
-    text = ", ".join(parts) or "Looked at the page"
-    return text[0].upper() + text[1:]
-
-
-def _dedupe_join(parts: list[str]) -> str:
-    # de-dupe consecutive repeats ("Clicking; Clicking" → "Clicking")
-    return ", ".join(dict.fromkeys(p for p in parts if p))
+        by_kind.setdefault(action.name, []).append(action)
+    phrases: list[str] = []
+    for name, group in by_kind.items():
+        render = _RENDERERS.get(name)
+        phrases.extend(render(group, tense) if render else [_FIXED.get(name, _CHECKING)(tense)])
+    unique = list(dict.fromkeys(phrases))
+    if not unique:
+        return ""
+    return ", ".join([unique[0], *(phrase[0].lower() + phrase[1:] for phrase in unique[1:])])

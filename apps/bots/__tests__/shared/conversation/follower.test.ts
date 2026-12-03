@@ -601,7 +601,7 @@ describe("history the follow started after", () => {
         updateFrame(work("running", [step(0), step(1), step(2)]), 7),
       ]);
 
-      expect(notices).toEqual(["Step 1 · Step goal 2"]);
+      expect(notices).toEqual(["Step goal 2"]);
     });
 
     it("delivers once the browser step and the usage limit of finished work that runs again", async () => {
@@ -615,7 +615,7 @@ describe("history the follow started after", () => {
         screenFrame([rerun], 7),
       ]);
 
-      expect(notices).toEqual(["Step 1 · Step goal 1", LIMIT_LINE]);
+      expect(notices).toEqual(["Step goal 1", LIMIT_LINE]);
     });
 
     it.each([
@@ -635,7 +635,7 @@ describe("history the follow started after", () => {
         ]);
 
         expect(sent(calls)).toEqual([]);
-        expect(notices).toEqual(["Step 1 · Step goal 1", LIMIT_LINE]);
+        expect(notices).toEqual(["Step goal 1", LIMIT_LINE]);
       },
     );
 
@@ -1265,7 +1265,7 @@ describe("a browser run on a work item", () => {
   const step = browserCard({
     kind: "step",
     index: 1,
-    goal: "open the booking page.",
+    goal: "Opening example.test",
     url: "https://example.test/book",
     screenshot: SHOT,
     frame_digest: "f1",
@@ -1275,9 +1275,11 @@ describe("a browser run on a work item", () => {
   const handoff = browserCard({
     kind: "handoff",
     handoff_id: "h1",
+    category: "credentials",
     reason: "Sign in to finish the booking.",
     status: "pending",
     live_view_url: LINK,
+    mode: "take_over",
   });
   const result = browserCard({
     kind: "result",
@@ -1316,16 +1318,47 @@ describe("a browser run on a work item", () => {
     ]);
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([
-      { op: "photo", url: SHOT, caption: "Step 1 · open the booking page" },
+      { op: "photo", url: SHOT, caption: "Opening example.test" },
       {
         op: "notice",
         bubbles: [
-          "Sign in to finish the booking.",
-          `Open the live browser: ${LINK}`,
-          "Reply here when you're done, or tell me to stop.",
+          `Sign in to finish the booking.\n\nOpen the live browser: ${LINK}\nReply here when you're done, or tell me to stop.`,
         ],
       },
       { op: "notice", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
+    ]);
+  });
+
+  it("asks a question the user answers in chat as one message with no live link", async () => {
+    const { surface, calls } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      NON_EDITING,
+      surface,
+      "c1",
+    );
+    const question = browserCard({
+      kind: "handoff",
+      handoff_id: "h2",
+      category: "none",
+      reason: "What phone number should I put on the form?",
+      status: "pending",
+      live_view_url: null,
+      mode: "reply",
+    });
+
+    await feed(follower, [
+      screenFrame([inbound("u1", 1, "11")]),
+      insertFrame(running([session, question])),
+    ]);
+
+    expect(calls.filter((call) => call.op === "notice")).toEqual([
+      {
+        op: "notice",
+        bubbles: [
+          "What phone number should I put on the form?\n\nReply here, or tell me to stop.",
+        ],
+      },
     ]);
   });
 
@@ -1356,7 +1389,7 @@ describe("a browser run on a work item", () => {
     ]);
 
     expect(calls.filter((call) => call.op === "photo")).toEqual([
-      { op: "photo", url: SHOT, caption: "Step 1 · open the booking page" },
+      { op: "photo", url: SHOT, caption: "Opening example.test" },
     ]);
     expect(follower.resumeAfter).toBe(2);
   });
@@ -1397,13 +1430,11 @@ describe("a browser run on a work item", () => {
     await feed(follower, frames);
 
     expect(calls.filter((call) => call.op !== "typing")).toEqual([
-      { op: "photo", url: SHOT, caption: "Step 1 · open the booking page" },
+      { op: "photo", url: SHOT, caption: "Opening example.test" },
       {
         op: "dm",
         bubbles: [
-          "Sign in to finish the booking.",
-          `Open the live browser: ${LINK}`,
-          "Reply here when you're done, or tell me to stop.",
+          `Sign in to finish the booking.\n\nOpen the live browser: ${LINK}\nReply here when you're done, or tell me to stop.`,
         ],
       },
       { op: "dm", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },
@@ -1425,13 +1456,11 @@ describe("a browser run on a work item", () => {
 
     expect(follower.deliveryFailed).toBe(false);
     expect(calls.filter((call) => call.op === "notice")).toEqual([
-      { op: "notice", bubbles: [`Step 1 · open the booking page\n${SHOT}`] },
+      { op: "notice", bubbles: [`Opening example.test\n${SHOT}`] },
       {
         op: "notice",
         bubbles: [
-          "Sign in to finish the booking.",
-          `Open the live browser: ${LINK}`,
-          "Reply here when you're done, or tell me to stop.",
+          `Sign in to finish the booking.\n\nOpen the live browser: ${LINK}\nReply here when you're done, or tell me to stop.`,
         ],
       },
       { op: "notice", bubbles: [`📽 Here's a recap of the run: ${REPLAY}`] },

@@ -14,6 +14,7 @@ from app.constants.browser import (
     BrowserEventKind,
     BrowserSessionStatus,
     HandoffDecision,
+    HandoffMode,
     HandoffStatus,
     SensitiveCategory,
 )
@@ -73,7 +74,9 @@ class BrowserHandoffSnapshot(BaseModel):
 
     kind: Literal[BrowserEventKind.HANDOFF] = BrowserEventKind.HANDOFF
     handoff_id: str
-    category: SensitiveCategory = SensitiveCategory.NONE
+    category: SensitiveCategory
+    #: Set by whoever asks: a step done in the live browser, or a question answered in chat.
+    mode: HandoffMode
     reason: str
     session_id: str | None = None
     #: Required, not defaulted: a snapshot that forgot to say it had been

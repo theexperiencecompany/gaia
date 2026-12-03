@@ -8,7 +8,7 @@ than mocking the fallback away.
 from __future__ import annotations
 
 from io import BytesIO
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import boto3
 import fakeredis
@@ -16,10 +16,20 @@ from PIL import Image
 import pytest
 
 from app.config.settings import settings
-from app.constants.browser import BROWSER_STEP_PHOTO_QUALITY
+from app.constants.browser import BROWSER_STEP_PHOTO_MAX_WIDTH, BROWSER_STEP_PHOTO_QUALITY
 from app.db.redis import redis_cache
 from app.services.browser import screenshots as shots, shot_store
 from tests.helpers import captured_wide_event
+
+
+def _jpeg() -> bytes:
+    frame = BytesIO()
+    Image.new("RGB", (4, 2), (30, 60, 90)).save(frame, format="JPEG")
+    return frame.getvalue()
+
+
+#: A real step photo already within the width cap: published byte for byte.
+_JPEG = _jpeg()
 
 _R2_SETTINGS = {
     "CLOUDFLARE_ACCOUNT_ID": "acct",
@@ -165,23 +175,26 @@ class TestPut:
 @pytest.mark.unit
 class TestPublishStepScreenshot:
     async def test_falls_back_to_redis_when_not_configured(self, no_r2, redis_backend):
-        result = await shots.publish_step_screenshot(b"jpegbytes", "conv1", 1)
+        result = await shots.publish_step_screenshot(_JPEG, "conv1", 1)
 
         assert result is not None
         assert result.startswith("https://browser.test/api/v1/browser/shots/")
         assert result.endswith("/1.jpg")
-        assert await _read_back(result, 1) == b"jpegbytes"
+        assert await _read_back(result, 1) == _JPEG
 
     async def test_success_returns_public_url(self, monkeypatch):
         for name, value in _R2_SETTINGS.items():
             monkeypatch.setattr(settings, name, value)
-        mock_to_thread = AsyncMock(return_value=None)
-        with patch.object(shots.asyncio, "to_thread", mock_to_thread):
-            result = await shots.publish_step_screenshot(b"jpegdata", "conv-abc", 3)
+        client = MagicMock()
+        with patch.object(shots, "_r2_client", return_value=client):
+            result = await shots.publish_step_screenshot(_JPEG, "conv-abc", 3)
         assert result == "https://cdn.example.com/browser_steps/conv-abc/step_3.jpg"
-        mock_to_thread.assert_awaited_once()
-        args, _ = mock_to_thread.call_args
-        assert args == (shots._put, b"jpegdata", "browser_steps/conv-abc/step_3.jpg")
+        client.put_object.assert_called_once_with(
+            Bucket=settings.R2_BUCKET,
+            Key="browser_steps/conv-abc/step_3.jpg",
+            Body=_JPEG,
+            ContentType="image/jpeg",
+        )
 
     async def test_upload_failure_falls_back_to_redis_and_logs(self, r2, redis_backend):
         failing = MagicMock()
@@ -190,10 +203,10 @@ class TestPublishStepScreenshot:
             patch.object(shots, "_r2_client", return_value=failing),
             patch.object(shots.log, "warning") as mock_warn,
         ):
-            result = await shots.publish_step_screenshot(b"jpegbytes", "c1", 1)
+            result = await shots.publish_step_screenshot(_JPEG, "c1", 1)
 
         assert result is not None
-        assert await _read_back(result, 1) == b"jpegbytes"
+        assert await _read_back(result, 1) == _JPEG
         mock_warn.assert_called_once()
         assert "upload failed" in mock_warn.call_args[0][0]
         assert mock_warn.call_args[1].get("error_type") == "RuntimeError"
@@ -215,13 +228,48 @@ class TestPublishStepScreenshot:
         # The same JPEG, at the same quality, as every other step photo.
         assert await _read_back(url, 1) == expected.getvalue()
 
+    @pytest.mark.parametrize("captured_as", ["PNG", "JPEG"])
+    async def test_a_full_viewport_photo_is_published_at_the_capped_width(
+        self, no_r2, redis_backend, captured_as: str
+    ):
+        page = BytesIO()
+        Image.new("RGB", (1280, 800), (20, 120, 200)).save(page, format=captured_as)
+
+        url = await shots.publish_step_screenshot(page.getvalue(), "c1", 1)
+
+        assert url is not None
+        with Image.open(BytesIO(await _read_back(url, 1))) as published:
+            assert (published.format, published.size) == (
+                "JPEG",
+                (BROWSER_STEP_PHOTO_MAX_WIDTH, 640),
+            )
+
+    async def test_a_jpeg_already_within_the_cap_is_published_unchanged(self, no_r2, redis_backend):
+        small = BytesIO()
+        Image.new("RGB", (BROWSER_STEP_PHOTO_MAX_WIDTH, 500), (9, 9, 9)).save(
+            small, format="JPEG", quality=90
+        )
+
+        url = await shots.publish_step_screenshot(small.getvalue(), "c1", 1)
+
+        assert url is not None
+        assert await _read_back(url, 1) == small.getvalue()
+
+    async def test_bytes_that_are_no_image_publish_no_photo_and_say_so(self, no_r2, redis_backend):
+        async with captured_wide_event() as event:
+            assert await shots.publish_step_screenshot(b"not an image", "c1", 1) is None
+
+        [warning] = event["warnings"]
+        assert (warning["step"], warning["size_bytes"]) == (1, len(b"not an image"))
+        assert await redis_backend.keys() == []
+
     async def test_a_frame_redis_did_not_take_returns_none_and_no_photo(self, no_r2, no_redis):
-        assert await shots.publish_step_screenshot(b"x", "c1", 1) is None
+        assert await shots.publish_step_screenshot(_JPEG, "c1", 1) is None
 
     async def test_prefers_the_bucket_over_redis_when_configured(self, r2, redis_backend):
         client = MagicMock()
         with patch.object(shots, "_r2_client", return_value=client):
-            result = await shots.publish_step_screenshot(b"jpegbytes", "c1", 1)
+            result = await shots.publish_step_screenshot(_JPEG, "c1", 1)
 
         assert result == "https://cdn.example.com/browser_steps/c1/step_1.jpg"
         client.put_object.assert_called_once()
@@ -230,7 +278,7 @@ class TestPublishStepScreenshot:
     async def test_not_configured_never_reaches_the_bucket(self, no_r2, redis_backend):
         client = MagicMock()
         with patch.object(shots, "_r2_client", return_value=client):
-            await shots.publish_step_screenshot(b"x", "c1", 1)
+            await shots.publish_step_screenshot(_JPEG, "c1", 1)
         client.put_object.assert_not_called()
 
 
@@ -245,12 +293,12 @@ class TestPublishedFrameOnTheWideEvent:
         _fake_clock(monkeypatch, 10.0, 10.75)
         with patch.object(shots, "_r2_client", return_value=MagicMock()):
             async with captured_wide_event() as event:
-                await shots.publish_step_screenshot(b"jpegbyte", "c1", 4)
+                await shots.publish_step_screenshot(_JPEG, "c1", 4)
 
         assert _frame_fields(event) == {
             "screenshot_step_index": 4,
             "screenshot_backend": "r2",
-            "screenshot_bytes": 8,
+            "screenshot_bytes": len(_JPEG),
             "screenshot_upload_ms": 750,
             "screenshot_published": True,
         }
@@ -260,12 +308,12 @@ class TestPublishedFrameOnTheWideEvent:
     ):
         _fake_clock(monkeypatch, 1.0, 1.25)
         async with captured_wide_event() as event:
-            await shots.publish_step_screenshot(b"abc", "c1", 2)
+            await shots.publish_step_screenshot(_JPEG, "c1", 2)
 
         assert _frame_fields(event) == {
             "screenshot_step_index": 2,
             "screenshot_backend": "redis",
-            "screenshot_bytes": 3,
+            "screenshot_bytes": len(_JPEG),
             "screenshot_upload_ms": 250,
             "screenshot_published": True,
         }
@@ -278,24 +326,24 @@ class TestPublishedFrameOnTheWideEvent:
         failing.put_object.side_effect = RuntimeError("boom")
         with patch.object(shots, "_r2_client", return_value=failing):
             async with captured_wide_event() as event:
-                await shots.publish_step_screenshot(b"jpegbyte", "c1", 6)
+                await shots.publish_step_screenshot(_JPEG, "c1", 6)
 
         assert _frame_fields(event) == {
             "screenshot_step_index": 6,
             "screenshot_backend": "redis_fallback",
-            "screenshot_bytes": 8,
+            "screenshot_bytes": len(_JPEG),
             "screenshot_upload_ms": 500,
             "screenshot_published": True,
         }
         (warning,) = event["warnings"]
-        assert warning["size_bytes"] == 8
+        assert warning["size_bytes"] == len(_JPEG)
 
     async def test_a_bucket_that_is_down_and_redis_that_is_down_is_unpublished(self, r2, no_redis):
         failing = MagicMock()
         failing.put_object.side_effect = RuntimeError("boom")
         with patch.object(shots, "_r2_client", return_value=failing):
             async with captured_wide_event() as event:
-                result = await shots.publish_step_screenshot(b"x", "c1", 1)
+                result = await shots.publish_step_screenshot(_JPEG, "c1", 1)
 
         assert result is None
         assert event["browser"]["screenshot_backend"] == "redis_fallback"

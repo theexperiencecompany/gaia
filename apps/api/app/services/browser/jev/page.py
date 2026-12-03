@@ -26,8 +26,9 @@ from cdp_use.cdp.network.events import (
     LoadingFinishedEvent,
     RequestWillBeSentEvent,
 )
-from cdp_use.cdp.page.commands import CaptureScreenshotReturns
+from cdp_use.cdp.page.commands import CaptureScreenshotReturns, GetLayoutMetricsReturns
 from cdp_use.cdp.page.events import DomContentEventFiredEvent
+from cdp_use.cdp.page.types import Viewport
 from cdp_use.cdp.runtime.commands import EvaluateReturns
 from cdp_use.cdp.runtime.types import ExceptionDetails, RemoteObject
 from cdp_use.cdp.target.events import TargetCreatedEvent
@@ -35,6 +36,7 @@ from cdp_use.cdp.target.types import TargetInfo
 from cdp_use.client import CDPClient
 
 from app.constants.browser import (
+    BROWSER_STEP_PHOTO_MAX_WIDTH,
     BROWSER_STEP_PHOTO_QUALITY,
     JEV_CDP_TIMEOUT_SECONDS,
     JEV_OBSERVE_ATTEMPTS,
@@ -680,11 +682,24 @@ class JevPage:
         return True
 
     async def screenshot(self) -> str:
-        """Return the focused tab as a base64 JPEG, for the step card."""
+        """Return what the focused tab shows as a base64 JPEG, already at the step photo's published size."""
         session = await self._session()
+        metrics: GetLayoutMetricsReturns = await _bounded(
+            session.cdp_client.send.Page.getLayoutMetrics(session_id=session.session_id),
+            "Page.getLayoutMetrics",
+        )
+        view = metrics["cssVisualViewport"]
+        # The clip is in document pixels: the visible part of a scrolled page starts at its offset.
+        clip: Viewport = {
+            "x": view["pageX"],
+            "y": view["pageY"],
+            "width": view["clientWidth"],
+            "height": view["clientHeight"],
+            "scale": min(1.0, BROWSER_STEP_PHOTO_MAX_WIDTH / view["clientWidth"]),
+        }
         result: CaptureScreenshotReturns = await _bounded(
             session.cdp_client.send.Page.captureScreenshot(
-                params={"format": "jpeg", "quality": BROWSER_STEP_PHOTO_QUALITY},
+                params={"format": "jpeg", "quality": BROWSER_STEP_PHOTO_QUALITY, "clip": clip},
                 session_id=session.session_id,
             ),
             "Page.captureScreenshot",

@@ -16,7 +16,7 @@ from app.constants.browser_native import (
     UNKNOWN_ELEMENT,
 )
 from app.schemas.browser import BrowserAction
-from app.services.browser.captions import describe_action
+from app.services.browser.captions import Tense, caption
 from app.services.browser.native.cards import photograph, show_step
 from app.services.browser.native.driver import PageElement
 from app.services.browser.native.irreversible import (
@@ -86,14 +86,15 @@ async def run_steps(
         name, params = step.browser_use, step.browser_use_params()
         before = (await driver.url(), driver.focused_tab())
         outcome = await driver.act(name, params, browser.secrets.sensitive_data() or None)
-        described = describe_action(name, params, label)
+        action = BrowserAction(name=name, inputs=params, target=label)
+        described = caption([action], Tense.PAST)
         if isinstance(step, Type) and element is not None and element.input_type == _PASSWORD_TYPE:
             browser.secrets.learn(step.text)
         url = await driver.url()
         show_step(
             browser,
             caption=described,
-            actions=[BrowserAction(name=name, inputs=params, target=label)],
+            actions=[action],
             url=url,
             title=await driver.title(),
             photo=await photograph(browser),

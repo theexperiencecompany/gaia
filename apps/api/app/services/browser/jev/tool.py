@@ -6,19 +6,24 @@ ended and why, and that page's text.
 
 from __future__ import annotations
 
-from app.constants.browser import JEV_REPORT_PAGE_TEXT_CHARS, JevOperation, JevStop
+from app.constants.browser import (
+    JEV_REPORT_PAGE_TEXT_CHARS,
+    BrowserUseAction,
+    JevOperation,
+    JevStop,
+)
 from app.schemas.browser import BrowserAction
 from app.services.browser.jev.loop import BurstResult, JevStep
 
 # Jev's steps as the Browser-Use actions the card and the thread already know how to name.
 _STEP_ACTION = {
-    JevOperation.CLICK: "click",
-    JevOperation.TYPE_TEXT: "input",
-    JevOperation.SELECT: "select_dropdown",
-    JevOperation.PRESS_ENTER: "send_keys",
-    JevOperation.SCROLL_DOWN: "scroll",
-    JevOperation.SCROLL_UP: "scroll",
-    JevOperation.WAIT: "wait",
+    JevOperation.CLICK: BrowserUseAction.CLICK,
+    JevOperation.TYPE_TEXT: BrowserUseAction.INPUT,
+    JevOperation.SELECT: BrowserUseAction.SELECT_DROPDOWN,
+    JevOperation.PRESS_ENTER: BrowserUseAction.SEND_KEYS,
+    JevOperation.SCROLL_DOWN: BrowserUseAction.SCROLL,
+    JevOperation.SCROLL_UP: BrowserUseAction.SCROLL,
+    JevOperation.WAIT: BrowserUseAction.WAIT,
 }
 
 _STOP_MEANING = {

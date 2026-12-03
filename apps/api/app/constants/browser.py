@@ -79,6 +79,13 @@ class SensitiveCategory(str, Enum):
     IRREVERSIBLE = "irreversible"
 
 
+class HandoffMode(StrEnum):
+    """How the user settles a handoff: on the page in the live browser, or by replying in chat."""
+
+    TAKE_OVER = "take_over"
+    REPLY = "reply"
+
+
 class HandoffStatus(str, Enum):
     """State of a live-view handoff: pending, completed, cancelled, expired, or failed."""
 
@@ -110,6 +117,28 @@ class BrowserLoginSource(StrEnum):
     gaia connect CLI import writes."""
 
     IMPORT = "import"
+
+
+class BrowserUseAction(StrEnum):
+    """The Browser-Use actions GAIA reads by name: to caption them, to guard what they type or read."""
+
+    NAVIGATE = "navigate"
+    SEARCH = "search"
+    SEARCH_PAGE = "search_page"
+    CLICK = "click"
+    INPUT = "input"
+    SEND_KEYS = "send_keys"
+    SELECT_DROPDOWN = "select_dropdown"
+    SCROLL = "scroll"
+    SCROLL_TO_TEXT = "scroll_to_text"
+    GO_BACK = "go_back"
+    WAIT = "wait"
+    UPLOAD_FILE = "upload_file"
+    SWITCH = "switch"
+    CLOSE = "close"
+    EXTRACT = "extract"
+    FIND_ELEMENTS = "find_elements"
+    DONE = "done"
 
 
 # --- Redis handoff bridge ---
@@ -275,8 +304,11 @@ JEV_SETTLE_MAX_SECONDS = 2.0
 #: The longest a read waits for a document still parsing (a script in its head not yet
 #: arrived) to fire DOMContentLoaded: the time a site gets to answer before a load is stopped.
 JEV_PARSE_WAIT_SECONDS = BROWSER_LOAD_STALL_SECONDS
-#: The JPEG quality of every step card's photo, whichever capture it came from.
-BROWSER_STEP_PHOTO_QUALITY = 70
+#: Every published step photo is a JPEG at most this wide, at this quality: Jev captures it so,
+#: and a frame that is not (Browser-Use's PNG) is re-encoded once. Measured on 1280x800 pages: 33-46% fewer bytes than full width at
+#: q70 (Wikipedia 151 KB to 89 KB, Hacker News 109 KB to 66 KB), body text still legible.
+BROWSER_STEP_PHOTO_MAX_WIDTH = 1024
+BROWSER_STEP_PHOTO_QUALITY = 60
 #: The tiny model writes a value only when no literal from the goal fits; it reads this much page text.
 JEV_TEXT_TIMEOUT_SECONDS = 30.0
 JEV_TEXT_HEDGE_SECONDS = 6.0

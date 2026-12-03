@@ -1,12 +1,21 @@
-"""Captions a user reads on a browser step: the action's real target, never a bare verb."""
+"""Captions a user reads on a browser step: what each action did, in plain words, never what was typed."""
 
 import pytest
 
-from app.services.browser.captions import describe_action
+from app.schemas.browser import BrowserAction
+from app.services.browser.captions import Tense, caption
+
+
+def _act(name: str, target: str | None = None, **inputs: object) -> BrowserAction:
+    return BrowserAction(name=name, inputs=inputs, target=target)
+
+
+def _now(*actions: BrowserAction) -> str:
+    return caption(list(actions), Tense.PRESENT)
 
 
 @pytest.mark.parametrize(
-    ("url", "caption"),
+    ("url", "shown"),
     [
         ("https://www.amazon.com/dp/B0", "Opening amazon.com"),
         ("https://news.ycombinator.com/item?id=1", "Opening news.ycombinator.com"),
@@ -17,37 +26,81 @@ from app.services.browser.captions import describe_action
     ],
 )
 def test_opening_a_page_names_its_host_or_falls_back_to_the_page(
-    url: str | None, caption: str
+    url: str | None, shown: str
 ) -> None:
-    assert describe_action("navigate", {"url": url}) == caption
+    assert _now(_act("navigate", url=url)) == shown
+
+
+def test_a_step_filling_several_fields_names_them_once_without_their_values() -> None:
+    shown = _now(
+        _act("input", "Name", text="Aryan"),
+        _act("input", "Phone", text="+91 98200 12345"),
+        _act("input", "Role", text="Founder"),
+    )
+
+    assert shown == "Filling Name, Phone and Role"
+    assert "98200" not in shown
 
 
 @pytest.mark.parametrize(
-    ("text", "target", "caption"),
-    [
-        ("blue shoes", "Search", 'Typing "blue shoes" into "Search"'),
-        ("blue shoes", None, 'Typing "blue shoes"'),
-        (None, "Search", 'Typing into "Search"'),
-        ("   ", "Search", 'Typing into "Search"'),
-        (None, None, "Typing"),
-    ],
+    ("target", "shown"), [("Search", "Filling Search"), (None, "Filling a field")]
 )
-def test_typing_names_what_is_typed_and_where_whichever_of_them_is_known(
-    text: str | None, target: str | None, caption: str
+def test_a_step_filling_one_field_names_it_without_its_value(
+    target: str | None, shown: str
 ) -> None:
-    assert describe_action("input", {"text": text}, target) == caption
+    assert _now(_act("input", target, text="blue shoes")) == shown
 
 
-def test_typing_collapses_multiline_text_and_target_onto_one_line() -> None:
-    caption = describe_action("input", {"text": "line one\n  line two"}, "Message\nbox")
+def test_a_long_form_names_the_first_fields_and_counts_the_rest() -> None:
+    fields = [_act("input", label, text="x") for label in ("A", "B", "C", "D", "E")]
 
-    assert caption == 'Typing "line one line two" into "Message box"'
-
-
-def test_an_action_with_a_fixed_verb_uses_its_caption() -> None:
-    assert describe_action("scroll", {"down": True}) == "Scrolling"
-    assert describe_action("extract", {}) == "Reading the page"
+    assert _now(*fields) == "Filling A, B, C and 2 more"
 
 
-def test_an_action_with_no_caption_is_named_by_its_words() -> None:
-    assert describe_action("switch_tab", {"tab_id": "a1"}) == "switch tab"
+def test_a_field_label_spread_over_lines_reads_as_one_line() -> None:
+    assert _now(_act("input", "Message\n  box", text="hi")) == "Filling Message box"
+
+
+@pytest.mark.parametrize(
+    "internal",
+    ["evaluate", "write_file", "replace_file", "read_file", "save_as_pdf", "extract", "new_one"],
+)
+def test_an_internal_or_unknown_action_is_never_named_to_the_user(internal: str) -> None:
+    assert _now(_act(internal, code="document.title")) == "Checking the page"
+
+
+@pytest.mark.parametrize("target", ["Next", "next page"])
+def test_clicking_next_reads_as_moving_on(target: str) -> None:
+    assert _now(_act("click", target)) == "Moving to the next page"
+
+
+def test_a_click_with_no_element_names_the_point_it_hit() -> None:
+    assert _now(_act("click", coordinate_x=10, coordinate_y=20)) == "Clicking at 10, 20"
+
+
+def test_a_finishing_step_never_carries_the_agents_own_note() -> None:
+    assert _now(_act("done", text="Task complete - report to user")) == "Finished"
+
+
+def test_a_step_of_several_kinds_reads_as_one_sentence_in_the_order_they_ran() -> None:
+    shown = _now(_act("click", "Menu"), _act("navigate", url="https://x.test"))
+
+    assert shown == 'Clicking "Menu", opening x.test'
+
+
+def test_a_burst_reads_in_the_past_naming_fields_options_and_the_move_on() -> None:
+    shown = caption(
+        [
+            _act("input", "Name", text="Aryan"),
+            _act("input", "Email", text="a@x.test"),
+            _act("select_dropdown", text="AI / ML"),
+            _act("click", "Next"),
+        ],
+        Tense.PAST,
+    )
+
+    assert shown == 'Filled Name and Email, chose "AI / ML", moved to the next page'
+
+
+def test_a_step_with_no_actions_has_no_caption() -> None:
+    assert _now() == ""

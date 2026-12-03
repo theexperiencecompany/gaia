@@ -10,7 +10,7 @@ from app.constants.browser_native import (
     UNKNOWN_ELEMENT,
 )
 from app.schemas.browser import BrowserAction, BrowserTaskSecret
-from app.services.browser.captions import describe_action
+from app.services.browser.captions import Tense, caption
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native import actions
 from app.services.browser.native.actions import enter_submits, guessed_lines, run_steps
@@ -98,7 +98,9 @@ async def test_an_approved_final_click_runs(shown: list[_Shown]) -> None:
     driver = FakeDriver({3: _PAY})
     lines = await run_steps(native_browser(driver), [Click(action="click", index=3)], approved=True)
     assert driver.acted == [("click", {"index": 3}, None)]
-    assert lines == [f"1. {describe_action('click', {'index': 3}, 'Pay $20')}"]
+    assert lines == [
+        f"1. {caption([BrowserAction(name='click', inputs={'index': 3}, target='Pay $20')], Tense.PAST)}"
+    ]
 
 
 async def test_a_step_shows_its_card_and_is_recorded_in_the_ledger(shown: list[_Shown]) -> None:
@@ -106,7 +108,14 @@ async def test_a_step_shows_its_card_and_is_recorded_in_the_ledger(shown: list[_
     driver.moves["input"] = "https://shop.test/cart?typed"
     browser = native_browser(driver)
     await run_steps(browser, [Type(action="type", index=1, text="Ada")])
-    described = describe_action("input", {"index": 1, "text": "Ada", "clear": True}, "Name")
+    described = caption(
+        [
+            BrowserAction(
+                name="input", inputs={"index": 1, "text": "Ada", "clear": True}, target="Name"
+            )
+        ],
+        Tense.PAST,
+    )
     assert shown == [
         _Shown(
             caption=described,
@@ -129,7 +138,9 @@ async def test_a_step_on_no_element_looks_none_up(shown: list[_Shown]) -> None:
     lines = await run_steps(native_browser(driver), [Scroll(action="scroll")])
     assert driver.acted == [("scroll", {"down": True, "pages": 1.0, "index": None}, None)]
     assert shown[0].actions[0].target is None
-    assert lines == [f"1. {describe_action('scroll', {}, None)}"]
+    assert lines == [
+        f"1. {caption([BrowserAction(name='scroll', inputs={}, target=None)], Tense.PAST)}"
+    ]
 
 
 async def test_secrets_reach_the_action_only_when_the_run_has_some(shown: list[_Shown]) -> None:
@@ -149,7 +160,14 @@ async def test_a_failed_step_says_so_masked_and_stops_the_sequence(shown: list[_
         native_browser(driver, secrets=secrets),
         [Type(action="type", index=1, text="Ada"), Click(action="click", index=1)],
     )
-    described = describe_action("input", {"index": 1, "text": "Ada", "clear": True}, "Name")
+    described = caption(
+        [
+            BrowserAction(
+                name="input", inputs={"index": 1, "text": "Ada", "clear": True}, target="Name"
+            )
+        ],
+        Tense.PAST,
+    )
     assert lines == [f"1. {described}: failed: field <secret>pw</secret> is gone"]
     assert len(driver.acted) == 1
     assert len(shown) == 1

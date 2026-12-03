@@ -11,7 +11,7 @@ import asyncio
 import uuid
 
 from app.config.settings import settings
-from app.constants.browser import HandoffStatus, SensitiveCategory
+from app.constants.browser import HandoffMode, HandoffStatus, SensitiveCategory
 from app.constants.browser_native import (
     HANDOFF_COMPLETED,
     HANDOFF_COMPLETED_WITH_NOTE,
@@ -63,6 +63,7 @@ async def hand_over(browser: NativeBrowser, reason: str, kind: NativeHandoffKind
     card = BrowserHandoffSnapshot(
         handoff_id=handoff_id,
         category=category,
+        mode=HandoffMode.TAKE_OVER,
         reason=reason,
         session_id=browser.host.session_id,
         status=HandoffStatus.PENDING,

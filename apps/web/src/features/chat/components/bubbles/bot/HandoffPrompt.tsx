@@ -3,6 +3,7 @@
 import { Spinner } from "@heroui/react";
 import {
   Alert01Icon,
+  BubbleChatQuestionIcon,
   CheckmarkCircle02Icon,
   ComputerRemoveIcon,
   CreditCardIcon,
@@ -62,6 +63,12 @@ const HANDOFF_META: Record<
   },
 };
 
+// A question the user answers by replying in chat: nothing to do in the browser.
+const REPLY_META = {
+  icon: BubbleChatQuestionIcon,
+  title: "Reply in chat to continue",
+};
+
 // The server's answer to the user's own decision, shown until the run's
 // resolved handoff snapshot replaces the prompt.
 const RESOLVED_META: Record<
@@ -91,11 +98,14 @@ export function HandoffPrompt({
   handoff: BrowserHandoffSnapshot;
   surface: LiveSurface;
 }) {
-  const meta = HANDOFF_META[handoff.category ?? "none"];
-  const Icon = meta.icon;
+  const takesOver = handoff.mode === "take_over";
+  // A category this bundle predates still asks the user to take over.
+  const takeOver = HANDOFF_META[handoff.category] ?? HANDOFF_META.none;
+  const { icon: Icon, title } = takesOver ? takeOver : REPLY_META;
   const inline = surface.kind !== "panel";
   const isMobile = useIsMobile();
-  const view = useLiveView(handoff.session_id);
+  // A question opens no live view: the answer is typed in chat.
+  const view = useLiveView(takesOver ? handoff.session_id : null);
   // The side panel already streams this session: no second socket here.
   const live = useLiveBrowser(inline ? view.socketUrl : null, true, view.renew);
   const post = (decision: BrowserHandoffDecision) =>
@@ -105,7 +115,7 @@ export function HandoffPrompt({
     <div className="rounded-2xl bg-zinc-900 p-3.5">
       <div className="flex items-center gap-2">
         <Icon className="size-4 shrink-0 text-[#00bbff]" />
-        <p className="text-sm font-semibold text-zinc-100">{meta.title}</p>
+        <p className="text-sm font-semibold text-zinc-100">{title}</p>
       </div>
       <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-zinc-400">
         {handoff.reason}
@@ -137,10 +147,10 @@ export function HandoffPrompt({
         <HandoffDecision
           post={post}
           primary={
-            surface.kind === "card" ? (
-              <TakeOverButton cta={meta.cta} onPress={surface.openPanel} />
+            !takesOver ? null : surface.kind === "card" ? (
+              <TakeOverButton cta={takeOver.cta} onPress={surface.openPanel} />
             ) : surface.kind === "mobile" && view.pageUrl ? (
-              <TakeOverButton cta={meta.cta} href={view.pageUrl} />
+              <TakeOverButton cta={takeOver.cta} href={view.pageUrl} />
             ) : null
           }
         />
