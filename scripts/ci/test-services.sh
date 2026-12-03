@@ -64,6 +64,12 @@ source "$(dirname "$0")/lib/runner-host.sh"
 source "$(dirname "$0")/lib/service-images.sh"
 
 READY_TIMEOUT_SECS=90
+# rabbitmqctl's own --timeout, and the outer bound on every docker exec into a
+# service: under load an unbounded vhost call hung a lane for 10-20 minutes.
+RABBITMQ_CALL_TIMEOUT_SECS="${GAIA_RABBITMQ_CALL_TIMEOUT_SECS:-60}"
+DOCKER_EXEC_BOUND_SECS="${GAIA_DOCKER_EXEC_BOUND_SECS:-90}"
+# What `timeout` exits with when the bound ran out.
+TIMED_OUT=124
 PULL_ATTEMPTS=5
 PULL_BACKOFF_SECS=5
 
@@ -310,16 +316,38 @@ pull_with_retry() {
 
 # ── readiness probes ──────────────────────────────────────────────────────
 
-pg_probe() { docker exec "$PG_NAME" pg_isready -U gaia -d gaia_test; }
-redis_probe() { docker exec "$REDIS_NAME" redis-cli ping; }
-mongo_probe() { docker exec "$MONGO_NAME" mongosh --quiet --eval "db.runCommand({ping:1}).ok"; }
+pg_probe() { timeout "$DOCKER_EXEC_BOUND_SECS" docker exec "$PG_NAME" pg_isready -U gaia -d gaia_test; }
+redis_probe() { timeout "$DOCKER_EXEC_BOUND_SECS" docker exec "$REDIS_NAME" redis-cli ping; }
+mongo_probe() { timeout "$DOCKER_EXEC_BOUND_SECS" docker exec "$MONGO_NAME" mongosh --quiet --eval "db.runCommand({ping:1}).ok"; }
 
 # -u rabbitmq is load-bearing: the image has no USER directive, so a plain exec
 # runs as root with HOME=/var/lib/rabbitmq — during boot, a root
 # `rabbitmq-diagnostics` creates .erlang.cookie owned by root and the server
 # (running as rabbitmq) then crashes with eacces
 # (docker-library/rabbitmq#318, rabbitmq-server discussion #11856).
-rabbitmq_probe() { docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmq-diagnostics -q ping; }
+rabbitmq_probe() {
+  timeout "$DOCKER_EXEC_BOUND_SECS" docker exec -u rabbitmq "$RABBITMQ_NAME" \
+    rabbitmq-diagnostics --timeout "$RABBITMQ_CALL_TIMEOUT_SECS" -q ping
+}
+
+# rabbit_exec <step> <command...>: run command in the broker as rabbitmq under the
+# outer bound, its own output dropped (callers say what happened); every rabbitmqctl
+# in it carries RABBITMQ_CALL_TIMEOUT_SECS. A step that hangs is retried once; a
+# second hang names the step and the lane and returns TIMED_OUT, so `prepare` fails
+# on it and teardown only warns.
+rabbit_exec() {
+  local step="$1" attempt status
+  shift
+  for attempt in 1 2; do
+    status=0
+    timeout "$DOCKER_EXEC_BOUND_SECS" docker exec -u rabbitmq "$RABBITMQ_NAME" "$@" \
+      >/dev/null 2>&1 || status=$?
+    ((status == TIMED_OUT)) || return "$status"
+    ci_warn "RabbitMQ: ${step} on lane ${RUNNER_INDEX} gave no answer in ${DOCKER_EXEC_BOUND_SECS}s (attempt ${attempt}/2)"
+  done
+  ci_warn "RabbitMQ: ${step} on lane ${RUNNER_INDEX} hung twice"
+  return "$TIMED_OUT"
+}
 
 # Chroma's heartbeat path moved between API v1 and v2; probe both so an image
 # bump across that boundary can't silently break readiness.
@@ -620,10 +648,10 @@ drop_mongo_databases() {
 # Delete the lane vhost (none for the default /, which is never deleted) and every
 # worker vhost under base that exists; a vhost takes its queues and their contents with it.
 delete_rabbitmq_vhosts() {
-  local lane_vhost="$1" base="$2"
-  docker exec -u rabbitmq "$RABBITMQ_NAME" sh -c \
-    "rabbitmqctl -q list_vhosts name | grep -xE '${lane_vhost:+${lane_vhost}|}${base}_gw[0-9]+' \
-      | xargs -r -n1 -P${RABBITMQ_DELETE_PARALLEL} rabbitmqctl -q delete_vhost"
+  local lane_vhost="$1" base="$2" ctl="rabbitmqctl --timeout ${RABBITMQ_CALL_TIMEOUT_SECS} -q"
+  rabbit_exec "deleting the vhosts under ${base}" sh -c \
+    "${ctl} list_vhosts name | grep -xE '${lane_vhost:+${lane_vhost}|}${base}_gw[0-9]+' \
+      | xargs -r -n1 -P${RABBITMQ_DELETE_PARALLEL} ${ctl} delete_vhost"
 }
 
 # The definitions that make the lane vhost (none for the default /) and its workers', guest
@@ -642,15 +670,21 @@ print(json.dumps({"vhosts": [{"name": n} for n in names],
 # Recreate the lane vhost and its workers' empty: a vhost a cancelled job left keeps
 # its queues and their contents, so each is deleted before it is made again.
 provision_rabbitmq_vhosts() {
-  local lane_vhost="$1" base="$2" definitions tries=0
+  local lane_vhost="$1" base="$2" definitions tries=0 status
   definitions="$(rabbitmq_vhost_definitions "$lane_vhost" "$base")"
   # `rabbitmq-diagnostics ping` (the readiness probe) answers before the
   # management subsystem accepts vhost commands, so right after `up` the first
   # rabbitmqctl call can fail with a usage/"not running" error. Retry briefly.
-  until delete_rabbitmq_vhosts "$lane_vhost" "$base" >/dev/null 2>&1 \
-     && docker exec -i -u rabbitmq "$RABBITMQ_NAME" sh -c \
-       'cat > /tmp/gaia-test-vhosts.json && rabbitmqctl -q import_definitions /tmp/gaia-test-vhosts.json' \
-       <<<"$definitions" >/dev/null 2>&1; do
+  while true; do
+    status=0
+    {
+      delete_rabbitmq_vhosts "$lane_vhost" "$base" \
+        && rabbit_exec "importing the vhosts under ${base}" sh -c \
+          "printf '%s' \"\$1\" > /tmp/gaia-test-vhosts.json && rabbitmqctl --timeout ${RABBITMQ_CALL_TIMEOUT_SECS} -q import_definitions /tmp/gaia-test-vhosts.json" \
+          _ "$definitions"
+    } || status=$?
+    ((status != 0)) || break
+    ((status != TIMED_OUT)) || ci_die "RabbitMQ: provisioning the vhosts under ${base} on lane ${RUNNER_INDEX} hung"
     tries=$((tries + 1))
     ((tries < 30)) || ci_die "RabbitMQ: could not provision the vhosts under ${base} after 30 attempts"
     sleep 1
