@@ -16,6 +16,7 @@ import shutil
 import tempfile
 
 from browser_use.browser.events import BrowserConnectedEvent
+from browser_use.browser.session import CDPSession
 from browser_use.browser.views import BrowserStateSummary
 from browser_use.dom.views import EnhancedDOMTreeNode
 from browser_use.filesystem.file_system import FileSystem
@@ -303,16 +304,7 @@ class PageDriver:
         node = await self._session.get_element_by_index(index)
         if node is None:
             return index
-        cdp = await self._session.get_or_create_cdp_session(target_id=node.target_id, focus=False)
-        resolved: ResolveNodeReturns = await cdp.cdp_client.send.DOM.resolveNode(
-            params={"backendNodeId": node.backend_node_id}, session_id=cdp.session_id
-        )
-        label: RemoteObject = resolved["object"]
-        reply: CallFunctionOnReturns = await cdp.cdp_client.send.Runtime.callFunctionOn(
-            params={"functionDeclaration": _LABEL_CONTROL_FUNCTION, "objectId": label["objectId"]},
-            session_id=cdp.session_id,
-        )
-        control: RemoteObject = reply["result"]
+        cdp, control = await self._call_on(node, _LABEL_CONTROL_FUNCTION, by_value=False)
         if "objectId" not in control:
             return index
         described: DescribeNodeReturns = await cdp.cdp_client.send.DOM.describeNode(
@@ -345,6 +337,13 @@ class PageDriver:
         return _PAGE_ELEMENT.validate_python(await self.tab.evaluate(script))
 
     async def _facts(self, node: EnhancedDOMTreeNode) -> PageElement | None:
+        _, facts = await self._call_on(node, _ELEMENT_FACTS_FUNCTION, by_value=True)
+        return _PAGE_ELEMENT.validate_python(facts.get("value"))
+
+    async def _call_on(
+        self, node: EnhancedDOMTreeNode, function: str, *, by_value: bool
+    ) -> tuple[CDPSession, RemoteObject]:
+        """Run function with node as this, in the node's own frame; return that frame's session and the result."""
         cdp = await self._session.get_or_create_cdp_session(target_id=node.target_id, focus=False)
         resolved: ResolveNodeReturns = await cdp.cdp_client.send.DOM.resolveNode(
             params={"backendNodeId": node.backend_node_id}, session_id=cdp.session_id
@@ -352,14 +351,13 @@ class PageDriver:
         target: RemoteObject = resolved["object"]
         reply: CallFunctionOnReturns = await cdp.cdp_client.send.Runtime.callFunctionOn(
             params={
-                "functionDeclaration": _ELEMENT_FACTS_FUNCTION,
+                "functionDeclaration": function,
                 "objectId": target["objectId"],
-                "returnByValue": True,
+                "returnByValue": by_value,
             },
             session_id=cdp.session_id,
         )
-        facts: RemoteObject = reply["result"]
-        return _PAGE_ELEMENT.validate_python(facts.get("value"))
+        return cdp, reply["result"]
 
     async def act(
         self,
