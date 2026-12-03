@@ -16,7 +16,6 @@ from app.agents.templates.mail_templates import message_view_needs_body
 from app.agents.tools.coding.query_json_tool import query_json
 from app.agents.tools.finish_task_tool import finish_task
 from app.constants import agents as agent_constants, todos as todo_constants
-from app.constants.agents import STEP_LIMIT_STOP_HEAD
 from app.constants.desk_buckets import DeskBucket
 from app.constants.email import DEFAULT_SUMMARY_FIELDS
 from app.constants.general import FINISH_TASK_NAME
@@ -341,6 +340,33 @@ def test_a_mail_pass_takes_the_same_steps_however_many_threads_it_keeps() -> Non
 
 
 @pytest.mark.regression
+def test_drafts_are_saved_as_threads_are_classified_before_any_standing_rule_work() -> None:
+    """Regression: a desk spent its pass on Standing-rule cross-checks and returned with no draft saved."""
+    drafting = _mail_step("e")
+    rules = _mail_step("f")
+
+    assert drafting.startswith(
+        "Save drafts as soon as threads are classified: the turn after each d) read"
+    )
+    assert "before reading anything else and before any work for f)" in drafting
+    assert "never on when: e)'s drafts are saved first, and no Standing rule delays them" in rules
+    assert rules.index("e)'s drafts are saved first") < rules.index("Then carry out each one")
+
+
+@pytest.mark.regression
+def test_a_thread_left_undrafted_is_drafted_by_its_own_run_today() -> None:
+    """Regression: threads a desk pass never drafted sat undrafted as todos for good."""
+    assert (
+        f"'30m' for {NEEDS_REPLY_LABEL} with neither, so its own run drafts it today"
+    ) in "\n".join(_step(THREAD_TODO_STEP))
+    assert (
+        f"Whatever woke you, a {NEEDS_REPLY_LABEL} thread with no draft, whose Current State "
+        f"names no fact or file only the user has, is drafted first: {todo_prompts.REPLY_DRAFT_RULE}"
+    ) in _thread_guidance()
+    assert "(a draft call failed) is checked again in '30m'" in _thread_guidance()
+
+
+@pytest.mark.regression
 def test_a_thread_gmail_no_longer_has_is_left_out_not_retried() -> None:
     """Regression: a Gmail 404 on one thread read failed the founder's mail pass twice."""
     assert "missing_thread_ids is gone from Gmail: leave it out, never fetch it again" in (
@@ -606,9 +632,7 @@ def test_every_report_of_a_saved_draft_names_its_gmail_subject_and_recipient() -
     assert '"draft <draft id> saved <YYYY-MM-DD>: "<its exact Gmail subject>" to <recipient>: ' in (
         task
     )
-    assert 'each draft named "<its exact Gmail subject>" to <recipient>' in (
-        todo_prompts.INBOX_DESK_RULE_TASK
-    )
+    assert 'each draft named "<its exact Gmail subject>" to <recipient>' in task
     assert f"A line that names one saved draft names it {naming}." in "\n".join(
         _step(BRIEFING_STEP)
     )
@@ -900,76 +924,14 @@ def test_the_thread_contract_keeps_an_action_todo_undrafted_until_the_thread_sho
 
 
 @pytest.mark.regression
-def test_the_mail_pass_drafts_as_it_classifies_and_does_no_standing_rule_work() -> None:
-    """Regression: Standing-rule work ate a 30-step mail pass and it returned before any draft."""
-    drafting = _mail_step("e")
-    rules = _mail_step("f")
-
-    assert drafting.startswith(
-        "Save drafts as soon as threads are classified: the turn after each d) read"
-    )
-    assert "as parallel calls in that one turn, before reading anything else" in drafting
-    assert "<those Standing rules word for word, or none>" in rules
-    assert "This pass does nothing else" in rules
-    assert "runs in its own job, never here" in rules
-    assert "rule: " not in todo_prompts.INBOX_DESK_MAIL_TASK
-
-
-@pytest.mark.regression
-def test_each_standing_rule_job_runs_in_its_own_subagent_with_its_own_budget() -> None:
+def test_the_users_standing_rules_reach_the_subagent_that_reads_the_mail() -> None:
     """Regression: a desk told to review its Follow Ups label and draft by 10:00 only triaged new mail."""
-    step = "\n".join(_step(FETCH_STEP))
-    rule_task = todo_prompts.INBOX_DESK_RULE_TASK
+    rules_step = _mail_step("f")
 
-    assert "Standing rules on how mail is fetched, skipped, classified or drafted" in step
-    assert "give every other Standing rule that asks for work of its own on the user's mail" in (
-        step
+    assert "<the desk's Standing rules word for word, or none>" in rules_step
+    assert "carry out each one that asks for work on this account's mail" in rules_step
+    assert "rule: <the Standing rule, in a few words> | <" in todo_prompts.INBOX_DESK_MAIL_TASK
+    assert "The Standing rules are every line of canvas.md's Standing rules" in (
+        "\n".join(_step(FETCH_STEP))
     )
-    assert "its own subagent, never a mail pass" in step
-    assert "one per rule, all in that one turn" in step
-    assert rule_task in step
-    assert "<the Standing rule>" in rule_task
-    assert "save each batch's drafts the next turn as parallel calls, before reading more" in (
-        rule_task
-    )
-    assert todo_prompts.REPLY_DRAFT_RULE in rule_task
-    assert "rule: <the rule, in a few words> | <" in rule_task
-    assert "left: <what the rule asks that this run did not reach" in rule_task
     assert "one line per rule line a subagent returned" in _briefing_line("Standing work")
-
-
-@pytest.mark.regression
-def test_a_run_cut_off_by_its_step_limit_is_surfaced_never_reported_as_done() -> None:
-    """Regression: a 9-minute pass ended "reply drafts were not prepared" with no thread named."""
-    preamble = _preamble()
-
-    assert f'A subagent result whose first line begins "{STEP_LIMIT_STOP_HEAD}" ran out' in (
-        preamble
-    )
-    assert "your findings open with one line saying so" in preamble
-    assert "Never leave a cut-short run out of your report, and never report its work as done" in (
-        preamble
-    )
-    assert _mail_step("g").startswith("Told you are almost out of steps, return at once")
-    assert 'every TO_REPLY thread\'s draft saved or "no draft: not reached"' in _mail_step("g")
-
-
-@pytest.mark.regression
-def test_a_needs_reply_todo_without_a_draft_runs_now_and_drafts_on_any_wake() -> None:
-    """Regression: Dec 3 sub-todos with no draft were first looked at Mon Dec 7 and never drafted."""
-    step = "\n".join(_step(THREAD_TODO_STEP))
-    guidance = _thread_guidance()
-
-    assert (
-        f"2 business days out for {NEEDS_REPLY_LABEL} with a saved draft or a fact only the "
-        f"user has, '30m' for {NEEDS_REPLY_LABEL} with neither"
-    ) in step
-    assert (
-        f"Whatever woke you, a {NEEDS_REPLY_LABEL} thread with no draft, whose Current State "
-        f"names no fact or file only the user has, is drafted first: {todo_prompts.REPLY_DRAFT_RULE}"
-    ) in guidance
-    assert (
-        f"2 for {NEEDS_REPLY_LABEL} with waiting_on='time' once it has a draft or waits on a "
-        "fact only the user has"
-    ) in guidance
-    assert "is checked again in '30m', so a missing draft is never left for days" in guidance

@@ -163,8 +163,6 @@ OPENROUTER_BYOK_KEY = "is_byok"
 # The response_metadata flag on the reply the budget wall writes in place of a
 # model call; the accounting middleware meters nothing for a reply carrying it.
 BUDGET_STOP_METADATA_KEY = "budget_stop"
-# The response_metadata flag on a reply the model gave under the step-limit wrap-up notice.
-STEP_LIMIT_STOP_METADATA_KEY = "step_limit_stop"
 # What a ledger run's last call is told: its tools are gone, so it answers from what it read.
 LEDGER_WRAPUP_NOTICE = (
     "[System notice: this run has spent its budget and its tools are gone. Give your "

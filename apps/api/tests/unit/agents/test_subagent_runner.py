@@ -27,7 +27,6 @@ from app.agents.core.subagents.subagent_runner import (
     ThreadSeed,
     _consume_stream_event,
     _finalize_run,
-    _note_forced_stops,
     _process_updates_payload,
     _StreamRun,
     build_initial_messages,
@@ -36,21 +35,10 @@ from app.agents.core.subagents.subagent_runner import (
 )
 from app.agents.llm.lane import AgentRole
 from app.agents.prompts.workflow_prompts import WORKFLOW_DELIVERY_SECTIONS
-from app.constants.agents import (
-    NO_ANSWER_NOTICE,
-    STEP_LIMIT_STOP_HEAD,
-    STEP_LIMIT_STOP_NOTICE,
-    AgentTag,
-    wrap_agent_payload,
-)
+from app.constants.agents import NO_ANSWER_NOTICE, AgentTag, wrap_agent_payload
 from app.constants.general import EXECUTOR_INTEGRATION_ID
 from app.constants.graphs import GraphName
-from app.constants.llm import (
-    BUDGET_STOP_METADATA_KEY,
-    DEV_MODEL_OPTIONS,
-    EXECUTOR_RECURSION_LIMIT,
-    STEP_LIMIT_STOP_METADATA_KEY,
-)
+from app.constants.llm import BUDGET_STOP_METADATA_KEY, DEV_MODEL_OPTIONS, EXECUTOR_RECURSION_LIMIT
 from app.constants.workflows import WorkflowDelivery
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentThread
 from app.models.agent_config import AgentConfigurable
@@ -1078,7 +1066,6 @@ class TestFinalizeRun:
                 "provider": "test",
                 "response_length": len(_NARRATION),
                 "messages_count": 2,
-                "stopped_at_step_limit": False,
             }
         )
 
@@ -1091,36 +1078,6 @@ class TestFinalizeRun:
             outcome = _finalize_run(run)
 
         assert outcome.text == "The report is drafted and saved."
-
-    @pytest.mark.regression
-    def test_a_delegated_answer_forced_by_the_step_limit_is_headed_as_partial(self):
-        """Regression: Inbox desk mail passes cut off by their step limit read as finished."""
-        run = _make_run(ctx_overrides=self._ctx_overrides())
-        run.emitted_tool_calls.add("tc-1")
-        _note_forced_stops(
-            run,
-            [AIMessage(content="partial", response_metadata={STEP_LIMIT_STOP_METADATA_KEY: True})],
-        )
-        run.held.texts["m1"] = "thread: t1 | TO_REPLY"
-
-        with patch("app.agents.core.subagents.subagent_runner.log") as mock_log:
-            outcome = _finalize_run(run)
-
-        assert outcome.text == (
-            f"{STEP_LIMIT_STOP_NOTICE.format(name='The test_agent run')}\nthread: t1 | TO_REPLY"
-        )
-        assert outcome.text.startswith(STEP_LIMIT_STOP_HEAD)
-        assert mock_log.set.call_args.kwargs["subagent"]["stopped_at_step_limit"] is True
-
-    def test_the_executors_answer_is_never_headed_by_the_step_limit(self):
-        run = _make_run(ctx_overrides={**self._ctx_overrides(), "integration_id": "executor"})
-        run.step_limit_stop = True
-        run.held.texts["m1"] = "Done so far: two drafts."
-
-        with patch("app.agents.core.subagents.subagent_runner.log"):
-            outcome = _finalize_run(run)
-
-        assert outcome.text == "Done so far: two drafts."
 
     def test_an_announced_tool_call_makes_the_same_text_an_ordinary_result(self):
         """A run that announced a call did the work, even if no ToolMessage came back before the stream ended."""
@@ -1139,7 +1096,6 @@ class TestFinalizeRun:
                 "provider": "test",
                 "response_length": len("I will send the email"),
                 "messages_count": 2,
-                "stopped_at_step_limit": False,
             }
         )
 

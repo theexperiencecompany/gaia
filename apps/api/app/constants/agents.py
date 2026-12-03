@@ -209,12 +209,6 @@ IRREVERSIBLE_UNAPPROVED_BRIEF = (
 
 #: What a delegator reads when a worker ended with no answer. Silence is not success:
 #: the literal "Task completed" once stood in here and comms told the user it was done.
-# Heads a subagent's answer given under the step-limit wrap-up notice; delegators match on it.
-STEP_LIMIT_STOP_HEAD = "STOPPED AT STEP LIMIT:"
-STEP_LIMIT_STOP_NOTICE = (
-    f"{STEP_LIMIT_STOP_HEAD} {{name}} ran out of steps before it finished, so its answer below "
-    "is partial: treat anything it does not report as done as not done."
-)
 NO_ANSWER_NOTICE = (
     "{name} ended without reporting a result, so nothing confirms any of it happened. "
     "Treat the work as not done, and never report it as done without other evidence."
