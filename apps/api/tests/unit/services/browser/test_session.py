@@ -356,3 +356,53 @@ class TestEngineFailure:
         assert await session_mod.engine_failure(_handle("sess-9")) is EngineFailure.SESSION_GONE
         host_client.gone.add("sess-9")
         assert await session_mod.engine_failure(_handle("sess-9")) is EngineFailure.SESSION_GONE
+
+
+async def test_a_finished_sign_in_is_saved_while_the_browser_stays_open(
+    monkeypatch: pytest.MonkeyPatch,
+    host_client: FakeHostClient,
+) -> None:
+    """Regression: a run that ended without closing its browser left the sign-in unsaved for the next chat."""
+    fakes = _make_session_fakes(monkeypatch)
+    signed_in = _login_on("x.com", "signed-in")
+    host_client.states["s1"] = signed_in
+    session = await session_mod.open_host_session(
+        host_url=_HOST, user_id="u1", start_url="https://x.com/login"
+    )
+    session.mark_authenticated("https://x.com/home")
+
+    await session_mod.save_open_logins(session, "u1")
+
+    fakes.save_storage_state.assert_awaited_once_with("u1", "x.com", signed_in)
+    assert host_client.deleted == []
+
+
+async def test_an_open_browser_no_one_signed_in_on_is_not_read(
+    monkeypatch: pytest.MonkeyPatch,
+    host_client: FakeHostClient,
+) -> None:
+    fakes = _make_session_fakes(monkeypatch)
+    session = await session_mod.open_host_session(
+        host_url=_HOST, user_id="u1", start_url="https://x.com/login"
+    )
+
+    await session_mod.save_open_logins(session, "u1")
+
+    assert host_client.reads == []
+    fakes.save_storage_state.assert_not_awaited()
+
+
+async def test_an_unreadable_open_browser_leaves_the_save_to_its_release(
+    monkeypatch: pytest.MonkeyPatch,
+    host_client: FakeHostClient,
+) -> None:
+    fakes = _make_session_fakes(monkeypatch)
+    session = await session_mod.open_host_session(
+        host_url=_HOST, user_id="u1", start_url="https://x.com/login"
+    )
+    session.mark_authenticated("https://x.com/home")
+    host_client.gone.add("s1")
+
+    await session_mod.save_open_logins(session, "u1")
+
+    fakes.save_storage_state.assert_not_awaited()
