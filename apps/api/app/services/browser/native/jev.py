@@ -20,7 +20,7 @@ from app.services.browser.jev.tool import report, step_action
 from app.services.browser.native.cards import photograph, show_step
 from app.services.browser.native.driver.chat_model import build_text_model
 from app.services.browser.native.driver.page import PageElement
-from app.services.browser.native.irreversible import Gesture, final_kind, types_line_break
+from app.services.browser.native.irreversible import Gesture, final_kind, typed_gestures
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import Tense, caption
 from shared.py.wide_events import log
@@ -29,29 +29,26 @@ _CLICK = "click"
 _ENTER = "enter"
 
 
-def _gesture(action: PageAction, text: str | None) -> Gesture | None:
-    """Return how Jev's action reaches its element: a click, or Enter (pressed, or a line break in what it types)."""
+def _gestures(action: PageAction, text: str | None) -> tuple[Gesture, ...]:
+    """Return how Jev's action reaches its element: a click, Enter, or the keys its text types (a line break, a space)."""
     if action["kind"] == _CLICK:
-        return Gesture.CLICK
-    if action["kind"] == _ENTER or (text is not None and types_line_break(text)):
-        return Gesture.ENTER
-    return None
+        return (Gesture.CLICK,)
+    typed = typed_gestures(text) if text is not None else ()
+    return (Gesture.ENTER, *typed) if action["kind"] == _ENTER else typed
 
 
-async def _target(
-    browser: NativeBrowser, action: PageAction, gesture: Gesture
-) -> PageElement | None:
+async def _target(browser: NativeBrowser, action: PageAction) -> PageElement | None:
     """Return the element Jev's action reaches: its node, or for Enter with none, the focused element."""
     if "node" in action:
         return await browser.driver.jev_target(action["node"])
-    return await browser.driver.focused_element() if gesture is Gesture.ENTER else None
+    return await browser.driver.focused_element() if action["kind"] == _ENTER else None
 
 
 def _withhold(browser: NativeBrowser) -> WithholdFn:
     async def withhold(action: PageAction, text: str | None) -> None:
-        gesture = _gesture(action, text)
-        target = await _target(browser, action, gesture) if gesture is not None else None
-        kind = final_kind(target, gesture) if target is not None and gesture is not None else None
+        gestures = _gestures(action, text)
+        target = await _target(browser, action) if gestures else None
+        kind = final_kind(target, *gestures) if target is not None else None
         if kind is not None:
             raise FinalStepWithheld(f'"{action["label"]}" is a final {kind.value} step')
 

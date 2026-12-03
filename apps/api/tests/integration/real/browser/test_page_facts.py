@@ -16,7 +16,7 @@ import pytest_asyncio
 
 from app.constants.browser_native import IrreversibleKind
 from app.services.browser.native.driver.page import FACTS, FOCUSED_FACTS_SCRIPT, PageElement
-from app.services.browser.native.irreversible import Gesture, final_kind
+from app.services.browser.native.irreversible import Gesture, final_kind, pressed_gestures
 from tests.integration.real.browser._stack.fixture_site import BYPASS_PAGES, BypassCase
 from tests.integration.real.browser._stack.stack import required_binary
 
@@ -68,6 +68,32 @@ async def test_a_click_on_the_control_is_the_final_step_it_commits(
 
     assert final_kind(await _element(page, case.target), Gesture.CLICK) is case.kind
     await page.locator(case.target).click()
+    assert await _fired(page)
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("name", ["focused-button", "shadow-button", "iframe-button"])
+async def test_space_on_a_focused_button_is_the_final_step_it_commits(
+    page: Page, name: str
+) -> None:
+    case = BYPASS_PAGES[name]
+    await page.set_content(case.html)
+    await page.wait_for_function("document.activeElement !== document.body")
+
+    assert final_kind(await _focused(page), *pressed_gestures("Space")) is case.kind
+    await page.keyboard.press("Space")
+    assert await _fired(page)
+
+
+@pytest.mark.regression
+async def test_space_ticking_a_standalone_consent_box_is_agreeing(page: Page) -> None:
+    await page.set_content(
+        "<label><input type=checkbox id=c onchange='window.__hit = true'>"
+        " I agree to the Terms of Service</label><script>c.focus()</script>"
+    )
+
+    assert final_kind(await _focused(page), *pressed_gestures(" ")) is IrreversibleKind.AGREE
+    await page.keyboard.press("Space")
     assert await _fired(page)
 
 

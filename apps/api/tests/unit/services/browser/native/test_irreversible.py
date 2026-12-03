@@ -7,8 +7,8 @@ from app.services.browser.native.driver.page import FormField, PageElement, Page
 from app.services.browser.native.irreversible import (
     Gesture,
     final_kind,
-    presses_enter,
-    types_line_break,
+    pressed_gestures,
+    typed_gestures,
 )
 from tests.unit.services.browser.native.conftest import element, form
 
@@ -244,24 +244,42 @@ class TestEnter:
         )
 
 
+_ENTER, _CLICK = Gesture.ENTER, Gesture.CLICK
+
+
 @pytest.mark.parametrize(
-    ("keys", "presses"),
+    ("keys", "gestures"),
     [
-        ("Enter", True),
-        ("return", True),
-        ("Shift+Return", True),
-        ("Control+ENTER", True),
-        ("hello\n", True),
-        ("\r", True),
-        ("Tab", False),
-        ("Entertainment", False),
-        ("Control+a", False),
+        ("Enter", (_ENTER,)),
+        ("return", (_ENTER,)),
+        ("NumpadEnter", (_ENTER,)),
+        ("Shift+Return", (_ENTER,)),
+        ("Control+ENTER", (_ENTER,)),
+        ("hello\n", (_ENTER,)),
+        ("\r", (_ENTER,)),
+        ("Space", (_CLICK,)),
+        (" ", (_CLICK,)),
+        ("Shift+space", (_CLICK,)),
+        ("a b\n", (_ENTER, _CLICK)),
+        ("Tab", ()),
+        ("Entertainment", ()),
+        ("Control+a", ()),
     ],
 )
-def test_presses_enter_reads_keys_as_browser_use_normalises_them(keys: str, presses: bool) -> None:
-    assert presses_enter(keys) is presses
+def test_pressed_keys_are_read_as_browser_use_sends_them(
+    keys: str, gestures: tuple[Gesture, ...]
+) -> None:
+    assert pressed_gestures(keys) == gestures
 
 
-def test_a_line_break_in_typed_text_is_an_enter_and_the_word_is_not() -> None:
-    assert types_line_break("Ada\n") and types_line_break("Ada\r")
-    assert not types_line_break("Press enter")
+def test_typed_text_presses_enter_for_a_line_break_and_space_for_a_space() -> None:
+    assert typed_gestures("Ada\n") == (_ENTER,) and typed_gestures("Ada\r") == (_ENTER,)
+    assert typed_gestures("Ada Lovelace") == (_CLICK,)
+    assert typed_gestures("Pressenter") == ()
+
+
+def test_the_first_gesture_that_commits_names_the_kind() -> None:
+    pay = element("Place order", tag="button", input_type="button")
+    assert final_kind(pay, Gesture.ENTER, Gesture.CLICK) is IrreversibleKind.PAY
+    assert final_kind(element("Name"), Gesture.CLICK) is None
+    assert final_kind(pay) is None

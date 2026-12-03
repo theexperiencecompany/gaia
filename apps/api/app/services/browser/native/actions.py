@@ -22,8 +22,8 @@ from app.services.browser.native.driver.page import PageElement
 from app.services.browser.native.irreversible import (
     Gesture,
     final_kind,
-    presses_enter,
-    types_line_break,
+    pressed_gestures,
+    typed_gestures,
 )
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import (
@@ -44,14 +44,14 @@ _RESULT_MAX_CHARS = 600
 async def _final_kind(
     browser: NativeBrowser, step: BrowserStep, element: PageElement | None
 ) -> IrreversibleKind | None:
-    """Return what the step commits: a click on its element, Enter typed into it, or Enter on the focused one."""
+    """Return what the step commits: a click on its element, a key typed into it, or keys pressed on the focused one."""
     if isinstance(step, Click) and element is not None:
         return final_kind(element, Gesture.CLICK)
-    if isinstance(step, Type) and element is not None and types_line_break(step.text):
-        return final_kind(element, Gesture.ENTER)
-    if isinstance(step, Press) and presses_enter(step.keys):
+    if isinstance(step, Type) and element is not None:
+        return final_kind(element, *typed_gestures(step.text))
+    if isinstance(step, Press) and (gestures := pressed_gestures(step.keys)):
         focused = await browser.driver.focused_element()
-        return final_kind(focused, Gesture.ENTER) if focused is not None else None
+        return final_kind(focused, *gestures) if focused is not None else None
     return None
 
 

@@ -354,3 +354,31 @@ async def test_a_line_break_typed_into_a_long_forms_field_is_refused(
     lines = await run_steps(native_browser(driver), [Type(action="type", index=1, text=text)])
     assert lines[0].startswith("1. [1] (Name) is a final submit step"), lines
     assert driver.acted == []
+
+
+@pytest.mark.parametrize("keys", ["Space", "space", " ", "Shift+Space", "NumpadEnter"])
+async def test_a_key_that_activates_a_focused_pay_button_is_refused(
+    keys: str, shown: list[_Shown]
+) -> None:
+    driver = FakeDriver()
+    driver.focused_on = element("Place order", tag="button", input_type="button")
+    lines = await run_steps(native_browser(driver), [Press(action="press", keys=keys)])
+    assert lines == [f"1. {IRREVERSIBLE_REFUSED.format(index=None, label='', kind='pay')}"]
+    assert driver.acted == []
+
+
+async def test_space_ticking_a_standalone_consent_box_is_refused(shown: list[_Shown]) -> None:
+    driver = FakeDriver()
+    box = element(input_type="checkbox").model_copy(
+        update={"toggle_texts": ("I agree to the Terms",)}
+    )
+    driver.focused_on = box
+    lines = await run_steps(native_browser(driver), [Press(action="press", keys="Space")])
+    assert lines == [f"1. {IRREVERSIBLE_REFUSED.format(index=None, label='', kind='agree')}"]
+
+
+async def test_space_typed_into_a_long_forms_field_runs(shown: list[_Shown]) -> None:
+    driver = FakeDriver()
+    driver.focused_on = _field("", substantial=True)
+    await run_steps(native_browser(driver), [Press(action="press", keys="Space")])
+    assert driver.acted == [("send_keys", {"keys": "Space"}, None)]
