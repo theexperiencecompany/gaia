@@ -57,10 +57,16 @@ case "$1" in
     for a in "$@"; do rm -f "$REC/label-$a"; done
     exit 0 ;;
   exec)
+    # $REC/rabbit-hangs holds how many more RabbitMQ calls hang, as a wedged broker's do.
+    case "$*" in *rabbitmqctl*|*rabbitmq-diagnostics*)
+      left="$(cat "$REC/rabbit-hangs" 2>/dev/null || echo 0)"
+      if [ "$left" -gt 0 ]; then
+        echo $((left - 1)) > "$REC/rabbit-hangs"
+        sleep 30
+      fi ;;
+    esac
     # psql SELECT-1 existence probe answers "1"; everything else just succeeds.
     case "$*" in *"SELECT 1 FROM pg_database"*) echo 1 ;; esac
-    # What an `exec -i` is fed (the RabbitMQ vhost definitions) is kept for the test to read.
-    [[ "$2" == "-i" ]] && cat >> "$REC/docker.stdin"
     exit 0 ;;
 esac
 exit 0
@@ -162,6 +168,17 @@ def test_github_hosted_uses_per_job_containers(tmp_path: Path) -> None:
     proc = run(tmp_path, "up", RUNNER_NAME="GitHub Actions 1")
     assert "per-job containers" in proc.stdout
     assert "5732" in proc.stdout  # 5432 + RUNNER_INDEX(3) * 100
+
+
+@pytest.mark.parametrize("index", ["13", "16", "lane-2"])
+def test_up_refuses_a_runner_index_outside_the_lanes_before_starting_anything(
+    tmp_path: Path, index: str
+) -> None:
+    # `up` started lane 16's five containers, then `exec` refused the lane.
+    proc = run(tmp_path, "up", RUNNER_NAME="GitHub Actions 1", RUNNER_INDEX=index)
+    assert proc.returncode != 0
+    assert "RUNNER_INDEX must be a lane from 0 to 12" in proc.stderr
+    assert not [line for line in docker_log(tmp_path).splitlines() if line.startswith("run ")]
 
 
 def test_per_job_up_starts_every_container_without_a_restart_policy(tmp_path: Path) -> None:
@@ -266,7 +283,9 @@ def test_the_lane_drops_the_apps_database_and_its_workers_and_no_other_lanes(
 
 
 def _provisioned_vhosts(tmp_path: Path) -> dict[str, str]:
-    definitions = json.loads((tmp_path / "docker.stdin").read_text())
+    # The definitions are the import's last argument, after the `sh -c` script's "_" $0.
+    [imported] = _rabbit_calls(tmp_path, "import_definitions")
+    definitions = json.loads(imported.split(" _ ", 1)[1])
     granted = {grant["vhost"]: grant["user"] for grant in definitions["permissions"]}
     assert [vhost["name"] for vhost in definitions["vhosts"]] == list(granted)
     return granted
@@ -428,6 +447,89 @@ def test_exec_without_a_command_is_a_usage_error(tmp_path: Path) -> None:
 
 
 # --- the RabbitMQ probe that a root exec poisons ----------------------------
+
+
+def _rabbit_calls(tmp_path: Path, command: str) -> list[str]:
+    return [
+        line
+        for line in docker_log(tmp_path).splitlines()
+        if line.startswith("exec") and command in line
+    ]
+
+
+def _hang_rabbit(tmp_path: Path, calls: int) -> None:
+    (tmp_path / "rabbit-hangs").write_text(f"{calls}\n")
+
+
+def test_every_rabbitmqctl_call_carries_its_own_timeout(tmp_path: Path) -> None:
+    proc = run(tmp_path, "prepare", RUNNER_NAME="gaia-home-1", GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1")
+    assert proc.returncode == 0, proc.stderr
+    calls = [line for line in docker_log(tmp_path).splitlines() if "rabbitmqctl" in line]
+    assert calls
+    for line in calls:
+        assert line.count("rabbitmqctl") == line.count("rabbitmqctl --timeout 1 -q"), line
+
+
+def test_a_rabbitmq_call_that_hangs_once_is_retried_and_the_lane_prepares(
+    tmp_path: Path,
+) -> None:
+    _hang_rabbit(tmp_path, 1)
+    proc = run(
+        tmp_path,
+        "prepare",
+        RUNNER_NAME="gaia-home-1",
+        GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
+        GAIA_DOCKER_EXEC_BOUND_SECS="2",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert len(_rabbit_calls(tmp_path, "list_vhosts")) == 2
+    assert (
+        "RabbitMQ: deleting the vhosts under r3 on lane 3 gave no answer in 2s (attempt 1/2)"
+        in proc.stderr
+    )
+
+
+def test_a_rabbitmq_call_that_hangs_twice_fails_prepare_naming_the_step_and_lane(
+    tmp_path: Path,
+) -> None:
+    _hang_rabbit(tmp_path, 2)
+    proc = run(
+        tmp_path,
+        "prepare",
+        RUNNER_NAME="gaia-home-1",
+        GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
+        GAIA_DOCKER_EXEC_BOUND_SECS="2",
+    )
+    assert proc.returncode != 0
+    assert "RabbitMQ: deleting the vhosts under r3 on lane 3 hung twice" in proc.stderr
+    assert _rabbit_calls(tmp_path, "import_definitions") == []
+    assert not (tmp_path / "gaia-test-services-3.env").exists()
+
+
+def test_a_hung_rabbitmq_teardown_warns_but_never_reds_the_lane(tmp_path: Path) -> None:
+    _hang_rabbit(tmp_path, 2)
+    proc = run(
+        tmp_path,
+        "reset",
+        RUNNER_NAME="gaia-home-1",
+        GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
+        GAIA_DOCKER_EXEC_BOUND_SECS="2",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "RabbitMQ: deleting the vhosts under r3 on lane 3 hung twice" in proc.stderr
+
+
+def test_a_hung_readiness_probe_is_bounded(tmp_path: Path) -> None:
+    _hang_rabbit(tmp_path, 1)
+    proc = run(
+        tmp_path,
+        "up",
+        RUNNER_NAME="GitHub Actions 1",
+        GAIA_RABBITMQ_CALL_TIMEOUT_SECS="1",
+        GAIA_DOCKER_EXEC_BOUND_SECS="2",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "rabbitmq-diagnostics --timeout 1 -q ping" in docker_log(tmp_path)
 
 
 def test_rabbitmq_is_always_execed_as_the_rabbitmq_user(tmp_path: Path) -> None:
