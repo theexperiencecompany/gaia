@@ -87,12 +87,15 @@ export interface TypingEvent extends TranscriptEventBase {
 /** An ephemeral (invoker-only) message, e.g. an auth link in a public channel. */
 export interface EphemeralEvent extends TranscriptEventBase {
   type: "ephemeral";
+  /** The chat it was shown in, to its invoker only where the platform can. */
+  channelId: string;
   text: string;
 }
 
 /** A structured rich message (Discord embed / markdown fallback on others). */
 export interface RichEvent extends TranscriptEventBase {
   type: "rich";
+  channelId: string;
   title: string;
   /** Rendered representation of the rich payload for the emulated platform. */
   text: string;

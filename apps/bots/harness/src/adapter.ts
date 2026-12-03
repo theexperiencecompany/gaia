@@ -492,7 +492,11 @@ export class HarnessAdapter extends BaseBotAdapter {
 
       sendEphemeral: (text: string): Promise<SentMessage> => {
         const rendered = this.emulation.render(text);
-        this.transcript.record({ type: "ephemeral", text: rendered });
+        this.transcript.record({
+          type: "ephemeral",
+          channelId,
+          text: rendered,
+        });
         return Promise.resolve(makeSent(this.transcript.newMessageId("e")));
       },
 
@@ -500,6 +504,7 @@ export class HarnessAdapter extends BaseBotAdapter {
         const rendered = this.emulation.render(richMessageToMarkdown(message));
         this.transcript.record({
           type: "rich",
+          channelId,
           title: message.title,
           text: rendered,
         });
