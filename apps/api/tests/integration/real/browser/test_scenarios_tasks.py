@@ -389,7 +389,7 @@ async def test_a_stop_after_a_yes_the_run_had_not_read_sends_nothing_and_reopens
     while not await approved():
         assert time.monotonic() < deadline, "the yes was never decided"
         await asyncio.sleep(_POLL_SECONDS)
-    executor_steps = stack.models.calls_for(play.markers[0], "executor")
+    executor_steps = stack.models.calls_for(play.markers[0], "executor") if play.driven else 0
     await stack.stop_command(play.user)
     await stack.settled(reply.conversation_id)
 

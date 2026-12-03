@@ -8,6 +8,7 @@ the API with its browser run cap shortened to RUN_CAP_SECONDS.
 
 from __future__ import annotations
 
+import re
 import time
 
 import pytest
@@ -63,16 +64,18 @@ async def test_a_site_that_is_down_is_told_at_once_and_no_other_site_is_tried(
             "Your site is down, but example.com works.",
         ],
     )
-    await wait_for(play.dm, "couldn't reach", timeout=_TOLD_WITHIN_SECONDS)
+    # A real model words the reply itself: what must reach the user is the host, at once.
+    said = "couldn't reach" if play.driven else re.escape(down.split("/")[2])
+    await wait_for(play.dm, said, timeout=_TOLD_WITHIN_SECONDS)
     told_after = time.monotonic() - started
-    told = await _told_once(play, stack, reply.conversation_id, "couldn't reach")
+    told = await _told_once(play, stack, reply.conversation_id, said)
 
     assert told_after <= _TOLD_WITHIN_SECONDS
     assert stack.models.errors == []
     assert down.split("/")[2] in told, told
-    assert "ERR_CONNECTION_REFUSED" in told, told
     assert not play.dm.matching("example.com works")
     if play.driven:
+        assert "ERR_CONNECTION_REFUSED" in told, told
         assert stack.models.calls_for(play.markers[0], "executor") == 1
     assert await load_record(reply.conversation_id) is None
 
@@ -92,11 +95,12 @@ async def test_a_page_that_fails_is_told_plainly(play: Play, stack: BrowserStack
             "The site's page failed to load.",
         ],
     )
-    await wait_for(play.dm, "couldn't reach", timeout=_TOLD_WITHIN_SECONDS)
-    told = await _told_once(play, stack, reply.conversation_id, "couldn't reach")
+    said = "couldn't reach" if play.driven else str(BROKEN_STATUS)
+    await wait_for(play.dm, said, timeout=_TOLD_WITHIN_SECONDS)
+    told = await _told_once(play, stack, reply.conversation_id, said)
 
     assert stack.models.errors == []
-    assert f"HTTP {BROKEN_STATUS}" in told, told
+    assert str(BROKEN_STATUS) in told, told
     said = play.said()
     assert "Traceback" not in said
     assert "Exception" not in said

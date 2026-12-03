@@ -207,7 +207,10 @@ ALREADY_ON_PAGE = (
 )
 #: What browser_act adds when a click or Enter left the page where it was and the page's own
 #: validation holds fields: what blocks the step, so the next move fills them (a marked guess).
-PAGE_HELD = "The page did not move: {fields}."
+PAGE_HELD = (
+    "The page did not move: {fields}. Fill each with the user's value or your best guess"
+    " (guessed=true) and go on; the submit's approval names every guess."
+)
 #: How one held field reads in PAGE_HELD: required and empty, or the page's own message.
 PAGE_HELD_MISSING = "required field {label} is empty"
 PAGE_HELD_INVALID = "{label}: {message}"

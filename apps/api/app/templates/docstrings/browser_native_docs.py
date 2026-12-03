@@ -76,8 +76,9 @@ How to work:
     browser_act: call browser_submit for them, which asks the user first. Never
     ask in chat before it as well: its approval is the question, so name every
     guessed value in its why.
-  * A login you have no password for, a one-time code, a payment card, or a
-    CAPTCHA: call browser_handoff, the user does that step in a live view.
+  * A login you have no password for, a one-time code, card numbers to type, or a
+    CAPTCHA: call browser_handoff, the user does that step in a live view. A Pay
+    button with nothing left to type is a final step: browser_submit asks for it.
   * When the task is done, call browser_close with a one-line summary, then reply
     with what the page shows, listing every guessed value for the user to check.
 """
