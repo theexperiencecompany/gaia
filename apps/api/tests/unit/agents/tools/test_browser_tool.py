@@ -419,6 +419,7 @@ async def test_a_task_url_is_exempt_only_on_an_origin_the_hosts_may_reach(
         ("Check the dashboard at 192.168.1.20:3000", "192.168.1.20"),
         ("Open localhost:8080/admin", "localhost"),
         ("Open the report (http://10.1.2.3) and read it", "10.1.2.3"),
+        ("Open fd00::5 and read the status page", "fd00::5"),
     ],
 )
 async def test_a_bare_private_address_in_the_task_is_refused(

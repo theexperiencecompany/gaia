@@ -8,6 +8,7 @@ typists (Jev and Browser-Use) that must agree on which placeholder they fill.
 from __future__ import annotations
 
 from collections.abc import Iterable
+import ipaddress
 import re
 from urllib.parse import urlsplit
 
@@ -32,6 +33,11 @@ _WRITTEN_URL = re.compile(r"https?://[^\s<>\"'`]+", re.I)
 #: An IPv4 address or localhost written on its own: not inside a word, a version, an email or a longer host.
 _WRITTEN_ADDRESS = re.compile(
     r"(?<![\w.@/-])((?:\d{1,3}\.){3}\d{1,3}|localhost)(?![\w-]|\.[\w-])", re.I
+)
+#: Something written like an IPv6 address, maybe bracketed: two colons or more, hex between.
+#: Only one that parses as IPv6 is an address, so a time (10:30:45) never is.
+_WRITTEN_IPV6 = re.compile(
+    r"(?<![\w:.@/\[-])\[?([0-9a-f]*:[0-9a-f:]*:[0-9a-f]*)(?:\]|(?![\w:]))", re.I
 )
 #: A URL's scheme (https:, about:, mailto:); what follows a site's colon is its port, digits.
 _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:(?!\d)", re.I)
@@ -91,13 +97,27 @@ def written_urls(text: str) -> list[str]:
 
 
 def bare_hosts(text: str) -> list[str]:
-    """Return the hosts a text names outside its written URLs, once each: names, IPv4 addresses and localhost."""
+    """Return the hosts a text names outside its written URLs, once each: names, IP addresses and localhost."""
     pieces = _WRITTEN_URL.split(text)
     names = (host for piece in pieces for host in written_hosts(piece))
     addresses = (
         match.group(1).lower() for piece in pieces for match in _WRITTEN_ADDRESS.finditer(piece)
     )
-    return list(dict.fromkeys([*names, *addresses]))
+    ipv6 = (
+        match.group(1).lower()
+        for piece in pieces
+        for match in _WRITTEN_IPV6.finditer(piece)
+        if _is_ipv6(match.group(1))
+    )
+    return list(dict.fromkeys([*names, *addresses, *ipv6]))
+
+
+def _is_ipv6(written: str) -> bool:
+    try:
+        ipaddress.IPv6Address(written)
+    except ValueError:
+        return False
+    return True
 
 
 def task_hosts(text: str) -> list[str]:

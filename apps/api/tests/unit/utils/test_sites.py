@@ -123,6 +123,14 @@ def test_task_hosts_adds_the_hosts_of_written_urls_once_each() -> None:
     assert task_hosts(task) == ["github.com", "10.1.2.3", "localhost", "fd00::5"]
 
 
+def test_task_hosts_reads_bare_ipv6_addresses_but_not_times_or_versions() -> None:
+    task = (
+        "Open fd00::5/admin and [FE80::1]:8080 at 10:30 or 10:30:45, "
+        "not v1::2 or deadbeef::cafe::1, then 2001:db8::1."
+    )
+    assert task_hosts(task) == ["fd00::5", "fe80::1", "2001:db8::1"]
+
+
 def test_an_address_that_begins_a_longer_host_name_is_not_read_on_its_own() -> None:
     assert task_hosts("Open 10.0.0.5.example.com, then 10.0.0.6.") == [
         "10.0.0.5.example.com",
