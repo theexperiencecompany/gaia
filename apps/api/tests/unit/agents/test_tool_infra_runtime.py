@@ -301,8 +301,12 @@ async def test_the_subagent_stack_is_wired_with_the_parents_llm_and_space():
     )
 
     def _spy_create_subagent_middleware(
-        *, agent_name: str = "provider_subagent", subagent: SubagentStackOptions
+        *,
+        chat_llm: Any,
+        agent_name: str = "provider_subagent",
+        subagent: SubagentStackOptions,
     ) -> list[Any]:
+        captured["chat_llm"] = chat_llm
         captured["agent_name"] = agent_name
         captured["subagent"] = subagent
         return [mw]
@@ -339,7 +343,7 @@ async def test_the_subagent_stack_is_wired_with_the_parents_llm_and_space():
     options = captured["subagent"]
     assert captured["agent_name"] == "provider_agent"
     assert options.enabled is False
-    assert options.llm is llm
+    assert captured["chat_llm"] is llm
     assert options.registry is None
     assert options.tool_space == "provider_space"
 
