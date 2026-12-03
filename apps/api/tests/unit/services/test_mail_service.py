@@ -25,13 +25,22 @@ from app.services.mail.mail_service import (
     send_email,
 )
 from app.utils.composio_hooks.registry import master_schema_modifier
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.mail import EmailReplied, EmailSent
 from shared.py.wide_events import MailContext
 
 # ---------------------------------------------------------------------------
 # Helpers / shared fixtures
 # ---------------------------------------------------------------------------
 
-USER_ID = "user_test_123"
+USER_ID = "507f1f77bcf86cd799439011"
+ANALYTICS_PATCH = "app.services.mail.mail_service.capture"
+
+
+@pytest.fixture(autouse=True)
+def _noop_analytics():
+    with patch(ANALYTICS_PATCH):
+        yield
 
 
 @pytest.fixture
@@ -140,6 +149,7 @@ class TestInvokeGmailTool:
         result = await invoke_gmail_tool(USER_ID, "GMAIL_NONEXISTENT", {})
 
         assert result.successful is False
+        assert result.outcome_unknown is False
         assert result.error is not None
         assert "GMAIL_NONEXISTENT" in result.error
 
@@ -151,8 +161,19 @@ class TestInvokeGmailTool:
         result = await invoke_gmail_tool(USER_ID, "GMAIL_SEND_EMAIL", {})
 
         assert result.successful is False
+        assert result.outcome_unknown is True
         assert result.error is not None
         assert "network timeout" in result.error
+
+    async def test_a_failure_gmail_reported_is_a_known_outcome(self, mock_composio_service):
+        fake_tool = AsyncMock()
+        fake_tool.ainvoke = AsyncMock(return_value={"successful": False, "error": "bad address"})
+        mock_composio_service.get_tool.return_value = fake_tool
+
+        result = await invoke_gmail_tool(USER_ID, "GMAIL_SEND_EMAIL", {})
+
+        assert result.successful is False
+        assert result.outcome_unknown is False
 
 
 # ---------------------------------------------------------------------------
@@ -646,6 +667,16 @@ class TestSendDraft:
 
         assert result.successful is False
 
+    async def test_an_unknown_outcome_reaches_the_caller(self, mock_invoke_gmail_tool):
+        mock_invoke_gmail_tool.return_value = GmailToolResult(
+            successful=False, error="timeout", outcome_unknown=True
+        )
+
+        result = await send_draft(USER_ID, "draft1")
+
+        assert result.successful is False
+        assert result.outcome_unknown is True
+
 
 class TestSendEmailParamPins:
     async def test_log_context_is_exact(self, mock_invoke_gmail_tool):
@@ -779,6 +810,87 @@ class TestSearchMessagesParamPins:
         await search_messages(USER_ID, options=MessageFetchOptions(verbose=True))
         args, _ = mock_invoke_gmail_tool.await_args
         assert args[2]["verbose"] is True
+
+
+class TestMailAnalytics:
+    async def test_send_with_thread_captures_email_replied(self, mock_invoke_gmail_tool):
+        mock_invoke_gmail_tool.return_value = GmailToolResult.model_validate({"successful": True})
+        with patch(ANALYTICS_PATCH) as mock_capture:
+            await send_email(
+                user_id=USER_ID,
+                to="recipient@example.com",
+                content=EmailContent(subject="Hello", body="Body"),
+                thread_id="thread-1",
+            )
+        mock_capture.assert_called_once_with(
+            UserId(USER_ID),
+            EmailReplied(has_attachments=False, attachment_count=0),
+        )
+
+    async def test_send_without_thread_captures_email_sent(self, mock_invoke_gmail_tool):
+        mock_invoke_gmail_tool.return_value = GmailToolResult.model_validate({"successful": True})
+        with patch(ANALYTICS_PATCH) as mock_capture:
+            await send_email(
+                user_id=USER_ID,
+                to="recipient@example.com",
+                content=EmailContent(subject="Hello", body="Body"),
+            )
+        mock_capture.assert_called_once_with(
+            UserId(USER_ID),
+            EmailSent(has_attachments=False, attachment_count=0),
+        )
+
+    async def test_send_with_attachment_captures_count(self, mock_invoke_gmail_tool):
+        import io
+
+        mock_invoke_gmail_tool.return_value = GmailToolResult.model_validate({"successful": True})
+        upload = MagicMock()
+        upload.filename, upload.content_type, upload.file = (
+            "d.pdf",
+            "application/pdf",
+            io.BytesIO(b"x"),
+        )
+        with (
+            patch(
+                "app.services.mail.mail_service.upload_bytes_sync",
+                return_value={"name": "d.pdf", "mimetype": "application/pdf", "s3key": "k/1"},
+            ),
+            patch(ANALYTICS_PATCH) as mock_capture,
+        ):
+            await send_email(
+                user_id=USER_ID,
+                to="recipient@example.com",
+                content=EmailContent(subject="Hello", body="Body"),
+                attachments=[upload],
+                thread_id="thread-1",
+            )
+            await send_email(
+                user_id=USER_ID,
+                to="recipient@example.com",
+                content=EmailContent(subject="Hello", body="Body"),
+                attachments=[upload],
+            )
+        assert mock_capture.call_args_list[0].args == (
+            UserId(USER_ID),
+            EmailReplied(has_attachments=True, attachment_count=1),
+        )
+        assert mock_capture.call_args_list[1].args == (
+            UserId(USER_ID),
+            EmailSent(has_attachments=True, attachment_count=1),
+        )
+
+    async def test_send_draft_captures_email_sent_only_on_success(self, mock_invoke_gmail_tool):
+        mock_invoke_gmail_tool.return_value = GmailToolResult.model_validate({"successful": True})
+        with patch(ANALYTICS_PATCH) as mock_capture:
+            await send_draft(USER_ID, "draft-1")
+        mock_capture.assert_called_once_with(UserId(USER_ID), EmailSent())
+
+        mock_invoke_gmail_tool.return_value = GmailToolResult.model_validate(
+            {"successful": False, "error": "boom"}
+        )
+        with patch(ANALYTICS_PATCH) as mock_capture:
+            await send_draft(USER_ID, "draft-1")
+        mock_capture.assert_not_called()
 
     async def test_failure_returns_empty_response_and_sets_ns(self, mock_invoke_gmail_tool):
         mock_invoke_gmail_tool.return_value = GmailToolResult.model_validate({"successful": False})

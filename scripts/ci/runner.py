@@ -51,8 +51,9 @@ Env contract:
                       gaia-home), SERVICES_RUNNER_LABEL (default gaia-home),
                       FALLBACK_RUNNER (default [HOSTED_LINUX_IMAGE]), FORCE_HOME,
                       FORCE_GITHUB, PR_HEAD_REPO, PR_AUTHOR_ASSOCIATION,
-                      GITHUB_ACTOR, BLACKSMITH_LABEL, HOSTED_QUEUE_THRESHOLD
-                      (5); writes $GITHUB_OUTPUT and $GITHUB_STEP_SUMMARY.
+                      GITHUB_ACTOR, BLACKSMITH_LABEL, BLACKSMITH_LIGHT_LABEL
+                      (light's own size; BLACKSMITH_LABEL when unset),
+                      HOSTED_QUEUE_THRESHOLD (5); writes $GITHUB_OUTPUT and $GITHUB_STEP_SUMMARY.
   watchdog            GITHUB_REPOSITORY, GITHUB_RUN_ID, WATCHDOG_JOB_NAME
                       (required), RUNNER_LABEL (gaia-home), QUEUE_LIMIT_SECS
                       (480), POLL_SECS (30), GITHUB_EVENT_NAME,
@@ -340,6 +341,9 @@ class Router:
     fallback: tuple[str, ...]
     force_home: bool
     blacksmith: str
+    # Light work gains nothing from cores: in Nov 2026 lint, detect, scan and
+    # audit were ~31% of the 4 vCPU Blacksmith minutes, billed at twice 2 vCPU.
+    blacksmith_light: str
     threshold: int
     pools: dict[str, Pool | None | GitHubError] = field(default_factory=dict)
 
@@ -382,26 +386,27 @@ class Router:
             return self.fallback_choice("github-hosted", f"GitHub queue {depth} < {self.threshold}")
         saturated = f"GitHub queue {depth} >= {self.threshold}"
         if cls not in BOX_OVERFLOW_DEMAND:
-            return self._last_resort(f"{saturated}; `{cls.value}` never overflows to the box")
-        return self._overflow(label, BOX_OVERFLOW_DEMAND[cls], saturated)
+            return self._last_resort(cls, f"{saturated}; `{cls.value}` never overflows to the box")
+        return self._overflow(cls, label, BOX_OVERFLOW_DEMAND[cls], saturated)
 
-    def _overflow(self, label: str, demand: int, saturated: str) -> Choice:
+    def _overflow(self, cls: RunnerClass, label: str, demand: int, saturated: str) -> Choice:
         """Take the box only when every job of the class gets its own idle listener."""
         try:
             pool = self.pool(label)
         except GitHubError:
-            return self._last_resort(f"{saturated}; `{label}` unreadable")
+            return self._last_resort(cls, f"{saturated}; `{label}` unreadable")
         if pool is None:
-            return self._last_resort(f"{saturated}; no runner with label `{label}` registered")
+            return self._last_resort(cls, f"{saturated}; no runner with label `{label}` registered")
         note = f"{saturated}; `{label}`: {pool.describe()} for {demand} job(s)"
         if pool.idle >= demand:
             return Choice((SELF_HOSTED, label), label, "home-overflow", note)
-        return self._last_resort(note)
+        return self._last_resort(cls, note)
 
-    def _last_resort(self, note: str) -> Choice:
+    def _last_resort(self, cls: RunnerClass, note: str) -> Choice:
         if not self.blacksmith:
             return self.fallback_choice("github-queued", f"{note}; Blacksmith not configured")
-        return Choice((self.blacksmith,), self.blacksmith, "blacksmith-overflow", note)
+        label = self.blacksmith_light if cls is RunnerClass.LIGHT else self.blacksmith
+        return Choice((label,), label, "blacksmith-overflow", note)
 
     def _forced_home(self, label: str) -> Choice:
         try:
@@ -432,6 +437,8 @@ def route() -> dict[RunnerClass, Choice]:
         fallback=fallback,
         force_home=os.environ.get("FORCE_HOME") == "true",
         blacksmith=os.environ.get("BLACKSMITH_LABEL", ""),
+        blacksmith_light=os.environ.get("BLACKSMITH_LIGHT_LABEL")
+        or os.environ.get("BLACKSMITH_LABEL", ""),
         threshold=env_int("HOSTED_QUEUE_THRESHOLD", HOSTED_SATURATED_QUEUE_DEPTH),
     )
     home = os.environ.get("RUNNER_LABEL") or DEFAULT_HOME_LABEL
@@ -741,17 +748,19 @@ def _cancel(gh: GitHub, repo: str, run_id: int, why: str) -> None:
 
 # A production deploy is never cancelled mid-flight: a cancelled wrangler deploy
 # leaves R2's prerendered cache half-filled, a cancelled stack deploy a half-rolled
-# Swarm. A deploy phase's jobs exist only once the gate let it start, so any of
-# them not yet completed means it has started. The newer run deploys after it,
-# queued behind the deploy jobs' own concurrency groups.
-DEPLOY_JOB_PREFIXES = ("deploy-web", "trigger-build")
+# Swarm. Only a deploy job a runner has picked up can be writing; one still
+# queued for a runner or a concurrency lock has touched nothing, and leaving it
+# made the newer run wait behind a deploy that would only skip as superseded
+# (an 18 min hosted-runner wait on 2026-12-02). The newer run deploys after a
+# running one, queued behind the deploy jobs' own concurrency groups.
+DEPLOY_JOB_PREFIXES = ("deploy-web", "trigger-build", "deploy-usercontent-worker")
 
 
 def _deploying(gh: GitHub, repo: str, run_id: int) -> bool:
     jobs = gh.collect(f"repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100", "jobs")
     return any(
         field_of(job, "name", str).startswith(DEPLOY_JOB_PREFIXES)
-        and field_of(job, "status", str) != "completed"
+        and field_of(job, "status", str) == "in_progress"
         for job in jobs
     )
 

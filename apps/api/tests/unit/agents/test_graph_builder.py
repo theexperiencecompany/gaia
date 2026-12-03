@@ -792,7 +792,7 @@ class TestBuildExecutorGraph:
         assert compile_kwargs["checkpointer"] is fake_checkpointer
 
     async def test_subagent_middleware_wired_when_present(self):
-        """When SubagentMiddleware is in the middleware stack, set_llm/set_tools/set_store are called."""
+        """When SubagentMiddleware is in the middleware stack, set_tools/set_store are called."""
 
         mock_sub_mw = MagicMock(spec=SubagentMiddleware)
 
@@ -806,7 +806,6 @@ class TestBuildExecutorGraph:
             async with build_executor_graph(chat_llm=deps["llm"], in_memory_checkpointer=True) as _:
                 pass
 
-        mock_sub_mw.set_llm.assert_called_once_with(deps["llm"])
         mock_sub_mw.set_tools.assert_called_once()
         mock_sub_mw.set_store.assert_called_once()
 

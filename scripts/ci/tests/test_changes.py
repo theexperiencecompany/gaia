@@ -519,3 +519,81 @@ def test_files_in_ci_counts_only_the_commits(repo: Path) -> None:
     proc = _run(repo, "files", "py", GAIA_PR_BASE="master")
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.split() == []
+
+
+# shipped-base: a deploy that skipped as superseded is a green run that shipped
+# nothing. Basing on it would drop its change from every later diff, so the
+# base must never be later than the ci/shipped mark, and must never narrow.
+
+
+def _commit(repo: Path, name: str) -> str:
+    (repo / name).write_text(name)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", name)
+    return subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        check=True,
+        env=GIT_ENV,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def _mark(repo: Path, sha: str) -> None:
+    _git(repo, "push", "-qf", "origin", f"{sha}:refs/tags/ci/shipped")
+
+
+def _shipped_base(
+    repo: Path, tmp_path: Path, nx_base: str
+) -> tuple[subprocess.CompletedProcess[str], str]:
+    env_file = tmp_path / "github_env"
+    env_file.write_text("")
+    result = _run(repo, "shipped-base", NX_BASE=nx_base, GITHUB_ENV=str(env_file))
+    return result, env_file.read_text()
+
+
+def test_shipped_base_widens_past_a_green_run_that_shipped_nothing(
+    repo: Path, tmp_path: Path
+) -> None:
+    shipped = _commit(repo, "shipped")
+    _mark(repo, shipped)
+    skipped = _commit(repo, "skipped-web-change")
+    _commit(repo, "docs-only")
+    result, env = _shipped_base(repo, tmp_path, skipped)
+    assert result.returncode == 0, result.stderr
+    assert env == f"NX_BASE={shipped}\n"
+
+
+def test_shipped_base_never_narrows_the_base(repo: Path, tmp_path: Path) -> None:
+    base = _commit(repo, "base")
+    _mark(repo, _commit(repo, "shipped-later"))
+    result, env = _shipped_base(repo, tmp_path, base)
+    assert result.returncode == 0, result.stderr
+    assert env == ""
+
+
+def test_shipped_base_keeps_the_base_without_a_mark(repo: Path, tmp_path: Path) -> None:
+    base = _commit(repo, "base")
+    result, env = _shipped_base(repo, tmp_path, base)
+    assert result.returncode == 0, result.stderr
+    assert env == ""
+    assert "No shipped mark" in result.stdout
+
+
+def test_shipped_base_ignores_a_mark_off_this_history(repo: Path, tmp_path: Path) -> None:
+    base = _commit(repo, "base")
+    _git(repo, "checkout", "-qb", "rewritten", "master")
+    _mark(repo, _commit(repo, "force-pushed-away"))
+    _git(repo, "checkout", "-q", "feature")
+    result, env = _shipped_base(repo, tmp_path, base)
+    assert result.returncode == 0, result.stderr
+    assert env == ""
+
+
+def test_shipped_base_fails_when_the_mark_cannot_be_read(repo: Path, tmp_path: Path) -> None:
+    base = _commit(repo, "base")
+    _git(repo, "remote", "set-url", "origin", str(tmp_path / "unreachable.git"))
+    result, env = _shipped_base(repo, tmp_path, base)
+    assert result.returncode != 0
+    assert "Shipped mark unreadable" in result.stdout
+    assert env == ""

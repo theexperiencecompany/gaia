@@ -39,6 +39,10 @@ inputs:
     description: Runner label used as the last resort when GitHub is saturated and the home box has no idle listener (empty disables it)
     required: false
     default: ''
+  blacksmith-light-label:
+    description: Blacksmith label for the light class (lint, detect, scan, audit); empty uses blacksmith-label
+    required: false
+    default: ''
   hosted-queue-threshold:
     description: Queued GitHub-hosted jobs at which GitHub counts as saturated (empty keeps runner.py's HOSTED_SATURATED_QUEUE_DEPTH)
     required: false
@@ -90,6 +94,7 @@ runs:
         # monthly grant) only once the box has no idle listener either. An
         # unset label disables the Blacksmith branch entirely.
         BLACKSMITH_LABEL: ${{ inputs.blacksmith-label }}
+        BLACKSMITH_LIGHT_LABEL: ${{ inputs.blacksmith-light-label }}
         HOSTED_QUEUE_THRESHOLD: ${{ inputs.hosted-queue-threshold }}
       run: |
         set -euo pipefail

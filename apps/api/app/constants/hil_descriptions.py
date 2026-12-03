@@ -86,8 +86,18 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
             DetailField("Note", ("additional_text",), DetailRole.CONTENT),
         ),
     ),
+    # The gate reads the draft, so these fields are the email it holds (hil/draft_send.py).
     "GMAIL_SEND_DRAFT": ToolDescription(
-        "Send a saved email draft", ("send your saved draft",), "send it"
+        "Send a saved email draft",
+        ("send your saved draft", " to {recipients}", " about {title}"),
+        "send it",
+        (
+            DetailField("To", ("to",), DetailRole.RECIPIENTS),
+            _EMAIL_CC,
+            DetailField("Bcc", ("bcc",)),
+            _EMAIL_SUBJECT,
+            _EMAIL_BODY,
+        ),
     ),
     "GMAIL_DELETE_MESSAGE": ToolDescription(
         "Permanently delete an email", ("permanently delete an email",), "delete it"
@@ -129,6 +139,18 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     ),
     "disconnect_integration": ToolDescription(
         "Disconnect an integration", ("disconnect an integration",), "disconnect it"
+    ),
+    "publish_integration": ToolDescription(
+        "Publish an integration",
+        ("publish", " {title}"),
+        "publish it",
+        (DetailField("Integration", ("integration_id",), DetailRole.TITLE),),
+    ),
+    "unpublish_integration": ToolDescription(
+        "Unpublish an integration",
+        ("unpublish", " {title}"),
+        "unpublish it",
+        (DetailField("Integration", ("integration_id",), DetailRole.TITLE),),
     ),
     "execute_workflow": ToolDescription("Run a workflow", ("run a workflow",), "run it"),
     "send_notification": ToolDescription(

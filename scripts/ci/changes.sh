@@ -30,6 +30,12 @@
 #                            $GITHUB_OUTPUT, and each task's files to
 #                            $TASK_FILES_PATH when set. Every task on a
 #                            dispatch, unless --since-last-success.
+#   shipped-base             On a master push, widen NX_BASE (via $GITHUB_ENV)
+#                            back to the ci/shipped tag when that is older, so
+#                            a run that went green without deploying cannot
+#                            hide its change. See SHIPPED_TAG below.
+#   mark-shipped             Move ci/shipped to $GITHUB_SHA if it is still
+#                            master's tip. ci.yml's mark-shipped job only.
 #
 # `base` — WHY THIS EXISTS. For a PR in a native GitHub stack, the
 # `pull_request` event payload carries the STACK'S TRUNK as base.ref, not the
@@ -403,8 +409,66 @@ cmd_affected() {
   esac
 }
 
+# The last master commit whose run shipped everything it owed. nx-set-shas
+# bases a push on the last green run, but a deploy that skipped because a newer
+# push superseded it is green without shipping. If the newer run's detect only
+# starts after that, it bases off the skipped run and a change nobody deployed
+# drops out of every later diff. The mark moves only when a run finished green
+# while still master's tip, so basing no later than it keeps that change in.
+SHIPPED_TAG=ci/shipped
+
+# Widen NX_BASE back to the shipped mark when the mark is older. Never narrows:
+# no mark, or a mark off this history (force-push), keeps nx-set-shas' base.
+cmd_shipped_base() {
+  local base shipped widened
+  base="$(git rev-parse --verify "${NX_BASE:?NX_BASE is required (nrwl/nx-set-shas)}^{commit}")"
+  # Only a confirmed missing tag (ls-remote exit 2: the first run) keeps the
+  # base. A failed read fails detect: guessing would let a run that skipped a
+  # change move the mark past it for good.
+  local rc=0
+  git ls-remote --exit-code origin "refs/tags/${SHIPPED_TAG}" >/dev/null || rc=$?
+  if ((rc == 2)); then
+    echo "::warning title=No shipped mark::${SHIPPED_TAG} does not exist yet; keeping NX_BASE=${base}"
+    return 0
+  fi
+  if ((rc != 0)) || ! git fetch -q --no-tags origin "+refs/tags/${SHIPPED_TAG}:refs/tags/${SHIPPED_TAG}"; then
+    echo "::error title=Shipped mark unreadable::could not read ${SHIPPED_TAG} from origin; refusing to guess the base"
+    return 1
+  fi
+  shipped="$(git rev-parse --verify "refs/tags/${SHIPPED_TAG}^{commit}")"
+  if ! git merge-base --is-ancestor "$shipped" HEAD; then
+    echo "changes.sh: ${SHIPPED_TAG} (${shipped}) is not in this history; keeping NX_BASE=${base}"
+    return 0
+  fi
+  widened="$(git merge-base "$base" "$shipped")"
+  if [[ "$widened" == "$base" ]]; then
+    echo "changes.sh: NX_BASE=${base} already covers ${SHIPPED_TAG} (${shipped})"
+    return 0
+  fi
+  echo "NX_BASE=${widened}" >> "${GITHUB_ENV:?GITHUB_ENV is required}"
+  echo "::notice title=Base widened to the last shipped commit::NX_BASE ${base} -> ${widened}: a run since ${SHIPPED_TAG} went green without shipping."
+}
+
+# Move the mark to this commit, only while it is still master's tip: a run that
+# master moved past may have skipped its deploys as superseded. Skipping the
+# mark is always safe, it only widens the next base.
+cmd_mark_shipped() {
+  local repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}" sha="${GITHUB_SHA:?GITHUB_SHA is required}" tip
+  tip="$(gh api "repos/${repo}/git/ref/heads/master" --jq .object.sha)"
+  if [[ "$tip" != "$sha" ]]; then
+    echo "changes.sh: master moved to ${tip}; leaving ${SHIPPED_TAG} for that run"
+    return 0
+  fi
+  if gh api "repos/${repo}/git/ref/tags/${SHIPPED_TAG}" --silent 2>/dev/null; then
+    gh api -X PATCH "repos/${repo}/git/refs/tags/${SHIPPED_TAG}" -f sha="$sha" -F force=true --silent
+  else
+    gh api -X POST "repos/${repo}/git/refs" -f ref="refs/tags/${SHIPPED_TAG}" -f sha="$sha" --silent
+  fi
+  echo "changes.sh: ${SHIPPED_TAG} -> ${sha}"
+}
+
 usage() {
-  sed -n '2,31p' "$0" >&2
+  sed -n '2,39p' "$0" >&2
 }
 
 main() {
@@ -417,6 +481,8 @@ main() {
     py-source)     cmd_py_source "$@" ;;
     affected)      cmd_affected "$@" ;;
     scoped)        cmd_scoped "$@" ;;
+    shipped-base)  cmd_shipped_base "$@" ;;
+    mark-shipped)  cmd_mark_shipped "$@" ;;
     *)
       echo "changes.sh: unknown subcommand '${sub}'" >&2
       usage

@@ -89,7 +89,11 @@ from app.agents.prompts.subagent_prompts import (
     YELP_AGENT_SYSTEM_PROMPT,
     ZOOM_AGENT_SYSTEM_PROMPT,
 )
-from app.config.composio_auth_configs import check_auth_config_ids
+from app.config.composio_auth_configs import (
+    check_auth_config_ids,
+    check_mcp_server_ids,
+    composio_mcp_config,
+)
 from app.config.oauth_content import (
     AGENTMAIL_CONTENT,
     AIRTABLE_CONTENT,
@@ -163,7 +167,6 @@ from app.constants.hil_destructive_tools import (
     TWITTER_DESTRUCTIVE_TOOLS,
     ZOOM_DESTRUCTIVE_TOOLS,
 )
-from app.constants.mcp import YELP_MCP_SERVER_URL
 from app.constants.triggers import (
     GMAIL_EMAIL_SENT_COMPOSIO_SLUG,
     GMAIL_EMAIL_SENT_TRIGGER_NAME,
@@ -2040,9 +2043,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         available=True,
         short_name="hn",
         managed_by="mcp",
-        mcp_config=MCPConfig(
-            server_url="https://backend.composio.dev/v3/mcp/0f5b8d43-4e16-4919-8788-b462f1089b91/mcp",
-        ),
+        mcp_config=composio_mcp_config("hackernews"),
         subagent_config=SubAgentConfig(
             has_subagent=True,
             agent_name="hackernews_agent",
@@ -2068,9 +2069,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         available=True,
         short_name="yelp",
         managed_by="mcp",
-        mcp_config=MCPConfig(
-            server_url=YELP_MCP_SERVER_URL,
-        ),
+        mcp_config=composio_mcp_config("yelp"),
         subagent_config=SubAgentConfig(
             has_subagent=True,
             agent_name="yelp_agent",
@@ -2207,6 +2206,7 @@ check_auth_config_ids(
     settings.COMPOSIO_AUTH_CONFIG_OVERRIDES,
     origin="COMPOSIO_AUTH_CONFIG_OVERRIDES",
 )
+check_mcp_server_ids(settings.COMPOSIO_MCP_SERVER_OVERRIDES, origin="COMPOSIO_MCP_SERVER_OVERRIDES")
 
 
 _instance_integrations: tuple[OAuthIntegration, ...] = ()

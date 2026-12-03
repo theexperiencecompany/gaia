@@ -553,6 +553,10 @@ function cmdDocComments(argv) {
 // duplication — clone lines among lines this branch ADDS (SonarCloud's gate, not jscpd's ~0.8% repo-wide)
 // ---------------------------------------------------------------------------
 
+// The whole-tree scan peaks near 2.5 GB; Node's default heap on an 8 GB
+// runner (blacksmith-2vcpu) is ~2 GB and runs out of memory there.
+const JSCPD_HEAP_MB = 4096;
+
 const DUPLICATION_THRESHOLD = 3;
 
 function cmdDuplication() {
@@ -612,7 +616,7 @@ function cmdDuplication() {
   // Run jscpd (reuses config/.jscpd.json) and load the JSON report.
   const outDir = mkdtempSync(join(tmpdir(), "jscpd-"));
   sh(
-    `pnpm exec jscpd -c config/.jscpd.json --reporters json --output ${outDir} --silent .`,
+    `NODE_OPTIONS=--max-old-space-size=${JSCPD_HEAP_MB} pnpm exec jscpd -c config/.jscpd.json --reporters json --output ${outDir} --silent .`,
   );
   const report = JSON.parse(
     readFileSync(join(outDir, "jscpd-report.json"), "utf8"),

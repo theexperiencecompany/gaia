@@ -355,6 +355,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bot/card-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Perform Bot Card Action
+         * @description Execute an interactive button action from a bot card for the linked user.
+         */
+        post: operations["bot_card_action_route"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bot/cards/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare Bot Card
+         * @description Enrich one card entry with login-free connect links or interactive button action ids.
+         */
+        post: operations["bot_prepare_card_route"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bot/conversations/{conversation_id}/delivered": {
         parameters: {
             query?: never;
@@ -7479,6 +7519,65 @@ export interface components {
              * @description Stable GAIA user id when linked, else null. Bots key PostHog on this so their events land on the same profile as web and API events.
              */
             user_id: string | null;
+        };
+        /**
+         * BotCardActionOutcome
+         * @description How a tap ended, so the bot can tell the user and update the card.
+         * @enum {string}
+         */
+        BotCardActionOutcome: "done" | "already_done" | "expired" | "failed";
+        /**
+         * BotCardActionRequest
+         * @description A user tapped a button on a bot card; the button carried action_id.
+         */
+        BotCardActionRequest: {
+            /** Action Id */
+            action_id: string;
+            platform: components["schemas"]["ConversationSource"];
+            /** Platform User Id */
+            platform_user_id: string;
+        };
+        /**
+         * BotCardActionResult
+         * @description What the bot shows after a tap: the outcome, a short user-facing line, and the card to redraw.
+         */
+        BotCardActionResult: {
+            card: components["schemas"]["BotCardEntry"] | null;
+            /** Message */
+            message: string;
+            outcome: components["schemas"]["BotCardActionOutcome"];
+        };
+        /**
+         * BotCardEntry
+         * @description A single card entry exchanged between a bot follower and the API.
+         */
+        BotCardEntry: {
+            data?: components["schemas"]["JsonValue"];
+            /** Tool Name */
+            tool_name: string;
+        };
+        /**
+         * BotCardPrepareRequest
+         * @description Bot request to enrich a card entry with connect links or interactive action tokens.
+         */
+        BotCardPrepareRequest: {
+            /** Conversation Id */
+            conversation_id?: string | null;
+            data?: components["schemas"]["JsonValue"];
+            platform: components["schemas"]["ConversationSource"];
+            /** Platform User Id */
+            platform_user_id: string;
+            /** Tool Name */
+            tool_name: string;
+        };
+        /**
+         * BotCardPrepareResponse
+         * @description Prepared card entry ready for a bot renderer.
+         */
+        BotCardPrepareResponse: {
+            data: components["schemas"]["JsonValue"];
+            /** Tool Name */
+            tool_name: string;
         };
         /**
          * BotChatRequest
@@ -22227,6 +22326,12 @@ export type Body_user_update_me = components['schemas']['Body_user_update_me'];
 export type Body_user_update_user_name = components['schemas']['Body_user_update_user_name'];
 export type Body_user_update_user_timezone = components['schemas']['Body_user_update_user_timezone'];
 export type BotAuthStatusResponse = components['schemas']['BotAuthStatusResponse'];
+export type BotCardActionOutcome = components['schemas']['BotCardActionOutcome'];
+export type BotCardActionRequest = components['schemas']['BotCardActionRequest'];
+export type BotCardActionResult = components['schemas']['BotCardActionResult'];
+export type BotCardEntry = components['schemas']['BotCardEntry'];
+export type BotCardPrepareRequest = components['schemas']['BotCardPrepareRequest'];
+export type BotCardPrepareResponse = components['schemas']['BotCardPrepareResponse'];
 export type BotChatRequest = components['schemas']['BotChatRequest'];
 export type BotDeliveryRecorded = components['schemas']['BotDeliveryRecorded'];
 export type BotDeliveryReport = components['schemas']['BotDeliveryReport'];
@@ -23855,6 +23960,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BotAuthStatusResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    bot_card_action_route: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BotCardActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotCardActionResult"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    bot_prepare_card_route: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BotCardPrepareRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotCardPrepareResponse"];
                 };
             };
             /** @description Unprocessable Entity */

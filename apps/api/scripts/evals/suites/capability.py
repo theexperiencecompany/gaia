@@ -19,13 +19,14 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable, Sequence
+from dataclasses import replace
 import json
 from pathlib import Path
-from typing import ClassVar, cast
+from typing import TYPE_CHECKING, ClassVar
 import uuid
 
 from langchain_core.callbacks import BaseCallbackHandler, UsageMetadataCallbackHandler
-from langchain_core.messages import AIMessageChunk, HumanMessage
+from langchain_core.messages import HumanMessage
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, ConfigDict, Field
@@ -38,6 +39,9 @@ from scripts.evals.core.providers import EvalConfig, ProviderConfig
 from scripts.evals.core.runner import Suite, register_suite
 from scripts.evals.core.scorers import validate_tool_expectations
 from scripts.evals.core.types import Case, CaseRun, ProviderError
+
+if TYPE_CHECKING:
+    from app.agents.core.subagents.subagent_runner import SubagentExecutionContext
 
 # Every other app.* import is deliberately deferred into the function that
 # needs it: importing before _bootstrap_app runs caches settings and lazy
@@ -625,73 +629,44 @@ def _pin_lane(provider: ProviderConfig) -> None:
     agent_helpers._resolve_model_config = _resolve_eval_model_config
 
 
-def _collect_update_tool_calls(
-    payload: object, seen_ids: set[str], tool_calls: list[dict[str, object]]
-) -> None:
-    """Tool calls the executor's own agent node emitted in an updates payload."""
-    if not isinstance(payload, dict):
-        return
-    for node_name, state_update in payload.items():
-        if node_name != "agent" or not isinstance(state_update, dict):
-            continue
-        for msg in state_update.get("messages", []):
-            for tc in getattr(msg, "tool_calls", None) or []:
-                tc_id = str(tc.get("id") or "")
-                if not tc_id or tc_id in seen_ids:
-                    continue
-                seen_ids.add(tc_id)
-                tool_calls.append({"name": tc.get("name"), "args": tc.get("args") or {}})
-
-
-def _collect_custom_tool_call(
-    payload: object, seen_ids: set[str], tool_calls: list[dict[str, object]]
-) -> None:
-    """Return the subagent tool call a custom tool_calls_data payload carries."""
-    if not isinstance(payload, dict):
-        return
+def _announced_call(payload: dict[str, object]) -> tuple[str, dict[str, object]] | None:
+    """Return (tool_call_id, call) for a tool_calls_data card the run streamed, else None."""
     tool_data = payload.get("tool_data")
     if not (isinstance(tool_data, dict) and tool_data.get("tool_name") == "tool_calls_data"):
-        return
+        return None
     data = tool_data.get("data")
     if not isinstance(data, dict):
-        return
-    tc_id = str(data.get("tool_call_id") or "")
-    if tc_id and tc_id in seen_ids:
-        return
-    if tc_id:
-        seen_ids.add(tc_id)
+        return None
     inputs = data.get("inputs")
-    tool_calls.append(
-        {"name": data.get("tool_name"), "args": inputs if isinstance(inputs, dict) else {}}
-    )
+    call = {"name": data.get("tool_name"), "args": inputs if isinstance(inputs, dict) else {}}
+    return str(data.get("tool_call_id") or ""), call
 
 
-async def _drive_stream(
-    graph: object, input_state: dict[str, object], config: RunnableConfig
-) -> tuple[list[dict[str, object]], str]:
-    """One executor turn: collect tool calls (own + subagent) and assistant text."""
-    tool_calls: list[dict[str, object]] = []
-    seen_ids: set[str] = set()
-    text_parts: list[str] = []
-    stream = graph.astream(
-        input_state,
-        stream_mode=["messages", "updates", "custom"],
-        config=config,
-        durability="exit",
-    )
-    async for mode, payload in stream:
-        if mode == "updates":
-            _collect_update_tool_calls(payload, seen_ids, tool_calls)
-        elif mode == "custom":
-            _collect_custom_tool_call(payload, seen_ids, tool_calls)
-        elif mode == "messages":
-            chunk, meta = payload
-            if meta.get("silent") or not isinstance(chunk, AIMessageChunk):
-                continue
-            content = chunk.text or ""
-            if content:
-                text_parts.append(content)
-    return tool_calls, "".join(text_parts)
+async def _run_turn(ctx: SubagentExecutionContext) -> tuple[list[dict[str, object]], str]:
+    """One executor turn on the production driver: its tool calls (own + subagent) and answer.
+
+    Calls are kept in the order their cards streamed. The executor's own calls are
+    recorded by their raw name and args (a card shows an execute call as its real tool).
+    """
+    from app.agents.core.subagents.subagent_runner import execute_subagent_stream
+
+    announced: list[tuple[str, dict[str, object]]] = []
+    seen: set[str] = set()
+
+    def record(payload: dict[str, object]) -> None:
+        matched = _announced_call(payload)
+        if matched is None or (matched[0] and matched[0] in seen):
+            return
+        seen.add(matched[0])
+        announced.append(matched)
+
+    outcome = await execute_subagent_stream(ctx, stream_writer=record)
+    own = {
+        str(call.get("id")): {"name": call.get("name"), "args": call.get("args") or {}}
+        for message in outcome.run_messages
+        for call in getattr(message, "tool_calls", None) or []
+    }
+    return [own.get(call_id, call) for call_id, call in announced], outcome.text
 
 
 def _continuation_input(turn: str) -> dict[str, object]:
@@ -1192,14 +1167,11 @@ class CapabilityTransport:
                         )
                         if ctx is None:
                             raise RuntimeError(f"executor prep failed: {error}")
-                        input_state: dict[str, object] = ctx.initial_state
                     else:
                         if ctx is None:
                             raise RuntimeError("capability: no executor context for continuation")
-                        input_state = _continuation_input(turn)
-                    tool_calls, text = await _drive_stream(
-                        ctx.subagent_graph, input_state, cast(RunnableConfig, ctx.config)
-                    )
+                        ctx = replace(ctx, initial_state=_continuation_input(turn))
+                    tool_calls, text = await _run_turn(ctx)
                     all_tool_calls.extend(tool_calls)
                     bubbles.append(text)
 

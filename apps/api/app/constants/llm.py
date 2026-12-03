@@ -40,6 +40,15 @@ class LLMProviderKey(StrEnum):
     CLOUDFLARE = "cloudflare_llm"
 
 
+class BackgroundCostChannel(StrEnum):
+    """The channel a metered call books under when no user surface started it (resolve_channel)."""
+
+    WORKFLOW = "workflow"
+    #: A tracked todo GAIA works on by itself, in the todo's own chat.
+    TODO = "todo"
+    SYSTEM = "system"
+
+
 class ModelUse(StrEnum):
     """What a one-shot model call is for; resolve_model maps it to a provider, model and routing."""
 
@@ -169,18 +178,14 @@ FALLBACK_MODEL_METADATA_KEY = "gaia_fallback_model"
 # more storage but faster reconstruction; higher = less storage, deeper replay.
 MESSAGES_SNAPSHOT_FREQUENCY = 50
 
-# Runaway loops are the main driver of long, expensive traces; capping tail
-# risk keeps p95 cost predictable. Legitimate tasks that need more steps
-# should split work across spawns rather than chew through recursion budget.
-AGENT_RECURSION_LIMIT = 40  # Comms + workers (routing / focused work)
-# The executor runs long multi-step tool loops across several integrations, so 40
-# truncates real work with GraphRecursionError. Both the graph runtime limit and
-# the accounting middleware's denominator read this, so they stay in sync.
-EXECUTOR_RECURSION_LIMIT = 100
-# Spawned subagents run sweep slices (fetch, mine, read, report). The Inbox desk mail
-# pass measures 18 supersteps with the wrap-up window; at 15 a slice was stopped after
-# four tool calls, so 30 leaves room for a second fetch and retries.
-SUBAGENT_RECURSION_LIMIT = 30
+# Capped tiers (comms, workflow authoring, scout learns) end at their limit; a run the
+# subagent runner drives continues past it, one segment at a time, while it makes progress.
+AGENT_RECURSION_LIMIT = 40  # Comms; a provider subagent's segment
+# The executor runs long multi-step tool loops across several integrations. Both the
+# graph runtime limit and the accounting middleware's denominator read this.
+EXECUTOR_SEGMENT_STEPS = 100
+# Spawned subagents run sweep slices (fetch, mine, read, report).
+SPAWN_SEGMENT_STEPS = 30
 # The workflow authoring subagent only discovers integrations/triggers then emits
 # JSON, never executes, so a handful of discovery calls is plenty. On hitting the
 # limit the runner forces a final answer instead of crashing ("stop wandering").
@@ -188,11 +193,19 @@ WORKFLOW_SUBAGENT_RECURSION_LIMIT = 20
 # Emit a ``recursion_high_water_mark`` wide event when a run uses ≥80% of
 # its limit so we can tune the cap from real traffic.
 RECURSION_HWM_FRACTION = 0.80
-# Remaining supersteps (this fraction of the run's limit, floored) at which acall_model
+# Remaining supersteps (this fraction of a capped run's limit, floored) at which acall_model
 # starts showing the wrap-up notice, so the model answers before GraphRecursionError.
-# Executor: 20 of 100, ~10 model turns — a fixed 6 left a looping model only 3.
+# Never shown to a segmented run, whose limit is not its end.
 RECURSION_WRAPUP_REMAINING_FRACTION = 0.2
 RECURSION_WRAPUP_MIN_STEPS = 6
+# Consecutive segments with no progress (loop_guard's progress stamp) before a
+# segmented run winds down with one tool-less report call and ends stalled.
+NO_PROGRESS_SEGMENTS = 2
+# What a stalled run's report call is told: its tools are gone, so it reports.
+NO_PROGRESS_WRAPUP_NOTICE = (
+    "[System notice: this run has stopped making progress and its tools are gone. "
+    "Report what you finished, what is left, and what you kept repeating.]"
+)
 
 # Nudges the executor on unconfirmed work (a pending tracked todo, or no real
 # tool ran). Scoped to the CURRENT delegation — counting the executor thread
@@ -356,8 +369,15 @@ OLLAMA_DEFAULT_MODEL_NAME = "llama3.2"
 OLLAMA_PLACEHOLDER_API_KEY = "ollama"  # pragma: allowlist secret
 
 # Image generation outside production, on the operator's OpenAI key. Production
-# runs GAIA's own hosted generator instead (HOSTED_IMAGE_GENERATION_URL).
-OPENAI_IMAGE_MODEL_NAME = "gpt-image-1"
+# runs GAIA's own hosted generator instead (HOSTED_IMAGE_GENERATION_URL). OpenAI
+# shuts gpt-image-2 down 2027-02-10 (successor: gpt-image-2.6-sunburst / -flare).
+OPENAI_IMAGE_MODEL_NAME = "gpt-image-2"
+# The ledger label an image generation books under (AIFeature.IMAGE_GENERATION).
+IMAGE_GENERATION_LABEL = "image_generation"
+# Voice-note transcription on the operator's OpenAI key; billed by the second of audio.
+WHISPER_MODEL_NAME: Final = "whisper-1"
+# The ledger label a transcription books under (AIFeature.VOICE_TRANSCRIPTION).
+AUDIO_TRANSCRIPTION_LABEL = "audio_transcription"
 OPENAI_IMAGE_SIZE: Final = "1024x1024"
 HOSTED_IMAGE_GENERATION_URL = "https://generateimage.aryanranderiya1478.workers.dev/"
 IMAGE_GENERATION_TIMEOUT_SECONDS = 1000
@@ -562,7 +582,7 @@ REQUEST_TOKEN_COUNTER_TTL_SECONDS = 30 * 60
 
 # --- Tool-loop guardrails (LoopGuardMiddleware) ---------------------------------
 # "Identical" = same tool+args; "same_tool" = any failure of that tool. WARN appends an
-# in-band nudge; STOP (background runs only) skips the call with a synthetic error.
+# in-band nudge; STOP skips the call (failure stops in background runs only).
 LOOP_GUARD_WARN_IDENTICAL = 2
 LOOP_GUARD_WARN_SAME_TOOL = 3
 LOOP_GUARD_STOP_IDENTICAL = 5
@@ -576,3 +596,6 @@ LOOP_GUARD_STOP_REPEAT = 6
 # (thread_id + root_request_id) and bounded to the most recent N runs (LRU) to keep
 # memory flat.
 LOOP_GUARD_MAX_TRACKED_RUNS = 512
+# The additional_kwargs flag the loop guard stamps on a tool result that moved its run
+# forward: its call and its result are both new to the run.
+LOOP_GUARD_PROGRESS_KWARG = "loop_guard_progress"

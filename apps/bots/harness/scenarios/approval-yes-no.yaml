@@ -1,4 +1,4 @@
-# Approvals answered in words on Telegram, where there are no buttons. GAIA asks
+# Approvals answered in words on Telegram, typed instead of tapping a button. GAIA asks
 # before creating a todo; "yes" runs it and reports once, "no" is final: one
 # acknowledgement and nothing after it, never an invitation to say yes. A new
 # question while one is pending is answered without re-asking, and a yes that
@@ -15,7 +15,7 @@ turns:
   - send: 'add it [[tool:create_todo {"title":"bot-ap-yes"}]] [[say:Added bot-ap-yes.]]'
     expect:
       - eventTypes: [awaiting-approval]
-      - bubbles: ["<b>Want me to add “bot-ap-yes” to your todos?</b>\n\nReply <b>yes</b> or <b>no</b>."]
+      - bubbles: ["Want me to add “bot-ap-yes” to your todos?"]
   - send: "unrelated: what's 6*7? [[say:42.]]"
     expect:
       - bubbles: ["42."]

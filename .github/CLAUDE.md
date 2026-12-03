@@ -84,7 +84,17 @@ Every pool starts on GitHub-hosted; only `light` ever overflows to the box:
    8 min hosted, and unit tests that need real DNS fail on it. Moving the light
    jobs frees hosted slots for them.
 3. `heavy` and `services` on a saturated GitHub, and `light` when the box has
-   no room, go to `CI_BLACKSMITH_LABEL` (unset: stay queued on GitHub).
+   no room, go to `CI_BLACKSMITH_LABEL` (unset: stay queued on GitHub);
+   `light` uses `CI_BLACKSMITH_LIGHT_LABEL` instead when set, a smaller size.
+4. The deploy path (every x64 `build.yml` job, the master web bundle build,
+   `detect` on a master push, both production deploys) runs on
+   `CI_DEPLOY_RUNNER`, so a deploy never queues behind PR work.
+
+Fallback: Blacksmith is reached only through four repo variables
+(`CI_DISPATCH_RUNNER`, `CI_BLACKSMITH_LABEL`, `CI_BLACKSMITH_LIGHT_LABEL`,
+`CI_DEPLOY_RUNNER`). If Blacksmith stops serving jobs, delete all four and
+every job falls back to GitHub-hosted:
+`for v in CI_DISPATCH_RUNNER CI_BLACKSMITH_LABEL CI_BLACKSMITH_LIGHT_LABEL CI_DEPLOY_RUNNER; do gh variable delete "$v"; done`
 
 Measured: an all-GitHub run (dispatch `force_github`, run 40178782875) went
 green in 10.3 min with every job started within 6 s; the box needs 9.6 min

@@ -385,3 +385,13 @@ def test_run_job_refuses_to_post_without_this_jobs_check_run_id(
 
     with pytest.raises(runner_mod.Die, match="JOB_CHECK_RUN_ID"):
         runner_mod._post_target()
+
+
+def test_the_light_class_overflows_to_its_own_smaller_blacksmith_size(github: FakeGitHub) -> None:
+    """Lint on a 4 vCPU runner billed twice 2 vCPU for no speed: light gets its own label."""
+    pool(github, *idle_home(0, busy=10))
+    saturate(github)
+    small = "blacksmith-2vcpu-ubuntu-2404"
+    out = select(github, BLACKSMITH_LABEL=BLACKSMITH, BLACKSMITH_LIGHT_LABEL=small)
+    assert out["light"] == f'["{small}"]'
+    assert out["heavy"] == out["services"] == f'["{BLACKSMITH}"]'

@@ -1343,7 +1343,8 @@
       ],
       "metadata": {
         "ci": {
-          "job": "test-mutation"
+          "job": "test-mutation",
+          "events": ["pull_request"]
         }
       }
     },
