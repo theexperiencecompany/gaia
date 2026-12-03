@@ -14,24 +14,25 @@ from collections.abc import Mapping
 
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolCall
+from pydantic import TypeAdapter
 
 from app.constants.browser_native import SUBMIT_NOT_FINAL, NativeBrowserTool
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.log_tags import LogTag
+from app.models.agent_models import AgentConfigurable
 from app.services.browser.native.approval import SubmitApproval, submit_kind
 from app.services.browser.native.live import BrowserOwner
 from app.services.hil.utils import configurable_of, raw_tool_call, unpack_tool_call
 from shared.py.wide_events import log
 
+_SUBMIT_APPROVAL: TypeAdapter[SubmitApproval] = TypeAdapter(SubmitApproval)
 #: The browser_submit argument the gate stamps: the final kind of the element it clicks.
 SUBMIT_KIND_ARGUMENT = "kind"
 
 
 async def _submit_kind(args: Mapping[str, object], owner: BrowserOwner) -> str | None:
     try:
-        approval = SubmitApproval(
-            index=int(str(args["index"])), label=str(args["label"]), site=str(args["site"])
-        )
+        approval = _SUBMIT_APPROVAL.validate_python(dict(args))
         kind = await submit_kind(owner, approval)
     except Exception as exc:  # an approval gate must fail closed: an unread kind asks
         log.warning(
@@ -58,7 +59,7 @@ async def stamped_request(request: ToolCallRequest) -> ToolCallRequest:
     call = unpack_tool_call(request)
     if call.name != NativeBrowserTool.SUBMIT:
         return request
-    configurable = configurable_of(request)
+    configurable: AgentConfigurable = configurable_of(request)
     args = await stamped(
         call.name,
         call.args,
