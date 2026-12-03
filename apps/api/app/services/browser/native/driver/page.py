@@ -193,6 +193,17 @@ SIGN_IN_PAGE_SCRIPT = """(() => {
     alert: shown.map(a => a.innerText.trim()).join(' ').slice(0, 200),
   };
 })()"""
+# How the page's last load went: its document URL (chrome-error:// for the browser's own
+# error page), that page's error code, and the main document's HTTP status (0 unsaid).
+LOAD_SCRIPT = """(() => {
+  const code = document.querySelector('.error-code, #error-code');
+  const load = performance.getEntriesByType('navigation')[0];
+  return {
+    url: document.URL,
+    error_code: code ? (code.innerText || code.textContent || '').trim() : '',
+    status: (load && load.responseStatus) || 0,
+  };
+})()"""
 #: A tab's id as the switch and close actions take it: Browser-Use's last four of the target id.
 _TAB_ID_CHARS = 4
 
@@ -226,6 +237,19 @@ class BlockingField(BaseModel):
     missing: bool
     #: The browser's own validation message, or the page's error text beside an aria-invalid field.
     message: str
+
+
+class PageLoad(BaseModel):
+    """How the page's last load went, as LOAD_SCRIPT reads it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: The document's URL: chrome-error:// when the browser shows its own error page.
+    url: str
+    #: The code the browser's error page shows (ERR_CONNECTION_REFUSED), "" elsewhere.
+    error_code: str
+    #: The main document's HTTP status, 0 when the page did not say.
+    status: int
 
 
 class SignInPage(BaseModel):
@@ -386,6 +410,10 @@ class PageDriver:
     async def blocking_fields(self) -> list[BlockingField]:
         """Read the fields the page's own validation holds a submit on (BLOCKING_FIELDS_SCRIPT)."""
         return _BLOCKING_FIELDS.validate_python(await self.tab.evaluate(BLOCKING_FIELDS_SCRIPT))
+
+    async def load(self) -> PageLoad:
+        """Read how the page's last load went (LOAD_SCRIPT)."""
+        return PageLoad.model_validate(await self.tab.evaluate(LOAD_SCRIPT))
 
     async def sign_in_page(self) -> SignInPage:
         """Read the page's sign-in state (SIGN_IN_PAGE_SCRIPT): its password field and any error beside it."""

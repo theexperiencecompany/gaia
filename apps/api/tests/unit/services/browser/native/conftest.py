@@ -15,6 +15,7 @@ from app.services.browser.native.driver.page import (
     PageDriver,
     PageElement,
     PageForm,
+    PageLoad,
     PageRead,
     SignInPage,
 )
@@ -126,6 +127,11 @@ class FakeDriver:
         self.blocking: list[BlockingField] = []
         #: The numbered field each numbered <label> stands for.
         self.label_fields: dict[int, int] = {}
+        #: How the page's last load went; None reads as the current URL loaded with a 200.
+        self.loaded: PageLoad | None = None
+
+    async def load(self) -> PageLoad:
+        return self.loaded or PageLoad(url=self.current_url, error_code="", status=200)
 
     async def blocking_fields(self) -> list[BlockingField]:
         return list(self.blocking)
