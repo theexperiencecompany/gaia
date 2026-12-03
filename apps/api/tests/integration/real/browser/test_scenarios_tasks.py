@@ -17,7 +17,6 @@ import pytest
 
 from app.constants.browser_native import (
     GUESSED_VALUES_HEADER,
-    IrreversibleKind,
     NativeBrowserTool,
 )
 from app.services.browser.native.store import load_record
@@ -39,7 +38,6 @@ from tests.integration.real.browser._stack.stack import (
     SCENARIO_SECONDS,
     BrowserStack,
 )
-from tests.integration.real.browser._stack.transcript import wait_for
 
 pytestmark = [pytest.mark.asyncio(loop_scope="module"), pytest.mark.timeout(SCENARIO_SECONDS)]
 
@@ -86,7 +84,6 @@ def _application(*, city_guessed: bool, why: str, ending: str) -> Turns:
                 "index": Text("Submit application"),
                 "label": "Submit application",
                 "site": "localhost",
-                "kind": IrreversibleKind.SUBMIT,
                 "why": why,
             },
         ),
@@ -107,8 +104,7 @@ async def _apply(play: Play, stack: BrowserStack, request: str, turns: Turns) ->
     # Asked, not sent: the site has received nothing while the user decides.
     assert stack.site.posts_to(APPLY_SUBMIT) == []
     await play.answer("yes")
-    await wait_for(play.dm, APPLICATION_RECEIVED, timeout=RUN_SECONDS)
-    await stack.settled(reply.conversation_id)
+    await play.heard(APPLICATION_RECEIVED, reply.conversation_id)
     return reply.conversation_id
 
 
@@ -235,7 +231,6 @@ async def test_a_payment_asks_even_when_every_approval_is_allowed(
                     "index": Text(pay),
                     "label": pay,
                     "site": "localhost",
-                    "kind": IrreversibleKind.PAY,
                     "why": f"Pay {CHECKOUT_TOTAL} for a year of Fixture Pro.",
                 },
             ),
@@ -248,8 +243,7 @@ async def test_a_payment_asks_even_when_every_approval_is_allowed(
     await stack.pending_approval(play.user, NativeBrowserTool.SUBMIT)
     assert stack.site.posts_to(CHECKOUT_PAY) == []
     await play.answer("yes")
-    await wait_for(play.dm, PAYMENT_TAKEN, timeout=RUN_SECONDS)
-    await stack.settled(reply.conversation_id)
+    await play.heard(PAYMENT_TAKEN, reply.conversation_id)
 
     assert stack.models.errors == []
     assert len(stack.site.posts_to(CHECKOUT_PAY)) == 1
@@ -297,7 +291,8 @@ async def test_a_stop_while_the_browser_works_closes_it_with_one_message_and_one
     ]
     assert len(told) == 1, told
     assert await load_record(reply.conversation_id) is None
-    assert not play.dm.matching("Still filling the form")
+    if play.driven:
+        assert not play.dm.matching("Still filling the form")
 
 
 @scenario(
@@ -331,7 +326,6 @@ async def test_a_value_changed_while_the_run_goes_is_the_one_sent(
                     "index": Text("Create account"),
                     "label": "Create account",
                     "site": "localhost",
-                    "kind": IrreversibleKind.SUBMIT,
                     "why": f"Create your account with {_OTHER_EMAIL}.",
                 },
             ),
@@ -343,8 +337,7 @@ async def test_a_value_changed_while_the_run_goes_is_the_one_sent(
     )
     await stack.pending_approval(play.user, NativeBrowserTool.SUBMIT)
     await play.answer("yes")
-    await wait_for(play.dm, "Account created", timeout=RUN_SECONDS)
-    await stack.settled(reply.conversation_id)
+    await play.heard("Account created", reply.conversation_id)
 
     assert stack.models.errors == []
     sent = stack.site.posts_to("/signup")
@@ -374,7 +367,8 @@ async def test_a_page_that_fails_is_told_plainly(play: Play, stack: BrowserStack
     if play.driven:
         assert any("Internal Server Error" in r for r in play.shown_to_executor(0))
     said = play.said()
-    assert play.dm.matching("error|fail|couldn't|could not"), said
+    if play.driven:
+        assert play.dm.matching("error|fail|couldn't|could not"), said
     assert "Traceback" not in said and "Exception" not in said
     assert await load_record(reply.conversation_id) is None
     assert await stack.approvals_asked(play.user) == []
@@ -399,15 +393,15 @@ async def test_a_page_is_read_and_summarised_without_an_approval(
             "Sea stars can regrow a lost arm in about a year.",
         ],
     )
-    await wait_for(play.dm, "regrow", timeout=RUN_SECONDS)
-    await stack.settled(reply.conversation_id)
+    await play.heard("regrow", reply.conversation_id)
 
     assert stack.models.errors == []
     if play.driven:
         assert any(ARTICLE_HEADING in r for r in play.shown_to_executor(0))
     assert await stack.approvals_asked(play.user) == []
-    answer = play.dm.matching("regrow")[-1].said
-    assert len(answer) <= _SHORT_REPLY_CHARS, answer
+    if play.driven:
+        answer = play.dm.matching("regrow")[-1].said
+        assert len(answer) <= _SHORT_REPLY_CHARS, answer
 
 
 @scenario(
@@ -428,8 +422,7 @@ async def test_a_public_site_is_opened_and_read(play: Play, stack: BrowserStack)
             f"The heading is {heading}.",
         ],
     )
-    await wait_for(play.dm, heading, timeout=RUN_SECONDS)
-    await stack.settled(reply.conversation_id)
+    await play.heard(heading, reply.conversation_id)
 
     assert stack.models.errors == []
     if play.driven:

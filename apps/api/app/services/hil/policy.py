@@ -17,7 +17,7 @@ from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.tools import BaseTool
 
 from app.agents.tools.execute.resolver import resolve_tool
-from app.constants.browser_native import ALWAYS_ASKED_KINDS, NativeBrowserTool
+from app.constants.browser_native import ALWAYS_ASKED_KINDS, SUBMIT_NOT_FINAL, NativeBrowserTool
 from app.constants.hil import ALWAYS_ASK_TOOLS
 from app.constants.log_tags import LogTag
 from app.models.hil_models import HILPreferences
@@ -39,13 +39,16 @@ class _AnyValue(enum.Enum):
 # Expected value meaning "the argument is present and truthy", whatever it is.
 ANY_VALUE: Final = _AnyValue.SENTINEL
 
-# Gate depends on an argument value, not just the name: a hit on every listed
-# (arg -> value, or arg -> any of a frozenset) pair forces the ask. Disconnects always
-# confirm; a custom server_url is an arbitrary MCP server; a browser payment or delete.
+# A hit on every listed (arg -> value, or any of a frozenset) pair forces the ask: a disconnect,
+# an arbitrary MCP server_url, a browser payment or delete, or a click whose kind was unread (None).
 ARGUMENT_GATED_TOOLS: dict[str, dict[str, object]] = {
     "manage_linked_account": {"action": "disconnect"},
     "connect_integration": {"server_url": ANY_VALUE},
-    NativeBrowserTool.SUBMIT: {"kind": ALWAYS_ASKED_KINDS},
+    NativeBrowserTool.SUBMIT: {"kind": frozenset({*ALWAYS_ASKED_KINDS, None})},
+}
+# The same match clears the call in every mode: a browser click the rules call harmless asks nothing.
+ARGUMENT_CLEARED_TOOLS: dict[str, dict[str, object]] = {
+    NativeBrowserTool.SUBMIT: {"kind": SUBMIT_NOT_FINAL},
 }
 
 
@@ -57,16 +60,24 @@ def _argument_matches(actual: object, expected: object) -> bool:
     return actual == expected
 
 
-def _argument_gate_hit(tool_name: str, args: Mapping[str, object] | None) -> bool:
-    required = ARGUMENT_GATED_TOOLS.get(tool_name)
-    if not required or not args:
+def _argument_hit(
+    table: Mapping[str, Mapping[str, object]], tool_name: str, args: Mapping[str, object] | None
+) -> bool:
+    required = table.get(tool_name)
+    if not required:
         return False
-    return all(_argument_matches(args.get(key), value) for key, value in required.items())
+    given = args or {}
+    return all(_argument_matches(given.get(key), value) for key, value in required.items())
 
 
 def asks_every_time(tool_name: str, args: Mapping[str, object] | None) -> bool:
     """Whether this call asks in every mode, beyond any per-tool override's reach."""
-    return tool_name in ALWAYS_ASK_TOOLS or _argument_gate_hit(tool_name, args)
+    return tool_name in ALWAYS_ASK_TOOLS or _argument_hit(ARGUMENT_GATED_TOOLS, tool_name, args)
+
+
+def clears_every_time(tool_name: str, args: Mapping[str, object] | None) -> bool:
+    """Whether this call has nothing to approve in any mode: its gate-read arguments say so."""
+    return _argument_hit(ARGUMENT_CLEARED_TOOLS, tool_name, args)
 
 
 async def gated_tool_object(
@@ -127,6 +138,8 @@ async def resolve_policy(request: ToolCallRequest, user_id: str, tool_name: str)
     call = unpack_tool_call(request)
     if asks_every_time(tool_name, call.args):
         return "ask"
+    if clears_every_time(tool_name, call.args):
+        return "allow"
     prefs = await _preferences(user_id)
     if prefs.mode == "always_allow" and not prefs.tool_overrides:
         return "allow"  # nothing can ask, so skip resolving the tool
@@ -163,6 +176,8 @@ async def is_gated(
     """
     if asks_every_time(tool_name, args):
         return True
+    if clears_every_time(tool_name, args):
+        return False
     override = _tool_override(prefs, tool_name, tool, args)
     if override is not None:
         return override

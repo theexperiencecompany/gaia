@@ -82,16 +82,27 @@ async def stack(
 
 @pytest_asyncio.fixture(loop_scope="module")
 async def play(stack: BrowserStack, request: pytest.FixtureRequest) -> AsyncIterator[Play]:
-    """Give the scenario a new user and their chat; on a real-model run, record its chat and outcome."""
+    """Give the scenario a new user and their chat; on a real-model run, record its chat and outcome.
+
+    A scenario that failed is stopped: a run it gave up on would otherwise answer into the next one's wait.
+    """
     user = await stack.new_user()
     played = Play(stack, user, stack.watch(user.telegram_id))
     started = time.monotonic()
     yield played
+    report = request.node.stash.get(_CALL_REPORT, None)
     out = os.environ.get(BROWSER_EVAL_OUT)
     mark = request.node.get_closest_marker(SCENARIO_MARK)
-    if not out or mark is None:
-        return
-    report = request.node.stash.get(_CALL_REPORT, None)
+    if out and mark is not None:
+        await _record(Path(out), mark, report, played, time.monotonic() - started)
+    if report is None or report.failed:
+        await played.leave()
+
+
+async def _record(
+    out: Path, mark: pytest.Mark, report: pytest.TestReport | None, played: Play, seconds: float
+) -> None:
+    """Write a real-model scenario's chat and outcome to the eval index."""
     failure = None
     if report is None or report.failed:
         crash = getattr(report.longrepr, "reprcrash", None) if report else None
@@ -100,10 +111,10 @@ async def play(stack: BrowserStack, request: pytest.FixtureRequest) -> AsyncIter
         mark.kwargs["name"],
         mark.kwargs["expected"],
         failure,
-        time.monotonic() - started,
-        await eval_index.model_cost(stack, user.user_id),
+        seconds,
+        await eval_index.model_cost(played.stack, played.user.user_id),
     )
-    eval_index.record(Path(out), row, played.dm)
+    eval_index.record(out, row, played.dm)
 
 
 @pytest.fixture(autouse=True)

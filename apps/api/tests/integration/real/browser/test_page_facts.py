@@ -9,16 +9,30 @@ test_native_browser.py, drives that).
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+import contextlib
+from pathlib import Path
 
-from playwright.async_api import Page, async_playwright
+from playwright.async_api import Error as PlaywrightError, Page, async_playwright
 import pytest
 import pytest_asyncio
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import HTMLResponse
+from starlette.routing import Route
 
-from app.constants.browser_native import IrreversibleKind
+from app.constants.browser_native import IrreversibleKind, UserOnlyStep
 from app.services.browser.native.driver.page import FACTS, FOCUSED_FACTS_SCRIPT, PageElement
 from app.services.browser.native.irreversible import Gesture, final_kind, pressed_gestures
-from tests.integration.real.browser._stack.fixture_site import BYPASS_PAGES, BypassCase
+from app.services.browser.native.user_only import user_only_step
+from tests.helpers import pick_free_port
+from tests.integration.real.browser._stack.fixture_site import (
+    BYPASS_PAGES,
+    CAPTCHA_HEADING,
+    BypassCase,
+)
+from tests.integration.real.browser._stack.local_server import serve_locally
 from tests.integration.real.browser._stack.stack import required_binary
+from tests.integration.real.browser._stack.tls import issue
 
 
 @pytest_asyncio.fixture
@@ -117,3 +131,49 @@ async def test_nothing_focused_reads_as_nothing(page: Page) -> None:
     await page.set_content("<p>Hello</p>")
 
     assert await page.evaluate(FOCUSED_FACTS_SCRIPT) is None
+
+
+async def test_the_fixture_s_robot_box_reads_as_a_human_check(page: Page) -> None:
+    await page.set_content(
+        f"<h1>{CAPTCHA_HEADING}</h1><label><input type=checkbox id=robot> I'm not a robot</label>"
+        "<div class=g-recaptcha><span id=anchor role=checkbox>Check</span></div>"
+    )
+
+    assert user_only_step(await _element(page, "#robot")) is UserOnlyStep.HUMAN_CHECK
+    assert user_only_step(await _element(page, "#anchor")) is UserOnlyStep.HUMAN_CHECK
+
+
+async def test_logging_in_by_click_or_enter_is_never_final(page: Page) -> None:
+    """Regression: the-internet.herokuapp.com's login page, where the bench was asked to approve a login."""
+    await page.set_content(
+        "<form id=login action=/authenticate method=post>"
+        "<label for=username>Username</label><input type=text id=username>"
+        "<label for=password>Password</label><input type=password id=password>"
+        "<button class=radius type=submit><i class='fa fa-2x fa-sign-in'> Login</i></button>"
+        "</form><script>password.focus()</script>"
+    )
+
+    assert final_kind(await _element(page, "button"), Gesture.CLICK) is None
+    assert final_kind(await _focused(page), Gesture.ENTER) is None
+
+
+async def _site(request: Request) -> HTMLResponse:
+    return HTMLResponse("<p>site</p>")
+
+
+async def test_the_browser_s_certificate_warning_is_never_clicked_through(
+    page: Page, tmp_path: Path
+) -> None:
+    port = pick_free_port()
+    app = Starlette(routes=[Route("/", _site)])
+    server = await serve_locally("untrusted site", app, port, issue(tmp_path, "localhost"))
+    try:
+        with contextlib.suppress(PlaywrightError):
+            await page.goto(f"https://localhost:{port}/")
+        await page.wait_for_selector("#proceed-link", state="attached")
+        proceed = await _element(page, "#proceed-link")
+    finally:
+        await server.stop()
+
+    assert user_only_step(proceed) is UserOnlyStep.SECURITY_WARNING
+    assert proceed.error_code.startswith("NET::ERR_CERT")

@@ -7,6 +7,7 @@ start site is seeded when the session opens and saved back when it is released.
 
 from __future__ import annotations
 
+from playwright.sync_api import StorageState
 from pydantic import BaseModel, Field
 
 from app.config.settings import settings
@@ -17,7 +18,11 @@ from app.constants.browser import (
 )
 from app.constants.log_tags import LogTag
 from app.services.browser import host_client
-from app.services.browser.exceptions import BrowserSessionGone, BrowserUnavailableError
+from app.services.browser.exceptions import (
+    BrowserAutomationError,
+    BrowserSessionGone,
+    BrowserUnavailableError,
+)
 from app.services.browser.storage_persistence import (
     load_storage_state,
     save_storage_state,
@@ -119,16 +124,38 @@ async def open_host_session(
     return session
 
 
+async def _save_logins(session: BrowserHostSession, user_id: str, state: StorageState) -> None:
+    """Save each of the session's login_domains its own slice of state."""
+    # Saving every run turned the login store into an invisible preference
+    # cache: one task's Deutsch cookie answered the next task in German.
+    for login_domain in session.login_domains:
+        await save_storage_state(user_id, login_domain, storage_state_for_host(state, login_domain))
+
+
+async def save_open_logins(session: BrowserHostSession, user_id: str) -> None:
+    """Save the open session's login_domains from its state now: a sign-in the user just finished, kept before the browser closes.
+
+    A failed read is logged and left to the save on release, which reads it again.
+    """
+    if not session.login_domains:
+        return
+    try:
+        state = await host_client.read_storage_state(session.session_id, session.host_url)
+    except BrowserAutomationError as exc:
+        log.warning(
+            f"{LogTag.BROWSER} Signed-in state unread; it is saved when the browser closes",
+            error_type=type(exc).__name__,
+            browser={"session_id": session.session_id, "operation": "save_open_logins"},
+        )
+        return
+    await _save_logins(session, user_id, state)
+
+
 async def release_host_session(session: BrowserHostSession, user_id: str) -> None:
     """Dispose the host session and save each of its login_domains its own slice of the returned state; never raises."""
     try:
         returned_state = await host_client.delete_session(session.session_id, session.host_url)
-        # Saving every run turned the login store into an invisible preference
-        # cache: one task's Deutsch cookie answered the next task in German.
-        for login_domain in session.login_domains:
-            await save_storage_state(
-                user_id, login_domain, storage_state_for_host(returned_state, login_domain)
-            )
+        await _save_logins(session, user_id, returned_state)
         log.info(f"{LogTag.BROWSER} Browser session released")
     except Exception as exc:
         log.warning(

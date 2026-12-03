@@ -1,9 +1,10 @@
 """The click a browser_submit approval covers, found on the page as it is now.
 
-The user approved a label, a site and a kind. The click runs only while the page
-still shows all three: the browser is on that site, the element reads that label,
-and irreversible.py finds it commits nothing beyond that kind. A browser this
-process reattached has no numbers yet, so the element is found by its label.
+The user approved a label on a site. The click runs only while the page still
+shows both: the browser is on that site and the element reads that label. A
+browser this process reattached has no numbers yet, so the element is found by
+its label. What the click commits (its final kind) is never the model's word:
+the approval gate reads it off the same element (submit_kind) and asks by it.
 """
 
 from __future__ import annotations
@@ -11,15 +12,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.constants.browser_native import (
-    SUBMIT_KIND_CHANGED,
+    NO_BROWSER_OPEN,
     SUBMIT_LABEL_CHANGED,
     SUBMIT_NOT_FOUND,
     SUBMIT_SITE_CHANGED,
     IrreversibleKind,
 )
+from app.services.browser.exceptions import BrowserNotOpen
 from app.services.browser.native.driver.page import PageElement
 from app.services.browser.native.irreversible import Gesture, final_kind
-from app.services.browser.native.live import NativeBrowser
+from app.services.browser.native.live import BrowserOwner, NativeBrowser, attached_browser
 from app.utils.sites import site_of
 
 
@@ -29,12 +31,11 @@ class ApprovalNoLongerHolds(Exception):
 
 @dataclass(frozen=True)
 class SubmitApproval:
-    """What the user approved in browser_submit's question."""
+    """What the user approved in browser_submit's question: the element by number and label, on a site."""
 
     index: int
     label: str
     site: str
-    kind: IrreversibleKind
 
 
 def _reads(element: PageElement, label: str) -> bool:
@@ -56,8 +57,10 @@ async def _reattached_index(browser: NativeBrowser, approval: SubmitApproval) ->
     return matches[0]
 
 
-async def approved_index(browser: NativeBrowser, approval: SubmitApproval) -> int:
-    """Return the number of the element the approval covers on the page now; raise when the page left it."""
+async def _approved_element(
+    browser: NativeBrowser, approval: SubmitApproval
+) -> tuple[int, PageElement]:
+    """Return the number and facts of the element the approval covers on the page now; raise when the page left it."""
     actual_site = site_of(await browser.driver.url())
     if actual_site is None or actual_site != site_of(approval.site):
         raise ApprovalNoLongerHolds(
@@ -71,11 +74,23 @@ async def approved_index(browser: NativeBrowser, approval: SubmitApproval) -> in
                 index=index, actual=element.label if element else "", label=approval.label
             )
         )
-    kind = final_kind(element, Gesture.CLICK)
-    if kind is not None and kind is not approval.kind:
-        raise ApprovalNoLongerHolds(
-            SUBMIT_KIND_CHANGED.format(
-                index=index, label=approval.label, actual=kind.value, kind=approval.kind.value
-            )
-        )
+    return index, element
+
+
+async def approved_index(browser: NativeBrowser, approval: SubmitApproval) -> int:
+    """Return the number of the element the approval covers on the page now; raise when the page left it."""
+    index, _ = await _approved_element(browser, approval)
     return index
+
+
+async def submit_kind(owner: BrowserOwner, approval: SubmitApproval) -> IrreversibleKind | None:
+    """Return what clicking the approved element on the owner's live browser commits now; None when the rules call it harmless.
+
+    Raises BrowserNotOpen with no browser, ApprovalNoLongerHolds when the page left the element.
+    """
+    browser = await attached_browser(owner)
+    if browser is None:
+        raise BrowserNotOpen(NO_BROWSER_OPEN)
+    async with browser.in_use():
+        _, element = await _approved_element(browser, approval)
+    return final_kind(element, Gesture.CLICK)

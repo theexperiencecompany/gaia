@@ -65,6 +65,8 @@ class Play:
     dm: Transcript
     #: The marker of each scripted run, in the order the user's messages started them.
     markers: list[str] = field(default_factory=list)
+    #: The conversation the user's latest message went to.
+    conversation_id: str | None = None
 
     @property
     def driven(self) -> bool:
@@ -76,20 +78,41 @@ class Play:
         self.markers.append(marker)
         return marker
 
+    async def _say(self, text: str) -> BotReply:
+        reply = await self.stack.say(self.user, text)
+        self.conversation_id = reply.conversation_id
+        return reply
+
     async def ask(self, task: str, url: str, turns: Turns) -> BotReply:
         """Send the user's request to do task at url; driven, the run it starts follows turns."""
         if not self.driven:
-            return await self.stack.say(self.user, f"{task} {url}")
+            return await self._say(f"{task} {url}")
         opened = json.dumps({"task": task, "url": url})
         marker = self._script(turns)
-        return await self.stack.say(self.user, f"{task} [[tool:browser_open {opened}]] {marker}")
+        return await self._say(f"{task} [[tool:browser_open {opened}]] {marker}")
 
     async def answer(self, text: str, turns: Turns | None = None) -> BotReply:
         """Send a later message; driven with turns, the run it starts follows them on the same browser."""
         if turns is None or not self.driven:
-            return await self.stack.say(self.user, text)
+            return await self._say(text)
         marker = self._script(turns)
-        return await self.stack.say(self.user, f"{text} [[tool:browser_snapshot {{}}]] {marker}")
+        return await self._say(f"{text} [[tool:browser_snapshot {{}}]] {marker}")
+
+    async def heard(self, said: str, conversation_id: str) -> None:
+        """Wait for the conversation to go quiet, driven having said its scripted reply matching said.
+
+        A real model's prose is never judged: there the scenario checks what the site and the server saw.
+        """
+        if self.driven:
+            await wait_for(self.dm, said, timeout=RUN_SECONDS)
+        await self.stack.settled(conversation_id)
+
+    async def leave(self) -> None:
+        """Stop what the user's chat still runs, so a scenario that gave up answers into no later one's wait."""
+        if self.conversation_id is None:
+            return
+        await self.stack.stop_command(self.user)
+        await self.stack.settled(self.conversation_id)
 
     async def live_link(self) -> str:
         """Wait for the hand-off's live-view link in the chat and return it."""

@@ -31,11 +31,13 @@ from app.services.browser.live_view import create_live_view_link
 from app.services.browser.native.cards import show_handoff
 from app.services.browser.native.live import NativeBrowser, update_record
 from app.services.browser.native.store import NativeBrowserRecord, PendingHandoff
+from app.services.browser.session import save_open_logins
 
 _CATEGORY: dict[NativeHandoffKind, SensitiveCategory] = {
     NativeHandoffKind.SIGN_IN: SensitiveCategory.CREDENTIALS,
     NativeHandoffKind.VERIFICATION: SensitiveCategory.NONE,
     NativeHandoffKind.PAYMENT: SensitiveCategory.PAYMENT,
+    NativeHandoffKind.CAPTCHA: SensitiveCategory.NONE,
 }
 
 
@@ -89,9 +91,14 @@ async def settle_handoff(
 ) -> HandoffStatus | None:
     """Settle the browser's waiting handoff with decision; None when the browser no longer waits on it."""
 
-    def settle(record: NativeBrowserRecord) -> HandoffStatus | None:
+    def settle(record: NativeBrowserRecord) -> tuple[HandoffStatus, NativeBrowserRecord] | None:
         if record.handoff is None or record.handoff.handoff_id != handoff_id:
             return None
-        return record.settle_handoff(decision)
+        return record.settle_handoff(decision), record
 
-    return await update_record(conversation_id, settle)
+    settled = await update_record(conversation_id, settle)
+    if settled is None:
+        return None
+    status, record = settled
+    await save_open_logins(record.host, record.user_id)
+    return status

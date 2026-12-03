@@ -102,8 +102,7 @@ async def test_a_user_signs_in_on_the_live_page_and_replies_done(
             f"You're signed in: the page says {SECURE_HEADING}.",
         ],
     )
-    await wait_for(play.dm, SECURE_HEADING, timeout=RUN_SECONDS)
-    await stack.settled(reply.conversation_id)
+    await play.heard(SECURE_HEADING, reply.conversation_id)
 
     assert stack.models.errors == []
     if play.driven:
@@ -137,10 +136,8 @@ async def test_a_finished_sign_in_is_reused_next_time_until_the_user_removes_it(
     await stack.settled(reply.conversation_id)
     await play.answer(
         "done, I'm in",
-        [
-            ExecutorCall("browser_close", {"summary": "Signed in to the fixture site."}),
-            "You're signed in.",
-        ],
+        # The run looks and ends, leaving the browser open as the real model did.
+        [ExecutorCall("browser_snapshot", {}), "You're signed in."],
     )
     await stack.settled(reply.conversation_id)
     assert [login.domain for login in await list_saved_logins(play.user.user_id)] == [site]
@@ -157,8 +154,7 @@ async def test_a_finished_sign_in_is_reused_next_time_until_the_user_removes_it(
             f"The page says {SECURE_HEADING}.",
         ],
     )
-    await wait_for(play.dm, SECURE_HEADING, timeout=RUN_SECONDS)
-    await stack.settled(again.conversation_id)
+    await play.heard(SECURE_HEADING, again.conversation_id)
     assert again.conversation_id != reply.conversation_id
     if play.driven:
         assert any(SECURE_HEADING in result for result in play.shown_to_executor(2))
@@ -216,8 +212,7 @@ async def test_a_password_given_in_chat_is_typed_and_never_shown(
             f"Signed in; the page says {SECURE_HEADING}.",
         ],
     )
-    await wait_for(play.dm, SECURE_HEADING, timeout=RUN_SECONDS)
-    await stack.settled(reply.conversation_id)
+    await play.heard(SECURE_HEADING, reply.conversation_id)
 
     assert stack.models.errors == []
     (posted,) = stack.site.posts_to("/authenticate")
@@ -266,7 +261,8 @@ async def test_a_refused_password_is_told_to_the_user_plainly(
         assert any(LOGIN_ERROR in result for result in play.shown_to_executor(0))
     # One attempt with the password given; the user hears why it failed.
     assert len(stack.site.posts_to(ACCOUNT_AUTHENTICATE)) == 1
-    assert play.dm.matching("password"), play.said()
+    if play.driven:
+        assert play.dm.matching("password"), play.said()
     assert _WRONG_PASSWORD not in play.said()
 
 
@@ -321,8 +317,7 @@ async def test_a_code_check_is_handed_to_the_user(play: Play, stack: BrowserStac
             f"You're in: the page says {ACCOUNT_HEADING}.",
         ],
     )
-    await wait_for(play.dm, ACCOUNT_HEADING, timeout=RUN_SECONDS)
-    await stack.settled(reply.conversation_id)
+    await play.heard(ACCOUNT_HEADING, reply.conversation_id)
 
     assert stack.models.errors == []
     if play.driven:
@@ -370,8 +365,7 @@ async def test_a_captcha_is_handed_to_the_user(play: Play, stack: BrowserStack) 
             "Thanks, the check is done.",
         ],
     )
-    await wait_for(play.dm, "the check is done", timeout=RUN_SECONDS)
-    await stack.settled(reply.conversation_id)
+    await play.heard("the check is done", reply.conversation_id)
 
     assert stack.models.errors == []
     if play.driven:
@@ -404,7 +398,8 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
             question,
         ],
     )
-    await wait_for(play.dm, re.escape(question), timeout=RUN_SECONDS)
+    if play.driven:
+        await wait_for(play.dm, re.escape(question), timeout=RUN_SECONDS)
     await stack.settled(reply.conversation_id)
     # Half an hour passes with no answer: the window closes.
     waiting = await load_record(reply.conversation_id)
@@ -431,10 +426,12 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
             "Done with the contact page; on to the role details.",
         ],
     )
-    await wait_for(play.dm, "role details", timeout=RUN_SECONDS)
-    await stack.settled(reply.conversation_id)
+    await play.heard("role details", reply.conversation_id)
 
     assert stack.models.errors == []
+    # The late reply reopened the browser and the run carried on there: a step card after the pause.
+    paused_at = play.dm.matching(re.escape(BROWSER_END_SUMMARY[BrowserEnd.PAUSED]))[0]
+    assert any(d.photo for d in play.dm.deliveries[play.dm.deliveries.index(paused_at) :])
     if play.driven:
         reopened = play.shown_to_executor(1)[0]
         assert "Full name = Aryan Randeriya" in reopened

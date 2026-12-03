@@ -3,6 +3,7 @@
 Endpoints (all internal; the port is never published):
   * POST   /sessions                      create an isolated context (429 at capacity)
   * DELETE /sessions/{id}                 dispose it, returning its storage_state
+  * GET    /sessions/{id}/storage-state   its storage_state now, leaving it open
   * POST   /sessions/{id}/lease           renew the lease its run holds on it
   * GET    /sessions/{id}                 liveness + current page url/title
   * GET    /healthz                       CDP responsiveness (503 when wedged)
@@ -235,6 +236,15 @@ async def delete_session(request: Request, session_id: str) -> StorageStateRespo
     _require_host_key(request)
     log.set(browser={"session_id": session_id, "operation": "delete"})
     storage_state = await _within_deadline(request, partial(_host.dispose_context, session_id))
+    return StorageStateResponse(storage_state=storage_state)
+
+
+@app.get("/sessions/{session_id}/storage-state")
+async def read_storage_state(request: Request, session_id: str) -> StorageStateResponse:
+    """Return the open context's storage state, as a sign-in the user just finished left it."""
+    _require_host_key(request)
+    log.set(browser={"session_id": session_id, "operation": "read_storage_state"})
+    storage_state = await _within_deadline(request, partial(_host.read_storage_state, session_id))
     return StorageStateResponse(storage_state=storage_state)
 
 

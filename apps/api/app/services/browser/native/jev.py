@@ -23,6 +23,7 @@ from app.services.browser.native.driver.page import PageElement
 from app.services.browser.native.irreversible import Gesture, final_kind, typed_gestures
 from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import Tense, caption
+from app.services.browser.native.user_only import user_only_step
 from shared.py.wide_events import log
 
 _CLICK = "click"
@@ -48,6 +49,8 @@ def _withhold(browser: NativeBrowser) -> WithholdFn:
     async def withhold(action: PageAction, text: str | None) -> None:
         gestures = _gestures(action, text)
         target = await _target(browser, action) if gestures else None
+        if target is not None and (why := user_only_step(target)) is not None:
+            raise FinalStepWithheld(f'"{action["label"]}" is the user\'s own step ({why.value})')
         kind = final_kind(target, *gestures) if target is not None else None
         if kind is not None:
             raise FinalStepWithheld(f'"{action["label"]}" is a final {kind.value} step')

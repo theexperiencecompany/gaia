@@ -78,12 +78,16 @@ def hil_call_key(
 ) -> str:
     """Return the key one call's rules are read and written under: its tool's, split by an argument where it is keyed.
 
-    Raises ValueError for an argument-keyed call that does not carry its argument.
+    A keyed argument the gate could not read (None) keys by the bare name, under
+    which no rule is ever kept (check_rule_key): that call asks. Raises ValueError
+    for any other value that is not a string.
     """
     keyed = ARGUMENT_KEYED_TOOLS.get(tool_name)
     if keyed is None:
         return hil_tool_key(tool_name, mcp_tool)
     value = args.get(keyed.argument)
+    if value is None:
+        return hil_tool_key(tool_name, mcp_tool)
     if not isinstance(value, str) or not value:
         raise ValueError(
             f"{tool_name} call carries no {keyed.argument} to key its approval rules by"

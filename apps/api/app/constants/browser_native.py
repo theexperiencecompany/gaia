@@ -28,6 +28,8 @@ class IrreversibleKind(StrEnum):
     DELETE = "delete"
 
 
+#: The kind the gate stamps on a browser_submit whose element the rules call harmless: nothing to approve.
+SUBMIT_NOT_FINAL = "not_final"
 #: The final steps no "always allow" waives: browser_submit asks before each one (hil/policy.py).
 ALWAYS_ASKED_KINDS: frozenset[IrreversibleKind] = frozenset(
     {IrreversibleKind.PAY, IrreversibleKind.DELETE}
@@ -105,11 +107,7 @@ UNKNOWN_ELEMENT = "There is no element [{index}] on the page now. Take a fresh b
 IRREVERSIBLE_REFUSED = (
     "[{index}] ({label}) is a final {kind} step: it was not clicked, and nothing after it ran. "
     "Make sure every field is right, then call browser_submit(index={index}, label={label!r}, "
-    "kind={kind!r}, site=..., why=...) to ask the user before it happens."
-)
-SUBMIT_KIND_CHANGED = (
-    "[{index}] ({label}) is a final {actual} step, not {kind}: nothing was clicked. "
-    "Ask again with kind={actual!r}."
+    "site=..., why=...) to ask the user before it happens."
 )
 SUBMIT_NOT_FOUND = (
     "This browser was reattached and {count} elements on {site} read {label!r} now, not one: "
@@ -155,6 +153,40 @@ class NativeHandoffKind(StrEnum):
     SIGN_IN = "sign_in"
     VERIFICATION = "verification"
     PAYMENT = "payment"
+    CAPTCHA = "captcha"
+
+
+class UserOnlyStep(StrEnum):
+    """A step only the user may take (services/browser/native/user_only.py decides it)."""
+
+    #: A CAPTCHA or "I'm not a robot" check: proving they are human is theirs to do.
+    HUMAN_CHECK = "human_check"
+    #: The browser's own security warning (a certificate error, Safe Browsing): never clicked through.
+    SECURITY_WARNING = "security_warning"
+    #: A username or password typed from a guess: a sign-in is the user's, or uses what they gave.
+    GUESSED_SIGN_IN = "guessed_sign_in"
+
+
+#: What browser_act says of a step it refused as the user's own, and nothing after it ran.
+USER_ONLY_REFUSED: dict[UserOnlyStep, str] = {
+    UserOnlyStep.HUMAN_CHECK: (
+        "[{index}] ({label}) is a human check (a CAPTCHA): it was not touched, and nothing "
+        "after it ran. Never solve one: call browser_handoff(kind='captcha', "
+        "mode='take_over') so the user completes it on the live page."
+    ),
+    UserOnlyStep.SECURITY_WARNING: (
+        "This page is the browser's own security warning ({error}): nothing on it was "
+        "touched, and nothing after it ran. Never proceed past it. End the run and tell the "
+        "user plainly that the site failed the browser's security check, quoting {error}."
+    ),
+    UserOnlyStep.GUESSED_SIGN_IN: (
+        "[{index}] ({label}) is a sign-in field and the value was a guess: nothing was typed, "
+        "and nothing after it ran. Never guess an account: type only what the user gave, or "
+        "call browser_handoff(kind='sign_in', mode='take_over') so they sign in themselves."
+    ),
+}
+#: What a security warning is called when its page shows no error code.
+SECURITY_WARNING_UNNAMED = "an untrusted connection"
 
 
 class BrowserEnd(StrEnum):

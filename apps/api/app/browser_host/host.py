@@ -285,6 +285,10 @@ class BrowserHost:
                     error_type="StorageDumpFailed",
                 )
 
+    async def read_storage_state(self, session_id: str) -> StorageState:
+        """Return the open context's storage_state now, leaving it open."""
+        return await self._dump(self._get(session_id))
+
     def renew_lease(self, session_id: str) -> None:
         """Extend the session's lease: its run is still alive."""
         self._arm_lease(self._get(session_id))

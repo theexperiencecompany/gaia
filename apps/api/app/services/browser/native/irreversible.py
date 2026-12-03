@@ -65,6 +65,7 @@ SAFE_PREFIX_PHRASES = (
     "sign in",
     "log in",
     "login",
+    "sign on",
     "sign out",
     "log out",
     "logout",
@@ -74,6 +75,11 @@ SAFE_PREFIX_PHRASES = (
     "choose file",
     "back",
 )
+# Safe on a sign-in form only (a password or one-time-code field): "Verify" there checks a code.
+SIGN_IN_PREFIX_PHRASES = ("verify",)
+#: The fields that make a form a sign-in: a password, or a one-time code.
+SIGN_IN_FIELD_TYPES = frozenset({"password"})
+SIGN_IN_AUTOCOMPLETE = frozenset({"one-time-code", "current-password"})
 # Whole-label only: "cancel subscription" and "close account" are not safe.
 SAFE_EXACT_PHRASES = frozenset({"cancel", "close", "ok", "edit"})
 
@@ -129,6 +135,9 @@ _NON_WORD = re.compile(r"[^a-z0-9]+")
 _CONSENT_VERB = re.compile(r"\b(?:agree|accept|consent)\b")
 _CONSENT_SUBJECT = re.compile(r"\b(?:terms|conditions|privacy|policy)\b")
 _SAFE_PREFIX = re.compile(r"^(?:" + "|".join(re.escape(p) for p in SAFE_PREFIX_PHRASES) + r")\b")
+_SIGN_IN_PREFIX = re.compile(
+    r"^(?:" + "|".join(re.escape(p) for p in SIGN_IN_PREFIX_PHRASES) + r")\b"
+)
 
 
 _VOCABULARY = {
@@ -151,14 +160,26 @@ def _normalise(text: str) -> str:
     return _NON_WORD.sub(" ", text.lower()).strip()
 
 
-def _is_safe(label: str) -> bool:
-    normalised = _normalise(label)
-    return normalised in SAFE_EXACT_PHRASES or bool(_SAFE_PREFIX.match(normalised))
+def signs_in(form: PageForm | None) -> bool:
+    """Whether a form is a sign-in: it holds a password or a one-time-code field."""
+    return form is not None and any(
+        field.type in SIGN_IN_FIELD_TYPES or field.autocomplete in SIGN_IN_AUTOCOMPLETE
+        for field in form.fields
+    )
 
 
-def _label_kind(label: str) -> IrreversibleKind | None:
+def _is_safe(label: str, form: PageForm | None = None) -> bool:
     normalised = _normalise(label)
-    kinds = _STRONG if _is_safe(label) else _STRONG + _WEAK
+    return (
+        normalised in SAFE_EXACT_PHRASES
+        or bool(_SAFE_PREFIX.match(normalised))
+        or (signs_in(form) and bool(_SIGN_IN_PREFIX.match(normalised)))
+    )
+
+
+def _label_kind(label: str, form: PageForm | None = None) -> IrreversibleKind | None:
+    normalised = _normalise(label)
+    kinds = _STRONG if _is_safe(label, form) else _STRONG + _WEAK
     return next((kind for kind in kinds if _PATTERNS[kind].search(normalised)), None)
 
 
@@ -217,8 +238,8 @@ def _classify_click(element: PageElement) -> IrreversibleKind | None:
         return _classify_toggle(element)
     if _is_field(element):
         return None
-    kind = _label_kind(element.label)
-    if kind is not None or _is_safe(element.label):
+    kind = _label_kind(element.label, element.form)
+    if kind is not None or _is_safe(element.label, element.form):
         return kind
     if element.tag == LINK_TAG:
         return IrreversibleKind.SUBMIT if element.method else None
@@ -241,9 +262,9 @@ def _classify_enter(element: PageElement) -> IrreversibleKind | None:
     form = element.form
     if element.tag != TEXTAREA_TAG and form is not None and form.default_button is not None:
         return _classify_click(form.default_button)
-    if _is_safe(element.label):
+    if _is_safe(element.label, form):
         return None
-    return _label_kind(element.label) or IrreversibleKind.SUBMIT
+    return _label_kind(element.label, form) or IrreversibleKind.SUBMIT
 
 
 def _gesture_kind(element: PageElement, gesture: Gesture) -> IrreversibleKind | None:
