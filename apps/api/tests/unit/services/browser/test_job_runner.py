@@ -32,6 +32,7 @@ from app.constants.browser import (
     SensitiveCategory,
 )
 from app.constants.log_tags import LogTag
+from app.constants.notifications import ProactiveMessageClass
 from app.models.chat_models import ConversationSource
 from app.schemas.browser import (
     BrowserAction,
@@ -1418,7 +1419,40 @@ async def test_a_background_runs_handoff_reaches_the_users_chat_app_and_is_answe
     assert minted == [("sess-1", USER_ID, handoff_id)]
     (sent,) = [c.args[0] for c in notify.await_args_list]
     assert [c.channel_type for c in sent.channels] == ["push", "whatsapp"]
-    assert f"https://gaia.test/live/{handoff_id}" in (sent.message or "")
+    (pending, _completed) = [c for c in h.cards if c["kind"] == "handoff"]
+    # The words a bot shows for the ask, the one text the chat app also gets.
+    assert sent.message == "\n\n".join(pending["chat_ask"])
+    # Held past quiet hours it would lapse unanswered: it is delivered now.
+    assert sent.message_class is ProactiveMessageClass.EXPIRING
+
+
+async def test_a_chat_apps_handoff_ask_is_written_by_the_api(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The bot shows these bubbles as they are; a sign-in that will be kept says so first."""
+    _mint_links(monkeypatch)
+    monkeypatch.setattr(settings, "BROWSER_PERSIST_LOGINS", True)
+
+    async def _sign_in(h: Harness) -> BrowserResultSnapshot:
+        await h.request_handoff(
+            HandoffRequest(category=SensitiveCategory.CREDENTIALS, reason="Sign in to Wellfound.")
+        )
+        return _result(BrowserSessionStatus.COMPLETED, True, "done")
+
+    h = _install(monkeypatch, run_body=_sign_in)
+
+    await _run(h, _bot_request())
+
+    (pending, completed) = [c for c in h.cards if c["kind"] == "handoff"]
+    link = pending["live_view_url"]
+    assert pending["chat_ask"] == [
+        "Sign in to Wellfound.\nOnce you're signed in, I'll save this site's session, encrypted, "
+        "so I can skip the login next time. You can remove saved sites anytime in your Browser "
+        "settings.",
+        f"Open the live browser: {link}",
+        "Reply here when you're done, or tell me to stop.",
+    ]
+    assert completed["chat_ask"] == []
 
 
 async def test_a_web_runs_handoff_mints_no_link(monkeypatch: pytest.MonkeyPatch) -> None:

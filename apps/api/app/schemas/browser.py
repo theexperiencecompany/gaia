@@ -99,6 +99,8 @@ class BrowserHandoffSnapshot(BaseModel):
     saves_login: bool = False
     #: The one-time link a chat-platform user takes the browser over with; None on a run asked on the web.
     live_view_url: str | None = None
+    #: The bubbles a chat app shows for a pending ask, as written here; empty on the web and once settled.
+    chat_ask: list[str] = Field(default_factory=list)
 
 
 class BrowserResultSnapshot(BaseModel):

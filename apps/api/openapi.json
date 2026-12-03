@@ -4375,6 +4375,13 @@
             "$ref": "#/components/schemas/SensitiveCategory",
             "default": "none"
           },
+          "chat_ask": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Chat Ask",
+            "type": "array"
+          },
           "handoff_id": {
             "title": "Handoff Id",
             "type": "string"
@@ -20899,7 +20906,8 @@
           "routine",
           "user_timed",
           "user_triggered",
-          "urgent"
+          "urgent",
+          "expiring"
         ],
         "title": "ProactiveMessageClass",
         "type": "string"
