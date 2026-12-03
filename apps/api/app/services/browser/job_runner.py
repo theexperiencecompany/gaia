@@ -66,7 +66,7 @@ from app.services.browser.handoff import (
     fail_handoff,
     reply_address,
 )
-from app.services.browser.handoff_notify import notify_handoff_pending
+from app.services.browser.handoff_notify import chat_ask_bubbles, notify_handoff_pending
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.job_events import JOB_TERMINAL_FRAME, publish_job_event
 from app.services.browser.job_teller import end_job
@@ -307,11 +307,11 @@ class ProgressEmitter:
             link = await create_live_view_link(
                 snapshot.session_id, self._live_view_owner, snapshot.handoff_id
             )
-            snapshot = snapshot.model_copy(update={"live_view_url": link})
+            snapshot = snapshot.model_copy(
+                update={"live_view_url": link, "chat_ask": chat_ask_bubbles(snapshot, link)}
+            )
             if self._reach is not None:
-                await notify_handoff_pending(
-                    self._live_view_owner, snapshot.handoff_id, snapshot.reason, link, self._reach
-                )
+                await notify_handoff_pending(self._live_view_owner, snapshot, self._reach)
         await self._publish({BROWSER_TASK_EVENT: tool_card_data(BROWSER_TASK_EVENT, snapshot)})
         if isinstance(snapshot, BrowserResultSnapshot):
             # Only once it is on the feed: a stop's abort before then must still end the run on it.

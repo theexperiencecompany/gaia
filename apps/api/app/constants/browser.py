@@ -588,11 +588,13 @@ BROWSER_ENGINE_UNRESPONSIVE_SUMMARY = "The browser stopped responding."
 BROWSER_HANDOFF_CARD_DECISION = "[From the browser handoff card] {decision}"
 #: The push title of a step a background run's browser waits for the user to finish.
 BROWSER_HANDOFF_PUSH_TITLE = "GAIA needs you in the browser"
-#: What the user's chat app reads for that step: the ask, the live view, and how to answer.
-BROWSER_HANDOFF_CHAT_MESSAGE = (
-    "**{reason}**\n\nOpen the live browser: {link}\n\n"
-    "Reply here when you're done, or tell me to stop."
+#: A chat app's ask to take a step over, one bubble each: the step, the live view, how to answer.
+BROWSER_LOGIN_SAVED_NOTE = (
+    "Once you're signed in, I'll save this site's session, encrypted, so I can skip the login "
+    "next time. You can remove saved sites anytime in your Browser settings."
 )
+BROWSER_LIVE_VIEW_LINE = "Open the live browser: {link}"
+BROWSER_HANDOFF_REPLY_PROMPT = "Reply here when you're done, or tell me to stop."
 
 # ---------------------------------------------------------------------------
 # Background browser job

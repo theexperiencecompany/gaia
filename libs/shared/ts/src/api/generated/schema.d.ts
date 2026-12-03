@@ -8155,6 +8155,8 @@ export interface components {
         BrowserHandoffSnapshot: {
             /** @default none */
             category?: components["schemas"]["SensitiveCategory"];
+            /** Chat Ask */
+            chat_ask?: string[];
             /** Handoff Id */
             handoff_id: string;
             /**
@@ -15774,7 +15776,7 @@ export interface components {
          * @description What a message GAIA sends on its own initiative is, which decides if quiet hours hold it.
          * @enum {string}
          */
-        ProactiveMessageClass: "routine" | "user_timed" | "user_triggered" | "urgent";
+        ProactiveMessageClass: "routine" | "user_timed" | "user_triggered" | "urgent" | "expiring";
         /**
          * ProgressBlock
          * @description Where one of the user's goals stands.
