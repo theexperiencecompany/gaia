@@ -392,6 +392,7 @@ export class HarnessAdapter extends BaseBotAdapter {
       const id = this.transcript.newMessageId("m");
       this.transcript.record({
         type: "send",
+        channelId,
         messageId: id,
         text,
         length: text.length,
@@ -410,6 +411,7 @@ export class HarnessAdapter extends BaseBotAdapter {
             this.refuseDuringOutage("edit");
             this.transcript.record({
               type: "edit",
+              channelId,
               messageId: id,
               text: updated,
               length: updated.length,
@@ -424,7 +426,7 @@ export class HarnessAdapter extends BaseBotAdapter {
       reopen: (id) => ({
         ...bubble(id),
         delete: () => {
-          this.transcript.record({ type: "delete", messageId: id });
+          this.transcript.record({ type: "delete", channelId, messageId: id });
           return Promise.resolve();
         },
       }),
@@ -459,6 +461,7 @@ export class HarnessAdapter extends BaseBotAdapter {
       edit: (t: string) => {
         this.transcript.record({
           type: "edit",
+          channelId,
           messageId: id,
           text: this.emulation.render(t),
           length: this.emulation.render(t).length,
@@ -477,6 +480,7 @@ export class HarnessAdapter extends BaseBotAdapter {
         const id = this.transcript.newMessageId("m");
         this.transcript.record({
           type: "send",
+          channelId,
           messageId: id,
           text: rendered,
           length: rendered.length,

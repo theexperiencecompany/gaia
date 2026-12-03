@@ -28,12 +28,14 @@ const inbound = (messageId: string, text: string): TranscriptEventInput => ({
 });
 const send = (messageId: string, text: string): TranscriptEventInput => ({
   type: "send",
+  channelId: "u",
   messageId,
   text,
   length: text.length,
 });
 const edit = (messageId: string, text: string): TranscriptEventInput => ({
   type: "edit",
+  channelId: "u",
   messageId,
   text,
   length: text.length,

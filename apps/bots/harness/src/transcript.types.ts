@@ -48,6 +48,8 @@ export interface InboundEvent extends TranscriptEventBase {
 /** A brand-new message bubble delivered to the channel. */
 export interface SendEvent extends TranscriptEventBase {
   type: "send";
+  /** The chat the bubble was sent to: the user id for a DM. */
+  channelId: string;
   /** Synthetic message id assigned by the harness. */
   messageId: string;
   /** Final rendered text the platform SDK would receive. */
@@ -61,6 +63,7 @@ export interface SendEvent extends TranscriptEventBase {
 /** An in-place edit of a previously-sent bubble. */
 export interface EditEvent extends TranscriptEventBase {
   type: "edit";
+  channelId: string;
   messageId: string;
   text: string;
   length: number;
@@ -69,6 +72,7 @@ export interface EditEvent extends TranscriptEventBase {
 /** A previously-sent bubble removed from the channel. */
 export interface DeleteEvent extends TranscriptEventBase {
   type: "delete";
+  channelId: string;
   messageId: string;
 }
 
