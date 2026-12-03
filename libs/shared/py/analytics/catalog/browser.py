@@ -21,7 +21,8 @@ class BrowserTaskFinished(ServerEvent):
 
     #: How its task stands: completed, failed, cancelled, or paused to reopen when the user answers.
     outcome: Identifier
-    #: Why it was released: closed, run_failed, stopped, idle, host_gone, paused or capped.
+    #: Why it was released: closed, run_failed, stopped, idle, host_gone, paused, capped,
+    #: unreachable or out_of_time.
     reason: Identifier
     #: Step cards the browser showed.
     steps: int

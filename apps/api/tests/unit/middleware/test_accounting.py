@@ -32,7 +32,6 @@ from app.config.rate_limits import get_daily_cost_budget_usd
 from app.config.settings import settings
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
-    BUDGET_STOP_METADATA_KEY,
     BUDGET_WRAPUP_REMAINING_FRACTION,
     DEFAULT_MAX_TOKENS,
     LEDGER_WRAPUP_NOTICE,
@@ -40,6 +39,7 @@ from app.constants.llm import (
     PRO_MONTHLY_COST_BUDGET_USD,
     PROVIDER_NAME_METADATA_KEY,
     RECURSION_HWM_FRACTION,
+    STOP_ANSWER_METADATA_KEY,
     UNKNOWN_MODEL_NAME,
     LLMProviderName,
 )
@@ -691,7 +691,7 @@ def test_thread_id_is_unknown_without_any_identifier() -> None:
 
 def _stop_reply(text: str) -> AIMessage:
     """Build the reply the budget wall writes in place of a model call."""
-    return AIMessage(content=text, response_metadata={BUDGET_STOP_METADATA_KEY: True})
+    return AIMessage(content=text, response_metadata={STOP_ANSWER_METADATA_KEY: True})
 
 
 def _model_request(messages: list[Any] | None = None) -> ModelRequest:

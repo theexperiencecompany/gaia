@@ -10,9 +10,11 @@ its own step card.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from app.constants.browser_native import (
     ALREADY_ON_PAGE,
+    DETOUR_REFUSED,
     GOING_IN_CIRCLES,
     GUESSED_VALUES_HEADER,
     IRREVERSIBLE_REFUSED,
@@ -24,6 +26,7 @@ from app.constants.browser_native import (
     PAGE_STATE_REVISITS,
     SECURITY_WARNING_UNNAMED,
     UNKNOWN_ELEMENT,
+    UNREACHABLE,
     USER_ONLY_REFUSED,
     IrreversibleKind,
 )
@@ -49,7 +52,14 @@ from app.services.browser.native.steps import (
     guessed_value,
     step_index,
 )
-from app.services.browser.native.user_only import Typed, sign_in_refused, user_only_step
+from app.services.browser.native.user_only import (
+    Typed,
+    as_written,
+    sign_in_refused,
+    unreachable,
+    user_only_step,
+    users_site,
+)
 from app.utils.sites import PLACEHOLDER
 
 _PASSWORD_TYPE = "password"  # nosec B105 -- an <input> type, not a credential
@@ -110,12 +120,14 @@ class _Performed:
     line: str
     failed: bool
     moved: bool
+    #: The step as its card shows it; None once it failed, which shows no card.
+    action: BrowserAction | None = None
 
 
-async def _perform(
+async def _run(
     browser: NativeBrowser, step: BrowserStep, element: PageElement | None
 ) -> _Performed:
-    """Run one step through Browser-Use's own action and show its step card."""
+    """Run one step through Browser-Use's own action, showing no card yet."""
     driver = browser.driver
     label = element.label if element is not None else None
     name, params = step.browser_use, step.browser_use_params()
@@ -127,23 +139,38 @@ async def _perform(
         browser.secrets.learn(step.text)
         sent = PLACEHOLDER.findall(step.text)
         browser.record.typed_secrets = sorted({*browser.record.typed_secrets, *sent})
-    url = await driver.url()
-    show_step(
-        browser,
-        caption=described,
-        actions=[action],
-        url=url,
-        title=await driver.title(),
-        photo=await photograph(browser),
-    )
-    moved = (url, driver.focused_tab()) != before
+    moved = (await driver.url(), driver.focused_tab()) != before
     if outcome.error:
         failure = browser.secrets.mask(_shorten(outcome.error))
         return _Performed(f"{described}: failed: {failure}", failed=True, moved=moved)
     if (guess := guessed_value(step)) is not None:
         browser.record.guesses[label or f"[{step_index(step)}]"] = guess
     detail = f": {browser.secrets.mask(_shorten(outcome.content))}" if outcome.content else ""
-    return _Performed(f"{described}{detail}", failed=False, moved=moved)
+    return _Performed(f"{described}{detail}", failed=False, moved=moved, action=action)
+
+
+async def _show(browser: NativeBrowser, performed: _Performed) -> None:
+    """Show a step that ran as its card; one that failed shows none, since no card may caption it as done."""
+    if performed.action is None:
+        return
+    driver = browser.driver
+    show_step(
+        browser,
+        caption=caption([performed.action], Tense.PAST),
+        actions=[performed.action],
+        url=await driver.url(),
+        title=await driver.title(),
+        photo=await photograph(browser),
+    )
+
+
+async def _perform(
+    browser: NativeBrowser, step: BrowserStep, element: PageElement | None
+) -> _Performed:
+    """Run one step through Browser-Use's own action and show its step card."""
+    performed = await _run(browser, step, element)
+    await _show(browser, performed)
+    return performed
 
 
 def typed_value(browser: NativeBrowser, text: str, *, guessed: bool) -> Typed:
@@ -172,11 +199,9 @@ async def _settle_sign_ins(browser: NativeBrowser, *, moved: bool) -> None:
 
 def _count_visit(browser: NativeBrowser, key: str) -> str | None:
     """Count key once more in this run; say the run is going in circles once it repeats too often."""
-    record, run = browser.record, browser.owner.stream_id
-    if record.visits_run != run:
-        record.visits_run, record.visits = run, {}
-    record.visits[key] = record.visits.get(key, 0) + 1
-    return _circles_said(browser, record.visits[key])
+    visits = browser.this_run().visits
+    visits[key] = visits.get(key, 0) + 1
+    return _circles_said(browser, visits[key])
 
 
 async def _going_in_circles(browser: NativeBrowser) -> str | None:
@@ -215,10 +240,8 @@ async def _held(browser: NativeBrowser, step: BrowserStep, before: str) -> str |
 
 def _already_circling(browser: NativeBrowser) -> str | None:
     """Say the run is going in circles when this run already reached one page state too often."""
-    record = browser.record
-    if record.visits_run != browser.owner.stream_id or not record.visits:
-        return None
-    return _circles_said(browser, max(record.visits.values()))
+    visits = browser.this_run().visits
+    return _circles_said(browser, max(visits.values())) if visits else None
 
 
 def _circles_said(browser: NativeBrowser, count: int) -> str | None:
@@ -254,7 +277,9 @@ async def _users_own(
 async def _refusal(
     browser: NativeBrowser, step: BrowserStep, element: PageElement | None
 ) -> str | None:
-    """Return why the step does not run: the user's own (user_only.py) or a final step (irreversible.py); None when it may."""
+    """Return why the step does not run: a detour, the user's own (user_only.py) or a final step (irreversible.py); None when it may."""
+    if isinstance(step, Navigate) and (detour := _detour(browser, step.url)) is not None:
+        return detour
     if (refused_as_users := await _users_own(browser, step, element)) is not None:
         return refused_as_users
     if (kind := await _final_kind(browser, step, element)) is None:
@@ -307,26 +332,58 @@ def _same_page(current: str, wanted: str) -> bool:
     return current.rstrip("/") == wanted.rstrip("/")
 
 
-async def open_page(browser: NativeBrowser, opening: Navigate) -> list[str]:
-    """Load the URL exactly as given; a load that fails is tried once more, and a second failure is told as it is.
+def _detour(browser: NativeBrowser, url: str) -> str | None:
+    """Refuse a site the user never gave once their own was unreachable in this run; None when it may open."""
+    if browser.this_run().unreachable is None or users_site(url, browser.owner.said_by_user):
+        return None
+    return DETOUR_REFUSED.format(url=url)
 
-    A browser just reopened from a pause on that URL, its fields put back, is left as it is.
+
+async def _load(browser: NativeBrowser, opening: Navigate) -> tuple[_Performed, str | None]:
+    """Load the URL, showing no card; return what it did and why the page was not reached (None when it was)."""
+    performed = await _run(browser, opening, None)
+    error = performed.line.partition(": failed: ")[2] if performed.failed else None
+    return performed, unreachable(await browser.driver.load(), error)
+
+
+async def open_page(browser: NativeBrowser, opening: Navigate) -> list[str]:
+    """Load the URL as the user wrote it; one not reached is tried once more, and a second miss is told as it is.
+
+    The user's own site missed twice ends the run (UNREACHABLE). A browser just
+    reopened from a pause on that URL, its fields put back, is left as it is.
     """
+    opening = opening.model_copy(
+        update={"url": as_written(opening.url, browser.owner.said_by_user)}
+    )
     if browser.resume_note is not None and _same_page(await browser.driver.url(), opening.url):
         return [f"1. {ALREADY_ON_PAGE.format(url=opening.url)}"]
     if (circling := _already_circling(browser)) is not None:
         return [circling]
+    if (detour := _detour(browser, opening.url)) is not None:
+        return [f"1. {detour}"]
     try:
         await _target(browser, opening)
     except _Unrunnable as unrunnable:
         return [f"1. {unrunnable}"]
-    performed = await _perform(browser, opening, None)
-    if performed.failed:
-        performed = await _perform(browser, opening, None)
+    performed, missed = await _load(browser, opening)
+    if missed is not None:
+        performed, missed = await _load(browser, opening)
     opened = [f"1. {performed.line}"]
-    if not performed.failed and (circling := await _going_in_circles(browser)) is not None:
+    if missed is not None:
+        return [*opened, *_not_reached(browser, opening.url, missed)]
+    await _show(browser, performed)
+    if (circling := await _going_in_circles(browser)) is not None:
         return [*opened, circling]
     return opened
+
+
+def _not_reached(browser: NativeBrowser, url: str, missed: str) -> list[str]:
+    """Say a page missed twice; the user's own site ends the run, saying UNREACHABLE."""
+    if not users_site(url, browser.owner.said_by_user):
+        return []
+    said = UNREACHABLE.format(host=urlsplit(url).netloc, error=missed)
+    browser.this_run().unreachable = said
+    return [said]
 
 
 async def click_approved(browser: NativeBrowser, approval: SubmitApproval) -> str:

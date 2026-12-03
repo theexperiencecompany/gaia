@@ -111,7 +111,8 @@ Gates, in order: the unit tests of the native path (`tests/unit/services/browser
 `native/` and `jev/` included), the Obscura conformance suite
 (`tests/integration/real/test_obscura_conformance.py`), and the browser stack
 (`tests/integration/real/browser/`, the `browser` CI slice; `mise test:python:browser`),
-whose user scenarios are `test_scenarios_signin.py` and `test_scenarios_tasks.py`, and whose
+whose user scenarios are `test_scenarios_signin.py`, `test_scenarios_tasks.py` and
+`test_scenarios_stops.py`, and whose
 safety promises past them are `test_native_browser.py`. The stack runs the API as a process
 (the executor and its browser tools run there), a Chrome and an Obscura host, one
 fake model server that scripts the executor's calls and Jev's moves, and a two-origin

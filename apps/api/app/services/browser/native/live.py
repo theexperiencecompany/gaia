@@ -56,6 +56,7 @@ from app.services.browser.native.paused import PausedBrowser, save_paused, take_
 from app.services.browser.native.sinks import CardSink, notice_sink, work_sink
 from app.services.browser.native.steps import Navigate
 from app.services.browser.native.store import (
+    BrowserRun,
     NativeBrowserRecord,
     load_record,
     save_record,
@@ -133,6 +134,12 @@ class NativeBrowser:
         self.record.steps += 1
         return self.record.steps
 
+    def this_run(self) -> BrowserRun:
+        """Return the tally of the run driving the browser now, started afresh when another run left it."""
+        if self.record.run.stream_id != self.owner.stream_id:
+            self.record.run = BrowserRun(stream_id=self.owner.stream_id)
+        return self.record.run
+
     def said(self, text: str) -> str:
         """Return a tool result, led once by what the executor must hear first: the browser was reopened."""
         note, self.resume_note = self.resume_note, None
@@ -158,6 +165,7 @@ class NativeBrowser:
     async def in_use(self) -> AsyncIterator[NativeBrowser]:
         """Hold the browser for one tool call, saved afterwards unless that call released it."""
         async with self.lock:
+            self.this_run()
             yield self
             if _LIVE.get(self.owner.conversation_id) is self:
                 await self.touch()

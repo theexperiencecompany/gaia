@@ -140,10 +140,19 @@ class BotReply:
 class BrowserStack:
     """The whole browser path, wired together and observable."""
 
-    def __init__(self, log_dir: Path, progress: Progress, *, real_models: bool = False) -> None:
+    def __init__(
+        self,
+        log_dir: Path,
+        progress: Progress,
+        *,
+        real_models: bool = False,
+        run_cap_seconds: int | None = None,
+    ) -> None:
         self.log_dir = log_dir
         self.progress = progress
         self.real_models = real_models
+        #: The API's BROWSER_RUN_CAP_SECONDS, shortened for a module that reaches the cap; None keeps it.
+        self.run_cap_seconds = run_cap_seconds
         # A real model sees a site under a public name; driven runs never depend on outside DNS.
         self.site = FixtureSite(host=PUBLIC_FIXTURE_HOST if real_models else LOCAL_FIXTURE_HOST)
         self.models = FakeModels()
@@ -320,6 +329,11 @@ class BrowserStack:
             "GAIA_BOT_API_KEY": _BOT_KEY,
             "BOT_SESSION_TOKEN_SECRET": _BOT_SESSION_SECRET,
             "BROWSER_STATE_ENCRYPTION_KEY": self.state_key,
+            **(
+                {}
+                if self.run_cap_seconds is None
+                else {"BROWSER_RUN_CAP_SECONDS": str(self.run_cap_seconds)}
+            ),
         }
 
     def _fake_model_environment(self) -> dict[str, str]:

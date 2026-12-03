@@ -16,6 +16,7 @@ from langchain_core.tools import BaseTool
 
 from app.agents.middleware.accounting import LLMAccountingMiddleware, SpendLedger
 from app.agents.middleware.browser_snapshots import BrowserSnapshotMiddleware
+from app.agents.middleware.browser_stop import BrowserStopMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
 from app.agents.middleware.hil_approval import HILApprovalMiddleware
@@ -257,7 +258,7 @@ def create_executor_middleware(
     )
     # Outermost tool-call wrapper: it rewrites the thread only after every other
     # middleware (HIL, compaction, the loop guard) has handled the raw result.
-    return [BrowserSnapshotMiddleware(), *stack]
+    return [BrowserSnapshotMiddleware(), BrowserStopMiddleware(), *stack]
 
 
 def create_comms_middleware(

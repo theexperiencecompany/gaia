@@ -15,13 +15,15 @@ from app.schemas.browser import BrowserSecret
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native.actions import open_page, run_steps
 from app.services.browser.native.driver.page import (
+    ActionOutcome,
     BlockingField,
     FormField,
     PageElement,
     PageForm,
+    PageLoad,
     SignInPage,
 )
-from app.services.browser.native.live import BrowserOwner
+from app.services.browser.native.live import BrowserOwner, NativeBrowser
 from app.services.browser.native.steps import Click, Navigate, Press, Type
 from app.services.browser.native.user_only import Typed, user_only_step
 from tests.unit.services.browser.native.conftest import FakeDriver, element, native_browser
@@ -364,3 +366,125 @@ async def test_a_step_that_moves_on_names_no_field() -> None:
     lines = await run_steps(native_browser(driver), [Click(action="click", index=1)])
 
     assert not any("did not move" in line for line in lines)
+
+
+_USERS_URL = "https://shop.test/cart"
+_DETOUR = "https://example.com"
+_REFUSED_PAGE = PageLoad(
+    url="chrome-error://chromewebdata/", error_code="ERR_CONNECTION_REFUSED", status=0
+)
+_SITE_UNAVAILABLE = ActionOutcome(
+    error=f"Navigation failed - site unavailable: {_USERS_URL}", content=None
+)
+
+
+def _down(said: str = "Check my cart on shop.test", run: str = "run-1") -> NativeBrowser:
+    """Return a browser on a run whose every navigation fails onto the browser's own error page."""
+    driver = FakeDriver(url="about:blank")
+    driver.outcomes["navigate"] = _SITE_UNAVAILABLE
+    driver.loaded = _REFUSED_PAGE
+    owner = BrowserOwner("u1", "c1", stream_id=run, said_by_user=(said,))
+    return native_browser(driver, owner=owner)
+
+
+def _opened(browser: NativeBrowser) -> list[object]:
+    return [params["url"] for name, params, _ in _driver(browser).acted if name == "navigate"]
+
+
+def _driver(browser: NativeBrowser) -> FakeDriver:
+    assert isinstance(browser.driver, FakeDriver)
+    return browser.driver
+
+
+async def test_the_users_site_unreachable_on_open_and_retry_ends_the_run_with_its_error() -> None:
+    """Regression: a Telegram run wandered 12 minutes (example.com, searches) on a site that refused connections."""
+    browser = _down()
+
+    lines = await open_page(browser, Navigate(action="navigate", url=_USERS_URL))
+
+    assert _opened(browser) == [_USERS_URL, _USERS_URL]
+    assert lines[-1] == "I couldn't reach shop.test: ERR_CONNECTION_REFUSED"
+
+
+async def test_a_server_error_on_the_users_site_is_tried_once_more_then_ends_the_run() -> None:
+    driver = FakeDriver(url="about:blank")
+    driver.moves["navigate"] = _USERS_URL
+    driver.loaded = PageLoad(url=_USERS_URL, error_code="", status=503)
+    owner = BrowserOwner("u1", "c1", stream_id="run-1", said_by_user=("shop.test is down?",))
+    browser = native_browser(driver, owner=owner)
+
+    lines = await open_page(browser, Navigate(action="navigate", url=_USERS_URL))
+
+    assert _opened(browser) == [_USERS_URL, _USERS_URL]
+    assert lines[-1] == "I couldn't reach shop.test: HTTP 503"
+
+
+async def test_a_client_error_page_is_not_unreachable() -> None:
+    driver = FakeDriver(url="about:blank")
+    driver.moves["navigate"] = _USERS_URL
+    driver.loaded = PageLoad(url=_USERS_URL, error_code="", status=404)
+    owner = BrowserOwner("u1", "c1", stream_id="run-1", said_by_user=("shop.test/cart",))
+    browser = native_browser(driver, owner=owner)
+
+    lines = await open_page(browser, Navigate(action="navigate", url=_USERS_URL))
+
+    assert _opened(browser) == [_USERS_URL]
+    assert not any("couldn't reach" in line for line in lines)
+
+
+async def test_once_the_users_site_is_unreachable_the_run_opens_no_site_they_never_gave() -> None:
+    browser = _down()
+    await open_page(browser, Navigate(action="navigate", url=_USERS_URL))
+
+    opened = await open_page(browser, Navigate(action="navigate", url=_DETOUR))
+    acted = await run_steps(browser, [Navigate(action="navigate", url="https://www.google.com")])
+
+    assert _opened(browser) == [_USERS_URL, _USERS_URL]
+    assert _DETOUR in opened[-1]
+    assert "https://www.google.com" in acted[-1]
+
+
+async def test_an_unreachable_site_the_user_never_gave_does_not_end_the_run() -> None:
+    browser = _down(said="Find me a cheap flight to Pune")
+
+    lines = await open_page(browser, Navigate(action="navigate", url="https://flights.test"))
+    _driver(browser).outcomes.clear()
+    _driver(browser).loaded = None
+    await open_page(browser, Navigate(action="navigate", url=_DETOUR))
+
+    assert not any("couldn't reach" in line for line in lines)
+    assert _opened(browser)[-1] == _DETOUR
+
+
+async def test_the_next_run_may_open_any_site_again() -> None:
+    browser = _down()
+    await open_page(browser, Navigate(action="navigate", url=_USERS_URL))
+    browser.owner = BrowserOwner("u1", "c1", stream_id="run-2", said_by_user=("try again",))
+    _driver(browser).outcomes.clear()
+    _driver(browser).loaded = None
+
+    await open_page(browser, Navigate(action="navigate", url=_DETOUR))
+
+    assert _opened(browser)[-1] == _DETOUR
+
+
+@pytest.mark.parametrize("asked", ["http://localhost:9797/apply", "https://LOCALHOST:9797/apply/"])
+async def test_the_url_the_user_wrote_is_opened_as_they_wrote_it(asked: str) -> None:
+    """Regression: the user wrote https://localhost:9797/apply and the executor opened http://, refused."""
+    driver = FakeDriver(url="about:blank")
+    said = "Apply for the role at https://localhost:9797/apply, my name is Ada."
+    browser = native_browser(driver, owner=BrowserOwner("u1", "c1", said_by_user=(said,)))
+
+    await open_page(browser, Navigate(action="navigate", url=asked))
+
+    assert _opened(browser) == ["https://localhost:9797/apply"]
+
+
+async def test_a_url_the_user_never_wrote_is_opened_as_asked() -> None:
+    driver = FakeDriver(url="about:blank")
+    said = "Apply at https://localhost:9797/apply"
+    browser = native_browser(driver, owner=BrowserOwner("u1", "c1", said_by_user=(said,)))
+
+    await open_page(browser, Navigate(action="navigate", url="http://localhost:9797/careers"))
+
+    assert _opened(browser) == ["http://localhost:9797/careers"]

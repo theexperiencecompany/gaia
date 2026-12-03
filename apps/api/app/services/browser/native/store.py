@@ -51,6 +51,19 @@ class PendingHandoff(BaseModel):
     asked_by: str | None = None
 
 
+class BrowserRun(BaseModel):
+    """What one executor run did on the browser: the rules that stop a run read it."""
+
+    #: The executor run it is; None for one with no stream.
+    stream_id: str | None = None
+    #: Epoch seconds the run first drove the browser, which its time cap counts from.
+    started_at: float = Field(default_factory=time.time)
+    #: How often each page state (URL and field values) was reached in the run.
+    visits: dict[str, int] = Field(default_factory=dict)
+    #: What the run answers once the user's own site could not be reached; it opens nothing else.
+    unreachable: str | None = None
+
+
 class NativeBrowserRecord(BaseModel):
     """One conversation's live browser context on its host."""
 
@@ -78,10 +91,8 @@ class NativeBrowserRecord(BaseModel):
     typed_secrets: list[str] = Field(default_factory=list)
     #: Secrets a site refused: a sign-in page came back after they were sent.
     refused_secrets: list[str] = Field(default_factory=list)
-    #: The executor run whose page states visits counts; a new run starts the count afresh.
-    visits_run: str | None = None
-    #: How often each page state (URL and field values) was reached in visits_run.
-    visits: dict[str, int] = Field(default_factory=dict)
+    #: What the executor run driving it now did on it; the next run starts a new tally.
+    run: BrowserRun = Field(default_factory=BrowserRun)
     #: The names of the secrets the executor gave; their values stay in the process given them.
     secret_names: list[str] = Field(default_factory=list)
     handoff: PendingHandoff | None = None

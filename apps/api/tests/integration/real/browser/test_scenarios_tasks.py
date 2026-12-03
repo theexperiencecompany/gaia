@@ -2,7 +2,8 @@
 
 Forms filled across pages from what the user said (with and without a guess,
 with a consent box), a payment, a stop and a change of mind while the run is
-going, a page that fails, a page read and summarised, and a public site.
+going, a page read and summarised, and a public site; a page that fails is
+test_scenarios_stops.py's.
 Driven here (scripted executor turns); mise eval:browser plays the same ones on
 the real model, where the public site is the real one.
 """
@@ -27,7 +28,6 @@ from tests.integration.real.browser._stack.scenario import Play, Turns, act, sce
 from tests.integration.real.browser._stack.scenario_site import (
     ARTICLE,
     ARTICLE_HEADING,
-    BROKEN,
     CHECKOUT,
     CHECKOUT_PAY,
     CHECKOUT_TOTAL,
@@ -342,36 +342,6 @@ async def test_a_value_changed_while_the_run_goes_is_the_one_sent(
     assert stack.models.errors == []
     sent = stack.site.posts_to("/signup")
     assert [post.fields["email"] for post in sent] == [[_OTHER_EMAIL]], play.shown_to_executor(1)
-
-
-@scenario(
-    "page that errors",
-    "A page that fails to load is reported in a plain sentence, with no error dump, "
-    "and the browser is closed",
-)
-async def test_a_page_that_fails_is_told_plainly(play: Play, stack: BrowserStack) -> None:
-    broken = stack.site.url(BROKEN)
-    told = "The site's page failed to load: it answered with a server error. Try again later."
-    reply = await play.ask(
-        "Check my order status on the fixture site.",
-        broken,
-        [
-            ExecutorCall("browser_open", {"task": "Check the order status", "url": broken}),
-            ExecutorCall("browser_close", {"summary": "The site's page failed to load."}),
-            told,
-        ],
-    )
-    await stack.settled(reply.conversation_id)
-
-    assert stack.models.errors == []
-    if play.driven:
-        assert any("Internal Server Error" in r for r in play.shown_to_executor(0))
-    said = play.said()
-    if play.driven:
-        assert play.dm.matching("error|fail|couldn't|could not"), said
-    assert "Traceback" not in said and "Exception" not in said
-    assert await load_record(reply.conversation_id) is None
-    assert await stack.approvals_asked(play.user) == []
 
 
 @scenario(

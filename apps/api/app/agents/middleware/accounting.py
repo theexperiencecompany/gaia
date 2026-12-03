@@ -31,12 +31,12 @@ from app.agents.llm.lane import ModelLane
 from app.config.rate_limits import PRIMARY_METERED_FEATURE, get_daily_cost_budget_usd
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
-    BUDGET_STOP_METADATA_KEY,
     FALLBACK_MODEL_METADATA_KEY,
     FELL_BACK_METADATA_KEY,
     LANE_FIELD_ID,
     LEDGER_WRAPUP_NOTICE,
     RECURSION_HWM_FRACTION,
+    STOP_ANSWER_METADATA_KEY,
     UNKNOWN_MODEL_NAME,
 )
 from app.constants.log_tags import LogTag
@@ -304,7 +304,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
                 result=[
                     AIMessage(
                         content=stop_reason,
-                        response_metadata={BUDGET_STOP_METADATA_KEY: True},
+                        response_metadata={STOP_ANSWER_METADATA_KEY: True},
                     )
                 ]
             )
@@ -372,8 +372,8 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         config = current_run_config()
         configurable = agent_configurable(config)
         thread_id = self._thread_id(config)
-        if ai_msg.response_metadata.get(BUDGET_STOP_METADATA_KEY):
-            # The wall answered instead of a model, so there is no call to meter.
+        if ai_msg.response_metadata.get(STOP_ANSWER_METADATA_KEY):
+            # Code answered instead of a model (a budget or browser stop): no call to meter.
             self._pop_stamp(self._start_ts, thread_id)
             return None
         model_name, provider = self._priced_as(ai_msg, configurable, thread_id)

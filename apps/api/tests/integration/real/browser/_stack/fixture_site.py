@@ -205,6 +205,8 @@ class FixtureSite:
     host: str = ""
     a: str = ""
     b: str = ""
+    #: An origin the hosts may reach on which nothing serves: the site when it is down.
+    down: str = ""
     posts: list[FormPost] = field(default_factory=list)
     #: Where the running scenario's posts start: a rerun never reads its failed attempt's.
     _scenario_start: int = 0
@@ -214,8 +216,8 @@ class FixtureSite:
     _closing: asyncio.Event = field(default_factory=asyncio.Event)
 
     @property
-    def origins(self) -> tuple[str, str]:
-        return (self.a, self.b)
+    def origins(self) -> tuple[str, str, str]:
+        return (self.a, self.b, self.down)
 
     def url(self, path: str) -> str:
         """Return a page on origin A, where every task starts."""
@@ -226,6 +228,7 @@ class FixtureSite:
         port_a, port_b = pick_free_port(), pick_free_port()
         self.a = f"https://{self.host}:{port_a}"
         self.b = f"http://127.0.0.1:{port_b}"
+        self.down = f"https://{self.host}:{pick_free_port()}"
         self._servers.append(await serve_locally("fixture origin A", self._origin_a(), port_a, tls))
         self._servers.append(await serve_locally("fixture origin B", self._origin_b(), port_b))
 

@@ -161,9 +161,9 @@ PROVIDER_NAME_METADATA_KEY = "provider_name"
 # OpenRouter's fee and the upstream bills cost_details.upstream_inference_cost. The usage
 # key, and the response_metadata key openrouter_provider_name_patch copies it to.
 OPENROUTER_BYOK_KEY = "is_byok"
-# The response_metadata flag on the reply the budget wall writes in place of a
-# model call; the accounting middleware meters nothing for a reply carrying it.
-BUDGET_STOP_METADATA_KEY = "budget_stop"
+# The response_metadata flag on a reply code writes in place of a model call (the
+# budget wall, a browser run's stop); the accounting middleware meters nothing for it.
+STOP_ANSWER_METADATA_KEY = "stop_answer"
 # What a ledger run's last call is told: its tools are gone, so it answers from what it read.
 LEDGER_WRAPUP_NOTICE = (
     "[System notice: this run has spent its budget and its tools are gone. Give your "

@@ -17,7 +17,11 @@ import pytest
 from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
 from app.constants.agents import PLAYBOOK_CHECK_TAG, PLAYBOOK_DECISION_NUDGE_MESSAGE
 from app.constants.general import FINISH_TASK_NAME
-from app.constants.llm import COMPLETION_NUDGE_MESSAGE, MAX_COMPLETION_NUDGES
+from app.constants.llm import (
+    COMPLETION_NUDGE_MESSAGE,
+    MAX_COMPLETION_NUDGES,
+    STOP_ANSWER_METADATA_KEY,
+)
 from app.override.langgraph_bigtool.agent_config import (
     AgentConfig,
     HookConfig,
@@ -381,6 +385,23 @@ class TestCompletionNudgeWiring:
 
         assert self._nudges(result) == [COMPLETION_NUDGE_MESSAGE]
         assert result["messages"][-1].content == "Actually done."
+
+    @pytest.mark.asyncio
+    async def test_a_stop_answered_in_place_of_the_model_is_never_nudged(self):
+        """A browser or budget stop ends the run: a nudge would only ask the model to go on."""
+        stop = AIMessage(content="I couldn't reach shop.test: ERR_CONNECTION_REFUSED")
+        stop.response_metadata[STOP_ANSWER_METADATA_KEY] = True
+        graph = self._compile_executor(
+            BindableToolsFakeModel(responses=[stop, AIMessage(content="Trying another site.")])
+        )
+
+        result = await graph.ainvoke(
+            {"messages": [HumanMessage(content="check shop.test")]},
+            config={"configurable": {"thread_id": "nudge-stop"}},
+        )
+
+        assert self._nudges(result) == []
+        assert result["messages"][-1].content == stop.content
 
     @pytest.mark.asyncio
     async def test_the_nudge_is_bounded_so_a_tool_free_answer_cannot_loop(self):

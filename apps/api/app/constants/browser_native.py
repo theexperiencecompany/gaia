@@ -220,6 +220,25 @@ GOING_IN_CIRCLES = (
 )
 #: What a security warning is called when its page shows no error code.
 SECURITY_WARNING_UNNAMED = "an untrusted connection"
+#: The HTTP status from which a page that loaded is the server failing (5xx): not reached.
+SERVER_ERROR_STATUS = 500
+#: What a run answers once the user's own site failed its open and its retry; it ends there.
+UNREACHABLE = "I couldn't reach {host}: {error}"
+#: What browser_open and a navigate step say of a site the user never gave, once theirs is unreachable.
+DETOUR_REFUSED = (
+    "Not opened: {url}. The user's own site could not be reached, so this run opens no site "
+    "they did not give; it ends by telling them so."
+)
+#: How long one executor run may drive the browser before it stops and says where it got to.
+BROWSER_RUN_CAP_SECONDS = 600
+#: What a run answers when it reaches its cap: what it did, and that the task is not finished.
+OUT_OF_TIME = (
+    "I stopped after {minutes} minutes in the browser on {task}. Done: {done}. "
+    "Not done: {task} is not finished."
+)
+OUT_OF_TIME_NOTHING_DONE = "nothing yet"
+#: How many of the browser's last steps OUT_OF_TIME names.
+OUT_OF_TIME_STEPS_SHOWN = 5
 
 
 class BrowserEnd(StrEnum):
@@ -234,6 +253,10 @@ class BrowserEnd(StrEnum):
     PAUSED = "paused"
     #: The user opened one browser too many; this, their oldest idle one, made room.
     CAPPED = "capped"
+    #: The user's own site failed its open and its retry; the run ended saying so.
+    UNREACHABLE = "unreachable"
+    #: The run drove it for BROWSER_RUN_CAP_SECONDS; it ended saying what was and was not done.
+    OUT_OF_TIME = "out_of_time"
 
 
 class BrowserOutcome(StrEnum):
@@ -253,6 +276,8 @@ BROWSER_END_OUTCOME: dict[BrowserEnd, BrowserOutcome] = {
     BrowserEnd.HOST_GONE: BrowserOutcome.FAILED,
     BrowserEnd.PAUSED: BrowserOutcome.PAUSED,
     BrowserEnd.CAPPED: BrowserOutcome.CANCELLED,
+    BrowserEnd.UNREACHABLE: BrowserOutcome.FAILED,
+    BrowserEnd.OUT_OF_TIME: BrowserOutcome.CANCELLED,
 }
 #: The result card's status for each outcome. Shipped clients know only these statuses,
 #: so a paused browser's card reads stopped and its summary says it reopens.

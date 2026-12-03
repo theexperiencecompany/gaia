@@ -192,7 +192,7 @@ async def test_a_failed_step_says_so_masked_and_stops_the_sequence(shown: list[_
     )
     assert lines == [f"1. {described}: failed: field <secret>pw</secret> is gone"]
     assert len(driver.acted) == 1
-    assert len(shown) == 1
+    assert shown == []
 
 
 async def test_what_a_step_read_is_said_collapsed_and_cut(shown: list[_Shown]) -> None:
@@ -300,6 +300,35 @@ async def test_a_page_that_fails_twice_is_told_with_its_error(shown: list[_Shown
     lines = await open_page(native_browser(driver), opening)
     assert len(driver.acted) == 2
     assert lines == ["1. Opened shop.test: failed: net::ERR_CONNECTION_REFUSED"]
+
+
+async def test_a_failed_open_and_its_retry_show_no_card_captioned_as_done(
+    shown: list[_Shown],
+) -> None:
+    """Regression: a refused open and its retry showed two "Opened localhost" cards on Telegram."""
+    driver = FakeDriver()
+    driver.queued["navigate"] = [_REFUSED, _REFUSED]
+    await open_page(
+        native_browser(driver), Navigate(action="navigate", url="https://shop.test/cart")
+    )
+    assert shown == []
+
+
+async def test_an_open_that_loads_on_its_retry_shows_one_card(shown: list[_Shown]) -> None:
+    driver = FakeDriver()
+    driver.queued["navigate"] = [_REFUSED]
+    await open_page(
+        native_browser(driver), Navigate(action="navigate", url="https://shop.test/cart")
+    )
+    assert [card.caption for card in shown] == ["Opened shop.test"]
+
+
+async def test_a_step_that_failed_shows_no_card(shown: list[_Shown]) -> None:
+    driver = FakeDriver({1: element("Details", tag="button", input_type="")})
+    driver.outcomes["click"] = ActionOutcome(error="Element is not clickable", content=None)
+    lines = await run_steps(native_browser(driver), [Click(action="click", index=1)])
+    assert shown == []
+    assert "failed: Element is not clickable" in lines[0]
 
 
 def test_no_guesses_say_nothing() -> None:

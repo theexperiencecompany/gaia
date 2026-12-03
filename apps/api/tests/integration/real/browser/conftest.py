@@ -45,6 +45,8 @@ _REAL_MODEL_KEYS = (
 if real_models():
     # Read by the root conftest's session fence, which runs after this module is imported.
     os.environ.setdefault("HERMETIC_ALLOW_KEYS", ",".join(_REAL_MODEL_KEYS))
+#: The module attribute a driven module shortens the API's browser run cap with.
+RUN_CAP_ATTRIBUTE = "RUN_CAP_SECONDS"
 #: A scenario's call-phase report, for its index row.
 _CALL_REPORT = pytest.StashKey[pytest.TestReport]()
 
@@ -66,11 +68,18 @@ def progress(pytestconfig: pytest.Config) -> Progress:
 
 @pytest_asyncio.fixture(scope="module", loop_scope="module")
 async def stack(
-    tmp_path_factory: pytest.TempPathFactory, progress: Progress
+    tmp_path_factory: pytest.TempPathFactory, progress: Progress, request: pytest.FixtureRequest
 ) -> AsyncIterator[BrowserStack]:
-    """Boot the whole browser stack once for the module, and tear every process down after it."""
+    """Boot the whole browser stack once for the module, and tear every process down after it.
+
+    A driven module that sets RUN_CAP_SECONDS runs its API with that browser run cap.
+    """
+    cap: int | None = getattr(request.module, RUN_CAP_ATTRIBUTE, None)
     browser_stack = BrowserStack(
-        tmp_path_factory.mktemp("browser-stack"), progress, real_models=real_models()
+        tmp_path_factory.mktemp("browser-stack"),
+        progress,
+        real_models=real_models(),
+        run_cap_seconds=None if real_models() else cap,
     )
     try:
         await browser_stack.start()

@@ -32,6 +32,7 @@ from app.constants.bot import (
     GAIA_CLOUD_TELEGRAM_BOT_USERNAME,
     GAIA_CLOUD_WHATSAPP_NUMBER,
 )
+from app.constants.browser_native import BROWSER_RUN_CAP_SECONDS
 from app.constants.email import BRIEF_SENDER, brief_sender
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.files import S3AddressingStyle
@@ -294,6 +295,9 @@ class Settings(BrowserHostSettings):
     # opens here and Obscura runs fall back here. It runs BROWSER_ENGINE=chromium with
     # its OWN address as BROWSER_HOST_URL, since a host builds its CDP/live URLs from it.
     BROWSER_FALLBACK_HOST_URL: str | None = None
+    # How long one executor run may drive the browser (BROWSER_RUN_CAP_SECONDS); the
+    # browser stack tier shortens it to reach the cap inside a test.
+    BROWSER_RUN_CAP_SECONDS: int = BROWSER_RUN_CAP_SECONDS
 
     # Fernet key (32 url-safe base64 bytes) encrypting each user's saved browser
     # login (storage_state) at rest in Mongo. Infisical-provided in production;

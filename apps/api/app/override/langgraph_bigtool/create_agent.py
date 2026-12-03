@@ -68,6 +68,7 @@ from app.constants.llm import (
     MAX_COMPLETION_NUDGES,
     RECURSION_WRAPUP_MIN_STEPS,
     RECURSION_WRAPUP_REMAINING_FRACTION,
+    STOP_ANSWER_METADATA_KEY,
 )
 from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable, agent_configurable
@@ -823,14 +824,17 @@ def _should_continue(deps: _AgentDeps) -> Callable[..., str | Send | list[Send]]
         messages = state["messages"]
         last_message = messages[-1]
         if not isinstance(last_message, AIMessage) or not last_message.tool_calls:
-            # Plain-text end. For require_finish_to_end (the executor), nudge once
-            # and loop instead of ending early when work looks unfinished, bounded
-            # by MAX_COMPLETION_NUDGES. Comms never opts in and ends normally.
-            if deps.require_finish_to_end and (
-                _owes_playbook_decision(state)
-                or (
-                    completion_nudges_spent(state) < MAX_COMPLETION_NUDGES
-                    and (work_looks_unfinished(state) or leaves_a_todo_asleep(state))
+            # Plain-text end: the executor is nudged (at most MAX_COMPLETION_NUDGES) when work
+            # looks unfinished; comms never is, nor a stop code answered in place of the model.
+            if (
+                deps.require_finish_to_end
+                and not _answered_by_a_stop(last_message)
+                and (
+                    _owes_playbook_decision(state)
+                    or (
+                        completion_nudges_spent(state) < MAX_COMPLETION_NUDGES
+                        and (work_looks_unfinished(state) or leaves_a_todo_asleep(state))
+                    )
                 )
             ):
                 return NUDGE_CONTINUE_NODE
@@ -866,6 +870,12 @@ def _should_continue(deps: _AgentDeps) -> Callable[..., str | Send | list[Send]]
         return destinations
 
     return should_continue
+
+
+def _answered_by_a_stop(message: AnyMessage) -> bool:
+    return isinstance(message, AIMessage) and bool(
+        message.response_metadata.get(STOP_ANSWER_METADATA_KEY)
+    )
 
 
 def _after_tools(
