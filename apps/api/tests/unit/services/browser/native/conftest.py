@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import cast
 
 from app.constants.browser import BrowserEngine
+from app.services.browser.jev.page import WithholdFn
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native.driver import (
     ActionOutcome,
@@ -82,6 +83,11 @@ class FakeDriver:
         self.acted: list[tuple[str, dict[str, object], object]] = []
         self.readers: list[object] = []
         self.disconnected = False
+        #: Elements Jev's own snapshot numbered, by node.
+        self.jev_targets: dict[int, PageElement] = {}
+        #: The withhold Jev's tab was opened with; the tab itself is this driver.
+        self.withhold: WithholdFn | None = None
+        self.stalls: object = object()
 
     async def element(self, index: int) -> PageElement | None:
         return self.elements.get(index)
@@ -124,6 +130,13 @@ class FakeDriver:
 
     async def read(self) -> PageRead:
         return self.page
+
+    async def jev_target(self, node: int) -> PageElement | None:
+        return self.jev_targets.get(node)
+
+    def jev_page(self, withhold: WithholdFn) -> FakeDriver:
+        self.withhold = withhold
+        return self
 
     async def disconnect(self) -> None:
         self.disconnected = True
