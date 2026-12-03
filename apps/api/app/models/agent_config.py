@@ -278,7 +278,6 @@ class AgentConfigurableView(BaseModel):
     workflow_message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
     langfuse_trace_id: str | None = None
     langfuse_tags: list[str] | None = None
-    conversation_step: StepTurnRef | None = None
 
     @model_validator(mode="before")
     @classmethod

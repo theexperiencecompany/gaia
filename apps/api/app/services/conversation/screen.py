@@ -27,14 +27,13 @@ from app.models.conversation_log_models import (
     BargeIn,
     Entry,
     EntryKind,
-    IntegrationConnected,
-    IntegrationNeeded,
     Notice,
     Reply,
     ReplySettled,
     StopRequested,
     TodoWoke,
     UserMessage,
+    WaitMet,
     WorkFinished,
     WorkflowFired,
     WorkOutcome,
@@ -415,8 +414,7 @@ def _item(
             | ApprovalDecided()
             | WorkFinished()
             | ReplySettled()
-            | IntegrationNeeded()
-            | IntegrationConnected()
+            | WaitMet()
         ):
             return None
         case _:

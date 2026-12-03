@@ -36,10 +36,10 @@ from app.models.agent_config import StepTurnRef
 from app.models.agent_models import AgentConfigurable, AgentRunnableConfig, agent_configurable
 from app.models.conversation_log_models import (
     Batch,
-    IntegrationConnected,
     LoggedEntry,
     StepClaim,
     UserMessage,
+    WaitMet,
     WorkflowFired,
 )
 from app.services.analytics_service import agent_run_lifecycle
@@ -329,8 +329,7 @@ def _join_user_messages(configurable: AgentConfigurable, joined: Sequence[Logged
 
 def _asks(entries: Sequence[LoggedEntry]) -> bool:
     return any(
-        isinstance(logged.entry, UserMessage | WorkflowFired | IntegrationConnected)
-        for logged in entries
+        isinstance(logged.entry, UserMessage | WorkflowFired | WaitMet) for logged in entries
     )
 
 
