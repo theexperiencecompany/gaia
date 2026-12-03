@@ -45,5 +45,10 @@ def test_the_same_event_done_by_the_agent_is_not() -> None:
     assert not is_active_use(WorkflowExecuted(trigger_type="schedule"), AGENT)
 
 
+def test_the_same_event_done_by_staff_impersonating_the_user_is_not() -> None:
+    staff = Attribution(actor=Actor.STAFF, trigger=Trigger.INTERACTIVE, surface=EntrySurface.WEB)
+    assert not is_active_use(SUBMITTED, staff)
+
+
 def test_a_signup_is_not_use() -> None:
     assert not is_active_use(UserSignedUp(), USER)

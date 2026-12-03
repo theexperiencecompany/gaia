@@ -1713,6 +1713,16 @@
             ],
             "title": "Impersonated"
           },
+          "impersonator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Impersonator"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "inactive_email_count": {
             "anyOf": [
               {
@@ -13126,6 +13136,26 @@
           "response"
         ],
         "title": "ImageToTextResponse",
+        "type": "object"
+      },
+      "Impersonator": {
+        "additionalProperties": false,
+        "description": "The WorkOS dashboard member signed in as this user, and the reason they gave.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "reason"
+        ],
+        "title": "Impersonator",
         "type": "object"
       },
       "ImportTokenResponse": {

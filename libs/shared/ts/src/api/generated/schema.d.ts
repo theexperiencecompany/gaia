@@ -7075,6 +7075,7 @@ export interface components {
             } | null;
             /** Impersonated */
             impersonated?: boolean | null;
+            impersonator?: components["schemas"]["Impersonator"] | null;
             /** Inactive Email Count */
             inactive_email_count?: number | null;
             /** Integration Scan States */
@@ -12157,6 +12158,16 @@ export interface components {
              * @description The model's answer about the uploaded image
              */
             response: string;
+        };
+        /**
+         * Impersonator
+         * @description The WorkOS dashboard member signed in as this user, and the reason they gave.
+         */
+        Impersonator: {
+            /** Email */
+            email: string;
+            /** Reason */
+            reason: string;
         };
         /**
          * ImportedCookie
@@ -22489,6 +22500,7 @@ export type HistoryFeatureUsage = components['schemas']['HistoryFeatureUsage'];
 export type HistoryUsagePeriod = components['schemas']['HistoryUsagePeriod'];
 export type ImageData = components['schemas']['ImageData'];
 export type ImageToTextResponse = components['schemas']['ImageToTextResponse'];
+export type Impersonator = components['schemas']['Impersonator'];
 export type ImportedCookie = components['schemas']['ImportedCookie'];
 export type ImportedLocalStorageItem = components['schemas']['ImportedLocalStorageItem'];
 export type ImportedOrigin = components['schemas']['ImportedOrigin'];

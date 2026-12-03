@@ -2,6 +2,7 @@
 
 from http import HTTPStatus
 from http.cookies import SimpleCookie
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -9,6 +10,7 @@ from bson import ObjectId
 import pytest
 from starlette.requests import Request
 from starlette.responses import Response
+from workos.types.user_management import Impersonator as WorkOSImpersonator
 
 from app.config.settings import settings
 from app.constants.auth import (
@@ -18,7 +20,12 @@ from app.constants.auth import (
 )
 from app.constants.http import INTERNAL_CALLER_HEADER
 from app.constants.vfs import SYSTEM_USER_ID
-from app.models.user_models import OnboardingPhase, OnboardingSubdocument, UserDocument
+from app.models.user_models import (
+    Impersonator,
+    OnboardingPhase,
+    OnboardingSubdocument,
+    UserDocument,
+)
 from app.utils import auth_utils
 from app.utils.auth_utils import (
     authenticate_workos_session,
@@ -79,12 +86,14 @@ def _make_auth_response(
     authenticated: bool = True,
     user: MagicMock | None = None,
     reason: str | None = None,
+    impersonator: WorkOSImpersonator | None = None,
 ) -> MagicMock:
     """Create a mock authentication response."""
     response = MagicMock()
     response.authenticated = authenticated
     response.user = user
     response.reason = reason
+    response.impersonator = impersonator
     return response
 
 
@@ -93,23 +102,21 @@ def _make_refresh_result(
     user: MagicMock | None = None,
     sealed_session: str | None = None,
     reason: str | None = None,
-) -> MagicMock:
+    impersonator: WorkOSImpersonator | None = None,
+) -> SimpleNamespace:
     """Create a fake refresh result carrying exactly the attributes the production code reads."""
-
-    class _RefreshResult:
-        pass
-
-    result = _RefreshResult()
-    result.authenticated = authenticated  # type: ignore[attr-defined]  # fake attaches result fields dynamically
-    result.user = user  # type: ignore[attr-defined]  # fake attaches result fields dynamically
-    result.sealed_session = sealed_session  # type: ignore[attr-defined]  # fake attaches result fields dynamically
-    result.reason = reason  # type: ignore[attr-defined]  # fake attaches result fields dynamically
-    return result  # type: ignore[return-value]  # helper is typed MagicMock but returns the richer fake
+    return SimpleNamespace(
+        authenticated=authenticated,
+        user=user,
+        sealed_session=sealed_session,
+        reason=reason,
+        impersonator=impersonator,
+    )
 
 
 def _make_session(
     auth_response: MagicMock,
-    refresh_result: MagicMock | None = None,
+    refresh_result: SimpleNamespace | None = None,
     refresh_side_effect: Exception | None = None,
 ) -> MagicMock:
     """Create a mock sealed session object."""
@@ -181,7 +188,45 @@ class TestAuthenticateWorkosSession:
         assert user_info.email == "alice@example.com"
         assert user_info.name == "Alice Smith"
         assert user_info.user_id == str(db_doc["_id"])
+        assert user_info.impersonator is None
         assert new_session is None
+
+    async def test_an_impersonated_session_carries_its_impersonator(self) -> None:
+        staff = WorkOSImpersonator(email="staff@heygaia.io", reason="Support ticket 42")
+        auth_response = _make_auth_response(user=_make_workos_user(), impersonator=staff)
+        client = _make_workos_client(_make_session(auth_response))
+
+        with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG):
+            mock_col.get_by_email = AsyncMock(return_value=_as_user(_db_user_doc()))
+            user_info, _ = await authenticate_workos_session(
+                session_token="sealed_tok", workos_client=client
+            )
+
+        assert user_info.impersonator == Impersonator(
+            email="staff@heygaia.io", reason="Support ticket 42"
+        )
+
+    async def test_an_impersonated_session_keeps_its_impersonator_across_a_refresh(self) -> None:
+        staff = WorkOSImpersonator(email="staff@heygaia.io", reason="Support ticket 42")
+        refresh_result = _make_refresh_result(
+            user=_make_workos_user(), sealed_session="rotated", impersonator=staff
+        )
+        session = _make_session(
+            _make_auth_response(authenticated=False, reason="expired"),
+            refresh_result=refresh_result,
+        )
+        client = _make_workos_client(session)
+
+        with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG):
+            mock_col.get_by_email = AsyncMock(return_value=_as_user(_db_user_doc()))
+            user_info, new_session = await authenticate_workos_session(
+                session_token="sealed_tok", workos_client=client
+            )
+
+        assert user_info.impersonator == Impersonator(
+            email="staff@heygaia.io", reason="Support ticket 42"
+        )
+        assert new_session == "rotated"
 
     async def test_successful_auth_user_info_structure(self) -> None:
         """Verify the full structure of user_info: auth_provider, user_id, email, plus db fields."""
