@@ -36,7 +36,12 @@ from app.models.chat_models import ConversationSource
 from app.schemas.browser import BrowserSecret
 from app.services.browser.exceptions import BrowserNotOpen
 from app.services.browser.native import cards
-from app.services.browser.native.actions import click_approved, guessed_lines, run_steps
+from app.services.browser.native.actions import (
+    click_approved,
+    guessed_lines,
+    open_page,
+    run_steps,
+)
 from app.services.browser.native.approval import ApprovalNoLongerHolds, SubmitApproval
 from app.services.browser.native.ending import Ending
 from app.services.browser.native.handoff import hand_over
@@ -126,7 +131,7 @@ async def browser_open(
     async with browser.in_use():
         if created:
             cards.show_session(browser, task)
-        lines = await run_steps(browser, [opening])
+        lines = await open_page(browser, opening)
         snapshot = await take_snapshot(browser)
     return _answer(lines, browser, snapshot)
 

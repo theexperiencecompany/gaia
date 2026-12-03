@@ -33,6 +33,7 @@ from app.services.browser.native.live import NativeBrowser
 from app.services.browser.native.steps import (
     BrowserStep,
     Click,
+    Navigate,
     Press,
     Tense,
     Type,
@@ -159,6 +160,18 @@ async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[st
             lines.append(PAGE_CHANGED_STOP.format(count=remaining))
             break
     return lines
+
+
+async def open_page(browser: NativeBrowser, opening: Navigate) -> list[str]:
+    """Load the URL exactly as given; a load that fails is tried once more, and a second failure is told as it is."""
+    try:
+        await _target(browser, opening)
+    except _Unrunnable as unrunnable:
+        return [f"1. {unrunnable}"]
+    performed = await _perform(browser, opening, None)
+    if performed.failed:
+        performed = await _perform(browser, opening, None)
+    return [f"1. {performed.line}"]
 
 
 async def click_approved(browser: NativeBrowser, approval: SubmitApproval) -> str:

@@ -90,6 +90,8 @@ class FakeDriver:
         self.tab: object = object()
         self.page = page or PAGE
         self.outcomes: dict[str, ActionOutcome] = {}
+        #: Outcomes an action answers with in turn, before falling back to outcomes.
+        self.queued: dict[str, list[ActionOutcome]] = {}
         self.moves: dict[str, str] = {}
         self.switches: dict[str, str] = {}
         #: The element that has focus, which an Enter press reaches; None when nothing has.
@@ -127,6 +129,8 @@ class FakeDriver:
         if name in self.moves:
             self.current_url = self.moves[name]
         self.focused = self.switches.get(name, self.focused)
+        if queued := self.queued.get(name):
+            return queued.pop(0)
         return self.outcomes.get(name, ActionOutcome(error=None, content=None))
 
     async def url(self) -> str:

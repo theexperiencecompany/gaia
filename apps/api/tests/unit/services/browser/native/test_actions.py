@@ -13,11 +13,25 @@ from app.constants.browser_native import (
 from app.schemas.browser import BrowserAction, BrowserSecret
 from app.services.browser.jev.secrets import RunSecrets
 from app.services.browser.native import actions
-from app.services.browser.native.actions import click_approved, guessed_lines, run_steps
+from app.services.browser.native.actions import (
+    click_approved,
+    guessed_lines,
+    open_page,
+    run_steps,
+)
 from app.services.browser.native.approval import SubmitApproval
 from app.services.browser.native.driver.page import ActionOutcome, PageElement
 from app.services.browser.native.live import NativeBrowser
-from app.services.browser.native.steps import Click, Press, Scroll, Select, Tense, Type, caption
+from app.services.browser.native.steps import (
+    Click,
+    Navigate,
+    Press,
+    Scroll,
+    Select,
+    Tense,
+    Type,
+    caption,
+)
 from tests.unit.services.browser.native.conftest import (
     FakeDriver,
     button,
@@ -266,6 +280,27 @@ async def test_typing_on_a_label_replaces_what_its_field_holds(shown: list[_Show
     )
     assert [(name, params["index"]) for name, params, _ in driver.acted] == [("input", 3)]
     assert lines == ["1. Filled Email"]
+
+
+_REFUSED = ActionOutcome(error="net::ERR_CONNECTION_REFUSED", content=None)
+
+
+async def test_a_page_that_fails_to_load_once_is_opened_on_the_retry(shown: list[_Shown]) -> None:
+    driver = FakeDriver()
+    driver.queued["navigate"] = [_REFUSED]
+    opening = Navigate(action="navigate", url="https://shop.test/cart")
+    lines = await open_page(native_browser(driver), opening)
+    assert [params["url"] for _, params, _ in driver.acted] == ["https://shop.test/cart"] * 2
+    assert lines == ["1. Opened shop.test"]
+
+
+async def test_a_page_that_fails_twice_is_told_with_its_error(shown: list[_Shown]) -> None:
+    driver = FakeDriver()
+    driver.queued["navigate"] = [_REFUSED, _REFUSED]
+    opening = Navigate(action="navigate", url="https://shop.test/cart")
+    lines = await open_page(native_browser(driver), opening)
+    assert len(driver.acted) == 2
+    assert lines == ["1. Opened shop.test: failed: net::ERR_CONNECTION_REFUSED"]
 
 
 def test_no_guesses_say_nothing() -> None:

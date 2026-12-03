@@ -13,7 +13,9 @@ an integration when one exists.
 
 Args:
     task: What the user wants done in the browser, one sentence; shown to the user.
-    url: The page to open (http or https).
+    url: The page to open (http or https), exactly as the user gave it: never
+        rewrite its scheme, host or port. A load that fails was already retried
+        once; tell the user its error as it reads.
     secrets: Credentials the user gave for this task, by a short name, each with
         its site, e.g. {"password": {"value": "...", "site": "github.com"}}. Type
         <secret>name</secret> where one is used, never the value.
