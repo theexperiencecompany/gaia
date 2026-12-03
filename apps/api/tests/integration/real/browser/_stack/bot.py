@@ -61,7 +61,7 @@ class SimBot:
     ) -> None:
         self.control_port = pick_free_port()
         self.out_path = log_dir / "bot-transcript.jsonl"
-        self._rabbitmq_url = rabbitmq_url
+        self.rabbitmq_url = rabbitmq_url
         self._read_at = 0
         self._chats: dict[str, Transcript] = {}
         self._tail: asyncio.Task[None] | None = None
@@ -157,7 +157,7 @@ class SimBot:
             settled = await client.post(f"{self._control}/settle")
         if settled.status_code != 200:
             raise AssertionError(f"the bot failed to settle: {settled.text}\n{self.tail()}")
-        connection = await aio_pika.connect(self._rabbitmq_url)
+        connection = await aio_pika.connect(self.rabbitmq_url)
         async with connection:
             channel = await connection.channel()
             queue = await channel.declare_queue(_OUTBOUND, passive=True)

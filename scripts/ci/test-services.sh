@@ -36,7 +36,7 @@
 #   Redis     a 32-DB stripe per lane    GAIA_REDIS_DB_BASE=8+r*32
 #   MongoDB   a db-name prefix per lane  gaia_test_r<r> (the app) + _gw<n>
 #   ChromaDB  a collection suffix        _r<r>   (Chroma has no namespaces)
-#   RabbitMQ  a vhost per lane           /r<r>
+#   RabbitMQ  a vhost per lane           /r<r>, and /r<r>_gw<n> per xdist worker
 #
 # Plain `docker run`, never GitHub `services:`, because Redis needs a command
 # override (--databases, for pytest-xdist worker isolation) that service
@@ -74,6 +74,14 @@ REDIS_DATABASES=448
 REDIS_STRIPE=32
 REDIS_BLOCK_START=8
 
+# One RabbitMQ vhost per pytest-xdist worker of a lane, <base>_gw0 .. <base>_gw15
+# (tests/helpers.py:worker_rabbitmq_url): a browser stack's bot is the one consumer
+# of its outbound queue, as in production, so two stacks on one vhost took each
+# other's deliveries. 16 covers `-n auto` on the box's 16 threads.
+RABBITMQ_WORKER_VHOSTS=16
+# Each rabbitmqctl call boots an Erlang VM (~1 s): vhosts are deleted this many at once.
+RABBITMQ_DELETE_PARALLEL=4
+
 # A lane whose env file has not been touched in this long is assumed dead (the
 # job was cancelled, the runner rebooted) and is collected by `janitor`.
 STALE_HOURS="${GAIA_SHARED_STALE_HOURS:-3}"
@@ -98,6 +106,8 @@ PG_SHARED_BUFFERS="${GAIA_SHARED_PG_SHARED_BUFFERS:-512MB}"
 PERJOB_PG_MAX_CONNECTIONS=300
 # 32 logical databases so each pytest-xdist worker gets an isolated Redis DB.
 PERJOB_REDIS_DATABASES=32
+# The per-job containers' worker vhosts are gaia_test_gw<n>, beside the default vhost the lane uses.
+PERJOB_RABBITMQ_VHOST_BASE=gaia_test
 
 # Per-user run dir for the per-lane env files (same rule in
 # embedding-sidecar.sh, the runner hooks and setup-python-test-env):
@@ -513,20 +523,7 @@ _prepare_shared() {
   # server with every other lane's, so a listing that failed cleared nothing.
   reset_chroma "$chroma_suffix" || ci_die "ChromaDB: could not list collections to clear those ending in ${chroma_suffix}"
 
-  # A vhost left by a cancelled job keeps its queues and their contents; delete
-  # before adding so the lane always starts with an empty broker.
-  docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost" >/dev/null 2>&1 || true
-  # `rabbitmq-diagnostics ping` (the readiness probe) answers before the
-  # management subsystem accepts vhost commands, so right after `up` the first
-  # rabbitmqctl call can fail with a usage/"not running" error. Retry briefly.
-  local tries=0
-  until docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q add_vhost "$vhost" >/dev/null 2>&1 \
-     && docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q set_permissions -p "$vhost" guest ".*" ".*" ".*" >/dev/null 2>&1; do
-    tries=$((tries + 1))
-    ((tries < 30)) || ci_die "RabbitMQ: could not provision vhost ${vhost} after 30 attempts"
-    sleep 1
-  done
-  echo "RabbitMQ: vhost ${vhost} ready"
+  provision_rabbitmq_vhosts "$vhost" "$vhost"
 
   # Mongo and Chroma need no provisioning: a Mongo database and a Chroma
   # collection both spring into existence on first write. Only their names have
@@ -546,6 +543,7 @@ CHROMADB_HOST=localhost
 CHROMADB_PORT=${CHROMA_PORT}
 GAIA_CHROMA_COLLECTION_SUFFIX=${chroma_suffix}
 RABBITMQ_URL=amqp://guest:guest@localhost:${RABBITMQ_PORT}/${vhost}
+GAIA_RABBITMQ_VHOST_BASE=${vhost}
 ENVEOF
   echo "Lane ${lane} env contract written to ${env_file}"
 
@@ -563,6 +561,8 @@ ENVEOF
 _prepare_perjob() {
   local env_file
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "${RUNNER_INDEX:-0}")}"
+  # The lane's own vhost is the default /; only the workers' need making.
+  provision_rabbitmq_vhosts "" "$PERJOB_RABBITMQ_VHOST_BASE"
   cat > "$env_file" <<ENVEOF
 DATABASE_URL=postgresql://gaia:gaia@localhost:${POSTGRES_PORT}/gaia_test
 POSTGRES_URL=postgresql://gaia:gaia@localhost:${POSTGRES_PORT}/gaia_test
@@ -572,6 +572,7 @@ MONGO_DB=mongodb://gaia:gaia@localhost:${MONGO_PORT}/gaia_test?authSource=admin
 CHROMADB_HOST=localhost
 CHROMADB_PORT=${CHROMA_PORT}
 RABBITMQ_URL=amqp://guest:guest@localhost:${RABBITMQ_PORT}/
+GAIA_RABBITMQ_VHOST_BASE=${PERJOB_RABBITMQ_VHOST_BASE}
 GAIA_TEST_CONTAINERS="${PG_NAME} ${REDIS_NAME} ${MONGO_NAME} ${CHROMA_NAME} ${RABBITMQ_NAME}"
 ENVEOF
   echo "Service endpoints written to $env_file"
@@ -607,6 +608,47 @@ drop_mongo_databases() {
       .map(d => d.name)
       .filter(n => /^gaia_test_r${lane}(_|$)/.test(n))
       .forEach(n => { db.getSiblingDB(n).dropDatabase(); print('dropped ' + n); })"
+}
+
+# Delete the lane vhost (none for the default /, which is never deleted) and every
+# worker vhost under base that exists; a vhost takes its queues and their contents with it.
+delete_rabbitmq_vhosts() {
+  local lane_vhost="$1" base="$2"
+  docker exec -u rabbitmq "$RABBITMQ_NAME" sh -c \
+    "rabbitmqctl -q list_vhosts name | grep -xE '${lane_vhost:+${lane_vhost}|}${base}_gw[0-9]+' \
+      | xargs -r -n1 -P${RABBITMQ_DELETE_PARALLEL} rabbitmqctl -q delete_vhost"
+}
+
+# The definitions that make the lane vhost (none for the default /) and its workers', guest
+# allowed everything on each: one import, not two rabbitmqctl calls per vhost.
+rabbitmq_vhost_definitions() {
+  local lane_vhost="$1" base="$2"
+  python3 -c 'import json, sys
+lane, base, workers = sys.argv[1], sys.argv[2], int(sys.argv[3])
+names = ([lane] if lane else []) + [f"{base}_gw{n}" for n in range(workers)]
+grant = {"user": "guest", "configure": ".*", "write": ".*", "read": ".*"}
+print(json.dumps({"vhosts": [{"name": n} for n in names],
+                  "permissions": [{**grant, "vhost": n} for n in names]}))' \
+    "$lane_vhost" "$base" "$RABBITMQ_WORKER_VHOSTS"
+}
+
+# Recreate the lane vhost and its workers' empty: a vhost a cancelled job left keeps
+# its queues and their contents, so each is deleted before it is made again.
+provision_rabbitmq_vhosts() {
+  local lane_vhost="$1" base="$2" definitions tries=0
+  definitions="$(rabbitmq_vhost_definitions "$lane_vhost" "$base")"
+  # `rabbitmq-diagnostics ping` (the readiness probe) answers before the
+  # management subsystem accepts vhost commands, so right after `up` the first
+  # rabbitmqctl call can fail with a usage/"not running" error. Retry briefly.
+  until delete_rabbitmq_vhosts "$lane_vhost" "$base" >/dev/null 2>&1 \
+     && docker exec -i -u rabbitmq "$RABBITMQ_NAME" sh -c \
+       'cat > /tmp/gaia-test-vhosts.json && rabbitmqctl -q import_definitions /tmp/gaia-test-vhosts.json' \
+       <<<"$definitions" >/dev/null 2>&1; do
+    tries=$((tries + 1))
+    ((tries < 30)) || ci_die "RabbitMQ: could not provision the vhosts under ${base} after 30 attempts"
+    sleep 1
+  done
+  echo "RabbitMQ: vhost${lane_vhost:+ ${lane_vhost} and} ${base}_gw0-$((RABBITMQ_WORKER_VHOSTS - 1)) ready"
 }
 
 # Chroma has no namespace concept, so the lane's collections are identified by
@@ -690,10 +732,10 @@ cmd_reset() {
 
   reset_chroma "$suffix" || ci_warn "ChromaDB: resetting collections ending in ${suffix} failed"
 
-  if docker exec -u rabbitmq "$RABBITMQ_NAME" rabbitmqctl -q delete_vhost "$vhost"; then
-    echo "RabbitMQ: deleted vhost ${vhost}"
+  if delete_rabbitmq_vhosts "$vhost" "$vhost"; then
+    echo "RabbitMQ: deleted vhost ${vhost} and its workers'"
   else
-    echo "RabbitMQ: vhost ${vhost} was already absent (or delete failed — see above)"
+    ci_warn "RabbitMQ: deleting vhost ${vhost} and its workers' failed"
   fi
 
   rm -f "$(env_file_for "$lane")" || ci_warn "could not remove $(env_file_for "$lane")"

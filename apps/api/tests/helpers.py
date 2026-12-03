@@ -28,6 +28,7 @@ import time
 from types import ModuleType, SimpleNamespace
 from typing import Any, ClassVar, TypedDict
 from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import urlsplit
 import zoneinfo
 
 from arq.connections import ArqRedis
@@ -484,6 +485,17 @@ def worker_mongo_db_name(base_name: str | None = None) -> str:
     base = base_name if base_name is not None else os.environ.get("GAIA_MONGO_DB_BASE", "gaia_test")
     worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
     return f"{base}_{worker}"
+
+
+def worker_rabbitmq_url(base_url: str) -> str:
+    """Return base_url on this xdist worker's own vhost, <GAIA_RABBITMQ_VHOST_BASE>_gw<n>.
+
+    scripts/ci/test-services.sh provisions one per worker: a browser stack's bot is the
+    one consumer of its outbound queue, so stacks sharing a vhost took each other's deliveries.
+    """
+    base = os.environ.get("GAIA_RABBITMQ_VHOST_BASE", "gaia_test")
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
+    return urlsplit(base_url)._replace(path=f"/{base}_{worker}").geturl()
 
 
 class BindableToolsFakeModel(FakeMessagesListChatModel):

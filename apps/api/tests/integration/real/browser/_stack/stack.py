@@ -60,7 +60,12 @@ from app.services.bot_service import BotService
 from app.services.dev_service import mint_dev_user, seed_dev_data
 from app.services.hil.preferences import update_hil_preferences
 from app.utils.redis_utils import RedisPoolManager
-from tests.helpers import pick_free_port, worker_mongo_db_name, worker_redis_url
+from tests.helpers import (
+    pick_free_port,
+    worker_mongo_db_name,
+    worker_rabbitmq_url,
+    worker_redis_url,
+)
 from tests.integration.real.browser._stack.bot import SimBot
 from tests.integration.real.browser._stack.fake_models import FakeModels
 from tests.integration.real.browser._stack.fixture_site import FixtureSite
@@ -132,6 +137,8 @@ class BrowserStack:
         # Each xdist worker's own, like its Redis: another stack's live work has no lock
         # in this one's Redis.
         self.mongo_db_name = worker_mongo_db_name()
+        # And its own vhost: the bot is the one consumer of the outbound queue, as in production.
+        self.rabbitmq_url = worker_rabbitmq_url(settings.RABBITMQ_URL)
         self.api_port = pick_free_port()
         self.proxy_port = pick_free_port()
         #: One key for both hosts: the API presents the same BROWSER_HOST_KEY to each.
@@ -143,7 +150,7 @@ class BrowserStack:
             api_url=self.public_url,
             frontend_url=self.public_url,
             bot_key=_BOT_KEY,
-            rabbitmq_url=settings.RABBITMQ_URL,
+            rabbitmq_url=self.rabbitmq_url,
             log_dir=log_dir,
         )
         self.tls: FixtureTls | None = None
@@ -171,7 +178,7 @@ class BrowserStack:
     async def start(self) -> None:
         say = self.progress.say
         say(
-            f"booting on Redis {self.redis_url}, Mongo {self.mongo_db_name}, RabbitMQ {_without_credentials(settings.RABBITMQ_URL)}"
+            f"booting on Redis {self.redis_url}, Mongo {self.mongo_db_name}, RabbitMQ {_without_credentials(self.rabbitmq_url)}"
         )
         await self._own_the_stores()
         tls = self.tls = issue(self.log_dir)
@@ -290,7 +297,7 @@ class BrowserStack:
             "ENV": "development",
             "REDIS_URL": self.redis_url,
             "MONGO_DB_NAME": self.mongo_db_name,
-            "RABBITMQ_URL": settings.RABBITMQ_URL,
+            "RABBITMQ_URL": self.rabbitmq_url,
             **({} if self.real_models else self._fake_model_environment()),
             "BROWSER_HOST_URL": self.obscura.url,
             "BROWSER_HOST_KEY": self.host_key,
