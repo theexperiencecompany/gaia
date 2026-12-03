@@ -42,16 +42,20 @@ _TURN_ENDING_NAMES = "|".join(sorted(TURN_ENDING_TOOL_NAMES))
 _CALL_ARGS = r"""(?:[^()'"\n]|'[^'\n]*'|"[^"\n]*")*"""
 _TOOL_CALL = rf"(?:{_TURN_ENDING_NAMES})\({_CALL_ARGS}\)[ \t]*"
 
+#: Where an echoed call starts: its own line, or after a sentence's end. Never mid-sentence, so
+#: a word like "answer" streams as it arrives instead of waiting to see if it opens a call.
+_SENTENCE_END = r"(?<=[.!?:])"
+
 #: Turn-ending tool calls the model wrote as text instead of calling them, ending their line:
-#: alone on the line (taken with its newline) or after the line's words (eol keeps the newline).
+#: alone on the line (taken with its newline) or after a sentence on it (eol keeps the newline).
 _TOOL_CALL_ECHO_PATTERN = re.compile(
-    rf"^[ \t]*(?:{_TOOL_CALL})+(?:\n|\Z)|(?<=\S)[ \t]+(?:{_TOOL_CALL})+(?P<eol>\n|\Z)",
+    rf"^[ \t]*(?:{_TOOL_CALL})+(?:\n|\Z)|{_SENTENCE_END}[ \t]+(?:{_TOOL_CALL})+(?P<eol>\n|\Z)",
     re.MULTILINE,
 )
 
 #: The end of streamed text that may still become such a call: "answ", "answered([3", "answered([31])".
 _TOOL_CALL_TAIL_PATTERN = re.compile(
-    rf"(?:^|(?<=\s))(?:{_TOOL_CALL})*(?:"
+    rf"(?:(?:^|(?<=\n))[ \t]*|{_SENTENCE_END}[ \t]+)(?:{_TOOL_CALL})*(?:"
     + "|".join(
         sorted(
             {

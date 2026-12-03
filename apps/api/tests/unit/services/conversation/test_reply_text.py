@@ -291,3 +291,16 @@ def test_a_call_streaming_right_after_a_closed_tag_is_never_shown() -> None:
     assert before.shown == "Done."
     assert after.shown.startswith(before.shown)
     assert after.text == "Done.\nMore."
+
+
+@pytest.mark.parametrize("reply", ["second answer", "I keep reacting", "Then stay"])
+def test_words_that_begin_a_turn_ending_call_mid_sentence_show_as_they_arrive(reply: str) -> None:
+    """Regression: a word like "answer" was held to the message's end, a second delta every turn."""
+    text = ReplyText()
+    shown: list[str] = []
+    for character in reply:
+        text = text.take(ResponseEvent(response=character))
+        shown.append(text.shown)
+
+    # A reply's first letter may wait for its second: at a message's start it could open a call.
+    assert shown[1:] == [reply[: at + 1].strip() for at in range(1, len(reply))]
