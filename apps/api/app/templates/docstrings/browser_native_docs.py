@@ -97,6 +97,8 @@ approval, which is the only time they are asked.
 """
 
 BROWSER_FILL = """
+Prefer this over browser_act to fill a page of two or more fields: measured on a
+7-field form, one burst took 15 s and $0.002 against minutes of executor calls.
 Hand Jev, the fast page operator, one single-page objective on the page the
 browser is on: it types, selects, ticks and clicks there (about a second a step)
 until done_when is visibly true, then reports every action and returns a fresh
