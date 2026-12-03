@@ -51,7 +51,8 @@ async def _added_instruction_words(user_id: str, args: Mapping[str, object]) -> 
     current = await get_instructions_record(user_id, save.scope)
     kept = current.content.strip()
     if save.based_on_revision != current.revision or not content.startswith(kept):
-        return ""
+        # Equivalent under mutation: any text shorter than CONSENT_MIN_WORDS consents to nothing.
+        return ""  # pragma: no mutate
     return content[len(kept) :]
 
 
@@ -91,7 +92,10 @@ async def _answered_messages(conversation_id: str, user_id: str, stream_id: str)
         return []
     state = await log.state(conversation_id, user_id)
     work = next(item for item in state.work if item.task_id == task_id)
-    entries = await log.read_after(conversation_id, user_id, work.cause_from - 1)
+    # Equivalent under mutation: reading from earlier only adds messages the answers filter drops.
+    entries = await log.read_after(  # pragma: no mutate
+        conversation_id, user_id, work.cause_from - 1
+    )
     return [
         logged.entry.text
         for logged in entries
@@ -101,5 +105,6 @@ async def _answered_messages(conversation_id: str, user_id: str, stream_id: str)
 
 def _plain(text: str) -> str:
     """Return text as lowercase words, each padded by one space, so a match is whole words."""
-    words = _NOT_A_WORD.sub(" ", text.lower()).strip()
-    return f" {words} " if words else ""
+    # Equivalent under mutation: both sides of a match pass through here, so any one case works.
+    words = _NOT_A_WORD.sub(" ", text.lower()).strip()  # pragma: no mutate
+    return f" {words} "

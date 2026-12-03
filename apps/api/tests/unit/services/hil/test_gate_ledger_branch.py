@@ -1209,6 +1209,22 @@ class TestLedgerAutoMode:
         assert (sent["event"], sent["distinct_id"]) == ("hil:decision_submitted", USER_ID)
         decided = {key: sent["properties"].get(key) for key in ("decision", "tool_name", "via")}
         assert decided == {"decision": "approved", "tool_name": GATED_TOOL, "via": "auto"}
+        assert sent["properties"].get("standing_scope") is None
+
+    async def test_an_auto_run_under_a_standing_permission_names_its_reach(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        gate_seams.judge.return_value = IntentDecision(
+            "accept", "asked", standing_scope=hil_constants.PermissionScope.TASK
+        )
+        posthog = MagicMock()
+
+        with patch("app.services.analytics_service._get_posthog_client", return_value=posthog):
+            await gate.decide_tool_call(gated_request())
+
+        [sent] = [c.kwargs for c in posthog.capture.call_args_list]
+        assert (sent["properties"]["via"], sent["properties"]["standing_scope"]) == ("auto", "task")
 
     async def test_an_unsure_judge_decides_nothing(self, gate_seams: GateSeams) -> None:
         gate_seams.policy.return_value = "auto"

@@ -78,14 +78,13 @@ class _PreambleHold:
         worded: set[_Phase] = set()
         for block in content if isinstance(content, list) else []:
             text = _text_block(block)
-            if text is None or text.index is None:
-                continue
-            if text.phase is not None:
-                self._phase_by_index[text.index] = text.phase
-            if (phase := self._phase_by_index.get(text.index)) is not None:
-                phases.add(phase)
-                if text.text:
-                    worded.add(phase)
+            if text is not None and text.index is not None:
+                if text.phase is not None:
+                    self._phase_by_index[text.index] = text.phase
+                if (phase := self._phase_by_index.get(text.index)) is not None:
+                    phases.add(phase)
+                    if text.text:
+                        worded.add(phase)
         return phases, worded
 
 
@@ -103,18 +102,22 @@ def _named(chunk: ChatGenerationChunk, response_id: str | None) -> str | None:
 def _without_replaced_preamble(result: ChatResult) -> ChatResult:
     """Drop each generation's commentary text when a worded final answer in the same message replaces it."""
     for generation in result.generations:
-        content = generation.message.content
-        if isinstance(content, str):
-            continue
-        texts = [_text_block(block) for block in content]
-        if any(text and text.phase == "final_answer" and text.text for text in texts):
-            kept = [
-                block
-                for block, text in zip(content, texts, strict=True)
-                if not (text and text.phase == "commentary")
-            ]
+        blocks = generation.message.content
+        if any(_said(block, "final_answer") for block in blocks):
+            kept = [block for block in blocks if _text_phase(block) != "commentary"]
             generation.message = generation.message.model_copy(update={"content": kept})
     return result
+
+
+def _text_phase(block: object) -> _Phase | None:
+    text = _text_block(block)
+    return None if text is None else text.phase
+
+
+def _said(block: object, phase: _Phase) -> bool:
+    """Return whether block is text in phase that carries words."""
+    text = _text_block(block)
+    return text is not None and text.phase == phase and bool(text.text)
 
 
 class ChatOpenAIDirect(ChatOpenAI):
@@ -146,7 +149,8 @@ class ChatOpenAIDirect(ChatOpenAI):
         **kwargs: object,
     ) -> Iterator[ChatGenerationChunk]:
         hold = _PreambleHold()
-        response_id: str | None = None
+        # Equivalent under mutation: response.created, the first chunk, always carries the id.
+        response_id: str | None = None  # pragma: no mutate
         # Equivalent under mutation: langchain-core never passes run_manager here, it fires callbacks.
         for chunk in super()._stream(  # pragma: no mutate
             messages, stop=stop, run_manager=run_manager, **kwargs
@@ -163,7 +167,8 @@ class ChatOpenAIDirect(ChatOpenAI):
         **kwargs: object,
     ) -> AsyncIterator[ChatGenerationChunk]:
         hold = _PreambleHold()
-        response_id: str | None = None
+        # Equivalent under mutation: response.created, the first chunk, always carries the id.
+        response_id: str | None = None  # pragma: no mutate
         # Equivalent under mutation: langchain-core never passes run_manager here, it fires callbacks.
         async for chunk in super()._astream(  # pragma: no mutate
             messages, stop=stop, run_manager=run_manager, **kwargs
@@ -181,9 +186,11 @@ class ChatOpenAIDirect(ChatOpenAI):
         run_manager: CallbackManagerForLLMRun | None = None,
         **kwargs: object,
     ) -> ChatResult:
-        return _without_replaced_preamble(
-            super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+        # Equivalent under mutation: Responses drops stop, and an unstreamed call reads no run_manager.
+        result = super()._generate(  # pragma: no mutate
+            messages, stop=stop, run_manager=run_manager, **kwargs
         )
+        return _without_replaced_preamble(result)
 
     async def _agenerate(
         self,
@@ -192,6 +199,8 @@ class ChatOpenAIDirect(ChatOpenAI):
         run_manager: AsyncCallbackManagerForLLMRun | None = None,
         **kwargs: object,
     ) -> ChatResult:
-        return _without_replaced_preamble(
-            await super()._agenerate(messages, stop=stop, run_manager=run_manager, **kwargs)
+        # Equivalent under mutation: Responses drops stop, and an unstreamed call reads no run_manager.
+        result = await super()._agenerate(  # pragma: no mutate
+            messages, stop=stop, run_manager=run_manager, **kwargs
         )
+        return _without_replaced_preamble(result)

@@ -215,22 +215,80 @@ async def test_an_empty_final_answer_leaves_the_preamble_as_the_reply() -> None:
     assert extract_text_content(merged.content).strip() == _ACK
 
 
-async def test_an_unstreamed_reply_drops_the_preamble_its_final_answer_replaces() -> None:
-    completed = _stream(_message(0, "commentary", _ACK), _message(1, "final_answer", _ACK))[-1]
-    client = ChatOpenAIDirect(
+def _unstreamed(
+    *outputs: tuple[list[dict[str, object]], dict], seen: list[httpx.Request] | None = None
+) -> ChatOpenAIDirect:
+    completed = _stream(*outputs)[-1]
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        if seen is not None:
+            seen.append(request)
+        return httpx.Response(200, json=completed["response"])
+
+    return ChatOpenAIDirect(
         model="gpt-5.6-luna",
         reasoning_effort="none",
         api_key=SecretStr("sk-test"),
-        http_async_client=httpx.AsyncClient(
-            transport=httpx.MockTransport(
-                lambda _request: httpx.Response(200, json=completed["response"])
-            )
-        ),
+        http_async_client=httpx.AsyncClient(transport=httpx.MockTransport(reply)),
+    )
+
+
+async def test_an_unstreamed_reply_drops_the_preamble_its_final_answer_replaces() -> None:
+    client = _unstreamed(
+        _message(0, "commentary", "Let me look."), _message(1, "final_answer", _ACK)
     )
 
     reply = await client.ainvoke([HumanMessage("I do not see my drafts")])
 
     assert extract_text_content(reply.content) == _ACK
+
+
+async def test_an_unstreamed_preamble_beside_a_call_is_kept() -> None:
+    reply = await _unstreamed(_message(0, "commentary", _ACK), _call(1)).ainvoke(
+        [HumanMessage("I do not see my drafts")]
+    )
+
+    assert extract_text_content(reply.content) == _ACK
+    assert [call["name"] for call in reply.tool_calls] == ["call_executor"]
+
+
+async def test_an_unstreamed_empty_final_answer_keeps_the_preamble() -> None:
+    reply = await _unstreamed(
+        _message(0, "commentary", _ACK), _message(1, "final_answer", "")
+    ).ainvoke([HumanMessage("I do not see my drafts")])
+
+    assert extract_text_content(reply.content).strip() == _ACK
+
+
+async def test_an_unstreamed_call_sends_its_arguments() -> None:
+    seen: list[httpx.Request] = []
+    client = _unstreamed(_message(0, "final_answer", _ACK), seen=seen)
+
+    await client.ainvoke([HumanMessage("hi")], prompt_cache_key="thread-1")
+
+    assert json.loads(seen[0].content)["prompt_cache_key"] == "thread-1"
+
+
+def _reasoning(output_index: int) -> tuple[list[dict[str, object]], dict]:
+    done = {"id": f"rs_{output_index}", "type": "reasoning", "summary": []}
+    added = {"type": "response.output_item.added", "output_index": output_index, "item": done}
+    return [
+        added,
+        {"type": "response.output_item.done", "output_index": output_index, "item": done},
+    ], done
+
+
+async def test_a_thinking_lanes_reasoning_does_not_unhold_a_preamble() -> None:
+    streamed, merged = await _read(
+        _stream(
+            _reasoning(0),
+            _message(1, "commentary", "Let me look."),
+            _message(2, "final_answer", _ACK),
+        )
+    )
+
+    assert streamed == _ACK
+    assert extract_text_content(merged.content) == _ACK
 
 
 async def test_a_lone_final_answer_streams_as_it_arrives() -> None:
@@ -258,8 +316,8 @@ async def test_every_streamed_chunk_carries_the_id_its_message_ends_with() -> No
     for chunk in chunks[1:]:
         merged = merged + chunk
 
-    assert {chunk.id for chunk in chunks} == {merged.id}
-    assert merged.response_metadata["id"] == "resp_1"
+    assert {chunk.id for chunk in chunks} == {"resp_1"}
+    assert merged.id == merged.response_metadata["id"] == "resp_1"
 
 
 async def test_a_reply_ending_on_a_link_is_said_before_its_message_closes() -> None:

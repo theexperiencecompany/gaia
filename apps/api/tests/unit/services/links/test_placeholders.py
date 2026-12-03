@@ -103,7 +103,13 @@ class TestPlaceholder:
         assert await resolve_link_placeholders(OWNER, text) == (
             f"Open the report {UNAVAILABLE_LINK} or {UNAVAILABLE_LINK}."
         )
-        warned.assert_called()
+        warned.assert_called_once_with(
+            "link placeholder named no live link",
+            user_id=OWNER,
+            token_format="short_id",
+            token_length=len(TOKEN.removeprefix(PLACEHOLDER_PREFIX)),
+            reason="no_live_link",
+        )
 
     @pytest.mark.parametrize(
         "token",

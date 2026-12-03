@@ -193,3 +193,31 @@ async def test_a_tool_that_carries_no_user_words_never_consents(rt: Runtime) -> 
         conversation_id=CONVERSATION,
         stream_id=STREAM,
     )
+
+
+async def test_three_of_the_users_own_words_are_enough_to_consent(rt: Runtime) -> None:
+    await said(rt, "u1", "Stop asking me!")
+    await run_answering(rt, "u1")
+
+    assert await said_this_turn(
+        GRANT_STANDING_PERMISSION_TOOL,
+        {"grant": "stop asking me"},
+        user_id=USER,
+        conversation_id=CONVERSATION,
+        stream_id=STREAM,
+    )
+
+
+async def test_a_call_whose_words_cannot_be_read_gets_its_card(
+    rt: Runtime, gate_seams: GateSeams
+) -> None:
+    await said(rt, "u1", STOP_ASKING)
+    await run_answering(rt, "u1")
+
+    verdict = await gate.decide_tool_call(
+        call(GRANT_STANDING_PERMISSION_TOOL, {"integration": "gmail"})
+    )
+
+    assert verdict is not None
+    assert verdict.additional_kwargs[HIL_STATUS_KWARG] == "pending"
+    gate_seams.ledger.register.assert_awaited_once()

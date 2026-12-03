@@ -293,7 +293,7 @@ async def authenticate_workos_session(
         auth_response = await asyncio.to_thread(session.authenticate)
         new_session = None
         workos_user = None
-        workos_impersonator: WorkOSImpersonator | None = None
+        workos_impersonator: WorkOSImpersonator | None
 
         # Handle authentication result
         if auth_response.authenticated:

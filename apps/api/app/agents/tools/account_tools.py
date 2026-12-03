@@ -374,9 +374,7 @@ async def grant_standing_permission(
     ),
     args_schema=RevokeStandingPermissionArgs,
 )
-async def revoke_standing_permission(
-    config: RunnableConfig, permission_id: str, words: str = ""
-) -> str:
+async def revoke_standing_permission(config: RunnableConfig, permission_id: str, words: str) -> str:
     del words  # read by the approval gate as the user's consent, never by the revoke
     user_id = user_id_from_config(config)
     if not user_id:
