@@ -55,6 +55,7 @@ from app.services.conversation.work_log import (
     logged_status,
     record_approval_decided,
     record_approved_action_ended,
+    stopped_since_decided,
 )
 from app.services.hil.errors import (
     ApprovalRequestForbiddenError,
@@ -384,6 +385,18 @@ def _redeem_refusal(
     return None
 
 
+async def _stopped_refusal(row: ApprovalLedgerDocument) -> RedeemResult | None:
+    """Refuse a ticket whose work the user stopped after approving it: the stop outranks the yes."""
+    if not await stopped_since_decided(row.conversation_id, row.user_id, row.approval_id):
+        return None
+    return RedeemResult(
+        ok=False,
+        approval_id=row.approval_id,
+        action=None,
+        detail="The user stopped this work after approving it; it was not done. Report that and do not redo it.",
+    )
+
+
 async def _stamps_refusal(row: ApprovalLedgerDocument) -> RedeemResult | None:
     """Refuse a call whose gate-read arguments (stamps.py) no longer read as they did when the user was asked."""
     now = await stamped(row.tool_name, dict(row.args), row.user_id, row.conversation_id)
@@ -423,7 +436,11 @@ async def redeem_approved(
     if row.user_id != user_id:
         raise ApprovalRequestForbiddenError()
     decided = await logged_decision(row.conversation_id, row.user_id, approval_id)
-    refused = _redeem_refusal(row, decided, caller) or await _stamps_refusal(row)
+    refused = (
+        _redeem_refusal(row, decided, caller)
+        or await _stopped_refusal(row)
+        or await _stamps_refusal(row)
+    )
     if refused is not None:
         return refused
     claimed = await approval_ledger_repository.claim_executing(approval_id)
@@ -559,7 +576,10 @@ async def _carry_out(
         leased.outcome, leased.feedback = stands.outcome, stands.feedback
     elif leased.outcome is not stands.outcome:
         raise LedgerDriftError(leased.approval_id, stands.outcome)
-    if stands.action is None:
+    # A Stop logged after the decision ended the work it would carry on.
+    if stands.action is None and not await stopped_since_decided(
+        leased.conversation_id, leased.user_id, leased.approval_id
+    ):
         await _hand_off(leased, stands)
     await approval_ledger_repository.finish_delivery(leased.approval_id, since)
 

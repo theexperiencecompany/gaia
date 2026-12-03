@@ -193,17 +193,21 @@ class ExecutorInbox(RedisInbox):
             entries.append(await self.append(str(uuid4()), message))
         return entries
 
-    async def discard(self, entry_ids: set[str]) -> list[str]:
-        """Drop the named entries; return the ids actually removed.
+    async def discard(self, task_ids: set[str]) -> list[str]:
+        """Drop the entries these tasks own, queued as them or continuing them; return the queued task ids removed.
 
-        Entry ids are the task_id the dispatching tool minted, so a user
-        cancelling "that second thing I asked for" reaches work still pending
-        here as well as work already running.
+        An entry's id is the task_id the dispatching tool minted; an approval's decision
+        continues the task that asked it, so it goes with that task too.
         """
-        removed = [entry for entry in await self.read() if entry.id in entry_ids]
+        removed = [
+            entry
+            for entry in await self.read()
+            if entry.id in task_ids or entry.continues in task_ids
+        ]
         for entry in removed:
             await self.retire(entry)
-        return [entry.id for entry in removed]
+        log.set(inbox_continuations_dropped=sum(entry.id not in task_ids for entry in removed))
+        return [entry.id for entry in removed if entry.id in task_ids]
 
 
 def _decode(raw: bytes | memoryview | str) -> InboxEntry | None:

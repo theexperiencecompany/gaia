@@ -23,6 +23,7 @@ from app.models.conversation_log_models import (
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation.log import accept, publish_appended
 from app.services.conversation.ports import ClaimLost, EntryRejected
+from app.services.conversation.reducer import stop_covers
 from app.services.conversation.reply_analytics import capture_unanswered_stop, stopped_waking
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.screen import approval_status
@@ -204,6 +205,17 @@ async def logged_decision(
     decisions = [item.entry for item in logged or () if isinstance(item.entry, ApprovalDecided)]
     acted = [decision for decision in decisions if decision.action is not None]
     return (acted or decisions or [None])[0]
+
+
+async def stopped_since_decided(conversation_id: str, user_id: str, approval_id: str) -> bool:
+    """Return whether a Stop logged after the approval's decision covers it, so the work it would carry on is stopped."""
+    decided = await conversation_log_repository.read_log(
+        conversation_id, user_id=user_id, ids=[decision_entry_id(approval_id)]
+    )
+    if not decided:
+        return False
+    state = await runtime_ports().log.state(conversation_id, user_id)
+    return stop_covers(state.stopped_through, decided[0].seq)
 
 
 async def logged_request(
