@@ -101,6 +101,7 @@ from app.utils.agent_utils import (
     format_subagent_start_event,
 )
 from app.utils.background_tasks import spawn_background_task
+from app.utils.sites import host_of, registrable_domain
 from app.utils.tool_events import normalize_custom_event
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
@@ -268,6 +269,8 @@ class ProgressEmitter:
         self.session_id: str | None = None  # pragma: no mutate
         #: The result card the run ended on, once it emitted one.
         self.result: BrowserResultSnapshot | None = None
+        #: The registrable domain of the page the run last handed to the user on.
+        self.handoff_domain: str | None = None
 
     async def note(self, text: str) -> None:
         """Show one plain line to the user on the run's session card; before a session opens there is no card to show it on."""
@@ -375,7 +378,7 @@ async def _run_handoff(
     req: HandoffRequest,
     session: BrowserHostSession,
     *,
-    emit: Callable[[BrowserCardSnapshot], Awaitable[None]],
+    emitter: ProgressEmitter,
     request: BrowserJobRequest,
 ) -> HandoffOutcome:
     """Pause the run and hand the user a live view to complete the step themselves.
@@ -385,12 +388,29 @@ async def _run_handoff(
     the browser) resumes the loop.
     """
     handoff_id = uuid.uuid4().hex
+    emit = emitter.emit
+    try:
+        page = await _page_url(session)
+    except BrowserSessionGone:
+        return HandoffOutcome(status=HandoffStatus.FAILED, cause=EngineFailure.SESSION_GONE)
+    except BrowserUnavailableError as exc:
+        # The handoff goes on, held on the site the run opened on.
+        log.warning(
+            f"{LogTag.BROWSER} Could not read the page a handoff is on",
+            error_type=type(exc).__name__,
+            browser={"session_id": session.session_id, "operation": "handoff_page"},
+        )
+        # "" names no host either, exactly as None does.
+        page = None  # pragma: no mutate
+    # Where the run waits on the user: an unattended run there is held back until they answer.
+    # An unreadable page falls back to the site the run opened on, and never erases what an
+    # earlier handoff named.
+    host = host_of(page) or session.start_domain
+    if host and (domain := registrable_domain(host)):
+        emitter.handoff_domain = domain
     if req.category == SensitiveCategory.CREDENTIALS:
         # Asked to sign in again here, so an earlier "done" did not leave a login to save.
-        try:
-            session.forget_login(await _page_url(session))
-        except BrowserSessionGone:
-            return HandoffOutcome(status=HandoffStatus.FAILED, cause=EngineFailure.SESSION_GONE)
+        session.forget_login(page)
     await create_pending_handoff(
         handoff_id,
         NewHandoff(
@@ -521,6 +541,8 @@ async def persist_run_outcome(
             task=request.task,
             session_id=run.session_id,
             source=request.conversation_source.value if request.conversation_source else "",
+            failure=run.failure,
+            handoff_domain=emitter.handoff_domain,
         ),
         result,
         actions=run.actions,
@@ -701,7 +723,7 @@ async def _run_job(
                 callbacks=BrowserRunnerCallbacks(
                     ledger=ledger,
                     emit=emitter.emit,
-                    request_handoff=partial(_run_handoff, emit=emitter.emit, request=request),
+                    request_handoff=partial(_run_handoff, emitter=emitter, request=request),
                     # Only a run the host put on Obscura has anywhere to move to.
                     open_fallback_session=(
                         partial(

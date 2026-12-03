@@ -6,7 +6,6 @@ from urllib.parse import urlsplit
 
 from starlette.requests import HTTPConnection
 from starlette.responses import Response
-import tldextract
 from workos import AsyncWorkOSClient
 
 from app.config.settings import settings
@@ -23,6 +22,7 @@ from app.models.user_models import (
     UserDocument,
 )
 from app.utils.errors import AppError
+from app.utils.sites import registrable_domain
 from shared.py.wide_events import log
 
 
@@ -38,12 +38,6 @@ _SESSION_COOKIE_FLAGS = _SessionCookieFlags(path="/", httponly=True, samesite="l
 # The hint carries no secret, so Starlette's default flags (Path=/, SameSite=Lax, not
 # HttpOnly: the web app's JavaScript reads it) are its flags.
 _SESSION_HINT_VALUE = "1"
-
-# Bundled Public Suffix List snapshot, private section included (github.io is a suffix
-# to browsers): never fetched at runtime, so the answer is fixed per release.
-_PUBLIC_SUFFIXES = tldextract.TLDExtract(
-    suffix_list_urls=(), cache_dir=None, include_psl_private_domains=True
-)
 
 
 def set_session_cookie(
@@ -98,8 +92,8 @@ def session_hint_cookie_domain(api_url: str, frontend_url: str) -> str | None:
     web_host = urlsplit(frontend_url).hostname
     if not api_host or not web_host or api_host == web_host:
         return None
-    site = _PUBLIC_SUFFIXES(api_host).top_domain_under_public_suffix
-    if not site or site != _PUBLIC_SUFFIXES(web_host).top_domain_under_public_suffix:
+    site = registrable_domain(api_host)
+    if not site or site != registrable_domain(web_host):
         return None
     return f".{site}"
 
