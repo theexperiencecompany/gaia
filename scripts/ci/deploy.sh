@@ -64,7 +64,9 @@
 #           BOTS_AFFECTED, GITHUB_OUTPUT.
 #   stack   GAIA_IMAGE_TAG / GAIA_BOTS_IMAGE_TAG / GAIA_GRAFANA_IMAGE_TAG pin
 #           the images; empty falls through to the compose file's
-#           ${VAR:-latest} defaults. Needs the `prod` docker context.
+#           ${VAR:-latest} defaults. Needs the `prod` docker context. Dies
+#           before `docker stack deploy` when a rendered image is not in the
+#           registry.
 #   verify  as `stack`, minus the write.
 #   smoke   PROD_ORIGIN, PROD_WEB_ORIGIN; GITHUB_OUTPUT, GITHUB_STEP_SUMMARY.
 #           No secrets: every read is anonymous.
@@ -206,6 +208,18 @@ cmd_plan() {
   echo "  docker-release result: $DOCKER_RELEASE_RESULT (images_published=$BACKEND_IMAGES_PUBLISHED)"
 }
 
+# _stack_images_exist <rendered stack> — every image the stack names is in the
+# registry, or die naming each missing ref before any service is touched.
+_stack_images_exist() {
+  local images image missing=""
+  images=$(yq '.services[].image' <<< "$1" | sort -u) || ci_die "deploy stack: cannot read the images from the rendered stack"
+  while IFS= read -r image; do
+    [[ -n "$image" ]] || continue
+    docker manifest inspect "$image" > /dev/null 2>&1 || missing+="  $image"$'\n'
+  done <<< "$images"
+  [[ -z "$missing" ]] || ci_die "deploy stack: images missing from the registry, nothing was rolled out:"$'\n'"${missing%$'\n'}"
+}
+
 _cmd_swarm_stack() {
 
   local MODE="$1"
@@ -223,6 +237,7 @@ _cmd_swarm_stack() {
 
   case "$MODE" in
     deploy)
+      _stack_images_exist "$(docker --context prod stack config -c "$STACK_FILE")"
       docker --context prod stack deploy \
         --with-registry-auth \
         -c "$STACK_FILE" \
@@ -453,7 +468,7 @@ cmd_retag() {
 
   is_deployed_repo() {
     local name
-    for name in "${APPS_IMAGE_REPOS[@]}" "${BOTS_IMAGE_REPOS[@]}" "$GRAFANA_IMAGE_REPO"; do
+    for name in "${APPS_IMAGE_REPOS[@]}" "$FORTRESS_IMAGE_REPO" "${BOTS_IMAGE_REPOS[@]}" "$GRAFANA_IMAGE_REPO"; do
       [[ "$1" == "$GHCR_NAMESPACE/$name" ]] && return 0
     done
     return 1
@@ -470,7 +485,7 @@ cmd_retag() {
     from-env)
       retagged=false
       if [[ -n "${APPS_IMAGE_TAG:-}" ]]; then
-        for repo in "${APPS_IMAGE_REPOS[@]}"; do
+        for repo in "${APPS_IMAGE_REPOS[@]}" "$FORTRESS_IMAGE_REPO"; do
           retag "$GHCR_NAMESPACE/$repo:$APPS_IMAGE_TAG"
         done
         retagged=true
