@@ -109,11 +109,11 @@ def native(monkeypatch: pytest.MonkeyPatch, fake_redis: fakeredis.aioredis.FakeR
     async def open_page(browser: NativeBrowser, opening: Navigate) -> list[str]:
         return await run_steps(browser, [opening])
 
-    async def click_approved(browser: NativeBrowser, approval: SubmitApproval) -> str:
+    async def click_approved(browser: NativeBrowser, approval: SubmitApproval) -> list[str]:
         mine(browser)
         await approved_index(browser, approval)
         seen.clicked.append(approval)
-        return seen.step_lines[0]
+        return seen.step_lines[:1]
 
     async def take_snapshot(browser: NativeBrowser) -> str:
         mine(browser)

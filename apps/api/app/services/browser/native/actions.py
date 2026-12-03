@@ -9,6 +9,7 @@ its own step card.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -301,8 +302,18 @@ async def _stop_after(
     return PAGE_CHANGED_STOP.format(count=remaining) if remaining else None
 
 
+#: Why a step does not run, said for the executor; None when it may.
+_Refusal = Callable[[NativeBrowser, BrowserStep, PageElement | None], Awaitable[str | None]]
+
+
 async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[str]:
     """Run steps in order until one fails, the page changes, or one is final or the user's own; say what each did."""
+    return await _run_sequence(browser, steps, _refusal)
+
+
+async def _run_sequence(
+    browser: NativeBrowser, steps: list[BrowserStep], refusal: _Refusal
+) -> list[str]:
     if (circling := _already_circling(browser)) is not None:
         return [circling]
     lines: list[str] = []
@@ -313,7 +324,7 @@ async def run_steps(browser: NativeBrowser, steps: list[BrowserStep]) -> list[st
         except _Unrunnable as unrunnable:
             lines.append(f"{position}. {unrunnable}")
             break
-        if (refused := await _refusal(browser, step, element)) is not None:
+        if (refused := await refusal(browser, step, element)) is not None:
             lines.append(f"{position}. {refused}")
             break
         before = await browser.driver.page_state()
@@ -386,12 +397,13 @@ def _not_reached(browser: NativeBrowser, url: str, missed: str) -> list[str]:
     return [said]
 
 
-async def click_approved(browser: NativeBrowser, approval: SubmitApproval) -> str:
-    """Click the final element the user approved, once the live page still shows it; raise ApprovalNoLongerHolds otherwise."""
+async def click_approved(browser: NativeBrowser, approval: SubmitApproval) -> list[str]:
+    """Click the final element the user approved, once the live page still shows it; raise ApprovalNoLongerHolds otherwise.
+
+    An approval covers what the click commits, never a step that is the user's alone.
+    """
     index = await approved_index(browser, approval)
-    step = Click(action="click", index=index)
-    performed = await _perform(browser, step, await _target(browser, step))
-    return f"1. {performed.line}"
+    return await _run_sequence(browser, [Click(action="click", index=index)], _users_own)
 
 
 def guessed_lines(browser: NativeBrowser) -> list[str]:

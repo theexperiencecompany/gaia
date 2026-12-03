@@ -3,10 +3,12 @@ from dataclasses import dataclass
 import pytest
 
 from app.constants.browser_native import (
+    GOING_IN_CIRCLES,
     GUESSED_VALUES_HEADER,
     IRREVERSIBLE_REFUSED,
     NO_SNAPSHOT_YET,
     PAGE_CHANGED_STOP,
+    PAGE_STATE_REVISITS,
     UNKNOWN_ELEMENT,
 )
 from app.schemas.browser import BrowserAction, BrowserSecret
@@ -118,11 +120,51 @@ async def test_an_approved_final_click_runs(shown: list[_Shown]) -> None:
     browser = native_browser(driver)
     browser.snapshotted = True
     approval = SubmitApproval(index=3, label="Pay $20", site="shop.test")
-    lines = [await click_approved(browser, approval)]
+    lines = await click_approved(browser, approval)
     assert driver.acted == [("click", {"index": 3}, None)]
     assert lines == [
         f"1. {caption([BrowserAction(name='click', inputs={'index': 3}, target='Pay $20')], Tense.PAST)}"
     ]
+
+
+_ROBOT_BOX = element(input_type="checkbox").model_copy(
+    update={"label": "I'm not a robot", "toggle_texts": ("I'm not a robot",)}
+)
+_PROCEED_UNSAFE = element("Proceed to shop.test (unsafe)", tag="a", input_type="").model_copy(
+    update={"document_url": "chrome-error://chromewebdata/", "error_code": "NET::ERR_CERT_INVALID"}
+)
+
+
+@pytest.mark.parametrize(
+    ("approved", "said"),
+    [(_ROBOT_BOX, "human check"), (_PROCEED_UNSAFE, "security warning")],
+)
+async def test_an_approved_click_on_the_users_own_step_is_never_clicked(
+    approved: PageElement, said: str, shown: list[_Shown]
+) -> None:
+    driver = FakeDriver({3: approved})
+    browser = native_browser(driver)
+    browser.snapshotted = True
+    approval = SubmitApproval(index=3, label=approved.label, site="shop.test")
+
+    lines = await click_approved(browser, approval)
+
+    assert driver.acted == []
+    assert said in lines[0]
+
+
+async def test_an_approved_click_that_leaves_the_page_where_it_was_goes_in_circles() -> None:
+    driver = FakeDriver({3: element("Next", tag="button", input_type="submit")})
+    browser = native_browser(driver)
+    browser.snapshotted = True
+    approval = SubmitApproval(index=3, label="Next", site="shop.test")
+
+    said = [await click_approved(browser, approval) for _ in range(PAGE_STATE_REVISITS + 1)]
+
+    circling = GOING_IN_CIRCLES.format(page=browser.record.task, count=PAGE_STATE_REVISITS)
+    assert said[PAGE_STATE_REVISITS - 1][-1] == circling
+    assert said[-1] == [circling]
+    assert len(driver.acted) == PAGE_STATE_REVISITS
 
 
 async def test_a_step_shows_its_card_with_its_page_and_photo(shown: list[_Shown]) -> None:

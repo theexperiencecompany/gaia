@@ -306,6 +306,18 @@ class TestWithhold:
 
         await _withhold(seams, {"id": "a7", "kind": "fill", "label": "Pay $20", "node": 7}, "20")
 
+    async def test_a_code_the_user_never_gave_is_withheld_though_it_presses_no_key(
+        self, seams: _Seams
+    ) -> None:
+        driver = FakeDriver()
+        driver.jev_targets[5] = element("Code").model_copy(update={"autocomplete": "one-time-code"})
+        await jev.fill(native_browser(driver), "verify", "verified")
+
+        with pytest.raises(FinalStepWithheld, match="user's own step"):
+            await _withhold(
+                seams, {"id": "a5", "kind": "fill", "label": "Code", "node": 5}, "482913"
+            )
+
 
 class TestBurstContext:
     async def test_a_stop_of_the_owners_run_stops_the_burst(

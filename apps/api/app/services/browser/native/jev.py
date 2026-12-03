@@ -49,7 +49,7 @@ async def _target(browser: NativeBrowser, action: PageAction) -> PageElement | N
 def _withhold(browser: NativeBrowser) -> WithholdFn:
     async def withhold(action: PageAction, text: str | None) -> None:
         gestures = _gestures(action, text)
-        target = await _target(browser, action) if gestures else None
+        target = await _target(browser, action)
         typed = typed_value(browser, text, guessed=False) if text is not None else None
         if target is not None and (why := user_only_step(target, typed)) is not None:
             raise FinalStepWithheld(f'"{action["label"]}" is the user\'s own step ({why.value})')

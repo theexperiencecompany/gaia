@@ -174,11 +174,11 @@ async def browser_submit(
     approval = SubmitApproval(index=index, label=label, site=site)
     async with _driving(config) as browser:
         try:
-            clicked = await click_approved(browser, approval)
+            lines = await click_approved(browser, approval)
         except ApprovalNoLongerHolds as left:
             return str(left)
         snapshot = await take_snapshot(browser)
-    return _answer([clicked], browser, snapshot)
+    return _answer(lines, browser, snapshot)
 
 
 @tool(NativeBrowserTool.FILL)
