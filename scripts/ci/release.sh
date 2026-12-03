@@ -130,13 +130,15 @@ cmd_resolve_image_tags() {
   esac
 
   # A sticky-disk runner (Blacksmith) keeps earlier runs' images, so only a tag
-  # whose sha part names this run's commit belongs to it. That is GITHUB_SHA,
-  # never HEAD: nx release commits its changelog, moving HEAD past the tagged commit.
+  # naming a commit of this run belongs to it: GITHUB_SHA, or a changelog commit
+  # an earlier group's nx release made on top of it (the next group tags that one).
   : "${GITHUB_SHA:?GITHUB_SHA is required}"
+  local run_shas
+  run_shas="$(git rev-list HEAD "^$GITHUB_SHA")"$'\n'"$GITHUB_SHA"
   this_commits_tags() {
     local t
     while read -r t; do
-      [[ "$GITHUB_SHA" == "${t##*[.-]}"* ]] && echo "$t"
+      grep -q "^${t##*[.-]}" <<< "$run_shas" && echo "$t"
     done
   }
 
