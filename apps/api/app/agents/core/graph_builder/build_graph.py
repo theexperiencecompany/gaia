@@ -96,9 +96,10 @@ EXECUTOR_INITIAL_TOOL_IDS = [
     "update_skill",
     "get_user_instructions",
     "update_user_instructions",
-    # Bound, not retrieved: fetching them cost two retrieve_tools rounds
-    # and two model calls (about 8s) before the browser even started.
-    *NativeBrowserTool,
+    # Bound, not retrieved: fetching it cost two retrieve_tools rounds and two model
+    # calls (about 8s) before the browser even started. The tools that drive an open
+    # browser are bound by its first page (BrowserSnapshotMiddleware), not before.
+    NativeBrowserTool.OPEN,
     # Bound, not retrieved: the browser tools tell the executor to look the user's details up
     # before guessing a field, and retrieving it first cost two retrieve_tools rounds a form.
     "search_memory",

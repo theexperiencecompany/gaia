@@ -5,7 +5,9 @@ graph's own EXECUTOR_BOUND_TOOL_IDS, executor_tool_dict and middleware tools,
 grouped by tool-registry category). With --thread it also reads an executor
 thread from the checkpointer and counts the context block, the history and the
 page snapshots in it as the model receives them, plus the tools that thread had
-bound by retrieval or by a tool's own binding.
+bound by retrieval or by a tool's own binding. Each tool result is replayed
+through BrowserSnapshotMiddleware first, so a thread recorded before that
+middleware wrote the thread reads as one written by it today.
 
 Tokens are counted with LangChain's count_tokens_approximately (about 4 chars a
 token), the counter the summarization middleware itself uses, so the figures are
@@ -27,6 +29,8 @@ from langchain_core.messages import AnyMessage, SystemMessage, ToolMessage
 from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.graph import StateGraph
+from langgraph.prebuilt.tool_node import ToolCallRequest
+from langgraph.types import Command
 
 from app.agents.context.slots import PromptSlot, slot_of
 from app.agents.core.graph_builder.build_graph import (
@@ -35,7 +39,8 @@ from app.agents.core.graph_builder.build_graph import (
     executor_tool_dict,
 )
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
-from app.agents.middleware.browser_snapshots import trim_snapshots
+from app.agents.middleware import BigtoolToolRuntime
+from app.agents.middleware.browser_snapshots import BrowserSnapshotMiddleware
 from app.agents.tools.core.registry import UNKNOWN_TOOL_CATEGORY, ToolRegistry
 from app.agents.tools.core.retrieval import get_retrieve_tools_function
 from app.config.settings import settings
@@ -108,6 +113,38 @@ async def _thread_messages(thread_id: str) -> tuple[list[AnyMessage], list[str]]
     return list(snapshot.values["messages"]), list(snapshot.values.get("selected_tool_ids", []))
 
 
+async def _replayed(
+    messages: list[AnyMessage], selected: list[str]
+) -> tuple[list[AnyMessage], list[str]]:
+    """Run each tool result back through BrowserSnapshotMiddleware, applying its thread writes by id."""
+    middleware = BrowserSnapshotMiddleware()
+    thread: list[AnyMessage] = []
+    bound = list(selected)
+    for message in messages:
+        if not isinstance(message, ToolMessage):
+            thread.append(message)
+            continue
+
+        async def ran(_: ToolCallRequest, result: ToolMessage = message) -> ToolMessage:
+            return result
+
+        request = ToolCallRequest(
+            tool_call={"id": message.tool_call_id, "name": str(message.name), "args": {}},
+            tool=None,
+            state={"messages": list(thread), "selected_tool_ids": list(bound)},
+            runtime=BigtoolToolRuntime.from_graph_context({"configurable": {}}),
+        )
+        answer = await middleware.awrap_tool_call(request, ran)
+        if not isinstance(answer, Command) or not isinstance(answer.update, dict):
+            thread.append(message)
+            continue
+        written = {m.id: m for m in answer.update["messages"]}
+        thread = [written.pop(m.id, m) for m in thread]
+        thread.extend(written.values())
+        bound += [i for i in answer.update.get("selected_tool_ids", []) if i not in bound]
+    return thread, bound
+
+
 def _print_rows(rows: list[tuple[str, int]]) -> None:
     width = max(len(name) for name, _ in rows)
     for name, tokens in rows:
@@ -119,6 +156,7 @@ async def main(thread_id: str | None) -> None:
     registry = ToolRegistry()
     registry.setup()
     messages, selected = await _thread_messages(thread_id) if thread_id else ([], [])
+    messages, selected = await _replayed(messages, selected)
 
     rows: list[tuple[str, int]] = [
         ("system prompt", _text_tokens(str(create_system_message(agent_type="executor").content)))
@@ -131,7 +169,7 @@ async def main(thread_id: str | None) -> None:
         for group, tools in sorted(groups.items(), key=lambda item: -_tool_tokens(item[1]))
     )
     if messages:
-        thread = [m for m in trim_snapshots(messages) if slot_of(m) is not PromptSlot.STATIC]
+        thread = [m for m in messages if slot_of(m) is not PromptSlot.STATIC]
         context = [m for m in thread if slot_of(m) in _CONTEXT_SLOTS]
         history = [m for m in thread if slot_of(m) not in _CONTEXT_SLOTS]
         snapshot_tokens = sum(_snapshot_chars(m) for m in history) // 4
