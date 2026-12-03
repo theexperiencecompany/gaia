@@ -27,7 +27,7 @@ from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
-from app.constants.general import COMMS_AGENT_NAME
+from app.constants.general import COMMS_AGENT_NAME, RESUME_SUBAGENT_TOOL_NAME
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
     DEFAULT_MAX_TOKENS,
@@ -50,7 +50,7 @@ from shared.py.wide_events import log
 # Coding tools' outputs are already capped by the bash output limiter, read
 # tool pagination, and query_json/grep, so compaction should leave them alone.
 CODING_TOOL_NAMES = {"bash", "read", "write", "edit", "query_json", "grep"}
-SPAWN_SUBAGENT_TOOL = {"spawn_subagent"}
+SPAWN_SUBAGENT_TOOL = {"spawn_subagent", RESUME_SUBAGENT_TOOL_NAME}
 
 # Gmail fetches spill to a mineable JSONL file once they carry more messages than
 # this, however few chars they are, so a metadata-only scan stays out of context.

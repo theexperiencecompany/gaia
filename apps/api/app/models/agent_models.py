@@ -8,6 +8,7 @@ from langchain.agents.middleware.types import AgentMiddleware, ToolCallRequest
 from langchain_core.runnables import RunnableConfig
 from langgraph.config import get_config, get_stream_writer
 from langgraph.types import StreamWriter
+from pydantic import BaseModel
 
 from app.constants.agents import AgentTag
 
@@ -255,6 +256,19 @@ class RunningSubagent:
     # Defaulted so a record written before these fields existed still decodes.
     stream_id: str | None = None
     dispatched_by: str | None = None
+
+
+class UnfinishedSubagent(BaseModel):
+    """A subagent that ended with its work unfinished: what rebuilds it on its own thread.
+
+    tool_call_id is the spawn call that started it, which names its thread and its row.
+    """
+
+    subagent_id: str
+    tool_call_id: str
+    task: str
+    context: str = ""
+    inherited_tool_names: tuple[str, ...] = ()
 
 
 # What survives a queue hop. AgentConfigurable IS the allowlist; the

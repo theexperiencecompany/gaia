@@ -57,6 +57,7 @@ from app.models.agent_config import AgentConfigurable
 from app.models.mcp_config import MCPConfig, SubAgentConfig
 from app.models.subagent_models import Subagent
 from app.override.langgraph_bigtool.utils import NUDGE_CONTINUE_NODE
+from shared.py.analytics.catalog.agents import StallSignal
 from tests._harness.context_chain import slots_of
 
 # ---------------------------------------------------------------------------
@@ -2254,7 +2255,13 @@ class TestSegments:
         assert outcome.stalled is True
         assert outcome.text == wrap_agent_payload(
             AgentTag.RUN_STALLED,
-            RUN_STALLED_NOTICE.format(name="The test_agent run", segments=2, report="report"),
+            RUN_STALLED_NOTICE.format(
+                name="The test_agent run",
+                segments=2,
+                signal=StallSignal.NO_NEW_STATE,
+                open_items="none",
+                report="report",
+            ),
         )
 
     async def test_progress_between_stuck_segments_restarts_the_count(self) -> None:

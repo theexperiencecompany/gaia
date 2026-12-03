@@ -18,6 +18,7 @@ from enum import StrEnum
 import re
 
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
+from app.constants.general import RESUME_SUBAGENT_TOOL_NAME
 
 
 class AgentTag(StrEnum):
@@ -41,6 +42,8 @@ class AgentTag(StrEnum):
     SUBAGENT_CANCELLED = "subagent_cancelled"
     #: A worker run that stopped making progress, told in its returned result.
     RUN_STALLED = "run_stalled"
+    #: Why the executor may not end yet, told to it when it tries to.
+    FINISH_GATE = "finish_gate"
     #: What the chat's browser task is doing, told to comms each turn it can act on it.
     BROWSER_TASK = "browser_task"
     #: A background browser job's ending, told to the run that owns the conversation.
@@ -97,6 +100,7 @@ PLAYBOOK_UNPICKABLE_TOOLS = frozenset(
         "call_executor",
         "cancel_executor",
         "spawn_subagent",
+        RESUME_SUBAGENT_TOOL_NAME,
         "retrieve_tools",
         ACTIVATE_INTEGRATION_TOOL_NAME,
     }
@@ -110,6 +114,7 @@ EXECUTOR_SPAWN_EXCLUDED_TOOLS = frozenset(
         "list_running_subagents",
         "message_subagent",
         "cancel_subagent",
+        RESUME_SUBAGENT_TOOL_NAME,
         "update_user_instructions",
     }
 )
@@ -216,9 +221,10 @@ NO_ANSWER_NOTICE = (
 
 #: What a delegator reads when a worker run stopped making progress: blocked, with its report.
 RUN_STALLED_NOTICE = (
-    "outcome: blocked\nreason: no_progress\n"
+    "outcome: blocked\nreason: no_progress\nsignal: {signal}\n"
     "{name} stopped after {segments} segments without progress, repeating work it had "
-    "already done. Its report on what it finished and what is left:\n{report}"
+    "already done. Open work-list items: {open_items}.\n"
+    "Its report on what it finished and what is left:\n{report}"
 )
 
 #: The tag both playbook briefs open with. The executor's graph loop reads it

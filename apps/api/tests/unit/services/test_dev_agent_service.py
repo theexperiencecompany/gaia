@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.agents.core.subagents.subagent_runner import SubagentOutcome
+from app.agents.core.subagents.subagent_runner import RunStall, SubagentOutcome
 from app.agents.llm.lane import AgentRole, dev_option_for
 from app.config.settings import settings
 from app.constants.llm import DEV_MODEL_OPTIONS
@@ -24,6 +24,7 @@ from app.services.dev_agent_service import (
     run_executor_direct,
 )
 from app.utils.errors import AppError
+from shared.py.analytics.catalog.agents import StallSignal
 
 MODULE = "app.services.dev_agent_service"
 
@@ -190,7 +191,9 @@ class TestRunExecutorDirect:
 
     async def test_a_stalled_run_is_reported_as_not_converged(self) -> None:
         ctx = SimpleNamespace(agent_name="executor_agent", configurable={"thread_id": "exec-t"})
-        stalled = SubagentOutcome("<run_stalled>report</run_stalled>", stalled=True)
+        stalled = SubagentOutcome(
+            "<run_stalled>report</run_stalled>", stall=RunStall(StallSignal.NO_NEW_STATE, 2)
+        )
         with _direct_run("prepare_executor_execution", (ctx, None), stalled):
             response = await run_executor_direct("dev@gaia.local", "do it", "conv-1")
 

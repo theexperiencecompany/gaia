@@ -16,23 +16,27 @@ from unittest.mock import patch
 
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain.tools import ToolRuntime
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.types import Command
 import pytest
 
+from app.agents.core.run_progress import call_key, stuck_cycle, turn_signature
 from app.agents.middleware.loop_guard import _UNKNOWN_RUN, LoopGuardMiddleware, _RunCounters
 from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.llm import (
     LOOP_GUARD_PROGRESS_KWARG,
+    LOOP_GUARD_SIGNAL_KWARG,
     LOOP_GUARD_STOP_IDENTICAL,
     LOOP_GUARD_STOP_REPEAT,
     LOOP_GUARD_STOP_SAME_TOOL,
     LOOP_GUARD_WARN_IDENTICAL,
     LOOP_GUARD_WARN_REPEAT,
+    LOOP_GUARD_WARN_SAME_RESULT,
     LOOP_GUARD_WARN_SAME_TOOL,
 )
 from app.constants.log_tags import LogTag
 from app.models.agent_models import runtime_configurable
+from shared.py.analytics.catalog.agents import StallSignal
 from shared.py.wide_events import log
 
 
@@ -304,9 +308,9 @@ async def test_hard_stop_leaves_a_healthy_tool_alone() -> None:
     # to catch, and is covered separately.
     for i in range(LOOP_GUARD_STOP_SAME_TOOL + 5):
         result = await _wrap(
-            mw, _request(execution_mode="background", args={"q": str(i)}), _succeeding()
+            mw, _request(execution_mode="background", args={"q": str(i)}), _succeeding(f"ok {i}")
         )
-        assert result.content == "ok"
+        assert result.content == f"ok {i}"
 
 
 async def test_hard_stop_keeps_blocking_while_the_model_retries() -> None:
@@ -454,19 +458,19 @@ async def test_attribute_style_tool_call_is_read_correctly() -> None:
 
 
 def test_argument_key_ignores_key_ordering() -> None:
-    key = LoopGuardMiddleware._args_key
+    key = call_key
     assert key({"a": 1, "b": 2}) == key({"b": 2, "a": 1})
 
 
 def test_argument_key_separates_different_arguments() -> None:
-    key = LoopGuardMiddleware._args_key
+    key = call_key
     assert key({"q": "a"}) != key({"q": "b"})
 
 
 def test_argument_key_survives_unserializable_arguments() -> None:
     circular: dict[str, Any] = {}
     circular["self"] = circular  # json.dumps raises ValueError on this
-    assert LoopGuardMiddleware._args_key(circular)
+    assert call_key(circular)
 
 
 async def test_differently_ordered_arguments_extend_the_same_streak() -> None:
@@ -566,7 +570,7 @@ async def test_identical_successful_calls_are_warned_at_the_repeat_threshold() -
 async def test_different_arguments_never_trip_the_repeat_warning() -> None:
     mw = LoopGuardMiddleware()
     for i in range(LOOP_GUARD_WARN_REPEAT + 2):
-        result = await _wrap(mw, _request(args={"q": str(i)}), _succeeding())
+        result = await _wrap(mw, _request(args={"q": str(i)}), _succeeding(f"ok {i}"))
         assert "[Loop guard:" not in result.content
 
 
@@ -826,3 +830,78 @@ async def test_a_command_wrapped_result_is_stamped_as_progress() -> None:
     await mw.awrap_tool_call(_request(name="spawn_subagent"), handler)
 
     assert message.additional_kwargs == {LOOP_GUARD_PROGRESS_KWARG: True}
+
+
+# --- stuck signals: what a stalled run reports it was stuck on ---------------- #
+
+
+async def test_paging_that_returns_an_old_result_is_warned_and_signalled_same_result() -> None:
+    mw = LoopGuardMiddleware()
+    pages = [
+        await _wrap(mw, _request(args={"page": page}), _succeeding("no more results"))
+        for page in range(LOOP_GUARD_WARN_SAME_RESULT)
+    ]
+
+    assert [LOOP_GUARD_SIGNAL_KWARG in p.additional_kwargs for p in pages] == [
+        *([False] * (LOOP_GUARD_WARN_SAME_RESULT - 1)),
+        True,
+    ]
+    assert pages[-1].additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.SAME_RESULT
+    assert f"same result {LOOP_GUARD_WARN_SAME_RESULT} times" in pages[-1].content
+
+
+async def test_a_repeated_call_is_signalled_identical_repeat() -> None:
+    mw = LoopGuardMiddleware()
+    results = [await _wrap(mw, _request(), _succeeding()) for _ in range(LOOP_GUARD_STOP_REPEAT)]
+
+    assert (
+        results[LOOP_GUARD_WARN_REPEAT - 2].additional_kwargs.get(LOOP_GUARD_SIGNAL_KWARG) is None
+    )
+    for result in (results[LOOP_GUARD_WARN_REPEAT - 1], results[-1]):
+        assert result.additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.IDENTICAL_REPEAT
+
+
+async def test_failures_are_signalled_by_how_they_repeat() -> None:
+    mw = LoopGuardMiddleware()
+    identical = await _run(mw, LOOP_GUARD_WARN_IDENTICAL)
+    spread = [
+        await _wrap(mw, _request(name="lookup", args={"q": str(i)}), _failing(name="lookup"))
+        for i in range(LOOP_GUARD_WARN_SAME_TOOL)
+    ]
+
+    assert identical[-1].additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.IDENTICAL_FAILURE
+    assert spread[-1].additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.SAME_TOOL_FAILURE
+
+
+def _turn(*calls: tuple[str, dict[str, Any]]) -> AIMessage:
+    return AIMessage(
+        content="",
+        tool_calls=[{"name": n, "args": a, "id": f"c{i}"} for i, (n, a) in enumerate(calls)],
+    )
+
+
+def test_a_turn_is_named_by_its_calls_not_their_ids_or_order() -> None:
+    first = _turn(("read", {"page": 1}), ("send", {"to": "a"}))
+    reordered = AIMessage(content="", tool_calls=list(reversed(first.tool_calls)))
+
+    assert turn_signature(first) == turn_signature(reordered)
+    assert turn_signature(first) != turn_signature(_turn(("read", {"page": 2})))
+    assert turn_signature(AIMessage(content="done")) == turn_signature(AIMessage(content="again"))
+
+
+@pytest.mark.parametrize(
+    ("turns", "signal"),
+    [
+        pytest.param("AAA", StallSignal.IDENTICAL_REPEAT, id="one-turn-three-times"),
+        pytest.param("ABABAB", StallSignal.OSCILLATION, id="period-two"),
+        pytest.param("xABCABCABC", StallSignal.OSCILLATION, id="period-three-after-progress"),
+        pytest.param("AA", None, id="two-is-not-yet-a-loop"),
+        pytest.param("ABABA", None, id="period-two-not-yet-thrice"),
+        pytest.param("ABCDABCDABCD", None, id="period-four-is-work"),
+        pytest.param("ABCDEF", None, id="all-new"),
+    ],
+)
+def test_the_latest_turns_are_stuck_only_in_a_short_cycle_seen_three_times(
+    turns: str, signal: StallSignal | None
+) -> None:
+    assert stuck_cycle(list(turns)) is signal

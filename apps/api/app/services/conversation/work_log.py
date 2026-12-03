@@ -26,6 +26,7 @@ from app.services.conversation.reply_analytics import capture_unanswered_stop, s
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.screen import approval_status
 from app.services.conversation.work_artifacts import reconcile_artifacts
+from shared.py.analytics.catalog.agents import StallSignal
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, ApprovalStatus
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 from shared.py.wide_events import log
@@ -85,6 +86,7 @@ class WorkReport:
     image: ImageData | None = None
     awaits_decision: bool = False
     blocked: bool = False
+    stalled_signal: StallSignal | None = None
 
 
 async def record_work_finished(
@@ -114,6 +116,7 @@ async def record_work_finished(
         continued_by_decision=continued_by_decision,
         awaits_decision=report.awaits_decision,
         blocked=report.blocked,
+        stalled_signal=report.stalled_signal,
     )
     await accept(runtime_ports(), conversation_id, user_id, entry)
 

@@ -50,14 +50,16 @@ from app.agents.core.background.session import (
     teardown_session,
 )
 from app.agents.core.background.session_writer import make_session_writer
-from app.agents.core.outcome_review import NOT_REVIEWED, OutcomeReview, review_run
+from app.agents.core.outcome_review import NOT_REVIEWED, OutcomeReview, review_state
 from app.agents.core.subagents.subagent_runner import (
+    RunStall,
     SubagentExecutionContext,
     execute_subagent_stream,
     prepare_executor_execution,
     thread_messages,
+    thread_state,
 )
-from app.agents.prompts.comms_prompts import outcome_delivery_note
+from app.agents.prompts.comms_prompts import outcome_delivery_note, stall_delivery_note
 from app.constants.agents import NON_WAKING_TAGS, AgentTag, OutcomeState
 from app.constants.conversation import WORK_INTERRUPTED_REPORT, WORK_STOPPED_REPORT
 from app.constants.executor import (
@@ -77,7 +79,7 @@ from app.models.agent_models import (
 from app.models.conversation_frame_models import ToolDataEvent
 from app.models.conversation_log_models import WorkOutcome
 from app.models.user_models import AuthenticatedUser
-from app.services.analytics_service import agent_run_lifecycle
+from app.services.analytics_service import agent_run_lifecycle, capture
 from app.services.browser.job_stop import stop_browser_job
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.tool_cards import fold_cards
@@ -99,7 +101,8 @@ from app.services.latency_metrics import (
 )
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
-from shared.py.analytics.catalog.agents import AgentRunStarted
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.agents import AgentRunStalled, AgentRunStarted
 from shared.py.analytics.context import analytics_context
 from shared.py.conversation_wire import ToolDataEntry
 from shared.py.wide_events import (
@@ -178,6 +181,7 @@ async def _run_executor(
         # Equivalent under mutation: read only if execute raised, when result_text is
         # still empty and finalize has nothing to deliver either way.
         cut: RunCut | None = None  # pragma: no mutate
+        stall: RunStall | None = None
         # Equivalent under mutation: read only if execute raised, when result_type is still
         # "final" and finalize's `if ctx` treats any falsy placeholder alike.
         run_ctx: SubagentExecutionContext | None = None  # pragma: no mutate
@@ -203,6 +207,7 @@ async def _run_executor(
                 active_ms = round(elapsed_active() * 1000.0, 2)
                 result_text, result_type, run_ctx = result.text, result.type, result.ctx
                 cut = RunCut.STOPPED if result.stopped else None
+                stall = result.stall
                 error_type = result.error_type
                 ttft_ms = _executor_ttft_ms(run, run_start)
                 if ttft_ms is not None:
@@ -227,7 +232,9 @@ async def _run_executor(
                     lifecycle.failure_reason = error_type
             finally:
                 alive.cancel()
-                await _finalize_executor_run(run, result_text, result_type, run_ctx, cut=cut)
+                await _finalize_executor_run(
+                    run, result_text, result_type, run_ctx, cut=cut, stall=stall
+                )
 
 
 def _run_props(run: ExecutorRun) -> AgentRunStarted:
@@ -312,6 +319,7 @@ class _ExecutorResult(NamedTuple):
     ctx: SubagentExecutionContext | None = None
     error_type: str | None = None
     stopped: bool = False
+    stall: RunStall | None = None
 
 
 async def _cancel_orphaned_browser_job(conversation_id: str, stream_id: str) -> None:
@@ -393,7 +401,9 @@ async def _execute_executor(
         if outcome.stalled:
             # Its report is the turn's ending, so a job it left running must not speak after it.
             await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
-        return _ExecutorResult(outcome.text, "final", ctx=ctx, stopped=outcome.stopped)
+        return _ExecutorResult(
+            outcome.text, "final", ctx=ctx, stopped=outcome.stopped, stall=outcome.stall
+        )
     except Exception as e:
         # The raw exception is for the log, never for comms: a bare string (often
         # empty) is not a story, so comms invented one and offered to re-run work
@@ -429,6 +439,8 @@ class TerminalOutcome:
     review: OutcomeReview = NOT_REVIEWED
     # A decision on its approval waits unread in the inbox: the run that carries it reports.
     decision_waits: bool = False
+    # How the run stalled, when it stopped making progress and reported instead of finishing.
+    stall: RunStall | None = None
 
 
 async def _finalize_executor_run(
@@ -438,6 +450,7 @@ async def _finalize_executor_run(
     ctx: SubagentExecutionContext | None = None,
     *,
     cut: RunCut | None = None,
+    stall: RunStall | None = None,
 ) -> None:
     """Post-run cleanup, in order: signal done → free the lock → deliver → hand it on.
 
@@ -445,7 +458,7 @@ async def _finalize_executor_run(
     strands work that landed after the last model call; their error still propagates.
     """
     try:
-        await _settle_executor_run(run, result_text, result_type, ctx, cut=cut)
+        await _settle_executor_run(run, result_text, result_type, ctx, cut=cut, stall=stall)
     finally:
         await _hand_on_pending_work(run, result_type, ctx)
 
@@ -457,6 +470,7 @@ async def _settle_executor_run(
     ctx: SubagentExecutionContext | None,
     *,
     cut: RunCut | None,
+    stall: RunStall | None,
 ) -> None:
     """Signal the run done, free its lock, then record how it ended.
 
@@ -465,7 +479,7 @@ async def _settle_executor_run(
     """
     try:
         was_cancelled, outcome = await _close_executor_run(
-            run, result_text, result_type, ctx, cut=cut
+            run, result_text, result_type, ctx, cut=cut, stall=stall
         )
     finally:
         await _release_executor_lock(run)
@@ -493,6 +507,7 @@ async def _close_executor_run(
     ctx: SubagentExecutionContext | None,
     *,
     cut: RunCut | None,
+    stall: RunStall | None = None,
 ) -> tuple[bool, TerminalOutcome | None]:
     """Snapshot the run's terminal facts and signal its stream done; None when its waiter gave up."""
     finished = result_type == "final" and cut is None
@@ -536,6 +551,7 @@ async def _close_executor_run(
         approval_cards=approval_cards,
         review=review,
         decision_waits=decision_waits,
+        stall=stall,
     )
 
 
@@ -582,10 +598,10 @@ async def _review_outcome(
     The review is an addition to the result, so one that cannot run is dropped, never the result.
     """
     try:
-        messages = await thread_messages(ctx)
-        review = review_run(messages)
+        state = await thread_state(ctx)
+        review = review_state(state)
         inbox = await ExecutorInbox(conversation_id).read()
-        waits = task_id is not None and continues_unread(inbox, messages, task_id)
+        waits = task_id is not None and continues_unread(inbox, state.get("messages", []), task_id)
     except Exception:  # checkpointer and Redis reads; the result still delivers without them
         log.error(f"{LogTag.AGENT} Executor outcome review failed")
         return NOT_REVIEWED, False
@@ -636,14 +652,27 @@ async def _log_work_finished(
                 if ended_as is WorkOutcome.CANCELLED
                 else outcome.result_text,
                 cards.tool_data,
-                note=outcome_delivery_note(review.declared, review.problem),
+                note=stall_delivery_note(outcome.stall.signal)
+                if outcome.stall
+                else outcome_delivery_note(review.declared, review.problem),
                 nothing_for_user=review.nothing_for_user,
                 image=published.image,
                 awaits_decision=review.declared is OutcomeState.ASK,
                 blocked=review.declared is OutcomeState.BLOCKED,
+                stalled_signal=outcome.stall.signal if outcome.stall else None,
             ),
             continued_by_decision=run.active_todo_id is None and run.workflow_execution_id is None,
         )
+        if outcome.stall:
+            capture(
+                UserId(run.user.user_id),
+                AgentRunStalled(
+                    signal=outcome.stall.signal,
+                    conversation_id=run.conversation_id,
+                    segments=outcome.stall.segments,
+                    open_items=len(outcome.stall.open_items),
+                ),
+            )
     except ConversationNotFoundError:
         # The user deleted the conversation while its work ran: the result has nowhere to land.
         log.info(

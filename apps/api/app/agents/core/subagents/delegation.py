@@ -10,32 +10,41 @@ Background needs a live conversation (interactive, with a stream). A headless ru
 blocking and finish inside it; parallel calls in one message still run concurrently.
 """
 
-from dataclasses import dataclass, field
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 import time
+from typing import cast
 from uuid import uuid4
 
-from langchain_core.messages import AnyMessage
+from langchain_core.messages import HumanMessage
+from langchain_core.runnables import RunnableConfig
 from langchain_core.runnables.config import var_child_runnable_config
 
 from app.agents.core.background.bg_results import release_bg_dispatch, try_claim_bg_dispatch
 from app.agents.core.background.executor_runner import deliver_to_executor
 from app.agents.core.background.folded_stream import close_folded_stream, open_folded_stream
 from app.agents.core.background.run_stop import stop_requested
-from app.agents.core.background.running_registry import RunningSubagents
+from app.agents.core.background.running_registry import RunningSubagents, UnfinishedSubagents
 from app.agents.core.background.session import run_user_from_configurable
 from app.agents.core.background.session_writer import make_session_writer
+from app.agents.core.background.subagent_channel import SubagentInbox
 from app.agents.core.subagents.call_record import append_call_record
 from app.agents.core.subagents.subagent_runner import (
     SubagentExecutionContext,
+    SubagentInitialState,
     SubagentOutcome,
     execute_subagent_stream,
 )
 from app.agents.prompts.delegation_prompts import (
     BACKGROUND_DELEGATION_ACK,
+    RESUME_HINT,
+    RESUME_TURN,
     STOPPED_BEFORE_START,
     SUBAGENT_FAILED_RESULT,
     SUBAGENT_RESULT_ENTRY,
+    SUBAGENT_RESUMABLE_NOTE,
     THREAD_BUSY_REFUSAL,
 )
 from app.constants.agents import AgentTag
@@ -43,6 +52,7 @@ from app.constants.log_tags import LogTag
 from app.models.agent_models import (
     AgentConfigurable,
     RunningSubagent,
+    UnfinishedSubagent,
     agent_configurable,
     current_stream_writer,
 )
@@ -116,6 +126,34 @@ class Delegation:
         parent: AgentConfigurable = self.parent_configurable
         return bool(parent.get("workflow_id"))
 
+    def unfinished_record(self) -> UnfinishedSubagent:
+        """Return what rebuilds this run on its own thread once it ends unfinished."""
+        return UnfinishedSubagent(
+            subagent_id=self.subagent_id,
+            tool_call_id=self.tool_call_id,
+            task=self.task,
+            context=self.context,
+            inherited_tool_names=self.inherited_tool_names,
+        )
+
+    async def resumed(self, *, call_id: str, hint: str) -> Delegation:
+        """Continue this delegation's thread under the resume call that asked for it.
+
+        A run cut off mid-step continues from its checkpoint, the hint reaching it as
+        a steer; a run that ended gets a turn telling it to continue.
+        """
+        snapshot = await self.ctx.subagent_graph.aget_state(cast(RunnableConfig, self.ctx.config))
+        if snapshot.next:
+            if hint:
+                await SubagentInbox(self.thread_id).append(str(uuid4()), hint)
+            initial_state: SubagentInitialState | None = None
+        else:
+            note = RESUME_TURN.format(hint=RESUME_HINT.format(hint=hint) if hint else "")
+            initial_state = {"messages": [HumanMessage(content=note)]}
+        return replace(
+            self, tool_call_id=call_id, ctx=replace(self.ctx, initial_state=initial_state)
+        )
+
     def running_record(
         self, *, stream_id: str | None, dispatched_by: str | None
     ) -> RunningSubagent:
@@ -166,10 +204,14 @@ async def _run_blocking(delegation: Delegation) -> str:
             integration_metadata=delegation.integration_metadata,
             subagent_id=delegation.subagent_id,
         )
+    except Exception:
+        # Its checkpoint holds every step it finished; the executor continues it.
+        await _remember_unfinished(delegation)
+        raise
     finally:
         await registry.deregister(record)
         _emit_end(writer, delegation, start_time)
-    return _result_text(delegation, outcome.text, list(outcome.run_messages))
+    return await _ended(delegation, outcome)
 
 
 async def _dispatch_background(delegation: Delegation) -> str:
@@ -243,7 +285,9 @@ async def _run_background(delegation: Delegation, record: RunningSubagent, strea
                 error_type=type(e).__name__,
                 error=str(e),
             )
-            failure = SUBAGENT_FAILED_RESULT.format(name=delegation.display.name, error=e)
+            failure = SUBAGENT_FAILED_RESULT.format(
+                name=delegation.display.name, error=e
+            ) + await _remember_unfinished(delegation)
         finally:
             await RunningSubagents(delegation.conversation_id).deregister(record)
             await close_folded_stream(
@@ -261,9 +305,7 @@ async def _run_background(delegation: Delegation, record: RunningSubagent, strea
             )
         else:
             log.info(f"{LogTag.AGENT} Background subagent completed", agent_name=ctx.agent_name)
-            await _land(
-                delegation, _result_text(delegation, outcome.text, list(outcome.run_messages))
-            )
+            await _land(delegation, await _ended(delegation, outcome))
 
 
 async def _execute_on_own_stream(
@@ -333,8 +375,22 @@ async def _announce(delegation: Delegation, text: str) -> None:
         )
 
 
-def _result_text(delegation: Delegation, text: str, run_messages: list[AnyMessage]) -> str:
-    return append_call_record(text, run_messages) if delegation.record_calls else text
+async def _ended(delegation: Delegation, outcome: SubagentOutcome) -> str:
+    """Return the run's result for its delegator, keeping an unfinished run to be continued."""
+    text = (
+        append_call_record(outcome.text, list(outcome.run_messages))
+        if delegation.record_calls
+        else outcome.text
+    )
+    if outcome.unfinished:
+        text += await _remember_unfinished(delegation)
+    return text
+
+
+async def _remember_unfinished(delegation: Delegation) -> str:
+    """Keep what continues this run on its own thread; return the note telling its delegator how."""
+    await UnfinishedSubagents(delegation.conversation_id).remember(delegation.unfinished_record())
+    return SUBAGENT_RESUMABLE_NOTE.format(subagent_id=delegation.subagent_id)
 
 
 def _emit_start(writer: StreamWriterCallable, delegation: Delegation) -> None:

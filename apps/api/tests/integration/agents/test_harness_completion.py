@@ -1,10 +1,14 @@
-"""Harness-owned completion: the executor cannot silently quit early."""
+"""Harness-owned completion: the executor cannot silently quit early.
+
+A refused stop goes back to work with the gate's reason; nothing counts the refusals,
+since the subagent runner's stuck signals end a run that keeps trying.
+"""
 
 from __future__ import annotations
 
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import HumanMessage, ToolMessage
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.store.memory import InMemoryStore
@@ -14,8 +18,10 @@ from app.constants.agents import (
     MAX_PLAYBOOK_DECISION_NUDGES,
     PLAYBOOK_CHECK_TAG,
     PLAYBOOK_DECISION_NUDGE_MESSAGE,
+    AgentTag,
+    leading_agent_tag,
 )
-from app.constants.llm import COMPLETION_NUDGE_MESSAGE, MAX_COMPLETION_NUDGES
+from app.constants.general import FINISH_TASK_NAME
 from app.override.langgraph_bigtool.create_agent import (
     AgentConfig,
     HookConfig,
@@ -46,17 +52,25 @@ def _compile(llm, *, require_finish_to_end: bool):
 
 
 def _nudges(messages) -> list:
+    """Return the gate's refusals of a plain-text stop."""
     return [
-        m for m in messages if isinstance(m, HumanMessage) and m.content == COMPLETION_NUDGE_MESSAGE
+        m
+        for m in messages
+        if isinstance(m, HumanMessage) and leading_agent_tag(str(m.content)) is AgentTag.FINISH_GATE
     ]
 
 
 @pytest.mark.integration
 class TestHarnessCompletion:
-    async def test_pending_todo_triggers_nudge_then_terminates(self):
-        """Plain-text stop with a pending todo → exactly one nudge, then ends."""
-        # Turn 1: bare deferral. Turn 2 (after nudge): the real result.
-        llm = create_fake_llm(["On it.", "Final result: triaged 3 emails."])
+    async def test_an_open_work_list_item_sends_the_stop_back_by_name(self):
+        """Plain-text stop with a pending todo → sent back naming it, until the run ends some other way."""
+        blocked = {
+            "name": FINISH_TASK_NAME,
+            "args": {"result": "Could not archive the promos.", "outcome": "blocked"},
+            "id": "f1",
+            "type": "tool_call",
+        }
+        llm = create_fake_llm_with_tool_calls(["On it.", blocked])
         graph = _compile(llm, require_finish_to_end=True)
 
         result = await graph.ainvoke(
@@ -74,15 +88,11 @@ class TestHarnessCompletion:
             config={"configurable": {"thread_id": str(uuid4())}},
         )
 
-        nudges = _nudges(result["messages"])
-        assert len(nudges) == MAX_COMPLETION_NUDGES, (
-            f"expected exactly {MAX_COMPLETION_NUDGES} completion nudge(s), got {len(nudges)}"
-        )
-        # The run terminated (did not spin forever) and the last message is the
-        # model's real answer produced after the nudge.
+        [refusal] = _nudges(result["messages"])
+        assert "work-list items are still open: archive promos" in str(refusal.content)
         final = result["messages"][-1]
-        assert isinstance(final, AIMessage)
-        assert "Final result" in final.content
+        assert isinstance(final, ToolMessage)
+        assert final.content == "Could not archive the promos."
 
     async def test_no_nudge_when_enough_tools_used(self):
         """Real completed tool work with no pending todos ends normally, no nudge tax."""
@@ -112,7 +122,7 @@ class TestHarnessCompletion:
             config={"configurable": {"thread_id": str(uuid4())}},
         )
 
-        assert len(_nudges(result["messages"])) == MAX_COMPLETION_NUDGES
+        assert len(_nudges(result["messages"])) == 1
         assert result["messages"][-1].content == "Done thoroughly."
         assert sum(1 for m in result["messages"] if isinstance(m, ToolMessage)) >= 2, (
             "after the nudge the model should have dug further"
@@ -137,7 +147,7 @@ class TestHarnessCompletion:
             config={"configurable": {"thread_id": str(uuid4())}},
         )
 
-        assert len(_nudges(result["messages"])) == MAX_COMPLETION_NUDGES
+        assert len(_nudges(result["messages"])) == 1
         assert "hang tight" not in result["messages"][-1].content
 
     async def test_comms_style_agent_ends_on_plain_text(self):

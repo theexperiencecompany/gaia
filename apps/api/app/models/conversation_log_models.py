@@ -14,6 +14,7 @@ from app.models.message_models import FileData, SelectedCalendarEventData, Selec
 from app.models.todo_wake_models import TodoRunWake
 from app.models.workflow_models import TriggerType
 from app.models.workflow_trigger_models import WorkflowTriggerContext
+from shared.py.analytics.catalog.agents import StallSignal
 from shared.py.analytics.catalog.attribution import Attribution
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome
@@ -299,6 +300,8 @@ class WorkFinished(_Entry):
     awaits_decision: bool = False
     # The run ended blocked on what only the user or the GAIA team can fix.
     blocked: bool = False
+    # The run stopped making progress and reported instead: what it was stuck on.
+    stalled_signal: StallSignal | None = None
 
     @property
     def left_to_decision(self) -> bool:

@@ -1,5 +1,6 @@
 """Agent run, tool and background LLM events."""
 
+from enum import StrEnum
 from typing import ClassVar, Literal
 
 from shared.py.analytics.catalog.base import ServerEvent
@@ -8,12 +9,31 @@ from shared.py.analytics.catalog.properties import Identifier, ModelId
 __all__ = [
     "AgentRunCompleted",
     "AgentRunFailed",
+    "AgentRunStalled",
     "AgentRunStarted",
     "AiLlmCallCompleted",
     "ToolExecuteFailed",
+    "StallSignal",
     "ToolUsed",
     "WaitResumed",
 ]
+
+
+class StallSignal(StrEnum):
+    """Why a worker run was judged stuck and wound down to its report."""
+
+    #: The same call, arguments and all, again and again.
+    IDENTICAL_REPEAT = "identical_repeat"
+    #: The same call failing again and again.
+    IDENTICAL_FAILURE = "identical_failure"
+    #: One tool failing again and again, whatever its arguments.
+    SAME_TOOL_FAILURE = "same_tool_failure"
+    #: Different arguments returning a result the run already had (paging past the end).
+    SAME_RESULT = "same_result"
+    #: A short cycle of turns repeating (A, B, A, B, A, B).
+    OSCILLATION = "oscillation"
+    #: Segments that changed nothing, with no sharper signal behind them.
+    NO_NEW_STATE = "no_new_state"
 
 
 class _AgentRunEvent(ServerEvent):
@@ -48,6 +68,20 @@ class AgentRunCompleted(_AgentRunEndedEvent):
 
     event: ClassVar[str] = "agent:run_completed"
     budget_per_user_day: ClassVar[int] = 500
+
+
+class AgentRunStalled(ServerEvent):
+    """An executor run stopped making progress and was wound down; the user is shown its report and can continue it."""
+
+    event: ClassVar[str] = "agent:run_stalled"
+    budget_per_user_day: ClassVar[int] = 50
+
+    signal: StallSignal
+    conversation_id: Identifier
+    # Segments the run used, the stuck ones included.
+    segments: int
+    # Work-list items still open when it stopped.
+    open_items: int
 
 
 class AgentRunFailed(_AgentRunEndedEvent):

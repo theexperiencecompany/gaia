@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
 import pytest
 
 from app.agents.core.outcome_review import (
     OutcomeReview,
+    WorkRecord,
+    record_folded_work,
     review_outcome,
-    review_run,
+    review_state,
     todo_left_asleep,
 )
 from app.agents.prompts import todo_prompts
@@ -18,6 +20,7 @@ from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
 from app.agents.tools.finish_task_tool import finish_task
 from app.constants.agents import OutcomeState
 from app.constants.general import FINISH_TASK_NAME
+from app.override.langgraph_bigtool.utils import State
 
 pytestmark = pytest.mark.unit
 
@@ -298,7 +301,63 @@ class TestReviewRun:
             *_finish("schedule"),
         ]
 
-        assert not review_run(thread).verified
+        assert not review_state(State(messages=thread)).verified
+
+
+class TestAFoldKeepsTheWorkItRemoves:
+    """A worker folds past 64k; the calls it folds away must still back the run's outcome."""
+
+    @staticmethod
+    def _thread() -> tuple[HumanMessage, list[AnyMessage]]:
+        request = HumanMessage(content="remind me friday", id="request-1")
+        older = HumanMessage(content="an older request", id="request-0")
+        steps = [
+            *_call("create_tracked_todo", {"scheduled_at": "2026-10-30"}, "c1"),
+            *_call("read", {"path": "notes.md"}, "c2", error=True),
+        ]
+        for index, message in enumerate(steps):
+            message.id = f"step-{index}"
+        return request, [older, request, *steps]
+
+    def test_the_running_requests_successful_calls_are_recorded_with_their_result(self) -> None:
+        request, thread = self._thread()
+
+        records = record_folded_work(thread, thread[2:], kept=[])
+
+        assert records == [
+            WorkRecord(
+                request_id="request-1",
+                call={
+                    "name": "create_tracked_todo",
+                    "args": {"scheduled_at": "2026-10-30"},
+                    "id": "c1",
+                    "type": "tool_call",
+                },
+                result_lead="ok",
+            )
+        ]
+        assert request.id == "request-1"
+
+    def test_an_earlier_requests_records_are_dropped_and_this_ones_kept(self) -> None:
+        _, thread = self._thread()
+        earlier = WorkRecord(request_id="request-0", call=_record_call("x"), result_lead="")
+        kept = WorkRecord(request_id="request-1", call=_record_call("y"), result_lead="")
+
+        records = record_folded_work(thread, [], kept=[earlier, kept])
+
+        assert records == [kept]
+
+    def test_folded_work_backs_the_outcome_once_its_messages_are_gone(self) -> None:
+        request, thread = self._thread()
+        folded = record_folded_work(thread, thread[2:], kept=[])
+        after_fold = State(messages=[request, *_finish("schedule")], work_log=folded)
+
+        assert review_state(after_fold).verified
+        assert not review_state(State(messages=[request, *_finish("schedule")])).verified
+
+
+def _record_call(name: str) -> ToolCall:
+    return {"name": name, "args": {}, "id": f"{name}-1", "type": "tool_call"}
 
 
 class TestATodoIsNeverLeftAsleep:

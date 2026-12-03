@@ -362,6 +362,62 @@
       }
     },
     {
+      "event": "agent:run_stalled",
+      "class": "AgentRunStalled",
+      "owner": "server",
+      "domain": "agent",
+      "description": "An executor run stopped making progress and was wound down; the user is shown its report and can continue it.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "$defs": {
+          "StallSignal": {
+            "description": "Why a worker run was judged stuck and wound down to its report.",
+            "enum": [
+              "identical_repeat",
+              "identical_failure",
+              "same_tool_failure",
+              "same_result",
+              "oscillation",
+              "no_new_state"
+            ],
+            "title": "StallSignal",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "An executor run stopped making progress and was wound down; the user is shown its report and can continue it.",
+        "properties": {
+          "signal": {
+            "$ref": "#/$defs/StallSignal"
+          },
+          "conversation_id": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "segments": {
+            "title": "Segments",
+            "type": "integer"
+          },
+          "open_items": {
+            "title": "Open Items",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "signal",
+          "conversation_id",
+          "segments",
+          "open_items"
+        ],
+        "title": "AgentRunStalled",
+        "type": "object"
+      }
+    },
+    {
       "event": "agent:run_started",
       "class": "AgentRunStarted",
       "owner": "server",

@@ -50,8 +50,12 @@ from app.agents.core.background.session import (
     teardown_session,
 )
 from app.agents.core.outcome_review import NOT_REVIEWED, OutcomeReview
-from app.agents.core.subagents.subagent_runner import SubagentExecutionContext, SubagentOutcome
-from app.agents.prompts.comms_prompts import outcome_delivery_note
+from app.agents.core.subagents.subagent_runner import (
+    RunStall,
+    SubagentExecutionContext,
+    SubagentOutcome,
+)
+from app.agents.prompts.comms_prompts import outcome_delivery_note, stall_delivery_note
 from app.constants import conversation as conversation_constants
 from app.constants.agents import AgentTag, OutcomeState
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
@@ -68,8 +72,11 @@ from app.models.chat_models import SourceCategory
 from app.models.conversation_log_models import WorkOutcome
 from app.models.executor_activity_models import ExecutorActivity
 from app.models.user_models import AuthenticatedUser
+from app.override.langgraph_bigtool.utils import State
 from app.services.conversation.tool_cards import FoldedCards
 from app.services.conversation.work_log import Continuing, WorkReport
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.agents import AgentRunStalled, StallSignal
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 from shared.py.wide_events import log, log_context
 from tests.helpers import WideEventRecorder
@@ -176,8 +183,8 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
     ) -> tuple[OutcomeReview, dict[str, Any]]:
         ctx = _executor_ctx()
         create_session("s1", RunKind.QUEUED)
-        read = AsyncMock(side_effect=lambda c: thread if c is ctx else [])
-        with patch.object(er, "thread_messages", read):
+        read = AsyncMock(side_effect=lambda c: State(messages=thread if c is ctx else []))
+        with patch.object(er, "thread_state", read):
             async with log_context("executor_finalize_test"):
                 await er._finalize_executor_run(_run(RunKind.QUEUED), "result", "final", ctx)
                 event = dict(log.get())
@@ -256,7 +263,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         boundaries.pending = [InboxEntry(id="d1", text="APPROVAL_READY ap1", continues="task-1")]
         create_session("s1", RunKind.QUEUED)
         unreadable = AsyncMock(side_effect=ConnectionError("checkpointer down"))
-        with patch.object(er, "thread_messages", unreadable):
+        with patch.object(er, "thread_state", unreadable):
             await er._finalize_executor_run(
                 _run(RunKind.QUEUED), "result", "final", _executor_ctx()
             )
@@ -269,7 +276,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         boundaries.read_inbox.side_effect = ConnectionError("redis down")
         create_session("s1", RunKind.QUEUED)
         with patch.object(
-            er, "thread_messages", AsyncMock(return_value=_delegation(outcome="done"))
+            er, "thread_state", AsyncMock(return_value=State(messages=_delegation(outcome="done")))
         ):
             await er._finalize_executor_run(
                 _run(RunKind.QUEUED), "result", "final", _executor_ctx()
@@ -291,7 +298,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
     ) -> None:
         create_session("s1", RunKind.QUEUED)
         unreadable = AsyncMock(side_effect=ConnectionError("checkpointer down"))
-        with patch.object(er, "thread_messages", unreadable):
+        with patch.object(er, "thread_state", unreadable):
             async with log_context("executor_finalize_test"):
                 await er._finalize_executor_run(
                     _run(RunKind.QUEUED), "result", "final", _executor_ctx()
@@ -931,12 +938,16 @@ class TestARunHandsFinalizeWhatItProduced:
         async def _thread_of(read_ctx: SubagentExecutionContext) -> list[HumanMessage]:
             return thread if read_ctx is ctx else []
 
+        async def _state_of(read_ctx: SubagentExecutionContext) -> State:
+            return State(messages=await _thread_of(read_ctx))
+
         with ExitStack() as stack:
             enter = stack.enter_context
             enter(patch.object(er, "prepare_executor_execution", prepare))
             enter(patch.object(er, "execute_subagent_stream", execute))
             enter(patch.object(er, "make_session_writer", MagicMock()))
             enter(patch.object(er, "thread_messages", _thread_of))
+            enter(patch.object(er, "thread_state", _state_of))
             deliver = enter(patch.object(er, "_log_work_finished", AsyncMock()))
             enter(patch.object(er, "release_lock_if_owned", AsyncMock()))
             enter(patch.object(er, "stop_requested", AsyncMock(return_value=False)))
@@ -1263,6 +1274,64 @@ class TestFinalizeHandsOnHowTheRunEnded:
             await er._finalize_executor_run(_run(RunKind.LIVE), "the answer", "final")
 
         done.assert_called_once_with("s1", failed=False, reason=None)
+
+    async def test_a_stalled_run_reaches_its_log_entry_with_how_it_stalled(
+        self, boundaries
+    ) -> None:
+        stall = RunStall(StallSignal.OSCILLATION, 2, ("send the summary",))
+
+        await er._finalize_executor_run(
+            _run(RunKind.LIVE), "<run_stalled>report", "final", stall=stall
+        )
+
+        assert boundaries.logged.await_args.args[1].stall == stall
+
+
+class TestAStalledRunIsVoicedAsStalled:
+    """Comms re-voices a stalled run from its log entry: what it was stuck on, and that it can go on."""
+
+    async def test_its_entry_names_the_signal_and_its_note_offers_to_continue(self) -> None:
+        stall = RunStall(StallSignal.OSCILLATION, 2, ("send the summary",))
+        outcome = er.TerminalOutcome(
+            result_text="<run_stalled>report</run_stalled>",
+            result_type="final",
+            was_cancelled=False,
+            stall=stall,
+        )
+        with (
+            patch.object(er, "record_work_finished", new_callable=AsyncMock) as record,
+            patch.object(er, "work_cards", new=AsyncMock(return_value=FoldedCards())),
+            patch.object(er, "capture") as capture,
+        ):
+            await er._log_work_finished(_run(RunKind.LIVE), outcome, cut=None)
+
+        report: WorkReport = record.await_args.args[4]
+        assert record.await_args.args[3] is WorkOutcome.DONE
+        assert report.text == "<run_stalled>report</run_stalled>"
+        assert report.stalled_signal is StallSignal.OSCILLATION
+        assert report.note == stall_delivery_note(StallSignal.OSCILLATION)
+        assert "continue" in report.note
+        capture.assert_called_once_with(
+            UserId(USER_ID),
+            AgentRunStalled(
+                signal=StallSignal.OSCILLATION,
+                conversation_id="conv-1",
+                segments=2,
+                open_items=1,
+            ),
+        )
+
+    async def test_a_run_that_finished_emits_no_stall(self) -> None:
+        outcome = er.TerminalOutcome(result_text="done", result_type="final", was_cancelled=False)
+        with (
+            patch.object(er, "record_work_finished", new_callable=AsyncMock) as record,
+            patch.object(er, "work_cards", new=AsyncMock(return_value=FoldedCards())),
+            patch.object(er, "capture") as capture,
+        ):
+            await er._log_work_finished(_run(RunKind.LIVE), outcome, cut=None)
+
+        assert record.await_args.args[4].stalled_signal is None
+        capture.assert_not_called()
 
 
 class TestFinalizeOnlyReviewsAFinalAnswer:

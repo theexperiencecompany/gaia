@@ -208,6 +208,10 @@ RUNNING_SUBAGENTS_TTL = ONE_HOUR_TTL
 # One live run per subagent checkpoint thread (SET NX, value = subagent_id): two
 # runs on one LangGraph thread corrupt its checkpoint. Held for the run's lifetime.
 RUNNING_SUBAGENT_THREAD_PREFIX = "subagents:thread:"
+# A conversation's subagents that ended unfinished (stalled, walled, stopped, crashed),
+# kept so the executor can continue one on its own thread (resume_subagent).
+UNFINISHED_SUBAGENTS_PREFIX = "subagents:unfinished:"
+UNFINISHED_SUBAGENTS_TTL = 2 * ONE_DAY_TTL
 #: Shorter than the worker's job timeout on purpose: waiting as long as the job
 #: means the job gets cut first mid-bookkeeping. Seen live: a stopped-mid-run
 #: executor left a record stuck 'running'.

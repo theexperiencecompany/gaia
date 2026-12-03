@@ -16,13 +16,13 @@ import pytest
 
 from app.agents.core.background import executor_runner as er
 from app.agents.core.background.session import ExecutorRun, RunKind
-from app.agents.core.subagents.subagent_runner import SubagentOutcome
+from app.agents.core.subagents.subagent_runner import RunStall, SubagentOutcome
 from app.constants import executor as executor_constants
 from app.constants.executor import EXECUTOR_ERROR_PREP_FAILED
 from app.models.user_models import AuthenticatedUser
 from app.schemas.browser_job import BrowserJobStatus
 from app.services.browser import job_stop, jobs as jobs_mod
-from shared.py.analytics.catalog.agents import AgentRunFailed, AgentRunStarted
+from shared.py.analytics.catalog.agents import AgentRunFailed, AgentRunStarted, StallSignal
 from tests.browser_factories import make_browser_job_state
 
 
@@ -211,7 +211,7 @@ async def test_a_run_cancelled_mid_run_is_finalized_stopped_never_done() -> None
         await er.run_executor_background(run=run, task="do the thing", configurable={})
 
     assert finalize.await_args.args == (run, "", "final", None)
-    assert finalize.await_args.kwargs == {"cut": er.RunCut.INTERRUPTED}
+    assert finalize.await_args.kwargs == {"cut": er.RunCut.INTERRUPTED, "stall": None}
 
 
 @pytest.mark.unit
@@ -238,7 +238,7 @@ async def test_a_cancel_after_the_run_answered_keeps_its_answer() -> None:
         await er.run_executor_background(run=run, task="do the thing", configurable={})
 
     assert finalize.await_args.args == (run, "the answer", "final", None)
-    assert finalize.await_args.kwargs == {"cut": None}
+    assert finalize.await_args.kwargs == {"cut": None, "stall": None}
 
 
 @pytest.mark.unit
@@ -276,7 +276,9 @@ class TestOrphanedBrowserJob:
     ) -> None:
         await _running_job("conv-1", "job-1")
 
-        result = await _run_with(SubagentOutcome(text="<run_stalled>report", stalled=True))
+        result = await _run_with(
+            SubagentOutcome(text="<run_stalled>report", stall=RunStall(StallSignal.NO_NEW_STATE, 2))
+        )
 
         assert (result.text, result.type) == ("<run_stalled>report", "final")
         assert await jobs_mod.job_cancel_requested("job-1") is True
@@ -323,7 +325,9 @@ class TestTheOrphanCancelIsOnTheRunsRecord:
         [
             RuntimeError("boom"),
             SubagentOutcome(text="", answered=False),
-            SubagentOutcome(text="<run_stalled>report", stalled=True),
+            SubagentOutcome(
+                text="<run_stalled>report", stall=RunStall(StallSignal.NO_NEW_STATE, 2)
+            ),
         ],
         ids=["crash", "no-answer", "stalled"],
     )

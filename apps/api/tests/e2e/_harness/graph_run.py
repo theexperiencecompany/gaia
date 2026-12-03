@@ -46,8 +46,8 @@ SELECT_NODE = "select_tools"
 TOOLS_NODE = "tools"
 #: Terminal node for ``finish_task``.
 FINISH_NODE = "finish_task"
-#: Where the completion guard sends a run back for one more pass instead of
-#: letting it end on demonstrably unfinished work.
+#: Where the finish gate sends a plain-text stop back to work instead of letting
+#: the run end on unfinished work.
 NUDGE_NODE = "nudge_continue"
 #: The user every harness run acts as.
 HARNESS_USER_ID = "u-1"
@@ -276,6 +276,13 @@ def call(name: str, args: dict[str, Any] | None = None, call_id: str = "c1") -> 
         for key, value in SCRIPTED_HANDOFF_DEFAULTS.items():
             call_args.setdefault(key, value)
     return {"name": name, "args": call_args, "id": call_id}
+
+
+def finished(result: str = "done") -> ToolCall:
+    """Return a finish_task ending the run blocked, which the finish gate passes with no work done."""
+    return call(
+        FINISH_NODE, {"result": result, "outcome": "blocked"}, call_id=f"finish-{uuid4().hex[:8]}"
+    )
 
 
 def scripted_model(script: Sequence[Any]) -> RecordingFakeModel:

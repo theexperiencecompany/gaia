@@ -4,7 +4,7 @@ from typing import Final, Literal
 
 from typing_extensions import TypedDict
 
-from app.constants.general import FINISH_TASK_NAME
+from app.constants.general import FINISH_TASK_NAME, RESUME_SUBAGENT_TOOL_NAME
 
 
 class LLMProviderName(StrEnum):
@@ -207,25 +207,24 @@ NO_PROGRESS_WRAPUP_NOTICE = (
     "Report what you finished, what is left, and what you kept repeating.]"
 )
 
-# Nudges the executor on unconfirmed work (a pending tracked todo, or no real
-# tool ran). Scoped to the CURRENT delegation — counting the executor thread
-# instead let each delegation inherit the previous one's nudges.
-MAX_COMPLETION_NUDGES = 1
 # Tool results that prove no work happened: discovery-only or failed calls.
 # finish_task is how a run ends, not work it did: counting it would let a run
 # that only declared itself finished pass for one that did something.
 COMPLETION_NON_WORK_TOOLS = frozenset({"retrieve_tools", FINISH_TASK_NAME})
-COMPLETION_NUDGE_MESSAGE = (
-    "[System: before you finish, every part of the task must actually be done "
-    "and confirmed with tools, not assumed. If anything is still pending, not yet "
-    "verified, or an action you described but did not take, do it now. Nothing "
-    "runs after your reply ends, so never tell the user you are still working or "
-    "that more results are coming ('hang tight', 'still digging'): either do the "
-    "work now with tools, or state plainly what you got and what failed. Then "
-    "finish with finish_task: your complete final result and its outcome, backed "
-    "by this run's tool calls (done: the work ran; schedule: a tracked todo "
-    "with a schedule or recurrence was set; subscribe: the trigger watch was set). "
-    "Anything else is ask or blocked.]"
+# Characters of a folded work call's result kept in its record: the review reads only
+# a result's opening (a browser job's start receipt).
+WORK_RECORD_RESULT_CHARS = 500
+# What the executor is told when the finish gate refuses its stop; {problem} names why.
+# Never bounded by a count: a run that keeps trying is stopped by the loop guard's signals.
+FINISH_GATE_REFUSAL = (
+    "Not finished: {problem}. Every part of the task must actually be done and "
+    "confirmed with tools, not assumed. Nothing runs after your reply ends, so never "
+    "tell the user you are still working or that more results are coming: do the "
+    "remaining work now with tools, or mark what cannot be done cancelled, then finish "
+    "with finish_task: your complete final result and its outcome, backed by this "
+    "run's tool calls (done: the work ran; schedule: a tracked todo with a schedule or "
+    "recurrence was set; subscribe: the trigger watch was set). Anything else is ask "
+    "or blocked."
 )
 # A plain-text stop that PROMISES future work is never valid: the run is over the
 # moment the reply ends, so "hang tight" is a lie. Lowercase substrings matched
@@ -265,6 +264,7 @@ TOOL_TIMEOUT_EXEMPT_TOOLS = frozenset(
         "call_executor",
         "cancel_executor",
         "spawn_subagent",
+        RESUME_SUBAGENT_TOOL_NAME,
         "deep_research",
         "browser_task",
         # bash carries its own deadline down (the e2b server-side command timeout,
@@ -599,3 +599,13 @@ LOOP_GUARD_MAX_TRACKED_RUNS = 512
 # The additional_kwargs flag the loop guard stamps on a tool result that moved its run
 # forward: its call and its result are both new to the run.
 LOOP_GUARD_PROGRESS_KWARG = "loop_guard_progress"
+# The additional_kwargs key the loop guard stamps on a result it warned or blocked as
+# stuck; its value is the StallSignal a stalled run reports.
+LOOP_GUARD_SIGNAL_KWARG = "loop_guard_signal"
+# Times one (tool, result) may come back for different arguments before the guard warns
+# that paging returns nothing new.
+LOOP_GUARD_WARN_SAME_RESULT = 3
+# A segment whose last turns form one short cycle (period up to MAX_PERIOD turns, seen
+# REPEATS times running) is stuck: A,B,A,B,A,B, or a refused finish tried three times.
+LOOP_GUARD_CYCLE_MAX_PERIOD = 3
+LOOP_GUARD_CYCLE_REPEATS = 3

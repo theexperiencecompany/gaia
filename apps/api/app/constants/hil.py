@@ -13,7 +13,7 @@ from typing import Final, Literal
 from app.constants.cache import EXECUTOR_BUSY_TTL
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
-from app.constants.general import FINISH_TASK_NAME
+from app.constants.general import FINISH_TASK_NAME, RESUME_SUBAGENT_TOOL_NAME
 from app.constants.integrations import (
     DISCONNECT_INTEGRATION_TOOL,
     PUBLISH_INTEGRATION_TOOL,
@@ -217,6 +217,7 @@ HIL_EXEMPT_TOOLS: frozenset[str] = frozenset(
         "stop_browser_task",
         "tell_browser_task",
         "spawn_subagent",
+        RESUME_SUBAGENT_TOOL_NAME,
         "approve",
         "revoke",
         FINISH_TASK_NAME,

@@ -4,6 +4,7 @@ export type ServerEventName =
   | "account:setting_changed"
   | "agent:run_completed"
   | "agent:run_failed"
+  | "agent:run_stalled"
   | "agent:run_started"
   | "agent:wait_resumed"
   | "ai:llm_call_completed"
@@ -297,6 +298,15 @@ export interface EventProperties {
     "executor_ttft_ms"?: number;
     "executor_active_ms"?: number;
     "reason": string;
+  };
+  "agent:run_stalled": {
+    "actor": "user" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+    "signal": "identical_repeat" | "identical_failure" | "same_tool_failure" | "same_result" | "oscillation" | "no_new_state";
+    "conversation_id": string;
+    "segments": number;
+    "open_items": number;
   };
   "agent:run_started": {
     "actor": "user" | "agent";

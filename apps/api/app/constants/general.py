@@ -23,6 +23,8 @@ CALL_EXECUTOR_NAME = "call_executor"
 # and the middleware that drives it must not import each other (the builder pulls
 # in create_agent, which imports the middleware package).
 SPAWN_AGENT_NAME = "spawned_subagent"
+# The executor tool that continues a spawned subagent which ended unfinished.
+RESUME_SUBAGENT_TOOL_NAME = "resume_subagent"
 
 # Agent name of the user-facing comms graph: its run config, LLM label and metrics tier.
 COMMS_AGENT_NAME = "comms_agent"

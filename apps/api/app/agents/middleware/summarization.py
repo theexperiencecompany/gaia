@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 import json
 from typing import Literal, NamedTuple, TypedDict, cast
+from uuid import uuid4
 
 from langchain.agents.middleware import SummarizationMiddleware
 from langchain.agents.middleware.summarization import (
@@ -42,9 +43,11 @@ from app.agents.context.slots import (
     slot_of,
 )
 from app.agents.core.delegation_window import running_turn_start
+from app.agents.core.outcome_review import WorkRecord, record_folded_work
 from app.agents.llm.client import SILENT_LLM_CONFIG, with_llm_retry
 from app.agents.llm.lane import run_input_window
 from app.agents.middleware.runtime_adapter import GaiaAgentState
+from app.agents.tools.todo_tools import format_work_list
 from app.constants.log_tags import LogTag
 from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
 from app.models.agent_models import AgentConfigurable, agent_configurable
@@ -81,9 +84,10 @@ Reply with the summary only.
 
 
 class SummaryUpdate(TypedDict):
-    """A fold's state update: the summary message, then a tombstone per message it folds away."""
+    """A fold's state update: the summary message, a tombstone per message it folds away, and the work it took out."""
 
     messages: list[AnyMessage | RemoveMessage]
+    work_log: list[WorkRecord]
 
 
 # Who can reach the archive. The executor has the read tool; comms does not, so
@@ -155,12 +159,14 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
 
     async def abefore_model(
         self, state: AgentState[object], runtime: Runtime[None]
-    ) -> dict[str, list[AnyMessage | RemoveMessage]] | None:
+    ) -> dict[str, list[AnyMessage | RemoveMessage] | list[WorkRecord]] | None:
         """Fold the oldest turns into one summary before the model call, past the trigger."""
         # Runtime carries no config (LangGraph's Runtime deliberately omits it); get_config() does.
         del runtime
         update: SummaryUpdate | None = await self.afold(state, get_config())
-        return None if update is None else {"messages": update["messages"]}
+        if update is None:
+            return None
+        return {"messages": update["messages"], "work_log": update["work_log"]}
 
     async def afold(
         self, state: AgentState[object], config: RunnableConfig
@@ -204,11 +210,16 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
             archive_path = await self._archive_or_none(state, config)
             if archive_path:
                 _inject_archive_path(summary_message, archive_path, self.archive)
+        # The plan's last statement may be among the folded turns; the summary restates it.
+        work_list = format_work_list(gaia_state.get("todos") or [])
+        if work_list and isinstance(summary_message.content, str):
+            summary_message.content += f"\n\n{work_list}"
         return SummaryUpdate(
             messages=[
                 summary_message,
                 *(RemoveMessage(id=cast("str", m.id)) for m in summarized[1:]),
-            ]
+            ],
+            work_log=record_folded_work(conversation, summarized, gaia_state.get("work_log") or []),
         )
 
     def _fitting_prefix(self, messages: list[AnyMessage]) -> list[AnyMessage]:
@@ -331,7 +342,8 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
             raise ValueError("archive requires 'vfs_session_id' or 'thread_id' in configurable")
 
         timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
-        relative_path = f"archives/pre_summary_{timestamp}.json"
+        # The fold id keeps two folds within one second from overwriting the older archive.
+        relative_path = f"archives/pre_summary_{timestamp}_{uuid4().hex[:8]}.json"
         history = self._serialize_messages(messages)
 
         _, sandbox_path = await write_session_file(

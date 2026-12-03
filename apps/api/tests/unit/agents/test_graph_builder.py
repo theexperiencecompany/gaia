@@ -731,6 +731,7 @@ class TestBuildExecutorGraph:
                 excluded_tools={
                     "list_running_subagents",
                     "message_subagent",
+                    "resume_subagent",
                     "cancel_subagent",
                     "update_user_instructions",
                 },

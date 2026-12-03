@@ -36,6 +36,7 @@ from app.agents.core.graph_manager import (
 )
 from app.agents.core.held_replies import HeldReplies
 from app.agents.core.interruption import record_interruption
+from app.agents.core.run_progress import stuck_cycle, turn_signature
 from app.agents.core.subagents.registry import get_subagent_by_id
 from app.agents.llm.lane import AgentRole, dev_option
 from app.agents.llm.reasoning import extract_reasoning_delta
@@ -43,6 +44,7 @@ from app.agents.prompts.delegation_prompts import SUBAGENT_NARRATION_ONLY_RESULT
 from app.agents.prompts.workflow_prompts import (
     WORKFLOW_DELIVERY_SECTIONS,
 )
+from app.agents.tools.todo_tools import open_todos
 from app.constants.agents import (
     DONE_EVIDENCE_RULE,
     IRREVERSIBLE_APPROVED_BRIEF,
@@ -63,6 +65,7 @@ from app.constants.llm import (
     BUDGET_STOP_METADATA_KEY,
     EXECUTOR_SEGMENT_STEPS,
     LOOP_GUARD_PROGRESS_KWARG,
+    LOOP_GUARD_SIGNAL_KWARG,
     NO_PROGRESS_SEGMENTS,
 )
 from app.constants.log_tags import LogTag
@@ -83,13 +86,14 @@ from app.models.agent_models import (
 )
 from app.models.ownership_models import ExecutorIntent
 from app.models.stream_events import ReasoningPayload, ToolOutputPayload
-from app.override.langgraph_bigtool.utils import NUDGE_CONTINUE_NODE
+from app.override.langgraph_bigtool.utils import NUDGE_CONTINUE_NODE, State
 from app.services.files import FileService
 from app.services.latency_metrics import observe_subagent_run
 from app.utils.agent_utils import IntegrationMetadata, StreamWriterCallable
 from app.utils.multimodal import extract_text_content
 from app.utils.stream_utils import extract_tool_entries_from_update
 from app.utils.tool_events import normalize_custom_event
+from shared.py.analytics.catalog.agents import StallSignal
 from shared.py.wide_events import log
 
 
@@ -97,9 +101,13 @@ def _finish_task_result(chunk: ToolMessage) -> str | None:
     """Return the finish_task chunk's textual content, or None for any other tool result.
 
     finish_task carries the final answer in its return value, so the parent handoff
-    returns it. Subagents with include_finish_task=False never enter this branch.
+    returns it. A finish the gate refused is an error and answers nothing.
     """
-    if chunk.name == FINISH_TASK_NAME and isinstance(chunk.content, str):
+    if (
+        chunk.name == FINISH_TASK_NAME
+        and chunk.status != "error"
+        and isinstance(chunk.content, str)
+    ):
         return chunk.content
     return None
 
@@ -121,6 +129,15 @@ class SubagentInitialState(TypedDict, total=False):
 
 
 @dataclass(frozen=True)
+class RunStall:
+    """How a run that stopped making progress ended: why, after how many segments, with what left open."""
+
+    signal: StallSignal
+    segments: int
+    open_items: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class SubagentOutcome:
     """One graph run's result: its text, or that the user stopped it.
 
@@ -135,8 +152,15 @@ class SubagentOutcome:
     stopped: bool = False
     #: False when the run ended without an answer; text then says nothing confirms the work.
     answered: bool = True
-    #: True when the run stopped making progress and was wound down to its report.
-    stalled: bool = False
+    #: Set when the run stopped making progress and was wound down to its report.
+    stall: RunStall | None = None
+    #: True when the run ended with its work unfinished (stalled, walled, stopped by
+    #: its delegator), so its thread can be continued rather than redone.
+    unfinished: bool = False
+
+    @property
+    def stalled(self) -> bool:
+        return self.stall is not None
 
 
 def subagent_row_id(tool_call_id: str) -> str:
@@ -163,7 +187,8 @@ class SubagentExecutionContext:
     config: AgentRunnableConfig
     configurable: AgentConfigurable
     integration_id: str
-    initial_state: SubagentInitialState
+    #: What the run's thread starts from; None continues the run its checkpoint holds.
+    initial_state: SubagentInitialState | None
     user_id: str | None = None
     stream_id: str | None = None
     #: The stream of the turn that dispatched a background run onto its own
@@ -283,11 +308,23 @@ class _StreamRun:
     run_messages: list[AnyMessage] = field(default_factory=list)
     #: This run's tool results the loop guard stamped as progress, across its segments.
     progress: int = 0
+    #: The running segment's model turns, as the loop guard names them.
+    turns: list[str] = field(default_factory=list)
+    #: The cycle the running segment's turns fell into, which ends it as stuck.
+    cycle: StallSignal | None = None
+    #: What the latest stuck segments were stuck on, cleared by a segment that progressed.
+    signal: StallSignal | None = None
+    #: Input tokens the run's model calls reported, across its segments.
+    input_tokens: int = 0
     #: The run's own thread, which build_agent_config stamps on every chunk its model streams.
     thread_id: str | None = field(init=False)
 
     def __post_init__(self) -> None:
         self.thread_id = AgentConfigurableView.model_validate(self.ctx.configurable).thread_id
+
+    def start_segment(self) -> None:
+        """Forget the last segment's turns: a cycle is looked for within one segment."""
+        self.turns, self.cycle = [], None
 
     @property
     def complete_message(self) -> str:
@@ -342,6 +379,8 @@ def _process_messages_payload(
             run.finish_result = finish_result
         if not nested and chunk.additional_kwargs.get(LOOP_GUARD_PROGRESS_KWARG):
             run.progress += 1
+        if not nested and (signal := chunk.additional_kwargs.get(LOOP_GUARD_SIGNAL_KWARG)):
+            run.signal = StallSignal(signal)
         if run.stream_writer and claim_tool_output(
             run.ctx.stream_id or "", chunk.tool_call_id, run.subagent_id
         ):
@@ -358,6 +397,17 @@ def _note_budget_stop(run: _StreamRun, messages: Sequence[AnyMessage]) -> None:
     for msg in messages:
         if isinstance(msg, AIMessage) and msg.response_metadata.get(BUDGET_STOP_METADATA_KEY):
             run.budget_stop = extract_text_content(msg.content)
+
+
+def _note_turn(run: _StreamRun, messages: Sequence[AnyMessage]) -> None:
+    """Count the model turn this agent update ends on, and whether the segment now cycles."""
+    turn = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
+    if turn is None:
+        return
+    if turn.usage_metadata:
+        run.input_tokens += turn.usage_metadata["input_tokens"]
+    run.turns.append(turn_signature(turn))
+    run.cycle = run.cycle or stuck_cycle(run.turns)
 
 
 async def _process_updates_payload(run: _StreamRun, payload: dict[str, object]) -> None:
@@ -378,6 +428,7 @@ async def _process_updates_payload(run: _StreamRun, payload: dict[str, object]) 
         if isinstance(state_update, dict):
             agent_update: _MessagesChannel = cast(_MessagesChannel, state_update)
             _note_budget_stop(run, agent_update.get("messages", []))
+            _note_turn(run, agent_update.get("messages", []))
             announcing = [
                 msg for msg in agent_update.get("messages", []) if getattr(msg, "tool_calls", None)
             ]
@@ -427,7 +478,7 @@ def _finalize_run(run: _StreamRun) -> SubagentOutcome:
         )
     else:
         final_message = run.complete_message
-    initial_state: SubagentInitialState = run.ctx.initial_state
+    initial_state: SubagentInitialState = run.ctx.initial_state or {}
     log.set(
         subagent={
             "name": run.ctx.agent_name,
@@ -449,6 +500,8 @@ class _SegmentEnd(Enum):
     STOPPED_BY_EXECUTOR = "stopped_by_executor"
     #: The segment used its step limit with the run still going.
     STEP_LIMIT = "step_limit"
+    #: The segment's turns fell into a cycle, so it ended before its step limit.
+    STUCK = "stuck"
 
 
 async def execute_subagent_stream(
@@ -488,7 +541,7 @@ async def execute_subagent_stream(
     )
     run_start = time.perf_counter()
     try:
-        end, stalled_segments = await _drive_segments(run, graph_config)
+        end, stall = await _drive_segments(run, graph_config)
         if end is _SegmentEnd.CANCELLED:
             await record_interruption(ctx.subagent_graph, graph_config)
     except Exception:
@@ -505,28 +558,14 @@ async def execute_subagent_stream(
                 AgentTag.SUBAGENT_CANCELLED,
                 run.complete_message or "Stopped by the executor before finishing.",
             ),
+            unfinished=True,
         )
 
     cancelled = end is _SegmentEnd.CANCELLED
-    outcome = replace(_finalize_run(run), stopped=cancelled)
-    if stalled_segments:
-        log.warning(
-            f"{LogTag.AGENT} Run stalled",
-            subagent_name=ctx.agent_name,
-            stalled_segments=stalled_segments,
-        )
-        outcome = replace(
-            outcome,
-            stalled=True,
-            text=wrap_agent_payload(
-                AgentTag.RUN_STALLED,
-                RUN_STALLED_NOTICE.format(
-                    name=f"The {ctx.agent_name} run",
-                    segments=stalled_segments,
-                    report=run.complete_message,
-                ),
-            ),
-        )
+    outcome = replace(_finalize_run(run), stopped=cancelled, unfinished=run.budget_stop is not None)
+    if stall is not None:
+        stall = replace(stall, open_items=await _open_items(run))
+        outcome = replace(outcome, stall=stall, unfinished=True, text=_stall_text(run, stall))
     observe_subagent_run(
         time.perf_counter() - run_start,
         subagent_id=label,
@@ -535,31 +574,69 @@ async def execute_subagent_stream(
     return outcome
 
 
-async def _drive_segments(run: _StreamRun, config: RunnableConfig) -> tuple[_SegmentEnd, int]:
-    """Run segments on the run's thread until it ends; return how, and its stalled segment count.
+async def _open_items(run: _StreamRun) -> tuple[str, ...]:
+    """Return what the run's work list still has open, read from its checkpoint."""
+    todos = (await thread_state(run.ctx)).get("todos") or []
+    return tuple(todo["content"] for todo in open_todos(todos))
 
-    The count is non-zero only for a run that stalled and was wound down to its report.
+
+def _stall_text(run: _StreamRun, stall: RunStall) -> str:
+    """Say a run stalled, why, what it left open and how its delegator continues it."""
+    log.set(
+        run_stalled={
+            "signal": stall.signal.value,
+            "segments": stall.segments,
+            "input_tokens": run.input_tokens,
+            "open_items": len(stall.open_items),
+        }
+    )
+    log.warning(f"{LogTag.AGENT} Run stalled", subagent_name=run.ctx.agent_name)
+    return wrap_agent_payload(
+        AgentTag.RUN_STALLED,
+        RUN_STALLED_NOTICE.format(
+            name=f"The {run.ctx.agent_name} run",
+            segments=stall.segments,
+            signal=stall.signal.value,
+            open_items="; ".join(stall.open_items) or "none",
+            report=run.complete_message,
+        ),
+    )
+
+
+async def _drive_segments(
+    run: _StreamRun, config: RunnableConfig
+) -> tuple[_SegmentEnd, RunStall | None]:
+    """Run segments on the run's thread until it ends; return how, and how it stalled if it did.
+
+    A segment is stuck when it made no progress or its turns fell into a cycle, which
+    ends it early. NO_PROGRESS_SEGMENTS stuck in a row wind the run down to its report.
     """
     graph_input: SubagentInitialState | None = run.ctx.initial_state
     stalled = 0
     while True:
         progress_before = run.progress
         end = await _drive_segment(run, graph_input, config)
-        if end is not _SegmentEnd.STEP_LIMIT:
-            return end, 0
-        stalled = stalled + 1 if run.progress == progress_before else 0
+        if end not in (_SegmentEnd.STEP_LIMIT, _SegmentEnd.STUCK):
+            return end, None
+        if end is _SegmentEnd.STUCK or run.progress == progress_before:
+            stalled += 1
+            run.signal = run.cycle or run.signal
+        else:
+            stalled, run.signal = 0, None
         # The checkpoint holds the run; a None input resumes it with a fresh step budget.
         graph_input = None
         if stalled >= NO_PROGRESS_SEGMENTS:
             break
+    # Named before the report call, whose replayed calls the guard may stamp again.
+    stall = RunStall(signal=run.signal or StallSignal.NO_NEW_STATE, segments=stalled)
     winding_config = cast(
         RunnableConfig,
         {**config, "configurable": {**agent_configurable(config), "winding_down": True}},
     )
     end = await _drive_segment(run, None, winding_config)
-    if end is _SegmentEnd.STEP_LIMIT:
+    if end in (_SegmentEnd.STEP_LIMIT, _SegmentEnd.STUCK):
         raise RuntimeError(f"{run.ctx.agent_name} kept going after its tool-less report call")
-    return end, stalled
+    return end, stall
 
 
 async def _drive_segment(
@@ -567,6 +644,7 @@ async def _drive_segment(
 ) -> _SegmentEnd:
     """Stream one segment of the run's graph into the run's state."""
     ctx = run.ctx
+    run.start_segment()
     # The executor addresses a cancel to this subagent by its own thread_id.
     cancel = SubagentCancel(run.thread_id) if run.thread_id else None
     # aclosing: the run must have stopped, its checkpoint written, before a stop closes its calls.
@@ -615,6 +693,9 @@ async def _drive_segment(
                     return _SegmentEnd.STOPPED_BY_EXECUTOR
 
                 await _consume_stream_event(run, stream_mode, payload)
+                if run.cycle is not None:
+                    # Its last turn's calls stay pending in the checkpoint for the next segment.
+                    return _SegmentEnd.STUCK
     except GraphRecursionError:
         return _SegmentEnd.STEP_LIMIT
     return _SegmentEnd.FINISHED
@@ -650,24 +731,26 @@ async def _consume_stream_event(run: _StreamRun, stream_mode: str, payload: obje
         run.stream_writer(normalize_custom_event(cast(dict[str, object], payload)))
 
 
-def _snapshot_messages(snapshot: StateSnapshot) -> list[AnyMessage]:
-    """Return the messages a checkpoint holds. Empty means the thread has never run."""
+def _snapshot_state(snapshot: StateSnapshot) -> State:
+    """Return the channels a checkpoint holds. No messages means the thread has never run."""
     values = getattr(snapshot, "values", None) or {}
-    if not isinstance(values, dict):
-        return []
-    state: _MessagesChannel = cast(_MessagesChannel, values)
-    messages = state.get("messages")
-    return messages if isinstance(messages, list) else []
+    return cast(State, values) if isinstance(values, dict) else State(messages=[])
 
 
-async def thread_messages(ctx: SubagentExecutionContext) -> list[AnyMessage]:
+async def thread_state(ctx: SubagentExecutionContext) -> State:
     """Read back what this run's thread holds right now, from its checkpoint.
 
     The authoritative record of what actually reached the model: a run that died
     mid-call committed nothing, and only the checkpoint can tell that apart from
     a call that landed.
     """
-    return _snapshot_messages(await ctx.subagent_graph.aget_state(cast(RunnableConfig, ctx.config)))
+    return _snapshot_state(await ctx.subagent_graph.aget_state(cast(RunnableConfig, ctx.config)))
+
+
+async def thread_messages(ctx: SubagentExecutionContext) -> list[AnyMessage]:
+    """Read back the messages this run's thread holds right now (see thread_state)."""
+    messages = (await thread_state(ctx)).get("messages")
+    return messages if isinstance(messages, list) else []
 
 
 def _render_intent(intent: ExecutorIntent) -> str:

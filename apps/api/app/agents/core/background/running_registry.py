@@ -6,8 +6,8 @@ handle: a Redis hash keyed by conversation_id whose fields are subagent ids, so
 the executor can enumerate exactly what is live and address one by id.
 
 Claiming a run also claims its checkpoint thread, so one thread never carries two
-live runs. Claimed when a run starts, released when it finishes or parks — running
-only. A parked subagent is not here; its resume claims it again.
+live runs. Claimed when a run starts, released when it ends — running only. One
+that ended unfinished waits in UnfinishedSubagents; resume_subagent claims it again.
 """
 
 from collections.abc import Collection
@@ -20,10 +20,12 @@ from app.constants.cache import (
     RUNNING_SUBAGENT_THREAD_PREFIX,
     RUNNING_SUBAGENTS_PREFIX,
     RUNNING_SUBAGENTS_TTL,
+    UNFINISHED_SUBAGENTS_PREFIX,
+    UNFINISHED_SUBAGENTS_TTL,
 )
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
-from app.models.agent_models import RunningSubagent
+from app.models.agent_models import RunningSubagent, UnfinishedSubagent
 from shared.py.wide_events import log
 
 
@@ -104,6 +106,27 @@ class RunningSubagents:
                 stopped.append(subagent)
                 stopped.extend(await self.stop_dispatched_by(subagent.stream_id))
         return stopped
+
+
+class UnfinishedSubagents:
+    """A conversation's subagents that ended unfinished, addressable by id until one is resumed."""
+
+    def __init__(self, conversation_id: str) -> None:
+        self._key = f"{UNFINISHED_SUBAGENTS_PREFIX}{conversation_id}"
+
+    async def remember(self, subagent: UnfinishedSubagent) -> None:
+        """Keep what rebuilds the subagent, so its delegator can continue it."""
+        client = redis_cache.client
+        await client.hset(self._key, mapping={subagent.subagent_id: subagent.model_dump_json()})
+        await client.expire(self._key, UNFINISHED_SUBAGENTS_TTL)
+
+    async def take(self, subagent_id: str) -> UnfinishedSubagent | None:
+        """Remove and return the named subagent; None when there is no unfinished one by that id."""
+        client = redis_cache.client
+        raw = await client.hget(self._key, subagent_id)
+        if raw is None or not await client.hdel(self._key, subagent_id):
+            return None
+        return UnfinishedSubagent.model_validate_json(raw)
 
 
 async def stop_stream(conversation_id: str, stream_id: str) -> list[RunningSubagent]:

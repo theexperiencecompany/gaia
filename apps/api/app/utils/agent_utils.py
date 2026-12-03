@@ -22,6 +22,7 @@ from app.constants.execute import (
     TICKET_APPROVE_NAME,
     TICKET_REVOKE_NAME,
 )
+from app.constants.general import RESUME_SUBAGENT_TOOL_NAME
 from app.constants.log_tags import LogTag
 from app.constants.tool_labels import TOOL_DISPLAY_NAMES, humanize_tool_name
 from app.db.redis import get_cache, set_cache
@@ -305,6 +306,7 @@ _SPECIAL_TOOLS: dict[str, tuple[str, str, bool]] = {
     "stop_browser_task": (BROWSER_TOOL_CATEGORY, "Stopping the browser task", False),
     "tell_browser_task": (BROWSER_TOOL_CATEGORY, "Telling the browser task", False),
     "spawn_subagent": ("spawn_subagent", "Working on part of it", False),
+    RESUME_SUBAGENT_TOOL_NAME: ("spawn_subagent", "Picking that part back up", False),
     ACTIVATE_INTEGRATION_TOOL_NAME: ("integrations", "Connecting to your app", False),
     "plan_tasks": ("plan_tasks", "Planning", False),
     # Synthetic card a replayed workflow run leads with — never a callable

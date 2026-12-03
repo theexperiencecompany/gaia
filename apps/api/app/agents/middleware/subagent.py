@@ -29,6 +29,7 @@ from langgraph.store.base import BaseStore
 from langgraph.types import Command
 
 from app.agents.context.tiers import AgentTier
+from app.agents.core.background.running_registry import UnfinishedSubagents
 from app.agents.core.subagents.delegation import Delegation, SubagentDisplay, delegate
 from app.agents.core.subagents.integration_activation import preload_integrations
 from app.agents.core.subagents.subagent_runner import (
@@ -38,8 +39,10 @@ from app.agents.core.subagents.subagent_runner import (
     subagent_row_id,
 )
 from app.agents.middleware.compaction import as_tool_message_command
+from app.agents.prompts.delegation_prompts import RESUME_NOT_FOUND
 from app.agents.prompts.spawn_subagent_prompts import (
     LARGE_RESULT_SPAWN_HINT,
+    RESUME_SUBAGENT_DESCRIPTION,
     SPAWN_SUBAGENT_DESCRIPTION,
     SPAWN_SUBAGENT_SYSTEM_PROMPT,
 )
@@ -163,7 +166,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
             include_subagents_in_retrieve=False,
         )
 
-        self.tools = [self._create_spawn_subagent_tool()]
+        self.tools = [self._create_spawn_subagent_tool(), self._create_resume_subagent_tool()]
 
     def _create_spawn_subagent_tool(self) -> BaseTool:
         middleware = self
@@ -202,6 +205,36 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
                 return _tool_result(f"Subagent error: {e!s}", tool_call_id, "error")
 
         return spawn_subagent
+
+    def _create_resume_subagent_tool(self) -> BaseTool:
+        middleware = self
+
+        @tool(description=RESUME_SUBAGENT_DESCRIPTION)
+        async def resume_subagent(
+            subagent_id: str,
+            tool_call_id: Annotated[str, InjectedToolCallId],
+            config: RunnableConfig,
+            hint: str = "",
+            background: bool = True,
+        ) -> Command[str]:
+            """Continue an unfinished subagent on its own thread."""
+            configurable: AgentConfigurable = agent_configurable(config)
+            unfinished = await UnfinishedSubagents(
+                str(configurable.get("conversation_id") or "")
+            ).take(subagent_id)
+            if unfinished is None:
+                return _tool_result(RESUME_NOT_FOUND.format(id=subagent_id), tool_call_id, "error")
+            delegation = await middleware.build_delegation(
+                task=unfinished.task,
+                context=unfinished.context,
+                parent_configurable=configurable,
+                tool_call_id=unfinished.tool_call_id,
+                inherited_tool_names=list(unfinished.inherited_tool_names),
+            )
+            resumed = await delegation.resumed(call_id=tool_call_id, hint=hint)
+            return _tool_result(await delegate(resumed, background=background), tool_call_id)
+
+        return resume_subagent
 
     async def build_delegation(
         self,

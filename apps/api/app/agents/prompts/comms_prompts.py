@@ -12,6 +12,7 @@ from app.constants.agents import AgentTag, OutcomeState, wrap_agent_payload
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.reactions import THANKS_REACTION_EMOJI
 from app.constants.todos import PING_WITH_FOLLOW_THROUGH_RULE
+from shared.py.analytics.catalog.agents import StallSignal
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 
 # The one prompt line allowed to contain the literal tells the prompt bans. A
@@ -687,11 +688,32 @@ _OUTCOME_REPLY_SHAPES: dict[OutcomeState, str] = {
 }
 
 
+#: What a stalled run was stuck on, in the user's words.
+_STALL_SIGNAL_WORDS: dict[StallSignal, str] = {
+    StallSignal.IDENTICAL_REPEAT: "it kept making the same call",
+    StallSignal.IDENTICAL_FAILURE: "the same call kept failing",
+    StallSignal.SAME_TOOL_FAILURE: "one tool kept failing",
+    StallSignal.SAME_RESULT: "it kept getting the same result back",
+    StallSignal.OSCILLATION: "it went back and forth between the same steps",
+    StallSignal.NO_NEW_STATE: "nothing it tried changed anything",
+}
+
+
+def stall_delivery_note(signal: StallSignal) -> str:
+    """Return the outcome line comms narrates a stalled executor run under."""
+    body = (
+        f"stalled: the work stopped making progress ({_STALL_SIGNAL_WORDS[signal]}). Say what "
+        "the result shows it finished and what is still open, name what it kept repeating, "
+        "never call it done, and tell them they can say continue to pick it up where it stopped."
+    )
+    return f"\n\n{wrap_agent_payload(AgentTag.DELIVERY_INSTRUCTIONS, f'Outcome: {body}')}"
+
+
 def outcome_delivery_note(declared: OutcomeState | None, problem: str | None) -> str:
     """Return the outcome line comms narrates a finished executor result under.
 
     Empty for a run that ended in plain text without declaring one and broke no
-    rule: the completion nudge already vetted its work, so there is nothing to add.
+    rule: the finish gate already vetted its work, so there is nothing to add.
     """
     if declared is None and problem is None:
         return ""

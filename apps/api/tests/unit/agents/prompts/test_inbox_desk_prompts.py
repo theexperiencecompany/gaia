@@ -322,7 +322,7 @@ def test_the_desk_never_does_a_subagents_step_itself() -> None:
     """Regression: with its drafting subagents failing, a live desk drafted one thread four times itself."""
     preamble = _preamble()
 
-    assert "never fetch, read or draft mail yourself. When one fails, spawn it once more" in (
+    assert "never fetch, read or draft mail yourself. When one ends unfinished, continue it" in (
         preamble
     )
     assert "leave that account out and say so in a finding" in preamble

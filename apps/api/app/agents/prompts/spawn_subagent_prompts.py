@@ -112,7 +112,8 @@ Brief it like a capable peer who has seen none of this conversation: the task is
 READING ITS RESULT
 Its report sounds equally sure whether or not it is right: check it against what you asked.
 If it says part of its slice is missing, spawn for that part alone rather than redoing the
-whole sweep.
+whole sweep. If it ended unfinished (stalled, out of budget, stopped, crashed), continue it
+with resume_subagent rather than spawning the same work again.
 
 Runs in the background by default: returns at once with the subagent's id, and its
 result arrives in your inbox on its own (waking you if you have finished). Steer it
@@ -130,3 +131,19 @@ Args:
 
 Returns:
     An acknowledgement naming the subagent id, or its result/findings when waited for"""
+
+RESUME_SUBAGENT_DESCRIPTION = """Continue a subagent that ended unfinished, on its own thread.
+
+Use it when a subagent's result says it ended unfinished and names resume_subagent: it stalled
+repeating itself, ran out of budget, was stopped, or crashed. Its thread keeps its work list
+and everything it already read, so it picks up where it stopped and redoes nothing. Never
+spawn the same work again instead.
+
+Args:
+    subagent_id: The id its result named.
+    hint: What to do differently this time, above all when it stalled: the call it kept
+          repeating, the approach to switch to, or what to skip.
+    background: True (default) returns at once; False waits for the result.
+
+Returns:
+    An acknowledgement naming the subagent id, or its result when waited for"""
