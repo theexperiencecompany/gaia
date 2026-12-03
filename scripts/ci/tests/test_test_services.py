@@ -161,6 +161,17 @@ def test_github_hosted_uses_per_job_containers(tmp_path: Path) -> None:
     assert "5732" in proc.stdout  # 5432 + RUNNER_INDEX(3) * 100
 
 
+@pytest.mark.parametrize("index", ["13", "16", "lane-2"])
+def test_up_refuses_a_runner_index_outside_the_lanes_before_starting_anything(
+    tmp_path: Path, index: str
+) -> None:
+    # `up` started lane 16's five containers, then `exec` refused the lane.
+    proc = run(tmp_path, "up", RUNNER_NAME="GitHub Actions 1", RUNNER_INDEX=index)
+    assert proc.returncode != 0
+    assert "RUNNER_INDEX must be a lane from 0 to 12" in proc.stderr
+    assert not [line for line in docker_log(tmp_path).splitlines() if line.startswith("run ")]
+
+
 def test_per_job_up_starts_every_container_without_a_restart_policy(tmp_path: Path) -> None:
     # macOS bash 3.2 treats an empty "${arr[@]}" as unbound under set -u, so a
     # local per-job `up` died after starting Postgres alone.
