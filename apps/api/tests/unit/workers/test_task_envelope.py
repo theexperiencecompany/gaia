@@ -288,6 +288,7 @@ async def test_a_failing_job_reaches_sentry_once_tagged_as_the_worker(
     ] == [("RuntimeError", "arq_worker")]
 
 
+@pytest.mark.regression
 @time_machine.travel(datetime(2026, 12, 3, 12, 0, tzinfo=UTC), tick=False)
 async def test_a_job_deferred_to_a_moment_long_past_is_queued_to_run_now() -> None:
     """Regression: past a day overdue, ARQ set the job key a negative expiry and Redis refused it."""

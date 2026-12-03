@@ -242,6 +242,7 @@ class TestScheduleExpiry:
 
         assert await arq_queue.queued_jobs() == []
 
+    @pytest.mark.regression
     async def test_a_watch_whose_deadline_passed_days_ago_is_armed_to_end_now(
         self, arq_queue
     ) -> None:
