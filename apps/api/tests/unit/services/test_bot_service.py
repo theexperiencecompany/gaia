@@ -330,6 +330,8 @@ class TestGetOrCreateSession:
 
         mock_adopt.assert_awaited_once_with(sample_user.user_id, "conv-deleted")
         assert mock_create_conversation.call_args.kwargs["artifacts_unseeded"] is True
+        # The doc belongs to the caller, never a placeholder user.
+        assert mock_create_conversation.await_args.args[1] is sample_user
 
     async def test_a_brand_new_session_adopts_nothing(
         self,

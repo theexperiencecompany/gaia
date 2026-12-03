@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from contextlib import AbstractContextManager
 from datetime import datetime
+import errno
 import os
 from pathlib import Path
 
@@ -63,6 +65,19 @@ def _carded(path: str) -> ToolDataEntry:
 
 def _offline_session_base(_user_id: str, _conversation_id: str) -> Path:
     raise JuiceFSUnavailable("mount missing")
+
+
+class _FlakyScan:
+    """Make os.scandir fail on demand, to model a transient read error on the session tree."""
+
+    def __init__(self) -> None:
+        self.failing = False
+        self._real = os.scandir
+
+    def __call__(self, path: str) -> AbstractContextManager[Iterable[os.DirEntry[str]]]:
+        if self.failing:
+            raise OSError(errno.EIO, "Input/output error")
+        return self._real(path)
 
 
 async def test_a_file_no_tool_carded_gets_a_card_once(conversation: str, tree: Path) -> None:
@@ -214,6 +229,47 @@ async def test_an_offline_adoption_is_retried_before_the_next_reconcile(
     assert [entry["path"] for entry in entries] == ["old-report.csv"]
     assert unseeded is False
     assert await reconcile_artifacts(UID, conversation, []) == ()
+
+
+async def test_an_adoption_that_could_not_read_the_tree_keeps_the_seed_owed(
+    conversation: str, tree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A partial listing must never be recorded as the registry, or the files it hid card later."""
+    _write(tree, "old-report.csv", "a,b", 1_000.0)
+    scan = _FlakyScan()
+    monkeypatch.setattr(os, "scandir", scan)
+    scan.failing = True
+
+    async with captured_wide_event() as event:
+        assert await adopt_existing_artifacts(UID, conversation) == 0
+    assert [warning["error_type"] for warning in event["warnings"]] == ["ArtifactsScanIncomplete"]
+    assert await conversation_repository.artifacts_state(conversation, user_id=UID) == ([], True)
+
+    scan.failing = False
+    assert await reconcile_artifacts(UID, conversation, []) == ()
+    entries, unseeded = await conversation_repository.artifacts_state(conversation, user_id=UID)
+    assert [entry["path"] for entry in entries] == ["old-report.csv"]
+    assert unseeded is False
+
+
+async def test_a_reconcile_that_could_not_read_the_tree_cards_nothing(
+    conversation: str, tree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A partial listing must not settle the owe nor be diffed into false remove cards."""
+    _write(tree, "old-report.csv", "a,b", 1_000.0)
+    await conversation_repository.mark_artifacts_unseeded(conversation, user_id=UID)
+    scan = _FlakyScan()
+    monkeypatch.setattr(os, "scandir", scan)
+    scan.failing = True
+
+    assert await reconcile_artifacts(UID, conversation, []) == ()
+    assert await conversation_repository.artifacts_state(conversation, user_id=UID) == ([], True)
+
+    scan.failing = False
+    assert await reconcile_artifacts(UID, conversation, []) == ()
+    entries, unseeded = await conversation_repository.artifacts_state(conversation, user_id=UID)
+    assert [entry["path"] for entry in entries] == ["old-report.csv"]
+    assert unseeded is False
 
 
 async def test_artifacts_state_of_a_missing_conversation_is_empty_and_not_unseeded(

@@ -15,7 +15,12 @@ from app.db.repositories.conversations import conversation_repository
 from app.models.artifact_models import ArtifactCard, ArtifactRegistryEntry
 from app.models.tool_card_registry import tool_card_data
 from app.services.artifact_events import remove_event, upsert_event
-from app.services.storage import ArtifactInfo, JuiceFSUnavailable, list_artifacts
+from app.services.storage import (
+    ArtifactInfo,
+    ArtifactsScanIncomplete,
+    JuiceFSUnavailable,
+    list_artifacts,
+)
 from shared.py.conversation_wire import ToolDataEntry
 from shared.py.wide_events import log
 
@@ -25,8 +30,8 @@ async def reconcile_artifacts(
 ) -> tuple[ToolDataEntry, ...]:
     """Return the artifact cards the work's own cards miss: files made or changed outside the tools, and files deleted."""
     try:
-        listed = await list_artifacts(user_id, conversation_id)
-    except JuiceFSUnavailable as error:
+        listed = await list_artifacts(user_id, conversation_id, complete_required=True)
+    except (ArtifactsScanIncomplete, JuiceFSUnavailable) as error:
         # The result still reaches the user; the next finished work reconciles what this one missed.
         log.warning(
             "workspace storage offline; artifacts not reconciled",
@@ -98,8 +103,8 @@ async def adopt_existing_artifacts(user_id: str, conversation_id: str) -> int:
     Returns how many files were adopted.
     """
     try:
-        listed = await list_artifacts(user_id, conversation_id)
-    except JuiceFSUnavailable as error:
+        listed = await list_artifacts(user_id, conversation_id, complete_required=True)
+    except (ArtifactsScanIncomplete, JuiceFSUnavailable) as error:
         # Keep the seed owed, or the next finished work would card every old file.
         await conversation_repository.mark_artifacts_unseeded(conversation_id, user_id=user_id)
         log.warning(
