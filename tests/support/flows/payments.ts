@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import type { Browser } from "@e2e-dev/web";
 import { test as base } from "@e2e-dev/web";
 import { type APIRequest, expect } from "e2e";
@@ -36,6 +37,25 @@ export interface CheckoutSessionRow {
   user_id: string;
   product_id: string | null;
   created_at: string;
+}
+
+export interface SubscriptionRow {
+  dodo_subscription_id: string;
+  user_id: string;
+  status: string;
+  product_id: string | null;
+}
+
+export interface WebhookAck {
+  status: "success";
+  event_type: string;
+  processing_status: string;
+  message: string;
+}
+
+export interface WebhookDelivery {
+  httpStatus: number;
+  ack: WebhookAck;
 }
 
 function mongosh(script: string): string {
@@ -101,6 +121,78 @@ export async function expectDodoCheckout(
 export function checkoutSessionsFor(userId: string): CheckoutSessionRow[] {
   const script = `JSON.stringify(db.checkout_sessions.find({user_id: ${JSON.stringify(userId)}}).toArray())`;
   return JSON.parse(mongosh(script)) as CheckoutSessionRow[];
+}
+
+export function subscriptionsFor(userId: string): SubscriptionRow[] {
+  const script = `JSON.stringify(db.subscriptions.find({user_id: ${JSON.stringify(userId)}}, {dodo_subscription_id: 1, user_id: 1, status: 1, product_id: 1}).toArray())`;
+  return JSON.parse(mongosh(script)) as SubscriptionRow[];
+}
+
+/** The secret `payment_webhook_service` verifies with; the API reads the same Infisical secret. */
+export function paymentWebhookSecret(): string {
+  const secret = process.env.DODO_WEBHOOK_PAYMENTS_SECRET;
+  if (!secret) {
+    throw failure(
+      "DODO_WEBHOOK_PAYMENTS_SECRET is unset",
+      "add it to the gitignored .env.e2e.local: infisical export --env=development --format=dotenv --silent | grep '^DODO_WEBHOOK_PAYMENTS_SECRET=' >> .env.e2e.local",
+    );
+  }
+  return secret;
+}
+
+/**
+ * Standard Webhooks v1: HMAC-SHA256 over `<id>.<timestamp>.<payload>` with the
+ * base64 secret (after `whsec_`), sent as `v1,<base64 signature>`.
+ */
+export function signWebhook(
+  secret: string,
+  webhookId: string,
+  timestampSeconds: number,
+  payload: string,
+): string {
+  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
+  const signature = createHmac("sha256", key)
+    .update(`${webhookId}.${timestampSeconds}.${payload}`)
+    .digest("base64");
+  return `v1,${signature}`;
+}
+
+/** POST one signed delivery to the route Dodo calls; the body is sent byte for byte as signed. */
+export async function postDodoWebhook(
+  request: APIRequest,
+  payload: string,
+  webhookId: string,
+  timestampSeconds: number,
+): Promise<WebhookDelivery> {
+  const response = await request.post(
+    apiUrl("/api/v1/payments/webhooks/dodo"),
+    {
+      headers: {
+        "content-type": "application/json",
+        "webhook-id": webhookId,
+        "webhook-timestamp": String(timestampSeconds),
+        "webhook-signature": signWebhook(
+          paymentWebhookSecret(),
+          webhookId,
+          timestampSeconds,
+          payload,
+        ),
+      },
+      body: payload,
+    },
+  );
+  return {
+    httpStatus: response.status,
+    ack: await response.json<WebhookAck>(),
+  };
+}
+
+/** Drop the idempotency records this test's deliveries left behind. */
+export function deleteProcessedWebhooks(webhookIds: readonly string[]): void {
+  if (webhookIds.length === 0) return;
+  mongosh(
+    `db.processed_webhooks.deleteMany({webhook_id: {$in: ${JSON.stringify([...webhookIds])}}}); print("ok")`,
+  );
 }
 
 function deletePaymentRows(userId: string): void {

@@ -105,7 +105,7 @@ async function sendChat(
 test.setup(
   "the first signup becomes the admin and configures the stub provider",
   { sessions: ["admin"] },
-  async ({ app, browser, request, screen, session }) => {
+  async ({ app, browser, screen, session }) => {
     await app.open("/signup");
     await expect(
       screen.getByText(
@@ -116,17 +116,39 @@ test.setup(
     await signUp(screen, ADMIN.email, ADMIN.password);
     await expect(browser).toHaveURL(/\/setup/);
 
-    const saved = await request.put("/api/v1/setup/providers/custom", {
-      headers: await cookieHeader(browser, app),
-      json: {
-        base_url: requireEnv("LLM_STUB_BASE_URL", STUB_BASE_URL),
-        model: STUB_MODEL,
-        api_key: "stub",
-      },
-    });
-    expect(saved.status).toBe(200);
+    // The provider step, through the real wizard.
+    await expect(
+      screen.getByText("Choose an AI provider", {
+        exact: false,
+        visible: true,
+      }),
+    ).toBeVisible();
+    await screen.getByRole("button", { name: /Provider$/ }).tap();
+    await screen.getByRole("option", { name: /Custom/ }).tap();
+    await screen
+      .getByLabel("Base URL")
+      .fill(requireEnv("LLM_STUB_BASE_URL", STUB_BASE_URL));
+    await screen.getByLabel("Model").fill(STUB_MODEL);
+    await screen.getByLabel("API key").fill("stub");
+    await screen.getByRole("button", { name: /Save/ }).tap();
 
-    await app.open("/setup");
+    // Continue only advances after the save lands and setup status refetches.
+    await expect(
+      screen.getByRole("button", "Remove", { visible: true }),
+    ).toBeVisible();
+    await screen.getByRole("button", "Continue").tap();
+    await expect(
+      screen.getByText("Web search", { exact: false, visible: true }),
+    ).toBeVisible();
+    await screen.getByRole("button", "Skip for now").tap();
+    await expect(
+      screen.getByText("Connect your accounts", {
+        exact: false,
+        visible: true,
+      }),
+    ).toBeVisible();
+    await screen.getByRole("button", "Skip for now").tap();
+    await screen.getByRole("link", "Start chatting").tap();
     await expect(browser).toHaveURL(/\/c/);
     await session.save("admin");
   },

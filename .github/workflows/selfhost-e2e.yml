@@ -55,18 +55,18 @@ jobs:
           IMAGE_TAG: ${{ inputs.image_tag }}
         run: bash scripts/ci/selfhost.sh up
 
-      - name: Install Chromium for Playwright
-        run: bash scripts/ci/browser.sh install-playwright
+      - name: Install the e2e browser
+        run: pnpm exec e2e-web install chromium
 
       - name: Drive the self-host journey
         id: journey
-        working-directory: apps/web
-        shell: python3 ../../scripts/ci/verdict.py check --path-prefix apps/web/ -- bash -e {0}
+        shell: python3 scripts/ci/verdict.py check --path-prefix tests/selfhost/ -- bash -e {0}
         env:
           CI: "true"
           GAIA_REPO_ROOT: ${{ github.workspace }}
           LLM_STUB_BASE_URL: ${{ steps.stub.outputs.base_url }}
-        run: pnpm exec playwright test -c playwright.selfhost.config.ts
+          SELFHOST_URL: http://localhost:3000
+        run: pnpm exec e2e run --config e2e.selfhost.config.ts
       # Before the log collection below: the failing tests are readable now.
       - name: Upload the verdict so far (a step above failed)
         if: always() && env.GAIA_VERDICT_PENDING == '1'
@@ -88,8 +88,7 @@ jobs:
         with:
           name: selfhost-e2e
           path: |
-            apps/web/test-results/selfhost
-            apps/web/playwright-report/selfhost
+            .e2e/selfhost
             ${{ env.E2E_OUT }}
           if-no-files-found: warn
           retention-days: 14

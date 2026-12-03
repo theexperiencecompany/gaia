@@ -41,6 +41,7 @@ jobs:
       # Dodo test mode, the same code path as production. The payment tests are
       # tagged `payments` and skip when the key is absent (forks).
       DODO_PAYMENTS_API_KEY: ${{ secrets.DODO_PAYMENTS_API_KEY }}
+      DODO_WEBHOOK_PAYMENTS_SECRET: ${{ secrets.DODO_WEBHOOK_PAYMENTS_SECRET }}
       DODO_PAYMENTS_BASE_URL: ${{ vars.DODO_BASE_URL || 'https://test.dodopayments.com/' }}
       DODO_BASE_URL: ${{ vars.DODO_BASE_URL || 'https://test.dodopayments.com/' }}
     steps:
@@ -99,7 +100,7 @@ jobs:
         # The 32-test screen family runs in its own sharded merge-queue lane
         # (web-e2e-screen, for the same cost reason it always had); this lane
         # keeps the fast deterministic gate on every PR.
-        run: pnpm exec e2e run --exclude-tag "screen${{ secrets.DODO_PAYMENTS_API_KEY && '' || ',payments' }}" --strict-cache --reporter list,junit
+        run: pnpm exec e2e run --exclude-tag "screen${{ secrets.DODO_PAYMENTS_API_KEY && secrets.DODO_WEBHOOK_PAYMENTS_SECRET && '' || ',payments' }}" --strict-cache --reporter list,junit
 
       - name: Upload the report
         if: ${{ !cancelled() }}

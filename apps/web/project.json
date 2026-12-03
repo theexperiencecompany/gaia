@@ -87,7 +87,7 @@
     "type-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "pnpm type && node \"$NX_WORKSPACE_ROOT/scripts/ts/type-check.mjs\" -p e2e/tsconfig.json --noEmit",
+        "command": "pnpm type",
         "cwd": "{projectRoot}"
       },
       "cache": true,
@@ -96,14 +96,6 @@
         "^production",
         "{workspaceRoot}/apps/web/tsconfig.json"
       ]
-    },
-    "e2e": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "pnpm exec playwright test",
-        "cwd": "{projectRoot}"
-      },
-      "cache": false
     },
     "e2e-screen": {
       "executor": "nx:run-commands",
