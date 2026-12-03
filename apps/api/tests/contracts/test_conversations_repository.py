@@ -109,6 +109,20 @@ class TestConversationCrud:
         assert "messages" not in stored
         assert stored["log_head"] == 0
 
+    async def test_create_keeps_an_owed_artifact_seed_on_the_stored_head(
+        self, repo, raw_collection
+    ):
+        doc = _doc(artifacts_unseeded=True)
+        await repo.create(doc)
+        stored = await raw_collection.find_one({"conversation_id": doc.conversation_id})
+        assert stored is not None and stored["artifacts_unseeded"] is True
+
+    async def test_create_stores_no_seed_mark_when_none_is_owed(self, repo, raw_collection):
+        doc = _doc()
+        await repo.create(doc)
+        stored = await raw_collection.find_one({"conversation_id": doc.conversation_id})
+        assert stored is not None and "artifacts_unseeded" not in stored
+
     async def test_get_missing_returns_none(self, repo):
         assert await repo.get(_cid(), user_id=_uid()) is None
 
