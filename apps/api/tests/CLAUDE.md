@@ -74,7 +74,7 @@ behavior belongs in `test:real`, not in the default run.
 - **Hermetic paths**: never hardcode `~` or absolute paths — the `_hermetic_environment` fence owns env (it blanks real credentials at session start); any env a test needs is provisioned by fixtures, not read from the developer's machine.
 - **Fixtures catalog** — search before you build:
   - `tests/conftest.py` — env fence, `client` / `unauthed_client` (ASGITransport), `fake_user` / `fake_user_2`, `fake_redis` (per-test fakeredis behind `redis_cache`; any tier whose code path touches Redis without a real-services fixture)
-  - `tests/helpers.py` — `create_fake_llm`, `create_fake_llm_with_tool_calls`, auth middlewares, `worker_redis_url` / `worker_mongo_db_name`
+  - `tests/helpers.py` — `create_fake_llm`, `create_fake_llm_with_tool_calls`, auth middlewares, `worker_redis_url` / `worker_mongo_db_name` / `worker_rabbitmq_url`
   - `tests/factories.py` — `make_user`, `make_conversation`, `make_state`, `make_config`
   - `tests/integration_account_factories.py` — `make_integration_account`, `make_integration_record` (kept apart for the same reason; `tests/factories.py` is imported by every unit conftest)
   - `tests/unit/conftest.py` — `mock_mongodb`, `mock_redis`
@@ -111,7 +111,8 @@ Gates, in order: the unit tests of the native path (`tests/unit/services/browser
 `native/` and `jev/` included), the Obscura conformance suite
 (`tests/integration/real/test_obscura_conformance.py`), and the browser stack
 (`tests/integration/real/browser/`, the `browser` CI slice; `mise test:python:browser`),
-whose scenarios are `test_native_browser.py`. The stack runs the API as a process
+whose user scenarios are `test_scenarios_signin.py` and `test_scenarios_tasks.py`, and whose
+safety promises past them are `test_native_browser.py`. The stack runs the API as a process
 (the executor and its browser tools run there), a Chrome and an Obscura host, one
 fake model server that scripts the executor's calls and Jev's moves, and a two-origin
 fixture site the hosts may reach through `BROWSER_HOST_ALLOW_PRIVATE_ORIGINS`

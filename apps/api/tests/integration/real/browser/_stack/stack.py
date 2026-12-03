@@ -35,7 +35,6 @@ from arq import create_pool
 from arq.connections import ArqRedis, RedisSettings
 from bson import ObjectId
 from cryptography.fernet import Fernet
-import httpx
 import pytest
 from redis.asyncio import Redis
 
@@ -415,21 +414,6 @@ class BrowserStack:
         """Open the live view a live link leads to, as its web page dials it: through the proxy."""
         code = urlsplit(live_url).path.rstrip("/").rsplit("/", 1)[-1]
         return LiveViewer.open(f"ws://127.0.0.1:{self.proxy_port}{_LIVE_SOCKET_PATH}{code}")
-
-    async def decide_on_live_page(
-        self, live_url: str, decision: str, message: str | None = None
-    ) -> int:
-        """Press the live view page's Done ("continue") or Cancel, as its buttons do, with the note typed beside it.
-
-        The link opens the web app's page; its buttons answer through the proxy, on {code}/decision.
-        """
-        code = urlsplit(live_url).path.rstrip("/").rsplit("/", 1)[-1]
-        async with httpx.AsyncClient(base_url=self.public_url, timeout=30) as client:
-            response = await client.post(
-                f"{_LIVE_SOCKET_PATH}{code}/decision",
-                json={"decision": decision, "message": message},
-            )
-        return response.status_code
 
 
 def _without_credentials(url: str) -> str:
