@@ -54,7 +54,7 @@ from app.agents.core.outcome_review import NOT_REVIEWED, OutcomeReview
 from app.agents.core.subagents.subagent_runner import SubagentExecutionContext, SubagentOutcome
 from app.agents.prompts.comms_prompts import outcome_delivery_note
 from app.constants import conversation as conversation_constants
-from app.constants.agents import AgentTag, OutcomeState
+from app.constants.agents import OutcomeState
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.executor import (
     EXECUTOR_CARRY_TASK,
@@ -728,24 +728,6 @@ class TestFinalizeCarriesOnlyWorkTheThreadNeverTook:
 
         prepare.assert_not_awaited()
         assert still_pending == [INTERRUPTION_NOTICE]
-
-    async def test_a_stopped_browser_jobs_notice_starts_no_run(self) -> None:
-        """The stop already answered the user: a run woken for its notice would answer them again."""
-        cache = _FakeInboxCache()
-
-        with ExitStack() as stack:
-            stack.enter_context(patch.object(ec, "redis_cache", cache))
-            inbox = ec.ExecutorInbox("conv-1")
-            await inbox.append("n1", "job-1 was stopped", AgentTag.BROWSER_STOPPED)
-            prepare = stack.enter_context(
-                patch.object(er, "prepare_run_from_item", new_callable=AsyncMock, return_value=None)
-            )
-
-            await er._carry_pending_into_new_run(_run(RunKind.QUEUED), None)
-            still_pending = [entry.id for entry in await inbox.read()]
-
-        prepare.assert_not_awaited()
-        assert still_pending == ["n1"]
 
     async def test_a_redirect_starts_a_run_and_leaves_the_entries_for_its_drain(self) -> None:
         cache = _FakeInboxCache()

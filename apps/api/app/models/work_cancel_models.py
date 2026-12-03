@@ -1,8 +1,7 @@
-"""What stopping a conversation's work came to: the executor run, its inbox, subagents, approvals, browser jobs, replays."""
+"""What stopping a conversation's work came to: the executor run, its inbox, subagents, approvals, replays."""
 
 from pydantic import Field
 
-from app.constants.browser import BrowserStopOutcome
 from app.schemas.common import ResponseModel
 
 
@@ -26,9 +25,6 @@ class WorkCancelled(ResponseModel):
     approval_ids: list[str] = Field(
         default_factory=list, description="Pending approvals closed, barrier and ledger."
     )
-    browser_jobs: dict[str, BrowserStopOutcome] = Field(
-        default_factory=dict, description="Browser jobs reached, with what each stop came to."
-    )
     replay_ids: list[str] = Field(
         default_factory=list, description="Workflow playbook replays stopped, by stream id."
     )
@@ -41,7 +37,6 @@ class WorkCancelled(ResponseModel):
             or self.pending_task_ids
             or self.subagent_ids
             or self.approval_ids
-            or self.browser_jobs
             or self.replay_ids
         )
 

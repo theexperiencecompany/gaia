@@ -12,7 +12,6 @@ from app.constants.agents import AgentTag
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.models.work_cancel_models import WorkCancelled
 from app.services import conversation_stop_service
-from app.services.browser import job_stop
 from shared.py.analytics.catalog.chat import ChatWorkStopped
 from tests.conftest import FAKE_USER, FAKE_USER_2
 from tests.work_cancel_fakes import (
@@ -40,11 +39,6 @@ def pending_approvals() -> Iterator[ApprovalSeams]:
 @pytest.fixture
 def no_approvals() -> Iterator[ApprovalSeams]:
     yield from approval_seams(pending=False)
-
-
-@pytest.fixture(autouse=True)
-def no_arq(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(job_stop, "_abort_if_started", AsyncMock(return_value=True))
 
 
 @pytest.fixture
@@ -85,7 +79,6 @@ class TestStopConversation:
                 "pending_task_ids": ["queued-task"],
                 "subagent_ids": [],
                 "approval_ids": [APPROVAL, LEDGER_APPROVAL],
-                "browser_jobs": {},
                 "replay_ids": [],
             },
         }
@@ -129,7 +122,6 @@ class TestStopConversation:
         assert response.status_code == 200
         body = response.json()
         assert body["work"]["executor_stopped"] is False
-        assert body["work"]["browser_jobs"] == {}
         assert await fake_redis.keys("*") == []
 
 

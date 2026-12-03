@@ -7,38 +7,28 @@ and kept in memory), or an input of a secret's bare name fails and types nothing
 
 Reads: find_elements and search_page results are flagged read-once, or the model
 sees only their count; extract's result carries the page's real title.
-Done: a done, successful or not, while the page's visible required fields are empty
-fails once per field, answered from the user's memory or handed to the user.
-Code boxes: when jev is registered, an input into one box of a code split one
-character per box types nothing and points the agent to jev.
+There is no done action: the executor ends a browser itself (browser_close).
 Pinned to browser-use==0.11.13.
 """
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 import json
 from typing import TypedDict
 from urllib.parse import urlsplit
 
 from browser_use.agent.views import ActionResult
 from browser_use.browser.session import BrowserSession
-from browser_use.dom.views import EnhancedDOMTreeNode
 from browser_use.filesystem.file_system import FileSystem
 from browser_use.llm.base import BaseChatModel
 from browser_use.tools.registry.views import ActionModel
 from browser_use.tools.service import Tools
 from browser_use.utils import match_url_with_domain_pattern
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import TypeAdapter
 from typing_extensions import override
 
-from app.constants.browser import (
-    BROWSER_CODE_BOXES_TO_JEV,
-    BROWSER_CODE_MIN_BOXES,
-    BROWSER_EXCLUDED_ACTIONS,
-)
+from app.constants.browser import BROWSER_EXCLUDED_ACTIONS
 from app.services.browser.browser_use_session import GaiaBrowserSession
-from app.services.browser.jev.tool import JEV_ACTION
 from app.utils.sites import PLACEHOLDER
 
 #: The one action whose typed text Browser-Use logs only by its placeholder name.
@@ -47,14 +37,12 @@ _SECRET_TYPING_ACTION = "input"  # nosec B105 -- a Browser-Use action name, not 
 _KEYS_ACTION = "send_keys"
 #: The actions whose matches are otherwise summarised away.
 _READ_ACTIONS = frozenset({"find_elements", "search_page"})
-#: The action that ends the run with its answer.
+#: Browser-Use's action that ends its own agent's run; the executor closes the browser instead.
 _DONE_ACTION = "done"
 #: The action that reads a page's content without its title.
 _EXTRACT_ACTION = "extract"
 
 SensitiveData = dict[str, str | dict[str, str]]
-#: Answers a done that left required fields empty; None lets the done stand.
-RequiredFieldsFn = Callable[[list[str]], Awaitable[str | None]]
 
 
 def _focused_url(browser_session: BrowserSession) -> str | None:
@@ -110,72 +98,11 @@ def _refusal(
     return f"{'; '.join(refused)}; nothing was typed." if refused else None
 
 
-class _InputTarget(BaseModel):
-    """Browser-Use's input action, read for the element it types into."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    index: int | None = None
-
-
-class _BoxAttributes(BaseModel):
-    """The one DOM attribute that makes a field a one-character code box."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    maxlength: str | None = None
-
-
-def _is_code_box(node: EnhancedDOMTreeNode) -> bool:
-    attributes = _BoxAttributes.model_validate(node.attributes)
-    return node.node_name.upper() == "INPUT" and attributes.maxlength == "1"
-
-
-def _form_of(node: EnhancedDOMTreeNode) -> EnhancedDOMTreeNode | None:
-    """Return the form a field sits in, else its parent: where a code's boxes are siblings."""
-    ancestor = node.parent_node
-    while ancestor is not None and ancestor.node_name.upper() != "FORM":
-        ancestor = ancestor.parent_node
-    return ancestor or node.parent_node
-
-
-def _descendants(node: EnhancedDOMTreeNode) -> list[EnhancedDOMTreeNode]:
-    found: list[EnhancedDOMTreeNode] = []
-    pending = list(node.children_nodes or [])
-    while pending:
-        child = pending.pop()
-        found.append(child)
-        pending.extend(child.children_nodes or [])
-    return found
-
-
-async def _code_boxes(browser_session: BrowserSession, params: object) -> int:
-    """Return how many one-character boxes the input's target belongs to; 0 for an ordinary field."""
-    index = _InputTarget.model_validate(params).index
-    node = await browser_session.get_element_by_index(index) if index is not None else None
-    if node is None or not _is_code_box(node) or (form := _form_of(node)) is None:
-        return 0
-    count = sum(1 for d in _descendants(form) if _is_code_box(d))
-    return count if count >= BROWSER_CODE_MIN_BOXES else 0
-
-
-async def _empty_required(browser_session: BrowserSession, name: str) -> list[str]:
-    """Return the required fields a done leaves empty, whether or not it claims success; none for any other action."""
-    if name != _DONE_ACTION:
-        return []
-    if not isinstance(browser_session, GaiaBrowserSession):
-        return []
-    return await browser_session.empty_required_fields()
-
-
 class GaiaTools(Tools[None]):
     """The run's actions: secrets only where they are typed, and reads shown in full."""
 
-    def __init__(self, *, fill_required: RequiredFieldsFn | None) -> None:
-        """Build the actions; with no fill_required the run has no done action (the executor finishes itself)."""
-        excluded = [*BROWSER_EXCLUDED_ACTIONS, *(() if fill_required else (_DONE_ACTION,))]
-        super().__init__(exclude_actions=excluded)
-        self._fill_required = fill_required
+    def __init__(self) -> None:
+        super().__init__(exclude_actions=[*BROWSER_EXCLUDED_ACTIONS, _DONE_ACTION])
 
     @override
     async def act(
@@ -193,19 +120,6 @@ class GaiaTools(Tools[None]):
         url = _focused_url(browser_session)
         if refused := _refusal(name, params, sensitive_data or {}, url):
             return ActionResult(error=refused)
-        if (
-            name == _SECRET_TYPING_ACTION
-            and JEV_ACTION in self.registry.registry.actions
-            and (boxes := await _code_boxes(browser_session, params))
-        ):
-            return ActionResult(error=BROWSER_CODE_BOXES_TO_JEV.format(count=boxes))
-        empty = await _empty_required(browser_session, name) if self._fill_required else []
-        if (
-            empty
-            and self._fill_required
-            and (answer := await self._fill_required(empty)) is not None
-        ):
-            return ActionResult(error=answer)
         result = await super().act(
             action=action,
             browser_session=browser_session,

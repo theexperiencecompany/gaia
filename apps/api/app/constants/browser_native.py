@@ -4,7 +4,7 @@ from enum import StrEnum
 
 
 class NativeBrowserTool(StrEnum):
-    """The executor's own browser tools (FeatureFlag.BROWSER_NATIVE), bound instead of browser_task."""
+    """The executor's own browser tools."""
 
     OPEN = "browser_open"
     SNAPSHOT = "browser_snapshot"
@@ -46,8 +46,6 @@ BROWSER_NATIVE_MAX_TABS = 8
 BROWSER_NATIVE_SHOT_WIDTH = 1024
 BROWSER_NATIVE_SHOT_QUALITY = 60
 
-#: The job id a native handoff's wait is recorded under.
-NATIVE_WAIT_PREFIX = "native-"
 #: The analytics/metering agent name of the native browser's own model calls (Jev, page reads).
 BROWSER_NATIVE_AGENT_NAME = "browser_native"
 
@@ -76,6 +74,10 @@ BROWSER_CLOSED = "Closed the browser."
 HANDOFF_COMPLETED = "The user finished the step in the live browser."
 HANDOFF_COMPLETED_WITH_NOTE = "The user finished the step and said: {note}"
 HANDOFF_NOT_COMPLETED = "The handoff ended without the user finishing it ({status})."
+HANDOFF_REDIRECTED = "The user skipped this step and asked for this instead: {note}"
+HANDOFF_STOPPED = (
+    "The user stopped this browser task. Call browser_close and do not carry on with it."
+)
 PAGE_NOT_READ = "The page could not be read: {error}"
 
 

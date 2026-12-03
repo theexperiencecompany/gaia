@@ -1,9 +1,8 @@
 """Two browser stacks, one per xdist worker, share no store their app processes use.
 
-Each stack's worker runs the conversation sweeper, which reads every conversation in
-its Mongo database and judges a run lost when that run's lock is missing from its own
-Redis. On a shared database it marked the other stack's live runs lost, so their
-results woke a step in the wrong stack and never reached the user.
+A stack reads every conversation in its Mongo database against the executor locks in
+its own Redis; on a shared database one stack's live runs looked lost to the other,
+so their results woke a step in the wrong stack and never reached the user.
 """
 
 from __future__ import annotations

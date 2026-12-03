@@ -226,7 +226,7 @@ class PageDriver:
     def __init__(self, session: GaiaBrowserSession, engine: BrowserEngine) -> None:
         self._session = session
         self._engine = engine
-        self._tools = GaiaTools(fill_required=None)
+        self._tools = GaiaTools()
         #: Where Browser-Use's page reads (extract) keep what they read; removed on disconnect.
         self._files = FileSystem(tempfile.mkdtemp(prefix=_FILES_PREFIX), create_default_files=False)
         self.stalls = StalledLoads(session)

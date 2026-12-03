@@ -1,4 +1,4 @@
-"""Tests for browser endpoints — logins, tasks, handoffs, live-view token."""
+"""Tests for browser endpoints — logins, handoffs, live-view token."""
 
 from __future__ import annotations
 
@@ -11,10 +11,8 @@ import pytest
 from tests.helpers import captured_wide_event
 
 from app.api.v1.endpoints import browser as browser_ep
-from app.constants.browser import BrowserSessionStatus
 from app.schemas.browser import (
     BrowserLoginResponse,
-    BrowserTaskResponse,
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserImportTokenMinted, BrowserLoginsImported
@@ -38,65 +36,6 @@ def _make_login(domain: str) -> BrowserLoginResponse:
         source_browser=None,
         source_ip=None,
     )
-
-
-def _make_task(task_id: str = "t1") -> BrowserTaskResponse:
-    return BrowserTaskResponse(
-        id=task_id,
-        task="do thing",
-        status=BrowserSessionStatus.COMPLETED,
-        success=True,
-        steps=2,
-        created_at=datetime.now(UTC),
-        conversation_id="c1",
-        source="web",
-        frames=[],
-    )
-
-
-# ---------------------------------------------------------------------------
-# GET /browser/tasks
-# ---------------------------------------------------------------------------
-
-
-class TestListBrowserTasksEndpoint:
-    async def test_returns_tasks(self, monkeypatch):
-        tasks = [_make_task("t1"), _make_task("t2")]
-        monkeypatch.setattr(browser_ep, "list_browser_tasks", AsyncMock(return_value=tasks))
-        result = await browser_ep.list_browser_tasks_endpoint(USER_ID, limit=20)
-        assert len(result) == 2
-        assert result[0].id == "t1"
-
-    async def test_empty(self, monkeypatch):
-        monkeypatch.setattr(browser_ep, "list_browser_tasks", AsyncMock(return_value=[]))
-        result = await browser_ep.list_browser_tasks_endpoint(USER_ID)
-        assert result == []
-
-    async def test_custom_limit(self, monkeypatch):
-        mock_list = AsyncMock(return_value=[])
-        monkeypatch.setattr(browser_ep, "list_browser_tasks", mock_list)
-        await browser_ep.list_browser_tasks_endpoint(USER_ID, limit=5)
-        mock_list.assert_awaited_once_with(USER_ID, limit=5)
-
-
-# ---------------------------------------------------------------------------
-# DELETE /browser/tasks/{task_id}
-# ---------------------------------------------------------------------------
-
-
-class TestDeleteBrowserTaskEndpoint:
-    async def test_deletes(self, monkeypatch):
-        mock_del = AsyncMock(return_value=True)
-        monkeypatch.setattr(browser_ep, "delete_browser_task", mock_del)
-        result = await browser_ep.delete_browser_task_endpoint("t1", USER_ID)
-        assert result is None
-        mock_del.assert_awaited_once_with(USER_ID, "t1")
-
-    async def test_calls_with_correct_ids(self, monkeypatch):
-        mock_del = AsyncMock()
-        monkeypatch.setattr(browser_ep, "delete_browser_task", mock_del)
-        await browser_ep.delete_browser_task_endpoint("my-task", "my-user")
-        mock_del.assert_awaited_once_with("my-user", "my-task")
 
 
 # ---------------------------------------------------------------------------
@@ -178,8 +117,6 @@ class TestRouterRegistration:
         paths = {route.path for route in browser_ep.router.routes}
         assert "/browser/handoffs/{handoff_id}/decision" in paths
         assert "/browser/sessions/{session_id}/live-view-token" in paths
-        assert "/browser/tasks" in paths
-        assert "/browser/tasks/{task_id}" in paths
         assert "/browser/logins" in paths
         assert "/browser/logins/{domain}" in paths
 

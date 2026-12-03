@@ -1,4 +1,4 @@
-"""The executor's own browser tools: it drives a live browser call by call (FeatureFlag.BROWSER_NATIVE).
+"""The executor's own browser tools: it drives a live browser call by call.
 
 Each call reaches the conversation's one live browser (services/browser/native),
 runs under its lock, and answers with what happened plus the page's snapshot,
@@ -8,6 +8,7 @@ one destructive tool: the approval system asks the user before it runs.
 
 from __future__ import annotations
 
+import time
 from typing import Annotated
 
 from langchain_core.runnables.config import RunnableConfig
@@ -24,8 +25,9 @@ from app.constants.browser_native import (
 from app.constants.log_tags import LogTag
 from app.decorators import with_doc, with_rate_limiting
 from app.models.agent_models import agent_configurable
-from app.models.chat_models import ConversationSource
+from app.models.chat_models import ConversationSource, SourceCategory
 from app.schemas.browser import BrowserTaskSecret
+from app.services.analytics_service import capture
 from app.services.browser.native import cards
 from app.services.browser.native.actions import guessed_lines, run_steps
 from app.services.browser.native.handoff import hand_over
@@ -51,6 +53,8 @@ from app.templates.docstrings.browser_native_docs import (
     BROWSER_SUBMIT,
 )
 from app.utils.url_safety import assert_safe_url_shape
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.browser import BrowserTaskFinished
 from shared.py.wide_events import log
 
 
@@ -76,7 +80,7 @@ def _answer(lines: list[str], browser: NativeBrowser, snapshot: str) -> str:
 
 
 @tool(NativeBrowserTool.OPEN)
-@with_rate_limiting("browser_task")
+@with_rate_limiting("browser_automation")
 @with_doc(BROWSER_OPEN)
 async def browser_open(
     config: RunnableConfig,
@@ -204,6 +208,15 @@ async def browser_close(config: RunnableConfig, summary: str) -> str:
         await cards.show_result(browser, summary)
         await close_browser(browser)
     log.info(f"{LogTag.BROWSER} Native browser closed", steps=browser.record.steps)
+    owner = browser.owner
+    capture(
+        UserId(owner.user_id),
+        BrowserTaskFinished(
+            steps=browser.record.steps,
+            duration_ms=round((time.time() - browser.record.opened_at) * 1000),
+            source=SourceCategory.from_source(owner.source).value if owner.source else None,
+        ),
+    )
     return "\n".join([BROWSER_CLOSED, *guessed])
 
 

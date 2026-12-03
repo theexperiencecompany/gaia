@@ -423,7 +423,7 @@ class BotContext(TypedDict, total=False):
 
 
 class BrowserContext(TypedDict, total=False):
-    """Browser-automation operation context (the browser_task tool + host)."""
+    """Browser-automation operation context (the executor's browser tools + host)."""
 
     operation: str
     session_id: str

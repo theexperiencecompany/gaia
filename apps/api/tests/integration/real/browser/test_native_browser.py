@@ -60,7 +60,6 @@ async def test_a_multi_page_application_is_filled_and_sent_only_after_the_user_s
     stack: BrowserStack,
 ) -> None:
     user = await stack.new_user()
-    await stack.set_native(user)
     await stack.ask_every_approval(user)
     dm = await stack.watch(user.telegram_id)
     marker = _marker()
@@ -139,7 +138,6 @@ async def test_the_browser_stays_on_its_page_for_the_next_run_and_a_secret_is_ty
     stack: BrowserStack,
 ) -> None:
     user = await stack.new_user()
-    await stack.set_native(user)
     dm = await stack.watch(user.telegram_id)
     first, second = _marker(), _marker()
     login = stack.site.url("/login")
@@ -184,14 +182,12 @@ async def test_jev_fills_a_page_inside_the_executor_loop_and_stops_before_its_su
     stack: BrowserStack,
 ) -> None:
     user = await stack.new_user()
-    await stack.set_native(user)
     await stack.ask_every_approval(user)
     dm = await stack.watch(user.telegram_id)
     marker = _marker()
     form = stack.site.url("/form")
     stack.models.script(
         marker,
-        agent=[],
         jev=[
             JevMove("TYPE_TEXT", "Text input", value="Aryan"),
             JevMove("SELECT", "Dropdown", option="Two"),
@@ -250,7 +246,6 @@ async def test_a_sign_in_is_handed_to_the_user_and_the_next_browser_starts_signe
     stack: BrowserStack,
 ) -> None:
     user = await stack.new_user()
-    await stack.set_native(user)
     dm = await stack.watch(user.telegram_id)
     login, secure = stack.site.url("/login"), stack.site.url("/secure")
     first, second = _marker(), _marker()
@@ -307,7 +302,6 @@ async def test_a_stop_while_the_user_holds_a_step_cancels_it_and_nothing_more_is
     stack: BrowserStack,
 ) -> None:
     user = await stack.new_user()
-    await stack.set_native(user)
     dm = await stack.watch(user.telegram_id)
     marker = _marker()
     login = stack.site.url("/login")

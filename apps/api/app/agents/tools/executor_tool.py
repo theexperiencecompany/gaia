@@ -44,7 +44,6 @@ from app.models.agent_config import StepTurnRef, get_user_id
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.ownership_models import ExecutorIntent
 from app.models.work_cancel_models import WorkCancelled
-from app.services.browser.chat_task import stop_report
 from app.services.conversation.work_log import (
     approvals_awaited_by,
     record_gaia_stop,
@@ -438,7 +437,6 @@ async def cancel_executor(
     user_id = get_user_id(config)
     try:
         if task_ids:
-            # A targeted cancel names executor tasks and leaves the browser run going.
             approvals = await approvals_awaited_by(conversation_id, user_id, task_ids)
             work = await cancel_named_work(
                 conversation_id, user_id, task_ids, approval_ids=approvals, redirect=message
@@ -464,13 +462,12 @@ def _cancel_report(work: WorkCancelled, *, targeted: bool) -> str:
         *([f"{len(work.subagent_ids)} running subagent(s)"] if work.subagent_ids else []),
         *([f"{len(work.approval_ids)} pending approval(s)"] if work.approval_ids else []),
     ]
-    browser = stop_report(work.browser_jobs.values()) if work.browser_jobs else None
     if not cancelled:
-        return browser or (_NOTHING_MATCHED if targeted else _NOTHING_TO_CANCEL)
+        return _NOTHING_MATCHED if targeted else _NOTHING_TO_CANCEL
     result = f"Cancelled: {', '.join(cancelled)}."
     if work.executor_spared:
         result += " Currently running task was not in the cancel list, still running."
-    return f"{result} {browser}" if browser else result
+    return result
 
 
 NOTHING_NEW_ASKED = (

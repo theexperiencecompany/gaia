@@ -4783,15 +4783,6 @@
         "title": "BrowserStepSnapshot",
         "type": "object"
       },
-      "BrowserStopOutcome": {
-        "description": "What a stop came to, as the job's ending of record says.",
-        "enum": [
-          "stopped",
-          "already_ended"
-        ],
-        "title": "BrowserStopOutcome",
-        "type": "string"
-      },
       "BrowserTaskDataCard": {
         "description": "One tool card: stored on messages and log entries, and streamed in frames.\n\nEvery key an emitter stamps is declared, because Pydantic drops undeclared keys on dump.\ndata is open on purpose: each tool owns the JSON its card reads.",
         "properties": {
@@ -4957,96 +4948,6 @@
           "data"
         ],
         "title": "BrowserTaskDataGroupCard",
-        "type": "object"
-      },
-      "BrowserTaskFrame": {
-        "description": "One recap frame: a step screenshot plus what the agent was doing.",
-        "properties": {
-          "caption": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Caption"
-          },
-          "url": {
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "url"
-        ],
-        "title": "BrowserTaskFrame",
-        "type": "object"
-      },
-      "BrowserTaskResponse": {
-        "description": "One row in the user's browser task history (settings).",
-        "properties": {
-          "conversation_id": {
-            "title": "Conversation Id",
-            "type": "string"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "frames": {
-            "description": "Recap frames (screenshot + caption), in order.",
-            "items": {
-              "$ref": "#/components/schemas/BrowserTaskFrame"
-            },
-            "title": "Frames",
-            "type": "array"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/BrowserSessionStatus"
-          },
-          "steps": {
-            "title": "Steps",
-            "type": "integer"
-          },
-          "success": {
-            "title": "Success",
-            "type": "boolean"
-          },
-          "task": {
-            "title": "Task",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "task",
-          "status",
-          "success",
-          "steps",
-          "created_at",
-          "conversation_id",
-          "source",
-          "frames"
-        ],
-        "title": "BrowserTaskResponse",
         "type": "object"
       },
       "BubbleTextDelta": {
@@ -33675,14 +33576,6 @@
             "title": "Approval Ids",
             "type": "array"
           },
-          "browser_jobs": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/BrowserStopOutcome"
-            },
-            "description": "Browser jobs reached, with what each stop came to.",
-            "title": "Browser Jobs",
-            "type": "object"
-          },
           "executor_spared": {
             "default": false,
             "description": "An executor task kept running because the stop did not name it.",
@@ -33739,7 +33632,6 @@
           "pending_task_ids",
           "subagent_ids",
           "approval_ids",
-          "browser_jobs",
           "replay_ids"
         ],
         "title": "WorkCancelled",
@@ -38402,132 +38294,6 @@
           }
         },
         "summary": "Step Screenshot",
-        "tags": [
-          "Browser"
-        ]
-      }
-    },
-    "/api/v1/browser/tasks": {
-      "get": {
-        "description": "The user's browser task history (settings), newest first, with recap URLs.",
-        "operationId": "browser_list_browser_tasks_endpoint",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 20,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/BrowserTaskResponse"
-                  },
-                  "title": "Response Browser List Browser Tasks Endpoint",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "List Browser Tasks Endpoint",
-        "tags": [
-          "Browser"
-        ]
-      }
-    },
-    "/api/v1/browser/tasks/{task_id}": {
-      "delete": {
-        "description": "Remove one task from the user's browser history.",
-        "operationId": "browser_delete_browser_task_endpoint",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "task_id",
-            "required": true,
-            "schema": {
-              "title": "Task Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Delete Browser Task Endpoint",
         "tags": [
           "Browser"
         ]

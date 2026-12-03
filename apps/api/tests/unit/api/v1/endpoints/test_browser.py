@@ -16,7 +16,6 @@ from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, call, patch
 
-from annotated_types import Ge, Le
 import fakeredis.aioredis
 from fastapi import HTTPException
 from fastapi.routing import APIRoute
@@ -32,7 +31,6 @@ from app.constants.browser import (
     BROWSER_HANDOFF_GONE_DETAIL,
     BROWSER_HANDOFF_NOT_OWNED_DETAIL,
     BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL,
-    BrowserSessionStatus,
     HandoffDecision,
     HandoffStatus,
 )
@@ -42,16 +40,13 @@ from app.models.conversation_send_models import SendMessageRequest
 from app.models.user_models import AuthenticatedUser
 from app.schemas.browser import (
     BrowserLoginResponse,
-    BrowserTaskResponse,
     HandoffDecisionRequest,
     HandoffRecord,
     NewHandoff,
 )
-from app.schemas.browser_job import BrowserJobStopped
 from app.services.browser import handoff_buttons
 from app.services.browser.exceptions import BrowserHandoffNotOwned
 from app.services.browser.handoff import cancel_handoff, create_pending_handoff, get_handoff
-from app.services.browser.jobs import done_state
 from app.services.browser.live_code import mint_live_code
 from app.services.browser.registry import register_session
 from app.services.browser.takeover_token import (
@@ -60,7 +55,6 @@ from app.services.browser.takeover_token import (
     verify_takeover_token,
 )
 from app.utils.errors import ConversationNotFoundError
-from app.utils.redis_utils import RedisPoolManager
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved
 
@@ -127,22 +121,8 @@ def _make_login(domain: str) -> BrowserLoginResponse:
     )
 
 
-def _make_task(task_id: str = "t1") -> BrowserTaskResponse:
-    return BrowserTaskResponse(
-        id=task_id,
-        task="do thing",
-        status=BrowserSessionStatus.COMPLETED,
-        success=True,
-        steps=2,
-        created_at=datetime.now(UTC),
-        conversation_id="c1",
-        source="web",
-        frames=[],
-    )
-
-
 def _record(status: HandoffStatus = HandoffStatus.PENDING, user_id: str = USER_ID) -> HandoffRecord:
-    return HandoffRecord(status=status, user_id=user_id, conversation_id="c1", job_id="job-1")
+    return HandoffRecord(status=status, user_id=user_id, conversation_id="c1")
 
 
 # ---------------------------------------------------------------------------
@@ -172,13 +152,9 @@ async def button_world(
 
     monkeypatch.setattr(handoff_buttons, "send_message", _send)
     monkeypatch.setattr(conversation_repository, "get_source", _source)
-    # A cancel is a real stop, which reads ARQ's keys: its pool is the same fake Redis.
-    monkeypatch.setattr(RedisPoolManager, "get_pool", AsyncMock(return_value=fake_redis))
     await create_pending_handoff(
         "h1",
-        NewHandoff(
-            job_id="job-1", user_id=USER_ID, conversation_id="c1", reason="Sign in", reply_to="c1"
-        ),
+        NewHandoff(user_id=USER_ID, conversation_id="c1", reason="Sign in", reply_to="c1"),
     )
     return recorded
 
@@ -263,10 +239,6 @@ class TestDecideBrowserHandoff:
             "decision": "cancel",
             "handoff_id": "h1",
             "handoff_status": "cancelled",
-            # A real stop: the job's ending is recorded as stopped, not just the handoff.
-            "stopped_job": "job-1",
-            "stop_settled": None,
-            "stop_aborted": False,
         }
         record = await get_handoff("h1")
         assert record is not None
@@ -282,16 +254,18 @@ class TestDecideBrowserHandoff:
             BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL,
         )
 
-    async def test_cancel_stops_the_job_and_its_note_reaches_the_thread(
+    async def test_cancel_settles_the_handoff_cancelled_and_its_note_reaches_the_thread(
         self, button_world: list[tuple[str, str, str, str]]
     ) -> None:
-        """A cancel the run merely heard would end it on its own and report a result the user declined."""
+        """A cancelled handoff is what tells the executor's browser the user stopped the task."""
         code = await mint_live_code("sess-1", USER_ID, "h1")
         payload = HandoffDecisionRequest(decision=HandoffDecision.CANCEL, message="wrong account")
 
         await live_view_ep.decide_live_view_handoff(code, payload)
 
-        assert isinstance(await done_state("job-1"), BrowserJobStopped)
+        record = await get_handoff("h1")
+        assert record is not None
+        assert record.status is HandoffStatus.CANCELLED
         assert button_world == [
             (
                 "c1",
@@ -319,7 +293,6 @@ class TestDecideBrowserHandoff:
         await create_pending_handoff(
             "h2",
             NewHandoff(
-                job_id="job-2",
                 user_id=USER_ID,
                 conversation_id="c-gone",
                 reason="Sign in",
@@ -345,7 +318,9 @@ class TestDecideBrowserHandoff:
                 "h1", HandoffDecision.CANCEL, "intruder", None
             )
 
-        assert await done_state("job-1") is None
+        record = await get_handoff("h1")
+        assert record is not None
+        assert record.status is HandoffStatus.PENDING
         assert button_world == []
 
     async def test_a_tap_another_decision_beat_is_not_written_as_the_users(
@@ -420,68 +395,6 @@ class TestGetLiveViewToken:
             403,
             "Not authorized for this session",
         )
-
-
-# ---------------------------------------------------------------------------
-# GET /browser/tasks
-# ---------------------------------------------------------------------------
-
-
-class TestListBrowserTasksContract:
-    async def test_default_limit_is_twenty(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        list_tasks = AsyncMock(return_value=[])
-        monkeypatch.setattr(browser_ep, "list_browser_tasks", list_tasks)
-        await browser_ep.list_browser_tasks_endpoint(USER_ID)
-        assert list_tasks.await_args == call(USER_ID, limit=20)
-
-    async def test_returns_the_service_result_unchanged(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        tasks = [_make_task("t1"), _make_task("t2")]
-        monkeypatch.setattr(browser_ep, "list_browser_tasks", AsyncMock(return_value=tasks))
-        result = await browser_ep.list_browser_tasks_endpoint(USER_ID, limit=20)
-        assert [task.id for task in result] == ["t1", "t2"]
-
-    async def test_wide_event_records_operation_and_result_count(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        tasks = [_make_task("t1"), _make_task("t2"), _make_task("t3")]
-        monkeypatch.setattr(browser_ep, "list_browser_tasks", AsyncMock(return_value=tasks))
-        async with _recorded() as (event, _recorder):
-            await browser_ep.list_browser_tasks_endpoint(USER_ID, limit=20)
-            assert event["user"] == {"id": USER_ID}
-            assert event["browser"] == {"operation": "list_tasks", "result_count": 3}
-
-    async def test_empty_history_records_a_zero_count(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(browser_ep, "list_browser_tasks", AsyncMock(return_value=[]))
-        async with _recorded() as (event, _recorder):
-            await browser_ep.list_browser_tasks_endpoint(USER_ID)
-            assert event["browser"]["result_count"] == 0
-
-
-# ---------------------------------------------------------------------------
-# DELETE /browser/tasks/{task_id}
-# ---------------------------------------------------------------------------
-
-
-class TestDeleteBrowserTaskContract:
-    async def test_wide_event_records_operation_and_task(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(browser_ep, "delete_browser_task", AsyncMock())
-        async with _recorded() as (event, _recorder):
-            await browser_ep.delete_browser_task_endpoint("task-7", USER_ID)
-            assert event["user"] == {"id": USER_ID}
-            assert event["browser"] == {"operation": "delete_task", "task_id": "task-7"}
-
-    async def test_service_failure_propagates(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(
-            browser_ep, "delete_browser_task", AsyncMock(side_effect=RuntimeError("mongo down"))
-        )
-        with pytest.raises(RuntimeError, match="mongo down"):
-            await browser_ep.delete_browser_task_endpoint("t1", USER_ID)
 
 
 # ---------------------------------------------------------------------------
@@ -620,7 +533,6 @@ class TestRouteMetadata:
     @pytest.mark.parametrize(
         ("path", "method"),
         [
-            ("/browser/tasks/{task_id}", "DELETE"),
             ("/browser/logins/{domain}", "DELETE"),
             ("/browser/logins", "DELETE"),
         ],
@@ -631,16 +543,7 @@ class TestRouteMetadata:
     def test_reads_and_writes_use_the_expected_methods(self) -> None:
         assert self._route("/browser/handoffs/{handoff_id}/decision", "POST") is not None
         assert self._route("/browser/sessions/{session_id}/live-view-token", "GET") is not None
-        assert self._route("/browser/tasks", "GET") is not None
         assert self._route("/browser/logins", "GET") is not None
-
-    def test_task_limit_is_bounded_between_one_and_a_hundred(self) -> None:
-        limit = self._route("/browser/tasks", "GET").dependant.query_params[0]
-        assert limit.name == "limit"
-        assert limit.default == 20
-        constraints = {type(m): m for m in limit.field_info.metadata}
-        assert constraints[Ge].ge == 1
-        assert constraints[Le].le == 100
 
 
 # ---------------------------------------------------------------------------

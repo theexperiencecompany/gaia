@@ -1,7 +1,7 @@
 """The arq Workers that serve their own queues inside the worker process, beside the main one.
 
 A queue of its own keeps one kind of job's concurrency, and the in-progress TTL ARQ derives
-from its longest timeout, apart from the shared queue (browser jobs, briefs, scout refreshes).
+from its longest timeout, apart from the shared queue (briefs, scout refreshes).
 Each runs as a background task of the main worker: started once the process is ready, closed
 first on shutdown, and a queue worker that stops on its own takes the process down with it.
 """

@@ -1,8 +1,7 @@
-"""The browser run's two chat models: the agent's model and Jev's tiny text model.
+"""The browser's own chat model: Jev's tiny text model, which also reads pages for the executor.
 
-Both are Browser-Use chat models (OpenAI wire, which OpenRouter and the dev
-endpoint both speak), and every call either makes is recorded into the run's
-ledger.
+A Browser-Use chat model (OpenAI wire, which OpenRouter and the dev endpoint
+both speak), and every call it makes is recorded into the browser's ledger.
 """
 
 from __future__ import annotations
@@ -22,12 +21,10 @@ from pydantic_core import CoreSchema, core_schema
 from app.agents.llm.dev_lane import custom_endpoint, custom_lane_forced, session_headers
 from app.config.settings import settings
 from app.constants.browser import (
-    BROWSER_AGENT_HEDGE_SECONDS,
-    BROWSER_AGENT_LLM_TIMEOUT_SECONDS,
-    BROWSER_AGENT_OPENROUTER_KEY_MISSING,
+    BROWSER_MODEL_LLM_TIMEOUT_SECONDS,
     JEV_TEXT_HEDGE_SECONDS,
     JEV_TEXT_OPENROUTER_KEY_MISSING,
-    BrowserAgentEffort,
+    BrowserModelEffort,
 )
 from app.constants.llm import (
     DEV_LLM_BROWSER_HEADERS,
@@ -47,8 +44,6 @@ _OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 _TEXT_MAX_COMPLETION_TOKENS = 4096
 # The lightest effort each lane accepts: the text model writes values and extracts, it does not plan.
 _TEXT_REASONING = ReasoningLevel.LIGHT
-# An agent step writes a whole action list plus its memory under flash mode.
-_AGENT_MAX_COMPLETION_TOKENS = 8192
 
 
 class MeteredChatModel:
@@ -105,7 +100,7 @@ class MeteredChatModel:
         result = await first_answer(
             lambda: self._inner.ainvoke(messages, output_format, **kwargs),
             hedge_after=self._hedge_after,
-            deadline=BROWSER_AGENT_LLM_TIMEOUT_SECONDS,
+            deadline=BROWSER_MODEL_LLM_TIMEOUT_SECONDS,
             on_late=lambda late: self._record(started, late.usage),
         )
         self._record(started, result.usage)
@@ -132,9 +127,9 @@ def _openai_wire_model(
     base_url: str,
     default_headers: Mapping[str, str] | None,
     max_completion_tokens: int,
-    reasoning_effort: BrowserAgentEffort,
+    reasoning_effort: BrowserModelEffort,
 ) -> BaseChatModel:
-    """Build the one kind of chat model a browser run uses, sending reasoning_effort to model.
+    """Build the one kind of chat model the browser uses, sending reasoning_effort to model.
 
     Every argument is required: Browser-Use's own defaults for the cap and the
     effort are real values, and one silently standing in for ours is a bug.
@@ -153,35 +148,6 @@ def _openai_wire_model(
 def _lane_headers(base_url: str) -> dict[str, str]:
     """Return the forced dev lane's headers: its browser User-Agent, and a session of this model's own where the endpoint routes by one."""
     return {**DEV_LLM_BROWSER_HEADERS, **session_headers(base_url, uuid.uuid4().hex)}
-
-
-def build_agent_llm(ledger: RunLedger) -> MeteredChatModel:
-    """Return the Browser-Use agent's model: BROWSER_AGENT_MODEL over OpenRouter, or the forced dev lane's endpoint.
-
-    One setting for every user: the agent's model is not the user's chat lane.
-    """
-    if custom_lane_forced():
-        endpoint = custom_endpoint()
-        model = _openai_wire_model(
-            model=endpoint.model,
-            api_key=endpoint.api_key,
-            base_url=endpoint.base_url,
-            default_headers=_lane_headers(endpoint.base_url),
-            max_completion_tokens=_AGENT_MAX_COMPLETION_TOKENS,
-            reasoning_effort=settings.BROWSER_AGENT_REASONING_EFFORT,
-        )
-    else:
-        if not settings.OPENROUTER_API_KEY:
-            raise BrowserUnavailableError(BROWSER_AGENT_OPENROUTER_KEY_MISSING)
-        model = _openai_wire_model(
-            model=settings.BROWSER_AGENT_MODEL,
-            api_key=settings.OPENROUTER_API_KEY,
-            base_url=_OPENROUTER_BASE_URL,
-            default_headers=None,
-            max_completion_tokens=_AGENT_MAX_COMPLETION_TOKENS,
-            reasoning_effort=settings.BROWSER_AGENT_REASONING_EFFORT,
-        )
-    return MeteredChatModel(model, ledger, CallComponent.AGENT, BROWSER_AGENT_HEDGE_SECONDS)
 
 
 def build_text_model(ledger: RunLedger) -> MeteredChatModel:

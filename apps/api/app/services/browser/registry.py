@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
+from app.constants.browser import BROWSER_SESSION_REGISTRY_TTL_SECONDS
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
-from app.services.browser.job_lifetime import browser_job_ttl_seconds
 from shared.py.wide_events import log
 
 _KEY_PREFIX = "browser:sess:"
@@ -37,10 +37,11 @@ async def register_session(session_id: str, user_id: str, live_ws: str | None = 
     """
     log.set(browser={"session_id": session_id, "operation": "registry_register"})
     entry = SessionRegistryEntry(owner=user_id, live_ws=live_ws)
-    # Only bounds a leaked entry: as long as any job can live, so a paused run is
-    # never locked out of its own live view.
     stored = await redis_cache.set(
-        _key(session_id), entry, ttl=browser_job_ttl_seconds(), model=SessionRegistryEntry
+        _key(session_id),
+        entry,
+        ttl=BROWSER_SESSION_REGISTRY_TTL_SECONDS,
+        model=SessionRegistryEntry,
     )
     if not stored:
         log.warning(

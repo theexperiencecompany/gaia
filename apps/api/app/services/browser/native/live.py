@@ -14,8 +14,9 @@ from __future__ import annotations
 import asyncio
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
+import time
 
-from app.constants.browser import BROWSER_SESSION_LEASE_RENEW_SECONDS, BrowserEngine
+from app.constants.browser import BROWSER_SESSION_LEASE_RENEW_SECONDS
 from app.constants.browser_native import BROWSER_NATIVE_AGENT_NAME
 from app.constants.log_tags import LogTag
 from app.models.chat_models import ConversationSource
@@ -35,8 +36,8 @@ from app.services.browser.native.store import (
 )
 from app.services.browser.session import (
     BrowserHostSession,
+    chrome_host_url,
     engine_failure,
-    hosts_for,
     open_host_session,
     release_host_session,
 )
@@ -164,7 +165,7 @@ async def open_browser(
     browser = await attached_browser(owner)
     created = browser is None
     if browser is None:
-        host_url, _ = hosts_for(BrowserEngine.CHROMIUM)
+        host_url = chrome_host_url()
         host = await open_host_session(
             user_id=owner.user_id, host_url=host_url, start_url=start_url
         )
@@ -177,6 +178,7 @@ async def open_browser(
             fortress=host.fortress,
             start_domain=host.start_domain,
             login_domains=sorted(host.login_domains),
+            opened_at=time.time(),
         )
         try:
             await save_record(owner.conversation_id, record)

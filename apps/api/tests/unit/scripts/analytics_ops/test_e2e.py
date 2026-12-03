@@ -146,7 +146,6 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
             "pending_tasks": 0,
             "subagents": 0,
             "approvals": 0,
-            "browser_jobs": 0,
         },
     ),
     (

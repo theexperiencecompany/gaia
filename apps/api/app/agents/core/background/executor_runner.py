@@ -80,7 +80,6 @@ from app.models.conversation_frame_models import ToolDataEvent
 from app.models.conversation_log_models import WorkOutcome
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import agent_run_lifecycle
-from app.services.browser.job_stop import stop_browser_job
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.tool_cards import fold_cards
 from app.services.conversation.turns_before import turns_before
@@ -316,31 +315,6 @@ class _ExecutorResult(NamedTuple):
     stopped: bool = False
 
 
-async def _cancel_orphaned_browser_job(conversation_id: str, stream_id: str) -> None:
-    """Stop the browser job a failed run left in flight, so it cannot speak a second ending.
-
-    The job outlives the turn, so without this its result wakes a new run
-    minutes after comms said this one failed.
-    """
-    try:
-        job_id = await stop_browser_job(conversation_id)
-    except Exception as e:  # the run's own error message must still reach comms
-        log.error(
-            f"{LogTag.AGENT} Could not cancel the browser job left by a failed executor run",
-            conversation_id=conversation_id,
-            stream_id=stream_id,
-            error=str(e),
-        )
-        return
-    if job_id is not None:
-        log.warning(
-            f"{LogTag.AGENT} Cancelled the browser job orphaned by a failed executor run",
-            conversation_id=conversation_id,
-            stream_id=stream_id,
-            browser={"job_id": job_id},
-        )
-
-
 async def _execute_executor(
     task: str,
     configurable: AgentConfigurable,
@@ -388,7 +362,6 @@ async def _execute_executor(
         if not outcome.answered and not outcome.stopped:
             # Nothing reported means nothing confirmed: the worst case, never "done".
             log.error(f"{LogTag.AGENT} Executor ended without an answer", stream_id=stream_id)
-            await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
             return _ExecutorResult(
                 EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=EXECUTOR_ERROR_NO_ANSWER
             )
@@ -402,7 +375,6 @@ async def _execute_executor(
             stream_id=stream_id,
             error=str(e),
         )
-        await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
         return _ExecutorResult(
             EXECUTOR_STEP_LIMIT_MESSAGE, "error", ctx=ctx, error_type=type(e).__name__
         )
@@ -411,7 +383,6 @@ async def _execute_executor(
         # empty) is not a story, so comms invented one and offered to re-run work
         # that may have half-landed. Say what happened and ask instead.
         log.error(f"{LogTag.AGENT} Executor run failed", stream_id=stream_id, error=str(e))
-        await _cancel_orphaned_browser_job(run.conversation_id, stream_id)
         return _ExecutorResult(
             EXECUTOR_CRASH_MESSAGE, "error", ctx=ctx, error_type=type(e).__name__
         )
@@ -650,7 +621,6 @@ async def _log_work_finished(
                 cards.tool_data,
                 note=outcome_delivery_note(review.declared, review.problem),
                 nothing_for_user=review.nothing_for_user,
-                result_follows=review.result_follows,
                 image=published.image,
                 awaits_decision=review.declared is OutcomeState.ASK,
                 blocked=review.declared is OutcomeState.BLOCKED,

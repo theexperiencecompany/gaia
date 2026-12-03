@@ -1,8 +1,6 @@
-"""Turn a Browser-Use action into a human-readable caption.
+"""Turn a Browser-Use action into a human-readable caption, for the native browser's step cards.
 
-Used by both the SSE step card (runner.py) and the bot's photo caption
-(bot_delivery.py). Captions are built from the actions and the elements they
-target; the agent's own next_goal names only a step that finishes the run.
+Captions are built from the actions and the elements they target.
 """
 
 from __future__ import annotations
@@ -11,9 +9,6 @@ from collections.abc import Callable, Mapping
 
 from pydantic import BaseModel, ConfigDict
 
-from app.constants.browser import (
-    BrowserHandoffAction,
-)
 from app.schemas.browser import BrowserAction
 from app.utils.sites import host_of
 
@@ -31,7 +26,6 @@ class _ActionParams(BaseModel):
     url: str | None = None
     query: str | None = None
     text: str | None = None
-    success: bool = True
     coordinate_x: int | None = None
     coordinate_y: int | None = None
 
@@ -62,16 +56,6 @@ def _select_dropdown_caption(params: _ActionParams, target: str | None) -> str:
     return f'Choosing in "{_shorten(target)}"' if target else "Choosing an option"
 
 
-def _done_caption(params: _ActionParams, _target: str | None) -> str:
-    # DoneAction.success defaults to True; the agent sets it False on a run it could not finish.
-    if not params.success:
-        return "Could not find a way forward on this page"
-    # The result message that follows this photo carries the run's answer in
-    # full; repeating it here put the whole report on a caption and then again
-    # as the next message.
-    return "Finished"
-
-
 def _click_caption(params: _ActionParams, target: str | None) -> str:
     if target:
         return f'Clicking "{_shorten(target)}"'
@@ -92,12 +76,10 @@ _DYNAMIC_CAPTIONS: dict[str, Callable[[_ActionParams, str | None], str]] = {
     "send_keys": _typing_caption,
     "select_dropdown": _select_dropdown_caption,
     "click": _click_caption,
-    "done": _done_caption,
 }
 
 _SCROLLING = "Scrolling"
 _READING = "Reading the page"
-_HANDING_OVER = "Handing this step to you"
 
 # Actions whose caption is the same verb every time, regardless of params.
 _STATIC_CAPTIONS: dict[str, str] = {
@@ -111,8 +93,6 @@ _STATIC_CAPTIONS: dict[str, str] = {
     "upload_file": "Uploading a file",
     "go_back": "Going back",
     "wait": "Waiting for the page",
-    BrowserHandoffAction.REQUEST_HUMAN_TAKEOVER: _HANDING_OVER,
-    BrowserHandoffAction.SOLVE_CAPTCHA_WITH_HELP: _HANDING_OVER,
 }
 
 
@@ -124,22 +104,8 @@ def describe_action(name: str, params: Mapping[str, object], target: str | None 
     return _STATIC_CAPTIONS.get(name) or name.replace("_", " ")
 
 
-def step_caption(actions: list[BrowserAction], next_goal: str | None) -> str:
-    """Return a step's caption; a step that finishes the run is named after the part it finished.
-
-    Only there is the model's next_goal a caption: "Finished" tells the user
-    nothing about what the run found.
-    """
-    finishing = any(
-        a.name == "done" and _ActionParams.model_validate(a.inputs).success for a in actions
-    )
-    if finishing and next_goal and next_goal.strip():
-        return _shorten(next_goal)
-    return caption_from_action_list(actions)
-
-
 def caption_from_action_list(actions: list[BrowserAction]) -> str:
-    """Return the same captions, from a step snapshot's structured actions — the params are real here, so a caption can name what was opened or typed, not just the verb."""
+    """Return a step's caption from its structured actions, naming what was opened or typed, not just the verb."""
     return _dedupe_join([describe_action(a.name, a.inputs, a.target) for a in actions])
 
 

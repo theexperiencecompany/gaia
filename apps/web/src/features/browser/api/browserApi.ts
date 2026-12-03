@@ -23,16 +23,6 @@ export function livePagePath(sessionId: string, token: string): string {
 }
 
 export const browserApi = {
-  listTasks: () =>
-    api.get("/api/v1/browser/tasks", { query: { limit: 50 }, silent: true }),
-
-  deleteTask: (id: string) =>
-    api.delete("/api/v1/browser/tasks/{task_id}", {
-      path: { task_id: id },
-      successMessage: "Task removed",
-      errorMessage: "Could not remove this task",
-    }),
-
   listLogins: () => api.get("/api/v1/browser/logins", { silent: true }),
 
   forgetLogin: (domain: string) =>

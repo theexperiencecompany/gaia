@@ -8,10 +8,8 @@ invitation to re-run work that may have half-landed.
 
 import asyncio
 from types import SimpleNamespace
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import fakeredis.aioredis
 from langgraph.errors import GraphRecursionError
 import pytest
 
@@ -24,10 +22,7 @@ from app.constants.executor import (
     EXECUTOR_STEP_LIMIT_MESSAGE,
 )
 from app.models.user_models import AuthenticatedUser
-from app.schemas.browser_job import BrowserJobStatus
-from app.services.browser import job_stop, jobs as jobs_mod
 from shared.py.analytics.catalog.agents import AgentRunFailed, AgentRunStarted
-from tests.browser_factories import make_browser_job_state
 
 
 async def _run_with(
@@ -63,29 +58,6 @@ async def _run_with(
         ),
     ):
         return await er._execute_executor("do the thing", {}, run)
-
-
-@pytest.fixture
-async def fake_cache(
-    fake_redis: fakeredis.aioredis.FakeRedis, monkeypatch: pytest.MonkeyPatch
-) -> fakeredis.aioredis.FakeRedis:
-    """Back the job store with fakeredis; no worker runs here for the stop to abort."""
-    monkeypatch.setattr(job_stop, "_abort_if_started", AsyncMock(return_value=False))
-    return fake_redis
-
-
-async def _running_job(conversation_id: str, job_id: str) -> None:
-    await jobs_mod.set_latest_job(conversation_id, job_id)
-    await jobs_mod.put_job_state(
-        make_browser_job_state(
-            job_id,
-            status=BrowserJobStatus.RUNNING,
-            task="t",
-            conversation_id=conversation_id,
-            user_id="u1",
-            in_background=True,
-        )
-    )
 
 
 @pytest.mark.unit
@@ -149,7 +121,7 @@ class TestAFailureBeforeOrInsteadOfARunNamesItsCause:
 
     @pytest.mark.regression
     async def test_a_run_that_answered_nothing_is_a_failure_never_done(
-        self, fake_cache: fakeredis.aioredis.FakeRedis
+        self,
     ) -> None:
         ctx = SimpleNamespace(config={}, configurable={})
         with patch.object(er, "log") as mock_log:
@@ -250,115 +222,3 @@ async def test_a_cancel_after_the_run_answered_keeps_its_answer() -> None:
 
     assert finalize.await_args.args == (run, "the answer", "final", None)
     assert finalize.await_args.kwargs == {"cut": None}
-
-
-@pytest.mark.unit
-class TestOrphanedBrowserJob:
-    """A failed run's message is the turn's only ending, so the job it left running must not speak.
-
-    Measured: the executor spun on retrieve_tools and hit the step limit one
-    second after enqueueing a browser job. Comms said nothing was done; the
-    orphaned job ran three more minutes and delivered its own conclusion.
-    """
-
-    async def test_a_step_limit_cancels_the_job_left_in_flight(
-        self, fake_cache: fakeredis.aioredis.FakeRedis
-    ) -> None:
-        await _running_job("conv-1", "job-1")
-
-        result = await _run_with(GraphRecursionError("limit"))
-
-        assert result.text == EXECUTOR_STEP_LIMIT_MESSAGE
-        assert await jobs_mod.job_cancel_requested("job-1") is True
-
-    async def test_a_crash_cancels_the_job_left_in_flight(
-        self, fake_cache: fakeredis.aioredis.FakeRedis
-    ) -> None:
-        await _running_job("conv-1", "job-1")
-
-        result = await _run_with(RuntimeError("boom"))
-
-        assert result.text == executor_constants.EXECUTOR_CRASH_MESSAGE
-        assert await jobs_mod.job_cancel_requested("job-1") is True
-
-    @pytest.mark.regression
-    async def test_a_run_that_answered_nothing_cancels_the_job_left_in_flight(
-        self, fake_cache: fakeredis.aioredis.FakeRedis
-    ) -> None:
-        await _running_job("conv-1", "job-1")
-
-        result = await _run_with(SubagentOutcome(text="", answered=False))
-
-        assert result.error_type == executor_constants.EXECUTOR_ERROR_NO_ANSWER
-        assert await jobs_mod.job_cancel_requested("job-1") is True
-
-    async def test_another_conversations_job_is_left_alone(
-        self, fake_cache: fakeredis.aioredis.FakeRedis
-    ) -> None:
-        await _running_job("conv-2", "job-2")
-
-        await _run_with(GraphRecursionError("limit"))
-
-        assert await jobs_mod.job_cancel_requested("job-2") is False
-
-    async def test_a_redis_failure_still_hands_comms_the_runs_own_ending(
-        self, fake_cache: fakeredis.aioredis.FakeRedis, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(er, "stop_browser_job", AsyncMock(side_effect=ConnectionError("down")))
-
-        result = await _run_with(GraphRecursionError("limit"))
-
-        assert result.type == "error"
-        assert result.text == EXECUTOR_STEP_LIMIT_MESSAGE
-
-
-@pytest.mark.unit
-class TestTheOrphanCancelIsOnTheRunsRecord:
-    """The cancel happens off-screen, so the run's own wide event is the only trace of it."""
-
-    @staticmethod
-    def _lines(log: MagicMock, level: str, phrase: str) -> list[Any]:
-        return [c for c in getattr(log, level).call_args_list if phrase in (c.args[0] or "")]
-
-    @pytest.mark.parametrize(
-        "ending",
-        [GraphRecursionError("limit"), SubagentOutcome(text="", answered=False)],
-        ids=["step-limit", "no-answer"],
-    )
-    async def test_a_cancelled_job_is_named_with_its_conversation_and_stream(
-        self, fake_cache: fakeredis.aioredis.FakeRedis, ending: BaseException | SubagentOutcome
-    ) -> None:
-        await _running_job("conv-1", "job-1")
-
-        with patch.object(er, "log") as log:
-            await _run_with(ending)
-
-        [line] = self._lines(log, "warning", "Cancelled the browser job orphaned")
-        assert line.kwargs == {
-            "conversation_id": "conv-1",
-            "stream_id": "stream-1",
-            "browser": {"job_id": "job-1"},
-        }
-
-    async def test_a_run_that_left_no_job_records_no_cancel(
-        self, fake_cache: fakeredis.aioredis.FakeRedis
-    ) -> None:
-        with patch.object(er, "log") as log:
-            await _run_with(RuntimeError("boom"))
-
-        assert self._lines(log, "warning", "Cancelled the browser job orphaned") == []
-
-    async def test_a_cancel_that_could_not_reach_redis_is_recorded_with_its_cause(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(er, "stop_browser_job", AsyncMock(side_effect=ConnectionError("down")))
-
-        with patch.object(er, "log") as log:
-            await _run_with(RuntimeError("boom"))
-
-        [line] = self._lines(log, "error", "Could not cancel the browser job")
-        assert line.kwargs == {
-            "conversation_id": "conv-1",
-            "stream_id": "stream-1",
-            "error": "down",
-        }

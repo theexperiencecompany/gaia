@@ -16,7 +16,6 @@ from langchain_core.tools import BaseTool
 
 from app.agents.middleware.accounting import LLMAccountingMiddleware, SpendLedger
 from app.agents.middleware.browser_snapshots import BrowserSnapshotTrimMiddleware
-from app.agents.middleware.browser_toolset import BrowserToolsetMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
 from app.agents.middleware.hil_approval import HILApprovalMiddleware
@@ -255,7 +254,7 @@ def create_executor_middleware(
             compaction_excluded_tools=CODING_TOOL_NAMES | SPAWN_SUBAGENT_TOOL | SNAPSHOT_TOOLS,
         ),
     )
-    return [*stack, BrowserToolsetMiddleware(), BrowserSnapshotTrimMiddleware()]
+    return [*stack, BrowserSnapshotTrimMiddleware()]
 
 
 def create_comms_middleware(

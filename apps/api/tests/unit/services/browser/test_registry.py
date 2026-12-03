@@ -11,8 +11,8 @@ from typing import Any
 import fakeredis
 import pytest
 
+from app.constants.browser import BROWSER_SESSION_REGISTRY_TTL_SECONDS
 from app.services.browser import registry as reg
-from app.services.browser.job_lifetime import browser_job_ttl_seconds
 from app.services.browser.registry import SessionRegistryEntry
 from tests.helpers import captured_wide_event
 
@@ -112,8 +112,7 @@ async def test_register_calls_redis_set_with_exact_key_ttl_and_model(
     assert len(fake_redis.set_calls) == 1
     call = fake_redis.set_calls[0]
     assert call["key"] == "browser:sess:s5"
-    # As long as any job can live: a paused run is never locked out of its own live view.
-    assert call["ttl"] == browser_job_ttl_seconds()
+    assert call["ttl"] == BROWSER_SESSION_REGISTRY_TTL_SECONDS
     assert call["model"] is SessionRegistryEntry
     entry = call["value"]
     assert isinstance(entry, SessionRegistryEntry)

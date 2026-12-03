@@ -288,7 +288,8 @@ class WorkFinished(_Entry):
     note: str = ""
     # The run's own word that its report holds nothing for the user.
     nothing_for_user: bool = False
-    # Its only work started a background browser job, whose own result is told later.
+    # Set by the retired background browser job, whose own result was told later. Kept so
+    # logged entries stay readable (extra fields are forbidden); nothing sets it now.
     result_follows: bool = False
     # The image the work generated, shown in the work's bubble.
     image: ImageData | None = None

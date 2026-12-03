@@ -13,7 +13,7 @@ from app.models.work_cancel_models import ConversationStopResponse, WorkCancelle
 from app.services import bot_session_stop, conversation_stop_service
 from app.services.bot_service import BotService
 from app.services.bot_session_stop import reset_bot_session, stop_bot_session
-from app.services.browser.job_stop import RequesterChat
+from app.services.browser.handoff import bot_chat_address
 from shared.py.analytics.catalog.chat import ChatWorkStopped
 
 pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("fake_redis", "logged_stops")]
@@ -170,55 +170,77 @@ class TestReset:
 
 
 @pytest.fixture
-def stopped_runs(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
-    """Stand in for stopping the browser runs a chat controls, which test_job_stop covers."""
-    mock = AsyncMock(return_value={})
-    monkeypatch.setattr(bot_session_stop, "stop_chat_jobs", mock)
-    return mock
+def pending_handoff(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[AsyncMock, AsyncMock]]:
+    """Stand in for the handoff waiting on the user's DM reply, and its cancel."""
+    lookup = AsyncMock(return_value="handoff-1")
+    cancel = AsyncMock()
+    monkeypatch.setattr(bot_session_stop, "get_pending_handoff_for_reply", lookup)
+    monkeypatch.setattr(bot_session_stop, "cancel_handoff", cancel)
+    return lookup, cancel
 
 
-_DM_RUNS = (f"telegram:{USER.user_id}", RequesterChat(USER.user_id, ConversationSource.TELEGRAM))
+_DM_ADDRESS = bot_chat_address(ConversationSource.TELEGRAM, USER.user_id)
 
 
-class TestRunsStartedInAGroup:
-    """Regression: a DM's /stop or /new no longer reached a browser run started in a group, which answers to the DM."""
+class TestStepStartedInAGroup:
+    """Regression: a DM's /stop or /new no longer reached a browser step started in a group, which answers to the DM."""
 
     @pytest.mark.parametrize("session", ["dm_session", "no_session"])
-    async def test_a_dm_stop_reaches_the_runs_answering_to_the_dm(
+    async def test_a_dm_stop_cancels_the_handoff_waiting_on_the_dm(
         self,
         session: str,
         request: pytest.FixtureRequest,
         cancelled: AsyncMock,
         captured: MagicMock,
-        stopped_runs: AsyncMock,
+        pending_handoff: tuple[AsyncMock, AsyncMock],
     ) -> None:
         request.getfixturevalue(session)
+        lookup, cancel = pending_handoff
 
         await stop_bot_session("telegram", "user123", None, USER, is_dm=True)
 
-        stopped_runs.assert_awaited_once_with(*_DM_RUNS)
+        lookup.assert_awaited_once_with(_DM_ADDRESS)
+        cancel.assert_awaited_once_with("handoff-1")
 
-    async def test_new_in_a_dm_reaches_them_too(
+    async def test_new_in_a_dm_cancels_it_too(
         self,
         no_session: _Sessions,
         cancelled: AsyncMock,
         captured: MagicMock,
-        stopped_runs: AsyncMock,
+        pending_handoff: tuple[AsyncMock, AsyncMock],
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         monkeypatch.setattr(BotService, "reset_session", AsyncMock(return_value="conv-new"))
+        _, cancel = pending_handoff
 
         await reset_bot_session("telegram", "user123", None, USER, is_dm=True)
 
-        stopped_runs.assert_awaited_once_with(*_DM_RUNS)
+        cancel.assert_awaited_once_with("handoff-1")
 
-    async def test_a_group_stop_reaches_only_its_own_conversation(
+    async def test_a_dm_with_no_waiting_handoff_cancels_nothing(
         self,
         dm_session: _Sessions,
         cancelled: AsyncMock,
         captured: MagicMock,
-        stopped_runs: AsyncMock,
+        pending_handoff: tuple[AsyncMock, AsyncMock],
     ) -> None:
+        lookup, cancel = pending_handoff
+        lookup.return_value = None
+
+        await stop_bot_session("telegram", "user123", None, USER, is_dm=True)
+
+        cancel.assert_not_awaited()
+
+    async def test_a_group_stop_leaves_the_dm_handoff_alone(
+        self,
+        dm_session: _Sessions,
+        cancelled: AsyncMock,
+        captured: MagicMock,
+        pending_handoff: tuple[AsyncMock, AsyncMock],
+    ) -> None:
+        lookup, cancel = pending_handoff
+
         await stop_bot_session("telegram", "user123", "group-1", USER)
 
-        stopped_runs.assert_not_awaited()
+        lookup.assert_not_awaited()
+        cancel.assert_not_awaited()

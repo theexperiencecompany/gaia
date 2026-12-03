@@ -414,7 +414,7 @@ _EXPECTED_CATEGORY_METADATA: dict[str, tuple[str, bool, str | None, bool, bool]]
 _EXPECTED_DESTRUCTIVE_TOOL_NAMES = {
     "send_notification",
     "execute_workflow",
-    "browser_task",
+    "browser_submit",
 }
 
 
@@ -452,7 +452,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
     from app.agents.tools import (
         account_tools,
         artifact_tool,
-        browser_tool,
+        browser_native_tools,
         coding,
         context_tool,
         desktop_tools,
@@ -515,7 +515,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
             artifact_tool.create_artifact.name,
         },
         "weather": {weather_tool.get_weather.name},
-        "browser": {browser_tool.browser_task.name},
+        "browser": {t.name for t in browser_native_tools.NATIVE_BROWSER_TOOLS},
         "context": {context_tool.gather_context.name},
         "desktop": {t.name for t in desktop_tools.tools},
     }
@@ -651,7 +651,7 @@ class TestBrowserCategory:
         registry._initialize_categories()
 
         assert registry.get_category("browser") is None
-        assert "browser_task" not in registry.get_tool_names()
+        assert "browser_open" not in registry.get_tool_names()
 
 
 class TestBillingCategory:

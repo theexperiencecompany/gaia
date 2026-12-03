@@ -376,10 +376,8 @@ export const REASONING_TOOL_NAME = "reasoning";
 // tool_name marker for a subagent group entry in tool_data.
 export const SUBAGENT_GROUP_TOOL_NAME = "subagent_group";
 
-// The browser tool and the category its own actions carry. Mirrors
-// the browser_task tool and BROWSER_TOOL_CATEGORY in app/constants/browser.py — the
-// call and the "Browser" group it opens are matched by these on the client.
-export const BROWSER_TASK_TOOL_NAME = "browser_task";
+// The category the browser's own actions carry. Mirrors BROWSER_TOOL_CATEGORY in
+// app/constants/browser.py.
 export const BROWSER_TOOL_CATEGORY = "browser";
 
 export type SubagentGroupData = SubagentGroupCardData;

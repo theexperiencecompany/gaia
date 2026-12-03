@@ -34,7 +34,7 @@ from app.constants.llm import (
     ModelUse,
 )
 from app.services.browser.ledger import RunLedger
-from app.services.browser.llm import build_agent_llm, build_text_model
+from app.services.browser.llm import build_text_model
 
 pytestmark = pytest.mark.integration
 
@@ -146,14 +146,6 @@ def test_the_browser_text_model_runs_on_the_endpoint() -> None:
     assert str(text_model.base_url) == _BASE_URL
     # Browser-Use's client speaks chat completions, where gpt-6-luna rejects "minimal".
     assert text_model.reasoning_effort == "low"
-
-
-def test_the_browser_agent_runs_on_the_endpoint_at_low_effort() -> None:
-    agent_model = build_agent_llm(RunLedger())._inner
-
-    assert isinstance(agent_model, BrowserUseChatOpenAI)
-    assert (agent_model.model, str(agent_model.base_url)) == (_MODEL, _BASE_URL)
-    assert agent_model.reasoning_effort == "low"
 
 
 async def test_memory_extraction_runs_on_the_endpoint(endpoint: respx.Route) -> None:

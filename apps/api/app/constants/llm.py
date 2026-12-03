@@ -4,6 +4,7 @@ from typing import Final, Literal
 
 from typing_extensions import TypedDict
 
+from app.constants.browser_native import NativeBrowserTool
 from app.constants.general import FINISH_TASK_NAME
 
 
@@ -262,7 +263,7 @@ TOOL_TIMEOUT_EXEMPT_TOOLS = frozenset(
         "cancel_executor",
         "spawn_subagent",
         "deep_research",
-        "browser_task",
+        *NativeBrowserTool,
         # bash carries its own deadline down (the e2b server-side command timeout,
         # capped at BASH_MAX_TIMEOUT_SECONDS); bounding it here capped every command
         # at 120s while the tool advertised 300 and killed code-mode execute() calls.

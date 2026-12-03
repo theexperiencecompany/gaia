@@ -1,18 +1,22 @@
 """Redis-backed handoff bridge for the mid-run browser gate.
 
-When the agent hands off at a sensitive step the runner blocks on
-await_handoff; the user completes the step in the live-view and the handoff
-decision endpoint calls resolve_handoff (continue or cancel) from a possibly
-different worker process, with Redis as the cross-process channel. This is a
+When the executor hands a step to the user (native/handoff.py) it blocks on
+await_handoff; the user completes the step in the live view and the handoff
+decision endpoint, a card button or comms' browser_step_done calls
+resolve_handoff from a possibly different process, with Redis as the
+cross-process channel. This is a
 browser-session continue/cancel signal, not tool-call approval (the shared
 HIL system owns that).
 """
 
+from redis.exceptions import WatchError
+
+from app.config.settings import settings
 from app.constants.browser import (
     BROWSER_HANDOFF_KEY_PREFIX,
     BROWSER_HANDOFF_REPLY_KEY_PREFIX,
+    BROWSER_HANDOFF_RETENTION_SECONDS,
     HANDOFF_DECISION_STATUS,
-    EngineFailure,
     HandoffDecision,
     HandoffStatus,
 )
@@ -22,12 +26,15 @@ from app.db.redis import redis_cache
 from app.schemas.browser import HandoffOutcome, HandoffRecord, NewHandoff
 from app.services.analytics_service import capture
 from app.services.browser.exceptions import BrowserHandoffNotOwned, BrowserUnavailableError
-from app.services.browser.job_lifetime import browser_job_ttl_seconds
-from app.services.browser.jobs import if_held
 from app.services.browser.live_code import revoke_handoff_live_code
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved
 from shared.py.wide_events import log
+
+
+def _ttl() -> int:
+    """Return how long a handoff's keys live: past its whole window, by the retention."""
+    return settings.BROWSER_USE_HANDOFF_TIMEOUT_SECONDS + BROWSER_HANDOFF_RETENTION_SECONDS
 
 
 def _key(handoff_id: str) -> str:
@@ -67,23 +74,19 @@ async def create_pending_handoff(handoff_id: str, new: NewHandoff) -> None:
         status=HandoffStatus.PENDING,
         user_id=new.user_id,
         conversation_id=new.conversation_id,
-        job_id=new.job_id,
         reason=new.reason,
         reply_address=new.reply_to,
     )
-    stored = await redis_cache.set(_key(handoff_id), record, ttl=browser_job_ttl_seconds())
+    stored = await redis_cache.set(_key(handoff_id), record, ttl=_ttl())
     if not stored:
         raise _storage_unavailable(handoff_id)
     if new.reply_to:
-        await redis_cache.client.set(
-            _reply_key(new.reply_to), handoff_id, ex=browser_job_ttl_seconds()
-        )
+        await redis_cache.client.set(_reply_key(new.reply_to), handoff_id, ex=_ttl())
 
 
 def _storage_unavailable(handoff_id: str) -> BrowserUnavailableError:
     # A handoff that was never persisted can never be resolved by the other
-    # process (the run would stall for the full timeout), so fail loudly; the
-    # runner's unexpected-failure path resolves the card.
+    # process (the wait would stall for the full timeout), so fail loudly.
     return BrowserUnavailableError(f"Could not persist handoff {handoff_id} (storage unavailable).")
 
 
@@ -166,20 +169,13 @@ async def cancel_handoff(handoff_id: str) -> HandoffStatus:
     return (await _settle(handoff_id, HandoffOutcome(status=HandoffStatus.CANCELLED))).status
 
 
-async def fail_handoff(handoff_id: str, cause: EngineFailure) -> HandoffStatus:
-    """Settle a handoff as FAILED because the browser it waits on is gone; return the decision of record."""
-    return (
-        await _settle(handoff_id, HandoffOutcome(status=HandoffStatus.FAILED, cause=cause))
-    ).status
-
-
 async def _settle(handoff_id: str, outcome: HandoffOutcome) -> HandoffOutcome:
     """Claim the one decision for a handoff and wake its waiter; return the decision of record when another won.
 
     The marker carries the whole decision, note included, so no reader ever
     sees a decision without the note it was sent with.
     """
-    ttl = browser_job_ttl_seconds()
+    ttl = _ttl()
     if not await redis_cache.set_if_absent(_settled_key(handoff_id), outcome, ttl=ttl):
         decided = await _decision(handoff_id)
         if decided is None:
@@ -188,11 +184,27 @@ async def _settle(handoff_id: str, outcome: HandoffOutcome) -> HandoffOutcome:
     record = await redis_cache.get(_key(handoff_id), model=HandoffRecord)
     if record is not None and record.reply_address:
         # A bot address is shared by the user's runs: a newer handoff may hold it now.
-        await if_held(_reply_key(record.reply_address), handoff_id, refresh=None)
+        await _release_reply(_reply_key(record.reply_address), handoff_id)
     await revoke_handoff_live_code(handoff_id)
     await redis_cache.client.rpush(_wake_key(handoff_id), outcome.status.value)
     await redis_cache.client.expire(_wake_key(handoff_id), ttl)
     return outcome
+
+
+async def _release_reply(key: str, handoff_id: str) -> None:
+    """Delete the reply key only while it still names this handoff."""
+    async with redis_cache.client.pipeline() as pipe:
+        await pipe.watch(key)
+        if await pipe.get(key) != handoff_id:
+            await pipe.unwatch()
+            return
+        pipe.multi()
+        pipe.delete(key)
+        try:
+            await pipe.execute()
+        except WatchError:
+            # Another handoff took the address between the read and the write: it is theirs now.
+            return
 
 
 async def await_handoff(handoff_id: str, timeout_seconds: float) -> HandoffOutcome:

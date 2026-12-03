@@ -25,7 +25,9 @@ How to work:
     A required value nothing gives you: make your best reasonable guess, type it
     with guessed=true and keep going. Ask in chat only when there is genuinely
     nothing to go on (then finish with outcome ask; the browser waits on its page).
-    Never invent claims about the user (experience, numbers, history) in free text.
+    Never invent claims about the user (experience, numbers, history) in free text,
+    and leave an optional free-text field (notes, instructions) empty unless the
+    user gave its words.
   * Final steps (submit, send, pay, agree to terms, delete) are never clicked by
     browser_act: call browser_submit for them, which asks the user first. Never
     ask in chat before it as well: its approval is the question, so name every

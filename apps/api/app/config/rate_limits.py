@@ -331,7 +331,7 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
         ),
     ),
     # BROWSER AUTOMATION (Heaviest: a real browser + vision model per task)
-    "browser_task": TieredRateLimits(
+    "browser_automation": TieredRateLimits(
         free=RateLimitConfig(day=2, month=10),
         pro=RateLimitConfig(day=30, month=600),
         info=FeatureInfo(

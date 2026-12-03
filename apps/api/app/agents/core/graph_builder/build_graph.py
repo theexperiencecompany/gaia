@@ -28,11 +28,7 @@ from app.agents.middleware import (
 )
 from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.tools import memory_tools
-from app.agents.tools.browser_chat_tools import (
-    browser_step_done,
-    stop_browser_task,
-    tell_browser_task,
-)
+from app.agents.tools.browser_chat_tools import browser_step_done, stop_browser_task
 from app.agents.tools.comms_turn_tools import answered, react, stay_silent, turn_ending
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.core.retrieval import get_retrieve_tools_function
@@ -100,10 +96,8 @@ EXECUTOR_INITIAL_TOOL_IDS = [
     "update_skill",
     "get_user_instructions",
     "update_user_instructions",
-    # Bound, not retrieved: fetching it cost two retrieve_tools rounds
+    # Bound, not retrieved: fetching them cost two retrieve_tools rounds
     # and two model calls (about 8s) before the browser even started.
-    "browser_task",
-    # The executor's own browser (BROWSER_NATIVE); BrowserToolsetMiddleware shows a run one of the two sets.
     *NativeBrowserTool,
     # Bound, not retrieved: the browser tools tell the executor to look the user's details up
     # before guessing a field, and retrieving it first cost two retrieve_tools rounds a form.
@@ -311,14 +305,13 @@ def comms_tools() -> dict[str, BaseTool]:
 
     The discovery pair (find_integrations, search_public_workflows) are read-only catalogue lookups, so they do not breach
     "delegate every real ask". Connecting an integration is a real ask and
-    goes to the executor. The browser trio acts on a task already running.
+    goes to the executor. The browser pair acts on a step waiting on the user.
     """
     return {
         "call_executor": call_executor,
         "cancel_executor": cancel_executor,
         browser_step_done.name: browser_step_done,
         stop_browser_task.name: stop_browser_task,
-        tell_browser_task.name: tell_browser_task,
         "find_integrations": find_integrations,
         "search_public_workflows": search_public_workflows,
         **{lookup.name: lookup for lookup in COMMS_LOOKUPS},
