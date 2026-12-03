@@ -129,6 +129,17 @@ cmd_resolve_image_tags() {
       ;;
   esac
 
+  # A sticky-disk runner (Blacksmith) keeps earlier runs' images, so only a tag
+  # whose sha part names the commit nx just released belongs to this run.
+  local head_sha
+  head_sha=$(git rev-parse HEAD)
+  this_commits_tags() {
+    local t
+    while read -r t; do
+      [[ "$head_sha" == "${t##*[.-]}"* ]] && echo "$t"
+    done
+  }
+
   # Prints the group's tag on stdout (empty = group not released). Fails loud
   # when a released group's local images carry no/ambiguous/mismatched
   # tags of this run's scheme, or when the tag cannot be made to exist in GHCR — a deploy
@@ -146,9 +157,9 @@ cmd_resolve_image_tags() {
 
     local tag="" repo candidates
     for repo in "${repos[@]}"; do
-      candidates=$(docker image ls --format '{{.Tag}}' "$GHCR_NAMESPACE/$repo" | grep -E "$TAG_RE" || true)
+      candidates=$(docker image ls --format '{{.Tag}}' "$GHCR_NAMESPACE/$repo" | grep -E "$TAG_RE" | this_commits_tags || true)
       if [[ -z "$candidates" ]]; then
-        echo "::error::release: $group released but $GHCR_NAMESPACE/$repo has no local $VERSION_SCHEME tag matching $TAG_RE" >&2
+        echo "::error::release: $group released but $GHCR_NAMESPACE/$repo has no local $VERSION_SCHEME tag for $head_sha matching $TAG_RE" >&2
         return 1
       fi
       if [[ "$(echo "$candidates" | wc -l)" -ne 1 ]]; then
