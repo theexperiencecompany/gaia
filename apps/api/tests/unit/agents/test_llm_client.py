@@ -12,7 +12,8 @@ Covers:
 """
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 import json
 import time
@@ -132,6 +133,8 @@ from app.constants.llm import (
 )
 from app.constants.providers import LLM_MODEL_PROFILES, LLM_PROVIDER_PRIORITY
 from app.core.lazy_loader import ProviderRegistry
+from app.db.repositories.llm_calls import llm_calls_repository
+from app.services import llm_metering
 from app.services.llm_metering import LLMCallContext
 from app.services.providers.provider_credentials_service import ProviderConfig, resolved_configs
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
@@ -147,6 +150,24 @@ from tests.helpers import (
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+@contextmanager
+def _metered_for_real() -> Iterator[AsyncMock]:
+    """Meter through the real record_llm_call, its budget and ledger writes stubbed; yield a spy on it."""
+    with (
+        patch("app.services.llm_metering.record_model_call_usage", new=AsyncMock()),
+        patch.object(llm_calls_repository, "create", new=AsyncMock()),
+        patch(
+            "app.agents.llm.client.record_llm_call",
+            new=AsyncMock(wraps=llm_metering.record_llm_call),
+        ) as rec,
+    ):
+        yield rec
+
+
+def _llm_call_lines(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [record["extra"] for record in records if record["message"] == "llm_call"]
 
 
 @pytest.fixture(autouse=True)
@@ -2247,10 +2268,7 @@ class TestRecordAuxiliaryUsage:
         """Structured calls used to lose the generation id (every follow-up/memory event read MISSING); the aux metering path must put it on the wide event."""
         handler = _usage_handler(m={"input_tokens": 10, "output_tokens": 2})
 
-        with (
-            patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.0)),
-            patch("app.agents.llm.client.log") as mock_log,
-        ):
+        with _metered_for_real(), emitted_log_records() as records:
             await _record_auxiliary_usage(
                 handler,
                 "follow_up_actions",
@@ -2259,7 +2277,7 @@ class TestRecordAuxiliaryUsage:
                 facts=ResponseFacts(generation_id="gen-abc123"),
             )
 
-        assert mock_log.info.call_args.kwargs["generation_id"] == "gen-abc123"
+        assert [line["generation_id"] for line in _llm_call_lines(records)] == ["gen-abc123"]
 
     def test_the_generation_id_callback_reads_llm_output_then_generation_info(self) -> None:
         """ChatOpenRouter puts the id in llm_output non-streaming and generation_info when streaming; the callback must read both, else None."""
@@ -2352,10 +2370,7 @@ class TestRecordAuxiliaryUsage:
     async def test_the_llm_call_log_line_carries_the_calls_wall_time(self) -> None:
         handler = _usage_handler(gemini={"input_tokens": 100, "output_tokens": 20})
 
-        with (
-            patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.5)),
-            emitted_log_records() as records,
-        ):
+        with _metered_for_real(), emitted_log_records() as records:
             await _record_auxiliary_usage(
                 handler,
                 "memory_extraction",
@@ -2364,8 +2379,8 @@ class TestRecordAuxiliaryUsage:
                 facts=ResponseFacts(),
             )
 
-        (line,) = [record for record in records if record["message"] == "llm_call"]
-        assert line["extra"]["duration_ms"] == 812.34
+        (line,) = _llm_call_lines(records)
+        assert line["duration_ms"] == 812.34
 
     async def test_a_missing_count_books_zero_beside_a_present_one(self) -> None:
         """One absent token key must book 0, not a placeholder — a stand-in charges tokens that never existed."""
@@ -4237,10 +4252,7 @@ class TestAuxiliaryCostSource:
     async def test_a_single_model_call_books_the_reported_price(self) -> None:
         handler = _usage_handler(gemini={"input_tokens": 10, "output_tokens": 2})
 
-        with (
-            patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.9)) as rec,
-            patch("app.agents.llm.client.log") as mock_log,
-        ):
+        with _metered_for_real() as rec, emitted_log_records() as records:
             await _record_auxiliary_usage(
                 handler,
                 "memory_extraction",
@@ -4250,7 +4262,7 @@ class TestAuxiliaryCostSource:
             )
 
         assert rec.call_args.kwargs["provider_cost"] == 0.008
-        assert mock_log.info.call_args.kwargs["cost_source"] == "provider"
+        assert [line["cost_source"] for line in _llm_call_lines(records)] == ["provider"]
 
     async def test_a_fan_out_across_models_falls_back_to_the_table(self) -> None:
         """One reported figure cannot attribute to one of several models, so every row prices from the table and the event must say so."""
@@ -4259,10 +4271,7 @@ class TestAuxiliaryCostSource:
             openrouter={"input_tokens": 20, "output_tokens": 4},
         )
 
-        with (
-            patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.9)) as rec,
-            patch("app.agents.llm.client.log") as mock_log,
-        ):
+        with _metered_for_real() as rec, emitted_log_records() as records:
             await _record_auxiliary_usage(
                 handler,
                 "memory_extraction",
@@ -4272,21 +4281,18 @@ class TestAuxiliaryCostSource:
             )
 
         assert [c.kwargs["provider_cost"] for c in rec.call_args_list] == [None, None]
-        assert {c.kwargs["cost_source"] for c in mock_log.info.call_args_list} == {"table"}
+        assert [line["cost_source"] for line in _llm_call_lines(records)] == ["table", "table"]
 
     async def test_no_reported_price_is_logged_as_the_table(self) -> None:
         handler = _usage_handler(gemini={"input_tokens": 10, "output_tokens": 2})
 
-        with (
-            patch("app.agents.llm.client.record_llm_call", new=AsyncMock(return_value=0.9)) as rec,
-            patch("app.agents.llm.client.log") as mock_log,
-        ):
+        with _metered_for_real() as rec, emitted_log_records() as records:
             await _record_auxiliary_usage(
                 handler, "memory_extraction", USER_ID, context=_AUX_CONTEXT, facts=ResponseFacts()
             )
 
         assert rec.call_args.kwargs["provider_cost"] is None
-        assert mock_log.info.call_args.kwargs["cost_source"] == "table"
+        assert [line["cost_source"] for line in _llm_call_lines(records)] == ["table"]
 
     async def test_ainvoke_llm_hands_the_accumulated_price_to_the_metering(self) -> None:
         """The handler being right is worth nothing unless its value is forwarded — a hardcoded None would pass a kwarg-presence check."""
