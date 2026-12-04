@@ -25,6 +25,7 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
+from app.constants.startup import PROD_PROVIDER_WARMUP_CONCURRENCY
 from app.core import provider_registration
 from app.core.lazy_loader import providers
 from app.core.provider_registration import unified_shutdown, unified_startup
@@ -33,6 +34,7 @@ from app.helpers.lifespan_helpers import StartupService
 from app.services.todos.desk_mail_buckets import desk_bucketed_views
 from app.utils.concurrency import reset_captured_loop
 from app.utils.errors import UnmigratedConversationError
+from shared.py.wide_events import spawn_logged_task
 from tests.helpers import captured_wide_event
 
 _MOD = "app.core.provider_registration"
@@ -242,6 +244,18 @@ _CLOSERS = (
 )
 
 
+_CLOSER_SERVICE_NAMES = {
+    "close_postgresql_async": "postgresql",
+    "close_reminder_scheduler": "reminder_scheduler",
+    "close_workflow_scheduler": "workflow_scheduler",
+    "close_checkpointer_manager": "checkpointer_manager",
+    "close_mcp_client_pool": "mcp_client_pool",
+    "close_langfuse": "langfuse",
+    "close_publisher_async": "publisher",
+    "close_websocket_async": "websocket",
+}
+
+
 @pytest.fixture
 def closers() -> Iterator[dict[str, AsyncMock]]:
     with ExitStack() as stack:
@@ -277,6 +291,17 @@ class TestShutdownClosesWhatStartupOpened:
         ]
         assert closers["close_publisher_async"].await_count == 1
 
+    @pytest.mark.parametrize(("closer_name", "service_name"), list(_CLOSER_SERVICE_NAMES.items()))
+    async def test_each_failing_closer_is_reported_under_its_service_name(
+        self, closers: dict[str, AsyncMock], closer_name: str, service_name: str
+    ) -> None:
+        closers[closer_name].side_effect = RuntimeError("boom")
+
+        async with captured_wide_event() as event:
+            await unified_shutdown()
+
+        assert [error["service_name"] for error in event["errors"]] == [service_name]
+
 
 class TestServicesReady:
     """Background jobs wait on this event, so it is set only once the required services are up."""
@@ -305,6 +330,28 @@ class TestServicesReady:
 
         mongo_up.set()
         await asyncio.wait_for(services_ready.wait(), timeout=1)
+
+    async def test_the_background_boot_warms_providers_without_failing_the_boot(
+        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "ENABLE_LAZY_LOADING", False)
+        monkeypatch.setattr(provider_registration, "_background_tasks", [])
+        warmup = AsyncMock()
+        monkeypatch.setattr(providers, "warmup_all", warmup)
+        operations: list[str] = []
+
+        def _recording_spawn(operation: str, coro: Any, **context: Any) -> asyncio.Task[Any]:
+            operations.append(operation)
+            return spawn_logged_task(operation, coro, **context)
+
+        monkeypatch.setattr(f"{_MOD}.spawn_logged_task", _recording_spawn)
+
+        services_ready = await unified_startup()
+        await asyncio.gather(*provider_registration._background_tasks)
+
+        assert services_ready.is_set()
+        warmup.assert_awaited_once_with(concurrency=PROD_PROVIDER_WARMUP_CONCURRENCY, strict=False)
+        assert operations == ["workspace_stale_resync", "startup_warmup"]
 
     async def test_a_required_service_failing_in_the_background_stops_the_process(
         self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch

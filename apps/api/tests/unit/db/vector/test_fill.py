@@ -7,6 +7,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.constants.memory import HOSTED_EMBEDDING_MODEL
+from app.db.repositories.files import file_repository
+from app.db.repositories.integrations import integration_repository
+from app.db.repositories.todos import todo_repository
 from app.db.vector import fill
 from app.embeddings.fill import PAGE, Tally
 from app.models.files_models import FileDocument
@@ -165,7 +168,7 @@ class TestTodosAndCanvases:
     ) -> None:
         have, need = _todo("t1", "have"), _todo("t2", "need")
         page_after = AsyncMock(side_effect=[[have, need], []])
-        monkeypatch.setattr(fill.todo_repository, "page_after", page_after)
+        monkeypatch.setattr(todo_repository, "page_after", page_after)
         _present_mock = _stub_present(monkeypatch, {"t1"}, set())
         upsert = AsyncMock()
         monkeypatch.setattr(fill, "upsert_todo_embeddings", upsert)
@@ -188,7 +191,7 @@ class TestTodosAndCanvases:
         self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            fill.todo_repository, "page_after", AsyncMock(side_effect=[[_todo("t1", "x")], []])
+            todo_repository, "page_after", AsyncMock(side_effect=[[_todo("t1", "x")], []])
         )
         _stub_present(monkeypatch, set(), set())
         upsert = AsyncMock()
@@ -208,7 +211,7 @@ class TestTodosAndCanvases:
         untracked = _todo("t3", "plain", canvas="ignored", vfs=False)
         empty = _todo("t4", "empty", canvas=None, vfs=True)
         monkeypatch.setattr(
-            fill.todo_repository,
+            todo_repository,
             "page_after",
             AsyncMock(side_effect=[[tracked, tracked_filled, untracked, empty], []]),
         )
@@ -230,7 +233,7 @@ class TestTodosAndCanvases:
         self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            fill.todo_repository,
+            todo_repository,
             "page_after",
             AsyncMock(side_effect=[[_todo("t1", "x", canvas="plan", vfs=True)], []]),
         )
@@ -253,7 +256,7 @@ class TestTodosAndCanvases:
         ]
         second_page = [_todo("t4", "dddd", canvas="eeee", vfs=True)]
         monkeypatch.setattr(
-            fill.todo_repository, "page_after", AsyncMock(side_effect=[first_page, second_page, []])
+            todo_repository, "page_after", AsyncMock(side_effect=[first_page, second_page, []])
         )
         present = _stub_present(monkeypatch, {"t1"}, {"t1"}, set(), set())
         monkeypatch.setattr(fill, "upsert_todo_embeddings", AsyncMock())
@@ -281,7 +284,7 @@ class TestDocuments:
     ) -> None:
         complete, partial = _file("f1", "alpha"), _file("f2", "bravo", owner="u2")
         page_after = AsyncMock(side_effect=[[complete, partial], []])
-        monkeypatch.setattr(fill.file_repository, "page_after", page_after)
+        monkeypatch.setattr(file_repository, "page_after", page_after)
         present = _stub_present(monkeypatch, {"f1"})
         replace = AsyncMock()
         monkeypatch.setattr(fill, "replace_file_vectors", replace)
@@ -302,7 +305,7 @@ class TestDocuments:
         self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            fill.file_repository, "page_after", AsyncMock(side_effect=[[_file("f1", "alpha")], []])
+            file_repository, "page_after", AsyncMock(side_effect=[[_file("f1", "alpha")], []])
         )
         _stub_present(monkeypatch, set())
         replace = AsyncMock()
@@ -324,7 +327,7 @@ class TestDocuments:
                 [],
             ]
         )
-        monkeypatch.setattr(fill.file_repository, "page_after", page_after)
+        monkeypatch.setattr(file_repository, "page_after", page_after)
         _stub_present(monkeypatch, {"f1", "f1b"}, {"f4"})
         monkeypatch.setattr(fill, "replace_file_vectors", AsyncMock())
 
@@ -349,7 +352,7 @@ class TestPublicIntegrations:
         self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            fill.integration_repository,
+            integration_repository,
             "list_public_custom",
             AsyncMock(return_value=[_integration("a", "Alpha"), _integration("b", "Beta")]),
         )
@@ -369,7 +372,7 @@ class TestPublicIntegrations:
         self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            fill.integration_repository,
+            integration_repository,
             "list_public_custom",
             AsyncMock(return_value=[_integration("a", "Alpha")]),
         )

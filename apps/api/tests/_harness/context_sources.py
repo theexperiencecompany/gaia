@@ -74,6 +74,7 @@ _FENCED_CLIENTS = (
     "app.db.mongodb.collections.get_async_collection",
     "app.db.redis.get_cache",
     "app.db.redis.set_cache",
+    "app.db.vector.catalog_store.get_catalog_store",
     "app.agents.llm.client.init_llm",
 )
 

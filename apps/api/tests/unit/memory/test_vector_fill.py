@@ -8,6 +8,7 @@ import uuid
 import pytest
 from sqlalchemy.sql import ClauseElement
 
+from app.embeddings.engine import active_model
 from app.embeddings.fill import PAGE, Tally
 from app.memory import vector_fill, vector_store
 from app.memory.vector_fill import Item, Source
@@ -415,7 +416,7 @@ class TestFillMemoryVectors:
         episode_source.return_value.name = "episodes"
         monkeypatch.setattr(vector_fill, "memory_source", memory_source)
         monkeypatch.setattr(vector_fill, "episode_source", episode_source)
-        model = vector_fill.active_model().name
+        model = active_model().name
 
         result = await vector_fill.fill_memory_vectors(apply=apply, user_id="u1")
 
