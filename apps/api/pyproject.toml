@@ -42,6 +42,10 @@ dependencies = [
   "filetype>=1.2.0",
 ]
 
+# The API runs from a flat layout that also holds runtime dirs (logs/); name the one package.
+[tool.setuptools.packages.find]
+include = ["app*"]
+
 [tool.taskipy.tasks]
 dev = "uv run --group backend --group voice_agent uvicorn app.main:app --port 8000 --reload --log-level warning"
 start = "uv run --group backend --group voice_agent fastapi run"
