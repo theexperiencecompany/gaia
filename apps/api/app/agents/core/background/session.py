@@ -341,6 +341,12 @@ def mark_task_handed_off(stream_id: str) -> None:
     get_or_create_session(stream_id).task_handed_off = True
 
 
+def has_handed_off(stream_id: str | None) -> bool:
+    """Whether this turn has started background work, by call_executor or start_task."""
+    session = get_session(stream_id) if stream_id else None
+    return session is not None and (session.executor_spawned or session.task_handed_off)
+
+
 def signal_executor_done(
     stream_id: str, *, failed: bool = False, reason: str | None = None
 ) -> None:

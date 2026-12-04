@@ -139,9 +139,18 @@ class HeldReplies:
             self.tool_call_ids.add(message.id or "")
 
     def settle(
-        self, messages: Sequence[object], complete_message: str, *, reply_tier: bool = True
+        self,
+        messages: Sequence[object],
+        complete_message: str,
+        *,
+        reply_tier: bool = True,
+        after_handoff: bool = False,
     ) -> tuple[str, str | None, bool]:
-        """Decide the fate of the message a node just produced: kept, or a handoff preamble.
+        """Decide the fate of the message a node just produced: kept, or discarded.
+
+        A handoff preamble is discarded. So is any text beside a directive once the turn
+        has handed off: the work started and the model chose silence, so what it wrote
+        beside the directive is not an answer.
 
         Returns the updated complete_message plus the boundary's message id
         (None when the node produced none) and whether it was discarded.
@@ -160,6 +169,7 @@ class HeldReplies:
                     :RAW_OUTPUT_LOG_MAX_CHARS
                 ],
             )
+            discarded = after_handoff
         if held and not discarded:
             complete_message = append_message_bubble(complete_message, held)
         return complete_message, boundary_id, discarded

@@ -30,7 +30,7 @@ from app.agents.core.background.executor_capture import (
     register_executor_capture,
     teardown_executor_capture,
 )
-from app.agents.core.background.session import get_session
+from app.agents.core.background.session import has_handed_off
 from app.agents.core.comms_directive import interpret_comms_output
 from app.constants.artifacts import ARTIFACT_FORWARDER_SUBSCRIBE_TIMEOUT
 from app.constants.cache import EXECUTOR_WAIT_TIMEOUT, VOICE_EXECUTOR_RESULT_TIMEOUT_S
@@ -853,10 +853,7 @@ def _executor_delegation(stream_id: str) -> tuple[bool, bool]:
     Dispatch has no queue: work that arrives while an executor is busy goes to
     the live run's inbox, never a queue, so a delegation is never queued.
     """
-    session = get_session(stream_id)
-    if session is None:
-        return False, False
-    return session.executor_spawned or session.task_handed_off, False
+    return has_handed_off(stream_id), False
 
 
 def _close_turn_timings(

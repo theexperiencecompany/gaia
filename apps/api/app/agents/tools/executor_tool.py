@@ -107,7 +107,9 @@ MayWakeArg = Annotated[
     "True only when the result is worth breaking their quiet hours for, with delivery_timing "
     "the_moment: they are waiting on it to act, something it concerns expires or is lost before "
     "their morning, or they are plainly up and in the middle of this now. What they asked for "
-    "is one signal among these. False keeps it for the morning.",
+    "is one signal among these. Never for a task that only sets something up to happen later "
+    "(a reminder, a schedule): its confirmation is not what they wait on, and the thing set up "
+    "wakes them itself. False keeps it for the morning.",
 ]
 
 

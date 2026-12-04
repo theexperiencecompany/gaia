@@ -23,6 +23,11 @@ from unittest.mock import AsyncMock, patch
 from langchain_core.messages import AIMessage, AIMessageChunk
 import pytest
 
+from app.agents.core.background.executor_capture import (
+    register_executor_capture,
+    teardown_executor_capture,
+)
+from app.agents.core.background.session import mark_task_handed_off
 from app.agents.core.held_replies import HeldReplies, announces_tool_call, drop_retracted_text
 from app.constants.comms import RAW_OUTPUT_LOG_MAX_CHARS
 from app.constants.general import NEW_MESSAGE_BREAKER
@@ -309,6 +314,92 @@ class TestADirectiveBesideTextLogsTheRawOutput:
             held.settle([AIMessage(content="x", id="run-1")], "")
 
         assert "warnings" not in event
+
+
+_HANDOFF_STREAM_ID = "handoff-silence-stream"
+_HANDOFF_CONFIG: Any = {
+    "agent_name": "comms_agent",
+    "configurable": {"user_id": "u1", "stream_id": _HANDOFF_STREAM_ID},
+}
+_TEXT_BESIDE_SILENCE = "Noted the reminder. <SILENCE>handed off</SILENCE>"
+
+
+@pytest.fixture
+def handed_off_turn() -> Any:
+    """Run a comms turn whose task hand-off already ran, as it has when the next model call streams."""
+    register_executor_capture(_HANDOFF_STREAM_ID)
+    mark_task_handed_off(_HANDOFF_STREAM_ID)
+    yield
+    teardown_executor_capture(_HANDOFF_STREAM_ID)
+
+
+@pytest.mark.unit
+class TestSilenceAfterAHandOffWins:
+    """Regression: after a hand-off the model's silence beat the text it wrote beside it, and the text streamed."""
+
+    def test_text_beside_a_silence_is_discarded_after_a_hand_off(self) -> None:
+        held = HeldReplies()
+        held.hold(AIMessageChunk(content=_TEXT_BESIDE_SILENCE, id="m2"), {})
+
+        message, boundary_id, discarded = held.settle(
+            [AIMessage(content="x", id="m2")], "", after_handoff=True
+        )
+
+        assert (message, boundary_id, discarded) == ("", "m2", True)
+
+    def test_the_same_message_before_any_hand_off_stays_a_reply(self) -> None:
+        held = HeldReplies()
+        held.hold(AIMessageChunk(content=_TEXT_BESIDE_SILENCE, id="m2"), {})
+
+        message, _, discarded = held.settle([AIMessage(content="x", id="m2")], "")
+
+        assert (message, discarded) == (_TEXT_BESIDE_SILENCE, False)
+
+    def test_a_plain_line_after_a_hand_off_is_still_told(self) -> None:
+        """The prompt allows one short line when the user must know something now."""
+        held = HeldReplies()
+        held.hold(AIMessageChunk(content="It needs your OK first.", id="m2"), {})
+
+        message, _, discarded = held.settle(
+            [AIMessage(content="x", id="m2")], "", after_handoff=True
+        )
+
+        assert (message, discarded) == ("It needs your OK first.", False)
+
+    async def test_the_stream_shows_nothing_of_it_and_retracts_the_message(
+        self, handed_off_turn: None
+    ) -> None:
+        events = _one_message("m2", "Noted the reminder. ", "<SILENCE>handed off</SILENCE>")
+
+        frames = [
+            frame
+            async for frame in execute_graph_streaming(ScriptedGraph(events), {}, _HANDOFF_CONFIG)
+        ]
+
+        assert _frames(frames, "response") == []
+        assert _frames(frames, "message_boundary") == [{"message_id": "m2", "discarded": True}]
+        assert _streamed_message(frames) == ""
+
+    async def test_a_silent_run_keeps_no_text_of_it(self, handed_off_turn: None) -> None:
+        message, _ = await execute_graph_silent(
+            ScriptedGraph(_one_message("m2", _TEXT_BESIDE_SILENCE)), {}, _HANDOFF_CONFIG
+        )
+
+        assert message == ""
+
+    async def test_a_real_line_after_a_hand_off_streams_once_the_message_ends(
+        self, handed_off_turn: None
+    ) -> None:
+        """Held back while it could still end as a silence, then released whole at its boundary."""
+        events = _one_message("m2", "It needs ", "your OK first.")
+
+        frames = [
+            frame
+            async for frame in execute_graph_streaming(ScriptedGraph(events), {}, _HANDOFF_CONFIG)
+        ]
+
+        assert _frames(frames, "response") == ["It needs your OK first."]
+        assert _frames(frames, "message_boundary") == [{"message_id": "m2", "discarded": False}]
 
 
 @pytest.mark.unit

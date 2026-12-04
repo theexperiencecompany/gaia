@@ -13,7 +13,7 @@ from langchain_core.messages import AIMessage, AIMessageChunk, AnyMessage, BaseM
 from langsmith import traceable
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.agents.core.background.session import claim_tool_output
+from app.agents.core.background.session import claim_tool_output, has_handed_off
 from app.agents.core.comms_directive import visible_comms_text, visible_comms_text_so_far
 from app.agents.core.graph_manager import CompiledAgentGraph
 from app.agents.core.held_replies import (
@@ -875,7 +875,9 @@ async def execute_graph_silent(
     is_comms = _RunConfigView.model_validate(config).agent_name == "comms_agent"
 
     # Get user_id for metadata lookup (not for storage - caller handles that)
-    user_id = read_agent_configurable(config).user_id
+    scope = read_agent_configurable(config)
+    user_id = scope.user_id
+    stream_id = scope.stream_id
 
     # A list `stream_mode` plus `subgraphs=True` makes astream yield
     # (namespace, mode, payload) triples, which langgraph's own overload return
@@ -906,7 +908,7 @@ async def execute_graph_silent(
                     )
 
                     acc.complete_message, _boundary_id, _discarded = acc.held.settle(
-                        messages, acc.complete_message
+                        messages, acc.complete_message, after_handoff=has_handed_off(stream_id)
                     )
             continue
 
@@ -1093,6 +1095,7 @@ async def _stream_updates(
     payload: Mapping[str, object],
     state: _StreamAccumulators,
     is_comms: bool,
+    stream_id: str | None,
     user_id: str | None,
 ) -> AsyncGenerator[str, None]:
     """Handle one "updates" event: model fallback, tool_data entries, message boundaries."""
@@ -1127,7 +1130,10 @@ async def _stream_updates(
             if closing is not None:
                 closing_text = _finish_visible_text(state, closing.id or "")
             state.complete_message, boundary_id, discarded = state.held.settle(
-                messages, state.complete_message, reply_tier=is_comms
+                messages,
+                state.complete_message,
+                reply_tier=is_comms,
+                after_handoff=has_handed_off(stream_id),
             )
             if boundary_id is not None:
                 if closing_text and not discarded:
@@ -1226,7 +1232,10 @@ async def _stream_messages(
                 # The client already shows the failed attempt's text; retract it
                 # before the retry streams the reply again.
                 yield message_boundary_frame(held.abandoned_id, discarded=True)
-            if visible := _stream_visible_text(state, held.message_id):
+            # After a hand-off the message may still end as a silence: its text waits for its boundary.
+            if not has_handed_off(stream_id) and (
+                visible := _stream_visible_text(state, held.message_id)
+            ):
                 yield format_sse_response(visible)
 
     # Emit tool_output when ToolMessage arrives
@@ -1313,7 +1322,9 @@ async def _frames_for_stream_event(
     # Each mode's payload shape is LangGraph's contract: a node->update map,
     # a (chunk, metadata) pair, or the custom event as written (item 12).
     if stream_mode == "updates":
-        frames = _stream_updates(cast(Mapping[str, object], payload), state, is_comms, user_id)
+        frames = _stream_updates(
+            cast(Mapping[str, object], payload), state, is_comms, stream_id, user_id
+        )
     elif stream_mode == "messages":
         frames = _stream_messages(
             cast(tuple[BaseMessage, StreamChunkMetadata], payload),

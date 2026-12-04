@@ -711,7 +711,7 @@ async def test_updates_emit_tool_data_and_a_boundary_only_for_the_agent_node() -
     }
 
     with patch(f"{HELPERS}.format_tool_call_entry", formatter):
-        frames = await _drain(_stream_updates(payload, state, True, "user-1"))
+        frames = await _drain(_stream_updates(payload, state, True, None, "user-1"))
 
     assert frames == [_boundary_frame("msg-1", False)]
     assert formatter.calls == []
@@ -721,7 +721,7 @@ async def test_updates_emit_tool_data_and_a_boundary_only_for_the_agent_node() -
 async def test_updates_from_the_agent_node_without_messages_emit_nothing() -> None:
     state = _StreamAccumulators()
 
-    assert await _drain(_stream_updates({"agent": {"llm_usage": {}}}, state, True, "u")) == []
+    assert await _drain(_stream_updates({"agent": {"llm_usage": {}}}, state, True, None, "u")) == []
 
 
 @pytest.mark.asyncio
@@ -737,7 +737,7 @@ async def test_updates_emit_the_model_fallback_frame_once_per_stream() -> None:
         }
     }
 
-    frames = await _drain(_stream_updates(payload, state, True, "user-1"))
+    frames = await _drain(_stream_updates(payload, state, True, None, "user-1"))
 
     assert frames == [
         _sse({"model_fallback": {"model": "openai/gpt-5-mini"}}),
@@ -757,7 +757,9 @@ async def test_updates_buffer_the_mcp_app_and_pass_the_user_id_through() -> None
     )
 
     with patch(f"{HELPERS}.format_tool_call_entry", formatter):
-        frames = await _drain(_stream_updates({"agent": {"messages": [reply]}}, state, True, "u-1"))
+        frames = await _drain(
+            _stream_updates({"agent": {"messages": [reply]}}, state, True, None, "u-1")
+        )
 
     assert frames == [
         _sse({"tool_data": _mcp_tool_entry()}),

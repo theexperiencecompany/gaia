@@ -1561,7 +1561,7 @@ class TestRunChatStreamBackground:
             patch("app.services.chat.stream.save_bot_reply", new=AsyncMock()),
             patch("app.services.chat.stream.UsageMetadataCallbackHandler", _usage_callback_class()),
             patch("app.services.chat.stream.capture"),
-            patch("app.services.chat.stream.get_session", side_effect=_session_for),
+            patch("app.agents.core.background.session.get_session", side_effect=_session_for),
         ):
             await run_chat_stream_background(
                 stream_id="stream_delegated_ok",
@@ -1598,7 +1598,7 @@ class TestRunChatStreamBackground:
             patch("app.services.chat.stream.save_bot_reply", new=AsyncMock()),
             patch("app.services.chat.stream.UsageMetadataCallbackHandler", _usage_callback_class()),
             patch("app.services.chat.stream.capture"),
-            patch("app.services.chat.stream.get_session", side_effect=_session_for),
+            patch("app.agents.core.background.session.get_session", side_effect=_session_for),
         ):
             await run_chat_stream_background(
                 stream_id="stream_err_voice",
