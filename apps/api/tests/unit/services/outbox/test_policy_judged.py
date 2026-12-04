@@ -172,6 +172,16 @@ def test_a_security_notice_is_never_recorded_as_not_worth_telling() -> None:
     assert decide(notice(), by_sensitivity).kind is DecisionKind.SEND_NOW
 
 
+@pytest.mark.regression
+def test_a_security_notice_a_newer_one_replaces_is_recorded() -> None:
+    """Regression (TM40): a fraud Y/N overtaken by the card-block notice in the same batch was told anyway."""
+    overtaken = verdict(
+        relevance=Relevance.SUPERSEDED, not_worth_probability=1.0, security_notice=True
+    )
+
+    assert decide(notice(), overtaken).kind is DecisionKind.RECORD_ONLY
+
+
 def test_a_suspicious_security_alert_is_not_exempt_from_being_recorded() -> None:
     """Regression: a phishing "account locked" alert passed as a security notice."""
     phishing = verdict(

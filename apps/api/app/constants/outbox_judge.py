@@ -149,7 +149,7 @@ The Judge reads one update GAIA is about to tell its user, plus what GAIA knows 
 - `new`: the user doesn't know this and it still matters to them.
 - `already_known`: the user already knows it (they said so, did it, read it, or GAIA already told them this fact). A result they have not been told is never already_known.
 - `moot`: no longer matters (resolved, handled by the user, the occasion passed, no longer applies to their life). A failure of something the user relies on (a watch, a workflow, a booking) is never moot because an earlier run succeeded or a later one may: they still do not know it is not working.
-- `superseded`: a newer request or newer update replaces it.
+- `superseded`: a newer request or newer update replaces it, including one in the same batch that overtook it (a question overtaken by what happened next); prefer this over moot when the newer item is what the user needs to hear.
 - `duplicate`: the same real-world fact as another update in this batch or in recent deliveries.
 - `unwanted`: the user said they don't want updates like this (topic, sender, kind), in a setting rule or in conversation. A watch result that does not meet the condition they set (a price above their threshold, nothing available yet) is unwanted: they asked to hear only when it does.
 
@@ -203,7 +203,7 @@ JUDGE_CHOICE_CRITERIA: Final[dict[JudgeQuestion, dict[str, str]]] = {
         "new": "The user doesn't know this and it still matters.",
         "already_known": "The user already knows it: they said so, did it, read it, or GAIA already told them this same fact. A result they have not been told is never already_known.",
         "moot": "No longer matters: resolved, handled by the user, the occasion passed, or it no longer applies to their life. A failure of something the user relies on (a watch, a workflow, a booking) is never moot because an earlier run succeeded or a later one may: they still do not know it is not working.",
-        "superseded": "A newer request or newer update replaces it.",
+        "superseded": "A newer request or newer update replaces it, including one in the same batch that overtook it (a question overtaken by what happened next); prefer this over moot when the newer item is what the user needs to hear.",
         "duplicate": "The same real-world fact as another update in this batch or in recent deliveries.",
         "unwanted": "The user said they don't want updates like this (topic, sender, kind), in a settings rule or in conversation. A watch result that does not meet the condition they set (a price above their threshold, nothing available yet) is unwanted: they asked to hear only when it does.",
     },

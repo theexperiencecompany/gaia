@@ -221,7 +221,10 @@ def _not_worth_telling(
 ) -> DropReason | None:
     """Return why the item is recorded only, when the Judge is sure enough that it is not worth telling."""
     reason = _NOT_WORTH_TELLING_REASONS.get(verdict.relevance)
-    if reason is None or is_security_notice(verdict):
+    if reason is None:
+        return None
+    # A security notice is never dropped, unless a newer item replaces it: that one is told instead.
+    if is_security_notice(verdict) and verdict.relevance is not Relevance.SUPERSEDED:
         return None
     known_from_telling = verdict.relevance in _KNOWN_FROM_TELLING
     if report.initiative is Initiative.ASKED and known_from_telling and not told_before:

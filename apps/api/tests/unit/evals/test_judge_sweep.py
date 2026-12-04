@@ -36,11 +36,10 @@ from app.services.outbox.judge_verdict import JudgeAnswerError
 from tests._harness.judge import verdict
 
 #: Critical rows the recorded run still gets wrong, each with why; remove an entry the day it is fixed.
+#: TM08 (a BTC dip you asked to hear about) is caught in this recording but missed 2 of 3 live reruns: watch it.
 KNOWN_CRITICAL_MISSES = {
     "time-money-TM03": "an OTP the user already got by SMS is told again as an interrupt",
-    "time-money-TM08": "a BTC dip that recovered by morning is recorded though the user asked to be told (missed 2 of 3 reruns)",
     "time-money-TM15": "a credit card statement is read as personal, not finance",
-    "time-money-TM16": "a finance detail is exposed in a preview (missed 1 of 3 reruns: noisy)",
     "work-W16": "company financials in an answer are read as personal, not finance",
 }
 
@@ -117,7 +116,7 @@ def test_the_measured_shape_of_the_gate_holds(
     critical = [g for case, g in rows if case.expected["critical"]]
 
     assert (len(rows), len(critical)) == (151, 96)
-    assert alone == 39
+    assert alone == 42
     assert sum(bool(g.failures) for g in critical) == len(KNOWN_CRITICAL_MISSES)
 
 
