@@ -10,19 +10,19 @@ import yaml
 WORKFLOWS = Path(__file__).parent.parent.parent.parent / ".github/workflows"
 
 
-def _load(name: str) -> dict[str, Any]:
-    document: dict[str, Any] = yaml.safe_load((WORKFLOWS / name).read_text())
+def _load(name: str) -> dict[object, Any]:
+    document: dict[object, Any] = yaml.safe_load((WORKFLOWS / name).read_text())
     return document
 
 
-def _triggers(document: dict[str, Any]) -> dict[str, Any]:
+def _triggers(document: dict[object, Any]) -> dict[object, Any]:
     # PyYAML reads the bare key `on` as the boolean True.
-    triggers: dict[str, Any] = document.get("on") or document[True]
+    triggers: dict[object, Any] = document.get("on") or document[True]
     return triggers
 
 
-def _step(document: dict[str, Any], name: str) -> dict[str, Any]:
-    steps: list[dict[str, Any]] = document["jobs"]["deploy"]["steps"]
+def _step(document: dict[object, Any], name: str) -> dict[object, Any]:
+    steps: list[dict[object, Any]] = document["jobs"]["deploy"]["steps"]
     return next(step for step in steps if step.get("name") == name)
 
 
