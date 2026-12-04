@@ -9,7 +9,8 @@ be told. The verdict is kept on the item either way. A report that waits for its
 other reports is handed back to the queue deferred by the batch window, so no worker sleeps.
 """
 
-from datetime import timedelta
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from app.constants.log_tags import LogTag
 from app.constants.outbox import (
@@ -18,27 +19,31 @@ from app.constants.outbox import (
     OUTBOX_ITEM_RETENTION_SECONDS,
     OUTBOX_JOB_ID_PREFIX,
     OUTBOX_JOB_QUEUE,
+    OUTBOX_RECOVERY_AFTER_SECONDS,
+    OUTBOX_RECOVERY_MAX_ATTEMPTS,
 )
-from app.constants.outbox_attention import HoldReason
+from app.constants.outbox_attention import FLUSH_MAX_ITEMS_PER_RUN, HoldReason
 from app.constants.outbox_judge import (
     JUDGE_BATCH_WINDOW_SECONDS,
     JUDGE_INTERRUPT_CAP_WINDOW_SECONDS,
 )
 from app.constants.websocket import ReportSettledOutcome
 from app.db.repositories.outbox_items import outbox_items_repository
+from app.models.outbox_models import OutboxItemDocument
 from app.services.analytics_service import capture
 from app.services.outbox.attention import place_item
 from app.services.outbox.deliver import flush_subject
 from app.services.outbox.flush_queue import schedule_flush
 from app.services.outbox.holds import Hold, Placement, Record, Tell
 from app.services.outbox.judge import judge_report
-from app.services.outbox.judge_models import ItemJudgement
+from app.services.outbox.judge_models import PRIVATE_SENSITIVITIES, ItemJudgement, Moment
 from app.services.outbox.metrics import (
     OUTBOX_ITEMS_DROPPED,
     OUTBOX_ITEMS_HELD,
     OUTBOX_JUDGE_INTERRUPT_CAPPED,
 )
 from app.services.outbox.models import (
+    Initiative,
     ItemHold,
     ItemState,
     OutboxReport,
@@ -53,7 +58,7 @@ from app.services.outbox.policy import (
     is_progress,
     waits_for_batch,
 )
-from app.services.outbox.settled import announce_settled
+from app.services.outbox.settled import announce_settled, fail_exhausted
 from app.services.outbox.watching import is_watched_live
 from app.utils import clock
 from app.utils.redis_utils import RedisPoolManager
@@ -256,7 +261,10 @@ async def process_report(report: OutboxReport, *, batched: bool = False) -> None
     series = report.subject.series
     if series is not None:
         await _take_in_the_rest_of_its_series(report, series)
-    await flush_subject(report.recipient, report.subject.id, series=series)
+    absorbed = await _absorb_due_holds(report)
+    await flush_subject(report.recipient, report.subject.id, series=series, also=absorbed.released)
+    if absorbed.failures:
+        raise ExceptionGroup("outbox intake could not settle every held item", absorbed.failures)
 
 
 async def _take_in(report: OutboxReport, *, batched: bool) -> bool:
@@ -275,3 +283,103 @@ async def _take_in_the_rest_of_its_series(report: OutboxReport, series: str) -> 
         report.recipient, series, excluding=report.report_id
     ):
         await _take_in(waiting.report, batched=True)
+
+
+@dataclass(frozen=True, slots=True)
+class DueHoldsSettled:
+    """What settling due held items came to: the ones now queued to be told, and the errors of those that could not be settled."""
+
+    released: list[str]
+    failures: list[Exception]
+
+
+def _held_for_call(item: OutboxItemDocument) -> bool:
+    """Whether the item waited for a call to end, which is no hold of its own kind: it is placed as new."""
+    return item.hold is not None and item.hold.reason is HoldReason.IN_CALL
+
+
+async def _settle_due(item: OutboxItemDocument) -> ItemState | None:
+    """Settle a held item whose hold ended: a time the user chose ends by telling it, any other hold by placing it again."""
+    if item.hold is None or item.hold.reason is not HoldReason.USER_SET:
+        return await settle_report(
+            item.report, prior_hold=item.hold, released=not _held_for_call(item)
+        )
+    if item.urgency is None or item.mode is None:
+        raise ValueError(f"held outbox item {item.report_id} was stored without urgency or mode")
+    queued = await outbox_items_repository.queue(
+        item.user_id, item.report_id, urgency=item.urgency, mode=item.mode
+    )
+    return ItemState.QUEUED if queued is not None else None
+
+
+async def settle_due_held(items: list[OutboxItemDocument], now: datetime) -> DueHoldsSettled:
+    """Settle held items whose hold ended; an item that cannot be settled stays held, is counted toward giving up, and its error is returned."""
+    released: list[str] = []
+    failures: list[Exception] = []
+    for item in items:
+        try:
+            state = await _settle_due(item)
+        except Exception as error:
+            log.error(
+                f"{LogTag.NOTIFICATION} Outbox could not settle a held item",
+                user_id=item.user_id,
+                report_id=item.report_id,
+                error=str(error),
+                error_type=type(error).__name__,
+            )
+            failures.append(error)
+            counted = await outbox_items_repository.count_failed_settle(
+                item.user_id,
+                item.report_id,
+                now,
+                now - timedelta(seconds=OUTBOX_RECOVERY_AFTER_SECONDS),
+            )
+            if counted is not None and counted.recovery_attempts > OUTBOX_RECOVERY_MAX_ATTEMPTS:
+                await fail_exhausted(counted)
+            continue
+        if state is ItemState.QUEUED:
+            released.append(item.report_id)
+    return DueHoldsSettled(released, failures)
+
+
+def _is_bad_moment(item: OutboxItemDocument) -> bool:
+    """Whether the Judge found now a bad moment for the item, or it was held for one."""
+    verdict = item.judgement.verdict if item.judgement is not None else None
+    return (item.hold is not None and item.hold.reason is HoldReason.BAD_MOMENT) or (
+        verdict is not None and verdict.moment is not Moment.OK
+    )
+
+
+def _is_private(item: OutboxItemDocument) -> bool:
+    return item.judgement is not None and item.judgement.sensitivity in PRIVATE_SENSITIVITIES
+
+
+def _joins_message_of(item: OutboxItemDocument, carrier: OutboxReport) -> bool:
+    """Whether a held item may ride in the carrier's message.
+
+    It must ask for the same chat app and not wait for a dormant user's digest. A bad-moment item
+    keeps its own telling, and a private one rides only in the user's own scheduled digest.
+    """
+    hold = item.hold
+    return (
+        item.report.delivery_policy.channel == carrier.delivery_policy.channel
+        and not (hold is not None and hold.reason is HoldReason.DORMANT)
+        and not _is_bad_moment(item)
+        and (carrier.initiative is Initiative.USER_SCHEDULED or not _is_private(item))
+    )
+
+
+async def _absorb_due_holds(carrier: OutboxReport) -> DueHoldsSettled:
+    """Settle the user's held items whose hold has ended so the message about to go out carries them: one ping, not two."""
+    now = clock.now()
+    due = await outbox_items_repository.list_due_held(
+        carrier.recipient, now, limit=FLUSH_MAX_ITEMS_PER_RUN
+    )
+    return await settle_due_held(
+        [
+            item
+            for item in due
+            if item.report_id != carrier.report_id and _joins_message_of(item, carrier)
+        ],
+        now,
+    )

@@ -38,6 +38,7 @@ from app.agents.tools.outbox_tool import describe_outbox
 from app.constants.agents import OutcomeState
 from app.constants.outbound import OUTBOUND_TTL_SECONDS_DEFAULT, OUTBOUND_TTL_SECONDS_GREETING
 from app.constants.outbox import (
+    ITEMS_COLLECTION,
     LIVE_WATCH_WINDOW_SECONDS,
     OUTBOX_BATCHED_JOB_ID_SUFFIX,
     OUTBOX_RECOVERY_AFTER_SECONDS,
@@ -1831,6 +1832,125 @@ async def test_b15_three_findings_held_overnight_are_one_message_when_quiet_hour
     assert len(tl.compose.calls) == 1
     assert len(tl.sinks.bot) + len(tl.sinks.ws) == 1
     assert await _states(tl) == dict.fromkeys(ids, ItemState.SENT)
+
+
+async def _hold_two_overnight_and_miss_their_flush_job(tl: OutboxTimeline) -> None:
+    _judged_routine(tl, "run-1", "run-2")
+    for n, report_id in enumerate(("run-1", "run-2")):
+        await _told_at(tl, _routine(report_id, f"todo-{n}", 840 + 30 * n), 840 + 30 * n)
+    assert await _states(tl) == {"run-1": ItemState.HELD, "run-2": ItemState.HELD}
+    for job in tl.arq.jobs.values():
+        job.run_at = T0 + timedelta(minutes=1405)
+
+
+async def test_a_message_going_out_carries_the_held_items_whose_hold_has_ended(
+    tl: OutboxTimeline,
+) -> None:
+    await _hold_two_overnight_and_miss_their_flush_job(tl)
+    brief = _run(
+        "brief",
+        OutcomeState.DONE,
+        subject_id="todo-brief",
+        minutes=1400,
+        initiative=Initiative.USER_SCHEDULED,
+    )
+
+    await tl.at(1400)
+    await tl.submit(brief)
+    await tl.drain()
+    await tl.at(1405)
+    await tl.drain()
+
+    [message] = await tl.ledger()
+    assert message.report_ids == ["run-1", "run-2", "brief"]
+    assert len(tl.sinks.bot) + len(tl.sinks.ws) == 1
+    assert await _states(tl) == dict.fromkeys(("run-1", "run-2", "brief"), ItemState.SENT)
+
+
+async def test_a_message_going_out_leaves_held_items_still_held_for_a_later_instant(
+    tl: OutboxTimeline,
+) -> None:
+    await _hold_two_overnight_and_miss_their_flush_job(tl)
+    later = T0 + timedelta(minutes=1500)
+    await tl.db[ITEMS_COLLECTION].update_one(
+        {"user_id": USER, "report_id": "run-2"}, {"$set": {"hold.until": later}}
+    )
+    brief = _run(
+        "brief",
+        OutcomeState.DONE,
+        subject_id="todo-brief",
+        minutes=1400,
+        initiative=Initiative.USER_SCHEDULED,
+    )
+
+    await tl.at(1400)
+    await tl.submit(brief)
+    await tl.drain()
+
+    [message] = await tl.ledger()
+    assert message.report_ids == ["run-1", "brief"]
+    assert (await _states(tl))["run-2"] is ItemState.HELD
+
+
+async def test_an_answer_does_not_carry_a_bad_moment_or_private_held_item(
+    tl: OutboxTimeline,
+) -> None:
+    tl.judge.verdicts["soft"] = verdict(urgency=UrgencyClass.ROUTINE, moment=Moment.SOFTEN)
+    tl.judge.verdicts["private"] = verdict(
+        urgency=UrgencyClass.ROUTINE, sensitivity=Sensitivity.HEALTH
+    )
+    _judged_routine(tl, "plain")
+    for n, report_id in enumerate(("soft", "private", "plain")):
+        await _told_at(tl, _routine(report_id, f"todo-{n}", 840 + 30 * n), 840 + 30 * n)
+    assert set((await _states(tl)).values()) == {ItemState.HELD}
+    for job in tl.arq.jobs.values():
+        job.run_at = T0 + timedelta(minutes=1405)
+    answer = _run(
+        "answer",
+        OutcomeState.DONE,
+        subject_id="todo-answer",
+        minutes=1400,
+        initiative=Initiative.ASKED,
+    )
+
+    await tl.at(1400)
+    await tl.submit(answer)
+    await tl.drain()
+
+    [message] = await tl.ledger()
+    assert message.report_ids == ["plain", "answer"]
+    states = await _states(tl)
+    assert (states["soft"], states["private"]) == (ItemState.HELD, ItemState.HELD)
+
+
+async def test_a_held_item_that_asks_for_another_chat_app_is_not_folded_into_the_message(
+    tl: OutboxTimeline,
+) -> None:
+    _judged_routine(tl, "run-1")
+    await _told_at(
+        tl,
+        _run("run-1", OutcomeState.DONE, subject_id="todo-0", minutes=840).model_copy(
+            update={"delivery_policy": DeliveryPolicy(channel=ConversationSource.TELEGRAM)}
+        ),
+        840,
+    )
+    assert await _states(tl) == {"run-1": ItemState.HELD}
+    for job in tl.arq.jobs.values():
+        job.run_at = T0 + timedelta(minutes=1405)
+    brief = _run(
+        "brief",
+        OutcomeState.DONE,
+        subject_id="todo-brief",
+        minutes=1400,
+        initiative=Initiative.USER_SCHEDULED,
+    )
+
+    await tl.at(1400)
+    await tl.submit(brief)
+    await tl.drain()
+
+    assert [message.report_ids for message in await tl.ledger()] == [["brief"]]
+    assert (await _states(tl))["run-1"] is ItemState.HELD
 
 
 async def test_b23_a_run_let_through_quiet_hours_interrupts_and_says_why(

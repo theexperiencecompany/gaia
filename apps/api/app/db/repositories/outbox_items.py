@@ -4,7 +4,7 @@ Every transition is a single conditional write on the state the item must be in,
 of two workers moving one item only one wins; the loser sees it and stops.
 """
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import datetime
 import re
 from typing import Literal, NamedTuple
@@ -624,10 +624,18 @@ class OutboxItemsRepository(UserScopedRepository[OutboxItemDocument, OutboxItemU
         )
 
     async def claim_queued_for_subject(
-        self, user_id: str, subject_id: str, attempt_id: str, *, series: str | None = None
+        self,
+        user_id: str,
+        subject_id: str,
+        attempt_id: str,
+        *,
+        series: str | None = None,
+        also_report_ids: Sequence[str] = (),
     ) -> list[OutboxItemDocument]:
-        """Move every queued item of a subject, and of its series when named, to composing under attempt_id; return the ones this call won."""
+        """Move every queued item of a subject, of its series when named, and the named further reports to composing under attempt_id; return the ones this call won."""
         same: list[dict[str, object]] = [{"report.subject.id": subject_id}]
+        if also_report_ids:
+            same.append({"report_id": {"$in": list(also_report_ids)}})
         if series is not None:
             same.append({"report.subject.series": series})
         await self._raw_collection().update_many(

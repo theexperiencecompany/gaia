@@ -13,7 +13,8 @@ from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.outbox_items import outbox_items_repository
 from app.models.chat_models import WorkRunOutcome
 from app.models.outbox_models import OutboxItemDocument
-from app.services.outbox.models import OutboxReport, RunReport
+from app.services.outbox.metrics import OUTBOX_ITEMS_FAILED
+from app.services.outbox.models import ItemFailure, OutboxReport, RunReport
 from app.services.outbox.transport.ws_speech import publish_report_settled
 from shared.py.wide_events import log
 
@@ -57,4 +58,19 @@ async def announce_attempt_settled(
     """Tell how the reports of one compose attempt ended."""
     await announce_items_settled(
         await outbox_items_repository.list_of_attempt(user_id, attempt_id), outcome
+    )
+
+
+async def fail_exhausted(item: OutboxItemDocument) -> None:
+    """Fail an unsent item that used up its attempts, loudly; nothing when it was settled meanwhile."""
+    if await outbox_items_repository.fail_exhausted(item.user_id, item.report_id) is None:
+        return
+    OUTBOX_ITEMS_FAILED.labels(reason=ItemFailure.RECOVERY_EXHAUSTED.value).inc()
+    await announce_settled(item.report, ReportSettledOutcome.FAILED)
+    log.error(
+        f"{LogTag.NOTIFICATION} Outbox item never left the queue; gave up on it",
+        user_id=item.user_id,
+        report_id=item.report_id,
+        item_state=item.state.value,
+        recovery_attempts=item.recovery_attempts,
     )

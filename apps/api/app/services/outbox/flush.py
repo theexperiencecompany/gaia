@@ -31,7 +31,6 @@ from app.constants.outbox_attention import (
     RETURN_FLUSH_DELAY_SECONDS,
     HoldReason,
 )
-from app.constants.websocket import ReportSettledOutcome
 from app.db.repositories.outbox_items import outbox_items_repository
 from app.models.outbox_models import OutboxItemDocument
 from app.services.delivery.presence import read_last_active
@@ -39,10 +38,10 @@ from app.services.outbox.deliver import OutboxUserNotFoundError, flush_items
 from app.services.outbox.digest import settle_dormant
 from app.services.outbox.dormancy import is_dormant
 from app.services.outbox.flush_queue import release_and_flush, schedule_flush
-from app.services.outbox.intake import settle_report
-from app.services.outbox.metrics import OUTBOX_ITEMS_FAILED, OUTBOX_ITEMS_RECOVERED
-from app.services.outbox.models import ItemFailure, ItemState
-from app.services.outbox.settled import announce_settled
+from app.services.outbox.intake import settle_due_held
+from app.services.outbox.metrics import OUTBOX_ITEMS_RECOVERED
+from app.services.outbox.models import ItemState
+from app.services.outbox.settled import fail_exhausted
 from app.utils import clock
 from app.utils.auth_utils import load_user_context
 from app.utils.concurrency import loop_bound_semaphore
@@ -59,28 +58,9 @@ _RELEASED_BY_RETURN = (
 )
 
 
-def _held_for_call(item: OutboxItemDocument) -> bool:
-    """Whether the item waited for a call to end, which is no hold of its own kind: it is placed as new."""
-    return item.hold is not None and item.hold.reason is HoldReason.IN_CALL
-
-
 def _held_for_dormancy(item: OutboxItemDocument) -> bool:
     """Whether the item waits for a dormant user's return or the weekly digest."""
     return item.hold is not None and item.hold.reason is HoldReason.DORMANT
-
-
-async def _settle_due(item: OutboxItemDocument) -> ItemState | None:
-    """Settle a held item whose hold ended: a time the user chose ends by telling it, any other hold by placing it again."""
-    if item.hold is None or item.hold.reason is not HoldReason.USER_SET:
-        return await settle_report(
-            item.report, prior_hold=item.hold, released=not _held_for_call(item)
-        )
-    if item.urgency is None or item.mode is None:
-        raise ValueError(f"held outbox item {item.report_id} was stored without urgency or mode")
-    queued = await outbox_items_repository.queue(
-        item.user_id, item.report_id, urgency=item.urgency, mode=item.mode
-    )
-    return ItemState.QUEUED if queued is not None else None
 
 
 async def _settle_dormant_holds(
@@ -122,30 +102,9 @@ async def flush_due(user_id: str) -> int:
     if more_due:
         await schedule_flush(user_id, now + timedelta(seconds=FLUSH_CONTINUATION_DELAY_SECONDS))
     released = [item.report_id for item in stranded]
-    failures: list[Exception] = []
-    for item in due[:FLUSH_MAX_ITEMS_PER_RUN]:
-        try:
-            state = await _settle_due(item)
-        except Exception as error:
-            log.error(
-                f"{LogTag.NOTIFICATION} Outbox flush could not settle a held item",
-                user_id=user_id,
-                report_id=item.report_id,
-                error=str(error),
-                error_type=type(error).__name__,
-            )
-            failures.append(error)
-            counted = await outbox_items_repository.count_failed_settle(
-                item.user_id,
-                item.report_id,
-                now,
-                now - timedelta(seconds=OUTBOX_RECOVERY_AFTER_SECONDS),
-            )
-            if counted is not None and counted.recovery_attempts > OUTBOX_RECOVERY_MAX_ATTEMPTS:
-                await _fail_exhausted(counted)
-            continue
-        if state is ItemState.QUEUED:
-            released.append(item.report_id)
+    settled = await settle_due_held(due[:FLUSH_MAX_ITEMS_PER_RUN], now)
+    released.extend(settled.released)
+    failures = settled.failures
     if released:
         async with loop_bound_semaphore(
             FLUSH_COMPOSE_CONCURRENCY_KEY, FLUSH_MAX_CONCURRENT_COMPOSES
@@ -175,25 +134,10 @@ async def release_on_call_end(user_id: str) -> None:
     )
 
 
-async def _fail_exhausted(item: OutboxItemDocument) -> None:
-    """Fail an unsent item that used up its attempts, loudly; nothing when it was settled meanwhile."""
-    if await outbox_items_repository.fail_exhausted(item.user_id, item.report_id) is None:
-        return
-    OUTBOX_ITEMS_FAILED.labels(reason=ItemFailure.RECOVERY_EXHAUSTED.value).inc()
-    await announce_settled(item.report, ReportSettledOutcome.FAILED)
-    log.error(
-        f"{LogTag.NOTIFICATION} Outbox item never left the queue; gave up on it",
-        user_id=item.user_id,
-        report_id=item.report_id,
-        item_state=item.state.value,
-        recovery_attempts=item.recovery_attempts,
-    )
-
-
 async def _recover(item: OutboxItemDocument) -> None:
     """Drive one stranded unsent item again, or fail it when it has used up its attempts."""
     if item.recovery_attempts > OUTBOX_RECOVERY_MAX_ATTEMPTS:
-        await _fail_exhausted(item)
+        await fail_exhausted(item)
         return
     OUTBOX_ITEMS_RECOVERED.labels(state=item.state.value).inc()
     log.error(
