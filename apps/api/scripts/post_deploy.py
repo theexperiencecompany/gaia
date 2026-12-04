@@ -20,6 +20,7 @@ import uuid
 
 from pymongo.errors import DuplicateKeyError
 
+from app.core.provider_registration import boot_process
 from app.db.mongodb.collections import get_async_collection
 from app.services.workflow.scheduler import workflow_scheduler
 from scripts._cli import apply_requested
@@ -140,6 +141,8 @@ async def run_post_deploy(apply: bool) -> list[str]:
 
 async def release(apply: bool) -> list[str]:
     """Run the release with the workflow scheduler's ARQ pool open, so a workflow a step arms is queued now."""
+    # The steps read Postgres and the embedders through the lazy providers, which only a boot registers.
+    boot_process()
     await workflow_scheduler.initialize()
     try:
         return await run_post_deploy(apply)
