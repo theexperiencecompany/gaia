@@ -103,19 +103,14 @@ Code refuses to leave an open tracked todo without one, so nothing is ever forgo
 |---|---|---|---|
 | `time` | nothing outside to wait for; look again then | the next check | 14 days |
 | `event` | a watch or a Gmail thread will wake it (a reply, a merge, a delivery) | the backup check if the event never comes | 14 days |
-| `user` | you asked the user one specific question | when the question expires | 7 days (31 once on hold) |
 | `sub_todos` | its sub-todos do the work | the backup check; each finished sub-todo wakes it | 14 days |
 | `unplanned` | captured with no plan yet ("track it", a brain dump) | the date to plan it by | 14 days |
 
 Size the next check to urgency: hours when urgent, days for normal work, up to two weeks for a loose idea. A wait of months is fine; the todo just looks again within the limit and sets the next check from there.
 
-**Asking the user** (`waiting_on="user"`) needs `question` (what you asked) and `if_no_reply`, decided at the moment you ask, while you know why it matters:
+**Asking the user** is `ask_user` with one specific question (and `resume_when_connected` when connecting an integration answers it). The todo's runs hold while it is open; the user's answer, or the connection, continues the run that asked. Unanswered, it expires quietly after 3 days and the todo's next check runs as planned.
 
-- `ask_again`: it matters, ask once more. One re-ask per todo, ever.
-- `proceed` with `default_action`: carry out the default ("archive the thread without replying") and tell the user.
-- `hold`: nothing can move without the answer. GAIA reminds the user on slow checks (up to monthly); after 3 unanswered checks it closes the todo and tells them.
-
-**A scheduled run spends the check that woke it.** Its brief opens with WHY YOU WOKE (the scheduled check, a backup check, an expired question and what you decided then, a hold check and how many are left, a plan-by date). End the run by completing the todo or giving it a new `waiting_on` + `scheduled_at`. A run that ends without one is sent back once; after that GAIA parks the todo as `unplanned` for tomorrow and records that it had to.
+**A scheduled run spends the check that woke it.** Its brief opens with WHY YOU WOKE (the scheduled check, a backup check, a plan-by date). End the run by completing the todo or giving it a new `waiting_on` + `scheduled_at`. A run that ends without one is sent back once; after that GAIA parks the todo as `unplanned` for tomorrow and records that it had to.
 
 ## canvas.md
 
@@ -195,7 +190,6 @@ Add an entry by editing the end of the file: `read` it, then `edit` its last lin
 - `priority`: `high` | `medium` | `low` | `none` (default `none`)
 - `scheduled_at`: when GAIA next looks: ISO datetime with offset or a duration from now (`"3d"`). Required unless there is a recurrence. Omit for cron recurrence; first fire is computed from the cron.
 - `waiting_on`: what it waits for until then (see Every open todo has a next step). Required unless there is a recurrence.
-- `question`, `if_no_reply`, `default_action`: with `waiting_on="user"`, the question asked and what happens if it expires unanswered
 - `recurrence`: repeat pattern. Cron-style works alone (no `scheduled_at` needed); shortcut values still need `scheduled_at` as anchor.
 - `due_date`: ISO datetime deadline with the user's timezone offset; may be in the past (overdue still needs doing)
 - `expires_at`: ISO datetime when todo becomes irrelevant (skipped if expired)
@@ -229,7 +223,7 @@ ALWAYS evaluated in the user's stored timezone. Pass cron in user-local wall-clo
 ### Validation
 
 - `scheduled_at` must be future, and within its `waiting_on` limit
-- An open todo without `recurrence` needs `waiting_on` and `scheduled_at`; `waiting_on="user"` also needs `question` and `if_no_reply`
+- An open todo without `recurrence` needs `waiting_on` and `scheduled_at`
 - Shortcut `recurrence` (`daily`, `weekly`, `every_4h`, `every_1h`) requires `scheduled_at` as anchor. Cron does not.
 - Cannot clear `scheduled_at` while a shortcut `recurrence` is set
 - Cron expressions validated via croniter
@@ -388,14 +382,7 @@ create_tracked_todo(title="Weekday standup prep", recurrence="0 9 * * 1-5")
 update_tracked_todo(todo_id="abc123", due_date="2026-04-15T17:00:00+05:30")
 update_tracked_todo(todo_id="abc123", scheduled_at="2026-03-30T10:00:00+05:30")
 update_tracked_todo(todo_id="abc123", waiting_on="event", scheduled_at="3d")  # a watch wakes it; backup in 3 days
-update_tracked_todo(
-    todo_id="abc123",
-    waiting_on="user",
-    question="Should I just ignore Raj's email?",
-    if_no_reply="proceed",
-    default_action="archive the thread without replying",
-    scheduled_at="2d",
-)
+ask_user(question="Should I just ignore Raj's email?")  # the todo waits on their answer
 complete_tracked_todo(todo_id="abc123", summary="...", stop_recurrence=True)  # the user stopped a recurring todo
 update_tracked_todo(todo_id="abc123", labels=["gaia-tracked", "waiting-for-reply"])
 ```

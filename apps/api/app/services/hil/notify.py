@@ -14,9 +14,11 @@ from app.constants.notifications import (
     APPROVAL_CHAT_LINK_LABEL,
     APPROVAL_PUSH_TITLE,
     QUESTION_CHAT_LINK_LABEL,
+    QUESTION_REPLY_PROMPT,
     QUESTION_TITLE,
     NotificationKind,
 )
+from app.db.repositories.waits import wait_repository
 from app.models.notification.details_models import ApprovalNotification, QuestionNotification
 from app.models.notification.notification_models import (
     NotificationContent,
@@ -24,6 +26,8 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     notification_id,
 )
+from app.models.wait_models import WaitDocument
+from app.services.delivery.chat_channel import bot_chat_address
 from app.services.delivery.unwatched import is_unwatched, unwatched_chat, waiting_channels
 from app.services.hil.utils import GatedApproval
 from app.services.notification_service import notification_service
@@ -52,13 +56,15 @@ async def notify_approval_pending(approval: GatedApproval) -> None:
     )
 
 
-async def notify_question_pending(
-    user_id: str, conversation_id: str, question: str, asked_by: str
-) -> None:
-    """Send a question GAIA's own work asked to the user's chat app, or the app, with a link to its chat."""
+async def notify_question_pending(asked: WaitDocument, asked_by: str) -> None:
+    """Send a question GAIA's own work asked to the user's chat app, answerable there, or to the app, with a link to its chat."""
+    user_id, conversation_id, question = asked.user_id, asked.subject_id, asked.subject_name
     if not await is_unwatched(user_id, conversation_id):
         return
     chat = await unwatched_chat(user_id, conversation_id)
+    if chat is not None:
+        # A reply in that chat answers it (question_reply.answer_from_bot_reply).
+        await wait_repository.address(asked.id, reply_to=bot_chat_address(chat.source, user_id))
     await notification_service.notify(
         NotificationRequest(
             id=notification_id(user_id, "question", conversation_id, asked_by),
@@ -69,11 +75,19 @@ async def notify_question_pending(
             details=QuestionNotification(
                 kind=NotificationKind.QUESTION, conversation_id=conversation_id
             ),
-            message=_asked_in(conversation_id, question, QUESTION_CHAT_LINK_LABEL),
+            message=_asked_in(
+                conversation_id,
+                question if asked.number is None else f"{asked.number}. {question}",
+                QUESTION_CHAT_LINK_LABEL,
+                lead=QUESTION_REPLY_PROMPT if chat is not None else None,
+            ),
         )
     )
 
 
-def _asked_in(conversation_id: str, question: str, link_label: str) -> str:
-    """Word what waits as its question, then a link to the chat it waits in."""
-    return f"**{question}**\n\n[{link_label}]({FILE_LINKS.conversation_page(conversation_id)})"
+def _asked_in(
+    conversation_id: str, question: str, link_label: str, *, lead: str | None = None
+) -> str:
+    """Word what waits as its question, how to answer it when there is a way, then a link to its chat."""
+    link = f"[{link_label}]({FILE_LINKS.conversation_page(conversation_id)})"
+    return "\n\n".join(part for part in (f"**{question}**", lead, link) if part)

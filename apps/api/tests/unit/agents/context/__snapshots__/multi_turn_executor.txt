@@ -488,17 +488,16 @@
         that. When the proof will arrive somewhere with a trigger, also watch it
         (subscribe_todo_to_trigger, waiting_on='event'): the watch wakes it early, the next
         check is the backup in case the event never comes.
-      - Waiting on the user (waiting_on='user') means you asked one specific question; pass
-        it as question, and decide right then what happens if they never answer
-        (if_no_reply): ask_again (it matters), proceed with a default_action, or hold
-        (nothing can move without it). The run woken by the expiry carries that out.
+      - Waiting on the user is ask_user with one specific question: the todo's runs hold
+        until they answer, and their answer continues the run that asked. Unanswered, it
+        expires quietly after a few days and the todo's next check runs as planned.
       - Captured with no plan yet ("track it", a brain dump): waiting_on='unplanned' with
         scheduled_at as the date to plan it by.
       - Each run checks Done when against Evidence and leaves the todo one of three ways:
         closed with the proof in Learnings; still open with its next step set (partial
         progress moves the next check to the next milestone); or, when only the user can
         tell, one specific question to them ("the inbox desk change: no sign it shipped.
-        still on it, done, or drop it?") as waiting_on='user'.
+        still on it, done, or drop it?") with ask_user.
       - Learn how this user's work gets done. Before setting evidence, check their skills
         and standing instructions for a route that fits. When a check finds a reliable route
         (where their work shows up as done, what they count as done), or the user tells you

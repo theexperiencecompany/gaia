@@ -31,6 +31,7 @@ from app.models.wait_models import WaitDocument, WaitMetPayload
 from app.services.analytics_service import capture
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
+from app.services.question_service import open_question_of, resume_with_answer
 from app.services.workflow.queue_service import WorkflowQueueService
 from app.utils.auth_utils import require_owner
 from app.utils.redis_utils import RedisPoolManager
@@ -93,6 +94,12 @@ async def _resume(wait: WaitDocument) -> None:
     if wait.condition is WaitCondition.INTEGRATION_CONNECTED and wait.stream_id:
         await unblock_integration(wait.stream_id, wait.subject_id)
     entry = wait_met_entry(wait.condition, wait.subject_name, age_since(wait.created_at))
+    # A todo or workflow whose last run asked about this continues that run, the event its answer.
+    if wait.waiter is not WaiterKind.CHAT and (
+        question := await open_question_of(wait.user_id, wait.waiter, wait.waiter_id)
+    ):
+        if await resume_with_answer(question, entry, "event"):
+            return
     await _RESUMERS[wait.waiter](wait, user, entry)
 
 

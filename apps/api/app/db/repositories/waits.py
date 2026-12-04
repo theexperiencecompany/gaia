@@ -20,21 +20,21 @@ class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
     update_model = WaitUpdate
     uses_object_id = True
 
-    async def keep(self, key: WaitKey, update: WaitUpdate) -> None:
+    async def keep(self, key: WaitKey, update: WaitUpdate) -> WaitDocument | None:
         """Keep the waiter on the condition; a repeat ask restarts its time to live.
 
         Two first asks can both miss and insert; the unique index rejects the loser,
         and its retry overwrites the winner.
         """
         write = {
-            "$set": {**update.model_dump(), "created_at": datetime.now(UTC)},
+            "$set": {**update.model_dump(exclude_unset=True), "created_at": datetime.now(UTC)},
             # A fresh ask outlives the resume holding the old one: that job's settle won't match.
             "$unset": _LEASE_CLEARED,
         }
         try:
-            await self._apply_raw_update(key.model_dump(), write, upsert=True)
+            return await self._apply_raw_update(key.model_dump(), write, upsert=True)
         except DuplicateKeyError:
-            await self._apply_raw_update(key.model_dump(), write, upsert=True)
+            return await self._apply_raw_update(key.model_dump(), write, upsert=True)
 
     async def find_met(
         self, user_id: str, condition: WaitCondition, subject_id: str
@@ -62,6 +62,31 @@ class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
                 **_live(condition),
             },
             sort=[("created_at", -1)],
+        )
+
+    async def find_open(
+        self,
+        user_id: str,
+        condition: WaitCondition,
+        *,
+        waiter: WaiterKind | None = None,
+        reply_to: str | None = None,
+    ) -> list[WaitDocument]:
+        """Return the user's live waits on the condition, of one kind of waiter or sent to one chat when given, oldest first."""
+        narrowed = {
+            key: value
+            for key, value in (("waiter", waiter and waiter.value), ("reply_to", reply_to))
+            if value is not None
+        }
+        return await self._find(
+            {"user_id": user_id, "condition": condition.value, **narrowed, **_live(condition)},
+            sort=[("created_at", 1)],
+        )
+
+    async def address(self, wait_id: str, *, reply_to: str) -> None:
+        """Record the bot chat a question was sent to, where a reply answers it."""
+        await self._raw_collection().update_one(
+            self._identity_filter(wait_id), {"$set": {"reply_to": reply_to}}
         )
 
     async def claim(self, wait_id: str, *, user_id: str, job_id: str) -> WaitDocument | None:

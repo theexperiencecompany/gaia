@@ -1,6 +1,7 @@
 """ask_user keeps the run's question, the event that may answer it, and tells the user once."""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -11,8 +12,9 @@ import pytest
 
 from app.agents.tools import ask_user_tool
 from app.agents.tools.ask_user_tool import AskUserArgs, ask_user, asks_user
-from app.constants.waits import WaitCondition
+from app.constants.waits import WaitCondition, WaiterKind
 from app.models.agent_config import AgentConfigurableView
+from app.models.wait_models import WaitDocument
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
 CONFIG: RunnableConfig = {
@@ -26,11 +28,23 @@ CONFIG: RunnableConfig = {
     "metadata": {"user_id": USER},
 }
 
+KEPT = WaitDocument(
+    id="w1",
+    user_id=USER,
+    condition=WaitCondition.QUESTION_ANSWERED,
+    subject_id="todo-chat",
+    subject_name="Which database? (Tasks / Projects)",
+    waiter=WaiterKind.TODO,
+    waiter_id="todo-1",
+    created_at=datetime(2026, 12, 5, tzinfo=UTC),
+    number=1,
+)
+
 
 @pytest.fixture
 def seams() -> Iterator[SimpleNamespace]:
     with (
-        patch.object(ask_user_tool, "ask_question", AsyncMock(return_value="todo-chat")) as ask,
+        patch.object(ask_user_tool, "ask_question", AsyncMock(return_value=KEPT)) as ask,
         patch.object(ask_user_tool, "wait_for_user", AsyncMock()) as wait,
         patch.object(ask_user_tool, "notify_question_pending", AsyncMock()) as notify,
     ):
@@ -56,7 +70,7 @@ class TestAskUser:
         run, user, question = seams.ask.await_args.args
         assert isinstance(run, AgentConfigurableView)
         assert (run.active_todo_id, user, question) == ("todo-1", USER, worded)
-        seams.notify.assert_awaited_once_with(USER, "todo-chat", worded, "call-1")
+        seams.notify.assert_awaited_once_with(KEPT, "call-1")
         seams.wait.assert_not_awaited()
 
     async def test_naming_an_integration_waits_on_its_connection_too(

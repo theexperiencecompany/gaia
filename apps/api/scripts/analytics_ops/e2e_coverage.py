@@ -18,6 +18,8 @@ class Gap(StrEnum):
 
 UNCOVERED: dict[str, Gap] = {
     "account:setting_changed": Gap.NOT_WRITTEN,
+    "agent:question_answered": Gap.BACKGROUND,
+    "agent:question_asked": Gap.BACKGROUND,
     "agent:run_failed": Gap.NOT_WRITTEN,
     "agent:wait_resumed": Gap.BACKGROUND,
     "approval:decided": Gap.NOT_WRITTEN,

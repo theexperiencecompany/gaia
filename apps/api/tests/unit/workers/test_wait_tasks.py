@@ -72,6 +72,8 @@ class Seams:
     enqueue: AsyncMock
     queue_workflow: AsyncMock
     capture: MagicMock
+    open_question: AsyncMock
+    answer: AsyncMock
 
 
 @pytest.fixture
@@ -94,6 +96,8 @@ def seams() -> Iterator[Seams]:
             AsyncMock(return_value=True),
         ) as queue_workflow,
         patch(f"{MODULE}.capture") as capture,
+        patch(f"{MODULE}.open_question_of", AsyncMock(return_value=None)) as open_question,
+        patch(f"{MODULE}.resume_with_answer", AsyncMock(return_value=True)) as answer,
     ):
         yield Seams(
             user=user,
@@ -108,10 +112,39 @@ def seams() -> Iterator[Seams]:
             enqueue=enqueue,
             queue_workflow=queue_workflow,
             capture=capture,
+            open_question=open_question,
+            answer=answer,
         )
 
 
 class TestResumeWaiter:
+    async def test_a_todo_that_asked_continues_its_run_with_the_event_as_the_answer(
+        self, seams: Seams
+    ) -> None:
+        asked = _wait(WaiterKind.TODO, "todo-1")
+        seams.claim.return_value = _wait(WaiterKind.TODO, "todo-1")
+        seams.open_question.return_value = asked
+
+        await resume_waiter(CTX, USER, "w1")
+
+        seams.open_question.assert_awaited_once_with(USER, WaiterKind.TODO, "todo-1")
+        question, entry, via = seams.answer.await_args.args
+        assert (question, via) == (asked, "event")
+        assert entry.startswith("The user just connected Gmail.")
+        seams.enqueue.assert_not_awaited()
+        seams.settle.assert_awaited_once()
+
+    async def test_a_question_another_answer_closed_first_falls_back_to_a_plain_wake(
+        self, seams: Seams
+    ) -> None:
+        seams.claim.return_value = _wait(WaiterKind.TODO, "todo-1")
+        seams.open_question.return_value = _wait(WaiterKind.TODO, "todo-1")
+        seams.answer.return_value = False
+
+        await resume_waiter(CTX, USER, "w1")
+
+        seams.enqueue.assert_awaited_once()
+
     async def test_a_chat_logs_what_was_done_on_its_conversation_so_it_answers(
         self, seams: Seams
     ) -> None:

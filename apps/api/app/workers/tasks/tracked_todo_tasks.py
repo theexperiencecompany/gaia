@@ -11,6 +11,7 @@ Handles:
 
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
+from functools import partial
 import random
 from typing import NamedTuple, cast
 from uuid import uuid4
@@ -44,7 +45,6 @@ from app.constants.todos import (
     FAILED_LABEL,
     LOCK_DEFER_BACKOFF,
     LOCK_TTL_SECONDS,
-    MAX_HOLD_CHECKS,
     MAX_RETRY_ATTEMPTS,
     PAUSED_RUN_RECHECK,
     RETRY_BACKOFF,
@@ -61,7 +61,7 @@ from app.constants.todos import (
     WaitingOn,
 )
 from app.constants.user_activity import ActivityStatus
-from app.constants.waits import QUESTION_TTL, WAIT_MET_TRIGGER, WaiterKind
+from app.constants.waits import QUESTION_ANSWERED_TRIGGER, QUESTION_TTL, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.todos import todo_repository
 from app.decorators import enforce_cost_budget
@@ -80,7 +80,7 @@ from app.models.todo_models import ExternalRefSource, TodoDocument, TodoUpdate
 from app.models.todo_wake_models import TodoRunWake
 from app.models.trigger_subscription_models import SubscriptionExpiredPayload, TriggerOrigin
 from app.models.user_models import AuthenticatedUser
-from app.models.wait_models import WaitDocument, WaitMetPayload
+from app.models.wait_models import QuestionAnsweredPayload, WaitDocument
 from app.models.workflow_models import TriggerType
 from app.services.analytics_service import capture
 from app.services.conversation.work_log import logged_decision
@@ -89,13 +89,13 @@ from app.services.hil.errors import ApprovalRequestNotFoundError
 from app.services.hil.ticket import approval_ticket
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.notification_service import notification_service
+from app.services.question_service import open_question_of
 from app.services.quiet_hours import get_quiet_hours, message_class
 from app.services.todo_activity import record_todo_activity
 from app.services.todos.inbox_desk import with_desk_notes
 from app.services.todos.open_state import (
     parked_check_at,
     spread_offset,
-    wake_budget_update,
 )
 from app.services.tracked_todo_service import tracked_todo_service
 from app.services.triggers.subscription_service import teardown_subscriptions
@@ -113,7 +113,6 @@ from app.services.triggers.todo_trigger_window import (
 from app.services.triggers.trigger_gate import GateHold, quiet_hours_hold
 from app.services.usage_heads_up import notify_tracked_todos_paused
 from app.services.user_activity.status import activity_status_of
-from app.services.wait_service import close_question, open_question_of
 from app.utils.auth_utils import OwnerNotFoundError, require_owner
 from app.utils.cron_utils import CronError, get_next_run_time
 from app.utils.occurrence import occurrence_stamp, parse_occurrence_stamp
@@ -359,13 +358,11 @@ async def _asking_result(
     origin: TriggerOrigin | None,
     coalesced: Sequence[TriggerOrigin],
 ) -> str | None:
-    """Hold a fire while the todo's last run waits on the user's answer; its answer or the event it waits on runs.
+    """Hold a fire while the todo's last run waits on the user's answer; the answer closes it first, so its run goes.
 
     A recurring todo moves to its next occurrence, a one-time todo to the question's expiry,
     and the events a watch caught meanwhile wait for the catch-up drain.
     """
-    if origin is not None and origin.trigger_name == WAIT_MET_TRIGGER:
-        return None
     question = await open_question_of(doc.user_id, WaiterKind.TODO, doc.id)
     if question is None:
         return None
@@ -756,14 +753,6 @@ async def _settle_one_shot_run(woke: TodoDocument) -> bool:
     if settlement is Settlement.NOTHING:
         log.info("tracked_todo.settled_by_its_run", todo_id=woke.id)
         return False
-    if settlement is Settlement.CLOSE_UNANSWERED:
-        await tracked_todo_service.archive_tracked_todo(
-            woke.id,
-            woke.user_id,
-            reason=f"the question went unanswered through {MAX_HOLD_CHECKS} checks",
-        )
-        log.warning("tracked_todo.unanswered_hold_closed", todo_id=woke.id)
-        return True
     park = settlement is Settlement.PARK_AS_UNPLANNED
     next_check = parked_check_at(woke.id, datetime.now(UTC)) if park else None
     update = (
@@ -771,10 +760,6 @@ async def _settle_one_shot_run(woke: TodoDocument) -> bool:
             gaia_retry_count=0,
             scheduled_at=next_check,
             waiting_on=WaitingOn.UNPLANNED,
-            question=None,
-            if_no_reply=None,
-            default_action=None,
-            hold_checks=0,
         )
         if park
         else TodoUpdate(gaia_retry_count=0, scheduled_at=None)
@@ -958,33 +943,22 @@ async def _execute_on_executor(
 ) -> FinishedTodoRun | None:
     """Run the todo on the executor and return what it finished as; None when it parked on an approval.
 
-    Its delivery step writes the finish entry and any message. The event a run's question
-    waited on continues that run in its chat and thread, with the event as its answer.
+    Its delivery step writes the finish entry and any message. A question's answer (the
+    user's reply in a chat app, the event it waited on) continues the run that asked, in its
+    chat and on its thread, with the answer as its input.
     """
     todo_id = doc.id
     user_id = doc.user_id
     woken_by = _woken_by(origin, coalesced)
-    answered = await _question_answered_by(doc, origin)
-    question = answered.question if answered is not None else None
+    answered = _answer_of(origin)
     if answered is not None:
-        conversation_id = answered.question.subject_id
-        task = question_answered_brief(answered.question.subject_name, answered.answer)
+        conversation_id = answered.conversation_id
+        task = question_answered_brief(answered.question, answered.answer)
     else:
         # The todo's own chat, reused by every run so the user can follow them in one
         # place; run_todo_on_executor starts each new run on an empty executor thread.
         conversation_id = await get_or_create_todo_conversation(user_id, todo_id, doc.title)
         task = await _run_brief(doc, user_tz, origin, coalesced)
-
-    async def on_started() -> None:
-        # Under the chat's lock: a run that finds it busy leaves the question for its retry.
-        if question is not None:
-            await close_question(question, "event")
-        await record_todo_activity(
-            todo_id,
-            user_id,
-            TodoActivityEvent.RUN_STARTED,
-            f"{woken_by} (conversation {conversation_id[:8]})",
-        )
 
     try:
         finished = await run_todo_on_executor(
@@ -998,8 +972,14 @@ async def _execute_on_executor(
                 ),
                 task=task,
                 conversation_id=conversation_id,
-                fresh_thread=question is None,
-                on_started=on_started,
+                fresh_thread=answered is None,
+                on_started=partial(
+                    record_todo_activity,
+                    todo_id,
+                    user_id,
+                    TodoActivityEvent.RUN_STARTED,
+                    f"{woken_by} (conversation {conversation_id[:8]})",
+                ),
             )
         )
     except ExecutorBusyError:
@@ -1028,23 +1008,11 @@ async def _execute_on_executor(
     return finished
 
 
-class _Answered(NamedTuple):
-    """The question a todo's last run left open, and the event that answers it."""
-
-    question: WaitDocument
-    answer: str
-
-
-async def _question_answered_by(
-    doc: TodoDocument, origin: TriggerOrigin | None
-) -> _Answered | None:
-    """Return the todo's open question when this run's wake is the event it waited on, with GAIA's note on it."""
-    if origin is None or origin.trigger_name != WAIT_MET_TRIGGER:
+def _answer_of(origin: TriggerOrigin | None) -> QuestionAnsweredPayload | None:
+    """Return the question and its answer when this run continues the run that asked it."""
+    if origin is None or origin.trigger_name != QUESTION_ANSWERED_TRIGGER:
         return None
-    question = await open_question_of(doc.user_id, WaiterKind.TODO, doc.id)
-    if question is None:
-        return None
-    return _Answered(question, WaitMetPayload.model_validate(origin.payload).message)
+    return QuestionAnsweredPayload.model_validate(origin.payload)
 
 
 async def _run_brief(
@@ -1053,13 +1021,7 @@ async def _run_brief(
     origin: TriggerOrigin | None,
     coalesced: Sequence[TriggerOrigin],
 ) -> str:
-    """Build a new run's brief, spending the question expiry's budget first."""
-    if origin is None and doc.gaia_retry_count == 0 and (spend := wake_budget_update(doc)):
-        # The expiry's budget is spent before the run, so a retry of this same run doesn't spend it again.
-        spent = await todo_repository.update(doc.id, user_id=doc.user_id, update=spend)
-        if spent is None:
-            raise LookupError(f"tracked todo {doc.id} vanished before its run")
-        doc = spent
+    """Build a new run's brief from the todo, its desk notes and its context."""
     doc = await with_desk_notes(doc)
     prompt = build_execution_prompt(
         doc,

@@ -119,17 +119,16 @@ you create says how it will be closed and what will wake you to check:
     that. When the proof will arrive somewhere with a trigger, also watch it
     (subscribe_todo_to_trigger, waiting_on='event'): the watch wakes it early, the next
     check is the backup in case the event never comes.
-  - Waiting on the user (waiting_on='user') means you asked one specific question; pass
-    it as question, and decide right then what happens if they never answer
-    (if_no_reply): ask_again (it matters), proceed with a default_action, or hold
-    (nothing can move without it). The run woken by the expiry carries that out.
+  - Waiting on the user is ask_user with one specific question: the todo's runs hold
+    until they answer, and their answer continues the run that asked. Unanswered, it
+    expires quietly after a few days and the todo's next check runs as planned.
   - Captured with no plan yet ("track it", a brain dump): waiting_on='unplanned' with
     scheduled_at as the date to plan it by.
   - Each run checks Done when against Evidence and leaves the todo one of three ways:
     closed with the proof in Learnings; still open with its next step set (partial
     progress moves the next check to the next milestone); or, when only the user can
     tell, one specific question to them ("the inbox desk change: no sign it shipped.
-    still on it, done, or drop it?") as waiting_on='user'.
+    still on it, done, or drop it?") with ask_user.
   - Learn how this user's work gets done. Before setting evidence, check their skills
     and standing instructions for a route that fits. When a check finds a reliable route
     (where their work shows up as done, what they count as done), or the user tells you
@@ -295,29 +294,6 @@ WAKE_REASON_TEXT: dict[WakeReason, str] = {
         "this todo was captured without a plan and the date to plan it came up. Decide what "
         "it waits on and set it (waiting_on plus scheduled_at), ask the user one short "
         "question if only they can say, or close it if it no longer matters."
-    ),
-    WakeReason.REASK_DUE: (
-        'your question expired unanswered: "{question}". You chose to ask again, and this '
-        "is the todo's one re-ask: ask once more, briefly, then set waiting_on='user' with "
-        "if_no_reply 'proceed' (and a default_action) or 'hold'."
-    ),
-    WakeReason.DEFAULT_DUE: (
-        'your question expired unanswered: "{question}". You decided then: {plan}. Carry it '
-        "out, tell the user in one line what you did, then close the todo or set its next step."
-    ),
-    WakeReason.HOLD_CHECK: (
-        'your question is still unanswered: "{question}" (check {hold_checks} of '
-        "{max_hold_checks}). Nothing could move without it. Remind the user in one short "
-        "line, then keep waiting_on='user' and set the next check, up to {hold_days} days out."
-    ),
-    WakeReason.HOLD_LAST_CHECK: (
-        'your question went unanswered through {max_hold_checks} checks: "{question}". '
-        "Close the todo with complete_tracked_todo and tell the user in one line that you "
-        "closed it and why."
-    ),
-    WakeReason.QUESTION_EXPIRED: (
-        'your question expired unanswered: "{question}". Decide now: ask once more, act on '
-        "a sensible default and tell the user, or hold until they answer."
     ),
 }
 

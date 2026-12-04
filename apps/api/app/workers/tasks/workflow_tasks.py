@@ -109,6 +109,7 @@ from app.services.cost_budget import format_reset_date
 from app.services.links.placeholders import link_placeholder, resolve_link_placeholders
 from app.services.links.service import attach_link
 from app.services.notification_service import notification_service
+from app.services.question_service import open_question_of, take_question_of
 from app.services.quiet_hours import message_class
 from app.services.scheduler_metrics import (
     ScheduledTaskKind,
@@ -127,7 +128,6 @@ from app.services.triggers.batching import (
 from app.services.triggers.trigger_gate import quiet_hours_hold
 from app.services.user_activity.status import activity_status_of
 from app.services.user_service import get_user_by_id
-from app.services.wait_service import open_question_of, take_question_of
 from app.services.workflow.conversation_service import (
     build_playbook_tool_data,
     build_selected_workflow_data,

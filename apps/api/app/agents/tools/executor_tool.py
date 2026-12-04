@@ -7,6 +7,7 @@ run_executor_background.
 """
 
 import asyncio
+from datetime import UTC, datetime
 import time
 from typing import Annotated
 from uuid import uuid4
@@ -50,7 +51,7 @@ from app.services.conversation.work_log import (
     record_gaia_stop,
     record_work_started,
 )
-from app.services.wait_service import take_question
+from app.services.hil.question_reply import answer_in_chat, confirms_irreversible
 from app.services.workflow.execution_service import get_last_run_brief
 from app.services.workflow.playbook.check import playbook_check_brief
 from app.utils.background_tasks import spawn_background_task
@@ -203,9 +204,12 @@ async def call_executor(
         else ""
     )
 
-    # Every dispatch answers the question the conversation's work waits on: only the user's
-    # next turn can be its answer, and its run continues where it asked.
-    question = await take_question(user_id, conversation_id)
+    # The user's own message answers the question the conversation's work waits on only when it
+    # really answers it; any other message is a new request and the question stays open.
+    said = base_configurable.get("user_request") or ""
+    question = await answer_in_chat(user_id, conversation_id, said) if said else None
+    # An irreversible action is confirmed only by a plain, fresh yes to GAIA's question.
+    confirmed = question is not None and confirms_irreversible(question, said, datetime.now(UTC))
     composed_task = compose_executor_brief(
         task if question is None else question_answered_brief(question.subject_name, task),
         acceptance_criteria,
@@ -216,7 +220,7 @@ async def call_executor(
             desired_outcome=desired_outcome,
             time_horizon=time_horizon,
             defaults_assumed=tuple(defaults_assumed or ()),
-            irreversible_approved=irreversible_approved and question is not None,
+            irreversible_approved=irreversible_approved and confirmed,
         ),
     )
 

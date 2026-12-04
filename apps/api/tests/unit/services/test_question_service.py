@@ -1,0 +1,227 @@
+"""A question to the user: kept as its owner's wait under a short number, closed once, and its answer resuming the run."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, patch
+
+import pytest
+import time_machine
+
+from app.agents.prompts.wait_prompts import question_answered_brief
+from app.constants.todos import EXECUTE_TRACKED_TODO_TASK
+from app.constants.waits import (
+    QUESTION_ANSWERED_TRIGGER,
+    WAIT_MET_CONTEXT_KEY,
+    WaitCondition,
+    WaiterKind,
+)
+from app.models.agent_config import AgentConfigurableView
+from app.models.wait_models import QuestionAnsweredPayload, WaitDocument, WaitKey, WaitUpdate
+from app.services.question_service import (
+    QuestionNotResumedError,
+    ask_question,
+    close_question,
+    open_question_of,
+    open_todo_questions,
+    resume_with_answer,
+    take_question_of,
+)
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.agents import QuestionAnswered, QuestionAsked
+
+MODULE = "app.services.question_service"
+USER = "6812f0b3c9a14e2b7d5a91cc"
+QUESTION = WaitCondition.QUESTION_ANSWERED
+TODO_RUN = AgentConfigurableView(
+    conversation_id="todo-chat",
+    active_todo_id="todo-1",
+    execution_mode="background",
+    stream_id="stream-1",
+)
+
+
+def _question(
+    wait_id: str = "w1",
+    asked_at: datetime = datetime(2026, 12, 4, 11, 0, tzinfo=UTC),
+    *,
+    waiter: WaiterKind = WaiterKind.TODO,
+    waiter_id: str = "todo-1",
+    subject_id: str = "todo-chat",
+    number: int | None = 1,
+) -> WaitDocument:
+    return WaitDocument(
+        id=wait_id,
+        user_id=USER,
+        condition=QUESTION,
+        subject_id=subject_id,
+        subject_name="Which database?",
+        waiter=waiter,
+        waiter_id=waiter_id,
+        created_at=asked_at,
+        number=number,
+    )
+
+
+class TestAsking:
+    async def test_the_question_is_kept_for_the_runs_owner_in_its_chat(self) -> None:
+        kept = _question()
+        with (
+            patch(f"{MODULE}.wait_repository.find_open", AsyncMock(return_value=[])),
+            patch(f"{MODULE}.wait_repository.keep", AsyncMock(return_value=kept)) as keep,
+            patch(f"{MODULE}.capture") as capture,
+        ):
+            asked = await ask_question(TODO_RUN, USER, "Which database?")
+
+        assert asked is kept
+        keep.assert_awaited_once_with(
+            WaitKey(
+                user_id=USER,
+                condition=QUESTION,
+                subject_id="todo-chat",
+                waiter=WaiterKind.TODO,
+                waiter_id="todo-1",
+            ),
+            WaitUpdate(subject_name="Which database?", stream_id="stream-1", number=1),
+        )
+        capture.assert_called_once_with(UserId(USER), QuestionAsked(waiter="todo"))
+
+    async def test_it_takes_the_lowest_number_no_other_open_question_holds(self) -> None:
+        others = [
+            _question("w1", number=1, waiter_id="todo-9", subject_id="chat-9"),
+            _question("w3", number=3, waiter_id="todo-8", subject_id="chat-8"),
+            # The same todo still waits in another chat: that number stays taken.
+            _question("w2", number=2, subject_id="older-chat"),
+            # Another waiter's question in the same chat keeps its number.
+            _question("w4", number=4, waiter=WaiterKind.WORKFLOW, waiter_id="wf-1"),
+            # The same todo asking again in its chat keeps no number of its own from before.
+            _question("w5", number=5),
+        ]
+        with (
+            patch(f"{MODULE}.wait_repository.find_open", AsyncMock(return_value=others)) as found,
+            patch(f"{MODULE}.wait_repository.keep", AsyncMock(return_value=_question())) as keep,
+            patch(f"{MODULE}.capture"),
+        ):
+            await ask_question(TODO_RUN, USER, "Which database?")
+
+        found.assert_awaited_once_with(USER, QUESTION)
+        assert keep.await_args.args[1].number == 5
+
+    async def test_a_run_speaking_for_nobody_cannot_ask(self) -> None:
+        nobody = AgentConfigurableView(conversation_id="bg-conv", execution_mode="background")
+        with patch(f"{MODULE}.wait_repository.keep", AsyncMock()) as keep:
+            assert await ask_question(nobody, USER, "Which database?") is None
+
+        keep.assert_not_awaited()
+
+
+class TestClosing:
+    @time_machine.travel(datetime(2026, 12, 4, 12, 0, tzinfo=UTC), tick=False)
+    async def test_a_question_is_closed_once_and_says_how_long_it_waited(self) -> None:
+        asked = _question(asked_at=datetime(2026, 12, 4, 9, 59, 30, tzinfo=UTC))
+        with (
+            patch(f"{MODULE}.wait_repository.take", AsyncMock(return_value=asked)) as take,
+            patch(f"{MODULE}.capture") as capture,
+        ):
+            assert await close_question(asked, "event") is True
+
+        take.assert_awaited_once_with("w1", user_id=USER)
+        capture.assert_called_once_with(
+            UserId(USER), QuestionAnswered(via="event", waiter="todo", waited_minutes=120)
+        )
+
+    async def test_a_question_another_taker_closed_first_counts_once(self) -> None:
+        with (
+            patch(f"{MODULE}.wait_repository.take", AsyncMock(return_value=None)),
+            patch(f"{MODULE}.capture") as capture,
+        ):
+            assert await close_question(_question(), "reply") is False
+
+        capture.assert_not_called()
+
+    async def test_a_waiters_open_question_is_read_and_closed_by_its_waiter(self) -> None:
+        asked = _question()
+        with (
+            patch(
+                f"{MODULE}.wait_repository.find_waiting", AsyncMock(return_value=[asked])
+            ) as find,
+            patch(f"{MODULE}.wait_repository.take", AsyncMock(return_value=asked)),
+            patch(f"{MODULE}.capture") as capture,
+        ):
+            opened = await open_question_of(USER, WaiterKind.TODO, "todo-1")
+            closed = await take_question_of(USER, WaiterKind.TODO, "todo-1", "new_run")
+
+        assert opened == closed == asked
+        assert [c.args for c in find.await_args_list] == [
+            (USER, QUESTION, WaiterKind.TODO, "todo-1")
+        ] * 2
+        assert capture.call_args.args[1].via == "new_run"
+
+    async def test_each_todo_reads_the_question_it_waits_on(self) -> None:
+        asked = [_question("w1"), _question("w2", waiter_id="todo-2")]
+        with patch(f"{MODULE}.wait_repository.find_open", AsyncMock(return_value=asked)) as found:
+            questions = await open_todo_questions(USER)
+
+        found.assert_awaited_once_with(USER, QUESTION, waiter=WaiterKind.TODO)
+        assert questions == {"todo-1": "Which database?", "todo-2": "Which database?"}
+
+
+class TestAnAnswerResumesTheRun:
+    @pytest.fixture(autouse=True)
+    def _closes(self):
+        with patch(f"{MODULE}.close_question", AsyncMock(return_value=True)) as closed:
+            yield closed
+
+    async def test_a_todo_runs_again_on_the_thread_that_asked_with_the_answer(
+        self, _closes
+    ) -> None:
+        pool = AsyncMock()
+        with (
+            patch(f"{MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
+            patch(f"{MODULE}.enqueue_worker_job", AsyncMock()) as enqueue,
+        ):
+            assert await resume_with_answer(_question(), "Use Tasks", "reply") is True
+
+        _closes.assert_awaited_once_with(_question(), "reply")
+        (to_pool, task, todo_id, origin), _ = enqueue.await_args
+        assert to_pool is pool
+        assert (task, todo_id, origin.trigger_name) == (
+            EXECUTE_TRACKED_TODO_TASK,
+            "todo-1",
+            QUESTION_ANSWERED_TRIGGER,
+        )
+        assert QuestionAnsweredPayload.model_validate(origin.payload) == QuestionAnsweredPayload(
+            conversation_id="todo-chat", question="Which database?", answer="Use Tasks"
+        )
+
+    async def test_a_workflow_fires_with_the_answer_in_its_context(self) -> None:
+        asked = _question(waiter=WaiterKind.WORKFLOW, waiter_id="wf-1")
+        with patch(
+            f"{MODULE}.WorkflowQueueService.queue_workflow_execution",
+            AsyncMock(return_value=True),
+        ) as queued:
+            assert await resume_with_answer(asked, "Use Tasks", "event") is True
+
+        queued.assert_awaited_once_with(
+            "wf-1",
+            USER,
+            context={WAIT_MET_CONTEXT_KEY: question_answered_brief("Which database?", "Use Tasks")},
+        )
+
+    async def test_a_workflow_that_cannot_be_queued_says_so(self) -> None:
+        asked = _question(waiter=WaiterKind.WORKFLOW, waiter_id="wf-1")
+        with (
+            patch(
+                f"{MODULE}.WorkflowQueueService.queue_workflow_execution",
+                AsyncMock(return_value=False),
+            ),
+            pytest.raises(QuestionNotResumedError, match="wf-1"),
+        ):
+            await resume_with_answer(asked, "Use Tasks", "event")
+
+    async def test_a_question_already_closed_resumes_nothing(self, _closes) -> None:
+        _closes.return_value = False
+        with patch(f"{MODULE}.enqueue_worker_job", AsyncMock()) as enqueue:
+            assert await resume_with_answer(_question(), "Use Tasks", "reply") is False
+
+        enqueue.assert_not_awaited()

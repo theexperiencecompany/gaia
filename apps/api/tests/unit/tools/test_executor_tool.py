@@ -7,7 +7,7 @@ real; the only mocked boundaries are the executor graph itself
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import json
 import re
 from typing import Any, cast
@@ -51,7 +51,7 @@ from app.constants.cache import (
 )
 from app.constants.hil import EXECUTOR_INBOX_TTL
 from app.constants.log_tags import LogTag
-from app.constants.waits import WaitCondition, WaiterKind
+from app.constants.waits import IRREVERSIBLE_CONFIRM_WINDOW, WaitCondition, WaiterKind
 from app.core.websocket_manager import websocket_manager
 from app.db.redis import AsyncRedisCommands, redis_cache
 from app.db.repositories.playbooks import playbook_repository
@@ -313,18 +313,20 @@ def open_questions(monkeypatch: pytest.MonkeyPatch) -> dict[str, WaitDocument]:
     """Stand in for the waits store: each conversation's open question, taken once."""
     questions: dict[str, WaitDocument] = {}
 
-    async def take_question(user_id: str, conversation_id: str) -> WaitDocument | None:
-        # Only the conversation's own user can answer its question.
+    async def answer_in_chat(
+        user_id: str, conversation_id: str, message: str
+    ) -> WaitDocument | None:
+        # Only the conversation's own user can answer its question, and only with a message.
         asked = questions.get(conversation_id)
-        if asked is None or asked.user_id != user_id:
+        if asked is None or asked.user_id != user_id or not message:
             return None
         return questions.pop(conversation_id)
 
-    monkeypatch.setattr(executor_tool, "take_question", take_question)
+    monkeypatch.setattr(executor_tool, "answer_in_chat", answer_in_chat)
     return questions
 
 
-def _question(text: str) -> WaitDocument:
+def _question(text: str, asked_ago: timedelta = timedelta(minutes=5)) -> WaitDocument:
     return WaitDocument(
         id="q1",
         user_id="user-1",
@@ -333,7 +335,7 @@ def _question(text: str) -> WaitDocument:
         subject_name=text,
         waiter=WaiterKind.CHAT,
         waiter_id=CONVERSATION_ID,
-        created_at=datetime(2026, 12, 4, tzinfo=UTC),
+        created_at=datetime.now(UTC) - asked_ago,
     )
 
 
@@ -450,9 +452,12 @@ class TestIrreversibleApprovalNeedsAnAsk:
         task: str = "delete all 3 todos",
         *,
         approved: bool = True,
+        said: str = "yes",
     ) -> str:
         await call_executor_with(
-            config=await turn_config(), task=task, irreversible_approved=approved
+            config=await turn_config(user_request=said),
+            task=task,
+            irreversible_approved=approved,
         )
         await drain_background_tasks()
         return str(spawned_runs[-1]["task"])
@@ -481,7 +486,20 @@ class TestIrreversibleApprovalNeedsAnAsk:
         assert IRREVERSIBLE_APPROVED_BRIEF in first
         assert IRREVERSIBLE_UNAPPROVED_BRIEF in second
 
-    async def test_the_reply_after_a_question_answers_it_whatever_that_reply_asks(
+    async def test_a_dispatch_with_no_user_message_answers_nothing(
+        self,
+        fake_redis: AsyncRedisCommands,
+        spawned_runs: list[dict[str, Any]],
+        open_questions: dict[str, WaitDocument],
+    ) -> None:
+        open_questions[CONVERSATION_ID] = _question("Delete all 3 todos?")
+
+        brief = await self._dispatched_brief(spawned_runs, said="")
+
+        assert "This answers your question" not in brief
+        assert CONVERSATION_ID in open_questions
+
+    async def test_a_reply_that_answers_the_question_frames_the_dispatch_as_its_answer(
         self,
         fake_redis: AsyncRedisCommands,
         spawned_runs: list[dict[str, Any]],
@@ -489,16 +507,42 @@ class TestIrreversibleApprovalNeedsAnAsk:
     ) -> None:
         open_questions[CONVERSATION_ID] = _question("Which night works, Tuesday or Wednesday?")
 
-        answered = await self._dispatched_brief(spawned_runs, "book it for tuesday", approved=False)
+        answered = await self._dispatched_brief(
+            spawned_runs, "book it for tuesday", approved=False, said="tuesday please"
+        )
         await release_lock_if_owned(CONVERSATION_ID, "stream-1", spawned_runs[-1]["run"].task_id)
         later = await self._dispatched_brief(spawned_runs)
 
-        assert answered.startswith(
-            'This answers your question "Which night works, Tuesday or Wednesday?"'
-        )
+        assert 'This answers your question "Which night works, Tuesday or Wednesday?"' in answered
         assert "book it for tuesday" in answered
         assert IRREVERSIBLE_UNAPPROVED_BRIEF in later
         assert "This answers your question" not in later
+
+    @pytest.mark.parametrize(
+        ("said", "asked_ago"),
+        [
+            ("yes", IRREVERSIBLE_CONFIRM_WINDOW + timedelta(minutes=1)),
+            ("yes, and delete the archive too", timedelta(minutes=5)),
+            ("yes 2", timedelta(minutes=5)),
+        ],
+        ids=["late", "not-standalone", "names-another"],
+    )
+    async def test_only_a_fresh_standalone_yes_confirms_an_irreversible_action(
+        self,
+        fake_redis: AsyncRedisCommands,
+        spawned_runs: list[dict[str, Any]],
+        open_questions: dict[str, WaitDocument],
+        said: str,
+        asked_ago: timedelta,
+    ) -> None:
+        """Like the consent rule (#2092): the answer still reaches the run, but never as a yes to delete."""
+        open_questions[CONVERSATION_ID] = _question("Delete all 3 todos?", asked_ago)
+
+        brief = await self._dispatched_brief(spawned_runs, said=said)
+
+        assert 'This answers your question "Delete all 3 todos?"' in brief
+        assert IRREVERSIBLE_UNAPPROVED_BRIEF in brief
+        assert IRREVERSIBLE_APPROVED_BRIEF not in brief
 
 
 class TestCallExecutorDispatch:

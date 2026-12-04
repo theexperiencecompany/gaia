@@ -19,13 +19,16 @@ import pytest
 from app.agents.core.background.todo_run_delivery import FinishedTodoRun, finish_todo_run
 from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
-from app.constants.notifications import ProactiveMessageClass
+from app.constants.notifications import QUESTION_REPLY_PROMPT, ProactiveMessageClass
+from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.waits import wait_repository
 from app.models.conversation_log_models import TodoReportForm
 from app.models.reminder_models import AgentType, ReminderModel, StaticReminderPayload
 from app.models.scheduler_models import ScheduledTaskStatus
 from app.models.todo_models import TodoDocument
+from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.models.workflow_models import TriggerType
 from app.schemas.outbound import OutboundMessageEnvelope
 from app.services.conversation.bot_wake import BotWakingFrames
@@ -37,6 +40,7 @@ from app.services.hil.notify import notify_approval_pending, notify_question_pen
 from app.services.hil.utils import GatedApproval, GatedCall
 from app.services.integrations.integration_expiry import AccountExpired, announce_account_expiry
 from app.services.platform_link_service import PlatformLinkService
+from app.services.question_service import questions_sent_to
 from app.services.workflow.notifications import WorkflowRunResult, notify_workflow_result
 from app.tasks.reminder_tasks import _execute_static_reminder
 from app.utils.artifact_utils import FILE_LINKS
@@ -347,28 +351,60 @@ async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_
 QUESTION = "Share the Hospitality Program Tasks database with GAIA, or tell me which one to use?"
 
 
-@pytest.mark.parametrize(
-    ("oid", "bot_messages"), [(LINKED_OID, 1), (UNLINKED_OID, 0)], ids=["chat-app", "app-only"]
-)
-async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_with_a_link_to_it(
-    mongo_db, conversations_collection, delivered: Delivered, oid: ObjectId, bot_messages: int
+async def _asked(oid: ObjectId, conversation_id: str) -> WaitDocument:
+    kept = await wait_repository.keep(
+        WaitKey(
+            user_id=str(oid),
+            condition=WaitCondition.QUESTION_ANSWERED,
+            subject_id=conversation_id,
+            waiter=WaiterKind.TODO,
+            waiter_id="todo-1",
+        ),
+        WaitUpdate(subject_name=QUESTION, stream_id=None, number=2),
+    )
+    assert kept is not None
+    return kept
+
+
+async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answerable_there(
+    mongo_db, conversations_collection, delivered: Delivered
 ) -> None:
     """A run's question takes the approvals' path: no bot follows a todo's chat, so it goes to the user's chat app."""
-    todo_chat = await get_or_create_todo_conversation(str(oid), "todo-1", "Sync Notion tasks")
+    todo_chat = await get_or_create_todo_conversation(str(LINKED_OID), "todo-1", "Sync Notion")
+    asked = await _asked(LINKED_OID, todo_chat)
 
     # A run resumed after a crash replays the same ask call.
     for _ in range(2):
-        await notify_question_pending(str(oid), todo_chat, QUESTION, "call-ask-1")
+        await notify_question_pending(asked, "call-ask-1")
 
+    link = f"[Answer it in GAIA]({FILE_LINKS.conversation_page(todo_chat)})"
     assert [n["text"] for n in await _notices(mongo_db)] == [
-        f"**{QUESTION}**\n\n[Answer it in GAIA]({FILE_LINKS.conversation_page(todo_chat)})"
-    ] * bot_messages
-    assert [w["destination_id"] for w in delivered.bot_messages] == [
-        TELEGRAM_USER_ID
-    ] * bot_messages
+        f"**2. {QUESTION}**\n\n{QUESTION_REPLY_PROMPT}\n\n{link}"
+    ]
+    assert [w["destination_id"] for w in delivered.bot_messages] == [TELEGRAM_USER_ID]
+    # A reply in that Telegram chat answers it.
+    assert [q.id for q in await questions_sent_to(str(LINKED_OID), f"telegram:{LINKED_OID}")] == [
+        asked.id
+    ]
+    assert delivered.pushes == []
+
+
+async def test_a_question_for_a_user_with_no_chat_app_reaches_the_app_with_a_link_to_it(
+    mongo_db, conversations_collection, delivered: Delivered
+) -> None:
+    todo_chat = await get_or_create_todo_conversation(str(UNLINKED_OID), "todo-1", "Sync Notion")
+    asked = await _asked(UNLINKED_OID, todo_chat)
+
+    await notify_question_pending(asked, "call-ask-1")
+
+    assert delivered.bot_messages == []
+    (open_question,) = await wait_repository.find_open(
+        str(UNLINKED_OID), WaitCondition.QUESTION_ANSWERED
+    )
+    assert open_question.reply_to is None
     # The phone's push is an approval's alone: its buttons approve or decline.
     assert delivered.pushes == []
-    (stored,) = await _notifications(mongo_db, str(oid))
+    (stored,) = await _notifications(mongo_db, str(UNLINKED_OID))
     assert QUESTION in str(stored)
 
 
@@ -380,7 +416,7 @@ async def test_a_question_in_a_chat_its_bot_follows_sends_nothing_more(
         {"conversation_id": "conv-9", "user_id": str(LINKED_OID), "source": "telegram"}
     )
 
-    await notify_question_pending(str(LINKED_OID), "conv-9", QUESTION, "call-ask-1")
+    await notify_question_pending(await _asked(LINKED_OID, "conv-9"), "call-ask-1")
 
     assert delivered.bot_messages == []
     assert delivered.pushes == []

@@ -254,8 +254,28 @@ def _no_open_question() -> Iterator[None]:
             create=True,
         ),
         patch(
-            "app.agents.tools.executor_tool.take_question",
+            "app.agents.tools.executor_tool.answer_in_chat",
             AsyncMock(return_value=None),
+            create=True,
+        ),
+        patch(
+            "app.services.tracked_todo_service.open_todo_questions",
+            AsyncMock(return_value={}),
+            create=True,
+        ),
+        patch(
+            "app.services.briefing.work.open_todo_questions",
+            AsyncMock(return_value={}),
+            create=True,
+        ),
+        patch(
+            "app.services.conversation.approval_replies.answer_from_bot_reply",
+            AsyncMock(return_value=None),
+            create=True,
+        ),
+        patch(
+            "app.services.conversation.approval_replies.awaits_bot_answer",
+            AsyncMock(return_value=False),
             create=True,
         ),
     ):

@@ -344,3 +344,49 @@ class TestAQuestionIsAWaitThatLivesThreeDays:
         waiting = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, "todo-1")
 
         assert [wait.subject_id for wait in waiting] == ["new-chat", "old-chat"]
+
+    async def test_a_kept_question_comes_back_with_its_number(self, repo: WaitsRepository) -> None:
+        kept = await repo.keep(
+            _key(condition=QUESTION, subject_id="todo-chat", waiter=WaiterKind.TODO),
+            WaitUpdate(subject_name="Which database?", stream_id=None, number=3),
+        )
+
+        assert kept is not None
+        assert (kept.subject_name, kept.number, kept.reply_to) == ("Which database?", 3, None)
+        assert await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, kept.waiter_id) == [kept]
+
+
+class TestOpenQuestionsAreFoundByKindAndByTheChatTheyWereSentTo:
+    async def test_a_users_open_questions_come_oldest_first_narrowed_by_waiter(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection
+    ) -> None:
+        await _ask(repo, conversation_id="old-chat")
+        await _asked_ago(raw_collection, timedelta(hours=1))
+        await _ask(repo, waiter_id="todo-2", conversation_id="new-chat")
+        await repo.keep(
+            _key(condition=QUESTION, subject_id="wf-chat", waiter=WaiterKind.WORKFLOW),
+            WaitUpdate(subject_name="Which sheet?", stream_id=None),
+        )
+        await _keep(repo)
+
+        everything = await repo.find_open(USER, QUESTION)
+        todos = await repo.find_open(USER, QUESTION, waiter=WaiterKind.TODO)
+
+        assert [w.subject_id for w in everything] == ["old-chat", "new-chat", "wf-chat"]
+        assert [w.subject_id for w in todos] == ["old-chat", "new-chat"]
+        assert await repo.find_open(OTHER, QUESTION) == []
+
+    async def test_only_a_question_addressed_to_a_chat_is_found_by_it(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection
+    ) -> None:
+        await _ask(repo)
+        await _ask(repo, waiter_id="todo-2", conversation_id="other-chat")
+        [sent, _unsent] = await repo.find_open(USER, QUESTION)
+
+        await repo.address(sent.id, reply_to="telegram:u1")
+
+        by_chat = await repo.find_open(USER, QUESTION, reply_to="telegram:u1")
+        assert [w.id for w in by_chat] == [sent.id]
+        assert await repo.find_open(USER, QUESTION, reply_to="whatsapp:u1") == []
+        await _asked_ago(raw_collection, QUESTION_TTL + timedelta(minutes=1))
+        assert await repo.find_open(USER, QUESTION, reply_to="telegram:u1") == []
