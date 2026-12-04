@@ -125,8 +125,11 @@ env_file_for() { echo "${RUNDIR}/gaia-test-services-$1.env"; }
 
 # `exec` holds its lane for the whole command: `prepare` wipes the lane's
 # namespaces, so a second run on the same lane would empty the first run's
-# databases mid-test. A mkdir lock (flock is absent on macOS) holding the owner's
-# pid; a dead owner's lock is taken over. Runs queue, they never share a lane.
+# databases mid-test. The lock is a symlink whose target is the owner's pid
+# (flock is absent on macOS): `ln -s` creates it atomically with the pid already
+# in place, so no moment exists where a lock has no owner. A dead owner's lock is
+# reaped under a second mkdir mutex that re-reads the owner, so two waiters never
+# delete a lock a third just took. Runs queue, they never share a lane.
 LANE_LOCK_WAIT_SECS="${GAIA_TEST_LANE_WAIT_SECS:-3600}"
 LANE_LOCK_POLL_SECS=1
 lane_lock_for() { echo "${RUNDIR}/gaia-test-services-lane-$1.lock"; }
@@ -786,12 +789,23 @@ _down_perjob() {
 
 cmd_down() { cmd_reset "${1:-}"; }
 
+# Remove a lane lock whose owner is dead. The mutex serialises reapers, and the
+# owner is read again under it: a lock retaken since the caller looked is live.
+reap_dead_lane() {
+  local lock="$1" dead="$2"
+  mkdir "${lock}.reap" 2>/dev/null || return 0
+  if [ "$(readlink "$lock" 2>/dev/null || true)" = "$dead" ]; then
+    rm -f "$lock"
+  fi
+  rmdir "${lock}.reap"
+}
+
 acquire_lane() {
   local lock="$1" waited=0 owner
-  until mkdir "$lock" 2>/dev/null; do
-    owner="$(cat "$lock/pid" 2>/dev/null || true)"
+  until ln -s "$$" "$lock" 2>/dev/null; do
+    owner="$(readlink "$lock" 2>/dev/null || true)"
     if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
-      rm -rf "$lock"
+      reap_dead_lane "$lock" "$owner"
       continue
     fi
     ((waited < LANE_LOCK_WAIT_SECS)) || ci_die "lane ${RUNNER_INDEX} is still held by pid ${owner:-?} after ${LANE_LOCK_WAIT_SECS}s (lock ${lock})"
@@ -799,7 +813,6 @@ acquire_lane() {
     sleep "$LANE_LOCK_POLL_SECS"
     waited=$((waited + LANE_LOCK_POLL_SECS))
   done
-  echo $$ >"$lock/pid"
 }
 
 cmd_exec() {
@@ -812,7 +825,7 @@ cmd_exec() {
   local lane_lock
   lane_lock="$(lane_lock_for "$RUNNER_INDEX")"
   acquire_lane "$lane_lock"
-  trap "rm -rf '${lane_lock}'" EXIT
+  trap "rm -f '${lane_lock}'" EXIT
   cmd_prepare
   local env_file
   env_file="${GAIA_TEST_SERVICES_ENV:-$(env_file_for "$RUNNER_INDEX")}"
