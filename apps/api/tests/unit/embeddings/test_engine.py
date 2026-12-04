@@ -2,6 +2,9 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable
+import time
+from types import SimpleNamespace
+from typing import cast
 
 import httpx
 import pytest
@@ -285,3 +288,141 @@ class TestTheReranker:
         with pytest.raises(TimeoutError):
             await asyncio.wait_for(embeddings.rerank("q", ["d"], interactive=True), timeout=2)
         assert asyncio.get_running_loop().time() - started < 1
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("cloud")
+class TestHostedQueriesAreShared:
+    async def test_concurrent_and_recent_callers_of_one_text_share_one_call(
+        self, hosted_calls: list[tuple[str, object]], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(hosted, "configured", lambda: True)
+        embeddings.start_query_embedding("where do I live")
+
+        first, second = await asyncio.gather(
+            embeddings.embed_query("where do I live", interactive=True),
+            embeddings.embed_query("where do I live"),
+        )
+
+        assert first == second == [0.25]
+        assert await embeddings.embed_query("where do I live") == [0.25]
+        assert hosted_calls == [("query", "where do I live")]
+
+    async def test_a_different_text_is_its_own_call(
+        self, hosted_calls: list[tuple[str, object]]
+    ) -> None:
+        await embeddings.embed_query("one")
+        await embeddings.embed_query("two")
+
+        assert hosted_calls == [("query", "one"), ("query", "two")]
+
+    async def test_a_query_older_than_the_ttl_is_embedded_again(
+        self, hosted_calls: list[tuple[str, object]], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(embeddings, "QUERY_EMBEDDING_TTL_SECONDS", -1.0)
+
+        await embeddings.embed_query("q")
+        await embeddings.embed_query("q")
+
+        assert hosted_calls == [("query", "q"), ("query", "q")]
+
+    async def test_a_query_exactly_as_old_as_the_ttl_is_still_shared(
+        self, hosted_calls: list[tuple[str, object]], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(embeddings, "QUERY_EMBEDDING_TTL_SECONDS", 0.0)
+        monkeypatch.setattr(
+            embeddings,
+            "time",
+            SimpleNamespace(monotonic=lambda: 100.0, perf_counter=time.perf_counter),
+        )
+
+        await embeddings.embed_query("q")
+        await embeddings.embed_query("q")
+
+        assert hosted_calls == [("query", "q")]
+
+    async def test_a_failed_embedding_is_not_served_to_the_next_caller(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        outcomes: list[object] = [hosted.HostedEmbeddingError("HTTP 503"), [0.75]]
+
+        async def flaky(text: str) -> list[float]:
+            outcome = outcomes.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return cast(list[float], outcome)
+
+        monkeypatch.setattr(hosted, "embed_query", flaky)
+
+        with pytest.raises(hosted.HostedEmbeddingError):
+            await embeddings.embed_query("q", interactive=True)
+        assert await embeddings.embed_query("q", interactive=True) == [0.75]
+
+    async def test_every_failed_embedding_is_reported_even_after_its_entry_aged_out(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        release = asyncio.Event()
+
+        async def refused(text: str) -> list[float]:
+            await release.wait()
+            raise hosted.HostedEmbeddingError("HTTP 503")
+
+        monkeypatch.setattr(hosted, "embed_query", refused)
+        monkeypatch.setattr(embeddings, "QUERY_EMBEDDING_TTL_SECONDS", -1.0)
+
+        async with captured_wide_event() as event:
+            calls = [asyncio.create_task(embeddings.embed_query("q")) for _ in range(2)]
+            await asyncio.sleep(0)
+            release.set()
+            await asyncio.gather(*calls, return_exceptions=True)
+
+        assert len(event["warnings"]) == 2
+
+    async def test_a_caller_that_gives_up_leaves_the_call_for_the_others(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        release = asyncio.Event()
+
+        async def slow(text: str) -> list[float]:
+            await release.wait()
+            return [0.5]
+
+        monkeypatch.setattr(hosted, "embed_query", slow)
+        monkeypatch.setattr(embeddings, "INTERACTIVE_EMBEDDING_TIMEOUT_SECONDS", 0.01)
+
+        with pytest.raises(TimeoutError):
+            await embeddings.embed_query("q", interactive=True)
+        release.set()
+
+        assert await embeddings.embed_query("q") == [0.5]
+
+    async def test_a_message_the_turn_prep_could_not_embed_is_reported_once_as_a_warning(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def refused(text: str) -> list[float]:
+            raise hosted.HostedEmbeddingError("HTTP 401")
+
+        monkeypatch.setattr(hosted, "configured", lambda: True)
+        monkeypatch.setattr(hosted, "embed_query", refused)
+
+        async with captured_wide_event() as event:
+            embeddings.start_query_embedding("q")
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+
+        (warning,) = event["warnings"]
+        assert warning["msg"] == "Query embedding failed"
+        assert warning["error_type"] == "HostedEmbeddingError"
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("selfhost")
+async def test_turn_prep_embeds_nothing_on_self_host(
+    hosted_calls: list[tuple[str, object]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(hosted, "configured", lambda: True)
+
+    embeddings.start_query_embedding("q")
+    await asyncio.sleep(0)
+
+    assert hosted_calls == []

@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock
 import uuid
 
 from langchain_core.embeddings import Embeddings
-from langgraph.store.base import GetOp, PutOp, SearchOp
+from langgraph.store.base import GetOp, PutOp, SearchItem, SearchOp
 import pytest
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
@@ -137,6 +137,37 @@ async def test_a_search_never_leaves_its_namespace(store: CatalogStore, namespac
     hits = await store.asearch((namespace,), query="email", limit=10)
 
     assert [hit.key for hit in hits] == ["send_email"]
+
+
+async def test_one_batch_searches_each_namespace_from_one_embedding_of_the_query(
+    store: CatalogStore,
+    namespace: str,
+    embedder: CatalogEmbedder,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    other = f"{namespace}-other"
+    await store.abatch(
+        [
+            _doc(namespace, "send_email", "send an email"),
+            _doc(other, "other_email", "send an email too"),
+        ]
+    )
+    queries = AsyncMock(wraps=embedder.embeddings.aembed_query)
+    monkeypatch.setattr(embedder.embeddings, "aembed_query", queries)
+
+    first, second = cast(
+        list[list[SearchItem]],
+        await store.abatch(
+            [
+                SearchOp((namespace,), None, 10, 0, "email"),
+                SearchOp((other,), None, 10, 0, "email"),
+            ]
+        ),
+    )
+
+    assert [hit.key for hit in first] == ["send_email"]
+    assert [hit.key for hit in second] == ["other_email"]
+    queries.assert_awaited_once_with("email")
 
 
 async def test_limit_and_offset_page_the_ranking(store: CatalogStore, namespace: str) -> None:

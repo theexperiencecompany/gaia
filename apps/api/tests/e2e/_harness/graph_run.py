@@ -11,7 +11,7 @@ Assertions go through :class:GraphRun, never through raw event tuples.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any, TypedDict
@@ -29,6 +29,7 @@ from langchain_core.messages import (
 )
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.tools import BaseTool
+from langgraph.store.base import Op, Result, SearchOp
 from langgraph.store.memory import InMemoryStore
 from pydantic import PrivateAttr
 
@@ -75,9 +76,14 @@ class RecordingStore(InMemoryStore):
         super().__init__()
         self.searches: list[tuple[Any, dict[str, Any]]] = []
 
-    async def asearch(self, namespace_prefix: Any, **kwargs: Any) -> Any:
-        self.searches.append((namespace_prefix, kwargs))
-        return await super().asearch(namespace_prefix, **kwargs)
+    async def abatch(self, ops: Iterable[Op]) -> list[Result]:
+        ops = list(ops)
+        self.searches.extend(
+            (op.namespace_prefix, {"query": op.query, "limit": op.limit})
+            for op in ops
+            if isinstance(op, SearchOp)
+        )
+        return await super().abatch(ops)
 
 
 @dataclass(frozen=True)

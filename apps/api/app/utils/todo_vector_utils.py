@@ -10,7 +10,7 @@ from app.db.pgvector import cosine_distance
 from app.db.postgresql import get_db_session
 from app.db.repositories.todos import todo_repository
 from app.embeddings.engine import active_model, embed_batch, embed_query
-from app.models.todo_models import Priority, TodoDocument, TodoResponse
+from app.models.todo_models import Priority, TodoDocument, TodoResponse, TodoUpdate
 from app.models.vector_db_models import TodoEmbedding
 from app.utils.log_identifiers import user_text_shape
 from shared.py.wide_events import log
@@ -26,6 +26,17 @@ class TodoSearchFilters:
 
 
 _NO_FILTERS = TodoSearchFilters()
+
+
+#: The todo fields create_todo_content_for_embedding reads; an update that sets none of them keeps the vector.
+EMBEDDED_TODO_FIELDS = frozenset(
+    {"title", "description", "labels", "priority", "project_id", "completed", "subtasks"}
+)
+
+
+def changes_embedded_text(update: TodoUpdate) -> bool:
+    """Whether an update sets a field the todo's embedding is built from."""
+    return not EMBEDDED_TODO_FIELDS.isdisjoint(update.model_fields_set)
 
 
 def create_todo_content_for_embedding(todo: TodoDocument) -> str:

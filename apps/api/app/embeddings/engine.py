@@ -18,6 +18,7 @@ from app.constants.memory import (
     HOSTED_EMBEDDING_MODEL,
     INTERACTIVE_EMBEDDING_TIMEOUT_SECONDS,
     LOCAL_EMBEDDING_MODEL,
+    QUERY_EMBEDDING_TTL_SECONDS,
     RERANKER_MODEL_NAME,
     EmbeddingModel,
 )
@@ -33,6 +34,42 @@ FAIL_FAST_ERRORS: tuple[type[Exception], ...] = (
     TimeoutError,
     hosted.HostedEmbeddingError,
 )
+
+
+#: Query text -> (started, hosted embedding task). An embedding depends on the text alone,
+#: so concurrent and recent callers share one OpenAI call.
+_hosted_queries: dict[str, tuple[float, asyncio.Task[list[float]]]] = {}
+
+
+def _settle_hosted_query(text: str, task: asyncio.Task[list[float]]) -> None:
+    """Drop a failed embedding so it is not served past its failure, and report it."""
+    if task.cancelled() or (error := task.exception()) is None:
+        return
+    _hosted_queries.pop(text, None)
+    log.warning("Query embedding failed", error=str(error), error_type=type(error).__name__)
+
+
+def _shared_hosted_query(text: str) -> asyncio.Task[list[float]]:
+    """Return the text's hosted query embedding, started now unless one is in flight or fresh."""
+    now = time.monotonic()
+    for stale in [
+        known
+        for known, (started, _) in _hosted_queries.items()
+        if now - started > QUERY_EMBEDDING_TTL_SECONDS
+    ]:
+        del _hosted_queries[stale]
+    if (entry := _hosted_queries.get(text)) is not None:
+        return entry[1]
+    task = asyncio.create_task(hosted.embed_query(text))
+    task.add_done_callback(lambda done: _settle_hosted_query(text, done))
+    _hosted_queries[text] = (now, task)
+    return task
+
+
+def start_query_embedding(text: str) -> None:
+    """Begin embedding a turn's message now, so the recall that needs it finds it done or nearly."""
+    if text.strip() and settings.deployment.hosted_embeddings and hosted.configured():
+        _shared_hosted_query(text)
 
 
 def active_model() -> EmbeddingModel:
@@ -93,15 +130,16 @@ async def embed_batch(texts: list[str]) -> list[list[float]]:
 async def embed_query(text: str, *, interactive: bool = False) -> list[float]:
     """Embed one search query; interactive (recall on a user's turn) gives up after a few seconds.
 
-    A local first call may still be loading the weights in its thread when the
-    turn gives up; the load finishes in the background for later turns.
+    A hosted query is shared by every same-text caller within the TTL, and a caller that
+    gives up leaves it running for the others. A local first call may still be loading
+    the weights when the turn gives up; the load finishes for later turns.
     """
     if settings.deployment.hosted_embeddings:
         return await _observed(
             "embed_query",
             active_model().name,
             1,
-            hosted.embed_query(text),
+            asyncio.shield(_shared_hosted_query(text)),
             interactive=interactive,
         )
     return await _observed(

@@ -1,6 +1,6 @@
 """The comms fast lane: a turn's memories in one budgeted step in front of the reply.
 
-The query's embedding starts when the request arrives, on a hosted model, so it
+The query's embedding starts when the request arrives on a hosted model, so it
 runs alongside the rest of the turn's setup. It is matched against the user's
 vectors held in process. Meanwhile one Postgres query reads the memories pinned
 by the background recall of the conversation's previous exchange and any memory
@@ -11,7 +11,6 @@ rank first. No rerank: it lowered retrieval quality on LongMemEval and cost
 
 import asyncio
 from collections.abc import Sequence
-import time
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from pydantic import TypeAdapter
@@ -26,10 +25,10 @@ from app.constants.memory import (
     PRECOMPUTED_RECALL_KEY,
     PRECOMPUTED_RECALL_LIMIT,
     PRECOMPUTED_RECALL_TTL,
-    QUERY_EMBEDDING_TTL_SECONDS,
 )
 from app.db.redis import redis_cache
 from app.embeddings import hosted
+from app.embeddings.engine import embed_query
 from app.memory import pg_store, vector_store
 from app.memory.engine import memory_engine
 from app.memory.retrieval import build_entries, tokenize
@@ -44,10 +43,6 @@ _PINNED_IDS = TypeAdapter(list[str])
 #: Background task name of the lane's semantic step; its failures emit under it.
 SEMANTIC_STEP_TASK = "fast_recall_semantic"
 
-#: Query text -> (started, embedding task). Shared across turns in the process:
-#: an embedding depends on the text alone.
-_inflight: dict[str, tuple[float, asyncio.Task[list[float]]]] = {}
-
 
 def fts_tokens(query: str) -> list[str]:
     """Return the query's distinct words, safe to OR into a tsquery, in order and capped."""
@@ -55,43 +50,10 @@ def fts_tokens(query: str) -> list[str]:
     return list(words)[:FAST_RECALL_MAX_TOKENS]
 
 
-def _consume_failure(task: asyncio.Task[list[float]]) -> None:
-    if not task.cancelled() and (error := task.exception()) is not None:
-        log.warning("Query embedding failed", error=str(error), error_type=type(error).__name__)
-
-
-def start_query_embedding(query: str) -> None:
-    """Begin embedding the turn's message now, so the lane finds it done or nearly."""
-    if not query.strip() or not hosted.configured():
-        return
-    now = time.monotonic()
-    stale = [
-        text
-        for text, (started, _) in _inflight.items()
-        if now - started > QUERY_EMBEDDING_TTL_SECONDS
-    ]
-    for text in stale:
-        del _inflight[text]
-    if query not in _inflight:
-        task = asyncio.create_task(hosted.embed_query(query))
-        task.add_done_callback(_consume_failure)
-        _inflight[query] = (now, task)
-
-
-async def _query_vector(query: str) -> list[float]:
-    start_query_embedding(query)
-    entry = _inflight.get(query)
-    if entry is None:
-        raise hosted.HostedEmbeddingError("OpenAI is not configured")
-    # Shielded: a lane that runs out of budget must not cancel an embedding
-    # another turn with the same text may be waiting on.
-    return await asyncio.shield(entry[1])
-
-
 async def _semantic_ids(user_id: str, query: str) -> list[str]:
     if not hosted.configured() or not await vector_store.has_memories(user_id, MEMORY_VECTOR_MODEL):
         return []
-    vector = await _query_vector(query)
+    vector = await embed_query(query, interactive=True)
     hits = await vector_store.nearest_memories(
         user_id,
         MEMORY_VECTOR_MODEL,

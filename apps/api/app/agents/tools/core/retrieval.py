@@ -25,7 +25,7 @@ from typing import (
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.prebuilt import InjectedStore
-from langgraph.store.base import BaseStore, SearchItem
+from langgraph.store.base import BaseStore, SearchItem, SearchOp
 from pydantic import Field
 
 from app.agents.core.subagents.active_integrations import get_active
@@ -643,15 +643,18 @@ async def _active_tool_spaces(active_targets: Mapping[str, _TargetIntegration]) 
     return spaces
 
 
-def _build_search_tasks(
-    store: BaseStore,
+def _search_op(namespace: str, query: str, limit: int) -> SearchOp:
+    return SearchOp((namespace,), None, limit, 0, query)
+
+
+def _build_search_ops(
     query: str,
     scope: _RetrievalScope,
     user_namespaces: set[str],
     limit: int,
     active_namespaces: set[str] | None = None,
-) -> list[Awaitable[SearchTaskResult]]:
-    """Build list of search tasks to execute.
+) -> list[SearchOp]:
+    """Build the store searches one retrieval runs, one per namespace it may reach.
 
     The `tool_space in user_namespaces` gate is the security boundary that
     keeps a user from searching another user's custom MCP tools. We never
@@ -661,12 +664,12 @@ def _build_search_tasks(
     has the integration connected for custom MCPs).
     """
     tool_space = scope.tool_space
-    search_tasks: list[Awaitable[SearchTaskResult]] = []
+    search_ops: list[SearchOp] = []
 
     # Search in tool_space
     if tool_space in user_namespaces or tool_space == "general":
         log.info(f"{LogTag.TOOL} Adding search for tool space", tool_space=tool_space)
-        search_tasks.append(store.asearch((tool_space,), query=query, limit=limit))
+        search_ops.append(_search_op(tool_space, query, limit))
     else:
         # Caller is in a scoped agent whose namespace they don't own. This is
         # unusual — usually it means a stale cache or a misrouted scope.
@@ -681,7 +684,7 @@ def _build_search_tasks(
     # so core tools (e.g. webpage tools) are still discoverable.
     if tool_space != "general":
         log.info(f"{LogTag.TOOL} Adding search for general namespace (limited to 5 for core tools)")
-        search_tasks.append(store.asearch(("general",), query=query, limit=5))
+        search_ops.append(_search_op("general", query, 5))
 
     # Namespaces activated in-conversation join the search under the same
     # entitlement gate: a stamp names an integration, not a right to its index,
@@ -696,23 +699,39 @@ def _build_search_tasks(
             )
             continue
         log.info(f"{LogTag.TOOL} Adding search for activated namespace", namespace=namespace)
-        search_tasks.append(store.asearch((namespace,), query=query, limit=limit))
+        search_ops.append(_search_op(namespace, query, limit))
 
     # Desktop-executed tools are only discoverable for desktop-app sessions
     # (include_desktop is derived from conversation_source upstream).
     if scope.include_desktop:
         log.info(f"{LogTag.TOOL} Adding search for desktop namespace")
-        search_tasks.append(store.asearch((DESKTOP_TOOL_SPACE,), query=query, limit=10))
+        search_ops.append(_search_op(DESKTOP_TOOL_SPACE, query, 10))
 
     # Only MCP integrations index a pointer doc here; surfacing it is what
     # makes an unactivated MCP discoverable, so the model learns the id to
     # pass to activate_integration.
     if scope.include_subagents:
         log.info(f"{LogTag.TOOL} Adding search for subagents namespace")
-        search_tasks.append(store.asearch((SUBAGENTS_NAMESPACE,), query=query, limit=15))
-        search_tasks.append(search_public_integrations(query=query, limit=15))
+        search_ops.append(_search_op(SUBAGENTS_NAMESPACE, query, 15))
 
-    return search_tasks
+    return search_ops
+
+
+async def _run_searches(
+    store: BaseStore, search_ops: list[SearchOp], query: str, scope: _RetrievalScope
+) -> list[SearchTaskResult | BaseException]:
+    """Run the store searches as one batch, so the query embeds once, beside the public search.
+
+    A failed batch comes back as one exception in place of the store hit lists.
+    """
+    public = [search_public_integrations(query=query, limit=15)] if scope.include_subagents else []
+    store_hits, *answers = await asyncio.gather(
+        store.abatch(search_ops), *public, return_exceptions=True
+    )
+    public_hits = cast(list[SearchTaskResult | BaseException], answers)
+    if isinstance(store_hits, BaseException):
+        return [store_hits, *public_hits]
+    return [*cast(list[SearchTaskResult], store_hits), *public_hits]
 
 
 def _process_public_integration_result(
@@ -1330,14 +1349,12 @@ async def _discover_tools(
         user_id, tool_space, scope.include_subagents
     )
 
-    # Build and execute search tasks
+    # Build and run the searches
     active_targets = await _active_integration_targets(scope.conversation_id)
     active_namespaces = await _active_tool_spaces(active_targets)
-    search_tasks = _build_search_tasks(
-        store, query, scope, user_namespaces, limit, active_namespaces
-    )
+    search_ops = _build_search_ops(query, scope, user_namespaces, limit, active_namespaces)
 
-    results = await asyncio.gather(*search_tasks, return_exceptions=True)
+    results = await _run_searches(store, search_ops, query, scope)
     _raise_if_every_search_failed(results)
 
     # MCP tool names don't live in the global registry anymore (resilience
