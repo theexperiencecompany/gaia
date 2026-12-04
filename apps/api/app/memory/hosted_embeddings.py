@@ -1,4 +1,4 @@
-"""Memory embeddings from OpenAI's hosted model — no CPU of ours, no sidecar queue.
+"""Memory embeddings from OpenAI's hosted model — no CPU of ours.
 
 text-embedding-3-small was chosen on 2026-11-15 by the retrieval A/B
 (scripts/memory_benchmark/embedding_ab.py): best of the hosted candidates on the

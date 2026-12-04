@@ -8,7 +8,7 @@ deprecation error — so the contract is pinned here.
 
 from chromadb.api.types import EmbeddingFunction
 
-from app.constants.memory import EMBEDDING_DIM
+from app.constants.memory import LOCAL_EMBEDDING_MODEL
 from app.db.chroma.noop_embedding import NOOP_EMBEDDING_NAME, NoOpEmbeddingFunction
 
 
@@ -32,5 +32,5 @@ def test_build_from_config_reconstructs() -> None:
 def test_call_returns_zero_vectors_of_the_embedding_dim() -> None:
     vectors = NoOpEmbeddingFunction()(["a", "b"])
     assert len(vectors) == 2
-    assert all(len(vector) == EMBEDDING_DIM for vector in vectors)
+    assert all(len(vector) == LOCAL_EMBEDDING_MODEL.dims for vector in vectors)
     assert all(value == 0.0 for vector in vectors for value in vector)

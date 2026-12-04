@@ -100,7 +100,7 @@ PERJOB_PG_MAX_CONNECTIONS=300
 PERJOB_REDIS_DATABASES=32
 
 # Per-user run dir for the per-lane env files (same rule in
-# embedding-sidecar.sh, the runner hooks and setup-python-test-env):
+# the runner hooks and setup-python-test-env):
 # GitHub-hosted has no RUNNER_LOCAL_CACHE and keeps /tmp; on the box each runner
 # user gets its own.
 RUNDIR="${GAIA_CI_RUNDIR:-${RUNNER_LOCAL_CACHE:-/tmp}}"

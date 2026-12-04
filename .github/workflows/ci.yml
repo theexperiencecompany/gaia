@@ -1095,9 +1095,6 @@ jobs:
       - name: Release the test services
         if: always()
         run: bash scripts/ci/test-services.sh down
-      - name: Stop the embedding sidecar
-        if: always()
-        run: bash scripts/ci/embedding-sidecar.sh stop
       - name: Upload the regression-proof verdict
         if: ${{ always() && env.SLICE_NAME == 'integration' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
         uses: ./.github/actions/upload-verdict
@@ -1205,9 +1202,6 @@ jobs:
       - name: Release the test services
         if: always()
         run: bash scripts/ci/test-services.sh down
-      - name: Stop the embedding sidecar
-        if: always()
-        run: bash scripts/ci/embedding-sidecar.sh stop
       - name: Upload the verdict
         if: always()
         uses: ./.github/actions/upload-verdict
@@ -1437,9 +1431,6 @@ jobs:
       - name: Release the test services
         if: always() && env.SHARD_POOL == 'services'
         run: bash scripts/ci/test-services.sh down
-      - name: Stop the embedding sidecar
-        if: always() && env.SHARD_POOL == 'services'
-        run: bash scripts/ci/embedding-sidecar.sh stop
       - name: Upload shard log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

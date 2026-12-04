@@ -1,6 +1,6 @@
 """The shared no-op ChromaDB embedding function.
 
-ChromaStore computes its own embeddings (fastembed) and passes them
+ChromaStore computes its own embeddings and passes them
 explicitly to upsert(embeddings=...), so the collection-level embedding
 function is never used for real. Registering a no-op prevents ChromaDB from
 loading its default ONNX model (all-MiniLM-L6-v2) in environments where
@@ -12,13 +12,14 @@ apart once already: the memory copy lost name()/get_config() and
 chromadb 1.x turned the missing methods into a hard deprecation error.
 """
 
+from collections.abc import Mapping
 from typing import TypeAlias, cast
 
 from chromadb.api.types import EmbeddingFunction, Embeddings
 import numpy as np
 from numpy.typing import NDArray
 
-from app.constants.memory import EMBEDDING_DIM
+from app.constants.memory import LOCAL_EMBEDDING_MODEL
 
 NOOP_EMBEDDING_NAME = "gaia-noop"
 
@@ -47,7 +48,7 @@ class NoOpEmbeddingFunction(EmbeddingFunction[EmbeddingInput]):
         return {"name": NOOP_EMBEDDING_NAME}
 
     @staticmethod
-    def build_from_config(config: dict) -> "NoOpEmbeddingFunction":
+    def build_from_config(config: Mapping[str, object]) -> "NoOpEmbeddingFunction":
         """Reconstruct from config; the config only carries the name, so the no-op ctor suffices."""
         return NoOpEmbeddingFunction()
 
@@ -55,4 +56,4 @@ class NoOpEmbeddingFunction(EmbeddingFunction[EmbeddingInput]):
         # `input` must keep this name: chromadb calls it as `input=input` (keyword).
         # Do NOT convert to numpy arrays — that broke collection init previously,
         # even though the declared type is list[numpy.ndarray].
-        return cast(Embeddings, [[0.0] * EMBEDDING_DIM for _ in input])
+        return cast(Embeddings, [[0.0] * LOCAL_EMBEDDING_MODEL.dims for _ in input])

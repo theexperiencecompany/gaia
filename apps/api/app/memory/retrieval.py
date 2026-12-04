@@ -1,8 +1,9 @@
 """Hybrid recall — the zero-LLM read path (plan F3, target <150ms P95).
 
-recall fuses dense ANN (Chroma) and weighted FTS (Postgres) with RRF,
-cross-encoder reranks the fused candidates, blends recency and importance
-boosts, and optionally expands one hop through the entity graph.
+recall fuses dense ANN (Chroma) and weighted FTS (Postgres) with RRF, scores
+the fused candidates by dense similarity with recency and importance boosts,
+and optionally expands one hop through the entity graph. No cross-encoder
+rerank: it lowered quality on LongMemEval and cost 2.3s p50 in prod (#1831).
 
 Episode journal lines are deliberately NOT fused into recall: they are
 activity logs, not atomic facts, and surfacing them as pseudo-memories would
@@ -22,8 +23,6 @@ import time
 
 from app.constants.memory import (
     ANN_CANDIDATES,
-    CONFIDENT_COSINE,
-    CONFIDENT_RERANK_LOGIT,
     DEFAULT_EPISODE_RECALL_LIMIT,
     DEFAULT_RECALL_LIMIT,
     EPISODE_ENTRY_CANDIDATES,
@@ -37,11 +36,10 @@ from app.constants.memory import (
     MAX_WEAK_RESULTS,
     MEMORY_SEARCH_CACHE_PATTERN,
     MEMORY_SEARCH_CACHE_TTL,
+    RECALL_CANDIDATES,
     RECENCY_BOOST_DECAY_DAYS,
     RECENCY_BOOST_WEIGHT,
     RELEVANCE_DROPOFF_RATIO,
-    RERANK_BLEND_WEIGHT,
-    RERANK_CANDIDATES,
     RRF_K,
     TRANSCRIPT_RECALL_LIMIT,
     MemoryKind,
@@ -50,7 +48,7 @@ from app.constants.memory import (
 from app.db.redis import delete_cache
 from app.decorators.caching import Cacheable
 from app.memory import chroma_store, pg_store
-from app.memory.embeddings import FAIL_FAST_ERRORS, embed_query, rerank
+from app.memory.embeddings import FAIL_FAST_ERRORS, active_model, embed_query
 from app.memory.mappers import row_to_entry
 from app.memory.pg_store.episodes import entry_text
 from app.memory.user_time import local_today
@@ -114,7 +112,7 @@ async def recall(
     kinds: list[MemoryKind] | None = None,
     include_graph_expansion: bool = True,
 ) -> MemorySearchResult:
-    """Hybrid memory search: ANN + FTS -> RRF -> rerank -> boosts -> graph hop."""
+    """Hybrid memory search: ANN + FTS -> RRF -> similarity + boosts -> graph hop."""
     timings: dict[str, int] = {}
     started = time.perf_counter()
 
@@ -122,7 +120,7 @@ async def recall(
         _ann_search(user_id, query, timings),
         _fts_search(user_id, query, timings),
     )
-    ann_hits = ann_result or []
+    ann_hits = ann_result.hits if ann_result else []
 
     stage = time.perf_counter()
     fused_ids = _rrf_fuse(
@@ -142,21 +140,33 @@ async def recall(
         if include_graph_expansion and candidates
         else []
     )
-    # The rerank budget caps the BASE pool only (capping the combined pool would
+    ann_similarity = dict(ann_hits)
+    if siblings and ann_result:
+        # Siblings come in through the entity graph, not the ANN: score them on
+        # the same query vector so they compete on similarity, not pool position.
+        ann_similarity.update(
+            await chroma_store.query_similar(
+                user_id,
+                ann_result.embedding,
+                len(siblings),
+                ids=[str(row.id) for row in siblings],
+            )
+        )
+    # The scoring budget caps the BASE pool only (capping the combined pool would
     # drop siblings once base fills the budget) and never below the caller's
     # limit, so a 20-result search is not truncated; chat asks for 8 and keeps it.
-    candidates = candidates[: max(RERANK_CANDIDATES, limit)] + siblings
+    candidates = candidates[: max(RECALL_CANDIDATES, limit)] + siblings
     timings["siblings_ms"] = _elapsed_ms(stage)
 
     stage = time.perf_counter()
-    # Rerank the combined base+sibling pool together so siblings compete on real
-    # query relevance, not a fixed score; the dropoff then cuts the weak tail.
-    ann_similarity = dict(ann_hits)
-    fts_ids = {str(row.id) for row, _ in fts_hits}
-    scored = await _rerank_and_boost(
-        query, candidates, ann_similarity=ann_similarity, fts_ids=fts_ids
+    # Score the combined base+sibling pool together so siblings compete on real
+    # query similarity, not a fixed score; the dropoff then cuts the weak tail.
+    scored = _score_and_boost(
+        candidates,
+        ann_similarity=ann_similarity,
+        fts_ids={str(row.id) for row, _ in fts_hits},
     )
-    timings["rerank_ms"] = _elapsed_ms(stage)
+    timings["score_ms"] = _elapsed_ms(stage)
 
     kept = _cap_weak_results(_drop_below_relevance(scored))[:limit]
     stage = time.perf_counter()
@@ -180,8 +190,6 @@ async def recall(
     degraded_reasons = []
     if ann_result is None:
         degraded_reasons.append("embed_query_skipped")
-    if scored and not scored[0].reranked:
-        degraded_reasons.append("rerank_skipped")
     if degraded_reasons:
         log.warning("memory_recall_degraded", reasons=degraded_reasons, result_count=len(entries))
     return MemorySearchResult(
@@ -227,11 +235,10 @@ def _episode_hit(date: date_type, entry: pg_store.EpisodeEntry) -> EpisodeHit:
 
 
 async def _embed_query_interactive(query: str) -> list[float] | None:
-    """Embed a recall query, or None when the sidecar failed fast.
+    """Embed a recall query, or None when the embedder failed fast.
 
-    Recall runs on the user's turn, so a slow or overloaded embedding sidecar
-    degrades to the FTS leg alone (None here) instead of holding or failing the
-    turn: a degraded order beats no memories. Mirrors _rerank_scores.
+    Recall runs on the user's turn, so a slow or failing embedder degrades to the
+    FTS leg alone (None here) instead of holding or failing the turn.
     """
     try:
         return await embed_query(query, interactive=True)
@@ -244,12 +251,18 @@ async def _embed_query_interactive(query: str) -> list[float] | None:
         return None
 
 
-async def _ann_search(
-    user_id: str, query: str, timings: dict[str, int]
-) -> list[tuple[str, float]] | None:
+@dataclass(frozen=True)
+class _AnnResult:
+    """The query's vector and its nearest memories, best first."""
+
+    embedding: list[float]
+    hits: list[tuple[str, float]]
+
+
+async def _ann_search(user_id: str, query: str, timings: dict[str, int]) -> _AnnResult | None:
     """Embed the query and run dense ANN over the user's latest memories.
 
-    Returns None when the embedding sidecar failed fast, so recall degrades
+    Returns None when the embedder failed fast, so recall degrades
     to FTS-only rather than failing the turn, and knows it did.
     """
     stage = time.perf_counter()
@@ -261,7 +274,7 @@ async def _ann_search(
     stage = time.perf_counter()
     hits = await chroma_store.query_similar(user_id, embedding, ANN_CANDIDATES, only_latest=True)
     timings["ann_ms"] = _elapsed_ms(stage)
-    return hits
+    return _AnnResult(embedding=embedding, hits=hits)
 
 
 async def _fts_search(
@@ -321,103 +334,60 @@ async def _hydrate_candidates(
 
 @dataclass
 class _ScoredCandidate:
-    """A candidate with its blended relevance, boosted score, and confidence verdict.
+    """A candidate with its retrieval relevance, boosted score, and confidence verdict.
 
-    base is the blended pre-boost relevance and decides ordering together
-    with the boosts folded into score; relevance is the cross-encoder's
-    calibrated (sigmoid) verdict alone and decides survival against the
-    relevance dropoff — the blend's cosine leg is proportional to the pool's
-    best cosine, which floors every candidate high and cannot tell an
-    incidental graph sibling from a real answer the way the absolute
-    cross-encoder signal can.
+    relevance (cosine over the pool's best, or rank for an FTS-only hit) decides
+    survival against the relevance dropoff; score adds the recency and importance
+    boosts and decides order.
     """
 
     row: MemoryRecord
-    base: float
     relevance: float
     score: float
     confident: bool
-    reranked: bool = True
+    #: Cosine to the query, or None for a keyword-only hit.
+    similarity: float | None = None
 
 
-async def _rerank_and_boost(
-    query: str,
+def _score_and_boost(
     candidates: list[MemoryRecord],
     *,
     ann_similarity: dict[str, float],
     fts_ids: set[str],
 ) -> list[_ScoredCandidate]:
-    """Blend cross-encoder relevance with retrieval rank (base), then apply recency/importance boosts.
+    """Score candidates by normalized retrieval relevance with recency/importance boosts.
 
-    Both normalizations are absolute-preserving (sigmoid logit; cosine over
-    the pool's best), not min-max, so a hair-thin gap doesn't get stretched
-    past the relevance dropoff. Each candidate also gets a confidence verdict
-    (strong cosine/logit or a keyword anchor) used to cap weak results downstream.
+    Cosine is divided by the pool's best, not min-max scaled, so a hair-thin gap
+    doesn't get stretched past the relevance dropoff. A candidate is confident on
+    a cosine over the model's confident_cosine or a keyword anchor.
     """
     if not candidates:
         return []
-    raw_scores = await _rerank_scores(query, [row.content for row in candidates])
     total = len(candidates)
-    rank_fallback = [1.0 - (index / total) for index in range(total)]
     cosines = [ann_similarity.get(str(row.id)) for row in candidates]
     known = [value for value in cosines if value is not None]
     top_cosine = max(known) if known else 0.0  # pragma: no mutate — dead else: never read
-    retrieval_norm = [
-        ((cosine / top_cosine) if top_cosine > 0 else 0.0)
-        if cosine is not None
-        else rank_fallback[index]
-        for index, cosine in enumerate(cosines)
-    ]
+    confident_cosine = active_model().confident_cosine
     now = datetime.now(UTC)
 
     scored: list[_ScoredCandidate] = []
     for index, row in enumerate(candidates):
-        retrieval_score = retrieval_norm[index]
-        if raw_scores is not None:
-            raw = raw_scores[index]
-            relevance = _sigmoid(raw)
-            base = RERANK_BLEND_WEIGHT * relevance + (1.0 - RERANK_BLEND_WEIGHT) * retrieval_score
-            rerank_confident = raw >= CONFIDENT_RERANK_LOGIT
+        cosine = cosines[index]
+        if cosine is None:
+            relevance = 1.0 - (index / total)
         else:
-            # Sidecar failed fast on this turn: rank by dense+FTS retrieval alone
-            # rather than block the turn. A degraded order beats no memories.
-            relevance = retrieval_score
-            base = retrieval_score
-            rerank_confident = False
+            relevance = (cosine / top_cosine) if top_cosine > 0 else 0.0
         scored.append(
             _ScoredCandidate(
                 row=row,
-                base=base,
                 relevance=relevance,
-                score=base * _recency_boost(row, now) * _importance_boost(row),
-                confident=(
-                    ann_similarity.get(str(row.id), 0.0) >= CONFIDENT_COSINE
-                    or rerank_confident
-                    or str(row.id) in fts_ids
-                ),
-                reranked=raw_scores is not None,
+                score=relevance * _recency_boost(row, now) * _importance_boost(row),
+                confident=(cosine or 0.0) >= confident_cosine or str(row.id) in fts_ids,
+                similarity=cosine,
             )
         )
     scored.sort(key=lambda item: item.score, reverse=True)
     return scored
-
-
-async def _rerank_scores(query: str, documents: list[str]) -> list[float] | None:
-    """Cross-encoder scores for recall, or None when the sidecar failed fast.
-
-    Recall runs on the user's turn, so a slow or overloaded sidecar degrades to
-    retrieval-order ranking (None here) instead of holding the turn.
-    """
-    try:
-        return await rerank(query, documents, interactive=True)
-    except FAIL_FAST_ERRORS as exc:
-        log.warning(
-            "memory_rerank_skipped",
-            error=str(exc),
-            error_type=type(exc).__name__,
-            document_count=len(documents),
-        )
-        return None
 
 
 def _cap_weak_results(scored: list[_ScoredCandidate]) -> list[tuple[MemoryRecord, float]]:
@@ -436,14 +406,6 @@ def _cap_weak_results(scored: list[_ScoredCandidate]) -> list[tuple[MemoryRecord
             weak_kept += 1
         kept.append((item.row, item.score))
     return kept
-
-
-def _sigmoid(logit: float) -> float:
-    """Calibrated 0-1 relevance from a cross-encoder logit (numerically stable)."""
-    if logit >= 0:  # pragma: no mutate — at 0 both branches yield exactly 0.5
-        return 1.0 / (1.0 + math.exp(-logit))
-    exp_logit = math.exp(logit)
-    return exp_logit / (1.0 + exp_logit)
 
 
 def _recency_boost(row: MemoryRecord, now: datetime) -> float:
@@ -467,8 +429,7 @@ async def _graph_siblings(
     """1-hop entity siblings for the candidate pool, excluding the pool itself.
 
     The top GRAPH_EXPANSION_SOURCE_RESULTS candidates supply source entities;
-    their other memories join the pool so the reranker scores them on real
-    query relevance. Siblings pass the kinds filter, but not category_prefix,
+    their other memories join the pool and are scored on their own similarity. Siblings pass the kinds filter, but not category_prefix,
     since crossing category boundaries is the point.
     """
     source_ids = [row.id for row in candidates[:GRAPH_EXPANSION_SOURCE_RESULTS]]
@@ -488,7 +449,7 @@ async def _graph_siblings(
 
 
 async def build_entries(scored: list[tuple[MemoryRecord, float]]) -> list[MemoryEntry]:
-    """Map reranked (record, score) pairs to API entries with their entities.
+    """Map scored (record, score) pairs to API entries with their entities.
 
     A superseded entry also carries its parent's content (previous_content),
     unless that parent is forgotten or expired — deleted content must never
@@ -585,10 +546,10 @@ def tokenize(query: str) -> list[str]:
 def _drop_below_relevance(scored: list[_ScoredCandidate]) -> list[_ScoredCandidate]:
     """Trim the weak-match tail (and low-score graph siblings) below the relevance cliff.
 
-    Survives on the CROSS-ENCODER's calibrated relevance, not the blended or
-    boosted score: the blend's cosine leg floors every candidate high
-    (measured: an off-topic sibling kept 72% blended base at 9% relevance).
-    A CONFIDENT candidate is never dropped regardless of relevance.
+    Survives on relevance, not the boosted score, so a recent or important but
+    off-topic memory cannot ride its boosts past the cliff; a dense hit also needs
+    the model's absolute min_similarity, since relevance is only relative to the
+    pool's best. A CONFIDENT candidate is never dropped.
     """
     if not scored:
         return scored
@@ -596,7 +557,16 @@ def _drop_below_relevance(scored: list[_ScoredCandidate]) -> list[_ScoredCandida
     if top <= 0:
         return scored
     floor = top * RELEVANCE_DROPOFF_RATIO
-    return [item for item in scored if item.confident or item.relevance >= floor]
+    min_similarity = active_model().min_similarity
+    return [
+        item
+        for item in scored
+        if item.confident
+        or (
+            item.relevance >= floor
+            and (item.similarity is None or item.similarity >= min_similarity)
+        )
+    ]
 
 
 def _in_category(category_path: str, prefix: str) -> bool:

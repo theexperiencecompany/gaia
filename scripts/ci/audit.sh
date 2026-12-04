@@ -8,7 +8,7 @@
 #   pip                Fail-loud `pip-audit` gate over every package in uv.lock.
 #   playwright-pin     apps/api/Dockerfile's PLAYWRIGHT_VERSION must equal the
 #                      playwright version in uv.lock.
-#   model-pin          apps/api/Dockerfile's baked EMBEDDING_MODEL/RERANKER_MODEL
+#   model-pin          apps/api/Dockerfile's baked EMBEDDING_MODEL
 #                      must equal the model names in app/constants/memory.py.
 #   alert-rule-tools   Install pinned pint + promtool for the alert-rules lane
 #                      into $RUNNER_TEMP/bin and prepend it to $GITHUB_PATH.
@@ -265,7 +265,7 @@ cmd_model_pin() {
   fail=0
   check() {
     local constant="$1" arg="$2" code docker
-    code="$(grep -E "^$constant = " "$CONSTANTS" | grep -oE '"[^"]+/[^"]+"' | tail -1 | tr -d '"')"
+    code="$(grep -E "^$constant = |^ +name=os.getenv\(\"GAIA_EMBEDDING_MODEL\"" "$CONSTANTS" | grep -oE '"[^"]+/[^"]+"' | tail -1 | tr -d '"')"
     docker="$(sed -nE "s/^ARG $arg=(.*)\$/\1/p" "$DOCKERFILE" | head -1)"
     if [ -z "$code" ] || [ -z "$docker" ]; then
       echo "::error::could not read $constant (memory.py='$code', Dockerfile ARG $arg='$docker')"; fail=1; return
@@ -278,8 +278,7 @@ cmd_model_pin() {
     echo "$constant baked OK ($code)"
   }
 
-  check EMBEDDING_MODEL_NAME EMBEDDING_MODEL
-  check RERANKER_MODEL_NAME RERANKER_MODEL
+  check LOCAL_EMBEDDING_MODEL EMBEDDING_MODEL
   exit "$fail"
 }
 

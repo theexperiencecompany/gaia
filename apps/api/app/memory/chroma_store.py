@@ -1,9 +1,10 @@
 """ChromaDB vector store for the memory engine.
 
-Owns the two memory collections (gaia_memories for atomic facts,
-gaia_memory_episodes for daily-journal summaries). Embeddings are always
-computed by app.memory.embeddings and passed explicitly — ChromaDB never
-embeds anything itself.
+Owns the memory collections (gaia_memories for atomic facts, gaia_memory_episodes
+for daily-journal summaries, gaia_conversation_chunks for verbatim turns), one set
+per embedding model. Reads and writes go to the active model's set; hard deletes
+reach every set that exists, so a model switch never strands a deleted user's
+vectors. Embeddings are computed by app.memory.embeddings and passed explicitly.
 """
 
 import asyncio
@@ -12,15 +13,27 @@ import threading
 from typing import Any, TypedDict, cast
 
 from chromadb.api.models.AsyncCollection import AsyncCollection
-from chromadb.api.types import Metadata
+from chromadb.api.types import GetResult, Metadata, QueryResult
+from chromadb.errors import NotFoundError
 
+from app.constants.chroma import CHROMA_COLLECTION_SUFFIX
 from app.constants.memory import (
     CHROMA_CONVERSATION_CHUNKS_COLLECTION,
     CHROMA_MEMORIES_COLLECTION,
     CHROMA_MEMORY_EPISODES_COLLECTION,
+    HOSTED_EMBEDDING_MODEL,
+    LOCAL_EMBEDDING_MODEL,
+    EmbeddingModel,
 )
 from app.db.chroma.chromadb import ChromaClient
 from app.db.chroma.noop_embedding import NoOpEmbeddingFunction
+from app.memory.embeddings import active_model
+
+MEMORY_COLLECTIONS = (
+    CHROMA_MEMORIES_COLLECTION,
+    CHROMA_MEMORY_EPISODES_COLLECTION,
+    CHROMA_CONVERSATION_CHUNKS_COLLECTION,
+)
 
 # Collections are cached per event loop: an asyncio.Lock and Chroma's async
 # client bind to the loop that first uses them. The owning loop is stored so
@@ -135,6 +148,29 @@ async def _get_collection(name: str) -> AsyncCollection:
         return collection
 
 
+def collection_name(base: str, model: EmbeddingModel) -> str:
+    """Return the collection holding model's vectors for the base name, in this CI lane."""
+    return base + model.collection_suffix + CHROMA_COLLECTION_SUFFIX
+
+
+async def _active(base: str) -> AsyncCollection:
+    return await _get_collection(collection_name(base, active_model()))
+
+
+async def _every_existing(base: str) -> list[AsyncCollection]:
+    """Return the base name's collection for every model that has one."""
+    client = await ChromaClient.get_client()
+    collections: list[AsyncCollection] = []
+    for name in sorted(
+        {collection_name(base, m) for m in (LOCAL_EMBEDDING_MODEL, HOSTED_EMBEDDING_MODEL)}
+    ):
+        try:
+            collections.append(await client.get_collection(name=name))
+        except NotFoundError:
+            continue
+    return collections
+
+
 async def _clamp_n_results(collection: AsyncCollection, n: int) -> int:
     """Clamp a requested result count to what the collection actually holds.
 
@@ -151,7 +187,7 @@ async def upsert_memories(items: list[MemoryVectorItem]) -> None:
     """Upsert memory vectors with their filterable metadata."""
     if not items:
         return
-    collection = await _get_collection(CHROMA_MEMORIES_COLLECTION)
+    collection = await _active(CHROMA_MEMORIES_COLLECTION)
     embeddings: list[Sequence[float] | Sequence[int]] = [item["embedding"] for item in items]
     await collection.upsert(
         ids=[item["id"] for item in items],
@@ -166,13 +202,14 @@ async def query_similar(
     embedding: list[float],
     n: int,
     only_latest: bool = True,
+    ids: Sequence[str] | None = None,
 ) -> list[tuple[str, float]]:
     """Return up to n (memory_id, cosine_similarity) for a user, best first.
 
     Forgotten memories are always excluded; only_latest additionally
-    restricts to the head of each supersession chain.
+    restricts to the head of each supersession chain, ids to those memories.
     """
-    collection = await _get_collection(CHROMA_MEMORIES_COLLECTION)
+    collection = await _active(CHROMA_MEMORIES_COLLECTION)
     n_results = await _clamp_n_results(collection, n)
     if n_results == 0:
         return []
@@ -185,16 +222,17 @@ async def query_similar(
         conditions.append({"is_latest": True})
 
     query_embeddings: list[Sequence[float] | Sequence[int]] = [embedding]
-    result = await collection.query(
+    result: QueryResult = await collection.query(
         query_embeddings=query_embeddings,
         n_results=n_results,
+        ids=list(ids) if ids is not None else None,
         where={"$and": conditions},
         include=["distances"],
     )
-    ids = result["ids"][0]
+    hit_ids = result["ids"][0]
     distances = (result.get("distances") or [[]])[0]
     # Cosine distance -> similarity.
-    return [(memory_id, 1.0 - distance) for memory_id, distance in zip(ids, distances)]
+    return [(memory_id, 1.0 - distance) for memory_id, distance in zip(hit_ids, distances)]
 
 
 async def set_memory_flags(
@@ -206,8 +244,8 @@ async def set_memory_flags(
     """Update lineage/forgetting flags on a memory vector's metadata."""
     if is_latest is None and is_forgotten is None:
         return
-    collection = await _get_collection(CHROMA_MEMORIES_COLLECTION)
-    existing = await collection.get(ids=[memory_id], include=["metadatas"])
+    collection = await _active(CHROMA_MEMORIES_COLLECTION)
+    existing: GetResult = await collection.get(ids=[memory_id], include=["metadatas"])
     metadatas = existing.get("metadatas") or []
     if not existing["ids"] or not metadatas:
         return
@@ -224,19 +262,15 @@ async def delete_ids(ids: list[str]) -> None:
     """Hard-delete memory vectors by id."""
     if not ids:
         return
-    collection = await _get_collection(CHROMA_MEMORIES_COLLECTION)
-    await collection.delete(ids=ids)
+    for collection in await _every_existing(CHROMA_MEMORIES_COLLECTION):
+        await collection.delete(ids=ids)
 
 
 async def delete_user(user_id: str) -> None:
     """Hard-delete all of a user's vectors from every collection (full wipe)."""
-    for name in (
-        CHROMA_MEMORIES_COLLECTION,
-        CHROMA_MEMORY_EPISODES_COLLECTION,
-        CHROMA_CONVERSATION_CHUNKS_COLLECTION,
-    ):
-        collection = await _get_collection(name)
-        await collection.delete(where={"user_id": user_id})
+    for base in MEMORY_COLLECTIONS:
+        for collection in await _every_existing(base):
+            await collection.delete(where={"user_id": user_id})
 
 
 async def delete_conversation_chunks(user_id: str, source_id: str) -> None:
@@ -245,19 +279,19 @@ async def delete_conversation_chunks(user_id: str, source_id: str) -> None:
     Called when a memory sourced from that conversation is forgotten, so the
     original sentence doesn't stay quotable via conversation search forever.
     """
-    collection = await _get_collection(CHROMA_CONVERSATION_CHUNKS_COLLECTION)
-    result = await collection.get(where={"user_id": user_id}, include=[])
     prefix = f"{user_id}:{source_id}:"
-    ids = [chunk_id for chunk_id in result["ids"] if chunk_id.startswith(prefix)]
-    if ids:
-        await collection.delete(ids=ids)
+    for collection in await _every_existing(CHROMA_CONVERSATION_CHUNKS_COLLECTION):
+        result: GetResult = await collection.get(where={"user_id": user_id}, include=[])
+        ids = [chunk_id for chunk_id in result["ids"] if chunk_id.startswith(prefix)]
+        if ids:
+            await collection.delete(ids=ids)
 
 
 async def upsert_conversation_chunks(items: list[ConversationChunkItem]) -> None:
     """Upsert raw conversation chunk vectors (verbatim retention tier)."""
     if not items:
         return
-    collection = await _get_collection(CHROMA_CONVERSATION_CHUNKS_COLLECTION)
+    collection = await _active(CHROMA_CONVERSATION_CHUNKS_COLLECTION)
     embeddings: list[Sequence[float] | Sequence[int]] = [item["embedding"] for item in items]
     await collection.upsert(
         ids=[item["id"] for item in items],
@@ -273,12 +307,12 @@ async def query_conversation_chunks(
     n: int,
 ) -> list[tuple[str, str, float]]:
     """Return up to n (date, chunk_text, similarity) for a user, best first."""
-    collection = await _get_collection(CHROMA_CONVERSATION_CHUNKS_COLLECTION)
+    collection = await _active(CHROMA_CONVERSATION_CHUNKS_COLLECTION)
     n_results = await _clamp_n_results(collection, n)
     if n_results == 0:
         return []
     query_embeddings: list[Sequence[float] | Sequence[int]] = [embedding]
-    result = await collection.query(
+    result: QueryResult = await collection.query(
         query_embeddings=query_embeddings,
         n_results=n_results,
         where={"user_id": user_id},
@@ -287,15 +321,17 @@ async def query_conversation_chunks(
     documents = (result.get("documents") or [[]])[0]
     metadatas = (result.get("metadatas") or [[]])[0]
     distances = (result.get("distances") or [[]])[0]
-    return [
-        (str(metadata.get("date", "")), document, 1.0 - distance)
-        for document, metadata, distance in zip(documents, metadatas, distances)
-    ]
+    hits: list[tuple[str, str, float]] = []
+    for document, metadata, distance in zip(documents, metadatas, distances):
+        # Every chunk is written by upsert_conversation_chunks with this shape.
+        chunk: ConversationChunkMetadata = cast(ConversationChunkMetadata, metadata)
+        hits.append((chunk["date"], document, 1.0 - distance))
+    return hits
 
 
 async def upsert_episode(item: EpisodeVectorItem) -> None:
     """Upsert a daily-episode summary vector."""
-    collection = await _get_collection(CHROMA_MEMORY_EPISODES_COLLECTION)
+    collection = await _active(CHROMA_MEMORY_EPISODES_COLLECTION)
     embeddings: list[Sequence[float] | Sequence[int]] = [item["embedding"]]
     await collection.upsert(
         ids=[item["id"]],
@@ -311,13 +347,13 @@ async def query_episodes(
     n: int,
 ) -> list[tuple[str, float]]:
     """Return up to n (episode_id, cosine_similarity) for a user, best first."""
-    collection = await _get_collection(CHROMA_MEMORY_EPISODES_COLLECTION)
+    collection = await _active(CHROMA_MEMORY_EPISODES_COLLECTION)
     n_results = await _clamp_n_results(collection, n)
     if n_results == 0:
         return []
 
     query_embeddings: list[Sequence[float] | Sequence[int]] = [embedding]
-    result = await collection.query(
+    result: QueryResult = await collection.query(
         query_embeddings=query_embeddings,
         n_results=n_results,
         where={"user_id": user_id},

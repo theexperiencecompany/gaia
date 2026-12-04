@@ -17,7 +17,7 @@ from app.constants.chroma import (
     GEMINI_EMBEDDING_MODEL,
 )
 from app.constants.log_tags import LogTag
-from app.constants.memory import EMBEDDING_DIM
+from app.constants.memory import LOCAL_EMBEDDING_MODEL
 from shared.py.retry import RetryPolicy
 from tests.helpers import captured_wide_event
 
@@ -41,7 +41,7 @@ def test_no_google_key_falls_back_to_the_local_model(monkeypatch: pytest.MonkeyP
     embeddings = init_embeddings().loader_func()
 
     assert isinstance(embeddings, FastEmbedEmbeddings)
-    assert embedding_dims(embeddings) == EMBEDDING_DIM
+    assert embedding_dims(embeddings) == LOCAL_EMBEDDING_MODEL.dims
 
 
 def _rate_limited() -> ClientError:

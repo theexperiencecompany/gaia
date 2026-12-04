@@ -128,7 +128,6 @@ apps/api/tests/unit/evals/test_token_attribution.py	arg-type
 apps/api/tests/unit/evals/test_tool_call_any_of_gate.py	arg-type
 apps/api/tests/unit/evals/test_tool_call_args_gate.py	arg-type
 apps/api/tests/unit/helpers/test_email_helpers.py	call-arg
-apps/api/tests/unit/memory/test_chroma_store.py	abstract
 apps/api/tests/unit/memory/test_reconciliation.py	attr-defined
 apps/api/tests/unit/memory/test_user_time.py	attr-defined
 apps/api/tests/unit/middleware/test_rate_limiter_middleware.py	arg-type
@@ -199,7 +198,6 @@ apps/api/tests/unit/services/delivery_alerts/test_alerting.py	attr-defined
 apps/api/tests/unit/services/delivery_alerts/test_dead_letter_tap.py	arg-type
 apps/api/tests/unit/services/delivery_alerts/test_dead_letter_tap.py	attr-defined
 apps/api/tests/unit/services/delivery_alerts/test_incidents.py	arg-type
-apps/api/tests/unit/services/embedding_sidecar/test_server.py	attr-defined
 apps/api/tests/unit/services/photon/test_photon_client.py	arg-type
 apps/api/tests/unit/services/photon/test_photon_client.py	attr-defined
 apps/api/tests/unit/services/photon/test_photon_client.py	index

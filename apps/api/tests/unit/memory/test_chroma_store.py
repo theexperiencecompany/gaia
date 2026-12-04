@@ -1,19 +1,26 @@
 """Unit tests for app.memory.chroma_store — per-conversation chunk deletion.
 
-The Chroma collection is mocked at the _get_collection seam; the id-prefix
-selection logic under test is real.
+The Chroma server is faked at the client seam; collection naming, per-model
+routing and the id-prefix selection under test are real.
 """
 
 import asyncio
+from collections.abc import Iterator
 import threading
 from unittest.mock import AsyncMock, patch
 
-from chromadb.errors import ChromaError
+from chromadb.errors import NotFoundError, UniqueConstraintError
 import pytest
 
-from app.constants.memory import CHROMA_CONVERSATION_CHUNKS_COLLECTION
+from app.constants.memory import (
+    CHROMA_CONVERSATION_CHUNKS_COLLECTION,
+    CHROMA_MEMORIES_COLLECTION,
+    HOSTED_EMBEDDING_MODEL,
+    LOCAL_EMBEDDING_MODEL,
+)
 from app.db.chroma.chromadb import ChromaClient
 from app.memory import chroma_store
+from app.memory.chroma_store import MEMORY_COLLECTIONS, collection_name
 
 USER = "user-1"
 
@@ -28,12 +35,9 @@ def _collection(ids: list[str]) -> AsyncMock:
 class TestDeleteConversationChunks:
     async def test_only_the_forgotten_conversations_chunks_are_deleted(self) -> None:
         collection = _collection([f"{USER}:conv-1:0", f"{USER}:conv-1:1", f"{USER}:conv-2:0"])
-        with patch.object(
-            chroma_store, "_get_collection", AsyncMock(return_value=collection)
-        ) as get_collection:
+        with patch.object(chroma_store, "_every_existing", AsyncMock(return_value=[collection])):
             await chroma_store.delete_conversation_chunks(USER, "conv-1")
 
-        get_collection.assert_awaited_once_with(CHROMA_CONVERSATION_CHUNKS_COLLECTION)
         collection.get.assert_awaited_once_with(where={"user_id": USER}, include=[])
         collection.delete.assert_awaited_once_with(ids=[f"{USER}:conv-1:0", f"{USER}:conv-1:1"])
 
@@ -41,17 +45,95 @@ class TestDeleteConversationChunks:
         # "conv-1" must not match "conv-12" — the trailing colon is part of
         # the id shape and the selection boundary.
         collection = _collection([f"{USER}:conv-12:0", f"{USER}:conv-1:0"])
-        with patch.object(chroma_store, "_get_collection", AsyncMock(return_value=collection)):
+        with patch.object(chroma_store, "_every_existing", AsyncMock(return_value=[collection])):
             await chroma_store.delete_conversation_chunks(USER, "conv-1")
 
         collection.delete.assert_awaited_once_with(ids=[f"{USER}:conv-1:0"])
 
     async def test_no_matching_chunks_issues_no_delete(self) -> None:
         collection = _collection([f"{USER}:conv-2:0"])
-        with patch.object(chroma_store, "_get_collection", AsyncMock(return_value=collection)):
+        with patch.object(chroma_store, "_every_existing", AsyncMock(return_value=[collection])):
             await chroma_store.delete_conversation_chunks(USER, "conv-1")
 
         collection.delete.assert_not_awaited()
+
+
+class _TwoModelChromaServer:
+    """Holds collections by name; a name never created is missing, as on a real server."""
+
+    def __init__(self, names: list[str]) -> None:
+        self.collections = {name: _collection([]) for name in names}
+
+    async def get_collection(self, name: str, **_: object) -> AsyncMock:
+        if name not in self.collections:
+            raise NotFoundError(f"Collection [{name}] does not exist")
+        return self.collections[name]
+
+    async def get_or_create_collection(self, name: str, **_: object) -> AsyncMock:
+        self.collections.setdefault(name, _collection([]))
+        return self.collections[name]
+
+
+def _names(base: str) -> tuple[str, str]:
+    return (
+        collection_name(base, HOSTED_EMBEDDING_MODEL),
+        collection_name(base, LOCAL_EMBEDDING_MODEL),
+    )
+
+
+@pytest.mark.unit
+class TestOneCollectionSetPerModel:
+    @pytest.fixture
+    def server(self) -> Iterator[_TwoModelChromaServer]:
+        names = [name for base in MEMORY_COLLECTIONS for name in _names(base)]
+        server = _TwoModelChromaServer(names)
+        chroma_store._loop_states.clear()
+        with (
+            patch.object(ChromaClient, "get_client", AsyncMock(return_value=server)),
+            patch.object(chroma_store, "active_model", return_value=HOSTED_EMBEDDING_MODEL),
+        ):
+            yield server
+        chroma_store._loop_states.clear()
+
+    async def test_writes_go_to_the_active_model_s_collection_only(
+        self, server: _TwoModelChromaServer
+    ) -> None:
+        await chroma_store.upsert_conversation_chunks(
+            [
+                {
+                    "id": f"{USER}:conv-1:0",
+                    "embedding": [0.1],
+                    "document": "hi",
+                    "metadata": {"user_id": USER, "date": "2026-12-04"},
+                }
+            ]
+        )
+
+        hosted, local = _names(CHROMA_CONVERSATION_CHUNKS_COLLECTION)
+        server.collections[hosted].upsert.assert_awaited_once()
+        server.collections[local].upsert.assert_not_awaited()
+
+    async def test_deleting_a_user_reaches_every_model_s_collections(
+        self, server: _TwoModelChromaServer
+    ) -> None:
+        await chroma_store.delete_user(USER)
+
+        for collection in server.collections.values():
+            collection.delete.assert_awaited_once_with(where={"user_id": USER})
+
+    async def test_a_model_with_no_collection_is_skipped(
+        self, server: _TwoModelChromaServer
+    ) -> None:
+        hosted, local = _names(CHROMA_MEMORIES_COLLECTION)
+        del server.collections[local]
+
+        await chroma_store.delete_ids(["m1"])
+
+        server.collections[hosted].delete.assert_awaited_once_with(ids=["m1"])
+
+    def test_the_two_models_name_different_collections(self) -> None:
+        hosted, local = _names(CHROMA_MEMORIES_COLLECTION)
+        assert hosted != local
 
 
 class _RacyChromaServer:
@@ -72,7 +154,7 @@ class _RacyChromaServer:
 
     async def create_collection(self, name: str, **_: object) -> AsyncMock:
         if name in self._collections:
-            raise ChromaError(f"Collection [{name}] already exists")
+            raise UniqueConstraintError(f"Collection [{name}] already exists")
         self._collections[name] = AsyncMock()
         return self._collections[name]
 

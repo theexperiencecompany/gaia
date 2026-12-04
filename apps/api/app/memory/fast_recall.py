@@ -18,9 +18,9 @@ from pydantic import TypeAdapter
 
 from app.constants.memory import (
     FAST_RECALL_MAX_TOKENS,
-    FAST_RECALL_MIN_SIMILARITY,
     FAST_RECALL_SEMANTIC_BUDGET_SECONDS,
     FAST_RECALL_SEMANTIC_K,
+    HOSTED_EMBEDDING_MODEL,
     MEMORY_RECALL_BLOCK_LIMIT,
     PRECOMPUTED_RECALL_KEY,
     PRECOMPUTED_RECALL_LIMIT,
@@ -91,7 +91,10 @@ async def _semantic_ids(user_id: str, query: str) -> list[str]:
         return []
     vector = await _query_vector(query)
     return await vector_index.nearest(
-        user_id, vector, FAST_RECALL_SEMANTIC_K, min_similarity=FAST_RECALL_MIN_SIMILARITY
+        user_id,
+        vector,
+        FAST_RECALL_SEMANTIC_K,
+        min_similarity=HOSTED_EMBEDDING_MODEL.min_similarity,
     )
 
 

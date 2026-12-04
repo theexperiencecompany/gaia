@@ -23,10 +23,6 @@ async def _bootstrap() -> None:
     from sqlalchemy.pool import NullPool
 
     from app.config.settings import settings
-    from app.constants.memory import (
-        CHROMA_MEMORIES_COLLECTION,
-        CHROMA_MEMORY_EPISODES_COLLECTION,
-    )
     from app.db.chroma.chromadb import ChromaClient
     import app.db.postgresql as postgresql_module
     from app.db.redis import redis_cache
@@ -54,8 +50,6 @@ async def _bootstrap() -> None:
     chroma_client = await chromadb.AsyncHttpClient(
         host=settings.CHROMADB_HOST, port=settings.CHROMADB_PORT
     )
-    for name in (CHROMA_MEMORIES_COLLECTION, CHROMA_MEMORY_EPISODES_COLLECTION):
-        await chroma_client.get_or_create_collection(name=name, metadata={"hnsw:space": "cosine"})
 
     async def _get_client(*_args: object, **_kwargs: object):  # type: ignore[no-untyped-def]  # benchmark shim, not part of the typed app surface
         # Must be async: replaces ChromaClient.get_client which is awaited by callers.
@@ -74,13 +68,11 @@ async def _bootstrap() -> None:
     redis_cache.redis = redis_client
     print("  [bootstrap] Redis client ready", flush=True)
 
-    # ── fastembed warm-up (loads ONNX models once) ────────────────────────────
-    from app.memory.embeddings import _embed_sync, _rerank_sync
+    from app.memory.embeddings import active_model, embed_batch
 
-    print("  [bootstrap] Warming fastembed models (first run downloads ONNX) …", flush=True)
-    _embed_sync(["warmup"])
-    _rerank_sync("warmup", ["warmup document"])
-    print("  [bootstrap] fastembed models ready", flush=True)
+    print(f"  [bootstrap] Warming the {active_model().name} embedder ...", flush=True)
+    await embed_batch(["warmup"])
+    print("  [bootstrap] embedder ready", flush=True)
 
 
 async def main() -> None:

@@ -1,7 +1,7 @@
 """Direct-store seed/inspect helpers for the memory engine suite.
 
 Seeding goes through the production storage layer (pg_store + chroma_store
-+ real fastembed embeddings) so retrieval tests exercise the same persisted
++ the real local embedding model) so retrieval tests exercise the same persisted
 shape ingestion produces. Inspection helpers read Postgres/Chroma directly
 so tests assert on persisted state, not on return values.
 """
@@ -22,8 +22,7 @@ from sqlalchemy import func, select
 
 from app.constants.memory import (
     CHROMA_MEMORIES_COLLECTION,
-    EMBEDDING_DIM,
-    EMBEDDING_MODEL_NAME,
+    LOCAL_EMBEDDING_MODEL,
     MODEL_CACHE_DIR,
     MemoryKind,
     MemoryShelfLife,
@@ -57,7 +56,7 @@ class MemorySpec(TypedDict, total=False):
 
 # Passage embedding is a pure function of (model, text); the same 60-memory
 # corpus is cached (in-process dict + on-disk per-model archive) so only the
-# first run pays the sidecar round-trip — real vectors, never synthesized.
+# first run pays the model — real vectors, never synthesized.
 _seed_embedding_cache: dict[str, list[float]] = {}
 
 # Override for the on-disk archive's directory; defaults to a subdirectory of
@@ -75,7 +74,7 @@ def _seed_cache_path() -> Path | None:
         root = Path(MODEL_CACHE_DIR) / _SEED_EMBED_CACHE_SUBDIR
     else:
         return None
-    return root / f"{EMBEDDING_MODEL_NAME.replace('/', '__')}.npz"
+    return root / f"{LOCAL_EMBEDDING_MODEL.name.replace('/', '__')}.npz"
 
 
 def _seed_cache_key(text: str) -> str:
@@ -91,7 +90,11 @@ def _load_seed_cache(path: Path) -> dict[str, np.ndarray]:
         # A half-written or truncated archive must cost a re-embed, never a
         # test failure — the cache is an optimisation, not a fixture.
         return {}
-    if vectors.ndim != 2 or vectors.shape[1] != EMBEDDING_DIM or len(keys) != len(vectors):
+    if (
+        vectors.ndim != 2
+        or vectors.shape[1] != LOCAL_EMBEDDING_MODEL.dims
+        or len(keys) != len(vectors)
+    ):
         return {}
     return dict(zip(keys.tolist(), vectors))
 
@@ -244,20 +247,18 @@ async def linked_entity_ids(memory_id: uuid.UUID) -> set[uuid.UUID]:
         return {entity_id for (entity_id,) in result.all()}
 
 
-async def chroma_user_vector_ids(
-    user_id: str, collection_name: str = CHROMA_MEMORIES_COLLECTION
-) -> list[str]:
-    """All vector ids stored for a user in one Chroma collection."""
-    collection = await chroma_store._get_collection(collection_name)
+async def chroma_user_vector_ids(user_id: str, base: str = CHROMA_MEMORIES_COLLECTION) -> list[str]:
+    """All vector ids stored for a user in the active model's collection for base."""
+    collection = await chroma_store._active(base)
     result = await collection.get(where={"user_id": user_id})
     return list(result["ids"])
 
 
 async def chroma_vector_metadata(
-    vector_id: str, collection_name: str = CHROMA_MEMORIES_COLLECTION
+    vector_id: str, base: str = CHROMA_MEMORIES_COLLECTION
 ) -> dict[str, Any] | None:
-    """Metadata for one vector, or None when the vector does not exist."""
-    collection = await chroma_store._get_collection(collection_name)
+    """Metadata for one vector in the active model's collection, or None when it does not exist."""
+    collection = await chroma_store._active(base)
     result = await collection.get(ids=[vector_id], include=["metadatas"])
     metadatas = result.get("metadatas") or []
     if not result["ids"] or not metadatas:

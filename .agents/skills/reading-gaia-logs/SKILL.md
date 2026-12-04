@@ -73,7 +73,7 @@ Grafana comes pre-provisioned (`infra/docker/observability/grafana/provisioning/
 - Docker job: `container`, `service`, `service_name`, `stack`, `compose_project`, `stream`, `level`, `logger_name`
 - File job (`gaia_api_local`, for natively-run services shipped from mounted `apps/api/logs`): `service`, `service_name`, `container`, `level`, `logger_name`
 
-Service label values: `gaia-backend` (the API, which also runs every ARQ job; filter job events by their wide-event name, e.g. `worker_task`), `voice-agent-worker` (files) / the same two plus `discord-bot`, `slack-bot`, `telegram-bot`, `whatsapp-bot`, `embedding-sidecar` (docker). High-cardinality fields (`user_id`, `path`, `trace_id`) are deliberately **not** labels — filter them with `| json` or a line filter `|=`.
+Service label values: `gaia-backend` (the API, which also runs every ARQ job; filter job events by their wide-event name, e.g. `worker_task`), `voice-agent-worker` (files) / the same two plus `discord-bot`, `slack-bot`, `telegram-bot`, `whatsapp-bot` (docker). High-cardinality fields (`user_id`, `path`, `trace_id`) are deliberately **not** labels — filter them with `| json` or a line filter `|=`.
 
 **`| json` drops arrays.** `errors[]` / `warnings[]` / `audit[]` yield no field at all, and they're absent (not empty) on a clean request — so `| errors != "[]"` matches *every* line. Reach in with an explicit JSON expression, or filter on `final_level`.
 

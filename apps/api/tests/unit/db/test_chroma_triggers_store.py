@@ -8,7 +8,7 @@ import pytest
 
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
 from app.constants.chroma import GEMINI_EMBEDDING_DIMS
-from app.constants.memory import EMBEDDING_DIM
+from app.constants.memory import LOCAL_EMBEDDING_MODEL
 from app.db.chroma.chroma_store import ChromaBatchWriteError
 from app.db.chroma.chroma_triggers_store import (
     TRIGGERS_NAMESPACE,
@@ -476,7 +476,7 @@ class TestInitializeChromaTriggersStore:
     @pytest.mark.parametrize(
         ("embeddings", "dims"),
         [
-            (FastEmbedEmbeddings(), EMBEDDING_DIM),
+            (FastEmbedEmbeddings(), LOCAL_EMBEDDING_MODEL.dims),
             (object(), GEMINI_EMBEDDING_DIMS),
         ],
         ids=["local-fastembed-declares-its-size", "google-default"],

@@ -2,9 +2,9 @@
 
 The corpus deliberately plants distractors with overlapping vocabulary
 ("Nadia loves Italian food" / "Arjun ate Italian in SF" / "Marco is Arjun's
-Italian colleague") so the rerank stage has to actually discriminate, not
+Italian colleague") so dense similarity has to actually discriminate, not
 just match keywords. Everything runs against real Postgres FTS, real Chroma
-ANN and the real fastembed cross-encoder; only ingestion-time LLM calls are
+ANN and the real local embedding model; only ingestion-time LLM calls are
 canned (and none of these tests need one).
 """
 
@@ -312,7 +312,7 @@ async def test_graph_expansion_surfaces_relevant_sibling_not_incidental(
     memory_user: str,
 ) -> None:
     # Both facts are excluded by the category filter; the only path back is
-    # 1-hop entity expansion through "Nadia", reranked against the query.
+    # 1-hop entity expansion through "Nadia", scored on its similarity to the query.
     relevant_sibling = "Nadia's ideal birthday gift is a vintage film camera."
     incidental_sibling = "Nadia works at Stripe in the payments division."
     await seed_memories(
@@ -395,7 +395,7 @@ async def test_warm_recall_returns_results_and_reports_latency(corpus_user: str)
 async def test_graph_expansion_drops_incidental_sibling(
     memory_user: str,
 ) -> None:
-    """Expansion reranks siblings in the same pool as base results, so an off-topic sibling sharing only the entity is dropped by the relevance cutoff."""
+    """Expansion scores siblings in the same pool as base results, so an off-topic sibling sharing only the entity is dropped by the relevance cutoff."""
     await seed_memories(
         memory_user,
         [

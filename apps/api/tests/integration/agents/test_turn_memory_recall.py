@@ -2,7 +2,7 @@
 
 Runs the real comms context build, the real prepare_executor_execution and the
 real cached recall pipeline; only the recall's stores (embedder, Chroma,
-Postgres, reranker) and Redis are doubled. Every real recall embeds its query
+Postgres) and Redis are doubled. Every real recall embeds its query
 exactly once, so the embedded queries are the recalls the turn paid for.
 """
 
@@ -32,9 +32,10 @@ from app.models.memory_db_models import MemoryRecord
 from tests._harness.context_chain import comms_turn_messages, message_in_slot, text_of
 from tests._harness.context_sources import ContextSources, fake_context_sources
 
-CONFIDENT_LOGIT = 5.0
-WEAK_LOGIT = -9.0
+CONFIDENT_COSINE = 0.9
 WEAK_COSINE = 0.1
+#: The query vector a relevant query embeds to; any other query embeds elsewhere.
+RELEVANT_QUERY_VECTOR = [1.0] * 8
 
 
 def _row(content: str) -> MemoryRecord:
@@ -70,26 +71,21 @@ class MemoryStores:
 
     async def embed(self, query: str, *, interactive: bool = False) -> list[float]:
         self.embedded.append(query)
-        return [0.1] * 8
+        return RELEVANT_QUERY_VECTOR if self.relevant_to in query else [0.0] * 8
 
-    async def rerank(
-        self, query: str, documents: list[str], *, interactive: bool = False
-    ) -> list[float]:
-        logit = CONFIDENT_LOGIT if self.relevant_to in query else WEAK_LOGIT
-        return [logit for _ in documents]
+    async def query_similar(
+        self, _user_id: str, embedding: list[float], *_args: object, **_kwargs: object
+    ) -> list[tuple[str, float]]:
+        cosine = CONFIDENT_COSINE if embedding == RELEVANT_QUERY_VECTOR else WEAK_COSINE
+        return [(str(self.row.id), cosine)]
 
     def patches(self) -> Iterator[AbstractContextManager[object]]:
         yield patch.object(retrieval, "embed_query", new=self.embed)
-        yield patch.object(
-            chroma_store,
-            "query_similar",
-            new=AsyncMock(return_value=[(str(self.row.id), WEAK_COSINE)]),
-        )
+        yield patch.object(chroma_store, "query_similar", new=self.query_similar)
         yield patch.object(pg_store, "fts_search", new=AsyncMock(return_value=[]))
         yield patch.object(pg_store, "get_memories_by_ids", new=AsyncMock(return_value=[self.row]))
         yield patch.object(pg_store, "get_entities_for_memories", new=AsyncMock(return_value={}))
         yield patch.object(pg_store, "get_memories_for_entities", new=AsyncMock(return_value=[]))
-        yield patch.object(retrieval, "rerank", new=self.rerank)
 
 
 async def _run_turn(stores: MemoryStores, request: str, task: str) -> str:

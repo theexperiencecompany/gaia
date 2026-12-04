@@ -29,8 +29,8 @@ from app.constants.memory import (
     EPISODE_ENTRY_DEDUPE_RATIO,
     FREE_MEMORY_CAP_COUNT_SAFETY_MARGIN,
     FREE_MEMORY_FACT_LIMIT,
+    HOSTED_EMBEDDING_MODEL,
     RECENT_FACTS_LIMIT,
-    RECONCILE_SIMILARITY_THRESHOLD,
     STATE_FACT_TTL_DAYS,
     TRANSCRIPT_CHUNK_MAX_CHARS,
     TRANSCRIPT_CHUNK_OVERLAP_CHARS,
@@ -1929,7 +1929,7 @@ class TestCloseResolvedAgendaItems:
     async def test_a_match_below_the_threshold_is_not_closed(self, boundaries: Boundaries) -> None:
         row = self._agenda_row()
         boundaries.query_similar.return_value = [
-            (str(row.id), RECONCILE_SIMILARITY_THRESHOLD - 0.01)
+            (str(row.id), HOSTED_EMBEDDING_MODEL.reconcile_similarity - 0.01)
         ]
         boundaries.get_memories_by_ids.return_value = [row]
 
@@ -1938,7 +1938,9 @@ class TestCloseResolvedAgendaItems:
 
     async def test_a_match_exactly_at_the_threshold_is_closed(self, boundaries: Boundaries) -> None:
         row = self._agenda_row()
-        boundaries.query_similar.return_value = [(str(row.id), RECONCILE_SIMILARITY_THRESHOLD)]
+        boundaries.query_similar.return_value = [
+            (str(row.id), HOSTED_EMBEDDING_MODEL.reconcile_similarity)
+        ]
         boundaries.get_memories_by_ids.return_value = [row]
 
         assert await ingestion._close_resolved_agenda_items(USER, ["shipped it"]) == 1

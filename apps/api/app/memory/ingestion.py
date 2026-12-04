@@ -25,7 +25,6 @@ from app.constants.memory import (
     FREE_MEMORY_CAP_COUNT_SAFETY_MARGIN,
     FREE_MEMORY_FACT_LIMIT,
     RECENT_FACTS_LIMIT,
-    RECONCILE_SIMILARITY_THRESHOLD,
     STATE_FACT_TTL_DAYS,
     TRANSCRIPT_CHUNK_MAX_CHARS,
     TRANSCRIPT_CHUNK_OVERLAP_CHARS,
@@ -41,7 +40,7 @@ from app.memory import cap_counter, chroma_store, pg_store, vector_index
 from app.memory.chroma_store import ConversationChunkItem, EpisodeVectorItem, MemoryVectorItem
 from app.memory.consolidation import infer_doc_types, render_agenda_document, schedule_consolidation
 from app.memory.context import invalidate_user_memory_caches
-from app.memory.embeddings import embed_batch, embed_query
+from app.memory.embeddings import active_model, embed_batch, embed_query
 from app.memory.extraction import categorize_fact, extract_memories, summarize_episode_entries
 from app.memory.management import forget_memory
 from app.memory.mappers import row_to_entry
@@ -257,7 +256,7 @@ async def _close_resolved_agenda_items(user_id: str, items: list[str]) -> int:
     closed = 0
     for item, embedding in zip(items, embeddings):
         similar = await chroma_store.query_similar(user_id, embedding, n=1, only_latest=True)
-        if not similar or similar[0][1] < RECONCILE_SIMILARITY_THRESHOLD:
+        if not similar or similar[0][1] < active_model().reconcile_similarity:
             continue
         memory_id = similar[0][0]
         rows = await pg_store.get_memories_by_ids(user_id, [memory_id])

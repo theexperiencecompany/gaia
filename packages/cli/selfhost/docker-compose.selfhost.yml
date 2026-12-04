@@ -136,7 +136,7 @@ services:
       # The workspace root: the `workspace` volume below, a plain local
       # volume (self-host never mounts JuiceFS). Must match its mountpoint.
       JUICEFS_HOST_MOUNT_PATH: /mnt/jfs
-      # The default embedding and reranker models are baked into the image
+      # The default embedding model is baked into the image
       # (MEMORY_BAKED_MODELS_DIR). This volume persists any other model a
       # GAIA_EMBEDDING_MODEL override downloads, so it is fetched once.
       MEMORY_MODEL_CACHE_DIR: /models

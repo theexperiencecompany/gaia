@@ -934,7 +934,7 @@ def cmd_prime_archive(args: list[str]) -> int:
 # ── parallel ──────────────────────────────────────────────────────────────
 
 GIB_KB = 1024 * 1024
-PER_WORKER_GB_DEFAULT = "1.5"  # measured peak 1.04-1.05 GB/worker with the embedding sidecar
+PER_WORKER_GB_DEFAULT = "1.5"  # measured peak 1.04-1.05 GB/worker
 HEADROOM_GB = 4  # OS, docker, the runner agent, the coordinating pytest process
 MIN_CPU_WORKERS = 4
 BIG_HOST_THREADS = 14

@@ -10,8 +10,7 @@ description: >
 inputs:
   services:
     description: >
-      Start the Postgres/Redis/Mongo/Chroma/RabbitMQ containers and the
-      embedding sidecar. tests/unit + tests/meta pass without any of them
+      Start the Postgres/Redis/Mongo/Chroma/RabbitMQ containers. tests/unit + tests/meta pass without any of them
       (verified: 10,542 passed, 0 errors, no containers), so the unit lane
       passes "false" and skips ~30-40s of boot plus five containers' RAM.
     required: false
@@ -69,8 +68,8 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        # Per-user run dir (same rule as scripts/ci/test-services.sh and the
-        # sidecar script); GitHub-hosted has no RUNNER_LOCAL_CACHE -> /tmp.
+        # Per-user run dir (same rule as scripts/ci/test-services.sh);
+        # GitHub-hosted has no RUNNER_LOCAL_CACHE -> /tmp.
         RUNDIR="${GAIA_CI_RUNDIR:-${RUNNER_LOCAL_CACHE:-/tmp}}"
         LOG="${RUNDIR}/gaia-test-services-${RUNNER_INDEX:-0}.start.log"
         nohup bash scripts/ci/test-services.sh up > "$LOG" 2>&1 < /dev/null &
@@ -184,8 +183,7 @@ runs:
           # 71s per worker, builtins.compile 16.5s of 77s).
         } >> "$GITHUB_ENV"
 
-    # The memory suite loads ~1.3 GB of ONNX weights (mxbai-embed-large plus the
-    # jina reranker). Downloading them inside pytest made the whole suite
+    # The memory suite loads the ONNX weights of mxbai-embed-large. Downloading them inside pytest made the whole suite
     # hostage to one network blip: fastembed catches a failed download and
     # silently falls back to whatever is on disk, so a half-written blob
     # surfaces minutes later as an opaque onnxruntime NO_SUCHFILE from an
@@ -235,11 +233,10 @@ runs:
       run: |
         for attempt in 1 2 3; do
           if uv run --frozen --no-sync --no-build python -c '
-        from app.memory.embeddings import _embed_sync, _rerank_sync
+        from app.memory.embeddings import embed_local_sync
 
-        _embed_sync(["warmup"])
-        _rerank_sync("warmup", ["warmup document"])
-        print("embedding + reranker models ready")
+        embed_local_sync(["warmup"])
+        print("embedding model ready")
         '; then
             exit 0
           fi
@@ -257,13 +254,3 @@ runs:
       with:
         path: ${{ env.MODEL_CACHE_DIR }}
         key: fastembed-${{ runner.os }}-${{ hashFiles('apps/api/app/constants/memory.py', 'uv.lock') }}
-
-    # One shared embedding sidecar for the whole pytest run, started only once
-    # the models are guaranteed on disk (cache hit or prefetch above). Without
-    # it every xdist worker loads ~1.8 GB of ONNX weights itself, serialized
-    # behind a file lock. The workflow owns teardown (embedding-sidecar.sh stop
-    # with if: always()) — composite actions have no post step.
-    - name: Start embedding sidecar
-      if: inputs.services == 'true' && inputs.restore-models == 'true'
-      shell: bash
-      run: bash scripts/ci/embedding-sidecar.sh start

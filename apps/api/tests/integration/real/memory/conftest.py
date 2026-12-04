@@ -1,8 +1,8 @@
 """Fixtures for the memory engine suite — real stores, mocked LLM only.
 
 Postgres, ChromaDB and Redis are the real local docker services from
-apps/api/.env; fastembed embedding/reranker models are real and warmed
-once per worker. The only mocked boundary is the LLM:
+apps/api/.env; the local embedding model is real and warmed once per worker:
+the suite runs self-host's embedder, since CI has no OpenAI key. The only mocked boundary is the LLM:
 app.memory.extraction._invoke_structured (see tests/integration/real/memory/llm.py).
 
 Because the suite's event loop is function-scoped, each test gets its own
@@ -13,16 +13,14 @@ tests.
 
 import asyncio
 from collections.abc import AsyncGenerator, Callable
+from dataclasses import replace
 import fcntl
-import os
 from pathlib import Path
 import tempfile
-import time
 import uuid
 
 import chromadb
 from chromadb.api import AsyncClientAPI
-import httpx
 from langchain_core.messages import BaseMessage
 from pydantic import BaseModel
 import pytest
@@ -30,25 +28,21 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.config.deployment import DeploymentProfile
 from app.config.settings import settings
-from app.constants.memory import (
-    CHROMA_MEMORIES_COLLECTION,
-    CHROMA_MEMORY_EPISODES_COLLECTION,
-    CONSOLIDATION_PENDING_KEY,
-    EMBEDDING_SIDECAR_TIMEOUT_SECONDS,
-    EMBEDDING_SIDECAR_URL_ENV,
-)
+from app.constants.memory import CONSOLIDATION_PENDING_KEY
 from app.db.chroma.chromadb import ChromaClient
 import app.db.postgresql as postgresql_module
 from app.db.redis import redis_cache
 from app.memory import chroma_store, consolidation, management
 import app.memory.embeddings as embeddings_module
-from app.memory.embeddings import _embed_sync, _rerank_sync
+from app.memory.embeddings import embed_local_sync
 import app.memory.extraction as extraction_module
 from tests.integration.real.memory.llm import FakeMemoryLLM
 
 _schema_ready = False
-_chroma_collections_ready = False
+#: Recall's interactive budget in this suite: a cold local model may take seconds to answer.
+_PATIENT_EMBED_SECONDS = 30.0
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -57,26 +51,21 @@ def warm_embedding_models() -> None:
 
     Serialized by a file lock: a concurrent first load has every worker downloading the same HuggingFace snapshot into one shared cache dir at once, and a loser can hand onnxruntime a still-downloading model.onnx (NO_SUCHFILE) — this took out 24 memory tests and the live-server suite sharing the cache. The winner downloads; the rest block and read a complete cache.
     """
-    # With the shared sidecar (CI sets MEMORY_EMBEDDING_SIDECAR_URL), embed/rerank calls go over HTTP instead of loading ~1.8 GB into every xdist worker; warm the sidecar instead of loading locally.
-    sidecar = os.getenv(EMBEDDING_SIDECAR_URL_ENV, "").strip()
-    if sidecar:
-        deadline = time.monotonic() + 120
-        while True:
-            try:
-                r = httpx.get(f"{sidecar}/health", timeout=5.0)
-                if r.status_code == 200:
-                    return
-            except httpx.HTTPError:
-                pass
-            if time.monotonic() > deadline:
-                raise RuntimeError(f"embedding sidecar at {sidecar} not healthy after 120s")
-            time.sleep(1)
-
     lock_path = Path(tempfile.gettempdir()) / "gaia-fastembed-warmup.lock"
     with lock_path.open("w") as lock_file:
         fcntl.flock(lock_file, fcntl.LOCK_EX)
-        _embed_sync(["warmup"])
-        _rerank_sync("warmup", ["warmup document"])
+        embed_local_sync(["warmup"])
+
+
+@pytest.fixture(autouse=True)
+def local_embedding_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Embed with the local model; every other capability of the deployment stays as it is."""
+    profile = replace(settings.deployment, hosted_embeddings=False)
+
+    def _deployment(_self: object) -> DeploymentProfile:
+        return profile
+
+    monkeypatch.setattr(type(settings), "deployment", property(_deployment))
 
 
 @pytest.fixture
@@ -107,14 +96,9 @@ async def chroma(
     monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncGenerator[AsyncClientAPI, None]:
     """Per-test Chroma client patched into ChromaClient; collection cache reset."""
-    global _chroma_collections_ready
     client = await chromadb.AsyncHttpClient(
         host=settings.CHROMADB_HOST, port=settings.CHROMADB_PORT
     )
-    if not _chroma_collections_ready:
-        for name in (CHROMA_MEMORIES_COLLECTION, CHROMA_MEMORY_EPISODES_COLLECTION):
-            await client.get_or_create_collection(name=name, metadata={"hnsw:space": "cosine"})
-        _chroma_collections_ready = True
 
     async def _get_client(*_args: object, **_kwargs: object) -> AsyncClientAPI:
         # Must be async: replaces ChromaClient.get_client which is awaited by callers.
@@ -139,16 +123,13 @@ async def real_redis(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[Redis, N
 
 @pytest.fixture(autouse=True)
 def patient_recall_embeddings(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Give recall's sidecar calls ingestion's 30 s budget, not the 5 s fail-fast one.
+    """Give recall's embeds a long budget, not the 5 s fail-fast one.
 
-    These tests judge what recall finds. Under the fail-fast budget a CI sidecar
-    shared by every xdist worker can queue a query embed past 5 s; recall then
-    drops its vector half, and a paraphrased query finds nothing.
+    These tests judge what recall finds. On a loaded CI worker a query embed can
+    run past 5 s; recall then drops its vector half, and a paraphrase finds nothing.
     """
     monkeypatch.setattr(
-        embeddings_module,
-        "EMBEDDING_SIDECAR_INTERACTIVE_TIMEOUT_SECONDS",
-        EMBEDDING_SIDECAR_TIMEOUT_SECONDS,
+        embeddings_module, "INTERACTIVE_EMBEDDING_TIMEOUT_SECONDS", _PATIENT_EMBED_SECONDS
     )
 
 

@@ -15,14 +15,15 @@ from datetime import UTC, datetime
 import re
 
 from app.constants.memory import (
-    DUPLICATE_SIMILARITY_THRESHOLD,
     RECONCILE_CANDIDATES,
-    RECONCILE_SIMILARITY_THRESHOLD,
+    EmbeddingModel,
     ReconcileOutcome,
 )
 from app.memory import chroma_store, pg_store
+from app.memory.embeddings import active_model
 from app.memory.extraction import SimilarMemory, reconcile_facts
 from app.memory.schemas import ExtractedFact
+from app.models.memory_db_models import MemoryRecord
 
 _WHITESPACE = re.compile(r"\s+")
 
@@ -62,7 +63,7 @@ async def reconcile(
     results: list[ReconciledFact | None] = [None] * len(facts)
     ambiguous: list[tuple[int, list[tuple[str, float]]]] = []
     for index, similar in enumerate(similar_lists):
-        if similar and similar[0][1] >= RECONCILE_SIMILARITY_THRESHOLD:
+        if similar and similar[0][1] >= active_model().reconcile_similarity:
             ambiguous.append((index, similar))
         else:
             results[index] = ReconciledFact(
@@ -77,6 +78,44 @@ async def reconcile(
     return [reconciled for reconciled in results if reconciled is not None]
 
 
+def _live_candidates(
+    fact: ExtractedFact,
+    similar: list[tuple[str, float]],
+    rows: dict[str, MemoryRecord],
+    *,
+    model: EmbeddingModel,
+    now: datetime,
+) -> tuple[list[SimilarMemory], str | None]:
+    """Return the live neighbors a fact reconciles against, and the one it duplicates word for word."""
+    candidates: list[SimilarMemory] = []
+    exact_target: str | None = None
+    normalized_fact = _normalize(fact.content)
+    for memory_id, similarity in similar:
+        row = rows.get(memory_id)
+        if row is None or similarity < model.reconcile_similarity:
+            continue
+        # Chroma metadata can lag Postgres by one flag update, so liveness
+        # is re-checked on the hydrated row (mirrors the read path): a
+        # superseded/forgotten/expired row must never absorb a new fact.
+        if not row.is_latest or row.is_forgotten:
+            continue
+        if row.forget_after is not None and row.forget_after <= now:
+            continue
+        # Byte-identical text at high similarity collapses without the LLM.
+        if (
+            exact_target is None
+            and similarity >= model.duplicate_similarity
+            and _normalize(row.content) == normalized_fact
+        ):
+            exact_target = memory_id
+        candidates.append(
+            SimilarMemory(
+                id=memory_id, content=row.content, age_days=max((now - row.created_at).days, 0)
+            )
+        )
+    return candidates, exact_target
+
+
 async def _reconcile_ambiguous(
     user_id: str,
     facts: list[ExtractedFact],
@@ -84,12 +123,13 @@ async def _reconcile_ambiguous(
     ambiguous: list[tuple[int, list[tuple[str, float]]]],
 ) -> dict[int, ReconciledFact]:
     """Resolve the close-match band: exact-text duplicates cheaply, the rest via one LLM call."""
+    model = active_model()
     candidate_ids = list(
         {
             memory_id
             for _, similar in ambiguous
             for memory_id, similarity in similar
-            if similarity >= RECONCILE_SIMILARITY_THRESHOLD
+            if similarity >= model.reconcile_similarity
         }
     )
     candidate_rows = {
@@ -103,35 +143,9 @@ async def _reconcile_ambiguous(
     allowed_ids_per_pair: list[set[str]] = []
 
     for index, similar in ambiguous:
-        candidates: list[SimilarMemory] = []
-        exact_target: str | None = None
-        normalized_fact = _normalize(facts[index].content)
-        for memory_id, similarity in similar:
-            row = candidate_rows.get(memory_id)
-            if row is None or similarity < RECONCILE_SIMILARITY_THRESHOLD:
-                continue
-            # Chroma metadata can lag Postgres by one flag update, so liveness
-            # is re-checked on the hydrated row (mirrors the read path): a
-            # superseded/forgotten/expired row must never absorb a new fact.
-            if not row.is_latest or row.is_forgotten:
-                continue
-            if row.forget_after is not None and row.forget_after <= now:
-                continue
-            # Byte-identical text at high similarity collapses without the LLM.
-            if (
-                exact_target is None
-                and similarity >= DUPLICATE_SIMILARITY_THRESHOLD
-                and _normalize(row.content) == normalized_fact
-            ):
-                exact_target = memory_id
-            candidates.append(
-                SimilarMemory(
-                    id=memory_id,
-                    content=row.content,
-                    age_days=max((now - row.created_at).days, 0),
-                )
-            )
-
+        candidates, exact_target = _live_candidates(
+            facts[index], similar, candidate_rows, model=model, now=now
+        )
         if exact_target is not None:
             decided[index] = ReconciledFact(
                 fact=facts[index],

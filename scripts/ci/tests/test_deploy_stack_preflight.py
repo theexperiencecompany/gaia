@@ -32,7 +32,7 @@ RENDERED = f"""\
 services:
   gaia-backend:
     image: {NS}/gaia:2612.02.abc
-  embedding-sidecar:
+  voice-agent-worker:
     image: {NS}/gaia:2612.02.abc
   browser-host-fallback:
     image: {NS}/gaia-fortress:2612.02.abc
