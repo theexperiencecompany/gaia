@@ -490,7 +490,7 @@ class TestBulkOperations:
                 "app.services.todos.todo_service.todo_repository.find_by_ids",
                 AsyncMock(return_value=updated),
             ),
-            patch("app.services.todos.todo_service.update_todo_embedding", AsyncMock()),
+            patch("app.services.todos.todo_service.store_todo_embedding", AsyncMock()),
             patch("app.services.todos.todo_service.schedule_user_todos_sync", MagicMock()),
         ):
             result = await TodoService.bulk_update_todos(request, USER_ID)

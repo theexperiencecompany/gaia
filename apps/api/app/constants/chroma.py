@@ -15,8 +15,6 @@ production naming, so unset envs reproduce the historical names byte for byte.
 from enum import StrEnum
 import os
 
-from app.constants.cache import ONE_HOUR_TTL
-
 
 class ChromaProviderKey(StrEnum):
     """Lazy-loader registry keys of the Chroma clients and the embeddings they index with."""
@@ -28,16 +26,6 @@ class ChromaProviderKey(StrEnum):
 
 
 CHROMA_COLLECTION_SUFFIX = os.getenv("GAIA_CHROMA_COLLECTION_SUFFIX", "")
-
-# Vector collections not owned by the memory engine (app/constants/memory.py)
-# or the files feature (app/constants/files.py).
-CHROMA_NOTES_COLLECTION = "notes" + CHROMA_COLLECTION_SUFFIX
-CHROMA_CANVAS_COLLECTION = "gaia_canvas" + CHROMA_COLLECTION_SUFFIX
-
-# The gaia_knowledge corpus snapshot is reloaded after this long. In-process
-# writes drop the snapshot directly; a re-populate from the offline script is a
-# separate process and is picked up within this TTL, the cross-process bound.
-GAIA_KNOWLEDGE_SNAPSHOT_TTL_SECONDS = ONE_HOUR_TTL
 
 # The embeddings of the collections still in ChromaDB, when a Google key is configured.
 GEMINI_EMBEDDING_MODEL = "models/gemini-embedding-001"

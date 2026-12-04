@@ -8,12 +8,7 @@ from langchain_chroma import Chroma
 from langchain_core.embeddings import Embeddings
 
 from app.config.settings import settings
-from app.constants.chroma import (
-    CHROMA_CANVAS_COLLECTION,
-    CHROMA_NOTES_COLLECTION,
-    ChromaProviderKey,
-)
-from app.constants.files import CHROMA_DOCUMENTS_COLLECTION
+from app.constants.chroma import ChromaProviderKey
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.db.chroma.noop_telemetry import NOOP_PRODUCT_TELEMETRY_IMPL
@@ -160,19 +155,6 @@ async def init_chromadb_client() -> AsyncClientAPI:
         }
     )
     log.info(f"{LogTag.CHROMA} Connected to ChromaDB at", host=host, port=port)
-
-    # Named via the constants so GAIA_CHROMA_COLLECTION_SUFFIX applies here too.
-    # get_or_create, not list-then-create: concurrent xdist workers can both
-    # bootstrap the same Chroma and the second create would fail as "exists".
-    for collection_name in (
-        CHROMA_NOTES_COLLECTION,
-        CHROMA_DOCUMENTS_COLLECTION,
-        CHROMA_CANVAS_COLLECTION,
-    ):
-        await client.get_or_create_collection(
-            name=collection_name, metadata={"hnsw:space": "cosine"}
-        )
-        log.debug(f"{LogTag.CHROMA} Collection ready", collection_name=collection_name)
 
     return client
 

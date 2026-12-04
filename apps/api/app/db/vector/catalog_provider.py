@@ -4,6 +4,7 @@ from app.agents.tools.core.registry import get_tool_registry
 from app.constants.catalog import CATALOG_STORE_PROVIDER
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider
 from app.db.vector.catalog_store import CatalogStore
+from app.db.vector.knowledge_catalog import seed_knowledge_catalog
 from app.db.vector.tool_catalog import seed_tool_catalog
 from app.db.vector.trigger_catalog import seed_trigger_catalog
 
@@ -17,8 +18,9 @@ from app.db.vector.trigger_catalog import seed_trigger_catalog
     auto_initialize=True,
 )
 async def initialize_catalog_store() -> CatalogStore:
-    """Create the catalog store and sync the builtin tools, subagent pointers and triggers into it."""
+    """Create the catalog store and sync the builtin tools, subagent pointers, triggers and knowledge base into it."""
     store = CatalogStore()
     await seed_tool_catalog(store, await get_tool_registry())
     await seed_trigger_catalog(store)
+    await seed_knowledge_catalog(store)
     return store

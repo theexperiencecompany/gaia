@@ -290,9 +290,6 @@ def mock_vector_utils():
         patch(
             "app.services.todos.todo_service.store_todo_embedding", new_callable=AsyncMock
         ) as m_store,
-        patch(
-            "app.services.todos.todo_service.update_todo_embedding", new_callable=AsyncMock
-        ) as m_update,
         patch("app.services.todos.todo_service.delete_todo_embedding", new_callable=AsyncMock),
         patch("app.services.todos.todo_service.vector_search", new_callable=AsyncMock) as m_vsearch,
         patch(
@@ -303,7 +300,6 @@ def mock_vector_utils():
             "vector_search": m_vsearch,
             "hybrid_search": m_hybrid,
             "store_embedding": m_store,
-            "update_embedding": m_update,
         }
 
 
@@ -398,9 +394,7 @@ class TestCreateTodo:
         mock_todo_repo.create = AsyncMock(return_value=created)
         await TodoService.create_todo(TodoModel(title="Buy milk"), FAKE_USER_ID)
         mock_workflow_queue.queue_todo_workflow_generation.assert_not_called()
-        mock_vector_utils["store_embedding"].assert_awaited_once_with(
-            created.id, created, FAKE_USER_ID
-        )
+        mock_vector_utils["store_embedding"].assert_awaited_once_with(created)
 
     async def test_a_classic_todo_can_be_created_already_linked(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, mock_workflow_queue
@@ -1080,9 +1074,7 @@ class TestUpdateTodo:
         assert result.title == "new"
         update = mock_todo_repo.update.call_args.kwargs["update"]
         assert update.title == "new"
-        mock_vector_utils["update_embedding"].assert_awaited_once_with(
-            FAKE_TODO_ID, updated, FAKE_USER_ID
-        )
+        mock_vector_utils["store_embedding"].assert_awaited_once_with(updated)
 
     async def test_captures_todo_updated(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
@@ -1664,11 +1656,8 @@ class TestBulkOps:
         result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
         assert result.total == 2
         mock_todo_repo.bulk_update.assert_awaited_once()
-        # Every modified todo is re-indexed under its own id and owner.
-        assert mock_vector_utils["update_embedding"].await_args_list == [
-            call("a", doc_a, FAKE_USER_ID),
-            call("b", doc_b, FAKE_USER_ID),
-        ]
+        # Every modified todo is re-indexed.
+        assert mock_vector_utils["store_embedding"].await_args_list == [call(doc_a), call(doc_b)]
 
     async def test_a_bulk_move_to_a_project_the_user_lacks_writes_nothing(
         self, mock_todo_repo, mock_project_repo

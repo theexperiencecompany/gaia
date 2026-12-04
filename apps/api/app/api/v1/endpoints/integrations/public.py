@@ -9,10 +9,10 @@ from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.config.oauth_config import all_integrations
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
-from app.db.chroma.public_integrations_store import search_public_integrations
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.workflows import workflow_repository
+from app.db.vector.public_integration_store import search_public_integrations
 from app.helpers.integration_helpers import (
     format_public_integration_response,
     parse_integration_slug,

@@ -51,7 +51,7 @@ from app.config.settings import settings
 from app.constants.catalog import SUBAGENTS_NAMESPACE
 from app.constants.execute import RETURNS_INLINE_MAX_CHARS
 from app.constants.log_tags import LogTag
-from app.db.chroma.public_integrations_store import search_public_integrations
+from app.db.vector.public_integration_store import search_public_integrations
 from app.helpers.namespace_utils import derive_integration_namespace
 from app.models.agent_models import AgentConfigurable, agent_configurable, get_user_id
 from app.models.chat_models import ConversationSource

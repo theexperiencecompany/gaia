@@ -1,10 +1,19 @@
 """The discovery catalog: the tool and trigger documents agents search semantically."""
 
+from pathlib import Path
+
 CATALOG_STORE_PROVIDER = "catalog_store"
 
 # The catalog's namespaces that are not an integration's tool space.
 SUBAGENTS_NAMESPACE = "subagents"
 TRIGGERS_NAMESPACE = "workflow_triggers"
+KNOWLEDGE_NAMESPACE = "gaia_knowledge"
+
+# GAIA's own knowledge base: the docs page the API image ships, chunked by heading.
+# The repo root in a checkout and /app in the image.
+GAIA_KNOWLEDGE_PATH = Path(__file__).resolve().parents[4] / "docs" / "GAIA.md"
+# A heading section shorter than this carries no answer by itself and is not indexed.
+KNOWLEDGE_MIN_SECTION_CHARS = 50
 
 # Documents embedded and written per request: the ~1.6k-tool catalog lands in a handful of
 # commits, so a failure part-way keeps what was written and the next boot resumes the diff.

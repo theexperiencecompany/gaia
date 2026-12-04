@@ -52,6 +52,7 @@
         "^production",
         "python",
         "{workspaceRoot}/.dockerignore",
+        "{workspaceRoot}/docs/GAIA.md",
         {
           "externalDependencies": []
         }

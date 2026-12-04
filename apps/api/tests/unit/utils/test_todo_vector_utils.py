@@ -6,7 +6,6 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from bson import ObjectId
-from langchain_core.documents import Document
 import pytest
 
 from app.models.todo_models import Priority, TodoDocument, TodoResponse
@@ -17,7 +16,6 @@ from app.utils.todo_vector_utils import (
     hybrid_search_todos,
     semantic_search_todos,
     store_todo_embedding,
-    update_todo_embedding,
 )
 
 # ---------------------------------------------------------------------------
@@ -164,215 +162,57 @@ class TestCreateTodoContentForEmbedding:
 
 
 # ===========================================================================
-# store_todo_embedding
+# store_todo_embedding / delete_todo_embedding
 # ===========================================================================
+
+MODULE = "app.utils.todo_vector_utils"
 
 
 class TestStoreTodoEmbedding:
-    """Async tests — ChromaDB and log are mocked."""
-
-    @pytest.fixture(autouse=True)
-    def _patch_chroma_and_log(self) -> Generator[None, None, None]:
-        self.mock_collection = MagicMock()
-        self.mock_collection.add_texts = MagicMock()
-
-        patcher_chroma = patch(
-            "app.utils.todo_vector_utils.ChromaClient.get_langchain_client",
-            new_callable=AsyncMock,
-            return_value=self.mock_collection,
-        )
-        patcher_log = patch("app.utils.todo_vector_utils.log", new_callable=MagicMock)
-        self.mock_chroma = patcher_chroma.start()
-        self.mock_log = patcher_log.start()
-        yield
-        patcher_chroma.stop()
-        patcher_log.stop()
-
-    async def test_success_returns_true(self) -> None:
-        todo = _make_todo_data()
-        result = await store_todo_embedding(TODO_ID, todo, USER_ID)
-        assert result is True
-        self.mock_collection.add_texts.assert_called_once()
-        call_kwargs = self.mock_collection.add_texts.call_args
-        assert call_kwargs[1]["ids"] == [TODO_ID]
-        # The embedded text is the todo's own searchable rendering.
-        assert call_kwargs[1]["texts"] == [create_todo_content_for_embedding(todo)]
-
-    async def test_exception_returns_false(self) -> None:
-        self.mock_chroma.side_effect = RuntimeError("ChromaDB unavailable")
-        result = await store_todo_embedding(TODO_ID, _make_todo_data(), USER_ID)
-        assert result is False
-
-    async def test_datetime_fields_converted_to_iso(self) -> None:
-        todo = _make_todo_data(created_at=NOW, updated_at=NOW, due_date=NOW)
-        await store_todo_embedding(TODO_ID, todo, USER_ID)
-
-        call_args = self.mock_collection.add_texts.call_args
-        metadata = call_args[1]["metadatas"][0]
-        assert metadata["created_at"] == NOW.isoformat()
-        assert metadata["updated_at"] == NOW.isoformat()
-        assert metadata["due_date"] == NOW.isoformat()
-
-    async def test_unstamped_timestamps_are_empty_strings(self) -> None:
-        todo = _make_todo_data(created_at=None, updated_at=None)
-        await store_todo_embedding(TODO_ID, todo, USER_ID)
-
-        metadata = self.mock_collection.add_texts.call_args[1]["metadatas"][0]
-        assert metadata["created_at"] == ""
-        assert metadata["updated_at"] == ""
-        assert metadata["priority"] == "high"
-
-    async def test_boolean_int_fields_converted_to_lowercase_strings(self) -> None:
-        todo = _make_todo_data(completed=True, due_date=NOW)
-        await store_todo_embedding(TODO_ID, todo, USER_ID)
-
-        metadata = self.mock_collection.add_texts.call_args[1]["metadatas"][0]
-        assert metadata["completed"] == "true"
-        assert metadata["has_due_date"] == "true"
-
-        # False case
-        todo2 = _make_todo_data(completed=False, due_date=None)
-        await store_todo_embedding(TODO_ID, todo2, USER_ID)
-        metadata2 = self.mock_collection.add_texts.call_args[1]["metadatas"][0]
-        assert metadata2["completed"] == "false"
-        assert metadata2["has_due_date"] == "false"
-
-    async def test_optional_fields_missing_not_in_metadata(self) -> None:
-        todo = _make_todo_data(project_id=None, labels=[], due_date=None)
-        await store_todo_embedding(TODO_ID, todo, USER_ID)
-
-        metadata = self.mock_collection.add_texts.call_args[1]["metadatas"][0]
-        assert "project_id" not in metadata
-        assert "labels" not in metadata
-        assert "due_date" not in metadata
-
-    async def test_optional_fields_present_in_metadata(self) -> None:
-        todo = _make_todo_data(
-            project_id="proj_42",
-            labels=["work", "urgent"],
-            due_date=NOW,
-        )
-        await store_todo_embedding(TODO_ID, todo, USER_ID)
-
-        metadata = self.mock_collection.add_texts.call_args[1]["metadatas"][0]
-        assert metadata["project_id"] == "proj_42"
-        assert metadata["labels"] == "work, urgent"
-        assert "due_date" in metadata
-
-    async def test_labels_count_and_subtasks_count(self) -> None:
-        todo = _make_todo_data(
-            labels=["a", "b", "c"],
-            subtasks=[{"title": "x"}, {"title": "y"}],
-        )
-        await store_todo_embedding(TODO_ID, todo, USER_ID)
-
-        metadata = self.mock_collection.add_texts.call_args[1]["metadatas"][0]
-        assert metadata["labels_count"] == "3"
-        assert metadata["subtasks_count"] == "2"
-
-    async def test_user_id_and_todo_id_in_metadata(self) -> None:
-        await store_todo_embedding(TODO_ID, _make_todo_data(), USER_ID)
-
-        metadata = self.mock_collection.add_texts.call_args[1]["metadatas"][0]
-        assert metadata["user_id"] == USER_ID
-        assert metadata["todo_id"] == TODO_ID
-        assert metadata["title"] == "Buy groceries"
-
-    async def test_due_date_stored_as_iso(self) -> None:
-        todo = _make_todo_data(due_date=datetime(2026, 3, 20, tzinfo=UTC))
-        await store_todo_embedding(TODO_ID, todo, USER_ID)
-
-        metadata = self.mock_collection.add_texts.call_args[1]["metadatas"][0]
-        assert metadata["due_date"] == "2026-03-20T00:00:00+00:00"
-
-
-# ===========================================================================
-# update_todo_embedding
-# ===========================================================================
-
-
-class TestUpdateTodoEmbedding:
-    async def test_calls_delete_then_store_returns_true(self) -> None:
+    async def test_embeds_the_todo_text_and_upserts_its_row(self) -> None:
+        todo = _make_todo_data(id=TODO_ID)
         with (
-            patch(
-                "app.utils.todo_vector_utils.delete_todo_embedding",
-                new_callable=AsyncMock,
-                return_value=True,
-            ) as mock_delete,
-            patch(
-                "app.utils.todo_vector_utils.store_todo_embedding",
-                new_callable=AsyncMock,
-                return_value=True,
-            ) as mock_store,
+            patch(f"{MODULE}.embed_batch", AsyncMock(return_value=[[0.1, 0.2]])) as embed,
+            patch(f"{MODULE}.upsert_todo_embeddings", AsyncMock()) as upsert,
         ):
-            todo = _make_todo_data()
-            result = await update_todo_embedding(TODO_ID, todo, USER_ID)
-            assert result is True
-            mock_delete.assert_awaited_once_with(TODO_ID)
-            mock_store.assert_awaited_once_with(TODO_ID, todo, USER_ID)
+            assert await store_todo_embedding(todo) is True
 
-    async def test_returns_false_when_store_fails(self) -> None:
+        embed.assert_awaited_once_with([create_todo_content_for_embedding(todo)])
+        upsert.assert_awaited_once_with([todo], [[0.1, 0.2]])
+
+    async def test_embed_failure_returns_false_and_writes_nothing(self) -> None:
         with (
-            patch(
-                "app.utils.todo_vector_utils.delete_todo_embedding",
-                new_callable=AsyncMock,
-                return_value=True,
-            ),
-            patch(
-                "app.utils.todo_vector_utils.store_todo_embedding",
-                new_callable=AsyncMock,
-                return_value=False,
-            ),
+            patch(f"{MODULE}.embed_batch", AsyncMock(side_effect=RuntimeError("embed down"))),
+            patch(f"{MODULE}.upsert_todo_embeddings", AsyncMock()) as upsert,
         ):
-            result = await update_todo_embedding(TODO_ID, _make_todo_data(), USER_ID)
-            assert result is False
+            assert await store_todo_embedding(_make_todo_data(id=TODO_ID)) is False
 
-    async def test_returns_false_on_exception(self) -> None:
+        upsert.assert_not_awaited()
+
+    async def test_database_failure_returns_false(self) -> None:
         with (
-            patch(
-                "app.utils.todo_vector_utils.delete_todo_embedding",
-                new_callable=AsyncMock,
-                side_effect=RuntimeError("boom"),
-            ),
-            patch("app.utils.todo_vector_utils.log", new_callable=MagicMock),
+            patch(f"{MODULE}.embed_batch", AsyncMock(return_value=[[0.1]])),
+            patch(f"{MODULE}.upsert_todo_embeddings", AsyncMock(side_effect=RuntimeError("pg"))),
         ):
-            result = await update_todo_embedding(TODO_ID, _make_todo_data(), USER_ID)
-            assert result is False
-
-
-# ===========================================================================
-# delete_todo_embedding
-# ===========================================================================
+            assert await store_todo_embedding(_make_todo_data(id=TODO_ID)) is False
 
 
 class TestDeleteTodoEmbedding:
     async def test_success_returns_true(self) -> None:
-        mock_collection = MagicMock()
-        mock_collection.delete = MagicMock()
+        session = MagicMock()
+        session.execute = AsyncMock()
+        session.commit = AsyncMock()
+        context = MagicMock()
+        context.__aenter__ = AsyncMock(return_value=session)
+        context.__aexit__ = AsyncMock(return_value=False)
+        with patch(f"{MODULE}.get_db_session", return_value=context):
+            assert await delete_todo_embedding(TODO_ID) is True
 
-        with (
-            patch(
-                "app.utils.todo_vector_utils.ChromaClient.get_langchain_client",
-                new_callable=AsyncMock,
-                return_value=mock_collection,
-            ),
-            patch("app.utils.todo_vector_utils.log", new_callable=MagicMock),
-        ):
-            result = await delete_todo_embedding(TODO_ID)
-            assert result is True
-            mock_collection.delete.assert_called_once_with(ids=[TODO_ID])
+        session.commit.assert_awaited_once()
 
-    async def test_exception_returns_false(self) -> None:
-        with (
-            patch(
-                "app.utils.todo_vector_utils.ChromaClient.get_langchain_client",
-                new_callable=AsyncMock,
-                side_effect=RuntimeError("fail"),
-            ),
-            patch("app.utils.todo_vector_utils.log", new_callable=MagicMock),
-        ):
-            result = await delete_todo_embedding(TODO_ID)
-            assert result is False
+    async def test_database_failure_returns_false(self) -> None:
+        with patch(f"{MODULE}.get_db_session", side_effect=RuntimeError("pg down")):
+            assert await delete_todo_embedding(TODO_ID) is False
 
 
 # ===========================================================================
@@ -383,22 +223,14 @@ class TestDeleteTodoEmbedding:
 class TestSemanticSearchTodos:
     @pytest.fixture(autouse=True)
     def _patch_deps(self) -> Generator[None, None, None]:
-        self.mock_collection = MagicMock()
-        patcher_chroma = patch(
-            "app.utils.todo_vector_utils.ChromaClient.get_langchain_client",
-            new_callable=AsyncMock,
-            return_value=self.mock_collection,
-        )
-        patcher_log = patch("app.utils.todo_vector_utils.log", new_callable=MagicMock)
-        patcher_repo = patch("app.utils.todo_vector_utils.todo_repository", new_callable=MagicMock)
-        self.mock_chroma = patcher_chroma.start()
-        self.mock_log = patcher_log.start()
-        self.mock_repo = patcher_repo.start()
-        self.mock_repo.get = AsyncMock(return_value=None)
-        yield
-        patcher_chroma.stop()
-        patcher_log.stop()
-        patcher_repo.stop()
+        with (
+            patch(f"{MODULE}._nearest_todo_ids", new_callable=AsyncMock) as nearest,
+            patch(f"{MODULE}.todo_repository", new_callable=MagicMock) as repo,
+        ):
+            self.nearest = nearest
+            self.mock_repo = repo
+            repo.get = AsyncMock(return_value=None)
+            yield
 
     def _todo_doc(self, todo_id: str, **overrides: object) -> TodoDocument:
         return TodoDocument.model_validate(
@@ -414,139 +246,42 @@ class TestSemanticSearchTodos:
             }
         )
 
-    def _make_search_result(self, todo_id: str, score: float = 0.9) -> tuple:
-        """Create a (Document, score) tuple as ChromaDB returns it."""
-        return (Document(page_content="", metadata={"todo_id": todo_id}), score)
+    async def test_returns_the_matched_todos_in_rank_order(self) -> None:
+        first, second = str(ObjectId()), str(ObjectId())
+        self.nearest.return_value = [first, second]
+        docs = {
+            first: self._todo_doc(first, title="First"),
+            second: self._todo_doc(second, title="Second"),
+        }
+        self.mock_repo.get = AsyncMock(side_effect=lambda todo_id, user_id: docs[todo_id])
 
-    async def test_results_found_returns_todo_response_list(self) -> None:
-        oid = ObjectId()
-        self.mock_collection.similarity_search_with_score.return_value = [
-            self._make_search_result(str(oid), 0.95),
-        ]
-        self.mock_repo.get = AsyncMock(
-            return_value=self._todo_doc(str(oid), title="Matched todo", priority="high")
-        )
-
-        results = await semantic_search_todos("groceries", USER_ID)
-        assert len(results) == 1
-        assert isinstance(results[0], TodoResponse)
-        assert results[0].title == "Matched todo"
-
-    async def test_no_results_returns_empty_list(self) -> None:
-        self.mock_collection.similarity_search_with_score.return_value = []
-        results = await semantic_search_todos("nonexistent", USER_ID)
-        assert results == []
-
-    async def test_no_metadata_todo_id_skipped(self) -> None:
-        """Document without todo_id in metadata should be skipped."""
-        doc_no_id = MagicMock()
-        doc_no_id.metadata = {"user_id": USER_ID}  # no todo_id key
-        self.mock_collection.similarity_search_with_score.return_value = [
-            (doc_no_id, 0.8),
-        ]
         results = await semantic_search_todos("query", USER_ID)
-        assert results == []
 
-    async def test_mongodb_returns_none_for_id_skipped(self) -> None:
-        oid = ObjectId()
-        self.mock_collection.similarity_search_with_score.return_value = [
-            self._make_search_result(str(oid), 0.9),
-        ]
+        assert [r.title for r in results] == ["First", "Second"]
+        assert all(isinstance(r, TodoResponse) for r in results)
+
+    async def test_no_matches_returns_empty_list(self) -> None:
+        self.nearest.return_value = []
+        assert await semantic_search_todos("nonexistent", USER_ID) == []
+
+    async def test_a_match_missing_from_mongo_is_skipped(self) -> None:
+        self.nearest.return_value = [str(ObjectId())]
         self.mock_repo.get = AsyncMock(return_value=None)
+        assert await semantic_search_todos("query", USER_ID) == []
 
-        results = await semantic_search_todos("query", USER_ID)
-        assert results == []
+    async def test_user_filters_and_top_k_reach_the_vector_query(self) -> None:
+        self.nearest.return_value = []
+        filters = TodoSearchFilters(completed=False, priority="high", project_id="proj_1")
 
-    async def test_filter_completed_applied(self) -> None:
-        self.mock_collection.similarity_search_with_score.return_value = []
-        await semantic_search_todos("q", USER_ID, filters=TodoSearchFilters(completed=True))
+        await semantic_search_todos("query", USER_ID, top_k=7, filters=filters)
 
-        call_kwargs = self.mock_collection.similarity_search_with_score.call_args[1]
-        assert call_kwargs["filter"]["completed"] == "true"
+        self.nearest.assert_awaited_once_with("query", USER_ID, 7, filters)
 
-    async def test_filter_completed_false_applied(self) -> None:
-        self.mock_collection.similarity_search_with_score.return_value = []
-        await semantic_search_todos("q", USER_ID, filters=TodoSearchFilters(completed=False))
+    async def test_a_search_failure_raises_instead_of_falling_back(self) -> None:
+        self.nearest.side_effect = RuntimeError("embed down")
 
-        call_kwargs = self.mock_collection.similarity_search_with_score.call_args[1]
-        assert call_kwargs["filter"]["completed"] == "false"
-
-    async def test_filter_priority_applied(self) -> None:
-        self.mock_collection.similarity_search_with_score.return_value = []
-        await semantic_search_todos("q", USER_ID, filters=TodoSearchFilters(priority="high"))
-
-        call_kwargs = self.mock_collection.similarity_search_with_score.call_args[1]
-        assert call_kwargs["filter"]["priority"] == "high"
-
-    async def test_filter_priority_none_excluded(self) -> None:
-        self.mock_collection.similarity_search_with_score.return_value = []
-        await semantic_search_todos("q", USER_ID, filters=TodoSearchFilters(priority="none"))
-
-        call_kwargs = self.mock_collection.similarity_search_with_score.call_args[1]
-        assert "priority" not in call_kwargs["filter"]
-
-    async def test_filter_project_id_applied(self) -> None:
-        self.mock_collection.similarity_search_with_score.return_value = []
-        await semantic_search_todos("q", USER_ID, filters=TodoSearchFilters(project_id="proj_42"))
-
-        call_kwargs = self.mock_collection.similarity_search_with_score.call_args[1]
-        assert call_kwargs["filter"]["project_id"] == "proj_42"
-
-    async def test_user_id_always_in_filter(self) -> None:
-        self.mock_collection.similarity_search_with_score.return_value = []
-        await semantic_search_todos("q", USER_ID)
-
-        call_kwargs = self.mock_collection.similarity_search_with_score.call_args[1]
-        assert call_kwargs["filter"]["user_id"] == USER_ID
-
-    async def test_top_k_passed_through(self) -> None:
-        self.mock_collection.similarity_search_with_score.return_value = []
-        await semantic_search_todos("q", USER_ID, top_k=5)
-
-        call_kwargs = self.mock_collection.similarity_search_with_score.call_args[1]
-        assert call_kwargs["k"] == 5
-
-    async def test_exception_with_traditional_search_falls_back(self) -> None:
-        self.mock_chroma.side_effect = RuntimeError("vector db down")
-        fallback_todo = _make_todo_response(title="Fallback result")
-
-        with patch(
-            "app.services.todos.todo_service.search_todos",
-            new_callable=AsyncMock,
-            return_value=[fallback_todo],
-        ) as mock_search:
-            results = await semantic_search_todos("q", USER_ID, include_traditional_search=True)
-            assert len(results) == 1
-            assert results[0].title == "Fallback result"
-            mock_search.assert_awaited_once_with("q", USER_ID)
-
-    async def test_exception_without_traditional_search_returns_empty(self) -> None:
-        self.mock_chroma.side_effect = RuntimeError("vector db down")
-
-        results = await semantic_search_todos("q", USER_ID, include_traditional_search=False)
-        assert results == []
-
-    async def test_multiple_results_preserve_order(self) -> None:
-        oid1 = ObjectId()
-        oid2 = ObjectId()
-        self.mock_collection.similarity_search_with_score.return_value = [
-            self._make_search_result(str(oid1), 0.95),
-            self._make_search_result(str(oid2), 0.80),
-        ]
-
-        async def _get(todo_id: str, *, user_id: str) -> TodoDocument | None:
-            if todo_id == str(oid1):
-                return self._todo_doc(str(oid1), title="First", priority="high")
-            if todo_id == str(oid2):
-                return self._todo_doc(str(oid2), title="Second", priority="low")
-            return None
-
-        self.mock_repo.get = AsyncMock(side_effect=_get)
-
-        results = await semantic_search_todos("query", USER_ID)
-        assert len(results) == 2
-        assert results[0].title == "First"
-        assert results[1].title == "Second"
+        with pytest.raises(RuntimeError, match="embed down"):
+            await semantic_search_todos("query", USER_ID)
 
 
 # ===========================================================================
@@ -662,25 +397,37 @@ class TestHybridSearchTodos:
             results = await hybrid_search_todos("query", USER_ID)
             assert results[0].id == "sem"
 
-    async def test_exception_falls_back_to_semantic_only(self) -> None:
-        sem_todo = _make_todo_response(id="sem_1", title="Fallback")
-
+    async def test_a_failing_traditional_search_raises(self) -> None:
         with (
             patch(
                 "app.utils.todo_vector_utils.semantic_search_todos",
                 new_callable=AsyncMock,
-                return_value=[sem_todo],
+                return_value=[_make_todo_response(id="sem_1")],
             ),
             patch(
                 "app.services.todos.todo_service.search_todos",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("search service down"),
             ),
+            pytest.raises(RuntimeError, match="search service down"),
         ):
-            results = await hybrid_search_todos("query", USER_ID)
-            # The exception in search_todos is caught by the outer try/except,
-            # which falls back to semantic_search_todos
-            assert len(results) >= 1
+            await hybrid_search_todos("query", USER_ID)
+
+    async def test_a_failing_semantic_search_raises(self) -> None:
+        with (
+            patch(
+                "app.utils.todo_vector_utils.semantic_search_todos",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("embed down"),
+            ),
+            patch(
+                "app.services.todos.todo_service.search_todos",
+                new_callable=AsyncMock,
+                return_value=[],
+            ),
+            pytest.raises(RuntimeError, match="embed down"),
+        ):
+            await hybrid_search_todos("query", USER_ID)
 
     async def test_filters_applied_to_traditional_results(self) -> None:
         completed_todo = _make_todo_response(
@@ -770,24 +517,6 @@ class TestHybridSearchTodos:
         ):
             results = await hybrid_search_todos("query", USER_ID, top_k=3)
             assert len(results) <= 3
-
-    async def test_semantic_search_called_without_traditional_fallback(self) -> None:
-        """hybrid_search passes include_traditional_search=False to semantic_search."""
-        with (
-            patch(
-                "app.utils.todo_vector_utils.semantic_search_todos",
-                new_callable=AsyncMock,
-                return_value=[],
-            ) as mock_sem,
-            patch(
-                "app.services.todos.todo_service.search_todos",
-                new_callable=AsyncMock,
-                return_value=[],
-            ),
-        ):
-            await hybrid_search_todos("query", USER_ID)
-            call_kwargs = mock_sem.call_args[1]
-            assert call_kwargs["include_traditional_search"] is False
 
     async def test_empty_results_from_both_returns_empty(self) -> None:
         with (

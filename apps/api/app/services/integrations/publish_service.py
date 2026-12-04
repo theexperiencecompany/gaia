@@ -2,12 +2,12 @@
 
 from app.constants.log_tags import LogTag
 from app.constants.public_pages import PublicPageDomain
-from app.db.chroma.public_integrations_store import (
+from app.db.repositories.integrations import integration_repository
+from app.db.repositories.user_integrations import user_integration_repository
+from app.db.vector.public_integration_store import (
     index_public_integration,
     remove_public_integration,
 )
-from app.db.repositories.integrations import integration_repository
-from app.db.repositories.user_integrations import user_integration_repository
 from app.services.integrations.integration_content_fallback import build_fallback_content
 from app.services.integrations.integration_inference_service import (
     infer_integration_category,
@@ -53,7 +53,7 @@ async def publish_custom_integration(
     tools = integration.tools
     if not tools:
         raise PublishError("Integration must be connected with tools before publishing")
-    # The validator and the Chroma index still read the dumped shape.
+    # The validator and the vector index still read the dumped shape.
     tool_dicts = [t.model_dump() for t in tools]
 
     server_url = integration.mcp_config.server_url if integration.mcp_config else ""

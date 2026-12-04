@@ -77,7 +77,6 @@ from app.utils.todo_vector_utils import (
     hybrid_search_todos as vector_hybrid_search,
     semantic_search_todos as vector_search,
     store_todo_embedding,
-    update_todo_embedding,
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import (
@@ -556,7 +555,7 @@ class TodoService:
 
         # Index for search
         try:
-            await store_todo_embedding(created.id, created, user_id)
+            await store_todo_embedding(created)
         except Exception as e:
             log.warning("todo.index_failed", error=str(e))
 
@@ -661,7 +660,7 @@ class TodoService:
             raise TodoNotFoundError(todo_id)
 
         try:
-            await update_todo_embedding(todo_id, updated, user_id)
+            await store_todo_embedding(updated)
         except Exception as e:
             log.warning("todo.index_update_failed", todo_id=todo_id, error=str(e))
 
@@ -711,7 +710,7 @@ class TodoService:
             await teardown_subscriptions(todo_id, user_id, reason="deleted")
 
         # Tracked-todo canvas/log content lives on the doc, so it disappears with
-        # the delete below — only the ChromaDB canvas embedding needs cleanup.
+        # the delete below — only the canvas vector needs cleanup.
         if doc.vfs_path:
             try:
                 await delete_canvas_embedding(todo_id)
@@ -782,7 +781,7 @@ class TodoService:
             try:
                 updated_todos = await todo_repository.find_by_ids(user_id, request.todo_ids)
                 await asyncio.gather(
-                    *(update_todo_embedding(t.id, t, user_id) for t in updated_todos),
+                    *(store_todo_embedding(t) for t in updated_todos),
                     return_exceptions=True,
                 )
             except Exception as e:
@@ -885,7 +884,6 @@ class TodoService:
                 user_id=user_id,
                 top_k=params.per_page * params.page,
                 filters=filters,
-                include_traditional_search=False,
             )
         else:  # HYBRID
             results = await vector_hybrid_search(
