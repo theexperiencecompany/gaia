@@ -50,6 +50,7 @@ from app.services.browser.native.store import (
     PendingHandoff,
     load_record,
     save_record,
+    take_record,
     user_records,
 )
 from app.services.browser.session import BrowserHostSession, chrome_host_url
@@ -977,7 +978,7 @@ async def test_the_pause_is_saved_before_the_record_is_taken(
     browser = await _open()
     await update_record("c1", _waiting)
     paused_when_taken: list[int] = []
-    take = live.take_record
+    take = take_record
 
     async def taking(conversation_id: str) -> NativeBrowserRecord | None:
         paused_when_taken.append(await fake_redis.exists(f"{BROWSER_NATIVE_PAUSED_PREFIX}c1"))
@@ -1030,7 +1031,7 @@ async def test_a_redis_error_in_a_lease_beat_is_tried_again_at_the_next(
 ) -> None:
     """B10: one Redis timeout ended the renewer, the lease ran out, and the host dropped the page."""
     browser = await _open()
-    load = live.load_record
+    load = load_record
     blips = [RedisTimeoutError("blip")]
 
     async def flaky(conversation_id: str) -> NativeBrowserRecord | None:
