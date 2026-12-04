@@ -1,8 +1,8 @@
 """Does tool and trigger retrieval rank as well on pgvector as it did on ChromaDB?
 
 The gate for moving the discovery catalog from Chroma (Gemini embeddings on Cloud) to Postgres
-(the deployment's active embedder). Both arms search the same documents: the corpus is read out
-of the live Chroma collections, and the new arm re-embeds it under active_model() into scratch
+(the same embedder, so only the store changes). Both arms search the same documents: the corpus is read out
+of the live Chroma collections, and the new arm re-embeds it with the catalog's embedder into scratch
 namespaces of catalog_embeddings, removed again at the end. Each labelled query in
 data/catalog-retrieval/queries.yaml runs against both; the report gives hit-rate at 1 and k, MRR
 and the top-k overlap of the two arms, and the exit code is 1 when the new arm's hit-rate at k
@@ -44,8 +44,7 @@ from app.constants.chroma import CHROMA_COLLECTION_SUFFIX, ChromaProviderKey
 from app.core.lazy_loader import providers
 from app.db.chroma.chromadb import ChromaClient, init_chroma
 from app.db.postgresql import init_postgresql_engine
-from app.db.vector.catalog_store import CatalogStore
-from app.embeddings.engine import active_model
+from app.db.vector.catalog_store import CatalogStore, catalog_embedder
 
 QUERIES_PATH: Final = Path(__file__).parent / "data" / "catalog-retrieval" / "queries.yaml"
 SCRATCH_PREFIX: Final = "eval-"
@@ -209,12 +208,12 @@ def _row(label: str, scored: Sequence[Scored], k: int) -> str:
     )
 
 
-def report(scored: Sequence[Scored], k: int) -> dict[Kind, float]:
+def report(scored: Sequence[Scored], k: int, model: str) -> dict[Kind, float]:
     """Print the old -> new table and the queries that moved; return new minus old hit@k per kind."""
     by_kind: dict[Kind, list[Scored]] = defaultdict(list)
     for item in scored:
         by_kind[item.case.kind].append(item)
-    print(f"\nold = Chroma, new = pgvector ({active_model().name})\n")
+    print(f"\nold = Chroma, new = pgvector ({model})\n")
     deltas: dict[Kind, float] = {}
     for kind, items in by_kind.items():
         print(_row(kind, items, k))
@@ -271,7 +270,9 @@ async def run(k: int, max_regression: float) -> int:
             await store.delete_namespace(namespace)
 
     regressions = {
-        kind: delta for kind, delta in report(scored, k).items() if -delta > max_regression
+        kind: delta
+        for kind, delta in report(scored, k, (await catalog_embedder()).model).items()
+        if -delta > max_regression
     }
     if regressions:
         print(f"\nFAIL: hit@{k} dropped beyond {max_regression:.2f}: {regressions}")

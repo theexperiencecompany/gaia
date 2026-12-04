@@ -1,12 +1,23 @@
 """CatalogStore: what it refuses, what its content hash covers, and which documents a sync touches."""
 
 from dataclasses import dataclass
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 from langgraph.store.base import GetOp, ListNamespacesOp, PutOp, SearchOp
 import pytest
 
-from app.db.vector.catalog_store import CatalogStore, _embedded_text, content_hash, namespace_of
+from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
+from app.agents.tools.core.store import RetryingGeminiEmbeddings
+from app.constants.chroma import GEMINI_EMBEDDING_MODEL
+from app.constants.memory import LOCAL_EMBEDDING_MODEL
+from app.db.vector import catalog_store
+from app.db.vector.catalog_store import (
+    CatalogStore,
+    _embedded_text,
+    catalog_embedder,
+    content_hash,
+    namespace_of,
+)
 
 
 def _doc(key: str, description: str, namespace: str = "gmail") -> PutOp:
@@ -136,3 +147,23 @@ class TestSync:
     async def test_a_document_without_text_to_embed_is_refused_when_written(self) -> None:
         with pytest.raises(ValueError, match="no text"):
             _embedded_text(_doc("send", "   "))
+
+
+class TestCatalogEmbedder:
+    async def test_gemini_embeddings_key_rows_by_the_gemini_model(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        embeddings = MagicMock(spec=RetryingGeminiEmbeddings)
+        monkeypatch.setattr(catalog_store.providers, "aget", AsyncMock(return_value=embeddings))
+
+        embedder = await catalog_embedder()
+
+        assert (embedder.model, embedder.embeddings) == (GEMINI_EMBEDDING_MODEL, embeddings)
+
+    async def test_local_embeddings_key_rows_by_the_local_model(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        embeddings = MagicMock(spec=FastEmbedEmbeddings)
+        monkeypatch.setattr(catalog_store.providers, "aget", AsyncMock(return_value=embeddings))
+
+        assert (await catalog_embedder()).model == LOCAL_EMBEDDING_MODEL.name

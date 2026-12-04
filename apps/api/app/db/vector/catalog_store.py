@@ -1,7 +1,7 @@
 """The tool and trigger catalog in Postgres: a LangGraph BaseStore searched with pgvector.
 
 Documents live under one single-segment namespace (an integration's tool space,
-"subagents", "workflow_triggers") and one key, embedded under the active model.
+"subagents", "workflow_triggers") and one key, embedded under the catalog embedder's model.
 Search is an exact cosine scan of one namespace. A document's content hash covers
 its value and the fields embedded from it, so reconciling a catalog against what
 is stored embeds only the documents that changed.
@@ -13,6 +13,7 @@ import hashlib
 import json
 from typing import Any, cast
 
+from langchain_core.embeddings import Embeddings
 from langgraph.store.base import (
     BaseStore,
     GetOp,
@@ -29,12 +30,14 @@ from langgraph.store.base import (
 from sqlalchemy import CursorResult, delete, func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.agents.tools.core.store import RetryingGeminiEmbeddings
 from app.constants.catalog import CATALOG_STORE_PROVIDER, CATALOG_WRITE_CHUNK_DOCS
+from app.constants.chroma import GEMINI_EMBEDDING_MODEL, ChromaProviderKey
 from app.constants.log_tags import LogTag
+from app.constants.memory import LOCAL_EMBEDDING_MODEL
 from app.core.lazy_loader import providers
 from app.db.pgvector import cosine_similarity
 from app.db.postgresql import get_db_session
-from app.embeddings.engine import active_model, embed_batch, embed_query
 from app.models.vector_db_models import CatalogEmbedding
 from shared.py.wide_events import VectorContext, log
 
@@ -82,8 +85,27 @@ def _rowcount(result: object) -> int:
     return cast(CursorResult[Any], result).rowcount
 
 
+@dataclass(frozen=True)
+class CatalogEmbedder:
+    """The embeddings the catalog is written and searched with, and the model name its rows carry."""
+
+    model: str
+    embeddings: Embeddings
+
+
+async def catalog_embedder() -> CatalogEmbedder:
+    """Return the embedder the Chroma catalog used: Gemini with a Google key, else local fastembed."""
+    embeddings = cast(Embeddings, await providers.aget(ChromaProviderKey.EMBEDDINGS))
+    model = (
+        GEMINI_EMBEDDING_MODEL
+        if isinstance(embeddings, RetryingGeminiEmbeddings)
+        else LOCAL_EMBEDDING_MODEL.name
+    )
+    return CatalogEmbedder(model, embeddings)
+
+
 class CatalogStore(BaseStore):
-    """BaseStore over catalog_embeddings, embedding with the deployment's active model."""
+    """BaseStore over catalog_embeddings, embedding with the catalog embedder."""
 
     def batch(self, ops: Iterable[Op]) -> list[Result]:
         """Not supported: the store's engine is bound to the running event loop."""
@@ -113,10 +135,11 @@ class CatalogStore(BaseStore):
 
     async def _get(self, op: GetOp) -> Item | None:
         namespace = namespace_of(op.namespace)
+        model = (await catalog_embedder()).model
         statement = select(
             CatalogEmbedding.value, CatalogEmbedding.created_at, CatalogEmbedding.updated_at
         ).where(
-            CatalogEmbedding.model == active_model().name,
+            CatalogEmbedding.model == model,
             CatalogEmbedding.namespace == namespace,
             CatalogEmbedding.key == op.key,
         )
@@ -140,7 +163,10 @@ class CatalogStore(BaseStore):
             raise NotImplementedError("the catalog does not filter on values")
         namespace = namespace_of(op.namespace_prefix)
         log.set(vector=VectorContext(operation="query", collection=_COLLECTION))
-        score = cosine_similarity(CatalogEmbedding.embedding, await embed_query(op.query))
+        embedder = await catalog_embedder()
+        score = cosine_similarity(
+            CatalogEmbedding.embedding, await embedder.embeddings.aembed_query(op.query)
+        )
         statement = (
             select(
                 CatalogEmbedding.key,
@@ -150,7 +176,7 @@ class CatalogStore(BaseStore):
                 score,
             )
             .where(
-                CatalogEmbedding.model == active_model().name,
+                CatalogEmbedding.model == embedder.model,
                 CatalogEmbedding.namespace == namespace,
             )
             .order_by(score.desc())
@@ -173,13 +199,14 @@ class CatalogStore(BaseStore):
         ]
 
     async def stored_hashes(self, namespaces: Collection[str]) -> dict[DocKey, str]:
-        """Return the content hash of every document stored under the active model in these namespaces."""
+        """Return the content hash of every document stored under the catalog model in these namespaces."""
         if not namespaces:
             return {}
+        model = (await catalog_embedder()).model
         statement = select(
             CatalogEmbedding.namespace, CatalogEmbedding.key, CatalogEmbedding.content_hash
         ).where(
-            CatalogEmbedding.model == active_model().name,
+            CatalogEmbedding.model == model,
             CatalogEmbedding.namespace.in_(namespaces),
         )
         async with get_db_session() as session:
@@ -227,17 +254,19 @@ class CatalogStore(BaseStore):
                     )
                 )
                 await session.commit()
-        model = active_model().name
+        embedder = await catalog_embedder()
         for start in range(0, len(upserts), CATALOG_WRITE_CHUNK_DOCS):
             chunk = upserts[start : start + CATALOG_WRITE_CHUNK_DOCS]
-            vectors = await embed_batch([_embedded_text(op) for op in chunk])
+            vectors = await embedder.embeddings.aembed_documents(
+                [_embedded_text(op) for op in chunk]
+            )
             log.set(vector=VectorContext(operation="upsert", collection=_COLLECTION))
             statement = pg_insert(CatalogEmbedding).values(
                 [
                     {
                         "namespace": namespace_of(op.namespace),
                         "key": op.key,
-                        "model": model,
+                        "model": embedder.model,
                         "value": op.value,
                         "content_hash": content_hash(op),
                         "embedding": vector,
