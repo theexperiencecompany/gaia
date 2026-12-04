@@ -39,7 +39,8 @@ const displayHref = (href: string) =>
 
 /** A label with no break opportunity (a bare URL) would stretch its bubble, so it ends in an ellipsis instead. */
 const isUnbreakableLabel = (children: ReactNode) =>
-  typeof children === "string" && !/\s/.test(children);
+  typeof children === "string" &&
+  /^(https?:\/\/|mailto:|www\.)\S+$/i.test(children);
 
 /** `undefined` keeps the link in this tab; `_blank` opens it beside the app. */
 type LinkTarget = "_blank" | undefined;
@@ -236,7 +237,7 @@ function WebsitePreview({
 
       {/* URL Link */}
       <a
-        className="line-clamp-4 text-xs wrap-anywhere text-accent hover:underline"
+        className="text-xs wrap-anywhere text-accent hover:underline"
         href={href}
         rel="noopener noreferrer"
         target={target}
@@ -415,7 +416,9 @@ const CustomAnchor = memo(
               )}
             <span
               className={
-                isUnbreakableLabel(children) ? "min-w-0 truncate" : "min-w-0"
+                isUnbreakableLabel(children)
+                  ? "min-w-0 truncate"
+                  : "min-w-0 wrap-anywhere"
               }
             >
               {children}

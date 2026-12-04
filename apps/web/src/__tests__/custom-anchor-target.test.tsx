@@ -83,4 +83,15 @@ describe("CustomAnchor width", () => {
 
     expect(getByText("sign in to Dodo").className).not.toContain("truncate");
   });
+
+  it("wraps a label without spaces that is not a URL, such as Japanese text", () => {
+    const label = "ドードーにサインインする";
+    const { getByText } = render(
+      <CustomAnchor href={LONG_URL}>{label}</CustomAnchor>,
+      { wrapper },
+    );
+
+    expect(getByText(label).className).not.toContain("truncate");
+    expect(getByText(label).className).toContain("wrap-anywhere");
+  });
 });
