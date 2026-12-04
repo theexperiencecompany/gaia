@@ -465,6 +465,23 @@ def test_a_vhost_command_that_never_answers_fails_loud(tmp_path: Path) -> None:
     assert "vhost r4" in proc.stderr
 
 
+def test_a_vhost_delete_that_never_answers_fails_prepare_loud(tmp_path: Path) -> None:
+    run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
+    (tmp_path / "hang-delete_vhost").touch()
+    proc, _ = run_bounded(tmp_path, "prepare", "4", RUNNER_NAME="gaia-home-1")
+    assert proc.returncode == 1
+    assert "delete_vhost r4" in proc.stderr
+
+
+def test_a_vhost_delete_that_never_answers_only_warns_on_teardown(tmp_path: Path) -> None:
+    run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
+    (tmp_path / "hang-delete_vhost").touch()
+    proc, elapsed = run_bounded(tmp_path, "reset", "4", RUNNER_NAME="gaia-home-1")
+    assert proc.returncode == 0, proc.stderr
+    assert elapsed < HANG_BOUND_SECS
+    assert "vhost r4 was already absent (or delete failed" in proc.stdout
+
+
 # --- one home for the image pins --------------------------------------------
 
 
