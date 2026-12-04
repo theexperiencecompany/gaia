@@ -401,3 +401,14 @@ async def test_a_take_over_names_the_run_that_asked_as_the_one_that_met_the_step
     saved = await load_record("c1")
     assert saved is not None and saved.user_step is not None
     assert (saved.user_step.url, saved.user_step.met_by) == ("https://accounts.test/login", "run-1")
+
+
+async def test_a_bot_chats_kind_is_read_off_its_own_session(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    looked_up = AsyncMock(return_value=None)
+    monkeypatch.setattr(bot_session_repository, "get_by_conversation_id", looked_up)
+    browser = await _browser(ConversationSource.TELEGRAM)
+    with pytest.raises(RuntimeError, match="Bot conversation c1 has no bot session"):
+        await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
+    looked_up.assert_awaited_once_with("c1")
