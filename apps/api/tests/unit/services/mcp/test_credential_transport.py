@@ -393,8 +393,9 @@ class TestAuthorizationServerEndpoints:
         assert "rt-must-not-leak" not in text
         assert (fields["error_type"], fields["error"]) == (
             "ValidationError",
-            "access_token: Field required; "
-            "expires_in: Input should be a valid integer, unable to parse string as an integer",
+            '[{"type":"missing","loc":["access_token"],"msg":"Field required"},'
+            '{"type":"int_parsing","loc":["expires_in"],'
+            '"msg":"Input should be a valid integer, unable to parse string as an integer"}]',
         )
 
     async def test_any_other_refresh_failure_logs_its_message(self) -> None:

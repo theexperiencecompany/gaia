@@ -31,7 +31,7 @@ from shared.py.wide_events import log
 def _loggable_error(exc: Exception) -> str:
     """Return an exception's message; a validation error's names its fields, never the input it quotes."""
     if isinstance(exc, ValidationError):
-        return "; ".join(f"{error['loc'][-1]}: {error['msg']}" for error in exc.errors())
+        return exc.json(include_input=False, include_url=False, include_context=False)
     return str(exc)
 
 
