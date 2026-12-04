@@ -328,7 +328,8 @@ def earlier_result(state: State, name: str, args: dict[str, object]) -> SavedRes
     delegation, folded, _ = _state_evidence(state)
     wanted = _identity(name, args)
     for index, work in reversed(list(enumerate(_work_done(delegation, folded)))):
-        if _identity(work.call["name"], work.call["args"]) == wanted:
+        call: ToolCall = work.call
+        if _identity(call["name"], call["args"]) == wanted:
             return SavedResult(work.result, folded=index < len(folded))
     return None
 

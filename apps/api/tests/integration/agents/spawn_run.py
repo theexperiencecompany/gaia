@@ -38,12 +38,11 @@ from pydantic import Field, PrivateAttr
 
 from app.agents.context.assemble import AssembledContext
 from app.agents.core.subagents.spawn_agent import get_spawn_graph
-from app.agents.core.subagents.subagent_runner import execute_subagent_stream, resume_subagent
 from app.agents.middleware.factory import SubagentStackOptions, create_executor_middleware
 from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
 from app.constants.general import FINISH_TASK_NAME
-from app.models.agent_models import AnyAgentMiddleware, agent_configurable
+from app.models.agent_models import AnyAgentMiddleware
 
 #: What the step-cap wrap-up notice says; a model shown it answers at once, as on Dec 3.
 WRAP_UP_MARKER = "almost out of steps"
@@ -188,18 +187,6 @@ class SpawnHarness:
     async def spawn(self, task: str) -> str:
         """Run one blocking spawn of task; return the spawn tool's result."""
         return await self._call(self.spawner.tools[0], task=task, selected_tool_ids=[])
-
-    async def resume(self, task: str) -> str:
-        """Continue the spawn on its own thread the way the runner does after a crash; return its text."""
-        delegation = await self.spawner.build_delegation(
-            task=task,
-            context="",
-            parent_configurable=agent_configurable(self.config),
-            tool_call_id=SPAWN_CALL_ID,
-            inherited_tool_names=None,
-        )
-        outcome = await execute_subagent_stream(ctx=resume_subagent(delegation.ctx))
-        return outcome.text
 
     async def run(self, task: str) -> SpawnRun:
         """Spawn task and return what it produced, read back from its thread."""

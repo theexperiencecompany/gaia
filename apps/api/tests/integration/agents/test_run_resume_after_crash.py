@@ -16,9 +16,13 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 import pytest
 
 from app.agents.core.subagents import spawn_agent
+from app.agents.core.subagents.subagent_runner import execute_subagent_stream, resume_subagent
 from app.agents.tools.execute.execute_tool import execute
 from app.agents.tools.execute.resolver import ResolvedTool
+from app.models.agent_models import agent_configurable
 from tests.integration.agents.spawn_run import (
+    SPAWN_CALL_ID,
+    SPAWN_THREAD_ID,
     ScriptedWorker,
     Turn,
     finish,
@@ -65,6 +69,8 @@ async def test_a_run_killed_mid_call_resumes_without_redoing_any_effect(
     fake_redis: object, memory_saver: BaseCheckpointSaver
 ) -> None:
     del fake_redis
+    # A real Postgres checkpointer outlives a run: start the spawn's thread empty.
+    await memory_saver.adelete_thread(SPAWN_THREAD_ID)
     effects: list[int] = []
     in_flight = asyncio.Event()
     hang = asyncio.Event()
@@ -98,7 +104,16 @@ async def test_a_run_killed_mid_call_resumes_without_redoing_any_effect(
             with pytest.raises(asyncio.CancelledError):
                 await killed
             hang.set()
-            result = await harness.resume(TASK)
+            # As delegation resumes a run after a crash: its own thread, no new input.
+            delegation = await harness.spawner.build_delegation(
+                task=TASK,
+                context="",
+                parent_configurable=agent_configurable(harness.config),
+                tool_call_id=SPAWN_CALL_ID,
+                inherited_tool_names=None,
+            )
+            resumed = await execute_subagent_stream(ctx=resume_subagent(delegation.ctx))
+            result = resumed.text
             interrupted = [
                 m for m in await harness.tool_messages() if '"interrupted"' in str(m.content)
             ]
