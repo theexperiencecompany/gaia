@@ -43,10 +43,10 @@ from app.agents.core.outcome_review import leaves_a_todo_asleep, outcome_unbacke
 from app.agents.llm.client import (
     LLMInvokeOptions,
     ainvoke_llm,
-    bind_sticky_session,
     invoke_llm,
 )
 from app.agents.llm.lane import ModelLane
+from app.agents.llm.wire import bind_sticky_session
 from app.agents.middleware.completion import (
     completion_nudges_spent,
     playbook_decision_pending,
