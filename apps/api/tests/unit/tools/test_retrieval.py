@@ -1163,7 +1163,7 @@ class TestChromaHitsWithRealSearchItems:
         assert result == [{"id": "GMAIL_SEND_EMAIL", "score": 0.8}]
 
     def test_a_pointer_doc_that_did_not_unpickle_to_a_dict_is_dropped(self) -> None:
-        """ChromaStore unpickles each value, so the dict annotation on SearchItem is a claim, not a guarantee."""
+        """A stored value is whatever was written, so the dict annotation on SearchItem is a claim, not a guarantee."""
         now = datetime.now(UTC)
         corrupt = SearchItem(
             namespace=("subagents",),

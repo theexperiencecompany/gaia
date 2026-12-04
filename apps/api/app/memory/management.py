@@ -16,9 +16,9 @@ from app.constants.memory import (
     MemoryShelfLife,
     MemorySourceType,
 )
+from app.embeddings.engine import active_model, embed_batch
 from app.memory import cap_counter, pg_store, vector_index, vector_store
 from app.memory.context import invalidate_core_context, invalidate_user_memory_caches
-from app.memory.embeddings import active_model, embed_batch
 from app.memory.mappers import document_to_model, episode_to_model, row_to_entry
 from app.memory.schemas import ExtractedFact
 from app.models.memory_db_models import MemoryRecord

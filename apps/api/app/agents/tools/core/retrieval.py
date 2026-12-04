@@ -48,6 +48,7 @@ from app.agents.tools.research_tool import deep_research
 from app.agents.tools.webpage_tool import fetch_webpages, web_search_tool
 from app.config.oauth_config import all_integrations, get_integration_by_tool_slug
 from app.config.settings import settings
+from app.constants.catalog import SUBAGENTS_NAMESPACE
 from app.constants.execute import RETURNS_INLINE_MAX_CHARS
 from app.constants.log_tags import LogTag
 from app.db.chroma.public_integrations_store import search_public_integrations
@@ -79,7 +80,7 @@ _INTEGRATION_PREFIX = "integration:"
 # Discovery pointer to an MCP integration (platform or custom) the model loads
 # with activate_integration; the ("subagents",) store namespace holds their docs.
 _MCP_INTEGRATION_PREFIX = "mcp_integration:"
-# chroma_tools_store keys static platform-MCP pointer docs "subagent:<id>".
+# the tool catalog keys static platform-MCP pointer docs "subagent:<id>".
 _STATIC_POINTER_KEY_PREFIX = "subagent:"
 _POINTER_PREFIXES = (_MCP_INTEGRATION_PREFIX, _INTEGRATION_PREFIX)
 _TargetIntegration: TypeAlias = Subagent | CustomMcpSubagent
@@ -711,7 +712,7 @@ def _build_search_tasks(
     # pass to activate_integration.
     if scope.include_subagents:
         log.info(f"{LogTag.TOOL} Adding search for subagents namespace")
-        search_tasks.append(store.asearch(("subagents",), query=query, limit=15))
+        search_tasks.append(store.asearch((SUBAGENTS_NAMESPACE,), query=query, limit=15))
         search_tasks.append(search_public_integrations(query=query, limit=15))
 
     return search_tasks
@@ -776,7 +777,7 @@ def _is_delegated_elsewhere(
     Namespaces activated in-conversation via activate_integration are exempt:
     the activation reply promises their long tail is retrievable.
     """
-    # Tool namespaces are single-segment: chroma_tools_store writes (namespace,).
+    # Tool namespaces are single-segment: the catalog stores (namespace,).
     namespace_key = "::".join(item.namespace)  # pragma: no mutate — 1-tuple, no separator
     if namespace_key in (active_namespaces or ()):
         return False
@@ -800,7 +801,7 @@ def _process_chroma_search_result(
         tool_key = str(item.key)
         namespace = item.namespace if hasattr(item, "namespace") else None
 
-        if namespace == ("subagents",):
+        if namespace == (SUBAGENTS_NAMESPACE,):
             if (
                 hit_filter.include_subagents
                 and (hit := _mcp_pointer_hit(item, hit_filter.connected_integration_ids))
@@ -822,7 +823,7 @@ def _process_chroma_search_result(
         ):
             continue
 
-        # Tool namespaces are single-segment: chroma_tools_store writes (namespace,).
+        # Tool namespaces are single-segment: the catalog stores (namespace,).
         namespace_key = "::".join(namespace or ())  # pragma: no mutate — 1-tuple, no separator
         tool_name = hit_filter.mcp_live_names.get(namespace_key, {}).get(tool_key, tool_key)
         if tool_name in available_tool_names:
@@ -1385,7 +1386,7 @@ async def _discover_tools(
     )
     if stats.chroma_hits == 0:
         log.warning(
-            f"{LogTag.TOOL} retrieve_tools: 0 ChromaDB hits — check that index_tools_to_store actually wrote docs for this namespace",
+            f"{LogTag.TOOL} retrieve_tools: 0 catalog hits — check that index_tools_to_store actually wrote docs for this namespace",
             tool_space=tool_space,
             user_id=user_id,
         )

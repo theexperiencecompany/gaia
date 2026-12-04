@@ -36,10 +36,10 @@ from app.constants.memory import (
     MemorySourceType,
     ReconcileOutcome,
 )
+from app.embeddings.engine import active_model, embed_batch, embed_query
 from app.memory import cap_counter, pg_store, vector_index, vector_store
 from app.memory.consolidation import infer_doc_types, render_agenda_document, schedule_consolidation
 from app.memory.context import invalidate_user_memory_caches
-from app.memory.embeddings import active_model, embed_batch, embed_query
 from app.memory.extraction import categorize_fact, extract_memories, summarize_episode_entries
 from app.memory.management import forget_memory
 from app.memory.mappers import row_to_entry

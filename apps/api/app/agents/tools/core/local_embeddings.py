@@ -9,7 +9,7 @@ size for collection creation.
 from langchain_core.embeddings import Embeddings
 
 from app.constants.memory import LOCAL_EMBEDDING_MODEL
-from app.memory.embeddings import embed_local_query_sync, embed_local_sync
+from app.embeddings.engine import embed_local_query_sync, embed_local_sync
 
 
 class FastEmbedEmbeddings(Embeddings):

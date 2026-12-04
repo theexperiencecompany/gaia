@@ -120,7 +120,7 @@ def _apply_patches(store_mock: MagicMock, extra_patches: list | None = None):
     with contextlib.ExitStack() as stack:
         stack.enter_context(
             patch(
-                "app.agents.tools.core.store.providers.aget",
+                "app.db.vector.catalog_store.providers.aget",
                 new_callable=AsyncMock,
                 return_value=store_mock,
             )
@@ -197,7 +197,7 @@ def _apply_patches_with_checkpointer(
     with contextlib.ExitStack() as stack:
         stack.enter_context(
             patch(
-                "app.agents.tools.core.store.providers.aget",
+                "app.db.vector.catalog_store.providers.aget",
                 new_callable=AsyncMock,
                 return_value=store_mock,
             )

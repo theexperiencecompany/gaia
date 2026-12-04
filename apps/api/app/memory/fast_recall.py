@@ -29,7 +29,8 @@ from app.constants.memory import (
     QUERY_EMBEDDING_TTL_SECONDS,
 )
 from app.db.redis import redis_cache
-from app.memory import hosted_embeddings, pg_store, vector_store
+from app.embeddings import hosted
+from app.memory import pg_store, vector_store
 from app.memory.engine import memory_engine
 from app.memory.retrieval import build_entries, tokenize
 from app.models.memory_db_models import MemoryRecord
@@ -61,7 +62,7 @@ def _consume_failure(task: asyncio.Task[list[float]]) -> None:
 
 def start_query_embedding(query: str) -> None:
     """Begin embedding the turn's message now, so the lane finds it done or nearly."""
-    if not query.strip() or not hosted_embeddings.configured():
+    if not query.strip() or not hosted.configured():
         return
     now = time.monotonic()
     stale = [
@@ -72,7 +73,7 @@ def start_query_embedding(query: str) -> None:
     for text in stale:
         del _inflight[text]
     if query not in _inflight:
-        task = asyncio.create_task(hosted_embeddings.embed_query(query))
+        task = asyncio.create_task(hosted.embed_query(query))
         task.add_done_callback(_consume_failure)
         _inflight[query] = (now, task)
 
@@ -81,16 +82,14 @@ async def _query_vector(query: str) -> list[float]:
     start_query_embedding(query)
     entry = _inflight.get(query)
     if entry is None:
-        raise hosted_embeddings.HostedEmbeddingError("OpenAI is not configured")
+        raise hosted.HostedEmbeddingError("OpenAI is not configured")
     # Shielded: a lane that runs out of budget must not cancel an embedding
     # another turn with the same text may be waiting on.
     return await asyncio.shield(entry[1])
 
 
 async def _semantic_ids(user_id: str, query: str) -> list[str]:
-    if not hosted_embeddings.configured() or not await vector_store.has_memories(
-        user_id, MEMORY_VECTOR_MODEL
-    ):
+    if not hosted.configured() or not await vector_store.has_memories(user_id, MEMORY_VECTOR_MODEL):
         return []
     vector = await _query_vector(query)
     hits = await vector_store.nearest_memories(

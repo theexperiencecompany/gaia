@@ -33,13 +33,12 @@ from app.constants.startup import (
     PROD_PROVIDER_WARMUP_CONCURRENCY,
 )
 from app.core.lazy_loader import providers
-from app.db.chroma.chroma_tools_store import initialize_chroma_tools_store
-from app.db.chroma.chroma_triggers_store import initialize_chroma_triggers_store
 from app.db.chroma.chromadb import init_chroma
 from app.db.postgresql import init_postgresql_engine
 from app.db.rabbitmq import declare_outbound_topology_on_startup, init_rabbitmq_publisher
 from app.db.redis import redis_cache
 from app.db.repositories.conversation_migration_guard import refuse_unmigrated_conversations
+from app.db.vector.catalog_provider import initialize_catalog_store
 from app.helpers.lifespan_helpers import (
     StartupService,
     _process_results,
@@ -140,8 +139,7 @@ def register_lazy_providers() -> None:
         init_composio_service,
         init_mcp_client_pool,
         init_embeddings,
-        initialize_chroma_tools_store,
-        initialize_chroma_triggers_store,
+        initialize_catalog_store,
         init_cloudinary,
         validate_startup_requirements,
         init_juicefs_mount,

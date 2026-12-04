@@ -22,11 +22,11 @@ from app.constants.mcp import (
     MCP_UNLISTED_CONNECT_MAX,
 )
 from app.constants.providers import CredentialProviderName
-from app.core.lazy_loader import providers
-from app.db.chroma.chroma_tools_store import index_tools_to_store
 from app.db.redis import delete_cache
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.db.vector.catalog_store import get_catalog_store
+from app.db.vector.tool_catalog import index_tools_to_store
 from app.helpers.namespace_utils import derive_integration_namespace
 from app.models.integration_models import Integration
 from app.models.mcp_config import (
@@ -709,10 +709,10 @@ class MCPClient:
         integration_id: str,
         index_tools: list[BaseTool],
     ) -> None:
-        """Store the server's tool names in Mongo and index the tools in Chroma (off the connect path)."""
-        # Mongo and Chroma are shared by every user of the integration, so they
+        """Store the server's tool names in Mongo and index the tools in the catalog (off the connect path)."""
+        # Mongo and the catalog are shared by every user of the integration, so they
         # hold user-independent identities: server names in Mongo (collision
-        # naming is recomputed from them per user), GAIA-reserved renames only in Chroma.
+        # naming is recomputed from them per user), GAIA-reserved renames only in the catalog.
         tool_metadata = [
             RawToolMetadata(name=server_name, description=server_description)
             for server_name, server_description in map(server_identity, index_tools)
@@ -721,14 +721,14 @@ class MCPClient:
             ("store_tools_mongo", store_mcp_tools(integration_id, tool_metadata))
         ]
         # Custom MCPs use a URL-derived namespace and register a subagent doc;
-        # platform MCPs use tool_space. index_tools_to_store's Redis cache dedupes across users.
+        # platform MCPs use tool_space. index_tools_to_store's content-hash diff dedupes across users.
         if resolved.source == "custom":
             custom_doc = (
                 Integration.model_validate(resolved.custom_doc) if resolved.custom_doc else None
             )
             labelled.append(
                 (
-                    "index_custom_chroma",
+                    "index_custom_catalog",
                     self._handle_custom_integration_connect(
                         integration_id,
                         mcp_config.server_url,
@@ -741,7 +741,7 @@ class MCPClient:
         else:
             labelled.append(
                 (
-                    "index_platform_chroma",
+                    "index_platform_catalog",
                     self._index_platform_mcp_tools(integration_id, index_tools),
                 )
             )
@@ -962,7 +962,7 @@ class MCPClient:
             raise
 
     async def _index_platform_mcp_tools(self, integration_id: str, tools: list[BaseTool]) -> None:
-        """Index platform MCP tools (e.g. posthog, deepwiki) to ChromaDB.
+        """Index platform MCP tools (e.g. posthog, deepwiki) into the catalog.
 
         Uses subagent_config.tool_space as the namespace; skips indexing if
         absent rather than falling back to integration_id, which can collide
@@ -981,7 +981,7 @@ class MCPClient:
         )
         if not namespace:
             log.warning(
-                f"{LogTag.MCP} platform integration has no subagent_config.tool_space; skipping Chroma indexing to avoid namespace collisions",
+                f"{LogTag.MCP} platform integration has no subagent_config.tool_space; skipping catalog indexing to avoid namespace collisions",
                 integration_id=integration_id,
             )
             return
@@ -990,7 +990,7 @@ class MCPClient:
             tools_with_space = [(tool, namespace) for tool in tools]
             await index_tools_to_store(tools_with_space)
             log.info(
-                f"{LogTag.MCP} indexed platform MCP tools to Chroma namespace",
+                f"{LogTag.MCP} indexed platform MCP tools to catalog namespace",
                 integration_id=integration_id,
                 tools_count=len(tools),
                 namespace=namespace,
@@ -1026,9 +1026,7 @@ class MCPClient:
             tools_count=len(tools),
         )
 
-        # Index tools in ChromaDB for semantic discovery.
-        # index_tools_to_store() manages its own Redis cache (chroma:indexed:{namespace})
-        # with a 24h TTL and hash-based change detection — no need to duplicate here.
+        # Index tools in the catalog for semantic discovery; index_tools_to_store diffs by content hash.
         try:
             tools_with_space = [(tool, namespace) for tool in tools]
             await index_tools_to_store(tools_with_space)
@@ -1042,41 +1040,35 @@ class MCPClient:
 
         # Index as subagent for discovery via retrieve_tools
         try:
-            store = await providers.aget("chroma_tools_store")
-            if store:
-                resolved_name = name
-                resolved_description = description
+            store = await get_catalog_store()
+            resolved_name = name
+            resolved_description = description
 
-                if resolved_name is None:
-                    resolved = await IntegrationResolver.resolve(integration_id)
-                    if resolved and resolved.custom_doc:
-                        custom_doc = Integration.model_validate(resolved.custom_doc)
-                        resolved_name = custom_doc.name
-                        resolved_description = custom_doc.description
+            if resolved_name is None:
+                resolved = await IntegrationResolver.resolve(integration_id)
+                if resolved and resolved.custom_doc:
+                    custom_doc = Integration.model_validate(resolved.custom_doc)
+                    resolved_name = custom_doc.name
+                    resolved_description = custom_doc.description
 
-                if resolved_name:
-                    await index_custom_mcp_as_subagent(
-                        store=store,
-                        request=CustomMcpIndexRequest(
-                            integration_id=integration_id,
-                            name=resolved_name,
-                            description=resolved_description or "",
-                            tools=tools,
-                        ),
-                    )
-                    log.info(
-                        f"{LogTag.MCP} Indexed custom MCP as subagent in namespace ('subagents',)",
+            if resolved_name:
+                await index_custom_mcp_as_subagent(
+                    store=store,
+                    request=CustomMcpIndexRequest(
                         integration_id=integration_id,
-                        resolved_name=resolved_name,
-                    )
-                else:
-                    log.warning(
-                        f"{LogTag.MCP} no resolved_name; skipping subagent index (name will not be discoverable via retrieve_tools)",
-                        integration_id=integration_id,
-                    )
+                        name=resolved_name,
+                        description=resolved_description or "",
+                        tools=tools,
+                    ),
+                )
+                log.info(
+                    f"{LogTag.MCP} Indexed custom MCP as subagent in namespace ('subagents',)",
+                    integration_id=integration_id,
+                    resolved_name=resolved_name,
+                )
             else:
                 log.warning(
-                    f"{LogTag.MCP} chroma_tools_store provider unavailable; cannot index as subagent",
+                    f"{LogTag.MCP} no resolved_name; skipping subagent index (name will not be discoverable via retrieve_tools)",
                     integration_id=integration_id,
                 )
         except Exception as e:
@@ -1236,24 +1228,6 @@ class MCPClient:
 
         # The stored tool list is the server's, shared by every user, so it stays: a
         # reader scopes it to a user through connected_tool_records.
-
-        # Invalidate ChromaDB namespace cache so tools are re-indexed on reconnect
-        try:
-            resolved = await IntegrationResolver.resolve(integration_id)
-            if resolved and resolved.mcp_config:
-                server_url = resolved.mcp_config.server_url
-                is_custom = resolved.source == "custom"
-                namespace = derive_integration_namespace(
-                    integration_id, server_url, is_custom=is_custom
-                )
-                await delete_cache(f"chroma:indexed:{namespace}")
-        except Exception as e:
-            log.warning(
-                f"{LogTag.MCP} Failed to invalidate ChromaDB cache",
-                error=str(e),
-                error_type=type(e).__name__,
-                integration_id=integration_id,
-            )
 
         # Wipe persistent auth artifacts (Mongo status, PG creds, DCR client,
         # Redis OAuth cache) via the shared teardown helper.

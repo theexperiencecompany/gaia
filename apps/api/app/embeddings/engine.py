@@ -1,4 +1,4 @@
-"""The memory engine's models: the embedder (OpenAI on GAIA Cloud, local on self-host) and the local reranker.
+"""The embedder every vector store uses (OpenAI on GAIA Cloud, local on self-host) and the memory reranker.
 
 active_model() names the embedder in use, with its vector size, collection suffix
 and the similarity thresholds calibrated to it; every embed goes through
@@ -30,7 +30,7 @@ from app.constants.memory import (
     RERANKER_MODEL_NAME,
     EmbeddingModel,
 )
-from app.memory import hosted_embeddings
+from app.embeddings import hosted
 from shared.py.wide_events import log
 
 _T = TypeVar("_T")
@@ -44,7 +44,7 @@ _reranker_lock = threading.Lock()
 FAIL_FAST_ERRORS: tuple[type[Exception], ...] = (
     httpx.HTTPError,
     TimeoutError,
-    hosted_embeddings.HostedEmbeddingError,
+    hosted.HostedEmbeddingError,
 )
 
 
@@ -176,7 +176,7 @@ async def embed_batch(texts: list[str]) -> list[list[float]]:
             "embed",
             active_model().name,
             len(texts),
-            hosted_embeddings.embed_documents(texts),
+            hosted.embed_documents(texts),
             interactive=False,
         )
     return await _observed(
@@ -199,7 +199,7 @@ async def embed_query(text: str, *, interactive: bool = False) -> list[float]:
             "embed_query",
             active_model().name,
             1,
-            hosted_embeddings.embed_query(text),
+            hosted.embed_query(text),
             interactive=interactive,
         )
     return await _observed(

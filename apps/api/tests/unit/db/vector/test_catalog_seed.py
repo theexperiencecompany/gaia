@@ -1,0 +1,66 @@
+"""seed_catalog: an unreachable embedder degrades the seed loudly; any other failure raises."""
+
+from collections.abc import Awaitable, Callable
+from unittest.mock import AsyncMock
+
+import httpx
+import pytest
+
+from app.db.vector import catalog_seed
+from app.db.vector.catalog_seed import seed_catalog
+from app.db.vector.catalog_store import CatalogStore, SyncResult
+from app.embeddings.hosted import HostedEmbeddingError
+from tests.helpers import captured_wide_event
+
+
+@pytest.fixture(autouse=True)
+def _no_lock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run the seed directly: the lock itself is proven where DistributedLock is tested."""
+
+    class _Lock:
+        async def run_idempotent(self, work: Callable[[], Awaitable[None]]) -> None:
+            await work()
+
+    monkeypatch.setattr(catalog_seed, "_seed_lock", lambda _name: _Lock())
+
+
+def _store(sync: AsyncMock) -> CatalogStore:
+    store = CatalogStore()
+    store.sync = sync  # type: ignore[method-assign]
+    return store
+
+
+async def test_the_seed_syncs_the_namespaces_it_was_given() -> None:
+    sync = AsyncMock(return_value=SyncResult(upserted=3, deleted=1))
+
+    await seed_catalog(_store(sync), [], namespaces=["gmail"], lock_name="gmail")
+
+    sync.assert_awaited_once()
+    assert sync.await_args.kwargs["namespaces"] == ["gmail"]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [HostedEmbeddingError("OpenAI: HTTP 503"), httpx.ConnectError("refused"), TimeoutError()],
+)
+async def test_an_unreachable_embedder_leaves_the_catalog_and_logs_an_error(
+    failure: Exception,
+) -> None:
+    async with captured_wide_event() as event:
+        await seed_catalog(
+            _store(AsyncMock(side_effect=failure)), [], namespaces=["gmail"], lock_name="gmail"
+        )
+
+    assert [error["msg"] for error in event["errors"]] == [
+        "[VECTOR] catalog seed could not embed; leaving it for the next retry"
+    ]
+
+
+async def test_any_other_failure_propagates() -> None:
+    with pytest.raises(RuntimeError, match="database is down"):
+        await seed_catalog(
+            _store(AsyncMock(side_effect=RuntimeError("database is down"))),
+            [],
+            namespaces=["gmail"],
+            lock_name="gmail",
+        )

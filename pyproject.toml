@@ -138,9 +138,6 @@ ignore_names = [
   "on_llm_error",  # LangChain BaseCallbackHandler override (called by the framework)
   "_llm_type",      # LangChain BaseChatModel abstract member: required to subclass,
   "_generate",      # dispatched by the framework, never called by our code
-  "build_from_config",  # chroma EmbeddingFunction contract: called dynamically via
-                        # chroma's registered-embedding-function map when a
-                        # collection config is reconstructed (see chroma_store.py)
   "reindex_note",   # notes repair API consumed only by unit tests (vulture excludes tests)
   "reclassify_all", # rescore CLI surface consumed only by unit tests (vulture excludes tests)
   "render_by_suite",  # rescore report helper consumed only by unit tests (vulture excludes tests)
@@ -480,7 +477,6 @@ unfixable = [
 # chromadb/api/models/CollectionCommon.py), so the one implementation must
 # keep the exact parameter name `input`. The two integration tests that used
 # to carry their own copies now import this one, so they need no exemption.
-"apps/api/app/db/chroma/noop_embedding.py" = ["A002"]  # chromadb's EmbeddingFunction protocol passes `input=` by keyword
 # A002: FilesFacade mirrors e2b's AsyncFilesystem.read, whose own keyword is
 # `format` (e2b/sandbox_async/filesystem/filesystem.py). The local sandbox is
 # its documented drop-in, and edit_tool.py / read_tool.py pass format= by keyword

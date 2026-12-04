@@ -268,7 +268,7 @@ class TestWorkflowExecution:
 
         with (
             patch(
-                "app.agents.core.graph_builder.build_graph.get_tools_store",
+                "app.agents.core.graph_builder.build_graph.get_catalog_store",
                 new_callable=AsyncMock,
                 return_value=InMemoryStore(),
             ),
@@ -321,7 +321,7 @@ class TestWorkflowExecution:
 
         with (
             patch(
-                "app.agents.core.graph_builder.build_graph.get_tools_store",
+                "app.agents.core.graph_builder.build_graph.get_catalog_store",
                 new_callable=AsyncMock,
                 return_value=InMemoryStore(),
             ),
@@ -407,7 +407,7 @@ class TestWorkflowExecution:
                 return_value=mock_registry,
             ),
             patch(
-                "app.agents.core.graph_builder.build_graph.get_tools_store",
+                "app.agents.core.graph_builder.build_graph.get_catalog_store",
                 new_callable=AsyncMock,
                 return_value=InMemoryStore(),
             ),

@@ -12,7 +12,6 @@
 # keep a touched file's known error from failing until that date (CI warns
 # instead). Past the date it fails again: fix it, or renew the deferral with a
 # fresh reason. --update keeps the field.
-apps/api/tests/_harness/chroma_fakes.py	attr-defined
 apps/api/tests/composio/test_connection_expiry_live.py	attr-defined
 apps/api/tests/composio/test_connection_expiry_live.py	call-arg
 apps/api/tests/composio/test_connection_expiry_live.py	call-overload
@@ -38,8 +37,6 @@ apps/api/tests/integration/agents/test_tool_execution.py	attr-defined
 apps/api/tests/integration/api/test_integration_endpoints.py	arg-type
 apps/api/tests/integration/api/test_share_download_flow.py	unused-ignore
 apps/api/tests/integration/api/test_tools_endpoints.py	arg-type
-apps/api/tests/integration/db/test_chroma_store.py	assignment
-apps/api/tests/integration/db/test_chroma_store.py	attr-defined
 apps/api/tests/integration/endpoints/conftest.py	arg-type
 apps/api/tests/integration/endpoints/conftest.py	misc
 apps/api/tests/integration/endpoints/test_members_api.py	attr-defined
@@ -103,15 +100,6 @@ apps/api/tests/unit/config/test_prod_isolation.py	misc
 apps/api/tests/unit/config/test_sentry_sink.py	attr-defined
 apps/api/tests/unit/config/test_settings_hermetic.py	attr-defined
 apps/api/tests/unit/config/test_workos.py	attr-defined
-apps/api/tests/unit/db/test_chroma_store.py	arg-type
-apps/api/tests/unit/db/test_chroma_store.py	attr-defined
-apps/api/tests/unit/db/test_chroma_store.py	index
-apps/api/tests/unit/db/test_chroma_store.py	list-item
-apps/api/tests/unit/db/test_chroma_store.py	method-assign
-apps/api/tests/unit/db/test_chroma_store.py	union-attr
-apps/api/tests/unit/db/test_chroma_triggers_store_hash.py	arg-type
-apps/api/tests/unit/db/test_chroma_triggers_store_hash.py	dict-item
-apps/api/tests/unit/db/test_chroma_triggers_store_hash.py	list-item
 apps/api/tests/unit/db/test_rabbitmq_outbound.py	attr-defined
 apps/api/tests/unit/db/test_rabbitmq_outbound.py	method-assign
 apps/api/tests/unit/db/test_rabbitmq_outbound.py	syntax

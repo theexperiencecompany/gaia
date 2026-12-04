@@ -249,7 +249,7 @@ async def run_spawn(
             ),
         ),
         patch(
-            "app.agents.core.subagents.spawn_agent.get_tools_store", AsyncMock(return_value=None)
+            "app.agents.core.subagents.spawn_agent.get_catalog_store", AsyncMock(return_value=None)
         ),
         patch(
             "app.agents.core.subagents.spawn_agent.get_checkpointer_manager",

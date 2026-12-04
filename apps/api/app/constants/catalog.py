@@ -1,0 +1,22 @@
+"""The discovery catalog: the tool and trigger documents agents search semantically."""
+
+CATALOG_STORE_PROVIDER = "catalog_store"
+
+# The catalog's namespaces that are not an integration's tool space.
+SUBAGENTS_NAMESPACE = "subagents"
+TRIGGERS_NAMESPACE = "workflow_triggers"
+
+# Documents embedded and written per request: the ~1.6k-tool catalog lands in a handful of
+# commits, so a failure part-way keeps what was written and the next boot resumes the diff.
+CATALOG_WRITE_CHUNK_DOCS = 256
+
+# Cross-replica seed lock: on a cold catalog every replica would otherwise embed all of it at
+# once (N x embedding cost). A follower that cannot acquire within the window runs the
+# idempotent seed unsynchronized.
+CATALOG_SEED_LOCK_KEY_PREFIX = "lock:catalog:seed:"
+CATALOG_SEED_LOCK_LEASE_SECONDS = 30
+CATALOG_SEED_LOCK_RENEW_SECONDS = 10
+CATALOG_SEED_LOCK_ACQUIRE_TIMEOUT_SECONDS = 120
+# Hard cap on renewal: past this the lease expires so a wedged seed cannot block every
+# replica's indexing forever. Well above the real embedding time of the whole catalog.
+CATALOG_SEED_LOCK_MAX_HOLD_SECONDS = 300

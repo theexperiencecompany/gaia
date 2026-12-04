@@ -51,7 +51,7 @@ def _apply_patches(stack: ExitStack, overrides: dict | None = None):
 
     defaults = {
         f"{_MOD}.init_llm": MagicMock(return_value=mock_llm),
-        f"{_MOD}.get_tools_store": AsyncMock(return_value=MagicMock(name="store")),
+        f"{_MOD}.get_catalog_store": AsyncMock(return_value=MagicMock(name="store")),
         f"{_MOD}.get_tool_registry": AsyncMock(
             return_value=MagicMock(get_tool_dict=MagicMock(return_value={"tool_a": MagicMock()})),
         ),
@@ -1026,7 +1026,7 @@ class TestCompileKwargs:
         with ExitStack() as stack:
             deps = _apply_patches(
                 stack,
-                {f"{_MOD}.get_tools_store": AsyncMock(return_value=mock_store)},
+                {f"{_MOD}.get_catalog_store": AsyncMock(return_value=mock_store)},
             )
             from app.agents.core.graph_builder.build_graph import build_comms_graph
 
@@ -1041,7 +1041,7 @@ class TestCompileKwargs:
         with ExitStack() as stack:
             deps = _apply_patches(
                 stack,
-                {f"{_MOD}.get_tools_store": AsyncMock(return_value=mock_store)},
+                {f"{_MOD}.get_catalog_store": AsyncMock(return_value=mock_store)},
             )
             from app.agents.core.graph_builder.build_graph import build_executor_graph
 

@@ -36,8 +36,8 @@ from app.constants.memory import (
     MemoryKind,
     MemoryRelationType,
 )
+from app.embeddings.engine import active_model
 from app.memory import pg_store, retrieval, vector_store
-from app.memory.embeddings import active_model
 from app.memory.retrieval import (
     EpisodeHit,
     _cap_weak_results,

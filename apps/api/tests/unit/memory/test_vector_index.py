@@ -4,7 +4,8 @@ from unittest.mock import AsyncMock, patch
 import uuid
 
 from app.constants.memory import HOSTED_EMBEDDING_MODEL, LOCAL_EMBEDDING_MODEL, MEMORY_VECTOR_MODEL
-from app.memory import hosted_embeddings, vector_index, vector_store
+from app.embeddings import hosted
+from app.memory import vector_index, vector_store
 from shared.py.wide_events import log
 
 _USER = "507f1f77bcf86cd799439011"
@@ -21,8 +22,8 @@ def _run(
     upsert = AsyncMock()
     patches = (
         patch.object(vector_index, "active_model", return_value=active),
-        patch.object(hosted_embeddings, "configured", return_value=configured),
-        patch.object(hosted_embeddings, "embed_documents", new=embed),
+        patch.object(hosted, "configured", return_value=configured),
+        patch.object(hosted, "embed_documents", new=embed),
         patch.object(vector_store, "upsert_memories", new=upsert),
     )
     for p in patches:

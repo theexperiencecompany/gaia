@@ -179,7 +179,7 @@ def _apply_all_patches(
     with contextlib.ExitStack() as stack:
         stack.enter_context(
             patch(
-                "app.agents.tools.core.store.providers.aget",
+                "app.db.vector.catalog_store.providers.aget",
                 new_callable=AsyncMock,
                 return_value=store_mock,
             )
@@ -263,7 +263,7 @@ class TestRealCommsAgent:
 
         with (
             patch(
-                "app.agents.tools.core.store.providers.aget",
+                "app.db.vector.catalog_store.providers.aget",
                 new_callable=AsyncMock,
                 return_value=store_mock,
             ),

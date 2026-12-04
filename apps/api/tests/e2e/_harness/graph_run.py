@@ -348,7 +348,7 @@ async def executor_graph(
 ) -> AsyncIterator[Any]:
     """Build the REAL executor graph, with only the model and two I/O seams replaced.
 
-    Patches only get_tools_store (retrieve_tools declares it InjectedStore, so pydantic
+    Patches only get_catalog_store (retrieve_tools declares it InjectedStore, so pydantic
     rejects a MagicMock; exact_tool_names never searches it) and get_checkpointer_manager.
     Deliberately NOT patched: get_tool_registry, and create_executor_middleware, whose stub
     would silently drop spawn_subagent. model overrides script when given.
@@ -364,7 +364,7 @@ async def executor_graph(
     llm = model if model is not None else scripted_model(script)
     with (
         patch.object(
-            _build_graph, "get_tools_store", AsyncMock(return_value=store or InMemoryStore())
+            _build_graph, "get_catalog_store", AsyncMock(return_value=store or InMemoryStore())
         ),
         patch.object(_build_graph, "get_checkpointer_manager", AsyncMock(return_value=None)),
     ):
@@ -426,7 +426,7 @@ async def comms_graph(
     with (
         patch.object(redis_cache, "redis", redis_client),
         patch.object(
-            _build_graph, "get_tools_store", AsyncMock(return_value=store or InMemoryStore())
+            _build_graph, "get_catalog_store", AsyncMock(return_value=store or InMemoryStore())
         ),
         patch.object(
             _build_graph,

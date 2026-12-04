@@ -48,8 +48,8 @@ from app.constants.memory import (
 )
 from app.db.redis import delete_cache
 from app.decorators.caching import Cacheable
+from app.embeddings.engine import FAIL_FAST_ERRORS, active_model, embed_query, rerank
 from app.memory import pg_store, vector_store
-from app.memory.embeddings import FAIL_FAST_ERRORS, active_model, embed_query, rerank
 from app.memory.mappers import row_to_entry
 from app.memory.pg_store.episodes import entry_text
 from app.memory.user_time import local_today

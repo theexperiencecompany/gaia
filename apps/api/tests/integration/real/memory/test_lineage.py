@@ -16,8 +16,8 @@ from app.constants.memory import (
     MemoryRelationType,
     MemorySourceType,
 )
+from app.embeddings.engine import active_model
 from app.memory import pg_store, vector_store
-from app.memory.embeddings import active_model
 from app.memory.engine import memory_engine
 from app.memory.schemas import EpisodeSummary, ExtractedMemoryBatch
 from tests.integration.real.memory.llm import FakeMemoryLLM, make_batch, make_fact

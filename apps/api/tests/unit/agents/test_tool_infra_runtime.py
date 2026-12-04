@@ -242,7 +242,7 @@ async def _run_provider_subagent_factory(
 
     with (
         patch(
-            "app.agents.core.subagents.base_subagent.get_tools_store",
+            "app.agents.core.subagents.base_subagent.get_catalog_store",
             new=AsyncMock(return_value=MagicMock()),
         ),
         patch(
@@ -313,7 +313,7 @@ async def test_the_subagent_stack_is_wired_with_the_parents_llm_and_space():
 
     with (
         patch(
-            "app.agents.core.subagents.base_subagent.get_tools_store",
+            "app.agents.core.subagents.base_subagent.get_catalog_store",
             new=AsyncMock(return_value=MagicMock()),
         ),
         patch(
@@ -459,7 +459,7 @@ async def _spawn_graph_agent_kwargs(
         return SimpleNamespace(compile=lambda **_kwargs: MagicMock())
 
     with (
-        patch("app.agents.core.subagents.spawn_agent.get_tools_store", new=AsyncMock()),
+        patch("app.agents.core.subagents.spawn_agent.get_catalog_store", new=AsyncMock()),
         patch(
             "app.agents.core.subagents.spawn_agent.get_checkpointer_manager",
             new=AsyncMock(return_value=SimpleNamespace(get_checkpointer=MagicMock)),
@@ -801,7 +801,7 @@ async def test_base_subagent_wiring_uses_shared_tool_runtime_helpers():
 
     with (
         patch(
-            "app.agents.core.subagents.base_subagent.get_tools_store",
+            "app.agents.core.subagents.base_subagent.get_catalog_store",
             new=AsyncMock(return_value=MagicMock()),
         ),
         patch(
@@ -878,7 +878,7 @@ async def test_provider_subagent_defaults_tool_space_to_general():
 
     with (
         patch(
-            "app.agents.core.subagents.base_subagent.get_tools_store",
+            "app.agents.core.subagents.base_subagent.get_catalog_store",
             new=AsyncMock(return_value=MagicMock()),
         ),
         patch(
@@ -976,7 +976,7 @@ async def _run_factory_recording_wiring(*, config: SubAgentToolConfig) -> dict[s
 
     with (
         patch(
-            "app.agents.core.subagents.base_subagent.get_tools_store",
+            "app.agents.core.subagents.base_subagent.get_catalog_store",
             new=AsyncMock(return_value=MagicMock()),
         ),
         patch(

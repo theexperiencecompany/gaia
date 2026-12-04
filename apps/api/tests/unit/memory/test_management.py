@@ -13,6 +13,7 @@ import uuid
 import pytest
 
 from app.constants.memory import MemoryDocType, MemoryKind, MemoryShelfLife, MemorySourceType
+from app.embeddings.engine import active_model
 from app.memory import (
     cap_counter,
     consolidation,
@@ -21,7 +22,6 @@ from app.memory import (
     vector_index,
     vector_store,
 )
-from app.memory.embeddings import active_model
 from app.memory.management import MemoryNotFoundError, forget_memory, update_memory
 from app.models.memory_db_models import MemoryRecord
 

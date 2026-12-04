@@ -58,6 +58,7 @@ class LogTag:
     STORAGE: Final[str] = "[STORAGE]"  # services/storage (JuiceFS, sessions, vfs)
     MONGO: Final[str] = "[MONGO]"  # db/mongodb
     CHROMA: Final[str] = "[CHROMA]"  # db/chroma (vector store)
+    VECTOR: Final[str] = "[VECTOR]"  # db/vector, db/pgvector (Postgres vector stores)
     STARTUP: Final[str] = "[STARTUP]"  # app boot / provider registration / lifespan
     LOCK: Final[str] = "[LOCK]"  # utils/redis_lock (cross-replica distributed leases)
     PATCH: Final[str] = "[PATCH]"  # app/patches (third-party monkey-patches applied on import)

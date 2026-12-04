@@ -234,7 +234,7 @@ runs:
       run: |
         for attempt in 1 2 3; do
           if uv run --frozen --no-sync --no-build python -c '
-        from app.memory.embeddings import embed_local_sync, rerank_local_sync
+        from app.embeddings.engine import embed_local_sync, rerank_local_sync
 
         embed_local_sync(["warmup"])
         rerank_local_sync("warmup", ["warmup document"])

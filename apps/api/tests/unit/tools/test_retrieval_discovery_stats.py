@@ -129,7 +129,7 @@ class TestDiscovery:
         _, _, mock_log = await _discover([], {})
 
         mock_log.warning.assert_called_once_with(
-            f"{LogTag.TOOL} retrieve_tools: 0 ChromaDB hits — check that index_tools_to_store "
+            f"{LogTag.TOOL} retrieve_tools: 0 catalog hits — check that index_tools_to_store "
             "actually wrote docs for this namespace",
             tool_space="notion",
             user_id="u1",

@@ -45,8 +45,8 @@ from app.constants.memory import (
     ReconcileOutcome,
 )
 from app.db.repositories.users import user_repository
+from app.embeddings.engine import active_model
 from app.memory import cap_counter, ingestion, pg_store, vector_index, vector_store
-from app.memory.embeddings import active_model
 from app.memory.ingestion import (
     RetainResult,
     TranscriptTurn,

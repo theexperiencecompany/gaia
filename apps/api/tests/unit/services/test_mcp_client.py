@@ -4681,10 +4681,12 @@ class TestMCPClientHandleCustomIntegrationConnect:
                 "app.services.mcp.mcp_client.index_tools_to_store",
                 new_callable=AsyncMock,
             ) as mock_index,
-            patch("app.services.mcp.mcp_client.providers") as mock_providers,
+            patch(
+                "app.services.mcp.mcp_client.get_catalog_store", new_callable=AsyncMock
+            ) as mock_get_store,
         ):
             mock_store = MagicMock()
-            mock_providers.aget = AsyncMock(return_value=mock_store)
+            mock_get_store.return_value = mock_store
 
             with patch(
                 "app.services.mcp.mcp_client.index_custom_mcp_as_subagent",
@@ -4715,9 +4717,11 @@ class TestMCPClientHandleCustomIntegrationConnect:
                 new_callable=AsyncMock,
                 side_effect=Exception("Index error"),
             ),
-            patch("app.services.mcp.mcp_client.providers") as mock_providers,
+            patch(
+                "app.services.mcp.mcp_client.get_catalog_store", new_callable=AsyncMock
+            ) as mock_get_store,
         ):
-            mock_providers.aget = AsyncMock(return_value=None)
+            mock_get_store.side_effect = RuntimeError("Catalog store not available")
             # Should not raise
             await client._handle_custom_integration_connect(INTEGRATION_ID, SERVER_URL, tools)
 
@@ -4732,10 +4736,12 @@ class TestMCPClientHandleCustomIntegrationConnect:
                 return_value="ns::custom",
             ),
             patch("app.services.mcp.mcp_client.index_tools_to_store", new_callable=AsyncMock),
-            patch("app.services.mcp.mcp_client.providers") as mock_providers,
+            patch(
+                "app.services.mcp.mcp_client.get_catalog_store", new_callable=AsyncMock
+            ) as mock_get_store,
         ):
             mock_store = MagicMock()
-            mock_providers.aget = AsyncMock(return_value=mock_store)
+            mock_get_store.return_value = mock_store
 
             with patch(
                 "app.services.mcp.mcp_client.index_custom_mcp_as_subagent",
@@ -4769,9 +4775,11 @@ class TestMCPClientHandleCustomIntegrationConnect:
                 return_value="ns::custom",
             ),
             patch("app.services.mcp.mcp_client.index_tools_to_store", new_callable=AsyncMock),
-            patch("app.services.mcp.mcp_client.providers") as mock_providers,
+            patch(
+                "app.services.mcp.mcp_client.get_catalog_store", new_callable=AsyncMock
+            ) as mock_get_store,
         ):
-            mock_providers.aget = AsyncMock(return_value=MagicMock())
+            mock_get_store.return_value = MagicMock()
 
             with patch(
                 "app.services.mcp.mcp_client.index_custom_mcp_as_subagent",
@@ -4804,11 +4812,13 @@ class TestMCPClientHandleCustomIntegrationConnect:
                 "app.services.mcp.mcp_client.index_tools_to_store",
                 new_callable=AsyncMock,
             ),
-            patch("app.services.mcp.mcp_client.providers") as mock_providers,
+            patch(
+                "app.services.mcp.mcp_client.get_catalog_store", new_callable=AsyncMock
+            ) as mock_get_store,
             patch("app.services.mcp.mcp_client.IntegrationResolver") as mock_resolver,
         ):
             mock_store = MagicMock()
-            mock_providers.aget = AsyncMock(return_value=mock_store)
+            mock_get_store.return_value = mock_store
             mock_resolver.resolve = AsyncMock(return_value=resolved)
 
             with patch(
@@ -5372,14 +5382,14 @@ class TestPersistAndIndexToolsExact:
             for call in mock_log.info.call_args_list
             if "post-connect task ok" in call.args[0]
         ]
-        assert ok_labels == ["store_tools_mongo", "index_custom_chroma"]
+        assert ok_labels == ["store_tools_mongo", "index_custom_catalog"]
 
     @pytest.mark.parametrize(
         ("source", "label"),
         [
-            ("custom", "index_custom_chroma"),
-            ("platform", "index_platform_chroma"),
-            ("Custom", "index_platform_chroma"),
+            ("custom", "index_custom_catalog"),
+            ("platform", "index_platform_catalog"),
+            ("Custom", "index_platform_catalog"),
         ],
     )
     async def test_only_the_exact_custom_source_takes_the_custom_index_path(

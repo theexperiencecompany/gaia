@@ -358,7 +358,7 @@ def open_stack(
         async with AsyncExitStack() as stack:
             for patcher in (
                 patch.object(
-                    build_graph_module, "get_tools_store", AsyncMock(return_value=InMemoryStore())
+                    build_graph_module, "get_catalog_store", AsyncMock(return_value=InMemoryStore())
                 ),
                 patch.object(build_graph_module, "get_checkpointer_manager", the_checkpointer),
                 patch(f"{RESET_MODULE}.get_checkpointer_manager", the_checkpointer),

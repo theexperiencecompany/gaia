@@ -12,10 +12,10 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 import uuid
 
-from sqlalchemy import ColumnElement, Label, delete, exists, func, select
+from sqlalchemy import ColumnElement, delete, exists, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import InstrumentedAttribute
 
+from app.db.pgvector import cosine_similarity
 from app.memory.pg_store._session import memory_session
 from app.models.memory_db_models import (
     MemoryConversationChunk,
@@ -53,12 +53,6 @@ class EpisodeHit:
     date: date
     summary: str
     similarity: float
-
-
-def _similarity(column: InstrumentedAttribute[list[float]], query: Sequence[float]) -> Label[float]:
-    # pgvector's comparator is untyped; the expression is a float, cosine distance in [0, 2].
-    distance: ColumnElement[float] = column.cosine_distance(list(query))
-    return (1 - distance).label("similarity")
 
 
 def _not_expired() -> ColumnElement[bool]:
@@ -99,7 +93,7 @@ async def nearest_memories(
 
     Forgotten, expired and superseded memories never match; min_similarity drops weaker matches.
     """
-    similarity = _similarity(MemoryEmbedding.embedding, query)
+    similarity = cosine_similarity(MemoryEmbedding.embedding, query)
     statement = (
         select(MemoryEmbedding.memory_id, similarity)
         .join(MemoryRecord, MemoryRecord.id == MemoryEmbedding.memory_id)
@@ -166,7 +160,7 @@ async def nearest_episodes(
     user_id: str, model: str, query: Sequence[float], n: int
 ) -> list[EpisodeHit]:
     """Return up to n of the user's summarized days most similar to the query, best first."""
-    similarity = _similarity(MemoryEpisodeEmbedding.embedding, query)
+    similarity = cosine_similarity(MemoryEpisodeEmbedding.embedding, query)
     statement = (
         select(MemoryEpisode.date, MemoryEpisode.summary, similarity)
         .join(MemoryEpisode, MemoryEpisode.id == MemoryEpisodeEmbedding.episode_id)
@@ -223,7 +217,7 @@ async def nearest_conversation_chunks(
     user_id: str, model: str, query: Sequence[float], n: int
 ) -> list[ChunkHit]:
     """Return up to n of the user's conversation chunks most similar to the query, best first."""
-    similarity = _similarity(MemoryConversationChunk.embedding, query)
+    similarity = cosine_similarity(MemoryConversationChunk.embedding, query)
     statement = (
         select(MemoryConversationChunk.date, MemoryConversationChunk.content, similarity)
         .where(MemoryConversationChunk.user_id == user_id, MemoryConversationChunk.model == model)

@@ -19,8 +19,8 @@ from app.constants.memory import (
     EmbeddingModel,
     ReconcileOutcome,
 )
+from app.embeddings.engine import active_model
 from app.memory import pg_store, vector_store
-from app.memory.embeddings import active_model
 from app.memory.extraction import SimilarMemory, reconcile_facts
 from app.memory.schemas import ExtractedFact
 from app.models.memory_db_models import MemoryRecord

@@ -1,0 +1,105 @@
+"""The tool catalog: which documents the seed owns, and what one indexing call hands the store."""
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+from langchain_core.tools import tool
+import pytest
+
+from app.agents.tools.core.registry import CategoryOptions, ToolRegistry
+from app.db.vector import tool_catalog
+from app.db.vector.catalog_store import CatalogStore
+from app.db.vector.tool_catalog import (
+    _builtin_tool_docs,
+    cleanup_integration_catalog,
+    index_tools_to_store,
+    is_dynamic_subagent,
+)
+
+
+def _tool(name: str, description: str) -> SimpleNamespace:
+    return SimpleNamespace(name=name, description=description)
+
+
+@pytest.fixture
+def seed(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """Record what indexing hands to the seed instead of syncing a database."""
+    recorded = AsyncMock()
+    monkeypatch.setattr(tool_catalog, "seed_catalog", recorded)
+    monkeypatch.setattr(tool_catalog, "get_catalog_store", AsyncMock(return_value=CatalogStore()))
+    return recorded
+
+
+class TestDynamicSubagents:
+    def test_a_custom_mcp_pointer_belongs_to_connect_not_the_seed(self) -> None:
+        assert is_dynamic_subagent(("subagents", "a1b2c3d4e5f6"))
+
+    def test_a_builtin_pointer_belongs_to_the_seed(self) -> None:
+        assert not is_dynamic_subagent(("subagents", "subagent:github"))
+
+    def test_a_tool_is_never_a_pointer(self) -> None:
+        assert not is_dynamic_subagent(("gmail", "send_email"))
+
+
+class TestBuiltinDocs:
+    def test_each_tool_is_a_document_in_its_categorys_namespace(self) -> None:
+        @tool("send_email", description="Send an email")
+        def send_email(body: str) -> str:
+            return body
+
+        registry = ToolRegistry()
+        registry._add_category(
+            name="mail", tools=[send_email], options=CategoryOptions(space="gmail")
+        )
+
+        (doc,) = _builtin_tool_docs(registry)
+
+        assert (doc.namespace, doc.key) == (("gmail",), "send_email")
+        assert doc.value == {"description": "Send an email"}
+        assert doc.index == ["description"]
+
+
+class TestIndexToolsToStore:
+    async def test_one_namespace_becomes_one_seed_that_removes_the_tools_it_lacks(
+        self, seed: AsyncMock
+    ) -> None:
+        await index_tools_to_store(
+            [(_tool("send", "Send mail"), "gmail"), (_tool("draft", "Draft mail"), "gmail")]
+        )
+
+        docs = seed.await_args.args[1]
+        assert [(doc.namespace, doc.key) for doc in docs] == [
+            (("gmail",), "send"),
+            (("gmail",), "draft"),
+        ]
+        assert seed.await_args.kwargs["namespaces"] == ["gmail"]
+        assert seed.await_args.kwargs["keep"] is is_dynamic_subagent
+
+    async def test_two_namespaces_in_one_call_are_refused(self, seed: AsyncMock) -> None:
+        with pytest.raises(ValueError, match="one namespace per call"):
+            await index_tools_to_store(
+                [(_tool("send", "Send mail"), "gmail"), (_tool("post", "Post"), "slack")]
+            )
+
+        seed.assert_not_awaited()
+
+    async def test_no_tools_index_nothing(self, seed: AsyncMock) -> None:
+        await index_tools_to_store([])
+
+        seed.assert_not_awaited()
+
+
+class TestCleanup:
+    async def test_the_pointer_and_the_namespace_are_removed(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        store = MagicMock()
+        store.adelete = AsyncMock()
+        store.delete_namespace = AsyncMock(return_value=4)
+        monkeypatch.setattr(tool_catalog, "get_catalog_store", AsyncMock(return_value=store))
+        monkeypatch.setattr(tool_catalog, "derive_integration_namespace", lambda *_a, **_k: "ns")
+
+        await cleanup_integration_catalog("abc123", "https://mcp.example.com")
+
+        store.adelete.assert_awaited_once_with(("subagents",), "abc123")
+        store.delete_namespace.assert_awaited_once_with("ns")

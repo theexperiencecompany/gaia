@@ -7,7 +7,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.constants.memory import MEMORY_VECTOR_MODEL
-from app.memory import fast_recall, hosted_embeddings, vector_index, vector_store
+from app.embeddings import hosted
+from app.memory import fast_recall, vector_index, vector_store
 from app.memory.pg_store.memories import mark_forgotten
 from tests.integration.real.memory.store import seed_memories
 
@@ -28,8 +29,8 @@ def query_embeds_to(vector: Sequence[float]) -> Iterator[None]:
     """
     fast_recall._inflight.clear()
     with (
-        patch.object(hosted_embeddings, "configured", return_value=True),
-        patch.object(hosted_embeddings, "embed_query", new=AsyncMock(return_value=list(vector))),
+        patch.object(hosted, "configured", return_value=True),
+        patch.object(hosted, "embed_query", new=AsyncMock(return_value=list(vector))),
         patch.object(fast_recall, "FAST_RECALL_SEMANTIC_BUDGET_SECONDS", _NO_DEADLINE_SECONDS),
     ):
         yield
@@ -148,8 +149,8 @@ async def test_a_memory_written_after_a_search_is_found_next_turn(
 
     (late,) = await seed_memories(memory_user, [{"content": "Plays the cello on Sundays."}])
     with (
-        patch.object(hosted_embeddings, "configured", return_value=True),
-        patch.object(hosted_embeddings, "embed_documents", new=AsyncMock(return_value=[CELLO])),
+        patch.object(hosted, "configured", return_value=True),
+        patch.object(hosted, "embed_documents", new=AsyncMock(return_value=[CELLO])),
     ):
         await vector_index.index_memories(memory_user, [(late.id, late.content)])
 

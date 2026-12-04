@@ -77,10 +77,10 @@ def _common_patches(store_mock, checkpointer_return=None, memory_mock=None):
     async def tools_store_or_real(name: str) -> object:
         # providers is one shared object: answering every name with the store hands the
         # HIL gate a MagicMock tool registry whose stamps read as "always ask".
-        return store_mock if name == "chroma_tools_store" else await real_aget(name)
+        return store_mock if name == "catalog_store" else await real_aget(name)
 
     return [
-        patch("app.agents.tools.core.store.providers.aget", new=tools_store_or_real),
+        patch("app.db.vector.catalog_store.providers.aget", new=tools_store_or_real),
         patch(
             "app.agents.core.graph_builder.build_graph.get_checkpointer_manager",
             new_callable=AsyncMock,

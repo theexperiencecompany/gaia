@@ -27,8 +27,8 @@ from app.constants.memory import (
     MemoryShelfLife,
     MemorySourceType,
 )
+from app.embeddings.engine import active_model, embed_batch
 from app.memory import pg_store, vector_store
-from app.memory.embeddings import active_model, embed_batch
 from app.memory.pg_store._session import memory_session
 from app.models.memory_db_models import (
     MemoryDocument,

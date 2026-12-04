@@ -1,4 +1,4 @@
-"""app.memory.embeddings: GAIA Cloud embeds with OpenAI, self-host with the local model."""
+"""app.embeddings.engine: GAIA Cloud embeds with OpenAI, self-host with the local model."""
 
 import asyncio
 from typing import Any
@@ -14,7 +14,7 @@ from app.constants.memory import (
     LOCAL_EMBEDDING_MODEL,
     MODEL_CACHE_DIR,
 )
-from app.memory import embeddings, hosted_embeddings
+from app.embeddings import engine as embeddings, hosted
 from shared.py.wide_events import log
 from tests.helpers import captured_wide_event
 
@@ -41,8 +41,8 @@ def hosted_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, object]]:
         calls.append(("query", text))
         return [0.25]
 
-    monkeypatch.setattr(hosted_embeddings, "embed_documents", embed_documents)
-    monkeypatch.setattr(hosted_embeddings, "embed_query", embed_query)
+    monkeypatch.setattr(hosted, "embed_documents", embed_documents)
+    monkeypatch.setattr(hosted, "embed_query", embed_query)
     return calls
 
 
@@ -116,12 +116,12 @@ class TestFailures:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         async def refused(texts: list[str]) -> list[list[float]]:
-            raise hosted_embeddings.HostedEmbeddingError("HTTP 401")
+            raise hosted.HostedEmbeddingError("HTTP 401")
 
-        monkeypatch.setattr(hosted_embeddings, "embed_documents", refused)
+        monkeypatch.setattr(hosted, "embed_documents", refused)
 
         async with captured_wide_event() as event:
-            with pytest.raises(hosted_embeddings.HostedEmbeddingError):
+            with pytest.raises(hosted.HostedEmbeddingError):
                 await embeddings.embed_batch(["fact"])
 
         (error,) = event["errors"]
@@ -141,7 +141,7 @@ class TestFailures:
         async def unreachable(text: str) -> list[float]:
             raise httpx.ConnectError("openai down")
 
-        monkeypatch.setattr(hosted_embeddings, "embed_query", unreachable)
+        monkeypatch.setattr(hosted, "embed_query", unreachable)
 
         with pytest.raises(httpx.ConnectError):
             await embeddings.embed_query("q", interactive=True)
@@ -166,7 +166,7 @@ class TestFailures:
             await release.wait()
             return [0.1]
 
-        monkeypatch.setattr(hosted_embeddings, "embed_query", hung)
+        monkeypatch.setattr(hosted, "embed_query", hung)
         monkeypatch.setattr(asyncio, "to_thread", hung_thread)
         monkeypatch.setattr(embeddings, "INTERACTIVE_EMBEDDING_TIMEOUT_SECONDS", 0.05)
 

@@ -140,7 +140,7 @@ async def _bootstrap_dbs() -> None:
     redis_cache.redis = redis_client
     print("  [bootstrap] Redis client ready", flush=True)
 
-    from app.memory.embeddings import active_model, embed_batch
+    from app.embeddings.engine import active_model, embed_batch
 
     print(f"  [bootstrap] Warming the {active_model().name} embedder ...", flush=True)
     await embed_batch(["warmup"])

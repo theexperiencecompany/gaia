@@ -40,8 +40,8 @@ from app.constants.memory import (
 )
 from app.core.provider_registration import boot_process
 from app.db.chroma.chromadb import ChromaClient
+from app.embeddings.engine import active_model, embed_batch
 from app.memory import vector_store
-from app.memory.embeddings import active_model, embed_batch
 from app.memory.pg_store._session import memory_session
 from app.memory.vector_store import ConversationChunk
 from app.models.memory_db_models import (

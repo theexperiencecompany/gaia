@@ -43,7 +43,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # A cold container used to fetch ~1.5 GB from Hugging Face before the API could
 # serve (self-host first boot: 1.5-4 min, or never on a slow link). Only the
 # files fastembed loads are taken, at a pinned commit, laid out as
-# /opt/models/<repo id>; app/memory/embeddings.py loads them through
+# /opt/models/<repo id>; app/embeddings/engine.py loads them through
 # MEMORY_BAKED_MODELS_DIR. Keyed only on these ARGs and scripts/bake_models.py,
 # so the layer is shared across every build. The repo ids must equal LOCAL_EMBEDDING_MODEL.name and
 # RERANKER_MODEL_NAME in app/constants/memory.py (scripts/ci/audit.sh model-pin).

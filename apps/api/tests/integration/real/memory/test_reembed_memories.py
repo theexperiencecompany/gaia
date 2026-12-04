@@ -28,8 +28,9 @@ from app.constants.memory import (
     LOCAL_EMBEDDING_MODEL,
 )
 from app.db.chroma.chromadb import ChromaClient
-from app.memory import hosted_embeddings, pg_store, vector_store
-from app.memory.embeddings import embed_local_sync
+from app.embeddings import hosted
+from app.embeddings.engine import embed_local_sync
+from app.memory import pg_store, vector_store
 from app.memory.engine import memory_engine
 from app.memory.pg_store._session import memory_session
 from app.models.memory_db_models import MemoryConversationChunk, MemoryEmbedding
@@ -98,7 +99,7 @@ def _use_hosted(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         embedded.extend(texts)
         return [_hosted_vector(t) for t in texts]
 
-    monkeypatch.setattr(hosted_embeddings, "embed_documents", embed_documents)
+    monkeypatch.setattr(hosted, "embed_documents", embed_documents)
     return embedded
 
 
@@ -206,8 +207,8 @@ async def test_self_host_cutover_copies_its_local_vectors_and_recalls_the_same(
     local = await _stored(MemoryEmbedding, memory_user, LOCAL_EMBEDDING_MODEL.name)
     for memory_id in map(str, ids):
         np.testing.assert_allclose(local[memory_id], vectors[memory_id], rtol=1e-6)
-    hosted = await _stored(MemoryEmbedding, memory_user, HOSTED_EMBEDDING_MODEL.name)
-    np.testing.assert_allclose(hosted[str(ids[0])], vectors[f"hosted:{ids[0]}"], rtol=1e-6)
+    hosted_stored = await _stored(MemoryEmbedding, memory_user, HOSTED_EMBEDDING_MODEL.name)
+    np.testing.assert_allclose(hosted_stored[str(ids[0])], vectors[f"hosted:{ids[0]}"], rtol=1e-6)
     chunk_rows = await _stored(MemoryConversationChunk, memory_user, LOCAL_EMBEDDING_MODEL.name)
     np.testing.assert_allclose(
         chunk_rows[f"{memory_user}:conv-1:0"], vectors[f"{memory_user}:conv-1:0"], rtol=1e-6
@@ -248,9 +249,9 @@ async def test_cloud_cutover_copies_the_fast_lane_vectors_and_embeds_only_the_re
     await reembed_memories.run(True, user_id=memory_user)
     assert sorted(embedded) == sorted([FACTS[1], SUMMARY, CHUNK])
 
-    hosted = await _stored(MemoryEmbedding, memory_user, HOSTED_EMBEDDING_MODEL.name)
-    np.testing.assert_allclose(hosted[str(ids[0])], vectors[f"hosted:{ids[0]}"], rtol=1e-6)
-    np.testing.assert_allclose(hosted[str(ids[1])], _hosted_vector(FACTS[1]), rtol=1e-6)
+    hosted_stored = await _stored(MemoryEmbedding, memory_user, HOSTED_EMBEDDING_MODEL.name)
+    np.testing.assert_allclose(hosted_stored[str(ids[0])], vectors[f"hosted:{ids[0]}"], rtol=1e-6)
+    np.testing.assert_allclose(hosted_stored[str(ids[1])], _hosted_vector(FACTS[1]), rtol=1e-6)
     chunk_rows = await _stored(MemoryConversationChunk, memory_user, HOSTED_EMBEDDING_MODEL.name)
     np.testing.assert_allclose(
         chunk_rows[f"{memory_user}:conv-1:0"], _hosted_vector(CHUNK), rtol=1e-6
