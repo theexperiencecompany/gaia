@@ -20,6 +20,7 @@ from app.constants.memory import (
 )
 from app.embeddings.engine import active_model
 from app.memory import pg_store, reconciliation, vector_store
+from app.memory.extraction import SimilarMemory
 from app.memory.schemas import ExtractedFact, ReconcileBatchResult, ReconcileDecision
 from app.models.memory_db_models import MemoryRecord
 
@@ -320,7 +321,7 @@ class TestLiveCandidates:
         fact: ExtractedFact,
         similar: list[tuple[str, float]],
         rows: dict[str, MemoryRecord],
-    ) -> tuple[list[reconciliation.SimilarMemory], str | None]:
+    ) -> tuple[list[SimilarMemory], str | None]:
         return reconciliation._live_candidates(fact, similar, rows, model=active_model(), now=NOW)
 
     def test_a_neighbour_with_no_hydrated_row_is_skipped_and_the_scan_goes_on(self) -> None:

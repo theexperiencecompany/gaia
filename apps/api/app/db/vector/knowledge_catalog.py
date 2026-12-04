@@ -54,20 +54,20 @@ def chunk_markdown(markdown: str) -> list[KnowledgeChunk]:
     An H2 or H3 section shorter than KNOWLEDGE_MIN_SECTION_CHARS is dropped, as is anything deeper.
     """
     chunks: list[KnowledgeChunk] = []
-    h1 = h2 = ""
+    titles: dict[int, str] = {}
     for heading, body in _sections(markdown):
         if not body.strip():
             continue
         level = _heading_level(heading)
         title = heading.lstrip("#").strip()
         if level == 1:
-            h1, h2 = title, ""
+            titles = {1: title}
             chunks.append(KnowledgeChunk(f"{title}\n\n{body}".strip(), title, level))
         elif level in (2, 3):
-            parents = (h1,) if level == 2 else (h1, h2)
+            parents = [titles[depth] for depth in sorted(titles) if depth < level]
             content = "\n\n".join(part for part in (*parents, title, body) if part).strip()
             if level == 2:
-                h2 = title
+                titles[2] = title
             if len(content) >= KNOWLEDGE_MIN_SECTION_CHARS:
                 chunks.append(KnowledgeChunk(content, title, level))
     return chunks

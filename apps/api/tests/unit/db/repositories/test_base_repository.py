@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from pymongo.errors import AutoReconnect, BulkWriteError, DuplicateKeyError
 import pytest
 
-from app.db.repositories.base import _BaseRepository
+from app.db.repositories.base import UserScopedRepository, _BaseRepository
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.models.document_models import MongoDocument
 from app.utils.errors import RepositoryMisconfiguredError
@@ -403,3 +403,49 @@ def test_a_sibling_collection_resolves_by_its_own_name_through_the_patched_bindi
 
     assert handle is sibling
     get_collection.assert_called_once_with("things_log")
+
+
+def _user_scoped(**overrides: Any) -> tuple[UserScopedRepository[Any, Any], AsyncMock]:
+    find = AsyncMock(return_value=[])
+    classvars: dict[str, Any] = {
+        "collection_name": "things",
+        "document_model": _Doc,
+        "update_model": _Update,
+        "uses_object_id": False,
+        "_find": lambda self, *args, **kwargs: find(*args, **kwargs),
+    }
+    classvars.update(overrides)
+    return type("ThingRepository", (UserScopedRepository,), classvars)(), find
+
+
+class TestPageAfter:
+    async def test_the_first_page_scans_everything_in_identity_order(self) -> None:
+        repo, find = _user_scoped()
+
+        page = await repo.page_after(None, limit=50)
+
+        assert page == []
+        find.assert_awaited_once_with({}, sort=[("_id", 1)], limit=50)
+
+    async def test_a_user_scopes_the_scan(self) -> None:
+        repo, find = _user_scoped()
+
+        await repo.page_after(None, limit=10, user_id="u1")
+
+        find.assert_awaited_once_with({"user_id": "u1"}, sort=[("_id", 1)], limit=10)
+
+    async def test_later_pages_start_strictly_after_the_last_identity_seen(self) -> None:
+        repo, find = _user_scoped()
+
+        await repo.page_after("abc", limit=10, user_id="u1")
+
+        find.assert_awaited_once_with(
+            {"user_id": "u1", "_id": {"$gt": "abc"}}, sort=[("_id", 1)], limit=10
+        )
+
+    async def test_a_collection_addressed_by_a_business_id_pages_on_that_field(self) -> None:
+        repo, find = _user_scoped(identity_field="file_id")
+
+        await repo.page_after("f-1", limit=5)
+
+        find.assert_awaited_once_with({"file_id": {"$gt": "f-1"}}, sort=[("file_id", 1)], limit=5)

@@ -28,7 +28,13 @@ from app.services.files.service import (
     _PreparedUpload,
     _UploadSummary,
 )
-from app.services.files.store import build_chunks, delete_from_index, index_file, insert_metadata
+from app.services.files.store import (
+    build_chunks,
+    delete_from_index,
+    index_file,
+    insert_metadata,
+    stored_summary,
+)
 from app.services.files.summaries import process_summary
 from app.utils.errors import AppError
 from app.utils.upload_validation import MAX_UPLOAD_BYTES
@@ -1665,3 +1671,25 @@ class TestUpdateWithoutMetadataChanges:
             )
 
         sidecar.assert_not_awaited()
+
+
+class TestStoredSummary:
+    def test_a_per_page_list_is_rebuilt_into_page_models_in_order(self) -> None:
+        pages = [
+            {"data": {"page_number": 1, "content": "one"}, "summary": "first"},
+            {"data": {"page_number": 2, "content": "two"}, "summary": "second"},
+        ]
+
+        summary = stored_summary(_file_doc(page_wise_summary=pages))
+
+        assert summary == [DocumentSummaryModel.model_validate(page) for page in pages]
+
+    def test_a_single_summary_dict_is_rebuilt_into_one_page_model(self) -> None:
+        page = {"data": {"page_number": 1, "content": "only"}, "summary": "the one"}
+
+        summary = stored_summary(_file_doc(page_wise_summary=page))
+
+        assert summary == DocumentSummaryModel.model_validate(page)
+
+    def test_a_file_without_page_summaries_falls_back_to_its_description(self) -> None:
+        assert stored_summary(_file_doc(page_wise_summary=None, description="plain")) == "plain"

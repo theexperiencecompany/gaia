@@ -14,6 +14,7 @@ import pytest
 from app.agents.core.subagents.integration_target import CustomMcpSubagent
 from app.agents.core.subagents.registry import get_subagent_by_id
 from app.agents.tools.core import retrieval
+from app.constants.catalog import SUBAGENTS_NAMESPACE
 from app.models.integration_models import PublicIntegrationSearchHit, UserToolNamespaces
 from app.models.mcp_config import MCPConfig
 from app.services.integrations.integration_resolver import IntegrationResolver
@@ -191,15 +192,22 @@ class TestBuildSearchTasks:
 
         store = MagicMock()
         store.asearch = AsyncMock(return_value=[])
-        tasks = _build_search_tasks(
-            store,
-            "email",
-            _RetrievalScope(user_id="u1", tool_space="general", include_subagents=True),
-            {"general"},
-            limit=10,
-        )
+        public_search = AsyncMock(return_value=[])
+        with patch.object(retrieval, "search_public_integrations", public_search):
+            tasks = _build_search_tasks(
+                store,
+                "email",
+                _RetrievalScope(user_id="u1", tool_space="general", include_subagents=True),
+                {"general"},
+                limit=10,
+            )
         # general + subagents namespace (MCP pointers) + public integrations
         assert len(tasks) == 3
+        assert store.asearch.call_args_list == [
+            call(("general",), query="email", limit=10),
+            call((SUBAGENTS_NAMESPACE,), query="email", limit=15),
+        ]
+        public_search.assert_called_once_with(query="email", limit=15)
         for t in tasks:
             if asyncio.iscoroutine(t):
                 t.close()
