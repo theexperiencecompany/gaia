@@ -9,11 +9,12 @@ declared set, `.github/pull_request_template.md` the one checklist, and
 Subcommands:
     check
         Read the pull_request event ($GITHUB_EVENT_PATH: the body and labels as
-        they are NOW, so a `labeled` run sees the label that fired it) and fail
+        they are NOW, so a `labeled` run sees the label that fired it), or with
+        `--pr <number>` and no event, `gh pr view` of that PR, and fail
         unless the body carries the five Merge readiness items, exactly one
         `ready: N%` label equals 20 x the ticked items, exactly one `size:` label
         is set, and at least one area label is set. The failure names the exact
-        `gh pr edit` that fixes it. Needs no token: it reads the payload only.
+        `gh pr edit` that fixes it. Needs no token on CI: it reads the payload only.
     sync-labels
         Create or update every label in labels.yml on the repository with
         `gh label create --force`. Deletes nothing. Needs GH_TOKEN and
@@ -144,18 +145,49 @@ def problems(number: int, body: str, labels: list[str], declared: list[Label]) -
     return found
 
 
+@dataclass(frozen=True)
+class PullRequest:
+    number: int
+    body: str
+    labels: list[str]
+
+
+def pull_from_event(event_path: str) -> PullRequest:
+    pull = json.loads(Path(event_path).read_text())["pull_request"]
+    return PullRequest(
+        pull["number"], pull["body"] or "", [label["name"] for label in pull["labels"]]
+    )
+
+
+def pull_from_gh(number: int) -> PullRequest:
+    view = subprocess.run(
+        ["gh", "pr", "view", str(number), "--json", "body,labels"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    pull = json.loads(view.stdout)
+    return PullRequest(number, pull["body"] or "", [label["name"] for label in pull["labels"]])
+
+
 def cmd_check(argv: list[str]) -> int:
-    argparse.ArgumentParser(prog="pr.py check").parse_args(argv)
-    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-    pull = event["pull_request"]
-    labels = [label["name"] for label in pull["labels"]]
-    found = problems(pull["number"], pull["body"] or "", labels, load_labels())
+    parser = argparse.ArgumentParser(prog="pr.py check")
+    parser.add_argument("--pr", type=int, help="PR number to read with `gh pr view` (local runs)")
+    args = parser.parse_args(argv)
+    event_path = os.environ.get("GITHUB_EVENT_PATH")
+    if event_path:
+        pull = pull_from_event(event_path)
+    elif args.pr is not None:
+        pull = pull_from_gh(args.pr)
+    else:
+        parser.error("no pull_request event: set GITHUB_EVENT_PATH or pass --pr <number>")
+    found = problems(pull.number, pull.body, pull.labels, load_labels())
     for problem in found:
         print(f"::error::{problem}")
     if found:
-        print(f"pr check: {len(found)} problem(s) on #{pull['number']}")
+        print(f"pr check: {len(found)} problem(s) on #{pull.number}")
         return 1
-    print(f"pr check: labels agree with the Merge readiness checklist on #{pull['number']}")
+    print(f"pr check: labels agree with the Merge readiness checklist on #{pull.number}")
     return 0
 
 
