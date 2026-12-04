@@ -1876,6 +1876,38 @@ async def test_an_item_judged_across_the_end_of_quiet_hours_is_told_at_once_not_
     assert await _states(tl) == {"run-1": ItemState.SENT}
 
 
+def _overnight_verdict(tl: OutboxTimeline, *, valid_until: datetime) -> JudgeVerdict:
+    return build_verdict(
+        answers_from_reasoning(
+            ReasoningAnswer(
+                urgency="timely",
+                deadline="before_a_time_tonight",
+                relevance="new",
+                sensitivity="none",
+                moment="ok",
+                authenticity="genuine",
+                worth_telling="yes",
+                within_minutes="no",
+                before_checkin="yes",
+                security_notice="no",
+                wait_for_run=None,
+                reason="the slot locks overnight",
+                relevance_ref=None,
+                same_fact_key="slot-locks",
+                corrects=None,
+                valid_until=valid_until,
+                topics=[],
+                rules_applied=[],
+            )
+        ),
+        decided_by=JudgePass.REASONING,
+        decisions_confidence=None,
+        now=tl.clock.current,
+        clock=user_clock(AuthenticatedUser(user_id=USER)),
+        offered_runs=frozenset(),
+    )
+
+
 async def test_a16_an_answer_that_lands_at_2am_for_a_user_who_is_away_is_the_first_message_of_the_morning(
     tl: OutboxTimeline,
 ) -> None:
@@ -1890,6 +1922,22 @@ async def test_a16_an_answer_that_lands_at_2am_for_a_user_who_is_away_is_the_fir
 
     [message] = await tl.ledger()
     assert (message.mode.value, message.report_ids) == ("answer", ["run-1"])
+
+
+async def test_an_answer_that_expires_overnight_at_a_set_time_is_told_before_it_though_quiet_hours_hold_the_rest(
+    tl: OutboxTimeline,
+) -> None:
+    """A table the user asked about locks at 03:00, in quiet hours that end at 07:00: told on arrival, not at the morning check-in."""
+    slot_locks = T0 + timedelta(hours=19)
+    arrives = 17 * 60
+    tl.judge.verdicts["run-1"] = _overnight_verdict(tl, valid_until=slot_locks)
+    answer = _run("run-1", OutcomeState.DONE, minutes=arrives, initiative=Initiative.ASKED)
+
+    await _told_at(tl, answer, arrives)
+
+    assert await _states(tl) == {"run-1": ItemState.SENT}
+    [message] = await tl.ledger()
+    assert message.sent_at < slot_locks
 
 
 async def test_an_answer_for_a_user_who_just_wrote_at_night_is_told_at_once(

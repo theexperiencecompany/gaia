@@ -196,6 +196,33 @@ def test_the_judge_may_raise_urgency_and_the_interrupt_is_counted() -> None:
     )
 
 
+@pytest.mark.parametrize("initiative", [Initiative.ASKED, Initiative.USER_SCHEDULED])
+def test_an_answer_that_expires_overnight_at_a_set_time_is_an_interrupt(
+    initiative: Initiative,
+) -> None:
+    overnight = verdict(urgency=UrgencyClass.TIMELY, deadline=Deadline.BEFORE_A_TIME_TONIGHT)
+
+    decision = decide(notice(initiative=initiative), overnight)
+
+    assert (decision.urgency, decision.raised_interrupt) == (UrgencyClass.INTERRUPT, True)
+
+
+@pytest.mark.parametrize(
+    ("initiative", "urgency", "deadline"),
+    [
+        (Initiative.SELF_INITIATED, UrgencyClass.TIMELY, Deadline.BEFORE_A_TIME_TONIGHT),
+        (Initiative.ASKED, UrgencyClass.ROUTINE, Deadline.BEFORE_A_TIME_TONIGHT),
+        (Initiative.ASKED, UrgencyClass.TIMELY, Deadline.BEFORE_NEXT_MORNING),
+    ],
+)
+def test_only_a_waited_for_answer_with_an_overnight_cutoff_is_raised(
+    initiative: Initiative, urgency: UrgencyClass, deadline: Deadline
+) -> None:
+    decision = decide(notice(initiative=initiative), verdict(urgency=urgency, deadline=deadline))
+
+    assert (decision.urgency, decision.raised_interrupt) == (urgency, False)
+
+
 def test_past_the_daily_cap_a_raised_interrupt_is_only_timely() -> None:
     decision = decide(
         notice(),

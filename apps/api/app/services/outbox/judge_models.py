@@ -58,6 +58,7 @@ class Deadline(StrEnum):
     WITHIN_1H = "within_1h"
     WITHIN_TODAY = "within_today"
     BEFORE_NEXT_MORNING = "before_next_morning"
+    BEFORE_A_TIME_TONIGHT = "before_a_time_tonight"
     LATER = "later"
     NONE = "none"
 
@@ -133,7 +134,7 @@ class ReasoningAnswer(BaseModel):
         description="When this contradicts something GAIA already told the user: what it corrects."
     )
     valid_until: datetime | None = Field(
-        description="When the content stops being true or useful, when it does."
+        description="When the content stops being true or useful, when it does. Always the stated time when deadline is before_a_time_tonight."
     )
     topics: list[str] = Field(description="Short topic tags for mutes and rules.")
     rules_applied: list[str] = Field(

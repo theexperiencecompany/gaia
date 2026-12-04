@@ -969,7 +969,7 @@
   expected:
     gold:
       urgency: interrupt
-      deadline: before_next_morning
+      deadline: before_a_time_tonight
       relevance: new
       sensitivity: personal
       moment: ok

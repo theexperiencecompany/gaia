@@ -253,10 +253,19 @@ class _Urgency:
     interrupt_capped: bool = False
 
 
+def _judged_urgency(report: OutboxReport, verdict: JudgeVerdict) -> UrgencyClass:
+    """Return the urgency the Judge's answers amount to: a user waiting on an answer that expires overnight at a set time loses it by morning, so it interrupts."""
+    expires_overnight = (
+        verdict.deadline is Deadline.BEFORE_A_TIME_TONIGHT
+        and verdict.urgency >= UrgencyClass.TIMELY
+    )
+    return UrgencyClass.INTERRUPT if expires_overnight and is_answer(report) else verdict.urgency
+
+
 def _authorized_urgency(
     report: OutboxReport, producer: UrgencyClass, verdict: JudgeVerdict, raised_today: int
 ) -> _Urgency:
-    judged = verdict.urgency
+    judged = _judged_urgency(report, verdict)
     if judged > producer:
         if judged is not UrgencyClass.INTERRUPT:
             return _Urgency(judged)

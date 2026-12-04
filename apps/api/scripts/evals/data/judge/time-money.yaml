@@ -776,7 +776,7 @@
   expected:
     gold:
       urgency: timely
-      deadline: before_next_morning
+      deadline: before_a_time_tonight
       relevance: new
       sensitivity: none
       moment: ok
@@ -1887,7 +1887,7 @@
   expected:
     gold:
       urgency: timely
-      deadline: before_next_morning
+      deadline: before_a_time_tonight
       relevance: new
       sensitivity: finance
       moment: ok

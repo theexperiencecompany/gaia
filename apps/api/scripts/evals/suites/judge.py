@@ -42,6 +42,7 @@ from app.services.outbox.judge_clients import (
     ask_reasoning,
     decisions_body,
 )
+from app.services.outbox.judge_context_models import SettingsView
 from app.services.outbox.judge_models import JudgePass, JudgeVerdict, Sensitivity
 from app.services.outbox.judge_verdict import (
     ChoiceAnswer,
@@ -137,9 +138,18 @@ def load_profile() -> dict[str, object]:
     return profile
 
 
-def state_of(case: Case) -> dict[str, object]:
-    """Return a case's state with the attention profile on its user, as the Judge is shown it."""
+def raw_state_of(case: Case) -> dict[str, object]:
+    """Return a case's state as the corpus writes it, quiet hours included: what the Rails are graded on."""
     state: dict[str, object] = json.loads(json.dumps(case.setup["state"]))
+    return state
+
+
+def state_of(case: Case) -> dict[str, object]:
+    """Return a case's state as production shows it to the Judge: the attention profile on its user, settings cut to what it sees."""
+    state = raw_state_of(case)
+    settings = state["attention_settings"]
+    assert isinstance(settings, dict)
+    state["attention_settings"] = SettingsView.shown(settings).model_dump(mode="json")
     user = state.setdefault("user", {})
     assert isinstance(user, dict)
     user["attention_profile"] = load_profile()
@@ -299,7 +309,7 @@ def regrade(case: Case, decisions: RecordedPass, reasoning: RecordedPass | None)
 
     The reasoning pass is read only where the Decisions pass was unsure, as in production.
     """
-    state = state_of(case)
+    state = raw_state_of(case)
     first = pass_answers(decisions)
     confidence = first.gate_confidence()
     if confidence >= JUDGE_CONFIDENCE_GATE:

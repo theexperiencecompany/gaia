@@ -43,7 +43,6 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
 from app.memory.retrieval import recall
 from app.models.attention_profile_models import ProfileAnswer
-from app.models.attention_settings_models import AttentionSettings
 from app.models.chat_models import ConversationSource
 from app.models.conversation_models import ConversationMessageRow
 from app.models.outbox_models import OutboxItemDocument, OutboxMessageDocument
@@ -391,10 +390,6 @@ def _pending_asks(todos: list[TodoDocument]) -> list[PendingAskView]:
     ]
 
 
-def _settings_view(settings: AttentionSettings) -> SettingsView:
-    return SettingsView(rules=settings.rules)
-
-
 async def build_judge_context(
     report: OutboxReport, user: AuthenticatedUser, *, now: datetime
 ) -> JudgeContext:
@@ -453,7 +448,7 @@ async def build_judge_context(
         told_facts=_told_fact_views(told_facts),
         memory=memories,
         calendar=calendar,
-        attention_settings=_settings_view(settings),
+        attention_settings=SettingsView.shown(settings.model_dump()),
         presence=_presence_view(presence),
         upcoming_runs=runs,
         held_items=held,

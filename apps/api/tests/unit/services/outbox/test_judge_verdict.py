@@ -163,6 +163,7 @@ def test_a_missing_answer_raises() -> None:
         (Deadline.WITHIN_TODAY, datetime(2026, 11, 10, 16, 30, tzinfo=UTC)),
         # The next 08:00 IST is the morning of the 11th: 02:30 UTC.
         (Deadline.BEFORE_NEXT_MORNING, datetime(2026, 11, 11, 2, 30, tzinfo=UTC)),
+        (Deadline.BEFORE_A_TIME_TONIGHT, datetime(2026, 11, 11, 2, 30, tzinfo=UTC)),
         (Deadline.LATER, None),
         (Deadline.NONE, None),
     ],
@@ -297,6 +298,12 @@ def test_a_time_the_item_states_bounds_delivery_before_the_deadline_bucket_does(
     cutoff = datetime(2026, 11, 10, 11, 56, tzinfo=UTC)
 
     assert _deliver_by_for(deadline="within_today", valid_until=cutoff) == cutoff
+
+
+def test_the_stated_overnight_time_bounds_delivery_before_the_wake_time_does() -> None:
+    slot_locks = datetime(2026, 11, 10, 21, 30, tzinfo=UTC)
+
+    assert _deliver_by_for(deadline="before_a_time_tonight", valid_until=slot_locks) == slot_locks
 
 
 def test_a_stated_time_later_than_the_bucket_leaves_the_bucket() -> None:

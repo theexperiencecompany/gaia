@@ -125,7 +125,7 @@ def deliver_by(deadline: Deadline, now: datetime, clock: UserClock) -> datetime 
                 local.date(), time(clock.quiet_hours.start_hour), tzinfo=local.tzinfo
             )
             return max(sleeps.astimezone(UTC), now)
-        case Deadline.BEFORE_NEXT_MORNING:
+        case Deadline.BEFORE_NEXT_MORNING | Deadline.BEFORE_A_TIME_TONIGHT:
             wakes = datetime.combine(
                 local.date(), time(clock.quiet_hours.end_hour), tzinfo=local.tzinfo
             )

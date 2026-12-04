@@ -143,7 +143,7 @@ The Judge reads one update GAIA is about to tell its user, plus what GAIA knows 
 - `background`: FYI; only worth mentioning if the user comes by or asks.
 
 ## Q2 deadline — by when does telling the user stop being useful? (relative to `now`)
-- `within_1h` · `within_today` (later today, before the user's usual sleep) · `before_next_morning` (overnight, up to the user's usual wake time) · `later` (after the user's next wake time) · `none` (no deadline).
+- `within_1h` · `within_today` (later today, before the user's usual sleep) · `before_next_morning` (overnight, up to the user's usual wake time) · `before_a_time_tonight` (at a specific time overnight, earlier than the user's usual wake time: a booking or deal that ends at 03:00; put that time in `valid_until`) · `later` (after the user's next wake time) · `none` (no deadline).
 
 ## Q3 relevance — is this still worth telling?
 - `new`: the user doesn't know this and it still matters to them.
@@ -195,6 +195,7 @@ JUDGE_CHOICE_CRITERIA: Final[dict[JudgeQuestion, dict[str, str]]] = {
         "within_1h": "Telling the user stops being useful within the next hour from now.",
         "within_today": "Stops being useful later today, before the user's usual sleep time.",
         "before_next_morning": "Stops being useful overnight, up to the user's usual wake time.",
+        "before_a_time_tonight": "Stops being useful at a specific time overnight, earlier than the user's usual wake time (a booking or deal that ends at 03:00).",
         "later": "Stops being useful after the user's next wake time.",
         "none": "No deadline.",
     },

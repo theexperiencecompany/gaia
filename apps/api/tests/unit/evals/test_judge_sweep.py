@@ -23,6 +23,7 @@ from scripts.evals.suites.judge import (
     failures_of,
     gold_disposition,
     is_graded,
+    raw_state_of,
     record,
     recorded_cases,
     regrade,
@@ -127,10 +128,23 @@ def test_the_judge_never_wakes_the_user_for_what_is_not_an_interrupt_beyond_the_
         if is_graded(case)
         and graded[case_id].disposition == "now"
         and gold_disposition(case.expected["gold"]) != "now"
-        and suite.is_quiet(state_of(case))
+        and suite.is_quiet(raw_state_of(case))
     ]
 
     assert len(woken) == 3
+
+
+def test_the_judge_is_shown_a_cases_rules_and_nothing_the_rails_own(
+    cases: dict[str, Case],
+) -> None:
+    """Regression: the corpus put quiet hours, do-not-disturb and the budget in front of a Judge that production never shows them."""
+    case = cases["time-money-TM01"]
+
+    shown = state_of(case)["attention_settings"]
+    raw = raw_state_of(case)["attention_settings"]
+
+    assert shown == {"rules": case.setup["state"]["attention_settings"]["rules"]}
+    assert isinstance(raw, dict) and "quiet_hours" in raw
 
 
 def test_a_regraded_case_scores_through_the_suites_own_gate(

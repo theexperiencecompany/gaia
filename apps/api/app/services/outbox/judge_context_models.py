@@ -1,6 +1,8 @@
 """The state one item is judged in, as the Judge reads it: bounded views of what GAIA knows."""
 
+from collections.abc import Mapping
 from datetime import datetime
+from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -80,6 +82,11 @@ class SettingsView(_View):
     """The user's own rules; quiet hours, do-not-disturb and the daily budget are the Rails', never shown."""
 
     rules: list[str]
+
+    @classmethod
+    def shown(cls, settings: Mapping[str, object]) -> Self:
+        """Return the view of a settings record, dropping every field the Judge is not shown."""
+        return cls(**{name: settings[name] for name in cls.model_fields})
 
 
 class PresenceView(_View):

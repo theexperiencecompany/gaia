@@ -32,6 +32,7 @@ from app.constants.llm import (
     VISION_MODEL_NAME,
     LLMProviderName,
 )
+from app.constants.outbox_judge import JUDGE_FAST_MODEL, JUDGE_REASONING_MODEL
 from app.constants.providers import LLM_MODEL_PROFILES
 from shared.py.wide_events import log
 
@@ -56,6 +57,8 @@ RUNTIME_MODEL_IDS = sorted(
         VISION_MODEL_NAME,
         HIL_JUDGE_MODEL_NAME,
         COMMS_MODEL_NAME,
+        JUDGE_FAST_MODEL,
+        JUDGE_REASONING_MODEL,
     }
 )
 
@@ -124,6 +127,24 @@ class TestEveryRuntimeModelIsPriced:
         assert pricing.output_cost_per_1k == 0.0025
         assert pricing.cached_input_cost_per_1k == 0.00003
 
+    @pytest.mark.parametrize(
+        ("model_id", "per_1m"),
+        [
+            (JUDGE_FAST_MODEL, (0.10, 0.50, 0.01)),
+            (JUDGE_REASONING_MODEL, (1.00, 5.00, 0.05)),
+        ],
+    )
+    def test_the_outbox_judges_carry_their_standard_short_context_rate(
+        self, model_id: str, per_1m: tuple[float, float, float]
+    ) -> None:
+        pricing = get_model_pricing(model_id)
+
+        assert (
+            pricing.input_cost_per_1k * 1000,
+            pricing.output_cost_per_1k * 1000,
+            pricing.cached_input_cost_per_1k * 1000,
+        ) == pytest.approx(per_1m)
+
     def test_an_unknown_model_still_gets_the_loud_default(self) -> None:
         assert get_model_pricing("some-model-nobody-registered") == DEFAULT_PRICING
 
@@ -143,10 +164,10 @@ class TestEveryRuntimeModelIsPriced:
     ) -> None:
         """DEV_LLM_MODEL is whatever a developer points it at: one ERROR per call was 285 in one battery."""
         monkeypatch.setattr(settings, "ENV", "development")
-        monkeypatch.setattr(settings, "DEV_LLM_MODEL", "gpt-6-luna")
+        monkeypatch.setattr(settings, "DEV_LLM_MODEL", "gpt-4.1-nano")
 
         with patch("app.config.model_pricing.log") as mock_log:
-            pricing = get_model_pricing("gpt-6-luna")
+            pricing = get_model_pricing("gpt-4.1-nano")
 
         assert pricing == DEFAULT_PRICING
         mock_log.error.assert_not_called()
@@ -155,10 +176,10 @@ class TestEveryRuntimeModelIsPriced:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(settings, "ENV", "production")
-        monkeypatch.setattr(settings, "DEV_LLM_MODEL", "gpt-6-luna")
+        monkeypatch.setattr(settings, "DEV_LLM_MODEL", "gpt-4.1-nano")
 
         with patch("app.config.model_pricing.log") as mock_log:
-            get_model_pricing("gpt-6-luna")
+            get_model_pricing("gpt-4.1-nano")
 
         mock_log.error.assert_called_once()
 

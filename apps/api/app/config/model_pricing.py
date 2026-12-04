@@ -98,6 +98,22 @@ MODEL_PRICING: dict[str, ModelPricing] = {
         output_cost_per_1k=0.0012,
         cached_input_cost_per_1k=0.00002,
     ),
+    # JUDGE_FAST_MODEL, direct on OpenAI. Standard tier, short context (<=272K input):
+    # $0.10/$0.50 per 1M in/out, $0.01 cached. Prompts over 272K bill $0.20/$0.75/$0.02;
+    # the Judge's state is far below that, so the tier is not modelled.
+    "gpt-6-luna": ModelPricing(
+        input_cost_per_1k=0.0001,
+        output_cost_per_1k=0.0005,
+        cached_input_cost_per_1k=0.00001,
+    ),
+    # JUDGE_REASONING_MODEL, direct on OpenAI. Standard tier, short context (<=272K input):
+    # $1.00/$5.00 per 1M in/out, $0.05 cached. Prompts over 272K bill $2.00/$7.50/$0.10;
+    # the Judge's state is far below that, so the tier is not modelled.
+    "gpt-6.1-terra": ModelPricing(
+        input_cost_per_1k=0.001,
+        output_cost_per_1k=0.005,
+        cached_input_cost_per_1k=0.00005,
+    ),
     # LOCAL DEV TESTING ONLY (DEV_LLM_MODEL=gpt-4.1-mini over the OpenAI custom
     # lane) - do not ship. OpenAI list price: $0.40/$1.60 per 1M in/out, $0.10 cached.
     "gpt-4.1-mini": ModelPricing(
