@@ -408,7 +408,14 @@ def test_a_blank_sandbox_execute_secret_reads_as_unset():
 @pytest.mark.parametrize("blank", [None, ""])
 def test_a_browser_deployment_without_the_takeover_secret_refuses_to_boot(blank):
     """A takeover link is minted per handoff, so a missing signing secret would only fail mid-conversation, after the browser already ran."""
-    with pytest.raises(RuntimeError, match="BROWSER_TAKEOVER_TOKEN_SECRET must be set"):
+    with pytest.raises(
+        RuntimeError,
+        match=(
+            r"BROWSER_TAKEOVER_TOKEN_SECRET must be set \(32\+ characters\) whenever a browser "
+            r"host runs: it signs the live-view takeover links\. Generate one with "
+            r"`openssl rand -hex 32`\."
+        ),
+    ):
         _prod_settings(BROWSER_TAKEOVER_TOKEN_SECRET=blank)
 
 

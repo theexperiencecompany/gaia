@@ -14,6 +14,7 @@ import time_machine
 from app.constants import hil as hil_constants
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import (
+    ASK_DRAFT_UNREADABLE,
     ASK_INSTRUCTIONS_UNREADABLE,
     ASK_TOOL_UNRESOLVED,
     AUTO_ASK_NOTE,
@@ -1193,6 +1194,22 @@ class TestLedgerAutoMode:
 
         assert decision == IntentDecision(
             "ask", gate._INSTRUCTIONS_UNREADABLE_REASON, user_reason=ASK_INSTRUCTIONS_UNREADABLE
+        )
+        gate_seams.judge.assert_not_awaited()
+
+    async def test_an_unreadable_draft_is_not_judged_and_says_why(
+        self, gate_seams: GateSeams
+    ) -> None:
+        decision = await gate._judge(
+            gated_request(),
+            _JUDGED_RUN,
+            _call(GATED_TOOL),
+            "Send the draft",
+            draft_send.SentDraft(None),
+        )
+
+        assert decision == IntentDecision(
+            "ask", gate._DRAFT_UNREADABLE_REASON, user_reason=ASK_DRAFT_UNREADABLE
         )
         gate_seams.judge.assert_not_awaited()
 
