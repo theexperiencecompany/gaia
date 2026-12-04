@@ -11,13 +11,14 @@ from app.constants.browser import BrowserSessionStatus
 from app.constants.log_tags import LogTag
 from app.schemas.browser import BrowserResultSnapshot
 from app.schemas.browser_job import (
+    BrowserJobEnding,
     BrowserJobFinished,
     BrowserJobRequest,
     BrowserJobState,
     BrowserJobStatus,
     BrowserJobStopped,
 )
-from app.services.browser.job_teller import end_job, ending_message
+from app.services.browser.job_teller import agent_result_message, end_job, ending_message
 from app.services.browser.jobs import done_state, landed_wake, landed_wakes, put_job_state
 from tests.helpers import captured_wide_event
 
@@ -44,7 +45,7 @@ async def _queued(job_id: str, conversation_id: str, *, in_background: bool = Tr
 
 async def test_each_ending_lands_as_its_own_entry_under_its_tag() -> None:
     """An inbox entry is retired by its id: two endings sharing one would retire each other."""
-    endings = [FINISHED, FINISHED, BrowserJobStopped(), BrowserJobStopped()]
+    endings: list[BrowserJobEnding] = [FINISHED, FINISHED, BrowserJobStopped(), BrowserJobStopped()]
     for n, ending in enumerate(endings):
         await _queued(f"job-{n}", "conv-1")
         await end_job(f"job-{n}", ending)
@@ -101,3 +102,20 @@ async def test_a_headless_result_is_never_woken_for() -> None:
     await end_job("job-1", FINISHED)
 
     assert await landed_wakes() == []
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("status", "success"),
+    [(BrowserSessionStatus.COMPLETED, True), (BrowserSessionStatus.FAILED, False)],
+)
+def test_a_browser_result_never_has_the_user_confirm_their_own_link(
+    status: BrowserSessionStatus, success: bool
+) -> None:
+    """Regression: the result asked the user whether the form URL they sent was the one they meant (conv 5a9dac9f)."""
+    result = BrowserResultSnapshot(status=status, success=success, summary="Page 1 filled.")
+
+    told = agent_result_message(result)
+
+    assert "never ask them to confirm it" in told
+    assert "search their memory" in told
