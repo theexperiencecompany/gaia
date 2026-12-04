@@ -132,12 +132,19 @@ fi
 # ci_on_the_box (lib/runner-host.sh) reads the runner name; RUNNER_INDEX comes
 # from each instance's .env (gaia-infra:self-hosted-runner/setup.sh).
 
+is_lane() { [[ "$1" =~ ^[0-9]+$ ]] && (($1 <= MAX_LANE)); }
+
 lane_of() {
   local lane="${1:-${RUNNER_INDEX:-0}}"
-  [[ "$lane" =~ ^[0-9]+$ ]] || ci_die "lane must be a non-negative integer, got '${lane}'"
-  ((lane <= MAX_LANE)) || ci_die "lane ${lane} exceeds MAX_LANE=${MAX_LANE}"
+  is_lane "$lane" || ci_die "lane must be one from 0 to ${MAX_LANE}, got '${lane}'"
   echo "$lane"
 }
+
+# Checked before any subcommand runs: a per-job `up` names its containers and
+# ports after RUNNER_INDEX, so an index past the last lane started five
+# containers that every later subcommand then refused.
+is_lane "$RUNNER_INDEX" ||
+  ci_die "RUNNER_INDEX must be a lane from 0 to ${MAX_LANE}, got '${RUNNER_INDEX}'"
 
 # The host ports, in Postgres Redis Mongo Chroma RabbitMQ order, of the box's
 # shared set. Fixed: there is exactly one shared set, so the per-runner port
