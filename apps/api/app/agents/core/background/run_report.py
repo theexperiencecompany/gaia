@@ -99,10 +99,15 @@ class WorkflowRunRef(NamedTuple):
     interrupt_reason: str | None = None
 
 
-def interrupting_policy(*, notify: bool, reason: str | None) -> DeliveryPolicy:
-    """Return the policy of a run: a run let through quiet hours is told the moment it is done, even to someone asleep."""
+def interrupting_policy(
+    *, notify: bool, reason: str | None, asked: DeliveryPolicy = DeliveryPolicy()
+) -> DeliveryPolicy:
+    """Return the policy of a run: a run let through quiet hours is told the moment it is done, even to someone asleep.
+
+    Otherwise it is the policy of the ask it answers, when there is one.
+    """
     if reason is None:
-        return DeliveryPolicy(notify=notify)
+        return asked.model_copy(update={"notify": notify})
     return DeliveryPolicy(timing=DeliveryTiming.THE_MOMENT, may_wake=True, notify=notify)
 
 

@@ -97,6 +97,20 @@ async def _acquire_lock_through_redirect(
     return False
 
 
+DeliveryTimingArg = Annotated[
+    Literal[DeliveryTiming.THE_MOMENT, DeliveryTiming.WHEN_DONE],
+    "the_moment when the result is worth hearing the instant it lands: they are waiting on it "
+    "to act, or it loses value as time passes. Otherwise when_done.",
+]
+MayWakeArg = Annotated[
+    bool,
+    "True only when the result is worth breaking their quiet hours for, with delivery_timing "
+    "the_moment: they are waiting on it to act, something it concerns expires or is lost before "
+    "their morning, or they are plainly up and in the middle of this now. What they asked for "
+    "is one signal among these. False keeps it for the morning.",
+]
+
+
 @tool
 async def call_executor(
     config: RunnableConfig,
@@ -138,15 +152,8 @@ async def call_executor(
         "The chat app (telegram, whatsapp, discord or slack) the user asked to be told on "
         "when it is done, in their own words. Omit unless they named one.",
     ] = None,
-    delivery_timing: Annotated[
-        Literal[DeliveryTiming.THE_MOMENT, DeliveryTiming.WHEN_DONE],
-        "the_moment when they asked to hear the instant it happens, otherwise when_done.",
-    ] = DeliveryTiming.WHEN_DONE,
-    may_wake: Annotated[
-        bool,
-        "True only when the user asked to be pinged the moment it is done even if they are "
-        "away or it is late.",
-    ] = False,
+    delivery_timing: DeliveryTimingArg = DeliveryTiming.WHEN_DONE,
+    may_wake: MayWakeArg = False,
     delivery_not_before: Annotated[
         datetime | None,
         "When the user asked to hear about it later ('tonight', 'after my meeting', 'Monday'): "

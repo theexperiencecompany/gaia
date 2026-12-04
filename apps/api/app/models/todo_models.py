@@ -14,6 +14,7 @@ from app.constants.todos import (
     WaitingOn,
 )
 from app.db.repositories.base import UserScopedDocument
+from app.models.ownership_models import DeliveryPolicy
 from app.models.scheduler_models import DeactivationReason
 from app.models.trigger_subscription_models import TriggerSubscription, TriggerSubscriptionView
 from app.models.workflow_models import WorkflowWithIntegrations
@@ -67,6 +68,8 @@ class AskOrigin(BaseModel):
     message_id: str | None = None
     #: The user's words exactly as typed, never the comms agent's paraphrase.
     user_request: str | None = None
+    #: When, and whether, the user wants to be told this ask's answer, as comms judged it.
+    delivery_policy: DeliveryPolicy = DeliveryPolicy()
 
 
 class ExternalRef(BaseModel):
@@ -604,6 +607,12 @@ class TodoDocument(UserScopedDocument):
     def asked_words(self) -> str | None:
         """The user's own words behind the latest ask of this todo, when a chat turn asked."""
         return self.ask_origin.user_request if self.ask_origin else None
+
+    def answer_policy(self, *, runs_once: bool) -> DeliveryPolicy:
+        """Return how the latest ask wants its answer told; a todo that runs again speaks for itself."""
+        if not runs_once or self.ask_origin is None:
+            return DeliveryPolicy()
+        return self.ask_origin.delivery_policy
 
     def answer_location(self, *, runs_once: bool, own_chat: str) -> tuple[str, str | None]:
         """Return the conversation this todo's run speaks in and the asking turn's message it settles.

@@ -16,6 +16,7 @@ from app.agents.tools.task_tools import (
 from app.constants.tasks import HIDDEN_TASK_LABEL, TASK_START_DELAY
 from app.constants.todos import TodoActivityEvent, WaitingOn
 from app.models.executor_activity_models import ExecutorActivity
+from app.models.ownership_models import DeliveryPolicy, DeliveryTiming
 from app.models.todo_models import AskOrigin, TodoDocument, TodoUpdate
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.tasks import (
@@ -140,6 +141,22 @@ class TestStartTask:
             conversation_id=CHAT, message_id="bot-msg-1", user_request="find me flights to Lisbon"
         )
 
+    async def test_how_comms_chose_to_tell_the_answer_is_kept_with_the_ask(self) -> None:
+        await start_task.ainvoke(
+            {**START_ARGS, "delivery_timing": "the_moment", "may_wake": True}, config=CONFIG
+        )
+
+        origin = self.service.create.await_args.kwargs["ask_origin"]
+        assert origin.delivery_policy == DeliveryPolicy(
+            timing=DeliveryTiming.THE_MOMENT, may_wake=True
+        )
+
+    async def test_a_task_that_says_nothing_about_delivery_is_told_politely(self) -> None:
+        await start_task.ainvoke(START_ARGS, config=CONFIG)
+
+        origin = self.service.create.await_args.kwargs["ask_origin"]
+        assert origin.delivery_policy == DeliveryPolicy()
+
     async def test_a_start_time_with_no_offset_is_the_users_own_clock(self) -> None:
         tomorrow_nine = (datetime.now(UTC) + timedelta(days=1)).replace(
             hour=9, minute=0, second=0, microsecond=0, tzinfo=None
@@ -261,6 +278,28 @@ class TestMessageTask:
                 user_request="find me flights to Lisbon",
             )
         ]
+
+    async def test_a_follow_up_carries_its_own_delivery_choice(self) -> None:
+        with (
+            patch(f"{MODULE}.record_activity", AsyncMock()),
+            patch(f"{MODULE}.TodoService.update_todo", AsyncMock()),
+        ):
+            await message_task.ainvoke(
+                {
+                    "task_id": TASK,
+                    "text": "check again",
+                    "may_wake": True,
+                    "delivery_timing": "the_moment",
+                },
+                CONFIG,
+            )
+
+        [origin] = [
+            call.kwargs["update"].ask_origin
+            for call in self.todos.update.await_args_list
+            if call.kwargs["update"].ask_origin is not None
+        ]
+        assert origin.delivery_policy.may_wake is True
 
     async def test_a_message_into_a_running_task_also_moves_where_its_answer_goes(self) -> None:
         self.run_state.activity = ExecutorActivity.RUNNING

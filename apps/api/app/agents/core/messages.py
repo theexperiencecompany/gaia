@@ -129,7 +129,10 @@ async def construct_langchain_messages(
 
     # The recall block and the clock are written into the thread with this turn and
     # stay where they are, so the next turn's request begins with this one.
-    time_msg = build_current_time_message(user_timezone=user_timezone)
+    time_msg = build_current_time_message(
+        user_timezone=user_timezone,
+        quiet_hours=user_dict.effective_quiet_hours if user_dict else None,
+    )
     chain_msgs: list[AnyMessage] = [system_msg, assembled.stable]
     if assembled.volatile is not None:
         chain_msgs.append(assembled.volatile)

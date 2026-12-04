@@ -28,6 +28,7 @@ from app.models.message_models import (
     SelectedCalendarEventData,
     SelectedWorkflowData,
 )
+from app.models.quiet_hours_models import QuietHours
 from app.models.trigger_gate_models import QuietHoursStamp
 from app.models.webhook_models import TriggerEventAccount
 from app.services.workflow.service import WorkflowService
@@ -58,8 +59,9 @@ def create_system_message(
 
 def build_current_time_message(
     user_timezone: str | None = None,
+    quiet_hours: QuietHours | None = None,
 ) -> HumanMessage:
-    """Return a tiny HumanMessage carrying the current UTC + local time.
+    """Return a tiny HumanMessage carrying the current UTC + local time, and their quiet hours when given.
 
     Written into the thread with the turn it dates and kept there, so a later
     turn's request extends this one instead of rewriting a shared clock.
@@ -72,6 +74,13 @@ def build_current_time_message(
             # raised on offsets, silently dropping this line).
             local_now = Timezone.parse(user_timezone).now().strftime("%A, %B %d, %Y, %H:%M")
             parts.append(f"[User Local Time ({user_timezone}): {local_now}]")
+            if quiet_hours is not None and quiet_hours.enabled:
+                inside = quiet_hours.contains(Timezone.parse(user_timezone).now())
+                parts.append(
+                    f"[User Quiet Hours: {quiet_hours.start_hour:02d}:00 to "
+                    f"{quiet_hours.end_hour:02d}:00 on their clock; "
+                    f"{'now inside them' if inside else 'not now'}]"
+                )
         except Exception as e:
             log.warning(
                 "Error formatting user local time", error=str(e), error_type=type(e).__name__

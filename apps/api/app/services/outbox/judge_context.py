@@ -48,7 +48,7 @@ from app.models.chat_models import ConversationSource
 from app.models.conversation_models import ConversationMessageRow
 from app.models.outbox_models import OutboxItemDocument, OutboxMessageDocument
 from app.models.presence_models import PresenceSnapshot
-from app.models.quiet_hours_models import DEFAULT_QUIET_HOURS, QuietHours
+from app.models.quiet_hours_models import QuietHours
 from app.models.todo_models import TodoDocument
 from app.models.user_models import AuthenticatedUser
 from app.services.calendar_service import get_calendar_events
@@ -126,13 +126,9 @@ def _clock_hours(quiet: QuietHours) -> tuple[str, str]:
     return f"{quiet.end_hour:02d}:00", f"{quiet.start_hour:02d}:00"
 
 
-def _quiet_hours_of(user: AuthenticatedUser) -> QuietHours:
-    return user.quiet_hours or DEFAULT_QUIET_HOURS
-
-
 def user_clock(user: AuthenticatedUser) -> UserClock:
     """Return the user's timezone and quiet hours: the clock deadlines are read on."""
-    return UserClock(Timezone.parse(user.timezone), _quiet_hours_of(user))
+    return UserClock(Timezone.parse(user.timezone), user.effective_quiet_hours)
 
 
 def _as_utc(moment: datetime) -> datetime:
@@ -430,7 +426,7 @@ async def build_judge_context(
         outbox_items_repository.list_waits(user_id, limit=WAIT_HISTORY_N),
         attention_settings_repository.read(user_id),
     )
-    quiet = _quiet_hours_of(user)
+    quiet = user.effective_quiet_hours
     wake, sleep = _clock_hours(quiet)
     batch, held = _batch_and_held(unsettled, now)
     return JudgeContext(

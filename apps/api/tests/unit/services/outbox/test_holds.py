@@ -30,6 +30,7 @@ from app.services.outbox.holds import (
 from app.services.outbox.judge_models import Moment
 from app.services.outbox.judge_verdict import UserClock
 from app.services.outbox.models import DropReason, Initiative, ItemHold, UrgencyClass
+from app.services.outbox.policy import urgency_of
 from app.utils.timezone import Timezone
 from tests._harness.judge import notice, verdict
 
@@ -106,6 +107,33 @@ def test_an_answer_gets_a_longer_grace_than_an_unsolicited_item() -> None:
 
     assert place(answer, ROUTINE, verdict(), wrote_20_minutes_ago) == Tell()
     assert isinstance(place(notice(), ROUTINE, verdict(), wrote_20_minutes_ago), Hold)
+
+
+def _placed(report: Any, state: AttentionState) -> Any:
+    return place(report, urgency_of(report), verdict(), state)
+
+
+def test_an_answer_comms_chose_to_wake_the_user_for_is_told_at_night() -> None:
+    """The user, asleep for 45 minutes by the clock, still hears the answer they are waiting on."""
+    waking = notice(
+        initiative=Initiative.ASKED,
+        delivery_policy=DeliveryPolicy(timing=DeliveryTiming.THE_MOMENT, may_wake=True),
+    )
+    asleep = _state(NIGHT, last_active_at=NIGHT - timedelta(minutes=45))
+
+    assert _placed(waking, asleep) == Tell()
+
+
+def test_an_answer_that_may_not_wake_the_user_waits_for_the_morning_once_they_went_quiet() -> None:
+    polite = notice(
+        initiative=Initiative.ASKED,
+        delivery_policy=DeliveryPolicy(timing=DeliveryTiming.THE_MOMENT),
+    )
+    asleep = _state(NIGHT, last_active_at=NIGHT - timedelta(minutes=45))
+
+    placed = _placed(polite, asleep)
+
+    assert isinstance(placed, Hold) and placed.reason is HoldReason.QUIET_HOURS
 
 
 def test_an_interrupt_crosses_quiet_hours() -> None:

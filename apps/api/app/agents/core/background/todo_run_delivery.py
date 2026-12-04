@@ -223,7 +223,9 @@ def _todo_report(finished: FinishedTodoRun, todo: TodoDocument) -> RunReport:
         turn_message_id=turn_message_id,
         initiative=Initiative.ASKED if finished.runs_once else Initiative.SELF_INITIATED,
         delivery_policy=interrupting_policy(
-            notify=todo.notify_on_run, reason=finished.interrupt_reason
+            notify=todo.notify_on_run,
+            reason=finished.interrupt_reason,
+            asked=todo.answer_policy(runs_once=finished.runs_once),
         ),
         report=finished.outcome.report,
         result=finished.outcome.result,

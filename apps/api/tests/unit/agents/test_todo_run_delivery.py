@@ -19,8 +19,9 @@ from app.agents.core.background.todo_run_delivery import deliver_todo_run_result
 from app.constants import todos as todo_constants
 from app.constants.agents import OutcomeState
 from app.models import todo_models
+from app.models.ownership_models import DeliveryPolicy, DeliveryTiming
 from app.models.task_report_models import TaskReport
-from app.models.todo_models import TodoDocument
+from app.models.todo_models import AskOrigin, TodoDocument
 from app.models.user_models import AuthenticatedUser
 from app.models.workflow_models import TriggerType
 from app.services.outbox.models import Initiative, RunReport
@@ -164,6 +165,27 @@ class TestTheReportCarriesWhatTheTodoSaysNow:
             await _deliver()
 
         assert seams.filed().delivery_policy.notify is False
+
+    async def test_how_the_ask_wants_its_answer_told_reaches_the_report(self) -> None:
+        asked = DeliveryPolicy(timing=DeliveryTiming.THE_MOMENT, may_wake=True)
+        origin = AskOrigin(conversation_id="chat-1", delivery_policy=asked)
+        with _seams(todo=_todo(ask_origin=origin, notify_on_run=False)) as seams:
+            await _deliver()
+
+        assert seams.filed().delivery_policy == asked.model_copy(update={"notify": False})
+
+    async def test_a_todo_that_repeats_does_not_carry_the_first_asks_policy(self) -> None:
+        origin = AskOrigin(
+            conversation_id="chat-1",
+            delivery_policy=DeliveryPolicy(timing=DeliveryTiming.THE_MOMENT, may_wake=True),
+        )
+        repeating = TodoRun(
+            todo_id="todo-1", trigger_type=TriggerType.SCHEDULED_TODO, runs_once=False
+        )
+        with _seams(todo=_todo(ask_origin=origin, recurrence="every_1h")) as seams:
+            await _deliver(todo_run=repeating)
+
+        assert seams.filed().delivery_policy == DeliveryPolicy()
 
     async def test_a_run_of_a_todo_that_runs_once_exists_to_answer(self) -> None:
         with _seams(todo=_todo()) as seams:

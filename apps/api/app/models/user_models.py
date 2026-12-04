@@ -18,7 +18,7 @@ from app.config.feature_flags import FeatureFlag
 from app.constants.auth import InstanceRole
 from app.db.repositories.base import MongoDocument
 from app.models.first_steps_models import FirstStepsState
-from app.models.quiet_hours_models import QuietHours
+from app.models.quiet_hours_models import DEFAULT_QUIET_HOURS, QuietHours
 from app.schemas.common import ResponseModel
 from app.utils.timezone import is_valid_timezone
 from shared.py.analytics.catalog.onboarding import OnboardingStep, ReportedOnboardingStep
@@ -670,6 +670,11 @@ class AuthenticatedUser(BaseModel):
     feature_flags: FeatureFlagChoices | None = None
     role: InstanceRole | None = None
     quiet_hours: QuietHours | None = None
+
+    @property
+    def effective_quiet_hours(self) -> QuietHours:
+        """The quiet hours they set, or the default for a user who never did."""
+        return self.quiet_hours or DEFAULT_QUIET_HOURS
 
     def with_timezone(self, timezone: str) -> "AuthenticatedUser":
         """A copy carrying the resolved home timezone (the model is frozen)."""

@@ -34,6 +34,7 @@ from app.models.message_models import (
     SelectedCalendarEventData,
     SelectedWorkflowData,
 )
+from app.models.quiet_hours_models import QuietHours
 from app.models.user_models import AuthenticatedUser, OnboardingSubdocument
 from app.models.workflow_models import WorkflowStep
 
@@ -620,10 +621,13 @@ class TestTheCommsContextKnowsWhereTheTurnIs:
                 )
 
 
+NIGHT_HOURS = QuietHours(enabled=True, start_hour=23, end_hour=7)
+
+
 class TestTheClockIsRenderedInTheUsersTimezone:
     @pytest.mark.asyncio
-    async def test_the_users_zone_reaches_the_clock(self) -> None:
-        """A clock in the wrong zone makes "this afternoon" resolve to the wrong day for anyone outside UTC."""
+    async def test_the_users_zone_and_quiet_hours_reach_the_clock(self) -> None:
+        """A clock in the wrong zone makes "this afternoon" resolve to the wrong day for anyone outside UTC; without their quiet hours comms cannot judge waking them."""
         p = _patches()
         with (
             p["create_system"],
@@ -637,11 +641,13 @@ class TestTheClockIsRenderedInTheUsersTimezone:
             await construct_langchain_messages(
                 query="hi",
                 scope=MessageScope(
-                    user_dict=AuthenticatedUser(user_id="", timezone="Asia/Kolkata")
+                    user_dict=AuthenticatedUser(
+                        user_id="", timezone="Asia/Kolkata", quiet_hours=NIGHT_HOURS
+                    )
                 ),
             )
 
-        clock.assert_called_once_with(user_timezone="Asia/Kolkata")
+        clock.assert_called_once_with(user_timezone="Asia/Kolkata", quiet_hours=NIGHT_HOURS)
 
 
 class TestOpenuiVariantReachesTheModel:

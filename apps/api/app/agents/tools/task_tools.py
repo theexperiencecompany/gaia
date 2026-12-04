@@ -18,7 +18,12 @@ from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_queue import read_executor_activity
 from app.agents.core.background.session import mark_task_handed_off
 from app.agents.core.subagents.subagent_runner import compose_executor_brief
-from app.agents.tools.executor_tool import handoff_message, stop_executor_work
+from app.agents.tools.executor_tool import (
+    DeliveryTimingArg,
+    MayWakeArg,
+    handoff_message,
+    stop_executor_work,
+)
 from app.agents.tools.tracked_todo_formatting import format_canvas_match
 from app.constants.agents import TimeHorizon
 from app.constants.tasks import (
@@ -31,7 +36,7 @@ from app.constants.todos import CANVAS_CONTEXT_SECTION, TodoActivityEvent, Waiti
 from app.db.repositories.todos import todo_repository
 from app.models.agent_models import agent_configurable, get_user_id, read_agent_configurable
 from app.models.executor_activity_models import ExecutorActivity
-from app.models.ownership_models import ExecutorIntent
+from app.models.ownership_models import DeliveryPolicy, DeliveryTiming, ExecutorIntent
 from app.models.todo_models import AskOrigin, TodoDocument, TodoUpdate, TodoUpdateRequest
 from app.services.analytics_service import capture
 from app.services.canvas_markdown import with_section_appended
@@ -56,13 +61,14 @@ async def _owned_task(config: RunnableConfig, task_id: str) -> TodoDocument | No
     return await todo_repository.get(task_id, user_id=get_user_id(config))
 
 
-def _ask_origin(config: RunnableConfig) -> AskOrigin:
-    """The turn asking now: the conversation its answer returns to, the message it settles, the user's own words."""
+def _ask_origin(config: RunnableConfig, timing: DeliveryTiming, may_wake: bool) -> AskOrigin:
+    """The turn asking now: the conversation its answer returns to, the message it settles, the user's own words, how to tell the answer."""
     configurable = read_agent_configurable(config)
     return AskOrigin(
         conversation_id=configurable.thread_id or "",
         message_id=agent_configurable(config).get("bot_message_id"),
         user_request=configurable.user_request,
+        delivery_policy=DeliveryPolicy(timing=timing, may_wake=may_wake),
     )
 
 
@@ -128,6 +134,8 @@ async def start_task(
         "True for ongoing or scheduled work the user will want in their todo list; false for a "
         "one-off ask, which stays out of their list but is still found by find_tasks.",
     ] = False,
+    delivery_timing: DeliveryTimingArg = DeliveryTiming.WHEN_DONE,
+    may_wake: MayWakeArg = False,
 ) -> str:
     """Start work as a tracked task; the only way to get anything done that needs a tool.
 
@@ -169,7 +177,7 @@ async def start_task(
         ),
         labels=None if visible else [HIDDEN_TASK_LABEL],
         source_conversation_id=conversation_id,
-        ask_origin=_ask_origin(config),
+        ask_origin=_ask_origin(config, delivery_timing, may_wake),
         schedule=TodoUpdate(scheduled_at=first_fire, waiting_on=WaitingOn.TIME),
         done_when=acceptance_criteria,
     )
@@ -197,6 +205,8 @@ async def message_task(
         "What the user said about it ('also cc Jonah', 'make it Friday', 'check the price again'), "
         "with every detail.",
     ],
+    delivery_timing: DeliveryTimingArg = DeliveryTiming.WHEN_DONE,
+    may_wake: MayWakeArg = False,
 ) -> str:
     """Steer a task, running or finished: it picks the message up and carries on.
 
@@ -210,7 +220,9 @@ async def message_task(
     chat_id = await get_or_create_todo_conversation(task.user_id, task.id, task.title)
     running = (await read_executor_activity(chat_id)).activity is ExecutorActivity.RUNNING
     await todo_repository.update(
-        task.id, user_id=task.user_id, update=TodoUpdate(ask_origin=_ask_origin(config))
+        task.id,
+        user_id=task.user_id,
+        update=TodoUpdate(ask_origin=_ask_origin(config, delivery_timing, may_wake)),
     )
     if running:
         await ExecutorInbox(chat_id).append(str(uuid4()), text)

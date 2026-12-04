@@ -1,5 +1,6 @@
 """Tests for app/helpers/message_helpers.py."""
 
+from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import SystemMessage
@@ -10,6 +11,7 @@ from app.constants.agents import PLAYBOOK_FALLBACK_CONTEXT_KEY
 from app.constants.chat import UPLOADED_FILE_INLINE_SUMMARY_MAX_CHARS
 from app.helpers.message_helpers import (
     _uploaded_file_lines,
+    build_current_time_message,
     create_system_message,
     format_calendar_event_context,
     format_files_list,
@@ -24,6 +26,7 @@ from app.models.message_models import (
     SelectedCalendarEventData,
     SelectedWorkflowData,
 )
+from app.models.quiet_hours_models import QuietHours
 from app.models.workflow_models import WorkflowStep
 
 # ---------------------------------------------------------------------------
@@ -828,3 +831,30 @@ class TestTheTriggeringAccountReachesTheWorkflow:
 
         assert "Triage" in result
         assert "triggered by an event on the user's account" not in result
+
+
+class TestTheClockCarriesTheUsersQuietHours:
+    NIGHT_HOURS = QuietHours(enabled=True, start_hour=22, end_hour=8)
+
+    def test_the_window_and_whether_the_user_is_inside_it_are_on_the_clock(self) -> None:
+        with patch("app.helpers.message_helpers.Timezone.parse") as parse:
+            parse.return_value.now.return_value = datetime(2026, 3, 17, 1, 40)
+            message = build_current_time_message("+05:30", self.NIGHT_HOURS)
+
+        assert "[User Quiet Hours: 22:00 to 08:00 on their clock; now inside them]" in str(
+            message.content
+        )
+
+    def test_by_day_the_clock_says_they_are_not_inside_them(self) -> None:
+        with patch("app.helpers.message_helpers.Timezone.parse") as parse:
+            parse.return_value.now.return_value = datetime(2026, 3, 17, 14, 0)
+            message = build_current_time_message("+05:30", self.NIGHT_HOURS)
+
+        assert "22:00 to 08:00 on their clock; not now]" in str(message.content)
+
+    def test_quiet_hours_the_user_turned_off_are_not_mentioned(self) -> None:
+        off = self.NIGHT_HOURS.model_copy(update={"enabled": False})
+
+        message = build_current_time_message("+05:30", off)
+
+        assert "Quiet Hours" not in str(message.content)
