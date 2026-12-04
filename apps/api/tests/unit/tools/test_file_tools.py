@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+from langchain_core.tools import StructuredTool
 import pytest
 
 from app.agents.tools.file_tools import _construct_content, search_uploaded_files
@@ -17,6 +18,12 @@ from app.models.files_models import FileDocument
 from app.services.files.store import DocumentHit
 
 MODULE = "app.agents.tools.file_tools"
+
+
+async def _search(**kwargs: Any) -> Any:
+    assert isinstance(search_uploaded_files, StructuredTool)
+    assert search_uploaded_files.coroutine is not None
+    return await search_uploaded_files.coroutine(**kwargs)
 
 
 def _config() -> dict[str, Any]:
@@ -286,9 +293,7 @@ class TestSearchUploadedFiles:
                 f"{MODULE}.file_repository.find_by_ids_for_user", AsyncMock(return_value=docs)
             ) as find,
         ):
-            result = await search_uploaded_files.coroutine(
-                query="quarterly results", file_id=None, config=_config()
-            )
+            result = await _search(query="quarterly results", file_id=None, config=_config())
 
         assert "Document ID: f1" in result
         get_similar.assert_awaited_once_with(
@@ -302,7 +307,7 @@ class TestSearchUploadedFiles:
             patch(f"{MODULE}.file_repository.find_by_ids_for_user", AsyncMock(return_value=[])),
             patch(f"{MODULE}.log") as mock_log,
         ):
-            await search_uploaded_files.coroutine(query="q", config=_config())
+            await _search(query="q", config=_config())
 
         mock_log.set.assert_called_once_with(
             tool={"name": "search_uploaded_files", "action": "query"}
@@ -321,7 +326,7 @@ class TestSearchUploadedFiles:
                 AsyncMock(return_value=docs),
             ) as find,
         ):
-            await search_uploaded_files.coroutine(query="q", config=_config())
+            await _search(query="q", config=_config())
 
         find.assert_awaited_once_with(["f1"], "user-1")
 
@@ -330,14 +335,14 @@ class TestSearchUploadedFiles:
             patch(f"{MODULE}._get_similar_documents", AsyncMock(return_value=[])) as get_similar,
             patch(f"{MODULE}.file_repository.find_by_ids_for_user", AsyncMock(return_value=[])),
         ):
-            await search_uploaded_files.coroutine(query="q", file_id="f9", config=_config())
+            await _search(query="q", file_id="f9", config=_config())
 
         get_similar.assert_awaited_once_with(
             query="q", conversation_id="conv-1", file_id="f9", user_id="user-1"
         )
 
     def test_file_id_is_optional_in_the_tool_schema(self) -> None:
-        schema = search_uploaded_files.args_schema.model_json_schema()
+        schema = search_uploaded_files.get_input_jsonschema()
 
         assert "file_id" not in schema.get("required", [])
 
@@ -346,7 +351,7 @@ class TestSearchUploadedFiles:
             patch(f"{MODULE}._get_similar_documents", AsyncMock(return_value=[])) as get_similar,
             patch(f"{MODULE}.file_repository.find_by_ids_for_user", AsyncMock(return_value=[])),
         ):
-            await search_uploaded_files.coroutine(query="q", config=_config())
+            await _search(query="q", config=_config())
 
         get_similar.assert_awaited_once_with(
             query="q", conversation_id="conv-1", file_id=None, user_id="user-1"
@@ -358,9 +363,7 @@ class TestSearchUploadedFiles:
             patch(f"{MODULE}.file_repository.find_by_ids_for_user", AsyncMock()),
         ):
             with pytest.raises(ValueError, match="Configurable is not set"):
-                await search_uploaded_files.coroutine(
-                    query="q", file_id=None, config={"not_configurable": True}
-                )
+                await _search(query="q", file_id=None, config={"not_configurable": True})
 
     @pytest.mark.parametrize(
         "configurable",
@@ -371,7 +374,7 @@ class TestSearchUploadedFiles:
     )
     async def test_a_partial_configurable_raises(self, configurable) -> None:
         with pytest.raises(ValueError, match="Configurable is not set"):
-            await search_uploaded_files.coroutine(query="q", config={"configurable": configurable})
+            await _search(query="q", config={"configurable": configurable})
 
     async def test_downstream_failure_propagates(self) -> None:
         with (
@@ -382,4 +385,4 @@ class TestSearchUploadedFiles:
             patch(f"{MODULE}.file_repository.find_by_ids_for_user", AsyncMock()),
         ):
             with pytest.raises(RuntimeError, match="index down"):
-                await search_uploaded_files.coroutine(query="q", file_id=None, config=_config())
+                await _search(query="q", file_id=None, config=_config())

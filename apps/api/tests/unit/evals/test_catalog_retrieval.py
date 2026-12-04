@@ -2,6 +2,7 @@
 
 import pytest
 from scripts.evals.catalog_retrieval import (
+    Corpus,
     Kind,
     Outcome,
     QueryCase,
@@ -73,7 +74,7 @@ def test_overlap_is_the_share_of_the_top_k_both_arms_returned() -> None:
 
 
 def test_a_label_missing_from_the_corpus_fails_naming_the_query() -> None:
-    corpora = {(Kind.TOOL, "gmail"): {"A": {"description": "a"}}}
+    corpora: dict[tuple[Kind, str], Corpus] = {(Kind.TOOL, "gmail"): {"A": {"description": "a"}}}
 
     with pytest.raises(SystemExit, match="q: B not in tool/gmail"):
         validate_labels([_case()], corpora)

@@ -184,10 +184,7 @@ async def _fill_public_integrations(*, dry_run: bool) -> tuple[Tally, set[str]]:
     ids = [integration.integration_id for integration in integrations]
     present = await _present(INTEGRATION_TABLE, ids)
     missing = [i for i in integrations if i.integration_id not in present]
-    texts = [
-        public_integration_text(i.name, i.description, [t.model_dump() for t in i.tools])
-        for i in missing
-    ]
+    texts = [public_integration_text(i.name, i.description, i.tools) for i in missing]
     tally = Tally(
         seen=len(ids),
         present=len(ids) - len(missing),

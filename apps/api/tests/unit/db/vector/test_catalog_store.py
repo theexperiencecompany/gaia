@@ -10,7 +10,7 @@ from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
 from app.agents.tools.core.store import RetryingGeminiEmbeddings
 from app.constants.chroma import GEMINI_EMBEDDING_MODEL
 from app.constants.memory import LOCAL_EMBEDDING_MODEL
-from app.db.vector import catalog_store
+from app.core.lazy_loader import providers
 from app.db.vector.catalog_store import (
     CatalogStore,
     _embedded_text,
@@ -154,7 +154,7 @@ class TestCatalogEmbedder:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         embeddings = MagicMock(spec=RetryingGeminiEmbeddings)
-        monkeypatch.setattr(catalog_store.providers, "aget", AsyncMock(return_value=embeddings))
+        monkeypatch.setattr(providers, "aget", AsyncMock(return_value=embeddings))
 
         embedder = await catalog_embedder()
 
@@ -164,6 +164,6 @@ class TestCatalogEmbedder:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         embeddings = MagicMock(spec=FastEmbedEmbeddings)
-        monkeypatch.setattr(catalog_store.providers, "aget", AsyncMock(return_value=embeddings))
+        monkeypatch.setattr(providers, "aget", AsyncMock(return_value=embeddings))
 
         assert (await catalog_embedder()).model == LOCAL_EMBEDDING_MODEL.name

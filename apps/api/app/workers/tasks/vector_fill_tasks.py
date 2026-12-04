@@ -5,15 +5,14 @@ A vector goes missing when the release that wrote the row predates the pgvector 
 and writes nothing when nothing is missing.
 """
 
-from typing import Any
-
 from app.constants.log_tags import LogTag
 from app.db.vector.fill import fill_user_vectors
 from app.memory.vector_fill import fill_memory_vectors
+from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import log
 
 
-async def fill_missing_vectors(_ctx: dict[str, Any]) -> str:
+async def fill_missing_vectors(_ctx: ArqJobContext) -> str:
     """Embed and write every missing memory and user-data vector under the active model."""
     memories = await fill_memory_vectors(apply=True)
     user_data = await fill_user_vectors(apply=True)

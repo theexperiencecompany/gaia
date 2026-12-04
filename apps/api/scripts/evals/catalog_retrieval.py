@@ -38,12 +38,11 @@ from langgraph.store.base import PutOp
 from pydantic import BaseModel, Field
 import yaml
 
-from app.agents.tools.core.store import init_embeddings
 from app.config.settings import settings
 from app.constants.chroma import CHROMA_COLLECTION_SUFFIX, ChromaProviderKey
 from app.core.lazy_loader import providers
-from app.db.chroma.chromadb import ChromaClient, init_chroma
-from app.db.postgresql import init_postgresql_engine
+from app.core.provider_registration import boot_process
+from app.db.chroma.chromadb import ChromaClient
 from app.db.vector.catalog_store import CatalogStore, catalog_embedder
 
 QUERIES_PATH: Final = Path(__file__).parent / "data" / "catalog-retrieval" / "queries.yaml"
@@ -234,11 +233,9 @@ def report(scored: Sequence[Scored], k: int, model: str) -> dict[Kind, float]:
 async def run(k: int, max_regression: float) -> int:
     refuse_non_development_target()
     cases = load_cases()
-    init_chroma()
-    init_embeddings()
+    boot_process()
     for module in POSTGRES_MODEL_MODULES:
         import_module(module)
-    init_postgresql_engine()
     chroma = await ChromaClient.get_client()
     embeddings = cast(Embeddings, await providers.aget(ChromaProviderKey.EMBEDDINGS))
     collections = {kind: await chroma.get_collection(CHROMA_COLLECTIONS[kind]) for kind in Kind}

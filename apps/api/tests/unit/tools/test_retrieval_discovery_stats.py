@@ -9,6 +9,7 @@ import pytest
 
 from app.agents.tools.core import retrieval
 from app.constants.log_tags import LogTag
+from app.models.integration_models import PublicIntegrationSearchHit
 from app.override.langgraph_bigtool.utils import RetrieveToolsResult
 
 
@@ -41,11 +42,13 @@ class TestEverySearchFailed:
 
 class TestSearchHitStats:
     def test_hits_are_counted_per_source_and_per_namespace(self) -> None:
-        linear_and_jira: list[dict[str, object]] = [
-            {"id": "integration:linear"},
-            {"id": "integration:jira"},
+        linear_and_jira = [
+            PublicIntegrationSearchHit(integration_id="linear", name="Linear", relevance_score=0.9),
+            PublicIntegrationSearchHit(integration_id="jira", name="Jira", relevance_score=0.8),
         ]
-        asana: list[dict[str, object]] = [{"id": "integration:asana"}]
+        asana = [
+            PublicIntegrationSearchHit(integration_id="asana", name="Asana", relevance_score=0.7)
+        ]
         stats = retrieval._search_hit_stats(
             [
                 [],

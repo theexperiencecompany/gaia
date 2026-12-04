@@ -2075,28 +2075,21 @@ class TestDeleteCustomIntegration:
         assert result is True
         seams.deregister.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, notify_device=True)
 
-    async def test_delete_public_store_failure_still_deletes(self, _delete_seams) -> None:
+    async def test_delete_public_store_failure_leaves_the_integration_in_place(
+        self, _delete_seams
+    ) -> None:
         seams = _delete_seams
-        # The marketplace unpublish is best-effort around the catalog delete —
-        # its failure is observed, not fatal, with every routing field pinned.
         doc = _make_custom_integration(created_by=USER_ID, is_public=True)
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=True)
-        seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[])
         seams.remove_public.side_effect = Exception("store down")
         self._db_session(seams)
 
-        async with captured_wide_event() as event:
-            result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
+        with pytest.raises(Exception, match="store down"):
+            await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
-        assert result is True
         seams.remove_public.assert_awaited_once_with(CUSTOM_INTEGRATION_ID)
-        (warning,) = event["warnings"]
-        assert "Failed to remove from public integrations" in warning["msg"]
-        assert warning["error"] == "store down"
-        assert warning["error_type"] == "Exception"
-        assert warning["user_id"] == USER_ID
-        assert warning["integration_id"] == CUSTOM_INTEGRATION_ID
+        seams.repo.delete_custom.assert_not_awaited()
 
     async def test_delete_unlinks_every_affected_user_despite_one_failure(
         self, _delete_seams
