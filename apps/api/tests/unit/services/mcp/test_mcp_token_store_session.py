@@ -13,6 +13,7 @@ from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
 from app.models.mcp_config import DCRClientRegistration
 from app.services.mcp import mcp_token_store
 from app.services.mcp.mcp_token_store import MCPTokenStore
+from shared.py.wide_events import log
 
 
 @pytest.fixture
@@ -62,7 +63,7 @@ async def test_a_rejected_grant_is_forgotten_without_raising(session_factory, st
         client_registration=DCRClientRegistration(client_id="dcr-client").model_dump_json(),
     )
 
-    with patch.object(mcp_token_store.log, "info") as info:
+    with patch.object(log, "info") as info:
         await store.forget_rejected_grant("posthog", "refresh", client_id="dcr-client")
 
     async with session_factory() as session:
@@ -89,7 +90,7 @@ async def test_a_rejected_grant_keeps_a_client_registered_under_another_id(
         client_registration=registration,
     )
 
-    with patch.object(mcp_token_store.log, "info") as info:
+    with patch.object(log, "info") as info:
         await store.forget_rejected_grant("posthog", "refresh", client_id="other-client")
 
     async with session_factory() as session:
