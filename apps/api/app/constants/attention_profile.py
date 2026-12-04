@@ -14,16 +14,8 @@ DEFAULT_ATTENTION_PROFILE: Final[tuple[tuple[str, str], ...]] = (
         "Yes, always in time. Missing a real deadline is worse than an extra message.",
     ),
     (
-        "During a call or meeting, what should come through?",
-        "Only things about that meeting or the people in it, or real emergencies. Everything else after.",
-    ),
-    (
         "When you ask me to watch something or ping you when it changes, do you want it straight away?",
         "Yes, that's why I asked. If I said 'the moment', even at night.",
-    ),
-    (
-        "Money alerts: which ones matter?",
-        "Fraud checks, failed or declined payments, anything that triggers a late fee or service cut-off, and large unexpected debits. Routine statements and small receipts can wait for the summary.",
     ),
     (
         "Mistakes you make on my behalf (wrong recipient, wrong booking)?",
@@ -32,9 +24,5 @@ DEFAULT_ATTENTION_PROFILE: Final[tuple[tuple[str, str], ...]] = (
     (
         "Anything private you should be careful with on my lock screen or in groups?",
         "Health, money, and anything about family or relationships. Keep previews generic.",
-    ),
-    (
-        "Weekends and holidays?",
-        "Keep work out unless it's an emergency or something I'm waiting on. Personal and family things are fine.",
     ),
 )

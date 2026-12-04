@@ -271,6 +271,17 @@ async def test_a_users_first_read_seeds_the_defaults() -> None:
     assert [(a.q, a.a) for a in seed.await_args.args[1]] == list(DEFAULT_ATTENTION_PROFILE)
 
 
+def test_the_seeded_profile_holds_only_rows_that_never_quiet_the_judge() -> None:
+    """Regression: seeded weekend, meeting and routine-money rows spoke for users who never set them."""
+    assert [question for question, _ in DEFAULT_ATTENTION_PROFILE] == [
+        "What is worth waking you up or interrupting a meeting for?",
+        "If a deadline closes before you'd normally check your messages, do you want to hear about it in time even if it's early or late?",
+        "When you ask me to watch something or ping you when it changes, do you want it straight away?",
+        "Mistakes you make on my behalf (wrong recipient, wrong booking)?",
+        "Anything private you should be careful with on my lock screen or in groups?",
+    ]
+
+
 async def test_the_users_messages_and_gaias_replies_are_split_across_surfaces_newest_first() -> (
     None
 ):
